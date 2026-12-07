@@ -12,7 +12,7 @@
  * ranked `BlockWrapper` box instead.
  */
 import { indentColumns } from "../../readings/code-lines.js";
-import { opensElsewhere } from "../../records/declared-words.js";
+import { opensElsewhere } from "../../base/links.js";
 import { loadMarkdown, isBlockPlacement } from "../../lib/markdown.js";
 import { isCanonicalMediaUrl, scopedMediaUrl } from "../../records/media.js";
 import {
@@ -24,6 +24,7 @@ import {
   lastLine,
   opened,
   readLists,
+  shownSpan,
   touches,
   trailingIndentation,
 
@@ -344,9 +345,7 @@ export function createFieldPreview(
         else out.push(Decoration.replace({ widget: new Spelled(shown) }).range(a, b));
       }
       const words                               =
-        token.type === "code_inline"
-          ? [from + token.markup.length, to - token.markup.length]
-          : content;
+        token.type === "code_inline" ? shownSpan(state, placement) : content;
       if (words) {
         if (words[0] > words[1]) continue;
         const inline = INLINE[token.type];
@@ -673,7 +672,13 @@ export function createFieldPreview(
         if (outside) out.push(insets[container.kind].range(outside.to));
       }
     }
-    standBlocks(state, placed, out, line);
+    standBlocks(
+      state,
+      placed,
+      out,
+      Decoration.line,
+      (each) => jointBefore(state, each) !== null,
+    );
     return {
       decorations: Decoration.set(out, true),
       runs: Decoration.set(runs, true),

@@ -17,78 +17,105 @@ from leaf.source.structure import SourceDocument
 # A page-owned widget whose drawing, delivery and asynchronous preparation can be
 # controlled independently, for page and thread-message presentation journeys.
 PAGE_WIDGET = """\
+import { Command, Component, Effect, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
+import { RecordAction, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { keeps } from "/runtime/lib/keeps.js";
-import { CONNECT, sendGesture } from "/runtime/lib/widget-events.js";
 
-customElements.define("lf-local", class extends HTMLElement {
-  #state;
-  #button;
-  #output;
+const LocalMessage = UiSchema.TaggedEnum({
+  Choose: {},
+  Delivered: { outcome: Schema.String },
+});
 
-  constructor() {
-    super();
-    this.attachShadow({mode: "open"});
-    this.#button = document.createElement("button");
-    this.#button.type = "button";
-    this.#button.textContent = "Choose";
-    this.#button.addEventListener("click", () => this.choose());
-    this.#output = document.createElement("output");
-    this.shadowRoot.append(this.#button, this.#output);
-  }
+const LocalHostSync = Mount.make(
+  "test/LocalHostSync",
+  { args: { state: Schema.Any, delivery: Schema.String } },
+  (node, initial, changes) =>
+    Effect.suspend(() => {
+      const host = node.closest("lf-local");
+      if (!host) return Effect.succeed(Component.noop);
+      keeps(host, "data-page-widget", "ready");
+      const held = globalThis.__heldLocalPresentations?.get(host.id);
+      // Said from inside the widget, the work is its preparation, which holds the page
+      // apart from the widget's own drawing.
+      if (held) node.dispatchEvent(new PendingTaskEvent(held));
+      const onClick = (event) => {
+        if (event.target instanceof Element && event.target.closest("button")) {
+          host.dataset.gestures = String(Number(host.dataset.gestures || 0) + 1);
+        }
+      };
+      node.addEventListener("click", onClick, true);
+      let prevState;
+      const sync = ({ state, delivery }) => {
+        if (state && state !== prevState) {
+          prevState = state;
+          keeps(host, "data-rendered-choice", state.choose.value);
+          host.dataset.readings = String(Number(host.dataset.readings || 0) + 1);
+        }
+        if (delivery) keeps(host, "data-delivery", delivery);
+      };
+      sync(initial);
+      return Stream.runForEach(Stream.drop(changes, 1), (next) =>
+        Effect.sync(() => sync(next)),
+      ).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            node.removeEventListener("click", onClick, true);
+          }),
+        ),
+        Effect.as(Component.noop),
+      );
+    }),
+);
 
-  get state() {
-    return this.#state;
-  }
-  set state(value) {
-    this.#state = value;
-    if (this.isConnected) this.#draw();
-  }
-
-  connectedCallback() {
-    const first = !this._init; this._init = true;
-    this.dispatchEvent(
-      new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}),
-    );
-    if (first) this.setup();
-  }
-
-  setup() {
-    keeps(this, "data-page-widget", "ready");
-    const held = globalThis.__heldLocalPresentations?.get(this.id);
-    // Said from inside the widget, the work is its preparation, which holds the page
-    // apart from the widget's own drawing.
-    if (held) this.shadowRoot.dispatchEvent(new PendingTaskEvent(held));
-  }
-
-  choose() {
-    this.dataset.gestures = String(Number(this.dataset.gestures || 0) + 1);
-    const delivery = sendGesture(this, "lf-action", {
-      verb: "choose",
-      detail: {value: "chosen"},
-    });
-    if (!delivery) return;
-    this.#output.value = this.#state.choose.value;
-    keeps(this, "data-delivery", "pending");
-    delivery.then(accepted => {
-      keeps(this, "data-delivery", accepted ? "accepted" : "refused");
-    });
-  }
-
-  #draw() {
+const LocalWidget = Html.component({
+  name: "LocalWidget",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({ delivery: Schema.String }),
+  message: LocalMessage,
+}).make({
+  init: () => ({ delivery: "" }),
+  update: {
+    Choose: ($) =>
+      $.evolve({ delivery: "pending" }).run(
+        RecordAction.make({ verb: "choose", detail: { value: "chosen" } }).pipe(
+          Command.map((outcome) => LocalMessage.Delivered({ outcome })),
+        ),
+      ),
+    Delivered: ($, { outcome }) =>
+      $.evolve({
+        delivery:
+          outcome === "admitted"
+            ? "accepted"
+            : outcome === "refused"
+              ? "refused"
+              : $.model.delivery,
+      }),
+  },
+  view: (h, model) => {
     if (globalThis.__failLocalRender) {
       globalThis.__failedLocalRenders =
         Number(globalThis.__failedLocalRenders || 0) + 1;
       throw new Error("deliberate render failure");
     }
-    const state = this.#state;
-    keeps(this, "data-rendered-choice", state.choose.value);
-    this.dataset.readings = String(Number(this.dataset.readings || 0) + 1);
-    this.#button.toggleAttribute("disabled", !state.choose.available);
-    if (this.#output.value !== state.choose.value)
-      this.#output.value = state.choose.value;
-  }
+    const state = h.props.state;
+    const choice = state?.choose?.value ?? h.props.attrs?.choice ?? "";
+    const available = state?.choose?.available ?? true;
+    return h.div
+      .style({ display: "contents" })
+      .onMount(LocalHostSync({ state, delivery: model.delivery }))
+      .children(
+        h.button
+          .attr("type", "button")
+          .attr("disabled", !available ? "" : undefined)
+          .on("click", LocalMessage.Choose())
+          .children("Choose"),
+        h.output.children(choice),
+      );
+  },
 });
+
+export default defineWidget("lf-local", LocalWidget);
 """
 
 
@@ -220,7 +247,7 @@ def visual_widgets(
         "visual-fixture.js": browser_source("widgets/visual-fixture.js"),
         f"{tag}.js": (
             "import { defineVisualFixture } from './visual-fixture.js';\n"
-            f"defineVisualFixture({json.dumps(configuration)});\n"
+            f"export default defineVisualFixture({json.dumps(configuration)});\n"
         ),
     }
 

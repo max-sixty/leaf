@@ -6,20 +6,18 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
+import { walkSource } from "/runtime/readings/authored-tree.js";
 import {
   Playground,
   PlaygroundMessage as Message,
 } from "../../packages/playground/widgets/lf-playground.js";
 
-/** A text field named `name` whose authored value is `value`. */
-const field = (name, value) => ({
-  name,
-  kind: "text",
-  quoted: true,
-  options: [],
-  input: { name, value },
-  initial: value,
-});
+const parseChildren = (html) => {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html;
+  return walkSource(tpl.content, { allowHyphenated: true });
+};
+
 const verbs = ({
   tune = null,
   choose = null,
@@ -41,20 +39,20 @@ const verbs = ({
     undoable,
   },
 });
-const props = (state) => ({
+
+const defaultChildren = parseChildren(`
+  <aside>
+    <input name="title" value="Field note">
+    <input name="tone" value="quiet">
+  </aside>
+  <lf-playground-output>Build it.</lf-playground-output>
+`);
+
+const props = (state, children = defaultChildren) => ({
   state,
   id: "settings",
-  interactive: true,
-  fields: [field("title", "Field note"), field("tone", "quiet")],
-  presets: [],
-  asides: [],
-  stage: [],
-  output: 0,
-  pageSubmit: false,
-  pageReset: false,
-  initialEdited: {},
-  initialSubmitLabel: "Use these settings",
-  initialInstruction: "Build it.",
+  attrs: { id: "settings" },
+  children,
 });
 
 // Leaf delivers each recorded gesture, and a pause still running ends with the story.
@@ -115,6 +113,38 @@ test("an edit made while no tune can be recorded is recorded once one can", () =
     assert.equal(command(s, "leaf/RecordAction").args.verb, "tune");
   }));
 
+test("a preset pressed while no tune can be recorded is recorded once one can", () =>
+  Effect.gen(function* () {
+    const presetChildren = parseChildren(`
+      <aside>
+        <input name="title" value="Field note">
+        <input name="tone" value="quiet">
+      </aside>
+      <lf-playground-preset label="Bold">
+        <lf-playground-setting for="tone" value="bold"></lf-playground-setting>
+      </lf-playground-preset>
+      <lf-playground-output>Build it.</lf-playground-output>
+    `);
+    const s = yield* Story.make(
+      Playground,
+      props(verbs({ available: false }), presetChildren),
+    );
+    s.send(Message.PressedPreset({ index: 0 }));
+    s.send(Message.Ended());
+    assert.ok(!names(s).includes("leaf/RecordAction"));
+    s.props((current) => ({
+      ...current,
+      state: verbs({ tune: { title: "Field note", tone: "quiet" } }),
+    }));
+    s.send(Message.ReadTune());
+    assert.equal(s.model.values.tone, "bold");
+    s.resolve(command(s, "PlaygroundPause"), Message.Paused());
+    assert.deepEqual(command(s, "leaf/RecordAction").args.detail, {
+      values: { title: "Field note", tone: "bold" },
+    });
+    settle(s);
+  }).pipe(Effect.scoped, Effect.runSync));
+
 test("the submission withdraws the choice its values and instruction match", () => {
   const values = { title: "Field note", tone: "quiet" };
   story(
@@ -172,3 +202,84 @@ test("each edit a script sets holds, and setting the values held changes nothing
     s.send(Message.SetValues({ values: s.model.values }));
     assert.equal(s.model, before);
   }));
+
+test("a preset applies fields and declared slices in one tune step and refuses undeclared targets", () =>
+  Effect.gen(function* () {
+    const s = yield* Story.make(
+      Playground,
+      props(
+        verbs(),
+        parseChildren(`
+          <aside>
+            <input name="title" value="Field note">
+            <input name="tone" value="quiet">
+          </aside>
+          <lf-playground-preset id="p-errors" label="Errors">
+            <lf-playground-setting for="tone" value="bold"></lf-playground-setting>
+            <lf-playground-setting for="filters" value='{"level":"error"}'></lf-playground-setting>
+          </lf-playground-preset>
+        `),
+      ),
+    );
+    // Before `filters` declares, pressing the preset refuses without mutating values.
+    s.send(Message.PressedPreset({ index: 0 }));
+    assert.equal(
+      command(s, "PlaygroundRefusal").args.words,
+      "preset Errors names no field or slice filters",
+    );
+    assert.equal(s.model.values.tone, "quiet");
+    settle(s);
+
+    // Declaring slices that still omit a preset's target refuses immediately on DeclaredSlices.
+    s.send(Message.DeclaredSlices({ slices: {} }));
+    assert.equal(
+      command(s, "PlaygroundRefusal").args.words,
+      "preset Errors names no field or slice filters",
+    );
+    settle(s);
+
+    // Declaring the slice with `editor: null` lets the preset apply field + slice in one tune.
+    s.send(
+      Message.DeclaredSlices({
+        slices: { filters: { default: { level: "info" }, editor: null } },
+      }),
+    );
+    s.send(Message.PressedPreset({ index: 0 }));
+    s.send(Message.Ended());
+    assert.deepEqual(command(s, "leaf/RecordAction").args.detail, {
+      values: {
+        title: "Field note",
+        tone: "bold",
+        filters: { level: "error" },
+      },
+    });
+    settle(s);
+  }).pipe(Effect.scoped, Effect.runSync));
+
+test("SettledSetup refuses unknown preset targets on field-only playgrounds and missing instructions", () =>
+  Effect.gen(function* () {
+    const s = yield* Story.make(
+      Playground,
+      props(
+        verbs(),
+        parseChildren(`
+          <aside>
+            <input name="title" value="Field note">
+            <input name="tone" value="quiet">
+          </aside>
+          <lf-playground-preset id="p-typo" label="Typo">
+            <lf-playground-setting for="cutoff" value="10"></lf-playground-setting>
+          </lf-playground-preset>
+        `),
+      ),
+    );
+    s.send(Message.SettledSetup());
+    const refusals = s.pending
+      .filter(({ command }) => command.name === "PlaygroundRefusal")
+      .map(({ command }) => command.args.words);
+    assert.deepEqual(refusals, [
+      "preset Typo names no field or slice cutoff",
+      "lf-playground needs an <lf-playground-output> or playground.instruction",
+    ]);
+    settle(s);
+  }).pipe(Effect.scoped, Effect.runSync));

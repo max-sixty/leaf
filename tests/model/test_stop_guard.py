@@ -63,7 +63,6 @@ from leaf.base import schema as schema_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base.harnesses import base as harness_base_model
-from leaf.base.json_block import read_json_block
 from leaf.base.service import PREVIEW
 from leaf.commands import cli as cli_model
 from leaf.commands import hooks as hooks_model
@@ -546,8 +545,6 @@ def test_idle_cannot_close_a_page_over_events_nobody_read(claimed, capsys):
                 response_reference(claimed, comment),
                 "--text",
                 "ok",
-                "--title",
-                "Thread title",
             ],
         )
         .exit_code
@@ -1048,7 +1045,7 @@ def test_a_stop_reminder_recovers_the_exact_reply_address(
             assert not codex_records("codex-thread")
         else:
             # The new owner is offered the update as Codex offers new input.
-            envelope, _ = read_json_block(reason)
+            envelope = inlined(reason)
             assert envelope == delivery_model.cmd_delivery_read(envelope["id"])
             assert envelope["id"] != original["id"]
             [(offered, _)] = codex_records("codex-thread")
@@ -1067,8 +1064,6 @@ def test_a_stop_reminder_recovers_the_exact_reply_address(
                 event["answer"]["ref"],
                 "--text",
                 "Here, next week.",
-                "--title",
-                "Thread title",
             ],
         )
         assert reply.exit_code == 0, reply.output

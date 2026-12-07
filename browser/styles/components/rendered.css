@@ -104,11 +104,13 @@ leaf-text.lf-fab-input,
   white-space: pre-wrap;
   margin-block: 1lh;
 }
-/* The user's own paragraphs also break their lines where the editor does, so a rewrite
-   opens with every word where it stood (response.css, `.lf-msg-editor`). An editor
-   can't take the reading face's `pretty` (prose-face.css, `p`): the lines before the caret
-   would break anew as the user typed. */
-.lf-msg:where([data-lf-author="user"]) .lf-msg-text > p {
+/* The user's own paragraphs and headings also break their lines where the editor
+   does, so a rewrite opens with every word where it stood (response.css,
+   `.lf-msg-editor`). An editor can't take the reading face's `pretty` or `balance`
+   (prose-face.css, `p`, `h1`): its lines would break anew as the user typed, and as
+   the caret revealed a heading's `#`. A draft's body, which its field edits in place,
+   breaks the same way (draft.css). */
+.lf-msg:where([data-lf-author="user"]) .lf-msg-text :is(p, h1, h2, h3, h4, h5, h6) {
   text-wrap-style: auto;
 }
 /* Prose here breaks anywhere, because the thing a reply overflows on is a URL
@@ -205,7 +207,7 @@ leaf-text.lf-fab-input,
   display: block;
   margin: 14px 0;
 }
-:where([data-lf-content="data"]:not([data-lf-verbatim]):not(.lf-rendered)) {
+:where([data-lf-content="data"]:not([data-lf-verbatim]):not([data-lf-rendered])) {
   font-family: var(--lf-mono);
   font-size: var(--lf-code-size);
   line-height: var(--lf-code-line);
@@ -213,7 +215,7 @@ leaf-text.lf-fab-input,
   color: var(--lf-code-muted);
   overflow-x: auto;
 }
-:where([data-lf-content="data"]:not([data-lf-verbatim]):not(.lf-rendered)) > pre {
+:where([data-lf-content="data"]:not([data-lf-verbatim]):not([data-lf-rendered])) > pre {
   background: none;
   border: 0;
   border-radius: 0;

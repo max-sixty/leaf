@@ -225,8 +225,32 @@ export function keepAcross(
   let pending
 
                ;
+  let captured
+
+               ;
+  let commitWaiters                    = [];
   const latestDrawn = () => pending?.drawn;
   return {
+    /** Synchronously capture focus by `keep.key` BEFORE Effect UI mutates DOM;
+     *  paired with `commit()` once the DOM update has actually committed. */
+    capture() {
+      const restore = holdFocus(scope, keep) ?? captured?.restore ?? null;
+      const stays = restore && focused(readAtom) === scope ? deepFocus() : null;
+      captured = { restore, stays };
+    },
+    /** Restore captured focus and invoke `latest` strictly AFTER DOM commit. */
+    commit() {
+      const held = captured;
+      captured = undefined;
+      if (held && (!held.stays || deepFocus() !== held.stays))
+        held.restore?.(...standIns);
+      latest?.();
+      if (commitWaiters.length) {
+        const waiters = commitWaiters;
+        commitWaiters = [];
+        for (const resolve of waiters) resolve();
+      }
+    },
     drawn()                {
       const restore = holdFocus(scope, keep) ?? pending?.restore ?? null;
       // A user on `scope` itself, as on a text field whose placeholder a view draws
@@ -248,9 +272,22 @@ export function keepAcross(
       pending = { restore, drawn };
       return drawn;
     },
-    committed: () => latestDrawn() ?? Promise.resolve(),
+    committed: ()                => {
+      if (pending) return pending.drawn;
+      if (captured)
+        return new Promise      ((resolve) => {
+          commitWaiters.push(resolve);
+        });
+      return Promise.resolve();
+    },
     cancel() {
       pending = undefined;
+      captured = undefined;
+      if (commitWaiters.length) {
+        const waiters = commitWaiters;
+        commitWaiters = [];
+        for (const resolve of waiters) resolve();
+      }
     },
   };
 }
@@ -388,8 +425,8 @@ const takeOut = (element         , nodes                 ) => {
   for (const node of nodes) if (node.parentNode === element) element.removeChild(node);
 };
 
-/** The work of `Adopt`, which a Mount that adds its own bookkeeping, as a widget's
- *  `Outlet` (effect-widget.ts) does, runs on its element: it keeps the nodes each of
+/** The work of `Adopt`, which a Mount that adds its own bookkeeping, as a thread's
+ *  retained words (transcript.ts) do, runs on its element: it keeps the nodes each of
  *  `changes` names as `element`'s leading children, in order, and takes out each node a
  *  change stops naming. As the Mount ends it hands every node it still holds to
  *  `release`, which by default takes it out too. `placing` hears each change before it
@@ -402,8 +439,10 @@ export const adoptNodes = (
   {
     release = (nodes) => takeOut(element, nodes),
     placing,
+    placed,
     failed,
   }
+
 
 
 
@@ -421,12 +460,18 @@ export const adoptNodes = (
       const next = new Map(nodes.map((node) => [node, placedBy(node)]         ));
       takeOut(
         element,
-        [...held].flatMap(([node, placed]) => (next.has(node) ? [] : placed)),
+        [...held].flatMap(([node, placedNodes]) => (next.has(node) ? [] : placedNodes)),
       );
       held = next;
-      if (!failed) return leadChildren(element, [...next.values()].flat());
+      const ordered = [...next.values()].flat();
+      if (!failed) {
+        leadChildren(element, ordered);
+        placed?.(ordered);
+        return;
+      }
       try {
-        leadChildren(element, [...next.values()].flat());
+        leadChildren(element, ordered);
+        placed?.(ordered);
       } catch (error) {
         failed(error);
       }

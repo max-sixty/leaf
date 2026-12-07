@@ -36,7 +36,7 @@
    register their template-owned trigger and palette.
    mount installs the mode teardown listeners after composition. */
 
-import { showNativeLayer, closeNativeLayer } from "../dom/keyboard/layer-stack.js";
+import { showNativeLayer, closeNativeLayer } from "../dom/layer-stack.js";
 import { shownRect, whenNone } from "../dom/geometry.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { registerContribution } from "../features/contributions.js";
@@ -148,7 +148,7 @@ function reactionChip(
   chip.addEventListener("click", () => {
     if (savedReadingSettled(readAtom) && reactionAvailable(readAtom)) pressed(emoji);
   });
-  keys(chip, "On a reaction", [
+  keys(chip, null, [
     {
       // Each chip's scope is its own, so one stable id names its press on every chip.
       id: "reaction.press",

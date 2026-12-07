@@ -12,19 +12,23 @@ cases.
 
 ```sh
 pnpm install --frozen-lockfile
-uv run leaf-dev eval run brief-document-needs-no-outline --harness claude-code
+uv run leaf-dev eval run page-reads-at-every-width --harness claude-code
 uv run leaf-dev eval run reading document/resume --harness codex
 uv run leaf-dev eval run 'website-replies*' --harness codex --base -j 1
-uv run leaf-dev eval run todo-outlasts-the-turn --harness claude-code --base
+uv run leaf-dev eval run parent-keeps-leaf-responsive --harness claude-code --base
 uv run leaf-dev eval run document --harness both --condition both --repeat 3
 pnpm run eval:view
 ```
 
 ## Choosing what runs
 
-- **Cases.** Each argument is a case name or glob. A bare task (`document`) runs
-  its complete workflow; `task/context` (`document/resume`) runs one of its
-  diagnostic contexts, declared under `variants`. No argument runs every task.
+- **Cases.** Each argument is a case name, glob, or `.yaml`/`.yml` case file
+  path. A bare task (`document`) runs its complete workflow; `task/context`
+  (`document/resume`) runs one of its diagnostic contexts, declared under
+  `variants`. A case file outside `evals/` runs its case and variants under the
+  file's name (its directory's name for a `case.yaml`), and `--from` takes the
+  same path to grade them again; its `file://` references still resolve under
+  `evals/`. No argument runs every task under `evals/`.
 - **Arms.** `head`, the working tree, always runs. `--base` adds the merge base
   with `main` as a second arm, `base`, and `--base REF` adds that ref; put cases
   before it. An arm holds only the plugin payload, with no git history, so an agent
@@ -51,10 +55,9 @@ pnpm run eval:view
 ## Reading the results
 
 Promptfoo prints a table with a row per test and a column per provider: a harness on
-one arm (`claude-code/head`, `codex/base`), suffixed `/authoring` for short
-authoring cases or `/workflow` for complete tasks, and `claude-code/html/workflow`
-for the HTML control. Each assertion's `metric` is a named score, so a
-comparison reads per metric across columns.
+one arm (`claude-code/head`, `codex/base`, or `claude-code/html` for the HTML control).
+Each assertion's `metric` is a named score, so a comparison reads per metric across
+columns.
 
 A complete authoring task has one final live quality judge. It returns `pass`, `defect`, or `insufficient_evidence`; native execution or invalid
 judge output is `unscored`. Read
@@ -244,21 +247,19 @@ run whose link is gone, so removing a worktree removes its runs.
 `results.json` is the run record, including its frozen Promptfoo configuration.
 Each result's `provider.label` joins `config.providers[].label`; provider ids alone
 are shared by multiple arms and models. That provider's `config` records the
-requested author `model`. Workflow and authoring providers also record `harness`,
-`condition`, runtime `payload` and selected `viewports`; native probe provider IDs
-identify their harness and carry their own installed-skill configuration.
-Reports read these saved values, never the current model pins. A copied
+requested author `model`, `harness`, `condition`, runtime `payload` and selected
+`viewports`. Reports read these saved values, never the current model pins. A copied
 or recovered run index retains the provider configurations its results name.
 
-The result's `testCase.metadata` distinguishes `authoring`, an `executor` workflow,
-and other probes. `response.metadata.diagnostics.comparison.widths` records the
+The result's `testCase.metadata` distinguishes `authoring` from an `executor` workflow.
+`response.metadata.diagnostics.comparison.widths` records the
 actual comparison dimensions in CSS pixels; selected viewport names in the provider
 configuration remain distinct from those dimensions. Phase records hold the saved
 pages, captures and native author traces. Each live judge's response records its own
 model under `metadata.model`, separately from the author. `eval_records.py` reads
 this identity for the report without introducing another stored representation.
 
-Executor turns, live sessions, and native Codex provider calls allow six hours;
+Executor turns and live sessions allow six hours;
 the outer workflow provider allows a day for multiple turns and artifact checks.
 Elapsed time is diagnostic, separate from correctness. Promptfoo records
 provider-call duration in `latencyMs`.
@@ -270,41 +271,32 @@ handoff or usability; HTML controls have no equivalent early revision history.
 
 ## Case format
 
-A short case is one prompt with native assertions: `vars.prompt` carries the
-request, and `assert` judges what the agent wrote, its markup, code and prose, with
-`llm-rubric` assertions that each state the property the case is about. A `regex`
-or `not-regex` matches only a literal the reply must or must not contain, such as a
-command name or a URL: replies spell markup and commands in too many ways (attribute
-order, quoting, launcher paths, continued lines) for a pattern to grade them. The
-runner invokes the installed arm's Leaf skill through Codex's native skill input
-for source and reading probes; Claude Code receives a request to use the plugin's
-skill. These probes may only read (Claude Code's Skill and Read tools; Codex's
-read-only sandbox), so a prompt that needs a page asks for its HTML in the reply,
-and one that grades what the
-agent would do asks for the commands it would run. They may also ask the arm's Leaf
-what a page's packages tell an author and which packages it could select: Claude Code
-runs `leaf page instructions`, `leaf page vocabulary` and `leaf package list`, and
-Codex runs any `leaf` command through the plugin's `leaf` tool. A case that declares
-`metadata.page`, the packages its page takes after Leaf's `reading` theme (`[]` for
-none), gives its probe that page, initialized, and the prompt names
-it (`page_prompt` in `workflows/eval.yaml`). The runner tells such a probe
-the time first, `now` in `workflows/eval.yaml` or the case's own `vars.now`, so
-the ages its fixtures' times give hold whenever it runs. Opus 5.5's safeguards refuse a
-prompt asking for its tool calls with their JSON input. The leading comment says
-what situation the case reproduces and the failure it invites, `metadata.purpose`
-the behavior it pins, and `metadata.tags` its area; where the case came from and what
-its runs measured go in the commit that adds or changes it. `description` is the
-short task name shown in reports (for example, "CSS cascade survey"); the directory
-address remains the case ID used for selection and grouping.
+A case runs in one of two modes and declares exactly one. An **authoring case**
+(`metadata.authoring: true`) gives one agent native tools to write a page or package,
+then grades the saved page, the `page check` and `package check` output, and the
+rendered result. A **complete task** (`metadata.executor`) runs multi-turn revisions,
+user feedback, delivery rounds or conversation forks. An outcome that a deterministic
+check, lint or test can catch goes there instead of into a case.
+
+Grade the outcome the user sees. Where a Python or JavaScript assertion can settle it by
+reading the saved files, the checks' output, or the rendered page, as `draw_failures.py`
+does, use one; keep `llm-rubric` for open-ended judgment. The leading comment says what
+situation the case reproduces and the failure it invites, `metadata.purpose` the behavior
+it pins, and `metadata.tags` its area; where the case came from and what its runs
+measured go in the commit that adds or changes it. `description` is the short task name
+shown in reports (for example, "CSS cascade survey"); the case's address remains its ID
+for selection and grouping.
+
+Authoring cases get the files the asset pin holds under `evals/<case>/`
+(`.config/leaf-assets.json`), such as captures, at their paths below that directory; a
+file in this tree there is not copied. `metadata.files` names another task whose pinned
+files a case takes instead.
 
 A short case that needs real authoring declares `metadata.authoring: true`.
 Its agent has native file and command tools, the path of a page to create, the
 arm's launcher first on `PATH`, and a fresh workspace, home, temporary directory and
 Leaf state for every sample. The agent initializes the page itself, so the packages it
-selects, its theme among them, are part of what the case scores. The files the asset pin
-holds under `evals/<case>/` (`.config/leaf-assets.json`), such as captures, are copied
-into that workspace at their paths below that directory; a file in this tree there is
-not. Cite those paths in the prompt; the agent can open, register, crop or mark the
+selects, its theme among them, are part of what the case scores. Cite the staged files' paths in the prompt; the agent can open, register, crop or mark the
 captures. Give a text fixture, such as a page's source, in the prompt itself. Ask it to
 write the page.
 `metadata.installed` lists package directories, relative to the repository, that
@@ -335,36 +327,25 @@ widget bound to a data source, such as a patch view, draws text the HTML doesn't
 so a rubric about that text passes `metadata.page_data`, each bound source's value by
 id, beside the HTML in its `transform`, as `findings-show-their-cases` does.
 
-Use authoring cases for media preparation and checking or repairing rendering. Keep
-source and reading probes for decisions that need no rendered page: those whose rules
-the skill's references hold, and, with `metadata.page`, widget markup whose rules an
-author reads through `leaf page instructions --use`. Use complete tasks for
-revisions, user feedback and delivery rounds.
-Authoring adds tool turns and a render check to each sample;
-`setup_seconds`, native trace accounting and Promptfoo's `latencyMs` expose those
-costs separately. Each sample has its own temp directory. Native tool permissions
+Authoring adds tool turns and a render check to each sample; `setup_seconds`,
+native trace accounting and Promptfoo's `latencyMs` expose those costs
+separately. Each sample has its own temp directory. Native tool permissions
 match the complete-task executors: Codex allows native tools without approval;
 on macOS, Claude Code's sandbox prevents writes to shared temporary paths while
-allowing its owned directories, as described under **Isolation**.
+allowing its owned directories, as described under **Isolation and models**.
 
 Internal instruction cases exercise developing Leaf itself;
 `.claude/skills/developing-leaf/references/instruction-changes.md`, "Score an
-instruction change", owns when to use one. They declare
-`metadata.instructions`, a source path in
-that arm. The agent receives its contents and source file location as
-system/developer context, retaining the origin of its linked references;
-the case grades the resulting behavior. Read-only probe columns end in
-`/instructions:` and that path, so cases injecting different files never share
-a provider. An authoring case resolves and injects the source separately for every
-sample, retaining it as `instructions.txt` beside its native trace; its column keeps
-the `/authoring` suffix.
-Shipped-skill cases instead let the agent load its skill and references. Both kinds
-score the resulting answer against the task. Reading a named file is not a scored
+instruction change", owns when to use one. An authoring case declaring
+`metadata.instructions` (a source path in that arm) resolves and injects its contents
+and source file location as system/developer context for every sample, retaining it as
+`instructions.txt` beside its native trace. Shipped-skill cases instead let the agent
+load its skill and references. Both kinds score the result against the task. Reading a named file is not a scored
 requirement; native traces retain tool calls for diagnosing instruction loading.
 
 Grader controls set `providerOutput` to a fixed answer and reuse the case's rubric,
 with `not-llm-rubric` for an answer the judge should reject. Promptfoo skips agent
-generation and grades that answer; `review-shows-the-change/grader-*` exercises
+generation and grades that answer; `website-replies/grader-*` exercises
 this path. These scores measure the judge, not the agent's behavior.
 
 A complete task names `metadata.executor`, a `leaf_dev` Python module, and
@@ -378,8 +359,7 @@ A task's pinned assets are copied to the root of the agent's working directory
 (`eval_cases.stage_task_files`), so `evals/<task>/captures/before.png` reaches the agent as
 `captures/before.png`, and the task's prompt names it by that path.
 
-Authoring cases and complete tasks run on the real clock, while a short probe is
-told the time first (above). Once a calendar date that the task's work must meet or
+Authoring cases and complete tasks run on the real clock. Once a calendar date that the task's work must meet or
 schedule around has passed, such as a booking or a deadline, the agent stops to ask
 about it: whether the booking still stands, or which year was meant. So their
 fixtures and inputs leave such dates out, or, where the story needs one, name it
@@ -400,28 +380,22 @@ as one phase's reply or one paragraph, in place of the whole output. A screensho
 they answer and writes them to the supplied `shots` directory, the only place its
 judge may read. `metadata.conditions` and `metadata.harnesses` restrict where it runs.
 
-`metadata.authoring` and `metadata.executor` select distinct execution modes;
-declaring both on a case, including through inherited variant metadata, is an error.
-
-| Executor           | Runs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `arrangement_eval` | One live author builds the page, receives the width preference and passage comment, and applies the browser user's decision; a scenario's `revision` then changes what the page is for, and `request` names another task whose request it starts from. Leaf uses its installed plugin and anchored comments; HTML uses chat and the page's copy route or a typed decision. Python retains the revisions, native traces, comparison screenshots and author accounting. One final live judge checks the outcome against its decision and revision starting points. `--from --judge pair` compares saved samples.                                                                                                                                                                                                                                               |
-| `usability_eval`   | Seeded pages read, resumed and revised, and live handoffs where the driver posts user updates through the served page. One agent rubric judges the task from canonical page state, active markup, data, events, delivery envelopes and the full native trace. The driver retains exact input, turn and progress observations as metadata; it does not grade per-case tags, card counts or word ratios. Fixtures are in `usability/fixtures/`.                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `delivery_eval`    | Comments posted between turns and mid-turn through the shared live session. `parent-keeps-leaf-responsive/during-work` adds a repair task and consecutive comments. The response-times query retains exact first feedback, answers and missing observations at a fixed cutoff. The fixture checks the retained repair; semantic rubrics judge answers and the published result. A completed addressed reply checks thread closure separately from task correctness and page content. Native parent and worker traces are retained by the session.                                                                                                                                                                                                                                                                                                            |
-| `website_eval`     | Runs the arm's hosted App Server adapter and installed plugin on its configured model and reasoning effort. Asks a page question and a contextual follow-up, without requesting page construction. Reads the replies and progress lines the agent posted from the page log, and the adapter's private page diagnostics for native turn status and follower completion after cleanup. Checks successful turns, replies and an unchanged page; judges whether the answers and visible progress lines address the user.                                                                                                                                                                                                                                                                                                                                         |
-| `reader_eval`      | Calibrates the screenshot judge: `dashboard/reader-seeded` and `reader-clean` each show it one triage board, with a seeded count defect or the correct count, and ask both whether the count matches the cards.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `fork_eval`        | Replays Leaf's conversation forks on short constructed conversations: `turn-end-check/*` for the clerk's turn-end check, `line-fork/*` for the line fork's working line on a thread message, `summary-fork` for the fork beside it that summarizes a long thread. The arm's Leaf builds the page and session and writes the question; `claude -p --resume` answers it from the rendered transcript; the arm's Leaf takes the answer, and the score reads what it took, so an answer it refuses fails either fork. Turn-end items are matched to labels by the words they rest on, a labelled edit must remove the stale words from the page, and the text judge reads every item and change; the judge reads the working line the line fork posted, the only answer a line fork gives, so that reading is the full score of any line case. Claude Code only. |
+| Executor           | Runs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `arrangement_eval` | One live author builds the page, receives the width preference and passage comment, and applies the browser user's decision; a scenario's `revision` then changes what the page is for, and `request` names another task whose request it starts from. Leaf uses its installed plugin and anchored comments; HTML uses chat and the page's copy route or a typed decision. Python retains the revisions, native traces, comparison screenshots and author accounting. One final live judge checks the outcome against its decision and revision starting points. `--from --judge pair` compares saved samples.                                                                                                                                                                                                                                       |
+| `usability_eval`   | Seeded pages read, resumed and revised, and live handoffs where the driver posts user updates through the served page. One agent rubric judges the task from canonical page state, active markup, data, events, delivery envelopes and the full native trace. The driver retains exact input, turn and progress observations as metadata; it does not grade per-case tags, card counts or word ratios. Fixtures are in `usability/fixtures/`.                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `delivery_eval`    | Comments posted between turns and mid-turn through the shared live session. `parent-keeps-leaf-responsive` adds a repair task and consecutive comments. The response-times query retains exact first feedback, answers and missing observations at a fixed cutoff. The fixture checks the retained repair; semantic rubrics judge answers and the published result. A completed addressed reply checks thread closure separately from task correctness and page content. Native parent and worker traces are retained by the session.                                                                                                                                                                                                                                                                                                                |
+| `website_eval`     | Runs the arm's hosted App Server adapter and installed plugin on its configured model and reasoning effort. Asks a page question and a contextual follow-up, without requesting page construction. Reads the replies and progress lines the agent posted from the page log, and the adapter's private page diagnostics for native turn status and follower completion after cleanup. Checks successful turns, replies and an unchanged page; judges whether the answers and visible progress lines address the user.                                                                                                                                                                                                                                                                                                                                 |
+| `reader_eval`      | Calibrates the screenshot judge: `dashboard/reader-seeded` and `reader-clean` each show it one triage board, with a seeded count defect or the correct count, and ask both whether the count matches the cards.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `fork_eval`        | Replays Leaf's conversation forks on short constructed conversations: `turn-end-check/*` for the turn-end check, `line-fork/*` for the line fork's working line on a thread message, `summary-fork` for the fork beside it that summarizes a long thread. The arm's Leaf builds the page and session and writes the question; `claude -p --resume` answers it from the rendered transcript; the arm's Leaf takes the answer, and the score reads what it took, so an answer it refuses fails either fork. Turn-end items are matched to labels by the words they rest on, a labelled edit must remove the stale words from the page, and the text judge reads every item and change; the judge reads the working line the line fork posted, the only answer a line fork gives, so that reading is the full score of any line case. Claude Code only. |
 
 The responsiveness workload uses the same stream session as other live evals.
 It does not force native compaction: that required a separate interactive driver,
 and these cases do not establish compaction as the cause of reply delays.
 
-`sidebar-page-at-900px` runs the complete authoring and render loop. Its
-`/instructions` diagnostic retains the read-only source probe, and `/live` checks
-the contrasting bounded live stream. The final live judge assesses complete chronological
-reading, usable space, and access to checks and navigation, including the cost of managing
-scroll positions in a short window. The instruction diagnostic assesses the source;
-it does not establish rendered behavior.
+`sidebar-page-at-900px` runs the complete authoring and render loop. The final live
+judge assesses complete chronological reading, usable space, and access to checks and
+navigation, including the cost of managing scroll positions in a short window.
 
 ## Isolation and models
 
@@ -429,12 +403,12 @@ Every provider runs in a fresh workspace outside the repository, under a home of
 own using only the host's login, so runs spend the signed-in accounts'
 usage and never an API key. On macOS, native authoring sessions use
 `authoring_sandbox` in `dev/leaf_dev/sandbox.py` to isolate shared `/tmp` content and
-host plugin payloads; their own `TMPDIR` holds scratch files. Read-only probes use
-their provider's restrictions. Each case has its own directory of staged inputs. Codex reading probes can use the installed Leaf tool. Their account connectors and web search are disabled. Eval defaults to serial provider calls and assertions for
-browser load. The decision round's user agent drives the page with the pinned
-Playwright CLI from development dependencies. Native Codex probes install the complete arm through the
-host Codex CLI's plugin installer in that home, and use the same CLI to run the
-read-only task. `MODELS` in `dev/leaf_dev/arms.py` owns author and simulated-user
+host plugin payloads; their own `TMPDIR` holds scratch files. Each case has its own
+directory of staged inputs. Codex authors run with web search and account connectors
+(`apps`) off. Eval
+defaults to serial provider calls and assertions for browser load. The decision round's
+user agent drives the page with the pinned Playwright CLI from development dependencies.
+`MODELS` in `dev/leaf_dev/arms.py` owns author and simulated-user
 pins; `JUDGE_MODELS` owns quality judges independently. Native Codex author turns
 use `MODELS["codex"]`; final live, pair and static screenshot judges use
 `JUDGE_MODELS["codex"]`. Native Codex author, live and pair turns use medium reasoning

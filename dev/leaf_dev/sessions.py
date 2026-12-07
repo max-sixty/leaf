@@ -28,6 +28,7 @@ from leaf_dev.eval_codex import CodexChild
 from leaf_dev.sandbox import (
     authoring_sandbox,
     authoring_sandbox_instructions,
+    child_home,
     claude_environment,
     claude_home,
 )
@@ -60,7 +61,7 @@ def claude_child(
     generated file."""
     dirs = list(dirs)
     (cwd / "tmp").mkdir(exist_ok=True)
-    home = claude_home(cwd.with_name(f"{cwd.name}-home"))
+    home = claude_home(child_home(cwd))
     command = [
         "claude", "-p", *args, "--model", model or MODELS[ClaudeCodeHarness.name],
         "--strict-mcp-config", "--permission-mode", "bypassPermissions",
@@ -171,7 +172,7 @@ class ClaudeSession:
         env: dict | None = None,
     ) -> None:
         self.prompt, self.stderr, self.timed_out = prompt, stderr, timed_out
-        self.native_sessions = cwd.with_name(f"{cwd.name}-home") / ".claude/projects"
+        self.native_sessions = child_home(cwd) / ".claude/projects"
         self.popen = claude_child(
             cwd,
             "--input-format",

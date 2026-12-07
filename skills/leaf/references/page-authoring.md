@@ -2,79 +2,54 @@
 
 ## Show the subject
 
-Before writing a view's words, decide what it shows. Ask what the user would otherwise
-have to picture or piece together from a description, and put that thing on the page
-in its own form:
+Before writing prose, decide what the view should show directly instead of asking the
+reader to picture or piece it together:
 
-- An existing interface is a screenshot, cropped or marked so the eye lands on the
-  point, and a visual change between two versions is a before-and-after pair of
-  captures (`authoring-evidence.md`, "Interactive and visual evidence").
-- A behavior, such as an interaction, a motion or a process over time, runs: in a live
-  sample the user operates (`live-samples.md`), or as previews the reader plays and
-  scrubs together. An order of events between actors is a timeline the reader steps
-  through.
-- A proposal or mechanism nothing can show yet is drawn: where things sit, what
-  contains, calls or feeds what, how a state changes, today beside the proposal, and
-  alternatives in one frame at one scale.
-- Numbers whose shape is the point, such as a trend, a ranking or groups on one scale,
-  are a chart, even when they compare the same measures across items. Label the
-  values the argument cites, and put exact values in a table below it when readers
-  need them.
-- Items the user reads one at a time and compares on the same facts, such as settings,
-  files or test results, are a table: a row per item, a column per fact, and rows
-  grouped or sorted by the fact they scan first. Values the user looks up, and
-  measures in units that can't share an axis, go in a table too.
-- Wording the user judges, such as code, a command or a message, is shown as the text
-  itself. When the point is what code does, such as what it draws or which rule wins,
-  show that effect in one of the forms above, with the code beside it.
+- **Existing interfaces**: a screenshot cropped or marked so the eye lands on the point;
+  for a visual change, a before-and-after pair (`authoring-evidence.md`, "Interactive and
+  visual evidence").
+- **Behavior or motion**: run it in a live sample (`live-samples.md`) or previews the
+  reader plays and scrubs together. Show an order of events between actors as a stepped
+  timeline.
+- **Unbuilt proposals or mechanisms**: draw them — placement, containment, data flow,
+  state changes, today beside the proposal, and alternatives in one frame at one scale.
+- **Numbers whose shape is the point** (trends, rankings, groups on one scale): a chart,
+  labeling cited values, with exact values in a table below when readers need lookup.
+- **Comparable items or lookup values** (settings, files, test results, mixed units): a
+  table with one row per item, one column per fact, grouped or sorted by the primary scan
+  dimension.
+- **Wording being judged** (code, commands, messages): show the text itself. When the
+  point is what code does, show its effect beside the code.
 
-The page's vocabulary provides most of these forms as widgets whose entries say what
-each shows ("Read the registry"). Use the one it offers rather than building the form
-yourself, and where the page has none, select the package that adds it
-(`leaf package list`).
+Use the widget the page's vocabulary provides for each form ("Read the registry"), or
+select the package that adds it (`leaf package list`).
 
-A drawing or chart makes its point through its geometry: where its marks sit, their
-sizes, and what contains or links them. Add one where that geometry makes a
-relationship or pattern the argument rests on easier to see than the words or a table
-would. Names sorted into a box per group show the grouping no more plainly than a table
-grouped the same way, and leave out the facts the table gives beside each name. A mark
-per counted item shows only the count, and boxes holding sentences show only the
-sentences. When the user has nothing to picture, as when they weigh a refactor's reasons
-and cost, leave the case in words and draw nothing.
-
-`authoring-evidence.md` says how to present each kind of evidence, and how to draw a
-figure of your own.
+Add a drawing or chart only when geometry makes a relationship or pattern clearer than
+words or a table: grouped boxes with no spatial meaning show less than a grouped table,
+and cases with nothing visual to picture (such as a refactor's rationale and cost) belong
+in prose. `authoring-evidence.md` covers evidence formats and custom drawings.
 
 ## Show what a claim rests on
 
-A claim the page makes about the work, such as a count, a cause, what code does or
-what a change changes, rests on material you read: the cases behind the count, the
-records of what happened, the code, the diff. Put that material on the page with the
-claim, quoted rather than retold, so the user can see what the claim means and check it
-without asking you or leaving the page. They often see in it what your summary left
-out. Quote a rule or other passage the claim turns on whole, conditions included, and
-excerpt a log or a diff to the lines that show the claim.
+Put the material behind each claim (the cases behind a count, records, code, or diff) on
+the page with the claim, quoted rather than retold, so the user can check it without
+leaving the page. Quote a rule or condition whole; excerpt logs or diffs to the lines
+that establish the claim.
 
-How long the material is decides where it goes, not whether it goes on the page. The
-case or the few lines that show the claim most plainly stand beside it, and the rest,
-such as every case behind a count or a whole diff, stays on the page; "Reading cost"
-says when to collapse it. Collapsing already keeps a source out of what the reader
-faces on arrival, so a collapsed source stays whole. A link to where the material lives
-goes beside the material rather than in its place, except where the reader has no
-reason to check the claim, as with a fact they already hold or a status they take on
-trust, such as a passing CI run. Where the cases are too many, too large or private to
-show, show those the claim turns on and say how to reach the rest.
+Put the key case or lines beside the claim and keep the rest on the page, collapsed behind
+`<details>` when it is long ("Reading cost"). A collapsed source already stays out of
+arrival reading, so keep it whole. Put links beside the quoted material rather than in its
+place, except for facts the user already holds or routine status they take on trust (such
+as a passing CI run). Where cases are too many, large, or private to include, show the
+decisive ones and say how to reach the rest.
 
 ## Develop the work
 
-Choose the material from what the reader needs to understand or decide about the
-subject. The document you write presents that subject; being asked to draft or
-revise it does not make its wording the subject of the decision.
+Choose material from what the reader needs to understand or decide about the subject;
+being asked to draft or revise a page does not make its wording the subject.
 
-For a recommendation that changes behavior, show the result as it is and as it
-would be, filled in with a representative case's content: its inputs, relevant state and result.
-A description of what the result should contain, or of how to test it, is a
-specification, not the result. For a proposed import report:
+For a recommendation that changes behavior, show the before and after on a representative
+case with real inputs, state, and output rather than a specification of what it should do:
 
 <example>
 <bad reason="Specifies the report instead of showing it.">
@@ -89,82 +64,54 @@ Good: "Missing currency — 3 imports: rows 8, 19, 27."
 </good>
 </example>
 
-The result can be an experience someone uses or a mechanism that determines an
-outcome. Develop enough of it to judge the benefit and cost you recommend. Make an
-interaction operable when trying it reveals more than seeing its states together.
-
-Use real material where available. Fill gaps needed to demonstrate a proposal with
-plausible fictional content, clearly labeled as illustrative. This lets the reader
-judge a design before it is implemented or tested, while a claim about real behavior
-rests on real material ("Show what a claim rests on"). Keep the distinction visible
-beside the demonstration. `authoring-evidence.md` says how to present each kind of
-evidence; `live-samples.md` owns operable Leaf examples.
-
-Compose the page from that material. Explain the conclusion, reasons, costs and
-limits beside the result they concern, and remove descriptions the result makes
-unnecessary. Let the reader's task determine how much of each finding to develop.
+Make an interaction operable when trying it reveals more than static states. Use real
+material where available; where a proposal needs illustrative content, label it clearly as
+illustrative so it stays distinct from real evidence ("Show what a claim rests on").
+Explain conclusions, costs, and limits beside the result and cut descriptions the result
+makes redundant.
 
 ## Reading cost
 
-Give the main result and the material supporting it the most attention and space.
-Write headings that tell a scanning reader what each part establishes. Use the
-user's context to leave out explanations and background they already have.
+Give the main result and its backing the most prominent space. Write headings that tell a
+scanning reader what each part establishes, and skip background the user already has.
 
-Keep essential content visible. Collapse optional detail when it saves enough reading
-to justify finding and opening it; short qualifications and evidence needed for a
-judgment belong beside that judgment. Keep disclosure controls reachable, and make
-nested disclosures reveal substantial content of their own.
-
-Preserve the meaning and units of facts you use. Check derived quantities against their
-inputs, and keep uncertainty and evidence limits beside the claims they qualify. When
-your findings contradict the user's supplied facts, show the discrepancy explicitly.
-Explain an unfamiliar term where the reader meets it, in a gloss they can open beside
-the phrase without leaving the sentence.
+Keep essential content visible; collapse optional detail behind `<details>` when it saves
+enough arrival reading to justify opening it, leaving short caveats and judgment evidence
+visible. Preserve units and meaning, verify derived numbers against their inputs, surface
+contradictions with supplied facts explicitly, and define unfamiliar terms in an inline
+gloss where they first appear.
 
 Link each pull request, issue, commit, URL, and file or source line with a known
 destination in every section, decision and reply that names it. The user reaches each
 of those on its own, from the contents or On Me, and opens what it names from there to
-check it. A fragment link to an id on the page, such as `<a href="#decision">`, shows
-the reader where it points while they point at or focus it: the place's name and first
-lines, a question's answer, and the threads about it.
+check it. A fragment link (`<a href="#decision">`) previews its target's name, first
+lines, answer, and threads on hover or focus.
 
 ## Composing a page
 
-Arrange the material so the reader can do the task with little navigation or memory.
-Put alternatives at a comparable scale, controls beside the results they change, and
-an explanation beside the evidence it interprets. Use the registry's semantic HTML,
-widgets and class idioms for those roles, including the `.lf-metric` entry
-for a metric. Arrange an experiment's results so each variant's effect against its
-baseline reads without arithmetic, and show what each variant changed beside its
-effect.
+Arrange material so the reader works with little navigation or memory: alternatives at one
+scale, controls beside what they change, explanations beside their evidence, and
+experiment results arranged so each variant's effect against its baseline reads directly
+beside what the variant changed. Use semantic HTML, widgets, and class idioms (such as
+`.lf-metric`) for those roles.
 
-Choose the Layout after the content: `layout-column` supports a sequence of views,
-including wide diagrams and comparisons; `layout-sidebar` keeps context beside a
-working region; `layout-workspace` lets the user work within one screen. A Layout is a
-class on `main`. `page-layout.md` owns their geometry, custom arrangements, bounds,
-tiles, and pages with tabs or parts.
+Choose the Layout after the content, as a class on `main`: `layout-column` for a sequence
+of views (including wide figures and comparisons), `layout-sidebar` for persistent context
+beside a working region, and `layout-workspace` for single-screen work (`page-layout.md`
+owns geometry, widths, bounds, tiles, tabs, and parts).
 
-A dashboard the reader glances at keeps its working state in the first window, since
-a glance doesn't scroll.
-Keep each relevant setting or status, its evidence and the reader's next action together
-in that window, and spend as little of it as the page allows on the title, the premise
-and supporting reading. By default that means a title and premise of a line or two,
-`--package ui` (`extending-leaf.md`, "Cascade layers, sheets, and tokens"), and the working surface
-first, with supporting reading below it or in later parts. A workspace fills the window
-from the title's left edge; a dashboard whose detail the reader may read on down is
-usually a `layout-sidebar` page with its regions side by side, so they share the window
-rather than stacking past it.
+A glanceable dashboard keeps its working state, evidence, and next action in the first
+viewport with a brief title and premise (typically `--package ui` with the working surface
+first, using `layout-workspace` for a full-viewport tool or `layout-sidebar` when detail
+continues below).
 
-Comment markers appear in the margin or over their targets; the reader hides them with
-`g H`, or the leaf's menu → Annotations → Hide annotations, to read what's under one.
+Comment markers appear in the margin or over their targets; the reader toggles them with
+`g H` (or Leaf menu → Annotations → Hide annotations).
 
 ## Contents navigation
 
-Give a long scrolling document a contents outline so the reader can move between
-sections and see where they are; a document short enough to take in at a glance needs
-none.
-
-Place the contents outline right after the title inside a reading column:
+Give a long scrolling document a contents outline; skip it on a page short enough to scan
+at a glance. Place `<lf-toc>` right after the title inside a reading column:
 
 ```html
 <main class="layout-column">
@@ -174,111 +121,70 @@ Place the contents outline right after the title inside a reading column:
 </main>
 ```
 
-Under a mouse on desktop with room in the start gutter, it rests fixed along the margin
-as a reading map whose labels show over the page when the reader points at it; on a
-narrow window or under touch it stays in flow as a disclosure. Where an always-open
-outline column suits the document better, put it in a sidebar's `layout-track` instead
-(`page-layout.md`, "A sidebar page"). Put a verdict or status the reader should see at
-once at the top of the body, and detailed evidence and history in the body or behind a
-disclosure.
-
-Workspaces and root page tabs have their own navigation, and so does a
-page of parts, whose column parts each take their own outline right after their title.
+On desktop with gutter room, it floats in the start margin and expands on hover; on narrow
+or touch screens it renders in flow as a disclosure. For an always-open outline column,
+place it in a sidebar's `layout-track` (`page-layout.md`, "A sidebar page"). Put verdicts
+or status at the top of the body, with detailed evidence below or collapsed. Workspaces,
+root tabs, and pages of parts supply their own navigation (column parts take their own
+`<lf-toc>` after their title).
 
 ## Style the page
 
-Leaf bundles two themes (the main skill's "Author the page"): `ui` for operational
-surfaces (neutral canvas, 14 px sans, compact headings and spacing, ruled native
-tables, themed controls, and `<pre><code>` blocks, plus `reading-prose` for opt-in
-editorial regions) and `reading` for long-form writing (warm paper, 17 px serif,
-editorial prose rhythm). Leaf draws its class idioms, such
-as `.lf-callout`, on every page, so a page of ordinary content needs no CSS of its
-own: polish it through clearer content and hierarchy within that treatment. Where the
-task calls for a design of its own, such as an instrument, an arrangement, or a look
-the user asks for, write it in ordinary CSS. A page whose design is wholly its own, such as an existing site, a
-mockup or a page the user brings, selects no theme instead, leaving `ui` and `reading` out of
-its packages, so it starts from the browser's defaults, its tables, code blocks and
-controls included, and none of the theme shows through its rules; Leaf's widgets,
-idioms, threads and panel keep their own faces either way.
-`leaf package list` names the other themes a page can select. Page CSS stands above every theme rule
-without `!important` or extra specificity, and an element rule of its own, such as
-`table`, `code` or `blockquote`, replaces only the properties it names, so set the rest
-too wherever the theme's would show through. Wrapping elements the theme already
-styles in a card adds visual weight without meaning; give a card a grouping or
-interaction to express.
+Leaf bundles two themes (see `SKILL.md`, "Author the page"): `ui` for operational pages
+(neutral canvas, 14 px sans, compact spacing, ruled tables, themed controls, and
+`.reading-prose` for opt-in editorial blocks) and `reading` for long-form writing (warm
+paper, 17 px serif). Leaf styles its class idioms (such as `.lf-callout`) on every page,
+so ordinary content needs no page CSS. Write ordinary CSS only for a custom instrument,
+arrangement, or requested look. For a wholly custom site or mockup, omit both themes so
+the page starts from browser defaults (Leaf's widgets, idioms, threads, and panel keep
+their own styling); `leaf package list` lists other installed themes. Page CSS overrides
+theme rules without `!important`, replacing only the properties it sets on elements like
+`table`, `code`, or `blockquote`. Avoid wrapping already-styled elements in decorative
+cards without a grouping or interaction role.
 
-Restyle the whole page through the theme's tokens on `:root` rather than rules on
-`body`, so Leaf's widgets, threads and panel follow the page. Three colours carry a
-palette: `--lf-paper` for the ground, `--lf-ink` for text and `--lf-accent` for
-links. Leaf steps the neutral colours of every surface from the first two,
-and the page's own rules read them too: `--lf-card`, `--lf-field`, `--lf-muted`,
-`--lf-rule` and `--lf-border`. The faces are `--lf-serif` for prose, `--lf-sans` for
-labels and controls and `--lf-mono` for code, and `--lf-r` sets every corner. A palette made for one
-scheme also sets `color-scheme: light` or `dark`, so the tokens it leaves alone take
-that scheme's values. `--lf-col` sets the reading column's width, and `ui` sets tighter
-working spacing steps (`--lf-sp-1` to `--lf-sp-5`).
+Restyle a themed page through `:root` tokens rather than rules on `body`, so Leaf's
+widgets, threads, and panel follow the page: `--lf-paper` (ground), `--lf-ink` (text),
+and `--lf-accent` (links), from which Leaf derives `--lf-card`, `--lf-field`,
+`--lf-muted`, `--lf-rule`, and `--lf-border`. Set `--lf-serif`, `--lf-sans`, `--lf-mono`
+for fonts, `--lf-r` for corners, `--lf-col` for column width, and `color-scheme: light` or
+`dark` for single-scheme palettes. `ui` sets tighter spacing steps (`--lf-sp-1` to
+`--lf-sp-5`).
 
-The page is `body`. One `main` directly inside it holds the page's content, its title
-included, and carries its Layout. Site furniture around that content, such as a
-site-wide header, navigation or footer, can stand beside `main`, where comments,
-revisions and checks cover it as they cover `main`. `page-layout.md`, "Layouts", says
-how to lay out what stands beside it.
-
-Leaf pads `body`'s head by the phone's status bar. Leaf's panel
-stands over the page's foot and takes no room, so lay the page out in the whole
-window. Set the page's ground in
-`--lf-paper`, which the theme paints the window in. A page that takes no theme
-paints its own ground on `html`, since `body` is a container, which keeps its own
-background off the window below a short page. It also sets `--lf-paper` and
-`--lf-ink` to its ground and text colours, so Leaf's panel, thread cards and
-widgets stand on that ground rather than the browser's white. A reset
-that zeroes `body`'s padding, or an app shell whose own box scrolls, puts
-`padding-top: env(safe-area-inset-top)` on whatever scrolls. A box page CSS makes opaque,
-such as a sticky bar, uses `background: var(--lf-ground)` to match its containing
-surface; cards and playground previews set this property for their contents.
-`page-layout.md`, "Page CSS and Leaf's controls", says how page CSS meets Leaf's own
-controls.
-
-`page-checkpoints.md`, "Page diagnostics", describes the optional source inventory
-for inspecting how much CSS a page adds and where it comes from.
+Put page content (including the title) in one direct `<main>` under `body` carrying the
+Layout; site-wide headers, navigation, or footers can stand beside `main` (`page-layout.md`,
+"Layouts"). Leaf pads `html` for the phone status bar, paints the canvas from
+`--lf-paper`, and overlays its panel at the foot without taking layout room. An unthemed
+page sets `--lf-paper` and `--lf-ink` on `:root` so both canvas and Leaf's chrome match;
+only a custom scrolling shell that overrides `html` padding keeps
+`padding-top: env(safe-area-inset-top)`. Opaque page chrome such as a sticky bar uses
+`background: var(--lf-ground)` to match its surface (cards and playground previews set it
+for their descendants). See `page-layout.md`, "Page CSS and Leaf's controls", and
+`page-checkpoints.md`, "Page diagnostics".
 
 ## Read the registry
 
-Use the registry's elements and class idioms for what they record or do.
-`leaf page vocabulary <page>` prints the vocabulary the page is written in: ordinary
-keys are element names or CSS selectors, `$` keys are facts shared across the layer,
-and `$instructions` holds the packages' shared instructions by audience (`author`,
-`coordinator`, etc.), which can steer which entries you pick:
+Inspect the page's vocabulary (`leaf page vocabulary <page>`) and read author instructions
+before writing widget markup:
 
 ```bash
 leaf page vocabulary <page> | jq -r '.["$instructions"].author // empty'
 leaf page vocabulary <page> | jq 'with_entries(select(.key | startswith("$") | not))
     | map_values(.description)'
 leaf page vocabulary <page> | jq '.["lf-options"], .[".lf-lede"], .["$series"]'
-```
-
-Before writing markup, read the author instructions for the entries you will use,
-including any example you copy (`leaf page instructions` closes `--use` over entries in
-each example and contracts in its inputs/outputs):
-
-```bash
 leaf page instructions <page> --use lf-options --use .lf-lede | jq -r '.author // empty'
 ```
 
-Both `$instructions` and `leaf page instructions` return a JSON map from audience to
-text. When you or an agent you assign takes another role a package names, such as a
-contract's `producer` or a `coordinator`, read that audience's text; `--contract`
-selects a data contract directly.
+Ordinary keys are element tags or CSS selectors; `$` keys hold shared layer facts;
+`$instructions` maps audiences (`author`, `coordinator`, `producer`, etc.) to text.
+`leaf page instructions` expands `--use` across examples and contracts; `--contract` reads
+a data contract directly.
 
 ## Document scaffold
 
-Write a complete HTML document whose head has a title and description; Leaf adds the
-encoding, theme, runtime and viewport when it serves the page. Put page CSS in
-`<style>` and JavaScript in `<script>` (`page-behavior.md`). Give every `lf-*` element
-an explicit end tag.
-
-The title and description represent the page outside it, in a tab, a search result or
-a pasted link, so write a description that makes sense on its own.
+Write a complete HTML document with `<title>` and a standalone `<meta name="description">`
+(used in tabs and link previews); Leaf injects encoding, theme, runtime, and viewport. Put
+page CSS in `<style>` and scripts in `<script>` (`page-behavior.md`), and close every
+`lf-*` element explicitly:
 
 ```html
 <!doctype html>
@@ -295,93 +201,54 @@ a pasted link, so write a description that makes sense on its own.
 
 ## Markup
 
-Widget attributes carry scalars and children carry prose; a member of a compound widget
-takes its name in `label`, as an option card and a board card do, and shows its title
-in its own HTML, a leading `<strong>`. A widget whose body is data, such as `lf-code`,
-holds escaped text in a `<pre>`. Escape `&` first, then `<` and `>`.
+Widget attributes hold scalars and children hold prose. Compound-widget members carry
+their name in `label` and show their visible title as a leading `<strong>`. A widget whose
+body is data or Markdown (such as `lf-code`) holds its text in an inline
+`<script type="text/plain">`, unescaped, or in a `<pre>` with `&`, then `<` and `>`,
+escaped; use `<pre>` where the text contains `</script>` or inside a thread reply. One
+newline right after either opening tag is dropped. Format filenames and paths in `<code>`.
 
-Format filenames and paths as inline code.
+Write LaTeX formulas in `<code class="language-math">` (escaping `&`, `<`, `>`): inline in
+prose, or inside `<pre id="…">` for display math. `page check --render` flags unreadable
+LaTeX, and comments quote formulas by their LaTeX.
 
-Write a formula in LaTeX in a `<code class="language-math">`, escaping `&`, `<` and `>`
-as in any HTML text: inside a sentence it reads as an inline formula, and as the code
-of its own `<pre>`, which takes an id like any block a reader points at, as a display
-formula. Leaf typesets the LaTeX in the surrounding text's size and colour,
-`page check --render` reports a formula it can't read, and a comment quotes a formula
-by its LaTeX.
+Present quoted text in its own form: code and structured data (such as JSON tool output)
+syntax-coloured in `<pre><code class="language-…">`, Markdown rendered in a previewing
+text document (`authoring-evidence.md`, "Source files and media") — or coloured as
+Markdown source when embedded tags like `<example>` carry meaning, or literal
+`<pre><code>` when Markdown syntax itself is the subject — and plain logs uncoloured. Name
+languages from `$languages.names` or bundled aliases (`language-js`, `language-sh`; `page
+check` flags unknown names). Format example code idiomatically while keeping it working;
+quote real source verbatim. Give wide code blocks (over ~80 characters) `data-width="wide"`
+so wrapped lines don't break indentation (`page-layout.md`, "Bounds and widths").
 
-Show quoted text as a reader of its language reads it, whoever wrote the text and
-whoever it is for: code and data coloured, Markdown rendered, and only text in no
-language, such as a log, literal and uncoloured.
+For a horizontal scroll container, put `class="lf-scroll"` on the box: it scrolls sideways
+(`overflow-x: auto; min-width: 0`), lets media inside keep its drawn width (`max-width: none`),
+and adds containment, keyboard access, and scroll cues (page CSS can still override
+`overflow-x` at breakpoints). For vertical bounds, see `page-layout.md`, "Bounds and widths".
 
-Show source snippets as `<pre><code class="language-javascript">…</code></pre>`, and
-put the same block inside a code excerpt with numbered lines for a walkthrough. Name
-the actual language from `$languages.names` or a bundled grammar's alias, such as
-`language-js` and `language-sh`. Leaf colours a native `<pre><code class="language-…">` block on pages wearing the `ui`
-or `reading` theme, and inside Leaf-rendered Markdown and threads; on an unthemed page, author code blocks keep the author's own styling. Format example code with the language's usual indentation and line breaks,
-even where it reached you with several statements or fields packed onto a line, and keep
-it working when you reformat it. Quote source verbatim when quoting it.
-Data in a language Leaf colours, such as JSON a tool returned, goes in a code block
-named for its language, even beside plain samples, with its values exact, `…` included,
-and laid out so the reader can pick out each field and compare values down a column.
-A code block wraps lines longer than the column's 80 or so characters, which breaks the
-indentation the reader follows. Give a block with longer lines `data-width="wide"`
-(`page-layout.md`, "Bounds and widths").
-
-Show Markdown you quote, such as a rule from a doc, a pull request's description or a
-prompt an agent receives, in a text document that previews it, with its exact Markdown
-a tab away (`authoring-evidence.md`, "Source files and media"). The preview draws
-tags in the text as HTML, so show text whose own tags carry its meaning, such as a
-prompt's `<example>` blocks, as its source alone, coloured as Markdown. Where Markdown
-syntax is itself the subject, show it literally in `<pre><code>`.
-
-For a custom horizontal scroll area, set `overflow-x: auto` and add
-`class="lf-scroll"` to that same box. Leaf contains its positioned descendants and
-adds keyboard access and continuation cues when content exceeds the box. Its CSS may
-change overflow at a breakpoint; Leaf measures the declared surface, never all of its
-descendants. Leaf fits media to its container (below), so an image or SVG meant to
-scroll in the box needs `max-width: none`. For a box that scrolls vertically, see
-`page-layout.md`, "Bounds and widths".
-
-Leaf fits an image or SVG to its container on every page. On a page in the `reading`
-theme (or inside `.reading-prose` on a `ui` page), Leaf also wraps plain `<pre>` lines
-and gives `<table>` `display: block` scrolling so its columns size to their content. It puts each line of a `<pre>` in a `<span data-lf-pre-line>`, so the rows a line wraps onto
-hang from its indent behind a mark; a selector such as `pre span` reaches those spans
-too. A block whose columns must line up past its container's width, such as a diagram
-drawn in characters, keeps its lines with `white-space: pre` and scrolls them sideways. Such
-a block or a table scrolls inside a box that sets its own width, such as the column, a
-panel or any other block. A box that takes its width from its content, such as a flex
-item or a grid `auto` track, widens to its lines or the table's columns instead, past
-a phone's window if they need it, so give that box `min-width: 0` to keep it scrolling
-inside. On a `ui` page outside `.reading-prose`, or on an unthemed page, tables keep
-native `display: table` layout and plain `<pre>` blocks do not wrap, so put a wide table
-or code block in a box of its own that scrolls sideways, as above. Text that can't break, such as a bare identifier or a cell kept on
-one line, holds its column at its full length, and once the table scrolls sideways,
-prose in the other columns wraps a word per line. Under the editorial table treatment
-(`reading` or `.reading-prose`), put identifiers in
-`<code>`, which can break inside a cell, and write each row's name as its first cell,
-a `<th scope="row">`: a `<code>` name that is all the heading holds stays whole, up to
-a third of the column, and the names stay in view while the other columns scroll. Keep
-the columns to what fits at the narrowest width the page's readers use.
+Leaf fits images and SVGs to their container on every page. Under `reading` or
+`.reading-prose`, plain `<pre>` wraps lines inside `<span data-lf-pre-line>` (so
+selectors like `pre span` match them; keep `white-space: pre` with horizontal scroll for
+aligned ASCII art) and `<table>` uses
+`display: block` scrolling; give flex or `auto` grid items holding a scrolling table or
+code block `min-width: 0` so they scroll inside the column instead of widening it. On `ui`
+outside `.reading-prose` or unthemed pages, wrap wide tables or `<pre>` blocks in an
+`lf-scroll` container. Under editorial tables, wrap identifiers in `<code>` so they break
+inside cells, and put each row's name in `<th scope="row">` so it stays whole (up to a
+third of the column) and visible while columns scroll.
 
 ## Stable anchors
 
-Give each section, major block and Leaf element a stable, meaningful `id` on the
-smallest element a user would point at. A user comments on words by selecting them and
-on anything else by pointing at it, with Alt-click or by pressing `s` for Select mode
-and then the target or its hint. A pointed comment lands on the nearest element
-around the pointer that has an id. So each block they would point at whole, such as a
-picture, a drawing, a code block, a table or an aside, needs an id of its own, on
-itself or on a block that holds only it and its caption, such as its `<figure>` or its
-table cell. An inline wrapper, such as a link around a picture, has only the box of a
-line of text, so there the id goes on the picture. One id around several such blocks,
-as on a table of screenshots, puts a comment aimed at any one of them on the whole
-table. Where a wrapper holds only one child that fills it, put the id on the child.
+Give every section, major block, and Leaf element a stable, meaningful `id` on the
+smallest element a reader would point at (Alt-click or `s` Select mode lands on the
+nearest enclosing `id`). Put the `id` directly on a standalone image, drawing, code
+block, table, or aside — or on a tight wrapper such as `<figure>` holding only it and its
+caption — rather than on an inline wrapper like `<a>` or a shared parent of several
+blocks (`page check` flags missing, inline-wrapped, and wide targets). Where a wrapper
+holds only one child that fills it, put the id on the child.
 
-Group a heading with its eyebrow or subtitle in `<hgroup>` and put the id on the
-`<hgroup>`.
-When that title starts a section with an id, the `<section>` carries the address
-instead.
-
-Threads, reading position and version comparison all find a block by its id, so a
-rewritten paragraph keeps its id. A heading offers the reader a link to that address, so
-a heading with no id on it, its `<hgroup>` or the section it opens offers none.
+Group a heading with its eyebrow or subtitle in `<hgroup id="…">`; when it opens a
+`<section id="…">`, the section carries the address. Keep element ids stable across
+revisions so threads, reading position, and diffs stay anchored; headings without an id
+on themselves, their `<hgroup>`, or their `<section>` offer no anchor link.

@@ -41,7 +41,7 @@ export const undoCandidates = (
 // Leaf has one to give (`unavailable`), and whether `lf-undo` would take back the action
 // in force (`undoable`), which a verb holding a state for each unit says on each unit. A
 // verb the agent writes reads as one the user may neither act on nor take back.
-export const widgetState = ({ state, actions }               )              =>
+const widgetState = ({ state, actions }               )              =>
   immutable(
     Object.fromEntries(
       Object.entries(state).map(([verb, held]) => {
@@ -79,7 +79,7 @@ const selections
 // The captured widgets, of the page's markup and of messages'
 // (records/widget-descriptors.js), which change with each revision and each message
 // whose markup is captured; and each widget's folded state.
-export const descriptorsAtom = selectPart((root) => root.document.descriptors).atom;
+const descriptorsAtom = selectPart((root) => root.document.descriptors).atom;
 const foldedWidgetsAtom = selectPart((root) => root.effective.widgets).atom;
 
 // The `state` of widget `id` as the application's current reading holds it, which the

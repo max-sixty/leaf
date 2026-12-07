@@ -29,7 +29,8 @@
    asked again with `request.last` set, which says
    nothing else will show the thread, so the floating panel takes any thread then; a
    second refusal leaves the thread unopened. These are the placements Leaf forces,
-   whatever the user chose: a resolved thread, which no card draws; one whose passage
+   whatever the user chose: a resolved thread holding no draft, which no card draws; one
+   whose passage
    the page doesn't draw; and every thread about a passage on a phone-width window,
    where no margin card stands (margin-projection.js, the user's choice). A
    thread about the whole page always opens in the panel, which never declines one. The
@@ -122,7 +123,7 @@ import { focusDestination, focused, onCurrentLocation } from "../../dom/focus.js
 import { presented } from "../../dom/geometry.js";
 import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";
 import { replyThreadKey } from "./replies.js";
-import { threadNamed, threadStateAtom } from "./state.js";
+import { draftThread, threadNamed, threadStateAtom } from "./state.js";
 import { heldThread, openingPart, threadIn } from "./focus.js";
 import { showHeld } from "./held-news.js";
 import { surfaceFocusTarget } from "./surfaces.js";
@@ -770,9 +771,9 @@ export function createThreadDestinations({
             continue;
           }
           // Nor does a resolved thread go back: the page draws one only in a seat's
-          // Resolved disclosure, or in a card while a reply is being written in it
-          // (features/annotation-inventory.js, `threadHasDiscussion`), and the reply
-          // being written is the one the primary holds. It goes back once reopened.
+          // Resolved disclosure, or in a card while it stands on the page with a live
+          // reply or unsent draft (`records/thread/replies.js`, `standsOnPage`), and any
+          // reply being written is the one the primary holds. It goes back once reopened.
           if (thread.resolved) continue;
           await openPageThread(thread.id, {
             part: "thread",
@@ -838,7 +839,7 @@ export function createThreadDestinations({
     const route = threadDraft(context);
     if (!route) return null;
     const { part, name } = route;
-    const thread = threadNamed(name, readAtom(threadStateAtom));
+    const thread = draftThread(route, readAtom(threadStateAtom));
     if (!thread) return null;
     if (part === "reply")
       return openPageThread(thread.id, {
@@ -862,7 +863,7 @@ export function createThreadDestinations({
   // taken back while an answer stands on it, which opens no editor.
   function threadHolding(context        ) {
     const route = threadDraft(context);
-    const thread = route ? threadNamed(route.name, readAtom(threadStateAtom)) : null;
+    const thread = route ? draftThread(route, readAtom(threadStateAtom)) : null;
     if (!thread || route?.part !== "rewrite") return thread;
     const message = thread.msgs.find(({ id }) => id === route.name);
     return message && editable(message) && !deleted(message) ? thread : null;

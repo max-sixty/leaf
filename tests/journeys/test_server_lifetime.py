@@ -18,7 +18,6 @@ from interact_support import (
     append_carried_log_record,
     declared,
     fetch,
-    fetch_hanging_up,
     install_payload,
     page_packages,
     publish,
@@ -73,8 +72,7 @@ def test_page_init_restarts_a_served_page_under_the_sessions_wait(
             return response.headers["Leaf-Server"]
 
     # The record names the serving incarnation, which its responses carry as
-    # `Leaf-Server`. Read the record rather than the server: a fetch the server
-    # closes leaves the port in TIME_WAIT, and the restart would wait that out.
+    # `Leaf-Server`.
     original = server_model.running_server(page_dir)
     assert original is not None
     before = original["server_id"]
@@ -98,13 +96,11 @@ def test_page_init_restarts_a_served_page_under_the_sessions_wait(
     )
 
     selection = _another_selection(page_dir) if changed else []
-    # Reusing the recorded URL can wait through native TCP cooldown before
-    # preparation finishes, independently of the session's continued watch.
     revendored = subprocess.run(
         [*LEAF_COMMAND, "page", "init", *selection, str(page_dir)],
         capture_output=True,
         text=True,
-        timeout=hosting_model.PORT_WAIT_SECONDS + STATED_TIMEOUT,
+        timeout=STATED_TIMEOUT,
         check=False,
     )
     assert revendored.returncode == 0, revendored.stderr
@@ -218,7 +214,7 @@ def test_init_restarts_a_served_page_onto_the_replacement_contract(
         "text": "Can the replacement route this?",
         "attempt": "replacement_route_1",
     }
-    status, body = fetch_hanging_up(endpoint, json.dumps(comment).encode())
+    status, body = fetch(endpoint, json.dumps(comment).encode(), token=None)
     assert status == 200, body
 
     project_layer = page_dir.parent / ".leaf"
@@ -437,25 +433,50 @@ def test_server_start_hands_the_page_to_a_process_of_its_own(page_dir):
     assert response.headers["Leaf-Server"] == service["server_id"]
 
 
-def test_server_start_forwards_flags_and_returns_service_output(page_dir):
-    """`server start` states nothing about a serve itself. The flags go verbatim
-    to the service it spawns and the account comes back from there, so the
-    lifetime a flag declared and the refusal a running server earns are both that
-    process's own words, carried out with its exit status."""
-    persistent = start_server_command(page_dir, "--lifetime", "persistent")
-    assert persistent.returncode == 0, persistent.stderr
-    assert json.loads(persistent.stdout)["lifetime"] == "persistent"
-    assert read_record(page_dir / "service.json")["lifetime"] == "persistent"
-    assert service_model.page_claim(page_dir) is None
+def test_server_start_forwards_flags_and_restarts_in_place_on_flag_change(page_dir):
+    """`server start` forwards `--lifetime` and `--host` to the service it spawns,
+    restarting in place (preserving the port) when `--host` or `--lifetime persistent`
+    changes how a running server serves, while still refusing `--lifetime persistent`
+    when another live session holds the page."""
+    # Start a session server owned by session-a, then verify another session cannot
+    # upgrade it to persistent (refused before stopping).
+    session_started = start_server_command(page_dir, session_id="session-a")
+    assert session_started.returncode == 0, session_started.stderr
+    session_url = json.loads(session_started.stdout)["url"]
+    session_port = urllib.parse.urlsplit(session_url).port
+    assert read_record(page_dir / "service.json")["lifetime"] == "session"
 
-    refused = start_server_command(page_dir, "--host", "devbox.corp.example")
+    refused = start_server_command(
+        page_dir, "--lifetime", "persistent", session_id="session-b"
+    )
     assert refused.returncode != 0
     said = json.loads(refused.stdout)
-    assert "already serving at" in said["error"]
-    assert "server stop" in said["error"]
-    # A refusal, so a caller reading the URL there reads no URL.
+    assert "leaf page claim" in said["error"]
     assert "url" not in said
-    assert service_model.page_claim(page_dir) is None
+    assert read_record(page_dir / "service.json")["lifetime"] == "session"
+
+    # The owning session upgrades it to persistent in place, keeping the port.
+    upgraded = start_server_command(
+        page_dir, "--lifetime", "persistent", session_id="session-a"
+    )
+    assert upgraded.returncode == 0, upgraded.stderr
+    upgraded_out = json.loads(upgraded.stdout)
+    assert upgraded_out["lifetime"] == "persistent"
+    assert urllib.parse.urlsplit(upgraded_out["url"]).port == session_port
+    assert read_record(page_dir / "service.json")["lifetime"] == "persistent"
+
+    # Changing --host restarts in place on the new hostname, keeping port & lifetime.
+    rehosted = start_server_command(
+        page_dir, "--host", "devbox.corp.example", session_id="session-a"
+    )
+    assert rehosted.returncode == 0, rehosted.stderr
+    rehosted_out = json.loads(rehosted.stdout)
+    parsed = urllib.parse.urlsplit(rehosted_out["url"])
+    assert parsed.hostname == "devbox.corp.example"
+    assert parsed.port == session_port
+    assert rehosted_out["lifetime"] == "persistent"
+    assert read_record(page_dir / "service.json")["host"] == "devbox.corp.example"
+    assert read_record(page_dir / "service.json")["lifetime"] == "persistent"
 
 
 def test_a_sessionless_server_ignores_a_stale_claim_and_requires_explicit_stop(
@@ -710,3 +731,74 @@ def test_server_stop_reports_a_server_that_exits_as_soon_as_it_is_disabled(
     monkeypatch.setattr(hosting_model, "write_service", write_and_wait_for_exit)
     assert hosting_model.cmd_stop(page_dir) is True
     server.wait(timeout=STATED_TIMEOUT)
+
+
+def test_in_place_plugin_update_restarts_host_server_after_old_dir_is_deleted(
+    page_dir, tmp_path
+):
+    """Replacing a plugin directory in place (as Codex and Antigravity updates
+    do) restarts a `--host` (`bind="::"`) server onto the new copy at its
+    recorded URL, even when the server was started from that deleted directory and
+    a client holds a keep-alive connection open across the restart."""
+    publish(page_dir)
+    session_env = harness_model.scrubbed_environment() | {
+        "CLAUDE_CODE_SESSION_ID": "in-place-swap",
+        "CLAUDE_PID": str(os.getpid()),
+    }
+    plugin_dir = tmp_path / "plugins" / "leaf"
+    install_payload(plugin_dir)
+    started = subprocess.run(
+        [
+            str(plugin_dir / "bin" / "leaf"),
+            "server",
+            "start",
+            "--host",
+            "127.0.0.1",
+            str(page_dir),
+        ],
+        cwd=plugin_dir,
+        env=session_env,
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert started.returncode == 0, f"{started.stdout}{started.stderr}"
+    url = json.loads(started.stdout)["url"]
+    before = server_model.running_server(page_dir)
+    assert before is not None
+    if socket.has_dualstack_ipv6():
+        assert read_record(page_dir / "service.json")["bind"] == "::"
+
+    parts = urllib.parse.urlsplit(url)
+    assert parts.hostname is not None and parts.port is not None
+    connection = http.client.HTTPConnection(
+        parts.hostname, parts.port, timeout=STATED_TIMEOUT
+    )
+    try:
+        connection.request("GET", f"/api/state?{parts.query}")
+        response = connection.getresponse()
+        assert response.status == 200 and response.read()
+
+        replacement = tmp_path / "plugins" / "replacement"
+        previous = tmp_path / "plugins" / "previous"
+        install_payload(replacement)
+        plugin_dir.rename(previous)
+        replacement.rename(plugin_dir)
+        shutil.rmtree(previous)
+
+        after = wait_for(
+            lambda: server_model.running_server(page_dir),
+            lambda running: bool(
+                running and running["server_id"] != before["server_id"]
+            ),
+            failure="in-place plugin update did not restart the page server",
+        )
+        assert after["url"] == url
+        state_url = parts._replace(path="/api/state").geturl()
+        with urllib.request.urlopen(state_url, timeout=STATED_TIMEOUT) as check:
+            assert check.status == 200
+            assert check.headers["Leaf-Server"] == after["server_id"]
+    finally:
+        connection.close()
+        hosting_model.cmd_stop(page_dir)

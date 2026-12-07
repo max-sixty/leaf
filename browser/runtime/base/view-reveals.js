@@ -1,9 +1,23 @@
-/* Compiled from view-reveals.ts by build/typescript.mjs; edit that file. */ /* Holder-scoped view helpers shared between Leaf startup (`effect-widget.js`) and
-   mounted Leaf (`records/views.js`): one reveal bus and one token-guarded exit cleanup
-   so startup and mounted Leaf never duplicate exit logic or reveal handling. */
+/* Compiled from view-reveals.ts by build/typescript.mjs; edit that file. */ /* Holder-scoped view helpers shared between travel (`dom/widget-elements.js`),
+   mounted Leaf (`records/views.js`), and widgets (`effect-widget.js`): one reveal bus,
+   one reveal dispatch hook, and one token-guarded exit cleanup. */
 
 const viewRevealListeners = new WeakMap                                         ();
 const activeViewExit = new WeakMap                 ();
+
+let revealHandler                                                      = null;
+
+/** Register the view owner's handler for travel-driven view reveals (`records/views.js`). */
+export const registerViewReveal = (
+  handler                                            ,
+) => {
+  revealHandler = handler;
+};
+
+/** Ask the registered view owner to reveal `member` inside `holder` (`dom/widget-elements.js`). */
+export const revealView = (holder         , member         ) => {
+  revealHandler?.(holder, member);
+};
 
 export const subscribeViewReveal = (
   holder         ,
@@ -50,13 +64,20 @@ export const claimViewExit = (
 export const finishViewExit = (
   holder         ,
   member                ,
-  selector         ,
+  ops
+
+
+
+   ,
 )                 => {
-  const current = window.lfViews.members(holder, selector);
-  const next =
-    member && !current.includes(member)
-      ? (window.lfViews.opening(holder, undefined, selector) ?? null)
-      : member;
-  window.lfViews.keep(holder, next, null);
+  const current = ops.members(holder);
+  const next = member && !current.includes(member) ? ops.opening(holder) : member;
+  ops.keep(holder, next, null);
   return next;
 };
+
+const committedOf = new WeakMap                              ();
+export const registerCommitted = (host         , wait                     ) =>
+  committedOf.set(host, wait);
+export const unregisterCommitted = (host         ) => committedOf.delete(host);
+export const committedFor = (host         ) => committedOf.get(host);

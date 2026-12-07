@@ -37,8 +37,10 @@ from leaf.source.structure import (
     SourceDocument,
     element_attrs,
     enclosing_widgets,
+    is_parts_holder,
     layout_boxes,
     layout_names,
+    shown_children,
     shown_in,
 )
 
@@ -204,13 +206,14 @@ def widget_errors(lf_elements: list, registry: dict) -> list[Finding]:
                 )
             )
         # Tags that name this declaration in `owners` are its admissible members
-        # under any content model. "data" and "markdown" take one <pre>. Where the
-        # markup binds the input (`inputs`) whose property is `value`, that input
-        # supplies the text and the element holds no <pre>. Where the declaration has
-        # such an input and the markup binds only other inputs, the element may hold a
-        # <pre> or not, since the declaration doesn't say whether those inputs supply
-        # the data in its place, as a diff's two compared texts do. "members" takes
-        # element members only, and "empty" takes nothing.
+        # under any content model. "data" and "markdown" take one `<pre>` or inline
+        # `<script type="text/plain">`. Where the markup binds the input (`inputs`)
+        # whose property is `value`, that input supplies the text and the element holds
+        # no body. Where the declaration has such an input and the markup binds only
+        # other inputs, the element may hold a body or not, since the declaration
+        # doesn't say whether those inputs supply the data in its place, as a diff's two
+        # compared texts do. "members" takes element members only, and "empty" takes
+        # nothing.
         content = entry["content"]
         allowed = members_of.get(tag, set())
         stray = sorted({c for c in rec["children"] if c not in allowed})
@@ -221,7 +224,7 @@ def widget_errors(lf_elements: list, registry: dict) -> list[Finding]:
         ]
         texts = [spec.get("property") == "value" for spec in specs]
         bound = any(on and text for on, text in zip(binds, texts, strict=True))
-        pres_taken = {0} if bound else {0, 1} if any(texts) and any(binds) else {1}
+        bodies_taken = {0} if bound else {0, 1} if any(texts) and any(binds) else {1}
         if content == "empty" and (rec["children"] or rec["text"]):
             errors.append(
                 found_at(
@@ -229,9 +232,9 @@ def widget_errors(lf_elements: list, registry: dict) -> list[Finding]:
                 )
             )
         elif body_is_data(entry):
-            others = [c for c in stray if c != "pre"]
-            pres = rec["children"].count("pre")
-            if pres not in pres_taken or others:
+            others = sorted({c for c in rec["non_body_children"] if c not in allowed})
+            bodies = rec["data_bodies"]
+            if bodies not in bodies_taken or others:
                 errors.append(
                     found_at(
                         "data-body",
@@ -297,44 +300,60 @@ def attribute_slot_errors(
 
 def parts_errors(document: SourceDocument, registry: dict) -> list[Finding]:
     """A page's parts (`views.parts`) written directly in `main` lay the page out
-    themselves, each part's child carrying its own Layout, so the `main` holding them
-    carries none. With one, its Layout and the parts' both arrange the page, and the
-    page renders with nothing out of reach, so the render check passes it."""
+    themselves, each part carrying its own Layout, so `main` carries none. With a
+    Layout on `main`, both arrange the page. It renders with nothing out of reach, so
+    the render check passes it."""
     main = document.tree.select_one("body > main")
-    classes = (main.attrs.get("class") or []) if main else []
-    layouts = [token for token in classes if token.startswith("layout-")]
-    if not layouts:
+    if main is None:
         return []
-    return [
-        found_at("parts-in-layout", rec, rec["attrs"].get("id", ""), layout=layouts[0])
-        for rec in document.lf_elements
-        if rec["parent"] == "main"
-        and registry.get(rec["tag"], {}).get("views", {}).get("parts")
-    ]
+    findings: list[Finding] = []
+    layouts = layout_names(main)
+    for holder in shown_children(main):
+        if not is_parts_holder(holder.tag, registry):
+            continue
+        if layouts:
+            findings.append(
+                Finding(
+                    "parts-in-layout",
+                    element_at(holder.tag, element_attrs(holder).get("id", "")),
+                    {
+                        "line": document.line_of(holder),
+                        "layout": f"layout-{layouts[0]}",
+                    },
+                )
+            )
+    return findings
 
 
-def question_errors(document: SourceDocument, registry: dict) -> list[Finding]:
-    """Each widget a page asks with has a question to show on On Me: the label of the
-    named group round it (`obligation_sources.widget_groups`), else the widget's own
-    `label` (`passages.element_name`), the words On Me lists and the agent hears. Leaf
-    reads both from the author's markup and infers neither. A question with no words,
-    as where neither the widget nor a group round it has a label that isn't blank, is
-    refused (`unnamed-question`). Where the widget's own label alone names it, On Me
-    selects and rings only the widget, so a premise written outside the widget is out
-    of view (`ungrouped-question`, advice). A widget set among words (`inline`) is
-    named by them, so it needs no group. A message's widget needs none either, since
-    the message names what it asks, so only a page's documents are checked."""
-    errors = []
+def _asking_widget_groups(document: SourceDocument, registry: dict):
+    """Non-inline active asking widgets outside exhibits, paired with their enclosing
+    group (`obligation_sources.widget_groups`)."""
     for rec, group in widget_groups(document, registry):
         entry = registry[rec["tag"]]
         if (
-            entry.get("inline")
-            or not matches_when(rec["attrs"], entry["awaits"].get("when"))
-            or shown_in(rec, registry)
+            not entry.get("inline")
+            and matches_when(rec["attrs"], entry["awaits"].get("when"))
+            and not shown_in(rec, registry)
         ):
-            continue
+            yield rec, group
+
+
+def question_errors(document: SourceDocument, registry: dict) -> list[Finding]:
+    """Each widget a page asks with has a question to show on On Me: the name of the
+    named group round it (`obligation_sources.widget_groups`), else the widget's own
+    `label` (`passages.element_name`), the words On Me lists and the agent hears. A
+    question with no words, as where neither the widget nor a group round it has a
+    non-empty `label` or (for a group) opening heading, is refused (`unnamed-question`).
+    Where the widget's own label alone names it, On Me selects and rings only the widget,
+    so a premise written outside the widget is out of view (`ungrouped-question`, advice).
+    A widget set among words (`inline`) is named by them, so it needs no group. A
+    message's widget needs none either, since the message names what it asks, so only a
+    page's documents are checked."""
+    errors = []
+    for rec, group in _asking_widget_groups(document, registry):
         values = {"line": rec["line"], "groups": group_tags(registry)}
-        if not element_name(group or rec, registry):
+        owner = group or rec
+        if not element_name(document.authoring.node_of(owner) or owner, registry):
             code = "unnamed-question"
             if group is not None:
                 values["group"] = element_at(group["tag"], group["attrs"].get("id", ""))
@@ -520,6 +539,63 @@ def _takes_room(element) -> bool:
     )
 
 
+def sidebar_advice(document: SourceDocument) -> list[Finding]:
+    """Each `.layout-sidebar` with no direct `<aside>` child (`sidebar-without-aside`)
+    and each `.layout-track` outside `.layout-sidebar > aside` (`misplaced-layout-track`).
+
+    Leaf's sidebar CSS (`browser/layouts.css`) sizes the sidebar track from
+    `.layout-sidebar > aside` and computes sticky/beside state for
+    `.layout-sidebar > aside > .layout-track`; placing a track directly on `<aside>`
+    or outside a sidebar's `<aside>` silently leaves it unstyled."""
+    findings: list[Finding] = []
+
+    def walk(node, parent=None, grandparent=None):
+        if isinstance(node, turbohtml.Element):
+            if node.tag == "template":
+                return
+            classes = (element_attrs(node).get("class") or "").split()
+            if "layout-sidebar" in classes:
+                has_aside = any(
+                    isinstance(child, turbohtml.Element) and child.tag == "aside"
+                    for child in node.children
+                )
+                if not has_aside:
+                    findings.append(
+                        Finding(
+                            "sidebar-without-aside",
+                            element_at(node.tag, element_attrs(node).get("id", "")),
+                            {"line": SourceDocument._position(node)[0]},
+                        )
+                    )
+            if "layout-track" in classes:
+                gp_classes = (
+                    (element_attrs(grandparent).get("class") or "").split()
+                    if isinstance(grandparent, turbohtml.Element)
+                    else []
+                )
+                in_sidebar_aside = (
+                    isinstance(parent, turbohtml.Element)
+                    and parent.tag == "aside"
+                    and "layout-sidebar" in gp_classes
+                )
+                if not in_sidebar_aside:
+                    findings.append(
+                        Finding(
+                            "misplaced-layout-track",
+                            element_at(node.tag, element_attrs(node).get("id", "")),
+                            {"line": SourceDocument._position(node)[0]},
+                        )
+                    )
+            for child in node.children:
+                walk(child, node, parent)
+        elif hasattr(node, "children"):
+            for child in node.children:
+                walk(child, parent, grandparent)
+
+    walk(document.tree)
+    return findings
+
+
 def workspace_advice(document: SourceDocument, registry: dict) -> list[Finding]:
     """Each workspace (`layout-workspace`) holding more than one body that takes room
     beside its header and footer. While it fills the window, its header and footer take
@@ -586,6 +662,35 @@ def inert_allocation_advice(document: SourceDocument, registry: dict) -> list[Fi
     return findings
 
 
+def group_advice(document: SourceDocument, registry: dict) -> list[Finding]:
+    """Each standalone `reading-role: group` element that resolves to no name — neither
+    a non-empty `label` nor an opening heading or `<hgroup>`. Groups holding an active
+    asking widget are refused by `question_errors` (`unnamed-question`), so skip them
+    here rather than reporting the same group twice."""
+    asking_groups = {
+        id(group)
+        for _, group in _asking_widget_groups(document, registry)
+        if group is not None
+    }
+    findings = []
+    for rec in document.lf_elements:
+        if (
+            registry.get(rec["tag"], {}).get("reading-role") != "group"
+            or id(rec) in asking_groups
+        ):
+            continue
+        node = document.authoring.node_of(rec) or rec
+        if not element_name(node, registry):
+            findings.append(
+                Finding(
+                    "unnamed-group",
+                    element_at(rec["tag"], rec["attrs"].get("id", "")),
+                    {"line": rec["line"]},
+                )
+            )
+    return findings
+
+
 def unnamed_card_advice(document: SourceDocument, registry: dict) -> list[Finding]:
     """Each widget that takes its name in `label` but has none, and holds a <strong>
     before any words of its own, whatever elements come first. The <strong> is a title
@@ -598,7 +703,9 @@ def unnamed_card_advice(document: SourceDocument, registry: dict) -> list[Findin
         if "label" not in properties.get("properties", {}) or "label" in rec["attrs"]:
             continue
         node = document.authoring.node_of(rec)
-        for child in node["content"] if node else ():
+        if node is None or element_name(node, registry):
+            continue
+        for child in node["content"]:
             if isinstance(child, str):
                 if child.strip():
                     break
@@ -626,6 +733,8 @@ def instance_errors(document: SourceDocument, registry: dict) -> list[Finding]:
         + addressable_instance_errors(lf_elements, registry)
         + declared_data_bindings(lf_elements, registry)[1]
         + pane_advice(document, registry)
+        + group_advice(document, registry)
+        + sidebar_advice(document)
         + workspace_advice(document, registry)
         + unnamed_card_advice(document, registry)
     )

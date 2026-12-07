@@ -32,6 +32,7 @@ from leaf.pages.render_gate.scheme import (
     unready_finding,
     window_finding,
 )
+from leaf.serving.revision_delivery import unwrap_source_template
 from leaf.source.data_contracts import output_findings
 from leaf.source.registry.contract import element_declarations
 from leaf.source.render_checks import (
@@ -80,7 +81,7 @@ class RenderReading:
 
 def _projection_was_applied(failed_stage: str | None) -> bool:
     """Whether the readiness failure happened after authoritative presentation."""
-    return failed_stage in (None, "arrived", "rendering", "pageSettled")
+    return failed_stage in (None, "arrived", "pageSettled")
 
 
 def _render_page(
@@ -210,7 +211,7 @@ def _render_page(
                 complete=True,
             )
         state = served_here("/api/state").json()
-        markup = served_here(urlsplit(url).path).text()
+        markup = unwrap_source_template(served_here(urlsplit(url).path).text())
         # Every replay check is bounded by immutable revision.
         # A stamped URL resolves through the stamp map; an exact source preview
         # uses the synthetic active revision exposed only by its preview server.
@@ -246,6 +247,10 @@ def _render_page(
         page_code.extend(code.findings(page, unready))
         if page_code:
             return ended([], complete=True)
+    if unready is not None and unready.stage == "rendering":
+        # Every reading below waits for the page's rendering to settle (`rendered`),
+        # which this page's never does, so it is read no further.
+        return ended([*errors, unready_finding(unready)])
     if unready is not None:
         failed_stage = unready.stage
         unsettled = [unready_finding(unready)]

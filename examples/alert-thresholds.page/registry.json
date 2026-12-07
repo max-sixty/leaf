@@ -1,0 +1,11 @@
+{
+  "lf-alert-board": {
+    "description": "Payments-api alert replay table and 30-day totals driven by the enclosing playground's settings.",
+    "attributes": {
+      "properties": {},
+      "required": ["id"]
+    },
+    "content": "markup",
+    "verbatim": true
+  }
+}

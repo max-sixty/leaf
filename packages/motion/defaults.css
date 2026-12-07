@@ -7,15 +7,7 @@ lf-motion {
   --lf-motion-toolbar-height: calc(var(--lf-motion-control-height) + 16px);
 }
 
-lf-motion:not(:defined)::before {
-  content: "";
-  display: block;
-  block-size: calc(var(--lf-motion-toolbar-height) + var(--lf-sp-3));
-}
 @container (width <= 30rem) {
-  lf-motion:not(:defined)::before {
-    --lf-motion-toolbar-height: calc(2 * var(--lf-motion-control-height) + 24px);
-  }
   @scope (lf-motion) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
     :where(lf-motion):scope > :where(:not([data-lf-gen])),
     :scope :where([data-lf-authored]) > :where(:not([data-lf-gen])) {

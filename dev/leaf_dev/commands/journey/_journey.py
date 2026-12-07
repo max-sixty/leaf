@@ -91,7 +91,6 @@ from typing import NamedTuple
 from urllib.parse import urljoin
 
 import click
-import psutil
 from playwright.sync_api import BrowserContext, Locator, Page
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
@@ -111,6 +110,7 @@ from leaf.log.event_log import read_events
 from leaf.log.events import build_threads, logged_fragment
 from leaf.log.interaction_log import read_interactions
 from leaf.records.page_timings import Records, page_timings
+from leaf.serving.revision_delivery import unwrap_source_template
 from leaf.source.render_checks import open_render_context, open_render_page
 from leaf.source.structure import SourceDocument
 from leaf_dev import ROOT, state_home
@@ -130,6 +130,7 @@ from leaf_dev.review_scenario import (
     require,
     settled,
 )
+from leaf_dev.sandbox import stop_left_running
 from leaf_dev.serving import PageClient
 from leaf_dev.startup import startup_profile, startup_reading
 from leaf_dev.website import (
@@ -325,12 +326,18 @@ def deployment_answer(events: list[dict], for_event: str) -> dict | None:
 
 
 def check_turn_answered(
-    url: str, marker: str, turn: TurnReading, asks: int, revision: int
+    url: str,
+    marker: str,
+    turn: TurnReading,
+    asks: int,
+    revision: int,
+    found: str | None = None,
 ) -> tuple[dict, dict]:
     """Require the turn to have published a revision naming `marker` and answered,
     reading only what the server admitted. A missing publication includes the
     source-validation reading, distinguishing a rejected source from a valid source
-    that never names the marker."""
+    that never names the marker, and what was `found` of the marker in the active
+    revision (`marker_found`), since a website's page is gone once the run ends."""
     state, published, replies, answer = turn
     tried = f" to {asks} asks" if asks > 1 else ""
     reading = (state.get("activity") or {}).get("state") or "no activity"
@@ -342,7 +349,8 @@ def check_turn_answered(
         f"{state['active']['revision']} from {revision} with the page "
         f"reading {reading}"
         + (said if replies else " and did not reply")
-        + f"; source validation: {state['source_error'] or 'no error'}",
+        + f"; source validation: {state['source_error'] or 'no error'}"
+        + ("" if found is None else f"; {found}"),
     )
     check(
         replies != [],
@@ -395,8 +403,10 @@ def release_ask(marker: str) -> str:
 
 
 def board_names_release(html: str, marker: str) -> bool:
-    """Read board text and widget labels, excluding release-scoped resource URLs."""
-    body = SourceDocument(html).tree.select_one("body")
+    """Read board text and widget labels, excluding release-scoped resource URLs.
+    A served revision holds its authored body inside `<template id="lf-source">`,
+    whose content a parser keeps out of `<body>`, so read the unwrapped source."""
+    body = SourceDocument(unwrap_source_template(html)).tree.select_one("body")
     return body is not None and (
         names_release(body.to_text(), marker)
         or any(
@@ -404,6 +414,30 @@ def board_names_release(html: str, marker: str) -> bool:
             for element in body.find_all(True)
         )
     )
+
+
+def release_words_in(html: str, marker: str) -> str:
+    """Where `marker`'s words stand in a revision's source, quoted with what
+    surrounds them, for a revision the board check (`board_names_release`) did not
+    find naming it: an attribute, the head or a template it does not read."""
+    words = marker.split("-")
+    found = [
+        " ".join(html[max(0, at.start() - 80) : at.end() + 80].split())
+        for at in re.finditer("|".join(map(re.escape, words)), html, re.IGNORECASE)
+    ]
+    if not found:
+        return f"its source holds no ‘{'’ or ‘'.join(words)}’"
+    return f"its source holds the words {len(found)} times: " + " | ".join(
+        f"…{quote}…" for quote in found[:3]
+    )
+
+
+def marker_found(end: HttpEnd | BrowserEnd, state: dict, marker: str) -> str:
+    """Where `marker`'s words stand in the active revision `state` names."""
+    source = end.source(state["active"])
+    if source is None:
+        return f"revision {state['active']['revision']} was not served"
+    return release_words_in(source, marker)
 
 
 def ask_to_record(
@@ -661,7 +695,10 @@ def run_journey(end: HttpEnd | BrowserEnd, version: str) -> dict:
     marker = release_name()
     opening = end.opening()
     turn, asks, revision, profile = ask_until_answered(end, marker)
-    published, answer = check_turn_answered(end.url, marker, turn, asks, revision)
+    found = None if turn.published else marker_found(end, turn.state, marker)
+    published, answer = check_turn_answered(
+        end.url, marker, turn, asks, revision, found
+    )
     await_title(end, answer["parent"], turn.state)
     comment = end.reading(
         profile, end.timings()[answer["responds"]]["milestones"], answer
@@ -1075,38 +1112,6 @@ class Isolation(NamedTuple):
         return place
 
 
-def stop_left_running(state: Path) -> list[str]:
-    """Stop every process running with `state` as its state home, which only the
-    journey's session and what it started have, and name each. One outlives the
-    session by design: the sandbox bridge, which Claude Code's hooks start and
-    which retires on its next sweep after the last session it serves ends
-    (`leaf.base.bridge`), writing the state home as it goes. Each gets 10 s to exit on
-    SIGTERM before SIGKILL. The system hides its own binaries' environments, such
-    as `sleep`'s, but not Leaf's Python or a harness's, which are what write the
-    state home."""
-    left = []
-    for process in psutil.process_iter():
-        try:
-            if process.environ().get("XDG_STATE_HOME") == str(state):
-                left.append(process)
-        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
-            continue
-    commands = []
-    for process in left:
-        try:
-            # A process's arguments can carry a credential, so its name and id say
-            # what was stopped.
-            commands.append(f"{process.name()} (pid {process.pid})")
-            process.terminate()
-        except psutil.NoSuchProcess:
-            pass
-    _, alive = psutil.wait_procs(left, timeout=10)
-    for process in alive:
-        process.kill()
-    psutil.wait_procs(alive, timeout=10)
-    return commands
-
-
 @contextmanager
 def isolated(
     target: str, environment: Callable[[Isolation], dict[str, str]]
@@ -1118,8 +1123,9 @@ def isolated(
 
     Every run keeps the page's log in its evidence directory, beside whatever the
     harness module writes there (`trace.jsonl`, its screen or log). Before reading
-    the log, it stops every process the session left running (`stop_left_running`),
-    since one that writes the state home later would race the copy and the removal.
+    the log, it stops every process the session left running
+    (`sandbox.stop_left_running`), since one that writes the state home or workspace
+    later would race the copy and the removal.
     The root, which holds a copy of the login, is removed when every check passes
     and kept, with its path printed, when one fails."""
     evidence = run_directory(ROOT / ".tmp" / "journey")
@@ -1137,7 +1143,7 @@ def isolated(
         passed = True
     finally:
         run_leaf(ROOT, place.state, "server", "stop", str(place.page))
-        if left := stop_left_running(place.state):
+        if left := stop_left_running(place.root):
             click.echo(
                 "Stopped what the session left running:\n"
                 + "\n".join(f"  {command}" for command in left),
@@ -1211,11 +1217,13 @@ class HttpEnd:
     def state(self) -> dict:
         return PageClient(self.url).state()
 
+    def source(self, active: dict) -> str:
+        """The `active` revision's authored source."""
+        return revision_path(self.page, active["revision"]).read_text()
+
     def names(self, active: dict, marker: str) -> bool:
         """Whether the `active` revision names `marker`."""
-        return board_names_release(
-            revision_path(self.page, active["revision"]).read_text(), marker
-        )
+        return board_names_release(self.source(active), marker)
 
     def ask(self, marker: str, profile: AgentProfile, ask: int) -> dict:
         """Post the release ask, the `ask`th time; return its admitted comment."""
@@ -1285,10 +1293,15 @@ class BrowserEnd:
             headers=self.session.headers,
         ).json()
 
+    def source(self, active: dict) -> str | None:
+        """The served `active` revision's source, or None where it is not served."""
+        document = self.session.context.request.get(urljoin(self.url, active["url"]))
+        return document.text() if document.ok else None
+
     def names(self, active: dict, marker: str) -> bool:
         """Whether the served revision's authored board names `marker`."""
-        document = self.session.context.request.get(urljoin(self.url, active["url"]))
-        return document.ok and board_names_release(document.text(), marker)
+        source = self.source(active)
+        return source is not None and board_names_release(source, marker)
 
     def ask(self, marker: str, profile: AgentProfile, ask: int) -> dict:
         return ask_to_record(self.session, marker, profile, ask)

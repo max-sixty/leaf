@@ -69,11 +69,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { noop, strictRef } from "../lib/effect-helpers.js";
-import {
-  closeNativeLayer,
-  nativeLayers,
-  showNativeLayer,
-} from "../dom/keyboard/layer-stack.js";
+import { closeNativeLayer, nativeLayers, showNativeLayer } from "../dom/layer-stack.js";
 import { registerReadingRegion } from "../readings/reading-regions.js";
 import { holdUserPlace } from "../readings/user-place.js";
 import { nextRender } from "../lib/frame-pass.js";
@@ -808,7 +804,9 @@ export function createPageMapDialog({
       (item) => KINDS[item.kind],
       searchTextByKey,
       (item) =>
-        item.draft ? excerptWords(loadDraft(item.draft)?.text ?? "", 60) : null,
+        item.kind === "draft" && item.draft
+          ? excerptWords(loadDraft(item.draft)?.text ?? "", 60)
+          : null,
     );
     Equal.byReferenceUnsafe(groups);
     actions = new Map(

@@ -298,11 +298,38 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
  * (32px) from the enclosing shell's start edge. Being fixed, it holds still through scroll
  * and rubber-band overscroll and adds no flow height to short or single-heading sections.
  * Hovering, focusing or arming Go-to lifts the spine from `z-index: 0` to `z-index: 5`
- * (within `leaf-css/page-layer-z-index`'s `-1..5` limit and below Leaf's chrome
+ * (within `css-page-layer-z-index`'s `-1..5` limit and below Leaf's chrome
  * `--lf-z-page-paint`), holding that level with `step-end` while the labels fade out so
  * they never clip behind a breakout mid-fade. */
+/* A part carries its Layout directly rather than wrapping a size container, so on a
+ * page of parts (any widget declaring `views.parts`, painted `data-lf-views="parts"`),
+ * the spine needs 55rem beside the 15rem parts column (70rem total on `main`) and offsets
+ * past that 15rem rail. */
 @media screen and (hover: hover) and (pointer: fine) and (height >= 30rem) {
-  @container style(--lf-measure) and (not style(--lf-wide-page)) {
+  @scope (html[data-lf-interactive]) {
+    @scope (body > main > [data-lf-views="parts"]) {
+      @container not style(--lf-layout-box: 1) {
+        :scope {
+          --lf-toc-parts: 1;
+        }
+      }
+      @container style(--lf-toc-parts: 1) {
+        @container lf-shell (width >= 44rem) {
+          @container (width < 70rem) {
+            :scope > * {
+              --lf-toc-no-spine: 1;
+            }
+          }
+          @container (width >= 70rem) {
+            :scope > * {
+              --lf-toc-parts-rail: 15rem;
+            }
+          }
+        }
+      }
+    }
+  }
+  @container style(--lf-measure) and (not style(--lf-wide-page)) and (not style(--lf-toc-no-spine: 1)) {
     @container (width >= 55rem) and style(--lf-track-beside: 0) {
       lf-toc {
         --lf-toc-height: calc(var(--lf-view-height) - 2 * var(--lf-sp-4));
@@ -311,7 +338,8 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
         inset-inline-start: auto;
         margin-block: 0;
         margin-inline: calc(
-            var(--lf-sp-4) + var(--lf-focus-region-room) - (100cqi - var(--lf-col)) / 2
+            var(--lf-sp-4) + var(--lf-focus-region-room) -
+              (100cqi - var(--lf-toc-parts-rail, 0px) - var(--lf-col)) / 2
           )
           0;
         inline-size: 40px;
@@ -579,12 +607,12 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
       }
       /* A crowded map gives each label one line in a smaller face before it leaves a
        level of sections off the map (lf-toc.js). */
-      lf-toc[data-lf-compact] :is(.lf-toc-start, li) a {
+      lf-toc .lf-toc-nav[data-lf-compact] :is(.lf-toc-start, li) a {
         max-height: 1lh;
         font: var(--lf-font-small);
         -webkit-line-clamp: 1;
       }
-      lf-toc[data-lf-compact] .lf-toc-start a {
+      lf-toc .lf-toc-nav[data-lf-compact] .lf-toc-start a {
         font: var(--lf-font-heading);
       }
     }

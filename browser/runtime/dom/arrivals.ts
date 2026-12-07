@@ -102,14 +102,7 @@ import {
 } from "../lib/shadow-tree.js";
 import { cancelRender, nextFrame, nextRender } from "../lib/frame-pass.js";
 import { scrollMoves } from "../lib/scroll-range.js";
-import {
-  COMMANDS,
-  CONNECT,
-  HOLD,
-  LAYOUT,
-  PREVIEW,
-  WALK,
-} from "../lib/widget-events.js";
+import { HOLD, LAYOUT, PREVIEW, WALK } from "../lib/widget-events.js";
 import { reportFailure } from "../lib/failure.js";
 
 /** The elements a watch holds: whether `is` one, every one `within` a tree, whether one
@@ -255,6 +248,13 @@ export function whileConnected(
   });
 }
 
+// The owner of each paint `frameFor` has queued and not yet run, by its callback's id.
+const askedPaints = new Map<number, Element>();
+/** The owners of the paints `frameFor` has queued and not yet run, each once. A reader
+ * outside the page whose wait for the rendering to settle ran out names them, as the
+ * widgets still asking for a paint. */
+export const paintsAsked = () => [...new Set(askedPaints.values())];
+
 /** One coalesced nextRender callback while the owner stands. A departure cancels
  * pending work; the callback also checks connection before the arrival batch runs.
  * A return permits fresh scheduling, without replaying the cancelled callback. */
@@ -263,15 +263,18 @@ export function frameFor(owner: Element, run: () => void) {
   watchOwner(owner, {
     disconnect() {
       cancelRender(frame);
+      askedPaints.delete(frame);
       frame = 0;
     },
   });
   return () => {
     if (frame || !owner.isConnected) return;
     frame = nextRender(() => {
+      askedPaints.delete(frame);
       frame = 0;
       if (owner.isConnected) run();
     });
+    askedPaints.set(frame, owner);
   };
 }
 
@@ -454,7 +457,7 @@ export function watchArrivalsIn(stage: ShadowRoot) {
 // Only these trees are heard. An event that stays inside any other shadow root, one a
 // page's script attached or an element opened without saying `lf-connect`, reaches
 // neither Leaf nor this report.
-const BUBBLED = [COMMANDS, CONNECT, HOLD, LAYOUT, WALK];
+const BUBBLED = [HOLD, LAYOUT, WALK];
 function reportUnheardIn(root: Document | ShadowRoot) {
   const staged = root !== document;
   const report = (event: Event) => {

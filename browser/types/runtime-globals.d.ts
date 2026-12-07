@@ -102,24 +102,8 @@ interface LeafSampleBridge {
 interface Window {
   /** Runs a fault report while this document is the one the browser keeps (prepaint.js). */
   lfDocumentLifetime: { whenActive(fault: string, report: () => void): void };
-  lfViews: {
-    members(holder: Element, selector?: string): Element[];
-    opening(
-      holder: Element,
-      fallback?: Element | null,
-      selector?: string,
-    ): Element | null | undefined;
-    keep(holder: Element, member: Element | null, leaving?: Element | null): void;
-    /** The runtime's showing of a member something reveals, once it loads (records/views.js). */
-    reveal?: (holder: Element, member: Element) => void;
-  };
-  lfLinks: {
-    opensElsewhere(href: string | null): boolean;
-    markExternalLink(link: Element): void;
-  };
   /** Native working state shared by prepaint and the runtime. */
   lfStorage: {
-    initialDisclosureOpen(node: Element): boolean | undefined;
     stored(nativeOpen: () => Storage, name: string, prefix?: string): LeafStore;
     tabStore: LeafStore;
     userStore: LeafStore;
@@ -136,21 +120,6 @@ interface Window {
     placesUser(): boolean;
     /** What this document hands on as it goes from now on (prepaint.js). */
     handOnWith(handingOn: () => object | null): void;
-    noteDisclosure(node: HTMLDetailsElement): void;
-    finishEarlyContent(): void;
-  };
-  lfKeyboard: { readonly quick: boolean; setQuick(on: boolean): void };
-  /** The layer's constructed stylesheets, built once by whoever asks first (prepaint.js). */
-  lfSheets(): {
-    chrome: CSSStyleSheet;
-    marks: CSSStyleSheet;
-    annotations: CSSStyleSheet[];
-  };
-  /** The floating panel's resting size. */
-  lfChrome: {
-    /** `row` or `mark`. */
-    readonly rest: string;
-    setRest(value: string): void;
   };
   lfRootState: LeafRootState;
 }
@@ -163,22 +132,14 @@ interface HTMLElement {
 
 interface Element {
   readonly updateComplete?: Promise<unknown>;
+  /** Canonical SourceElement this live element was drawn from (`readings/authored-tree.js`). */
+  lfSourceNode?: unknown;
   cloneNode(deep?: boolean): Element;
   /** Package-owned address resolution for generated content (readings/anchor-resolution.js). */
   lfDataDatum?(key: string, options?: { outdated?: boolean }): Element | null;
   lfDatumLabel?(key: string): string | null;
   lfElementsFor?(key: string): Iterable<Element> | null;
   lfRevealDatum?(key: string): void | null | Promise<unknown>;
-  /** The keys a widget binds while the user is in this element, as data Leaf reads when
-   * the element says they changed (`lf-commands`; dom/keyboard/scopes.js): a scope's
-   * title, rows and options. */
-  lfCommands?:
-    | (import("../runtime/base/command-declaration.js").ScopeOptions & {
-        title: string | null;
-        rows: readonly import("../runtime/dom/keyboard/bindings.js").Command[];
-      })
-    | null
-    | undefined;
   /** The text a block marked `data-lf-copy` copies (`records/code-copy.js`). */
   lfCopy?: (() => string) | undefined;
   /** The toolbar a widget draws over a block marked `data-lf-copy`, where Leaf stands
@@ -199,9 +160,10 @@ interface HTMLScriptElement {
   lfReadiness?: typeof import("../runtime/readings/presentation.js").pageReadiness;
   lfArrivalsOutstanding?: typeof import("../runtime/readings/presentation.js").arrivalsOutstanding;
   lfRenderingState?: typeof import("../runtime/base/rendering.js").renderingState;
+  lfPaintsAsked?: typeof import("../runtime/dom/arrivals.js").paintsAsked;
   lfObserveQueuedWork?: typeof import("../runtime/lib/queued-work.js").observeQueuedWork;
   lfObserveWidgetPreparations?: typeof import("../runtime/base/rendering.js").observePreparations;
-  lfNativeLayers?: typeof import("../runtime/dom/keyboard/layer-stack.js").nativeLayers;
+  lfNativeLayers?: typeof import("../runtime/dom/layer-stack.js").nativeLayers;
   lfFloatingSelections?: typeof import("../runtime/annotations/annotation-overlay/floating.js").floatingSelections;
 }
 
@@ -235,6 +197,10 @@ interface WindowEventMap {
     | {
         words: string;
         rows: readonly import("../runtime/dom/keyboard/bindings.js").Command[];
+      }
+    | {
+        words: string;
+        element: Element | null;
       }
   >;
   /** Where a step of a widget's own walk landed, which Leaf's panel says, or null
@@ -275,21 +241,6 @@ interface DocumentEventMap {
   "lf-hold": Event & { complete?: PromiseLike<unknown> };
 }
 
-interface ElementEventMap {
-  /** An action a widget asks Leaf to record, and one it asks Leaf to take back, each
-   * heard on the widget's own element; Leaf sets `delivery` on each it sends
-   * (`host/widget-controller.js`, `hearRecords`). */
-  "lf-action": CustomEvent<{
-    verb: string;
-    detail?: Record<string, unknown>;
-    says?: string;
-    attempt?: string;
-  }> & { delivery?: PromiseLike<unknown> };
-  "lf-undo": CustomEvent<{ verb: string; unit?: string }> & {
-    delivery?: PromiseLike<unknown>;
-  };
-}
-
 // TypeScript's DOM library lacks the platform's close watcher (HTML, "Close requests
 // and close watchers"), which `dom/keyboard/close-requests.js` holds; only what it uses.
 interface CloseWatcher extends EventTarget {
@@ -300,16 +251,6 @@ declare var CloseWatcher: { prototype: CloseWatcher; new (): CloseWatcher };
 interface Window {
   SpeechRecognition?: new () => import("../runtime/annotations/composing/dictation.js").Recognition;
   webkitSpeechRecognition?: new () => import("../runtime/annotations/composing/dictation.js").Recognition;
-}
-
-interface CustomElementConstructor {
-  answerWords?: (
-    value: unknown,
-    element: Element,
-    state: import("./domain.js").WidgetState,
-  ) => unknown;
-  /** Whether the widget's question is answered as `state` stands (`awaits`). */
-  answered?: (state: import("./domain.js").WidgetState, element: Element) => unknown;
 }
 
 interface ShadowRootEventMap {
@@ -402,12 +343,6 @@ interface DocumentEventMap {
   "lf-page-interface": CustomEvent<{
     present<T extends PromiseLike<unknown>>(promise: T): T;
   }>;
-}
-
-interface WindowEventMap {
-  /** An element's `lfCommands`, or what its rows read, changed (`dom/keyboard/scopes.js`);
-   * `within` says every scope at or under it reads again. */
-  "lf-commands": CustomEvent<{ within?: boolean } | null>;
 }
 
 interface Document {

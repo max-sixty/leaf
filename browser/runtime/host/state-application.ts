@@ -31,7 +31,6 @@ import {
   prepareAuthoredMessage,
   messageText,
 } from "../records/thread/messages.js";
-import { keptEach } from "../state/kept.js";
 import { acceptData, notifyDataSubscribers } from "./data.js";
 import {
   combineSemanticNews,
@@ -47,24 +46,10 @@ import type { Event, SemanticNews } from "../../types/domain.js";
 import type { NewsReading, ObservedNews } from "./semantic-news.js";
 import type { CompletedState } from "../transport/layer-client.js";
 
-// Each message's captured words, kept while they read the same (state/kept.js): an authored
-// message's are its island's, and any other's its words as a label reads them. A
-// thread's are kept together while its messages' are, so its record stands while its
-// messages do (state/thread/model.js, `readThreadRecords`).
-const plainBody = keptEach(
-  (_message: object, text: string, version: string | undefined): CapturedBody => ({
-    text,
-    ...(version !== undefined && { version }),
-  }),
-);
-const versionedBody = keptEach(
-  (_message: object, body: CapturedBody, version: string | undefined): CapturedBody =>
-    version === undefined ? body : { ...body, version },
-);
-const threadBodies = keptEach(
-  (thread: { msgs: readonly { id: string }[] }, ...bodies: CapturedBody[]) =>
-    new Map(thread.msgs.map((message, at) => [message.id, bodies[at]!])),
-);
+// A message's captured words: an authored message's are its island's, and any other's
+// its words as a label reads them, each with the content version they were read from.
+const capturedBody = (body: CapturedBody, version: string | undefined): CapturedBody =>
+  version === undefined ? body : { ...body, version };
 
 // The map a reading writes: the prior document's copied on the reading's first change
 // to it, and that copy after, so a reading that changes nothing keeps the prior map.
@@ -171,14 +156,14 @@ export function createStateApplication({
     const bodies = new Map(
       threads.map((thread) => [
         thread.id,
-        threadBodies(
-          thread,
-          ...thread.msgs.map((message) => {
-            const prepared = preparedFor.get(message);
-            return prepared
-              ? versionedBody(message, prepared.body, message.content_version)
-              : plainBody(message, messageText(message), message.content_version);
-          }),
+        new Map(
+          thread.msgs.map((message) => [
+            message.id,
+            capturedBody(
+              preparedFor.get(message)?.body ?? { text: messageText(message) },
+              message.content_version,
+            ),
+          ]),
         ),
       ]),
     );
@@ -222,7 +207,7 @@ export function createStateApplication({
           if (authored.get(id) === baseline) continue;
           (authored = writable(authored, prior.authored)).set(id, baseline);
         }
-        for (const [id, descriptor] of prepared.descriptors.descriptors) {
+        for (const [id, descriptor] of prepared.descriptors) {
           if (descriptors.get(id) === descriptor) continue;
           (descriptors = writable(descriptors, prior.descriptors)).set(id, descriptor);
         }

@@ -22,6 +22,7 @@ from render_harness import (
     active_digit_bindings,
     available_commands,
     open_page,
+    open_views_holding,
     resized,
     rgb_pixel,
     stamp_page,
@@ -276,24 +277,14 @@ def test_the_gutter_runs_beside_the_exhibit_and_no_further(source, browser, serv
     # document's height. `checkVisibility` is the question `lf-suggestion` already asks
     # for the same reason.
     samples = page.locator("lf-sample").evaluate_all(
-        """elements => elements.map(sample => {
-            const path = [];
-            for (let tab = sample.closest('lf-tab'); tab;
-                 tab = tab.parentElement.closest('lf-tab')) {
-                path.push({set: tab.parentElement.id, label: tab.getAttribute('label')});
-            }
-            return {id: sample.id, path: path.reverse()};
-        })"""
+        "elements => elements.map(sample => sample.id)"
     )
     assert samples, "this page declares no sample: the reading below asserts nothing"
 
-    for sample in samples:
-        for owner in sample["path"]:
-            page.locator(f"#{owner['set']}").get_by_role(
-                "tab", name=owner["label"], exact=True
-            ).click()
-        spec = sample["id"]
-        assert page.locator(f"#{spec}").evaluate("el => el.checkVisibility()"), (
+    for spec in samples:
+        sample = page.locator(f"#{spec}")
+        open_views_holding(page, sample)
+        assert sample.evaluate("el => el.checkVisibility()"), (
             f"{spec} remained hidden after opening its tabs"
         )
         # A live sample paints its gutter on the exhibit around its frame, since its

@@ -177,7 +177,6 @@ const Document = strictRef(
 const CallDiffProps = Schema.Struct({
   ...widgetProps,
   value: Schema.optional(Schema.NullOr(Document)),
-  diff: Schema.String,
 });
 
 const CallDiffModel = Schema.Struct({
@@ -233,7 +232,7 @@ const ReadExpand = Command.make(
     }),
 );
 
-// After each commit, the element says the value it drew, and whether it drew one.
+// After each commit, the element says the value it drew (`Seat` owns `data-lf-rendered`).
 const ReportDrawn = Mount.make(
   "ReportDrawn",
   { args: { value: Schema.NullOr(Document) } },
@@ -242,7 +241,6 @@ const ReportDrawn = Mount.make(
       Effect.sync(() => {
         const element = node.parentElement?.closest("lf-call-diff");
         if (!element) return;
-        element.classList.toggle("lf-rendered", value !== null);
         element.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
       }),
     ).pipe(Effect.as(Component.noop)),
@@ -343,7 +341,7 @@ export const CallDiff = Html.component({
           .children("Waiting for call-diff data."),
       );
 
-    const href = `#${h.props.diff}`;
+    const href = `#${h.props.attrs?.diff ?? ""}`;
     const locationLink = (record: CallRecord) => {
       const location = record.location;
       if (!location) return null;
@@ -445,7 +443,6 @@ export const CallDiff = Html.component({
             .key(`group:${root.key}`)
             .ref(GroupRef.at(root.key))
             .class("lf-call-group")
-            .attr("data-lf-call-group", root.key)
             .attr("data-lf-open-key", root.key)
             // Every root opens as it arrives, and Leaf restores the fold the tab
             // kept before it paints; no draw writes `open` again.
@@ -476,7 +473,4 @@ export const CallDiff = Html.component({
   },
 });
 
-defineWidget("lf-call-diff", CallDiff, {
-  properties: ["value"],
-  inputs: (element) => ({ diff: element.getAttribute("diff") ?? "" }),
-});
+export default defineWidget("lf-call-diff", CallDiff);

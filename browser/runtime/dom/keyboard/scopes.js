@@ -76,14 +76,18 @@ import {
 import { repaint, repaintPass } from "../repaint.js";
 import { keeps } from "../../lib/keeps.js";
 import { stageOf, watchOwner } from "../arrivals.js";
-import { COMMANDS } from "../../lib/widget-events.js";
 import { reportFailure } from "../../lib/failure.js";
 import { strictRef } from "../../lib/effect-helpers.js";
 
 
 
 
-// `stated` is the `lfCommands` object the scope was read from, where it was.
+
+
+
+
+
+// `stated` is the `CommandDeclaration` object the scope was read from, where it was.
 
 
 
@@ -381,6 +385,7 @@ function viewedCommand(
       if (row.run || row.runKey) continue;
       const routes = commandRoutes(readAtom, row);
       for (const entry of routes.length ? routes : [row]) {
+        if (entry.run) continue;
         if (word(readAtom, entry.control ?? row.control) !== control) continue;
         const route = entry === row ? null : entry;
         if (commandAvailable(readAtom, row, route))
@@ -537,6 +542,10 @@ function contextRows(declarations                        )            {
           id: row.id,
           title: (get) => titleOf(get, row),
           description: (get) => descriptionOf(get, row),
+          ...(row.label !== undefined && { label: row.label }),
+          ...(row.runFromCommandReference !== undefined && {
+            runFromCommandReference: row.runFromCommandReference,
+          }),
           keys: (get) =>
             routes(get).flatMap(({ binding }) =>
               binding === undefined ? [] : [binding],
@@ -560,25 +569,44 @@ const contextScopeReaders
 
   = new Set();
 export function contextScopes(
-  title        ,
   resolve
 
 
                                                                            ,
 ) {
-  const identity = Object.freeze({});
+  const identities = new Map                                   ();
+  const identityFor = (title                           ) => {
+    let id = identities.get(title);
+    if (!id) identities.set(title, (id = Object.freeze({})));
+    return id;
+  };
   // The reading stands for one walk of the scopes, which reads its rows many times, so
-  // they are read with it, through the same `get`.
-  const read = (get          , origin                ) => {
+  // they are read with it, through the same `get`. Each projected scope keeps the title
+  // of the source scope that declared its commands so the command reference merges them.
+  const read = (get          , origin                )                   => {
     const projection = resolve(get, origin);
-    if (!projection) return null;
-    return {
-      identity,
-      title,
-      contextual: true,
-      el: projection.root,
-      rows: contextRows(word(get, projection.declarations)),
-    };
+    if (!projection) return [];
+    const grouped = new Map                                          ();
+    for (const declaration of word(get, projection.declarations)) {
+      const title = declaration.scope.title;
+      let list = grouped.get(title);
+      if (!list) grouped.set(title, (list = []));
+      list.push(declaration);
+    }
+    return [...grouped.entries()].flatMap(([title, declarations]) => {
+      const rows = contextRows(declarations);
+      return rows.length
+        ? [
+            {
+              identity: identityFor(title),
+              title,
+              contextual: true,
+              el: projection.root,
+              rows,
+            },
+          ]
+        : [];
+    });
   };
   contextScopeReaders.add(read);
   return () => contextScopeReaders.delete(read);
@@ -667,7 +695,7 @@ function forgetScopedElement(el         ) {
 // from it once (`localContext`), so a new reading is a new scope.
 function attachScope(where         , declaration       , stated         ) {
   const scope = { ...declaration, el: where, validated: false, stated };
-  if (stated !== undefined && where.lfCommands !== stated)
+  if (stated !== undefined && declarationOf(where) !== stated)
     return elementScopes.get(where) ?? scope;
   unpainted.delete(where);
   elementScopes.set(where, scope);
@@ -697,9 +725,12 @@ function detachScope(element         , scope                          ) {
 function declaredScope(
   title               ,
   rows                    ,
-  options                                                         ,
+  options
+
+
+               ,
 ) {
-  const { when, escape, ready, claims } =
+  const { when, escape, ready, claims, identity } =
     typeof options === "function" ? { when: options } : (options ?? {});
   if (escape !== undefined && escape !== "inner")
     throw new TypeError(
@@ -714,6 +745,7 @@ function declaredScope(
     escape,
     ready,
     claims,
+    ...(identity !== undefined && { identity }),
   };
 }
 
@@ -897,46 +929,38 @@ export const DeclareKeys = DeclareKeysMount
 
                                           ;
 
-// A package widget's keys are data on the element they apply in, `lfCommands`: the
-// scope's title, rows and options as `keys` takes them, in one object (`statedScope`).
-// The element says when it sets or changes them, or anything its rows read, with an
-// `lf-commands` event it dispatches on itself (`COMMANDS`, lib/widget-events.js), so a
-// page without Leaf, which hears nothing, binds no key. The element is the one the event
-// began at, read off its path, since the window sees a shadow host as the target of an
-// event from inside its root; a closed root hides the element, and its host is read in
-// its place. The scope standing on an element records the object it was read from
-// (`stated`), in the one record of what stands there, which `attachScope` writes before
-// it runs anything that can say another declaration on the element meanwhile. A
-// declaration other than the one standing stands in its
-// place, and none withdraws it; the same one standing means a row's reading moved, so
-// the element reads its rows again (`mark`), and so does every reader of the register's
-// availability. A malformed declaration is refused as `keys`
-// refuses one, and since a listener's exception never reaches the element that
-// dispatched, the refusal is reported as that element's failure.
-//
-// Nothing hears an element that says its keys before it is placed, and they bind
-// nothing. Reading the property where it is needed instead would find it for a key,
-// along the key's path, but a declaration also acts before any key arrives, wherever
-// the user is: it writes the element's `aria-keyshortcuts`, feeds key hints and badges,
-// and lists every scope in the command reference. Those need each declaration as it is
-// made, and a property is
-// found only by a walk. Reading it as each element arrives would be such a walk on
-// every page at every mutation, and would still leave a later change to be said. So
-// the element says it, and the render check walks once for one never heard
-// (`commandsUnread`).
-const heard = new WeakSet         ();
-/** Whether `element` holds an `lfCommands` this module never read. */
-export const commandsUnread = (element         ) =>
-  element.lfCommands != null && !heard.has(element);
-addEventListener(COMMANDS, (event) => {
-  const [element] = event.composedPath();
-  if (element instanceof Element) hearCommands(element);
-});
-// Read the keys `element` states (`lfCommands`), as its `lf-commands` says to, or as it
-// returns to the page (`stand`).
+// A package widget's keys are declared through `Contribute` (`effect-widget.js`), which
+// registers a `CommandDeclaration` directly via `setContributedCommands`. The scope
+// standing on an element records the object it was read from (`stated`), so a new
+// declaration replaces it, `null` withdraws it, and refreshing the same object marks
+// the element's rows dirty.
+const contributedCommands = new WeakMap                             ();
+
+export const declarationOf = (element         )                            =>
+  contributedCommands.get(element) ?? null;
+
+/** Register, replace, or withdraw a `Contribute`-owned command scope directly. When
+ *  `expected` is passed, updates only if `expected` is still the current scope on
+ *  `element`, so a departing mount never clears a replacement scope. */
+export function setContributedCommands(
+  element         ,
+  declaration                           ,
+  expected                            ,
+) {
+  if (expected !== undefined && contributedCommands.get(element) !== expected) return;
+  if (declaration) contributedCommands.set(element, declaration);
+  else contributedCommands.delete(element);
+  hearCommands(element);
+}
+
+/** Re-read an element's contributed command scope after its drawn controls move. */
+export function refreshContributedCommands(element         ) {
+  hearCommands(element);
+}
+
+// Read the keys `element` states through `Contribute`, or as it returns to the page (`stand`).
 function hearCommands(element         ) {
-  const declaration = element.lfCommands ?? null;
-  if (declaration !== null) heard.add(element);
+  const declaration = declarationOf(element);
   const standing = elementScopes.get(element);
   const stated = standing?.stated ? standing : undefined;
   if (declaration === (stated?.stated ?? null)) {
@@ -960,7 +984,7 @@ function hearCommands(element         ) {
 // shares its identity, so the scopes around a place count its commands once.
 function capabilityOf(declaration       )                    {
   const capability = Object.freeze({
-    scope: { ...declaration, identity: Object.freeze({}) },
+    scope: { ...declaration, identity: declaration.identity ?? Object.freeze({}) },
   });
   commandScopeCapabilities.add(capability);
   return capability;
@@ -994,7 +1018,7 @@ export function commandScope(
 // keys as it upgrades, which can be before the state its rows read is set.
 const stated = new WeakMap                           ();
 export function statedScope(
-  declaration                                                        ,
+  declaration                                        ,
 )                    {
   if (isCommandScope(declaration)) return declaration;
   let capability = stated.get(declaration);
@@ -1279,9 +1303,7 @@ const stagedRoot = (host         ) => host.shadowRoot ?? stageOf(host);
 // shadow tree declares them the same way. Generated margin controls own their visible
 // position directly; they no longer borrow scopes from hidden source controls.
 export function scopesFor(get          , node                ) {
-  const contexts = [...contextScopeReaders]
-    .map((read) => read(get, node))
-    .filter((scope) => scope !== null);
+  const contexts = [...contextScopeReaders].flatMap((read) => read(get, node));
   const found          = [];
   const seen = new Set();
   const collect = (start                ) => {

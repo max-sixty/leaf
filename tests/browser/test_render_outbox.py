@@ -51,6 +51,7 @@ from render_harness import (
     expect_panel_says,
     fetch_whole_state,
     held_frames,
+    hold_routes,
     holding,
     http_error_console,
     is_problem,
@@ -949,25 +950,13 @@ def test_one_supplied_attempt_cannot_name_two_queued_actions(browser, serve):
     expect_panel_says(page, "is already in use")
 
 
-def test_an_accepted_event_is_not_retried_when_its_state_cannot_render(
-    browser, serve, request
-):
+def test_an_accepted_event_is_not_retried_when_its_state_cannot_render(browser, serve):
     """Acceptance and presentation are separate outcomes. A failed response commit
     cannot be repaired by re-posting its accepted attempt, so semantic truth advances,
     while replay and the undo of an older gesture remain held until a later response
     proves presentation. ⌘Z still takes the newest action by its attempt, as that
     action's own Undo would."""
     page = open_page(browser, serve(SUGGESTION_PAGE))
-
-    def close_page():
-        if page.is_closed():
-            return
-        # A failed assertion can leave the deliberately parked state read unresolved.
-        # Cancellation belongs to the browser fixture's context close; waiting here
-        # would wait for a response only the rest of the test can release.
-        page.unroute_all(behavior="ignoreErrors")
-
-    request.addfinalizer(close_page)
     older = []
     lifted = False
 
@@ -978,18 +967,6 @@ def test_an_accepted_event_is_not_retried_when_its_state_cannot_render(
             refuse(route)
         else:
             older.append(route)
-
-    page.route("**/api/state*", hold_older_state)
-    with page.expect_request("**/api/state"):
-        nudge(serve.page_dir)
-    holding(page, older, 1, "the older state read")
-    assert len(older) == 1
-    old_route = older[0]
-    old_state = old_route.fetch().json()
-
-    suggestion_control(page, "sug-refill", "accept").click()
-    round_trip(page)
-    undo_offered(page)
 
     requests = []
     first_attempt = []
@@ -1024,81 +1001,92 @@ def test_an_accepted_event_is_not_retried_when_its_state_cannot_render(
             )
         route.fulfill(status=response.status, json=answer)
 
-    page.route("**/api/event", break_first_state)
-    # The injected commit fault is reported once, whichever operation carries it.
-    with page.expect_console_message(
-        lambda message: (
-            message.type == "error"
-            and "injected accepted-state commit fault" in message.text
+    with hold_routes(page):
+        page.route("**/api/state*", hold_older_state)
+        with page.expect_request("**/api/state"):
+            nudge(serve.page_dir)
+        holding(page, older, 1, "the older state read")
+        assert len(older) == 1
+        old_route = older[0]
+        old_state = old_route.fetch().json()
+
+        suggestion_control(page, "sug-refill", "accept").click()
+        round_trip(page)
+        undo_offered(page)
+
+        page.route("**/api/event", break_first_state)
+        # The injected commit fault is reported once, whichever operation carries it.
+        with page.expect_console_message(
+            lambda message: (
+                message.type == "error"
+                and "injected accepted-state commit fault" in message.text
+            )
+        ) as reported:
+            suggestion_control(page, "sug-thistle", "accept").click()
+        expect(page.locator("#sug-thistle")).not_to_have_attribute("aria-busy", "true")
+        expect(page.locator("#sug-thistle")).to_have_attribute(
+            "data-lf-state", "accept"
         )
-    ) as reported:
-        suggestion_control(page, "sug-thistle", "accept").click()
-    expect(page.locator("#sug-thistle")).not_to_have_attribute("aria-busy", "true")
-    expect(page.locator("#sug-thistle")).to_have_attribute("data-lf-state", "accept")
 
-    old_route.fulfill(json=old_state)
-    page.title()  # let the stale response run before reading the undo surface
+        old_route.fulfill(json=old_state)
+        page.title()  # let the stale response run before reading the undo surface
 
-    # The caller knows the send succeeded and the semantic root contains it. The stale
-    # response must not release the hold because the accepted view never completed
-    # presentation.
-    assert first_attempt[0] not in _traffic(page).pending
-    # ⌘Z would take the accepted thistle by its attempt, the gesture the user sees.
-    undo_offered(page)
-    sent = _traffic(page).sends
-    # An older gesture's Undo cannot post around an accepted event whose authoritative
-    # state is still incomplete.
-    first_item = page.locator('[data-lf-margin-for="sug-refill"]')
-    first_item.get_by_role("button", name=re.compile(r"^Undo accepting")).click()
-    expect_panel_says(page, "Wait for the current change to finish before undoing")
-    expect(page.locator("#sug-refill")).to_have_attribute("data-lf-state", "accept")
-    assert _traffic(page).sends == sent
+        # The caller knows the send succeeded and the semantic root contains it. The stale
+        # response must not release the hold because the accepted view never completed
+        # presentation.
+        assert first_attempt[0] not in _traffic(page).pending
+        # ⌘Z would take the accepted thistle by its attempt, the gesture the user sees.
+        undo_offered(page)
+        sent = _traffic(page).sends
+        # An older gesture's Undo cannot post around an accepted event whose authoritative
+        # state is still incomplete.
+        first_item = page.locator('[data-lf-margin-for="sug-refill"]')
+        first_item.get_by_role("button", name=re.compile(r"^Undo accepting")).click()
+        expect_panel_says(page, "Wait for the current change to finish before undoing")
+        expect(page.locator("#sug-refill")).to_have_attribute("data-lf-state", "accept")
+        assert _traffic(page).sends == sent
 
-    # A later refusal is another asynchronous reconciliation wake-up. It may not release
-    # either hold merely because its delivery completed.
-    suggestion_control(page, "sug-in-card", "accept").click()
-    round_trip(page)
-    expect(page.locator("#sug-in-card")).not_to_have_attribute(
-        "data-lf-state", "accept"
-    )
-    sent = _traffic(page).sends
-    first_item.get_by_role("button", name=re.compile(r"^Undo accepting")).click()
-    expect_panel_says(page, "Wait for the current change to finish before undoing")
-    assert _traffic(page).sends == sent
+        # A later refusal is another asynchronous reconciliation wake-up. It may not release
+        # either hold merely because its delivery completed.
+        suggestion_control(page, "sug-in-card", "accept").click()
+        round_trip(page)
+        expect(page.locator("#sug-in-card")).not_to_have_attribute(
+            "data-lf-state", "accept"
+        )
+        sent = _traffic(page).sends
+        first_item.get_by_role("button", name=re.compile(r"^Undo accepting")).click()
+        expect_panel_says(page, "Wait for the current change to finish before undoing")
+        assert _traffic(page).sends == sent
 
-    # A complete poll proves presentation of the older acceptance and refused correction.
-    # The re-offered action can then send under a fresh attempt, whose valid answer
-    # includes both accepted gestures and makes the newest one safe to undo.
-    lifted = True
-    told(page)
-    undo_offered(page)
-    suggestion_control(page, "sug-in-card", "accept").click()
-    round_trip(page)
+        # A complete poll proves presentation of the older acceptance and refused correction.
+        # The re-offered action can then send under a fresh attempt, whose valid answer
+        # includes both accepted gestures and makes the newest one safe to undo.
+        lifted = True
+        told(page)
+        undo_offered(page)
+        suggestion_control(page, "sug-in-card", "accept").click()
+        round_trip(page)
 
-    assert [request["attempt"] for request in requests].count(first_attempt[0]) == 1
-    assert len(refused) == 1
-    assert [
-        (event["widget"], event["detail"].get("outcome", event["action"]))
-        for event in actions(serve.page_dir)
-    ] == [
-        ("sug-refill", "accept"),
-        ("sug-thistle", "accept"),
-        ("sug-in-card", "accept"),
-    ]
+        assert [request["attempt"] for request in requests].count(first_attempt[0]) == 1
+        assert len(refused) == 1
+        assert [
+            (event["widget"], event["detail"].get("outcome", event["action"]))
+            for event in actions(serve.page_dir)
+        ] == [
+            ("sug-refill", "accept"),
+            ("sug-thistle", "accept"),
+            ("sug-in-card", "accept"),
+        ]
 
-    undo(page)
-    expect(page.locator("#sug-refill")).to_have_attribute("data-lf-state", "accept")
-    expect(page.locator("#sug-thistle")).to_have_attribute("data-lf-state", "accept")
-    expect(page.locator("#sug-in-card")).not_to_have_attribute(
-        "data-lf-state", "accept"
-    )
-    expect(page.locator("#sug-in-card lf-old")).to_be_visible()
-    # This test transforms event responses with route.fetch(). A news-triggered POST
-    # can enter that handler after the last assertion; closing its context then disposes
-    # the APIResponse while the handler is still reading it, and Playwright reports that
-    # callback's `Response has been disposed` from the next test's browser call. Remove
-    # the routes and wait for any handler already running before their owning page goes.
-    page.unroute_all(behavior="wait")
+        undo(page)
+        expect(page.locator("#sug-refill")).to_have_attribute("data-lf-state", "accept")
+        expect(page.locator("#sug-thistle")).to_have_attribute(
+            "data-lf-state", "accept"
+        )
+        expect(page.locator("#sug-in-card")).not_to_have_attribute(
+            "data-lf-state", "accept"
+        )
+        expect(page.locator("#sug-in-card lf-old")).to_be_visible()
     # The expectation can receive the console event before the fixture's separate
     # collector receives its callback. Let that same event reach the collector.
     for _ in range(200):
@@ -1541,21 +1529,51 @@ def test_an_outer_refusal_preserves_a_different_nested_widgets_state(
     declarations["lf-column"]["owners"].append("lf-outer-board")
     registry_path.write_text(json.dumps(declarations))
     (tmp_path / ".leaf" / "widgets" / "lf-outer-board.js").write_text(
-        """import { CONNECT } from "/runtime/lib/widget-events.js";
-customElements.define("lf-outer-board", class extends HTMLElement {
-  connectedCallback() {
-    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
-  }
-  set state(state) {
-    for (const [id, order] of Object.entries(state.move.value)) {
-      const column = document.getElementById(id);
-      for (const id of order) {
-        const card = document.getElementById(id);
-        if (card.parentElement !== column) column.append(card);
-      }
+        """import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
+
+const syncColumns = (state) => {
+  const value = state?.move?.value ?? {};
+  for (const [id, order] of Object.entries(value)) {
+    const column = document.getElementById(id);
+    if (!column) continue;
+    for (const cardId of order) {
+      const card = document.getElementById(cardId);
+      if (card && card.parentElement !== column) column.append(card);
     }
   }
+};
+
+const SyncColumns = Mount.make(
+  "test/OuterBoardSync",
+  { args: { state: Schema.Any } },
+  (_node, initial, changes) =>
+    Effect.sync(() => syncColumns(initial.state)).pipe(
+      Effect.andThen(
+        Stream.runForEach(Stream.drop(changes, 1), ({ state }) =>
+          Effect.sync(() => syncColumns(state)),
+        ),
+      ),
+      Effect.as(Component.noop),
+    ),
+);
+
+const OuterBoard = Html.component({
+  name: "OuterBoard",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .style({ display: "contents" })
+      .onMount(SyncColumns({ state: h.props.state }))
+      .children(drawAuthored(h, h.props.children ?? [])),
 });
+
+export default defineWidget("lf-outer-board", OuterBoard);
 """
     )
     nested = leaf_page(
@@ -1579,7 +1597,6 @@ customElements.define("lf-outer-board", class extends HTMLElement {
             """() => { void window.__lfCheckApi().then(({controllerOf}) => {
               const widget = document.querySelector('#outer');
               const detail = {unit: 'outer-card', value: 'outer-done', rank: '0i'};
-              document.getElementById(detail.value).append(document.getElementById(detail.unit));
               controllerOf(widget).dispatch({kind: 'action', verb: 'move', detail});
             }); }"""
         )
@@ -1588,7 +1605,6 @@ customElements.define("lf-outer-board", class extends HTMLElement {
         """() => { void window.__lfCheckApi().then(({controllerOf}) => {
           const widget = document.querySelector('#inner');
           const detail = {unit: 'inner-card', value: 'inner-done', rank: '0i'};
-          document.getElementById(detail.value).append(document.getElementById(detail.unit));
           controllerOf(widget).dispatch({kind: 'action', verb: 'move', detail});
         }); }"""
     )
@@ -2968,15 +2984,40 @@ def _serve_preparing_thread(serve, page=SUGGESTION_PAGE):
         },
         layer_widgets={
             "lf-preparation.js": """
-import {PendingTaskEvent} from '/runtime/lib/pending-task.js';
-customElements.define('lf-preparation', class extends HTMLElement {
-  connectedCallback() {
-    if (this._init) return; this._init = true;
-    this.dispatchEvent(new PendingTaskEvent(fetch('/preparation-content').then(() => {
-      this.dataset.ready = 'yes';
-    })));
-  }
+import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { PendingTaskEvent } from '/runtime/lib/pending-task.js';
+
+const Prepare = Mount.make(
+  'test/Preparation',
+  { args: {} },
+  (node) =>
+    Effect.sync(() => {
+      const host = node.closest('lf-preparation');
+      if (!host) return Component.noop;
+      host.dispatchEvent(new PendingTaskEvent(fetch('/preparation-content').then(() => {
+        host.dataset.ready = 'yes';
+      })));
+      return Component.noop;
+    }),
+);
+
+const Preparation = Html.component({
+  name: 'Preparation',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .style({ display: 'contents' })
+      .onMount(Prepare({}))
+      .children(drawAuthored(h, h.props.children ?? [])),
 });
+
+export default defineWidget('lf-preparation', Preparation);
 """
         },
     )

@@ -5,19 +5,15 @@ import globals from "globals";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  PAGE_SIDE_SHEETS,
-  WIDGET_SHADOW_SHEETS,
-  cssLanguageOptions,
-  cssPlugin,
-} from "./.config/eslint-css-rules.mjs";
+import { cssLanguageOptions, cssPlugin } from "./.config/eslint-css-rules.mjs";
 import { extraArchitectureRules } from "./.config/eslint-js-rules.mjs";
+import { publicRuntimeEntries } from "./build/runtime-bundle.mjs";
 import { compiledModules } from "./build/typescript.mjs";
-import kernel from "./browser/runtime/kernel-registry.json" with { type: "json" };
 import { PAGE_PAINT_ATTRIBUTE } from "./browser/runtime/base/page-paint.js";
 
+const repoRoot = path.dirname(fileURLToPath(import.meta.url));
 const compiledJs = await compiledModules();
-const sourcePattern = (name) => name.replace(/\.js$/, ".{js,ts}");
+const sourcePattern = (name) => name.replace(/\.js$/, ".ts");
 
 /** Unwrap TypeScript type assertions (`as`, `!`, `satisfies`) around an expression. */
 const unwrap = (node) => {
@@ -31,11 +27,8 @@ const unwrap = (node) => {
   return current;
 };
 
-const publicRuntimePaths = kernel["$public-modules"].paths.filter((path) =>
-  path.startsWith("/runtime/"),
-);
-const publicRuntimeModules = publicRuntimePaths
-  .map((path) => path.slice("/runtime/".length).replaceAll(".", "\\."))
+const publicRuntimeModules = publicRuntimeEntries
+  .map((entry) => entry.slice("runtime/".length).replaceAll(".", "\\."))
   .join("|");
 
 // The runtime's primitives, by path under `runtime/`: modules that may use the browser
@@ -61,6 +54,8 @@ const runtimePrimitives = [
   "base/rendering.js",
   "base/frame-visibility.js",
   "dom/repaint.js",
+  "dom/arrivals.js",
+  "dom/layer-stack.js",
   "state/root-state.js",
   "state/thread/identity.js",
   "base/ui-marks.js",
@@ -227,30 +222,6 @@ const browserGlobalsRule = {
   },
 };
 
-const RENDERING_MESSAGE =
-  "Use nextRender, nextFrame, cancelRender, or sizeObserver (runtime/lib/frame-pass.js) so the settled reading counts it; playback that runs until the user stops it uses nextAnimation/cancelAnimation there.";
-const RENDERING_NAMES = [
-  "requestAnimationFrame",
-  "cancelAnimationFrame",
-  "ResizeObserver",
-];
-const RENDERING_PROPERTIES = ["window", "globalThis"].flatMap((object) =>
-  RENDERING_NAMES.map((property) => ({ object, property, message: RENDERING_MESSAGE })),
-);
-const HISTORY_PROPERTIES = ["pushState", "replaceState"].map((property) => ({
-  object: "history",
-  property,
-  message:
-    "Add and rename history entries through runtime/records/history.js (pushEntry, replaceEntry), which owns traversal among them.",
-}));
-const ID_PROPERTIES = [
-  {
-    property: "randomUUID",
-    message:
-      "Mint ids with runtime/base/ids.js: crypto.randomUUID is absent outside a secure context, such as a page `leaf --host` serves over plain HTTP.",
-  },
-];
-
 const entryBoundary = {
   "no-restricted-imports": [
     "error",
@@ -315,7 +286,7 @@ const publicRuntimeSyntax = [
     message: "Import Leaf capabilities statically from /runtime/widget-api.js.",
   },
   {
-    selector: `ImportExpression[source.value=/^\\/runtime\\//]:not(${publicRuntimePaths.map((path) => `[source.value="${path}"]`).join(", ")})`,
+    selector: `ImportExpression[source.value=/^\\/runtime\\//]:not(${publicRuntimeEntries.map((entry) => `[source.value="/${entry}"]`).join(", ")})`,
     message: "Use the public package API described in extending-leaf.md.",
   },
   {
@@ -444,7 +415,12 @@ const runtimeLayers = [
   { name: "Records, history and undo", paths: ["records/"] },
   { name: "Page readings, places and paint", paths: ["readings/"] },
   { name: "Transport, errors and notices", paths: ["transport/"] },
-  { name: "DOM, geometry, focus and the key register", paths: ["dom/"] },
+  { name: "DOM owners", paths: ["dom/"] },
+  { name: "Keyboard register and dispatch", paths: ["dom/keyboard/"] },
+  {
+    name: "DOM primitives",
+    paths: runtimePrimitives.filter((name) => name.startsWith("dom/")),
+  },
   { name: "State and registry", paths: ["state/"] },
   { name: "Primitives and the library", paths: ["base/", "lib/"] },
 ];
@@ -454,42 +430,25 @@ for (const { paths } of runtimeLayers)
   for (const name of paths)
     if (!fs.existsSync(path.join(runtimeRoot, name)))
       throw new Error(`eslint.config.mjs places a missing runtime module: ${name}`);
-// The layer a module stands in, by its path under `runtime/`: a path names a file
-// exactly and a directory by everything under it.
-const layerOf = (name) =>
-  runtimeLayers.findIndex(({ paths }) =>
-    paths.some((place) =>
-      place.endsWith("/") ? name.startsWith(place) : name === place,
-    ),
-  );
-// The modules a module's JSDoc names, read as TypeScript reads them: from each `/** … */`
-// block, with each line's leading `*` set aside, every `import` `(` string `)`, with any
-// whitespace between the tokens, and every `@import … from "…"`, whose braces may span
-// lines. An `@example` holds code rather than types, up to the next tag, and other
-// comments name nothing. TypeScript resolves a type's specifier that names no file by
-// trying it with `.js` and with `.d.ts`. The rule reads runtime modules alone, so the
-// ambient declarations of `browser/types/` are outside what it reads, and a type a
-// global names, such as an element's `lfPreview` or a tag in `HTMLElementTagNameMap`,
-// may stand in any layer.
-const JSDOC_IMPORTS = [
-  /\bimport\s*\(\s*(["'])([^"'\n]*)\1\s*\)/gu,
-  /@import\b[^@]*?\bfrom\s*(["'])([^"'\n]*)\1/gu,
-];
-/** @param {{type: string, value: string}} comment */
-const jsdocNames = (comment) => {
-  if (comment.type !== "Block" || !comment.value.startsWith("*")) return [];
-  const text = comment.value
-    .replace(/^[ \t]*\*/gmu, "")
-    .replace(/@example\b[\s\S]*?(?=\s@\S|$)/gu, "");
-  return JSDOC_IMPORTS.flatMap((pattern) =>
-    [...text.matchAll(pattern)].map(([, , specifier]) => specifier),
-  );
+// The layer a module stands in, by its path under `runtime/`: exact file paths win
+// over directory prefixes, and more specific directory prefixes win over broader ones.
+const layerOf = (name) => {
+  let bestLayer = -1;
+  let bestWeight = -1;
+  for (let i = 0; i < runtimeLayers.length; i++) {
+    for (const place of runtimeLayers[i].paths) {
+      if (place.endsWith("/")) {
+        if (name.startsWith(place) && place.length > bestWeight) {
+          bestLayer = i;
+          bestWeight = place.length;
+        }
+      } else if (name === place) {
+        return i;
+      }
+    }
+  }
+  return bestLayer;
 };
-/** @param {string} name */
-const typeFile = (name) =>
-  [name, `${name}.js`, `${name}.d.ts`].find((candidate) =>
-    fs.existsSync(path.join(runtimeRoot, candidate)),
-  ) ?? name;
 // The runtime module a specifier names, by its path under `runtime/`, resolved as the
 // browser resolves it from the module's served URL (`/runtime/…`); null where it names
 // none. A bare specifier is an import map's to resolve, one that doesn't parse as a URL
@@ -519,10 +478,10 @@ export const importLayersRule = {
     const here = layerOf(file);
     const placed = (name) => runtimeLayers[name].name;
     /** @param {{node?: unknown, loc?: unknown}} at @param {string} specifier */
-    const check = (at, specifier, type = false) => {
+    const check = (at, specifier) => {
       const served = here < 0 ? null : servedName(file, specifier);
       if (served === null) return;
-      const there = layerOf(type ? typeFile(served) : served);
+      const there = layerOf(served);
       if (there < 0 || there >= here) return;
       context.report({
         ...at,
@@ -539,12 +498,7 @@ export const importLayersRule = {
     /** @param {any} node */
     const named = (node) => {
       const specifier = source(node.source);
-      if (typeof specifier === "string")
-        check(
-          { node },
-          specifier,
-          node.importKind === "type" || node.exportKind === "type",
-        );
+      if (typeof specifier === "string") check({ node }, specifier);
     };
     return {
       Program(node) {
@@ -553,9 +507,6 @@ export const importLayersRule = {
             node,
             message: `${file} stands in no layer: it is an entry point or stands in a layer's directory (\`runtimeLayers\`, eslint.config.mjs).`,
           });
-        for (const comment of context.sourceCode.getAllComments())
-          for (const specifier of jsdocNames(comment))
-            check({ loc: comment.loc }, specifier, true);
       },
       ImportDeclaration: named,
       ImportExpression: named,
@@ -563,7 +514,7 @@ export const importLayersRule = {
       ExportAllDeclaration: named,
       TSImportType: (node) => {
         const specifier = source(node.source);
-        if (typeof specifier === "string") check({ node }, specifier, true);
+        if (typeof specifier === "string") check({ node }, specifier);
       },
     };
   },
@@ -571,183 +522,15 @@ export const importLayersRule = {
 
 const pagePaintAttributeValues = new Map(Object.entries(PAGE_PAINT_ATTRIBUTE));
 
-// The user’s current location, and what moved them there, is dom/focus.js's one reading
-// (`onCurrentLocation`). A `focusin` or `focusout` listener hears nothing of a move between two
-// nodes of one shadow tree beneath it, and a reader that tells the runtime's returns or
-// the keyboard's arrivals apart for itself answers a question dom/focus.js already answers.
-// So the two event names appear nowhere else, in a listener, a list of event types, a
-// comparison or an event binding, and `focus` and `blur` are not heard on the document or
-// captured anywhere, which would hear every element beneath. An element's own `focus`
-// or `blur`, and the window's, which is the system's focus, are other questions. The option names,
-// by path from the repository root, the files that may still name a focus event, each
-// with the reason in the config that grants it.
-const repoRoot = path.dirname(fileURLToPath(import.meta.url));
 const repoName = (context) =>
   path
     .relative(repoRoot, context.filename ?? context.getFilename())
     .split(path.sep)
     .join("/")
     .replace(/\.ts$/, ".js");
-const CURRENT_LOCATION_MESSAGE =
-  "Read the user’s current location from onCurrentLocation (runtime/dom/focus.js): a focusin or focusout listener misses moves inside a shadow tree beneath it and guesses its own cause.";
-const currentLocationListenersRule = {
-  meta: {
-    type: "problem",
-    schema: [{ type: "object", additionalProperties: { type: "array" } }],
-  },
-  create(context) {
-    const file = repoName(context);
-    const allowed = new Set(context.options[0]?.[file] ?? []);
-    const named = (node, type) => {
-      if (!allowed.has(type))
-        context.report({ node, message: CURRENT_LOCATION_MESSAGE });
-    };
-    // Capturing `focus` or `blur` on any node hears every element beneath it, the
-    // window's included.
-    const capturing = (options) =>
-      (options?.type === "Literal" && options.value === true) ||
-      (options?.type === "ObjectExpression" &&
-        options.properties.some(
-          (property) =>
-            property.key?.name === "capture" &&
-            property.value.type === "Literal" &&
-            property.value.value === true,
-        ));
-    const documentReceiver = (callee) =>
-      callee.type === "MemberExpression" &&
-      callee.object.type === "Identifier" &&
-      callee.object.name === "document";
-    return {
-      Literal(node) {
-        if (node.value === "focusin" || node.value === "focusout")
-          named(node, node.value);
-      },
-      TemplateElement(node) {
-        for (const [, type] of node.value.raw.matchAll(/@(focusin|focusout)\s*=/gu))
-          named(node, type);
-      },
-      CallExpression(node) {
-        const { callee } = node;
-        const method =
-          callee.type === "MemberExpression" && !callee.computed
-            ? callee.property.name
-            : null;
-        const type = node.arguments[0];
-        if (
-          method === "addEventListener" &&
-          (documentReceiver(callee) || capturing(node.arguments[2])) &&
-          type?.type === "Literal" &&
-          (type.value === "focus" || type.value === "blur")
-        )
-          named(node, type.value);
-      },
-    };
-  },
-};
-
-// Every focus the runtime and the packages place says what moved the user there
-// (`focusDestination(node, cause)` in dom/focus.js), since that call is the only place that
-// knows whether it is a route or a return, and each reader of where they stand acts on
-// the word. A plain `focus()` publishes as the user's own move. The rule knows the
-// element method by its shape, no argument or an options object, so a method of the same
-// name taking a key, as a contribution's `focus(entryKey, cause)` does, is another
-// question. Each call to `focusDestination` names its cause, and the function is not
-// handed around as a value, where a caller would call it without one. The option names
-// the files that may still call `focus()`: the owner, and an element whose own `focus()`
-// hands on to the editor inside it.
-const PLACEMENT_MESSAGE =
-  "Put the user on an element with focusDestination(node, cause) (runtime/dom/focus.js): a plain focus() publishes as the user's own move, so a return reads as one.";
-const placementsRule = {
-  meta: { type: "problem", schema: [{ type: "array", items: { type: "string" } }] },
-  create(context) {
-    const file = repoName(context);
-    const owner = (context.options[0] ?? []).includes(file);
-    const optionsLike = (arg) => {
-      const value = unwrap(arg);
-      return (
-        value?.type === "ObjectExpression" ||
-        value?.type === "SpreadElement" ||
-        (value?.type === "Identifier" && /^opt/u.test(value.name))
-      );
-    };
-    // CodeMirror's imported state effect asks its view's scroll handler to reveal, and
-    // Effect UI's `HtmlCommand.scrollIntoView` asks the Html.Host, Leaf's
-    // (readings/effect-root.ts); neither is the browser method. Resolve the binding to an
-    // `EditorView` or `HtmlCommand` a vendored bundle exports, the runtime's or a
-    // package's own, so aliases work and a local element merely named EditorView does
-    // not gain an exception.
-    const vendorReveal = (callee) => {
-      const receiver = unwrap(callee.object);
-      if (receiver?.type !== "Identifier") return false;
-      for (
-        let scope = context.sourceCode.getScope(callee);
-        scope;
-        scope = scope.upper
-      ) {
-        const binding = scope.set.get(receiver.name);
-        if (!binding) continue;
-        return binding.defs.some(
-          (definition) =>
-            definition.type === "ImportBinding" &&
-            ["EditorView", "HtmlCommand"].includes(definition.node.imported?.name) &&
-            /(?:^|\/)vendor\/[^/]+\.js$/u.test(definition.parent.source.value),
-        );
-      }
-      return false;
-    };
-    return {
-      CallExpression(node) {
-        const { callee, arguments: args } = node;
-        if (callee.type === "MemberExpression" && !callee.computed) {
-          if (
-            ["scrollIntoView", "scrollIntoViewIfNeeded"].includes(
-              callee.property.name,
-            ) &&
-            !(callee.property.name === "scrollIntoView" && vendorReveal(callee))
-          )
-            context.report({
-              node,
-              message:
-                "Reveal with scrollIntoView(node, options) from runtime/readings/landing-scroll.js: native reveal can scroll the containing page.",
-            });
-        }
-        if (callee.type === "Identifier" && callee.name === "focusDestination") {
-          if (args.length < 2)
-            context.report({ node, message: "focusDestination names its cause." });
-          return;
-        }
-        if (
-          owner ||
-          callee.type !== "MemberExpression" ||
-          callee.computed ||
-          callee.property.name !== "focus"
-        )
-          return;
-        if (args.length === 0 || (args.length === 1 && optionsLike(args[0])))
-          context.report({ node, message: PLACEMENT_MESSAGE });
-      },
-      Identifier(node) {
-        if (node.name !== "focusDestination") return;
-        const { parent } = node;
-        if (
-          (parent.type === "CallExpression" && parent.callee === node) ||
-          parent.type === "ImportSpecifier" ||
-          parent.type === "ExportSpecifier" ||
-          parent.type === "TSTypeQuery" ||
-          (parent.type === "FunctionDeclaration" && parent.id === node)
-        )
-          return;
-        context.report({
-          node,
-          message: "Call focusDestination with its cause rather than passing it on.",
-        });
-      },
-    };
-  },
-};
 
 // The runtime opens and closes its native layers through `showNativeLayer` and
-// `closeNativeLayer` (dom/keyboard/layer-stack.js), which inside a live sample keep the
+// `closeNativeLayer` (dom/layer-stack.js), which inside a live sample keep the
 // browser's focusing steps from taking focus from the page around it or scrolling that
 // page. The option names the owner.
 const nativeLayersRule = {
@@ -827,7 +610,7 @@ export const currentLocationReadsRule = {
 };
 
 // Whether a node is an open native layer, or stands in one, is asked of lib/shadow-tree.js
-// (`nativeLayerKind`, `isNativeLayer`, `nativeLayerHolding`), and which are open of dom/keyboard/layer-stack.js
+// (`nativeLayerKind`, `isNativeLayer`, `nativeLayerHolding`), and which are open of dom/layer-stack.js
 // (`nativeLayers`). A selector naming the open state answers it again, and the copies
 // drift: a `dialog[open]` read once counted the auxiliary envelope, a nonmodal dialog
 // that is always open, as a layer. A reader that also wants a nonmodal dialog asks the
@@ -867,71 +650,6 @@ export const openLayersRule = {
             node,
             message:
               "Ask lib/shadow-tree.js whether a node is an open layer or stands in one (nativeLayerKind, isNativeLayer, nativeLayerHolding) rather than selecting the open state.",
-          });
-      },
-    };
-  },
-};
-
-// A script moves a box through the scroll owners: a reveal through readings/landing-scroll.js's
-// `scrollIntoView`, bounded `within` the one box that may move, an end through
-// `scrollToEnd` and a relative move through `moveScrollerBy` (dom/scrolling.js). A sum
-// written into `scrollTop` or `scrollLeft` is how a reveal is hand-rolled, with its own
-// reading of the band and the edge, so the rule refuses every assignment to either; a
-// script that sets an offset outright says so with `scrollTo`, which the runtime hears
-// as a script's write whoever makes it (runtime/dom/arrivals.js, `heardWrite`). The option
-// names the files that may still assign one.
-//
-// Such a call says how it moves the box. With no `behavior`, the box's own
-// `scroll-behavior` decides, which a page is free to set to smooth on the box it
-// scrolls, and a writer that reads the page just after its write, as a tab set
-// putting a view back at its place does, would read it before the glide moved it. The
-// rule reads a `scrollTo`, `scroll` or `scrollBy` call, on a box or bare, that writes
-// its options out without one, or gives two offsets, which can't name one; options a
-// call is handed are their writer's.
-export const scrollWritesRule = {
-  meta: { type: "problem", schema: [{ type: "array", items: { type: "string" } }] },
-  create(context) {
-    const file = repoName(context);
-    const assigns = (context.options[0] ?? []).includes(file);
-    return {
-      AssignmentExpression({ left }) {
-        if (
-          !assigns &&
-          left.type === "MemberExpression" &&
-          !left.computed &&
-          ["scrollTop", "scrollLeft"].includes(left.property.name)
-        )
-          context.report({
-            node: left,
-            message:
-              "Reveal with scrollIntoView(node, {block, within}) from runtime/readings/landing-scroll.js, or set an offset outright, a package with scrollTo({top, left, behavior}) and the runtime with setScroll (runtime/dom/arrivals.js), scrollToEnd or moveScrollerBy (runtime/dom/scrolling.js), rather than assigning a scroll offset.",
-          });
-      },
-      CallExpression(node) {
-        const { callee, arguments: args } = node;
-        const called =
-          callee.type === "Identifier"
-            ? callee.name
-            : callee.type === "MemberExpression" && !callee.computed
-              ? callee.property.name
-              : null;
-        if (!["scrollTo", "scroll", "scrollBy"].includes(called)) return;
-        const options = unwrap(args[0]);
-        const unsaid =
-          args.length === 2 ||
-          (options?.type === "ObjectExpression" &&
-            !options.properties.some(
-              (property) =>
-                property.type === "SpreadElement" ||
-                (!property.computed &&
-                  (property.key.name ?? property.key.value) === "behavior"),
-            ));
-        if (unsaid)
-          context.report({
-            node,
-            message:
-              'Say how the write moves the box, as scrollTo({top, left, behavior: "instant"}) does: left out, the box\'s own scroll-behavior decides, which a page may set to smooth.',
           });
       },
     };
@@ -1246,95 +964,15 @@ export const layerReturnsRule = {
   },
 };
 
-// A module that awaits outside every function, anywhere in a rolldown build, turns off
-// the build's chunk optimization (`mergeCommonChunks`, `avoidRedundantChunkLoads`) for
-// every module in it, since that is how rolldown keeps a waiting module's execution
-// order, and the build says nothing. When leaf.js awaited at its top level, every page
-// loaded eleven more kernel chunks before it presented. Both builds compile from this
-// tree: the kernel from `browser/`, and the website's rebundle from each published
-// layer, which adds the packages' widgets and an example's own. It is a rule of its own
-// rather than a `no-restricted-syntax` selector because a file takes that rule's options
-// from the last block matching it, and the runtime's blocks set their own.
-const topLevelAwaitRule = {
-  meta: { type: "problem", schema: [] },
-  create(context) {
-    const report = (node) => {
-      for (let scope = node.parent; scope; scope = scope.parent)
-        if (/Function/u.test(scope.type)) return;
-      context.report({
-        node,
-        message:
-          "A top-level await turns off the bundler's chunk merging for the whole build; await inside a function the module calls.",
-      });
-    };
-    return {
-      AwaitExpression: report,
-      "ForOfStatement[await=true]": report,
-      'VariableDeclaration[kind="await using"]': report,
-    };
-  },
-};
-
-// Effect UI's `.children` takes a list as one argument and flattens it, so a view passes
-// `rows`, or `head, rows`, as Effect UI's own guidance says ("Arrays are accepted
-// directly. Do not spread", in `effect/ui`'s ai-docs on view functions). A spread
-// copies the list into the call's arguments, and a long enough list exceeds the
-// engine's limit on how many arguments a call takes. It is a rule of its own for the
-// reason `topLevelAwaitRule` gives.
-const childrenArraysRule = {
-  meta: { type: "problem", schema: [] },
-  create: (context) => ({
-    'CallExpression[callee.computed=false][callee.property.name="children"] > SpreadElement':
-      (node) =>
-        context.report({
-          node,
-          message:
-            "Pass the list to `.children` as one argument, as `.children(rows)` or `.children(head, rows)`: Effect UI flattens an array argument.",
-        }),
-  }),
-};
-
-// A notice's or an error's words name no key: the step they point to is a press the
-// panel's field offers (panel/field-readings.js, `press`). The rule reads every string a
-// module writes for the form such words took before, a dash or a semicolon and then a
-// shortcut, a character or `g` and one, doing something ("— v shows them", "; g i
-// resumes it"), past a count or the article ("— 3 changes", "— a process exited"). It
-// catches that form, not every way of spelling a key.
-const SPELLED_KEY = /(?:—|;)\s+(?:g\s+)?[^\s\daAI]\s+[a-z]+s\b/u;
-export const spelledKeysRule = {
-  meta: { type: "problem", schema: [] },
-  create(context) {
-    /** @param {any} node @param {unknown} text */
-    const check = (node, text) => {
-      if (typeof text === "string" && SPELLED_KEY.test(text))
-        context.report({
-          node,
-          message:
-            "Offer the step as a press (transport/notifications.js, `press`; transport/errors.js), or in an announcement say its key through `saying` (dom/keyboard/control-keys.js), which a package's `lf-announce` reaches by giving its rows (`{words, rows}`), rather than spelling it in the words: both name a key only while it would work.",
-        });
-    };
-    return {
-      Literal: (node) => check(node, node.value),
-      TemplateElement: (node) => check(node, node.value.cooked),
-    };
-  },
-};
-
 const architecturePlugin = {
   rules: {
     ...extraArchitectureRules,
-    "current-location-listeners": currentLocationListenersRule,
-    placements: placementsRule,
     "native-layers": nativeLayersRule,
-    "scroll-writes": scrollWritesRule,
     "scroll-ends": scrollEndsRule,
     "current-location-reads": currentLocationReadsRule,
     "open-layers": openLayersRule,
     moves: movesRule,
     "layer-returns": layerReturnsRule,
-    "top-level-await": topLevelAwaitRule,
-    "children-arrays": childrenArraysRule,
-    "spelled-keys": spelledKeysRule,
     "import-layers": importLayersRule,
     "browser-globals": browserGlobalsRule,
     "root-state-ownership": {
@@ -1910,7 +1548,7 @@ export default [
     },
   },
   {
-    files: ["browser/leaf.{js,ts}"],
+    files: ["browser/leaf.ts"],
     plugins: { architecture: architecturePlugin },
     rules: {
       ...entryBoundary,
@@ -1927,14 +1565,16 @@ export default [
     },
   },
   {
-    files: ["browser/**/*.{js,ts}", "packages/*/**/*.{js,ts}"],
+    files: [
+      "browser/**/*.ts",
+      "browser/runtime/lib/syntax-languages.js",
+      "packages/*/**/*.ts",
+    ],
     languageOptions: { globals: browserGlobals },
     plugins: { architecture: architecturePlugin },
     rules: {
       "architecture/browser-globals": "error",
       "architecture/press-role": "error",
-      "architecture/controls-by-role": "error",
-      "architecture/layout-style-isolation": "error",
       "architecture/no-get-animations-mutation": "error",
     },
   },
@@ -1979,100 +1619,32 @@ export default [
     },
   },
   {
-    files: ["browser/runtime/**/*.{js,ts}"],
+    files: ["browser/runtime/**/*.ts", "browser/runtime/lib/syntax-languages.js"],
     plugins: { architecture: architecturePlugin },
     rules: {
       "architecture/motion-plays": "error",
     },
   },
   {
-    files: ["browser/**/*.{js,ts}"],
+    files: ["browser/**/*.ts", "browser/runtime/lib/syntax-languages.js"],
     plugins: { architecture: architecturePlugin },
     rules: {
       "architecture/kernel-selector-boundaries": "error",
     },
   },
   {
-    // What the kernel build and the website's rebundle compile (`topLevelAwaitRule`).
     files: [
-      "browser/**/*.{js,ts}",
-      "packages/*/**/*.{js,ts}",
-      "examples/**/*.page/widgets/**/*.js",
+      "browser/**/*.ts",
+      "browser/runtime/lib/syntax-languages.js",
+      "packages/*/**/*.ts",
     ],
     plugins: { architecture: architecturePlugin },
-    rules: { "architecture/top-level-await": "error" },
-  },
-  {
-    // Every JS and TS file (`childrenArraysRule`). ESLint reads no script inline in an
-    // HTML page, so a view written there goes unchecked.
-    files: ["**/*.{js,mjs,ts}"],
-    plugins: { architecture: architecturePlugin },
-    rules: { "architecture/children-arrays": "error" },
-  },
-  {
-    // The settled reading answers only for the rendering callbacks and size observers it
-    // counts, so the layer and its packages reach both through the library's pass
-    // (runtime/lib/frame-pass.js), which the reading hears (runtime/base/rendering.js),
-    // and continuous playback uses `nextAnimation`/`cancelAnimation` there.
-    files: ["browser/**/*.{js,ts}", "packages/*/**/*.{js,ts}"],
-    // Prepaint runs before the module graph, so it cannot call the scheduler.
-    ignores: [
-      "browser/runtime/lib/frame-pass.{js,ts}",
-      "browser/runtime/base/rendering.{js,ts}",
-      "browser/runtime/prepaint.{js,ts}",
-    ],
     rules: {
-      "no-restricted-globals": [
-        "error",
-        ...RENDERING_NAMES.map((name) => ({ name, message: RENDERING_MESSAGE })),
-      ],
-    },
-  },
-  {
-    files: ["browser/**/*.{js,ts}", "packages/*/**/*.{js,ts}"],
-    plugins: { architecture: architecturePlugin },
-    rules: {
-      "architecture/current-location-listeners": [
-        "error",
-        {
-          // The owner of every focus event.
-          "browser/runtime/dom/focus.js": ["focus", "blur", "focusin", "focusout"],
-          // Records the raw events of a session for the interaction log, the one
-          // exception that is not one element's or one subtree's own question: it is a
-          // recorder of events, and does not read the current location from them.
-          "browser/runtime/transport/interaction-log.js": ["focusin", "focusout"],
-          // A reply row's own entry begins its composition. The box's host is in the
-          // row's tree, so entering its shadow tree reaches the row, and a move inside
-          // it is no new entry.
-          "browser/runtime/records/thread/replies.js": ["focusin"],
-          // A widget's own subtree, whose controls stand in its tree: whether focus is
-          // within the gloss.
-          "packages/default/widgets/lf-gloss.js": ["focusin", "focusout"],
-          // The text field's empty line hands focus that lands on it to the editor it
-          // builds, in its own shadow tree.
-          "browser/runtime/annotations/composing/text-field.js": ["focusin"],
-        },
-      ],
-      "architecture/placements": [
-        "error",
-        [
-          // The one placement, and the one handing on an arrival in progress.
-          "browser/runtime/dom/focus.js",
-          // The text field's own `focus()`, which the placement calls, hands on to the
-          // editor its shadow tree holds.
-          "browser/runtime/annotations/composing/text-field.js",
-          // The shared CodeMirror adapter places its own native editor.
-          "browser/runtime/annotations/editor-view.js",
-          // A held release stands in for the browser's own press, so it focuses the
-          // target as that press does, ringless; dom/focus.js reads it as the press's.
-          "browser/runtime/annotations/preview.js",
-        ],
-      ],
       "architecture/native-layers": [
         "error",
         [
           // The owner.
-          "browser/runtime/dom/keyboard/layer-stack.js",
+          "browser/runtime/dom/layer-stack.js",
         ],
       ],
       "architecture/open-layers": [
@@ -2087,14 +1659,6 @@ export default [
         [
           // The one owner of a scroll's end.
           "browser/runtime/dom/arrivals.js",
-        ],
-      ],
-      "architecture/scroll-writes": [
-        "error",
-        [
-          // A carried node's offsets, kept in a record under their own names until
-          // its replacement takes them.
-          "browser/runtime/records/carry.js",
         ],
       ],
       "architecture/layer-returns": [
@@ -2124,12 +1688,11 @@ export default [
           "browser/runtime/prepaint.js",
         ],
       ],
-      "architecture/spelled-keys": "error",
     },
   },
   {
     // Kernel widgets use their private owners; package widgets use the public API.
-    files: ["browser/widgets/**/*.{js,ts}"],
+    files: ["browser/widgets/**/*.ts"],
     rules: entryBoundary,
   },
   {
@@ -2144,7 +1707,7 @@ export default [
   {
     // This is the boundary that loads authored/package modules, whose paths are
     // data rather than runtime dependencies. Literal imports still enter the graph.
-    files: ["browser/runtime/records/widget-loader.{js,ts}"],
+    files: ["browser/runtime/records/widget-loader.ts"],
     rules: {
       "no-restricted-syntax": [
         "error",
@@ -2203,7 +1766,7 @@ export default [
     // which is not in the graph the import graph's check reads. So each module loads in a document
     // Leaf did not compose. A module holds one concern, so none gathers the others'
     // exports. Type-only imports erase at compile time and load nothing in the browser.
-    files: ["browser/runtime/lib/**/*.{js,ts}"],
+    files: ["browser/runtime/lib/**/*.ts", "browser/runtime/lib/syntax-languages.js"],
     rules: {
       "no-restricted-syntax": [
         "error",
@@ -2230,12 +1793,12 @@ export default [
     // Of the library, a fold reaches only the rank keys (lib/rank.js), which take
     // values too. Type-only imports erase at compile time and add no runtime edge.
     files: [
-      "browser/runtime/state/projection/model.{js,ts}",
-      "browser/runtime/records/projection/state.{js,ts}",
-      "browser/runtime/state/pending/model.{js,ts}",
-      "browser/runtime/records/pending/state.{js,ts}",
-      "browser/runtime/state/thread/model.{js,ts}",
-      "browser/runtime/records/thread/state.{js,ts}",
+      "browser/runtime/state/projection/model.ts",
+      "browser/runtime/records/projection/state.ts",
+      "browser/runtime/state/pending/model.ts",
+      "browser/runtime/records/pending/state.ts",
+      "browser/runtime/state/thread/model.ts",
+      "browser/runtime/records/thread/state.ts",
     ],
     rules: {
       "no-restricted-syntax": [
@@ -2266,34 +1829,6 @@ export default [
     languageOptions: { globals: browserGlobals, sourceType: "script" },
   },
   {
-    // Properties the layer and its packages reach only through their owner. A file
-    // takes a rule's options from the last block matching it, not a merge of every
-    // block's, so all of them stand in this one list, and the history owners' block
-    // below repeats the others.
-    files: ["browser/**/*.{js,ts}", "packages/*/**/*.{js,ts}"],
-    rules: {
-      "no-restricted-properties": [
-        "error",
-        ...RENDERING_PROPERTIES,
-        ...HISTORY_PROPERTIES,
-        ...ID_PROPERTIES,
-      ],
-    },
-  },
-  {
-    // runtime/records/history.js owns this document's session history: a Back to an entry the
-    // page added returns to the place it was left at only because that owner takes the
-    // traversal. The prepaint bootstrap runs before any module, and only cleans marks
-    // off the address the document arrived at.
-    files: [
-      "browser/runtime/records/history.{js,ts}",
-      "browser/runtime/bootstrap.{js,ts}",
-    ],
-    rules: {
-      "no-restricted-properties": ["error", ...RENDERING_PROPERTIES, ...ID_PROPERTIES],
-    },
-  },
-  {
     // Where a package writes the browser's own call, because the runtime's function
     // adds nothing to it. The open-layers and current-location-reads rules hold
     // the runtime to one reading of every node and of where the user is, and a package
@@ -2303,8 +1838,8 @@ export default [
     // return Leaf reads as a return, so the native-layers and layer-returns rules are
     // off here too. A package sets a box's scroll offset with the browser's own
     // `scrollTo`, which the runtime hears as it is made (runtime/dom/arrivals.js), under the
-    // scroll-writes rule the layer keeps.
-    files: ["packages/*/**/*.{js,ts}"],
+    // scroll-write rule `src/leaf/source/js_lint.py` keeps (`js-scroll-write`).
+    files: ["packages/*/**/*.ts"],
     rules: {
       "architecture/open-layers": "off",
       "architecture/current-location-reads": "off",
@@ -2329,8 +1864,9 @@ export default [
     },
   },
   // Shipped stylesheets (`browser/` and `packages/*/` excluding vendored copies):
-  // single-file design-system, token, font and selector-performance rules enforced at
-  // edit/commit time via `@eslint/css` (`.config/eslint-css-rules.mjs`).
+  // Leaf-internal theme-token and kernel-boundary rules enforced via `@eslint/css`
+  // (`.config/eslint-css-rules.mjs`). Shared CSS convention and selector-cost rules
+  // live once in `src/leaf/source/css_lint.py` (`leaf package check`, `leaf-dev lint`).
   {
     files: ["browser/**/*.css", "packages/*/**/*.css"],
     ignores: ["browser/styles/vendor/**"],
@@ -2342,29 +1878,12 @@ export default [
       "leaf-css/theme-colours": "error",
       "leaf-css/theme-radii": "error",
       "leaf-css/theme-motion": "error",
-      "leaf-css/reduced-motion-owner": "error",
-      "leaf-css/page-layer-z-index": "error",
       "leaf-css/theme-lifts": "error",
       "leaf-css/interface-font": "error",
       "leaf-css/font-size-token": "error",
       "leaf-css/ring-placement": "error",
-      "leaf-css/hover-media": "error",
       "leaf-css/no-rounded-side-edge": "error",
-      "leaf-css/has-typed-subject": "error",
-      "leaf-css/no-has-focus": "error",
-      "leaf-css/has-sibling-rare-subject": "error",
-      "leaf-css/has-named-anchor": "error",
-      "leaf-css/layout-style-isolation": "error",
-      "leaf-css/responsive-query": "error",
-    },
-  },
-  {
-    // Widgets and Layouts adapt to the box that holds them rather than the viewport's
-    // width (`browser/AGENTS.md`, `extending-leaf.md`). Viewport height `@media` stays
-    // allowed because `inline-size` containers cannot answer height queries.
-    files: ["browser/layouts.css", "packages/*/**/*.css"],
-    rules: {
-      "leaf-css/responsive-query": ["error", { disallowMediaWidth: true }],
+      "leaf-css/reduced-motion-owner": "error",
     },
   },
   {
@@ -2408,21 +1927,6 @@ export default [
     rules: { "leaf-css/theme-lifts": "off" },
   },
   {
-    // Page-side sheets composed into documents, including imported vendor sheets such as
-    // `browser/styles/vendor/webawesome-theme.css` and `page-controls.css`.
-    files: PAGE_SIDE_SHEETS,
-    plugins: { css, "leaf-css": cssPlugin },
-    language: "css/css",
-    languageOptions: cssLanguageOptions,
-    rules: { "leaf-css/selector-subject-key": "error" },
-  },
-  {
-    // Package sheets composed into both the document and shadow trees must name `lf-`
-    // or `:host`.
-    files: WIDGET_SHADOW_SHEETS,
-    rules: { "leaf-css/widget-shadow-scoped": "error" },
-  },
-  {
     // Kernel stylesheets name no bundled package tag and no coined page class.
     files: ["browser/**/*.css"],
     ignores: ["browser/styles/vendor/**"],
@@ -2443,15 +1947,13 @@ export default [
     },
   },
   {
-    // Authored site and example stylesheets follow the no-rounded-side-edge and
-    // responsive-query rules too.
+    // Authored example and documentation stylesheets keep the side-edge rule too.
     files: ["docs/**/*.css", "examples/**/*.css"],
     plugins: { css, "leaf-css": cssPlugin },
     language: "css/css",
     languageOptions: cssLanguageOptions,
     rules: {
       "leaf-css/no-rounded-side-edge": "error",
-      "leaf-css/responsive-query": "error",
     },
   },
 ];

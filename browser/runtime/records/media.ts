@@ -30,27 +30,37 @@
    reopened viewer's image and focus intact. */
 
 import { describeFailure } from "../lib/exception.js";
-import { offlineInteractive, pageUrl, runtimeResource } from "../state/context.js";
+import {
+  PAGE_ROOT,
+  isOfflineMediaUrl,
+  offlineInteractive,
+  pageUrl,
+  runtimeResource,
+} from "../state/context.js";
 import { inBaseLayer } from "../base/base-layer.js";
+import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+import { authorWrote } from "../base/ui-marks.js";
+import { watchArrivals } from "../dom/arrivals.js";
+import { PRESSES } from "../dom/control-selectors.js";
 import { handBack, closeLayer, openLayer, openerOf } from "../dom/focus-layers.js";
-import { focusDestination } from "../dom/focus.js";
+import { focusDestination, focused } from "../dom/focus.js";
+import { claimReachStop, releaseReachStop } from "../dom/reach.js";
 import { closeControl } from "../dom/widget-elements.js";
 import { offer, offerAction } from "../lib/controls.js";
+import { pageScope } from "../dom/keyboard/register.js";
 import { keys } from "../dom/keyboard/scopes.js";
-import {
-  nativeLayers,
-  showNativeLayer,
-  closeNativeLayer,
-} from "../dom/keyboard/layer-stack.js";
+import { nativeLayers, showNativeLayer, closeNativeLayer } from "../dom/layer-stack.js";
 import { keeps, keepsHidden, keepsText } from "../lib/keeps.js";
+import { closestAcross } from "../lib/shadow-tree.js";
 import { setChildren } from "../dom/dom-children.js";
 import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
-import { says } from "../readings/passages.js";
+import { pageQueryAll, says } from "../readings/passages.js";
 import { plainPress } from "../lib/keys.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { createStateAtom } from "../base/state-atom.js";
+import { createStateAtom, readAtom } from "../base/state-atom.js";
 import { holdRendering } from "../base/rendering.js";
+import { documentChangesAtom } from "../state/semantic-state.js";
 import { Effect, Exit } from "/vendor/effect-ui.js";
 import type PhotoSwipe from "/vendor/photoswipe.esm.js";
 
@@ -71,6 +81,40 @@ export const isCanonicalMediaUrl = (href: string) =>
 
 export const scopedMediaUrl = (href: string) =>
   offlineInteractive ? runtimeResource(href) : new URL(pageUrl(href.slice(1))).pathname;
+
+const MEDIA_ZOOM = RUNTIME_PAINT_ATTRIBUTE.mediaZoom;
+
+const pageMediaOrigin = () =>
+  PAGE_ROOT
+    ? new URL("media/", PAGE_ROOT).href
+    : new URL(CANONICAL_MEDIA_ROOT, document.baseURI).href;
+
+/** Whether `url` addresses a file in this page's `/media/` directory across served,
+ * subpath-hosted, and offline interactive deliveries. */
+const isPageMediaUrl = (url: string): boolean => {
+  if (!url) return false;
+  if (offlineInteractive) return isOfflineMediaUrl(url);
+  try {
+    const resolved = new URL(url, document.baseURI).href;
+    const prefix = pageMediaOrigin();
+    return resolved.startsWith(prefix) && resolved.length > prefix.length;
+  } catch {
+    return false;
+  }
+};
+
+/** Whether `node` is a standalone authored `/media/…` image that opens the media viewer
+ * directly: not inside or acting as a press (`PRESSES`, which includes `img[usemap]`),
+ * not widget-generated or chrome, and not decorative (`alt=""` or `aria-hidden="true"`). */
+export const isZoomableImage = (node: unknown): node is HTMLImageElement => {
+  if (!(node instanceof HTMLImageElement)) return false;
+  if (!node.getAttribute("src")?.trim()) return false;
+  if (node.hasAttribute("alt") && node.getAttribute("alt")!.trim() === "") return false;
+  if (closestAcross(node, '[aria-hidden="true"]')) return false;
+  if (!authorWrote(node)) return false;
+  if (closestAcross(node, PRESSES)) return false;
+  return isPageMediaUrl(node.currentSrc || node.src);
+};
 
 export function readAttachedMedia(value: string) {
   const suffix = MEDIA_SUFFIX.exec(value);
@@ -450,6 +494,59 @@ mediaViewer.addEventListener("close", () => {
     origin && (() => handBack(origin)),
   );
 });
+const openImage = (image: HTMLImageElement) =>
+  open(image.currentSrc || image.src, image.alt || "Image", image);
+
+/** Give standalone `/media/…` images keyboard reach (`tabindex="0"` and Enter to open
+ * the media viewer) and paint `data-lf-media-zoom` while keeping native `img` role. */
+export function watchMediaImages() {
+  const sync = (node: Element) => {
+    if (!(node instanceof HTMLImageElement)) return;
+    if (isZoomableImage(node)) {
+      keeps(node, MEDIA_ZOOM, "");
+      claimReachStop(node);
+    } else {
+      keeps(node, MEDIA_ZOOM, null);
+      releaseReachStop(node);
+    }
+  };
+  watchArrivals("img[src]", ["src", "alt", "aria-hidden", "usemap"], {
+    arrive: sync,
+    leave: (node) => {
+      if (!(node instanceof HTMLImageElement)) return;
+      keeps(node, MEDIA_ZOOM, null);
+      releaseReachStop(node);
+    },
+  });
+  const imageOn = (node: Element | null): HTMLImageElement | null =>
+    isZoomableImage(node) ? node : null;
+  pageScope("image", {
+    title: "On an image",
+    root: (get) => focused(get),
+    at: (get) => {
+      get(documentChangesAtom);
+      return Boolean(imageOn(focused(get)));
+    },
+    when: (get) => {
+      get(documentChangesAtom);
+      return pageQueryAll("img[src]").some(isZoomableImage);
+    },
+    rows: [
+      {
+        id: "image.open",
+        keys: ["Enter"],
+        title: "open image preview",
+        // Touch taps the image directly.
+        touch: false,
+        run: () => {
+          const image = imageOn(focused(readAtom));
+          if (image) openImage(image);
+        },
+      },
+    ],
+  });
+}
+
 document.addEventListener("click", (event) => {
   // Startup seats the viewer in the chrome after this module loads; until then a
   // press keeps the link's own destination.
@@ -472,6 +569,15 @@ document.addEventListener("click", (event) => {
     image &&
     !link.hasAttribute("download") &&
     (link.href === image.src || link.href === image.currentSrc);
+  if (!trigger && !link) {
+    const standalone = path.find((node): node is HTMLImageElement =>
+      isZoomableImage(node),
+    );
+    if (!standalone) return;
+    event.preventDefault();
+    openImage(standalone);
+    return;
+  }
   const origin = trigger ?? (link && imageLink ? link : null);
   if (!origin) return;
   const canvas = trigger?.hasAttribute("data-lf-media-canvas")

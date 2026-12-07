@@ -61,16 +61,19 @@ const STACK                                                                     
   "target picker",
   ELEMENTS,
   "region capture",
-  // Among inner scopes the order is moot, since the modes and the Page Map stand it down
-  // themselves.
-  "current-location",
   "composer",
   "text entry",
   "thread",
   "link",
   "disclosure",
+  // A standalone `/media/…` image whose preview Enter opens (records/media.js).
+  "image",
   // A heading or the section it opens, whose link Enter copies (records/heading-links.js).
   "heading",
+  // Generic Escape release for any focused destination; stands after specific surface
+  // scopes so active-scope promotion in `?` lists the focused surface ahead of Let go,
+  // while `escape: "inner"` keeps its Escape precedence intact.
+  "current-location",
   // The modes keep their own letters here and declare their Escape on the ladder,
   // because a mode is a stance over the whole page and surfaces opened inside it
   // (such as a composer, the leaf's menu, or a forced last-resort thread landing) close

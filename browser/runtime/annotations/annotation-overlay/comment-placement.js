@@ -111,7 +111,13 @@
    foot, which stands as far below the kept line as what is under the line reaches.
    So what stands over the line scrolls once the surface's top meets the boundary's,
    and the boundary's foot lifts the surface, line and all, once what stands under
-   the line passes it.
+   the line passes it. When a non-rising surface stands clear of the boundary and
+   grows past the boundary's top or foot—for example, a comment box adding or pasting
+   lines near the window's top or foot, or a reply box growing beside its subject near
+   the foot—`shift` tightens its boundary on that side to where the edge stood
+   (`pin`). Growth then moves only the opposite edge instead of splitting across both,
+   and scrolling or shrinking releases the pin once the surface fits on its rule's
+   line again.
 
    A held surface grows no taller than that room, or than the tallest it has stood
    since the rule's line last moved (`fit`'s `stood`), whichever is more
@@ -219,6 +225,7 @@ import { floatingGeometry, positioningScale } from "./floating.js";
 
 // One fresh mechanical reading for the editor and the card it becomes. Resolving the
 // durable subject or passage remains with the caller; both surfaces read its boxes here.
+
 
 
 
@@ -819,16 +826,22 @@ export function commentPlacement() {
   let initialHold                 = null;
   // Whether the user carried the surface to where it stands (surface-grip.js).
   let moved = false;
-  // Where the rule last stood the surface: its top in client pixels from the
+  // Where the rule last stood the surface: its unshifted top in client pixels from the
   // attachment line, its height, how much of it stood under its own line, and whether
   // it covered the words it is about.
   let held                                         = null;
+  // A boundary edge tightened to where the surface stood in viewport client pixels when
+  // growth would cross a room edge it stood clear of (`shift` subtracts it like any
+  // other boundary clamp, so `held.top` stays the rule's own line).
+  let pin                 = null;
   // The columns the surface last landed across, and the room the chrome left it there
   // (`chromeRoom`), which holds the side as the boundary's key does.
   let chrome                = null;
   // The tallest the surface, and what stands over its own line, have each stood since
-  // the rule's line last moved, and that line.
-  let tallest                                                       = null;
+  // the rule's line last moved, that line, and whether the boundary itself has clamped
+  // it at that line.
+  let tallest                                                                         =
+    null;
   // How much of the surface stands under its own line, as the last request reads it
   // (`under`), which each landing records.
   let underLine                        = null;
@@ -853,6 +866,7 @@ export function commentPlacement() {
     initialHold = null;
     moved = false;
     held = null;
+    pin = null;
     tallest = null;
     underLine = null;
     chrome = null;
@@ -931,6 +945,7 @@ export function commentPlacement() {
       return holds === "left";
     };
     let heldIn = false;
+    let activePin                 = null;
     const attachment = ui.limitShift(() => ({
       mainAxis: !across,
       crossAxis: across,
@@ -1028,9 +1043,9 @@ export function commentPlacement() {
     // of it stands under its own line.
     const underKept = (height        , own        ) =>
       keeps === "top" ? height : keeps === "foot" ? 0 : own;
-    // Where a solve stands a landed surface's top, in its positioning pixels from the
-    // rule's line: where the line it keeps stays as far from the rule's as it landed,
-    // with what stands under that line now under it.
+    // Where a solve stands a landed surface's top, in positioning pixels from the rule's
+    // line: where the line it keeps stays as far from the rule's as it landed, with what
+    // stands under that line now under it.
     const heldTop = (state                 , spot         ) => {
       const { scale } = measure(state);
       const height = state.rects.floating.height * scale.y;
@@ -1141,6 +1156,83 @@ export function commentPlacement() {
           },
         }
       : size;
+    // Tightens `shift`'s boundary on the side a stationary non-rising surface would
+    // outgrow while clear of it, so growth moves only the opposite edge instead of
+    // splitting across both (`size-grows-away`).
+    const shiftBoundary = (state                 ) => {
+      const base = overflow(state);
+      let rootBoundary                  = shown;
+      activePin = null;
+      if (!held) return { ...base, rootBoundary };
+      const { line, scale } = measure(state);
+      const height = state.rects.floating.height * scale.y;
+      const yClient = box.top + (state.y - state.rects.reference.y) * scale.y;
+      if (pin) {
+        const holds =
+          pin.edge === "top"
+            ? yClient < pin.at - 0.5 && pin.at > shown.top + 0.5
+            : yClient + height > pin.at + 0.5 && pin.at < shown.bottom - 0.5;
+        if (holds) activePin = pin;
+      } else if (
+        !rises &&
+        tallest &&
+        !tallest.clamped &&
+        Math.abs(tallest.line - line) < 0.5 &&
+        height > held.height + 0.5
+      ) {
+        const prevTop = box.top + (line - state.rects.reference.y) * scale.y + held.top;
+        const prevBottom = prevTop + held.height;
+        if (
+          yClient < shown.top - 0.5 &&
+          prevTop > shown.top + 0.5 &&
+          prevTop + height <= shown.bottom + 0.5
+        ) {
+          activePin = { edge: "top", at: prevTop };
+        } else if (
+          yClient + height > shown.bottom + 0.5 &&
+          prevBottom < shown.bottom - 0.5 &&
+          prevBottom - height >= shown.top - 0.5
+        ) {
+          activePin = { edge: "bottom", at: prevBottom };
+        }
+      }
+      if (activePin) {
+        if (activePin.edge === "top") {
+          const top = Math.max(
+            shown.top,
+            Math.min(activePin.at, shown.bottom - height),
+          );
+          if (top > shown.top + 0.5) {
+            activePin = { edge: "top", at: top };
+            rootBoundary = new DOMRect(
+              shown.left,
+              top,
+              shown.width,
+              shown.bottom - top,
+            );
+          } else {
+            activePin = null;
+          }
+        } else {
+          const bottom = Math.min(
+            shown.bottom,
+            Math.max(activePin.at, shown.top + height),
+          );
+          if (bottom < shown.bottom - 0.5) {
+            activePin = { edge: "bottom", at: bottom };
+            rootBoundary = new DOMRect(
+              shown.left,
+              shown.top,
+              shown.width,
+              bottom - shown.top,
+            );
+          } else {
+            activePin = null;
+          }
+        }
+      }
+      return { ...base, rootBoundary };
+    };
     const middleware = [
       scaled,
       ui.offset((state) => {
@@ -1164,7 +1256,7 @@ export function commentPlacement() {
       holding,
       spot && sizing,
       ui.shift((state) => ({
-        ...overflow(state),
+        ...shiftBoundary(state),
         mainAxis: true,
         crossAxis: true,
         limiter: {
@@ -1205,6 +1297,7 @@ export function commentPlacement() {
           },
         },
       })),
+      { name: "pin", fn: () => ({ data: { active: heldIn ? activePin : null } }) },
       !spot && sizing,
       // The columns the answer stands across, and the room the chrome leaves it there
       // (`chrome`).
@@ -1336,6 +1429,7 @@ export function commentPlacement() {
         opened = null;
         reopened = true;
         held = null;
+        pin = null;
       }
       const opening = (held === null && initialHold === null) || reopened;
       side ??= unanchored
@@ -1374,7 +1468,9 @@ export function commentPlacement() {
       // moves its other edge, never the one it is held by.
       carriedInline ??=
         ((holds === "right" ? x + width : x) - attachmentInline) * scale.x;
-      const top = (y - (middlewareData.shift?.y ?? 0) - line) * scale.y;
+      const shiftY = middlewareData.shift?.y ?? 0;
+      const pinned                 = middlewareData.pin?.active ?? null;
+      const top = (y - shiftY - line) * scale.y;
       const height = middlewareData.held.height * scale.y;
       const under = underLine?.() ?? 0;
       const last = tallest && Math.abs(tallest.line - line) < 0.5 ? tallest : null;
@@ -1382,10 +1478,12 @@ export function commentPlacement() {
         whole: Math.max(last?.whole ?? 0, height),
         over: Math.max(last?.over ?? 0, height - under),
         line,
+        clamped: Boolean(last?.clamped || (!pinned && Math.abs(shiftY) >= 0.5)),
       };
       // Over its subject, a surface whose foot stands below its attachment line covers
       // the words it is about.
       const covers = side === "top" && (y - line) * scale.y + height > 0.5;
+      pin = pinned;
       held = { top, height, under, covers };
       return { scale };
     },

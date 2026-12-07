@@ -9,8 +9,15 @@ import { contributionEntry } from "/runtime/features/contribution-controls.js";
 import { registerContribution } from "/runtime/features/contributions.js";
 import { resolvedElement, resolvedPassage } from "/runtime/readings/resolved-target.js";
 import { resolveAnchor } from "/runtime/readings/anchor-resolution.js";
-import { clearDraft, commentContext, saveDraft } from "/runtime/records/drafts.js";
+import {
+  clearDraft,
+  commentContext,
+  replyContext,
+  rewriteContext,
+  saveDraft,
+} from "/runtime/records/drafts.js";
 import { registry } from "/runtime/state/registry.js";
+import { obligationContexts } from "/runtime/state/obligations/source.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState, servedThread } from "../served.mjs";
 
@@ -26,7 +33,7 @@ const obligation = (id) => ({
 // owes.
 const readingWith = (user = []) => ({
   ...inventoryReading(readAtom),
-  obligations: { all: user, user },
+  obligations: { all: user, user, contexts: obligationContexts(user) },
 });
 
 const inventoryOf = () =>
@@ -519,6 +526,113 @@ test("a row's age is worded as its preview reads it, and no tick moves the readi
     assert.equal(line(), "Checked in just now · Fix the parser");
   } finally {
     stop();
+    document.body.replaceChildren();
+  }
+});
+
+// Reply and rewrite drafts mark their thread's entry (keeping a resolved thread standing
+// on the page with its own entry), while a new comment draft on the same target keeps its
+// own entry.
+test("thread drafts mark their thread's item, keeping resolved threads standing", () => {
+  applicationState.identify(1);
+  document.body.innerHTML = '<main><p id="p1">Alpha beta gamma</p></main>';
+  const p1 = document.getElementById("p1");
+  const comment = {
+    id: "c1",
+    seq: 1,
+    ts: "2026-09-19T12:00:00+00:00",
+    author: "user",
+    revision: 1,
+    kind: "comment",
+    text: "Check this phrasing",
+    content_version: "c1",
+  };
+  const openThread = servedThread([comment], { anchor: { section: "p1" } });
+  const resolvedThread = servedThread([comment], {
+    anchor: { section: "p1" },
+    resolved: { seq: 2, ts: "2026-09-19T12:05:00+00:00", author: "user" },
+  });
+  const adopt = (thread) =>
+    applicationState.adopt(
+      servedState({ browser: { views: { 1: { thread: { threads: [thread] } } } } }),
+    );
+  const placement = { ...resolvedElement({ place: p1, element: p1 }), point: null };
+  const replyCtx = replyContext("c1");
+  const rewriteCtx = rewriteContext("c1");
+  const newCommentCtx = commentContext("on-p1");
+  const inventory = createAnnotationInventory({
+    placedAt: () => placement,
+    savedAt: (_get, ctx) => (ctx === newCommentCtx ? placement : null),
+    openThread() {},
+    goToObligation() {},
+  });
+  try {
+    adopt(openThread);
+    const [baseEntry] = inventory.collect(readingWith());
+    assert.deepEqual(
+      baseEntry.items.map((item) => item.kind),
+      ["comment"],
+    );
+    assert.equal(baseEntry.items[0].drafted, undefined);
+
+    // Reply and rewrite drafts mark the single thread item and produce one choice.
+    saveDraft(replyCtx, "Draft reply");
+    saveDraft(rewriteCtx, "Edited wording");
+    const [draftedEntry] = inventory.collect(readingWith());
+    assert.notEqual(draftedEntry, baseEntry);
+    assert.deepEqual(
+      draftedEntry.items.map((item) => item.kind),
+      ["comment"],
+    );
+    assert.equal(draftedEntry.items[0].drafted, true);
+    assert.equal(draftedEntry.choices.length, 1);
+    assert.equal(draftedEntry.items[0].context?.text, "Draft");
+
+    // A resolved thread holding an unsent reply or rewrite keeps its own thread item
+    // and current-location lookup, both during an active reply session and after it ends.
+    adopt(resolvedThread);
+    const [activeResolved] = inventory.collect({
+      ...readingWith(),
+      replies: new Set([replyCtx]),
+    });
+    assert.deepEqual(
+      activeResolved.items.map((item) => [item.kind, item.drafted]),
+      [["comment", true]],
+    );
+
+    const [settledResolved] = inventory.collect(readingWith());
+    assert.deepEqual(
+      settledResolved.items.map((item) => [item.kind, item.drafted]),
+      [["comment", true]],
+    );
+    assert.deepEqual(settledResolved.items[0].context, [
+      { text: "Resolved", voice: "leaf" },
+      " · ",
+      { text: "Draft", voice: "leaf" },
+    ]);
+    assert.deepEqual(inventory.threadIdsAt(readAtom, p1), ["c1"]);
+
+    // Clearing the thread's drafts removes the resolved thread from margin and lookup.
+    clearDraft(replyCtx);
+    clearDraft(rewriteCtx);
+    assert.deepEqual(inventory.collect(readingWith()), []);
+    assert.deepEqual(inventory.threadIdsAt(readAtom, p1), []);
+
+    // A new comment draft on the same target as an open thread stays its own draft item.
+    adopt(openThread);
+    saveDraft(newCommentCtx, "Separate new comment", { anchor: { section: "p1" } });
+    const [withNewComment] = inventory.collect(readingWith());
+    assert.deepEqual(
+      withNewComment.items.map((item) => [item.kind, item.draft ?? null]),
+      [
+        ["comment", null],
+        ["draft", newCommentCtx],
+      ],
+    );
+  } finally {
+    clearDraft(replyCtx);
+    clearDraft(rewriteCtx);
+    clearDraft(newCommentCtx);
     document.body.replaceChildren();
   }
 });

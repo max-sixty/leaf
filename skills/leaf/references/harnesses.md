@@ -59,9 +59,7 @@ the final chat reply; a host starting the task on the page has already handed it
 `leaf server start` connects delivery even when already running and restarts a stopped
 adapter; follow any refusal before handing over.
 
-Hooks offer JSON or a pointer mid-turn; while idle, the adapter queues a `leaf-delivery`
-pointer or starts a turn with `leaf_delivery` tool output in an open desktop/hosted chat. A
-retried delivery's `leaf delivery ack` says if an earlier turn picked it up and what it still
+A retried delivery's `leaf delivery ack` says if an earlier turn picked it up and what it still
 owes — do not redo that work. Codex without `codex queue` refuses queue connections.
 
 In Codex's `workspace-write` sandbox, run `leaf` through the `leaf` MCP server's `run` tool
@@ -77,12 +75,6 @@ visible watcher task — follow `codex-watcher.md`.
 
 When the terminal sandbox blocks `~/.local/state/leaf` and localhost, run `leaf` through the
 `leaf` MCP server's `run` tool (outside the sandbox, carrying this conversation's identity).
-
-In the Antigravity Desktop App, `leaf server start` includes `"sidecar_url": "sidecar://leaf/leaf/"`
-in its JSON output; when handing over a page there (or whenever `sidecar_url` is present),
-include `[Leaf](sidecar://leaf/leaf/)` alongside the keyed URL in chat so the user gets a
-clickable pill for the sidecar panel. Omit `sidecar://` in `agy` CLI sessions (where
-`sidecar_url` is absent).
 
 Pending input or an unstarted obligation at turn end continues the turn. Idle conversations
 wake automatically in the Desktop App; sandboxed `agy` CLI sessions have no idle wakes (new

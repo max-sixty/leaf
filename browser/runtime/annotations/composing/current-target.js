@@ -37,9 +37,9 @@ import { inChrome } from "../../base/ui-marks.js";
 // The innermost question group holding `node` (`obligationPlace`'s context), or null
 // where none does or `node` is in one of that group's answer widgets.
 function groupHolding(get          , node         ) {
-  const all = readObligations(get).all;
-  const grouped = obligationsAround(all, node)
-    .map((item) => obligationPlace(item, all))
+  const inventory = readObligations(get);
+  const grouped = obligationsAround(inventory, node)
+    .map((item) => obligationPlace(item, inventory))
     .filter(
       ({ source, context }) =>
         source && context && context !== source && under(node, context),

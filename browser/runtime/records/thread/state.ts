@@ -3,6 +3,7 @@
 import { applicationState, selectPart } from "../../state/semantic-state.js";
 import type { Atom } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../../base/state-atom.js";
+import type { ListedDraft } from "../drafts.js";
 
 const threadPart = selectPart((root) => root.effective.thread);
 export const threadStateAtom = threadPart.atom;
@@ -49,3 +50,24 @@ export function threadNamed(name: string, state: ThreadState) {
 // The logged id of the thread `name` names, else the name as given.
 export const threadIdNamed = (name: string, state: ThreadState) =>
   threadNamed(name, state)?.id ?? name;
+// The thread a reply or rewrite draft belongs to, or null for a comment or page draft
+// or one whose thread has left the log.
+export const draftThread = (
+  draft: Pick<ListedDraft, "part" | "name">,
+  state: ThreadState,
+) =>
+  draft.part === "reply" || draft.part === "rewrite"
+    ? threadNamed(draft.name, state)
+    : null;
+// The threads holding an unsent reply or rewrite draft, by id.
+export function draftedThreads(
+  drafts: readonly ListedDraft[],
+  state: ThreadState,
+): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const draft of drafts) {
+    const thread = draftThread(draft, state);
+    if (thread) ids.add(thread.id);
+  }
+  return ids;
+}

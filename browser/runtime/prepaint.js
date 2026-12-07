@@ -93,6 +93,13 @@
   // incomplete, and by waiting for a server that can start the page (bootstrap.js);
   // an export has no server to wait for. A later fault only takes the mark off where
   // it is incomplete, which the bootstrap reads when it acts.
+  const revealSource = () => {
+    const source = document.getElementById("lf-source");
+    if (!(source instanceof HTMLTemplateElement)) return;
+    const fragment = source.content.cloneNode(true)                    ;
+    for (const script of fragment.querySelectorAll("script")) script.remove();
+    source.replaceWith(fragment);
+  };
   const fault = (
     reason        ,
     incomplete         ,
@@ -100,6 +107,9 @@
     page          = false,
   ) =>
     window.lfDocumentLifetime.whenActive(`fault ${reason}`, () => {
+      if (document.readyState === "loading")
+        document.addEventListener("DOMContentLoaded", revealSource, { once: true });
+      else revealSource();
       if (incomplete) {
         root.toggleAttribute("data-lf-interactive", false);
         for (const member of document.querySelectorAll("[data-lf-view]"))
@@ -264,87 +274,19 @@
   };
   const tabStore = stored(() => sessionStorage, "session", scope);
   const userStore = stored(() => localStorage, "local", root.dataset.lfUserScope ?? "");
-  // Native URL parsing owns the classification before the first paint and for later
-  // links. CSS draws the mark; no generated child can change a link's line breaks.
-  const opensElsewhere                                      = (href) => {
-    const url = href === null ? null : URL.parse(href, document.baseURI);
-    return (
-      url !== null &&
-      ["http:", "https:"].includes(url.protocol) &&
-      url.origin !== location.origin
-    );
-  };
-  const markExternalLink                                        = (link) => {
-    if (link instanceof HTMLAnchorElement)
-      link.toggleAttribute(
-        "data-lf-external",
-        opensElsewhere(link.getAttribute("href")),
-      );
-  };
-  window.lfLinks = { opensElsewhere, markExternalLink };
-  // Native disclosures work from the HTML parser onward. This owner retains each
-  // native disclosure's `open` as it is first seen, the parser-time default for the
-  // document source baseline, and the fold a keyed disclosure's toggles are kept against
-  // (records/declared-words.js, `keepFold`).
-  const disclosures = new WeakMap                  ();
-  const noteDisclosure                                        = (tree) => {
-    if (!disclosures.has(tree)) disclosures.set(tree, tree.open);
-  };
-  // Only parser-time content needs this early watch. Once modules arrive, the
-  // runtime's native-content arrival watch owns later links and disclosures,
-  // including shadow stages. Query matching nodes rather than walking every child.
-  const visit = (tree                    ) => {
-    if (tree instanceof HTMLAnchorElement) markExternalLink(tree);
-    if (tree instanceof HTMLDetailsElement) noteDisclosure(tree);
-    for (const node of tree.querySelectorAll("a, details"))
-      if (node instanceof HTMLDetailsElement) noteDisclosure(node);
-      else markExternalLink(node);
-  };
-  const earlyContent = new MutationObserver((records) => {
-    for (const record of records)
-      for (const node of record.addedNodes) if (node instanceof Element) visit(node);
-  });
-  earlyContent.observe(document, { childList: true, subtree: true });
-  // The handoff a reload hands the document it loads (features/version-continuity.js, `captureHandoff`):
-  // what the document carried, the values typed into the page's form, its disclosures,
-  // the comparison and the pointer, and where the user was, which belongs to the entry
-  // it was read on. Prepaint alone writes it to the tab and reads it back. The tab
-  // holds it only while a document would hand it on and isn't standing in view: from
-  // its departure, or its page going hidden, since a tab the browser discards while
-  // hidden goes with no `pagehide`, to the next document's first script. That script
-  // removes it and takes it only where its document stands at the entry it names
-  // (`entryId`): a reload, a discarded tab's return and Back to a document the browser
-  // didn't keep all keep the entry's id. A document that starts hidden, as a background
-  // tab's reload does, writes back what it hands on as a hide does, and a page shown
-  // again removes it. A frame showing the same page shares the tab's key, so its first
-  // script, its return to view and its departure can still remove the page's handoff or
-  // put the frame's own over it, which the page's next document drops as another
-  // entry's.
-  //
-  // It puts the user back where they were only while the document stands at the entry
-  // that place was read at (`placesUser`, by the entry's key, which a replace keeps):
-  // elsewhere, as after Back taken before Leaf starts, and where it holds no place, it
-  // carries what it holds of the document alone (`features/version-continuity.js`, `installArrival`).
-  //
-  // What a document hands on is `handingOn()`. Until its runtime installs the arrival,
-  // that is what it owes of the document, none of which has reached the page yet: the
-  // handoff it was handed, if any, with the state of each control the user has changed
-  // since (base/document-inputs.js, `edited`), and without where they were once they have
-  // acted within the entry, steps Back or Forward and leaving the window aside
-  // (`away`). From then on it is what the arrival says (`handOnWith`; features/version-continuity.js,
-  // `installArrival`). A document's own departure fires its `pagehide` before the hide
-  // that follows it, which writes nothing over it; one put into the back/forward cache
-  // may come back, so its hide writes, and its return removes what it wrote.
+  // The handoff a reload hands the document it loads (features/version-continuity.js,
+  // `captureHandoff`): taken once from tab storage when this entry matches, and written
+  // back on departure or tab hide through `handOnWith`.
   const HANDOFF_KEY = "lf-revision-handoff";
   const entryId = () => window.navigation?.currentEntry?.id ?? null;
   const handoff
 
 
            = (() => {
-    const stored = tabStore.get(HANDOFF_KEY);
+    const storedHandoff = tabStore.get(HANDOFF_KEY);
     tabStore.set(HANDOFF_KEY, null);
     try {
-      const value = JSON.parse(stored || "null");
+      const value = JSON.parse(storedHandoff || "null");
       return value && value.entryId === (entryId() ?? false) ? value : null;
     } catch {
       return null;
@@ -352,13 +294,12 @@
   })();
   const placesUser = () =>
     handoff?.entry != null && handoff.entry === window.navigation?.currentEntry?.key;
-  // The control of the page's own the handoff puts focus back in, where it holds one:
-  // its carried record with focus that names no generated part (records/carry.js,
-  // `captureCarry`). The arrival leaves its focus, and its caret, to the handoff
-  // (`features/version-continuity.js`, `installArrival`).
   const handedFocus =
     handoff?.carry?.find((record) => record.focus && record.part === undefined) ?? null;
-  // A changed control's state as a carry record holds it (records/carry.js, `captureCarry`).
+  // Prepaint is an inline classic `<script>` that runs before ES modules load — and
+  // specifically runs this handoff on startup failure when `records/carry.js` failed to
+  // load — so it cannot import `captureCarry`. Keep this fallback minimal (`{id, name,
+  // state}`) so edits typed into a revealed startup-failure fallback survive recovery.
   const changedState = (node         ) => {
     const state = inputs.controlState(node);
     return { id: node.id, name: node.localName, ...(state && { state }) };
@@ -407,195 +348,6 @@
     handedFocus,
     handOnWith: (next) => {
       handingOn = next;
-    },
-    noteDisclosure,
-    finishEarlyContent: () => earlyContent.disconnect(),
-    // `open` reflects interaction, unlike an input's separate defaultChecked.
-    // The source baseline reads this parser-time default, never the later live value.
-    initialDisclosureOpen: (node) => disclosures.get(node),
-  };
-  // View selection is tab-local browser state from parsing through later switches.
-  // Delivery carries the registry's member selector; only the browser evaluates it.
-  // Readers leave the DOM alone. Showing a choice paints membership and native hidden.
-  const viewStates                                                                     =
-    new WeakMap();
-  const viewMembers = (
-    holder         ,
-    selector                = holder.getAttribute("data-lf-view-members"),
-  ) =>
-    selector
-      ? [...holder.children].filter(
-          (child) => !child.hasAttribute("data-lf-gen") && child.matches(selector),
-        )
-      : [];
-  const reloaded =
-    (
-      performance.getEntriesByType("navigation")[0]
-
-
-    )?.type === "reload";
-  const decoded = (raw        ) => {
-    try {
-      return decodeURIComponent(raw);
-    } catch {
-      return raw;
-    }
-  };
-  // The ids a fragment can name: its whole text, then, for a widget's key, the
-  // widget's id before the first colon. base/anchor-coordinate.js (`fragmentKey`) states
-  // the rule; this script runs before any module can be imported.
-  const fragmentIds = () => {
-    const raw = location.hash.slice(1);
-    const at = raw.indexOf(":");
-    return at > 0 ? [decoded(raw), decoded(raw.slice(0, at))] : [decoded(raw)];
-  };
-  const chooseView = (holder         , members           ) => {
-    const named = [fragmentIds(), [tabStore.get("lf-open:" + holder.id)]];
-    if (reloaded) named.reverse();
-    for (const ids of named) {
-      if (!ids[0]) continue;
-      const target = ids.map((id) => id && document.getElementById(id)).find(Boolean);
-      // A later parser chunk may hold the intended destination. Never flash the
-      // fallback before that target arrives, or parsing proves it absent.
-      if (!target && document.readyState === "loading") return undefined;
-      const member = target && members.find((member) => member.contains(target));
-      if (member) return member;
-    }
-    return null;
-  };
-  const viewState = (holder         , members           ) => {
-    let state = viewStates.get(holder);
-    if (!state || (state.selected && !members.includes(state.selected)))
-      viewStates.set(holder, (state = { selected: undefined }));
-    if (state.selected === undefined) state.selected = chooseView(holder, members);
-    return state;
-  };
-  const showView = (
-    holder         ,
-    member                            ,
-    leaving                 = null,
-  ) => {
-    const members = new Set(viewMembers(holder));
-    for (const each of holder.children) {
-      const wasMember = each.hasAttribute("data-lf-view");
-      const isMember = members.has(each);
-      if (wasMember !== isMember) each.toggleAttribute("data-lf-view", isMember);
-      if (!wasMember && !isMember) continue;
-      // A member not shown is plain `hidden`, which draws nothing it holds; Leaf's own
-      // travel opens it (dom/widget-elements.js, `reveal`).
-      const hidden = isMember && each !== member && each !== leaving ? "" : null;
-      if (each.getAttribute("hidden") === hidden) continue;
-      if (hidden === null) each.removeAttribute("hidden");
-      else each.setAttribute("hidden", hidden);
-    }
-  };
-  window.lfViews = {
-    members: viewMembers,
-    opening(holder, fallback = undefined, selector = undefined) {
-      const members = viewMembers(holder, selector);
-      const selected = viewState(holder, members).selected;
-      return selected === false
-        ? null
-        : selected || (fallback === undefined ? members[0] : fallback);
-    },
-    keep(holder, member, leaving = null) {
-      // null from source means implicit first; false is an explicit empty view.
-      viewStates.set(holder, { selected: member ?? false });
-      showView(holder, member, leaving);
-      if (member)
-        tabStore.set(
-          "lf-open:" + holder.id,
-          member.id || member.querySelector("[id]")?.id || null,
-        );
-    },
-  };
-  const initialViews = () => {
-    if (!root.hasAttribute("data-lf-interactive")) return;
-    for (const holder of document.querySelectorAll("[data-lf-views]")) {
-      const members = viewMembers(holder);
-      const selected = viewState(holder, members).selected;
-      showView(
-        holder,
-        selected === undefined || selected === false ? null : selected || members[0],
-      );
-    }
-  };
-  const parsingViews = new MutationObserver(initialViews);
-  parsingViews.observe(document, { childList: true, subtree: true });
-  document.addEventListener(
-    "readystatechange",
-    () => {
-      initialViews();
-      parsingViews.disconnect();
-    },
-    { once: true },
-  );
-
-  visit(document);
-  // Read before bootstrap can hold a character for later dispatch. This same
-  // preference supplies every active binding and its visible/accessible hints.
-  const quickKey = "lf-quick-keyboard-shortcuts";
-  let quick = userStore.get(quickKey) !== "false";
-  window.lfKeyboard = {
-    get quick() {
-      return quick;
-    },
-    setQuick(on) {
-      if (quick === on) return;
-      quick = on;
-      userStore.set(quickKey, String(on));
-      document.dispatchEvent(new CustomEvent("lf-keyboard-preference"));
-    },
-  };
-
-  // The layer's constructed stylesheets (base/stylesheets.js), from the text every delivery
-  // carries in its head (`delivery_sheets` in revision_delivery.py), with no request
-  // and no await. Built once on first request as the runtime loads.
-  let sheets                                        = null;
-  window.lfSheets = () => {
-    if (sheets) return sheets;
-    const delivery = document.querySelector(
-      'script[type="application/json"][data-lf-runtime][data-lf-sheets]',
-    );
-    if (!delivery) throw new Error("The document has no runtime stylesheets");
-    const text                                                          = JSON.parse(
-      delivery.textContent,
-    );
-    const constructed = (rules        ) => {
-      const sheet = new CSSStyleSheet();
-      sheet.replaceSync(rules);
-      return sheet;
-    };
-    sheets = {
-      chrome: constructed(text.chrome),
-      marks: constructed(text.marks),
-      annotations: text.annotations ? [constructed(text.annotations)] : [],
-    };
-    return sheets;
-  };
-
-  // The floating panel (panel/floating-panel.js) is the page's chrome. The reader's one
-  // preference is the size the panel was left at (`row`, the comment field and its
-  // counts, or `mark`, the leaf alone in the window's corner), one for every page on
-  // the origin, read here so the first paint already stands at it. With no stored choice,
-  // a workspace starts folded to the leaf so the panel clears full-viewport panes, while
-  // document layouts start as the row.
-  const restKey = "lf-chrome-rest";
-  const restValues = ["row", "mark"];
-  const storedRest = userStore.get(restKey);
-  const layout = (document.documentElement.getAttribute("data-lf-layout") ?? "")
-    .trim()
-    .split(/\s+/);
-  const defaultRest = layout.includes("workspace") ? "mark" : "row";
-  let rest = restValues.find((value) => value === storedRest) ?? defaultRest;
-  window.lfChrome = {
-    get rest() {
-      return rest;
-    },
-    setRest(value) {
-      if (!restValues.includes(value) || rest === value) return;
-      rest = value;
-      userStore.set(restKey, value);
     },
   };
 

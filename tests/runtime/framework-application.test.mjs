@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AtomRegistry } from "/vendor/effect-ui.js";
+import { AtomRegistry, Option } from "/vendor/effect-ui.js";
 import { createSemanticApplication } from "../../browser/runtime/state/semantic-application.js";
 
 // The registry every application here publishes in, which a test reads a selection of
@@ -319,6 +319,97 @@ test("one synchronous immutable reading combines authored, accepted, and later p
   }, TypeError);
   app.refuse("later");
   assert.equal(decision(app), "accept");
+});
+
+// A gesture on one widget of a page of many folds that widget alone: every other keeps
+// the very state it had, and the gesture's fold costs as much beside 64 widgets as
+// beside 8. The work is counted in the widget states the fold copies.
+test("a gesture on one widget folds that widget alone, however many the page holds", () => {
+  /** @param {number} n */
+  const copies = (n) => {
+    const others = Array.from({ length: n }, (_, k) => [
+      `other-${k}`,
+      {
+        tag: "lf-choice",
+        specs: new Map([["decide", spec]]),
+        positions: {},
+        state: { decide: { action: null, value: null, detail: {} } },
+      },
+    ]);
+    const app = setup([], others);
+    const before = app.peek().effective.widgets;
+    const native = globalThis.structuredClone;
+    let count = 0;
+    globalThis.structuredClone = (value) => (count++, native(value));
+    try {
+      app.enqueue(action("first"), "now");
+    } finally {
+      globalThis.structuredClone = native;
+    }
+    const after = app.peek().effective.widgets;
+    assert.equal(decision(app), "accept");
+    for (const [id] of others) assert.equal(after.get(id), before.get(id));
+    return count;
+  };
+  assert.equal(copies(64), copies(8));
+});
+
+// A revision that drops one widget and captures another folds the new one alone, and the
+// registry lets the dropped one's reading go once nothing reads it.
+test("a revision folds the widget it captures alone and lets the one it drops go", () => {
+  // The registry's tasks queue here, so the test can run its sweep to the end.
+  /** @type {(() => void)[]} */
+  const tasks = [];
+  const own = AtomRegistry.make({
+    scheduleTask: (task) => (tasks.push(task), () => {}),
+  });
+  const app = createSemanticApplication({ registry: own });
+  app.identify(1);
+  const widget = () => ({
+    tag: "lf-choice",
+    specs: new Map([["decide", spec]]),
+    positions: {},
+    state: { decide: { action: null, value: null, detail: {} } },
+  });
+  const [kept, dropped, added] = [widget(), widget(), widget()];
+  /** @param {[string, ReturnType<typeof widget>][]} authored */
+  const capture = (authored) =>
+    app.captureDocument({
+      ...app.peek().document,
+      registry: stamped({
+        "lf-choice": { verbs: { decide: { ...spec, writer: "user" } } },
+      }),
+      authored: new Map(authored),
+      descriptors: new Map(),
+    });
+  capture([
+    ["kept", kept],
+    ["dropped", dropped],
+  ]);
+  const before = app.peek().effective.widgets;
+  const droppedFold = before.get("dropped");
+  const native = globalThis.structuredClone;
+  let count = 0;
+  globalThis.structuredClone = (value) => (count++, native(value));
+  try {
+    capture([
+      ["kept", kept],
+      ["added", added],
+    ]);
+  } finally {
+    globalThis.structuredClone = native;
+  }
+  assert.equal(count, 1, "only the widget the revision captures folds");
+  assert.equal(app.peek().effective.widgets.get("kept"), before.get("kept"));
+  assert.deepEqual([...app.peek().effective.widgets.keys()], ["kept", "added"]);
+  // The registry sweeps what nothing reads in tasks it schedules, and a
+  // task can schedule another, so run them until none remain.
+  while (tasks.length > 0) tasks.shift()?.();
+  const held = [...own.getNodes().values()].map((node) =>
+    Option.getOrUndefined(node.valueOption()),
+  );
+  assert.ok(!held.includes(droppedFold), "the dropped widget's fold is let go");
+  assert.ok(!held.includes(dropped), "and so are its inputs");
 });
 
 test("the public Thread collection contains conversations while page widgets stay page-wide", () => {
@@ -1526,6 +1617,18 @@ test("the publisher carries the server's obligation reading, page obligations be
     byId: new Map([
       [record.id, record],
       [threadAsk.id, threadAsk],
+    ]),
+    // Where in `all` the obligations each id names a place for stand, by its source's
+    // id and its context's, and the obligations each context holds.
+    placeNames: new Map([
+      ["choice", [0]],
+      ["question", [0]],
+      ["thread-choice", [1]],
+      ["thread-ask", [1]],
+    ]),
+    contexts: new Map([
+      ["question", new Set([record.id])],
+      ["thread-ask", new Set([threadAsk.id])],
     ]),
   });
   assert.throws(() => {

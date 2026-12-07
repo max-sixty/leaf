@@ -36,6 +36,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
+from leaf.agents.agent_queue import queue
 from leaf.base.claims import claim_path, remove_claim
 from leaf.base.findings import Finding, note
 from leaf.base.harness import claim_harness, session_harness
@@ -46,12 +47,13 @@ from leaf.base.refusals import Refused
 from leaf.base.schema import (
     HTML_NAME,
     INIT_LOCK,
+    LAYER_FILE,
     PACKAGES_DIR,
     PAGE_OWNED_DIRS,
     PAGE_OWNED_FILES,
     SERVER_LOCK,
 )
-from leaf.base.server import running_server
+from leaf.base.server import page_access, running_server
 from leaf.base.service import (
     claim_is_active,
     held_elsewhere,
@@ -60,10 +62,9 @@ from leaf.base.service import (
     refuse_held,
 )
 from leaf.base.sessions import hooks_run_here
-from leaf.base.state import flocked
+from leaf.base.state import flocked, stored_record
 from leaf.log.event_log import initialized, start_log
 from leaf.pages.hosting import (
-    check_reuse_flags,
     check_servable,
     claim_for_harness,
     restarting_server,
@@ -94,7 +95,8 @@ def cmd_init(
     """Create a page, or rewrite an existing one's layer record inside a restart of
     its service. The result names the page and the packages its record now selects,
     so whoever chose them reads the whole selection back, as after an init that
-    replaced it.
+    replaced it, with a note naming each package the replaced selection held and
+    the new one leaves out.
 
     Everything that can refuse the rewrite is decided first, in a dry run with the
     page still served, so a refused one leaves its server untouched: a restart
@@ -127,9 +129,18 @@ def cmd_init(
             with page_locked(page_dir):
                 plan = _plan_page(page_dir, selected, fresh=False)
             return {"page": str(page_dir), "changed": plan.changed}
+        # The record a re-init replaces. `_reinit` refuses one a newer Leaf wrote,
+        # whose shape may have moved its packages, so they are read only after it.
+        replaced = stored_record(page_dir / LAYER_FILE) or {}
         errors, advice = _reinit(page_dir, selected, harness)
         if unready := _unready(page_dir, errors):
             note(unready)
+        after = layer_packages(page_dir) or []
+        # A selection replaces the page's, theme included, and a page that drops its
+        # theme draws in the browser's defaults with no check reporting it.
+        before = replaced.get("packages", [])
+        if lost := [package for package in before if package not in after]:
+            note(Finding("dropped-packages", values={"packages": lost}))
     else:
         if dry_run:
             raise Refused(f"{page_dir} is not initialized")
@@ -235,8 +246,8 @@ def renew_for_serve(
     if refusal is None or refusal.code != "foreign-layer":
         return None
     persistent = lifetime == "persistent"
-    if existing := running_server(page_dir):
-        check_reuse_flags(existing, host, persistent)
+    if host:
+        page_access(page_dir, host)
     held = held_elsewhere(page_dir, harness)
     if held is not None and (persistent or harness is None):
         refuse_held(page_dir, harness)
@@ -289,7 +300,7 @@ def follow_copy(page_dir: Path, server_id: str) -> None:
     A page at an older page protocol, as an update can leave it, is renewed first,
     for the live session holding the page (`renew_held`) or while none does
     (`renew_layer`), and what holds the renewal back is queued for that session's
-    next step (`clerk.queue`). After an update in place, no hook runs before this
+    next step (`agent_queue.queue`). After an update in place, no hook runs before this
     renewal, so the successors of the session's watch and of Codex's adapter read the
     page once it lands. The renewal restarts the server itself, and takes turns with a
     hook's renewal of the same page (`_reinit`). It renews only while no server but
@@ -319,8 +330,6 @@ def follow_copy(page_dir: Path, server_id: str) -> None:
     if held is None or not claim_is_active(held):
         renew_layer(page_dir, None, no_other_server)
     elif unready := renew_held(page_dir, held["id"], no_other_server):
-        from leaf.agents.clerk import queue
-
         queue(held["id"], [str(unready)], wake=True)
     with flocked(page_dir / INIT_LOCK):
         check_servable(page_dir)

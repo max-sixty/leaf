@@ -65,12 +65,12 @@ over again, as they do input Escape dropped.
 Claude Code waits for its tool-boundary hook before every model call, and nearly
 every boundary has nothing to carry. So a boundary first reads each page's log, and
 folds its pages only for input past a cursor (`new_input`), a status check coming
-due or a line the clerk queued. This module imports the page model only where a
-hook folds a page. An update the cursor has passed that its owner holds no usable
+due or a line Leaf queued for the agent (`agent_queue`). This module imports the page
+model only where a hook folds a page. An update the cursor has passed that its owner holds no usable
 reference for (`delivery.unreferenced`) reaches the turn only where a hook folds
 the pages:
 
-- a boundary with new input or a clerk line beside it;
+- a boundary with new input or a queued line beside it;
 - a boundary whose status check is due, every `STATUS_RENEWAL` and at a session's
   first boundary;
 - Stop under plain `--print`, where no watch follows the turn;
@@ -116,10 +116,10 @@ line to renew. Whether the work has moved on is the agent's judgement; the hook 
 says how long the line has stood. This was the user's choice over
 Leaf reading the turn's liveness, or its current step, from the hooks itself.
 
-The prompt hook and a tool boundary also carry what Leaf's clerk wrote or found at
-the last turn's end and what a summary fork wrote (`summary_fork`), one line each
-(`clerk.queued`), and take them off the queue once printed (`clerk.heard`).
-Stop carries none: the clerk forks only after the turn has ended.
+The prompt hook and a tool boundary also carry the lines Leaf queued for the agent's
+next step (`agent_queue.queued`), and take them off the queue once printed
+(`agent_queue.heard`). Stop carries none: the turn-end check forks only after the turn
+has ended.
 
 A subagent's tool boundary carries nothing: Claude Code names the subagent in its
 PostToolBatch's payload, which the hook skips (`hooks.worker_tool_batch`), so the
@@ -138,13 +138,14 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from leaf.agents.clerk import heard, queued
+from leaf.agents.agent_queue import heard, queued
 from leaf.agents.delivery import (
     batch_data,
     deliverable,
     delivery_pointer_xml,
     freeze_delivery,
     inline_context,
+    pointer_context,
     reader_envelope,
     reads_reference,
     receive_held,
@@ -154,7 +155,6 @@ from leaf.agents.delivery import (
 from leaf.base.findings import Finding
 from leaf.base.harness import claim_harness
 from leaf.base.harnesses.base import HOOK_TIMEOUT_S, Harness
-from leaf.base.json_block import json_block
 from leaf.base.refusals import PageUnreadable, reading_page
 from leaf.base.schema import ANSWER_INSTRUCTION
 from leaf.base.service import is_preview
@@ -567,20 +567,6 @@ def pick_up_acknowledged(
 CONFIRM_WITHIN = HOOK_TIMEOUT_S / 2
 
 
-def pointer_opening(delivery: dict) -> str:
-    """The line that opens a pointer delivery. It says what the inline opening says,
-    with how many updates the pointer holds and from which pages, since a pointer
-    shows none of its input and would otherwise read as one more line of context."""
-    count = sum(len(batch["events"]) for batch in delivery["batches"])
-    pages = ", ".join(batch["page"] for batch in delivery["batches"])
-    updates = "1 update" if count == 1 else f"{count} updates"
-    return (
-        f"Leaf has {updates} from the user on {pages} for your turn. Read them with "
-        f"`leaf delivery read {delivery['id']}`, follow any `next` command, and "
-        "confirm receipt with its `acknowledge` command before answering."
-    )
-
-
 # The words that open what a turn owes, as a reminder of its own or after a delivery.
 ATTENTION_OPENING = "Leaf needs attention:"
 
@@ -594,24 +580,20 @@ def _delivery_message(
     *,
     expected: dict | None,
     deadline: float,
-    offered_pointer: str | None = None,
 ) -> str:
     """Choose the hook's delivery and record the offer in its pages. The candidate
     includes all trailing lines the cap applies to. Its size and the actual route
     belong to this attempt, even if the harness later drops the hook output."""
     batches = delivery["batches"]
-    body = (
-        json_block(reader_envelope(delivery))
-        if offered_pointer is not None
-        else inline_context(delivery)
-    )
+    by_record = harness.delivery_receipt == "record"
+    body = inline_context(reader_envelope(delivery) if by_record else delivery)
     candidate = "\n".join([body, *trailing])
     message = candidate
     reason = None
     omitted: list[str] = []
     if not harness.fits_hook_context(candidate):
         reason = "context_limit"
-    elif offered_pointer is None:
+    elif not by_record:
         # An inline batch must be opened while the hook can still return.
         if time.monotonic() >= deadline:
             reason = "deadline"
@@ -634,7 +616,7 @@ def _delivery_message(
                     [inline_context({**delivery, "batches": recorded}), *trailing]
                 )
     if reason:
-        if offered_pointer is None:
+        if not by_record:
             assert expected is not None
             note_pointed(
                 sid,
@@ -643,10 +625,7 @@ def _delivery_message(
                 {batch["page"]: batch["through_seq"] for batch in batches},
                 deadline=deadline,
             )
-            offered_pointer = "\n\n".join(
-                [pointer_opening(delivery), delivery_pointer_xml(delivery["id"])]
-            )
-        message = "\n".join([offered_pointer, *trailing])
+        message = "\n".join([pointer_context(delivery), *trailing])
     note_pages(
         (Path(batch["page"]) for batch in batches),
         {
@@ -709,7 +688,6 @@ def carry_turn(
                 renewals,
                 expected=expected,
                 deadline=deadline,
-                offered_pointer=offered.prompt,
             )
             if offered is not None
             else "\n".join(renewals)
@@ -717,7 +695,7 @@ def carry_turn(
         if message:
             print(json.dumps(harness.hook_context(event, message)), flush=True)
         return False, expected
-    # What Leaf queued since the agent last heard (`clerk.queued`), which the next
+    # What Leaf queued since the agent last heard (`agent_queue.queued`), which the next
     # prompt or tool boundary carries.
     told = queued(sid) if event in {"UserPromptSubmit", "PostToolBatch"} else []
     due = event == "PostToolBatch" and take_status_check(sid, deadline=deadline)
@@ -842,7 +820,6 @@ def carry_turn(
             attention,
             expected=expected,
             deadline=deadline,
-            offered_pointer=offered.prompt if offered is not None else None,
         )
     else:
         message = "\n".join(attention)

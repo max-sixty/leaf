@@ -1,92 +1,176 @@
-/* The members a widget shows one at a time (`views`), and what Leaf keeps of the one
- * it shows: which it is, its name in the address, and the user's place in it.
- *
- * A tag declares which of its direct children are its members. Delivery carries that
- * selector to the prepaint, which shows the opening member before the first paint and
- * hides the rest with plain `hidden` (prepaint.js, `lfViews`). A holder a module
- * creates, or one in a message, is marked from the registry's same declaration as its
- * module first shows a view (`markViews`). The prepaint keeps the member's `hidden`
- * and remembers the member last shown for this tab, so a reload opens on it.
- *
- * A module reaches a holder's views through `viewsOf(holder)` (`effect-widget.js`):
- * `members`, `opening(fallback?)`, `show(member, leaving?)` (which commits synchronously
- * and returns an idempotent cleanup finishing that exit only), and `reveals` (an Effect
- * stream of the owning direct member emitted only after Leaf's travel has opened it).
- * Each switch therefore passes through here before
- * the member it leaves is hidden, which is the last moment the page can say where the
- * user was in it. From that reading Leaf keeps two things a module would otherwise keep
- * itself.
- *
- * The address. A holder that says its views are the page's (`data-lf-page-views`, as
- * the first tab set in `main` says) has its open member named in the address, by the
- * member's id. A switch the element makes itself, a `show` of a member other than
- * the one showing, is the user's step, as a followed link is. It adds an entry, which
- * history writes with where the user was in the view they leave (history.js,
- * `pushEntry`); a module has no way to switch such a view without one. A reveal adds
- * none: the route that revealed the member owns its own entry, so the entry the user
- * is on is renamed, unless its fragment already names a place inside the member. An arrival at an address with no fragment renames its entry
- * too. Back or Forward to an entry whose fragment names a place in another of these
- * views reveals that view (`entryView`), and the entry's record returns the user to
- * where they were in it.
- *
- * The place. Where the members stand in the page's flow, since the holder draws no box
- * of its own (`flow`) or is the page's parts, each member with an id is a view with a
- * place of its own. As the element switches from one that the user has read past its
- * start, Leaf keeps that place as a landmark in the page's words (readings/reading-place.js),
- * per tab, as the open member is kept, so it survives a resize, a revision and a
- * reload. The member opened returns to its place. One without a place leaves the page
- * where it stands, unless the page is scrolled past the member's start, and then it
- * opens at its start: flush under the headers stuck over it (dom/geometry.js,
- * `visibleBand`), so a strip stuck over the views stays stuck. A reveal places nothing,
- * since whoever revealed the member lands the user in it, as the entry's record does
- * on Back and Forward. A member of any other holder is a box in the page, and a switch
- * leaves the page where it stands.
- *
- * Rejected: learning of a switch by watching `hidden` on the members, so that a module
- * states the open member only by showing it. A watcher hears the switch once the member
- * left is hidden. Neither the user's place in that member nor the record of the entry
- * they leave can be read then, so the address and the place would stay each module's to
- * keep, behind history and reading-place functions of the package API. */
-import { setScroll } from "../dom/arrivals.js";
-import { elementNamed } from "../readings/anchor-resolution.js";
-import { visibleBand } from "../dom/geometry.js";
-import { pushEntry, replaceEntry } from "./history.js";
-import { marks } from "../state/kernel-facts.js";
-import { keeps } from "../lib/keeps.js";
-import { under } from "../lib/shadow-tree.js";
+/* Atom-backed view owner (`Views`): which member a widget (`views`) shows, its name
+   in the URL fragment (`data-lf-page-views`), and the user's reading place per member.
+
+   Replaces `prepaint.ts`'s `window.lfViews`. Registers its reveal handler with
+   `base/view-reveals.js` so `dom/widget-elements.js` (`reveal`) opens hidden view
+   members without depending on `records/views.js`. */
+import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { capturePlace, restorePlace } from "../readings/reading-place.js";
-import { preserveReadingRegions } from "../readings/reading-regions.js";
-import { registry } from "../state/registry.js";
-import { pageScroller } from "../dom/scrolling.js";
-import { tabStore } from "../state/tab-store.js";
-import { reveal } from "../dom/widget-elements.js";
+import { readAtom, type AtomRead } from "../base/state-atom.js";
 import {
   claimViewExit,
   emitViewReveal,
   finishViewExit,
+  registerViewReveal,
   subscribeViewReveal,
 } from "../base/view-reveals.js";
-import { readAtom } from "../base/state-atom.js";
+import { setScroll } from "../dom/arrivals.js";
+import { visibleBand } from "../dom/geometry.js";
+import { pageScroller } from "../dom/scrolling.js";
+import { reveal } from "../dom/widget-elements.js";
+import { keeps } from "../lib/keeps.js";
+import { under } from "../lib/shadow-tree.js";
+import { elementNamed } from "../readings/anchor-resolution.js";
+import { afterDraw } from "../readings/effect-root.js";
+import { capturePlace, restorePlace } from "../readings/reading-place.js";
+import { preserveReadingRegions } from "../readings/reading-regions.js";
+import { marks } from "../state/kernel-facts.js";
+import { registry } from "../state/registry.js";
+import { tabStore } from "../state/tab-store.js";
+import { authoredHolder } from "../base/widget-roots.js";
+import {
+  indexSourceById,
+  type SourceElement,
+  type SourceNode,
+} from "../readings/authored-tree.js";
+import { pushEntry, replaceEntry } from "./history.js";
 
 const PAGE_VIEWS = "data-lf-page-views";
 const PLACE_KEY = "lf-view-place:";
 
-// The member each holder shows, or null where it shows none: what the next switch
-// leaves. A holder absent from it has shown nothing through here, so its first member
-// is an arrival rather than a switch.
-const shown = new WeakMap<Element, Element | null>();
+// Active view member id per holder `id`, exposed reactively to `Seat` / widgets.
+const activeViewAtom = Atom.family((_id: string) =>
+  Atom.make<string | null | undefined>(undefined).pipe(Atom.keepAlive),
+);
 
-// Reading members or the opening choice changes no DOM.
-const memberSelector = (holder: Element) => registry[holder.localName]?.views?.members;
-const viewMembers = (holder: Element) =>
-  window.lfViews.members(holder, memberSelector(holder));
+/** Read the active member id stored for view holder `id` (or `undefined` before first
+ *  selection). */
+export const readActiveView = (get: AtomRead, id: string): string | null | undefined =>
+  id ? get(activeViewAtom(id)) : undefined;
+
+const setActiveView = (id: string, memberId: string | null) => {
+  if (id) documentRuntime.registry.set(activeViewAtom(id), memberId);
+};
+
+// The live member each holder shows, or null where it shows none: what the next switch
+// leaves. A holder absent from it has shown nothing through here yet.
+const shown = new WeakMap<Element, Element | null>();
+const viewStates = new WeakMap<
+  Element,
+  { selected: Element | null | false | undefined }
+>();
+
+const memberSelector = (holder: Element) =>
+  registry[holder.localName]?.views?.members ??
+  holder.getAttribute(PAGE_PAINT_ATTRIBUTE.viewMembers) ??
+  undefined;
+
+const viewMembers = (holder: Element, selector = memberSelector(holder)): Element[] => {
+  if (!selector) return [];
+  return [...authoredHolder(holder).children].filter(
+    (child) => !child.hasAttribute("data-lf-gen") && child.matches(selector),
+  );
+};
+
+const decoded = (raw: string) => {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+};
+
+const fragmentIds = (): string[] => {
+  const raw = location.hash.slice(1);
+  const at = raw.indexOf(":");
+  return at > 0 ? [decoded(raw), decoded(raw.slice(0, at))] : [decoded(raw)];
+};
+
+const isReloadNavigation = () =>
+  (
+    performance.getEntriesByType("navigation")[0] as
+      | PerformanceNavigationTiming
+      | undefined
+  )?.type === "reload";
+
+const chooseView = (holder: Element, members: Element[]): Element | null => {
+  const named: (string | null)[][] = [
+    fragmentIds(),
+    [holder.id ? tabStore.get("lf-open:" + holder.id) : null],
+  ];
+  if (isReloadNavigation()) named.reverse();
+  for (const ids of named) {
+    if (!ids[0]) continue;
+    const target = ids.map((id) => id && document.getElementById(id)).find(Boolean);
+    const member = target && members.find((each) => each.contains(target));
+    if (member) return member;
+  }
+  return null;
+};
+
+const viewState = (holder: Element, members: Element[]) => {
+  let state = viewStates.get(holder);
+  if (!state || (state.selected && !members.includes(state.selected)))
+    viewStates.set(holder, (state = { selected: undefined }));
+  if (state.selected === undefined) state.selected = chooseView(holder, members);
+  return state;
+};
+
 const openingView = (
   holder: Element,
   fallback: Element | null | undefined = undefined,
-) => window.lfViews.opening(holder, fallback, memberSelector(holder)) ?? null;
+  selector?: string,
+): Element | null => {
+  const members = viewMembers(holder, selector);
+  const selected = viewState(holder, members).selected;
+  return selected === false
+    ? null
+    : (selected ?? (fallback === undefined ? (members[0] ?? null) : fallback));
+};
 
-export function markViews(holder: Element) {
+const showDomMembers = (
+  holder: Element,
+  member: Element | null,
+  leaving: Element | null = null,
+) => {
+  const members = viewMembers(holder);
+  const memberSet = new Set(members);
+  const parent = members[0]?.parentElement ?? holder;
+  for (const each of parent.children) {
+    const wasMember = each.hasAttribute("data-lf-view");
+    const isMember = memberSet.has(each);
+    if (wasMember !== isMember) each.toggleAttribute("data-lf-view", isMember);
+    if (!wasMember && !isMember) continue;
+    const hidden = isMember && each !== member && each !== leaving ? "" : null;
+    if (each.getAttribute("hidden") === hidden) continue;
+    if (hidden === null) each.removeAttribute("hidden");
+    else each.setAttribute("hidden", hidden);
+  }
+};
+
+const isSeatedView = (holder: Element): boolean =>
+  holder.querySelector(":scope > [data-lf-seat]") !== null;
+
+const keepView = (
+  holder: Element,
+  member: Element | null,
+  leaving: Element | null = null,
+) => {
+  viewStates.set(holder, { selected: member ?? false });
+  // Single-tree seated widgets own member visibility declaratively via `activeViewAtom`;
+  // keep imperative DOM toggling only for legacy unported holders without `[data-lf-seat]`.
+  if (!isSeatedView(holder)) showDomMembers(holder, member, leaving);
+  const memberId = member
+    ? member.id || member.querySelector("[id]")?.id || null
+    : null;
+  if (holder.id) {
+    setActiveView(holder.id, memberId);
+    if (member) tabStore.set("lf-open:" + holder.id, memberId);
+  }
+};
+
+function markViews(holder: Element) {
   const declaration = registry[holder.localName]?.views;
   if (!declaration) return;
   keeps(holder, marks.views.attribute, declaration.parts ? "parts" : "");
@@ -100,7 +184,7 @@ export type ViewsHost = {
   onReveal(holder: Element, listener: (member: Element) => void): () => void;
 };
 
-/** Runtime host backing `viewsOf(holder)` (`effect-widget.js`). */
+/** Runtime host backing `viewsOf(holder)` and `Seat` views props. */
 export const viewsHost: ViewsHost = {
   members(holder) {
     return viewMembers(holder);
@@ -117,14 +201,121 @@ export const viewsHost: ViewsHost = {
   },
 };
 
-// Leaf's travel hands each hidden member it opens to this module (dom/widget-elements.js,
-// `reveal`). Capture the outgoing reading place, commit visibility, invalidate any
-// pending exit cleanup, and then emit the owning direct member to
-// `viewsOf(holder).reveals`.
-window.lfViews.reveal = (holder, member) => {
+const matchesSimpleSelector = (child: SourceElement, raw: string): boolean => {
+  const sel = raw.trim();
+  if (!sel || sel === "*") return true;
+  if (sel.startsWith(":not(") && sel.endsWith(")")) {
+    return !sel
+      .slice(5, -1)
+      .split(",")
+      .some((part) => matchesSimpleSelector(child, part));
+  }
+  let rest = sel;
+  const tagMatch = /^[a-z][a-z0-9-]*/i.exec(rest);
+  if (tagMatch) {
+    if (child.tag !== tagMatch[0].toLowerCase()) return false;
+    rest = rest.slice(tagMatch[0].length);
+  }
+  if (!rest) return true;
+  const tokens = rest.match(/#[a-z0-9_-]+|\.[a-z0-9_-]+|\[[^\]]+\]|:not\([^)]+\)/gi);
+  if (!tokens || tokens.join("") !== rest) return false;
+  const classes = (child.attrs.class ?? "").split(/\s+/).filter(Boolean);
+  for (const token of tokens) {
+    if (token.startsWith("#")) {
+      if (child.attrs.id !== token.slice(1)) return false;
+    } else if (token.startsWith(".")) {
+      if (!classes.includes(token.slice(1))) return false;
+    } else if (token.startsWith(":not(")) {
+      if (!matchesSimpleSelector(child, token)) return false;
+    } else if (token.startsWith("[")) {
+      const m =
+        /^\[\s*([^\s=~|^$*\]]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\]]*)))?\s*\]$/.exec(
+          token,
+        );
+      if (!m) return false;
+      const attr = m[1]!.toLowerCase();
+      if (!Object.hasOwn(child.attrs, attr) && !Object.hasOwn(child.marks ?? {}, attr))
+        return false;
+      const expected = m[2] ?? m[3] ?? m[4]?.trim();
+      if (expected !== undefined) {
+        const actual = child.attrs[attr] ?? child.marks?.[attr];
+        if (actual !== expected) return false;
+      }
+    }
+  }
+  return true;
+};
+
+export const matchesSourceSelector = (
+  child: SourceElement,
+  selector: string,
+): boolean => {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < selector.length; i++) {
+    const ch = selector[i];
+    if (ch === "(") depth++;
+    else if (ch === ")") depth--;
+    else if (ch === "," && depth === 0) {
+      parts.push(selector.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(selector.slice(start));
+  return parts.some((part) => matchesSimpleSelector(child, part));
+};
+
+const firstSourceId = (ids: ReadonlyMap<string, SourceElement>): string | null =>
+  ids.keys().next().value ?? null;
+
+/** The canonical id of a `SourceElement` view member: its own `id`, else the first
+ *  descendant `id` inside its subtree (matching `initialViewId` and `keepView`). */
+export const sourceViewMemberId = (node: SourceElement): string | null =>
+  node.attrs.id || firstSourceId(indexSourceById([node]));
+
+/** Resolve initial opening member id for a `SourceElement` view holder (before DOM
+ *  mounts), matching each direct child against the declared `views.members` CSS selector
+ *  purely over `Source` (never constructing custom elements) and checking fragments
+ *  against a member's own id or any descendant inside its subtree. */
+export function initialViewId(
+  holderId: string,
+  children: readonly SourceNode[],
+  selector: string,
+  fallback?: string | null,
+): string | null {
+  const members = children
+    .filter(
+      (child): child is SourceElement =>
+        typeof child !== "string" && matchesSourceSelector(child, selector),
+    )
+    .map((entry) => ({ entry, ids: indexSourceById([entry]) }));
+  const named: (string | null)[][] = [
+    fragmentIds(),
+    [holderId ? tabStore.get("lf-open:" + holderId) : null],
+  ];
+  if (isReloadNavigation()) named.reverse();
+  for (const ids of named) {
+    for (const target of ids) {
+      if (!target) continue;
+      for (const member of members) {
+        if (member.ids.has(target)) return firstSourceId(member.ids);
+      }
+    }
+  }
+  const first = members[0];
+  return fallback !== undefined ? fallback : first ? firstSourceId(first.ids) : null;
+}
+
+registerViewReveal((holder, member) => {
+  if (shown.get(holder) === member) return;
   show(holder, member, null, true);
   emitViewReveal(holder, member);
-};
+});
+
+const isPageViews = (holder: Element): boolean =>
+  holder.hasAttribute(PAGE_VIEWS) ||
+  holder.querySelector(`:scope > [data-lf-seat] > [${PAGE_VIEWS}]`) !== null;
 
 function show(
   holder: Element,
@@ -135,30 +326,37 @@ function show(
   const previous = shown.get(holder);
   const switched = member !== null && previous !== undefined && member !== previous;
   const finish = claimViewExit(holder, leaving, member, () => {
-    shown.set(holder, finishViewExit(holder, member, memberSelector(holder)));
+    shown.set(
+      holder,
+      finishViewExit(holder, member, {
+        members: viewMembers,
+        opening: openingView,
+        keep: keepView,
+      }),
+    );
   });
-  if (member && holder.hasAttribute(PAGE_VIEWS))
-    name(member, switched && !revealed, revealed);
-  // The member left, where it and the one shown are views with places, each kept by
-  // its id.
+  if (member && isPageViews(holder)) name(member, switched && !revealed, revealed);
   const left =
     switched && previous?.id && member.id && inPageFlow(holder) ? previous : null;
   const swap = () => {
     const from = left ? pageScroller.scrollTop : 0;
     if (left) leave(holder, left);
-    window.lfViews.keep(holder, member, leaving);
+    keepView(holder, member, leaving);
     shown.set(holder, member);
-    if (left && member && !revealed) open(holder, member, from);
+    if (left && member && !revealed) {
+      if (isSeatedView(holder) && member.hasAttribute("hidden")) {
+        return afterDraw(() => {
+          if (shown.get(holder) === member) open(holder, member, from);
+        });
+      }
+      open(holder, member, from);
+    }
   };
-  // The switch hides and shows the reading regions the members hold.
   if (left) void preserveReadingRegions(holder, swap);
   else swap();
   return finish;
 }
 
-// Name `member` in the address (the header): a new entry for the user's step to it,
-// and otherwise a rename of the entry they are on, where that entry names no place, or
-// a reveal took them out of the view its fragment names.
 function name(member: Element, stepped: boolean, revealed: boolean) {
   if (!member.id) return;
   const url = new URL(location.href);
@@ -169,29 +367,21 @@ function name(member: Element, stepped: boolean, revealed: boolean) {
     replaceEntry(url);
 }
 
-// Whether `member` holds the place a fragment names, which reaches inside a widget's
-// shadow tree as Leaf's own arrival does.
 const holds = (member: Element, fragment: string) => {
   const target = elementNamed(readAtom, fragment);
   return Boolean(target) && under(target, member);
 };
 
-// Whether the holder's members stand in the page's flow, each a view with a place of
-// its own (the header).
 const inPageFlow = (holder: Element) =>
   holder.hasAttribute(marks.flow.attribute) ||
-  (holder.getAttribute(marks.views.attribute) === "parts" &&
-    holder.hasAttribute(PAGE_VIEWS));
+  (holder.getAttribute(marks.views.attribute) === "parts" && isPageViews(holder));
 
 const placeKey = (holder: Element, member: Element) =>
   `${PLACE_KEY}${holder.id}:${member.id}`;
 
-// How far the page is scrolled past `member`'s start (the header), negative short of
-// it: how far the member's top stands above the band the headers over it leave.
 const pastStart = (member: Element) =>
   (visibleBand(pageScroller, member)?.top ?? 0) - member.getBoundingClientRect().top;
 
-// A member read past its start keeps that place; one left at its start keeps none.
 function leave(holder: Element, member: Element) {
   tabStore.set(
     placeKey(holder, member),
@@ -199,8 +389,6 @@ function leave(holder: Element, member: Element) {
   );
 }
 
-// `from` is where the page stood before the switch, which hiding the member left can
-// clamp.
 function open(holder: Element, member: Element, from: number) {
   let place = null;
   try {
@@ -217,12 +405,9 @@ function open(holder: Element, member: Element, from: number) {
   if (place) restorePlace(place);
 }
 
-// Back or Forward to an entry whose fragment names a place inside another of the
-// page's views: the handler that reveals that view, as travel reveals one, and leaves
-// the page to the entry's record (history.js, `mountHistory`). Nothing where the entry
-// names no such place, or the view already shows.
 export function entryView(url: URL, mayReveal: () => boolean) {
-  const holder = document.querySelector(`[${PAGE_VIEWS}]`);
+  const marked = document.querySelector(`[${PAGE_VIEWS}]`);
+  const holder = marked?.closest("[data-lf-views]") ?? marked;
   const target = holder && elementNamed(readAtom, url.hash);
   const member =
     holder && target && viewMembers(holder).find((each) => under(target, each));

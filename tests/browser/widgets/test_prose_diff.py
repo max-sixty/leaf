@@ -156,7 +156,7 @@ def test_prose_diff_renders_coalesced_markdown_preserves_tables_and_folds_unchan
 
     diff = page.locator("#readme-diff")
     page.wait_for_function(
-        "() => document.querySelector('#readme-diff.lf-rendered') !== null"
+        "() => document.querySelector('#readme-diff[data-lf-rendered]') !== null"
     )
 
     expect(diff.locator(".lf-prose-diff-name")).to_have_text("README.md")

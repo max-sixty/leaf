@@ -29,9 +29,10 @@ import {
 import {
   Clock,
   HoldReading,
+  Kept,
+  WidgetOutput,
   declare,
   defineWidget,
-  Members,
   widgetProps,
   FetchFromConnection,
   Generate,
@@ -102,8 +103,7 @@ const RepoFeedProps = Schema.Struct({
   ...widgetProps,
   id: Schema.String,
   value: Schema.optional(Reading),
-  exhibit: Schema.Boolean,
-  threads: Schema.Record(Schema.String, Schema.String),
+  threads: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 });
 const RepoFeedModel = Schema.Struct({
   ...Filters,
@@ -164,6 +164,31 @@ function storyAgesAtom(shown) {
 }
 
 export const StoryAges = UiAtom.family(storyAgesAtom, { name: "StoryAges" });
+
+/** @type {Readonly<Record<string, string>>} */
+const EMPTY_DATUM_THREADS = Object.freeze({});
+const EMPTY_DATUM_THREADS_ATOM = Atom.make(EMPTY_DATUM_THREADS);
+
+const DatumThreads = UiAtom.family(
+  (id) => {
+    if (!id) return EMPTY_DATUM_THREADS_ATOM;
+    return Atom.make((get) => {
+      /** @type {Record<string, string>} */
+      const threads = {};
+      for (const { anchor, key, resolved } of readThreads(get).threads) {
+        if (
+          anchor?.section === id &&
+          anchor.datum &&
+          !resolved &&
+          !Object.hasOwn(threads, anchor.datum)
+        )
+          threads[anchor.datum] = key;
+      }
+      return threads;
+    });
+  },
+  { name: "RepoFeed.datumThreads" },
+);
 
 const HoldFeed = HoldReading(
   {
@@ -420,15 +445,15 @@ export const RepoFeed = Html.component({
       owner: StoryAges,
       select: (model) => model.reading.shown,
     },
-    members: {
-      owner: Members,
+    datumThreads: {
+      owner: DatumThreads,
+      select: (_model, props) => (props.threads ? "" : (props.id ?? "")),
+    },
+    output: {
+      owner: WidgetOutput,
       optional: true,
-      // The reading the cards draw, an output, and the filters the feed shows, which
-      // the tab keeps.
-      report: ({ reading, distance, topic }) => ({
+      report: ({ reading }) => ({
         stories: reading.shown,
-        distance,
-        topic,
       }),
     },
   },
@@ -460,13 +485,18 @@ export const RepoFeed = Html.component({
     RequestedReveal: ($, { key }) => {
       const index =
         $.model.reading.shown?.items.findIndex((item) => item.id === key) ?? -1;
-      return index < 0
-        ? $
-        : $.evolve({
-            distance: "all",
-            topic: "all",
-            limit: Math.max($.model.limit, index + 1),
-          });
+      if (index < 0) return $;
+      const step = $.evolve({
+        distance: "all",
+        topic: "all",
+        limit: Math.max($.model.limit, index + 1),
+      });
+      return $.props.id
+        ? step.run(
+            Kept.set({ id: $.props.id, name: "distance", scope: $.props.scope }, "all"),
+            Kept.set({ id: $.props.id, name: "topic", scope: $.props.scope }, "all"),
+          )
+        : step;
     },
     ChoseFilter: ($, { field, value }) => {
       const filters = {
@@ -475,7 +505,11 @@ export const RepoFeed = Html.component({
         [field]: value,
       };
       const exhausted = $.model.scan.loaded && !hasMore($.model.scan, filters.distance);
-      const step = $.evolve({ ...filters, paused: false, exhausted, limit: BATCH });
+      let step = $.evolve({ ...filters, paused: false, exhausted, limit: BATCH });
+      if ($.props.id)
+        step = step.run(
+          Kept.set({ id: $.props.id, name: field, scope: $.props.scope }, value),
+        );
       const next = { ...$.model, ...filters };
       const command =
         $.model.liveEnabled &&
@@ -508,7 +542,8 @@ export const RepoFeed = Html.component({
       return $.evolve({ limit: $.model.limit + added }).run(ShowHeld.make());
     },
     ClickedDiscuss: ($, { id }) => {
-      const thread = Object.hasOwn($.props.threads, id) ? $.props.threads[id] : null;
+      const threads = $.props.threads ?? $.reads.datumThreads;
+      const thread = Object.hasOwn(threads, id) ? threads[id] : null;
       if (thread) return $.run(OpenThread.make({ thread, part: "reply" }));
       const item = $.model.reading.shown?.items.find((story) => story.id === id);
       return item
@@ -611,7 +646,7 @@ export const RepoFeed = Html.component({
                       expanded.has(item.id),
                       markdown,
                       h.reads.ages[item.at],
-                      h.props.exhibit,
+                      Boolean(h.props.exhibit),
                     ),
                   ),
                 ),
@@ -972,24 +1007,6 @@ function ageAt(now, at) {
   return days < 1 ? "Today" : days === 1 ? "Yesterday" : days < 7 ? `${days}d ago` : "";
 }
 
-defineWidget("lf-repo-feed", RepoFeed, {
-  properties: ["value"],
-  members: { stories: {}, distance: { kept: true }, topic: { kept: true } },
-  inputs: (host, { get }) => {
-    const threads = new Map();
-    const id = host.id;
-    for (const { anchor, key, resolved } of readThreads(get).threads)
-      if (
-        anchor?.section === id &&
-        anchor.datum &&
-        !resolved &&
-        !threads.has(anchor.datum)
-      )
-        threads.set(anchor.datum, key);
-    return {
-      id,
-      threads: Object.fromEntries(threads),
-      exhibit: host.matches("[data-lf-exhibit] *"),
-    };
-  },
+export default defineWidget("lf-repo-feed", RepoFeed, {
+  kept: ["distance", "topic"],
 });

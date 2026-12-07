@@ -3,94 +3,117 @@
    runtime test accepts data in the same process. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CONNECT } from "/runtime/lib/widget-events.js";
-import "/runtime/host/element-integration.js";
+import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import "/runtime/host/widget-seat.js";
+import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
+import { afterDraw } from "/runtime/readings/effect-root.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
-import { applicationState } from "/runtime/state/semantic-state.js";
+import {
+  applicationState,
+  whenApplicationPresented,
+} from "/runtime/state/semantic-state.js";
 
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+const settled = async () => {
+  await whenApplicationPresented();
+  await afterDraw(() => {});
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await afterDraw(() => {});
+};
 
 test("a bound element draws its source only once the page has read it", async () => {
   adoptRegistry({
+    $layer: { generation: "data-unread" },
+    $modules: { "lf-listing": true, "lf-unbound": true },
     "lf-listing": {
-      inputs: { rows: { source: "source", contract: "rows", property: "value" } },
+      inputs: {
+        rows: { source: "source", contract: "rows", property: "value" },
+      },
     },
     "lf-unbound": {
-      inputs: { rows: { source: "source", contract: "rows", property: "value" } },
+      inputs: {
+        rows: { source: "source", contract: "rows", property: "value" },
+      },
     },
     $data: { contracts: { rows: { records: { items: "", key: "key" } } } },
   });
   const draws = [];
-  for (const tag of ["lf-listing", "lf-unbound"])
-    customElements.define(
-      tag,
-      class extends HTMLElement {
-        #value = null;
-        #drawn = false;
-        get value() {
-          return this.#value;
-        }
-        set value(next) {
-          this.#value = next;
-          this.#draw();
-        }
-        set state(_next) {
-          if (!this.#drawn) this.#draw();
-        }
-        connectedCallback() {
-          const hosted = !this.dispatchEvent(
-            new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
-          );
-          if (!hosted) this.#draw();
-        }
-        #draw() {
-          this.#drawn = true;
-          const revision = this.#value?.[0].revision ?? null;
-          draws.push([tag, revision]);
-          this.textContent = revision ?? "no data";
-        }
-      },
+  for (const tag of ["lf-listing", "lf-unbound"]) {
+    const Record = Mount.make(
+      `Record:${tag}`,
+      { args: { revision: Schema.NullOr(Schema.String) } },
+      (_node, _args, changes) =>
+        Stream.runForEach(changes, ({ revision }) =>
+          Effect.sync(() => {
+            draws.push([tag, revision]);
+          }),
+        ).pipe(Effect.as(Component.noop)),
     );
-  const bound = document.createElement("lf-listing");
-  bound.id = "listing";
-  bound.setAttribute("source", "deployments");
-  // A declared source the element doesn't name has nothing to wait for.
-  const unbound = document.createElement("lf-unbound");
-  unbound.id = "unbound";
-  document.body.append(bound, unbound);
-  await settled();
-  // Before the state answer, an empty reading would say "no data" of a source no one
-  // has read, and then move what it drew when the text came.
-  assert.deepEqual(draws, [["lf-unbound", null]]);
-  assert.equal(bound.textContent, "");
+    const Widget = Html.component({
+      name: tag,
+      props: Schema.Struct({
+        ...widgetProps,
+        value: Schema.optional(Schema.Any),
+      }),
+      model: Schema.Null,
+      message: Schema.Never,
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) => {
+        const revision = h.props.value?.[0]?.revision ?? null;
+        return h.span.onMount(Record({ revision })).children(revision ?? "no data");
+      },
+    });
+    defineWidget(tag, Widget);
+  }
+  const tpl = document.createElement("template");
+  tpl.innerHTML =
+    '<lf-listing id="listing" source="deployments"></lf-listing>' +
+    '<lf-unbound id="unbound"></lf-unbound>';
+  const host = document.createElement("main");
+  document.body.replaceChildren(host);
+  const tree = mountTree(host, walkSource(tpl.content));
+  try {
+    await settled();
+    const bound = host.querySelector("#listing");
+    assert.ok(bound);
+    // Before the state answer, an empty reading would say "no data" of a source no one
+    // has read, and then move what it drew when the text came.
+    assert.deepEqual(draws, [["lf-unbound", null]]);
+    assert.equal(bound.textContent, "");
 
-  // A first read that brought no state settles the page offline: no answer is coming,
-  // so the source holds nothing, and the element says so.
-  applicationState.setPhase("offline");
-  await settled();
-  assert.equal(bound.textContent, "no data");
+    // A first read that brought no state settles the page offline: no answer is coming,
+    // so the source holds nothing, and the element says so.
+    applicationState.setPhase("offline");
+    await settled();
+    assert.equal(bound.textContent, "no data");
 
-  acceptData(
-    {
-      version: "first",
-      sources: {
-        deployments: {
-          contract: "rows",
-          revision: "r1",
-          value: [{ key: "api", revision: "r1" }],
+    acceptData(
+      {
+        version: "first",
+        sources: {
+          deployments: {
+            contract: "rows",
+            revision: "r1",
+            value: [{ key: "api", revision: "r1" }],
+          },
         },
       },
-    },
-    1,
-  );
-  await notifyDataSubscribers();
-  await settled();
-  assert.deepEqual(draws, [
-    ["lf-unbound", null],
-    ["lf-listing", null],
-    ["lf-listing", "r1"],
-  ]);
-  assert.equal(bound.textContent, "r1");
-  assert.equal(document.body.getAttribute("data-lf-data-version"), "first");
+      1,
+    );
+    await notifyDataSubscribers();
+    await settled();
+    assert.deepEqual(draws, [
+      ["lf-unbound", null],
+      ["lf-listing", null],
+      ["lf-listing", "r1"],
+    ]);
+    assert.equal(bound.textContent, "r1");
+    assert.equal(document.body.getAttribute("data-lf-data-version"), "first");
+  } finally {
+    tree.close();
+    host.remove();
+  }
 });

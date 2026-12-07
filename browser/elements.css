@@ -210,10 +210,72 @@ lf-suggestion:has(
       video,
       wbr,
       :where([data-lf-inline])
+    ),
+  [data-lf-authored]
+    > :is(lf-old, lf-new)
+    > :not(
+      a,
+      abbr,
+      area,
+      audio,
+      b,
+      bdi,
+      bdo,
+      br,
+      button,
+      canvas,
+      cite,
+      code,
+      data,
+      datalist,
+      del,
+      dfn,
+      em,
+      embed,
+      i,
+      iframe,
+      img,
+      input,
+      ins,
+      kbd,
+      label,
+      link,
+      map,
+      mark,
+      math,
+      meta,
+      meter,
+      noscript,
+      object,
+      output,
+      picture,
+      progress,
+      q,
+      ruby,
+      s,
+      samp,
+      script,
+      select,
+      slot,
+      small,
+      span,
+      strong,
+      sub,
+      sup,
+      svg,
+      template,
+      textarea,
+      time,
+      u,
+      var,
+      video,
+      wbr,
+      :where([data-lf-inline])
     )
 ) {
   display: block;
-  & > :is(lf-old, lf-new) {
+  & > :is(lf-old, lf-new),
+  & [data-lf-authored] > :is(lf-old, lf-new) {
     display: block;
     /* A framed box that starts or ends the slot, such as an options group, stands
        clear of the tint's edge (`--lf-clear`) rather than nearly meeting it. */
@@ -245,14 +307,18 @@ lf-suggestion:has(
  * about: the tokens themselves move when the user's system flips to dark, so every
  * slot on the page would animate from one palette to the other for a change nobody
  * made. */
-lf-suggestion[data-lf-state] > :is(lf-old, lf-new) {
+lf-suggestion[data-lf-state] > :is(lf-old, lf-new),
+lf-suggestion[data-lf-state] [data-lf-authored] > :is(lf-old, lf-new) {
   background: none;
   color: inherit;
   text-decoration: none;
 }
 /* The retiring slot keeps its ordinary inset until native fold motion gives it
    back; restyling it first would change the fold's intrinsic starting box. */
-lf-suggestion[data-lf-state] > :is(lf-old, lf-new):not([data-lf-retired]) {
+lf-suggestion[data-lf-state] > :is(lf-old, lf-new):not([data-lf-retired]),
+lf-suggestion[data-lf-state]
+  [data-lf-authored]
+  > :is(lf-old, lf-new):not([data-lf-retired]) {
   padding: 0;
 }
 
@@ -314,9 +380,20 @@ lf-suggestion[data-lf-state] > :is(lf-old, lf-new):not([data-lf-retired]) {
   isolation: isolate;
 }
 /* Each member of a views holder owns its stacking context so authored z-indexes inside
- * it stay beneath the holder's sticky bar and ring frame. */
-[data-lf-views] > [data-lf-view] {
+ * it stay beneath the holder's sticky bar and ring frame. An isolated member paints in
+ * tree order with positioned boxes that have no z-index, so it would cover a sticky
+ * header placed before it; the holder's other children stand one level up instead, and
+ * a package's header needs no z-index of its own. A package rule outranks this one. */
+[data-lf-views] > [data-lf-view],
+[data-lf-views] > [data-lf-seat] > [data-lf-authored] > [data-lf-view],
+[data-lf-views] > [data-lf-seat] > * > [data-lf-authored] > [data-lf-view] {
   isolation: isolate;
+}
+:where(
+  [data-lf-views] > :not([data-lf-view], [data-lf-seat]),
+  [data-lf-views] > [data-lf-seat] > * > :not([data-lf-authored], [data-lf-view])
+) {
+  z-index: 1;
 }
 /* The frame clips to its rounding, so a body, header or footer that paints its own
  * ground to the pane's edges, as a file tree or an editor does, takes the frame's

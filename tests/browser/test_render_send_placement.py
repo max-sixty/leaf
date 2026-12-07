@@ -50,6 +50,7 @@ from render_harness import (
     assert_follows_in_every_frame,
     compositor_trace,
     frame_image,
+    hold_routes,
     holding,
     judge_watches,
     margins_laid_out,
@@ -2234,63 +2235,56 @@ def test_send_expands_card_outward_from_comment_field(
     page.keyboard.insert_text(f"Outward expand check ({expected_side}).")
     rendered(page)
     field = page.locator(".lf-fab-bar .lf-compose-field").bounding_box()
-    held = []
-
-    def hold_comment(route):
-        if route.request.method == "POST":
-            held.append(route)
-        else:
-            route.continue_()
-
-    page.route("**/api/event", hold_comment)
-    page.evaluate("() => {" + HOLD_MOTION + "}")
-    page.keyboard.press("Enter")
-    holding(page, held, 1, "the comment")
-    card = page.locator(".lf-margin-preview")
-    expect(card).to_be_visible()
-    rendered(page)
-    expect(card).to_have_attribute("data-lf-thread-placement", expected_side)
-    sample_js = """async () => {
-      const { seenRect } = await window.__lfCheckApi();
-      const card = document.querySelector('.lf-margin-preview');
-      const face = card.querySelector('.lf-margin-preview-card');
-      const list = card.querySelector('.lf-margin-preview-list');
-      const msg = card.querySelector('.lf-msg:first-child');
-      const body = msg.querySelector('.lf-msg-body');
-      const cs = getComputedStyle(msg);
-      const anims = face.getAnimations();
-      return {
-        card: card.getBoundingClientRect().toJSON(),
-        face: face.getBoundingClientRect().toJSON(),
-        seenList: seenRect(list, new Map()),
-        bodyTop: body.getBoundingClientRect().top,
-        opacity: Number(cs.opacity),
-        translate: cs.translate,
-        animCount: anims.length,
-        duration: Number(anims[0]?.effect?.getComputedTiming().duration) || 0,
-        sameAnim: anims[0] === window.__beforeAnim,
-        overflows: card.querySelector('.lf-thread-transcript').hasAttribute('data-lf-overflows'),
-      };
-    }"""
-    page.evaluate(
-        "() => { window.__beforeAnim = document.querySelector('.lf-margin-preview-card').getAnimations()[0]; }"
-    )
-    at_start = page.evaluate(sample_js)
-    assert at_start["animCount"] > 0 and at_start["duration"] > 0, at_start
-    assert at_start["face"]["top"] == pytest.approx(field["y"], abs=1), (
-        field,
-        at_start,
-    )
-    assert at_start["face"]["bottom"] == pytest.approx(
-        field["y"] + field["height"], abs=1
-    ), (field, at_start)
-    assert at_start["seenList"]["top"] >= at_start["face"]["top"] - 0.5, at_start
-    assert at_start["seenList"]["bottom"] <= at_start["face"]["bottom"] + 0.5, at_start
-    assert at_start["opacity"] == 1 and at_start["translate"] == "none", at_start
-
+    with hold_routes(
+        page, "**/api/event", when=lambda route: route.request.method == "POST"
+    ) as held:
+        page.evaluate("() => {" + HOLD_MOTION + "}")
+        page.keyboard.press("Enter")
+        holding(page, held, 1, "the comment")
+        card = page.locator(".lf-margin-preview")
+        expect(card).to_be_visible()
+        rendered(page)
+        expect(card).to_have_attribute("data-lf-thread-placement", expected_side)
+        sample_js = """async () => {
+          const { seenRect } = await window.__lfCheckApi();
+          const card = document.querySelector('.lf-margin-preview');
+          const face = card.querySelector('.lf-margin-preview-card');
+          const list = card.querySelector('.lf-margin-preview-list');
+          const msg = card.querySelector('.lf-msg:first-child');
+          const body = msg.querySelector('.lf-msg-body');
+          const cs = getComputedStyle(msg);
+          const anims = face.getAnimations();
+          return {
+            card: card.getBoundingClientRect().toJSON(),
+            face: face.getBoundingClientRect().toJSON(),
+            seenList: seenRect(list, new Map()),
+            bodyTop: body.getBoundingClientRect().top,
+            opacity: Number(cs.opacity),
+            translate: cs.translate,
+            animCount: anims.length,
+            duration: Number(anims[0]?.effect?.getComputedTiming().duration) || 0,
+            sameAnim: anims[0] === window.__beforeAnim,
+            overflows: card.querySelector('.lf-thread-transcript').hasAttribute('data-lf-overflows'),
+          };
+        }"""
+        page.evaluate(
+            "() => { window.__beforeAnim = document.querySelector('.lf-margin-preview-card').getAnimations()[0]; }"
+        )
+        at_start = page.evaluate(sample_js)
+        assert at_start["animCount"] > 0 and at_start["duration"] > 0, at_start
+        assert at_start["face"]["top"] == pytest.approx(field["y"], abs=1), (
+            field,
+            at_start,
+        )
+        assert at_start["face"]["bottom"] == pytest.approx(
+            field["y"] + field["height"], abs=1
+        ), (field, at_start)
+        assert at_start["seenList"]["top"] >= at_start["face"]["top"] - 0.5, at_start
+        assert at_start["seenList"]["bottom"] <= at_start["face"]["bottom"] + 0.5, (
+            at_start
+        )
+        assert at_start["opacity"] == 1 and at_start["translate"] == "none", at_start
     # Releasing server confirmation keeps the exact same Animation running uninterrupted.
-    held.pop().continue_()
-    page.unroute_all(behavior="wait")
     expect(card.locator(".lf-msg:first-child")).not_to_have_attribute(
         "aria-busy", "true"
     )
@@ -2905,3 +2899,85 @@ def test_a_send_in_the_task_that_scrolls_the_page_opens_the_card_where_the_box_s
     assert after["top"] - moved["top"] == pytest.approx(
         before["top"] - words["top"], abs=2
     ), (before, words, after, moved)
+
+
+def test_a_multiline_comment_box_near_a_window_edge_anchors_one_edge(browser, serve):
+    """A comment box standing clear of the window's top by less than a line holds its
+    top edge still when linebreaks grow it, instead of expanding from the middle;
+    scrolling room above its subject releases that hold and lets later lines grow up."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Multiline edge pin",
+                '<div style="height: 1200px"></div>'
+                '<p id="subject" style="min-height: 750px">'
+                "Decide which edge holds still when a comment wraps.</p>"
+                '<div style="height: 1800px"></div>',
+            )
+        ),
+    )
+    bar = page.locator(".lf-fab-bar")
+    inp = page.locator(".lf-fab-input")
+
+    # Place a tall block 195px down in a 735x900 window so the composer opens above
+    # it in the page plane with ~10px of headroom below the window's 8px top margin.
+    resized(page, 735, 900)
+    page.locator("#subject").evaluate(
+        "node => scrollTo(0, node.getBoundingClientRect().top + scrollY - 195)"
+    )
+    rendered(page)
+    page.locator("#subject").click(modifiers=["Alt"], position={"x": 30, "y": 10})
+    expect(bar).to_have_attribute("data-lf-placement", re.compile("^top"))
+    expect(bar).to_have_attribute("data-lf-plane", "page")
+    write(inp, "First line")
+    rendered(page)
+
+    line1_bar = page.evaluate(RECT, ".lf-fab-bar")
+    assert 12 <= line1_bar["top"] <= 24, line1_bar
+    line1 = page.evaluate(RECT, ".lf-fab-bar .lf-compose-field")
+
+    # Linebreaks grow downward from the pinned top edge, never expanding from the middle.
+    page.keyboard.press("Shift+Enter")
+    rendered(page)
+    line2 = page.evaluate(RECT, ".lf-fab-bar .lf-compose-field")
+    assert line2["top"] == pytest.approx(line1["top"], abs=0.5), (line1, line2)
+    assert line2["bottom"] > line1["bottom"] + 10, (line1, line2)
+
+    page.keyboard.press("Shift+Enter")
+    rendered(page)
+    line3 = page.evaluate(RECT, ".lf-fab-bar .lf-compose-field")
+    assert line3["top"] == pytest.approx(line1["top"], abs=0.5), (line1, line3)
+    assert line3["bottom"] > line2["bottom"] + 10, (line2, line3)
+
+    # Scrolling up returns room above the subject: the pin releases, the box uncovers
+    # the block, and the next line grows upward again.
+    page.mouse.wheel(0, -250)
+    scroll_settled(page)
+    expect(bar).to_have_attribute("data-lf-plane", "page")
+    rendered(page)
+    scrolled_bar = page.evaluate(RECT, ".lf-fab-bar")
+    scrolled_subject = page.evaluate(RECT, "#subject")
+    assert scrolled_bar["bottom"] < scrolled_subject["top"], (
+        scrolled_bar,
+        scrolled_subject,
+    )
+    before_line4 = page.evaluate(RECT, ".lf-fab-bar .lf-compose-field")
+    page.keyboard.press("Shift+Enter")
+    rendered(page)
+    line4 = page.evaluate(RECT, ".lf-fab-bar .lf-compose-field")
+    assert line4["bottom"] == pytest.approx(before_line4["bottom"], abs=0.5), (
+        before_line4,
+        line4,
+    )
+    assert line4["top"] < before_line4["top"] - 10, (before_line4, line4)
+
+    # Send still hands off the box's frame to its card.
+    page.keyboard.type("Fourth line")
+    rendered(page)
+    before_send = page.evaluate(RECT, ".lf-fab-bar")
+    page.keyboard.press("Enter")
+    expect(page.locator(".lf-margin-preview")).to_have_css("opacity", "1")
+    rendered(page)
+    card = page.evaluate(RECT, ".lf-margin-preview")
+    assert card["top"] == pytest.approx(before_send["top"], abs=2), (before_send, card)

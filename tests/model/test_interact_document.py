@@ -1003,8 +1003,8 @@ def test_the_position_fold_matches_the_browser_cases(case):
         report_settlements={},
         classified={},
         in_force={},
-        # A move is absorbed where the markup authors its container unlike the
-        # revision it was made on.
+        # A move is absorbed where the markup has written its unit into its
+        # container (`move_absorbed`).
         absorbed=frozenset(
             f"move-{seq}"
             for seq, move in enumerate(case["moves"], start=1)
@@ -1134,6 +1134,36 @@ def _drop_x_between_a_and_b(page_dir):
     move = _move(page_dir, "x", "c-todo", "1i")
     assert _todo_order(page_dir) == ["a", "x", "b", "c"]
     return move
+
+
+def test_a_version_that_adds_cards_beside_a_move_leaves_it_in_force(page_dir):
+    """A version that adds a card to the column the user moved a card into, without
+    writing the moved card there, hasn't written the move: the card stays where the
+    user put it, and the user can still take the move back."""
+    _write_board(page_dir, "abc")
+    publish(page_dir)
+    move = _move(page_dir, "a", "c-done", "i")
+    _write_board(page_dir, "abc", "n")
+    assert check(page_dir).exit_code == 0, check(page_dir).output
+    publish(page_dir)
+    order = folded(page_dir)
+    assert "a" in order["c-done"] and order["c-todo"] == ["b", "c"]
+    append_command(page_dir, {"kind": "undo", "author": "user", "undoes": move["id"]})
+    assert folded(page_dir) == {"c-todo": ["a", "b", "c"], "c-done": ["n"]}
+
+
+def test_a_version_that_adds_cards_beside_a_reorder_leaves_it_in_force(page_dir):
+    """A card moved up its own column stays there while a version only adds or
+    removes other cards, keeping the order of those the move's revision listed."""
+    _write_board(page_dir, "abc")
+    publish(page_dir)
+    _move(page_dir, "c", "c-todo", "0i")
+    _write_board(page_dir, "abcn")
+    publish(page_dir)
+    assert _todo_order(page_dir) == ["c", "a", "b", "n"]
+    _write_board(page_dir, "bcn")
+    publish(page_dir)
+    assert _todo_order(page_dir) == ["c", "b", "n"]
 
 
 @pytest.mark.parametrize(
@@ -1647,6 +1677,71 @@ def test_check_takes_a_documents_text_from_its_pre_or_its_binding(page_dir):
     ]
 
 
+def test_data_and_markdown_widgets_accept_plain_text_script_bodies(page_dir):
+    """Data- and Markdown-bodied widgets accept `<script type="text/plain">` beside
+    `<pre>` so authors can write unescaped `-->`, `<`, `>`, and `&`. Leading newline
+    normalization matches HTML5 `<pre>`, while JS/JSON/external scripts, duplicate
+    carriers, bound conflicts, and loose text beside the carrier are refused."""
+    valid_html = PAGE.replace(
+        "<h2>Plan</h2>",
+        "<h2>Plan</h2>"
+        '<lf-code id="code-raw" class="language-python"><script type="text/plain">\n'
+        "if x < 10 and y > 0:\n    return a & b\n</script></lf-code>"
+        '<lf-chart id="chart-raw"><script type="text/plain">\n'
+        '{ ariaLabel: "A & B", marks: [Plot.ruleY([0])] }\n</script></lf-chart>'
+        '<lf-diagram id="diag-raw"><script type="text/plain">\n'
+        "flowchart LR\n  A[x < 1] --> B[y > 0]\n</script></lf-diagram>"
+        '<lf-draft id="draft-raw"><script type="text/plain">\n'
+        "**Bold** `a < b & c`</script></lf-draft>"
+        '<lf-text-document id="doc-raw" label="NOTES.md" preview="markdown">'
+        '<script type="text/plain">\n# Heading\n\n`a < b & c`</script></lf-text-document>'
+        '<lf-diff id="diff-raw"><script type="text/plain">\n'
+        "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-x < 1\n+x > 1\n"
+        "</script></lf-diff>",
+    )
+    (page_dir / "index.html").write_text(valid_html)
+    status, findings = check_findings(page_dir)
+    assert status == 0, findings
+
+    parsed = structure_model.SourceDocument(valid_html)
+    assert (
+        parsed.by_id["code-raw"]["body"] == "if x < 10 and y > 0:\n    return a & b\n"
+    )
+    assert parsed.by_id["draft-raw"]["body"] == "**Bold** `a < b & c`"
+    # A second leading newline stays, matching <pre>\n\n…
+    double_nl = structure_model.SourceDocument(
+        '<lf-draft id="d"><script type="text/plain">\n\nLine 2</script></lf-draft>'
+        '<lf-draft id="p"><pre>\n\nLine 2</pre></lf-draft>'
+    )
+    assert double_nl.by_id["d"]["body"] == "\nLine 2"
+    assert double_nl.by_id["d"]["body"] == double_nl.by_id["p"]["body"]
+
+    # Reject executable scripts, JSON scripts, external text/plain scripts, duplicate
+    # carriers, bound conflicts, and loose text outside the carrier.
+    invalid_html = PAGE.replace(
+        "<h2>Plan</h2>",
+        "<h2>Plan</h2>"
+        '<lf-code id="js-body"><script>x = 1</script></lf-code>'
+        '<lf-code id="json-body"><script type="application/json">{}</script></lf-code>'
+        '<lf-code id="src-body"><script type="text/plain" src="/page/a.txt"></script></lf-code>'
+        '<lf-code id="both-carriers"><pre>a</pre><script type="text/plain">b</script></lf-code>'
+        '<lf-text-document id="bound-raw" source="notes">'
+        '<script type="text/plain">unseen</script></lf-text-document>'
+        '<lf-draft id="loose-raw">stray<script type="text/plain">ok</script></lf-draft>',
+    )
+    (page_dir / "index.html").write_text(invalid_html)
+    status, findings = check_findings(page_dir)
+    assert status == 1
+    assert [(f.at, f.values["bound"]) for f in found(findings, "data-body")] == [
+        ("<lf-code>", False),
+        ("<lf-code>", False),
+        ("<lf-code>", False),
+        ("<lf-code>", False),
+        ("<lf-text-document>", True),
+    ]
+    assert [f.at for f in found(findings, "text-outside-pre")] == ["<lf-draft>"]
+
+
 def test_check_advises_on_markdown_the_page_shows_as_typed(page_dir):
     """HTML reads no Markdown, so a code span, `**` bold or link written in a page's
     text shows its syntax to the reader, as an issue title carried into a heading
@@ -1803,13 +1898,13 @@ def test_pane_grammar_advises_on_misplaced_slots_and_split_content(page_dir):
 
 
 def test_a_page_of_parts_advises_against_a_main_that_carries_a_layout(page_dir):
-    """A page's parts arrange the page themselves, each part's child carrying its own
-    Layout. Under a `main` with a Layout of its own they draw as a strip of tabs inside
+    """A page's parts arrange the page themselves, each part carrying its own Layout
+    directly. Under a `main` with a Layout of its own they draw as a strip of tabs inside
     it, which works, so `page check` passes the page and says what it draws; the same
     parts under a `main` with none draw no advice."""
     parts = (
-        '<lf-parts id="parts"><lf-part id="read" label="Read">'
-        '<article class="layout-column"><p>Words.</p></article></lf-part></lf-parts>'
+        '<lf-parts id="parts"><lf-part id="read" label="Read" class="layout-column">'
+        "<p>Words.</p></lf-part></lf-parts>"
     )
     (page_dir / "index.html").write_text(
         PAGE.replace("<main>", '<main class="layout-column">' + parts)
@@ -1821,8 +1916,87 @@ def test_a_page_of_parts_advises_against_a_main_that_carries_a_layout(page_dir):
     )
     assert advice.severity == "advice"
     (page_dir / "index.html").write_text(PAGE.replace("<main>", "<main>" + parts))
-    _, findings = check_findings(page_dir)
+    status, findings = check_findings(page_dir)
+    assert status == 0
     assert not found(findings, "parts-in-layout")
+
+
+def test_sidebar_layout_advises_on_missing_aside_and_misplaced_track(page_dir):
+    """`.layout-sidebar` sizes its sidebar from a direct `<aside>` child, and
+    `.layout-track` sticks only as a direct child of that `<aside>`."""
+    shell = '<!doctype html><html lang="en"><head><title>t</title></head><body>{body}</body></html>'
+    good = (
+        '<main class="layout-sidebar">'
+        '<aside id="side"><div class="layout-track"><p>Nav</p></div></aside>'
+        '<article class="layout-column"><p>Body</p></article></main>'
+    )
+    (page_dir / "index.html").write_text(shell.format(body=good))
+    status, findings = check_findings(page_dir)
+    assert status == 0
+    assert not found(findings, "sidebar-without-aside")
+    assert not found(findings, "misplaced-layout-track")
+
+    bad_no_aside = (
+        '<main class="layout-sidebar">'
+        '<div id="side" class="layout-track"><p>Nav</p></div>'
+        '<article class="layout-column"><p>Body</p></article></main>'
+    )
+    (page_dir / "index.html").write_text(shell.format(body=bad_no_aside))
+    status, findings = check_findings(page_dir)
+    assert status == 0
+    assert found(findings, "sidebar-without-aside", "<main>")
+    assert found(findings, "misplaced-layout-track", "<div id=side>")
+
+    bad_on_aside = (
+        '<main class="layout-sidebar">'
+        '<aside id="side" class="layout-track"><p>Nav</p></aside>'
+        '<article class="layout-column"><p>Body</p></article></main>'
+    )
+    (page_dir / "index.html").write_text(shell.format(body=bad_on_aside))
+    status, findings = check_findings(page_dir)
+    assert status == 0
+    assert not found(findings, "sidebar-without-aside")
+    assert found(findings, "misplaced-layout-track", "<aside id=side>")
+
+
+def test_unlayered_universal_reset_advises_without_flagging_layered_or_box_sizing(
+    page_dir,
+):
+    """An unlayered universal spacing/border reset clobbers Leaf's layered widgets and
+    Layouts; `* { box-sizing: border-box; }` and `@layer reset { * { margin: 0; } }`
+    produce no advice."""
+    benign = PAGE.replace(
+        "</head>",
+        "<style>* { box-sizing: border-box; } "
+        "@layer reset { * { margin: 0; padding: 0; } } "
+        "@layer base { * { margin: 0; } }</style></head>",
+    )
+    (page_dir / "index.html").write_text(benign)
+    status, findings = check_findings(page_dir)
+    assert status == 0
+    assert not found(findings, "unlayered-reset")
+
+    unlayered = PAGE.replace(
+        "</head>",
+        "<style>*, *::before { margin: 0; padding: 0; }</style></head>",
+    )
+    (page_dir / "index.html").write_text(unlayered)
+    status, findings = check_findings(page_dir)
+    assert status == 0
+    [advice] = found(findings, "unlayered-reset")
+    assert advice.severity == "advice"
+    assert "<style>" in advice.values["sheet"]
+
+    # Named layers other than `reset` and `base`, and anonymous layers, also outrank
+    # Leaf's own layered widget rules.
+    custom_layer = PAGE.replace(
+        "</head>",
+        "<style>@layer utilities { * { margin: 0; } } @layer { * { padding: 0; } }</style></head>",
+    )
+    (page_dir / "index.html").write_text(custom_layer)
+    status, findings = check_findings(page_dir)
+    assert status == 0
+    assert found(findings, "unlayered-reset")
 
 
 def test_a_layer_naming_no_tones_refuses_every_word_rather_than_none():
@@ -2085,8 +2259,6 @@ def test_a_reply_carrying_a_suggestion_posts_and_says_what_deciding_it_changes(
             response_reference(page_dir, "c1"),
             "--text",
             'Fixed: read <lf-suggestion id="sug-x"><lf-old>daily</lf-old><lf-new>weekly</lf-new></lf-suggestion>.',
-            "--title",
-            "Thread title",
         ],
     )
     assert result.exit_code == 0, result.output
@@ -2135,8 +2307,6 @@ def test_reply_refuses_an_invalid_current_source(page_dir, invalid):
             reference,
             "--text",
             "Updated.",
-            "--title",
-            "Thread title",
         ],
     )
 
@@ -2192,8 +2362,6 @@ def test_response_reference_selects_one_of_several_obligations(page_dir):
             response_reference(page_dir, "c2"),
             "--text",
             "Updated.",
-            "--title",
-            "Thread title",
         ],
     )
 
@@ -2229,8 +2397,6 @@ def test_response_address_survives_its_delivery_turn_closing(page_dir):
             response_reference(page_dir, "c1"),
             "--text",
             "Updated.",
-            "--title",
-            "Thread title",
         ],
     )
 
@@ -2999,6 +3165,119 @@ def test_package_data_is_validated_replaced_and_indexed_in_page_state(page_dir):
     assert (
         "not bound by the page source, a version, or a thread widget" in unbound.output
     )
+
+
+def test_data_set_contract_publishes_unbound_source_and_checks_bound_contract(page_dir):
+    """`--contract` publishes a source before markup binds it (giving `<lf-num>` its
+    `run` receipt on the first HTML write) and refuses a mismatch once bound."""
+    runner = CliRunner()
+
+    def set_data(source, *args):
+        return runner.invoke(
+            cli_model.cli, ["data", "set", str(page_dir), source, *args]
+        )
+
+    published_num = set_data(
+        "import-latency", "--contract", "measured-scalar", "--text", "184"
+    )
+    assert published_num.exit_code == 0, published_num.output
+    receipt = json.loads(published_num.stdout)
+    assert receipt["contract"] == "measured-scalar"
+    assert read_page_data(page_dir)["sources"]["import-latency"]["value"] == 184
+
+    # Writing `<lf-num>` once with the returned `run` passes `page check` with no lag.
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</main>",
+            f'<p><lf-num source="import-latency" run="{receipt["run"]}">'
+            "184 ms</lf-num></p></main>",
+        )
+    )
+    status, findings = check_findings(page_dir)
+    assert status == 0, findings
+    assert not found(findings, "measurement-lag")
+
+    matched = set_data(
+        "import-latency", "--contract", "measured-scalar", "--text", "190"
+    )
+    assert matched.exit_code == 0, matched.output
+    assert read_page_data(page_dir)["sources"]["import-latency"]["value"] == 190
+
+    mismatch = set_data(
+        "import-latency", "--contract", "text-document", "--text", '"nope"'
+    )
+    assert mismatch.exit_code != 0
+    assert (
+        "already bound to contract 'measured-scalar', not 'text-document'"
+        in mismatch.output
+    )
+    assert read_page_data(page_dir)["sources"]["import-latency"]["value"] == 190
+
+    undeclared = set_data(
+        "other-metric", "--contract", "no-such-contract", "--text", "1"
+    )
+    assert undeclared.exit_code != 0
+    assert "undeclared contract 'no-such-contract'" in undeclared.output
+    assert "other-metric" not in read_page_data(page_dir)["sources"]
+
+    invalid_payload = set_data(
+        "other-metric", "--contract", "measured-scalar", "--text", "[]"
+    )
+    assert invalid_payload.exit_code != 0
+    assert "source 'other-metric' value is invalid" in invalid_payload.output
+    assert "other-metric" not in read_page_data(page_dir)["sources"]
+
+
+def test_data_set_raw_and_name_store_utf8_text_without_json_encoding(
+    page_dir, tmp_path
+):
+    """`--raw` stores raw UTF-8 text from stdin, `--text`, or `--file` without JSON
+    decoding, and `--name` with `--raw` wraps it as `{name, text}`; without `--raw`,
+    malformed JSON still fails loudly and `--name` is refused."""
+    runner = CliRunner()
+    sample_file = tmp_path / "README.md"
+    raw_text = '# Heading\n\nLine with "quotes" and \\backslash\n'
+    sample_file.write_text(raw_text)
+
+    def set_doc(source, *args, input=None):
+        return runner.invoke(
+            cli_model.cli,
+            [
+                "data",
+                "set",
+                str(page_dir),
+                source,
+                "--contract",
+                "text-document",
+                *args,
+            ],
+            input=input,
+        )
+
+    from_file = set_doc("doc-file", "--raw", "--file", str(sample_file))
+    assert from_file.exit_code == 0, from_file.output
+    assert read_page_data(page_dir)["sources"]["doc-file"]["value"] == raw_text
+
+    from_stdin_named = set_doc(
+        "doc-named", "--raw", "--name", "README.md", input="line 1\nline 2\n"
+    )
+    assert from_stdin_named.exit_code == 0, from_stdin_named.output
+    assert read_page_data(page_dir)["sources"]["doc-named"]["value"] == {
+        "name": "README.md",
+        "text": "line 1\nline 2\n",
+    }
+
+    name_without_raw = set_doc("doc-named", "--name", "README.md", "--text", '"hello"')
+    assert name_without_raw.exit_code != 0
+    assert "--name requires --raw" in name_without_raw.output
+
+    malformed_json = set_doc("doc-file", "--text", "not valid json")
+    assert malformed_json.exit_code != 0
+    assert "invalid JSON" in malformed_json.output
+
+    missing_raw = set_doc("doc-file", "--raw", input="")
+    assert missing_raw.exit_code != 0
+    assert "no text given" in missing_raw.output
 
 
 def test_a_patch_piped_through_the_diff_script_sets_one_row_per_file(
@@ -5057,3 +5336,35 @@ def test_patch_manifest_attaches_before_only_for_small_utf8_textual_changes(
     )
     page_data_model.cmd_data_set(page_dir, "hydrated-patch", in_repo)
     assert read_page_data(page_dir)["sources"]["hydrated-patch"]["value"] == in_repo
+
+
+def test_page_check_advises_when_a_whole_block_sits_under_an_inline_id(page_dir):
+    """An inline wrapper such as `<a>` has only the box of a line of text, so an id on
+    it leaves a comment aimed at the image or drawing inside it off target. Moving the
+    id onto the block clears the advice."""
+    wrapped = (
+        '<section id="s1"><h2>Shot</h2>'
+        '<a id="shot" href="https://example.com/a.png">'
+        '<img src="https://example.com/a.png" alt="Comparison"></a></section>'
+    )
+    (page_dir / "index.html").write_text(
+        PAGE.replace("<main>", '<main class="layout-column">' + wrapped)
+    )
+    status, findings = check_findings(page_dir)
+    assert status == 0
+    [advice] = found(findings, "unpointable-inline")
+    assert advice.severity == "advice"
+    assert [(e["tag"], e["enclosing"]) for e in advice.values["elements"]] == [
+        ("img", "shot")
+    ]
+    direct = (
+        '<section id="s1"><h2>Shot</h2>'
+        '<a href="https://example.com/a.png">'
+        '<img id="shot" src="https://example.com/a.png" alt="Comparison"></a></section>'
+    )
+    (page_dir / "index.html").write_text(
+        PAGE.replace("<main>", '<main class="layout-column">' + direct)
+    )
+    status, findings = check_findings(page_dir)
+    assert status == 0
+    assert not found(findings, "unpointable-inline")

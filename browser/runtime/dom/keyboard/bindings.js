@@ -18,10 +18,15 @@
    - `keys` is a binding or computed list of bindings: "a", "Escape", "Mod+Enter",
      "Shift+a", "d"; a function where the set is the page's (an option group's 1–N).
    - `routes` are optional stable subcommands when those bindings mean different things.
-     The command reference presents each route separately. A
-     route may override `title`, `description` and `label` for the case where a nearer scope shadows only
-     its sibling binding. A route without a description of its own lists under the
-     row's, so a row's description repeats under every route.
+     The command reference presents each route separately unless the row declares
+     `runFromCommandReference: false`, which collapses the row to one capability entry
+     that cannot be invoked from the reference. A route may override `title`,
+     `description` and `label` for the case where a nearer scope shadows only its sibling
+     binding. In the command reference, an expanded route without a description of its own
+     lists under the row's; `decisionControls` (On Me) reads each decision route's own
+     description rather than inheriting the family row's. A drawn widget route may also
+     declare `message`, which compiles to `route.run` and runs ahead of `row.run` and
+     `nativePress(control)`.
    - `title` is the command's required concise name, or a function when state changes
      it. The obligation, menu rows, reference, and announcements read these same words.
    - `description` is the row's tooltip in the reference, its meta line when the row
@@ -342,15 +347,27 @@ export const routedCommand = (route                                 ) =>
   route?.[ROUTED_COMMAND] ?? null;
 // A preference removes character-only routes, including Shift variants, without
 // withdrawing their commands or native activation. Declaration checks stay unfiltered.
-// The preference as a fact every reader reads through `get`, press and reaction alike:
-// Leaf's boot keeps it (prepaint.js, `window.lfKeyboard`) and says when it changes
-// (`lf-keyboard-preference`), and this reads it from there as a reading asks.
+// Backed by the user store (`window.lfStorage.userStore`) and invalidated when changed.
+const QUICK_KEY = "lf-quick-keyboard-shortcuts";
+let quickPreference                 = null;
+const readQuickPreference = ()          => {
+  if (quickPreference === null) {
+    const store = window.lfStorage?.userStore;
+    quickPreference = store ? store.get(QUICK_KEY) !== "false" : true;
+  }
+  return quickPreference;
+};
 const preferenceMoves = eventInvalidation(document, "lf-keyboard-preference");
 export const quickShortcuts = (get           = readAtom) => {
   get(preferenceMoves);
-  return window.lfKeyboard.quick;
+  return readQuickPreference();
 };
-export const setQuickShortcuts = (on         ) => window.lfKeyboard.setQuick(on);
+export const setQuickShortcuts = (on         ) => {
+  if (readQuickPreference() === on) return;
+  quickPreference = on;
+  window.lfStorage?.userStore.set(QUICK_KEY, String(on));
+  document.dispatchEvent(new CustomEvent("lf-keyboard-preference"));
+};
 export const isCharacterBinding = (binding        ) => {
   const { key, mods } = parsed(binding);
   return key.length === 1 && key !== " " && mods.every((mod) => mod === "Shift");
@@ -680,10 +697,7 @@ export function decisionControls(
       const contribution = route ?? row;
       const control = word(get, contribution.control ?? row.control);
       const label = titleOf(get, contribution);
-      const description = descriptionOf(
-        get,
-        route?.description !== undefined ? route : row,
-      );
+      const description = descriptionOf(get, contribution);
       const bindingBadge =
         word(
           get,
@@ -722,6 +736,7 @@ export function decisionControls(
           source,
           scope,
           row,
+          route,
           binding,
           control,
         }),
@@ -912,8 +927,9 @@ export function checked                              (
           `leaf: route ${route.id} of ${row.id} names a target without run or runKey`,
         );
       if (
-        (route.binding === undefined || !declared.includes(route.binding)) &&
-        !contextBindings(readAtom, route).length
+        route.binding !== undefined
+          ? !declared.includes(route.binding)
+          : !contextBindings(readAtom, route).length && route.control == null
       )
         throw new Error(
           `leaf: route ${route.id} uses ${String(route.binding)}, which ${row.id} does not bind`,
@@ -1024,7 +1040,9 @@ export function commandRun(
   row         ,
   binding                           ,
   control                             = word(readAtom, row.control),
+  route                      = null,
 ) {
+  if (route?.run) return route.run;
   const keyed = row.runKey;
   const action = row.run;
   if (keyed && binding != null) return () => keyed(binding);

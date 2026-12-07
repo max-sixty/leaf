@@ -12,7 +12,6 @@ from __future__ import annotations
 import contextlib
 import errno
 import functools
-import ipaddress
 import json
 import logging
 import os
@@ -81,12 +80,6 @@ if TYPE_CHECKING:
     from leaf.base.record_types import ServiceRecord
     from leaf.base.server import PageAddress, RunningService
 
-# The side that closes a TCP connection first keeps its address in TIME_WAIT, for
-# 30 s on macOS. A server is that side for the keep-alive connections it closes or
-# exits with, so a wildcard address there, which address reuse cannot rebind, stays
-# in use for that long after it stops (`listening_socket`).
-PORT_WAIT_SECONDS = 90
-
 # How long a stopping server lets its clients finish before it drops their
 # connections (`_page_uvicorn`). A page's answers take milliseconds, so a client
 # still unfinished after this has stopped sending or reading. It is generous, so a
@@ -103,112 +96,44 @@ STOP_GRACE_SECONDS = 30
 # client.
 KEEP_ALIVE_SECONDS = 60
 
-# Linux refuses a SO_REUSEADDR bind beside any listener on an overlapping address
-# (socket(7)). BSD kernels, macOS among them, admit one at a specific address beside
-# a wildcard listener.
-REUSE_EXCLUDES_LISTENERS = sys.platform == "linux"
-
 
 def listening_socket(bind: str, port: int) -> socket.socket:
-    """Open an exclusive listener, rebinding a fixed address over its own TIME_WAIT.
+    """Open a listening socket, rebinding a fixed address over TIME_WAIT/FIN_WAIT_2.
 
-    A new service asks the OS for a port with zero; a recorded address binds its
-    port again. The kernel's bind checks keep two Leaf listeners, in any processes,
-    off overlapping addresses; no port lease or record stands beside them. A bind
-    that sets SO_REUSEADDR passes TIME_WAIT, so EADDRINUSE there means a live
-    listener holds the port, and it raises at once: a previous Leaf server closes
-    its listener before it releases the lease a restart waits on (`cmd_stop`), so
-    the holder is a process waiting would not move. Only a bind without the option
-    retries EADDRINUSE, for up to PORT_WAIT_SECONDS. Other failures keep their
-    original error.
+    A new service asks the OS for an ephemeral port with zero; a restart binds
+    its recorded port again. Setting SO_REUSEADDR lets a fixed-port restart
+    pass TIME_WAIT and FIN_WAIT_2 left by connections the previous server
+    closed (on Linux every bind sets it, because Linux passes TIME_WAIT only
+    when the accepting listener also set it; on BSD/macOS leaving it off for
+    port 0 keeps fresh ephemeral picks off any existing listener).
 
-    SO_REUSEADDR lets a restart pass the TIME_WAIT connections the previous server
-    left on its port, and it is set wherever it keeps the exclusion. On Linux every
-    bind sets it, the first one included, because Linux passes a TIME_WAIT connection
-    only when the listener that accepted it set the option too. On BSD kernels only a
-    fixed port at a specific address sets it, since there the new socket's option
-    alone decides, and the bind then fails as in use while a wildcard listener holds
-    the port (`_refuse_wildcard_listener`). A wildcard bind there stays strict: the
-    kernel refuses it beside any specific listener, so it cannot slip in after that
-    check, and it also refuses it over TIME_WAIT, so a `--host` restart on macOS
-    still waits out the cooldown.
-
-    Resetting connections, so that the server never holds TIME_WAIT, was rejected:
-    the server exits with its keep-alive connections open (`stop_when_service_ends`),
-    so every close would have to be abortive, and an abortive close can discard a
-    response the client has not yet read.
-
-    A stated host binds both IP families. Only `::` falls back to IPv4 when IPv6
-    is unavailable; a literal IPv6 address never widens to every interface.
+    A stated host binds both IP families. Only `::` falls back to IPv4 when
+    IPv6 is unavailable; a literal IPv6 address never widens to every
+    interface.
     """
 
-    def reuses(host: str) -> bool:
-        return REUSE_EXCLUDES_LISTENERS or (
-            bool(port) and not ipaddress.ip_address(host).is_unspecified
-        )
-
     def bound(family: int, host: str) -> socket.socket:
-        reuse = reuses(host)
         sock = socket.socket(family, socket.SOCK_STREAM)
         try:
-            if reuse:
+            if sys.platform == "linux" or port:
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             if family == socket.AF_INET6:
                 sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
             sock.bind((host, port))
             sock.listen(socket.SOMAXCONN)
-            if reuse and not REUSE_EXCLUDES_LISTENERS:
-                _refuse_wildcard_listener(family, port)
         except BaseException:
             sock.close()
             raise
         return sock
 
-    # `::` falls back to `0.0.0.0`, which reuses exactly when `::` does.
-    waits = bool(port) and not reuses(bind)
-    deadline = time.monotonic() + PORT_WAIT_SECONDS
-    while True:
-        try:
-            if ":" not in bind:
-                return bound(socket.AF_INET, bind)
-            try:
-                return bound(socket.AF_INET6, bind)
-            except OSError as error:
-                if error.errno != errno.EAFNOSUPPORT or bind != "::":
-                    raise
-                return bound(socket.AF_INET, "0.0.0.0")
-        except OSError as error:
-            if (
-                not waits
-                or error.errno != errno.EADDRINUSE
-                or time.monotonic() >= deadline
-            ):
-                raise
-            time.sleep(0.25)
-
-
-def _refuse_wildcard_listener(family: int, port: int) -> None:
-    """Raise EADDRINUSE while a wildcard listener covering `family` holds `port`.
-
-    A BSD kernel matches a SO_REUSEADDR bind only against sockets at the same
-    address. A reusing bind of each wildcard that covers the listener's family
-    therefore fails exactly while a listener holds that wildcard, and passes both
-    the specific listener just bound and every TIME_WAIT connection, whose addresses
-    are specific. The probe binds without listening and closes at once.
-    """
-    wildcards = [(socket.AF_INET6, "::")]
-    if family == socket.AF_INET:
-        wildcards.append((socket.AF_INET, "0.0.0.0"))
-    for wildcard_family, host in wildcards:
-        try:
-            probe = socket.socket(wildcard_family, socket.SOCK_STREAM)
-        except OSError as error:
-            if error.errno != errno.EAFNOSUPPORT:
-                raise
-            continue
-        with probe:
-            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            probe.bind((host, port))
+    if ":" not in bind:
+        return bound(socket.AF_INET, bind)
+    try:
+        return bound(socket.AF_INET6, bind)
+    except OSError as error:
+        if error.errno != errno.EAFNOSUPPORT or bind != "::":
+            raise
+        return bound(socket.AF_INET, "0.0.0.0")
 
 
 class LeafHTTPServer:
@@ -219,8 +144,8 @@ class LeafHTTPServer:
     that raises out of the constructor instead of exiting the process. Serving hands
     uvicorn a duplicate, which it closes when serving ends. The owner closes this
     server only after that loop returns, or after joining its serving thread; that
-    releases the original socket. Fixed-address preparation can wait for TCP
-    cooldown; a stop waits behind that private preparation before disabling it.
+    releases the original socket. A stop waits behind private preparation before
+    disabling it.
 
     `server_id` names the serving process on every answer. Startup recovery uses it
     to detect a replacement after failure. Page records survive process replacement,
@@ -510,6 +435,8 @@ def started_server(page_dir: Path, url: str, *, harness: Harness | None = None) 
         note(Finding("loopback-only"))
     active = harness if harness is not None else session_harness()
     sidecar = active.sidecar_url() if active is not None else None
+    if sidecar:
+        note(Finding("sidecar-handoff", values={"url": sidecar}))
     return {
         "url": url,
         **({"sidecar_url": sidecar} if sidecar else {}),
@@ -539,26 +466,41 @@ def _serve_claim(
         raise Refused(
             f"this harness session no longer owns {page_dir}; the server was not started"
         )
-    if revive and service and service["lifetime"] == "session" and not claimed:
+    if (
+        revive
+        and not persistent
+        and service
+        and service["lifetime"] == "session"
+        and not claimed
+    ):
         raise Refused("this session no longer owns the service; not reviving")
     return claimed
 
 
-def check_reuse_flags(
+def _reuse_differs(
     existing: RunningService, host: str | None, persistent: bool
+) -> bool:
+    """Whether serve flags (`--host`, `--lifetime persistent`) ask to replace a
+    running server rather than reuse it."""
+    return bool(
+        (host and urlsplit(existing["url"]).hostname != host.lower())
+        or (persistent and existing["lifetime"] != "persistent")
+    )
+
+
+def _preflight_replace(
+    page_dir: Path,
+    host: str | None,
+    persistent: bool,
+    harness: Harness | None,
 ) -> None:
-    """Refuse serve flags (`--host`, `--lifetime persistent`) that conflict with a
-    running server (`_reuse_server`, `vendoring.renew_for_serve`)."""
-    if host and urlsplit(existing["url"]).hostname != host.lower():
-        raise Refused(
-            f"already serving at {existing['url']}; "
-            "leaf server stop first, then re-run with --host"
-        )
-    if persistent and existing["lifetime"] != "persistent":
-        raise Refused(
-            f"already serving as a session server at {existing['url']}; "
-            "leaf server stop first, then re-run with --lifetime persistent"
-        )
+    """Validate flags, servability, and hold ownership before stopping a running
+    server to replace it, so any refusal leaves the existing server untouched."""
+    if host:
+        page_access(page_dir, host)
+    check_servable(page_dir)
+    if persistent or harness is None:
+        refuse_held(page_dir, harness)
 
 
 def _reuse_server(page_dir: Path, host: str | None, persistent: bool) -> str | None:
@@ -573,7 +515,8 @@ def _reuse_server(page_dir: Path, host: str | None, persistent: bool) -> str | N
     if not existing:
         return None
     layer_metadata(page_dir)
-    check_reuse_flags(existing, host, persistent)
+    if _reuse_differs(existing, host, persistent):
+        return None
     return existing["url"]
 
 
@@ -699,6 +642,11 @@ def cmd_serve(
     lease = None
     httpd = None
     delivery = contextlib.nullcontext()
+    if handshake is None and acquire:
+        existing = running_server(page_dir)
+        if existing is not None and _reuse_differs(existing, host, persistent):
+            _preflight_replace(page_dir, host, persistent, harness)
+            cmd_stop(page_dir)
     if acquire and not persistent and harness is not None:
         prepared_claim = prepared_claim or prepare_claim(harness, page_dir)
         if handshake is None:
@@ -936,30 +884,45 @@ def claim_and_start(
 
 def start_page(page_dir: Path, host: str | None, persistent: bool) -> PageStart:
     """`leaf server start`: take and serve the page (`claim_and_start`) with this
-    Leaf, restarting at its address a running server another Leaf started
-    (`layer.other_serving_leaf`).
+    Leaf, restarting in place when another Leaf started the running server
+    (`layer.other_serving_leaf`) or when `--host` or `--lifetime persistent` asks
+    to change how it serves (`_reuse_differs`).
 
     A server keeps the Leaf it started under, and markup and layout contracts move
     between commits with no protocol change, so the agent asking to serve a page
     must get the Leaf whose `page check` it read, not one an older session or a
     deleted checkout left running.
 
-    Whether this Leaf can serve the page is decided first, as a fresh bind decides
-    it (`http.page_endpoint`), so a refusal leaves the page with its owner and the
-    other Leaf serving it. The restart is `page init`'s (`restarting_server`), made
-    once the page is taken, since a session service comes back only for the
-    session holding it; one that can't start again leaves the service enabled and
-    down, for a revival to bring back. A server follows updates to its copy or to
-    the session's hooks (`server_lifetime.stop_when_service_ends`); a watch reviving
-    a page restarts nothing."""
-    replacing = other_serving_leaf(page_dir) is not None
+    Whether this Leaf can serve the page (and whether `--host` is valid and
+    `--lifetime persistent` isn't targeting another live session's page) is decided
+    first, before claiming or stopping, so a refusal leaves the page with its owner
+    and the running server untouched. The restart is `page init`'s
+    (`restarting_server`), preserving the port; one that can't start again leaves
+    the service enabled and down, for a revival to bring back. A server follows
+    updates to its copy or to the session's hooks
+    (`server_lifetime.stop_when_service_ends`); a watch reviving a page restarts
+    nothing."""
+    existing = running_server(page_dir)
+    replacing = existing is not None and (
+        other_serving_leaf(page_dir) is not None
+        or _reuse_differs(existing, host, persistent)
+    )
     if replacing:
-        check_servable(page_dir)
+        harness = session_harness()
+        _preflight_replace(page_dir, host, persistent, harness)
+        if not persistent and harness is not None:
+            claim_for_harness(page_dir, harness)
+        with restarting_server(
+            page_dir,
+            harness,
+            host=host,
+            persistent=persistent or harness is None,
+        ) as restarted:
+            pass
+        if restarted:
+            return restarted[0]
     with claim_and_start(page_dir, host, persistent) as started:
         pass
-    if replacing:
-        with restarting_server(page_dir, session_harness()):
-            pass
     return started
 
 
@@ -1050,7 +1013,12 @@ def cmd_stop(
 
 @contextlib.contextmanager
 def restarting_server(
-    page_dir: Path, harness: Harness | None, *, deadline: float | None = None
+    page_dir: Path,
+    harness: Harness | None,
+    *,
+    host: str | None = None,
+    persistent: bool = False,
+    deadline: float | None = None,
 ):
     """Hold a page's service down for the block, and start it again after, for the
     session `harness` names.
@@ -1082,9 +1050,9 @@ def restarting_server(
     this writes carries a mark (`<pid>:<token>`), which any other stop replaces,
     and the service is enabled again only while the mark is still there. The mark
     stays on the record while `start_server` brings the replacement up (so
-    `presence.page_list` recognizes the restart across bind waits such as macOS
-    `TIME_WAIT`) until the new server's commit replaces the record, and is cleared
-    if the block or start fails. Readers treat the mark as live only while the
+    `presence.page_list` recognizes the restart while the replacement binds and
+    publishes its first row) until the new server's commit replaces the record, and
+    is cleared if the block or start fails. Readers treat the mark as live only while the
     named pid still runs or `SERVER_LOCK` is held, so a killed restart reads as
     stopped rather than stuck restarting. The start that follows is a revival,
     "only if still enabled", so a stop after that is kept too. A start the server
@@ -1104,14 +1072,14 @@ def restarting_server(
         # stopped.
         cmd_stop(page_dir)
         note(Finding("server-stays-stopped", values={"page": str(page_dir)}))
-        yield
+        yield []
         return
     if not service or not service["enabled"]:
-        yield
+        yield []
         return
-    persistent = service["lifetime"] == "persistent"
+    effective_persistent = persistent or service["lifetime"] == "persistent"
     held = page_claim(page_dir)
-    comes_back = persistent or claim_is_active(held)
+    comes_back = effective_persistent or claim_is_active(held)
     mark = f"{os.getpid()}:{secrets.token_hex(8)}" if comes_back else None
 
     def clear_restart() -> None:
@@ -1135,10 +1103,11 @@ def restarting_server(
         )
     if not comes_back:
         note(Finding("server-unowned", values={"page": str(page_dir)}))
-        yield
+        yield []
         return
+    restarted: list[PageStart] = []
     try:
-        yield
+        yield restarted
     except BaseException:
         clear_restart()
         note(Finding("server-stays-stopped", values={"page": str(page_dir)}))
@@ -1152,12 +1121,15 @@ def restarting_server(
         note(Finding("stopped-during-init", values={"page": str(page_dir)}))
         return
     try:
-        start_server(
-            page_dir,
-            persistent=persistent,
-            revive=True,
-            harness=harness,
-            deadline=deadline,
+        restarted.append(
+            start_server(
+                page_dir,
+                **({"host": host} if host is not None else {}),
+                persistent=effective_persistent,
+                revive=True,
+                harness=harness,
+                deadline=deadline,
+            )
         )
     except StartRefused as error:
         raise Refused(f"the page's server did not start again: {error}") from error

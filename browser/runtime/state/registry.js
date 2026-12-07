@@ -9,7 +9,6 @@ import { installLanguagePaths } from "../base/language-paths.js";
 import { elementsIn } from "../base/elements-in.js";
 import { runtime } from "./context.js";
 import { isElementName } from "./registry-contract.js";
-import { kept, version } from "./kept.js";
 
 
 
@@ -21,32 +20,14 @@ import { kept, version } from "./kept.js";
 
 export const registry = runtime.registry;
 
-// Which vocabulary stands: moved when a reader finds the layer's generation changed,
-// as the vocabulary is adopted (`adoptRegistry`), and on every reading before one is,
-// so nothing read of a vocabulary still being written is kept.
-let readGeneration                    ;
-const vocabulary = version(() => {
-  const generation = registry.$layer?.generation;
-  if (generation && generation === readGeneration) return;
-  readGeneration = generation;
-  vocabulary.move();
-});
-
-// A reading of the vocabulary, kept until its generation says the vocabulary changed
-// (kept.js), since a reader that asks for each command a page declares redoes it many
-// times for one input.
-export const perVocabulary =    (read         )            =>
-  kept(() => {
-    vocabulary.read();
-    return read();
-  });
-
 // Ordinary keys are the authoring vocabulary: exact custom-element names and CSS
 // selectors. Only exact names are widget declarations; `lf-options.selected` is
 // an idiom selector, by the `$names.widget` grammar Python reads too. Every widget
 // traversal goes through this owner rather than treating all vocabulary as widgets.
-export const elementDeclarations                                               =
-  perVocabulary(() => Object.entries(registry).filter(([tag]) => isElementName(tag)));
+// The vocabulary's size is the layer's, not the page's, so each reading of it is
+// made where it is asked.
+export const elementDeclarations = ()                                         =>
+  Object.entries(registry).filter(([tag]) => isElementName(tag));
 
 // Take in the fetched vocabulary. A verb's writer is read from `$states`
 // (`registry-contract.js`), where composition stamped it.
@@ -67,9 +48,8 @@ function freeze(value         ) {
 
 const recordSlot = (record             ) =>
   JSON.stringify([record.kind, "attr" in record ? record.attr : null]);
-// Every tag's verbs, and the tags each recorded slot selects, read once for each
-// vocabulary.
-const indexedState = perVocabulary(() => {
+// Every tag's verbs, and the tags each recorded slot selects.
+const indexedState = () => {
   const generation = registry.$layer?.generation;
   if (typeof generation !== "string" || !generation)
     throw new Error("leaf: state vocabulary requested before registry loaded");
@@ -90,20 +70,13 @@ const indexedState = perVocabulary(() => {
     [...recordTags].map(([slot, tags]) => [slot, [...tags].join(",")]),
   );
   return { recordSelectors, specs };
-});
+};
 
-// Whether two verbs' records read their state from markup the same way. A value
-// record's `property` and `event` say how the element keeps the value on the page
-// (host/element-integration.js, "Recorded properties"), so two records that differ only
-// there are one, as Python's `registry.contract.recorded` reads them.
-const markupRecord = (record                         ) =>
-  record?.kind === "value"
-    ? { kind: record.kind, attr: record.attr }
-    : (record ?? null);
+// Whether two verbs' records read their state from markup the same way.
 export const sameRecord = (
   one                         ,
   other                         ,
-) => JSON.stringify(markupRecord(one)) === JSON.stringify(markupRecord(other));
+) => JSON.stringify(one ?? null) === JSON.stringify(other ?? null);
 
 export const stateSpecs = () => indexedState().specs;
 export const recordedWidgetSelector = (record             ) =>
@@ -180,16 +153,34 @@ export const bodyIsData = (entry                               ) =>
 // flag is present; other values compare with the attribute's text. The lint holds each
 // value to the attribute's schema.
 const matchesWhen = (
-  el         ,
+  readAttr                                 ,
   when                                                                  ,
 ) =>
-  Object.entries(when ?? {}).every(([attr, values]) =>
-    values.some((value) =>
-      typeof value === "boolean"
-        ? el.hasAttribute(attr) === value
-        : el.getAttribute(attr) === value,
-    ),
-  );
+  Object.entries(when ?? {}).every(([attr, values]) => {
+    const actual = readAttr(attr);
+    return values.some((value) =>
+      typeof value === "boolean" ? (actual !== null) === value : actual === value,
+    );
+  });
+
+const evaluateRule = (
+  readAttr                                 ,
+  rule         ,
+)          =>
+  typeof rule === "object" &&
+  rule !== null &&
+  "when" in rule &&
+  Object.keys(rule).length === 1
+    ? matchesWhen(readAttr, rule.when                                     )
+    : rule;
+
+// A declared fact as it holds for one occurrence over plain authored attributes
+// (`readings/declared-marks.js`, `readings/authored-tree.js`).
+export const holdsForAttrs = (
+  attrs                                  ,
+  rule         ,
+)          =>
+  evaluateRule((name) => (Object.hasOwn(attrs, name) ? attrs[name]  : null), rule);
 
 // A declared fact as it holds for one occurrence. A fact declared with
 // `{when: {attribute: [values]}}` is `true` while the element's attributes match and
@@ -197,13 +188,8 @@ const matchesWhen = (
 // whether the tag declares the fact at all reads the declaration instead. The
 // declaration schema says which facts may take that form; Python's is
 // `registry.contract.holds_for`.
-export const holdsFor = (el         , rule         )          =>
-  typeof rule === "object" &&
-  rule !== null &&
-  "when" in rule &&
-  Object.keys(rule).length === 1
-    ? matchesWhen(el, rule.when                                     )
-    : rule;
+const holdsFor = (el         , rule         )          =>
+  evaluateRule((name) => el.getAttribute(name), rule);
 
 // An occurrence quotes its descendants only while its declared condition holds.
 export const exhibits = (el         , entry                                      ) =>

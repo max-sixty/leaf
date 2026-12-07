@@ -27,8 +27,7 @@ const isModule = (name) => `^${runtime}${escaped(name)}$`;
 const isOneOf = (names) => `^${runtime}(?:${names.map(escaped).join("|")})$`;
 
 // Each root reaches these modules and nothing else. The pure record folds take values
-// and return values; the keyboard dispatcher resolves a key against the register and
-// the focused scope. If one of them reached a painter or an application service, every
+// and return values. If one of them reached a painter or an application service, every
 // caller would acquire that owner's initialization graph. A module of the library of
 // shared web code (`lib/`) is no owner, and lint keeps each clear of every owner
 // (`eslint.config.mjs`), so a root may reach one without naming it here.
@@ -68,42 +67,13 @@ const exactClosures = {
     "records/thread/workflow.js",
     "base/voice.js",
   ],
-  "state/projection/model.js": ["state/kept.js"],
+  "state/projection/model.js": [],
   "records/projection/state.js": applicationState,
-  "state/thread/model.js": [
-    "base/anchor-coordinate.js",
-    "state/kept.js",
-    "state/thread/identity.js",
-  ],
+  "state/thread/model.js": ["base/anchor-coordinate.js", "state/thread/identity.js"],
   "records/thread/state.js": applicationState,
   "records/thread/workflow.js": ["base/voice.js"],
   "state/pending/model.js": ["state/thread/identity.js", "state/kernel-facts.js"],
   "records/pending/state.js": applicationState,
-  "dom/keyboard/dispatch.js": [
-    ...applicationState,
-    "state/context.js",
-    "dom/focus.js",
-    "dom/focus-holds.js",
-    "dom/focus-layers.js",
-    "dom/focus-paint.js",
-    "dom/focus-targets.js",
-    "dom/press.js",
-    "dom/dom-move.js",
-    "dom/control-selectors.js",
-    "base/inputs.js",
-    "base/document-inputs.js",
-    "dom/keyboard/bindings.js",
-    "dom/keyboard/layer-stack.js",
-    "dom/keyboard/register.js",
-    "dom/keyboard/scopes.js",
-    "dom/keyboard/text-entry.js",
-    "base/command-declaration.js",
-    "base/pointer.js",
-    "base/rendering.js",
-    "base/frame-visibility.js",
-    "dom/repaint.js",
-    "dom/arrivals.js",
-  ],
 };
 
 const applicationOwners = [

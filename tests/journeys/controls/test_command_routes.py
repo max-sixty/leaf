@@ -5,18 +5,286 @@ import re
 import pytest
 from browser.controls.test_command_routes import (
     CONTEXT_COMMAND_MODULE,
-    KEYBOARD_HINT_MODULE,
     KEYBOARD_HINT_REGISTRY,
-    KEYBOARD_ROUTE_MODULE,
 )
 from browser.navigation import offered_routes
 from playwright.sync_api import expect
 from render_cases_navigation import go_to_address
-from render_harness import leaf_page, open_page
+from render_harness import leaf_page, open_page, put_preview_away
 
 from leaf.source.render_checks import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+
+def _keyboard_hint_module(*, widget_badge: bool) -> str:
+    badge_expr = (
+        "() => document.querySelector('#probe .apply-badge')"
+        if widget_badge
+        else "null"
+    )
+    badge_node = (
+        "h.kbd.class('lf-key-badge apply-badge').attr('aria-hidden', 'true')"
+        ".style({ right: 'calc(100% + 4px)', top: '0' }),"
+        if widget_badge
+        else ""
+    )
+    return f"""\
+import {{ Effect, Html, Mount, Queue, Schema, Stream, UiSchema }} from '/vendor/effect-ui.js';
+import {{ Contribute, defineWidget, widgetProps }} from '/runtime/effect-widget.js';
+import {{ offerAttributes }} from '/runtime/lib/controls.js';
+
+const Message = UiSchema.TaggedEnum({{
+  Applied: {{}},
+  OuterApplied: {{}},
+  ToggledDisabled: {{}},
+  ToggledAriaDisabled: {{}},
+  ToggledAllowed: {{}},
+  ReplacedControl: {{}},
+  QuietApplied: {{}},
+}});
+
+const OuterScope = Mount.makeStream('OuterScope', {{ args: {{}} }}, (node) =>
+  Stream.callback((queue) =>
+    Effect.gen(function* () {{
+      const main = node.closest('main');
+      if (!main) return;
+      const {{ setContributedCommands }} = yield* Effect.promise(() => window.__lfCheckApi());
+      setContributedCommands(main, {{
+        title: 'Outside the widget',
+        rows: [{{
+          id: 'probe.outer',
+          title: 'Outer digit',
+          keys: ['1'],
+          run: () => Queue.offerUnsafe(queue, Message.OuterApplied()),
+        }}],
+      }});
+      yield* Effect.addFinalizer(() => Effect.sync(() => setContributedCommands(main, null)));
+    }}),
+  ),
+);
+
+const KeyboardProbe = Html.component({{
+  name: 'lf-keyboard-probe',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({{
+    count: Schema.Number,
+    output: Schema.String,
+    allowed: Schema.Boolean,
+    disabled: Schema.Boolean,
+    ariaRefused: Schema.Boolean,
+    seatKey: Schema.Number,
+    quietLabel: Schema.String,
+  }}),
+  message: Message,
+}}).make({{
+  init: () => ({{
+    count: 0,
+    output: '0',
+    allowed: true,
+    disabled: false,
+    ariaRefused: false,
+    seatKey: 0,
+    quietLabel: 'Quiet action',
+  }}),
+  update: {{
+    Applied: ($) => {{
+      if ($.model.ariaRefused) return $.model;
+      const count = $.model.count + 1;
+      return $.evolve({{ count, output: String(count) }});
+    }},
+    OuterApplied: ($) => $.evolve({{ output: 'Outer applied' }}),
+    ToggledDisabled: ($) => $.evolve({{ disabled: !$.model.disabled }}),
+    ToggledAriaDisabled: ($) => $.evolve({{ ariaRefused: !$.model.ariaRefused }}),
+    ToggledAllowed: ($) => $.evolve({{ allowed: !$.model.allowed }}),
+    ReplacedControl: ($) => $.evolve({{ seatKey: $.model.seatKey + 1 }}),
+    QuietApplied: ($) => $.evolve({{ quietLabel: 'Quiet action applied' }}),
+  }},
+  view: (h, model) => {{
+    const scope = {{
+      title: 'In the command probe',
+      rows: [
+        {{
+          id: 'probe.apply',
+          keys: ['x'],
+          contextKeys: ['1'],
+          control: () => document.querySelector('#probe .apply-btn'),
+          bindingBadge: {badge_expr},
+          title: 'Apply the operation',
+          when: model.allowed,
+        }},
+        {{
+          id: 'probe.quiet',
+          keys: ['q'],
+          control: () => document.querySelector('#probe .quiet-btn'),
+          title: 'Activate without an inline hint',
+        }},
+      ],
+    }};
+    return h.div
+      .style({{ display: 'contents' }})
+      .onMount(Contribute({{ keys: scope }}))
+      .children(
+        h.span.attr('hidden', '').onMount(OuterScope({{}})),
+        h.span
+          .key(`seat-${{model.seatKey}}`)
+          .attrs(offerAttributes('span', ''))
+          .style({{ display: 'inline-block', position: 'relative', marginLeft: '24px' }})
+          .children(
+            {badge_node}
+            h.button
+              .attrs(offerAttributes('button', 'apply-btn'))
+              .attr('disabled', model.disabled ? '' : undefined)
+              .attr('aria-disabled', model.ariaRefused ? 'true' : undefined)
+              .on('click', Message.Applied())
+              .children('Apply'),
+          ),
+        h.input
+          .attrs(offerAttributes('input', ''))
+          .attr('aria-label', 'Practice note')
+          .onMount(Contribute({{ keys: scope }})),
+        h.output.attrs(offerAttributes('output', '')).children(model.output),
+        h.button
+          .attrs(offerAttributes('button', ''))
+          .on('click', Message.ToggledDisabled())
+          .children('Toggle disabled'),
+        h.button
+          .attrs(offerAttributes('button', ''))
+          .on('click', Message.ToggledAriaDisabled())
+          .children('Toggle ARIA disabled'),
+        h.button
+          .attrs(offerAttributes('button', ''))
+          .on('click', Message.ToggledAllowed())
+          .children('Toggle availability'),
+        h.button
+          .attrs(offerAttributes('button', ''))
+          .on('click', Message.ReplacedControl())
+          .children('Replace action control'),
+        h.button
+          .attrs(offerAttributes('button', 'quiet-btn'))
+          .on('click', Message.QuietApplied())
+          .children(model.quietLabel),
+      );
+  }},
+}});
+
+export default defineWidget('lf-keyboard-probe', KeyboardProbe);
+"""
+
+
+def _keyboard_route_module(disabled: str) -> str:
+    first_native = "''" if disabled == "native" else "undefined"
+    first_aria = "'true'" if disabled == "aria" else "undefined"
+    first_when = "false" if disabled == "when" else "true"
+    return f"""\
+import {{ Effect, Html, Mount, Queue, Schema, Stream, UiSchema }} from '/vendor/effect-ui.js';
+import {{ Contribute, defineWidget, widgetProps }} from '/runtime/effect-widget.js';
+import {{ offerAttributes }} from '/runtime/lib/controls.js';
+
+const Message = UiSchema.TaggedEnum({{
+  Applied: {{ binding: Schema.String }},
+  OuterApplied: {{}},
+}});
+
+const OuterScope = Mount.makeStream('OuterSectionScope', {{ args: {{}} }}, (node) =>
+  Stream.callback((queue) =>
+    Effect.gen(function* () {{
+      const section = node.closest('section');
+      if (!section) return;
+      const {{ setContributedCommands }} = yield* Effect.promise(() => window.__lfCheckApi());
+      setContributedCommands(section, {{
+        title: 'Outside parameterized actions',
+        rows: [{{
+          id: 'probe.outer',
+          keys: ['1'],
+          title: 'Apply the outer action',
+          run: () => Queue.offerUnsafe(queue, Message.OuterApplied()),
+        }}],
+      }});
+      yield* Effect.addFinalizer(() => Effect.sync(() => setContributedCommands(section, null)));
+    }}),
+  ),
+);
+
+const RouteProbe = Html.component({{
+  name: 'lf-keyboard-probe',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({{ output: Schema.String }}),
+  message: Message,
+}}).make({{
+  init: () => ({{ output: 'No action' }}),
+  update: {{
+    Applied: ($, {{ binding }}) =>
+      $.evolve({{ output: binding === '1' ? 'First applied' : 'Second applied' }}),
+    OuterApplied: ($) => $.evolve({{ output: 'Outer applied' }}),
+  }},
+  view: (h, model) =>
+    h.div
+      .style({{ display: 'contents' }})
+      .onMount(
+        Contribute({{
+          keys: {{
+            title: 'In parameterized actions',
+            rows: [{{
+              id: 'probe.apply',
+              keys: ['1', '2'],
+              title: 'Apply an action',
+              routes: [
+                {{
+                  id: 'probe.first',
+                  binding: '1',
+                  control: '.first-btn',
+                  when: {first_when},
+                  bindingBadge: '.first-badge',
+                  title: 'Apply the first action',
+                }},
+                {{
+                  id: 'probe.second',
+                  binding: '2',
+                  control: '.second-btn',
+                  bindingBadge: '.second-badge',
+                  title: 'Apply the second action',
+                }},
+              ],
+              message: (binding) => Message.Applied({{ binding }}),
+            }}],
+          }},
+        }}),
+      )
+      .children(
+        h.span.attr('hidden', '').onMount(OuterScope({{}})),
+        h.span
+          .attrs(offerAttributes('span', ''))
+          .style({{ display: 'inline-block', position: 'relative', marginLeft: '24px' }})
+          .children(
+            h.kbd
+              .class('lf-key-badge first-badge')
+              .attr('aria-hidden', 'true')
+              .style({{ right: 'calc(100% + 4px)', top: '0' }}),
+            h.button
+              .attrs(offerAttributes('button', 'first-btn'))
+              .attr('disabled', {first_native})
+              .attr('aria-disabled', {first_aria})
+              .children('First action'),
+          ),
+        h.span
+          .attrs(offerAttributes('span', ''))
+          .style({{ display: 'inline-block', position: 'relative', marginLeft: '24px' }})
+          .children(
+            h.kbd
+              .class('lf-key-badge second-badge')
+              .attr('aria-hidden', 'true')
+              .style({{ right: 'calc(100% + 4px)', top: '0' }}),
+            h.button
+              .attrs(offerAttributes('button', 'second-btn'))
+              .children('Second action'),
+          ),
+        h.output.attrs(offerAttributes('output', '')).children(model.output),
+      ),
+}});
+
+export default defineWidget('lf-keyboard-probe', RouteProbe);
+"""
 
 
 @pytest.mark.parametrize("touch", [False, True])
@@ -128,7 +396,9 @@ def test_widget_context_keys_work_without_an_obligation(
         serve(
             source,
             layer_registry=KEYBOARD_HINT_REGISTRY,
-            layer_widgets={"lf-keyboard-probe.js": KEYBOARD_HINT_MODULE},
+            layer_widgets={
+                "lf-keyboard-probe.js": _keyboard_hint_module(widget_badge=True)
+            },
         ),
     )
     expect(page.locator(".lf-margin-projection")).to_have_count(
@@ -185,12 +455,8 @@ def test_widget_owned_inline_hints_follow_reachable_commands(browser, serve, hin
             ),
             layer_registry=KEYBOARD_HINT_REGISTRY,
             layer_widgets={
-                "lf-keyboard-probe.js": (
-                    KEYBOARD_HINT_MODULE
-                    if hint_seat == "widget"
-                    else KEYBOARD_HINT_MODULE.replace(
-                        "bindingBadge: () => this.badge", "bindingBadge: null"
-                    )
+                "lf-keyboard-probe.js": _keyboard_hint_module(
+                    widget_badge=hint_seat == "widget"
                 )
             },
         ),
@@ -276,8 +542,10 @@ def test_widget_owned_inline_hints_follow_reachable_commands(browser, serve, hin
     widget.get_by_role("button", name="Toggle ARIA disabled").click()
     expect(badge).to_be_visible()
 
+    # The owner's availability reaches Leaf only through `when`; the button stays enabled.
     widget.get_by_role("button", name="Toggle availability").click()
     rendered(page)
+    expect(action).to_be_enabled()
     expect(badge).to_be_hidden()
     page.keyboard.press("1")
     rendered(page)
@@ -312,9 +580,8 @@ def test_widget_owned_inline_hints_follow_reachable_commands(browser, serve, hin
         )
         expect(action.locator("kbd")).to_have_count(0)
 
-    # Native pointer, Enter and Space use the command's callback once each. The
-    # owner's private availability also disables a real pointer press, then restores
-    # the same retained button without adding another activation listener.
+    # A pointer press, Enter and Space each reach the button's own handler once:
+    # naming the button as a command's control adds no second activation.
     box = action.bounding_box()
     page.mouse.click(box["x"] + 1, box["y"] + box["height"] / 2)
     expect(result).to_have_text("5")
@@ -324,12 +591,6 @@ def test_widget_owned_inline_hints_follow_reachable_commands(browser, serve, hin
     expect(result).to_have_text("6")
     page.keyboard.press("Space")
     expect(result).to_have_text("7")
-    widget.get_by_role("button", name="Toggle availability").click()
-    expect(action).to_be_disabled()
-    box = action.bounding_box()
-    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    expect(result).to_have_text("7")
-    widget.get_by_role("button", name="Toggle availability").click()
     page.locator("#outside").focus()
     rendered(page)
     assert control_boxes() == unfocused_boxes
@@ -337,7 +598,7 @@ def test_widget_owned_inline_hints_follow_reachable_commands(browser, serve, hin
     expect(result).to_have_text("8")
 
 
-@pytest.mark.parametrize("disabled", ["native", "aria"])
+@pytest.mark.parametrize("disabled", ["native", "aria", "when"])
 def test_disabled_command_route_keeps_its_key_and_enabled_sibling(
     browser, serve, disabled
 ):
@@ -345,14 +606,11 @@ def test_disabled_command_route_keeps_its_key_and_enabled_sibling(
 
     The sibling route in the same row remains live, with its working inline hint. The
     row's handler directly applies the operation, so a native button's click refusal
-    cannot mask a missing check at the keyboard invocation boundary.
+    cannot mask a missing check at the keyboard invocation boundary. Each case refuses
+    the first route through one channel alone: its button's `disabled`, its
+    `aria-disabled`, or the route's `when`.
     """
-    module = KEYBOARD_ROUTE_MODULE.replace(
-        "DISABLE_FIRST",
-        "true;"
-        if disabled == "native"
-        else "true; first.setAttribute('aria-disabled', 'true');",
-    )
+    module = _keyboard_route_module(disabled)
     page = open_page(
         browser,
         serve(
@@ -371,7 +629,10 @@ def test_disabled_command_route_keeps_its_key_and_enabled_sibling(
 
     second.focus()
     rendered(page)
-    expect(first).to_be_disabled()
+    if disabled == "when":
+        expect(first).to_be_enabled()
+    else:
+        expect(first).to_be_disabled()
     expect(page.locator("#probe kbd").nth(0)).to_be_hidden()
     expect(page.locator("#probe kbd").nth(1)).to_be_visible()
     expect(page.locator("#probe kbd").nth(1)).to_have_text("2")
@@ -460,3 +721,252 @@ def test_context_commands_keep_widget_assigned_aliases_and_source_lifetime(
     page.keyboard.press("F10")
     rendered(page)
     expect(result).to_have_text("Replacement applied")
+
+
+def test_restoring_obligation_focus_can_execute_its_command_in_the_same_turn(
+    browser, serve
+):
+    """Focus determines forwarded scopes synchronously, without a paint registering them."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "synchronous context commands",
+                '<h1>Explicit bindings</h1><button id="outside">Outside</button>'
+                '<lf-group id="question" label="Which action?"><h2 id="question-h">Which action?</h2>'
+                '<lf-keyboard-probe id="probe" asks></lf-keyboard-probe></lf-group>',
+            ),
+            layer_registry=KEYBOARD_HINT_REGISTRY,
+            layer_widgets={"lf-keyboard-probe.js": CONTEXT_COMMAND_MODULE},
+        ),
+    )
+    page.locator("#outside").focus()
+    rendered(page)
+    immediate = page.evaluate(
+        """async () => {
+          const {focusDestination} = await window.__lfWidgetApi();
+          const {executeCommand} = await window.__lfCheckApi();
+          focusDestination(document.getElementById('question'), 'move');
+          const executed = executeCommand('probe.action-10');
+          return {executed, held: document.activeElement.id,
+            output: document.querySelector('#probe output').textContent};
+        }"""
+    )
+    assert immediate == {
+        "executed": True,
+        "held": "question",
+        "output": "Action 10 applied",
+    }
+
+
+def test_contextual_escape_agrees_across_dispatch_hints_and_reference(browser, serve):
+    """Escape forwarding stays live when its context scope is read more than once."""
+    module = """\
+import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
+import { Contribute, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { offerAttributes } from '/runtime/lib/controls.js';
+
+const Message = UiSchema.TaggedEnum({ Applied: {} });
+
+const EscapeProbe = Html.component({
+  name: 'lf-keyboard-probe',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({ count: Schema.Number }),
+  message: Message,
+}).make({
+  init: () => ({ count: 0 }),
+  update: {
+    Applied: ($) => $.evolve({ count: $.model.count + 1 }),
+  },
+  view: (h, model) =>
+    h.div
+      .style({ display: 'contents' })
+      .onMount(
+        Contribute({
+          keys: {
+            title: 'In escape operation',
+            rows: [{
+              id: 'probe.escape',
+              title: 'Apply operation',
+              keys: ['x'],
+              contextKeys: ['Escape'],
+              control: '.apply-btn',
+              bindingBadge: null,
+              message: Message.Applied(),
+            }],
+          },
+        }),
+      )
+      .children(
+        h.button.attrs(offerAttributes('button', 'apply-btn')).children('Apply operation'),
+        h.output
+          .attrs(offerAttributes('output', ''))
+          .children(model.count ? `Applied ${model.count}` : 'No action'),
+      ),
+});
+
+export default defineWidget('lf-keyboard-probe', EscapeProbe);
+"""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "contextual escape",
+                '<h1>Explicit bindings</h1><lf-group id="question" label="Which action?"><h2 id="question-h">Which action?</h2>'
+                '<lf-keyboard-probe id="probe" asks></lf-keyboard-probe></lf-group>',
+            ),
+            layer_registry=KEYBOARD_HINT_REGISTRY,
+            layer_widgets={"lf-keyboard-probe.js": module},
+        ),
+    )
+    result = page.locator("#probe output")
+    page.keyboard.press("m")
+    expect(page.locator("#question")).to_be_focused()
+    rendered(page)
+    routes = page.evaluate(
+        """async () => {
+          const {availableCommandRoutes, readAtom} = await window.__lfCheckApi();
+          return [...availableCommandRoutes(readAtom).values()]
+            .flatMap((bindings) => [...bindings.values()].flat())
+            .filter((entry) => entry.id === 'probe.escape')
+            .map((entry) => entry.binding);
+        }"""
+    )
+    assert routes == ["Escape"]
+    expect(
+        page.locator(".lf-command-binding-badges .lf-command-binding-badge")
+    ).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(result).to_have_text("Applied 1")
+    page.keyboard.press("?")
+    reference_action = page.locator(
+        '.lf-command-reference [role=option][data-lf-command="probe.escape"]'
+        ".lf-command-reference-command"
+    )
+    expect(reference_action).to_have_attribute("data-lf-available", "true")
+    reference_action.click()
+    expect(result).to_have_text("Applied 2")
+    expect(page.locator("#question")).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(
+        page.locator("#probe").get_by_role("button", name="Apply operation", exact=True)
+    ).to_be_focused()
+    page.keyboard.press("x")
+    expect(result).to_have_text("Applied 3")
+    # The Tab showed the control's preview, Escape's first step (WCAG 1.4.13).
+    put_preview_away(page)
+    page.keyboard.press("Escape")
+    expect(result).to_have_text("Applied 4")
+
+
+def test_context_aliases_do_not_collide_with_authored_command_ids(browser, serve):
+    """A contextual projection keeps both commands when an authored id ends in .context."""
+    module = """\
+import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
+import { Contribute, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { offerAttributes } from '/runtime/lib/controls.js';
+
+const Message = UiSchema.TaggedEnum({
+  Applied: {},
+  Neighbour: {},
+});
+
+const AliasProbe = Html.component({
+  name: 'lf-keyboard-probe',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({ count: Schema.Number, output: Schema.String }),
+  message: Message,
+}).make({
+  init: () => ({ count: 0, output: 'No action' }),
+  update: {
+    Applied: ($) => {
+      const count = $.model.count + 1;
+      return $.evolve({ count, output: `Applied ${count}` });
+    },
+    Neighbour: ($) => $.evolve({ output: 'Neighbour applied' }),
+  },
+  view: (h, model) =>
+    h.div
+      .style({ display: 'contents' })
+      .onMount(
+        Contribute({
+          keys: {
+            title: 'In named operations',
+            rows: [
+              {
+                id: 'probe.apply',
+                title: 'Apply operation',
+                keys: ['F8'],
+                contextKeys: ['1'],
+                control: '.apply-btn',
+                message: Message.Applied(),
+              },
+              {
+                id: 'probe.apply.context',
+                title: 'Neighbour operation',
+                keys: ['F9'],
+                control: '.neighbour-btn',
+                message: Message.Neighbour(),
+              },
+            ],
+          },
+        }),
+      )
+      .children(
+        h.button.attrs(offerAttributes('button', 'apply-btn')).children('Apply operation'),
+        h.button.attrs(offerAttributes('button', 'neighbour-btn')).children('Neighbour operation'),
+        h.output.attrs(offerAttributes('output', '')).children(model.output),
+      ),
+});
+
+export default defineWidget('lf-keyboard-probe', AliasProbe);
+"""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "context command identity",
+                '<h1>Explicit bindings</h1><button id="outside">Outside</button>'
+                '<lf-group id="question" label="Which action?"><h2 id="question-h">Which action?</h2>'
+                '<lf-keyboard-probe id="probe" asks></lf-keyboard-probe></lf-group>',
+            ),
+            layer_registry=KEYBOARD_HINT_REGISTRY,
+            layer_widgets={"lf-keyboard-probe.js": module},
+        ),
+    )
+    result = page.locator("#probe output")
+    page.locator("#outside").focus()
+    for current_location in ["outside", "question"]:
+        page.keyboard.press("?")
+        for command_id, title in [
+            ("probe.apply", "Apply operation"),
+            ("probe.apply.context", "Neighbour operation"),
+        ]:
+            row = page.locator(
+                f'.lf-command-reference [role=option][data-lf-command="{command_id}"]'
+            )
+            expect(row).to_have_count(1)
+            expect(row).to_contain_text(title)
+            expect(row).to_have_attribute(
+                "data-lf-available",
+                str(
+                    current_location == "question" and command_id == "probe.apply"
+                ).lower(),
+            )
+        page.keyboard.press("Escape")
+        if current_location == "outside":
+            page.keyboard.press("m")
+            expect(page.locator("#question")).to_be_focused()
+    page.keyboard.press("1")
+    expect(result).to_have_text("Applied 1")
+    page.keyboard.press("F9")
+    rendered(page)
+    expect(result).to_have_text("Applied 1")
+    page.keyboard.press("Tab")
+    expect(
+        page.locator("#probe").get_by_role("button", name="Apply operation", exact=True)
+    ).to_be_focused()
+    page.keyboard.press("F8")
+    expect(result).to_have_text("Applied 2")
+    page.keyboard.press("F9")
+    expect(result).to_have_text("Neighbour applied")

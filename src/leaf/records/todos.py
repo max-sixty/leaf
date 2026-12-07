@@ -39,17 +39,20 @@ state (`waiting`, `later`, `on_hold`, `closed`) from its live execution lease
   default for `leaf task create` and `leaf thread reply --todo`, written by `leaf task
   status … active`, and where `leaf page open` (`status`) puts down an active start
   lease. Wakes once on idle when not running.
-- `later`: deferred backlog (`state="later"`), set via `--later`, `leaf task status …
-  later`, or newly created `leaf task plan` steps; visible on On `<agent>` and never
-  wakes until promoted to `waiting` (`active`) or `started`.
+- `later`: deferred backlog (`state="later"`), set via `leaf task create --status later`,
+  `leaf thread reply --todo … --later`, `leaf task status … later`, or newly created
+  `leaf task plan` steps; visible on On `<agent>` and never wakes until promoted to
+  `waiting` (`active`) or `started`.
 - `on_hold`: explicitly parked on something outside the agent's control
-  (`state="on_hold"`), set via `--on-hold` or `leaf task status … on-hold --text "…"`;
+  (`state="on_hold"`), set via `leaf task create --status on-hold --text "…"`,
+  `leaf thread reply --todo … --on-hold "…"`, or `leaf task status … on-hold --text "…"`;
   clears any active start lease and suppresses idle wakes while staying listed in each
   delivery's `on_hold` list (`delivery.batch_data`).
-- `started`: held by a `start` lease (`leaf task status … running` or an addressed
-  `--ephemeral` reply), durable state `waiting`; `activity` projects this state against
-  live turn presence (`running` while its lease holds, including `reason="terminal"`,
-  and `stalled` with `stopped`/`quiet` once it lapses).
+- `started`: held by a `start` lease (`leaf task create --status running --text "…"`,
+  `leaf thread reply --todo … --running "…"`, `leaf task status … running`, or an
+  addressed `--ephemeral` reply), durable state `waiting`; `activity` projects this state
+  against live turn presence (`running` while its lease holds, including
+  `reason="terminal"`, and `stalled` with `stopped`/`quiet` once it lapses).
 - `closed`: terminal (`state="done"`, `outcome` `done`, `failed`, or `dropped`) via
   `todo_status` or `--completes`.
 
@@ -102,6 +105,7 @@ from functools import cached_property
 from typing import Literal
 
 from leaf.base.findings import Finding
+from leaf.base.sessions import acting_turn
 from leaf.base.standing import ended, is_open, on
 from leaf.log.events import note_settlements, taken_back, unshown
 from leaf.log.thread_context import thread_ids, thread_names
@@ -146,6 +150,20 @@ def todo_reading(event: dict, threads: dict[str, str]) -> dict | None:
             **spec,
         }
     return None
+
+
+def start_event(claim: dict | None, item: str, text: str, identity: dict) -> dict:
+    """Build the `start` event taking `item` in hand with `text` as its working line,
+    carrying the posting session's active turn when it holds `claim`."""
+    turn = acting_turn(claim, identity.get("session"))
+    return {
+        "kind": "start",
+        "author": "agent",
+        **identity,
+        "item": item,
+        "text": text,
+        **({"turn": turn} if turn else {}),
+    }
 
 
 def start_reading(event: dict) -> dict | None:

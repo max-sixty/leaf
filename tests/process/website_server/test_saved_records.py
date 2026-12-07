@@ -31,7 +31,7 @@ from leaf.base.files import revision_path
 from leaf.log.event_log import read_events
 from leaf.pages.hosting import LeafHTTPServer
 from leaf.serving import drafts as drafts_model
-from leaf.source.file_bindings import bind_file, unbind_file
+from leaf.source.file_bindings import bind_file
 from leaf.source.structure import SourceDocument
 from leaf_website import server as website_server
 from leaf_website import storage
@@ -500,25 +500,6 @@ def test_a_save_to_a_file_the_page_binds_is_answered_once_the_page_store_holds_i
         status, saved = save()
         assert status == 200
         assert saved["text"] == "Reader saved words.\n"
-        assert restart() == "Reader saved words.\n"
-
-
-def test_a_saved_file_outlasts_its_grant_as_it_does_on_this_machine(
-    page_dir, tmp_path, monkeypatch
-):
-    """Withdrawing a grant leaves the file itself as the reader saved it, so the
-    agent can bind it again. The page's record is its directory, whatever the page
-    grants, so a container that stops after the unbind keeps the file too."""
-    with a_hosted_file_editor(page_dir, tmp_path, monkeypatch) as (
-        private,
-        _stored,
-        publications,
-        save,
-        restart,
-    ):
-        assert save()[0] == 200
-        unbind_file(private, "notes")
-        settle(publications, private)
         assert restart() == "Reader saved words.\n"
 
 

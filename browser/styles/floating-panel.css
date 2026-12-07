@@ -746,6 +746,7 @@
       leaf-text[data-lf-says="status"]::part(placeholder) {
       /* The quiet face is ink at 62% (`--lf-quiet`, tokens.css). */
       --lf-sheen-rest: 0.62;
+      --lf-sheen-ink: var(--lf-ink);
       animation: lf-sheen var(--lf-motion-sheen) ease-in-out infinite alternate;
     }
   }

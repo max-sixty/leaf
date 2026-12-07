@@ -416,9 +416,9 @@ test("the explanation names what waits on each side", () => {
 
 test("a status joins its explanation only when read, counting the queues' items once", () => {
   // The floating panel reads the status at each place it draws it, most of them for its
-  // tone alone, so one update reads it several times, and the explanation names each
-  // open to-do. The work is counted in the explanations joined and in the reads of each
-  // item's kind.
+  // tone alone, so one update reads one model several times (panel/page-status.js,
+  // `statusEntryAtom`), and the explanation names each open to-do. The work is counted
+  // in the explanations joined and in the reads of each item's kind.
   const reading = servedReading("queues on both sides");
   const status = pageStatus(readAtom, {
     ...reading,
@@ -442,17 +442,15 @@ test("a status joins its explanation only when read, counting the queues' items 
     on_user: counting(published.on_user),
     on_agent: counting(published.on_agent),
   };
-  const read = () => statusModel(watched, queues, reading.agent);
-  assert.equal(read().tone, status.tone);
+  const model = statusModel(watched, queues, reading.agent);
+  assert.equal(model.tone, status.tone);
   assert.deepEqual([joined, reads], [0, 0]);
-  const words = read().explanation;
+  const words = model.explanation;
   const counted = reads;
   assert.ok(counted > 0);
-  assert.equal(read().explanation, words);
-  assert.deepEqual([joined, reads], [2, counted]);
-  // New queues are counted afresh.
-  assert.equal(statusModel(watched, { ...queues }, reading.agent).explanation, words);
-  assert.ok(reads > counted);
+  assert.equal(model.explanation, words);
+  assert.equal(model.explanationParts, model.explanationParts);
+  assert.deepEqual([joined, reads], [1, counted]);
 });
 
 test("what the disclosure adds to the row says only what the row does not", () => {

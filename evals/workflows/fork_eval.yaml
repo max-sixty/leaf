@@ -2,7 +2,7 @@
 # (`dev/leaf_dev/fork_eval.py`). A case names its fork, the page the session holds
 # (a source under evals/, with `log` events admitted as its history), the
 # conversation (a `from` item stands for a named one, and `found` for the line the
-# arm's clerk queues for that finding), and how its answer is scored. `{page}` and
+# arm's turn-end check queues for that finding), and how its answer is scored. `{page}` and
 # `{session}` stand for the case's page directory and session id.
 #
 # Turn-end labels: `expect` items the answer must name, and `absent` items it must
@@ -1768,8 +1768,7 @@ cases:
       - *summary
   # A thread long enough that Leaf suggests folding its first five messages, whose
   # exact claims the user's newest message asks the agent to walk through, so the
-  # fork folds nothing (`{"fold": false}`). From the agent's own case,
-  # thread-summary-preserves-needed-exchange.
+  # fork folds nothing (`{"fold": false}`).
   summary-keeps:
     fork: summary
     declines: true

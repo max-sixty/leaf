@@ -150,6 +150,7 @@ import {
   inUi,
   uiInside,
 } from "../base/ui-marks.js";
+import { authoredHolder, drawingWidget } from "../base/widget-roots.js";
 import { keptEach, unkept, version } from "../state/kept.js";
 import { readAtom,               } from "../base/state-atom.js";
 import { liveStages } from "../dom/arrivals.js";
@@ -186,6 +187,7 @@ import {
   spanOf,
 } from "./segment-text.js";
 import { createQuoteIndex, eachPlace } from "./quote-search.js";
+
 
 
 
@@ -316,11 +318,20 @@ export function followWords(get          ) {
   get(documentChangesAtom);
   settlementsWith(get);
 }
-// A slot its holder's decision took off the page: a child of the holder, in its light
-// tree or its shadow root, whose tag the outcome in force retires. Only this
-// document's holders are settled; a parsed revision's elements share their ids.
+const decisionHolderOf = (slot         )                 => {
+  const parent = upFrom(slot);
+  if (parent?.hasAttribute("data-lf-authored"))
+    return drawingWidget(parent) ?? upFrom(parent);
+  if (parent?.hasAttribute("data-lf-seat")) return upFrom(parent);
+  return parent;
+};
+
+// A slot its holder's decision took off the page: a child of the holder (or of its
+// seated `[data-lf-seat]` / `[data-lf-authored]` container, or its shadow root) whose
+// tag the outcome in force retires. Only this document's holders are settled; a parsed
+// revision's elements share their ids.
 function retiredSlot(el         , holders              ) {
-  const holder = upFrom(el);
+  const holder = decisionHolderOf(el);
   if (!holder?.id || el.ownerDocument !== document) return false;
   // Read once by default, as `drainReading` reads it: the piece this slot stands in is
   // forgotten when its holder's settlement moves.
@@ -338,9 +349,15 @@ function retiredSlot(el         , holders              ) {
 export function renderRetired(el         , outcome               ) {
   const outcomes = decisionFor(el.localName)?.retires;
   if (!outcomes) return;
+  const container = authoredHolder(el);
+  const roots = [
+    ...(container !== el ? [container] : []),
+    el,
+    ...(el.shadowRoot ? [el.shadowRoot] : []),
+  ];
   for (const [candidate, tags] of Object.entries(outcomes))
     for (const tag of tags)
-      for (const root of [el, ...(el.shadowRoot ? [el.shadowRoot] : [])])
+      for (const root of roots)
         for (const slot of root.children)
           if (slot.localName === tag)
             slot.toggleAttribute(PAGE_PAINT_ATTRIBUTE.retired, candidate === outcome);
@@ -372,7 +389,7 @@ export function settledAway(get          , el                            ) {
   // Only an element a settlement names holds retired slots (`retiredSlot`), so asked of
   // any other, as of a page's column, no child is read.
   if (holders.get(el.id)?.tag !== el.localName) return false;
-  const nodes = [...el.childNodes];
+  const nodes = [...authoredHolder(el).childNodes];
   return (
     nodes.some((n) => isElement(n) && retiredSlot(n, holders)) &&
     nodes.every((n) =>
@@ -574,11 +591,11 @@ const chromeMark = (el         ) => (el.matches(UI_MARKS) ? !el.matches(SAID) : 
 // decision retired, a native field's default value, the no-script fallback, and
 // a widget's source once its rendered view takes over. The source is still authored.
 const SILENT_TAGS = new Set(["script", "style", "textarea", "noscript"]);
-const RENDERED = "lf-rendered";
+const RENDERED_ATTR = "data-lf-rendered";
 const silences = (el         ) =>
   SILENT_TAGS.has(el.localName) ||
   (el.localName === "pre" &&
-    el.parentElement?.classList.contains(RENDERED) &&
+    el.parentElement?.hasAttribute(RENDERED_ATTR) &&
     el.matches(DATA_BODY)) ||
   retiredSlot(el);
 // Whether a passage holds words of a native editing host's value, which the user may
@@ -1046,15 +1063,19 @@ const isLayoutShell = (box         ) =>
 // `main` to find one of its children, several times for each keystroke.
 const partsOf = (main         ) =>
   [...main.children].find((child) => child.matches('[data-lf-views="parts"]')) ?? null;
+const partNodesOf = (parts                )            =>
+  parts ? [...authoredHolder(parts).children] : [];
 export const layoutBox = () => {
   const main = document.querySelector("body > main");
   if (!main || isLayoutBox(main)) return main;
   const parts = partsOf(main);
-  // Only a shell holds a layout box, so a `main` of plain sections is read once, not once
-  // for each section (layouts.css, `--lf-layout-shell`).
-  const boxes = [main, ...(parts?.children ?? [])]
-    .filter(isLayoutShell)
-    .flatMap((shell) => [...shell.children]);
+  // Only a parts holder or a Layout shell holds a Layout box, so a `main` of plain
+  // sections is read once, not once for each section (layouts.css, `--lf-layout-shell`).
+  const boxes = parts
+    ? partNodesOf(parts)
+    : isLayoutShell(main)
+      ? [...main.children]
+      : [];
   return boxes.find((box) => box.checkVisibility() && isLayoutBox(box)) ?? main;
 };
 // A page of parts' views: the parts a `main` with no Layout of its own shows one at a
@@ -1287,12 +1308,55 @@ export function drawsWithin(element         , visibility          = true) {
   }
   return false;
 }
+const SKIP_NAMED_TAGS = new Set(["template", "script", "style", "noscript"]);
+const CHROME_CLASS = /\b(?:lf-ui|lf-chrome)\b/;
+
+function sourceNamedText(node               , settled             )         {
+  const parts           = [];
+  const visit = (child            , activeRetired                          ) => {
+    if (typeof child === "string") {
+      parts.push(child);
+      return;
+    }
+    if (
+      SKIP_NAMED_TAGS.has(child.tag) ||
+      Object.hasOwn(child.attrs, "popover") ||
+      Object.hasOwn(child.attrs, "data-lf-gen") ||
+      CHROME_CLASS.test(child.attrs.class ?? "") ||
+      activeRetired?.includes(child.tag)
+    )
+      return;
+    if (child.tag === "br") {
+      parts.push(" ");
+      return;
+    }
+    const block = !PHRASING.has(child.tag) && !registry[child.tag]?.inline;
+    if (block) parts.push(" ");
+    if (child.markup !== undefined) {
+      const scratch = document.createElement(child.tag);
+      scratch.innerHTML = child.markup;
+      for (const tmpl of scratch.querySelectorAll("template")) tmpl.remove();
+      parts.push(scratch.textContent ?? "");
+    } else {
+      const own = child.attrs.id ? settled.get(child.attrs.id) : undefined;
+      const nextRetired = own && own.tag === child.tag ? own.retires : activeRetired;
+      for (const grand of child.children) visit(grand, nextRetired);
+    }
+    if (block) parts.push(" ");
+  };
+  const own = node.attrs.id ? settled.get(node.attrs.id) : undefined;
+  const startRetired = own && own.tag === node.tag ? own.retires : null;
+  for (const child of node.children) visit(child, startRetired);
+  return parts.join("").replace(/\s+/g, " ").trim();
+}
+
 // The words that name an element: what the author wrote there, less a popover's, such
 // as a gloss's explanation. A widget asks it to name one of its own parts, where `says`
 // would hand back the widget's own declared labels along with the words — a picked
 // row's mark is the page speaking, so it is in the reading a user points at and out of
 // the row's name. They are read through `get`, which follows what `saysWith` follows.
-export const named = (get          , el      ) => {
+export const named = (get          , el                      ) => {
+  if (!("nodeType" in el)) return sourceNamedText(el, settlementsWith(get));
   followWords(get);
   return quoteFrom(textNodesUnder(el, "named"));
 };
@@ -1312,9 +1376,7 @@ export const named = (get          , el      ) => {
 // records are not read.
 //
 // `class` is in the filter for `.lf-ui` and for the `.lf-rendered` mark that silences a
-// widget's source. `lf-mark-el` and its neighbours go on and off the page's own
-// elements between anchor passes, and a walk for a class the reading never looks at
-// is the whole cost this exists to avoid. `slot` and `name` are in it for slot
+// widget's source. `slot` and `name` are in it for slot
 // assignment, and `name` assigns only on a `<slot>`: a chrome that rewrites the
 // `name` of its `<details>` rows on every paint says nothing about any words. `id` says
 // nothing about them either, but an anchor's section is found by it, so its changes
@@ -1342,6 +1404,7 @@ const NAMES = [SUMMARY, CAPTIONS, "label", ...NAMED_BY.map((name) => `[${name}]`
 );
 const READING_MARKERS = [
   "class",
+  RENDERED_ATTR,
   marks.content.attribute,
   "data-lf-said",
   "data-lf-gen",
@@ -1392,11 +1455,14 @@ function movedHolders(before             , after             )                  
 let watcher                          = null;
 // The document whose reading a node stands in: a message's body, which is a document of
 // its own (`authoredScope`), or the page's. A node in a Leaf surface outside any message
-// is in none, since no document reads its words.
+// is in none, since no document reads its words, and so is a node of the page's document
+// outside its body, as the <head> Leaf writes a tab's title into. A node since taken off
+// the page stood in the page's.
 const DOCUMENTS = `${MESSAGE_BODY}, ${LEAF_SURFACE}`;
 const readingDocument = (node      )                 => {
   const at = closestAcross(node, DOCUMENTS);
-  return !at ? pageDocument() : at.matches(MESSAGE_BODY) ? at : null;
+  if (at) return at.matches(MESSAGE_BODY) ? at : null;
+  return node.isConnected && !under(node, pageDocument()) ? null : pageDocument();
 };
 // Whether text standing directly under `element` is in the reading of the document
 // `scope`, with chrome counted from where that document's own walk frames it
@@ -1455,13 +1521,13 @@ const markerMoves = (record                )               => {
   const holdsSource = () => target.querySelector(":scope > pre") !== null;
   if (record.attributeName === "class") {
     const was = (record.oldValue ?? "").split(/[\t\n\f\r ]+/);
-    if (was.includes("lf-ui") !== target.classList.contains("lf-ui")) return "at";
-    const renderedChanged =
-      was.includes(RENDERED) !== target.classList.contains(RENDERED);
-    return renderedChanged && holdsSource() ? "under" : null;
+    return was.includes("lf-ui") !== target.classList.contains("lf-ui") ? "at" : null;
+  }
+  if (record.attributeName === RENDERED_ATTR) {
+    return holdsSource() ? "under" : null;
   }
   if (record.attributeName === marks.content.attribute)
-    return target.classList.contains(RENDERED) && holdsSource() ? "under" : null;
+    return target.hasAttribute(RENDERED_ATTR) && holdsSource() ? "under" : null;
   // A node's `slot` assigns it only among a declared host's children, and a `name` only
   // on a slot of a declared tree; either reaches under the host whose slots it moves
   // (`touch`).

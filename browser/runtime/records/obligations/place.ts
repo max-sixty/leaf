@@ -10,7 +10,7 @@
 
    A widget's source owns its answer; the context supplies its prompt. The context is
    the part of the page the author assigned to the question: the innermost named group
-   round the widget, such as an `lf-group`, whose label words it (`prompt.target`,
+   round the widget, such as an `lf-group`, whose name words it (`prompt.target`,
    `obligation_sources.widget_groups` in Python), or else the widget itself. A unique context
    is also its current node, so `m` lands on the whole question, its premise and
    evidence included, and focus anywhere in it is being at the question, where digits
@@ -49,10 +49,12 @@
    yet, and once withdrawn it stands in no region; a side list's row keeps room for the
    answer through both.
    Every obligation, On Me row, and asking widget of the page's markup is filed under each
-   node above it once for the inventory, queue, captured widgets and page reading
-   (state/kept.js), so a widget that reads every panel or card of its own pays one climb per
-   item for the page, a region's reading costs a lookup, and no region's elements
-   are searched: a panel holding a 96,000-line text document has about 97,000. A
+   node above it once for the inventory, queue and captured widgets: the obligations for
+   the inventory and the page's reading (state/kept.js), and the On Me rows and asking
+   widgets as the page is presented (records/thread/placement.js, `pageFiling`). So a
+   widget that reads every panel or card of its own pays one climb per item for the
+   page, a region's reading costs a lookup, and no region's elements are searched: a
+   panel holding a 96,000-line text document has about 97,000. A
    message's markup is a document of its own, drawn and moved by Leaf's surfaces and
    package readers, and nothing versions where it stands (readings/passages.js,
    `pageReadingVersion`, versions only the page's), so each widget in a message's
@@ -63,47 +65,52 @@
    than membership (`obligationHolding`, records/current-target.js). It reads every placed
    obligation, and also falls back to an obligation's unique context. */
 import { elementById, leafSurface } from "../../readings/passages.js";
+import { sourceParentsOf, type SourceElement } from "../../readings/authored-tree.js";
 import { queuesAtom, type CurrentQueueItem } from "../../state/queue-api.js";
 import { documentChangesAtom, selectPart } from "../../state/semantic-state.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import type { Atom } from "/vendor/effect-ui.js";
-import { under } from "../../lib/shadow-tree.js";
 import { keptEach } from "../../state/kept.js";
-import { descriptorsAtom } from "../../state/widget-reading.js";
-import { filedAbove, pageFiling, resolveThreadPlace } from "../thread/placement.js";
+import { readPageSourceIndex } from "../../state/widget-output.js";
+import {
+  filedAbove,
+  filedForRegions,
+  hasRegion,
+  lookupRegion,
+  nodeInRegion,
+  pageFiling,
+  resolveThreadPlace,
+  type ThreadRegion,
+} from "../thread/placement.js";
 import { threadNamed, threadStateAtom } from "../thread/state.js";
-import type {
-  ObligationRecord,
-  WidgetDescriptor,
-} from "../../state/semantic-application.js";
+import type { ObligationRecord } from "../../state/semantic-application.js";
+import type { ObligationContexts } from "../../state/obligations/source.js";
 import type { ServedSubject } from "../../../types/contract.js";
 
 const pageObligationsPart = selectPart((root) => root.effective.obligations);
 export const obligationsAtom = pageObligationsPart.atom;
 type PageObligations = Atom.Type<typeof obligationsAtom>;
-/** The page's reading less its index, holding what one region holds, each placed
+/** The page's reading less its indexes, holding what one region holds, each placed
  * obligation's element inside the region, and whether the region's markup asks the user
  * something. */
-type RegionObligations = Omit<PageObligations, "byId"> & {
+type RegionObligations = Omit<PageObligations, "byId" | "placeNames" | "contexts"> & {
   readonly places: ReadonlyMap<string, Element>;
   asks: boolean;
 };
 
 export function readObligations(get: AtomRead): PageObligations;
-export function readObligations(get: AtomRead, region: Node): RegionObligations;
-/** The page's obligations, or those `region` holds, read through `get`. A region's are
- * read from the page as well, so the reader follows the page as it is presented
- * (`presentDocument`), and the queue, the threads and their placement it files them by.
- * Its lazy `places` and `asks` read through the same `get`, so a widget's `inputs`
- * follows only what it reads of them there. */
+export function readObligations(get: AtomRead, region: ThreadRegion): RegionObligations;
+/** The page's obligations, or those `region` holds, read through `get`. Accepts a live
+ *  DOM `Node`, a `SourceElement`, or a region id string; all three read the same O(1)
+ *  regional filing built once per reading. */
 export function readObligations(
   get: AtomRead,
-  region?: Node,
+  region?: ThreadRegion,
 ): PageObligations | RegionObligations {
   const page = get(obligationsAtom);
   if (region === undefined) return page;
   get(documentChangesAtom);
-  const all = heldBy(region, page);
+  const all = heldBy(get, region, page);
   const { items: user, pagePlaces, livePlaces } = userBy(get, region);
   let places: ReadonlyMap<string, Element> | null = null;
   return {
@@ -120,7 +127,8 @@ export function readObligations(
       for (const item of user) {
         const pageAt = pagePlaces.get(item.id);
         const at =
-          (pageAt && under(pageAt, region) ? pageAt : null) ?? livePlaces?.get(item.id);
+          (pageAt && nodeInRegion(pageAt, region) ? pageAt : null) ??
+          livePlaces?.get(item.id);
         if (at) scoped.set(item.id, at);
       }
       for (const item of all) {
@@ -145,33 +153,23 @@ const NOWHERE = Object.freeze({ source: null, context: null, node: null });
 export const obligationSource = (item: ObligationRecord | null | undefined) =>
   item?.source.kind === "widget" ? elementById(item.source.id) : null;
 
+// Where a widget's obligation stands: its source, the context its prompt names, and the
+// node that stands for it, which is the context unless another obligation of the
+// inventory shares that context (the inventory's `contexts`), where only the source
+// can tell them apart.
 export function obligationPlace(
   item: ObligationRecord | null | undefined,
-  items: readonly ObligationRecord[],
+  { contexts }: { contexts: ObligationContexts },
 ) {
   if (item?.source.kind !== "widget") return NOWHERE;
   const source = obligationSource(item);
   const context = elementById(item.prompt.target);
-  const sharing = contextsOf(items).get(item.prompt.target);
+  const sharing = contexts.get(item.prompt.target);
   const shared = Boolean(
     sharing && (sharing.size > 1 || (sharing.size === 1 && !sharing.has(item.id))),
   );
   return { source, context, node: shared ? source : context };
 }
-
-// The ids of the widget obligations each context holds, read once per inventory
-// (state/kept.js), so placing every obligation of an inventory costs one pass over it rather
-// than one per obligation.
-const contextsOf = keptEach((items: readonly ObligationRecord[]) => {
-  const held = new Map<string | null, Set<string>>();
-  for (const { id, source, prompt } of items) {
-    if (source.kind !== "widget") continue;
-    const ids = held.get(prompt.target);
-    if (ids) ids.add(id);
-    else held.set(prompt.target, new Set([id]));
-  }
-  return held;
-});
 
 // Where a to-do's or an update's subject stands on the page: the element or widget it
 // names, and nowhere for the page as a whole or a thread.
@@ -222,32 +220,63 @@ function queueItemPagePlace(get: AtomRead, item: CurrentQueueItem): Element | nu
   return resolveThreadPlace(get, threadNamed(item.thread, get(threadStateAtom)));
 }
 
-// Each region's live page-widget list is handed to every reader of the region, so it is
-// frozen, as the page's reading is.
-const filedOnPage = keptEach((all: readonly ObligationRecord[]) => {
-  const filed = filedAbove(placed(all).onPage, obligationSource);
-  for (const held of filed.values()) Object.freeze(held);
-  return filed;
-});
+// Each region's live page-widget list is handed to every reader of the region, frozen,
+// filed once per inventory + page source across DOM Nodes, SourceElements, and ids.
+const filedOnPage = keptEach(
+  (all: readonly ObligationRecord[], sourceIndex: ReadonlyMap<string, unknown>) =>
+    filedForRegions(
+      placed(all).onPage,
+      obligationSource,
+      (item) =>
+        item.source.kind === "widget"
+          ? ((sourceIndex.get(item.source.id) as SourceElement | undefined) ?? null)
+          : null,
+      sourceParentsOf(sourceIndex),
+    ),
+);
 const NONE: readonly ObligationRecord[] = Object.freeze([]);
 const NO_PLACES: ReadonlyMap<string, Element> = new Map();
 
 // Each region's authored-page actionable On Me obligations and one page-wide `places`
 // map (O(items) map entries), derived from the queue's `on_user` once per reading.
-const fileOnUser = (get: AtomRead) => {
+const filedOnUser = pageFiling((get) => {
+  const sourceIndex = readPageSourceIndex(get);
   const places = new Map<string, Element>();
-  const placed: ObligationRecord[] = [];
+  const sourceIds = new Map<string, string>();
+  const placedItems: ObligationRecord[] = [];
   for (const item of get(queuesAtom).on_user) {
     const place = queueItemPagePlace(get, item);
-    if (!place) continue;
-    places.set(item.obligation.id, place);
-    placed.push(item.obligation);
+    if (place) {
+      places.set(item.obligation.id, place);
+      placedItems.push(item.obligation);
+      continue;
+    }
+    if (item.thread !== null) continue;
+    const unmountedId =
+      item.kind === "widget" && item.obligation.source.kind === "widget"
+        ? item.obligation.source.id
+        : item.kind === "update" &&
+            item.subject.kind !== "page" &&
+            item.subject.kind !== "thread" &&
+            !subjectPlace(item.subject)
+          ? item.subject.id
+          : null;
+    if (unmountedId && sourceIndex.has(unmountedId)) {
+      sourceIds.set(item.obligation.id, unmountedId);
+      placedItems.push(item.obligation);
+    }
   }
-  const byRegion = filedAbove(placed, (item) => places.get(item.id) ?? null);
-  for (const list of byRegion.values()) Object.freeze(list);
-  return { byRegion, places };
-};
-const filedOnUser = pageFiling(fileOnUser);
+  const regions = filedForRegions(
+    placedItems,
+    (item) => places.get(item.id) ?? null,
+    (item) => {
+      const id = sourceIds.get(item.id);
+      return id ? ((sourceIndex.get(id) as SourceElement | undefined) ?? null) : null;
+    },
+    sourceParentsOf(sourceIndex),
+  );
+  return { regions, places };
+});
 
 // Actionable On Me obligations held by `region` in the queue's `on_user` order, with
 // page-wide authored places plus any live mounted message widgets inside `region`,
@@ -255,20 +284,20 @@ const filedOnUser = pageFiling(fileOnUser);
 // under `region`).
 function userBy(
   get: AtomRead,
-  region: Node,
+  region: ThreadRegion,
 ): {
   readonly items: readonly ObligationRecord[];
   readonly pagePlaces: ReadonlyMap<string, Element>;
   readonly livePlaces: ReadonlyMap<string, Element> | null;
 } {
-  const { byRegion, places: pagePlaces } = get(filedOnUser);
-  const onPage = byRegion.get(region) ?? NONE;
+  const { regions, places: pagePlaces } = get(filedOnUser);
+  const onPage = lookupRegion(regions, region, NONE);
   const queue = get(queuesAtom).on_user;
   const inMessages: { obligation: ObligationRecord; place: Element }[] = [];
   for (const item of queue) {
     if (item.kind !== "widget" || item.thread === null) continue;
     const mounted = obligationSource(item.obligation);
-    if (mounted && under(mounted, region))
+    if (mounted && nodeInRegion(mounted, region))
       inMessages.push({ obligation: item.obligation, place: mounted });
   }
   if (!inMessages.length) return { items: onPage, pagePlaces, livePlaces: null };
@@ -288,37 +317,32 @@ function userBy(
 }
 
 // The live widget obligations of `page.all` that `region` holds, in its order.
-function heldBy(region: Node, page: PageObligations) {
+function heldBy(get: AtomRead, region: ThreadRegion, page: PageObligations) {
   const { all } = page;
-  const onPage = filedOnPage(all).get(region) ?? NONE;
+  const onPage = lookupRegion(filedOnPage(all, readPageSourceIndex(get)), region, NONE);
   const inMessages = placed(all).inMessages.filter((item) =>
-    under(obligationSource(item), region),
+    nodeInRegion(obligationSource(item), region),
   );
   if (!inMessages.length) return onPage;
   const held = new Set([...onPage, ...inMessages]);
   return all.filter((item) => held.has(item));
 }
 
-// The ids of the captured widgets (state/widget-reading.js, `descriptorsAtom`) that
-// declare `awaits`, of the page's markup and of messages'.
-const asking = keptEach((widgets: ReadonlyMap<string, WidgetDescriptor>) => {
-  const declaring = [...widgets.values()].filter(
-    ({ declaration }) => declaration.awaits !== undefined,
+// The ids of the captured widgets that declare `awaits`, of the page's markup and of
+// messages', as the fold reads them once for every region (state/semantic-application.js,
+// `askingWidgets`).
+const askingAtom = selectPart((root) => root.effective.asking).atom;
+const askingOnPage = pageFiling((get) => {
+  const sourceIndex = readPageSourceIndex(get);
+  return filedForRegions(
+    get(askingAtom).onPage,
+    elementById,
+    (id) => (sourceIndex.get(id) as SourceElement | undefined) ?? null,
+    sourceParentsOf(sourceIndex),
   );
-  return {
-    onPage: declaring
-      .filter(({ document }) => document.kind === "page")
-      .map(({ id }) => id),
-    inMessages: declaring
-      .filter(({ document }) => document.kind !== "page")
-      .map(({ id }) => id),
-  };
 });
-const askingOnPage = pageFiling((get) =>
-  filedAbove(asking(get(descriptorsAtom)).onPage, elementById),
-);
 
 // Whether `region`'s markup holds a widget that asks the user something.
-const asks = (get: AtomRead, region: Node) =>
-  get(askingOnPage).has(region) ||
-  asking(get(descriptorsAtom)).inMessages.some((id) => under(elementById(id), region));
+const asks = (get: AtomRead, region: ThreadRegion) =>
+  hasRegion(get(askingOnPage), region) ||
+  get(askingAtom).inMessages.some((id) => nodeInRegion(elementById(id), region));

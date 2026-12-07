@@ -1,7 +1,7 @@
 /* Markdown on a Leaf page: how the page writes the links and pictures the library's
    dialect renders (lib/markdown.js), and the passes that render the words the composed
    registry declares Markdown. The dialect itself reads nothing of the page's. */
-import { opensElsewhere } from "./declared-words.js";
+import { opensElsewhere } from "../base/links.js";
 import { offerContentElement } from "../base/element-markers.js";
 import { describeFailure } from "../lib/exception.js";
 import {

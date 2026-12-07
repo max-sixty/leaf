@@ -2,8 +2,8 @@
  * that keeps its identity across new values. A case not shown is
  * `hidden="until-found"`, and opens on `beforematch`, as Leaf's travel and the
  * browser's find open it, hiding the case it leaves before the handler returns.
- * The shown case mounts `ThreadSeat({ datum })`, seating threads and the comment box
- * on it; hidden cases mount no seat, so their threads stay in the margin. */
+ * The shown case renders `ThreadCards({ datum })`, seating threads and the comment box
+ * on it; hidden cases render no thread seat, so their threads stay in the margin. */
 import {
   Effect,
   Html,
@@ -14,10 +14,8 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
-import { ThreadSeat } from "/runtime/threads.js";
+import { ThreadCards } from "/runtime/threads.js";
 import { keepsHidden } from "/runtime/lib/keeps.js";
-
-const Host = Schema.instanceOf(HTMLElement);
 
 const CaseItem = Schema.Struct({
   id: Schema.String,
@@ -37,20 +35,20 @@ const ReportDrawn = Mount.makeStream(
   "ReportTestReviewDrawn",
   {
     args: {
-      host: Host,
       value: RunIdentity,
       target: Schema.NullOr(Schema.String),
     },
   },
-  (_node, _args, changes) => {
+  (node, _args, changes) => {
+    const host = node.closest("lf-test-review");
     /** @type {unknown} */
     let lastValue = Symbol("unset");
     return changes.pipe(
-      Stream.tap(({ host, value }) =>
+      Stream.tap(({ value }) =>
         Effect.sync(() => {
           if (value === lastValue) return;
           lastValue = value;
-          host.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
+          host?.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
         }),
       ),
       Stream.map(({ target }) => target),
@@ -103,7 +101,6 @@ const TestReview = Html.component({
   name: "TestReview",
   props: Schema.Struct({
     ...widgetProps,
-    host: Host,
     value: Schema.optional(RunValue),
   }),
   model: Schema.Struct({
@@ -117,7 +114,6 @@ const TestReview = Html.component({
       $.model.shown === id ? $.model : { ...$.model, shown: id },
   },
   view: (h, model) => {
-    const { host } = h.props;
     const value = h.props.value ?? null;
     const cases = value?.cases ?? [];
     const shown = cases.some(({ id }) => id === model.shown)
@@ -127,17 +123,13 @@ const TestReview = Html.component({
     return h.div
       .style({ display: "contents" })
       .onMount(
-        ReportDrawn({ host, value, target }).pipe(
+        ReportDrawn({ value, target }).pipe(
           Mount.map((id) => Message.ShowCase({ id })),
         ),
       )
       .children(
         cases.map(({ id, title }, index) => {
           const active = id === shown;
-          const outlet = h.div
-            .key("threads")
-            .class("test-threads lf-ui")
-            .attr("data-lf-gen", "1");
           return h.article
             .key(id)
             .class("test-case")
@@ -152,14 +144,19 @@ const TestReview = Html.component({
             )
             .children(
               h.h3.key("heading").children(title),
-              active ? outlet.onMount(ThreadSeat({ datum: id })) : outlet,
+              active
+                ? ThreadCards(h, {
+                    key: "threads",
+                    props: { datum: id, class: "test-threads lf-ui" },
+                  })
+                : h.div
+                    .key("threads-empty")
+                    .class("test-threads lf-ui")
+                    .attr("data-lf-gen", "1"),
             );
         }),
       );
   },
 });
 
-defineWidget("lf-test-review", TestReview, {
-  properties: ["value"],
-  inputs: (host) => ({ host }),
-});
+export default defineWidget("lf-test-review", TestReview);

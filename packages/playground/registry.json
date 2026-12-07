@@ -14,8 +14,7 @@
           "type": "string",
           "minLength": 1
         }
-      },
-      "required": ["id"]
+      }
     },
     "awaits": {
       "value": "choose"
@@ -61,7 +60,7 @@
         "unsent": true
       }
     },
-    "instructions": "Write submitted fields as native form controls (`input`, `select`, `textarea` with `name`; radios sharing `name` are one field). Put page-local inspection or case controls in a direct `<form method=\"dialog\">` child so they stay outside submitted values and render in a separate Preview lens. An `<aside>` directly inside holds shared submitted controls: a sticky right rail by default, or a sticky top Choice header with `controls=\"toolbar\"`. Put `<div popover>` directly inside any `<label>` or `<legend>` for a hover and info-button detail card. `<output for=\"NAME\">` shows field NAME's value. A `<button type=\"submit\">` inside, with an optional `<button type=\"reset\">`, replaces Leaf's action bar.",
+    "instructions": "Write submitted fields as native form controls (`input`, `select`, `textarea` with `name`; radios sharing `name` are one field). Put page-local inspection or case controls in a direct `<form method=\"dialog\">` child so they stay outside submitted values; with `controls=\"toolbar\"` they render in a separate Preview lens. An `<aside>` directly inside holds shared submitted controls: a sticky right rail by default, or a sticky top Choice header with `controls=\"toolbar\"`. Put `<div popover>` directly inside any `<label>` or `<legend>` for a hover and info-button detail card. `<output for=\"NAME\">` shows field NAME's value. A `<button type=\"submit\">` inside, with an optional `<button type=\"reset\">`, replaces Leaf's action bar.",
     "example": "<lf-group id=\"notification-ask\" label=\"Which deployment notification should we build?\"> <h2>Which deployment notification should we build?</h2> <lf-playground id=\"notification-playground\" controls=\"toolbar\" submit-label=\"Create notification\" data-width=\"available\"> <aside> <fieldset id=\"tone\"> <legend>Tone <div popover><p>Sets border emphasis and urgency tint across every candidate.</p></div></legend> <label id=\"tone-calm\"><input type=\"radio\" name=\"tone\" value=\"calm\" checked /> Calm</label> <label id=\"tone-urgent\"><input type=\"radio\" name=\"tone\" value=\"urgent\" /> Urgent</label> </fieldset> <label id=\"compact\"><input type=\"checkbox\" name=\"compact\" /> Compact</label> </aside> <lf-playground-preset id=\"preset-urgent-compact\" label=\"Urgent, compact\"> <lf-playground-setting for=\"tone\" value=\"urgent\"></lf-playground-setting> <lf-playground-setting for=\"compact\" value=\"true\"></lf-playground-setting> </lf-playground-preset> <fieldset id=\"format\" class=\"notification-candidates\"> <legend>Notification</legend> <article id=\"format-banner\" class=\"notification-candidate\"> <label><input type=\"radio\" name=\"format\" value=\"banner\" checked /> Banner</label> <h3>Checkout deployed</h3> <p>Review the deployment run.</p> </article> <article id=\"format-status-strip\" class=\"notification-candidate\"> <label><input type=\"radio\" name=\"format\" value=\"status strip\" /> Status strip</label> <p>Checkout · deployed · 18 checks passed</p> </article> </fieldset> <lf-playground-output> Build the <output for=\"format\"></output> notification in <output for=\"tone\"></output> tone with compact spacing set to <output for=\"compact\"></output>. Replace the notification component and show me its browser test. </lf-playground-output> </lf-playground> </lf-group>"
   },
   "lf-playground-preset": {
@@ -94,10 +93,10 @@
     },
     "content": "empty",
     "owners": ["lf-playground-preset"],
-    "instructions": "Set for to the name of a field in the same playground and write value as that field's `value` attribute would: a number for a range or number input, true or false for a checkbox, a radio's or option's value, and for a `<select multiple>` the values of the options it selects, separated by spaces."
+    "instructions": "Set `for` to a field or declared slice name in this playground. For fields, match the field's `value` attribute (number, true/false, radio/option value, or space-separated values for `<select multiple>`). For slices, write JSON or a plain string."
   },
   "lf-playground-output": {
-    "description": "The task instruction displayed by a playground and sent with the chosen configuration; an `<output for>` inside shows a field's value.",
+    "description": "The task instruction displayed by a playground and sent with the chosen configuration (optional when a script sets `playground.instruction`).",
     "owners": ["lf-playground"]
   }
 }

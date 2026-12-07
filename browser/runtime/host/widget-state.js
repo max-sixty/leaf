@@ -34,16 +34,16 @@ export function widgetAnswered(
   const byDefault = () => Boolean(folded && holdsState(folded, verb));
   const own = widgetStatic(readAtom, kind, widget, "answered");
   if (!own) return byDefault();
-  if (!own.element) {
+  if (!own.source) {
     console.error(
       `leaf: <${kind} id="${widget}"> has no markup to say its answer from`,
     );
     return false;
   }
   try {
-    return Boolean(own.call(own.state, own.element));
+    return Boolean(own.call(own.state, own.source));
   } catch (error) {
-    reportFailure(own.element, error);
+    if (own.element) reportFailure(own.element, error);
     return false;
   }
 }

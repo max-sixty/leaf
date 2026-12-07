@@ -422,28 +422,6 @@ def writable_gate(endpoint: RouteEndpoint) -> Response | None:
     return None
 
 
-def runtime_gate(endpoint: RouteEndpoint) -> Response | None:
-    """Hold a write to the runtime the tab runs.
-
-    A tab naming another runtime than this process's, as one from before a restart
-    under an updated Leaf does, gets the answer the layer gate gives a stale tab,
-    which names this runtime (`delivery_headers`), so it reloads rather than
-    writes. Every served document's runtime names its own (`transport/layer-client.js`,
-    `layerHeaders`); a client that runs none, such as a harness posting as the
-    user, names none. A website release names its runtime, so its tabs name none.
-    Every write route passes this first, whatever vocabulary it speaks, and so does
-    a tab's view, which the agent reads as the user's (`user_views`); only the
-    interaction log, diagnostics no reader acts on, does not."""
-    runtime = endpoint.headers.get("Leaf-Runtime")
-    if (
-        endpoint.release is None
-        and runtime is not None
-        and runtime != serving_runtime().identity
-    ):
-        return endpoint.json({"layer": endpoint.response_layer})
-    return None
-
-
 def layer_gate(endpoint: RouteEndpoint) -> Response | None:
     """Hold a write to the vocabulary the tab speaks.
 
@@ -659,29 +637,25 @@ def accept_event_route(endpoint: RouteEndpoint) -> Response:
 POST_ROUTES: Mapping[str, PostRoute] = {
     r"/api/connections/(?P<name>[^/]+)": PostRoute(
         fetch_connection,
-        (runtime_gate, connection_gate, same_origin_gate, body_gate),
+        (connection_gate, same_origin_gate, body_gate),
     ),
-    "/api/llm": PostRoute(
-        generate_llm, (runtime_gate, llm_gate, same_origin_gate, body_gate)
-    ),
+    "/api/llm": PostRoute(generate_llm, (llm_gate, same_origin_gate, body_gate)),
     r"/api/files/(?P<name>[^/]+)": PostRoute(
         save_file_route,
-        (runtime_gate, live_files_gate, same_origin_gate, body_gate),
+        (live_files_gate, same_origin_gate, body_gate),
     ),
-    "/api/user-view": PostRoute(observe_user_view_route, (runtime_gate, body_gate)),
-    "/api/draft": PostRoute(
-        write_draft_route, (writable_gate, runtime_gate, body_gate)
-    ),
+    "/api/user-view": PostRoute(observe_user_view_route, (body_gate,)),
+    "/api/draft": PostRoute(write_draft_route, (writable_gate, body_gate)),
     "/api/interaction": PostRoute(record_interactions, (body_gate,)),
-    "/api/samples": PostRoute(create_sample, (runtime_gate, layer_gate, body_gate)),
+    "/api/samples": PostRoute(create_sample, (layer_gate, body_gate)),
     "/api/media": PostRoute(
         store_media,
-        (writable_gate, runtime_gate, layer_gate, body_gate),
+        (writable_gate, layer_gate, body_gate),
         body="media",
     ),
     "/api/event": PostRoute(
         accept_event_route,
-        (writable_gate, runtime_gate, layer_gate, body_gate),
+        (writable_gate, layer_gate, body_gate),
         events=True,
     ),
 }

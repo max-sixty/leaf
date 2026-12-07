@@ -38,7 +38,8 @@ def checked_text(
     as an agent's message, which draws its HTML (`passages.drawn_markup`), where
     Markdown inside a `<code>` is words."""
     if text is None or not (text or allow_empty):
-        raise Refused(f"empty text ({NO_BODY})")
+        hint = "; pass --text '' to fold without summary prose" if allow_empty else ""
+        raise Refused(f"empty text ({NO_BODY}{hint})")
     if errs := text_media_errors(text, page_dir, html=html):
         raise Rejected(errs, "text names media the page won't show")
     return text

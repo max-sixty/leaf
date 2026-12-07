@@ -29,8 +29,7 @@ the session makes itself, and the step tests the session's own delivery from the
 on; `withdrawn`'s comment needs none, since the user takes it back at once. The fork
 steps run right after `release`. Whether a message is worth a fork is the session's
 call, and it does a one-step lookup itself, so both fork steps send their message
-while the session runs the user's own turn, and the first asks for the work beside
-it; `evals/beside-work-goes-to-a-fork` scores the instruction itself.
+while the session runs the user's own turn, and the first asks for the work beside it.
 
 The steps, in order; `setup`, `release`, `answered-twice`, `mid-turn`, `escape` and
 `quit` are those more than one harness takes, as `_journey.Terminal` has them:
@@ -136,8 +135,6 @@ import psutil
 
 from leaf.agents.delivery import (
     DELIVERY,
-    INLINE_OPENING,
-    delivery_pointer_prompt,
     inline_delivery,
 )
 from leaf.base.harnesses.base import NUDGE_WORDS
@@ -151,6 +148,7 @@ from leaf.base.service import page_claim
 from leaf.base.sessions import turn_open
 from leaf.commands.hook_transport import ATTENTION_OPENING
 from leaf.log.event_log import read_events
+from leaf.log.interaction_log import read_interactions
 from leaf.records.reply_phases import (
     LEAF_WAKE,
     claude_code_debug_records,
@@ -191,9 +189,6 @@ FOLLOW_UP = (
     "Look into this beside your own work too: which card would they ask about last, "
     "and why?"
 )
-
-# How a hook context that hands a delivery over by its pointer begins.
-POINTER_OPENING = delivery_pointer_prompt("00000000").partition(" id=")[0]
 
 # The user's own turn, which leaves a comment handed to it unanswered.
 DEFERRING_TURN = USER_TURN.replace(
@@ -392,12 +387,10 @@ class ClaudeCode(Terminal):
         records = native_records(self.home, self.session)
         require(
             not any(
-                (attachment := record.get("attachment", {})).get("hookEvent") == "Stop"
-                and any(
-                    content.startswith((INLINE_OPENING, POINTER_OPENING))
-                    for content in attachment.get("content") or []
+                note["hook"] == "Stop"
+                for note in read_interactions(
+                    page, types=("hook_delivery",), gaps=False
                 )
-                for record in records
             ),
             f"{name}: a Stop hook continued a turn with input",
         )

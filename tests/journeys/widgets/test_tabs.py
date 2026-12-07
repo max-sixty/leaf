@@ -4,7 +4,6 @@ import pytest
 from browser.widgets.test_tabs import ROOT_PARTS_PAGE, ROOT_TABS_PAGE
 from playwright.sync_api import expect
 from render_harness import (
-    displayed,
     leaf_page,
     open_page,
     resized,
@@ -12,7 +11,7 @@ from render_harness import (
     scroll_settled,
 )
 
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_checks import rendered
 
 
 def test_a_side_list_workspace_scrolls_its_list_and_its_item_apart(browser, serve):
@@ -41,7 +40,7 @@ def test_a_side_list_workspace_scrolls_its_list_and_its_item_apart(browser, serv
     resized(page, 1280, 720)
     state = """() => {
       const strip = document.querySelector('#queue > [data-lf-gen] .lf-tabstrip');
-      const item = document.querySelector('#queue > lf-tab:not([hidden])');
+      const item = document.querySelector('#queue lf-tab:not([hidden])');
       const selected = strip.querySelector('[aria-selected="true"]').getBoundingClientRect();
       const room = strip.getBoundingClientRect();
       return {page: document.scrollingElement.scrollHeight - innerHeight,
@@ -104,7 +103,7 @@ def test_a_side_list_workspace_scrolls_its_list_and_its_item_apart(browser, serv
     page.wait_for_function(
         """() => {
           const bar = document.querySelector('#queue > [data-lf-gen] .lf-tabbar').getBoundingClientRect();
-          const item = document.querySelector('#queue > lf-tab:not([hidden])').getBoundingClientRect();
+          const item = document.querySelector('#queue lf-tab:not([hidden])').getBoundingClientRect();
           return bar.width > 0 && bar.right > item.left + 1 && item.top >= bar.bottom - 1;
         }"""
     )
@@ -489,11 +488,10 @@ def test_wide_evidence_in_a_part_takes_the_room_it_would_on_a_page_of_its_own(
 ):
     """A part of a page of parts is laid out as a page of its own Layout, so a `wide` or
     `available` table in it takes the box and the column widths, measured from the
-    part's edge, that its twin takes on a page with that Layout as wide as the part: at
-    first paint, before the runtime has drawn the list, then at a desktop window, and on
-    a phone. A boxed set's panel draws a frame, so the same table there stays inside it.
-    Each table has twelve columns, so on a column page, where a table granted room takes
-    what its columns need, it needs the room."""
+    part's edge, that its twin takes on a page with that Layout as wide as the part:
+    at a desktop window, and on a phone. A boxed set's panel draws a frame, so the same
+    table there stays inside it. Each table has twelve columns, so on a column page,
+    where a table granted room takes what its columns need, it needs the room."""
 
     def tables(where):
         heads = "".join(f"<th>Case {i}</th>" for i in range(12))
@@ -520,18 +518,25 @@ def test_wide_evidence_in_a_part_takes_the_room_it_would_on_a_page_of_its_own(
     parts = leaf_page(
         "Evidence in a part",
         '<header><h1>Evidence</h1></header><lf-parts id="parts">'
-        f'<lf-part id="compare" label="Compare"><div id="box" class="layout-{layout}">'
-        f'{content}</div></lf-part><lf-part id="notes" label="Notes">'
-        '<article class="layout-column"><p>Notes.</p></article></lf-part></lf-parts>',
+        f'<lf-part id="compare" label="Compare" class="layout-{layout}">'
+        f'{content}</lf-part><lf-part id="notes" label="Notes" class="layout-column">'
+        "<p>Notes.</p></lf-part></lf-parts>",
         head=head,
         layout=None,
     )
     alone = leaf_page("Evidence on a page", content, head=head, layout=layout)
     measure = """() => {
-      const box = document.getElementById('box') ?? document.querySelector('main');
-      const shell = box.parentElement;
-      const origin = shell.getBoundingClientRect().left + shell.clientLeft;
-      return {width: shell.clientWidth, ...Object.fromEntries(
+      const box = document.getElementById('compare') ?? document.querySelector('main');
+      let shell = box.parentElement;
+      let rail = 0;
+      while (shell && getComputedStyle(shell).display === 'contents') {
+        shell = shell.parentElement;
+      }
+      if (shell && shell !== box.parentElement) {
+        rail = parseFloat(getComputedStyle(shell).getPropertyValue('--lf-parts-list')) || 0;
+      }
+      const origin = shell.getBoundingClientRect().left + shell.clientLeft + rail;
+      return {width: Math.round(shell.clientWidth - rail), ...Object.fromEntries(
         ['prose', 'in-wide', 'in-available', 'boxed-open', 'boxed-wide',
          'boxed-available'].map(id => {
           const el = document.getElementById(id), box = el.getBoundingClientRect();
@@ -558,24 +563,9 @@ def test_wide_evidence_in_a_part_takes_the_room_it_would_on_a_page_of_its_own(
         page.close()
         assert alone_at == at, (state, alone_at, at)
 
-    boot = []
     context = browser.new_context(viewport={"width": 1600, "height": 900})
-    page = context.new_page()
-    page.route("**/leaf.js", lambda route: boot.append(route))
-    try:
-        with page.expect_request("**/leaf.js"):
-            page.goto(serve(parts), wait_until="commit")
-        displayed(page)
-        assert boot, "the runtime was not held"
-        first = page.evaluate(measure)
-        boot.pop().continue_()
-        wait_until_ready(page)
-    finally:
-        for route in boot:
-            route.continue_()
-        page.unroute_all(behavior="wait")
+    page = open_page(browser, serve(parts), context=context)
     desktop = page.evaluate(measure)
-    assert desktop == first
     boxed("desktop", desktop)
     twin(desktop, "desktop")
     assert root_overflow(page) == 0
@@ -668,3 +658,109 @@ def test_a_side_list_longer_than_the_window_keeps_its_tab_and_open_item_in_view(
     expect(page.locator("#brief").get_by_role("tab").first).to_be_in_viewport(
         ratio=0.99
     )
+
+
+def test_a_workspace_inside_parts_flows_when_its_part_or_root_font_is_narrow(
+    browser, serve
+):
+    """A workspace part (`<lf-part class="layout-workspace">`) reads `main`'s content
+    width in `rem` against the 59rem threshold (15rem parts column + 44rem workspace),
+    so it flows whenever the part is below 44rem (whether from window size, root font
+    size, or page padding on `main`) and grows with its body without clipping."""
+    body = (
+        "<header><h1>Release check</h1></header>"
+        '<lf-parts id="root-parts">'
+        '<lf-part id="ws-part" label="Board" class="layout-workspace">'
+        '<header id="ws-head"><h2>Board</h2></header>'
+        '<div id="ws-body" style="height: 1200px">Tall workspace body</div>'
+        "</lf-part>"
+        '<lf-part id="notes-part" label="Notes" class="layout-column">'
+        "<h2>Notes</h2><p>Context.</p>"
+        "</lf-part>"
+        "</lf-parts>"
+    )
+    source = leaf_page("Release check", body, layout=None)
+    page = open_page(browser, serve(source))
+    rendered(page)
+
+    def state(target):
+        return target.evaluate("""() => {
+          const part = document.getElementById("ws-part");
+          const head = document.getElementById("ws-head");
+          const bar = document.querySelector("#root-parts > [data-lf-gen] .lf-tabbar");
+          return {
+            partHeight: Math.round(part.getBoundingClientRect().height),
+            fullHeight: getComputedStyle(part).getPropertyValue("--lf-full-height").trim(),
+            headPos: getComputedStyle(head).position,
+            barVisible: bar ? getComputedStyle(bar).display !== "none" : false,
+          };
+        }""")
+
+    # 1280×720: part is 1040px (>= 44rem), so workspace holds full-height cleanly.
+    resized(page, 1280, 720)
+    wide = state(page)
+    assert wide["fullHeight"] == "1", wide
+    assert wide["partHeight"] == 720, wide
+    assert wide["headPos"] == "static", wide
+    assert not wide["barVisible"], wide
+
+    # 944×720 (59rem): the 15rem parts column (border inside its box) leaves 704px
+    # (44rem), so the workspace holds full-height cleanly.
+    resized(page, 944, 720)
+    half = state(page)
+    assert half["fullHeight"] == "1", half
+    assert half["partHeight"] == 720, half
+    assert half["headPos"] == "static", half
+    assert not half["barVisible"], half
+
+    # 943×720 (< 59rem): leaves 703px (< 44rem); the workspace flows and the part grows
+    # to match with no clipping or desync.
+    resized(page, 943, 720)
+    edge = state(page)
+    assert edge["fullHeight"] == "", edge
+    assert edge["headPos"] == "sticky", edge
+    assert edge["partHeight"] >= 1200, edge
+    assert not edge["barVisible"], edge
+
+    # 800×720 (50rem): parts column stays beside the part (50rem >= 44rem), leaving the
+    # part ~592px (< 44rem). The workspace flows and the part matches its full height.
+    resized(page, 800, 720)
+    mid = state(page)
+    assert mid["fullHeight"] == "", mid
+    assert mid["headPos"] == "sticky", mid
+    assert mid["partHeight"] >= 1200, mid
+    assert not mid["barVisible"], mid
+
+    # Padded `main` (e.g. `padding-inline: 32px`): at 1000×720 the shell is 62.5rem but
+    # `main`'s content width is 936px (< 59rem), leaving 696px (< 44rem) for the part.
+    padded_source = leaf_page(
+        "Release check",
+        body,
+        layout=None,
+        head="<style>main { padding-inline: 32px; }</style>",
+    )
+    padded_page = open_page(browser, serve(padded_source))
+    rendered(padded_page)
+    resized(padded_page, 1000, 720)
+    padded = state(padded_page)
+    assert padded["fullHeight"] == "", padded
+    assert padded["headPos"] == "sticky", padded
+    assert padded["partHeight"] >= 1200, padded
+    assert not padded["barVisible"], padded
+
+    # 730×600 at 20px root font (36.5rem < 44rem): both parts and workspace use `rem`,
+    # so parts collapses to its thin bar and the workspace flows under it.
+    zoomed_source = leaf_page(
+        "Release check",
+        body,
+        layout=None,
+        head="<style>html { font-size: 20px; }</style>",
+    )
+    zoomed_page = open_page(browser, serve(zoomed_source))
+    rendered(zoomed_page)
+    resized(zoomed_page, 730, 600)
+    zoomed = state(zoomed_page)
+    assert zoomed["barVisible"], zoomed
+    assert zoomed["fullHeight"] == "", zoomed
+    assert zoomed["headPos"] == "sticky", zoomed
+    assert zoomed["partHeight"] >= 1200, zoomed

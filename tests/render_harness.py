@@ -1035,6 +1035,69 @@ def holding(page, held, count, what):
         page.wait_for_timeout(20)
 
 
+_HELD_ROUTE_DEPTH: weakref.WeakKeyDictionary[object, int] = weakref.WeakKeyDictionary()
+
+
+@contextmanager
+def hold_routes(target, pattern=None, *, when=None):
+    """Hold matching routes on `target` (`Page` or `BrowserContext`), releasing any
+    still-held routes and calling `unroute_all(behavior="wait")` on normal exit, or
+    `unroute_all(behavior="ignoreErrors")` on exception.
+
+    With `pattern` (one URL pattern or a sequence of patterns): appends each matching
+    route where `when` is None or `when(route)` is true to `held` (continuing others),
+    yields `held`, and continues any still-held routes on normal exit. With
+    `pattern=None`, owns teardown for routes registered directly on `target` inside the
+    block, yielding an empty list.
+    """
+    held: list = []
+    registered: list[tuple[object, object]] = []
+    patterns = (
+        ()
+        if pattern is None
+        else (pattern,)
+        if isinstance(pattern, (str, re.Pattern)) or callable(pattern)
+        else tuple(pattern)
+    )
+
+    def callback(route):
+        if when is None or when(route):
+            held.append(route)
+        else:
+            route.continue_()
+
+    _HELD_ROUTE_DEPTH[target] = _HELD_ROUTE_DEPTH.get(target, 0) + 1
+    try:
+        for pat in patterns:
+            target.route(pat, callback)
+            registered.append((pat, callback))
+        yield held
+    except BaseException:
+        depth = _HELD_ROUTE_DEPTH.get(target, 1) - 1
+        if depth <= 0:
+            _HELD_ROUTE_DEPTH.pop(target, None)
+            if not (hasattr(target, "is_closed") and target.is_closed()):
+                target.unroute_all(behavior="ignoreErrors")
+        else:
+            _HELD_ROUTE_DEPTH[target] = depth
+            for pat, cb in registered:
+                target.unroute(pat, cb)
+        raise
+    else:
+        for route in list(held):
+            route.continue_()
+        held.clear()
+        depth = _HELD_ROUTE_DEPTH.get(target, 1) - 1
+        if depth <= 0:
+            _HELD_ROUTE_DEPTH.pop(target, None)
+            if not (hasattr(target, "is_closed") and target.is_closed()):
+                target.unroute_all(behavior="wait")
+        else:
+            _HELD_ROUTE_DEPTH[target] = depth
+            for pat, cb in registered:
+                target.unroute(pat, cb)
+
+
 @contextmanager
 def held_frames(page):
     """Keep frame-dependent handoffs pending while real input supplies a newer intent.
@@ -1236,13 +1299,17 @@ def told(page):
     """Wait until the page has taken in everything the server now holds.
 
     Call it after the test writes a version, event, status, or lease behind a live
-    page, before reading that page. It asks only through the `state` stage: a test may
+    page, before reading that page. It waits for any open input rendering to close,
+    then asks only through the `state` stage: a test may
     write behind a page it is holding mid-gesture, where the rest of readiness waits on
     the gesture rather than the write. The server's answer is asked through the
     context's request API rather than the page: it carries the same cookie, and it is
     not seen by page routes or by the traffic watcher, so a test that stubs or counts
     /api/state sees exactly what it did before this call existed. Another page's
     change is no part of that answer (`all_pages_offered`)."""
+    page.wait_for_function(
+        "() => !window.lfInputRenderingOpen || !window.lfInputRenderingOpen()"
+    )
     origin = urlsplit(page.url)
     answer = page.request.get(f"{origin.scheme}://{origin.netloc}/api/state")
     assert answer.ok, f"the server would not say what it holds: {answer.status}"
@@ -2519,6 +2586,25 @@ def expect_obligations_answered(page, answered: str) -> None:
         raise AssertionError(
             f"answered obligations read {held}, not {answered}"
         ) from error
+
+
+def open_views_holding(page, node) -> None:
+    """Open each tab holding `node`, outermost first, as a reader's clicks would. A
+    view member that isn't shown is `hidden`, so a node in a shut tab has no box to
+    scroll to or read until its tab opens."""
+    for owner in node.evaluate(
+        """el => {
+            const path = [];
+            for (let tab = el.closest('lf-tab'); tab;
+                 tab = tab.parentElement.closest('lf-tab')) {
+                path.push({set: tab.parentElement.id, label: tab.getAttribute('label')});
+            }
+            return path.reverse();
+        }"""
+    ):
+        page.locator(f"#{owner['set']}").get_by_role(
+            "tab", name=owner["label"], exact=True
+        ).click()
 
 
 def open_page(

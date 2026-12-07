@@ -100,7 +100,7 @@ class Harness:
     def fits_hook_context(cls, context: str) -> bool:
         """Whether the harness shows `context`, a hook's whole output to the turn,
         to the model whole. Every hook hands a delivery whose context doesn't fit
-        over as its pointer (`delivery.delivery_pointer_prompt`)."""
+        over as its pointer (`delivery.pointer_context`)."""
         return (
             cls.hook_context_bytes is None
             or len(context.encode("utf-8")) <= cls.hook_context_bytes

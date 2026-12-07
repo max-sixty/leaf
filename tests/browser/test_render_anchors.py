@@ -493,9 +493,93 @@ def test_a_part_no_check_has_read_is_checked_on_the_page_as_drawn(serve):
     taken = create("deploy-order", "event:nope")
     assert taken.exit_code == 0, taken.output
     assert [found["text"] for found in json.loads(taken.output)["findings"]] == [
-        "§ deploy-order drew no part 'event:nope' when Leaf drew the page just now,"
+        "§ deploy-order drew no part 'event:nope' when the page was last checked,"
         " so the thread stands on the whole visual until the visual draws that part;"
         " it drew event:deploy-compile"
+    ]
+
+    # Targeted `leaf page state <page> flow` reads the cached/on-demand drawn parts.
+    targeted = CliRunner().invoke(
+        cli_model.cli, ["page", "state", str(serve.page_dir), "flow"]
+    )
+    assert targeted.exit_code == 0, targeted.output
+    assert [p["id"] for p in json.loads(targeted.output)["widget"]["parts"]] == [
+        "node:build",
+        "node:test",
+        "node:ship",
+    ]
+
+
+def test_the_render_check_names_an_open_thread_on_a_part_its_visual_did_not_draw(
+    serve,
+):
+    """`thread reply --part` refuses an undrawn part symmetrically with `thread create`.
+    When a later revision stops drawing a part that an open thread already stands on,
+    the render check names each such open thread with the parts the visual drew. A
+    thread on an event the timeline didn't draw stands on the whole timeline, so it
+    names none."""
+    serve(DRAWN_PARTS_PAGE)
+    page = str(serve.page_dir)
+
+    def leaf(*args: str) -> dict:
+        result = CliRunner().invoke(cli_model.cli, [*args])
+        assert result.exit_code == 0, result.output
+        return json.loads(result.output)
+
+    flow_thread = None
+    for section, part in (("flow", "node:build"), ("deploy-order", "event:nope")):
+        thread = leaf(
+            "thread",
+            "create",
+            page,
+            "--title",
+            "Slow step",
+            "--section",
+            section,
+            "--part",
+            part,
+            "--text",
+            "Is this the slow step?",
+        )
+        if section == "flow":
+            flow_thread = thread
+            refused = CliRunner().invoke(
+                cli_model.cli,
+                [
+                    "thread",
+                    "reply",
+                    page,
+                    thread["id"],
+                    "--section",
+                    "flow",
+                    "--part",
+                    "node:nope",
+                    "--text",
+                    "Moved it here.",
+                ],
+            )
+            assert refused.exit_code != 0
+            assert "§ flow drew no part 'node:nope'" in refused.output
+
+    # Removing `build` from the diagram leaves `flow_thread` standing on an undrawn part.
+    assert flow_thread is not None
+    (serve.page_dir / "index.html").write_text(
+        DRAWN_PARTS_PAGE.replace("build[Build] --&gt; ", ""),
+        encoding="utf-8",
+    )
+    checked = CliRunner().invoke(cli_model.cli, ["page", "check", page, "--render"])
+    undrawn = [
+        found["text"]
+        for found in json.loads(checked.stdout)["findings"]
+        if found["code"] == "undrawn-part"
+    ]
+    assert undrawn == [
+        f"open thread {flow_thread['id']} stands on part 'node:build' of § flow, which"
+        " the visual didn't draw, so the page shows no marker for it; it drew"
+        " node:test, node:ship. Move the thread with `leaf thread reply"
+        " --section flow` and --part naming one of those, or without --part for the"
+        " whole visual (fails the check so that each comment anchors to the one"
+        " passage its quote or id names)"
     ]
 
 
@@ -2341,7 +2425,7 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
     treatment without gaining invented syntax colour."""
     page = open_page(browser, serve(DIFF_PAGE))
     page.wait_for_function(
-        "() => document.querySelector('lf-diff.lf-rendered') !== null"
+        "() => document.querySelector('lf-diff[data-lf-rendered]') !== null"
     )
 
     files = page.evaluate("""() => [...document.querySelector('#patch')
@@ -2811,7 +2895,7 @@ diff --git a/notes.md b/notes.md
     )
     page = open_page(browser, serve(markup))
     page.wait_for_function(
-        "() => document.querySelector('lf-diff.lf-rendered') !== null"
+        "() => document.querySelector('lf-diff[data-lf-rendered]') !== null"
     )
     marks = page.evaluate("""() => Object.fromEntries(
       [...document.querySelectorAll('#patch [data-line]')]
@@ -2833,7 +2917,7 @@ def test_a_diff_can_start_with_every_file_collapsed(browser, serve):
     )
     page = open_page(browser, serve(authored))
     page.wait_for_function(
-        "() => document.querySelector('lf-diff.lf-rendered') !== null"
+        "() => document.querySelector('lf-diff[data-lf-rendered]') !== null"
     )
 
     details = page.locator("lf-diff details")
@@ -3612,8 +3696,6 @@ def test_an_ambiguous_revised_passage_keeps_its_section_until_the_agent_moves_it
             "drift",
             "--quote",
             revised_passage,
-            "--title",
-            "Drifted passage",
             "--text",
             "I revised this passage and moved the thread onto it.",
         ],
@@ -3688,8 +3770,6 @@ def test_a_removed_subject_keeps_its_thread_open_and_detached(browser, serve):
             "--done",
             response_reference(d, root["id"]),
             "--detach",
-            "--title",
-            "Removed section",
             "--text",
             "I removed the section; this thread no longer has a page target.",
         ],
@@ -4127,15 +4207,34 @@ def test_version_comparison_distinguishes_authored_graphics_from_button_icons(
         },
         layer_widgets={
             "lf-decoration.js": """
-                customElements.define('lf-decoration', class extends HTMLElement {
-                  connectedCallback() {
-                    if (this._init) return; this._init = true;
-                    this.innerHTML = `
-                      <p data-lf-gen>Generated caption.</p>
-                      <svg id="decoration-icon" data-lf-gen viewBox="0 0 20 20"
-                           width="40" height="40"><path d="M2 18L18 2" /></svg>`;
-                  }
+                import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
+                import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+
+                const FillDecoration = Mount.make(
+                  'test/DecorationFill',
+                  { args: {} },
+                  (node) =>
+                    Effect.sync(() => {
+                      node.innerHTML = `
+                        <p data-lf-gen>Generated caption.</p>
+                        <svg id="decoration-icon" data-lf-gen viewBox="0 0 20 20"
+                             width="40" height="40"><path d="M2 18L18 2" /></svg>`;
+                      return Component.noop;
+                    }),
+                );
+
+                const Decoration = Html.component({
+                  name: 'Decoration',
+                  props: Schema.Struct(widgetProps),
+                  model: Schema.Null,
+                  message: Schema.Never,
+                }).make({
+                  init: () => null,
+                  update: {},
+                  view: (h) => h.div.style({ display: 'contents' }).onMount(FillDecoration({})),
                 });
+
+                export default defineWidget('lf-decoration', Decoration);
             """
         },
     )
@@ -4449,7 +4548,7 @@ def test_a_diff_anchors_to_the_side_it_was_read_on(browser, serve):
     block, so both readings still collapse to the same run of characters."""
     page = open_page(browser, serve(TWICE_PAGE))
     page.wait_for_function(
-        "() => document.querySelector('lf-diff.lf-rendered') !== null"
+        "() => document.querySelector('lf-diff[data-lf-rendered]') !== null"
     )
     chosen = page.evaluate_handle("""() => {
         const skip = '.lf-ui, script, style';
@@ -4519,7 +4618,7 @@ def test_a_manifest_diff_can_comment_on_one_unloaded_file(browser, serve):
     revision = source_revision(serve.page_dir, "review-patch")
     page = open_page(browser, url)
     page.wait_for_function(
-        "() => document.querySelector('lf-diff.lf-rendered') !== null"
+        "() => document.querySelector('lf-diff[data-lf-rendered]') !== null"
     )
 
     details = page.locator("lf-diff details").first
@@ -4615,7 +4714,7 @@ def test_a_drag_across_a_written_diff_line_is_the_passage_c_comments_on(browser,
     )
     page = open_page(browser, url)
     page.wait_for_function(
-        "() => document.querySelector('lf-diff.lf-rendered') !== null"
+        "() => document.querySelector('lf-diff[data-lf-rendered]') !== null"
     )
     line = page.locator('lf-diff [data-line][data-line-type="change-addition"]')
     # Where the phrase's first and last glyphs stand, so the drag starts and ends on them.
@@ -4813,15 +4912,20 @@ TWO_FILE_MANIFEST = {
 # Hold the second file's textual rendering, which Pierre's renderer draws. Its
 # complete Git evidence is already checked before either closed row is shown.
 HOLD_SECOND_FILE = """
-          customElements.whenDefined('lf-diff').then(async () => {
-            const { DiffHunksRenderer } = await import('/vendor/pierre-diffs.esm.js');
-            const render = DiffHunksRenderer.prototype.asyncRender;
-            DiffHunksRenderer.prototype.asyncRender = async function(file, ...rest) {
-              if (file.name === 'second.py' && !window.__leafReleaseSecond)
-                await new Promise(resolve => { window.__leafReleaseSecond = resolve; });
-              return render.call(this, file, ...rest);
+          (() => {
+            const install = async () => {
+              const { DiffHunksRenderer } = await import('/vendor/pierre-diffs.esm.js');
+              const render = DiffHunksRenderer.prototype.asyncRender;
+              DiffHunksRenderer.prototype.asyncRender = async function(file, ...rest) {
+                if (file.name === 'second.py' && !window.__leafReleaseSecond)
+                  await new Promise(resolve => { window.__leafReleaseSecond = resolve; });
+                return render.call(this, file, ...rest);
+              };
             };
-          });
+            if (document.readyState === 'loading')
+              window.addEventListener('DOMContentLoaded', install, { once: true });
+            else void install();
+          })();
 """
 
 
@@ -5616,7 +5720,7 @@ new file mode 120000
       const bomRename = renames[2];
       const { readAtom, says, named } = await window.__lfWidgetApi();
       return {
-        rendered: host.classList.contains('lf-rendered'),
+        rendered: host.hasAttribute('data-lf-rendered'),
         error: host.querySelector('.lf-error')?.firstChild?.textContent ?? null,
         details: drawing?.querySelectorAll('details').length ?? 0,
         diffs: drawing?.querySelectorAll('pre').length ?? 0,
@@ -5782,10 +5886,42 @@ LATE_STAGE = {
     "example": '<lf-late-stage id="example"><p>Words.</p></lf-late-stage>',
 }
 LATE_STAGE_MODULE = """
-import {shadowStage} from '/runtime/widget-api.js';
-customElements.define('lf-late-stage', class extends HTMLElement {
-  stage() { shadowStage(this, [...this.childNodes]); }
+import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { shadowStage } from '/runtime/widget-api.js';
+
+const AttachStage = Mount.make(
+  'test/LateStageAttach',
+  { args: {} },
+  (node) =>
+    Effect.sync(() => {
+      const host = node.closest('lf-late-stage');
+      if (host) {
+        host.stage = () => {
+          const authored = node.querySelector('[data-lf-authored]') ?? node;
+          shadowStage(host, [...authored.childNodes]);
+        };
+      }
+      return Component.noop;
+    }),
+);
+
+const LateStage = Html.component({
+  name: 'LateStage',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .style({ display: 'contents' })
+      .onMount(AttachStage({}))
+      .children(drawAuthored(h, h.props.children ?? [])),
 });
+
+export default defineWidget('lf-late-stage', LateStage);
 """
 
 
@@ -7380,10 +7516,39 @@ def test_travel_to_a_thread_shows_the_first_line_its_passage_draws(
 # declared shadow tree as it connects.
 VERBATIM_STAGE = {**LATE_STAGE, "verbatim": True}
 STAGED_ON_CONNECT = """
-import {shadowStage} from '/runtime/widget-api.js';
-customElements.define('lf-late-stage', class extends HTMLElement {
-  connectedCallback() { shadowStage(this, [...this.childNodes]); }
+import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { shadowStage } from '/runtime/widget-api.js';
+
+const StageNow = Mount.make(
+  'test/StagedOnConnect',
+  { args: {} },
+  (node) =>
+    Effect.sync(() => {
+      const host = node.closest('lf-late-stage');
+      if (!host) return Component.noop;
+      const authored = node.querySelector('[data-lf-authored]') ?? node;
+      shadowStage(host, [...authored.childNodes]);
+      return Component.noop;
+    }),
+);
+
+const StagedOnConnect = Html.component({
+  name: 'StagedOnConnect',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .style({ display: 'contents' })
+      .onMount(StageNow({}))
+      .children(drawAuthored(h, h.props.children ?? [])),
 });
+
+export default defineWidget('lf-late-stage', StagedOnConnect);
 """
 
 

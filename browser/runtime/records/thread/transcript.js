@@ -132,10 +132,10 @@ import { newsNoticeView,                 } from "./held-news.js";
 import {
   DELETED,
   MessageHandle,
+  acquireIsland,
   arrivalTint,
   drawWords,
   editedWords,
-  placeIsland,
   settleDrawn,
 } from "./messages.js";
 import { reactionStrip, reactionTrigger } from "./reaction-strips.js";
@@ -407,6 +407,40 @@ const MessageNode = Mount.makeStream(
     ),
 );
 
+// Dedicated slot for an authored message's adopted island container so Effect UI never
+// mixes `.children()` and `adoptNodes` on the same `.lf-msg-body` element. Acquires each
+// island in this Mount's Effect scope after it connects to the slot and releases it on
+// replacement or unmount so retired islands close deterministically without polling.
+const IslandHost = Mount.make(
+  "ThreadMessages.island",
+  {
+    args: {
+      holds: Schema.NullOr(NodesSchema),
+      take: Schema.Number,
+    },
+  },
+  (slot             , _args, changes) => {
+    let release                 = [];
+    const drop = () => {
+      for (const stop of release) stop();
+      release = [];
+    };
+    return adoptNodes(
+      slot,
+      Stream.map(changes, ({ holds }) => ({ nodes: holds ?? [] })),
+      {
+        placed: (nodes) => {
+          const next = nodes.flatMap((node) =>
+            node instanceof Element ? [acquireIsland(node)] : [],
+          );
+          drop();
+          release = next;
+        },
+      },
+    ).pipe(Effect.ensuring(Effect.sync(drop)));
+  },
+);
+
 // A message's body reports its exposure to read tracking (read.js) as the version it
 // draws, and holds an open rewrite's editor, a retained node, in the room the message's
 // words take (message-edit.js), placed as every retained node is (`adoptNodes`). The
@@ -423,6 +457,7 @@ const MessageBody = Mount.make(
         failure: Schema.NullOr(Schema.String),
       }),
       holds: Schema.NullOr(NodesSchema),
+      take: Schema.Number,
     },
   },
   (body             , _args, changes) => {
@@ -433,28 +468,27 @@ const MessageBody = Mount.make(
         stop = observe(body, read         );
         return { nodes: holds ?? [] };
       }),
-    ).pipe(Effect.ensuring(Effect.sync(() => stop())));
+    ).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          stop();
+        }),
+      ),
+    );
   },
 );
 
-// A message's words, which the view draws no children in: its Markdown, reconciled as
-// a revision is (messages.js, `drawWords`), or the widgets of an authored message this
-// drawing holds (`placeIsland`), placed again where another drawing took them since
-// (`take`).
-const Words = Mount.make(
-  "ThreadMessages.words",
+// Plain Markdown message words reconciled in place so edits preserve scroll anchoring.
+const MarkdownWords = Mount.make(
+  "ThreadMessages.markdown",
   {
     args: {
-      markup: Schema.NullOr(Schema.String),
-      island: Schema.NullOr(Schema.Struct({ nodes: NodesSchema, take: Schema.Number })),
+      markup: Schema.String,
     },
   },
   (text             , _args, changes) =>
-    Stream.runForEach(changes, ({ markup, island }) =>
-      Effect.sync(() => {
-        if (island) placeIsland(text, island.nodes);
-        else if (markup !== null) drawWords(text, markup);
-      }),
+    Stream.runForEach(changes, ({ markup }) =>
+      Effect.sync(() => drawWords(text, markup)),
     ).pipe(Effect.as(Component.noop)),
 );
 
@@ -640,13 +674,6 @@ function controlsView(h   , row            ) {
 
 function wordsView(h   , row            ) {
   const { body, edited } = row;
-  if (row.island)
-    return [
-      h.div
-        .key("island")
-        .class("lf-msg-text")
-        .onMount(Words({ markup: null, island: row.island })),
-    ];
   if (body.kind === "deleted")
     return [
       h.div
@@ -668,7 +695,7 @@ function wordsView(h   , row            ) {
     h.div
       .key("words")
       .class("lf-msg-text")
-      .onMount(Words({ markup: body.html, island: null })),
+      .onMount(MarkdownWords({ markup: body.html })),
     body.mediaHtml
       ? h.div.key("media").class("lf-msg-media").prop("innerHTML", body.mediaHtml)
       : null,
@@ -724,7 +751,7 @@ function messageView(
         ? h.span
             .key("kept")
             .class("lf-msg-kept")
-            .attr("title", "The edit is kept; open it to save or discard")
+            .prop("lfPreview", keptEditPreview)
             .children("unsaved edit")
         : null,
     ]),
@@ -743,6 +770,7 @@ function messageView(
         : null,
       h.span.class("lf-msg-control-room").children(controlsView(h, row)),
     );
+  const authoredSlot = !row.editor && row.body.authored;
   const body = h.div
     .key(row.editor ? "editing" : "body")
     .class("lf-msg-body", row.body.kind === "suggestion" && "lf-suggest-body")
@@ -758,14 +786,27 @@ function messageView(
         holds: row.editor
           ? [row.editor.node, ...(row.editor.drawing ? [row.editor.drawing] : [])]
           : null,
+        take: 0,
       }),
     )
     .children(
       row.editor
         ? []
         : [
-            ...wordsView(h, row),
-            row.body.drawing
+            authoredSlot
+              ? h.span
+                  .key("island")
+                  .attr("data-lf-island", "")
+                  .style({ display: "contents" })
+                  .onMount(
+                    IslandHost({
+                      holds: row.island ? [row.island.container] : null,
+                      take: row.island?.take ?? 0,
+                    }),
+                  )
+              : null,
+            ...(row.island ? [] : wordsView(h, row)),
+            row.body.drawing && !row.island
               ? h.span
                   .key("drawing")
                   .class("lf-drawing-reference")
@@ -834,6 +875,12 @@ const editedPreview = (edited                                   ) =>
   function (             )          {
     return { name: editedWords(edited), about: this.closest(".lf-msg") };
   };
+const keptEditPreview = function (             )          {
+  return {
+    name: "The edit is kept; open it to save or discard",
+    about: this.closest(".lf-msg"),
+  };
+};
 
 // A step's face: the step, drawn as a message is, with who wrote it and when at its
 // head, but dimmed, and under a passing sheen while it is the working message and the

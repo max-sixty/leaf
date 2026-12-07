@@ -29,14 +29,9 @@ uv run leaf-dev journey chart --replies [--since ISO]
 # In-tab feedback.
 uv run leaf-dev bench triage-board corpus --read paint --rounds 3
 # Status evaluations.
-uv run leaf-dev eval run plan-shows-multi-step-work plan-skips-quick-work \
-  parent-keeps-leaf-responsive 'parent-keeps-leaf-responsive/known-answer' \
-  'parent-keeps-leaf-responsive/no-subagents' --harness claude-code --repeat 3
-uv run leaf-dev eval run plan-shows-multi-step-work parent-keeps-leaf-responsive \
-  --harness codex --repeat 2
 uv run leaf-dev eval run 'document/idle' 'document/mid-turn' \
   --harness claude-code --repeat 2 -j 1
-uv run leaf-dev eval run 'parent-keeps-leaf-responsive/during-work' \
+uv run leaf-dev eval run parent-keeps-leaf-responsive \
   --harness claude-code -j 1
 uv run leaf-dev eval run website-replies 'website-replies/follow-up' \
   --harness codex --repeat 2 -j 1

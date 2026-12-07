@@ -17,15 +17,21 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget } from "/runtime/effect-widget.js";
+import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
 import { elementById, readAtom } from "/runtime/widget-api.js";
-import { keeps } from "/runtime/lib/keeps.js";
 
 const Props = Schema.Struct({
-  label: Schema.String,
-  // The overview's address, once it holds a Show latest button.
-  overview: Schema.NullOr(Schema.String),
+  ...widgetProps,
+  label: Schema.optional(Schema.String),
+  overview: Schema.optional(Schema.NullOr(Schema.String)),
 });
+
+/** @param {typeof Props.Type} props */
+const planLabel = (props) => props.label ?? props.attrs?.label ?? "Plan";
+
+/** @param {typeof Props.Type} props */
+const planOverview = (props) =>
+  props.overview !== undefined ? props.overview : (props.attrs?.overview ?? null);
 
 /** The Show latest button in the region `overview` names, or null.
  * @param {Element} host @param {string | null} overview */
@@ -34,8 +40,8 @@ const buttonOf = (host, overview) => {
   return button instanceof HTMLElement ? button : null;
 };
 
-// The marker the view draws, from which the Command finds the plan.
-const Marker = Html.ref("AtlasPlan.marker", "span");
+// The group wrapper the view draws, from which the Command finds the plan.
+const Marker = Html.ref("AtlasPlan.marker", "div");
 
 const Message = UiSchema.TaggedEnum({
   PressedLatest: {},
@@ -53,18 +59,11 @@ export const ShowAtlasChildren = Command.make("ShowAtlasChildren", { args: {} },
 
 const WatchLatest = Mount.makeStream(
   "WatchAtlasLatest",
-  { args: Props.fields },
+  { args: { overview: Schema.NullOr(Schema.String) } },
   (marker, _args, changes) => {
     const host = /** @type {HTMLElement} */ (marker.closest("lf-atlas-plan"));
     const writes = Stream.zipLatestWith(
-      changes.pipe(
-        Stream.tap(({ label }) =>
-          Effect.sync(() => {
-            keeps(host, "role", "group");
-            keeps(host, "aria-label", label);
-          }),
-        ),
-      ),
+      changes,
       Stream.merge(
         Stream.fromEventListener(host, "atlas-reading"),
         Stream.fromEventListener(document, "lf-page-interface"),
@@ -105,16 +104,14 @@ export const AtlasPlan = Html.component({
   update: {
     PressedLatest: ($) => $.run(ShowAtlasChildren.make({})),
   },
-  view: (h) => h.span.ref(Marker).attr("hidden", "").onMount(WatchLatest(h.props)),
+  view: (h) =>
+    h.div
+      .class("atlas-plan-group")
+      .attr("role", "group")
+      .attr("aria-label", planLabel(h.props))
+      .ref(Marker)
+      .onMount(WatchLatest({ overview: planOverview(h.props) }))
+      .children(drawAuthored(h, h.props.children ?? [])),
 });
 
-defineWidget("lf-atlas-plan", AtlasPlan, {
-  inputs: (host, { get }) => {
-    const overview = host.getAttribute("overview");
-    const button = elementById(get, overview, host)?.querySelector(".atlas-refresh");
-    return {
-      label: host.getAttribute("label") ?? "Plan",
-      overview: button instanceof HTMLElement ? overview : null,
-    };
-  },
-});
+export default defineWidget("lf-atlas-plan", AtlasPlan);

@@ -26,11 +26,13 @@ from interact_support import (
     yaml_document,
 )
 
-from leaf.agents import clerk as clerk_model
+from leaf.agents import carrier as carrier_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents import forks as forks_model
+from leaf.agents import page_repair as page_repair_model
 from leaf.agents import summary_fork as summary_fork_model
 from leaf.agents import thread as thread_model
+from leaf.agents import turn_end_check as turn_end_check_model
 from leaf.base import schema as schema_model
 from leaf.base import state as state_model
 from leaf.base.harness import HARNESSES, HOOK_HARNESSES, hook_harness
@@ -574,13 +576,16 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
     embedded = harness_base_model.EmbeddedHarness("s1", "Codex", pid=1)
     delivery_framing = {
         "inline_opening": delivery_model.INLINE_OPENING,
-        "pointer_opening_one": hook_transport.pointer_opening(
-            {"id": "<delivery>", "batches": [{"page": str(page), "events": [{}]}]}
+        "pointer_context_one": delivery_model.pointer_context(
+            {"id": "1111111122222222", "batches": [{"page": str(page), "events": [{}]}]}
         ),
-        "pointer_opening_many": hook_transport.pointer_opening(
-            {"id": "<delivery>", "batches": [{"page": str(page), "events": [{}, {}]}]}
+        "pointer_context_many": delivery_model.pointer_context(
+            {
+                "id": "1111111122222222",
+                "batches": [{"page": str(page), "events": [{}, {}]}],
+            }
         ),
-        "pointer_xml": delivery_model.delivery_pointer_prompt("1111111122222222"),
+        "pointer_xml": delivery_model.delivery_pointer_xml("1111111122222222"),
         "pointer_acknowledgement": delivery_model.pointer_acknowledgement(
             "1111111122222222"
         ),
@@ -631,20 +636,20 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
 
     lifecycle_notices = {
         "session_start_compact": hooks_model.reload_skill("s1") or "",
-        "clerk_found_fixed": clerk_model._found(
+        "turn_end_check_found_fixed": turn_end_check_model._found(
             str(page),
             stale_item,
             "s1",
             True,
             [{"old": "dark.", "new": "behind a flag."}],
         ),
-        "clerk_found_unfixed_current": clerk_model._found(
+        "turn_end_check_found_unfixed_current": turn_end_check_model._found(
             str(page), stale_item, "s1", current=True
         ),
-        "clerk_found_unfixed_earlier": clerk_model._found(
+        "turn_end_check_found_unfixed_earlier": turn_end_check_model._found(
             str(page), stale_item, "s1", current=False
         ),
-        "clerk_told_new_thread": clerk_model._told(
+        "turn_end_check_told_new_thread": turn_end_check_model._told(
             str(page),
             "Rollout window",
             "Should we roll out Tuesday or Wednesday?",
@@ -658,7 +663,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
             again="",
             found=[],
         ),
-        "clerk_told_again_widget": clerk_model._told(
+        "turn_end_check_told_again_widget": turn_end_check_model._told(
             str(page),
             "Rollout window",
             "Pick a window below.",
@@ -667,13 +672,13 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
             again="message:m1",
             found=[],
         ),
-        "clerk_unasked": clerk_model._unasked(
+        "turn_end_check_unasked": turn_end_check_model._unasked(
             str(page),
             "Rollout window",
             "<script>bad()</script>",
             ValueError("script tags are not allowed"),
         ),
-        "clerk_owed": clerk_model._owed(
+        "turn_end_check_owed": turn_end_check_model._owed(
             str(page),
             "Rollout window",
             "message:m1",
@@ -797,8 +802,8 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
     }
 
     # 6. Background fork prompts (static overhead + prompt templates).
-    guidance_blocks = clerk_model.guidance()
-    sample_page_block = clerk_model._block(
+    guidance_blocks = carrier_model.guidance(turn_end_check_model.GUIDANCE)
+    sample_page_block = turn_end_check_model._block(
         {
             "title": "Rollout plan",
             "path": "<page>",
@@ -823,7 +828,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         "summary_fork": summary_fork_model.prompt(
             "<thread-json>", {"from": "m1", "through": "m4"}
         ),
-        "clerk_repair_fork": clerk_model._repair_prompt(
+        "page_repair_prompt": page_repair_model.prompt(
             Path("<page>"),
             [
                 {
@@ -836,29 +841,31 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
                 }
             ],
         ),
-        "clerk_static_overhead_chars": {
-            "turn_end_check_md": len(clerk_model.REFERENCE.read_text().strip()),
+        "turn_end_check_static_overhead_chars": {
+            "turn_end_check_md": len(
+                turn_end_check_model.REFERENCE.read_text().strip()
+            ),
             "guidance_paragraphs": {
                 f"{name}: {opening}": len(block)
                 for (name, opening), block in zip(
-                    clerk_model.GUIDANCE, guidance_blocks, strict=True
+                    turn_end_check_model.GUIDANCE, guidance_blocks, strict=True
                 )
             },
-            "answer_form": len(clerk_model.answer_form()),
+            "answer_form": len(turn_end_check_model.answer_form()),
             "writer_system": len(
-                clerk_model.writer({"asks": [], "findings": []}, None, {})["request"][
-                    "system"
-                ]
+                turn_end_check_model.writer({"asks": [], "findings": []}, None, {})[
+                    "request"
+                ]["system"]
             ),
             "total_static_chars": (
-                len(clerk_model.REFERENCE.read_text().strip())
+                len(turn_end_check_model.REFERENCE.read_text().strip())
                 + sum(len(b) for b in guidance_blocks)
-                + len(clerk_model.answer_form())
+                + len(turn_end_check_model.answer_form())
             ),
         },
-        "clerk_found_kinds": dict(clerk_model.FOUND),
-        "clerk_answer_form": clerk_model.answer_form(),
-        "clerk_page_block_sample": sample_page_block,
+        "turn_end_check_found_kinds": dict(turn_end_check_model.FOUND),
+        "turn_end_check_answer_form": turn_end_check_model.answer_form(),
+        "turn_end_check_page_block_sample": sample_page_block,
     }
 
     # Normalize paths across string dictionaries.
@@ -886,8 +893,8 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
             "line_fork_idle": len(fork_prompts["line_fork_idle"]),
             "line_fork_running": len(fork_prompts["line_fork_running"]),
             "summary_fork": len(fork_prompts["summary_fork"]),
-            "clerk_static_without_page_text": fork_prompts[
-                "clerk_static_overhead_chars"
+            "turn_end_check_static_without_page_text": fork_prompts[
+                "turn_end_check_static_overhead_chars"
             ]["total_static_chars"],
         },
     }
@@ -904,8 +911,12 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
             "line_fork_idle": Prose(fork_prompts["line_fork_idle"]),
             "line_fork_running": Prose(fork_prompts["line_fork_running"]),
             "summary_fork": Prose(fork_prompts["summary_fork"]),
-            "clerk_answer_form": Prose(fork_prompts["clerk_answer_form"]),
-            "clerk_page_block_sample": Prose(fork_prompts["clerk_page_block_sample"]),
+            "turn_end_check_answer_form": Prose(
+                fork_prompts["turn_end_check_answer_form"]
+            ),
+            "turn_end_check_page_block_sample": Prose(
+                fork_prompts["turn_end_check_page_block_sample"]
+            ),
         },
     }
     assert tuple(catalogue) == _CATALOGUE_SECTIONS

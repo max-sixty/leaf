@@ -20,7 +20,18 @@ import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
 import { obligationAt, obligationHolding } from "/runtime/records/current-target.js";
 import { pageReadingVersion } from "/runtime/readings/passages.js";
 import { applicationState, presentDocument } from "/runtime/state/semantic-state.js";
+import {
+  obligationContexts,
+  obligationPlaceNames,
+} from "/runtime/state/obligations/source.js";
 import { servedObligationRow, servedState, servedThread } from "../served.mjs";
+
+// A list of obligations with the indexes the page's inventory publishes.
+const indexed = (items) => ({
+  all: items,
+  placeNames: obligationPlaceNames(items),
+  contexts: obligationContexts(items),
+});
 
 test("shared context keeps placement and containment specific to each obligation", () => {
   document.body.innerHTML =
@@ -34,10 +45,10 @@ test("shared context keeps placement and containment specific to each obligation
   });
   const first = item("first");
   const second = item("second");
-  const items = [first, second];
+  const items = indexed([first, second]);
   try {
-    assert.equal(obligationPlace(first, [first]).node.id, "context");
-    for (const record of items) {
+    assert.equal(obligationPlace(first, indexed([first])).node.id, "context");
+    for (const record of [first, second]) {
       const place = obligationPlace(record, items);
       assert.equal(place.source.id, record.source.id);
       assert.equal(place.node, place.source);
@@ -67,10 +78,7 @@ test("the innermost obligation holding a node is where the user stands", () => {
   const route = item("route", "ask");
   const at = (id) => document.getElementById(id);
   try {
-    for (const items of [
-      [change, route],
-      [route, change],
-    ]) {
+    for (const items of [indexed([change, route]), indexed([route, change])]) {
       assert.equal(obligationHolding(items, at("ask")), route);
       assert.equal(obligationHolding(items, at("ask").firstElementChild), route);
       assert.equal(obligationHolding(items, at("route").firstElementChild), route);
@@ -388,29 +396,27 @@ test("a subject stands at the element it names, or nowhere", () => {
   }
 });
 
+/** A captured widget, in the page's markup or a message's, that declares `awaits` or not.
+ * @param {string} id @param {"page" | "thread"} kind @param {boolean} awaits */
+const descriptor = (id, kind, awaits) => [
+  id,
+  {
+    id,
+    tag: "lf-probe",
+    document: kind === "page" ? { kind, revision: 1 } : { kind, thread: "t" },
+    declaration: awaits ? { awaits: { value: "choose" } } : {},
+    parent: null,
+    ancestors: [],
+    quoted: false,
+  },
+];
+
 test("whether a region asks the user is read from the captured widgets, not its elements", () => {
   // A side list keeps room on a panel's row for the answer to what its markup asks,
   // from before the first reading lists the obligation, in the page or in a message's
   // markup. A panel can hold a text document of 100,000 rows, so the answer comes from
   // the captured widgets, each climbing once, and no region is searched: rows cost
   // nothing, and a widget that asks nothing marks no region.
-  /** @param {string} id @param {"page" | "thread"} kind @param {boolean} awaits */
-  const descriptor = (id, kind, awaits) => [
-    id,
-    {
-      id,
-      tag: "lf-probe",
-      document: kind === "page" ? { kind, revision: 1 } : { kind, thread: "t" },
-      declaration: awaits
-        ? {
-            awaits: { value: "choose" },
-          }
-        : {},
-      parent: null,
-      ancestors: [],
-      quoted: false,
-    },
-  ];
   applicationState.identify(1);
   const captured = {
     ...applicationState.peek().document,
@@ -452,6 +458,35 @@ test("whether a region asks the user is read from the captured widgets, not its 
     document.body.replaceChildren();
   }
   assert.equal(searched, 0);
+});
+
+// A press can publish and read in one batch of writes, as a widget's update does inside
+// Effect UI's flush, and Effect Atom marks only the root's own selections stale before
+// the batch commits.
+test("a region read in the batch that captured a message's asking widget asks", () => {
+  document.body.innerHTML =
+    '<main><section id="asks"><div id="sent"></div></section></main>';
+  const region = document.getElementById("asks");
+  /** @param {boolean} awaits */
+  const capture = (awaits) => ({
+    ...applicationState.peek().document,
+    registry: { $states: {} },
+    authored: new Map(),
+    descriptors: new Map([descriptor("sent", "thread", awaits)]),
+  });
+  applicationState.identify(1);
+  try {
+    assert.ok(applicationState.adopt(servedState(), capture(false)));
+    assert.equal(readObligations(readAtom, region).asks, false);
+    let asked = null;
+    Atom.batch(() => {
+      assert.ok(applicationState.adopt(servedState(), capture(true)));
+      asked = readObligations(readAtom, region).asks;
+    });
+    assert.equal(asked, true);
+  } finally {
+    document.body.replaceChildren();
+  }
 });
 
 test("a region keeps widget progress in all and actionable On Me rows in user", () => {
@@ -959,4 +994,72 @@ test("readThreads(region) and readObligations(region).places share canonical res
     setAnchoringReady(false);
     document.body.replaceChildren();
   }
+});
+
+test("Source-region readObligations and readThreads file once in O(1) and preserve exact quote placement", async () => {
+  const { indexSourceById, walkSource } =
+    await import("/runtime/readings/authored-tree.js");
+  const { PAGE_OUTPUT_SCOPE, dropSourceIndex, setSourceIndex } =
+    await import("/runtime/state/widget-output.js");
+  const { initialViewId } = await import("/runtime/records/views.js");
+  // Pure Source selector matching never constructs custom elements while probing.
+  let constructed = 0;
+  const probeTag = "x-view-probe-selector";
+  if (!customElements.get(probeTag)) {
+    customElements.define(
+      probeTag,
+      class extends HTMLElement {
+        constructor() {
+          super();
+          constructed++;
+        }
+      },
+    );
+  }
+  const probeTpl = document.createElement("template");
+  probeTpl.innerHTML = `<${probeTag} id="skip"></${probeTag}><section id="chosen">Body</section>`;
+  const probeNodes = walkSource(probeTpl.content);
+  constructed = 0;
+  assert.equal(initialViewId("holder", probeNodes, "section"), "chosen");
+  assert.equal(constructed, 0);
+
+  // Source-region reads share one page filing across 8 and 64 regions (O(1) per region).
+  const sourceLookups = (/** @type {number} */ n) => {
+    const ids = Array.from({ length: n }, (_, k) => `sr${k}`);
+    const html = ids
+      .map((id) => `<section id="${id}"><div id="${id}-ask"></div></section>`)
+      .join("");
+    document.body.innerHTML = html;
+    const tpl = document.createElement("template");
+    tpl.innerHTML = html;
+    const nodes = walkSource(tpl.content);
+    const byId = indexSourceById(nodes);
+    for (const [id, src] of byId) {
+      const el = document.getElementById(id);
+      if (el) el.lfSourceNode = src;
+    }
+    const token = setSourceIndex(PAGE_OUTPUT_SCOPE, byId);
+    publish(ids.map((id) => served(`${id}-ask`)));
+    const regions = ids.map((id) => byId.get(id));
+    const lookup = document.getElementById;
+    let count = 0;
+    document.getElementById = function (id) {
+      count++;
+      return lookup.call(this, id);
+    };
+    try {
+      assert.deepEqual(
+        regions.map((region) =>
+          readObligations(readAtom, region).all.map((item) => item.id),
+        ),
+        ids.map((id) => [`widget:${id}-ask`]),
+      );
+    } finally {
+      document.getElementById = lookup;
+      dropSourceIndex(PAGE_OUTPUT_SCOPE, token);
+      document.body.replaceChildren();
+    }
+    return count / n;
+  };
+  assert.equal(sourceLookups(64), sourceLookups(8));
 });

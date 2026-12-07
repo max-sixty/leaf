@@ -33,8 +33,9 @@ is an export of its module.
 The table serves the runtime's own callers. A row is no reason to export its owner to
 packages: a widget answers with the browser's own call or its own code, and asks Leaf
 only for what Leaf alone holds (`../../packages/AGENTS.md`, "A widget's need of Leaf").
-Rows marked _lint_ are enforced in `../../eslint.config.mjs`, whose packages' block
-names what a package answers with the browser's own call instead.
+Rows marked _lint_ are enforced by a rule in `../../eslint.config.mjs` or
+`../../src/leaf/source/js_lint.py`; the first's packages' block turns off the rules
+where a package answers with the browser's own call instead.
 
 | Question                                                                                              | Owner                                                                                  |
 | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
@@ -121,13 +122,13 @@ names what a package answers with the browser's own call instead.
 | Move a box to its end, or by an amount                                                                | `dom/scrolling.js` `scrollToEnd`, `moveScrollerBy` (_lint_)                            |
 | Set a box's offset outright; a package calls the browser's `scrollTo`, heard there, with a `behavior` | `dom/arrivals.js` `setScroll` (_lint_)                                                 |
 | Keep a reader who stands at a box's end there as it changes, and say whether they stand there         | `dom/scrolling.js` `followEnd`                                                         |
-| Open or close a native modal or popover                                                               | `dom/keyboard/layer-stack.js` `showNativeLayer`, `closeNativeLayer` (_lint_)           |
-| Focus on a popover's control as it opens, and the control's `aria-expanded`                           | `dom/keyboard/layer-stack.js`, as each popover opens or closes                         |
+| Open or close a native modal or popover                                                               | `dom/layer-stack.js` `showNativeLayer`, `closeNativeLayer` (_lint_)                    |
+| Focus on a popover's control as it opens, and the control's `aria-expanded`                           | `dom/layer-stack.js`, as each popover opens or closes                                  |
 | Whether a node is, or is inside, an open native layer, and of which kind                              | `lib/shadow-tree.js` `nativeLayerKind`, `isNativeLayer`, `nativeLayerHolding` (_lint_) |
 | Whether a node stands in content the browser skips, the box that skips it, and every element it draws | `lib/shadow-tree.js` `skipped`, `skipper`, `leavesUndrawn`, `drawnElements`            |
 | The closed boxes travel opens (a disclosure, popover, fold or unchosen view), and which hides a node  | `lib/shadow-tree.js` `closings`, `closedOver`                                          |
 | The elements an `aria-labelledby` names, in its element's own tree                                    | `lib/shadow-tree.js` `labelledBy`                                                      |
-| Which native layers are open, in opening order, and whether a modal admits a node                     | `dom/keyboard/layer-stack.js` `nativeLayers`, `nativeModalAdmits`                      |
+| Which native layers are open, in opening order, and whether a modal admits a node                     | `dom/layer-stack.js` `nativeLayers`, `nativeModalAdmits`                               |
 | The element a URL fragment names, or the part of a widget its key names; a package's address too      | `readings/anchor-resolution.js` `fragmentTarget`, `fragmentAddress`, `elementNamed`    |
 | The element an id names, read from the element that gives it: its message first, then the page        | `readings/references.js` `authoredElement`                                             |
 | The element an id names: the page's, else one an agent's message keeps, drawn or not                  | `records/thread/messages.js` `addressableAt`                                           |
@@ -147,7 +148,8 @@ names what a package answers with the browser's own call instead.
 | The order a position container lists its units in, and the rank that puts a unit at an index          | `lib/rank.js` `byRank`, `rankAt`, `authoredRank`                                       |
 | Whether the page can copy here, with or without the Clipboard API                                     | `transport/copy-control.js` `canCopy`                                                  |
 | A workflow's word, and its progress face on a control; an open to-do's word                           | `records/thread/workflow.js` `workflowWord`, `progressFace`, `todoWord`                |
-| A thread's word, which Threads states as its status                                                   | `records/thread/workflow.js` `threadAttention`                                         |
+| Whose turn a thread is, where it stands and its attention word                                        | `records/thread/workflow.js` `threadAttention`                                         |
+| A thread's word, which Threads states as its status                                                   | `records/thread/workflow.js` `threadWord`                                              |
 | What a thread's margin entry and Page Map row say of it: its line, turn and receipt                   | `features/margin-model.js` `threadMarks`                                               |
 | What an element (its `lfPreview`), control or range says when pointed at, on every route              | `annotations/preview.js` `pointRange`                                                  |
 | What a place on the page shows as a preview, and the place a link into the page names                 | `annotations/place-preview.js` `placePreview`, `linkedPlace`                           |
@@ -161,13 +163,15 @@ names what a package answers with the browser's own call instead.
 | Whether a margin entry changed since the inventory last collected: it is no longer the same object    | `features/annotation-inventory.js` `createAnnotationInventory`                         |
 | A thread's name, on every surface that names it                                                       | `records/thread/messages.js` `threadName`                                              |
 | The thread a name names: its key, its id, a message's, or this tab's attempt                          | `records/thread/state.js` `threadNamed`, `threadIdNamed`                               |
+| The thread a reply or rewrite draft belongs to, and which threads hold one                            | `records/thread/state.js` `draftThread`, `draftedThreads`                              |
 | The open conversations about an element or the part a heading heads, and whose turn                   | `records/thread/placement.js` `conversationsAbout`                                     |
-| Where a thread stands on the authored page, and the threads inside a region                           | `records/thread/placement.js` `resolveThreadPlace`, `readThreads`                      |
+| Where a thread or saved comment draft stands on the authored page, and the threads inside a region    | `records/thread/placement.js` `resolveThreadPlace`, `draftPlace`, `readThreads`        |
 | Placement record of a thread, saved draft, or pending comment                                         | `records/thread/placement.js` `placedThread`, `savedDraftPlace`, `pendingPlacement`    |
 | The thread id a drawn thread carries, and the page threads drawn with an id                           | `records/thread/selectors.js` `drawnThreadId`, `drawnThreadsWithId`                    |
 | The messages drawn for a logged message id, and a drawn thread's own reply row                        | `records/thread/selectors.js` `messageWithId`, `THREAD_SAY_ROW`, `ownSayRow`           |
 | Where opening a thread puts the user: its reply, or the thread                                        | `records/thread/focus.js` `openingPart`                                                |
 | Whether the user is writing a reply                                                                   | `records/thread/replies.js` `replyIsEditing`                                           |
+| Whether a thread stands on the page (margin entry, walk stop, current location)                       | `records/thread/replies.js` `standsOnPage`                                             |
 | The draft a thread holds: its reply box or a rewrite                                                  | `records/drafts.js` `replyContext`, `rewriteContext`, `threadDraft`                    |
 | Which message drafts hold words or a drawing, for every view of drafts                                | `records/drafts.js` `draftsAtom`                                                       |
 | Which obligations a region of the page holds                                                          | `records/obligations/place.js` `readObligations`                                       |
@@ -175,6 +179,6 @@ names what a package answers with the browser's own call instead.
 | What names the part of the page or a message a node stands in, and where a heading's part ends        | `records/thread/placement.js` `partOver`, `headingAfter`                               |
 | Which element a heading titles                                                                        | `readings/addressable-names.js` `titledElement`                                        |
 | A document's outline, and what stood over each element, as the walk reading it met them               | `readings/passages.js` `documentOutline`, `headed`                                     |
-| A reading derived from the page, placement or the application state, kept until what it read moves    | `state/kept.js` `kept`, `keptEach`; a fact no argument carries has a `version`         |
+| A reading derived from the page's nodes, kept until what it read moves                                | `state/kept.js` `kept`, `keptEach`; a fact no argument carries has a `version`         |
 | What a reading of an element's words or children, or of a document, is kept by                        | `readings/passages.js` `readsElement`, `readsDocument`                                 |
 | Which reading of the page stands, its words, ids and part names, for work that spans tasks            | `readings/passages.js` `pageReadingVersion`                                            |

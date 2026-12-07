@@ -34,6 +34,9 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   scrollSurface: "data-lf-scroll",
   scrollHost: "data-lf-scroll-host",
   scrolls: "data-lf-scrolls",
+  // On a bounded block whose scrolling is delegated to an inner `[data-lf-bound-box]`
+  // element (readings/bounds.js; base.css stops bounding the host while set).
+  boundInner: "data-lf-bound-inner",
   moreBefore: "data-lf-more-before",
   moreAfter: "data-lf-more-after",
   scrollDirection: "data-lf-scroll-direction",
@@ -80,6 +83,8 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // draws it, so no transition answers the restore (records/declared-words.js,
   // `keepFold`; base.css).
   restoring: "data-lf-restoring",
+  // A standalone `/media/…` image that opens the media viewer (records/media.js).
+  mediaZoom: "data-lf-media-zoom",
   // Anchor, draft, hover, current-location and comparison marks on page elements
   // (annotations/anchor-paint.js, features/version.js, marks.css). Attributes rather
   // than classes so authored `class` revisions never collide with runtime marks and
@@ -90,6 +95,9 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   markHover: "data-lf-mark-hover",
   markHere: "data-lf-mark-here",
   insBlock: "data-lf-ins-block",
+  // Seat arrival and failure marks set on declared widget host elements (host/widget-seat.ts).
+  rendered: "data-lf-rendered",
+  failed: "data-lf-failed",
 });
 
 export const PAGE_PAINT_ATTRIBUTE = Object.freeze({

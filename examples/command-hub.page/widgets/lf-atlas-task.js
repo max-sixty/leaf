@@ -2,95 +2,83 @@
  * `talk` shows the conversations about it at its foot, where its Comment control opens
  * the box that starts one.
  *
- * An Effect UI component (runtime/effect-widget.js) draws on both sides of the authored
- * children, so its view holds them in the place it gives them (`authored`): the status
+ * The view draws on both sides of the authored children (`drawAuthored`): the status
  * Leaf's reading gives above them, and the row's conversations and Comment control under
- * them. The page's theme.css styles what the view draws. A Mount on the row gives the
- * host its record and its name, a group named by its leading `<strong>`, read where the
- * view has drawn it.
+ * them. The group wrapper names the task from its leading authored `<strong>` (or `label`
+ * attribute), keeping the accessible hierarchy in sync across reports and revisions.
  *
  * Every thread the row is offered is about the row itself, so its threads stand in one
- * declarative `ThreadSeat` mount (`runtime/threads.js`), whose second send, Send & pause,
- * holds the task while its thread is open. The Comment control gives way to the box while
- * Leaf seats the comment box in this row
- * (`readThreads(get, host).composing?.seated`). */
+ * `ThreadCards` component (`runtime/threads.js`), whose second send, Send & pause, holds
+ * the task while its thread is open. The Comment control gives way to the box while Leaf
+ * seats the comment box in this row (`readThreads(get, id).composing?.seated`). */
+import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
+import { ComposeThread, ThreadCards, readThreads } from "/runtime/threads.js";
 import {
-  Component,
-  Effect,
-  Html,
-  Mount,
-  Schema,
-  Stream,
-  UiSchema,
-} from "/vendor/effect-ui.js";
-import { ComposeThread, ThreadSeat, readThreads } from "/runtime/threads.js";
-import {
-  authored,
-  authoredProps,
   defineWidget,
+  drawAuthored,
+  sourceText,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
-import { afterCommit } from "/runtime/lib/effect-helpers.js";
-import { keeps } from "/runtime/lib/keeps.js";
+import { actionPress } from "/runtime/lib/controls.js";
+
+const EMPTY_THREADS = Object.freeze({ commentable: false, writing: false });
+const EMPTY_THREADS_ATOM = Atom.make(EMPTY_THREADS);
+
+const TaskThreads = UiAtom.family(
+  (id) => {
+    if (!id) return EMPTY_THREADS_ATOM;
+    return Atom.make((get) => {
+      const threads = readThreads(get, id);
+      return {
+        commentable: Boolean(threads.commentable),
+        writing: Boolean(threads.composing?.seated),
+      };
+    });
+  },
+  { name: "AtlasTask.threads" },
+);
 
 const Message = UiSchema.TaggedEnum({
   PressedComment: {},
 });
 
-// The host's record of its status, and its name as a group, which its leading
-// `<strong>` gives. The view draws that `<strong>` anew where it places the author's
-// children, and where a revision changes them, so the Mount follows `authored` and
-// `placing` and reads the drawn `<strong>` once the draw commits.
-const Record = Mount.make(
-  "RecordAtlasTask",
-  {
-    args: {
-      status: Schema.NullOr(Schema.String),
-      authored: Schema.Any,
-      placing: Schema.Any,
-    },
-  },
-  (row, _args, changes) =>
-    Stream.runForEach(changes, ({ status }) =>
-      Effect.andThen(
-        afterCommit,
-        Effect.sync(() => {
-          const host = /** @type {HTMLElement} */ (row.closest("lf-atlas-task"));
-          const title = row.querySelector(":scope > [data-lf-authored] > strong");
-          keeps(host, "role", "group");
-          if (status !== null) keeps(host, "status", status);
-          if ((host.ariaLabelledByElements?.[0] ?? null) !== title)
-            host.ariaLabelledByElements = title ? [title] : null;
-        }),
-      ),
-    ).pipe(Effect.as(Component.noop)),
-);
+/** @param {readonly (string | import("/runtime/effect-widget.js").SourceElement)[] | undefined} children */
+const taskTitle = (children) => {
+  const heading = (children ?? []).find(
+    (child) => typeof child !== "string" && child.tag === "strong",
+  );
+  return heading ? sourceText(heading).trim() : "";
+};
 
 export const AtlasTask = Html.component({
   name: "AtlasTask",
-  props: Schema.Struct({
-    ...widgetProps,
-    ...authoredProps,
-    talk: Schema.Boolean,
-    commentable: Schema.Boolean,
-    writing: Schema.Boolean,
-  }),
+  props: Schema.Struct({ ...widgetProps }),
   model: Schema.Struct({}),
   message: Message,
+  reads: {
+    threads: {
+      owner: TaskThreads,
+      select: (_model, props) =>
+        Object.hasOwn(props.attrs ?? {}, "talk") ? (props.id ?? "") : "",
+    },
+  },
 }).make({
   init: () => ({}),
   update: {
     PressedComment: ($) => $.run(ComposeThread.make({})),
   },
   view: (h) => {
-    const { talk, commentable, writing } = h.props;
+    const attrs = h.props.attrs ?? {};
+    const talk = Object.hasOwn(attrs, "talk");
+    const { commentable, writing } = h.reads.threads;
     const value = /** @type {any} */ (h.props.state)?.status?.value;
-    const status = typeof value === "string" ? value : null;
+    const status = typeof value === "string" ? value : (attrs.status ?? null);
+    const label = taskTitle(h.props.children) || attrs.label || undefined;
     return h.div
       .class("atlas-task-row")
-      .style({ display: "contents" })
-      .onMount(Record({ status, authored: h.props.authored, placing: h.props.placing }))
+      .attr("role", "group")
+      .attr("aria-label", label)
+      .attr("data-status", status ?? undefined)
       .children(
         h.p
           .key("state")
@@ -98,12 +86,15 @@ export const AtlasTask = Html.component({
           .attr("data-lf-gen", "1")
           .attr("data-lf-said", "")
           .children(status ?? ""),
-        authored(h).key("authored"),
+        drawAuthored(h, h.props.children ?? [], { key: "authored" }),
         talk
-          ? h.div
-              .key("threads")
-              .attrs(offerAttributes("div", "atlas-task-threads"))
-              .onMount(ThreadSeat({ hold: "Send & pause" }))
+          ? ThreadCards(h, {
+              key: "threads",
+              props: {
+                hold: "Send & pause",
+                class: "atlas-task-threads lf-ui lf-ui-face",
+              },
+            })
           : null,
         talk
           ? actionPress(h, "symbol", "atlas-task-comment", undefined, {
@@ -117,14 +108,4 @@ export const AtlasTask = Html.component({
   },
 });
 
-defineWidget("lf-atlas-task", AtlasTask, {
-  inputs: (host, { get }) => {
-    const talk = host.hasAttribute("talk");
-    const threads = talk ? readThreads(get, host) : null;
-    return {
-      talk,
-      commentable: Boolean(threads?.commentable),
-      writing: Boolean(threads?.composing?.seated),
-    };
-  },
-});
+export default defineWidget("lf-atlas-task", AtlasTask);

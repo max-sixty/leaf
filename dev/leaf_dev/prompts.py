@@ -20,7 +20,7 @@ instructions (`llm.py`), which the page leaves out.
 import json
 from pathlib import Path
 
-from leaf.agents import clerk, forks, summary_fork, thread_titles
+from leaf.agents import carrier, forks, summary_fork, thread_titles, turn_end_check
 from leaf.agents.delivery import DELIVERY, envelope, handled, inline_context
 from leaf.agents.inference.base import answering
 from leaf.base.state import kernel_registry
@@ -174,7 +174,7 @@ def summary() -> str:
 
 
 def turn_end() -> str:
-    return clerk.fork_prompt(
+    return turn_end_check.fork_prompt(
         [
             {
                 "title": "Importer poll interval",
@@ -221,8 +221,8 @@ ASK = {
 
 
 def turn_end_writer() -> dict:
-    """The completion that writes `ASK`'s thread (`clerk.writer`)."""
-    return clerk.writer({"asks": [ASK], "findings": []}, None, {})["request"]
+    """The completion that writes `ASK`'s thread (`turn_end_check.writer`)."""
+    return turn_end_check.writer({"asks": [ASK], "findings": []}, None, {})["request"]
 
 
 def turn_end_writer_system() -> str:
@@ -246,13 +246,13 @@ def title_request() -> str:
 def references() -> list[Path]:
     """The shipped references the prompts quote, which a preview follows."""
     quoted = (
-        *clerk.GUIDANCE,
-        *clerk.WRITING,
+        *turn_end_check.GUIDANCE,
+        *turn_end_check.WRITING,
         summary_fork.RANGE,
         summary_fork.GUIDANCE,
     )
     names = sorted({name for name, _ in quoted})
-    return [clerk.REFERENCE, *(clerk.REFERENCES / name for name in names)]
+    return [turn_end_check.REFERENCE, *(carrier.REFERENCES / name for name in names)]
 
 
 # Each prompt by the name its slot on How it works gives (`data-prompt`).

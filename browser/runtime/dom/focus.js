@@ -12,7 +12,7 @@
    between two nodes of one shadow tree beneath it, which reaches it as no event, and
    each reader guessing for itself which moves were the runtime's own returns or the
    keyboard's arrivals answered the same question several ways. The lint
-   (`architecture/current-location-listeners`) refuses `focusin` and `focusout` elsewhere, and
+   (`js-focus-listener`) refuses `focusin` and `focusout` elsewhere, and
    `focus` and `blur` on the document or captured anywhere, except in the few files it
    names: those that ask about one element or its own subtree, and the interaction
    log, which records events and reads no current location. Rejected: keeping each reader's
@@ -21,7 +21,7 @@
 
    It is also the one place that moves them. Every focus the runtime and the packages
    place goes through `focusDestination(node, cause)`, which says whether it is a route
-   or a return; the lint (`architecture/placements`) refuses a plain `focus()` elsewhere.
+   or a return; the lint (`js-placement`) refuses a plain `focus()` elsewhere.
    Each owner once marked its own returns with a flag its own listener read, and a plain
    `focus()` that was a return published as the user's move to every other reader.
    Rejected: keeping wrappers around a placement (`returningFocus`, `placeChrome`) that a
@@ -79,7 +79,7 @@ import {
 
 
 // Put the user on an element, saying what moved them there. Every focus the runtime and
-// the packages place goes through here (the lint `architecture/placements` refuses a
+// the packages place goes through here (the lint `js-placement` refuses a
 // plain `focus()` elsewhere), because the call is the only place that knows whether it
 // is the user going somewhere or the runtime handing them back, and every reader of
 // where they are (`onCurrentLocation`) needs that word: a return that published as a move

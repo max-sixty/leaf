@@ -3,7 +3,6 @@
    choice, plan/summary/item prop builders for `queue-view.ts`, `m`-walk stand-in
    tracking, card open/fold height fitting, and emitted queue events. */
 
-import { objectIds } from "../base/ids.js";
 import {                readAtom } from "../base/state-atom.js";
 import { agentSays, runOf } from "../base/voice.js";
 import { elementBorderFrame, elementMatrix } from "../dom/element-axes.js";
@@ -484,11 +483,6 @@ export function createQueueController({
     if (card) scrollIntoView(card, { block: "nearest", within: view });
   }
 
-  // Stable string keys for On Me groups whose key from `onMe.groupsWith` is a heading Element.
-  const groupKeyId = objectIds();
-  const queueGroupKey = (key                  ) =>
-    typeof key === "string" ? key : `el:${groupKeyId(key)}`;
-
   function heardQueue(event                 ) {
     switch (event._tag) {
       case "PressedPlanOnMe": {
@@ -839,7 +833,7 @@ export function createQueueController({
     const groups                    = onMe
       .groupsWith(get, items, grouping, held)
       .map((group) => ({
-        key: queueGroupKey(group.key),
+        key: group.key,
         title: group.title,
         count: group.items.filter(waitsOnUser).length,
         folds: false,

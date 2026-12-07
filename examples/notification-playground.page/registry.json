@@ -1,4 +1,25 @@
 {
+  "lf-notification-simulator": {
+    "description": "Container framing side-by-side deployment notification candidates.",
+    "attributes": {
+      "properties": {},
+      "required": ["id"]
+    },
+    "content": "markup"
+  },
+  "lf-notification-candidate": {
+    "description": "Live deployment notification feed previewing one candidate format from the enclosing playground's values.",
+    "attributes": {
+      "properties": {
+        "format": {
+          "type": "string",
+          "enum": ["banner", "status strip"]
+        }
+      }
+    },
+    "content": "markup",
+    "verbatim": true
+  },
   "$data": {
     "contracts": {
       "notification-playground-values": {

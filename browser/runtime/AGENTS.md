@@ -52,9 +52,6 @@ code; it stays in its owner behind `widget-api.js`, which gains a name only as
   loads in a document Leaf didn't compose; a stateless runtime helper it needs moves
   into the library. The runtime imports a library module by relative path and never
   re-exports one (lint, `../../eslint.config.mjs`).
-- A package, a page or a render check imports a library module by its served path,
-  `/runtime/lib/<module>.js`, which `$public-modules` in `kernel-registry.json` admits
-  for every module of the directory (`../../tests/runtime/widget-api.test.mjs`).
 - A prepared installation compiles the library into the chunk every page loads
   (`portableHomes` in `../../build/runtime-bundle.mjs`), so a library module imports
   lazily any `/vendor/` bundle the page's boot doesn't already load.
@@ -81,8 +78,11 @@ refused send's words. It never changes where a workflow stands, even as time pas
 apart from that `awaits` until the server's reading arrives, and on a refusal the
 browser returns to the server's state.
 
-Each value of Leaf's own that a presenter or a view depends on is read through a
-selector of the state or, where none covers it, held in a state atom
+A value only one component reads and writes lives in that component's `model`, drawn
+under a key that changes when the value should reset, as the menu's head keeps the line
+counts it first measured (`MenuStatus`, `panel/menu-view.ts`). A value of Leaf's own
+that several components read, or a presenter or another caller outside them, is read
+through a selector of the state or, where none covers it, held in a state atom
 (`base/state-atom.js`), and a value derived from those is computed where it is read. A
 reader of such a value takes `get`, and a reading made once passes it `readAtom`, so a
 reader has one name for both. Code that
@@ -131,10 +131,12 @@ the last resort; in review, ask why the fact isn't generated.
 
 ## Startup and presentation
 
-Authored HTML paints at once, and the floating panel mounts over it without moving the
-page. Prose, links and scrolling work while widgets upgrade; comments and drawing work
-from `data-lf-upgraded`. `boot()` in `../leaf.js` runs startup's steps in order, each
-relying on those before it, and `../../skills/leaf/references/extending-leaf.md`,
+Delivery wraps authored body markup and executable scripts inside `<template id="lf-source">`,
+and `boot()` in `../leaf.js` mounts one Effect UI tree directly into `<body>` while the
+floating panel mounts over it without moving the page. Declared widget modules load via
+`Component.lazy` inside `Seat` (showing authored children as fallback until ready), then
+authored `<script>` tags run in document order inside `<head>`. Comments and drawing work
+from `data-lf-upgraded`, and `../../skills/leaf/references/extending-leaf.md`,
 "Connection and Effect lifetimes", says how a module keeps work off the presentation
 path. Code outside the page waits on `pageReadiness`, through `wait_until_ready` in
 Python, rather than combining the readiness stamps itself.
@@ -148,8 +150,8 @@ view draws and passes their answers as props, so the view draws again only when 
 answer changes; a Mount that runs a writer which reads state runs it again from a
 subscription to what the writer reads.
 
-A runtime or bundled widget module is TypeScript, or JavaScript with JSDoc types until
-it is rewritten (`../../build/AGENTS.md` says how one is compiled and served). Checks:
+A runtime or bundled widget module is TypeScript (`../../build/AGENTS.md` says how one
+is compiled and served). Checks:
 `pnpm run test:runtime` for what one module decides on its own (`tests/runtime/`), and
 `pnpm run check:browser`, which strictly type-checks every maintained module with no
 file pragma. Declare a new global, event detail or runtime element tag in

@@ -86,7 +86,6 @@ from leaf.base import server as server_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.refusals import Refused
-from leaf.base.schema import USER_VIEWS_FILE
 from leaf.commands import cli as cli_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as event_model
@@ -636,8 +635,6 @@ def test_a_message_sample_starts_from_its_message_html(server, page_dir):
             response_reference(page_dir, "aabb0011"),
             "--text",
             f"Try it:\n\n{markup}",
-            "--title",
-            "Thread title",
         ],
     )
     assert replied.exit_code == 0, replied.output
@@ -789,40 +786,32 @@ def test_an_event_from_another_layer_is_not_interpreted_or_appended(server, page
     assert event_model.read_events(page_dir) == before
 
 
-def test_a_write_from_another_runtime_is_not_interpreted_or_appended(server, page_dir):
-    """A tab from before a restart under another runtime names that runtime, and the
-    server admits nothing from it: it answers in its own runtime's name, which the
-    tab refuses and reloads on (`transport/layer-client.js`), so code from one Leaf never
-    writes against another's server (`runtime_selection`)."""
+def test_a_write_lands_across_a_runtime_change_and_carries_the_new_runtime_header(
+    server, page_dir
+):
+    """`Leaf-Runtime` is a response header that triggers browser reloads, not a
+    write gate: an event from an older tab whose `Leaf-Layer` still matches lands
+    in the log, and the response still names this server's runtime so the tab
+    reloads instead of reading the newer server's state with older JS."""
     publish(page_dir)
     identity = serving_runtime().identity
     with urllib.request.urlopen(f"{server}/api/state?t={TOKEN}") as response:
         assert response.headers["Leaf-Runtime"] == identity
         current = json.loads(response.read())["layer"]["generation"]
-    before = event_model.read_events(page_dir)
     comment = json.dumps({"kind": "comment", "revision": 1, "text": "Hi"}).encode()
-
-    status, body = fetch(
-        f"{server}/api/event",
+    request = urllib.request.Request(
+        f"{server}/api/event?t={TOKEN}",
         data=comment,
-        headers={"Leaf-Runtime": "0123456789abcdef"},
+        headers={
+            "Content-Type": "application/json",
+            "Leaf-Layer": current,
+            "Leaf-Runtime": "0123456789abcdef",
+        },
+        method="POST",
     )
-    assert (status, json.loads(body)) == (200, {"layer": current})
-    assert event_model.read_events(page_dir) == before
-    # The agent reads a tab's view as the user's, so a view from another runtime is
-    # not stored either.
-    status, body = fetch(
-        f"{server}/api/user-view",
-        data=json.dumps({"revision": 1}).encode(),
-        headers={"Leaf-Runtime": "0123456789abcdef"},
-    )
-    assert (status, json.loads(body)) == (200, {"layer": current})
-    assert not stored_file(page_dir / USER_VIEWS_FILE).exists()
-
-    status, body = fetch(
-        f"{server}/api/event", data=comment, headers={"Leaf-Runtime": identity}
-    )
-    assert status == 200, body
+    with urllib.request.urlopen(request) as response:
+        assert response.status == 200
+        assert response.headers["Leaf-Runtime"] == identity
     assert event_model.read_events(page_dir)[-1]["text"] == "Hi"
 
 
@@ -2664,8 +2653,6 @@ def test_server_resolves_actions_from_agent_thread_widgets(server, page_dir):
                 '<lf-option id="exhibited-a" label="A"><strong>A</strong></lf-option>'
                 "</lf-options></lf-sample>"
             ),
-            "--title",
-            "Thread title",
         ],
     )
     assert reply.exit_code == 0, reply.output
@@ -4510,10 +4497,15 @@ def test_a_stated_host_is_a_hostname_or_ip_and_nothing_else(page_dir):
     assert server_model.page_access(page_dir, host="fd7a:115c:a1e0::1")["bind"] == "::"
 
 
-def test_server_bind_failure_preserves_the_real_socket_error(page_dir, monkeypatch):
+@pytest.mark.parametrize("bind", ["127.0.0.1", "::"])
+def test_server_bind_failure_preserves_the_real_socket_error(
+    page_dir, monkeypatch, bind
+):
     """An address another listener holds refuses at its first bind, retaining
     EADDRINUSE: the bind passes TIME_WAIT, so only a live listener refuses it, and
     waiting would not move that listener."""
+    if bind == "::" and not socket.has_dualstack_ipv6():
+        pytest.skip("the kernel has no dual-stack listener")
     attempts = []
     native_bind = socket.socket.bind
 
@@ -4521,10 +4513,13 @@ def test_server_bind_failure_preserves_the_real_socket_error(page_dir, monkeypat
         attempts.append(address)
         return native_bind(sock, address)
 
-    with socket.socket() as occupied:
-        occupied.bind(("127.0.0.1", 0))
+    family = socket.AF_INET6 if ":" in bind else socket.AF_INET
+    with socket.socket(family, socket.SOCK_STREAM) as occupied:
+        if family == socket.AF_INET6:
+            occupied.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        occupied.bind((bind, 0))
         occupied.listen()
-        address = occupied.getsockname()
+        address = (bind, occupied.getsockname()[1])
         monkeypatch.setattr(socket.socket, "bind", counted_bind)
         with pytest.raises(OSError) as refused:
             hosting_model.LeafHTTPServer(
@@ -4534,66 +4529,26 @@ def test_server_bind_failure_preserves_the_real_socket_error(page_dir, monkeypat
     assert attempts == [address]
 
 
-def test_a_wildcard_restart_waits_for_its_port_on_a_bsd_kernel(page_dir, monkeypatch):
-    """A BSD kernel refuses a wildcard bind over the TIME_WAIT its previous server
-    left, since address reuse there would also admit it beside a specific listener,
-    so a `--host` restart waits for its port rather than changing its URL.
-
-    A held wildcard listener arranges the same EADDRINUSE without the cooldown.
-    """
-    if hosting_model.REUSE_EXCLUDES_LISTENERS:
-        pytest.skip("Linux rebinds every address over TIME_WAIT, so nothing waits")
-    refused = threading.Event()
-    native_bind = socket.socket.bind
-
-    def observed_bind(sock, address):
-        try:
-            return native_bind(sock, address)
-        except OSError as error:
-            if error.errno == errno.EADDRINUSE:
-                refused.set()
-            raise
-
-    monkeypatch.setattr(socket.socket, "bind", observed_bind)
-    occupied = socket.socket(socket.AF_INET6)
-    occupied.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
-    occupied.bind(("::", 0))
-    occupied.listen()
-    port = occupied.getsockname()[1]
-    with ThreadPoolExecutor(max_workers=1) as workers:
-        restarting = workers.submit(
-            hosting_model.LeafHTTPServer,
-            ("::", port),
-            http_model.page_endpoint(page_dir, TOKEN),
-        )
-        try:
-            assert refused.wait(STATED_TIMEOUT), (
-                "the OS did not refuse the occupied port"
-            )
-            assert not restarting.done()
-        finally:
-            occupied.close()
-        httpd = restarting.result(timeout=STATED_TIMEOUT)
-    with running_http_server(httpd):
-        assert httpd.server_address[1] == port
-        assert fetch(f"http://127.0.0.1:{port}/api/state?t={TOKEN}")[0] == 200
-
-
-@pytest.mark.parametrize("bind", ["127.0.0.1", "::"])
+@pytest.mark.parametrize(
+    ("bind", "client_closes"),
+    [
+        pytest.param("127.0.0.1", True, id="loopback-time-wait"),
+        pytest.param("::", True, id="wildcard-time-wait"),
+        pytest.param("::", False, id="wildcard-fin-wait-2"),
+    ],
+)
 def test_a_restart_takes_its_address_back_from_the_connections_it_closed(
-    page_dir, monkeypatch, bind
+    page_dir, bind, client_closes
 ):
     """A restarted server binds its recorded address at once, under an open tab.
 
-    A stopping server closes the tab's keep-alive connection, and the side that
-    closes first holds the connection's address for TCP's TIME_WAIT: up to a minute,
-    during which a restart that waited for it left the tab offline.
+    A stopping server closes the tab's keep-alive connection first, leaving it in
+    TIME_WAIT (if the tab also closes) or FIN_WAIT_2 (while the tab holds the
+    idle socket open). Both loopback and `--host` wildcard restarts rebind over
+    either state immediately and answer new requests.
     """
     if bind == "::" and not socket.has_dualstack_ipv6():
         pytest.skip("the kernel has no dual-stack listener")
-    if bind == "::" and not hosting_model.REUSE_EXCLUDES_LISTENERS:
-        pytest.skip("a BSD kernel binds a wildcard strictly, so it waits out TIME_WAIT")
-    monkeypatch.setattr(hosting_model, "PORT_WAIT_SECONDS", 0)
     endpoint = http_model.page_endpoint(page_dir, TOKEN)
     httpd = hosting_model.LeafHTTPServer((bind, 0), endpoint)
     port = httpd.server_address[1]
@@ -4602,9 +4557,52 @@ def test_a_restart_takes_its_address_back_from_the_connections_it_closed(
         with running_http_server(httpd):
             tab.request("GET", f"/api/state?t={TOKEN}")
             assert tab.getresponse().read()
+        if client_closes:
+            tab.close()
+        restarted = hosting_model.LeafHTTPServer((bind, port), endpoint)
+        with running_http_server(restarted):
+            assert fetch(f"http://127.0.0.1:{port}/api/state?t={TOKEN}")[0] == 200
     finally:
         tab.close()
-    hosting_model.LeafHTTPServer((bind, port), endpoint).server_close()
+
+
+def test_detached_server_runs_in_state_home_not_callers_cwd(page_dir, tmp_path):
+    """A detached page server must not inherit its caller's working directory.
+
+    Plugin hooks run inside the replaceable install directory (such as
+    Antigravity's `~/.gemini/config/plugins/leaf`), which an in-place update
+    unlinks; a server that kept that directory as its cwd failed `uv run` on
+    `getcwd` when following the update.
+    """
+    import psutil
+
+    ephemeral = tmp_path / "ephemeral-plugin"
+    ephemeral.mkdir()
+    started = subprocess.run(
+        [*LEAF_COMMAND, "server", "start", str(page_dir)],
+        cwd=ephemeral,
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert started.returncode == 0, started.stderr
+    try:
+        target = str(page_dir.resolve())
+        server_pid = next(
+            (
+                proc.pid
+                for proc in psutil.process_iter(["cmdline"])
+                if (cmd := proc.info["cmdline"]) and "_serve" in cmd and target in cmd
+            ),
+            None,
+        )
+        assert server_pid is not None, f"no serving process found for {target}"
+        assert Path(psutil.Process(server_pid).cwd()).resolve() == (
+            cleanup_model.state_home().resolve()
+        )
+    finally:
+        hosting_model.cmd_stop(page_dir)
 
 
 def test_the_stated_host_wildcard_accepts_an_ipv4_user(page_dir):

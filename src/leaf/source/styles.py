@@ -380,6 +380,148 @@ def css_drops(
     )
 
 
+_RESET_PROPERTIES = frozenset(
+    {
+        "all",
+        "margin",
+        "margin-top",
+        "margin-right",
+        "margin-bottom",
+        "margin-left",
+        "margin-inline",
+        "margin-inline-start",
+        "margin-inline-end",
+        "margin-block",
+        "margin-block-start",
+        "margin-block-end",
+        "padding",
+        "padding-top",
+        "padding-right",
+        "padding-bottom",
+        "padding-left",
+        "padding-inline",
+        "padding-inline-start",
+        "padding-inline-end",
+        "padding-block",
+        "padding-block-start",
+        "padding-block-end",
+        "border",
+        "border-width",
+        "border-top",
+        "border-right",
+        "border-bottom",
+        "border-left",
+        "border-inline",
+        "border-block",
+        "border-top-width",
+        "border-right-width",
+        "border-bottom-width",
+        "border-left-width",
+    }
+)
+
+_CONDITIONAL_GROUP_AT_RULES = frozenset({"media", "supports", "container", "document"})
+
+
+def _has_bare_universal_selector(prelude) -> bool:
+    """Whether a qualified rule's comma-separated selector list contains a bare
+    universal selector (`*`, `*::before`, `*::after`, `*:before`, `*:after`)."""
+    groups: list[list] = [[]]
+    for token in prelude:
+        if token.type == "literal" and token.value == ",":
+            groups.append([])
+        elif token.type not in {"whitespace", "comment"}:
+            groups[-1].append(token)
+    for group in groups:
+        if not group or group[0].type != "literal" or group[0].value != "*":
+            continue
+        rest = group[1:]
+        if not rest:
+            return True
+        if (
+            len(rest) == 2
+            and rest[0].type == "literal"
+            and rest[0].value == ":"
+            and rest[1].type == "ident"
+            and rest[1].lower_value in {"before", "after"}
+        ):
+            return True
+        if (
+            len(rest) == 3
+            and rest[0].type == "literal"
+            and rest[0].value == ":"
+            and rest[1].type == "literal"
+            and rest[1].value == ":"
+            and rest[2].type == "ident"
+            and rest[2].lower_value in {"before", "after"}
+        ):
+            return True
+    return False
+
+
+def _in_safe_reset_layer(prelude, safe_layers: frozenset[str]) -> bool:
+    """Whether a `@layer` block sits in one of `safe_layers`."""
+    parts = [
+        token.lower_value if token.type == "ident" else token.value
+        for token in prelude
+        if token.type not in {"whitespace", "comment"}
+    ]
+    return bool(parts) and "".join(parts).split(".", 1)[0] in safe_layers
+
+
+def unlayered_resets(
+    source: str,
+    sheet: str,
+    declarations: bool = False,
+    *,
+    safe_layers: Iterable[str] = (),
+) -> tuple[Finding, ...]:
+    """Each universal CSS reset (`* { margin/padding/border/all: … }`) outside
+    `safe_layers` in an authored stylesheet (`unlayered-reset`, advice).
+
+    Leaf layers its Layouts, theme, and widget rules under `@layer` (`layer.py`), so a
+    universal reset outside the early page layers (`PAGE_RESET_LAYER`,
+    `PAGE_BASE_LAYER`) overrides every widget's spacing and borders, while a benign
+    `* { box-sizing: border-box; }` or a reset wrapped in a safe layer does not."""
+    if declarations or _read_css(source, declarations).invalid:
+        return ()
+    import tinycss2
+
+    safe = frozenset(safe_layers)
+    found: dict[int, Finding] = {}
+
+    def walk(nodes):
+        for node in nodes:
+            if node.type == "at-rule":
+                if node.content is None:
+                    continue
+                if node.lower_at_keyword == "layer":
+                    if not _in_safe_reset_layer(node.prelude, safe):
+                        walk(tinycss2.parse_rule_list(node.content, skip_comments=True))
+                elif node.lower_at_keyword in _CONDITIONAL_GROUP_AT_RULES:
+                    walk(tinycss2.parse_rule_list(node.content, skip_comments=True))
+                continue
+            if node.type != "qualified-rule" or node.content is None:
+                continue
+            if not _has_bare_universal_selector(node.prelude):
+                continue
+            inner = css_block(node.content)
+            if any(
+                item.type == "declaration" and item.lower_name in _RESET_PROPERTIES
+                for item in inner
+            ):
+                found.setdefault(
+                    node.source_line,
+                    Finding(
+                        "unlayered-reset",
+                        values={"sheet": sheet, "row": node.source_line},
+                    ),
+                )
+
+    walk(css_stylesheet(source))
+    return tuple(found.values())
+
+
 def css_syntax_errors(
     source: str, sheet: str, declarations: bool = False
 ) -> list[Finding]:

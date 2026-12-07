@@ -115,7 +115,7 @@ import { takesLetters } from "../focus-targets.js";
 import { focused, recoveredLabelFocus } from "../focus.js";
 import { readAtom,               } from "../../base/state-atom.js";
 import { invoke, scopesAt, scopesFor, scopeIdentity, settleKeys } from "./scopes.js";
-import { nativeModes } from "./layer-stack.js";
+import { nativeModes } from "../layer-stack.js";
 import {
   composedParentNode,
   renderedUnder,
@@ -364,7 +364,9 @@ export const stack = (get          , binding                = null)          =>
 // press under a container's Enter.
 const ownsLeafInvocation = (get          , row         ) =>
   Boolean(row.run || row.runKey) ||
-  [row, ...commandRoutes(get, row)].some((part) => part.control != null) ||
+  [row, ...commandRoutes(get, row)].some(
+    (part) => part.control != null || Boolean(part.run),
+  ) ||
   commandRoutes(get, row).some((route) => routedCommand(route));
 const runsElsewhere = (
   get          ,
@@ -442,7 +444,7 @@ function referencedInvocation(
   const current = referencedCommandEntry(get, reference);
   if (!current || !scopesAt(reference.source).includes(reference.scope)) return null;
   const control = word(get, current.route?.control ?? reference.row.control);
-  const run = commandRun(reference.row, reference.binding, control);
+  const run = commandRun(reference.row, reference.binding, control, current.route);
   return run
     ? invocation(
         {
@@ -470,7 +472,12 @@ function entryInvocation(
   const reference = routedCommand(current.route);
   if (reference) return referencedInvocation(get, reference, binding, row);
   const nativeControl = recovered ?? word(get, current.route?.control ?? row.control);
-  const run = commandRun(row, current.route?.binding ?? binding, nativeControl);
+  const run = commandRun(
+    row,
+    current.route?.binding ?? binding,
+    nativeControl,
+    current.route,
+  );
   return run
     ? invocation(
         {

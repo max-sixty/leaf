@@ -55,13 +55,6 @@
   inherits: false;
   initial-value: 0;
 }
-/* Whether the reserve for the cells still to come stands below an option (below), so
- * that the option, though its group's last child, is not at its foot. */
-@property --lf-option-over-reserve {
-  syntax: "<integer>";
-  inherits: false;
-  initial-value: 0;
-}
 /* The line an option's words stand on, resolved on the group and inherited: the prose
  * line for a card, the row face below. The add field stands on the same line whatever
  * its type (--lf-entry-floor), so the option that replaces it keeps the row's height. */
@@ -78,13 +71,8 @@ lf-options {
   --lf-option-pad-min: 5px;
   --lf-option-pad-block: var(--lf-option-pad-min);
   /* The width a row of its options needs, set only where the group lays them across,
-   * and the rows a reserve holds for the cells the runtime adds and its ground, set
-   * only where the group is missing them or joins its cells (below), so a group nested
-   * in an option does not inherit its holder's. */
+   * so a group nested in an option does not inherit its holder's. */
   --lf-options-row-width: initial;
-  --lf-missing-add: initial;
-  --lf-missing-cells: initial;
-  --lf-reserve-ground: initial;
   container-type: inline-size;
 }
 /* Options are read as lines of text, so the group keeps the reading measure as its
@@ -556,34 +544,6 @@ lf-options:has(
           (var(--lf-option-pad-block) + var(--lf-cell-edge))
       );
     }
-    /* Until the module defines the group, the cells it draws in its root, Add and
-     * Done, are missing, so a reserve stands in for them: a cell, and the gap above
-     * it. Undefined, the group has drawn no view, so its options are its own children. */
-    &:not(:where(.lf-chrome *)):not([closed]):not(:defined) {
-      --lf-missing-cells: var(--lf-add-cell-height);
-      --lf-missing-add: calc(var(--lf-add-cell-height) + var(--lf-cell-gap));
-    }
-    &[multiple]:not(:defined) {
-      --lf-missing-cells: calc(var(--lf-done-cell-height) + var(--lf-missing-add, 0px));
-    }
-    &:where([data-lf-interactive] *):not(:where(.lf-chrome *)):not([closed]):not(
-        :defined
-      ),
-    &:where([data-lf-interactive] *)[multiple]:not(:defined) {
-      /* Named by its tag, which a pseudo-element of the two selectors above lacks
-         (`leaf-css/selector-subject-key`). */
-      &:where(lf-options)::after {
-        content: "";
-        display: block;
-        position: relative;
-        grid-column: 1 / -1;
-        height: var(--lf-missing-cells);
-        background: var(--lf-reserve-ground);
-      }
-      & > lf-option {
-        --lf-option-over-reserve: 1;
-      }
-    }
   }
   @scope (lf-options) to ([data-lf-authored]) {
     :scope:not([settled]):not(:where([data-lf-exhibit]) *) {
@@ -689,10 +649,6 @@ lf-options:has(
       /* Clip, not hidden: a hidden box is a scroll container, which would take a sticky
        * header inside an option (a diff's file header) off the window's top. */
       overflow: clip;
-      /* The reserve (above) reads its ground from the group, since a rule for the
-       * group's pseudo-element under this `:has()` made Firefox's parser restyle far
-       * more than the group for each element it inserted. */
-      --lf-reserve-ground: var(--lf-card);
       /* The joined group draws a frame (--lf-block-frame, base.css), and says its cells
        * are joined for the rules that dress an option standing alone. */
       --lf-block-frame: 1;
@@ -723,8 +679,7 @@ lf-options:has(
    * both corners at that end of the group, as every cell does in a stack and Add and
    * Done always do. Options laid across (`--lf-option-in-row`) share the head: the last
    * takes its end corner and, where no cell follows them, the first takes the foot's
-   * start corner. While the reserve for the cells the module adds stands at the foot
-   * (above), no option takes the foot's corners. Each selector names its cell, an
+   * start corner. Each selector names its cell, an
    * option, Add or Done, since a subject after the group's `:has()` names an element,
    * one key per selector (`leaf-css/has-typed-subject`). Options come
    * first, so the first option is the first cell, though not always the first child:
@@ -767,10 +722,7 @@ lf-options:has(
         ) {
         :is(&, & :where([data-lf-authored]))
           > lf-option:first-of-type:not(:last-child) {
-          border-end-start-radius: calc(
-            var(--lf-r-in) * var(--lf-option-in-row) *
-              (1 - var(--lf-option-over-reserve))
-          );
+          border-end-start-radius: calc(var(--lf-r-in) * var(--lf-option-in-row));
         }
       }
     }

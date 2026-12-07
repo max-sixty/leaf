@@ -19,8 +19,8 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   `PreInvocation`, `message_end`, `turn_end` (Pi).
 - **Carries**: An inline delivery envelope (events, thread digests, and
   handling clauses indexed from `browser/runtime/kernel-registry.json`) or a
-  pointer to `leaf delivery read`; multi-line `clerk` and `summary_fork` notices
-  queued in `.clerk`; working-status reminders at tool boundaries; and, on
+  pointer to `leaf delivery read`; multi-line `turn_end_check` and `summary_fork`
+  notices queued in `.agent_queue`; working-status reminders at tool boundaries; and, on
   prompt hooks, continuation remedies, reconnect failures, and pointer reminders
   for already-acknowledged owed updates.
 - **Bounds and unbounded edges**: When a delivery batch is present,
@@ -30,11 +30,12 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   `meaning.state` from delivered actions). `STATUS_RENEWAL` paces tool-boundary
   reminders. Unbounded today: single-message user text (one long message forces
   pointer fallback), non-delivery hook output (printed inline without checking
-  `hook_context_bytes`, including trailing reminders beside a pointer), `.clerk`
+  `hook_context_bytes`, including trailing reminders beside a pointer), `.agent_queue`
   queue depth, on-hold to-dos in `batch["on_hold"]`, and repeated `$events.handling`
   and `$events.answering` clauses across turns in a session.
 - **Owners**: `src/leaf/commands/hook_transport.py`,
-  `src/leaf/commands/reconnect.py`, `src/leaf/agents/delivery.py`,
+  `src/leaf/commands/reconnect.py`, `src/leaf/agents/agent_queue.py`,
+  `src/leaf/agents/delivery.py`,
   `src/leaf/agents/codex.py`, `src/leaf/log/thread_context.py`,
   `src/leaf/log/gesture_words.py`, `browser/runtime/kernel-registry.json`.
 
@@ -76,11 +77,12 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
 
 - **Triggers**: Detached Codex adapter (`codex queue` or desktop App Server)
   and website host (`EmbeddedHarness`) turn starts.
-- **Carries**: `codex queue` injects a `<leaf-delivery .../>` pointer; Codex
-  Desktop and the website host inject the complete delivery envelope JSON inline
-  as a `leaf_delivery` tool output.
-- **Bounds and unbounded edges**: `codex queue` sends a fixed-size pointer
-  whose payload is read via `leaf delivery read` (`READ_BYTES`, `READ_CHARS`).
+- **Carries**: `codex queue` injects a pointer (`delivery.pointer_context`);
+  Codex Desktop and the website host inject the complete delivery envelope
+  inline (`delivery.inline_context`) as a `leaf_delivery` tool output.
+- **Bounds and unbounded edges**: `codex queue` sends a pointer that grows
+  only with the pages it names; its payload is read via `leaf delivery read`
+  (`READ_BYTES`, `READ_CHARS`).
   Unbounded today: inline App Server `leaf_delivery` tool outputs do not check
   `hook_context_bytes` and have no pointer fallback.
 - **Owners**: `src/leaf/agents/codex_adapter.py`, `src/leaf/agents/codex.py`,
@@ -104,26 +106,26 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
 ### Background forks (Claude Code only)
 
 - **Triggers**: Claude Code hooks module (`hooks/claude-code.ts`) running
-  turn-end `clerk` checks, working-line `line_fork`, `summary_fork`, and the repair
-  fork a `clerk` check starts for a stale passage Leaf didn't fix.
-- **Carries**: `clerk` sends `src/leaf/agents/turn-end-check.md`,
+  `turn_end_check` at each turn's end, working-line `line_fork`, `summary_fork`, and
+  the repair fork a `turn_end_check` starts for a stale passage Leaf didn't fix.
+- **Carries**: `turn_end_check` sends `src/leaf/agents/turn-end-check.md`,
   guidance excerpts, the answer schema, page facts, and rendered `page_text` for
   every page the session owns. `line_fork` sends its prompt, active tool
   arguments, and full thread JSON (`whole=True`). `summary_fork` sends its
   prompt, two guidance paragraphs from `skills/leaf/references/threads.md`, and
   full thread JSON (`whole=True`). The repair fork inherits the conversation and
-  gets a prompt naming the stale passages and its rules (`clerk.repair`); the
-  main session hears what it changed only as a queued `clerk` line
-  (`clerk.repaired`).
-- **Bounds and unbounded edges**: `clerk` truncates each `on_me`, `gated`, and
-  `asked` question summary to 300 chars and each page's rendered `page_text` to
-  `PAGE_TEXT_CHARS` (`src/leaf/agents/clerk.py`), and `hooks/claude-code.ts`
+  gets a prompt naming the stale passages and its rules (`page_repair.prompt`);
+  the main session hears what it changed only as a queued `turn_end_check` line
+  (`turn_end_check.repaired`).
+- **Bounds and unbounded edges**: `turn_end_check` truncates each `on_me`, `gated`,
+  and `asked` question summary to 300 chars and each page's rendered `page_text` to
+  `PAGE_TEXT_CHARS` (`src/leaf/agents/turn_end_check.py`), and `hooks/claude-code.ts`
   truncates each running tool's named string argument to 300 chars for
-  `line_fork`. Unbounded today: `clerk` bundles every owned page into one prompt,
-  and `line_fork` and `summary_fork` serialize entire threads with `whole=True`.
-- **Owners**: `src/leaf/agents/clerk.py`, `src/leaf/agents/forks.py`,
-  `src/leaf/agents/summary_fork.py`, `src/leaf/agents/carrier.py`,
-  `hooks/claude-code.ts`.
+  `line_fork`. Unbounded today: `turn_end_check` bundles every owned page into one
+  prompt, and `line_fork` and `summary_fork` serialize entire threads with `whole=True`.
+- **Owners**: `src/leaf/agents/turn_end_check.py`, `src/leaf/agents/page_repair.py`,
+  `src/leaf/agents/forks.py`, `src/leaf/agents/summary_fork.py`,
+  `src/leaf/agents/carrier.py`, `hooks/claude-code.ts`.
 
 ### CLI pull commands and explicit waits
 

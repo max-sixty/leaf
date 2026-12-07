@@ -3,15 +3,15 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 3395
-      handling_bytes: 1899
+      total_bytes: 3312
+      handling_bytes: 1831
       threads_bytes: 454
-      events_bytes: 529
+      events_bytes: 520
     reply_with_dead_progress_and_summary:
-      total_bytes: 4143
-      handling_bytes: 2018
+      total_bytes: 4060
+      handling_bytes: 1950
       threads_bytes: 1033
-      events_bytes: 498
+      events_bytes: 489
     resolve_only:
       total_bytes: 1704
       handling_bytes: 489
@@ -23,33 +23,33 @@ budget_summary:
       threads_bytes: 2
       events_bytes: 668
   delivery_clauses_distinct_count: 33
-  delivery_clauses_distinct_total_chars: 10890
+  delivery_clauses_distinct_total_chars: 11054
   typical_event_clause_chars:
-    comment_untitled: 1839
-    reply_titled: 1856
-    reaction_on_reply: 2459
+    comment_untitled: 1782
+    reply_titled: 1890
+    reaction_on_reply: 2493
     action_page_obligation: 780
-    action_in_thread: 1907
+    action_in_thread: 1941
     resolve: 476
-    edit_rewrite: 2153
+    edit_rewrite: 2187
   delivery_framing_chars:
     inline_opening: 79
-    pointer_opening_one: 200
-    pointer_opening_many: 201
-    pointer_xml: 198
+    pointer_context_one: 284
+    pointer_context_many: 285
+    pointer_xml: 76
     pointer_acknowledgement: 204
     wait_ack_claude: 377
     wait_ack_codex: 394
     wait_ack_bare: 384
   lifecycle_notices_chars:
     session_start_compact: 217
-    clerk_found_fixed: 256
-    clerk_found_unfixed_current: 356
-    clerk_found_unfixed_earlier: 381
-    clerk_told_new_thread: 406
-    clerk_told_again_widget: 436
-    clerk_unasked: 296
-    clerk_owed: 290
+    turn_end_check_found_fixed: 256
+    turn_end_check_found_unfixed_current: 356
+    turn_end_check_found_unfixed_earlier: 381
+    turn_end_check_told_new_thread: 406
+    turn_end_check_told_again_widget: 436
+    turn_end_check_unasked: 296
+    turn_end_check_owed: 290
     summary_fork_told: 300
     summary_fork_handed: 170
     status_reminder_with_line: 203
@@ -80,8 +80,8 @@ budget_summary:
   fork_prompts_static_chars:
     line_fork_idle: 985
     line_fork_running: 1046
-    summary_fork: 2765
-    clerk_static_without_page_text: 8122
+    summary_fork: 2494
+    turn_end_check_static_without_page_text: 7653
 
 delivery_clauses_index:
   c01:
@@ -121,11 +121,11 @@ delivery_clauses_index:
       - {"required": ["about"], "properties": {"about": {"const": "design"}}}
     opening: A design comment is about how the page looks or behaves.
   c07:
-    chars: 91
-    applies_to: [handling.comment, handling.reply]
+    chars: 238
+    applies_to: [handling.comment, handling.reply, handling.edit]
     when:
-      - {"required": ["thread", "answer"], "properties": {"thread": {"required": ["title"], "properties": {"title": {"type": "null"}}}, "answer": {"properties": {"kind": {"const": "reply"}}}}}
-    opening: The thread has no title yet. Name its subject with
+      - {"required": ["unsent"]}
+    opening: The user wrote this while unsubmitted widget work stood
   c08:
     chars: 108
     applies_to: [handling.reply]
@@ -144,7 +144,7 @@ delivery_clauses_index:
       - {"required": ["settled"]}
     opening: The user's message answered your questions in `settled`,
   c11:
-    chars: 373
+    chars: 356
     applies_to: [handling.reply]
     when:
       - {"required": ["waiting"]}
@@ -245,7 +245,7 @@ delivery_clauses_index:
     when: [always]
     opening: Leaf's render check read the version you handed over, as
   c29:
-    chars: 1350
+    chars: 1384
     applies_to: [answering.reply]
     when: [always]
     opening: If the event asks for work, first post one line in its
@@ -275,19 +275,22 @@ delivery_clauses_index:
 delivery_framing:
   inline_opening: >-
     Leaf has new input for your turn. Read this complete delivery before answering.
-  pointer_opening_one: >-
-    Leaf has 1 update from the user on <page> for your turn. Read them with `leaf
-    delivery read <delivery>`, follow any `next` command, and confirm receipt with
-    its `acknowledge` command before answering.
-  pointer_opening_many: >-
-    Leaf has 2 updates from the user on <page> for your turn. Read them with `leaf
-    delivery read <delivery>`, follow any `next` command, and confirm receipt with
-    its `acknowledge` command before answering.
+  pointer_context_one: |-
+    Leaf has 1 update from the user on <page> for your turn. Read them with `leaf delivery read 1111111122222222`, follow any `next` command, and confirm receipt with its `acknowledge` command before answering.
+
+    ```xml
+    <leaf-delivery id="1111111122222222" operation="delivery read" />
+    ```
+  pointer_context_many: |-
+    Leaf has 2 updates from the user on <page> for your turn. Read them with `leaf delivery read 1111111122222222`, follow any `next` command, and confirm receipt with its `acknowledge` command before answering.
+
+    ```xml
+    <leaf-delivery id="1111111122222222" operation="delivery read" />
+    ```
   pointer_xml: |-
     ```xml
     <leaf-delivery id="1111111122222222" operation="delivery read" />
     ```
-    Run `leaf delivery read 1111111122222222`, follow any `next` command, and confirm receipt with its `acknowledge` command.
   pointer_acknowledgement: >-
     After every part of this delivery is in context, confirm complete receipt with
     `leaf delivery ack 1111111122222222` before handling its input. If any output
@@ -316,35 +319,35 @@ lifecycle_notices:
     This session holds the Leaf page <page>. Before your next `leaf` command, reread
     <skill> if its full text isn't in context, and reread any references or `leaf
     page vocabulary` your work needs (compaction drops those).
-  clerk_found_fixed: >-
+  turn_end_check_found_fixed: >-
     Leaf's turn-end check changed "dark." to "behind a flag." in <page>/index.html
     and published it (The page says the rollout ships dark, but your turn shipped
     it behind a flag). Revert or edit it if wrong, and carry it into any file you
     build this page from.
-  clerk_found_unfixed_current: |-
+  turn_end_check_found_unfixed_current: |-
     Leaf's turn-end check read your last turn and found the page holding what no longer fits the work on <page>: The page says the rollout ships dark, but your turn shipped it behind a flag.
     It rests on these words in this session's transcript (session s1):
     > Shipped the rollout behind the new flag.
     Leaf changed nothing for this; act on it if it still holds.
-  clerk_found_unfixed_earlier: |-
+  turn_end_check_found_unfixed_earlier: |-
     Leaf's turn-end check read a turn before the user's latest message and found the page holding what no longer fits the work on <page>: The page says the rollout ships dark, but your turn shipped it behind a flag.
     It rests on these words in this session's transcript (session s1):
     > Shipped the rollout behind the new flag.
     Leaf changed nothing for this; act on it if it still holds.
-  clerk_told_new_thread: |-
+  turn_end_check_told_new_thread: |-
     From your last reply, Leaf's turn-end check asked the user "Rollout window" On Me, in a new thread quoting "Ship dark." in <page>, opened by your message m1:
     > Should we roll out Tuesday or Wednesday?
     It is yours like any message you write: the user's reply reaches you as any reply does; edit it, ask it another way, or resolve its thread with `leaf thread resolve <page> m1` if it isn't theirs to decide.
-  clerk_told_again_widget: |-
+  turn_end_check_told_again_widget: |-
     From your last reply, Leaf's turn-end check asked the user "Rollout window" On Me again, with your message m2 in the thread of message:m1 on <page>, which reopens the thread if it was closed:
     > Pick a window below.
     It is yours like any message you write: the user's answer in its widget reaches you as any answer does; edit it, ask it another way, or resolve its thread with `leaf thread resolve <page> m2` if it isn't theirs to decide.
-  clerk_unasked: |-
+  turn_end_check_unasked: |-
     From your last reply, Leaf's turn-end check would have asked the user "Rollout window" On Me in <page> with this message:
     > <script>bad()</script>
     It refused the message, so nothing was asked: script tags are not allowed
     If it is still theirs to decide, ask it yourself (`references/threads.md`).
-  clerk_owed: >-
+  turn_end_check_owed: >-
     From your last reply, Leaf's turn-end check would have asked the user "Rollout
     window" On Me again, in the thread of message:m1 on <page>, but that thread
     waits on your reply: thread t1 has an unanswered user message. The question
@@ -474,30 +477,26 @@ fork_prompts:
     <thread-json>
 
     Leaf suggests folding the messages from m1 through m4, a range that takes in every summary in force among them, which yours replaces. Choose the range yourself, as the session's guidance has it:
-    > Fold what compresses most: settled detail and finished exchanges, whose outcome a
-    > few sentences carry. Keep in full the messages whose wording still matters
-    > to the current exchange, such as the question a kept answer replies to, or an opening
-    > message whose words still frame the thread. A folded message that still asks
-    > something of the user stays on their On Me list, and going to it there opens the
-    > fold; where they need its words or its widget to answer, keep it in full or say in
-    > the summary what it asks. A range may take in summaries already in the thread, and
-    > the new summary replaces every one it overlaps, whole. Take them in, as the hint does, so the user reads one
-    > account of the earlier discussion rather than a row of summaries.
+    > Fold what compresses most: settled detail and finished exchanges whose outcome a few
+    > sentences carry. Keep in full messages whose exact wording still matters to the current
+    > exchange (such as a question a kept answer replies to, or a framing opener). Folded
+    > messages that still ask the user something stay on On Me and unfold when navigated to;
+    > keep them in full or state what they ask in the summary if needed. Include any earlier
+    > summaries in the new range so it replaces them into one unified account rather than a row
+    > of summaries (`leaf thread summarize` notes when multiple active summaries remain).
 
     The range runs forward from one spoken message of the thread through another and ends before the user's newest messages in "events"; Leaf takes no other. Leaf posts your summary as the session's own: the thread shows it in place of the range, and the originals stay available to unfold. It answers nothing; the main session answers the newest messages. Write it as the session's guidance has it:
-    > A summary is what the user reads in place of the messages it folds, and they open
-    > those only for detail, so a summary helps only when it is much shorter than they are:
-    > a few sentences, usually under sixty words, saying where the range landed. Give each
-    > decision with its reason in a clause, the answer that now stands where a later
-    > message corrected an earlier one, and what is still open. Write it from the original
-    > messages rather than only from the summaries it replaces, and leave the steps that led
-    > there, and the detail, to the originals.
+    > A summary is what the user reads in place of the messages it folds, opening originals only
+    > for detail, so keep it much shorter — a few sentences, usually under sixty words, stating
+    > where the range landed: each decision with its reason, the standing answer after any
+    > corrections, and what remains open. Write from the originals rather than only earlier
+    > summaries, leaving intermediate steps and detail to the originals.
 
     Reply with this JSON alone: {"from": "<the range's first message id>", "through": "<its last message id>", "text": "<the summary's Markdown>"}, or {"fold": false} where nothing in the thread compresses without losing wording the current exchange still turns on.
     </leaf-summary-fork>
-  clerk_repair_fork: 'Leaf started you, a fork of this conversation, to repair the
-    page at <page>. You are not the agent: do only this repair, then answer. Leaf
-    tells the agent what you changed.
+  page_repair_prompt: 'Leaf started you, a fork of this conversation, to repair
+    the page at <page>. You are not the agent: do only this repair, then answer.
+    Leaf tells the agent what you changed.
 
 
     Leaf''s turn-end check found the page out of date here:
@@ -526,24 +525,24 @@ fork_prompts:
 
     Reply with only this JSON object, no code fence: {"undone": "<what you left
     undone, and why>" or null}'
-  clerk_static_overhead_chars:
+  turn_end_check_static_overhead_chars:
     turn_end_check_md: 5882
     guidance_paragraphs:
-      'conversation-loop.md: The user''s **On Me** list holds': 628
-      'conversation-loop.md: For an action you take once the user agrees': 1036
+      'conversation-loop.md: The user''s **On Me** list holds': 528
+      'conversation-loop.md: For an action you take once the user agrees': 667
     answer_form: 576
-    writer_system: 10570
-    total_static_chars: 8122
-  clerk_found_kinds:
+    writer_system: 7951
+    total_static_chars: 7653
+  turn_end_check_found_kinds:
     stale: the page holding what no longer fits the work
     settled: an On Me item already settled
     unshown: work no page shows
     overtaken: a thread of yours the user would misread (threads.md, "Keeping a
       thread current")
-  clerk_answer_form: |-
+  turn_end_check_answer_form: |-
     Reply with only this JSON object, no code fence, with empty lists where there is nothing, and each title under 80 characters:
     {"asks": [{"page": "<page path>", "title": "<title>", "text": "<notes>", "passage": "<the page's words, or empty>", "again": "<the id of the question it asks again, or empty>", "quote": "<the agent's words>"}], "findings": [{"kind": "stale" or "settled" or "unshown" or "overtaken", "page": "<page path>", "summary": "<summary>", "quote": "<the words it rests on>", "edit": {"words": "<the page's words>", "replacement": "<the new words>"} or null}]}
-  clerk_page_block_sample: |-
+  turn_end_check_page_block_sample: |-
     Page "Rollout plan" (<page>)
     On Me, what the page lists as waiting on the user:
     - decision: Ship Tuesday or Wednesday?

@@ -18,7 +18,10 @@
  * dependency-cruiser read the compiled `.js`.
  *
  * Run `node build/typescript.mjs` to write every changed output after an edit, as the
- * pre-commit hook does; `node build/typescript.mjs --check [DIRECTORY]` checks the
+ * pre-commit hook does; `node build/typescript.mjs --ensure [DIRECTORY]` updates stale
+ * or missing outputs in place and removes orphans while refusing any `.js` that lacks
+ * the compiled banner or was modified after its `.ts` (used by dev/test entrypoints);
+ * `node build/typescript.mjs --check [DIRECTORY]` checks the
  * freshness of this tree's outputs, or of a copy's such as a `leaf-dev` arm, without
  * writing; `node build/typescript.mjs --list` prints the `.ts` module paths;
  * `pnpm run build:browser` writes them too, and `pnpm run check:browser` refuses a
@@ -26,7 +29,7 @@
  * `.js` from a branch that predates its `.ts`; carry that change into the `.ts`
  * before rebuilding, since the rebuild would drop it.
  */
-import { readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { stripTypeScriptTypes } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -165,10 +168,58 @@ export async function checkTypescriptOutputs(directory = root) {
   if (problems.length) throw new Error(problems.join("\n\n"));
 }
 
+/** Write missing or changed compiled outputs in `directory` and remove orphaned ones.
+ * When `allowOverwrite` is false (`--ensure`), refuses before writing anything if a
+ * differing `.js` lacks the compiled banner or has a newer mtime than its `.ts` source
+ * (so hand edits or merges in `.js` are never silently clobbered). */
+async function writeTypescriptOutputs(
+  directory = root,
+  { allowOverwrite = false } = {},
+) {
+  const outputs = await typescriptOutputs(directory);
+  const diverged = [];
+  const writes = [];
+  for (const [name, expected] of outputs) {
+    const destination = path.join(directory, name);
+    const existing = await readFile(destination).catch((error) => {
+      if (error.code !== "ENOENT") throw error;
+      return null;
+    });
+    if (existing?.equals(expected)) continue;
+    if (!allowOverwrite && existing !== null) {
+      const source = path.join(directory, name.replace(/\.js$/, ".ts"));
+      const [jsStat, tsStat] = await Promise.all([
+        stat(destination, { bigint: true }),
+        stat(source, { bigint: true }),
+      ]);
+      if (!compiledModule(name, existing) || jsStat.mtimeNs > tsStat.mtimeNs) {
+        diverged.push(name);
+        continue;
+      }
+    }
+    writes.push([destination, expected]);
+  }
+  if (diverged.length) throw new Error(`${DIVERGED_MESSAGE}\n${diverged.join("\n")}`);
+  for (const name of await staleCompiledModules(outputs, directory))
+    await rm(path.join(directory, name));
+  for (const [destination, bytes] of writes) await writeFile(destination, bytes);
+}
+
+/** Update missing or out-of-date compiled outputs in `directory` and remove orphaned
+ * ones, refusing before writing anything if a differing `.js` was hand-edited or lacks
+ * the compiled banner. */
+export async function ensureTypescriptOutputs(directory = root) {
+  await writeTypescriptOutputs(directory, { allowOverwrite: false });
+}
+
 /** Write every changed output, and remove each compiled module whose source is gone. */
 async function main(args) {
   if (args[0] === "--check" && args.length <= 2) {
     await checkTypescriptOutputs(args[1] ?? root);
+    return;
+  }
+  if (args[0] === "--ensure" && args.length <= 2) {
+    await ensureTypescriptOutputs(args[1] ?? root);
     return;
   }
   if (args.length === 1 && args[0] === "--list") {
@@ -176,19 +227,10 @@ async function main(args) {
     return;
   }
   if (args.length)
-    throw new Error("Usage: node build/typescript.mjs [--check [DIRECTORY]|--list]");
-  const outputs = await typescriptOutputs();
-  for (const name of await staleCompiledModules(outputs))
-    await rm(path.join(root, name));
-  for (const [name, bytes] of outputs) {
-    const destination = path.join(root, name);
-    const existing = await readFile(destination).catch((error) => {
-      if (error.code !== "ENOENT") throw error;
-      return null;
-    });
-    if (existing?.equals(bytes)) continue;
-    await writeFile(destination, bytes);
-  }
+    throw new Error(
+      "Usage: node build/typescript.mjs [--check [DIRECTORY]|--ensure [DIRECTORY]|--list]",
+    );
+  await writeTypescriptOutputs(root, { allowOverwrite: true });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url))

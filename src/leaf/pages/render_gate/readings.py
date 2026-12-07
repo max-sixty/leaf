@@ -19,7 +19,6 @@ from leaf.log.projection import (
 )
 from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import (
-    MODULES,
     is_element_name,
     retirement_slots,
 )
@@ -194,6 +193,7 @@ def _page_findings(context: _PageContext) -> list[Finding]:
         retired = evaluate_probe(page, "retiredSlots", holders)
     found = [*context.errors, *_widget_findings(context)]
     found += map(Finding.read, unmarkable)
+    found += map(Finding.read, evaluate_probe(page, "authoredDomMutations"))
     found += context.devtools.findings()
     found += map(Finding.read, retired)
     found += context.unsettled
@@ -225,9 +225,6 @@ def _widget_findings(context: _PageContext) -> list[Finding]:
     declarations = context.declarations
     replayed = context.replayed
     invalid_paints = evaluate_probe(page, "invalidPaints")
-    missing_upgrades = evaluate_probe(
-        page, "missingUpgrades", sorted(context.registry[MODULES])
-    )
     tiny = evaluate_probe(page, "tinyBoxes", declarations)
     # Words a widget's own chrome holds with nothing saying whose they are.
     unreachable = evaluate_probe(page, "unreachableWords")
@@ -249,9 +246,6 @@ def _widget_findings(context: _PageContext) -> list[Finding]:
     # would call an attempt complete before its last error channel had spoken.
     one_frame(page)
     found = list(map(Finding.read, invalid_paints))
-    found += map(Finding.read, evaluate_probe(page, "unreadCommands"))
-    if missing_upgrades:
-        found.append(Finding("missing-upgrades", values={"tags": missing_upgrades}))
     if tiny:
         found.append(Finding("tiny-boxes", values={"boxes": tiny}))
     found += map(Finding.read, unreachable)

@@ -84,64 +84,64 @@ def _exercise_retired_thread_seat(browser, serve, failure, *, activation):
         "example": '<lf-test-surface id="surface-example"></lf-test-surface>',
     }
     module = """
-import { Component, Effect, Html, Mount, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, Members, MemberSets, widgetProps } from '/runtime/effect-widget.js';
-import { ThreadSeat } from '/runtime/threads.js';
+import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { ThreadCards } from '/runtime/threads.js';
 
-const Host = Schema.instanceOf(HTMLElement);
 const Message = UiSchema.TaggedEnum({
   SetSeated: { seated: Schema.Boolean },
 });
 
-const ReportDrawn = Mount.make(
+const SurfaceControl = Mount.makeStream(
   'ReportTestSurfaceDrawn',
-  { args: { host: Host } },
-  (_node, { host }) =>
-    Effect.sync(() => {
-      host.dispatchEvent(new CustomEvent('drawn', { detail: { value: null } }));
-    }).pipe(Effect.as(Component.noop)),
+  { args: {} },
+  (node) =>
+    Stream.callback((queue) =>
+      Effect.gen(function* () {
+        const host = node.closest('lf-test-surface');
+        if (!host) return;
+        host.dispatchEvent(new CustomEvent('drawn', { detail: { value: null } }));
+        Object.defineProperty(host, 'seated', {
+          configurable: true,
+          set(seated) {
+            Queue.offerUnsafe(queue, Message.SetSeated({ seated: Boolean(seated) }));
+          },
+        });
+        yield* Effect.addFinalizer(() => Effect.sync(() => { delete host.seated; }));
+      }),
+    ),
 );
 
 const TestSurface = Html.component({
   name: 'TestSurface',
-  props: Schema.Struct({
-    ...widgetProps,
-    host: Host,
-    id: Schema.String,
-  }),
+  props: Schema.Struct(widgetProps),
   model: Schema.Struct({ seated: Schema.Boolean }),
   message: Message,
-  reads: { members: { owner: Members, optional: true, report: ({ seated }) => ({ seated }) } },
 }).make({
   init: () => ({ seated: true }),
-  subscriptions: () => [MemberSets()],
   update: {
     SetSeated: ($, { seated }) => ({ seated }),
   },
   view: (h, model) =>
     h.div
       .style({ display: 'contents' })
-      .onMount(ReportDrawn({ host: h.props.host }))
+      .onMount(SurfaceControl({}))
       .children(
-        ['first', 'second'].map((key) => {
-          const outlet = h.div.key('outlet').class('test-outlet');
-          return h.section
+        ['first', 'second'].map((key) =>
+          h.section
             .key(key)
             .attr('data-lf-datum', key)
             .children(
-              h.p.key('words').children(`${h.props.id} ${key} datum`),
-              model.seated ? outlet.onMount(ThreadSeat({ datum: key })) : outlet,
-            );
-        }),
+              h.p.key('words').children(`${h.props.id ?? ''} ${key} datum`),
+              model.seated
+                ? ThreadCards(h, { key: `cards-${key}`, props: { datum: key, class: 'test-outlet' } })
+                : null,
+            ),
+        ),
       ),
 });
 
-defineWidget('lf-test-surface', TestSurface, {
-  inputs: (host) => ({ host, id: host.id }),
-  members: {
-    seated: { set: (seated) => Message.SetSeated({ seated: Boolean(seated) }) },
-  },
-});
+export default defineWidget('lf-test-surface', TestSurface);
 """
     roots = [f"{index:032x}" for index in range(1, 4)]
     page = open_page(
@@ -358,10 +358,17 @@ def test_a_thread_surface_without_an_id_reports_its_failure(browser, serve):
         "example": '<lf-test-card id="card-example">A card.</lf-test-card>',
     }
     module = """
-import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
-import { ComposeThread, ThreadSeat, readThreads } from '/runtime/threads.js';
+import { Atom, Html, Schema, UiAtom, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { ComposeThread, ThreadCards, readThreads } from '/runtime/threads.js';
 import { actionPress, offerAttributes } from '/runtime/lib/controls.js';
+
+const CardCommentable = UiAtom.family(
+  Atom.family((id) =>
+    Atom.make((get) => (id ? Boolean(readThreads(get, id).commentable) : false)),
+  ),
+  { name: 'TestCard.commentable' },
+);
 
 const Message = UiSchema.TaggedEnum({
   PressedComment: {},
@@ -369,12 +376,15 @@ const Message = UiSchema.TaggedEnum({
 
 const TestCard = Html.component({
   name: 'TestCard',
-  props: Schema.Struct({
-    ...widgetProps,
-    commentable: Schema.Boolean,
-  }),
+  props: Schema.Struct(widgetProps),
   model: Schema.Struct({}),
   message: Message,
+  reads: {
+    commentable: {
+      owner: CardCommentable,
+      select: (_model, props) => props.id ?? '',
+    },
+  },
 }).make({
   init: () => ({}),
   update: {
@@ -382,22 +392,21 @@ const TestCard = Html.component({
   },
   view: (h) =>
     h.div.style({ display: 'contents' }).children(
+      drawAuthored(h, h.props.children ?? []),
       h.div
         .key('threads')
         .attrs(offerAttributes('div', 'lf-test-threads'))
-        .onMount(ThreadSeat({})),
+        .children(ThreadCards(h, { key: 'cards', props: {} })),
       actionPress(h, 'symbol', 'lf-test-comment', undefined, {
         action: 'comment',
       })
         .key('comment')
-        .attr('hidden', h.props.commentable ? undefined : '')
+        .attr('hidden', h.reads.commentable ? undefined : '')
         .on('click', Message.PressedComment()),
     ),
 });
 
-defineWidget('lf-test-card', TestCard, {
-  inputs: (host, { get }) => ({ commentable: readThreads(get, host).commentable }),
-});
+export default defineWidget('lf-test-card', TestCard);
 """
     page = open_page(
         browser,
@@ -446,37 +455,49 @@ def test_a_component_that_mounts_its_seat_after_it_draws_seats_its_threads(
         "example": '<lf-test-seat id="seat-example"></lf-test-seat>',
     }
     module = """
-import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, Members, MemberSets, widgetProps } from '/runtime/effect-widget.js';
-import { ThreadSeat } from '/runtime/threads.js';
+import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { ThreadCards } from '/runtime/threads.js';
 
 const Message = UiSchema.TaggedEnum({
   SetSeated: { seated: Schema.Boolean },
 });
 
+const SeatControl = Mount.makeStream('test/SeatControl', { args: {} }, (node) =>
+  Stream.callback((queue) =>
+    Effect.gen(function* () {
+      const host = node.closest('lf-test-seat');
+      if (!host) return;
+      Object.defineProperty(host, 'seated', {
+        configurable: true,
+        set(seated) {
+          Queue.offerUnsafe(queue, Message.SetSeated({ seated: Boolean(seated) }));
+        },
+      });
+      yield* Effect.addFinalizer(() => Effect.sync(() => { delete host.seated; }));
+    }),
+  ),
+);
+
 const Seat = Html.component({
   name: 'Seat',
-  props: Schema.Struct({ ...widgetProps }),
+  props: Schema.Struct(widgetProps),
   model: Schema.Struct({ seated: Schema.Boolean }),
   message: Message,
-  reads: { members: { owner: Members, optional: true, report: ({ seated }) => ({ seated }) } },
 }).make({
   init: () => ({ seated: false }),
-  subscriptions: () => [MemberSets()],
   update: {
     SetSeated: ($, { seated }) => ({ seated }),
   },
-  view: (h, model) => {
-    const outlet = h.div.key('outlet').class('test-outlet');
-    return model.seated ? outlet.onMount(ThreadSeat({})) : outlet;
-  },
+  view: (h, model) =>
+    h.div
+      .key('outlet')
+      .class('test-outlet')
+      .onMount(SeatControl({}))
+      .children(model.seated ? ThreadCards(h, { key: 'cards', props: {} }) : null),
 });
 
-defineWidget('lf-test-seat', Seat, {
-  members: {
-    seated: { set: (seated) => Message.SetSeated({ seated: Boolean(seated) }) },
-  },
-});
+export default defineWidget('lf-test-seat', Seat);
 """
     page = open_page(
         browser,
@@ -532,34 +553,39 @@ def test_moving_a_datum_seat_keeps_the_active_composer_focus_and_caret(browser, 
         "example": '<lf-test-seat id="seat"></lf-test-seat>',
     }
     module = """
-import { Component, Effect, Html, Mount, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, Members, MemberSets, widgetProps } from '/runtime/effect-widget.js';
-import { ComposeThread, ThreadSeat } from '/runtime/threads.js';
+import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { ComposeThread, ThreadCards } from '/runtime/threads.js';
 
-const Host = Schema.instanceOf(HTMLElement);
 const Message = UiSchema.TaggedEnum({
   SetSide: { side: Schema.NullOr(Schema.Literals(['a', 'b'])) },
   Compose: {},
 });
 
-const ReportDrawn = Mount.make(
-  'ReportMoveSeatDrawn',
-  { args: { host: Host } },
-  (_node, { host }) =>
-    Effect.sync(() => {
+const MoveSeatControl = Mount.makeStream('ReportMoveSeatDrawn', { args: {} }, (node) =>
+  Stream.callback((queue) =>
+    Effect.gen(function* () {
+      const host = node.closest('lf-test-seat');
+      if (!host) return;
       host.dispatchEvent(new CustomEvent('drawn', { detail: { value: null } }));
-    }).pipe(Effect.as(Component.noop)),
+      Object.defineProperty(host, 'side', {
+        configurable: true,
+        set(side) {
+          Queue.offerUnsafe(queue, Message.SetSide({ side }));
+        },
+      });
+      yield* Effect.addFinalizer(() => Effect.sync(() => { delete host.side; }));
+    }),
+  ),
 );
 
 const MoveSeat = Html.component({
   name: 'MoveSeat',
-  props: Schema.Struct({ ...widgetProps, host: Host }),
+  props: Schema.Struct(widgetProps),
   model: Schema.Struct({ side: Schema.NullOr(Schema.Literals(['a', 'b'])) }),
   message: Message,
-  reads: { members: { owner: Members, optional: true, report: ({ side }) => ({ side }) } },
 }).make({
   init: () => ({ side: 'a' }),
-  subscriptions: () => [MemberSets()],
   update: {
     SetSide: ($, { side }) => ({ side }),
     Compose: ($) => $.run(ComposeThread.make({ datum: 'row' })),
@@ -568,23 +594,22 @@ const MoveSeat = Html.component({
     h.section
       .attr('data-lf-datum', 'row')
       .style({ display: 'block', height: '360px', overflow: 'auto' })
-      .onMount(ReportDrawn({ host: h.props.host }))
+      .onMount(MoveSeatControl({}))
       .children(
         h.p.key('label').children('Source row'),
         h.button.key('open').class('open-compose').on('click', Message.Compose()).children('Comment'),
-        ...(['a', 'b']).map((name) => {
-          const box = h.div.key(`seat-${name}`).attr('data-seat', name);
-          return model.side === name ? box.onMount(ThreadSeat({ datum: 'row' })) : box;
-        }),
+        ...(['a', 'b']).map((name) =>
+          h.div
+            .key(`seat-${name}`)
+            .attr('data-seat', name)
+            .children(
+              model.side === name ? ThreadCards(h, { key: `cards-${name}`, props: { datum: 'row' } }) : null,
+            ),
+        ),
       ),
 });
 
-defineWidget('lf-test-seat', MoveSeat, {
-  inputs: (host) => ({ host }),
-  members: {
-    side: { set: (side) => Message.SetSide({ side }) },
-  },
-});
+export default defineWidget('lf-test-seat', MoveSeat);
 """
     page = open_page(
         browser,
@@ -619,7 +644,7 @@ defineWidget('lf-test-seat', MoveSeat, {
     )
     assert (
         page.evaluate(
-            "document.querySelector('.lf-fab-bar').parentElement.dataset.seat"
+            "document.querySelector('.lf-fab-bar').closest('[data-seat]').dataset.seat"
         )
         == "a"
     )
@@ -635,13 +660,13 @@ defineWidget('lf-test-seat', MoveSeat, {
     )
     assert (
         page.evaluate(
-            "document.querySelector('.lf-fab-bar').parentElement.dataset.seat"
+            "document.querySelector('.lf-fab-bar').closest('[data-seat]').dataset.seat"
         )
         == "b"
     )
     assert page.evaluate(
-        "document.querySelector('[data-seat=b]').hasAttribute('data-lf-thread-surface')"
+        "document.querySelector('[data-seat=b] [data-lf-thread-surface]') !== null"
     )
     assert not page.evaluate(
-        "document.querySelector('[data-seat=a]').hasAttribute('data-lf-thread-surface')"
+        "document.querySelector('[data-seat=a] [data-lf-thread-surface]') !== null"
     )

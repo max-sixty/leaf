@@ -1,0 +1,568 @@
+"""Unit and integration tests for Leaf's canonical CSS and JS linter.
+
+Covers all 10 CSS rules, all 17 JS rules (including package widget contract checks),
+`leaf package check` end-to-end integration on starter, author, and fixture packages,
+and parity between bundled packages and external author packages.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+
+from leaf.base.schema import BUNDLED_PACKAGES
+from leaf.base.state import PLUGIN_ROOT
+from leaf.pages.packages import cmd_package_check, cmd_package_init
+from leaf.source.css_lint import CssLintOptions, lint_css
+from leaf.source.js_lint import JsLintOptions, lint_js
+from leaf.source.package_lint import lint_package
+
+
+def _css(code: str, **kwargs) -> list:
+    found = lint_css(code, "probe.css", CssLintOptions(**kwargs))
+    for f in found:
+        assert str(f), f
+    return found
+
+
+def _js(code: str, **kwargs) -> list:
+    found = lint_js(code.encode("utf-8"), "probe.js", JsLintOptions(**kwargs))
+    for f in found:
+        assert str(f), f
+    return found
+
+
+def test_css_responsive_query_rule():
+    assert _css("@container (width >= 30rem) { .a { display: grid; } }") == []
+    assert _css("@media (height >= 30rem) { .a { display: grid; } }") == []
+    assert (
+        _css(
+            "@media (width <= 40rem) { .a { display: grid; } }",
+            disallow_media_width=False,
+        )
+        == []
+    )
+
+    media_width = _css(
+        "@media (width <= 40rem) { .a { display: grid; } }",
+        disallow_media_width=True,
+    )
+    assert [f.code for f in media_width] == ["css-responsive-query"]
+    assert media_width[0].values["kind"] == "media-width"
+
+    legacy_px = _css("@container (min-width: 640px) { .a { display: grid; } }")
+    assert len(legacy_px) == 2
+    assert {f.values["kind"] for f in legacy_px} == {"legacy-feature", "unit"}
+
+    import_media = _css(
+        '@import "./sub.css" screen and (max-width: 600px);',
+        disallow_media_width=True,
+    )
+    assert len(import_media) == 3
+    assert {f.values["kind"] for f in import_media} == {
+        "media-width",
+        "legacy-feature",
+        "unit",
+    }
+
+
+def test_css_layout_isolation_and_z_index():
+    assert _css(".layout-workspace { display: grid; }", is_layouts_css=True) == []
+    assert len(_css(".layout-workspace { font-size: 1rem; }", is_layouts_css=True)) == 1
+    assert len(_css(".layout-workspace .card { padding: 4px; }")) == 1
+    assert (
+        len(
+            _css(
+                ":host-context(.dark) .card { padding: 4px; }",
+                is_package=True,
+            )
+        )
+        == 1
+    )
+
+    assert _css(".local { z-index: 2; } .tok { z-index: var(--lf-z-panel); }") == []
+    assert [f.code for f in _css(".high { z-index: 20; }")] == [
+        "css-page-layer-z-index"
+    ]
+    assert [f.code for f in _css(".sci { z-index: 1e1; }")] == [
+        "css-page-layer-z-index"
+    ]
+    assert _css(":root > .lf-chrome { z-index: 1000; }", is_elements_css=True) == []
+
+
+def test_css_hover_media_rule():
+    assert (
+        _css("@media (hover: hover) { .btn:hover { background: var(--lf-card); } }")
+        == []
+    )
+    assert len(_css(".btn:hover { background: var(--lf-card); }")) == 1
+    assert len(_css(".btn:hover { --lf-motion-disclosure: 1s; }")) == 1
+    assert (
+        len(_css("@media (hover: none) { .btn { transition: opacity 150ms; } }")) == 1
+    )
+
+
+def test_css_has_and_selector_cost_rules():
+    assert _css(".a:has(> b) > .q { color: inherit; }") == []
+    assert [f.code for f in _css(".a:has(> b) > * { color: inherit; }")] == [
+        "css-has-typed-subject"
+    ]
+    assert [f.code for f in _css(".a:has(> b)::placeholder { color: inherit; }")] == [
+        "css-has-typed-subject"
+    ]
+    assert [
+        f.code for f in _css("@scope (div:has(> lf-toc)) { .x { color: inherit; } }")
+    ] == ["css-has-typed-subject"]
+
+    assert [f.code for f in _css(".a:has(:focus) > .c { color: inherit; }")] == [
+        "css-no-has-focus"
+    ]
+    assert [
+        f.code for f in _css(".a:has([data-lf-focus]) > .c { color: inherit; }")
+    ] == ["css-no-has-focus"]
+
+    assert _css(".lead:has(~ .tail) { color: inherit; }") == []
+    assert [f.code for f in _css("p:has(~ .tail) { color: inherit; }")] == [
+        "css-has-sibling-subject"
+    ]
+
+    assert [
+        f.code
+        for f in _css(
+            "@scope (lf-options) { :scope:has(> lf-option) { display: block; } }"
+        )
+    ] == ["css-has-named-anchor"]
+    assert (
+        _css(
+            "@scope (lf-options) { :scope:where(lf-options):has(> lf-option) { display: block; } }"
+        )
+        == []
+    )
+
+    assert (
+        _css(
+            ":is(.a, .b) { color: inherit; }",
+            check_selector_subject_key=True,
+        )[0].code
+        == "css-selector-subject-key"
+    )
+    assert (
+        _css(
+            ".a ~ .b { color: inherit; }",
+            check_selector_subject_key=True,
+        )[0].code
+        == "css-selector-subject-key"
+    )
+    assert (
+        _css(
+            ".wrap .a ~ .b { color: inherit; }",
+            check_selector_subject_key=True,
+        )
+        == []
+    )
+
+    assert (
+        _css("button { color: inherit; }", check_widget_shadow_scoped=True)[0].code
+        == "css-widget-shadow-scoped"
+    )
+    assert (
+        _css(
+            ":host(lf-demo) button { color: inherit; }", check_widget_shadow_scoped=True
+        )
+        == []
+    )
+
+    assert [f.code for f in _css("lf-demo:not(:defined)::before { content: ''; }")] == [
+        "css-no-defined-pseudo"
+    ]
+    assert [f.code for f in _css("lf-demo:defined { display: block; }")] == [
+        "css-no-defined-pseudo"
+    ]
+    assert [
+        f.code
+        for f in _css("@scope (lf-demo:not(:defined)) { .a { color: inherit; } }")
+    ] == ["css-no-defined-pseudo"]
+    assert _css("lf-demo:not([data-lf-rendered]) { display: block; }") == []
+
+    # 1. `:has()` on `:root`, `html`, `body`, or `.lf-chrome`
+    # Direct-child `:root:has(> .keyed)` is allowed (#6245: avoids a root attribute
+    # that forces Firefox to walk the whole document); descendant/wide forms fail.
+    assert (
+        _css(
+            ":root:has(> .lf-chrome[data-lf-annotations-hidden]) lf-toc { color: inherit; }"
+        )
+        == []
+    )
+    assert [f.code for f in _css(":root:has(.lf-chrome) .x { color: inherit; }")] == [
+        "css-has-typed-subject"
+    ]
+    assert [
+        f.code for f in _css(":root:has(> .lf-chrome .pin) .x { color: inherit; }")
+    ] == ["css-has-typed-subject"]
+    assert [f.code for f in _css(":root:has(> div) .x { color: inherit; }")] == [
+        "css-has-typed-subject"
+    ]
+    assert [f.code for f in _css("body:has(> .modal) .x { color: inherit; }")] == [
+        "css-has-typed-subject"
+    ]
+    assert [f.code for f in _css(".lf-chrome:has(> .bar) .x { color: inherit; }")] == [
+        "css-has-typed-subject"
+    ]
+    # 2. `:has(> ...)` before a later compound on an unkeyed container without descendant guard
+    assert [
+        f.code
+        for f in _css("table:has(> * > tr > th) > * > tr > td { color: inherit; }")
+    ] == ["css-has-typed-subject"]
+    assert (
+        _css(
+            "table:has(th):has(> thead > tr > th) > tbody > tr > td { color: inherit; }"
+        )
+        == []
+    )
+    assert _css(".card:has(> .head) > .body { color: inherit; }") == []
+    # 3. Unkeyed `::highlight(...)`
+    assert [f.code for f in _css("::highlight(lf-search) { background: yellow; }")] == [
+        "css-highlight-keyed"
+    ]
+    assert [
+        f.code for f in _css(":root::highlight(lf-search) { background: yellow; }")
+    ] == ["css-highlight-keyed"]
+    assert (
+        _css("[data-lf-marked-words]::highlight(lf-search) { background: yellow; }")
+        == []
+    )
+    assert _css("lf-old *::highlight(lf-search) { background: yellow; }") == []
+    # 4. Focus mark in ancestor compound before type-only subject
+    assert [f.code for f in _css(".box:focus-within small { opacity: 1; }")] == [
+        "css-focus-ancestor-type"
+    ]
+    assert [f.code for f in _css("[data-lf-focus-within] td { color: inherit; }")] == [
+        "css-focus-ancestor-type"
+    ]
+    assert _css(".box:focus-within .help { opacity: 1; }") == []
+    # 5. From-end positional pseudo without keyed/custom subject or filtered ancestor
+    assert [f.code for f in _css("p:last-of-type { margin: 0; }")] == [
+        "css-from-end-position"
+    ]
+    assert [f.code for f in _css("main li:nth-last-child(2) { margin: 0; }")] == [
+        "css-from-end-position"
+    ]
+    assert _css("[data-lf-authored]:last-of-type { margin: 0; }") == []
+    assert _css("lf-option:last-of-type { margin: 0; }") == []
+    assert _css(".card > p:last-of-type { margin: 0; }") == []
+
+
+def test_js_migrated_runtime_and_package_rules():
+    # Placements and focus
+    assert _js('focusDestination(el, "move");') == []
+    assert [f.code for f in _js("el.focus();")] == ["js-placement"]
+    assert [f.code for f in _js('el["focus"]();')] == ["js-placement"]
+    assert [f.code for f in _js("el.scrollIntoView();")] == ["js-placement"]
+    assert [f.code for f in _js("focusDestination(el);")] == ["js-placement"]
+    assert (
+        _js(
+            'import { HtmlCommand } from "/vendor/effect-ui.js"; HtmlCommand.scrollIntoView(r);'
+        )
+        == []
+    )
+
+    # Scroll writes + bound: "end"
+    assert _js('box.scrollTo({ top: 0, behavior: "instant" });') == []
+    assert [f.code for f in _js("box.scrollTop = 10;")] == ["js-scroll-write"]
+    assert [f.code for f in _js('box["scrollTop"] = 10;')] == ["js-scroll-write"]
+    assert [f.code for f in _js("box.scrollTo(0, 10);")] == ["js-scroll-write"]
+    assert [f.code for f in _js("box.scrollTo({ top: 10 });")] == ["js-scroll-write"]
+    assert [
+        f.code
+        for f in _js(
+            'box.scrollTo({ top: 999, behavior: "instant" });',
+            is_package=True,
+            is_bound_end_widget=True,
+        )
+    ] == ["js-scroll-write"]
+
+    # History, rendering globals, randomUUID, top-level await, children spread
+    assert [f.code for f in _js('history.pushState({}, "", "#x");')] == [
+        "js-history-write"
+    ]
+    assert [f.code for f in _js('history["replaceState"]({}, "", "#x");')] == [
+        "js-history-write"
+    ]
+    assert [f.code for f in _js("requestAnimationFrame(fn);")] == [
+        "js-rendering-global"
+    ]
+    assert [f.code for f in _js('window["requestAnimationFrame"](fn);')] == [
+        "js-rendering-global"
+    ]
+    assert [f.code for f in _js("new ResizeObserver(fn);")] == ["js-rendering-global"]
+    assert [f.code for f in _js("crypto.randomUUID();")] == ["js-random-uuid"]
+    assert [f.code for f in _js("await fetchData();")] == ["js-top-level-await"]
+    assert _js("async function go() { await fetchData(); }") == []
+    assert [f.code for f in _js("h.div.children(...rows);")] == ["js-children-spread"]
+    assert _js("h.div.children(rows);") == []
+
+    # Layout isolation, controls-by-role, spelled keys (including unicode escape), focus listeners
+    assert [f.code for f in _js('el.closest(".layout-workspace");')] == [
+        "js-layout-isolation"
+    ]
+    assert [f.code for f in _js('btn.className = "lf-btn";')] == ["js-controls-by-role"]
+    assert [f.code for f in _js('const tip = "— x closes";')] == ["js-spelled-key"]
+    assert [f.code for f in _js('const tip = "\\u2014 x closes";')] == [
+        "js-spelled-key"
+    ]
+    assert [f.code for f in _js('el.addEventListener("focusin", fn);')] == [
+        "js-focus-listener"
+    ]
+    assert [f.code for f in _js('document.addEventListener("focus", fn);')] == [
+        "js-focus-listener"
+    ]
+    assert _js('el.addEventListener("focus", fn);') == []
+
+    # Native `title` attributes outside `<iframe>` and `document.title`
+    assert [f.code for f in _js('h.span.attr("title", "tip");')] == ["js-no-title-attr"]
+    assert [f.code for f in _js('h.span.attrs({ title: "tip" });')] == [
+        "js-no-title-attr"
+    ]
+    assert [f.code for f in _js('el.setAttribute("title", "tip");')] == [
+        "js-no-title-attr"
+    ]
+    assert [f.code for f in _js('el.title = "tip";')] == ["js-no-title-attr"]
+    assert _js('h.iframe.class("f").attr("title", "Preview");') == []
+    assert _js('iframe.setAttribute("title", "Preview");') == []
+    assert [f.code for f in _js('keyframe.setAttribute("title", "Tip");')] == [
+        "js-no-title-attr"
+    ]
+    assert _js('document.title = "Page";') == []
+    assert _js("attributes.title = label;", allow_title_attr=True) == []
+    from leaf.source.package_lint import PackageLintContext, package_js_options
+
+    pkg_ctx = PackageLintContext(
+        chrome_sheets=frozenset(),
+        page_side=frozenset(),
+        shadow_sheets=frozenset(),
+        motion_vars=frozenset(),
+        bound_end=frozenset(),
+    )
+    assert (
+        lint_js(
+            b'el.setAttribute("title", "tip");',
+            "widgets/demo.js",
+            package_js_options("widgets/demo.js", pkg_ctx),
+        )
+        == []
+    )
+    assert [
+        f.code
+        for f in lint_js(
+            b'el.setAttribute("title", "tip");',
+            "widgets/demo.js",
+            package_js_options("widgets/demo.js", pkg_ctx, allow_title_attr=False),
+        )
+    ] == ["js-no-title-attr"]
+
+
+def test_js_high_precision_package_widget_rules():
+    # Component: Lit / LeafElement / attachShadow flagged; plain custom elements allowed
+    assert [
+        f.code for f in _js('import { html } from "/vendor/lit.js";', is_package=True)
+    ] == ["js-widget-component"]
+    assert [f.code for f in _js("class X extends LeafElement {}", is_package=True)] == [
+        "js-widget-component"
+    ]
+    assert [
+        f.code for f in _js('this.attachShadow({ mode: "open" });', is_package=True)
+    ] == ["js-widget-component"]
+    assert (
+        _js(
+            'customElements.define("lf-plain", class extends HTMLElement { connectedCallback() {} });',
+            is_package=True,
+        )
+        == []
+    )
+
+    # State: browser storage flagged; plain fetch/timers allowed
+    assert [
+        f.code for f in _js('localStorage.setItem("k", "v");', is_package=True)
+    ] == ["js-widget-state"]
+    assert [
+        f.code for f in _js('window["sessionStorage"].getItem("k");', is_package=True)
+    ] == ["js-widget-state"]
+    assert [f.code for f in _js('document.cookie = "a=1";', is_package=True)] == [
+        "js-widget-state"
+    ]
+    assert _js('fetch("/api"); setInterval(tick, 1000);', is_package=True) == []
+
+    # Keyboard: global window/document key listeners flagged; element-local combobox allowed
+    assert [
+        f.code for f in _js('window.addEventListener("keydown", fn);', is_package=True)
+    ] == ["js-widget-keyboard"]
+    assert [
+        f.code for f in _js('document.addEventListener("keyup", fn);', is_package=True)
+    ] == ["js-widget-keyboard"]
+    assert _js('input.addEventListener("keydown", fn);', is_package=True) == []
+
+    # Time, Web Animations API keyframes, viewport-width matchMedia
+    assert [
+        f.code for f in _js('new Intl.RelativeTimeFormat("en");', is_package=True)
+    ] == ["js-widget-time"]
+    assert [
+        f.code
+        for f in _js(
+            "el.animate([{ opacity: 0 }, { opacity: 1 }], 150);", is_package=True
+        )
+    ] == ["js-widget-motion"]
+    assert _js("chart.animate(dt);", is_package=True) == []
+    assert [
+        f.code for f in _js('matchMedia("(min-width: 600px)");', is_package=True)
+    ] == ["js-widget-viewport-width"]
+    assert _js('matchMedia("(prefers-reduced-motion: reduce)");', is_package=True) == []
+
+
+def test_package_check_and_copy_parity(tmp_path: Path):
+    # 1. Starter package passes with zero lint findings.
+    starter = tmp_path / "clean-kit"
+    cmd_package_init(starter, widgets=("lf-choice",))
+    clean = cmd_package_check(starter, render=False)
+    assert clean["status"] == 0
+    assert clean["findings"] == []
+
+    # 2. `chrome.css` and sheets it imports keep viewport media queries allowed.
+    (starter / "styles").mkdir(exist_ok=True)
+    (starter / "styles" / "chrome-part.css").write_text(
+        "@media (width <= 40rem) { [part~='panel'] { --lf-r: 4px; } }\n"
+    )
+    (starter / "chrome.css").write_text('@import "./styles/chrome-part.css";\n')
+    assert cmd_package_check(starter, render=False)["findings"] == []
+
+    # 3. Violations surface as structured advice with no prose duplicated in `values`.
+    (starter / "defaults.css").write_text(
+        "@media (max-width: 600px) { lf-choice { z-index: 99; } }\n"
+    )
+    (starter / "widgets" / "lf-choice.js").write_text(
+        'import { html } from "/vendor/lit.js";\n'
+        'localStorage.setItem("x", "1");\n'
+        'window.addEventListener("keydown", () => {});\n'
+        'new Intl.RelativeTimeFormat("en");\n'
+    )
+    dirty = cmd_package_check(starter, render=False)
+    assert dirty["status"] == 0
+    codes = {f["code"] for f in dirty["findings"]}
+    assert {
+        "css-responsive-query",
+        "css-page-layer-z-index",
+        "js-widget-component",
+        "js-widget-state",
+        "js-widget-keyboard",
+        "js-widget-time",
+    } <= codes
+    for finding in dirty["findings"]:
+        assert "message" not in finding["values"], finding
+        assert finding["text"]
+
+    # 4. Copying a bundled package (`default`) elsewhere produces the exact same 0 findings.
+    copied_default = tmp_path / "default-copy"
+    shutil.copytree(BUNDLED_PACKAGES / "default", copied_default)
+    assert lint_package(copied_default) == []
+
+    # 5. Author-style test fixtures pass without false positives on plain custom elements
+    #    or combobox key handlers.
+    fixtures = PLUGIN_ROOT / "tests/fixtures/packages"
+    for pkg in sorted(p for p in fixtures.iterdir() if p.is_dir()):
+        findings = lint_package(pkg)
+        false_positives = [
+            f
+            for f in findings
+            if f.code in {"js-widget-keyboard", "js-widget-state", "js-widget-time"}
+        ]
+        assert false_positives == [], (pkg.name, false_positives)
+        # Note: `controls/widgets/lf-select.js` intentionally simulates a third-party
+        # shadow-DOM component with `attachShadow`, so only `controls` triggers that one.
+        if pkg.name != "controls":
+            assert [f for f in findings if f.code == "js-widget-component"] == [], (
+                pkg.name,
+                findings,
+            )
+
+
+def test_bound_end_registry_from_composition(tmp_path: Path):
+    pkg = tmp_path / "feed-kit"
+    pkg.mkdir()
+    (pkg / "registry.json").write_text(
+        json.dumps(
+            {
+                "lf-feed": {
+                    "description": "Bounded live feed.",
+                    "bound": "end",
+                    "example": '<lf-feed id="feed"></lf-feed>',
+                }
+            }
+        )
+    )
+    (pkg / "widgets").mkdir()
+    (pkg / "widgets" / "lf-feed.js").write_text(
+        'export function bump(el) { el.scrollTo({ top: 999, behavior: "instant" }); }\n'
+    )
+    res = cmd_package_check(pkg, render=False)
+    assert res["status"] == 0
+    assert any(f["code"] == "js-scroll-write" for f in res["findings"])
+
+
+def test_page_check_lints_local_packages_and_page_widgets(tmp_path: Path, monkeypatch):
+    """`page check` runs canonical CSS/JS lint on local packages copied into the page
+    and on `page/widgets/*.js`, without policing ordinary page scripts outside `widgets/`."""
+    from leaf.pages.validation.command import cmd_check
+    from leaf.pages.vendoring import cmd_init
+
+    pkg = tmp_path / "demo-kit"
+    (pkg / "widgets").mkdir(parents=True)
+    (pkg / "registry.json").write_text(
+        json.dumps(
+            {
+                "lf-chip": {
+                    "description": "A demo chip.",
+                    "example": '<lf-chip id="c1"></lf-chip>',
+                }
+            }
+        )
+    )
+    (pkg / "defaults.css").write_text(
+        "@media (max-width: 600px) { lf-chip { display: block; } }\n"
+    )
+    (pkg / "widgets" / "lf-chip.js").write_text(
+        "export const x = h.div.children(...items);\n"
+    )
+
+    monkeypatch.chdir(tmp_path)
+    page = tmp_path / "demo-page"
+    assert cmd_init(page, ("reading", "./demo-kit"))["packages"] == [
+        "reading",
+        "./packages/demo-kit",
+    ]
+    (page / "index.html").write_text(
+        "<!doctype html><html><head><title>Demo</title></head><body><main>"
+        '<h1 id="t">Demo</h1><lf-chip id="c1"></lf-chip>'
+        "</main></body></html>"
+    )
+    # Page-local widget module is linted; ordinary page helper script is not.
+    (page / "page" / "widgets").mkdir(parents=True)
+    (page / "page" / "registry.json").write_text(
+        json.dumps(
+            {
+                "lf-local": {
+                    "description": "A page-local widget.",
+                    "example": '<lf-local id="l1"></lf-local>',
+                }
+            }
+        )
+    )
+    (page / "page" / "widgets" / "lf-local.js").write_text(
+        "export const fmt = new Intl.RelativeTimeFormat('en');\n"
+    )
+    (page / "page" / "helper.js").write_text(
+        "export const saved = localStorage.getItem('demo');\n"
+    )
+
+    codes = {f["code"] for f in cmd_check(page, render=False)["findings"]}
+    assert {"css-responsive-query", "js-children-spread", "js-widget-time"} <= codes
+    assert "js-browser-storage" not in codes

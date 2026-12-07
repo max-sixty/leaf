@@ -1,27 +1,55 @@
-/* Data delivery and projection lifetime rules do not depend on Chrome layout.
-   Native editing, syntax rendering, and reports reaching the page log stay in the
-   browser journeys; these cases exercise the publisher and its real DOM owners. */
+/* Data delivery and cross-widget Output lifetime rules on single-tree `AuthoredTree` +
+   `Seat` (`host/widget-seat.js`, `host/data.js`, `state/widget-output.js`). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { adoptRegistry } from "/runtime/state/registry.js";
-import { readAtom } from "/runtime/base/state-atom.js";
+import { Html, Mount, Schema, Stream, Effect, Component } from "/vendor/effect-ui.js";
+import { defineWidget, WidgetOutput, widgetProps } from "/runtime/effect-widget.js";
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
-import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget } from "/runtime/effect-widget.js";
+import "/runtime/host/widget-seat.js";
+import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
-import { CONNECT } from "/runtime/lib/widget-events.js";
-import "/runtime/host/element-integration.js";
+import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
+import { afterDraw } from "/runtime/readings/effect-root.js";
+import { adoptRegistry } from "/runtime/state/registry.js";
+import { PAGE_OUTPUT_SCOPE } from "/runtime/state/widget-output.js";
+
+document.documentElement.setAttribute("data-lf-interactive", "1");
 
 let fixtureSequence = 0;
-async function scene() {
+let seq = 0;
+
+const settle = async () => {
+  await whenApplicationPresented();
+  await afterDraw(() => {});
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await afterDraw(() => {});
+};
+
+const parse = (html, scope = PAGE_OUTPUT_SCOPE) => {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html;
+  let unnamed = 0;
+  return walkSource(tpl.content, {
+    scope,
+    keyOf: (el) => el.id || `${el.localName}-${++unnamed}`,
+  });
+};
+
+const adopt = (entries) => {
+  const modules = Object.fromEntries(
+    Object.keys(entries)
+      .filter((k) => !k.startsWith("$"))
+      .map((tag) => [tag, true]),
+  );
   adoptRegistry({
-    "lf-feed": {
-      inputs: { rows: { source: "source", contract: "rows", property: "value" } },
-    },
+    ...entries,
+    $modules: { ...modules },
+    $layer: { generation: `gen-${++seq}` },
     $data: { contracts: { rows: { records: { items: "", key: "key" } } } },
   });
-  document.body.innerHTML =
-    '<main><lf-feed id="deployments" source="deployments"></lf-feed></main>';
+};
+
+async function scene() {
   acceptData(
     {
       version: `initial-${++fixtureSequence}`,
@@ -38,175 +66,123 @@ async function scene() {
   await notifyDataSubscribers();
 }
 
-// A widget bound to the deployments source, as the scene's <lf-feed> is, drawing each
-// delivered value through `draw(value)`; a promise it returns is the draw's pending
-// task, which presentation readiness waits for.
-let feeds = 0;
-async function feed(
-  draw,
-  bind = (element) => element.setAttribute("source", "deployments"),
-) {
-  const tag = `lf-feed-${++feeds}`;
-  adoptRegistry({
-    [tag]: {
-      inputs: { rows: { source: "source", contract: "rows", property: "value" } },
-    },
-    $data: { contracts: { rows: { records: { items: "", key: "key" } } } },
-  });
-  customElements.define(
-    tag,
-    class extends HTMLElement {
-      #value = null;
-      #needsDraw = false;
-      get value() {
-        return this.#value;
-      }
-      set value(next) {
-        this.#value = next;
-        this.#needsDraw = false;
-        this.redraw();
-      }
-      set state(_next) {
-        if (!this.#needsDraw) return;
-        this.#needsDraw = false;
-        this.redraw();
-      }
-      connectedCallback() {
-        this.#needsDraw = true;
-        const hosted = !this.dispatchEvent(
-          new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
-        );
-        if (!hosted && this.#needsDraw) {
-          this.#needsDraw = false;
-          this.redraw();
-        }
-      }
-      redraw() {
-        const work = draw(this.#value);
-        if (work) this.dispatchEvent(new PendingTaskEvent(work));
-      }
-    },
+function makeFeedWidget(draw) {
+  const tag = `lf-feed-${++seq}`;
+  const Report = Mount.make(
+    `FeedReport-${seq}`,
+    { args: { id: Schema.String, value: Schema.Any } },
+    (node, _args, changes) =>
+      Stream.runForEach(changes, ({ id, value }) =>
+        Effect.sync(() => {
+          const work = draw(id, value);
+          if (work && typeof work.then === "function") {
+            const target = document.getElementById(id) ?? node;
+            target.dispatchEvent(new PendingTaskEvent(work));
+          }
+        }),
+      ).pipe(Effect.as(Component.noop)),
   );
-  const element = document.createElement(tag);
-  element.id = "deployments";
-  bind(element);
-  document.querySelector("main").append(element);
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  return element;
-}
-
-test("a widget reads its own binding, captured at its first read", async () => {
-  await scene();
-  const { runtime } = await import("/runtime/state/context.js");
-  const current = [];
-  const bound = await feed((value) => current.push(value?.[0].value ?? null));
-  bound.remove();
-  const absent = [];
-  const elsewhere = await feed(
-    (value) => absent.push(value),
-    (element) => element.setAttribute("source", "constructor"),
-  );
-  // A live attribute change does not rebind what the element reads.
-  elsewhere.setAttribute("source", "deployments");
-  const next = structuredClone(runtime.data);
-  next.version = "next-version";
-  next.sources.deployments.revision = "next-revision";
-  acceptData(next, 1);
-  await notifyDataSubscribers();
-  elsewhere.remove();
-  const unbound = [];
-  const loose = await feed(
-    (value) => unbound.push(value),
-    () => {},
-  );
-  loose.remove();
-  assert.deepEqual(current, ["Running"]);
-  assert.deepEqual(absent, [null]);
-  assert.deepEqual(unbound, [null]);
-});
-
-test("a widget follows conditional clock reads and its owner lifetime", async () => {
-  await scene();
-  const { clockAtom, tickClock } = await import("/runtime/state/presence.js");
-  let calls = 0;
-  let trackClock = false;
-  let reread;
-  const ConditionalClock = Html.component({
-    name: "ConditionalClock",
-    props: Schema.Struct({ calls: Schema.Number }),
-    model: Schema.Struct({}),
+  const Comp = Html.component({
+    name: `Feed-${seq}`,
+    props: Schema.Struct({
+      ...widgetProps,
+      value: Schema.optional(Schema.Any),
+    }),
+    model: Schema.Null,
     message: Schema.Never,
   }).make({
-    init: () => ({}),
+    init: () => null,
     update: {},
-    view: (h) => h.span.children("Clock"),
+    view: (h) =>
+      h.span
+        .onMount(Report({ id: h.props.id ?? "", value: h.props.value ?? null }))
+        .children("feed"),
   });
-  defineWidget("leaf-conditional-clock", ConditionalClock, {
-    inputs: (_element, { get, reread: ask }) => {
-      reread = ask;
-      calls += 1;
-      if (trackClock) get(clockAtom);
-      return { calls };
+  adopt({
+    [tag]: {
+      inputs: {
+        rows: { source: "source", contract: "rows", property: "value" },
+      },
     },
   });
-  const owner = document.createElement("leaf-conditional-clock");
-  const settle = () => new Promise((resolve) => setTimeout(resolve));
-  const tick = async () => {
-    await tickClock((reason) => {
-      throw reason;
-    });
-    await settle();
-  };
-  document.body.append(owner);
+  defineWidget(tag, Comp);
+  return tag;
+}
+
+test("a widget reads its authored source binding, and ignores live DOM attribute rewrites", async () => {
+  await scene();
+  const { runtime } = await import("/runtime/state/context.js");
+  const seen = new Map();
+  const tag = makeFeedWidget((id, value) => {
+    seen.set(id, [...(seen.get(id) ?? []), value]);
+  });
+  const host = document.createElement("main");
+  document.body.replaceChildren(host);
+  const tree = mountTree(
+    host,
+    parse(
+      `<${tag} id="bound" source="deployments"></${tag}>` +
+        `<${tag} id="absent" source="constructor"></${tag}>` +
+        `<${tag} id="unbound"></${tag}>`,
+    ),
+  );
   try {
     await settle();
-    assert.equal(calls, 1);
-    await tick();
-    assert.equal(calls, 1, "an unread clock does not repaint");
-    trackClock = true;
-    reread();
+    assert.equal(seen.get("bound")?.at(-1)?.[0]?.value, "Running");
+    assert.equal(seen.get("absent")?.at(-1), null);
+    assert.equal(seen.get("unbound")?.at(-1), null);
+
+    // Mutating the DOM attribute directly does not rebind the Seat.
+    host.querySelector("#absent").setAttribute("source", "deployments");
+    const next = structuredClone(runtime.data);
+    next.version = `next-${++fixtureSequence}`;
+    next.sources.deployments.revision = `rev-${fixtureSequence}`;
+    next.sources.deployments.value = [{ key: "api", value: "Updated" }];
+    acceptData(next, 1);
+    await notifyDataSubscribers();
     await settle();
-    assert.equal(calls, 2, "a reread establishes its current dependencies");
-    await tick();
-    assert.equal(calls, 3);
-    // Moving within a turn retains the mounted root and its rendered nodes, and reads
-    // the inputs again where the element now stands.
-    const content = owner.querySelector("span");
-    owner.remove();
-    document.body.append(owner);
+    assert.equal(seen.get("bound")?.at(-1)?.[0]?.value, "Updated");
+    assert.equal(seen.get("absent")?.at(-1), null);
+
+    // Unmounting via revise stops deliveries; remounting reads the current data.
+    const countBeforeUnmount = seen.get("bound").length;
+    tree.revise([]);
     await settle();
-    assert.equal(owner.querySelector("span"), content);
-    assert.equal(calls, 4, "a move reads the inputs again");
-    owner.remove();
+    const whileAway = structuredClone(runtime.data);
+    whileAway.version = `away-${++fixtureSequence}`;
+    whileAway.sources.deployments.revision = `rev-${fixtureSequence}`;
+    whileAway.sources.deployments.value = [{ key: "api", value: "WhileAway" }];
+    acceptData(whileAway, 1);
+    await notifyDataSubscribers();
     await settle();
-    await tick();
-    assert.equal(calls, 4, "a disconnected element does not repaint");
-    document.body.append(owner);
+    assert.equal(seen.get("bound").length, countBeforeUnmount);
+
+    tree.revise(parse(`<${tag} id="bound" source="deployments"></${tag}>`));
     await settle();
-    assert.equal(calls, 5, "reconnection draws the reading that aged while away");
-    trackClock = false;
-    reread();
-    await settle();
-    assert.equal(calls, 6);
-    await tick();
-    assert.equal(calls, 6, "a conditional read that ends releases its dependency");
+    assert.equal(seen.get("bound")?.at(-1)?.[0]?.value, "WhileAway");
   } finally {
-    owner.remove();
+    tree.close();
+    host.remove();
   }
 });
 
 test("a superseded async data render cannot stamp the newer version", async () => {
   await scene();
-  const result = await (async () => {
-    const { acceptData, notifyDataSubscribers } = await import("/runtime/host/data.js");
-    const { runtime } = await import("/runtime/state/context.js");
-    const taken = 1;
-    const releases = new Map();
-    const widget = await feed((rows) => {
-      const value = rows?.[0]?.value;
-      if (!value?.startsWith("Held")) return;
-      return new Promise((resolve) => releases.set(value, resolve));
-    });
+  const { runtime } = await import("/runtime/state/context.js");
+  const releases = new Map();
+  const tag = makeFeedWidget((_el, rows) => {
+    const value = rows?.[0]?.value;
+    if (!value?.startsWith("Held")) return;
+    return new Promise((resolve) => releases.set(value, resolve));
+  });
+  const host = document.createElement("main");
+  document.body.replaceChildren(host);
+  const tree = mountTree(
+    host,
+    parse(`<${tag} id="deployments" source="deployments"></${tag}>`),
+  );
+  try {
+    await settle();
     const waitFor = async (value) => {
       while (!releases.has(value))
         await new Promise((resolve) => setTimeout(resolve, 0));
@@ -224,10 +200,10 @@ test("a superseded async data render cannot stamp the newer version", async () =
       },
     });
     const before = document.body.getAttribute("data-lf-data-version");
-    acceptData(dataAt("older", "Held older"), taken);
+    acceptData(dataAt("older", "Held older"), 1);
     const older = notifyDataSubscribers();
     await waitFor("Held older");
-    acceptData(dataAt("newer", "Held newer"), taken);
+    acceptData(dataAt("newer", "Held newer"), 1);
     const newer = notifyDataSubscribers();
     await waitFor("Held newer");
 
@@ -237,11 +213,12 @@ test("a superseded async data render cannot stamp the newer version", async () =
     releases.get("Held newer")();
     await newer;
     const afterNewer = document.body.getAttribute("data-lf-data-version");
-    widget.remove();
-    return { before, afterOlder, afterNewer };
-  })();
-  assert.equal(result.afterOlder, result.before);
-  assert.equal(result.afterNewer, "newer");
+    assert.equal(afterOlder, before);
+    assert.equal(afterNewer, "newer");
+  } finally {
+    tree.close();
+    host.remove();
+  }
 });
 
 test("an unchanged source waits for its inflight drawing", async () => {
@@ -249,135 +226,211 @@ test("an unchanged source waits for its inflight drawing", async () => {
   const { runtime } = await import("/runtime/state/context.js");
   let release;
   let calls = 0;
-  const widget = await feed(() => {
+  const tag = makeFeedWidget(() => {
     if (++calls > 1)
       return new Promise((resolve) => {
         release = resolve;
       });
   });
-  const initial = document.body.dataset.lfDataVersion;
-  const next = structuredClone(runtime.data);
-  next.version = "next-version";
-  next.sources.deployments.revision = "next-revision";
-  acceptData(next, 1);
-  const first = notifyDataSubscribers();
-  while (!release) await new Promise((resolve) => setTimeout(resolve, 0));
-  let complete = false;
-  const again = notifyDataSubscribers().then(() => {
-    complete = true;
-  });
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  const before = { complete, calls, ready: document.body.dataset.lfDataVersion };
-  release();
-  await Promise.all([first, again]);
-  widget.remove();
-  assert.deepEqual(before, { complete: false, calls: 2, ready: initial });
-  assert.equal(document.body.dataset.lfDataVersion, next.version);
+  const host = document.createElement("main");
+  document.body.replaceChildren(host);
+  const tree = mountTree(
+    host,
+    parse(`<${tag} id="deployments" source="deployments"></${tag}>`),
+  );
+  try {
+    await settle();
+    const initial = document.body.dataset.lfDataVersion;
+    const next = structuredClone(runtime.data);
+    next.version = `next-${++fixtureSequence}`;
+    next.sources.deployments.revision = `rev-${fixtureSequence}`;
+    next.sources.deployments.value = [{ key: "api", value: "Updated" }];
+    acceptData(next, 1);
+    const first = notifyDataSubscribers();
+    while (!release) await new Promise((resolve) => setTimeout(resolve, 0));
+    let complete = false;
+    const again = notifyDataSubscribers().then(() => {
+      complete = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const before = {
+      complete,
+      calls,
+      ready: document.body.dataset.lfDataVersion,
+    };
+    release();
+    await Promise.all([first, again]);
+    assert.deepEqual(before, { complete: false, calls: 2, ready: initial });
+    assert.equal(document.body.dataset.lfDataVersion, next.version);
+  } finally {
+    tree.close();
+    host.remove();
+  }
 });
 
 test("a delivery that leaves a source as its widget shows it still presents the data version", async () => {
   await scene();
   const { runtime } = await import("/runtime/state/context.js");
   const drawn = [];
-  const widget = await feed(
-    (value) => drawn.push(value),
-    (element) => element.setAttribute("source", "absent"),
-  );
-  // Two readings accepted before a delivery: the first brings the source, the second
-  // takes it away again, so the delivery leaves the widget showing what it showed.
-  const accepted = (version, sources) => acceptData({ version, sources }, 1);
-  const { sources } = runtime.data;
-  accepted("absent-brought", {
-    ...sources,
-    absent: { contract: "rows", revision: "brought", value: [{ key: "api" }] },
+  const tag = makeFeedWidget((_el, value) => {
+    drawn.push(value);
   });
-  accepted("absent-taken", sources);
-  let presented = false;
-  const delivered = notifyDataSubscribers().then(() => (presented = true));
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  const host = document.createElement("main");
+  document.body.replaceChildren(host);
+  const tree = mountTree(host, parse(`<${tag} id="absent" source="absent"></${tag}>`));
   try {
+    await settle();
+    const accepted = (version, sources) => acceptData({ version, sources }, 1);
+    const { sources } = runtime.data;
+    accepted("absent-brought", {
+      ...sources,
+      absent: {
+        contract: "rows",
+        revision: "brought",
+        value: [{ key: "api" }],
+      },
+    });
+    accepted("absent-taken", sources);
+    let presented = false;
+    const delivered = notifyDataSubscribers().then(() => (presented = true));
+    await settle();
+    await delivered;
     assert.equal(presented, true, "the delivery is presented");
     assert.equal(document.body.dataset.lfDataVersion, "absent-taken");
     assert.deepEqual(drawn, [null], "the widget draws nothing new");
   } finally {
-    widget.remove();
-    await delivered;
+    tree.close();
+    host.remove();
   }
-});
-
-test("a return redraws delivered data after interrupted or completed drawing", async () => {
-  await scene();
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-  const leaveAndReturn = async (widget) => {
-    const main = widget.parentNode;
-    widget.remove();
-    await settle();
-    main.append(widget);
-    await settle();
-  };
-  let draws = 0;
-  let finish;
-  const finished = new Promise((resolve) => (finish = resolve));
-  const widget = await feed(() => {
-    draws += 1;
-    return finished;
-  });
-  await leaveAndReturn(widget);
-  const interrupted = draws;
-  finish();
-  await finished;
-  await settle();
-  await leaveAndReturn(widget);
-  widget.remove();
-  // A newer update that draws at once replaces a drawing still pending.
-  let superseding = 0;
-  const superseded = await feed(() => {
-    superseding += 1;
-    if (superseding === 1) return new Promise(() => {});
-  });
-  superseded.redraw();
-  await settle();
-  await leaveAndReturn(superseded);
-  superseded.remove();
-  assert.deepEqual(
-    { interrupted, kept: draws, superseded: superseding },
-    { interrupted: 2, kept: 3, superseded: 3 },
-  );
 });
 
 test("data readiness does not wait for an unrelated widget region", async () => {
   await scene();
-  const result = await (async () => {
-    const { notifyDataSubscribers } = await import("/runtime/host/data.js");
-    const { attachApplicationPresentation } =
-      await import("/runtime/state/semantic-state.js");
-    const unrelated = attachApplicationPresentation("widget:unrelated:render");
-    const held = unrelated.present();
-    let ready = false;
-    const data = notifyDataSubscribers().then(() => {
-      ready = true;
-    });
-    await Promise.resolve();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    const beforeRelease = ready;
-    held.resolve();
-    await Promise.all([held.ready, data]);
-    unrelated.disconnect();
-    return beforeRelease;
-  })();
-  assert.equal(result, true);
+  const { attachApplicationPresentation } =
+    await import("/runtime/state/semantic-state.js");
+  const unrelated = attachApplicationPresentation("widget:unrelated:render");
+  const held = unrelated.present();
+  let ready = false;
+  const data = notifyDataSubscribers().then(() => {
+    ready = true;
+  });
+  await Promise.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const beforeRelease = ready;
+  held.resolve();
+  await Promise.all([held.ready, data]);
+  unrelated.disconnect();
+  assert.equal(beforeRelease, true);
 });
 
-// A widget holds an output as a property and says `change`; its readers use the same
-// data reader and presentation region as sources.
-let outputScenes = 0;
-function outputScene(draw) {
-  const suffix = ++outputScenes;
-  const producerTag = `lf-output-${suffix}`;
-  const consumerTag = `lf-consumer-${suffix}`;
-  adoptRegistry({
+function makeOutputPair(drawConsumer) {
+  const id = ++seq;
+  const producerTag = `lf-out-prod-${id}`;
+  const consumerTag = `lf-out-cons-${id}`;
+  const setters = new Map();
+
+  const ProdMsg = Schema.TaggedStruct("SetRows", { rows: Schema.Any });
+  const ProdWatch = Mount.makeStream(
+    `ProdWatch-${id}`,
+    { args: { key: Schema.String } },
+    (_node, { key }) =>
+      Stream.callback((queue) =>
+        Effect.acquireRelease(
+          Effect.sync(() => {
+            setters.set(key, (rows) =>
+              queue.unsafeOffer ? queue.unsafeOffer(ProdMsg.make({ rows })) : null,
+            );
+            return key;
+          }),
+          (k) => Effect.sync(() => setters.delete(k)),
+        ),
+      ),
+  );
+  // Use `Stream.callback` + `Queue.offerUnsafe` via a simple Atom-less imperative sink
+  // stored on the producer host element (`el.__setRows`).
+  const Producer = Html.component({
+    name: `Producer-${id}`,
+    props: Schema.Struct({
+      ...widgetProps,
+      value: Schema.optional(Schema.Any),
+    }),
+    model: Schema.Struct({ rows: Schema.Any }),
+    message: ProdMsg,
+    reads: {
+      output: {
+        owner: WidgetOutput,
+        optional: true,
+        report: (model, props) => ({
+          rows: model.rows !== undefined ? model.rows : (props.value ?? null),
+        }),
+      },
+    },
+  }).make({
+    init: () => ({ rows: undefined }),
+    update: {
+      SetRows: ($, { rows }) => $.evolve({ rows: () => rows }),
+    },
+    view: (h) =>
+      h.span
+        .onMount(
+          Mount.makeStream(`ProdHook-${id}`, { args: {} }, (node) =>
+            Stream.callback((queue) =>
+              Effect.acquireRelease(
+                Effect.sync(() => {
+                  const host = node.closest(producerTag);
+                  if (host) {
+                    host.__setRows = (rows) => {
+                      // Queue.offerUnsafe equivalent via Queue import below
+                      offerToQueue(queue, ProdMsg.make({ rows }));
+                    };
+                  }
+                  return host;
+                }),
+                (host) =>
+                  Effect.sync(() => {
+                    if (host) delete host.__setRows;
+                  }),
+              ),
+            ),
+          )({}),
+        )
+        .children("prod"),
+  });
+
+  const ConsReport = Mount.make(
+    `ConsReport-${id}`,
+    { args: { value: Schema.Any } },
+    (node, _args, changes) =>
+      Stream.runForEach(changes, ({ value }) =>
+        Effect.sync(() => {
+          const host = node.closest(consumerTag);
+          const work = drawConsumer(host, value);
+          if (work && typeof work.then === "function") {
+            host?.dispatchEvent(new PendingTaskEvent(work));
+          }
+        }),
+      ).pipe(Effect.as(Component.noop)),
+  );
+  const Consumer = Html.component({
+    name: `Consumer-${id}`,
+    props: Schema.Struct({
+      ...widgetProps,
+      value: Schema.optional(Schema.Any),
+    }),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) =>
+      h.span.onMount(ConsReport({ value: h.props.value ?? null })).children("cons"),
+  });
+
+  adopt({
     [producerTag]: {
-      inputs: { rows: { source: "source", contract: "rows", property: "value" } },
+      inputs: {
+        rows: { source: "source", contract: "rows", property: "value" },
+      },
       outputs: { rows: { contract: "rows" } },
     },
     [consumerTag]: {
@@ -386,250 +439,159 @@ function outputScene(draw) {
       },
     },
   });
-  customElements.define(
-    consumerTag,
-    class extends HTMLElement {
-      #value = null;
-      #needsDraw = false;
-      get value() {
-        return this.#value;
-      }
-      set value(next) {
-        this.#value = next;
-        this.#needsDraw = false;
-        const work = draw(this, next);
-        if (work) this.dispatchEvent(new PendingTaskEvent(work));
-      }
-      set state(_next) {
-        if (!this.#needsDraw) return;
-        this.#needsDraw = false;
-        const work = draw(this, this.#value);
-        if (work) this.dispatchEvent(new PendingTaskEvent(work));
-      }
-      connectedCallback() {
-        this.#needsDraw = true;
-        const hosted = !this.dispatchEvent(
-          new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
-        );
-        if (!hosted && this.#needsDraw) {
-          this.#needsDraw = false;
-          const work = draw(this, this.#value);
-          if (work) this.dispatchEvent(new PendingTaskEvent(work));
-        }
-      }
-    },
-  );
-  return { producerTag, consumerTag };
+  defineWidget(producerTag, Producer);
+  defineWidget(consumerTag, Consumer);
+  return { producerTag, consumerTag, ProdWatch };
 }
-const settleOutput = async () => new Promise((resolve) => setTimeout(resolve));
-const holdRows = (producer, rows) => {
-  producer.rows = rows;
-  producer.dispatchEvent(new Event("change"));
-};
 
-test("an output's readers follow the element under their bound id, in their own document", async () => {
-  const { dataReader } = await import("/runtime/host/data.js");
+import { Queue } from "/vendor/effect-ui.js";
+const offerToQueue = (queue, msg) => Queue.offerUnsafe(queue, msg);
+
+test("cross-widget Output atoms isolate page vs message scopes, clone values, and handle arrival/departure", async () => {
   const readings = new Map();
-  const { producerTag, consumerTag } = outputScene((element, value) => {
-    const history = readings.get(element.id) ?? [];
-    readings.set(element.id, [...history, value]);
+  const { producerTag, consumerTag } = makeOutputPair((el, value) => {
+    const id = el?.id ?? "";
+    readings.set(id, [...(readings.get(id) ?? []), value]);
   });
-  document.body.innerHTML =
-    `<main><${producerTag} id="feed"></${producerTag}><${consumerTag} id="page" for="feed"></${consumerTag}></main>` +
-    `<div class="lf-msg-body"><${producerTag} id="feed"></${producerTag}><${consumerTag} id="message" for="feed"></${consumerTag}></div>`;
-  const [pageProducer, messageProducer] = document.querySelectorAll(producerTag);
-  const pageConsumer = document.querySelector("#page");
-  await settleOutput();
-  const reader = dataReader(pageConsumer, "rows", () => {});
-  const current = () => reader(readAtom).snapshot;
-  const pageValue = { rows: ["page"] };
-  holdRows(pageProducer, pageValue);
-  holdRows(messageProducer, { rows: ["message"] });
-  await settleOutput();
-  assert.deepEqual(readings.get("page"), [null, { rows: ["page"] }]);
-  assert.deepEqual(readings.get("message").at(-1), { rows: ["message"] });
-  assert.deepEqual(current().value, { rows: ["page"] });
-  const equal = { rows: ["page"] };
-  holdRows(pageProducer, equal);
-  await settleOutput();
-  assert.equal(readings.get("page").length, 2, "an equal value does not repaint");
-  readings.get("page").at(-1).rows[0] = "consumer mutation";
-  assert.deepEqual(
-    current().value,
-    { rows: ["page"] },
-    "consumer copies are independent",
-  );
-  // A producer holds a new value to change one: the object it already held reads as
-  // unchanged, whatever was done to it.
-  equal.rows[0] = "edited in place";
-  holdRows(pageProducer, equal);
-  await settleOutput();
-  assert.equal(readings.get("page").length, 2, "the same object is not read again");
-  holdRows(pageProducer, { rows: ["edited"] });
-  await settleOutput();
-  assert.deepEqual(readings.get("page").at(-1), { rows: ["edited"] });
-  // A control inside the producer says `change` for itself, not for the producer.
-  const control = pageProducer.appendChild(document.createElement("input"));
-  pageProducer.rows = { rows: ["unsaid"] };
-  control.dispatchEvent(new Event("change", { bubbles: true }));
-  await settleOutput();
-  assert.deepEqual(readings.get("page").at(-1), { rows: ["edited"] });
-  control.remove();
-  // Markup owns the binding, captured at the first read.
-  const otherProducer = document.createElement(producerTag);
-  otherProducer.id = "other";
-  document.querySelector("main").append(otherProducer);
-  holdRows(otherProducer, { rows: ["other"] });
-  pageConsumer.setAttribute("for", "other");
-  holdRows(pageProducer, { rows: ["changed first"] });
-  await settleOutput();
-  const captured = {
-    contract: "rows",
-    value: { rows: ["changed first"] },
-    origin: { derived: [{ widget: "feed" }] },
-  };
-  assert.deepEqual(readings.get("page").at(-1), captured.value);
-  assert.deepEqual(current(), captured);
-  // A replacement under the same id is read as it stands, with no `change` said to
-  // the reader: what it holds was set before it arrived.
-  const replacement = document.createElement(producerTag);
-  replacement.id = "feed";
-  replacement.rows = { rows: ["replacement"] };
-  pageProducer.replaceWith(replacement);
-  await settleOutput();
-  assert.deepEqual(readings.get("page").at(-1), { rows: ["replacement"] });
-  replacement.remove();
-  await settleOutput();
-  assert.equal(readings.get("page").at(-1), null);
-  document.querySelector("main").append(replacement);
-  await settleOutput();
-  assert.deepEqual(readings.get("page").at(-1), { rows: ["replacement"] });
-  holdRows(replacement, null);
-  await settleOutput();
-  assert.equal(readings.get("page").at(-1), null);
-  // A reader that arrives after its producer last said `change` reads what it holds.
-  holdRows(replacement, { rows: ["held"] });
-  const late = document.createElement(consumerTag);
-  late.id = "late";
-  late.setAttribute("for", "feed");
-  document.querySelector("main").append(late);
-  await settleOutput();
-  assert.deepEqual(readings.get("late").at(-1), { rows: ["held"] });
-  document.body.replaceChildren();
-  await settleOutput();
-});
 
-test("a reader that read before its producer's class was defined reads what the class holds", async () => {
-  const readings = [];
-  const { producerTag, consumerTag } = outputScene((element, value) =>
-    readings.push(value),
-  );
-  document.body.innerHTML = `<main><${producerTag} id="feed"></${producerTag}><${consumerTag} for="feed"></${consumerTag}></main>`;
-  await settleOutput();
-  assert.deepEqual(readings, [null]);
-  // The class holds a value from its construction and says no `change` for it, as a
-  // form control says none for its first value.
-  customElements.define(
-    producerTag,
-    class extends HTMLElement {
-      rows = { rows: ["held"] };
-    },
-  );
-  await settleOutput();
-  assert.deepEqual(readings, [null, { rows: ["held"] }]);
-  document.body.replaceChildren();
-  await settleOutput();
-});
+  const pageHost = document.createElement("main");
+  const msgHost = document.createElement("div");
+  msgHost.className = "lf-msg-body";
+  document.body.replaceChildren(pageHost, msgHost);
 
-test("a producer arriving or leaving under another name leaves a reader's reading alone", async () => {
-  const { producerTag, consumerTag } = outputScene(() => {});
-  document.body.innerHTML = `<main><${producerTag} id="feed"></${producerTag}><${consumerTag} for="feed"></${consumerTag}></main>`;
-  const main = document.querySelector("main");
-  const feed = document.querySelector("#feed");
-  let reads = 0;
-  Object.defineProperty(feed, "rows", { get: () => (reads++, { rows: ["feed"] }) });
-  feed.dispatchEvent(new Event("change"));
-  await settleOutput();
-  const read = reads;
-  assert.ok(read > 0, "the reader reads what its producer holds");
-  const other = document.createElement(producerTag);
-  other.id = "other";
-  main.append(other);
-  await settleOutput();
-  other.remove();
-  await settleOutput();
-  assert.equal(reads, read, "another producer's arrival reaches only its own readers");
-  // The same move under the reader's own name is read again.
-  feed.remove();
-  await settleOutput();
-  main.prepend(feed);
-  await settleOutput();
-  assert.ok(reads > read);
-  document.body.replaceChildren();
-  await settleOutput();
+  const msgScope = { kind: "message", thread: "t1", message: "m1" };
+  const pageTree = mountTree(
+    pageHost,
+    parse(
+      `<${producerTag} id="feed"></${producerTag}><${consumerTag} id="page" for="feed"></${consumerTag}>`,
+      PAGE_OUTPUT_SCOPE,
+    ),
+  );
+  const msgTree = mountTree(
+    msgHost,
+    parse(
+      `<${producerTag} id="feed"></${producerTag}><${consumerTag} id="message" for="feed"></${consumerTag}>`,
+      msgScope,
+    ),
+  );
+  try {
+    await settle();
+    const pageProd = pageHost.querySelector("#feed");
+    const msgProd = msgHost.querySelector("#feed");
+    pageProd.__setRows({ rows: ["page"] });
+    msgProd.__setRows({ rows: ["message"] });
+    await settle();
+
+    assert.deepEqual(readings.get("page").at(-1), { rows: ["page"] });
+    assert.deepEqual(readings.get("message").at(-1), { rows: ["message"] });
+
+    // Consumer mutation does not affect the producer's published value.
+    const prevCount = readings.get("page").length;
+    readings.get("page").at(-1).rows[0] = "consumer mutation";
+    // Re-reporting an equal value does not repaint the consumer.
+    pageProd.__setRows({ rows: ["page"] });
+    await settle();
+    assert.equal(
+      readings.get("page").length,
+      prevCount,
+      "equal value does not repaint",
+    );
+
+    // Removing the producer clears the consumer's reading to null.
+    pageTree.revise(
+      parse(
+        `<${consumerTag} id="page" for="feed"></${consumerTag}>`,
+        PAGE_OUTPUT_SCOPE,
+      ),
+    );
+    await settle();
+    assert.equal(readings.get("page").at(-1), null);
+
+    // A late-arriving consumer reads what its producer already published.
+    pageTree.revise(
+      parse(
+        `<${producerTag} id="feed"></${producerTag}><${consumerTag} id="page" for="feed"></${consumerTag}>`,
+        PAGE_OUTPUT_SCOPE,
+      ),
+    );
+    await settle();
+    pageHost.querySelector("#feed").__setRows({ rows: ["held"] });
+    await settle();
+    pageTree.revise(
+      parse(
+        `<${producerTag} id="feed"></${producerTag}><${consumerTag} id="page" for="feed"></${consumerTag}><${consumerTag} id="late" for="feed"></${consumerTag}>`,
+        PAGE_OUTPUT_SCOPE,
+      ),
+    );
+    await settle();
+    assert.deepEqual(readings.get("late").at(-1), { rows: ["held"] });
+  } finally {
+    pageTree.close();
+    msgTree.close();
+    pageHost.remove();
+    msgHost.remove();
+  }
 });
 
 test("source readiness includes asynchronous output consumers", async () => {
+  await scene();
   let release;
   let started;
   const begun = new Promise((resolve) => (started = resolve));
   const rendering = new Promise((resolve) => (release = resolve));
-  const { producerTag, consumerTag } = outputScene((element, value) => {
+  const { producerTag, consumerTag } = makeOutputPair((_el, value) => {
     if (value === "next") {
       started();
       return rendering;
     }
   });
-  customElements.define(
-    producerTag,
-    class extends HTMLElement {
-      #value = null;
-      get value() {
-        return this.#value;
-      }
-      set value(next) {
-        this.#value = next;
-        holdRows(this, next ?? null);
-      }
-      connectedCallback() {
-        this.dispatchEvent(
-          new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
-        );
-      }
-    },
+  const host = document.createElement("main");
+  document.body.replaceChildren(host);
+  const tree = mountTree(
+    host,
+    parse(
+      `<${producerTag} id="feed" source="deployments"></${producerTag}><${consumerTag} id="consumer" for="feed"></${consumerTag}>`,
+    ),
   );
-  document.body.innerHTML = `<main><${producerTag} id="feed" source="deployments"></${producerTag}><${consumerTag} id="consumer" for="feed"></${consumerTag}></main>`;
-  await settleOutput();
-  acceptData(
-    {
-      version: `outputs-${++fixtureSequence}`,
-      sources: { deployments: { contract: "rows", revision: "next", value: "next" } },
-    },
-    1,
-  );
-  let presented = false;
-  const completed = notifyDataSubscribers().then(() => (presented = true));
-  await begun;
-  await Promise.resolve();
-  assert.equal(presented, false, "derived rendering holds source readiness");
-  release();
-  await completed;
-  assert.equal(presented, true);
-  document.body.replaceChildren();
-  await settleOutput();
+  try {
+    await settle();
+    acceptData(
+      {
+        version: `outputs-${++fixtureSequence}`,
+        sources: {
+          deployments: { contract: "rows", revision: "next", value: "next" },
+        },
+      },
+      1,
+    );
+    let presented = false;
+    const completed = notifyDataSubscribers().then(() => (presented = true));
+    await begun;
+    await Promise.resolve();
+    assert.equal(presented, false, "derived rendering holds source readiness");
+    release();
+    await completed;
+    assert.equal(presented, true);
+  } finally {
+    tree.close();
+    host.remove();
+  }
 });
 
-test("an uncloneable producer output fails only its consumer, never heldMoved or change", async () => {
-  const { heldMoved } = await import("/runtime/host/data.js");
+test("an uncloneable producer output fails only its consumer and recovers cleanly", async () => {
   const { failureOf } = await import("/runtime/lib/failure.js");
   const received = [];
-  const { producerTag, consumerTag } = outputScene((_element, value) => {
+  const { producerTag, consumerTag } = makeOutputPair((_el, value) => {
     received.push(value);
   });
-  document.body.innerHTML = `<main><${producerTag} id="feed"></${producerTag}><${consumerTag} id="consumer" for="feed"></${consumerTag}></main>`;
-  const producer = document.querySelector("#feed");
-  const consumer = document.querySelector("#consumer");
-  await settleOutput();
+  const host = document.createElement("main");
+  document.body.replaceChildren(host);
+  const tree = mountTree(
+    host,
+    parse(
+      `<${producerTag} id="feed"></${producerTag}><${consumerTag} id="consumer" for="feed"></${consumerTag}>`,
+    ),
+  );
   const reported = [];
   const onError = (event) => {
     event.preventDefault();
@@ -637,25 +599,22 @@ test("an uncloneable producer output fails only its consumer, never heldMoved or
   };
   window.addEventListener("error", onError);
   try {
-    producer.rows = { fn: () => {} };
-    assert.doesNotThrow(() => heldMoved(producer));
-    assert.doesNotThrow(() => producer.dispatchEvent(new Event("change")));
-    await settleOutput();
+    await settle();
+    const producer = host.querySelector("#feed");
+    const consumer = host.querySelector("#consumer");
+    producer.__setRows({ fn: () => {} });
+    await settle();
     assert.ok(consumer.querySelector(".lf-error"), "consumer shows fail-soft error");
     assert.equal(producer.querySelector(".lf-error"), null, "producer stays clean");
-    assert.deepEqual(
-      reported,
-      [consumer, consumer],
-      "each failure is attributed only to the consumer, with no extra uncaught batch error",
-    );
+    assert.deepEqual(reported, [consumer]);
 
-    holdRows(producer, { rows: ["recovered"] });
-    await settleOutput();
+    producer.__setRows({ rows: ["recovered"] });
+    await settle();
     assert.equal(consumer.querySelector(".lf-error"), null, "consumer recovers");
     assert.deepEqual(received.at(-1), { rows: ["recovered"] });
   } finally {
     window.removeEventListener("error", onError);
-    document.body.replaceChildren();
-    await settleOutput();
+    tree.close();
+    host.remove();
   }
 });

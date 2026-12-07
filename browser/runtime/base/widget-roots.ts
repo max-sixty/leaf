@@ -1,68 +1,13 @@
-/* The widget that drew a node, read off the tree: a widget's view draws in its seat's
-   box (`data-lf-seat`, effect-widget.js), the first of the widget's children, so the
-   widget is the element holding the nearest box over the node. The tree marks the box
-   as it makes it, so a Mount that asks as it first runs, before any Mount over it has,
-   finds its widget. The climb follows the tree the node stands in, not the one it
-   renders in, so a node an outer view places among a nested widget's authored children
-   is the outer widget's, and one the nested widget's view places in its own box is the
-   nested widget's. It loads in any document, as the adapter does.
+/* The widget that drew a node and where its authored children stand, read off the tree.
 
-   A widget whose view places every child the author wrote in one outlet (`authored`,
-   effect-widget.js) holds them there for as long as its root stands, so a revision
-   that edits inside those children finds them in the outlet (`authoredHolder`,
-   features/version-patch.js). */
+   A widget's view draws in its seat's box (`data-lf-seat`, host/widget-seat.js), so the
+   widget that drew a node is the element holding the nearest `[data-lf-seat]` over it.
+   The climb follows the tree the node stands in, not the one it renders in, so a node an
+   outer view places among a nested widget's authored children belongs to the outer widget,
+   and one the nested widget's view places in its own box belongs to the nested widget.
+   A widget's authored children stand inside the `[data-lf-authored]` container its own
+   seat drew, or on the element itself before a seat renders. */
 import { composedParentNode } from "../lib/shadow-tree.js";
-
-const holders = new WeakMap<Element, Element>();
-
-/** Note that `widget`'s view holds the children its author wrote in `outlet`, or, given
- *  null, that it holds them no longer. */
-export const holdsAuthored = (widget: Element, outlet: Element | null) =>
-  void (outlet ? holders.set(widget, outlet) : holders.delete(widget));
-
-/** Where `element`'s authored children stand: the outlet its widget's view holds them
- *  in, else the element itself. */
-export const authoredHolder = (element: Element): Element =>
-  holders.get(element) ?? element;
-
-// Where a widget's view placed each of its author's children, by its place among them.
-const placements = new WeakMap<Element, Map<number, Node>>();
-let hearPlacing: (widget: Element) => void = () => {};
-
-/** Where `widget`'s view placed each of its author's children it places, by the child's
- *  place among them, or undefined where its view places none. */
-export const placedChildren = (
-  widget: Element,
-): ReadonlyMap<number, Node> | undefined => placements.get(widget);
-
-// The nodes Leaf puts among an element's or an outlet's children that no author wrote:
-// a seat's box, a failure box, a quiet word. Told by identity, since an author's node
-// may be marked generated too, as a playground's output is once a script writes it.
-const leafBoxes = new WeakSet<Node>();
-/** Note `node` as one Leaf put among the author's children. */
-export const putBox = (node: Node) => void leafBoxes.add(node);
-/** Whether Leaf put `node` among the author's children (`putBox`). */
-export const isLeafBox = (node: Node) => leafBoxes.has(node);
-
-/** Note where `widget`'s view now places some of its author's children: `drop`, the
- *  places it placed before and places no longer, and `nodes`, each place it places and
- *  the node standing there. */
-export function placeChildren(
-  widget: Element,
-  drop: readonly number[],
-  nodes: ReadonlyMap<number, Node>,
-) {
-  let placed = placements.get(widget);
-  if (!placed) placements.set(widget, (placed = new Map()));
-  for (const place of drop) placed.delete(place);
-  for (const [place, node] of nodes) placed.set(place, node);
-  if (!placed.size) placements.delete(widget);
-  hearPlacing(widget);
-}
-
-/** Hear each widget whose view placed its author's children anew. */
-export const hearPlacements = (hear: (widget: Element) => void) =>
-  void (hearPlacing = hear);
 
 /** The widget whose view drew `node`, or null where no widget's view did. */
 export function drawingWidget(node: Node): Element | null {
@@ -70,4 +15,16 @@ export function drawingWidget(node: Node): Element | null {
     if (at instanceof Element && at.hasAttribute("data-lf-seat"))
       return at.parentElement;
   return null;
+}
+
+/** Where `element`'s authored children stand: the `[data-lf-authored]` container its own
+ *  seat drew, else `element` itself. */
+export function authoredHolder(element: Element): Element {
+  const seat = element.querySelector(":scope > [data-lf-seat]");
+  if (seat) {
+    for (const candidate of seat.querySelectorAll("[data-lf-authored]")) {
+      if (drawingWidget(candidate) === element) return candidate;
+    }
+  }
+  return element.querySelector(":scope > [data-lf-authored]") ?? element;
 }

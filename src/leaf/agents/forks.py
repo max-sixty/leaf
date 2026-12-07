@@ -71,15 +71,6 @@ a turn reads the message's delivery. A start would read as the session's turn, r
 it after an interrupt and holding the message as started before the session had taken
 it in, which would hide it from the nudge.
 
-The line fork thinks at the session's own effort, and its prompt asks it to reply
-straight away without thinking it over, since its line is worth most in the seconds
-before the session's own words reach the thread, and goes in nowhere after them; a
-fork at another effort can cost a rewrite of the conversation to the cache
-(`carrier.light_fork` says when). A fork at `low` writes lines as good as xhigh's
-(`notes/fork-replies.md`, "How well the fork judges") and skips the occasional line
-xhigh spends seconds thinking over, while a fork at xhigh asked to reply straight away
-does as well on the eval's cases.
-
 The session's pages follower (`hooks.cmd_pages`) lists a report for each round that
 awaited a line as its newest turn arrived (`look`, `listed`) while it holds the
 session's lane, a lease each new follower takes from the last (`leases.take_lane`), so one
@@ -103,13 +94,14 @@ forks together grow with its square, which stays small while threads run to
 tens of messages.
 
 Leaf may ask for more forks of the conversation at the same moment, beside the line
-fork (`ask`'s `beside`), each for a duty the line fork's moment suits, such as
+fork (`ask`), each for a duty the line fork's moment suits, such as
 summarizing a long thread's earlier discussion (`summary_fork`). The module makes
-each at once and hands its answer back with the basis Leaf gave it, and Leaf writes
-what it answered by the duty the basis names (`BESIDE`). Each fork answers on its
-own, so none holds back the line. A new duty needs its module, the calls in `ask`
-that say when its fork is due and write its prompt from the thread `ask` renders
-once, and its entry in `BESIDE`, with no change to the hooks module.
+each at once and hands its answer back with the basis Leaf gave it, whose `kind`
+names the duty, and `hooks.cmd_fork` hands the report to that duty's module. Each
+fork answers on its own, so none holds back the line. A new duty needs its module,
+the calls in `ask` that say when its fork is due and write its prompt from the
+thread `ask` renders once, and its entry in `hooks.cmd_fork`, with no change to the
+hooks module (`hooks/claude-code.ts`).
 
 The line goes in as the agent's own (`thread.post_reply` with the claim's identity),
 and nothing once the page is no longer the session's. The page's diagnostics
@@ -118,9 +110,9 @@ so a line fork that never answers shows; and every outcome of a line fork
 (`fork_outcome`): its line posted, dropped and why, refused by the message's checks, or
 the fork failed, with its tokens and time and what it resent of the main thread's
 conversation (`resends` in `hooks/claude-code.ts`, which says where a replay cuts it;
-its `effort` is the fork's), as the clerk's `turn_end_check` notes have it, which is
-what a later replay or audit scores. `leaf-dev logs timeline` reads them beside the
-session's transcript. `leaf-dev eval run 'line-fork*' --harness claude-code --base`
+its `effort` is the fork's), as the turn-end check's notes (`turn_end_check`) have it,
+which is what a later replay or audit scores. `leaf-dev logs timeline` reads them
+beside the session's transcript. `leaf-dev eval run 'line-fork*' --harness claude-code --base`
 scores a change to the line fork's prompt on a short constructed conversation for each
 kind of message (`dev/leaf_dev/fork_eval.py`).
 """
@@ -129,7 +121,7 @@ import json
 from pathlib import Path
 
 from leaf.agents import summary_fork
-from leaf.agents.clerk import read_answer
+from leaf.agents.carrier import WORDS, light_fork, read_answer, run_facts
 from leaf.agents.delivery import ReceiptRefused, batch_data, current_responses
 from leaf.agents.thread import Receipt, post_reply
 from leaf.base.findings import Rejected
@@ -149,16 +141,11 @@ LINE_OPENING = "<leaf-line-fork>"
 ANSWER = {
     "type": "object",
     "properties": {
-        "line": {"type": "string", "minLength": 1, "pattern": r"\S"},
+        "line": WORDS,
     },
     "required": ["line"],
     "additionalProperties": False,
 }
-
-
-# What Leaf does with the answer of each fork it makes beside a line fork, by the
-# duty its basis names (`ask`'s `beside`).
-BESIDE = {"summary": summary_fork.take_answer}
 
 
 def _threads(page: PageTransaction) -> dict[str, dict]:
@@ -228,52 +215,15 @@ def _awaits_line(page: PageTransaction, basis: dict) -> bool:
 
 
 def step(session_id: str, payload: dict) -> dict | None:
-    """Leaf's answer to the module's report of one of a thread's instructions
-    (`hooks.cmd_fork`), by its basis's `kind`. For a round that awaits a line (`line`),
-    the follower's report asks the line fork's question (`ask`), with the forks to
-    make beside it, and the line fork's answer, or a failed step, is posted or
-    recorded (`route`). For a fork beside it (`beside`), Leaf writes what it answered
-    by the duty its basis names (`BESIDE`)."""
-    from leaf.agents.carrier import light_fork, run_facts
-
+    """Leaf's answer to the module's report of a round that awaits a line
+    (`hooks.cmd_fork`): the follower's report asks the line fork's question (`ask`),
+    with the forks to make beside it, each under the basis its duty gave it, and the
+    line fork's answer, or a failed step, is posted or recorded (`route`)."""
     basis = payload["basis"]
-    kind = basis["kind"]
-    if kind == "beside":
-        outcome = BESIDE[basis["duty"]](
-            session_id,
-            basis,
-            answer=payload.get("answer"),
-            failed=payload.get("failed"),
-            run=run_facts(payload),
-        )
-        duty, thread = basis["duty"], basis["thread"]
-        log = f"the {duty} fork for thread {thread}: {outcome['outcome']}"
-        return {**outcome, "log": log}
     thread = basis["thread"]
     if payload["do"] == "report" and "failed" not in payload:
-        running = payload.get("running") or []
-        question = ask(session_id, thread, running)
-        if question is None:
-            return None
-        named = _round(thread)
-        forked = {"kind": "line", "thread": thread, "running": running}
-        return {
-            "do": [
-                *(
-                    [light_fork(f"fork:{named}", question["prompt"], forked)]
-                    if "prompt" in question
-                    else []
-                ),
-                *(
-                    light_fork(
-                        f"{beside['basis']['duty']}:{named}",
-                        beside["prompt"],
-                        {"kind": "beside", **beside["basis"]},
-                    )
-                    for beside in question.get("beside", [])
-                ),
-            ]
-        }
+        forks = ask(session_id, thread, payload.get("running") or [])
+        return {"do": forks} if forks else None
     outcome = route(
         session_id,
         thread,
@@ -289,38 +239,38 @@ def step(session_id: str, payload: dict) -> dict | None:
     return {**outcome, "log": log}
 
 
-def ask(session_id: str, basis: dict, running: list[dict]) -> dict | None:
-    """What to fork the conversation with for the round `basis` names, as
-    `{"thread"}` with the line fork's `prompt` while the round still awaits its line
-    (`_awaits_line`), and `beside` listing the forks to make beside it, each
-    `{"prompt", "basis"}`, where any is due. A fork beside the line fork is due
-    whether or not the agent has spoken in the thread since, as by its own progress,
-    since the round's delivery left its work to that fork. None where neither is due,
-    as for a repeated step once the line went in, where the page is no longer the
-    session's, or where the round's newest turn owes no reply, which only the session
-    can settle."""
+def ask(session_id: str, basis: dict, running: list[dict]) -> list[dict]:
+    """The forks to make for the round `basis` names (`carrier.light_fork`): the line
+    fork while the round still awaits its line (`_awaits_line`), and beside it each
+    fork due at its moment, as the summary fork may be. A fork beside the line fork is
+    due whether or not the agent has spoken in the thread since, as by its own
+    progress, since the round's delivery left its work to that fork. Nothing where
+    neither is due, as for a repeated step once the line went in, where the page is no
+    longer the session's, or where the round's newest turn owes no reply, which only
+    the session can settle."""
     page_dir = Path(basis["page"])
     try:
         with PageTransaction(page_dir) as page:
             claim = page.active_claim
             if claim is None or claim["id"] != session_id:
-                return None
+                return []
             awaits = _awaits_line(page, basis)
             data = _thread_data(page, basis)
             summary = summary_fork.due(page, basis) if data else None
     except FileNotFoundError:
-        return None
+        return []
     if data is None or not (awaits or summary):
-        return None
+        return []
     # Rendered once, for whichever prompts are due.
     whole = thread_json(data)
+    named = _round(basis)
     beside = (
-        [{"prompt": summary_fork.prompt(whole, summary), "basis": summary}]
+        [light_fork(f"summary:{named}", summary_fork.prompt(whole, summary), summary)]
         if summary
         else []
     )
     if not awaits:
-        return {"thread": basis, "beside": beside}
+        return beside
     note(
         page_dir,
         {
@@ -331,11 +281,8 @@ def ask(session_id: str, basis: dict, running: list[dict]) -> dict | None:
             "running": [call["tool"] for call in running],
         },
     )
-    return {
-        "prompt": line_prompt(whole, running),
-        "thread": basis,
-        **({"beside": beside} if beside else {}),
-    }
+    forked = {"kind": "line", "thread": basis, "running": running}
+    return [light_fork(f"fork:{named}", line_prompt(whole, running), forked), *beside]
 
 
 def _owed(page: PageTransaction, thread: str, responses: dict) -> str | None:

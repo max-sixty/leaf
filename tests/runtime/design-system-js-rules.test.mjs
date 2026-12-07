@@ -1,14 +1,12 @@
-/* Fault controls for the JS/TS design-system rules in `.config/eslint-js-rules.mjs`. */
+/* Fault controls for the Leaf-internal JS/TS design-system rules in `.config/eslint-js-rules.mjs`. */
 
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-  controlsByRoleRule,
   effectComponentHardeningRule,
   effectPurityRule,
   kernelSelectorBoundariesJsRule,
-  layoutStyleIsolationJsRule,
   motionPlaysRule,
   noGetAnimationsMutationRule,
   noTsSuppressionRule,
@@ -55,29 +53,6 @@ test("press-role admits dressed presses and refuses undressed templates, DOM but
   }
 });
 
-test("controls-by-role refuses spelling ACTION_FACES classes outside control-faces.js", () => {
-  assert.equal(
-    ruleReports(controlsByRoleRule, 'const cls = "lf-icon-action";', {
-      filename: pkgFile,
-    }).length,
-    1,
-  );
-  assert.deepEqual(
-    ruleReports(controlsByRoleRule, 'const cls = "lf-custom-box";', {
-      filename: pkgFile,
-    }),
-    [],
-  );
-  assert.equal(
-    ruleReports(
-      controlsByRoleRule,
-      '/* Roles:\n   - `word`: words */\nconst ACTION_FACES = { symbol: "lf-icon-action" };\n',
-      { filename: file("browser/runtime/lib/control-faces.js") },
-    ).length,
-    1,
-  );
-});
-
 test("kernel-selector-boundaries refuses package tags and coined classes in DOM queries", () => {
   assert.deepEqual(
     ruleReports(
@@ -98,21 +73,6 @@ test("kernel-selector-boundaries refuses package tags and coined classes in DOM 
       filename: runtimeFile,
     }).length,
     1,
-  );
-});
-
-test("layout-style-isolation refuses Layout and density classes outside their owners", () => {
-  assert.equal(
-    ruleReports(layoutStyleIsolationJsRule, 'el.closest(".layout-column");', {
-      filename: pkgFile,
-    }).length,
-    1,
-  );
-  assert.deepEqual(
-    ruleReports(layoutStyleIsolationJsRule, 'el.closest(".layout-column");', {
-      filename: file("browser/runtime/annotations/annotation-overlay/margin-layout.js"),
-    }),
-    [],
   );
 });
 

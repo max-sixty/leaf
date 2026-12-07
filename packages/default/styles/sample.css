@@ -97,7 +97,12 @@ lf-sample {
  * "live sample", a word whose one distinction, this page's log or the sample's own, the
  * note doesn't draw; a live sample's Reset and Full view set it apart. A sample's
  * `label` draws nothing (lf-sample.js). */
-lf-sample:not([interactive], :has(> template[data-sample]))::before {
+lf-sample:not(
+    [interactive],
+    :has(> template[data-sample]),
+    :has(> div > template[data-sample]),
+    :has(> [data-lf-gen] > .lf-sample-shell)
+  )::before {
   content: "quoted";
   display: table-caption;
   margin-bottom: var(--lf-sp-1);
@@ -124,10 +129,18 @@ lf-sample:not([interactive], :has(> template[data-sample]))::before {
   color: inherit;
   background: transparent;
 }
-lf-sample:has(> [data-lf-gen] > .lf-sample-view:modal) {
+.lf-sample-shell {
+  display: contents;
+}
+.lf-sample-shell:has(> .lf-sample-view:modal) {
+  display: block;
   height: var(--lf-sample-height);
 }
-lf-sample:has(> template[data-sample]) {
+lf-sample:has(
+  > template[data-sample],
+  > div > template[data-sample],
+  > [data-lf-gen] > .lf-sample-shell
+) {
   padding-left: 0;
   border-left: 0;
 }

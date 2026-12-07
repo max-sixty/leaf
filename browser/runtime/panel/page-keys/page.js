@@ -24,7 +24,7 @@ import { leavesBox } from "../../records/thread/landing.js";
 import { claimsEsc } from "../../dom/keyboard/scopes.js";
 import { MAC, nativePress,              } from "../../dom/keyboard/bindings.js";
 import { DISCLOSE, DISCLOSURE_SELECTOR, disclosureAt } from "./disclosure.js";
-import { nativeModes } from "../../dom/keyboard/layer-stack.js";
+import { nativeModes } from "../../dom/layer-stack.js";
 import { LINK } from "../../dom/keyboard/text-entry.js";
 import { pageCommand, pageRung, pageScope } from "../../dom/keyboard/register.js";
 

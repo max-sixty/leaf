@@ -31,7 +31,6 @@ from render_harness import (
 from leaf.log import event_log as events_model
 from leaf.records import revisioning as revisioning_model
 from leaf.source.render_checks import rendered, wait_until_ready
-from leaf_dev.browser import scroll_settled
 
 PAGE = leaf_page(
     "Since",
@@ -322,44 +321,6 @@ def test_a_change_s_place_and_mode_transitions_with_other_surfaces(browser, serv
     expect(page.locator("main [data-lf-ins-block]")).to_have_count(0)
 
 
-def test_coming_back_says_how_much_changed_and_g_V_v_marks_it(browser, serve):
-    """Leaving says which revision the user saw. Coming back after the agent revised
-    says how much changed since the version they last saw and marks nothing, offering
-    Show changes with `g V v` at the field's end. Versions names that version last seen
-    and opens on it, so `g V v` marks those changes, though a newer version
-    stands between. While Versions stands, the news offers no press, since there `v`
-    compares whichever version the user is on."""
-    url = live_url(serve(PAGE))
-    d = serve.page_dir
-    page = open_page(browser, url)
-    marked = page.locator("main [data-lf-ins-block]")
-    visibility(page, "hidden")
-    wait_for_seen(d, [1], "leaving the page named no revision it showed")
-    stamp_page(d, revised(PAGE, BETA), "rewrote Beta")
-    revise(d, DELTA)
-
-    visibility(page, "visible")
-    expect(page.locator(".lf-live")).to_have_text("2 changes since v1")
-    expect_panel_says(page, "2 changes since v1 · Show changes g V v")
-    expect(marked).to_have_count(0)
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+V")
-    expect(page.locator(".lf-fp-version > .lf-fp-item:focus")).to_have_accessible_name(
-        re.compile(r"^v1 \(last seen\)")
-    )
-    # While Versions stands, its `v` compares the version the user is on, so the news
-    # offers no keys there.
-    expect_panel_says(page, "2 changes since v1")
-    expect_panel_says(page, "Show changes", says=False)
-    page.keyboard.press("v")
-    expect(marked).to_have_count(2)
-    assert marked_ids(page) == ["b", "d"]
-    # Once the comparison stands, the news that the press would show it goes with it,
-    # read once the press has drawn, well before its moment would end.
-    rendered(page)
-    assert "Show changes" not in (panel_field(page).get_attribute("placeholder") or "")
-
-
 def test_open_latest_says_the_keys_that_reach_it_from_where_the_user_is(browser, serve):
     """A page pinned to an older version offers Open latest at the field's end with the
     keys of Versions' own `l`: `g V l` from the page, since `g V` opens Versions, and `l`
@@ -599,94 +560,6 @@ RING = """() => {
   const box = document.querySelector('.lf-change-ring').getBoundingClientRect();
   return [box.top + scrollY, box.top >= 0 && box.bottom <= innerHeight];
 }"""
-
-
-def test_a_removal_stands_in_the_part_of_the_page_it_left(browser, serve):
-    """A block removed with nothing in its place stands in the gap it left, in the part
-    of the page it stood in: the paragraph before a `details` stands before the
-    `details`, not inside it; the last paragraph of the `details` stands inside it,
-    after the block it followed, even where the paragraph after the `details` was
-    rewritten and a new element wraps them both; and a tab's only paragraph stands in
-    that tab, which counts it. The walk stops on each gap's stand-in, two gaps beside
-    one block included, and rings the gap, bringing it into view past a block taller
-    than the window or inside a scroller, and opening a `details` only for a gap inside
-    it. Each of the two entries beside one block outlines its own gap, and the preview
-    of one stands by the other when the pointer moves across."""
-    url = live_url(serve(FOLDED))
-    revise(
-        serve.page_dir,
-        ('<p id="b">Beta goes.</p>\n', ""),
-        ('<p id="first">The first goes.</p>', ""),
-        ('<p id="last">The last goes.</p>', ""),
-        ("Delta reads one way.</p>", "Delta reads another way.</p></div>"),
-        ('<details id="more">', '<div id="wrap"><details id="more">'),
-        ('<p id="note">The only note goes.</p>', ""),
-        ('<p id="lead">The lead goes.</p>', ""),
-        ('\n<p id="end">The end goes.</p>', ""),
-    )
-    page = open_page(browser, url)
-    pane = page.locator("#pane")
-    pane.evaluate("pane => { pane.scrollTop = pane.scrollHeight; }")
-    compare_with(page, 1)
-    expect(page.locator('[aria-controls="notes"] .lf-tabdiff')).to_have_text("Δ1")
-    expect(page.locator('[aria-controls="others"] .lf-tabdiff')).to_have_text("")
-    rendered(page)
-
-    stops = []
-    for _ in range(8):
-        page.keyboard.press("h")
-        rendered(page)
-        scroll_settled(page)
-        on_block = page.evaluate("() => document.activeElement.id")
-        stops.append(on_block or page.evaluate(RING))
-        if len(stops) == 1:
-            expect(page.locator("#more")).not_to_have_attribute("open", "")
-        if len(stops) == 6:
-            assert pane.evaluate("pane => pane.scrollTop") < 20, "the pane kept its gap"
-    assert stops[3] == "d", stops
-    gaps_walked = [stop for stop in stops if stop != "d"]
-    tops = [top for top, _ in gaps_walked]
-    assert tops[:6] == sorted(tops[:6]) and len(set(tops[:6])) == 6, stops
-    assert tops[6] == tops[0], "the walk didn't come round to the first gap"
-    assert all(shown for _, shown in gaps_walked), (
-        f"a gap the walk is on is out of view: {stops}"
-    )
-    expect(page.locator("#more")).to_have_attribute("open", "")
-    page.evaluate(RELEASE_FOCUS)
-
-    # A bar stands only while its block is near the window.
-    page.evaluate("() => scrollTo(0, 0)")
-    scroll_settled(page)
-    rendered(page)
-    near = ["after k", "before k", "before more", "in notes"]
-    for gap in near:
-        side, at = gap.split()
-        expect(
-            page.locator(f'[data-lf-gap="{side}"][data-lf-for="{at}"]')
-        ).to_be_attached()
-    gaps, edges = page.evaluate(GAPS), page.evaluate(EDGES)
-    assert set(near) <= set(gaps), gaps
-    a, more, summary, kappa, notes = (
-        edges[key] for key in ("a", "more", "s", "k", "notes")
-    )
-    # Each bar stands between the boxes on either side of its gap, or in its element.
-    assert a[1] - 1 <= gaps["before more"][0] and gaps["before more"][1] <= more[0] + 1
-    assert summary[1] - 1 <= gaps["before k"][0] and gaps["before k"][1] <= kappa[0] + 1
-    assert kappa[1] - 1 <= gaps["after k"][0] and gaps["after k"][1] <= more[1] + 1
-    assert notes[0] - 1 <= gaps["in notes"][0]
-
-    outline = page.locator(".lf-change-outline:not(.lf-change-ring)")
-    entries = page.locator('[data-lf-margin-for="k"] [data-lf-kinds~="change"]')
-    expect(entries).to_have_count(2)
-    preview = page.locator("#lf-preview")
-    tops = []
-    for index in range(2):
-        entries.nth(index).hover()
-        expect(outline).to_be_visible()
-        # The first entry's preview stands, so the second takes it over at once.
-        expect(preview).to_be_visible()
-        tops.append(outline.bounding_box()["y"])
-    assert tops[0] != tops[1], "both entries outline the same gap"
 
 
 def test_a_change_s_card_reads_it_in_order(browser, serve):

@@ -82,6 +82,7 @@ from render_harness import (
     margins_laid_out,
     names,
     open_page,
+    open_views_holding,
     plant_quiet_word,
     primed,
     resized,
@@ -696,8 +697,11 @@ def test_page_fixture_opens_without_firefox_console_warnings(
     # A sample starts its page as it nears the window, so every one starts first.
     render_checks_model.start_near_work(page)
     for sample in page.locator("lf-sample:has(> template[data-sample])").all():
+        open_views_holding(page, sample)
         sample.scroll_into_view_if_needed()
-        expect(sample).to_have_js_property("loadState", "ready")
+        expect(
+            sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
+        ).to_have_attribute("data-lf-load-state", "ready")
 
 
 def test_the_render_gate_reports_a_table_squeezed_by_what_cannot_break(browser, serve):
@@ -985,12 +989,14 @@ def test_the_render_gate_requires_a_defined_element(
     )
 
     failures = render_gate_model.render_version(
-        browser, serve(page, packages=(*EXAMPLE_PACKAGES, "./.leaf"))
+        browser.unwatched, serve(page, packages=(*EXAMPLE_PACKAGES, "./.leaf"))
     ).failures
 
     assert not [f for f in failures if "custom-note" in f.at], failures
     assert any(
-        f.code == "missing-upgrades" and f.values["tags"] == ["lf-undefined"]
+        f.code == "console-error"
+        and "lf-undefined" in str(f)
+        and "defineWidget" in str(f)
         for f in failures
     ), failures
 
@@ -1021,15 +1027,35 @@ def test_the_render_gate_reads_widgets_in_the_page_and_in_replies_alike(
     package = tmp_path / ".leaf"
     add_test_widget(package, "lf-paint", upgrade=True)
     (package / "widgets" / "lf-paint.js").write_text(
-        'customElements.define("lf-paint", class extends HTMLElement {\n'
-        "  connectedCallback() {\n"
-        "    if (this._init) return; this._init = true;\n"
-        '    this.innerHTML = `<svg width="160" height="80" viewBox="0 0 160 80">\n'
-        '      <rect data-id="missing" width="70" height="70" fill="var(--accent-glow)" />\n'
-        '      <rect x="80" width="70" height="70" fill="var(--diagram-safe)" />\n'
-        "    </svg>`;\n"
-        "  }\n"
+        'import { Html, Schema } from "/vendor/effect-ui.js";\n'
+        'import { defineWidget, widgetProps } from "/runtime/effect-widget.js";\n'
+        "const Paint = Html.component({\n"
+        '  name: "lf-paint",\n'
+        "  props: Schema.Struct(widgetProps),\n"
+        "  model: Schema.Null,\n"
+        "  message: Schema.Never,\n"
+        "}).make({\n"
+        "  init: () => null,\n"
+        "  update: {},\n"
+        "  view: (h) =>\n"
+        "    h.svg\n"
+        '      .attr("width", "160")\n'
+        '      .attr("height", "80")\n'
+        '      .attr("viewBox", "0 0 160 80")\n'
+        "      .children(\n"
+        "        h.rect\n"
+        '          .attr("data-id", "missing")\n'
+        '          .attr("width", "70")\n'
+        '          .attr("height", "70")\n'
+        '          .attr("fill", "var(--accent-glow)"),\n'
+        "        h.rect\n"
+        '          .attr("x", "80")\n'
+        '          .attr("width", "70")\n'
+        '          .attr("height", "70")\n'
+        '          .attr("fill", "var(--diagram-safe)"),\n'
+        "      ),\n"
         "});\n"
+        'export default defineWidget("lf-paint", Paint);\n'
     )
     source = leaf_page(
         "widgets in the page and in replies",
@@ -1450,7 +1476,7 @@ def test_every_restore_case_a_user_can_return_to_is_arrived_in(browser, serve):
     wait_until_ready(declared)
     restore_cases = user_view_restore_cases(declared)
     suggestion_state = declared.locator("#sug-rewrite").get_attribute("data-lf-state")
-    fold_transition = declared.locator("#sug-rewrite > lf-old").evaluate(
+    fold_transition = declared.locator("#sug-rewrite lf-old").evaluate(
         "element => getComputedStyle(element).transitionProperty"
     )
     declared.close()

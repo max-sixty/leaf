@@ -17,7 +17,6 @@ from leaf.base.schema import (
     DATA_SOURCE_NAME,
     ELEMENT_ID,
     INPUT_BINDINGS,
-    RECORD_BINDING,
     WIDGET_NAME,
 )
 from leaf.source.registry.kernel import kernel_marks, verb_writers
@@ -137,6 +136,9 @@ def leaf_idioms() -> Mapping[str, dict]:
 MODULES = "$modules"
 
 
+_ID_REQUIRING_KEYS = ("verbs", "awaits", "views", "reading-role", "visual")
+
+
 def complete_declarations(registry: dict) -> dict:
     """Write into a merged vocabulary's element declarations the default each may
     leave unsaid, so every reader reads a complete entry: an element's content is its
@@ -144,7 +146,9 @@ def complete_declarations(registry: dict) -> dict:
     (`attributes`) and each verb's `detail` schema admit only what they name unless
     they say otherwise (`_closed_by_default`); validation refuses a `detail` that
     does. An element that declares no `attributes` takes none of its own, so its
-    schema starts as the one that names nothing. An input (`inputs`) declares the
+    schema starts as the one that names nothing. An element that declares `verbs`,
+    `awaits`, `views`, `reading-role`, or `visual` automatically requires `id` in
+    `attributes.required`. An input (`inputs`) declares the
     attributes it binds by (`schema.INPUT_BINDINGS`): each is a string attribute of
     the element unless `attributes` gives it a schema, and the one its `reference`
     names is one naming an element (`refers`), whether or not the entry lists it there.
@@ -163,6 +167,12 @@ def complete_declarations(registry: dict) -> dict:
         if not isinstance(entry, dict):
             continue
         if isinstance(attributes := entry.setdefault("attributes", {}), dict):
+            if any(entry.get(key) for key in _ID_REQUIRING_KEYS):
+                required = attributes.get("required")
+                if required is None:
+                    attributes = {**attributes, "required": ["id"]}
+                elif isinstance(required, list) and "id" not in required:
+                    attributes = {**attributes, "required": ["id", *required]}
             entry["attributes"] = _closed_by_default(attributes)
         entry.setdefault("content", "markup")
         verbs = entry.get("verbs")
@@ -543,16 +553,10 @@ def state_specs(entry: dict, *, writer: str | None = None):
 
 
 def recorded(spec: dict) -> dict | None:
-    """Where a verb's state reads in markup: its `record` without the members that
-    bind it to the element in the browser (`schema.RECORD_BINDING`), or None for a
-    verb with no record. An admitted event stores this, so a declaration that names
-    another property or event keeps every decision recorded before it, and a state
-    in `leaf page state` shows it as its construction. The browser's `sameRecord`
-    (`runtime/state/registry.js`) compares two records the same way."""
-    record = spec.get("record")
-    return record and {
-        key: value for key, value in record.items() if key not in RECORD_BINDING
-    }
+    """Where a verb's state reads in markup: its `record`, or None for a verb with no
+    record. The browser's `sameRecord` (`runtime/state/registry.js`) compares two
+    records the same way."""
+    return spec.get("record")
 
 
 def _semantic_schema(schema):
@@ -861,7 +865,7 @@ def require_module(tag: str, entry: dict, registry: dict, path) -> None:
         )
         if entry.get(key)
     ] + (["visual"] if isinstance(entry.get("visual"), dict) else [])
-    # Leaf sets an input's `property` only on an element whose class is defined.
+    # Seat passes an input's `property` as a prop to the widget's component.
     if any(spec.get("property") for spec in entry.get("inputs", {}).values()):
         needs_module.append("inputs")
     if needs_module and MODULES in registry and not upgraded(registry, tag):

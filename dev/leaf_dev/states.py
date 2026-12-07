@@ -653,8 +653,6 @@ def answer_the_turn() -> None:
     served.leaf(
         "thread",
         "reply",
-        "--title",
-        "On call over the weekend",
         next(refs(delivery)),
         "--done",
         "--text",
@@ -749,8 +747,6 @@ def reaction_thread(page: Page) -> None:
         "thread",
         "reply",
         cut["id"],
-        "--title",
-        "Resend timing",
         "--text",
         "Cut only the timing, or the whole resend paragraph?",
     )
@@ -1511,8 +1507,6 @@ def held_news(page: Page, thread: Locator, *, drafting: bool = True) -> None:
     as_agent(
         "thread",
         "reply",
-        "--title",
-        "Which goes first",
         root,
         "--text",
         "That one goes first.",
@@ -1550,8 +1544,6 @@ def card_held_step(page: Page) -> None:
     as_agent(
         "thread",
         "reply",
-        "--title",
-        "Stop check",
         root,
         "--ephemeral",
         "--text",
@@ -1571,8 +1563,6 @@ def card_promise(page: Page) -> None:
     as_agent(
         "thread",
         "reply",
-        "--title",
-        "Stop check on staging",
         root,
         "--todo",
         "Rerun the stop check on staging",
@@ -1611,8 +1601,6 @@ def card_after_interjection(page: Page) -> None:
     served.leaf(
         "thread",
         "reply",
-        "--title",
-        "Interjected detail",
         reference,
         "--done",
         "--text",

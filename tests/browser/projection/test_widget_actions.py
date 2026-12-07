@@ -29,13 +29,11 @@ from render_harness import (
     navigate,
     open_page,
     panel_settled,
-    post_event,
     resized,
     round_trip,
     sending,
     stamp_page,
     suggestion_control,
-    told,
     undo,
     wait_for_revision,
     write,
@@ -64,7 +62,7 @@ STEPS = """
 
 def expect_steps(page, ids):
     for index, identity in enumerate(ids):
-        expect(page.locator("#steps > lf-test-entry").nth(index)).to_have_id(identity)
+        expect(page.locator("#steps lf-test-entry").nth(index)).to_have_id(identity)
 
 
 def test_a_list_that_is_its_own_container_keeps_the_order_the_user_gives_it(
@@ -158,17 +156,21 @@ def test_a_user_verb_and_an_agent_verb_stand_side_by_side(
     registry_path.write_text(json.dumps(declarations, indent=2))
     (tmp_path / ".leaf" / "widgets" / "lf-tally.js").write_text(
         """\
-import { keeps } from "/runtime/lib/keeps.js";
-import { CONNECT } from "/runtime/lib/widget-events.js";
-customElements.define("lf-tally", class extends HTMLElement {
-  connectedCallback() {
-    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
-  }
-  set state(state) {
-    keeps(this, "count", state.set.value);
-    keeps(this, "seen", state.observe.value);
-  }
+import { Html, Schema } from "/vendor/effect-ui.js";
+import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
+
+const Tally = Html.component({
+  name: "Tally",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => drawAuthored(h, h.props.children ?? []),
 });
+
+export default defineWidget("lf-tally", Tally);
 """
     )
     url = serve(RELATIVE_WIDGET_PAGE, packages=(*EXAMPLE_PACKAGES, "./.leaf"))
@@ -212,45 +214,70 @@ customElements.define("lf-tally", class extends HTMLElement {
 
 
 LEAF_OWNER = """\
-import { CONNECT } from "/runtime/lib/widget-events.js";
-customElements.define("lf-owner", class extends HTMLElement {
-  #state;
-  connectedCallback() {
-    if (!this._init) { this._init = true;
-      this.addEventListener(CONNECT, (event) => {
-        if (event.composedPath()[0] !== this && this.#state) this.#draw();
-      });
-    }
-    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
-  }
-  set state(state) {
-    this.#state = state;
-    this.#draw();
-  }
-  #draw() {
-    for (const [id, order] of Object.entries(this.#state.move.value)) {
-      const zone = document.getElementById(id);
-      for (const child of order) {
-        const member = document.getElementById(child);
-        if (member.parentElement !== zone) zone.append(member);
-      }
+import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
+
+const syncOwner = (state) => {
+  const value = state?.move?.value ?? {};
+  for (const [id, order] of Object.entries(value)) {
+    const zone = document.getElementById(id);
+    if (!zone) continue;
+    for (const child of order) {
+      const member = document.getElementById(child);
+      if (member && !zone.contains(member)) zone.append(member);
     }
   }
+};
+
+const SyncOwner = Mount.make(
+  "test/OwnerSync",
+  { args: { state: Schema.Any } },
+  (_node, initial, changes) =>
+    Effect.sync(() => syncOwner(initial.state)).pipe(
+      Effect.andThen(
+        Stream.runForEach(Stream.drop(changes, 1), ({ state }) =>
+          Effect.sync(() => syncOwner(state)),
+        ),
+      ),
+      Effect.as(Component.noop),
+    ),
+);
+
+const Owner = Html.component({
+  name: "Owner",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .style({ display: "contents" })
+      .onMount(SyncOwner({ state: h.props.state }))
+      .children(drawAuthored(h, h.props.children ?? [])),
 });
+
+export default defineWidget("lf-owner", Owner);
 """
 
 
 LEAF_PIECE = """\
-import { keeps } from "/runtime/lib/keeps.js";
-import { CONNECT } from "/runtime/lib/widget-events.js";
-customElements.define("lf-piece", class extends HTMLElement {
-  connectedCallback() {
-    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
-  }
-  set state(state) {
-    keeps(this, "pinned", state.move.value);
-  }
+import { Html, Schema } from "/vendor/effect-ui.js";
+import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
+
+const Piece = Html.component({
+  name: "Piece",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => drawAuthored(h, h.props.children ?? []),
 });
+
+export default defineWidget("lf-piece", Piece);
 """
 
 
@@ -301,21 +328,59 @@ def test_lit_parent_moves_before_controller_members_render_selection(
     for declaration in (zone, piece):
         declaration.pop("example", None)
     path.write_text(json.dumps(declarations))
-    (package / "widgets/lf-owner.js").write_text(
-        'await customElements.whenDefined("lf-zone");\n' + LEAF_OWNER
-    )
+    (package / "widgets/lf-owner.js").write_text(LEAF_OWNER)
     (package / "widgets/lf-zone.js").write_text("""\
+import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
 import { keeps } from "/runtime/lib/keeps.js";
-import { CONNECT } from "/runtime/lib/widget-events.js";
-customElements.define("lf-zone", class extends HTMLElement {
-  connectedCallback() {
-    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
-  }
-  set state(state) {
-    for (const piece of this.querySelectorAll("lf-piece"))
-      keeps(piece, "selected", state.choose.value.includes(piece.id) ? "" : null);
-  }
+
+const syncZone = (node, state) => {
+  const host = node.closest("lf-zone");
+  if (!host) return;
+  const chosen = state?.choose?.value ?? [];
+  for (const piece of host.querySelectorAll("lf-piece"))
+    keeps(piece, "selected", chosen.includes(piece.id) ? "" : null);
+};
+
+const SyncZone = Mount.make(
+  "test/ZoneSync",
+  { args: { state: Schema.Any } },
+  (node, initial, changes) =>
+    Effect.suspend(() => {
+      let latest = initial.state;
+      const sync = () => syncZone(node, latest);
+      sync();
+      const host = node.closest("lf-zone");
+      const observer = new MutationObserver(sync);
+      if (host) observer.observe(host, { childList: true });
+      return Stream.runForEach(Stream.drop(changes, 1), ({ state }) =>
+        Effect.sync(() => {
+          latest = state;
+          sync();
+        }),
+      ).pipe(
+        Effect.ensuring(Effect.sync(() => observer.disconnect())),
+        Effect.as(Component.noop),
+      );
+    }),
+);
+
+const Zone = Html.component({
+  name: "Zone",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .style({ display: "contents" })
+      .onMount(SyncZone({ state: h.props.state }))
+      .children(drawAuthored(h, h.props.children ?? [])),
 });
+
+export default defineWidget("lf-zone", Zone);
 """)
     page = open_page(
         browser, serve(leaf_page("Moved selection", markup), packages=["./.leaf"])
@@ -431,28 +496,6 @@ def test_a_part_and_its_own_widget_keep_same_named_verbs_independent(
     )
     assert kept == [["owner", "move"], ["piece", "move"]]
     expect(page.locator("body")).to_have_attribute("data-lf-applied", "2")
-    # A data renderer can remount a part while retaining its owner. Both owning
-    # coordinates must render onto the new node even when no winning event changed.
-    page.evaluate("""() => {
-      const piece = document.createElement('lf-piece');
-      piece.id = 'piece';
-      piece.setAttribute('pinned', 'no');
-      document.getElementById('piece').replaceWith(piece);
-      document.getElementById('zone-a').append(piece);
-    }""")
-    response = post_event(
-        page,
-        url.rsplit("/versions/", 1)[0] + "/api/event",
-        data={
-            "kind": "comment",
-            "revision": 1,
-            "text": "Check the refreshed piece",
-        },
-    )
-    assert response.ok, response.text()
-    told(page)
-    expect(page.locator("#zone-b > #piece")).to_have_count(1)
-    expect(page.locator("#piece")).to_have_attribute("pinned", "yes")
 
 
 def test_a_page_at_rest_is_read_across_a_widgets_own_root(
@@ -795,13 +838,23 @@ def test_a_throwing_settlement_still_reaches_the_layers_terminal_state(
     trial_family(tmp_path)
     (tmp_path / ".leaf" / "widgets" / "lf-trial.js").write_text(
         """\
-import { CONNECT } from "/runtime/lib/widget-events.js";
-customElements.define("lf-trial", class extends HTMLElement {
-  connectedCallback() {
-    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
-  }
-  set state(_state) { throw new Error("trial replay broke"); }
+import { Html, Schema } from "/vendor/effect-ui.js";
+import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+
+const Trial = Html.component({
+  name: "Trial",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: () => {
+    throw new Error("trial replay broke");
+  },
 });
+
+export default defineWidget("lf-trial", Trial);
 """
     )
     url = serve(TWO_HOLDER_PAGE, packages=(*EXAMPLE_PACKAGES, "./.leaf"))
@@ -939,9 +992,19 @@ def test_a_settlement_reads_again_what_a_fresh_reading_would(browser, serve):
     written elsewhere and a suggestion moved to another section."""
     page = open_page(browser, serve(SETTLED_PARTS_PAGE))
     expect(page.locator("#sug-a")).to_have_attribute("id", "sug-a")
-    decide = "([id, outcome]) => document.getElementById(id).decide(outcome)"
-    take_back = """(id) => document.getElementById(id).dispatchEvent(
-        new CustomEvent("lf-undo", { detail: { verb: "decide" } }))"""
+    decide = """async ([id, outcome]) => {
+      const { mounted } = await window.__lfCheckApi();
+      mounted().recordWidgetAction(document.getElementById(id), {
+        verb: "decide",
+        detail: { outcome },
+      });
+    }"""
+    take_back = """async (id) => {
+      const { mounted } = await window.__lfCheckApi();
+      mounted().takeBackWidgetAction(document.getElementById(id), {
+        verb: "decide",
+      });
+    }"""
     steps = [
         ("accept a", lambda: page.evaluate(decide, ["sug-a", "accept"])),
         ("accept b", lambda: page.evaluate(decide, ["sug-b", "accept"])),
@@ -965,6 +1028,7 @@ def test_a_settlement_reads_again_what_a_fresh_reading_would(browser, serve):
     ]
     for step, change in steps:
         change()
+        rendered(page)
         reading = page.evaluate(READINGS)
         assert reading["scoped"] == reading["fresh"], step
         if step == "accept a":

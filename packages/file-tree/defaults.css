@@ -34,11 +34,6 @@ lf-file-tree {
   --trees-git-deleted-color-override: var(--lf-danger-ink);
   --trees-git-renamed-color-override: var(--lf-accent);
 }
-lf-file-tree:not(:defined, [data-lf-failed])::before {
-  content: "";
-  flex: 1 1 calc(var(--lf-file-tree-height, 24rem) - 2px);
-  min-block-size: 0;
-}
 /* The navigator's container, which Trees draws its rows in (widget-shadow.css), with
  * the empty state standing in the frame when there are no rows. */
 @scope (lf-file-tree) {

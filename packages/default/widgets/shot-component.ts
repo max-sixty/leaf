@@ -1,7 +1,7 @@
 /* lf-shot owns screenshot inspection: paired frames, slider, pixel difference,
  * outlines, scale, crop and scrolling. Its attributes state the captures' facts:
- * `density`, their device pixel ratio, and `focus-x`, `focus-y`, `focus-width` and
- * `focus-height`, the region in their CSS pixels that every view opens cropped to.
+ * `density`, their device pixel ratio, and `focus="x y width height"`, the region in
+ * their CSS pixels that every view opens cropped to.
  * The maintainer chose to let markup state them, so a pair written in a page opens on
  * its change; a containing package states them as an author does, and allocates the
  * box. The region is the author's to state rather than
@@ -87,7 +87,7 @@ import {
 import {
   HoldPresentation,
   Contribute,
-  Members,
+  Kept,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { afterPresentation, frameFor, scopedMediaUrl } from "/runtime/widget-api.js";
@@ -101,7 +101,7 @@ import {
 import { afterCommit, listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
-import { keeps, layoutPx } from "/runtime/lib/keeps.js";
+import { layoutPx } from "/runtime/lib/keeps.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
@@ -192,37 +192,35 @@ type Metadata = typeof Metadata.Type;
 type Reading = typeof Reading.Type;
 type Mask = typeof Mask.Type;
 
-export const watchedAttributes = [
-  "alt",
-  "before",
-  "after",
-  "density",
-  "focus-x",
-  "focus-y",
-  "focus-width",
-  "focus-height",
-];
-export function readAttributes(host: HTMLElement): typeof ShotAttributes.Type {
-  const side = (name: string) => Number(host.getAttribute(`focus-${name}`) ?? NaN);
-  const focus = {
-    x: side("x"),
-    y: side("y"),
-    width: side("width"),
-    height: side("height"),
-  };
-  const density = Number(host.getAttribute("density"));
+function parseFocus(raw: string | null) {
+  if (raw === null) return undefined;
+  const parts = raw.trim().split(/\s+/);
+  if (parts.length !== 4) return undefined;
+  const [x = NaN, y = NaN, width = NaN, height = NaN] = parts.map(Number);
+  return Number.isFinite(x + y + width + height) &&
+    x >= 0 &&
+    y >= 0 &&
+    width > 0 &&
+    height > 0
+    ? { x, y, width, height }
+    : undefined;
+}
+
+export function readAttributes(
+  source: HTMLElement | Readonly<Record<string, string>> | undefined,
+): typeof ShotAttributes.Type {
+  const attr = (name: string): string | null =>
+    source instanceof Element ? source.getAttribute(name) : (source?.[name] ?? null);
+  const density = Number(attr("density"));
   return {
-    alt: host.getAttribute("alt") ?? "",
+    alt: attr("alt") ?? "",
     sources: {
-      before: host.getAttribute("before") ?? "",
-      after: host.getAttribute("after") ?? "",
+      before: attr("before") ?? "",
+      after: attr("after") ?? "",
     },
     metadata: {
       pixelRatio: density > 0 ? density : undefined,
-      focus:
-        focus.x >= 0 && focus.y >= 0 && focus.width > 0 && focus.height > 0
-          ? focus
-          : undefined,
+      focus: parseFocus(attr("focus")),
     },
   };
 }
@@ -447,24 +445,15 @@ const WatchLayout = Mount.make(
       view: View,
       scale: Scale,
       full: Schema.Boolean,
-      rendered: Schema.Boolean,
     },
   },
-  (root: HTMLElement, { rendered }, changes) =>
+  (root: HTMLElement, _initial, changes) =>
     Effect.gen(function* () {
       const host = shotOf(root);
-      yield* Effect.acquireRelease(
-        Effect.sync(() => {
-          host.classList.toggle("lf-rendered", rendered);
-          return () => host.classList.toggle("lf-rendered", false);
-        }),
-        (release) => Effect.sync(release),
-      );
       let first = true;
       // Room measurements follow Leaf's own layout. Only the shot's intrinsic size,
       // crop or inspection controls can change these args.
-      yield* Stream.runForEach(changes, (next) => {
-        host.classList.toggle("lf-rendered", next.rendered);
+      yield* Stream.runForEach(changes, () => {
         if (first) {
           first = false;
           return Effect.void;
@@ -481,9 +470,6 @@ const WatchLayout = Mount.make(
 const ShotSurface = Mount.makeStream("WatchShotSurface", {}, (stage: HTMLElement) =>
   listenEvents<Msg>((send, signal) => {
     const host = shotOf(stage);
-    // Leaf measures the authored scroll host's box. The generated wrappers
-    // are display: contents and have no box to measure.
-    keeps(host, "data-lf-scroll-host", "capture");
     const toolbar = host.querySelector<HTMLElement>(".lf-shot-toolbar");
     const caption =
       stage.querySelector<HTMLElement>(".lf-shot-frame-label") ??
@@ -560,7 +546,7 @@ const SyncPanes = Mount.make(
     }),
 );
 
-export function isView(view: unknown): view is typeof View.Type {
+function isView(view: unknown): view is typeof View.Type {
   return view === "slider" || view === "pair" || view === "pixels";
 }
 
@@ -576,8 +562,12 @@ const Inspection = Schema.Struct({
 type Inspection = typeof Inspection.Type;
 type Choices = Required<Inspection>;
 // Where a pair opens before the reader chooses anything.
+const openingViewOf = (props: Props): typeof View.Type => {
+  const raw = props.attrs?.view;
+  return isView(raw) ? raw : "slider";
+};
 const opening = (props: Props): Choices => ({
-  view: props.opening,
+  view: openingViewOf(props),
   scale: "fit",
   full: false,
   outlines: false,
@@ -585,12 +575,9 @@ const opening = (props: Props): Choices => ({
 });
 const decodeInspection = Schema.decodeUnknownOption(Inspection);
 
-const ShotProps = Schema.Struct({
-  ...widgetProps,
-  attributes: ShotAttributes,
-  opening: View,
-  optionsId: Schema.String,
-});
+let nextOptionsId = 0;
+
+const ShotProps = Schema.Struct(widgetProps);
 const ShotModel = Schema.Struct({
   room: Schema.NullOr(Room),
   view: View,
@@ -600,12 +587,20 @@ const ShotModel = Schema.Struct({
   position: Schema.Number,
   dragged: Schema.Boolean,
   pixelsVisited: Schema.Boolean,
+  fallbackOptionsId: Schema.String,
 });
 type Model = typeof ShotModel.Type;
 type Props = typeof ShotProps.Type;
 
-/** What the tab keeps (`members`): each choice `model` holds that differs from where
- *  the pair opens, and none where the reader has left it as it opens. */
+const attributesOf = (props: Props) => readAttributes(props.attrs);
+
+const optionsIdOf = (props: Props, model: Model) =>
+  props.id
+    ? `${props.scope && props.scope !== "page" ? `${props.scope}--` : ""}${props.id}--options`
+    : model.fallbackOptionsId;
+
+/** What the tab keeps (`kept: ["inspection"]`): each choice `model` holds that differs
+ *  from where the pair opens, and none where the reader has left it as it opens. */
 export function inspectionOf(model: Model, props: Props) {
   const start = opening(props);
   return Object.fromEntries(
@@ -627,7 +622,7 @@ type Evidence = {
   readonly outlinable: boolean;
 };
 function metadataOf(shown: Evidence, props: Props) {
-  return shown.capture?.metadata ?? props.attributes.metadata;
+  return shown.capture?.metadata ?? attributesOf(props).metadata;
 }
 function sourceOf(shown: Evidence, props: Props) {
   const { focus, pixelRatio = 1 } = metadataOf(shown, props);
@@ -694,22 +689,18 @@ export const Shot = Html.component({
   props: ShotProps,
   model: ShotModel,
   message: Message,
-  reads: {
-    members: {
-      owner: Members,
-      optional: true,
-      report: (model, props) => ({ inspection: inspectionOf(model, props) }),
-    },
-  },
   children: () => ({ frames: Component.childMany(ShotFrame, { keys: sides }) }),
   // Masks are computed only while Pixels shows.
   queries: {
     capture: {
       query: LoadCapture,
-      args: ({ props: { attributes } }) => ({
-        sources: attributes.sources,
-        metadata: attributes.metadata,
-      }),
+      args: ({ props }) => {
+        const attributes = attributesOf(props);
+        return {
+          sources: attributes.sources,
+          metadata: attributes.metadata,
+        };
+      },
       onChange: refuses,
     },
     reading: {
@@ -734,6 +725,7 @@ export const Shot = Html.component({
       ...inspection,
       dragged: false,
       pixelsVisited: inspection.view === "pixels",
+      fallbackOptionsId: props.id ? "" : `lf-shot-options-${++nextOptionsId}`,
     };
   },
   update: {
@@ -742,29 +734,76 @@ export const Shot = Html.component({
       room.available <= 0 || ($.model.room && sameRoom(room, $.model.room))
         ? $
         : $.evolve({ room }),
-    ViewChosen: ($, { view }) =>
-      view === $.model.view
-        ? $
-        : $.evolve({
-            view,
-            pixelsVisited: $.model.pixelsVisited || view === "pixels",
-          }),
-    ScaleChosen: ($, { scale }) =>
-      $.evolve({ scale }).run(HtmlCommand.focus(Trigger, noop)),
+    ViewChosen: ($, { view }) => {
+      if (view === $.model.view) return $;
+      const next: Model = {
+        ...$.model,
+        view,
+        pixelsVisited: $.model.pixelsVisited || view === "pixels",
+      };
+      return $.set(next).run(
+        Kept.set(
+          { id: $.props.id ?? "", name: "inspection", scope: $.props.scope },
+          inspectionOf(next, $.props),
+        ),
+      );
+    },
+    ScaleChosen: ($, { scale }) => {
+      const next: Model = { ...$.model, scale };
+      return $.set(next).run(
+        HtmlCommand.focus(Trigger, noop),
+        Kept.set(
+          { id: $.props.id ?? "", name: "inspection", scope: $.props.scope },
+          inspectionOf(next, $.props),
+        ),
+      );
+    },
     OptionsOpened: ($) => $.run(HtmlCommand.focus(ScaleButton.at($.model.scale), noop)),
-    FullFrameChanged: ($, { full }) => $.evolve({ full }),
-    OutlinesChanged: ($, { outlines }) => $.evolve({ outlines }),
+    FullFrameChanged: ($, { full }) => {
+      const next: Model = { ...$.model, full };
+      return $.set(next).run(
+        Kept.set(
+          { id: $.props.id ?? "", name: "inspection", scope: $.props.scope },
+          inspectionOf(next, $.props),
+        ),
+      );
+    },
+    OutlinesChanged: ($, { outlines }) => {
+      const next: Model = { ...$.model, outlines };
+      return $.set(next).run(
+        Kept.set(
+          { id: $.props.id ?? "", name: "inspection", scope: $.props.scope },
+          inspectionOf(next, $.props),
+        ),
+      );
+    },
     DividerPressed: ($) => $.evolve({ dragged: false }),
-    DividerRead: ($, { position }) => $.evolve({ position, dragged: true }),
-    SliderClicked: ($) =>
-      $.model.dragged ? $ : $.evolve({ position: $.model.position > 50 ? 0 : 100 }),
+    DividerRead: ($, { position }) => {
+      const next: Model = { ...$.model, position, dragged: true };
+      return $.set(next).run(
+        Kept.set(
+          { id: $.props.id ?? "", name: "inspection", scope: $.props.scope },
+          inspectionOf(next, $.props),
+        ),
+      );
+    },
+    SliderClicked: ($) => {
+      if ($.model.dragged) return $;
+      const next: Model = { ...$.model, position: $.model.position > 50 ? 0 : 100 };
+      return $.set(next).run(
+        Kept.set(
+          { id: $.props.id ?? "", name: "inspection", scope: $.props.scope },
+          inspectionOf(next, $.props),
+        ),
+      );
+    },
   },
   subscriptions: ({ queries }) => [
     (queries.capture.waiting || queries.mask.waiting) && HoldPresentation(),
   ],
   view: (h, model) => {
-    const { optionsId } = h.props;
-    const { alt } = h.props.attributes;
+    const optionsId = optionsIdOf(h.props, model);
+    const { alt } = attributesOf(h.props);
     const { queries } = h;
     const { error, ...shown } = evidenceOf(queries);
     const source = sourceOf(shown, h.props);
@@ -868,6 +907,7 @@ export const Shot = Html.component({
       .ref(ShotView)
       .class("lf-shotview")
       .attrs({
+        "data-lf-scroll-host": "capture",
         "data-lf-shot-mode": model.view,
         "data-lf-shot-scale": model.scale,
         "data-lf-shot-outlines": String(model.outlines),
@@ -875,14 +915,13 @@ export const Shot = Html.component({
         "data-lf-shot-crop": geometry ? String(geometry.crop) : undefined,
         "data-lf-shot-focus": geometry ? String(geometry.focus) : undefined,
       })
-      .style({ display: "contents", ...Object.fromEntries(lengths) })
+      .style(Object.fromEntries(lengths))
       .onMount(
         WatchLayout({
           source,
           view: model.view,
           scale: model.scale,
           full: model.full,
-          rendered: Boolean((shown.capture && geometry) || error),
         }),
       )
       .children(
@@ -1139,8 +1178,9 @@ function toolbar(
     );
   const end = (position: number) =>
     model.view === "slider" && model.position === position;
+  const alt = attributesOf(props).alt;
   return h.div.attrs(offer("div", "lf-shot-toolbar lf-ui")).children(
-    caption(h, "before", !stacked, props.attributes.alt, end(0)),
+    caption(h, "before", !stacked, alt, end(0)),
     h.div.attrs(offer("div", "lf-shot-actions")).children(
       radioGroup(h, {
         className: "lf-shot-views",
@@ -1161,7 +1201,7 @@ function toolbar(
           options,
         ),
     ),
-    caption(h, "after", !stacked, props.attributes.alt, end(100)),
+    caption(h, "after", !stacked, alt, end(100)),
   );
 }
 

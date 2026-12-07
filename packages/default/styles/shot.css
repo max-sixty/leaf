@@ -23,6 +23,15 @@ lf-shot {
   /* Keep the shared image frame's shadow inside the stage's scrollport. */
   --lf-shot-frame-room: calc(var(--lf-raise-1-drop) + var(--lf-raise-1-blur));
 }
+/* Real flex container so `.lf-shotview` hosts `data-lf-scroll-host="capture"` with a
+   measurable box while preserving the shot's full-height and flow allocations. */
+.lf-shotview {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
 .lf-shot-toolbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -557,6 +566,7 @@ lf-shot {
   /* Paper drops the toolbar and the outlines, which are offers (state.css), and prints
      the drawing: both complete sources, one above the
      other at the sheet's width, whichever view the screen shows. */
+  .lf-shotview,
   .lf-shotstage,
   .lf-shotcanvas,
   .lf-shotcomparison,

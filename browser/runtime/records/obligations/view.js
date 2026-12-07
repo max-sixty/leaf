@@ -36,7 +36,7 @@ import { offFlow } from "../../readings/off-flow.js";
 import { landingBand, shownBox } from "../../dom/geometry.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
 import {                createStateAtom, readAtom } from "../../base/state-atom.js";
-import { decisionControls, nativePress } from "../../dom/keyboard/bindings.js";
+import { commandRun, decisionControls } from "../../dom/keyboard/bindings.js";
 import { TEXT_BLOCK } from "../../state/kernel-facts.js";
 import { enclosingScroller, scrollersOf } from "../../readings/scroll-containers.js";
 import { whereGlidesLand } from "../../dom/scrolling.js";
@@ -91,7 +91,7 @@ export function createObligationView({
 
  ) {
   const obligationNode = (item                   ) =>
-    item ? obligationPlace(item, readAtom(obligationsAtom).all).node : null;
+    item ? obligationPlace(item, readAtom(obligationsAtom)).node : null;
   const hasObligation = (items                       , candidate                   ) =>
     Boolean(candidate && items.some((item) => item.id === candidate.id));
   const unansweredIds = () =>
@@ -294,7 +294,7 @@ export function createObligationView({
     if (!owner) return null;
     const seen = new Map                ();
     return actionsFor(owner).map(
-      ({ id, label, description, recommended, commits, control }) => {
+      ({ id, label, description, recommended, commits, control, command }) => {
         const base = `${commits ? "commit" : "answer"}:${id}`;
         const ordinal = seen.get(base) ?? 0;
         seen.set(base, ordinal + 1);
@@ -309,7 +309,13 @@ export function createObligationView({
             control.getAttribute("aria-pressed") === "true" ||
             control.getAttribute("aria-checked") === "true" ||
             (control.localName === "input" && control.checked),
-          press: () => nativePress(presentedControl(control))?.(),
+          press: () =>
+            commandRun(
+              command.row,
+              command.binding,
+              presentedControl(control),
+              command.route,
+            )?.(),
         });
       },
     );
@@ -572,7 +578,7 @@ export function createObligationView({
         node: target,
         source,
         context,
-      } = obligationPlace(next, readAtom(obligationsAtom).all);
+      } = obligationPlace(next, readAtom(obligationsAtom));
       // A widget is arrived at once its source is drawn.
       if (!target || !source) return null;
       if (inChrome(target)) {
@@ -666,7 +672,7 @@ export function createObligationView({
 
   function mount() {
     if (presenter) return;
-    contextScopes("While answering", obligationContext);
+    contextScopes(obligationContext);
     presenter = regionPresenter({
       region: "obligations",
       reading: (get) => ({ obligations: get(obligationsAtom) }),

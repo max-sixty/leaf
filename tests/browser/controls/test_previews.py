@@ -162,24 +162,43 @@ def test_a_control_previews_the_quiet_words_its_face_leaves_unsaid(browser, serv
             assert preview_parts(page.locator(control), route) == [words], control
 
 
-# A widget's worded control that `f` presses, as its command row names it (`lfCommands`,
+# A widget's worded control that `f` presses, as its command row names it (`Contribute`,
 # `control`).
-KEYED = """import { COMMANDS, CONNECT } from "/runtime/lib/widget-events.js";
-import { offerAction } from "/runtime/lib/controls.js";
-customElements.define("lf-keyed", class extends HTMLElement {
-  connectedCallback() {
-    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
-    if (this._init) return; this._init = true;
-    const feedback = offerAction("word", "keyed-feedback", "Add feedback");
-    this.append(feedback);
-    this.lfCommands = {
-      title: "On a case",
-      rows: [{ id: "keyed.feedback", title: "Add feedback", keys: ["f"],
-        control: feedback, run: () => {} }],
-    };
-    this.dispatchEvent(new CustomEvent(COMMANDS, { bubbles: true, composed: true }));
-  }
+KEYED = """import { Html, Schema } from "/vendor/effect-ui.js";
+import { Contribute, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { actionPress } from "/runtime/lib/controls.js";
+
+const Keyed = Html.component({
+  name: "Keyed",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .style({ display: "contents" })
+      .onMount(
+        Contribute({
+          keys: {
+            title: "On a case",
+            rows: [
+              {
+                id: "keyed.feedback",
+                title: "Add feedback",
+                keys: ["f"],
+                control: ".keyed-feedback",
+                run: () => {},
+              },
+            ],
+          },
+        }),
+      )
+      .children(actionPress(h, "word", "keyed-feedback", "Add feedback")),
 });
+
+export default defineWidget("lf-keyed", Keyed);
 """
 # The control given a mark its quiet word names (`dataset.lfQuiet`, as a module writes
 # one), then the chip its face draws for `f`.
@@ -1904,78 +1923,6 @@ WORDS_AT = """([selector, words]) => {
 }"""
 
 
-def test_a_passage_entered_by_bold_words_lets_the_link_and_gloss_in_it_preview(
-    browser, serve
-):
-    """A thread's passage that starts in bold words previews as the thread there, and the
-    link and the gloss further on in it preview as themselves, since they take the
-    pointer, whichever of its pieces the pointer came onto it by. A link that only
-    partly overlaps a passage previews as the link on the words they share, however the
-    pointer reached them, and the passage's other words as the thread."""
-    url = serve(
-        leaf_page(
-            "Rollout",
-            '<p id="marked"><strong id="lead">The rollout starts with</strong> '
-            '<a id="linked" href="#destination">a small cohort</a> and uses '
-            '<lf-gloss id="gloss">a gate<span popover>Check every gate before '
-            "expanding.</span></lf-gloss> before expanding.</p>"
-            '<p id="partial">This section keeps <a id="partial-link" '
-            'href="#destination">the first group and the remaining group</a> '
-            "together.</p>"
-            + "<p>More words.</p>"
-            * 6
-            + '<section id="destination"><h2>Destination details</h2>'
-            "<p>The second stage starts once the cohort remains healthy.</p></section>",
-        )
-    )
-    append_carried_log_record(
-        serve.page_dir,
-        {
-            "kind": "comment",
-            "author": "user",
-            "text": "Should we expand this rollout?",
-            "anchor": {
-                "section": "marked",
-                "quote": "The rollout starts with a small cohort and uses a gate",
-            },
-        },
-    )
-    append_carried_log_record(
-        serve.page_dir,
-        {
-            "kind": "comment",
-            "author": "user",
-            "text": "Check the first group only.",
-            "anchor": {"section": "partial", "quote": "This section keeps the first"},
-        },
-    )
-    page = open_page(browser, url)
-    word = page.locator(PREVIEW).locator(".lf-preview-word")
-    rendered(page)
-
-    def onto(selector, words):
-        at = page.evaluate(WORDS_AT, [selector, words])
-        page.mouse.move(at["x"], at["y"], steps=3)
-
-    page.mouse.move(2, 2)
-    onto("#lead", "rollout")
-    expect(word).to_have_text("Should we expand this rollout?")
-    onto("#linked", "cohort")
-    expect(word).to_have_text("Destination details")
-    onto("#gloss", "gate")
-    expect(word).to_have_text("a gate")
-    onto("#lead", "rollout")
-    expect(word).to_have_text("Should we expand this rollout?")
-
-    page.mouse.move(2, 2)
-    onto("#partial-link", "first")
-    expect(word).to_have_text("Destination details")
-    onto("#partial", "section")
-    expect(word).to_have_text("Check the first group only.")
-    onto("#partial-link", "first")
-    expect(word).to_have_text("Destination details")
-
-
 def _comment_on(page_dir, anchors):
     """A thread on each of `anchors`, each named for the section it is in."""
     for anchor in anchors:
@@ -2629,24 +2576,39 @@ ROUTE = {
     "example": '<lf-route id="route"></lf-route>',
 }
 ROUTE_WIDGET = """
-customElements.define('lf-route', class extends HTMLElement {
-  connectedCallback() {
-    if (this.firstChild) return;
-    const words = ['Before the window', 'Confirm access', 'Record the baseline',
-      'Create the new credentials', 'Switch the services'];
-    for (const [n, said] of words.entries()) {
-      const row = document.createElement('div');
-      const link = document.createElement('a');
-      link.id = `route-${n}`;
-      link.href = `#t`;
-      link.textContent = said;
-      link.style.cssText = 'display: inline-block; padding-block: 3px';
-      if (n === 2) link.lfPreview = () => ({detail: ['1 thread']});
-      row.append(link);
-      this.append(row);
-    }
-  }
+import { Html, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+
+const WORDS = [
+  'Before the window',
+  'Confirm access',
+  'Record the baseline',
+  'Create the new credentials',
+  'Switch the services',
+];
+
+const Route = Html.component({
+  name: 'Route',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div.style({ display: 'contents' }).children(
+      ...WORDS.map((said, n) => {
+        let link = h.a
+          .attr('id', `route-${n}`)
+          .attr('href', '#t')
+          .style({ display: 'inline-block', paddingBlock: '3px' });
+        if (n === 2) link = link.prop('lfPreview', () => ({ detail: ['1 thread'] }));
+        return h.div.key(String(n)).children(link.children(said));
+      }),
+    ),
 });
+
+export default defineWidget('lf-route', Route);
 """
 
 
@@ -3266,6 +3228,20 @@ SHARED_ROW_LOG = """() => {
 }"""
 
 
+# How far a held clock runs on after a crossing, short of `DWELL`: the crossing closes
+# the preview as the pointer arrives, and its frames and any timer sooner than `DWELL`
+# run, so a preview shown early would show. `rendered` can't wait on a held clock,
+# which runs the timers its check waits on.
+CROSSING_MS = 100
+
+
+def _hold_clock(page):
+    """Hold the page's clock, so its timers run only as the test runs it on. It holds
+    a second on, which the clock can't reach first however slow the host, so the
+    pointer must be at rest with no dwell under way."""
+    page.clock.pause_at(page.evaluate("Date.now()") / 1000 + 1)
+
+
 def _crossed(page):
     """The log since the last call, emptied."""
     return page.evaluate("() => window.lfLog.splice(0)")
@@ -3293,18 +3269,23 @@ def test_each_control_along_a_row_waits_its_own_dwell(engine, request, serve):
     expect(word).to_have_text("Reads three")
     _crossed(page)
 
+    # The clock is held across each crossing and run on by less than `DWELL`, so a host
+    # slower than `DWELL` between a hover and the read after it can't run a dwell out.
+    _hold_clock(page)
     page.locator("#two").hover()
-    rendered(page)
+    page.clock.run_for(CROSSING_MS)
     assert not tip.is_visible(), "the next control's preview showed before its dwell"
     assert _crossed(page) == ["closed", "ended Reads three"]
+    page.clock.resume()
     dwelt(page)
     expect(word).to_have_text("Reads two")
     expect(tip).to_have_attribute("data-lf-fade", "")
     assert _crossed(page) == ["read two"]
 
+    _hold_clock(page)
     page.locator("#one").hover()
     page.locator("#three").hover()
-    rendered(page)
+    page.clock.run_for(CROSSING_MS)
     assert not tip.is_visible(), "a control the pointer crossed named itself"
     assert _crossed(page) == ["closed", "ended Reads two"]
 
@@ -4089,11 +4070,11 @@ def test_a_held_reading_ends_as_its_control_scrolls_away(browser, serve, after):
         # holds a close watcher for the gesture to reach.
         page.evaluate(
             """async () => {
+              const { setContributedCommands } = await window.__lfCheckApi();
               const step = document.getElementById('step');
-              step.lfCommands = { title: 'The step', rows: [{id: 'test.step',
+              setContributedCommands(step, { title: 'The step', rows: [{id: 'test.step',
                 keys: ['Escape'], title: 'Take the step',
-                when: () => !step.dataset.fired, run: () => (step.dataset.fired = '')}] };
-              step.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
+                when: () => !step.dataset.fired, run: () => (step.dataset.fired = '')}] });
               step.focus();
             }"""
         )

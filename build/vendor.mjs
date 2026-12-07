@@ -43,9 +43,15 @@ const version = (name) =>
   ).version;
 
 /** The registry's language names, the vocabulary `page check` accepts. */
-const languageDeclarations = () =>
-  JSON.parse(readFileSync(path.join(root, assets, "registry.json"), "utf8")).$languages;
+const registry = () =>
+  JSON.parse(readFileSync(path.join(root, assets, "registry.json"), "utf8"));
+const languageDeclarations = () => registry().$languages;
 const languages = () => languageDeclarations().names;
+const seriesColors = () =>
+  Array.from(
+    { length: registry().$series.steps },
+    (_, i) => `var(--lf-series-${i + 1})`,
+  );
 
 /** Replace text an upstream module must contain exactly `count` times. */
 export function seam(source, original, replacement, what, count = 1) {
@@ -262,8 +268,9 @@ const bundles = {
   // (runtime/records/leaf-root.js). The adaptation writes only the run between the
   // words the two share at either end, so a selection on either side stays put.
   //
-  // Local Effect 4.2.0 adaptations (validated locally before upstreaming; see
-  // notes/effect-ui-single-tree.md, Section A):
+  // TODO(2026-12-06): Upstream each validated local Effect 4.2.0 adaptation below to
+  // `Effect-TS/effect` (`dom.js`, `sharedRun.js`, `kernel.js`, `lazy.js`, and the
+  // `#11585` `Atom.batch` backport) and delete each local seam once released:
   //
   // 1. `dom.js`: Effect UI creates SVG elements in the SVG namespace but omits MathML
   //    (creating `<math>` and its descendants as XHTML), and writes attributes whenever
@@ -286,6 +293,9 @@ const bundles = {
   // 3. `effect-ui-atom-batch.patch`: verbatim backport of Effect-TS/effect#11585 so
   //    `Atom.batch` leaves unobserved lazy atoms stale until read while still rebuilding
   //    observed atoms and atoms written during the batch (`Atom.fn` / `Atom.fnSync`).
+  // 4. `lazy.js`: mount the loaded replacement subtree before unmounting the fallback
+  //    subtree during `Component.lazy` swap so `Seat` captures in-progress fallback form
+  //    drafts and focus before the fallback nodes detach (`records/carry.ts`).
   "effect-ui": () => ({
     out: `${assets}/vendor/effect-ui.js`,
     entryPoints: [input("entries/effect-ui/entry.mjs")],
@@ -486,6 +496,16 @@ const bundles = {
                 count,
               ),
             source,
+          ),
+      },
+      {
+        file: /effect\/dist\/ui\/internal\/lazy\.js$/,
+        edit: (source) =>
+          seam(
+            source,
+            "    Kernel.settle(owner, rec, at);\n    Kernel.wake(owner.tree);",
+            "    Kernel.wake(owner.tree);\n    Kernel.settle(owner, rec, at);",
+            "Effect UI lazy mount order",
           ),
       },
       patches("effect-ui-atom-batch.patch"),
@@ -852,19 +872,28 @@ const bundles = {
           seam(
             seam(
               seam(
-                source,
-                "\nfunction getSourceChannels(channels, scales) {",
-                "\nexport function getSourceChannels(channels, scales) {",
-                "Plot tip sources",
+                seam(
+                  source,
+                  "\nfunction getSourceChannels(channels, scales) {",
+                  "\nexport function getSourceChannels(channels, scales) {",
+                  "Plot tip sources",
+                ),
+                "\nfunction* formatChannels(i, index, channels, scales, values) {",
+                "\nexport function* formatChannels(i, index, channels, scales, values) {",
+                "Plot tip rows",
               ),
-              "\nfunction* formatChannels(i, index, channels, scales, values) {",
-              "\nexport function* formatChannels(i, index, channels, scales, values) {",
-              "Plot tip rows",
+              "yield {",
+              "yield {key,",
+              "Plot tip row channel",
+              4,
             ),
-            "yield {",
-            "yield {key,",
-            "Plot tip row channel",
-            4,
+            // Categorical color scales up to `$series.steps` default to Leaf's theme
+            // series tokens; larger domains keep Plot's 10-color palette so categories
+            // past `$series.steps` do not silently repeat colors. Ordinal, boolean, and
+            // continuous scales keep Plot's own defaults.
+            '    if (scheme === undefined && range === undefined) {\n      scheme = type === "ordinal" ? "turbo" : "observable10";\n    }',
+            `    if (scheme === undefined && range === undefined) {\n      if (type === "ordinal") scheme = "turbo";\n      else {\n        const leafSeries = ${JSON.stringify(seriesColors())};\n        range = (d) => d.length <= leafSeries.length ? leafSeries : ordinalScheme("observable10");\n      }\n    }`,
+            "Plot categorical color default",
           ),
       },
     ],

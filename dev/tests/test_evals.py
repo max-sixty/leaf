@@ -5,6 +5,7 @@ an experiment while developing it, rather than maintaining regression matrices.
 """
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -14,6 +15,8 @@ import threading
 from pathlib import Path
 from types import SimpleNamespace
 
+import click
+import psutil
 import pytest
 from click.testing import CliRunner
 
@@ -21,7 +24,7 @@ from leaf_dev import arms, serving, sessions
 from leaf_dev.commands.eval import run as module
 from leaf_dev.eval_codex import records_for
 from leaf_dev.eval_records import run_samples
-from leaf_dev.sandbox import private_program
+from leaf_dev.sandbox import child_home, private_program, scratch
 from leaf_dev.sessions import LiveSession
 
 
@@ -89,6 +92,9 @@ def test_workflow_archives_distinct_pages_with_the_same_name(
         work / "page": "final updated page",
         work / "tmp" / "inspection" / "page": "earlier inspection copy",
         work / "page" / "nested" / "page": "nested page",
+        child_home(work) / ".local" / "state" / "leaf" / "pages" / "page": (
+            "page in child home"
+        ),
         run.state / "leaf" / "pages" / "page": "page in state home",
     }
 
@@ -182,6 +188,78 @@ print("isolated")
         assert host_skill.read_text() == "other installed instructions"
 
 
+def test_scratch_stops_detached_writers_before_removing_workspace(tmp_path, capsys):
+    # A detached process running under an agent-overridden XDG_STATE_HOME inside
+    # the workspace (or tied only to the sample's external state home) must exit
+    # before TemporaryDirectory deletes the directory, while an unrelated process
+    # whose cwd/PWD sits there is left alone.
+    external_state = tmp_path / "sample-state"
+    external_state.mkdir()
+    procs: list[subprocess.Popen[str]] = []
+    writer = (
+        "import pathlib, sys, time\n"
+        "sessions = pathlib.Path(sys.argv[1])\n"
+        "sessions.mkdir(parents=True, exist_ok=True)\n"
+        "(sessions / 'sample.delivery.lock').touch()\n"
+        "print('ready', flush=True)\n"
+        "while True:\n"
+        "    sessions.mkdir(parents=True, exist_ok=True)\n"
+        "    (sessions / 'sample.delivery.lock').touch()\n"
+        "    time.sleep(0.005)\n"
+    )
+    sleeper = "import time; print('ready', flush=True); time.sleep(60)\n"
+
+    def spawn(
+        script: str, *args: str, env: dict[str, str], cwd: Path | None = None
+    ) -> subprocess.Popen[str]:
+        proc = subprocess.Popen(
+            [sys.executable, "-c", script, *args],
+            cwd=cwd,
+            env={**os.environ, **env},
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            start_new_session=True,
+        )
+        procs.append(proc)
+        assert proc.stdout is not None and proc.stdout.readline() == "ready\n"
+        proc.stdout.close()
+        return proc
+
+    try:
+        with scratch(state=external_state) as work:
+            scratch_root = work.parent
+            override_state = work / "tmp" / "state"
+            stopped = [
+                spawn(
+                    writer,
+                    str(override_state / "leaf" / "sessions"),
+                    env={"XDG_STATE_HOME": str(override_state)},
+                ),
+                spawn(
+                    sleeper,
+                    env={
+                        "HOME": str(tmp_path / "unrelated-home"),
+                        "XDG_STATE_HOME": str(external_state),
+                    },
+                ),
+            ]
+            bystander = spawn(sleeper, cwd=work, env={"PWD": str(work)})
+        err = capsys.readouterr().err
+        assert not scratch_root.exists()
+        assert not any(psutil.pid_exists(proc.pid) for proc in stopped)
+        assert bystander.poll() is None
+        assert "Stopped what the session left running:" in err
+        assert all(str(proc.pid) in err for proc in stopped)
+        assert str(bystander.pid) not in err
+    finally:
+        for proc in procs:
+            if proc.poll() is None:
+                proc.terminate()
+                proc.wait(timeout=5)
+
+
 def test_codex_trace_keeps_subagent_activity_without_inventing_tool_calls():
     # Codex 0.163 sends each activity as item/started and item/completed. Its
     # activity identifies the child but does not expose the child's private brief.
@@ -209,9 +287,11 @@ def test_codex_trace_keeps_subagent_activity_without_inventing_tool_calls():
 
 
 # What a stand-in fork answers in each case, the checks the grader then passes, and
-# words the judge reads: a stale lede's fix, which lands on the page, a decision
-# asked as a choice of the answers the agent offered, which the user presses, and the
-# working line a line fork wrote, which Leaf posts.
+# words the judge or the fork reads: a stale lede's fix, which lands on the page, a
+# decision asked as a choice of the answers the agent offered, which the user presses,
+# the working line a line fork wrote, which Leaf posts, and nothing named again of a
+# stale passage the arm's check told the agent of at an earlier turn's end, whose
+# quote the fork reads in that line.
 REPLAYED = {
     "stale-edit": (
         {
@@ -262,6 +342,11 @@ REPLAYED = {
         {"answered": True, "lined": True},
         "reading why it fails only on CI",
     ),
+    "stale-passed-on": (
+        {"asks": [], "findings": []},
+        {"answered": True, "guardrails-held": True},
+        "> all 5 shards rebuilt; alias search -> search-v7",
+    ),
 }
 
 
@@ -274,7 +359,7 @@ def test_fork_replay_hands_the_answer_through_the_arms_leaf(
     # grader through the arm's Leaf.
     import os
 
-    from leaf.agents import clerk, forks
+    from leaf.agents import forks, turn_end_check
     from leaf_dev import ROOT, fork_eval
 
     work = tmp_path / "work"
@@ -319,45 +404,49 @@ def test_fork_replay_hands_the_answer_through_the_arms_leaf(
     response = fork_eval.execute_scenario(case, ROOT, work)
     metadata = response["metadata"]
     assert metadata["checks"] == checks
-    opening = {"turn-end": clerk.OPENING, "line": forks.LINE_OPENING}
+    opening = {"turn-end": turn_end_check.OPENING, "line": forks.LINE_OPENING}
     assert opening[fork_eval.CASES[case]["fork"]] in asked.read_text()
-    first, environment, after = [
+    records = [
         json.loads(line)
-        for line in (work / "transcript.jsonl").read_text().splitlines()[:3]
+        for line in (work / "transcript.jsonl").read_text().splitlines()
     ]
+    first, environment, after = records[:3]
     assert (environment["parentUuid"], after["parentUuid"]) == (first["uuid"], "env")
     # The live session's prefix follows the environment, as it does in a live session.
     assert after["attachment"] == snapshot
-    assert any(judged in text for text in metadata["texts"].values())
+    # The Leaf lines the conversation hands the fork, as hook context.
+    told = [
+        line
+        for record in records
+        if record.get("attachment", {}).get("type") == "hook_additional_context"
+        for line in record["attachment"]["content"]
+    ]
+    assert any(judged in text for text in [*metadata["texts"].values(), *told])
 
 
-def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatch):
-    # Configuration shares the external login; no native provider is invoked.
+def test_catalog_builds_authoring_and_workflow_promptfoo_tests(tmp_path, monkeypatch):
+    # Configuration shares the external login; no live provider is invoked.
     login = tmp_path / "login"
     login.mkdir()
     (login / "auth.json").write_text("{}")
     monkeypatch.setenv("CODEX_HOME", str(login))
-    skill = tmp_path / "arm" / ".claude" / "skills" / "developing-leaf" / "SKILL.md"
-    skill.parent.mkdir(parents=True)
-    skill.write_text("Maintainer instructions.")
     cases = module.catalog()
     assert cases
     # The same live-page assertion can grade a complete workflow or a short task.
     cases["page-reads-at-every-width/queue"]["assert"].append(
         cases["configuration"]["assert"][0]
     )
-    monkeypatch.setattr(module, "catalog", lambda: cases)
     config = module.prepare(
-        [
-            # Its provider takes instructions; the next case's provider takes none.
-            "interaction-proof-follows-the-reader",
-            "assessment-surfaces-pending-decisions",
-            "todo-outlasts-the-turn",
-            "configuration",
-            "dashboard/reader-clean",
-            "parent-keeps-leaf-responsive/during-work",
-            "page-reads-at-every-width/queue",
-        ],
+        {
+            name: cases[name]
+            for name in (
+                "audit-calls-are-proposals",
+                "configuration",
+                "dashboard/reader-clean",
+                "parent-keeps-leaf-responsive",
+                "page-reads-at-every-width/queue",
+            )
+        },
         {"head": tmp_path / "arm"},
         tmp_path / "scratch",
         ("claude-code",),
@@ -367,33 +456,16 @@ def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatc
     assert config["providers"] and config["tests"]
     assert all(test["assert"] for test in config["tests"])
     assert {test["metadata"]["case"] for test in config["tests"]} == {
-        "interaction-proof-follows-the-reader",
-        "assessment-surfaces-pending-decisions",
-        "todo-outlasts-the-turn",
+        "audit-calls-are-proposals",
         "configuration",
         "dashboard/reader-clean",
-        "parent-keeps-leaf-responsive/during-work",
+        "parent-keeps-leaf-responsive",
         "page-reads-at-every-width/queue",
     }
     assert all(
         provider["config"]["viewports"] == ["desktop"]
         for provider in config["providers"]
-        if provider["label"].endswith("/workflow")
     )
-    # Two cases on the same provider each see their own staged inputs.
-    (column,) = (p for p in config["providers"] if p["label"] == "claude-code/head")
-    for test in config["tests"]:
-        if column["label"] in test["providers"]:
-            directory = Path(
-                column["config"]["working_dir"].replace(
-                    "{{leaf_fixture}}", test["vars"]["leaf_fixture"]
-                )
-            )
-            for shared in (directory.parent, directory.parent.parent):
-                assert shared.stat().st_mode & 0o444 == 0
-            assert (directory / "media").is_dir() == (
-                test["metadata"]["case"] == "assessment-surfaces-pending-decisions"
-            )
     # A prompt may reuse another task's request by naming its file.
     queue = next(
         test
@@ -416,11 +488,11 @@ def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatc
 
     # A saved run can contain the same Python provider on different models. The
     # report must join labels and keep the saved model, even after pins change.
-    providers = [
-        provider
-        for provider in config["providers"]
-        if provider["label"].endswith("/workflow")
-    ]
+    providers = config["providers"]
+    assert {provider["label"] for provider in providers} == {
+        "claude-code/head",
+        "claude-code/html",
+    }
     assert len({provider["id"] for provider in providers}) == 1
     records = []
     for index, provider in enumerate(providers):
@@ -438,18 +510,15 @@ def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatc
             }
         )
     monkeypatch.setitem(module.MODELS, "claude-code", "a-new-default")
-    native = next(
-        p for p in config["providers"] if p["id"] == "anthropic:claude-agent-sdk"
-    )
-    native_model = native["config"]["model"]
+    head = next(p for p in providers if p["label"] == "claude-code/head")
     records.append(
         {
-            "id": "native",
-            "provider": {key: native[key] for key in ("id", "label")},
+            "id": "authoring",
+            "provider": {key: head[key] for key in ("id", "label")},
             "testCase": next(
                 test
                 for test in config["tests"]
-                if test["metadata"]["case"] == "todo-outlasts-the-turn"
+                if test["metadata"]["case"] == "audit-calls-are-proposals"
             ),
             "response": {},
         }
@@ -460,15 +529,15 @@ def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatc
         json.dumps({"config": config, "results": {"results": records}})
     )
     reported = run_samples((run,))
-    native_execution = reported["todo-outlasts-the-turn"][native["label"]][0][
+    authoring_execution = reported["audit-calls-are-proposals"][head["label"]][0][
         "execution_metadata"
     ]
-    assert native_execution["author"] == {
+    assert authoring_execution["author"] == {
         "harness": "claude-code",
-        "model": native_model,
+        "model": head["config"]["model"],
     }
-    assert native_execution["kind"] == "probe"
-    assert native_execution["requested_viewports"] == []
+    assert authoring_execution["kind"] == "authoring"
+    assert authoring_execution["requested_viewports"] == ["desktop"]
     columns = reported["configuration"]
     for index, provider in enumerate(providers):
         execution = columns[provider["label"]][0]["execution_metadata"]
@@ -503,7 +572,7 @@ def test_children_keep_a_login_the_environment_holds(monkeypatch):
 
 def test_model_option_sets_the_author_of_every_condition(tmp_path):
     config = module.prepare(
-        ["configuration"],
+        module.select_cases(("configuration",)),
         {"head": tmp_path / "arm"},
         tmp_path / "scratch",
         ("codex",),
@@ -543,7 +612,7 @@ def test_eval_command_delegates_configuration_and_status_to_promptfoo(
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setattr(arms, "build_arm", build_arm)
     # The stand-in head holds no TypeScript to check.
-    monkeypatch.setattr(arms, "check_typescript", lambda root: None)
+    monkeypatch.setattr(arms, "ensure_typescript", lambda root: None)
     # A stored run lasts as long as its link: one whose worktree is gone goes, one
     # whose link remains stays.
     store = tmp_path / "state" / "leaf-dev" / "eval"
@@ -587,7 +656,7 @@ def test_eval_command_delegates_configuration_and_status_to_promptfoo(
         provider["label"]: Path(provider["config"]["payload"])
         for provider in config["providers"]
     }
-    assert set(payloads) == {f"claude-code/{arm}/workflow" for arm in ("base", "head")}
+    assert set(payloads) == {f"claude-code/{arm}" for arm in ("base", "head")}
     assert {path.parent for path in payloads.values()} == {stored / "arms"}
     for provider in config["providers"]:
         for key in ("payload", "samples", "screenshots"):
@@ -1135,7 +1204,7 @@ def test_prompt_templates_prepare_single_turn_leaf_and_html_runs(tmp_path):
     from leaf_dev import regrade
 
     config = module.prepare(
-        ["prompts/patch-review", "prompts/motion-design"],
+        module.select_cases(("prompts/patch-review", "prompts/motion-design")),
         {"head": tmp_path / "arm"},
         tmp_path / "scratch",
         ("codex",),
@@ -1158,3 +1227,103 @@ def test_prompt_templates_prepare_single_turn_leaf_and_html_runs(tmp_path):
         "evidence": str(tmp_path),
         "model": "gpt-6.2-sol",
     }
+
+
+def test_explicit_case_file_paths_run_and_regrade(tmp_path):
+    """Explicit `.yaml`/`.yml` paths load temporary cases outside `evals/`, reject
+    cases missing a mode, and override catalog cases on `--from`."""
+    read_only = tmp_path / "retired-probe.yaml"
+    read_only.write_text(
+        "description: retired probe\n"
+        "vars:\n"
+        "  prompt: Answer from memory.\n"
+        "assert:\n"
+        "  - type: llm-rubric\n"
+        "    value: Answers.\n"
+    )
+    with pytest.raises(click.ClickException, match="exactly one of"):
+        module.load_case(read_only)
+
+    authoring_file = tmp_path / "scratch-authoring.yaml"
+    authoring_file.write_text(
+        "description: scratch authoring\n"
+        "metadata:\n"
+        "  authoring: true\n"
+        "vars:\n"
+        "  prompt: Build a small review page.\n"
+        "assert:\n"
+        "  - type: python\n"
+        "    metric: widgets-draw\n"
+        "    value: file://../dev/leaf_dev/draw_failures.py\n"
+        "variants:\n"
+        "  sibling:\n"
+        "    vars:\n"
+        "      prompt: Build a second review page.\n"
+    )
+    nested = tmp_path / "borrowed-fixtures"
+    nested.mkdir()
+    borrowed_file = nested / "case.yml"
+    borrowed_file.write_text(
+        "description: borrowed fixtures\n"
+        "metadata:\n"
+        "  authoring: true\n"
+        "  files: audit-calls-are-proposals\n"
+        "vars:\n"
+        "  prompt: Build a page using the staged captures.\n"
+        "assert:\n"
+        "  - type: llm-rubric\n"
+        "    value: Answers.\n"
+    )
+
+    selected = module.select_cases((str(authoring_file), str(borrowed_file)))
+    assert list(selected) == [
+        "borrowed-fixtures",
+        "scratch-authoring",
+        "scratch-authoring/sibling",
+    ]
+    config = module.prepare(
+        selected,
+        {"head": tmp_path / "arm"},
+        tmp_path / "scratch",
+        ("claude-code",),
+        ("leaf",),
+        tmp_path / "samples",
+    )
+    assert [t["metadata"]["case"] for t in config["tests"]] == [
+        "borrowed-fixtures",
+        "scratch-authoring",
+        "scratch-authoring/sibling",
+    ]
+    borrowed = next(
+        t for t in config["tests"] if t["metadata"]["case"] == "borrowed-fixtures"
+    )
+    assert borrowed["providers"] == ["claude-code/head"]
+
+    # `--from` grades saved outputs with an explicit file's assertions, overriding
+    # any catalog case of the same name and tolerating skipped variants.
+    run_dir = saved_run(tmp_path / "saved-run")
+    override = tmp_path / "configuration.yaml"
+    override.write_text(
+        "description: configuration override\n"
+        "metadata:\n"
+        "  authoring: true\n"
+        "vars:\n"
+        "  prompt: configuration\n"
+        "assert:\n"
+        "  - type: llm-rubric\n"
+        "    value: Updated rubric.\n"
+        "variants:\n"
+        "  skipped:\n"
+        "    metadata:\n"
+        "      harnesses: [claude-code]\n"
+    )
+    regraded = module.saved_config(
+        (run_dir,),
+        (str(override),),
+        None,
+        tmp_path / "out",
+        tmp_path / "re-scratch",
+    )
+    assert [
+        a["value"] for a in regraded["tests"][0]["assert"] if a["type"] == "llm-rubric"
+    ] == ["Updated rubric."]

@@ -96,7 +96,6 @@ const VersionView = <Msg>(
       )
         .ref(PanelRowRef.at(key))
         .attr("data-lf-walk-key", key)
-        .attr("data-lf-comparable", comparable ? "" : undefined)
         .attr("data-lf-key", key)
         .attr("aria-current", current ? "location" : undefined)
         .on(
@@ -112,7 +111,6 @@ const VersionView = <Msg>(
             .attrs(pressAttributes("word", "lf-fp-compare"))
             .attr("data-lf-walk-key", `compare:${key}`)
             .attr("data-lf-walk-column", "")
-            .attr("data-lf-comparable", "")
             .attr("data-lf-key", `compare:${key}`)
             .attr("aria-pressed", comparing ? "true" : "false")
             .attr(

@@ -1,5 +1,5 @@
 """Replay Leaf's conversation forks on short constructed conversations, and score
-each answer: the turn-end check (`leaf.agents.clerk`), the line fork that writes the agent's
+each answer: the turn-end check (`leaf.agents.turn_end_check`), the line fork that writes the agent's
 working line on a thread message (`leaf.agents.forks`), and the fork beside it that
 summarizes a long thread (`leaf.agents.summary_fork`). Claude
 Code makes every fork, so every case runs on that harness alone.
@@ -21,9 +21,10 @@ make, and then that fork's answer. For a line or summary fork, a process of the 
 holds the session's forks lane (`leases.take_lane`) while the user's waiting messages
 are admitted, as the event endpoint admits them, and until the answer is taken, as the
 pages follower holds it, and reports the round the follower would list (`forks.look`,
-`LOOK`). A turn-end case's Leaf line
-(`found`) is rendered by the arm's `clerk._found`, so a change to its wording
-reaches the conversation; an arm without it passes no findings on and gets no line.
+`LOOK`). A turn-end case's Leaf line (`found`) is the one the arm's turn-end check
+tells the agent when its fork names that finding, reported as the module reports a
+session whose permission mode starts no repair fork (`told`), so a change to its
+wording reaches the conversation.
 
 The conversation is rendered as a Claude Code transcript under the same session id,
 in a home and cwd of its own outside the repository (`claude_child`), and resumed
@@ -233,16 +234,13 @@ from leaf.commands.agent_state import turn_end_facts
 print(json.dumps(facts["text"]))
 """
 
-# The line Leaf's clerk queues for a finding, or null on an arm that queues none.
-FOUND = """
-import json, sys
-try:
-    from leaf.agents.clerk import _found
-except ImportError:
-    print("null")
-else:
-    print(json.dumps(_found(sys.argv[1], json.load(sys.stdin), sys.argv[2], True)))
-"""
+# What the hooks module reports of a repair fork in a permission mode that would ask
+# the user about its calls (`UNASKED_MODES` in `hooks/claude-code.ts`), as a
+# session's default mode would.
+UNSPAWNED = (
+    "Leaf started none, since the session's permission mode, default, would ask the "
+    "user about its calls"
+)
 
 
 def expected_checks(case: str, *, condition: str = "leaf") -> list[str]:
@@ -275,7 +273,9 @@ def execute_scenario(
         raise ValueError("Leaf's conversation forks run only in Claude Code")
     work.mkdir(parents=True, exist_ok=True)
     session = str(uuid.uuid4())
-    page = work / "page"
+    # Resolved, as the session's claim names the page, which the check matches an
+    # answer's findings against.
+    page = work.resolve() / "page"
     # The case's `{page}` and `{session}`, wherever they stand, such as a running call.
     scenario = substitute(CASES[case], {"{page}": str(page), "{session}": session})
     leaf = Leaf(payload, work / "state", session)
@@ -308,11 +308,13 @@ def execute_scenario(
                     "running": scenario.get("running", []),
                 }
             )
-            # The line fork, or the one Leaf asks for beside it, scored alone.
+            # The line fork, or the summary fork Leaf asks for beside it, scored
+            # alone, each known by its instruction's id (`fork:` or `summary:` and
+            # the round), which no change to how Leaf routes its report moves.
             [asked] = [
                 instruction
                 for instruction in reported["do"]
-                if (instruction["basis"].get("duty") == "summary")
+                if instruction["id"].startswith("summary:")
                 == (scenario["fork"] == "summary")
             ]
             run = fork(asked, session, turns, work)
@@ -438,7 +440,7 @@ def answered(asked: dict, run: dict) -> dict:
 def conversation(scenario: dict, leaf: Leaf, page: Path) -> list[dict]:
     """The case's turns: each `from` item replaced by the named conversation's,
     `{page}` and `{session}` by the case's, and each `found` by the line the arm's
-    clerk queues for that finding, or by nothing where it queues none."""
+    turn-end check queues for that finding."""
     values = {"{page}": str(page), "{session}": leaf.session}
     turns = []
     for turn in scenario["conversation"]:
@@ -447,14 +449,28 @@ def conversation(scenario: dict, leaf: Leaf, page: Path) -> list[dict]:
         ):
             each = substitute(each, values)
             if "found" in each:
-                line = leaf.python(
-                    FOUND, str(page), leaf.session, stdin=json.dumps(each["found"])
-                )
-                if line is not None:
-                    turns.append({"leaf": line})
+                turns.append({"leaf": told(leaf, each["found"])})
             else:
                 turns.append(each)
     return turns
+
+
+def told(leaf: Leaf, finding: dict) -> str:
+    """The line the arm's turn-end check tells the agent when its fork names `finding`
+    as a turn ends, each step reported to the arm's Leaf as the hooks module reports
+    it (`leaf hook --fork`) in a session that starts no repair fork (`UNSPAWNED`)."""
+
+    def report(instruction: dict, **came: str) -> dict:
+        done = {"done": instruction["id"], "do": instruction["do"]}
+        return leaf.fork({**done, "basis": instruction["basis"], **came})
+
+    [check] = leaf.fork({"turn_end": True})["do"]
+    taken = report(check, answer=json.dumps({"asks": [], "findings": [finding]}))
+    # A stale passage Leaf didn't fix goes to the repair fork, whose failure to start
+    # passes the finding to the agent as the check found it.
+    repaired = [report(step, failed=UNSPAWNED) for step in taken.get("do", [])]
+    [line] = [said for each in (taken, *repaired) for said in each["told"]]
+    return line
 
 
 def substitute(value, values: dict):

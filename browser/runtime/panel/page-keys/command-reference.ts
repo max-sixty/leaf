@@ -69,11 +69,11 @@ import {
   closeNativeLayer,
   dismissPopoversOutside,
   nativeLayers,
-} from "../../dom/keyboard/layer-stack.js";
+} from "../../dom/layer-stack.js";
 import {
   bindings,
   declaredBindings,
-  bindingEnabled,
+  bindingEnabledFor,
   quickShortcuts,
   setQuickShortcuts,
   clampedRow,
@@ -169,7 +169,6 @@ type ReferenceEntry = Readonly<{
   sectionTitle: string;
   order: number;
   sequenceControl: boolean;
-  keyLabel: boolean;
   steps: readonly string[];
   keySequence: ReturnType<typeof keySequenceModel> | null;
   title: string;
@@ -309,17 +308,17 @@ function declaredStack(origin: Element | null) {
   }));
 }
 
-let commandRoutesAtOpen: {
-  on: ReturnType<typeof availableCommandRoutes>;
-  off: ReturnType<typeof availableCommandRoutes>;
-} = { on: new Map(), off: new Map() };
-let commandReferenceInvoke: InvokeCommand | null = null;
-
 const EMPTY_CATALOG: ReferenceCatalog = Object.freeze({
   total: 0,
   entries: Object.freeze([]),
   sections: Object.freeze([]),
 });
+
+let catalogsAtOpen: { on: ReferenceCatalog; off: ReferenceCatalog } = {
+  on: EMPTY_CATALOG,
+  off: EMPTY_CATALOG,
+};
+let commandReferenceInvoke: InvokeCommand | null = null;
 
 const commandReferenceWords = (value: string | null | undefined) =>
   labelWords(value).toLocaleLowerCase();
@@ -371,10 +370,16 @@ const referenceKeySteps = (
 
 // Evaluate every dynamic declaration once while opening. Search never calls back into the
 // register, and rendered records retain no executable command or liveness function.
-function captureCommandReferenceCatalog(): ReferenceCatalog {
-  const referenceScopes = declaredStack(openerOf(commandReferenceDialog))
+function captureCommandReferenceCatalog(
+  stack: ReturnType<typeof declaredStack>,
+  openRoutes: ReturnType<typeof availableCommandRoutes>,
+  quick: boolean,
+): ReferenceCatalog {
+  const enabled = (binding: string) => bindingEnabledFor(binding, quick);
+  const scopes = stack
     .map((scope) => {
-      const inScope = userIn(readAtom, scope) || scope.liveInCommandReference;
+      const active = userIn(readAtom, scope);
+      const inScope = active || Boolean(scope.liveInCommandReference);
       const rows = scope.rows
         .filter(
           ({ row }) =>
@@ -386,7 +391,7 @@ function captureCommandReferenceCatalog(): ReferenceCatalog {
         .map(({ row, sequence: prefix }) => {
           const sequence = [...(word(readAtom, prefix) ?? [])];
           const declared = [...allBindings(readAtom, row)];
-          const shownBindings = declared.filter(bindingEnabled);
+          const shownBindings = declared.filter(enabled);
           const referenceRow = { ...row, keys: shownBindings };
           const rowBindings = [...declaredBindings(readAtom, row)];
           const baseTitle = titleOf(readAtom, row);
@@ -400,7 +405,7 @@ function captureCommandReferenceCatalog(): ReferenceCatalog {
             baseTitle,
             baseDescription,
             familySteps: shownBindings.length
-              ? [...sequence, ...completeRowSteps(referenceRow)]
+              ? [...sequence, ...completeRowSteps(referenceRow, null, quick)]
               : [],
             presentations: commandPresentations(readAtom, row, declared, {
               includeUnavailable: true,
@@ -416,15 +421,24 @@ function captureCommandReferenceCatalog(): ReferenceCatalog {
             }),
           };
         });
-      return { scope, rows };
+      return {
+        scope,
+        activeLocal: scope.title != null && Boolean(scope.at) && active,
+        rows,
+      };
     })
     .filter(({ rows }) => rows.length);
+  // Active scopes stand above On this page, innermost first, so opening ? inside a widget,
+  // thread, or mode puts the commands that apply right here at the top.
+  const referenceScopes = [
+    ...scopes.filter(({ activeLocal }) => activeLocal).toReversed(),
+    ...scopes.filter(({ scope }) => scope.title == null),
+    ...scopes.filter(({ scope, activeLocal }) => scope.title != null && !activeLocal),
+  ];
 
   type RowInfo = (typeof referenceScopes)[number]["rows"][number];
   const available = (rowInfo: RowInfo, route: CommandRoute | null) => {
-    const routes =
-      commandRoutesAtOpen[quickShortcuts() ? "on" : "off"].get(rowInfo.row) ??
-      new Map();
+    const routes = openRoutes.get(rowInfo.row) ?? new Map();
     const alternatives = route ? [route.binding] : rowInfo.rowBindings;
     return rowInfo.declared.length === 0
       ? routes.has(undefined)
@@ -436,7 +450,8 @@ function captureCommandReferenceCatalog(): ReferenceCatalog {
   // it names, as `r` presses a thread's Resolve (dom/keyboard/bindings.js, `commandRun`).
   const actionable = (row: Command, route: CommandRoute | null) =>
     Boolean(
-      (row.run ||
+      (route?.run ||
+        row.run ||
         (commandBinding(readAtom, row, route) != null && row.runKey) ||
         routedCommand(route) ||
         (route?.control ?? row.control) !== undefined) &&
@@ -509,12 +524,13 @@ function captureCommandReferenceCatalog(): ReferenceCatalog {
             : rowInfo.baseDescription;
         const alternatives = (
           route?.binding === undefined ? rowInfo.declared : [route.binding]
-        ).filter(bindingEnabled);
-        const keySteps = alternatives.length
-          ? [
-              ...rowInfo.sequence.map((step) => [step]),
-              ...completeRowKeySteps(rowInfo.referenceRow, route),
-            ]
+        ).filter(enabled);
+        const ownSteps =
+          alternatives.length || rowInfo.declared.length === 0
+            ? completeRowKeySteps(rowInfo.referenceRow, route, quick)
+            : [];
+        const keySteps = ownSteps.length
+          ? [...rowInfo.sequence.map((step) => [step]), ...ownSteps]
           : [];
         const steps = keySteps.map(stepText);
         const isAvailable = executable.has(id);
@@ -525,8 +541,6 @@ function captureCommandReferenceCatalog(): ReferenceCatalog {
           sectionTitle,
           order: sectionEntries.length,
           sequenceControl: Boolean(rowInfo.row.sequenceControl),
-          keyLabel:
-            rowInfo.declared.length === 0 && word(readAtom, rowInfo.row.label) == null,
           steps: Object.freeze(steps),
           keySequence: steps.length ? keySequenceModel(spokenSteps) : null,
           title,
@@ -911,11 +925,7 @@ const EntryView = (
       ),
     h.span
       .class("lf-command-reference-key")
-      .children(
-        entry.keySequence
-          ? KeySequence(h, entry.keySequence).class(entry.keyLabel && "lf-key-label")
-          : null,
-      ),
+      .children(entry.keySequence ? KeySequence(h, entry.keySequence) : null),
     entry.description
       ? h.span.class("lf-command-reference-description").children(entry.description)
       : null,
@@ -958,7 +968,7 @@ const EntryView = (
 // A section's band names the group of each command under it (`aria-labelledby`), as
 // a listbox holds only options and their groups, so it stands out of the
 // accessibility tree itself. Its box holds only the band, since every row stays under
-// one parent (`referenceItems`), and takes no layout box (chrome.css).
+// one parent (`rankCatalog`), and takes no layout box (chrome.css).
 // The band's words stand in a part of their own, which cuts them where the band
 // ends, with no space around them, so the heading reads as its title alone.
 const HeadingView = (h: H, item: Extract<ReferenceItem, { kind: "heading" }>) =>
@@ -1082,6 +1092,7 @@ export const CommandReference = Html.component({
           .attr("id", "lf-quick-keyboard-label")
           .children("Quick keyboard shortcuts"),
         h.small
+          .class("lf-command-reference-help")
           .attr("id", "lf-quick-keyboard-help")
           .children("Use letters, numbers and symbols for Leaf actions."),
       ),
@@ -1167,7 +1178,7 @@ function heard(event: Heard) {
   else if (event._tag === "RequestedClose") closeCommandReference();
   else {
     setQuickShortcuts(event.checked);
-    catalog.set(captureCommandReferenceCatalog());
+    catalog.set(catalogsAtOpen[event.checked ? "on" : "off"]);
     void present();
     repaint();
   }
@@ -1229,16 +1240,25 @@ function showCommandReference(
     // stands on `body`, which is not a place to be given back — focusing it resets the
     // browser's sequential focus navigation starting point to the top of the document,
     // and the user who opened the reference four screens down would Tab from there.
-    // A popover opened while nothing held focus lets go as it closes (dom/keyboard/layer-stack.js),
+    // A popover opened while nothing held focus lets go as it closes (dom/layer-stack.js),
     // so that user reads as standing on `body` here too.
     openLayer(commandReferenceDialog);
     commandReferenceReturn = returnTo ?? openerOf(commandReferenceDialog);
     settleKeys();
-    commandRoutesAtOpen = {
-      on: availableCommandRoutes(readAtom, { commands: true, quick: true }),
-      off: availableCommandRoutes(readAtom, { commands: true, quick: false }),
+    const stack = declaredStack(openerOf(commandReferenceDialog));
+    catalogsAtOpen = {
+      on: captureCommandReferenceCatalog(
+        stack,
+        availableCommandRoutes(readAtom, { commands: true, quick: true }),
+        true,
+      ),
+      off: captureCommandReferenceCatalog(
+        stack,
+        availableCommandRoutes(readAtom, { commands: true, quick: false }),
+        false,
+      ),
     };
-    catalog.set(captureCommandReferenceCatalog());
+    catalog.set(catalogsAtOpen[quickShortcuts() ? "on" : "off"]);
     void present();
     const results = commandReferenceDialog.querySelector(
       ".lf-command-reference-results",

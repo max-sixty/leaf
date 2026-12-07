@@ -1,10 +1,13 @@
 import {
   ADDRESSABLE,
   inChrome,
+  isPagePaint,
+  opensElsewhere,
+  readPageSource,
   textNodesUnder,
+  upgrades,
   commandDeclarationsWithin,
   commandRoutes,
-  commandsUnread,
   readAtom,
   drawsAbsentParts,
   pageDocument,
@@ -95,15 +98,6 @@ export function invalidPaints() {
   return found;
 }
 
-// A widget this page uses whose module never defined its element. The page's own
-// occurrences are the population, because a page imports the modules its markup asks for
-// and no others (records/widget-loader.js) — asked of the whole declared vocabulary this reports
-// every tag the page simply does not contain. `document`, not the page, so a widget in
-// an agent's reply answers here too. That a declared module exists at all is a layer
-// fact and `package check` holds it; this is the page's half.
-/** @param {readonly string[]} modules the tags a module upgrades */
-export const missingUpgrades = (modules) =>
-  modules.filter((tag) => document.querySelector(tag) && !customElements.get(tag));
 // state/visual-parts.js reads each declaration, so a part the gate accepts is one the page
 // can anchor and travel to.
 /** @param {Readonly<Record<string, import("../../../../browser/types/contract.js").WidgetDeclaration>>} declarations */
@@ -261,8 +255,19 @@ export function retiredSlots(holders) {
       found.push({ code: "settlement-mark", at, mark, outcome: h.outcome });
       continue;
     }
+    const seat = el.querySelector(":scope > [data-lf-seat]");
+    const seatedContainer = seat
+      ? (seat.querySelector(
+          ":scope > [data-lf-authored], :scope > * > [data-lf-authored]",
+        ) ?? seat)
+      : el.querySelector(":scope > [data-lf-authored]");
+    const slotRoots = [
+      ...(seatedContainer ? [seatedContainer] : []),
+      el,
+      ...(el.shadowRoot ? [el.shadowRoot] : []),
+    ];
     for (const tag of h.slots)
-      for (const root of [el, ...(el.shadowRoot ? [el.shadowRoot] : [])])
+      for (const root of slotRoots)
         for (const slot of root.querySelectorAll(`:scope > ${tag}`)) {
           const words = showing(slot);
           if (words === null) continue;
@@ -278,89 +283,14 @@ export function retiredSlots(holders) {
   return found;
 }
 
-// A box change smaller than this is layout rounding rather than a widget changing size.
+// A pixel difference smaller than this is layout rounding.
 const ROUNDING = 1;
 
-// Whether the page shows an element: a node it hides once presented, as a tab strip
-// hides its inactive panels, has no box of its own to keep.
+// Whether the page shows an element: a node hidden once presented, as a tab strip
+// hides its inactive panels, is left out.
 /** @param {Element} element */
 const shown = (element) =>
   element.isConnected && !element.closest("[hidden]") && element.checkVisibility();
-
-/** @typedef {import("../../../../browser/types/render-checks.js").FirstBox} FirstBox */
-/** @typedef {Pick<DOMRectReadOnly, "width" | "height">} Box */
-/** @typedef {{element: HTMLElement, first: FirstBox, now: Box}} SizeReading */
-/** @param {SizeReading} holder @param {SizeReading[]} inside */
-const withFirstSizes = (holder, inside) => {
-  /** @type {[HTMLElement, string | null][]} */
-  const kept = inside.map(({ element }) => [element, element.getAttribute("style")]);
-  for (const { element, first } of inside) {
-    /** @type {[string, string][]} */
-    const writes = [
-      // No padding or border, which would hold the box open past the size given.
-      ["box-sizing", "border-box"],
-      ["padding", "0"],
-      ["border-width", "0"],
-      ["width", `${first.width}px`],
-      ["min-width", "0"],
-      ["max-width", "none"],
-      ["height", `${first.height}px`],
-      ["min-height", "0"],
-      ["max-height", "none"],
-    ];
-    for (const [property, value] of writes)
-      element.style.setProperty(property, value, "important");
-  }
-  const { width, height } = holder.element.getBoundingClientRect();
-  for (const [element, style] of kept)
-    if (style === null) element.removeAttribute("style");
-    else element.setAttribute("style", style);
-  return { width, height };
-};
-
-// Each authored widget whose border box changed between the pre-upgrade box and
-// its presented box (`firstBoxes` in driver.js). A holder is left out only where
-// putting the changed widgets inside it back to their first sizes puts its own box
-// back, which proves the change was theirs: a section that grew by exactly what its
-// options grew is not named beside them, and one that also grew on its own, in its
-// flow or in a size it sets itself, is. An inline widget runs through its holder's
-// lines, which no size puts back, so nothing proves its holder's change was the
-// widget's, and the holder is named beside it. A widget hidden now is left to the
-// widget that hid it, whose own box carries the change.
-export function changedBoxes() {
-  const readings = globalThis.__leafRenderDriver
-    .firstBoxes()
-    .filter(({ element }) => shown(element))
-    .map((first) => {
-      const { width, height } = first.element.getBoundingClientRect();
-      return { element: first.element, first, now: { width, height } };
-    });
-  const differs = (/** @type {Box} */ box, /** @type {Box} */ first) =>
-    Math.abs(box.width - first.width) >= ROUNDING ||
-    Math.abs(box.height - first.height) >= ROUNDING;
-  const changed = readings.filter((reading) => differs(reading.now, reading.first));
-  const own = (/** @type {SizeReading} */ holder) => {
-    const inside = changed.filter(
-      (reading) => reading !== holder && holder.element.contains(reading.element),
-    );
-    const outermost = inside.filter(
-      (reading) =>
-        !inside.some(
-          (other) => other !== reading && other.element.contains(reading.element),
-        ),
-    );
-    if (!outermost.length) return true;
-    if (outermost.some(({ element }) => getComputedStyle(element).display === "inline"))
-      return true;
-    return differs(withFirstSizes(holder, outermost), holder.first);
-  };
-  return changed.filter(own).map(({ element, first, now }) => ({
-    tag: element.localName,
-    id: element.id,
-    first: { width: first.width, height: first.height },
-    now,
-  }));
-}
 
 // `height`'s attribute ($marks in runtime/kernel-registry.json): the stated height a
 // page reserves for a drawing, or empty where it states none.
@@ -379,7 +309,7 @@ export function drawnHeights() {
   for (const [element, before] of globalThis.__leafRenderDriver.undrawnHeights()) {
     if (
       !(element instanceof HTMLElement) ||
-      !element.classList.contains("lf-rendered") ||
+      !element.hasAttribute("data-lf-rendered") ||
       !shown(element)
     )
       continue;
@@ -489,20 +419,6 @@ export function heldScrollers(tags) {
   return found;
 }
 
-// Each element that holds an `lfCommands` Leaf never read, since no `lf-commands` event
-// reached Leaf from it, as where the element said so before it was placed. Its keys
-// bind nothing and the buttons its rows name do nothing, and nothing else reports it.
-// One walk of the document and every open root.
-export function unreadCommands() {
-  return openRoots(document.documentElement)
-    .flatMap((root) => [
-      ...(root instanceof Element ? [root] : []),
-      ...root.querySelectorAll("*"),
-    ])
-    .filter(commandsUnread)
-    .map((element) => ({ code: "unread-commands", at: locate(element) }));
-}
-
 // Each command in one of `tags`' widgets that declares context keys and no
 // `bindingBadge`. Context keys are the widget's aliases for pressing a control from
 // elsewhere, as an obligation forwards its digits; a key the page never shows works only
@@ -534,5 +450,200 @@ export function unshownContextKeys(tags) {
         found.push({ tag: owner.localName, id: owner.id, command: command.id });
       }
   }
+  return found;
+}
+
+// Attributes Leaf's own runtime or the browser may legitimately hold on an
+// `AuthoredTree`-owned plain element without violating page-script constraint P2.
+const RUNTIME_FOCUS_ATTRS = new Set([
+  "data-lf-focus",
+  "data-lf-focus-visible",
+  "data-lf-focus-within",
+  "data-lf-focus-visible-within",
+  "data-lf-control-focus",
+  "data-lf-control-focus-visible",
+  "data-lf-content-start",
+  "data-lf-line",
+  "data-lf-bar",
+  "data-lf-media-url",
+  "data-lf-said",
+  "data-render-first-box",
+]);
+
+/** Strip Leaf-owned `--lf-*` anchor-name declarations from an inline `style` value.
+ *  @param {string} style */
+const withoutLeafStyle = (style) =>
+  style
+    .split(";")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .filter((part) => !/^anchor-name\s*:\s*--lf-[\w-]+$/i.test(part))
+    .join("; ");
+
+/** @param {Element} el
+ *  @param {string} name
+ *  @param {string} value
+ *  @param {Record<string, string | undefined>} expected */
+const isIgnoredAuthoredAttr = (el, name, value, expected) => {
+  if (name in expected) return false;
+  if (name === "class") return false;
+  if (isPagePaint(name) || RUNTIME_FOCUS_ATTRS.has(name)) return true;
+  if (name === "aria-details") return true;
+  if (name === "tabindex" && (value === "-1" || value === "0")) return true;
+  if (name === "open" && el.localName === "details") return true;
+  if (name === "hidden" && value === "until-found") return true;
+  if (
+    el.localName === "a" &&
+    expected.href &&
+    opensElsewhere(expected.href) &&
+    (name === "target" || name === "rel")
+  )
+    return true;
+  return false;
+};
+
+/** Compare settled `AuthoredTree`-owned plain elements against their immutable `Source`
+ *  nodes (`readPageSource`), skipping undeclared custom elements (`opaque`), declared
+ *  widget hosts (`upgrades(tag)`), atomic markup blocks (`holdsMarkup` / `<template>` /
+ *  `<lf-age>`), and Leaf runtime/generated chrome (`[data-lf-gen]`, `[data-lf-runtime]`).
+ *  Reports DOM mutations made by page scripts outside those boundaries (P2). */
+export function authoredDomMutations() {
+  const sourceNodes = readPageSource(readAtom);
+  if (!sourceNodes) return [];
+  /** @type {{ code: string, at: string, detail: string }[]} */
+  const found = [];
+  const MAX_FINDINGS = 20;
+
+  /** @param {Element} parent
+   *  @param {readonly import("../../../../browser/runtime/readings/authored-tree.js").SourceNode[]} expectedChildren */
+  const checkChildren = (parent, expectedChildren) => {
+    if (found.length >= MAX_FINDINGS) return;
+    /** @type {(Element | string)[]} */
+    const live = [];
+    for (const child of parent.childNodes) {
+      if (child.nodeType === Node.COMMENT_NODE) continue;
+      if (child.nodeType === Node.TEXT_NODE) {
+        const text = child.nodeValue ?? "";
+        if (typeof live[live.length - 1] === "string") live[live.length - 1] += text;
+        else live.push(text);
+        continue;
+      }
+      if (child.nodeType === Node.ELEMENT_NODE) {
+        const el = /** @type {Element} */ (child);
+        if (
+          el.hasAttribute("data-lf-runtime") ||
+          el.hasAttribute("data-lf-gen") ||
+          el.classList.contains("lf-chrome")
+        )
+          continue;
+        live.push(el);
+      }
+    }
+    /** @type {(import("../../../../browser/runtime/readings/authored-tree.js").SourceElement | string)[]} */
+    const expected = [];
+    for (const child of expectedChildren) {
+      if (typeof child === "string") {
+        if (typeof expected[expected.length - 1] === "string")
+          expected[expected.length - 1] += child;
+        else expected.push(child);
+      } else {
+        expected.push(child);
+      }
+    }
+    if (live.length !== expected.length) {
+      found.push({
+        code: "authored-dom-mutation",
+        at: locate(parent),
+        detail: `expected ${expected.length} authored child node(s), found ${live.length}`,
+      });
+      return;
+    }
+    for (let i = 0; i < expected.length && found.length < MAX_FINDINGS; i++) {
+      const want = expected[i];
+      const got = live[i];
+      if (want === undefined || got === undefined) continue;
+      if (typeof want === "string") {
+        if (typeof got !== "string") {
+          found.push({
+            code: "authored-dom-mutation",
+            at: locate(parent),
+            detail: `expected text node at child ${i}, found <${got.localName}>`,
+          });
+        } else if (got !== want) {
+          found.push({
+            code: "authored-dom-mutation",
+            at: locate(parent),
+            detail: `text changed from ${JSON.stringify(want.slice(0, 40))} to ${JSON.stringify(got.slice(0, 40))}`,
+          });
+        }
+        continue;
+      }
+      if (typeof got === "string") {
+        found.push({
+          code: "authored-dom-mutation",
+          at: locate(parent),
+          detail: `expected <${want.tag}> at child ${i}, found text`,
+        });
+        continue;
+      }
+      if (got.localName !== want.tag) {
+        found.push({
+          code: "authored-dom-mutation",
+          at: locate(got),
+          detail: `expected <${want.tag}>, found <${got.localName}>`,
+        });
+        continue;
+      }
+      // Skip widget hosts, undeclared custom elements, and atomic markup blocks.
+      if (want.opaque || upgrades(want.tag)) continue;
+      const expectedAttrs = { ...want.attrs, ...(want.marks ?? {}) };
+      for (const { name, value } of got.attributes) {
+        if (isIgnoredAuthoredAttr(got, name, value, expectedAttrs)) continue;
+        if (!(name in expectedAttrs)) {
+          if (name === "style" && withoutLeafStyle(value) === "") continue;
+          found.push({
+            code: "authored-dom-mutation",
+            at: locate(got),
+            detail: `added attribute ${name}=${JSON.stringify(value)}`,
+          });
+          if (found.length >= MAX_FINDINGS) return;
+          continue;
+        }
+        const wantVal = expectedAttrs[name] ?? "";
+        const actualVal = name === "style" ? withoutLeafStyle(value) : value;
+        const normalizedWant = name === "style" ? withoutLeafStyle(wantVal) : wantVal;
+        if (actualVal !== normalizedWant) {
+          found.push({
+            code: "authored-dom-mutation",
+            at: locate(got),
+            detail: `attribute ${name} changed from ${JSON.stringify(wantVal)} to ${JSON.stringify(value)}`,
+          });
+          if (found.length >= MAX_FINDINGS) return;
+        }
+      }
+      for (const [name, wantVal] of Object.entries(expectedAttrs)) {
+        if (name === "open" && got.localName === "details") continue;
+        if (name === "hidden" && wantVal === "until-found") continue;
+        if (!got.hasAttribute(name)) {
+          found.push({
+            code: "authored-dom-mutation",
+            at: locate(got),
+            detail: `removed attribute ${name}`,
+          });
+          if (found.length >= MAX_FINDINGS) return;
+        }
+      }
+      if (
+        want.tag === "template" ||
+        want.tag === "lf-age" ||
+        want.tag === "script" ||
+        want.markup !== undefined
+      )
+        continue;
+      checkChildren(got, want.children);
+    }
+  };
+
+  checkChildren(document.body, sourceNodes);
   return found;
 }

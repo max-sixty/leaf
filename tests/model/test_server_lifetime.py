@@ -28,13 +28,14 @@ from interact_support import (
     fixture_service,
     neighbour_page,
     read_record,
+    record_claim,
     serving,
     vendored_at_another_protocol,
     wait_for,
     write_record,
 )
 
-from leaf.agents import clerk as clerk_model
+from leaf.agents import agent_queue as agent_queue_model
 from leaf.agents import presence as presence_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
@@ -224,7 +225,7 @@ def test_page_list_tracks_restarting_across_restart_phases(
     def by_page():
         return {entry["page"]: entry for entry in presence_model.page_list()}
 
-    # 1. Claimed page restarting through block -> start_server (TIME_WAIT window).
+    # 1. Claimed page restarting through block -> start_server.
     # Uses `dead=True` + `fixture_service` so `cmd_stop` does not wait on an
     # in-process `HELD_LEASES` lock with no serving thread to release it.
     claimed = tmp_path / "claimed"
@@ -238,7 +239,7 @@ def test_page_list_tracks_restarting_across_restart_phases(
     observed = {}
 
     def fake_start(page, **_kwargs):
-        # During start_server (where TIME_WAIT bind happens), restart mark is still set.
+        # During start_server, restart mark is still set until commit replaces it.
         observed["during_start"] = by_page()[claimed_key]
         return hosting_model.PageStart(expected_url, None, page, True)
 
@@ -637,11 +638,11 @@ def test_a_new_copy_renews_a_page_left_at_an_older_protocol_first(
     assert follow(claimed, "fixture-server", {}).exit_code == 0
     if hooks_run == "another Leaf":
         assert renewals == []
-        assert clerk_model.waking("s1") == []
+        assert agent_queue_model.waking("s1") == []
         return
     assert renewals == [(claimed, harness_model.claim_harness(claim))]
     assert restarted == [], "the follow restarted the renewed server again"
-    assert clerk_model.waking("s1") == [str(held_back)]
+    assert agent_queue_model.waking("s1") == [str(held_back)]
 
 
 def test_a_stale_follow_leaves_the_server_that_took_its_place(page_dir, monkeypatch):
@@ -924,15 +925,21 @@ PROCESS_LISTING_REFUSED = (
 )
 
 
-def test_server_run_persistent_refuses_to_adopt_a_session_server(page_dir):
-    """A stated lifetime contradicted by the running server is refused with the
-    way out named, exactly as a stated `--host` is — not silently ignored."""
+@pytest.mark.parametrize("subcommand", ["start", "run"])
+def test_server_persistent_refuses_held_page_before_stopping(
+    page_dir, monkeypatch, subcommand
+):
+    """`--lifetime persistent` on a page held by another live session refuses before
+    stopping the running server, on both `server start` and `server run`."""
     serving(page_dir, 1, "session")
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "other-session")
+    record_claim(page_dir, id="live-owner", pid=os.getpid())
     result = CliRunner().invoke(
-        cli_model.cli, ["server", "run", "--lifetime", "persistent", str(page_dir)]
+        cli_model.cli, ["server", subcommand, "--lifetime", "persistent", str(page_dir)]
     )
     assert result.exit_code != 0
-    assert "server stop" in result.output
+    assert "leaf page claim" in result.output
+    assert read_record(page_dir / "service.json")["enabled"] is True
 
 
 # A server a Leaf of another `SERVICE` shape started: it holds the serving lease

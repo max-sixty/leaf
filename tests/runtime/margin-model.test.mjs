@@ -20,6 +20,7 @@ import {
   choosePrimary,
   entryHasMarginHost,
   awaitingUser,
+  hasDrafts,
 } from "../../browser/runtime/features/margin-model.js";
 import { marginMapGroups } from "../../browser/runtime/features/margin-map-model.js";
 
@@ -264,7 +265,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
   });
   // Each line with who says it, on the margin entry and the Page Map row alike.
   const said = (held) => {
-    const item = marker("thread", "comment", threadMarks(held, "Claude"));
+    const item = marker("thread", "comment", threadMarks(held, "Claude", false));
     const [row] = map([inventory({ items: [item] })])[0].actions;
     return [readingContext({ items: [item] }), row.context].map((line) =>
       line ? [line.text, line.voice] : null,
@@ -285,7 +286,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     workflows: [working],
     unread: 2,
   });
-  assert.equal(threadMarks(busy, "Claude").workflowReceipt, working);
+  assert.equal(threadMarks(busy, "Claude", false).workflowReceipt, working);
   // What it holds unread is Leaf's news.
   assert.deepEqual(said(busy), both("2 unread", "leaf"));
   // A stalled workflow paints no progress, so the line says Threads' word for it, in
@@ -312,7 +313,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     both("Stopped", "leaf"),
   );
   const onUser = thread(record("message", "user"), { unread: 1 });
-  assert.deepEqual(threadMarks(onUser, "Claude").userAttention, {
+  assert.deepEqual(threadMarks(onUser, "Claude", false).userAttention, {
     word: { text: "Your turn", voice: "agent" },
     reason: "obligation",
   });
@@ -333,10 +334,62 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     }),
     { workflows: [failed] },
   );
-  assert.deepEqual(threadMarks(handedBack, "Claude").userAttention, {
+  assert.deepEqual(threadMarks(handedBack, "Claude", false).userAttention, {
     word: { text: "Send it again", voice: "leaf" },
     reason: "resend",
   });
+  // An unsent draft says Draft in Leaf's voice on its own, and appends " · Draft"
+  // after any leading turn or unread word, both on one thread and in an aggregate.
+  const quiet = thread(null);
+  assert.deepEqual(
+    [
+      threadMarks(quiet, "Claude", true).context,
+      threadMarks(quiet, "Claude", true).mapContext,
+    ].map((line) => [line.text, line.voice]),
+    both("Draft", "leaf"),
+  );
+  assert.deepEqual(threadMarks(onUser, "Claude", true).context, [
+    { text: "Your turn", voice: "agent" },
+    " · ",
+    { text: "Draft", voice: "leaf" },
+  ]);
+  assert.deepEqual(threadMarks(thread(null, { unread: 1 }), "Claude", true).context, [
+    { text: "1 unread", voice: "leaf" },
+    " · ",
+    { text: "Draft", voice: "leaf" },
+  ]);
+  const settled = { ...quiet, resolved: { seq: 2 } };
+  assert.deepEqual(threadMarks(settled, "Claude", true).context, [
+    { text: "Resolved", voice: "leaf" },
+    " · ",
+    { text: "Draft", voice: "leaf" },
+  ]);
+  const plainItem = marker("t1", "comment", threadMarks(quiet, "Claude", false));
+  const draftedItem = marker("t2", "comment", {
+    ...threadMarks(quiet, "Claude", true),
+    drafted: true,
+  });
+  const onUserItem = marker("t3", "comment", {
+    ...threadMarks(onUser, "Claude", true),
+    drafted: true,
+  });
+  assert.equal(hasDrafts([plainItem]), false);
+  assert.equal(hasDrafts([plainItem, draftedItem]), true);
+  assert.deepEqual(readingContext({ items: [plainItem, draftedItem] }), {
+    text: "Draft",
+    voice: "leaf",
+  });
+  assert.deepEqual(readingContext({ items: [onUserItem] }), [
+    { text: "Your turn", voice: "agent" },
+    " · ",
+    { text: "Draft", voice: "leaf" },
+  ]);
+  assert.deepEqual(
+    readingContext({
+      items: [marker("u", "comment", { unread: 1 }), draftedItem],
+    }),
+    [{ text: "1 unread", voice: "leaf" }, " · ", { text: "Draft", voice: "leaf" }],
+  );
 });
 
 test("a reading that represents its widget's question folds only Leaf's Waiting on me", () => {

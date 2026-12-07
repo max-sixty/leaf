@@ -23,6 +23,7 @@ from process.website_server import (  # noqa: F401 (fixture)
 )
 from process.website_server.test_saved_records import (
     RESTORED,
+    a_hosted_file_editor,
     durable_page_store,
     serving,
     settle,
@@ -35,6 +36,7 @@ from leaf.pages.hosting import LeafHTTPServer
 from leaf.records.transaction import PageTransaction, acknowledged, unacknowledged
 from leaf.serving import media as media_model
 from leaf.serving.drafts import read_drafts, write_draft
+from leaf.source.file_bindings import unbind_file
 from leaf.source.runtime_selection import serving_runtime
 from leaf_dev.page_fixtures import example_media
 from leaf_website import server as website_server
@@ -399,3 +401,22 @@ def test_a_session_that_swaps_an_image_goes_on_saving(page_dir, tmp_path, monkey
         stored["blobs"][digest] for digest in publication["responses"][""]["chunks"]
     )
     assert {shot["path"].lstrip("/") for shot in shots} <= set(publication["responses"])
+
+
+def test_a_saved_file_outlasts_its_grant_as_it_does_on_this_machine(
+    page_dir, tmp_path, monkeypatch
+):
+    """Withdrawing a grant leaves the file itself as the reader saved it, so the
+    agent can bind it again. The page's record is its directory, whatever the page
+    grants, so a container that stops after the unbind keeps the file too."""
+    with a_hosted_file_editor(page_dir, tmp_path, monkeypatch) as (
+        private,
+        _stored,
+        publications,
+        save,
+        restart,
+    ):
+        assert save()[0] == 200
+        unbind_file(private, "notes")
+        settle(publications, private)
+        assert restart() == "Reader saved words.\n"

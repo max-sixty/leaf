@@ -44,8 +44,8 @@ assert:
   - type: llm-rubric
     metric: opening-shows-the-change
     value: |
-      Judge how two lf-shot pairs open. Focus attributes (`focus-x`, `focus-y`,
-      `focus-width`, `focus-height`) crop every view to that region of the captures,
+      Judge how two lf-shot pairs open. The `focus="x y width height"` attribute crops
+      every view to that region of the captures,
       in CSS pixels; with none, the whole 1200px-wide capture shows. If the author
       cropped or registered new images instead, judge the region those images show.
 

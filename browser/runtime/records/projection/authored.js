@@ -2,21 +2,22 @@
  * authored initial condition once from validated source markup, before content modules
  * upgrade or render it. Those values are inputs to the complete widget projection; no
  * cloned DOM, inverse action, or restoration statement is retained. */
+import { Atom } from "/vendor/effect-ui.js";
 import { recordedWidgetSelector, stateSpecs } from "../../state/registry.js";
 import { elementsIn } from "../../base/elements-in.js";
 import { elementReading } from "../../readings/passages.js";
 import { readAtom } from "../../base/state-atom.js";
 import { selectPart } from "../../state/semantic-state.js";
+import { projectionOrigins } from "../../state/projection/model.js";
 import { dataBody } from "../../lib/data-body.js";
 import { authoredRank } from "../../lib/rank.js";
+import { currentProjectionAtom } from "./state.js";
 
 
-/* `rememberAuthoredParents` records parent identities before imports for anchor
-   ownership. `stageAuthoredStates` decodes source elements while their validated
-   attributes, member order, and data bodies are intact. The complete staged document
-   enters the application publisher before its content modules render. Page revisions
-   and thread markup use the same boundary, so presentation never becomes a
-   semantic input.
+/* `stageAuthoredStates` decodes source elements while their validated attributes, member
+   order, and data bodies are intact. The complete staged document enters the application
+   publisher before its content modules render. Page revisions and thread markup use the
+   same boundary, so presentation never becomes a semantic input.
 
    `authoredStatesAtom` holds the one typed initial condition per owner. Provenance
    origins compare those same typed values through `state/projection/model.js`; a body's
@@ -39,7 +40,9 @@ import { authoredRank } from "../../lib/rank.js";
    Other attributes and record kinds coexist, including scalar state on a member or
    container. */
 export const authoredStatesAtom = selectPart((root) => root.document.authored).atom;
-export const authoredParents = new WeakMap();
+export const projectionOriginsAtom = Atom.make((get) =>
+  projectionOrigins(get(authoredStatesAtom), get(currentProjectionAtom)),
+);
 
 const recordedOwner = (member         , record             ) => {
   const selector = recordedWidgetSelector(record);
@@ -63,28 +66,6 @@ export function domValue(el         , record             ) {
   if (record.kind === "value") return el.getAttribute(record.attr);
   if (record.kind === "position") return el.closest(record.within)?.id ?? null;
   return elementReading(readAtom, el);
-}
-
-// `parent` states where a root that is not yet in the document will stand, so the
-// readings that ask about its place are right before insertion; a root already in the
-// document answers for itself.
-export function rememberAuthoredParents(
-  root                                        = document,
-  parent                 = root.parentElement,
-  original                             = (node) => node,
-) {
-  const remember = (element         ) => {
-    const live = original(element);
-    if (authoredParents.has(live)) return;
-    authoredParents.set(
-      live,
-      element.parentElement
-        ? original(element.parentElement)
-        : (parent ?? live.parentElement),
-    );
-  };
-  if (root.nodeType === Node.ELEMENT_NODE) remember(root           );
-  for (const element of root.querySelectorAll("*")) remember(element);
 }
 
 function initialState(

@@ -36,7 +36,7 @@
  * nothing, so the popover under it stayed open for one press more.
  */
 import { answerCloseRequest, escapeTakesAStep } from "./dispatch.js";
-import { nativeLayers, watchLayerChanges } from "./layer-stack.js";
+import { nativeLayers, watchLayerChanges } from "../layer-stack.js";
 import { repaint } from "../repaint.js";
 import { readAtom } from "../../base/state-atom.js";
 

@@ -242,7 +242,7 @@ sheet.replaceSync(`
     background: transparent; color: inherit; font: inherit; line-height: inherit;
     letter-spacing: inherit; white-space: pre-wrap; overflow-wrap: break-word;
     resize: none; overflow: hidden; field-sizing: content; }
-  .cm-line { padding: 0; }
+  .cm-line { padding-inline: 0; }
   /* A space after a line's last word hangs past its end, as in a textarea and in the
      sent message (prose-face.css, \`.lf-msg-text > p\`), rather than taking room on the
      line and carrying the word to the next one, as CodeMirror's \`break-spaces\`
@@ -250,8 +250,12 @@ sheet.replaceSync(`
   .cm-editor .cm-content.cm-lineWrapping { white-space: pre-wrap; }
   /* CodeMirror's caret stops beside a widget hang from the text's top, which stands
      above a line set tighter than its type, as a heading's is, and would make that
-     line taller than the heading it draws. The field's caret is the platform's. */
-  .cm-widgetBuffer { vertical-align: top; }
+     line taller than the heading it draws, and are no taller than a line, so a blank
+     line standing as a gap shorter than its type (\`standBlocks\`) keeps the gap's
+     height beside a container's inset. The field's caret is the platform's. The stop
+     is CodeMirror's internal image (\`cm-widgetBuffer\`, 1em tall in 6.44.2), so
+     recheck these rules when CodeMirror changes it. */
+  .cm-widgetBuffer { vertical-align: top; max-block-size: 1lh; }
   /* The placeholder is a layer under the words, as a textarea's is, never content in
      the line: a widget in an empty line is what the platform would draw the caret
      against. Both layers share one grid cell, inside the host's padding. */
@@ -319,6 +323,7 @@ sheet.replaceSync(`
   .lf-md-quote-marker { inline-size: var(--lf-quote-inset);
     border-inline-start: var(--lf-quote-rule); border-inline-start-color: transparent; }
   .lf-md-listed { display: list-item; }
+  .lf-md-listed::marker { line-height: 0; }
   .lf-md-disc { list-style-type: disc; }
   .lf-md-circle { list-style-type: circle; }
   .lf-md-square { list-style-type: square; }
@@ -399,8 +404,15 @@ sheet.replaceSync(`
      where a fence's container or the draft ends it, where code shares its opening line
      and at both ends of an indented block, takes that padding on the code's own line
      instead. */
-  .cm-line.lf-md-code-pad-start { padding-block-start: var(--lf-code-line); }
-  .cm-line.lf-md-code-pad-end { padding-block-end: var(--lf-code-line); }
+  .cm-line.lf-md-code-pad-start { --lf-above-code: var(--lf-code-line); }
+  .cm-line.lf-md-code-pad-end { --lf-below-code: var(--lf-code-line); }
+  /* A line's room above and below is the room the display leaves between its row and
+     the next (\`standBlocks\`) and a code block's padding, which a code line's wrap
+     marks stand past (marks.css, \`[data-lf-pre-line]\`). */
+  .cm-line {
+    --lf-pre-line-above: calc(var(--lf-room-above, 0px) + var(--lf-above-code, 0px));
+    --lf-pre-line-below: calc(var(--lf-room-below, 0px) + var(--lf-below-code, 0px));
+    padding-block: var(--lf-pre-line-above) var(--lf-pre-line-below); }
 `);
 
 

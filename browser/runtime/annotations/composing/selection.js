@@ -54,7 +54,7 @@ import { pageSelection } from "./capture.js";
 import { anchorForRange } from "../../readings/anchor-resolution.js";
 import { THREAD } from "../../records/thread/selectors.js";
 import { keys } from "../../dom/keyboard/scopes.js";
-import { showNativeLayer, closeNativeLayer } from "../../dom/keyboard/layer-stack.js";
+import { showNativeLayer, closeNativeLayer } from "../../dom/layer-stack.js";
 import { pageScope } from "../../dom/keyboard/register.js";
 import {
   cycledRow,
@@ -155,7 +155,7 @@ export const fabOptionsTrigger = offerAction(
 );
 fabOptionsTrigger.setAttribute("data-lf-disc", "");
 fabOptionsTrigger.setAttribute("aria-controls", fabOptions.id);
-// The layer stack keeps it as the options open and close (dom/keyboard/layer-stack.js).
+// The layer stack keeps it as the options open and close (dom/layer-stack.js).
 fabOptionsTrigger.setAttribute("aria-expanded", "false");
 fabOptionsTrigger.popoverTargetElement = fabOptions;
 fabBar.append(fab, fabRest, fabOptions);

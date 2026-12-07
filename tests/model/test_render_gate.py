@@ -130,7 +130,7 @@ def test_swept_faults_are_reported_by_element_and_by_unbroken_run():
     assert spill.values["past"] == 1560
     assert str(spill) == (
         "at 1560–1600px wide, <pre> is set 1560px past the column, out in the margin"
-        '; to give it more room, mark it data-width="wide" or "available" rather than sizing it past the column, or scroll it sideways in a box of its own with overflow-x: auto and class="lf-scroll"'
+        '; to give it more room, mark it data-width="wide" or "available" rather than sizing it past the column, or scroll it sideways in a box of its own with class="lf-scroll"'
     )
     squeezed = render_gate_readings.squeezed_advice(readings)
     assert [(f.code, f.at, f.widths, f.severity) for f in squeezed] == [
@@ -160,7 +160,7 @@ def test_a_finding_is_a_record_its_words_and_json_are_rendered_from():
     )
     assert str(finding) == (
         "at 360–400px wide, <div id=wide> is set 74px past the column, out in the margin"
-        '; to give it more room, mark it data-width="wide" or "available" rather than sizing it past the column, or scroll it sideways in a box of its own with overflow-x: auto and class="lf-scroll"'
+        '; to give it more room, mark it data-width="wide" or "available" rather than sizing it past the column, or scroll it sideways in a box of its own with class="lf-scroll"'
     )
     assert json.loads(json.dumps(finding.json())) == {
         "code": "past-column",
@@ -177,13 +177,13 @@ def test_a_finding_is_a_record_its_words_and_json_are_rendered_from():
         Finding("no-such-code")
     # A refusing code's words end with the guarantee its declaration names: input
     # a check refuses, or a page the browser's check fails. Only such a code refuses.
-    upgrades = Finding("missing-upgrades", values={"tags": ["lf-x"]})
-    assert (upgrades.severity, str(upgrades)) == (
+    tiny = Finding("tiny-boxes", values={"boxes": [{"at": "<lf-x>"}]})
+    assert (tiny.severity, str(tiny)) == (
         "error",
-        "upgraded widgets did not define their elements: <lf-x> (fails the check so"
+        'widgets rendered with no usable size: [{"at": "<lf-x>"}] (fails the check so'
         " that the user sees the page's widgets and scripts work as written)",
     )
-    assert upgrades.said == "upgraded widgets did not define their elements: <lf-x>"
+    assert tiny.said == 'widgets rendered with no usable size: [{"at": "<lf-x>"}]'
     duplicate = Finding("duplicate-ids", values={"ids": ["a"]})
     assert str(duplicate).endswith(
         "(refused so that each id names one element for comments and commands to reach)"

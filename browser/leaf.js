@@ -12,7 +12,7 @@
 import "./runtime/dom/move-focus.js";
 import { registerSampleCommand, onSampleNotice } from "./runtime/host/sample-child.js";
 import "./runtime/stage-integration.js";
-import { hostDeclaredElements } from "./runtime/host/element-integration.js";
+import "./runtime/host/widget-seat.js";
 import "./runtime/transport/interaction-log.js";
 import {
   offlineInteractive,
@@ -32,7 +32,11 @@ import {
   annotationSheets,
 } from "./runtime/base/stylesheets.js";
 import { reportPageError } from "./runtime/transport/layer-client.js";
-import { prepareDocument, upgradeWidgets } from "./runtime/records/widget-loader.js";
+import {
+  mountInitialDocument,
+  prepareDocument,
+  upgradeWidgets,
+} from "./runtime/records/widget-loader.js";
 import {
   markPagePresented,
   markPageUpgraded,
@@ -47,6 +51,7 @@ import {
 import { pagePresented } from "./runtime/base/page-paint.js";
 import { renderingState, observePreparations } from "./runtime/base/rendering.js";
 import { nextFrame } from "./runtime/lib/frame-pass.js";
+import { paintsAsked } from "./runtime/dom/arrivals.js";
 import { observeQueuedWork } from "./runtime/lib/queued-work.js";
 import { mountApplication } from "./runtime/application.js";
 import { beginRead } from "./runtime/host/state-feed.js";
@@ -76,7 +81,7 @@ import "./runtime/panel/page-about.js";
 // import.
 import "./runtime/age.js";
 
-import { nativeLayers } from "./runtime/dom/keyboard/layer-stack.js";
+import { nativeLayers } from "./runtime/dom/layer-stack.js";
 import { mountPreviews } from "./runtime/annotations/preview.js";
 
 import { goToHintLayer, goToJumps } from "./runtime/panel/page-keys/go-to-sequence.js";
@@ -116,7 +121,6 @@ async function boot() {
   const initialDocument = takeInitialDocument();
   if (!(await prepareDocument(initialDocument))) return;
   holdArrivingBounds();
-  hostDeclaredElements();
 
   // A published shell may bundle the entry without publishing its source modules beside
   // it. Keep the synchronous validation seam on Leaf's own bootstrap element so render
@@ -124,7 +128,8 @@ async function boot() {
   // scene readings answer different questions: which readiness fact the page has yet to state
   // (`pageReadiness`), how many arrivals it has yet to land (`arrivalsOutstanding`),
   // whether its counted queue or complete finite preparation has
-  // settled (`renderingState`), and which native layers expose reading and controls.
+  // settled (`renderingState`), which elements' paints it still owes (`paintsAsked`),
+  // and which native layers expose reading and controls.
   // Job lifecycle tracing binds at enqueue without replacing any rendering callback, and
   // widget preparation tracing at each declaration and its settlement.
   const validationEntry = [...document.scripts].find((script) =>
@@ -134,6 +139,7 @@ async function boot() {
     validationEntry.lfReadiness = pageReadiness;
     validationEntry.lfArrivalsOutstanding = arrivalsOutstanding;
     validationEntry.lfRenderingState = renderingState;
+    validationEntry.lfPaintsAsked = paintsAsked;
     validationEntry.lfObserveQueuedWork = observeQueuedWork;
     validationEntry.lfObserveWidgetPreparations = observePreparations;
     validationEntry.lfNativeLayers = nativeLayers;
@@ -353,7 +359,11 @@ async function boot() {
             ...(key.caret && { caret: key.caret }),
             ...(key.control && { control: key.control }),
           }),
+    controls: version.captureControls,
   });
+  // Mount the single `AuthoredTree` directly into `document.body` before arrival
+  // restoration runs so `#fragment` targets and carried/reloaded form controls exist.
+  await mountInitialDocument(initialDocument);
   // The document's one arrival (records/document-arrival.js; records/history.js,
   // `beginArrival`), whose intent every route it starts runs under, and which the handoff
   // of a reload Leaf asked for joins (features/version.js, `installArrival`).
@@ -372,7 +382,7 @@ async function boot() {
     const target = (!offlineInteractive && items.arrivalFocusIn(host)) || host;
     if (focused(readAtom) !== target) focusDestination(target, "move");
   };
-  const { arrival, landFragment, landArrival } = version.installArrival({
+  const { arrival, landFragment, landArrival, reapplyCarry } = version.installArrival({
     offline: offlineInteractive,
     navigation: navigationKind,
     restoration,
@@ -446,6 +456,7 @@ async function boot() {
                 withdrawReaction: app.withdraw,
                 postReaction: app.post,
               }),
+        afterScripts: reapplyCarry,
       }),
       offlineInteractive
         ? Promise.resolve()

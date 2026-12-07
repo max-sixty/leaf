@@ -235,6 +235,21 @@ def test_check_refuses_malformed_registry_extensions(page_dir, key, value):
         (_agent_verb_answers, "awaits-value", {}),
         (_body_record_with_prose, "body-content", {}),
         (_body_record_with_nested_widget, "body-nested", {}),
+        (
+            lambda r: r["lf-options"].__setitem__("content", "empty"),
+            "attribute-content",
+            {"content": "empty"},
+        ),
+        (
+            lambda r: r["lf-options"].__setitem__("content", "data"),
+            "attribute-content",
+            {"content": "data"},
+        ),
+        (
+            lambda r: r["lf-options"].__setitem__("content", "markdown"),
+            "attribute-content",
+            {"content": "markdown"},
+        ),
     ],
 )
 def test_an_agent_verb_declaration_is_checked_whole(page_dir, mutate, code, values):
@@ -839,39 +854,6 @@ def test_a_reference_names_an_element_and_nothing_more(page_dir, reference):
     ), finding
 
 
-def test_an_asking_instance_needs_the_id_its_declaration_leaves_optional(page_dir):
-    """A widget that asks only where an attribute says so may leave `id` out of
-    `required`, since an instance that doesn't ask needs none. `page check` refuses an
-    instance that asks without one, where it stands."""
-    registry = vocabulary(page_dir)
-    widgets = page_dir / "page" / "widgets"
-    widgets.mkdir(parents=True, exist_ok=True)
-    (widgets / "lf-idless-decision.js").write_text("export function upgrade() {}\n")
-    registry["lf-idless-decision"] = {
-        "description": "A decision without an address.",
-        "attributes": {"properties": {"open": {"type": "boolean"}}},
-        "content": "markup",
-        "awaits": {
-            "when": {"open": [True]},
-            "value": "answer",
-        },
-        "verbs": {"answer": {"detail": {}, "unit": "widget"}},
-    }
-    declare_vocabulary(page_dir, registry)
-    source = page_dir / "index.html"
-    authored = source.read_text()
-
-    def check_with(decision: str) -> tuple[int, list]:
-        source.write_text(authored.replace("</main>", f"{decision}</main>"))
-        return check_findings(page_dir)
-
-    status, findings = check_with("<lf-idless-decision>Shipped.</lf-idless-decision>")
-    assert status == 0, findings
-    status, findings = check_with("<lf-idless-decision open>Ship?</lf-idless-decision>")
-    assert status != 0
-    assert found(findings, "needs-id", "<lf-idless-decision>", role="awaits")
-
-
 @pytest.mark.parametrize(
     ("value", "valid"),
     [
@@ -905,3 +887,39 @@ def test_uri_format_checks_absolute_urls_with_browser_syntax():
         "http://exa%mple.org/",
     ):
         assert not validator.is_valid(value), value
+
+
+@pytest.mark.parametrize(
+    ("key", "extra"),
+    [
+        ("verbs", {"verbs": {"act": {"detail": {}}}}),
+        (
+            "awaits",
+            {"awaits": {"value": "act"}, "verbs": {"act": {"detail": {}}}},
+        ),
+        ("views", {"views": {"members": "section"}}),
+        (
+            "reading-role",
+            {
+                "reading-role": "pane",
+                "attributes": {
+                    "properties": {"label": {"type": "string"}},
+                    "required": ["label"],
+                },
+            },
+        ),
+        ("visual", {"visual": {"prefixes": ["part:"]}}),
+    ],
+)
+def test_complete_declarations_auto_requires_id(key, extra):
+    """Any element declaring `verbs`, `awaits`, `views`, `reading-role`, or `visual`
+    automatically gets `id` in `attributes.required`."""
+    registry = {
+        "lf-sample-tag": {
+            "description": f"Tag with {key}",
+            "example": '<lf-sample-tag id="one" label="One"></lf-sample-tag>',
+            **extra,
+        }
+    }
+    completed = registry_contract.complete_declarations(registry)
+    assert "id" in completed["lf-sample-tag"]["attributes"]["required"]

@@ -230,8 +230,6 @@ def test_wait_repeats_a_stable_transport_neutral_batch_until_ack(page_dir, sessi
             "--ephemeral",
             "--text",
             "Checking",
-            "--title",
-            "Thread title",
         ],
     )
     assert progress.exit_code == 0, progress.output
@@ -839,26 +837,25 @@ def test_the_stop_hook_watch_wakes_the_session_only_for_input(
     assert hooks_model.cmd_watch("claude-code", stop) is None
 
 
-# `leaf ARGS` as a child running this tree's modules from the copy of Leaf at the
-# path in its first argument, as a process runs that loaded that copy before Pi
-# updated it: its plugin root and its launcher are that copy's.
-_RUNNING_FROM = """
+# The hook subprocess runs this tree's modules from Pi's clone. Model Pi's clean
+# at the first wait for news, after the watch has read the page it will record on.
+_PI_WATCH = """
 import sys
 from pathlib import Path
 
-from leaf.commands import hooks
-
-from leaf.base import state
 from leaf.__main__ import main
+from leaf.base import state
+from leaf.commands import hooks, session
 
 state.PLUGIN_ROOT = hooks.PLUGIN_ROOT = Path(sys.argv[1])
-sys.argv = ["leaf", *sys.argv[2:]]
+session.Watch.await_news = lambda self, mark: (state.PLUGIN_ROOT / ".venv").rmdir()
+sys.argv = ["leaf", "hook", "--harness", "pi", "--watch"]
 main()
 """
 
 
 def test_a_pi_watch_goes_on_as_the_copy_pi_puts_in_its_place(
-    page_dir, monkeypatch, sessionless, spawn, tmp_path
+    page_dir, monkeypatch, sessionless, tmp_path
 ):
     """Pi updates its clone of Leaf in place and then removes the clone's
     environment. The watch between turns that the old copy started reads no page
@@ -886,29 +883,15 @@ def test_a_pi_watch_goes_on_as_the_copy_pi_puts_in_its_place(
         "session_id": "pi-s1",
         "ended_at": time.time(),
     }
-    payload = tmp_path / "interrupt.json"
-    payload.write_text(json.dumps(interrupt))
-    with payload.open() as stdin:
-        watch = spawn(
-            [sys.executable, "-c", _RUNNING_FROM, str(root), "hook", "--harness", "pi"]
-            + ["--watch"],
-            stdin=stdin,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-    wait_for(
-        lambda: leases_model.wait_is_live(None, "pi-s1"),
-        lambda live: live,
-        failure="the watch never took its lease",
+    watch = subprocess.run(
+        [sys.executable, "-c", _PI_WATCH, str(root)],
+        input=json.dumps(interrupt),
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=True,
     )
-    (root / ".venv").rmdir()
-    # A write to the page moves its reading, so the watch passes again at once
-    # rather than at its next timed look.
-    session_model.cmd_waiting(page_dir)
-    output, errors = watch.communicate(timeout=STATED_TIMEOUT)
-    assert watch.returncode == 0, errors
-    assert json.loads(output) == {
+    assert json.loads(watch.stdout) == {
         "argv": ["hook", "--harness", "pi", "--watch"],
         "payload": interrupt,
     }
@@ -1514,8 +1497,6 @@ def test_a_wait_hands_a_new_owner_the_update_its_predecessor_left_unanswered(
             event["answer"]["ref"],
             "--text",
             "Here.",
-            "--title",
-            "Thread title",
         ],
     )
     assert reply.exit_code == 0, reply.output

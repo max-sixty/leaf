@@ -18,18 +18,17 @@ lf-diagram {
 }
 /* The drawing is laid out for the box the page grants it and
  * centered there. One that still does not fit keeps its size, and safe alignment
- * keeps its start reachable by scrolling. */
-lf-diagram.lf-rendered {
+ * keeps its start reachable by scrolling. The inner `.lf-diagram-drawing` owns the
+ * scroll box and `data-lf-scroll` without mutating the `<lf-diagram>` host. */
+.lf-diagram-drawing {
   display: flex;
   justify-content: safe center;
   align-items: flex-start;
   overflow: auto hidden;
+  --lf-more-fade: 32px;
+  --lf-more-fade-to: rgb(0 0 0 / 0.3);
 }
-/* The Effect UI box and the SVG Mount add no boxes to the flex layout. */
-.lf-diagram-drawing {
-  display: contents;
-}
-lf-diagram.lf-rendered > pre {
+lf-diagram[data-lf-rendered] > pre {
   display: none;
 }
 .lf-diagram-drawing > svg {
@@ -42,29 +41,14 @@ lf-diagram.lf-rendered > pre {
  * A declared reservation may hold more room without stretching the SVG. The renderer
  * supplies its dimensions; no measurement or later scroll-state query sizes the box. */
 @media screen {
-  lf-diagram.lf-rendered {
-    min-block-size: max(var(--lf-diagram-height), attr(data-lf-height px, 0px));
+  .lf-diagram-drawing[data-lf-scroll] {
+    min-block-size: max(var(--lf-diagram-height, 0px), var(--lf-diagram-reserved, 0px));
   }
   /* `:last-child` outranks the layer's trim of a frame's last margin, which the
    * drawing is. */
   .lf-diagram-drawing > svg:last-child {
     margin-block-end: calc(1px - var(--lf-diagram-padding));
   }
-}
-/* The layer marks each edge a scrolled box has more beyond (shadow.css, at
- * [data-lf-more-before/after]) by fading the content there toward the page's ground, and
- * a drawing takes that fade with two settings of its own. A fade all the way to the
- * ground reads as the drawing's end, so a reader takes a cut chain of steps for a
- * shorter one. A drawing too wide once laid out, such as a long row of siblings, is cut
- * that way. What says "cut" is the drawing touching the edge: a
- * node's fill and rules, or an arrow's line, running into the scrollport's side rather
- * than stopping short of it. So the fade stops at 30% of the drawing, and is 32px wide,
- * a few letters of a label, so the cut node's words stay readable up to where they are
- * cut. A grey shadow over the edge said the same and read as a stray shadow instead.
- * The drawing itself is never scaled. */
-lf-diagram.lf-rendered {
-  --lf-more-fade: 32px;
-  --lf-more-fade-to: rgb(0 0 0 / 0.3);
 }
 
 /* A rendered diagram keeps the size it was laid out at rather than scaling its labels
@@ -81,4 +65,30 @@ lf-diagram svg {
   lf-diagram svg {
     max-width: 100%;
   }
+}
+
+/* Unified tone styling: setting `color` on a default edge or edge label styles its
+ * line, arrowhead and label text together without overriding Mermaid `linkStyle` or
+ * Pele's explicit contrast strokes (e.g. inside dark-filled subgraphs or ER/block edges);
+ * setting `--lf-diagram-fill` and `--lf-diagram-stroke` on `.pele-node` styles every
+ * node shape while keeping direct `.pele-*` selectors working. */
+lf-diagram .pele-edge:not([stroke]),
+lf-diagram .pele-edge[stroke="var(--_l)"] {
+  color: var(--pele-line);
+  stroke: currentColor;
+}
+lf-diagram .pele-edge > path[stroke="var(--_l)"] {
+  stroke: currentColor;
+}
+lf-diagram .pele-edge .pele-marker[fill="var(--_l)"] {
+  fill: currentColor;
+}
+lf-diagram .pele-edge-label text {
+  fill: currentColor;
+}
+:where(lf-diagram .pele-node) [fill="var(--_s)"] {
+  fill: var(--lf-diagram-fill, var(--pele-surface));
+}
+:where(lf-diagram .pele-node) [stroke="var(--_b)"] {
+  stroke: var(--lf-diagram-stroke, var(--pele-border));
 }

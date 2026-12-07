@@ -25,6 +25,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { readdirSync } from "node:fs";
 import { mkdir, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,13 +35,31 @@ import { parse } from "acorn";
 
 import kernel from "../browser/runtime/kernel-registry.json" with { type: "json" };
 
+const browserRoot = fileURLToPath(new URL("../browser/", import.meta.url));
+export const publicRuntimeEntries = [
+  ...new Set([
+    ...kernel["$public-modules"].paths
+      .filter((path) => path.startsWith("/runtime/"))
+      .map((path) => path.slice(1)),
+    ...kernel["$public-modules"].prefixes
+      .filter((prefix) => prefix.startsWith("/runtime/"))
+      .flatMap((prefix) =>
+        readdirSync(join(browserRoot, prefix.slice(1)))
+          .filter(
+            (name) =>
+              (name.endsWith(".js") || name.endsWith(".ts")) && !name.endsWith(".d.ts"),
+          )
+          .map((name) => `${prefix.slice(1)}${name.replace(/\.ts$/, ".js")}`)
+          .sort(),
+      ),
+  ]),
+];
+
 export const runtimeEntries = [
   "leaf.js",
   "runtime/transport/layer-client.js",
   "runtime/records/media.js",
-  ...kernel["$public-modules"].paths
-    .filter((path) => path.startsWith("/runtime/"))
-    .map((path) => path.slice(1)),
+  ...publicRuntimeEntries,
   "runtime/check-api.js",
 ];
 

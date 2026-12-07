@@ -875,28 +875,34 @@ def put_on_me_row(page, built):
     page.mouse.move(*ASIDE)
 
 
-def put_on_me_turned_back(page, built):
-    """On Me turned to On <agent> and back by its tabs, which fits the list afresh, then
+def put_on_me_back_from(tab):
+    """On Me turned to `tab` and back by its tabs, which draws the list afresh, then
     scrolled with the wheel past its first cards, the pointer resting on one in sight.
     Nothing the user does after the tab press repaints the panel, and no card holds a
-    message for Leaf's reader to draw, so the list's next paint is the news's."""
-    page.locator(".lf-fp-leaf").click()
-    cards = page.locator(".lf-fp-on-item")
-    expect(cards).to_have_count(ASKS)
-    tabs = page.locator(".lf-fp-controls .lf-fp-filters button")
-    tabs.filter(has_text=re.compile(r"^\s*On (?!Me)")).click()
-    expect(cards).to_have_count(0)
-    tabs.filter(has_text="On Me").click()
-    expect(cards).to_have_count(ASKS)
-    view = page.locator(".lf-floating-panel .lf-fp-view")
-    box = view.bounding_box()
-    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    page.mouse.wheel(0, 3 * cards.first.bounding_box()["height"])
-    expect(view).not_to_have_js_property("scrollTop", 0)
-    scroll_settled(page, ".lf-floating-panel .lf-fp-view")
-    card = cards.filter(has_text="Ask 6:")
-    expect(card).to_be_in_viewport()
-    card.hover()
+    message for Leaf's reader to draw. The two tabs reach a fresh list by two paths:
+    back from On <agent>, the same view draws On Me's cards again, and back from
+    Threads, On Me opens in a new view."""
+
+    def put(page, built):
+        page.locator(".lf-fp-leaf").click()
+        cards = page.locator(".lf-fp-on-item")
+        expect(cards).to_have_count(ASKS)
+        tabs = page.locator(".lf-fp-controls .lf-fp-filters button")
+        tabs.filter(has_text=tab).click()
+        expect(cards).to_have_count(0)
+        tabs.filter(has_text="On Me").click()
+        expect(cards).to_have_count(ASKS)
+        view = page.locator(".lf-floating-panel .lf-fp-view")
+        box = view.bounding_box()
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        page.mouse.wheel(0, 3 * cards.first.bounding_box()["height"])
+        expect(view).not_to_have_js_property("scrollTop", 0)
+        scroll_settled(page, ".lf-floating-panel .lf-fp-view")
+        card = cards.filter(has_text="Ask 6:")
+        expect(card).to_be_in_viewport()
+        card.hover()
+
+    return put
 
 
 CARD = ".lf-margin-preview:not([hidden])"
@@ -1254,7 +1260,15 @@ PLACES = [
     Place(
         "on-me-turned-back",
         "decisions",
-        put_on_me_turned_back,
+        put_on_me_back_from(re.compile(r"^\s*On (?!Me)")),
+        Found(".lf-fp-on-item", "Ask 6:"),
+        {"ask above": "ask-0"},
+        engines=BOTH_ENGINES,
+    ),
+    Place(
+        "on-me-back-from-threads",
+        "decisions",
+        put_on_me_back_from("Threads"),
         Found(".lf-fp-on-item", "Ask 6:"),
         {"ask above": "ask-0"},
         engines=BOTH_ENGINES,

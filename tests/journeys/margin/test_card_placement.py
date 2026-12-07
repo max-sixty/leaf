@@ -582,16 +582,21 @@ def test_a_card_above_its_target_holds_news_it_would_grow_up_for(browser, serve)
     rendered(page)
     page.wait_for_timeout(600)
     waiting = box.bounding_box()
+    stood = preview.bounding_box()
+    # Lines longer than the first step's, in any font, so the card grows.
     thread_model.post_reply(
         serve.page_dir,
         address,
         "Checking the lighter weight against every banner the gallery shows, in both "
-        "schemes, at each width the panel takes, before and after the change.",
+        "schemes, at each width the panel takes, in each locale and with every font "
+        "the gallery loads, before and after the change.",
         ephemeral=True,
     )
     told(page)
     expect(working).to_contain_text("both schemes")
     rendered(page)
+    grown = preview.bounding_box()
+    assert grown["y"] < stood["y"] - 10, (stood, grown)
     assert box.bounding_box() == pytest.approx(waiting, abs=0.5)
 
     words = preview.locator(".lf-msg-text").first.bounding_box()

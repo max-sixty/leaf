@@ -705,6 +705,46 @@ def claim_for_harness(
         pass
 
 
+def handoff_page(page_dir: Path) -> dict:
+    """Activate the saved source, reopen a closed page, and return a compact
+    summary of where the page stands (`on_user`, `on_agent`, `source_error`).
+
+    Updates still owed an answer are noted with the command that answers each.
+    Returns an empty dict when this Leaf cannot write the page (for example,
+    when `page claim` takes an older-protocol page whose renewal failed so the
+    caller can repair it with `page init`)."""
+    from leaf.records.activity import answer_command
+    from leaf.records.event_contracts import set_status, write_refusal
+    from leaf.records.revisioning import activate_source
+    from leaf.serving.served_state.context import read_page
+    from leaf.serving.served_state.page import read_served_page
+
+    if write_refusal(page_dir) is not None:
+        return {}
+    with PageTransaction(page_dir) as page:
+        activation = activate_source(page_dir, transaction=page)
+        if page.status["state"] == "closed":
+            set_status(page, "open")
+        context = read_page(page_dir, page.events)
+        served = read_served_page(context).state
+        owed = context.work.obligations
+    if owed:
+        answers = [answer_command(item["answer"], page_dir) for item in owed]
+        note(Finding("page-open-owes", values={"answers": answers}))
+    active = served["active"]
+    view = (
+        served["browser"]["views"][str(active["revision"])]
+        if active is not None and served["browser"] is not None
+        else None
+    )
+    queues = view["queues"] if view is not None else {"on_user": [], "on_agent": []}
+    return {
+        "on_user": len(queues["on_user"]),
+        "on_agent": len(queues["on_agent"]),
+        "source_error": activation.error,
+    }
+
+
 def cmd_claim(page_dir: Path, *, manual_delivery: bool = False) -> dict:
     """Connect delivery before publishing ownership, without starting a server.
 

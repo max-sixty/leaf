@@ -77,6 +77,7 @@ leaf wait:
     format: leaf-delivery/74
     id: '11111111'
     created_at: 1790046750.29
+    receipt: required
     acknowledge: >-
       If the output was cut off, reread it with `leaf delivery read 11111111` and
       follow any `next` commands. Then, before any other work, start `leaf delivery
@@ -164,6 +165,7 @@ Claude Code hook:
       format: leaf-delivery/74
       id: '44444444'
       created_at: 1790046750.29
+      receipt: confirmed
       acknowledge: null
       batches:
         - page: /path/to/page
@@ -243,15 +245,13 @@ Codex queue:
     ```xml
     <leaf-delivery id="22222222" operation="delivery read" />
     ```
-    Run `leaf delivery read 22222222`, follow any `next` command, and confirm receipt with its `acknowledge` command.
+    Run `leaf delivery read 22222222` and follow any `next` command.
   leaf delivery read 22222222:
     format: leaf-delivery/74
     id: '22222222'
     created_at: 1790046750.29
-    acknowledge: >-
-      After every part of this delivery is in context, confirm complete receipt
-      with `leaf delivery ack 22222222` before handling its input. If any output
-      is missing, reread that part before confirming.
+    receipt: confirmed
+    acknowledge: null
     batches:
       - page: /path/to/page
         claim: null
@@ -334,6 +334,7 @@ Codex App Server:
         format: leaf-delivery/74
         id: '33333333'
         created_at: 1790046750.29
+        receipt: confirmed
         acknowledge: null
         batches:
           - page: /path/to/page

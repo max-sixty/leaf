@@ -277,7 +277,7 @@ def test_wait_revival_cannot_take_a_page_back_after_claim_transfer(
     """
     page = codex_claimed_page
     hosting_model.cmd_stop(page)
-    session_model.cmd_waiting(page)
+    hosting_model.handoff_page(page)
     selected = page.parent / "selected"
     first = under_codex(
         shlex.join([*LEAF_COMMAND, "page", "claim", str(page), "--manual-delivery"])
@@ -316,7 +316,7 @@ def test_the_newest_watch_takes_the_session_over(claimed, monkeypatch, capsys):
     model left running gives way to it too."""
     sessions_model.record_hook_seen("s1")
     serving(claimed, 1)
-    session_model.cmd_waiting(claimed)
+    hosting_model.handoff_page(claimed)
     stop = {"hook_event_name": "Stop", "session_id": "s1"}
     passed = {name: threading.Event() for name in ("wait", "older", "newer")}
     await_news = session_model.Watch.await_news
@@ -387,7 +387,7 @@ def test_a_revived_server_keeps_the_lifetime_it_was_serving_under(
 
 def test_a_harness_claim_supersedes_a_bare_shell_wait(page_dir, sessionless, spawn):
     """A page has one wait owner even when the first has no harness identity."""
-    session_model.cmd_waiting(page_dir)
+    hosting_model.handoff_page(page_dir)
     serving(page_dir, 1)
     bare = spawn(
         [*LEAF_COMMAND, "wait", str(page_dir)],
@@ -454,7 +454,7 @@ def test_a_codex_watcher_task_takes_the_parent_watch_obligation(
     batch.
     """
     page = codex_claimed_page
-    session_model.cmd_waiting(page)
+    hosting_model.handoff_page(page)
     watcher = under_codex(
         claim_and_wait_command(page),
         codex_env | {"CODEX_THREAD_ID": "leaf-watcher"},
@@ -498,7 +498,7 @@ def test_a_superseded_waiter_cannot_deliver_the_new_owners_batch(
     disappears, without printing input that belongs to the replacement.
     """
     page = codex_claimed_page
-    session_model.cmd_waiting(page)
+    hosting_model.handoff_page(page)
     selected = page.parent / "waiter-selected-roots"
     held_subscription = """
 import sys
@@ -578,7 +578,7 @@ def test_a_claim_transfer_stops_a_waiter_already_inside_a_poll(
     despite the supersession check passing on every ordinary run.
     """
     page = codex_claimed_page
-    session_model.cmd_waiting(page)
+    hosting_model.handoff_page(page)
     selected = page.parent / "waiter-selected-page"
     first = under_codex(
         shlex.join([*LEAF_COMMAND, "page", "claim", str(page), "--manual-delivery"])

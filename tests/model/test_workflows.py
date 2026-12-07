@@ -1220,7 +1220,6 @@ def test_settling_a_thread_widget_move_does_not_revive_its_superseded_move(
     claimed, printing, capsys
 ):
     page_dir = claimed
-    session_model.cmd_waiting(page_dir)
     session = service_model.page_claim(page_dir)
     assert session is not None
     lease_path = leases_model.waiter_lease_path(page_dir, session["id"])

@@ -1016,32 +1016,34 @@ def claim(page_dir: Path, manual_delivery: bool) -> dict:
     """Connect PAGE's updates to this session without starting or stopping its server.
 
     Delivery is ready before ownership moves; renewing an older page protocol
-    still restarts a running server under this Leaf. A watch another session runs
-    on PAGE stops watching it. --manual-delivery leaves delivery to your explicit
-    leaf wait.
+    still restarts a running server under this Leaf. Also activates saved source,
+    reopens a closed page, and reports `on_user`, `on_agent`, and `source_error`.
+    A watch another session runs on PAGE stops watching it. --manual-delivery
+    leaves delivery to your explicit leaf wait.
     """
     from leaf.base.findings import note
     from leaf.base.harness import session_harness
-    from leaf.pages.hosting import cmd_claim
+    from leaf.pages.hosting import cmd_claim, handoff_page
     from leaf.pages.vendoring import renew_layer
 
     result = cmd_claim(page_dir, manual_delivery=manual_delivery)
     if unready := renew_layer(page_dir, session_harness()):
         note(unready)
-    return result
+    return {**result, **handoff_page(page_dir)}
 
 
-@cli.group(short_help="Read a delivery by its id, and confirm you received it.")
+@cli.group(short_help="Read a delivery by its id, or confirm one explicitly.")
 def delivery() -> None:
     """Read a delivery that Leaf names by its id instead of printing it, as a
-    `<leaf-delivery>` pointer, and confirm you received it.
+    `<leaf-delivery>` pointer, or confirm one whose `receipt` is `required`.
 
-    Run `leaf delivery read <id>`, and each part's `next` command until none is
-    left, then follow the `acknowledge` instruction the last part carries.
-    Confirming a delivery marks its updates Delivered for the user."""
+    Run `leaf delivery read <id>` and follow each part's `next` command; reading
+    the single or final part confirms receipt automatically (`receipt: "confirmed"`).
+    Pass `--no-ack` for read-only inspection. Confirming a delivery marks its
+    updates Delivered for the user."""
 
 
-@delivery.command("read", short_help="Print a delivery, one part at a time.")
+@delivery.command("read", short_help="Print a delivery, confirming on the final part.")
 @click.argument("delivery_id", metavar="DELIVERY_ID")
 @click.option(
     "--part",
@@ -1049,21 +1051,30 @@ def delivery() -> None:
     default=1,
     help="this numbered part of a large delivery",
 )
-def delivery_read(delivery_id: str, part: int) -> dict:
-    """Print DELIVERY_ID, or one part of a large one, without confirming it.
+@click.option(
+    "--no-ack",
+    is_flag=True,
+    help="print without confirming receipt (for read-only inspection)",
+)
+def delivery_read(delivery_id: str, part: int, no_ack: bool) -> dict:
+    """Print DELIVERY_ID, or one part of a large one.
 
-    Each part except the last gives the command for the next part in `next`; the
-    last gives in `acknowledge` how to confirm the delivery."""
-    from leaf.agents.delivery import cmd_delivery_read
+    Each non-final part prints `receipt: "pending_parts"` with the next command in
+    `next`. For pointer deliveries, the single or final part confirms receipt
+    automatically (`receipt: "confirmed"`, `acknowledge: null`) unless `--no-ack` is
+    given; deliveries with their own `acknowledge` instruction (such as `leaf wait`)
+    and `--no-ack` reads print `receipt: "required"` with `acknowledge`."""
+    from leaf.commands.delivery_ack import cmd_delivery_read
 
-    return cmd_delivery_read(delivery_id, part=part)
+    return cmd_delivery_read(delivery_id, part=part, no_ack=no_ack)
 
 
-@delivery.command("ack", short_help="Confirm you have read a whole delivery.")
+@delivery.command("ack", short_help="Confirm receipt of a delivery explicitly.")
 @click.argument("delivery_id", metavar="DELIVERY_ID")
 def delivery_ack(delivery_id: str) -> None:
     """Confirm that every part of DELIVERY_ID is in your context, so its updates
-    read Delivered."""
+    read Delivered. Needed only when `receipt` is `required` (`leaf wait`, Codex
+    inline hooks, or `leaf delivery read --no-ack`)."""
     from leaf.commands.delivery_ack import cmd_delivery_ack
 
     cmd_delivery_ack(delivery_id)
@@ -1316,19 +1327,24 @@ def start(page_dir: Path, host: str | None, lifetime: str) -> dict:
     down, and a session server goes down with the session that claimed it
     besides. A page already served reconnects delivery and prints that server's
     URL, after restarting it at that URL where another Leaf started it. A
-    persistent server claims no page and prepares no agent delivery. Beside the URL
-    it prints the server's lifetime, the page's layer and the Leaf serving it.
+    persistent server claims no page, reopens nothing, and prepares no agent
+    delivery. For session servers, activates saved source, reopens a closed page,
+    and beside the URL prints the server's lifetime, the Leaf serving it, and
+    `on_user`, `on_agent`, and `source_error`.
     """
     from leaf.base.findings import note
     from leaf.base.harness import session_harness
-    from leaf.pages.hosting import start_page, started_server
+    from leaf.pages.hosting import handoff_page, start_page, started_server
     from leaf.pages.vendoring import renew_for_serve
 
     harness = session_harness()
     if unready := renew_for_serve(page_dir, harness, host=host, lifetime=lifetime):
         note(unready)
     started = start_page(page_dir, host, lifetime == "persistent")
-    return started_server(page_dir, started.url, harness=harness)
+    result = started_server(page_dir, started.url, harness=harness)
+    if lifetime != "persistent":
+        result |= handoff_page(page_dir)
+    return result
 
 
 @server.command(short_help="Serve a page in the foreground until stopped.")
@@ -1437,20 +1453,6 @@ def stop(page_dir: Path) -> dict:
     from leaf.pages.hosting import cmd_stop
 
     return {"stopped": cmd_stop(page_dir)}
-
-
-@page.command("open", short_help="Keep a page available for feedback.")
-@page_argument(renew=True)
-def page_open(page_dir: Path) -> dict:
-    """Keep PAGE available for feedback and put down current work.
-
-    This clears every task start; to-dos and unanswered updates stay owed.
-    To request an answer, send a thread message with --obligation so the
-    question appears in On Me. Opening a page creates no obligation.
-    """
-    from leaf.commands.session import cmd_waiting
-
-    return cmd_waiting(page_dir)
 
 
 @page.command("close", short_help="Finish a page and stop watching for feedback.")

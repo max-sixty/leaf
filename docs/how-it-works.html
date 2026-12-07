@@ -795,11 +795,11 @@ leaf page stamp ./review --text "Queue policy: drop the oldest record"</code></p
             <section id="page-ending-flow">
               <h3>Wait for updates or finish</h3>
               <p id="waiting-flow">
-                <code>leaf page open ./review</code> leaves the page available for
-                feedback. Questions that need an answer go in thread messages with
-                <code>--obligation</code>, which puts them in On Me. The harness
-                integration keeps watching after the turn ends and sends later updates
-                back to the same session.
+                <code>leaf server start ./review</code> activates the source, reopens a
+                closed page, and leaves it available for feedback. Questions that need
+                an answer go in thread messages with <code>--obligation</code>, which
+                puts them in On Me. The harness integration keeps watching after the
+                turn ends and sends later updates back to the same session.
               </p>
               <p id="page-ending">
                 <code>leaf page close ./review</code> marks the page finished and stops
@@ -1081,13 +1081,12 @@ flowchart TD
                   </tr>
                   <tr>
                     <td>
-                      <strong>Declare work and report progress</strong><br />Open or
-                      close a page for feedback, or report a widget’s declared state
+                      <strong>Declare work and report progress</strong><br />Close a
+                      page when finished, or report a widget’s declared state
                       transition.
                     </td>
                     <td>
-                      <code>leaf page open</code><br /><code>leaf page close</code
-                      ><br /><code>leaf page report</code>
+                      <code>leaf page close</code><br /><code>leaf page report</code>
                     </td>
                   </tr>
                   <tr>
@@ -1180,9 +1179,9 @@ flowchart TD
               <li>
                 <strong>Use a pointer when the whole delivery cannot fit.</strong>
                 An oversized or unconfirmed delivery arrives as an id;
-                <code>leaf delivery read &lt;delivery-id&gt;</code> confirms nothing
-                until the agent finishes its <code>next</code> commands and runs
-                <code>leaf delivery ack &lt;delivery-id&gt;</code>.
+                <code>leaf delivery read &lt;delivery-id&gt;</code> pages through its
+                <code>next</code> commands and confirms receipt on the single or final
+                part (unless <code>--no-ack</code> is passed).
               </li>
               <li>
                 <strong>Direct waits confirm on the next call.</strong> A loop without
@@ -1228,8 +1227,8 @@ flowchart TD
                     Queued or desktop turn begins
                     <lf-gloss class="note-cue"
                       >Mid-turn<span popover
-                        >Automatic on desktop tool output; hooks and queued pointers
-                        confirm complete receipt with
+                        >Automatic on desktop tool output and on the final part of
+                        <code>leaf delivery read</code>; Codex inline hooks confirm with
                         <code>leaf delivery ack</code>.</span
                       ></lf-gloss
                     >
@@ -1256,9 +1255,12 @@ flowchart TD
               </tbody>
             </table>
             <p id="route-instructions">
-              On every route, pointer deliveries confirm with
-              <code>leaf delivery ack</code>, and the agent answers with
-              <code>leaf thread reply &lt;answer.ref&gt;</code>.
+              On every route, the single or final part of
+              <code>leaf delivery read</code> confirms receipt automatically (<code
+                >receipt: "confirmed"</code
+              >), explicit-receipt transports confirm with
+              <code>leaf delivery ack</code> (<code>receipt: "required"</code>), and the
+              agent answers with <code>leaf thread reply &lt;answer.ref&gt;</code>.
             </p>
             <details id="claude-integration">
               <summary>Claude Code integration</summary>
@@ -1560,7 +1562,8 @@ flowchart TD
                     <lf-gloss
                       ><span class="m-partial">Desktop</span
                       ><span popover
-                        >Automatic on desktop tool output; hooks and queued pointers use
+                        >Automatic on desktop tool output and the final part of
+                        <code>leaf delivery read</code>; inline hooks use
                         <code>leaf delivery ack</code>.</span
                       ></lf-gloss
                     >
@@ -3624,9 +3627,9 @@ flowchart TD
                   </td>
                 </tr>
                 <tr>
-                  <th scope="row">Page open / close</th>
-                  <td>Clears starts or marks <em>Done with this page</em></td>
-                  <td><code>leaf page open</code> / <code>leaf page close</code></td>
+                  <th scope="row">Page close</th>
+                  <td>Marks <em>Done with this page</em></td>
+                  <td><code>leaf page close</code></td>
                 </tr>
                 <tr>
                   <th scope="row">New revision</th>
@@ -3670,10 +3673,6 @@ flowchart TD
                   >
                   Names the current operation beside the thread or widget and in All
                   pages until answered or ended.
-                </li>
-                <li id="updates-written-waiting">
-                  <strong><code>leaf page open …</code></strong> Leaves feedback open
-                  and clears starts while keeping to-dos; creates no obligation.
                 </li>
                 <li id="updates-written-idle">
                   <strong><code>leaf page close …</code></strong> Marks the page

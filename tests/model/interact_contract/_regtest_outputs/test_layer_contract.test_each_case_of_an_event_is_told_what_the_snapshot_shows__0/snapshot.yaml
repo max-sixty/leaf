@@ -159,12 +159,13 @@
 #        "format": "leaf-delivery/74",
 #        "id": "e8417b8a",
 #        "created_at": 1790046750.29,
+#        "receipt": "required",
 #        "acknowledge": "If the output was cut off, reread it with `leaf delivery read e8417b8a` and follow any `next` commands. Then, before any other work, start `leaf delivery ack e8417b8a && leaf wait` as the next background task, which confirms this delivery and waits for the next. If you forward the delivery instead of handling it, acknowledge once it arrives where you sent it.",
 #        "batches": [
 #          {
 #            "page": "/path/to/page",
 #            "claim": "page-session",
-#            "through_seq": 3,
+#            "through_seq": 2,
 #            "threads": [
 #              {
 #                "id": "1946b466",
@@ -201,7 +202,7 @@
 #                "id": "1946b466",
 #                "attention": true,
 #                "ts": "2026-09-21T20:12:30-07:00",
-#                "seq": 3,
+#                "seq": 2,
 #                "subject": {
 #                  "kind": "thread",
 #                  "id": "1946b466"

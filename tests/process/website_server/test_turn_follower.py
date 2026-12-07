@@ -19,8 +19,8 @@ from interact_support import append_carried_log_record as append_event
 from leaf.agents.app_server import AppServerRequestRejected
 from leaf.agents.thread import post_reply
 from leaf.base.sessions import session_record
-from leaf.commands.session import set_status
 from leaf.log.event_log import read_events
+from leaf.records.event_contracts import set_status
 from leaf_website import server as website_server
 from process.website_server import (
     accept_in_turn,

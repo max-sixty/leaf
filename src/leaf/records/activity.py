@@ -46,8 +46,8 @@ BACKGROUND_DETAIL = "in the background"
 
 
 def undeclared() -> dict:
-    """The status of a page whose agent has declared nothing, such as one before any
-    `leaf page open` or a copy a host serves: no work under way and nothing ended, so
+    """The status of a page whose agent has declared nothing, such as a freshly
+    served page or a copy a host serves: no work under way and nothing ended, so
     the page is open for feedback and a wait keeps watching it."""
     return {"state": "open"}
 

@@ -67,6 +67,7 @@ from leaf.log import event_log as events_model
 from leaf.log.interaction_log import read_interactions
 from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
+from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
 
 
@@ -75,7 +76,7 @@ def test_wait_prints_unacknowledged_input_without_receipt_or_pickup(
 ):
     # A held server.lock lease is what wait's liveness probe asks for.
     serving(page_dir, 1)
-    session_model.cmd_waiting(page_dir)
+    revisioning_model.activate_source(page_dir)
     append_carried_log_record(
         page_dir, {"kind": "comment", "id": "c1", "author": "user", "text": "hi"}
     )
@@ -183,11 +184,14 @@ def test_wait_repeats_a_stable_transport_neutral_batch_until_ack(page_dir, sessi
     assert (event["id"], event["seq"], event["text"]) == ("c1", 1, "hi")
     assert acknowledged_through(page_dir) == 0
 
+    # Plain `delivery read` on a `leaf wait` delivery never auto-confirms and keeps
+    # the `&& leaf wait` rearm instruction intact.
     reread = CliRunner().invoke(
         cli_model.cli, ["delivery", "read", first_payload["id"]]
     )
     assert reread.exit_code == 0, reread.output
     assert json.loads(reread.output) == first_payload
+    assert first_payload["receipt"] == "required"
     invalid = CliRunner().invoke(cli_model.cli, ["delivery", "read", "../status"])
     assert invalid.exit_code != 0
     assert "invalid delivery id" in invalid.output
@@ -202,7 +206,12 @@ def test_wait_repeats_a_stable_transport_neutral_batch_until_ack(page_dir, sessi
         "events": [{**event, "answer": {**event["answer"], "ref": retry_ref}}],
     }
     assert retry_payload["id"] != first_payload["id"]
-    assert delivery_model.read_delivery(first_payload["id"]) == first_payload
+    assert (
+        delivery_model.reader_envelope(
+            delivery_model.read_delivery(first_payload["id"])
+        )
+        == first_payload
+    )
     pickups = [e for e in events_model.read_events(page_dir) if e["kind"] == "pickup"]
     assert pickups == []
 
@@ -257,7 +266,6 @@ def test_wait_repeats_a_stable_transport_neutral_batch_until_ack(page_dir, sessi
 
 def test_wait_preserves_the_work_in_hand_on_mid_work_output(page_dir, capsys):
     serving(page_dir, 1)
-    session_model.cmd_waiting(page_dir)
     working(page_dir, "running the browser suite")
     before = declared(page_dir)
     append_carried_log_record(
@@ -293,7 +301,6 @@ def test_a_wait_watches_a_stopped_server_until_its_page_ends(
             "lifetime": "persistent",
         },
     )
-    session_model.cmd_waiting(page_dir)
 
     def unexpected_start(*_args, **_kwargs):
         pytest.fail("a disabled service was revived")
@@ -337,7 +344,6 @@ def test_a_revival_that_does_not_hold_ends_the_wait(
             "lifetime": "persistent",
         },
     )
-    session_model.cmd_waiting(page_dir)
 
     def refused_start(*_args, **_kwargs):
         raise StartRefused("the port is taken")
@@ -397,7 +403,6 @@ def test_the_watch_between_turns_leaves_a_server_it_cannot_revive_to_the_next_pr
             "server_id": "retired-server",
         },
     )
-    session_model.cmd_waiting(claimed)
 
     def refused_start(*_args, **_kwargs):
         raise StartRefused("the port is taken")
@@ -417,11 +422,10 @@ def test_the_watch_between_turns_leaves_a_server_it_cannot_revive_to_the_next_pr
 def test_a_page_without_a_declaration_leaves_the_sessions_wait_running(
     page_dir, tmp_path
 ):
-    """A claimed page whose agent has declared nothing, such as a copy served
-    before any `leaf page open`, reads as waiting on its user: the session's wait
-    passes over it and still delivers a sibling page's comment, and the copy's
-    own state reads as listening. The copy sorts ahead of the page, so a pass
-    that stumbled on it would end before reaching the comment."""
+    """A claimed page whose agent has declared nothing reads as waiting on its user:
+    the session's wait passes over it and still delivers a sibling page's comment,
+    and the copy's own state reads as listening. The copy sorts ahead of the page, so
+    a pass that stumbled on it would end before reaching the comment."""
     publish(page_dir)
     serving(page_dir, 1)
     transaction_model.claim_page(page_dir)
@@ -456,7 +460,6 @@ def test_a_wait_on_a_page_never_served_ends_at_once(page_dir, capsys, wait):
     on it ends on its first pass with the command that does, whether it was
     named or claimed earlier and found by the session's wait."""
     assert not server_model.SERVICE.file(page_dir / "service.json").exists()
-    session_model.cmd_waiting(page_dir)
     transaction_model.claim_page(page_dir)
 
     def unexpected_delivery(reading):
@@ -545,7 +548,6 @@ def test_wait_does_not_revive_a_page_another_leaf_vendored(page_dir, capsys):
         },
     )
     assert transaction_model.claim_page(page_dir)
-    session_model.cmd_waiting(page_dir)
     vendored_at_another_protocol(page_dir)
 
     # One pass first, so a revival that went through fails here rather than
@@ -586,7 +588,6 @@ def test_session_end_cannot_be_overtaken_by_wait_revival(claimed, spawn):
             "lifetime": "session",
         },
     )
-    session_model.cmd_waiting(page)
     selected = page.parent / "selected"
     waiter = spawn(
         held_selection(selected, page, "wait", str(page)),
@@ -665,8 +666,6 @@ def test_one_wait_watches_every_page_the_session_holds(
     sessions_model.record_hook_seen("s9")  # its harness runs Leaf's hooks
     second = tmp_path / "second"
     vendoring_model.cmd_init(second)
-    session_model.cmd_waiting(second)
-    session_model.cmd_waiting(page_dir)
     serving(page_dir, 1)
     serving(second, 2)
     for d in (page_dir, second):
@@ -703,7 +702,6 @@ def test_the_stop_hook_watch_wakes_the_session_only_for_input(
     beside it has closed the turn, and ends silently where it has nothing to do."""
     sessions_model.record_hook_seen("s1")  # its harness runs Leaf's hooks
     serving(claimed, 1)
-    session_model.cmd_waiting(claimed)
     stop = {"hook_event_name": "Stop", "session_id": "s1"}
 
     # The hook names another session: nothing to watch, and nothing wakes.
@@ -878,7 +876,6 @@ def test_a_pi_watch_goes_on_as_the_copy_pi_puts_in_its_place(
     monkeypatch.setenv("LEAF_PI_WATCH", "1")
     transaction_model.claim_page(page_dir)
     serving(page_dir, 1)
-    session_model.cmd_waiting(page_dir)
     sessions_model.prompt_turn("pi-s1")
     interrupt = {
         "hook_event_name": "Interrupt",
@@ -915,7 +912,6 @@ def test_a_watch_leaves_input_to_a_later_turn_while_it_runs(
     earlier watch wakes."""
     sessions_model.record_hook_seen("s1")
     serving(claimed, 1)
-    session_model.cmd_waiting(claimed)
     sessions_model.close_session_turn("s1")
     live = {
         "state": "busy",
@@ -991,7 +987,6 @@ def test_a_watch_superseded_during_a_pass_leaves_its_input_to_the_newer(
     with nothing in it."""
     sessions_model.record_hook_seen("s1")
     serving(claimed, 1)
-    session_model.cmd_waiting(claimed)
     sessions_model.close_session_turn("s1")
     append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "race"}
@@ -1071,7 +1066,6 @@ def test_a_watch_at_an_interrupted_ending_wakes_only_for_later_input(
     pending input at once."""
     sessions_model.record_hook_seen("s1")
     serving(claimed, 1)
-    session_model.cmd_waiting(claimed)
     sessions_model.prompt_turn("s1")
     handed = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "handed over"}
@@ -1126,7 +1120,6 @@ def test_a_watch_does_not_reopen_for_answered_unreceived_input(
     publish(claimed)
     sessions_model.record_hook_seen("s1")
     serving(claimed, 1)
-    session_model.cmd_waiting(claimed)
     sessions_model.prompt_turn("s1")
     source = append_command(
         claimed,
@@ -1220,7 +1213,6 @@ def test_an_interrupt_watch_delivers_input_never_handed_to_the_stopped_turn(
     publish(claimed)
     sessions_model.record_hook_seen("s1")
     serving(claimed, 1)
-    session_model.cmd_waiting(claimed)
     sessions_model.prompt_turn("s1")
     source = append_command(claimed, {**event, "revision": 1})
     assert source["attention"]
@@ -1303,7 +1295,6 @@ def test_a_page_served_mid_wait_joins_the_running_watch(
     assert transaction_model.claim_page(page_dir)
     joined = tmp_path / "joined"
     vendoring_model.cmd_init(joined)
-    session_model.cmd_waiting(joined)
     serving(joined, 2)
 
     def join():
@@ -1357,7 +1348,6 @@ def test_wait_holds_a_page_nobody_has_opened(page_dir, capsys):
     no request has ever touched it holds for the user exactly as it would for
     one reading, and reports nothing of its own."""
     serving(page_dir, 1)
-    session_model.cmd_waiting(page_dir)
     threading.Timer(
         0.2,
         lambda: append_carried_log_record(
@@ -1391,7 +1381,6 @@ def test_a_named_bare_shell_wait_keeps_its_directory_without_a_claim(
 
 def test_an_unnamed_bare_shell_wait_has_no_watch_set(page_dir, sessionless, capsys):
     """Without a harness identity or a named page, there is nothing to watch."""
-    session_model.cmd_waiting(page_dir)
     serving(page_dir, 1)
     record_claim(page_dir, id="foreign-session")
     append_carried_log_record(
@@ -1412,7 +1401,6 @@ def test_a_wait_delivers_input_even_after_its_hooks_stop(page_dir, monkeypatch, 
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "unhooked")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
     serving(page_dir, 1)
-    session_model.cmd_waiting(page_dir)
     first = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "first"}
     )
@@ -1462,7 +1450,6 @@ def test_a_wait_hands_a_new_owner_the_update_its_predecessor_left_unanswered(
     can answer through, and once that delivery is confirmed, waits deliver it no
     more."""
     serving(page_dir, 1)
-    session_model.cmd_waiting(page_dir)
     with transaction_model.PageTransaction(page_dir) as page:
         page.take_claim(
             harness_base_model.EmbeddedHarness("prior", "Prior", os.getpid())

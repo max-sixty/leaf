@@ -15,6 +15,8 @@ from interact_support import (
     append_carried_log_record,
     consume_pending_input,
     declare,
+    declare_idle,
+    declare_open,
     declare_work,
     delivered,
     end_work,
@@ -47,7 +49,9 @@ from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
 from leaf.log import obligations as obligations_model
+from leaf.pages import hosting as hosting_model
 from leaf.records import activity as activity_model
+from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
 from leaf.serving.served_state import context as read_context
 from leaf.serving.served_state import page as served_page
@@ -58,7 +62,6 @@ def test_a_claimant_inside_a_turn_is_listening_between_two_waits(claimed):
     reaches, or opens, takes the input, so the status keeps reading listening rather
     than telling the user the agent is away. Once the turn has closed, it is away."""
     serving(claimed, 1)
-    session_model.cmd_waiting(claimed)
     claim = service_model.page_claim(claimed)
     assert claim is not None
     sessions_model.open_session_turn(claim["id"])
@@ -159,7 +162,6 @@ def test_direct_delivery_progress_does_not_become_page_activity(claimed, capsys)
     )
 
     end_work(claimed)
-    session_model.cmd_waiting(claimed)
     assert activity_reading(claimed)["state"] == "running"
 
     sessions_model.close_session_turn(claim["id"])
@@ -232,6 +234,7 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
     hook stamps answer, believed only while something renewed the turn within the
     working grace, so a delivered move no Stop closed cannot read working forever."""
     serving(claimed, 1)
+    revisioning_model.activate_source(claimed)
     registry = claude_code_model.claude_code_sessions()
     registry.mkdir(parents=True, exist_ok=True)
 
@@ -248,7 +251,6 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
             },
         )
 
-    session_model.cmd_waiting(claimed)
     comment = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "Tighten the lede."}
     )
@@ -339,6 +341,7 @@ def test_a_coordinators_workers_keep_its_page_working(claimed, capsys):
     record dates its `busy`, so work that starts after that break doesn't bring the
     start back."""
     serving(claimed, 1)
+    revisioning_model.activate_source(claimed)
     registry = claude_code_model.claude_code_sessions()
     registry.mkdir(parents=True, exist_ok=True)
 
@@ -353,7 +356,6 @@ def test_a_coordinators_workers_keep_its_page_working(claimed, capsys):
             },
         )
 
-    session_model.cmd_waiting(claimed)
     comment = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "Compare the layouts."}
     )
@@ -443,6 +445,7 @@ def test_a_turn_claude_code_runs_reads_working_over_unstarted_to_dos(claimed):
     only the stamps, so a long turn reads working past it. Once the turn ends, the
     page awaits the user."""
     serving(claimed, 1)
+    revisioning_model.activate_source(claimed)
     registry = claude_code_model.claude_code_sessions()
     registry.mkdir(parents=True, exist_ok=True)
 
@@ -457,7 +460,6 @@ def test_a_turn_claude_code_runs_reads_working_over_unstarted_to_dos(claimed):
             },
         )
 
-    session_model.cmd_waiting(claimed)
     sessions_model.open_session_turn("s1")
     harness_says("busy")
     opened = CliRunner().invoke(
@@ -493,7 +495,7 @@ def test_away_asks_for_a_nudge_only_once_input_is_overdue(claimed, capsys):
     once an owed move has stalled with the agent to act: one still unpicked past the
     pickup grace, or one a turn picked up and ended without answering."""
     serving(claimed, 1)
-    session_model.cmd_waiting(claimed)
+    revisioning_model.activate_source(claimed)
 
     def turn_ends():
         # The first Stop refuses to end the turn over the page's debts; the
@@ -754,26 +756,35 @@ def test_the_state_payload_says_when_it_was_taken(page_dir):
 
 
 def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
-    """`leaf page open` reads its transition back so a silent success cannot pass for a
-    no-op. Canonical activity keeps showing an unanswered user move over a `waiting`
-    written ahead of it, so the status the agent believes it set is not the one the
-    user sees. The readback names the move; once it has an answer the line stands
-    alone."""
+    """`leaf page claim` (and `leaf server start`) activates source, reopens a closed
+    page, returns the handoff summary (`on_user`, `on_agent`, `source_error`), and
+    notes unanswered user updates so serving or claiming cannot pass for answering
+    them. Once answered, the note clears."""
     append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "hi"}
     )
     comment = events_model.read_events(claimed)[0]["id"]
-    waiting = ["page", "open", str(claimed)]
+    handoff = ["page", "claim", str(claimed)]
 
-    early = CliRunner().invoke(cli_model.cli, waiting)
+    early = CliRunner().invoke(cli_model.cli, handoff)
     assert early.exit_code == 0, early.output
-    assert json.loads(early.stdout)["state"] == "open"
-    [owed] = said(early.stdout)["findings"]
+    early_body = said(early.stdout)
+    assert early_body["session"] == "s1"
+    assert (
+        early_body["on_user"],
+        early_body["on_agent"],
+        early_body["source_error"],
+    ) == (
+        0,
+        1,
+        None,
+    )
+    [owed] = early_body["findings"]
     assert owed["code"] == "page-open-owes"
     assert owed["text"] == (
         "1 user update with no answer (`leaf thread reply <answer.ref>` with "
         f"the `answer.ref` that `leaf wait {claimed}` delivers for {comment}); "
-        "opening the page does not answer them"
+        "serving or claiming the page does not answer them"
     )
 
     replied = CliRunner().invoke(
@@ -790,24 +801,24 @@ def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
         ],
     )
     assert replied.exit_code == 0, replied.output
-    settled = CliRunner().invoke(cli_model.cli, waiting)
+    settled = CliRunner().invoke(cli_model.cli, handoff)
     assert settled.stderr == ""
-    assert json.loads(settled.stdout)["state"] == "open"
+    settled_body = said(settled.stdout)
+    assert "findings" not in settled_body
+    assert (
+        settled_body["on_user"],
+        settled_body["on_agent"],
+        settled_body["source_error"],
+    ) == (0, 0, None)
     snapshot.check(
         yaml_document(
-            "Opening a page names unanswered work until the reply settles it.",
+            "Claiming a page names unanswered work until the reply settles it.",
             _interaction_prompt_evidence(
                 claimed,
                 {
                     moment: {
                         "exit": result.exit_code,
-                        # The status as written, less the instant it was written at,
-                        # with what the command noted beside it.
-                        "status": {
-                            key: value
-                            for key, value in said(result.stdout).items()
-                            if key != "ts"
-                        },
+                        "status": said(result.stdout),
                     }
                     for moment, result in (
                         ("before reply", early),
@@ -818,8 +829,20 @@ def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
         )
     )
 
+    # Reopening a closed page writes an `open` status event; handing off an
+    # already-open page appends no `status` event and preserves active starts.
+    declare_idle(claimed)
+    assert page_state(claimed)["status"]["state"] == "closed"
+    reopened = CliRunner().invoke(cli_model.cli, handoff)
+    assert reopened.exit_code == 0, reopened.output
+    assert page_state(claimed)["status"]["state"] == "open"
+    events_before = events_model.read_events(claimed)
+    again = CliRunner().invoke(cli_model.cli, handoff)
+    assert again.exit_code == 0, again.output
+    assert events_model.read_events(claimed) == events_before
+
     # A page with an On Me obligation and an invalid saved edit surfaces both in
-    # `page open`'s summary fields.
+    # the handoff summary fields.
     append_carried_log_record(
         claimed,
         {
@@ -833,12 +856,65 @@ def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
     (claimed / "index.html").write_text(
         "<html><body><lf-unknown></lf-unknown></body></html>"
     )
-    broken = CliRunner().invoke(cli_model.cli, waiting)
+    broken = CliRunner().invoke(cli_model.cli, handoff)
     assert broken.exit_code == 0, broken.output
     broken_body = json.loads(broken.stdout)
     assert broken_body["on_user"] == 1
     assert broken_body["on_agent"] == 0
     assert broken_body["source_error"] is not None
+
+
+def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
+    claimed, monkeypatch
+):
+    """Session `leaf server start` folds in page handoff without clearing active
+    starts on an already-open page; `--lifetime persistent` neither reopens a closed
+    page nor notes unanswered updates."""
+    monkeypatch.setattr(
+        hosting_model,
+        "start_page",
+        lambda directory, host, persistent: hosting_model.PageStart(
+            "http://127.0.0.1:1/", service_model.page_claim(directory), directory, True
+        ),
+    )
+    runner = CliRunner()
+    todo = json.loads(
+        runner.invoke(
+            cli_model.cli, ["task", "create", str(claimed), "page", "--title", "Ship"]
+        ).stdout
+    )
+    assert (
+        runner.invoke(
+            cli_model.cli,
+            ["task", "status", str(claimed), todo["id"], "running", "--text", "Going"],
+        ).exit_code
+        == 0
+    )
+    events_before = events_model.read_events(claimed)
+    started = runner.invoke(cli_model.cli, ["server", "start", str(claimed)])
+    assert started.exit_code == 0, started.output
+    body = json.loads(started.stdout)
+    assert (body["url"], body["on_user"], body["on_agent"], body["source_error"]) == (
+        "http://127.0.0.1:1/",
+        0,
+        1,
+        None,
+    )
+    assert events_model.read_events(claimed) == events_before
+    assert page_state(claimed)["activity"]["detail"] == "Going"
+
+    # A persistent server leaves a closed page closed and skips handoff notes.
+    declare_idle(claimed)
+    append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "Check this"}
+    )
+    persistent = runner.invoke(
+        cli_model.cli, ["server", "start", "--lifetime", "persistent", str(claimed)]
+    )
+    assert persistent.exit_code == 0, persistent.output
+    persistent_body = json.loads(persistent.stdout)
+    assert "on_user" not in persistent_body and "findings" not in persistent_body
+    assert page_state(claimed)["status"]["state"] == "closed"
 
 
 def test_state_reports_whether_the_owning_session_still_exists(claimed, dead_pid):
@@ -854,7 +930,6 @@ def test_a_process_free_publication_keeps_input_without_claimant_facts(claimed):
     comment = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "Keep this input"}
     )
-    session_model.cmd_waiting(claimed)
     claim = service_model.page_claim(claimed)
     assert claim is not None
     lease_path_7 = leases_model.waiter_lease_path(claimed, claim["id"])
@@ -1165,8 +1240,8 @@ def test_an_ended_pickup_keeps_the_invitation_the_agent_declared(page_dir):
         with transaction_model.PageTransaction(page_dir) as transaction:
             delivery_model.record_pickup(transaction, [comment])
             sessions_model.close_session_turn(claim["id"])
-        result = CliRunner().invoke(cli_model.cli, ["page", "open", str(page_dir)])
-        assert result.exit_code == 0, result.output
+        revisioning_model.activate_source(page_dir)
+        declare_open(page_dir)
         state = page_state(page_dir)
     finally:
         leases_model.release_lease(lease)

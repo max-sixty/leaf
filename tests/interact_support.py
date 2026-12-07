@@ -72,7 +72,6 @@ from leaf.commands import cli as cli_model
 from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import hook_transport as hook_transport_model
 from leaf.commands import session as session_model
-from leaf.commands.session import set_status
 from leaf.log import event_log as events_model
 from leaf.log import thread_context as thread_context_model
 from leaf.log.obligations import collection
@@ -81,6 +80,7 @@ from leaf.pages import vendoring as vendoring_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
+from leaf.records.event_contracts import set_status
 from leaf.records.markup_checks import instances as instances_model
 from leaf.serving import server_rows as server_rows_model
 from leaf.serving.http_assets import assets_path
@@ -1878,6 +1878,13 @@ def neighbour_page(directory, title=None, dead=False, published=True, port=59999
     return server_model.page_url("127.0.0.1", port, server_model.host_key())
 
 
+def declare_open(page_dir):
+    """Write the page's `open` declaration directly, for a test whose subject is
+    how a `status: open` event behaves (reopening a closed page or clearing starts)."""
+    with transaction_model.PageTransaction(page_dir) as page:
+        return set_status(page, "open")
+
+
 def declare_idle(page_dir):
     """Write the page's `closed` declaration directly, past `leaf page close`'s refusal
     over unanswered moves, for a test whose subject is what a closed page does."""
@@ -1895,8 +1902,7 @@ def declared(page_dir):
 def declare(page_dir, state="open", *, ts=None, **voice):
     """Seed the agent's declaration as the log holds it, a `status` event, for a test
     of how a page reads it: `state`, dated `ts` (now by default) and
-    spoken in `voice` (`agent`, `session`). Raw, so a test can date it in the past;
-    `leaf page open` is the command an agent runs."""
+    spoken in `voice` (`agent`, `session`). Raw, so a test can date it in the past."""
     return append_carried_log_record(
         page_dir,
         {
@@ -3063,7 +3069,6 @@ def _interaction_prompt_evidence(page, value):
 
 def _watched(page_dir):
     """A claimed page this session watches, so only its debts reach the hooks."""
-    session_model.cmd_waiting(page_dir)
     session = service_model.page_claim(page_dir)
     assert session is not None
     lease_path = leases_model.waiter_lease_path(page_dir, session["id"])

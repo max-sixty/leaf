@@ -33,9 +33,9 @@ from render_harness import (
 
 from leaf.base import leases as leases_model
 from leaf.commands import cli as cli_model
-from leaf.commands.session import set_status
 from leaf.records import page_data as page_data_model
 from leaf.records import transaction as transaction_model
+from leaf.records.event_contracts import set_status
 from leaf.source.render_checks import rendered
 from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
 

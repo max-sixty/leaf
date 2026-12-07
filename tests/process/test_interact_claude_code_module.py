@@ -34,9 +34,9 @@ from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base.harnesses.base import NUDGE_WORDS
 from leaf.commands import hooks as hooks_model
-from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
 from leaf.log.interaction_log import read_interactions
+from leaf.pages import hosting as hosting_model
 from leaf.records import transaction as transaction_model
 from leaf.serving import event_endpoint as endpoint_model
 from leaf.serving import server_rows as server_rows_model
@@ -134,7 +134,7 @@ def holding_page(
     transaction_model.claim_page(page_dir)
     if serve:
         serving(page_dir, 1)
-    session_model.cmd_waiting(page_dir)
+    hosting_model.handoff_page(page_dir)
     # The module's prompt hook has run for the session by the time it holds a page.
     sessions_model.record_hook_seen(driven.session)
     driven.emit("session.start", {"cwd": str(page_dir), "isInteractive": True})

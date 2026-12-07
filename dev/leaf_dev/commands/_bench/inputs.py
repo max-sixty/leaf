@@ -4,6 +4,7 @@
 
 import itertools
 import json
+import shlex
 import subprocess
 import time
 from collections.abc import Callable, Iterator
@@ -203,10 +204,7 @@ class BenchPage:
             return part
         texts = [part["text"]]
         while part["next"]:
-            number = str(part["part"] + 1)
-            part = json.loads(
-                self.leaf("delivery", "read", part["id"], "--part", number)
-            )
+            part = json.loads(self.leaf(*shlex.split(part["next"])[1:]))
             texts.append(part["text"])
         return json.loads("".join(texts))
 

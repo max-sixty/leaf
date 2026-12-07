@@ -14,9 +14,14 @@ records (`record_pickup`) says a harness accepted the delivery or a turn opened 
 and answers nothing. The two are separate events because neither implies the other:
 a failed or queued pickup confirms no receipt, a receipt whose inputs were already
 picked up, or that the harness gave up on, records no opened pickup, and an opened
-pickup a Claude Code hook handed over is not yet a receipt. The envelope's
-`acknowledge` says who confirms receipt: the hooks confirm their inline input, while
-the agent confirms Codex hook input and a pointer it read with `leaf delivery ack`.
+pickup a Claude Code hook handed over is not yet a receipt. Each presented delivery
+carries `receipt` stating whether Leaf records receipt itself (`confirmed`), more
+parts remain (`pending_parts`, on paged CLI output), or the reader must run
+`acknowledge` (`required`): inline hooks on Claude Code, Pi, and Antigravity, App
+Server `leaf_delivery`, and the single or final part of `leaf delivery read` (for
+pointer deliveries without `--no-ack`) present `confirmed` with `acknowledge: null`,
+while `leaf wait`, Codex inline hooks, and `leaf delivery read --no-ack` present
+`required` with `acknowledge` naming `leaf delivery ack`.
 A hook hands its inline input over in the context `inline_context` writes, which
 `inline_delivery` reads back from a harness's record of the model's context.
 
@@ -453,7 +458,11 @@ DELIVERY = Record(
                     {"type": "number"},
                 ),
                 "acknowledge": described(
-                    "How the reader confirms receipt, or null where the harness did.",
+                    "Transport-specific confirmation instruction (such as `leaf wait`'s "
+                    "`leaf delivery ack <id> && leaf wait`), or null for deliveries "
+                    "whose transport confirms receipt directly or through pointer reads. "
+                    "Presentation adds `receipt` (`confirmed`, `pending_parts`, or "
+                    "`required`) beside this field.",
                     {"type": ["string", "null"]},
                 ),
                 "batches": described(
@@ -488,12 +497,10 @@ def delivery_pointer_xml(delivery_id: str) -> str:
 
 
 def delivery_pointer_prompt(delivery_id: str) -> str:
-    """The immutable input pointer for a single delivery, with its read and
-    acknowledgement instruction."""
+    """The immutable input pointer for a single delivery, with its read instruction."""
     return (
         f"{delivery_pointer_xml(delivery_id)}\n"
-        f"Run `leaf delivery read {delivery_id}`, follow any `next` command, "
-        "and confirm receipt with its `acknowledge` command."
+        f"Run `leaf delivery read {delivery_id}` and follow any `next` command."
     )
 
 
@@ -507,7 +514,7 @@ def inline_context(delivery: dict) -> str:
     """The context that hands `delivery` over inline: its opening line
     (`INLINE_OPENING`), a blank line and the delivery's block (`json_block`), which
     `inline_delivery` reads back."""
-    return "\n\n".join([INLINE_OPENING, json_block(delivery)])
+    return "\n\n".join([INLINE_OPENING, json_block(confirmed_envelope(delivery))])
 
 
 def inline_delivery(context: str) -> tuple[dict, str] | None:
@@ -920,50 +927,90 @@ def pointer_acknowledgement(delivery_id: str) -> str:
     )
 
 
+def presented_envelope(
+    payload: dict,
+    *,
+    receipt: Literal["confirmed", "required"],
+    acknowledge: str | None,
+) -> dict:
+    """`payload` as presented to an agent, placing `receipt` beside `acknowledge`."""
+    out: dict = {}
+    for key, value in payload.items():
+        if key == "acknowledge":
+            out["receipt"] = receipt
+            out["acknowledge"] = acknowledge
+        else:
+            out[key] = value
+    if "receipt" not in out:
+        out["receipt"] = receipt
+        out["acknowledge"] = acknowledge
+    return out
+
+
+def confirmed_envelope(payload: dict) -> dict:
+    """The complete frozen input where Leaf records receipt itself."""
+    return presented_envelope(payload, receipt="confirmed", acknowledge=None)
+
+
 def reader_envelope(payload: dict) -> dict:
-    """The complete frozen input with its explicit reader receipt instruction."""
-    return {
-        **payload,
-        "acknowledge": payload["acknowledge"] or pointer_acknowledgement(payload["id"]),
-    }
+    """The complete frozen input with explicit reader receipt required."""
+    return presented_envelope(
+        payload,
+        receipt="required",
+        acknowledge=payload["acknowledge"] or pointer_acknowledgement(payload["id"]),
+    )
 
 
-def delivery_reading(payload: dict, *, part: int = 1) -> dict:
+def delivery_reading(
+    payload: dict,
+    *,
+    part: int = 1,
+    confirm: bool = False,
+) -> dict:
     """Render bounded reader input, leaving its captured facts and refs immutable.
 
-    The stored envelope's acknowledger belongs to its original transport. A CLI
-    reader instead attests complete receipt explicitly, even when the original
-    transport could establish entry itself. Large readings expose lossless text
-    parts with a next command; only the last offers confirmation.
+    `confirm` reflects whether the caller confirms receipt on the single or final
+    part (`receipt: "confirmed"`, `acknowledge: null`), which applies only when the
+    stored envelope carries no transport-specific `acknowledge` instruction (so
+    `leaf wait` deliveries keep `receipt: "required"` and their re-wait command even
+    on plain `leaf delivery read`). Large readings expose lossless text parts of the
+    stored envelope with `receipt: "pending_parts"` and a `next` command until the
+    final part.
     """
-    reading = reader_envelope(payload)
-    serialized = jsonl_line(reading)
-    if len(serialized.encode("utf-8")) + 1 <= READ_BYTES:
+    confirm = confirm and payload["acknowledge"] is None
+    reader = reader_envelope(payload)
+    if len(jsonl_line(reader).encode("utf-8")) + 1 <= READ_BYTES:
         if part != 1:
             raise Refused("this delivery has only one part")
-        return reading
+        return confirmed_envelope(payload) if confirm else reader
+    serialized = jsonl_line(payload)
     count = (len(serialized) + READ_CHARS - 1) // READ_CHARS
     if not 1 <= part <= count:
         raise Refused(f"delivery part must be between 1 and {count}")
+    final = part == count
+    suffix = " --no-ack" if payload["acknowledge"] is None and not confirm else ""
+    if not final:
+        receipt = "pending_parts"
+        acknowledge = None
+    elif confirm:
+        receipt = "confirmed"
+        acknowledge = None
+    else:
+        receipt = "required"
+        acknowledge = reader["acknowledge"]
     return {
         "id": payload["id"],
         "part": part,
         "parts": count,
         "text": serialized[(part - 1) * READ_CHARS : part * READ_CHARS],
         "next": (
-            f"leaf delivery read {payload['id']} --part {part + 1}"
-            if part < count
+            f"leaf delivery read {payload['id']} --part {part + 1}{suffix}"
+            if not final
             else None
         ),
-        "acknowledge": reading["acknowledge"] if part == count else None,
+        "receipt": receipt,
+        "acknowledge": acknowledge,
     }
-
-
-def cmd_delivery_read(delivery_id: str, *, part: int = 1) -> dict:
-    """Bounded immutable input, read without changing receipt or ownership."""
-    payload = read_delivery(delivery_id)
-    acting_on_delivery(payload)
-    return delivery_reading(payload, part=part)
 
 
 def earlier_pickup(payload: dict, session_id: str):

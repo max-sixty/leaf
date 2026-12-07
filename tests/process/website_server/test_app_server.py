@@ -134,7 +134,7 @@ def test_the_website_task_is_a_scoped_leaf_codex_thread(page_dir, monkeypatch):
                 "input": [],
                 "toolOutput": {
                     "name": "leaf_delivery",
-                    "output": '{"id":"delivery-1","batches":[{"events":[],"threads":[]}]}',
+                    "output": '{"id":"delivery-1","batches":[{"events":[],"threads":[]}],"receipt":"confirmed","acknowledge":null}',
                 },
                 "turnTrigger": "leaf",
             },
@@ -192,9 +192,9 @@ def test_the_website_app_server_inherits_the_ready_leaf_cli(tmp_path, monkeypatc
     ]
     # Adding a "declare each step" instruction here can make the turn run a closing
     # `resolve` and never reply, which `leaf-dev journey run website-adapter` catches.
-    # The shared contract describes `leaf page open`, and here the harness declares
+    # The shared contract includes `leaf page close`, while here the harness declares
     # the page waiting after each turn (`_finish_turn`), so what the agent receives
-    # has to hand the status to the harness.
+    # has to hand status to the harness.
     instructions = " ".join(website_server.CODEX_INSTRUCTIONS.split())
     assert "Leave status to the harness" in instructions
 

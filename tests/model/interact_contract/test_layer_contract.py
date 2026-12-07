@@ -708,7 +708,6 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
     (page_dir / "index.html").write_text(WALKTHROUGH_PAGE)
     publish(page_dir)
     transaction_model.claim_page(page_dir)
-    session_model.cmd_waiting(page_dir)
     posted = {
         "kind": "comment",
         "revision": 1,
@@ -913,7 +912,6 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
     assert status == 200, answer
     logged = events_model.read_events(page_dir)[-1]
 
-    session_model.cmd_waiting(page_dir)
     capsys.readouterr()
     # A bare shell's wait, the printing kind, which claims nothing.
     harness = harness_model.session_harness()
@@ -940,7 +938,8 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
     assert isinstance(record_2, (codex_model.Collecting, codex_model.Offering))
     queued = codex_model.offer_delivery(path, record_2)
     read = json.dumps(
-        delivery_model.cmd_delivery_read(queued.payload["id"]), ensure_ascii=False
+        delivery_model.delivery_reading(queued.payload, confirm=True),
+        ensure_ascii=False,
     )
 
     thread = "codex-thread"
@@ -948,9 +947,12 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
         page_dir, harness_base_model.EmbeddedHarness(thread, "Codex", os.getpid())
     )
     started = codex_model.app_server_turn_start_params(thread, prepared.payload)
-    reader = delivery_model.cmd_delivery_read(prepared.payload["id"])
-    assert json.loads(started["toolOutput"]["output"]) == prepared.payload
+    reader = delivery_ack_model.cmd_delivery_read(prepared.payload["id"], no_ack=True)
+    assert json.loads(started["toolOutput"]["output"]) == (
+        delivery_model.confirmed_envelope(prepared.payload)
+    )
     assert reader["batches"] == prepared.payload["batches"]
+    assert reader["receipt"] == "required"
     assert f"leaf delivery ack {prepared.payload['id']}" in reader["acknowledge"]
 
     # Claude Code: the native watcher wakes the session after its turn closes,

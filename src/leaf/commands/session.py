@@ -38,7 +38,8 @@ from leaf.base.state import session_file, still_named
 from leaf.log.event_log import write_json_line
 from leaf.log.file_changes import FileChanges, target_paths
 from leaf.log.interaction_log import record_command, record_watch
-from leaf.records.activity import answer_command, blocking_obligations, unanswered
+from leaf.records.activity import blocking_obligations, unanswered
+from leaf.records.event_contracts import set_status
 from leaf.records.transaction import PageTransaction, owned_pages, unacknowledged
 from leaf.source.page_inputs import outside_inputs, page_input, page_reading, page_roots
 
@@ -49,54 +50,6 @@ if TYPE_CHECKING:
 # without a pass on a page whose files have not moved: nothing else a pass reads
 # changes on the clock alone.
 REVIVAL_CHECK_S = 5
-
-
-def set_status(page: PageTransaction, state: str) -> dict:
-    """Append the page's `open` or `closed` declaration, a `status` event in the
-    posting session's voice that `activity.declaration` reads, and return the record.
-
-    The work the agent has in hand is no status: it is the log's `start` events, and
-    a declaration puts every start before it down (`todos.item_starts`)."""
-    from leaf.records.event_contracts import append_admitted
-
-    record, _ = append_admitted(
-        page, {"kind": "status", "author": "agent", "state": state}
-    )
-    return record
-
-
-def cmd_waiting(page_dir: Path) -> dict:
-    """Keep the page open for feedback, which puts down every start that stands
-    (`todos.item_starts`), and return the declaration's record with a compact
-    summary of where the page stands (`on_user`, `on_agent`, `source_error`). The
-    updates still owed an answer, which the page goes on showing over it, are
-    noted with the command that answers each."""
-    from leaf.records.revisioning import activate_source
-    from leaf.serving.served_state.context import read_page
-    from leaf.serving.served_state.page import read_served_page
-
-    with PageTransaction(page_dir) as page:
-        activation = activate_source(page_dir, transaction=page)
-        status = set_status(page, "open")
-        context = read_page(page_dir, page.events)
-        served = read_served_page(context).state
-        owed = context.work.obligations
-    if owed:
-        answers = [answer_command(item["answer"], page_dir) for item in owed]
-        note(Finding("page-open-owes", values={"answers": answers}))
-    active = served["active"]
-    view = (
-        served["browser"]["views"][str(active["revision"])]
-        if active is not None and served["browser"] is not None
-        else None
-    )
-    queues = view["queues"] if view is not None else {"on_user": [], "on_agent": []}
-    return {
-        **status,
-        "on_user": len(queues["on_user"]),
-        "on_agent": len(queues["on_agent"]),
-        "source_error": activation.error,
-    }
 
 
 def cmd_idle(page_dir: Path) -> dict:
@@ -565,8 +518,8 @@ def wait_acknowledgement(
 
 
 def delivery_record(reading: PageTick, harness: Harness | None) -> dict:
-    """Freeze a watcher reading and present its bounded first part, as `delivery
-    read` prints it."""
+    """Freeze a watcher reading and present its bounded first part, keeping receipt
+    required until the reader runs `leaf delivery ack`."""
     from leaf.agents.delivery import batch_data, delivery_reading, freeze_delivery
 
     payload = freeze_delivery(

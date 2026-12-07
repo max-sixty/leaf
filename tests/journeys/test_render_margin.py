@@ -21,6 +21,7 @@ from browser.margin import (
 from click.testing import CliRunner
 from interact_support import (
     append_carried_log_record,
+    declare_open,
 )
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -279,20 +280,24 @@ def test_agent_status_leaves_the_margin_transcript_where_the_user_scrolled_it(
         for name, command in (
             (
                 "working",
-                [
-                    "task",
-                    "status",
-                    str(serve.page_dir),
-                    "c" * 32,
-                    "running",
-                    "--text",
-                    "Reading",
-                ],
+                lambda: CliRunner().invoke(
+                    cli_model.cli,
+                    [
+                        "task",
+                        "status",
+                        str(serve.page_dir),
+                        "c" * 32,
+                        "running",
+                        "--text",
+                        "Reading",
+                    ],
+                ),
             ),
-            ("waiting", ["page", "open", str(serve.page_dir)]),
+            ("waiting", lambda: declare_open(serve.page_dir)),
         ):
-            result = CliRunner().invoke(cli_model.cli, command)
-            assert result.exit_code == 0, result.output
+            result = command()
+            if hasattr(result, "exit_code"):
+                assert result.exit_code == 0, result.output
             told(page)
             page.evaluate(settled)
             ticked(page)

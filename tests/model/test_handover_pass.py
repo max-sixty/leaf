@@ -19,6 +19,7 @@ from interact_support import (
     append_command,
     continued,
     declare_data_input,
+    declare_open,
     delivered,
     inlined,
     last_deliverable_seq,
@@ -35,12 +36,12 @@ from leaf.base.findings import Finding
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
-from leaf.commands.session import set_status
 from leaf.log.event_log import read_events
 from leaf.log.interaction_log import read_interactions
 from leaf.records import page_data as page_data_model
 from leaf.records import transaction as transaction_model
 from leaf.records.authored_checks.source import check_source
+from leaf.records.event_contracts import set_status
 from leaf.records.render_reading import read_reading
 from leaf.records.revisioning import activate_source
 from leaf.serving import handover_pass as handover_pass_model
@@ -184,7 +185,7 @@ def test_work_in_hand_waits_and_a_page_declared_open_is_read_in_its_turn(pass_pa
     save(pass_page.dir, "handed over")
     pass_page.passes.look()
     assert pass_page.reads == [], item
-    session_model.cmd_waiting(pass_page.dir)
+    declare_open(pass_page.dir)
     pass_page.passes.look()
     assert len(pass_page.reads) == 1
 
@@ -207,7 +208,7 @@ def test_a_data_update_after_the_declaration_still_hands_the_version_over(pass_p
     data takes back no declaration and holds off no reading."""
     # The save that binds the data, which a tab makes live.
     declare_data_input(pass_page.dir, "builds", {"type": "array"})
-    session_model.cmd_waiting(pass_page.dir)
+    declare_open(pass_page.dir)
     page_data_model.cmd_data_set(pass_page.dir, "builds", ["green"])
     pass_page.passes.look()
     assert len(pass_page.reads) == 1
@@ -217,7 +218,7 @@ def test_a_declaration_in_the_millisecond_of_the_save_hands_it_over(pass_page):
     """The declaration keeps its time to the millisecond, so a save later in the same
     millisecond was made before it."""
     write_unread(pass_page.dir, "handed over at once")
-    status = session_model.cmd_waiting(pass_page.dir)
+    status = declare_open(pass_page.dir)
     declared = round(datetime.fromisoformat(status["ts"]).timestamp() * 1000)
     saved = declared * 1_000_000 + 999_999
     os.utime(pass_page.dir / "index.html", ns=(saved, saved))
@@ -423,7 +424,6 @@ def test_advice_wakes_nobody_once_what_came_with_it_is_answered(
     session by none of the three routes: a watch between turns, the nudge a watch
     sends for what it leaves as it ends, and the server's nudge after a turn Escape
     interrupted."""
-    session_model.cmd_waiting(claimed)
     [advice] = told([ADVICE])
     comment = append_command(
         claimed,

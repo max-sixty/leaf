@@ -27,7 +27,8 @@ page, is retired without writing (`delivery.receive_batch`).
 While Codex's tool hook can reach the running turn, `offer_hook_delivery` reserves
 the turn in a `HookOffer` and returns the `PreparedDelivery` for `hook_transport`
 to format inline or by pointer against the whole hook output's size budget.
-`leaf delivery ack` in that turn accepts it (`confirm_codex_pointer`). A hook never
+`leaf delivery read` (on a pointer) or `leaf delivery ack` in that turn accepts it
+(`confirm_codex_pointer`). A hook never
 re-offers input or takes one another transport holds. Stop offers the input into the
 turn it continues, even a resumed turn that ran no tool, since a queued turn would
 open on a pointer Codex shows as the user's own message. Once Stop or Interrupt
@@ -74,6 +75,7 @@ from leaf.agents.delivery import (
     ReceiptRefused,
     batch_data,
     batch_refs,
+    confirmed_envelope,
     deliverable,
     delivery_pointer_prompt,
     freeze_delivery,
@@ -119,7 +121,7 @@ def app_server_turn_start_params(thread_id: str, payload: dict) -> dict:
         "input": [],
         "toolOutput": {
             "name": "leaf_delivery",
-            "output": json.dumps(payload, separators=(",", ":")),
+            "output": json.dumps(confirmed_envelope(payload), separators=(",", ":")),
         },
         "turnTrigger": "leaf",
     }
@@ -666,7 +668,8 @@ def offer_hook_delivery(
     it for `hook_transport` to format alongside any reminders or renewals.
     `received` is `delivery.deliverable`'s: the tool hook leaves it false.
 
-    The agent's explicit `delivery ack` confirms complete input in its turn. If the
+    The agent's `delivery read` (for a pointer) or `delivery ack` confirms complete
+    input in its turn. If the
     hook output arrives after the turn ends, the adapter queues the same frozen
     pointer instead. An offering already owned by another transport is left alone.
 

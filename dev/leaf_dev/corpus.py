@@ -280,7 +280,7 @@ def admitted_history(source: Path) -> list[dict]:
     with the fields admission derives, which a thread closure reads."""
     with tempfile.TemporaryDirectory(prefix="leaf-corpus-") as scratch:
         page = Path(scratch) / "page"
-        prepare_page(page, read_fixture(source), leaf_in_process, final_status=None)
+        prepare_page(page, read_fixture(source), leaf_in_process)
         return read_events(page)
 
 

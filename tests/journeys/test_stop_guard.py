@@ -63,6 +63,7 @@ from leaf.agents import thread as thread_model
 from leaf.base import leases as leases_model
 from leaf.base.harnesses import codex as codex_model
 from leaf.commands import session as session_model
+from leaf.pages import hosting as hosting_model
 
 
 def test_agent_sees_codex_watcher_recovery(codex_claimed_page, capsys, snapshot):
@@ -71,7 +72,7 @@ def test_agent_sees_codex_watcher_recovery(codex_claimed_page, capsys, snapshot)
     only that session's output can enter this context, and an adapter, which lets the
     turn end because it can deliver into a later one."""
     page = codex_claimed_page
-    session_model.cmd_waiting(page)
+    hosting_model.handoff_page(page)
     observations = {}
 
     def hook(**payload):

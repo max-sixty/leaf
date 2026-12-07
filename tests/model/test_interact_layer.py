@@ -179,8 +179,8 @@ def test_agent_interaction_command_help(regtest):
         "delivery ack",
         "page state",
         "page claim",
+        "server start",
         "thread summarize",
-        "page open",
         "page close",
         "thread create",
         "thread reply",
@@ -602,14 +602,13 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     assert again.exit_code != 0  # nothing changed, so there is no second version
     assert "already stamped as v1" in again.output
 
-    waiting = written(["page", "open", str(page_dir)])
-    assert waiting == {
-        **logged(waiting),
-        "on_user": 0,
-        "on_agent": 0,
-        "source_error": None,
-    }
-    assert waiting["state"] == "open"
+    claimed = written(["page", "claim", str(page_dir)])
+    assert set(claimed) == {"session", "on_user", "on_agent", "source_error"}
+    assert (claimed["on_user"], claimed["on_agent"], claimed["source_error"]) == (
+        0,
+        0,
+        None,
+    )
 
     # The comment's id is the thread's; --title names it in the same command.
     opened = written(

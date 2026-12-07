@@ -1388,10 +1388,7 @@ export function createFloatingPanel({
     stage,
     getTop: () => getTrail().at(-1),
     getOpening: () => opening,
-    listed: () => {
-      const top = getTrail().at(-1);
-      return !top || (VIEWS[top.view].listed?.(readAtom) ?? true);
-    },
+    listed: (top) => VIEWS[top.view].listed?.(readAtom) ?? true,
     openView: () => openView(),
     shownView: () => shownView(),
     readCorner,

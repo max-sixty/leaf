@@ -514,6 +514,42 @@ def test_a_list_opened_before_its_reading_arrives_grows_to_its_rows(
     expect(view.locator(row).first).to_be_in_viewport(ratio=1)
 
 
+def test_on_agent_s_summary_waits_for_its_list(browser, serve):
+    """On <agent> shown as a summary sums up its list only once the list has arrived:
+    opened while the page's state is on its way, it says the list loads rather than
+    that the agent has nothing to do, and then sums up what the list holds."""
+    url = serve(WALKED_PAGE)
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "todo",
+            "author": "agent",
+            "agent": "Codex",
+            "subject": {"kind": "page"},
+            "title": "Check the release",
+        },
+    )
+    page = open_page(browser, url)
+    page.evaluate(
+        "() => window.lfStorage.userStore.set('lf-on-agent-layout', 'summary')"
+    )
+    held = []
+    page.route("**/api/state*", lambda route: held.append(route))
+    page.reload(wait_until="load")
+    holding(page, held, 1, "the page's state")
+    page.locator(".lf-fp-leaf").wait_for()
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+a")
+    view = page.locator(ON_ME)
+    expect(view).to_contain_text("Loading On")
+    expect(view).not_to_contain_text("Nothing to do right now")
+    page.unroute("**/api/state*")
+    for route in held:
+        route.continue_()
+    wait_until_ready(page)
+    expect(view.locator(".lf-fp-work-summary")).to_contain_text("1 up next")
+
+
 def test_the_m_walk_brings_its_card_into_on_me_s_view_and_rings_it(browser, serve):
     """While On Me is open, `m` and Shift+`m` bring the card of the item they reach into
     the list's view, scrolling it either way, and that card alone wears a focused

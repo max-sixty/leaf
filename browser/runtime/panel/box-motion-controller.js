@@ -657,7 +657,7 @@ export function createBoxMotionController({
     const top = getTop();
     const opening = getOpening();
     if (!top || top.thread || opening.room !== null || refitting) return false;
-    if (!opening.drawn || !listed()) return false;
+    if (!opening.drawn || !listed(top)) return false;
     const view = shownView();
     if (!view || view.querySelector(".lf-fp-asked:empty")) return false;
     const height = heightOf(view);

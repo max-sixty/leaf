@@ -244,8 +244,8 @@ export const QueueViewProps = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("list"),
     plans: Schema.Array(PlanCardProps),
-    // Whether the list's reading is still on its way, which the list says to the
-    // view's fit and to a listener (`aria-busy`).
+    // Whether the list's reading is still on its way, which the list says to a
+    // listener (`aria-busy`).
     loading: Schema.Boolean,
     empty: Schema.NullOr(Schema.String),
     groups: Schema.Array(QueueGroupProps),

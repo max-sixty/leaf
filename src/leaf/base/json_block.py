@@ -14,20 +14,19 @@ inline, is the alternative a later change might reach for; it puts the value bac
 one line among the instructions.
 
 The text that holds a block, this one or another fenced block such as a delivery's
-pointer (`delivery.delivery_pointer_prompt`), sets it apart with a blank line before
+pointer (`delivery.pointer_context`), sets it apart with a blank line before
 it, as it sets apart any paragraph, so the fence doesn't read as the last line of the
 sentence that introduces it. The maintainer asked for that blank line before every
 code block in Leaf's prompts. The block holds no blank line of its own: a value can
-stand alone, as Codex's hook context does, where a block that opened with one would
+stand alone (as in `forks.thread_json`), where a block that opened with one would
 start the text with a stray blank line, and the prompt that holds a block would
 get a blank line its own text doesn't show.
 
 A value inside a sentence, such as a tool call's argument a fork's prompt names or a
-value a finding quotes, stays inline as a word of that sentence (`json_value`). A
-tool result that holds the value alone, such as Codex's `leaf_delivery` tool output,
-has no instructions around it to set it apart from. What a program reads stays as
-that program takes it: a command's output (`leaf delivery read`, `--json`), which
-scripts and `jq` read, and records and wire messages.
+value a finding quotes, stays inline as a word of that sentence (`json_value`). What
+a program reads stays as that program takes it: a command's output
+(`leaf delivery read`, `--json`), which scripts and `jq` read, and records and wire
+messages.
 
 `read_json_block` reads a block back, for code that reads the text Leaf wrote, such as
 `delivery.inline_delivery`.

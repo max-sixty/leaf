@@ -85,6 +85,18 @@ export const annotationMode: Allocations["data-annotations"] =
   allocation("data-annotations") ?? "overlay";
 
 export const offlineInteractive = offlinePayload !== null;
+const offlineMediaUrls: ReadonlySet<string> = new Set(
+  offlinePayload
+    ? Object.entries(offlinePayload.resources as Record<string, string>)
+        .filter(([path]) => path.startsWith("/media/"))
+        .map(([, url]) => url)
+    : [],
+);
+export const isOfflineMediaUrl = (url: string) => {
+  if (!offlineMediaUrls.size) return false;
+  const hash = url.indexOf("#");
+  return offlineMediaUrls.has(hash === -1 ? url : url.slice(0, hash));
+};
 // The captured reading with its sources' values, as a served page's state answer
 // brings them. An export holds the values outside its reading, as one gzipped JSON
 // object keyed by source (`exporting.py`) at the address the payload names. Each read

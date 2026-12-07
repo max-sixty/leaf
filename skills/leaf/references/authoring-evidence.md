@@ -50,16 +50,16 @@ and patch at one commit), and reuse one source id only for live working views.
 
 Import images, video, and audio with `leaf page media <page> <file>…` (one argument per
 file, e.g. `shots/*.png`) and reference the printed `/media/…` paths rather than inlining
-bytes. Link images to their own `/media/…` URL for zoom
-(`<a href="/media/…"><img id="…" src="/media/…" alt="…"></a>`). The `reading` theme frames
-images with an outline and shadow; remove it on badges or transparent logos with
+bytes. A reader opens a standalone `/media/…` image full size by clicking it or pressing
+Enter on it; give a decorative image `alt=""`. The `reading` theme frames images with an
+outline and shadow; remove it on badges or transparent logos with
 `box-shadow: none; border-radius: 0`.
 
 Keep each capture in its own image file rather than stitching captures together. For
 captures varying across axes (time, case, width, colour scheme), default to a `<table>`
-with one linked capture per cell, `<th scope="col">` and `<th scope="row">` headers, an
-`id` on each `<img>` (`page-authoring.md`, "Stable anchors"), and compared captures in
-adjacent cells so shifts show directly. Put option captures inside their option
+with one capture per cell, `<th scope="col">` and `<th scope="row">` headers, an `id` on
+each `<img>` (`page-authoring.md`, "Stable anchors"), and compared captures in adjacent
+cells so shifts show directly. Put option captures inside their option
 (`authoring-on-me.md`).
 
 Use a recording for a fixed demo and a live widget when the user should operate it. Import

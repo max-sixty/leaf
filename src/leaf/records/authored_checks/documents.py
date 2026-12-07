@@ -55,13 +55,18 @@ from leaf.records.page_view import InitialPageView
 from leaf.source.anchor_capture import capture_anchor
 from leaf.source.data_contracts import declared_data_bindings
 from leaf.source.passages import JOINS_WORDS_TAGS, markdown_dialect
+from leaf.source.registry.contract import body_is_data
 from leaf.source.registry.kernel import kernel_event_kinds
 from leaf.source.revision_artifact import (
     document_drops,
     unanswered_media,
     uncaptured_errors,
 )
-from leaf.source.structure import SourceDocument
+from leaf.source.structure import (
+    SourceDocument,
+    element_attrs,
+    is_plain_text_script_attrs,
+)
 
 
 def _page_errors(
@@ -169,6 +174,33 @@ def split_preformatted(frag: SourceDocument) -> list[Finding]:
     return findings
 
 
+def message_script_bodies(frag: SourceDocument, registry: dict) -> list[Finding]:
+    """Refuse `<script type="text/plain">` widget bodies inside thread messages.
+
+    Messages are authored as Markdown (`passages.message_markup`), where CommonMark
+    inserts `<br />` or `<p>` into inline or blank-line-separated widget markup. HTML
+    treats `<p>` inside `<script>` as literal text rather than an element, so
+    `split_preformatted` cannot catch the corruption and messages do not run through
+    page delivery (`revision_delivery.mark_declared`). Message widgets use `<pre>`."""
+    findings = []
+    for element in frag.tree.descendants:
+        if (
+            isinstance(element, turbohtml.Element)
+            and element.tag == "script"
+            and is_plain_text_script_attrs(element_attrs(element))
+            and isinstance(element.parent, turbohtml.Element)
+            and body_is_data(registry.get(element.parent.tag, {}))
+        ):
+            findings.append(
+                Finding(
+                    "message-script-body",
+                    f"<{element.parent.tag}>",
+                    {"line": SourceDocument._position(element)[0]},
+                )
+            )
+    return findings
+
+
 def message_markup_findings(
     page_dir: Path,
     frag: SourceDocument,
@@ -223,7 +255,7 @@ def _message_stages(
 ) -> Iterator[list[Finding]]:
     """The findings of each stage of `message_markup_findings`, in order, each read
     only once the gate asks for it."""
-    yield split_preformatted(frag)
+    yield [*split_preformatted(frag), *message_script_bodies(frag, registry)]
     yield markup_findings(
         frag,
         registry,

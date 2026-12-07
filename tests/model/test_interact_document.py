@@ -1677,6 +1677,71 @@ def test_check_takes_a_documents_text_from_its_pre_or_its_binding(page_dir):
     ]
 
 
+def test_data_and_markdown_widgets_accept_plain_text_script_bodies(page_dir):
+    """Data- and Markdown-bodied widgets accept `<script type="text/plain">` beside
+    `<pre>` so authors can write unescaped `-->`, `<`, `>`, and `&`. Leading newline
+    normalization matches HTML5 `<pre>`, while JS/JSON/external scripts, duplicate
+    carriers, bound conflicts, and loose text beside the carrier are refused."""
+    valid_html = PAGE.replace(
+        "<h2>Plan</h2>",
+        "<h2>Plan</h2>"
+        '<lf-code id="code-raw" class="language-python"><script type="text/plain">\n'
+        "if x < 10 and y > 0:\n    return a & b\n</script></lf-code>"
+        '<lf-chart id="chart-raw"><script type="text/plain">\n'
+        '{ ariaLabel: "A & B", marks: [Plot.ruleY([0])] }\n</script></lf-chart>'
+        '<lf-diagram id="diag-raw"><script type="text/plain">\n'
+        "flowchart LR\n  A[x < 1] --> B[y > 0]\n</script></lf-diagram>"
+        '<lf-draft id="draft-raw"><script type="text/plain">\n'
+        "**Bold** `a < b & c`</script></lf-draft>"
+        '<lf-text-document id="doc-raw" label="NOTES.md" preview="markdown">'
+        '<script type="text/plain">\n# Heading\n\n`a < b & c`</script></lf-text-document>'
+        '<lf-diff id="diff-raw"><script type="text/plain">\n'
+        "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-x < 1\n+x > 1\n"
+        "</script></lf-diff>",
+    )
+    (page_dir / "index.html").write_text(valid_html)
+    status, findings = check_findings(page_dir)
+    assert status == 0, findings
+
+    parsed = structure_model.SourceDocument(valid_html)
+    assert (
+        parsed.by_id["code-raw"]["body"] == "if x < 10 and y > 0:\n    return a & b\n"
+    )
+    assert parsed.by_id["draft-raw"]["body"] == "**Bold** `a < b & c`"
+    # A second leading newline stays, matching <pre>\n\n…
+    double_nl = structure_model.SourceDocument(
+        '<lf-draft id="d"><script type="text/plain">\n\nLine 2</script></lf-draft>'
+        '<lf-draft id="p"><pre>\n\nLine 2</pre></lf-draft>'
+    )
+    assert double_nl.by_id["d"]["body"] == "\nLine 2"
+    assert double_nl.by_id["d"]["body"] == double_nl.by_id["p"]["body"]
+
+    # Reject executable scripts, JSON scripts, external text/plain scripts, duplicate
+    # carriers, bound conflicts, and loose text outside the carrier.
+    invalid_html = PAGE.replace(
+        "<h2>Plan</h2>",
+        "<h2>Plan</h2>"
+        '<lf-code id="js-body"><script>x = 1</script></lf-code>'
+        '<lf-code id="json-body"><script type="application/json">{}</script></lf-code>'
+        '<lf-code id="src-body"><script type="text/plain" src="/page/a.txt"></script></lf-code>'
+        '<lf-code id="both-carriers"><pre>a</pre><script type="text/plain">b</script></lf-code>'
+        '<lf-text-document id="bound-raw" source="notes">'
+        '<script type="text/plain">unseen</script></lf-text-document>'
+        '<lf-draft id="loose-raw">stray<script type="text/plain">ok</script></lf-draft>',
+    )
+    (page_dir / "index.html").write_text(invalid_html)
+    status, findings = check_findings(page_dir)
+    assert status == 1
+    assert [(f.at, f.values["bound"]) for f in found(findings, "data-body")] == [
+        ("<lf-code>", False),
+        ("<lf-code>", False),
+        ("<lf-code>", False),
+        ("<lf-code>", False),
+        ("<lf-text-document>", True),
+    ]
+    assert [f.at for f in found(findings, "text-outside-pre")] == ["<lf-draft>"]
+
+
 def test_check_advises_on_markdown_the_page_shows_as_typed(page_dir):
     """HTML reads no Markdown, so a code span, `**` bold or link written in a page's
     text shows its syntax to the reader, as an issue title carried into a heading

@@ -1100,6 +1100,14 @@ _TEXT = {
             " Markdown fence"
         ),
     ),
+    "message-script-body": _refuses(
+        _SHOWS,
+        lambda at, v: (
+            f'{_line(at, v)}: a thread message can\'t hold a <script type="text/plain">'
+            " body, since Markdown inserts tags into its text at line breaks; write the"
+            " body in a <pre> with & < > escaped"
+        ),
+    ),
     "noscript": lambda at, v: (
         f"{at} at line {v['line']}: a browser running the page's scripts draws none"
         " of its content, so the user never sees it; write it plainly or leave it out"
@@ -1470,9 +1478,9 @@ _TEXT = {
         lambda at, v: (
             f"{_line(at, v)}: "
             + (
-                "its bound input supplies the text, so it holds no <pre>"
+                'its bound input supplies the text, so it holds no <pre> or <script type="text/plain">'
                 if v.get("bound")
-                else "its body is one <pre> holding the text (escape < and >)"
+                else 'its body is one <pre> (escape < and >) or <script type="text/plain"> holding the text'
             )
             + ", found "
             + (", ".join(f"<{c}>" for c in v["children"]) or "nothing")
@@ -1482,7 +1490,7 @@ _TEXT = {
     "text-outside-pre": _refuses(
         _SHOWS,
         lambda at, v: (
-            f"{_line(at, v)}: text outside its <pre> — the whole body goes inside it"
+            f'{_line(at, v)}: text outside its body (<pre> or <script type="text/plain">) — the whole body goes inside it'
         ),
     ),
     "stray-members": _refuses(
@@ -1826,13 +1834,13 @@ _TEXT = {
     ),
     "data-input": _declared(
         lambda v: {
-            "inputs": "its <pre> is the text of its `value` input when the markup"
+            "inputs": "its body is the text of its `value` input when the markup"
             " binds none, so content: data takes at most one `value` input",
-            "words": "content: markdown takes no `value` input, since its <pre> is"
+            "words": "content: markdown takes no `value` input, since its body is"
             " its words",
-            "state": "its <pre> is the text of its `value` input when the markup"
+            "state": "its body is the text of its `value` input when the markup"
             " binds none, so content: data takes no `value` input with a body"
-            " record, whose <pre> is its state",
+            " record, whose body is its state",
         }[v["reason"]]
     ),
     "requires": _declared(

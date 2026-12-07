@@ -80,6 +80,8 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // draws it, so no transition answers the restore (records/declared-words.js,
   // `keepFold`; base.css).
   restoring: "data-lf-restoring",
+  // A standalone `/media/…` image that opens the media viewer (records/media.js).
+  mediaZoom: "data-lf-media-zoom",
   // Anchor, draft, hover, current-location and comparison marks on page elements
   // (annotations/anchor-paint.js, features/version.js, marks.css). Attributes rather
   // than classes so authored `class` revisions never collide with runtime marks and

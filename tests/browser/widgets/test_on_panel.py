@@ -862,6 +862,11 @@ LONG_FIRST_PAGE = WALKED_PAGE.replace(
     )
     + '<lf-option id="yes-1">',
 )
+# A paragraph between the second question and the third, which a question can be
+# asked on.
+BETWEEN_PAGE = WALKED_PAGE.replace(
+    '<lf-group id="ask-3"', '<p id="between">Between.</p><lf-group id="ask-3"'
+)
 
 
 @pytest.mark.parametrize(
@@ -897,6 +902,15 @@ LONG_FIRST_PAGE = WALKED_PAGE.replace(
             205,
             id="above-its-band-s-first-card",
         ),
+        pytest.param(
+            BETWEEN_PAGE,
+            "between",
+            2,
+            8,
+            "widget:pick-3",
+            "band",
+            id="under-the-stuck-band",
+        ),
     ],
 )
 @pytest.mark.parametrize("browser_fixture", ["browser", "firefox_browser"])
@@ -913,18 +927,22 @@ def test_an_item_arriving_above_takes_its_walk_place_and_moves_no_card_read(
 ):
     """An item that joins On Me while it is open takes its place in the walk's order,
     the place `m` reaches it in. The list scrolled to a later card, to its end or to
-    put the card `read_at` px below the list's top, keeps that card where it stood on
-    screen: each engine's scroll anchoring holds it as the new card grows the list
-    above the screen, whether the new card joins the band over it, heads a band of its
-    own that By place names after the same heading as the band of the card read, as
-    a part the page returns to does, splits the band of the card read in two, or
-    stands above a card that crosses the list's top, which was its band's first."""
+    put the card `read_at` px below the list's top (`band`: just under the stuck
+    band), keeps that card where it stood on screen: each engine's scroll anchoring
+    holds it as the new card grows the list above what the reader sees, whether the
+    new card joins the band over it, heads a band of its own that By place names after
+    the same heading as the band of the card read, as a part the page returns to does,
+    splits the band of the card read in two, stands above a card that crosses the
+    list's top, which was its band's first, or stands under the stuck band, after a
+    card the band hides whole."""
     page = open_page(request.getfixturevalue(browser_fixture), serve(source))
     resized(page, 1000, 560)
     view = open_on_me(page)
     cards = view.locator(".lf-fp-on-item")
     expect(cards).to_have_count(count)
     read = on_card(page, read_key)
+    if read_at == "band":
+        read_at = view.locator(".lf-rows-head").first.bounding_box()["height"]
     if read_at is None:
         view.evaluate("view => { view.scrollTop = view.scrollHeight; }")
     else:
@@ -1002,8 +1020,9 @@ def test_a_band_sliding_over_the_stuck_one_covers_it_whole(
     request, browser_fixture, serve
 ):
     """Scrolling past a group, the next band slides over the stuck one and covers it
-    whole, so none of the stuck band's words show above the incoming band, while lower
-    down the space above a band shows the rows it stands under."""
+    whole: hiding the stuck band's words changes no pixel of the strip above the
+    incoming band. Lower down, the space above a band shows the rows it stands under,
+    which a press there reaches."""
     page = open_page(request.getfixturevalue(browser_fixture), serve(TWO_PARTS_PAGE))
     resized(page, 1000, 420)
     view = open_on_me(page)
@@ -1011,33 +1030,45 @@ def test_a_band_sliding_over_the_stuck_one_covers_it_whole(
     expect(bands).to_have_text([re.compile("Build"), re.compile("Ship")])
     rendered(page)
 
-    def above_incoming(distance):
-        """What stands just above the second band, once it stands `distance` px below
-        the list's top: the band itself, the stuck band, or a row."""
+    def place(distance):
+        """Stand the second band `distance` px below the list's top and return the
+        strip between them."""
         return view.evaluate(
             """async (view, distance) => {
-              const [stuck, incoming] = view.querySelectorAll(
-                '.lf-fp-on-list > .lf-rows-head');
+              const incoming = view.querySelectorAll(
+                '.lf-fp-on-list > .lf-rows-head')[1];
               view.scrollTop += incoming.getBoundingClientRect().top
                 - view.getBoundingClientRect().top - distance;
               await new Promise((done) =>
                 requestAnimationFrame(() => requestAnimationFrame(done)));
-              const box = incoming.getBoundingClientRect();
-              const viewTop = view.getBoundingClientRect().top;
-              // Halfway up to the list's top where the band slides over the stuck
-              // one, else just above the band.
-              const y = box.top - viewTop <= box.height
-                ? viewTop + (box.top - viewTop) / 2 : box.top - 6;
-              const at = document.elementFromPoint(box.left + 30, y);
-              const band = at?.closest('.lf-rows-head');
-              return band === incoming ? 'incoming' : band === stuck ? 'stuck' : 'row';
+              const box = view.getBoundingClientRect();
+              const top = incoming.getBoundingClientRect().top;
+              return {x: box.left, y: box.top, width: box.width, height: top - box.top};
             }""",
             distance,
         )
 
+    words = bands.first.locator(".lf-row-main")
     for distance in (6, 12, 20, 26):
-        assert above_incoming(distance) == "incoming", distance
-    assert above_incoming(80) == "row"
+        strip = place(distance)
+        shown = page.screenshot(clip=strip)
+        words.evaluate("words => { words.style.color = 'transparent'; }")
+        rendered(page)
+        hidden = page.screenshot(clip=strip)
+        words.evaluate("words => { words.style.color = ''; }")
+        rendered(page)
+        assert shown == hidden, f"the stuck band's words show {distance} px above"
+
+    place(80)
+    below = view.evaluate(
+        """(view) => {
+          const incoming = view.querySelectorAll('.lf-fp-on-list > .lf-rows-head')[1];
+          const box = incoming.getBoundingClientRect();
+          return document.elementFromPoint(box.left + 30, box.top - 6)
+            ?.closest('.lf-rows-head') === incoming;
+        }"""
+    )
+    assert not below, "the band covers the rows above it at rest"
 
 
 # Card-shaped options as the registry lays them out: a label, tags, a title, the

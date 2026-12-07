@@ -599,10 +599,8 @@ html[data-lf-draw-mode] {
      dialog's width, so its sections' bands do, and a scroller starts the sticky-header
      slot and its landing band again at its own top. They keep 10px of the dialog's
      padding, which with a row's own inset (controls.css, `.lf-row`) makes the dialog's
-     18px, so the rows' words start where the title and the search do. Every row stays
-     under this one parent (command-reference.js, `rankCatalog`), so a section's box
-     holds only its band and takes no box of its own, and the band keeps the gap below
-     it that a band keeps over its first row. */
+     18px, so the rows' words start where the title and the search do. Every row and
+     band stands under this one parent (command-reference.js, `rankCatalog`). */
   .lf-command-reference-results {
     --lf-top: 0px;
     --lf-top-covered: 0px;
@@ -612,9 +610,6 @@ html[data-lf-draw-mode] {
     overflow-y: auto;
     margin-inline: -18px;
     padding-inline: var(--lf-rows-bleed);
-  }
-  .lf-command-reference-results > .lf-rows-group > .lf-rows-head {
-    margin-block-end: 4px;
   }
   /* The reference is a list a reader scans for a command and then reads its keys, so
      each key leads the words it runs, as Gmail's `?` sets it: its keys, set against

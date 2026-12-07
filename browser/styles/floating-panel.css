@@ -1615,6 +1615,17 @@
   .lf-fp-list > .lf-rows:not(:last-child):not(:empty) {
     margin-block-end: 10px;
   }
+  /* A list of groups that opens the view stands its bands over the whole view, so the
+     view states the band in its landing band (`--lf-top-covered`, tokens.css) and its
+     `scroll-padding`. That padding also bounds where the browser's scroll anchoring
+     picks the box it keeps still, so a card ending under the stuck band is no anchor,
+     and a card arriving between it and the card read moves nothing in sight. */
+  .lf-fp-view:has(
+    > .lf-fp-queue > .lf-fp-on-list:first-child > .lf-rows-head:first-child
+  ) {
+    --lf-top-covered: var(--lf-rows-band);
+    scroll-padding-top: var(--lf-top-covered);
+  }
   .lf-fp-on-item:not([data-lf-card]),
   .lf-fp-on-item > .lf-row {
     display: grid;

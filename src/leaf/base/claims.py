@@ -145,7 +145,7 @@ def known_pages() -> list[Path]:
         if pages.is_dir()
         else set()
     )
-    for path in CLAIM.glob(root / "claims"):
+    for path in CLAIM.glob(claims_home()):
         if (stored := CLAIM.read(path)) and (page := Path(stored["page"])).is_dir():
             found.add(page.resolve())
     return sorted(found)

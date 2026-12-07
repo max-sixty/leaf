@@ -11,27 +11,18 @@ from typing import NamedTuple
 
 from leaf.log.obligations import page_obligation_readings
 from leaf.log.projection import PageReading, StateProjection, retirement_outcomes
-from leaf.source.passages import Passages
 from leaf.source.structure import SourceDocument
 
 
 class DocumentReading(NamedTuple):
     document: SourceDocument
     projection: StateProjection
-    spoken: dict
-    passages: Passages
     items: list[dict]
     within: dict
-    floors: dict
 
 
 def read_document(page: PageReading, threads: dict) -> DocumentReading:
-    """Resolve a document's durable state and its user's outstanding obligations.
-
-    `spoken` retains authored words because retractions and action ownership are
-    based on construction. `passages` removes retired slots; exact replacement
-    bodies and position details remain in `projection.desired`'s winning events.
-    """
+    """Resolve a document's durable state and its user's outstanding obligations."""
     document = page.document
     revision = page.revision
     events = page.events
@@ -56,9 +47,6 @@ def read_document(page: PageReading, threads: dict) -> DocumentReading:
     return DocumentReading(
         document=document,
         projection=projection,
-        spoken=spk,
-        passages=passages,
         items=items,
         within=page.within,
-        floors=page.floors,
     )

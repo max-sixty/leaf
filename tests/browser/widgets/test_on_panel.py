@@ -945,6 +945,47 @@ def test_an_item_arriving_above_takes_its_walk_place_and_moves_no_card_read(
     assert after["y"] == pytest.approx(before["y"], abs=1), (before, after)
 
 
+KIT_PAGE = leaf_page(
+    "a long kit list",
+    '<h1 id="title">Kit</h1><p id="lead">Preparation.</p>'
+    + "".join(_ask(f"part-{n}", "h2") for n in range(1, 21)),
+)
+
+
+def test_an_arrival_leaves_the_card_read_while_a_done_card_stands_open(browser, serve):
+    """A card opened under Done is fitted into the list's view again only as its own
+    message draws. A question arriving above the screen, whose message draws in a card
+    of its own, leaves the card the reader scrolled to where it stood, rather than
+    scrolling the list back to the open Done card."""
+    page = open_page(browser, serve(KIT_PAGE))
+    resized(page, 1000, 560)
+    page.locator("#part-20-yes").click()
+    round_trip(page)
+    view = open_on_me(page)
+    show_done(page)
+    done = on_card(page, "widget:part-20-q")
+    done.locator(".lf-row").first.click()
+    expect(done).to_have_attribute("data-lf-open", "")
+    rendered(page)
+    read = on_card(page, "widget:part-10-q")
+    view.evaluate(
+        """(view, card) => {
+          view.scrollTop += card.getBoundingClientRect().top
+            - view.getBoundingClientRect().top - 115;
+        }""",
+        read.element_handle(),
+    )
+    before = read.bounding_box()
+    ask_in_thread(serve.page_dir, "lead", "Is the kit ready?")
+    told(page)
+    asked = view.locator(".lf-fp-on-item").filter(has_text="Is the kit ready?")
+    expect(asked).to_have_count(1)
+    wait_until_ready(page)
+    rendered(page)
+    after = read.bounding_box()
+    assert after["y"] == pytest.approx(before["y"], abs=1), (before, after)
+
+
 # Card-shaped options as the registry lays them out: a label, tags, a title, the
 # sentence saying what choosing it gives, inline or as a paragraph, then a picture; one
 # recommended; and a compact option.

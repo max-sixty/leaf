@@ -794,13 +794,7 @@ export function createPageMapDialog({
     const searchTextByKey = new Map(
       entries.map((entry) => {
         const passage = blockAt(targetFor(entry));
-        const drafted = entry.items.flatMap(
-          (item) => item.drafts?.map((ctx) => loadDraft(ctx)?.text ?? "") ?? [],
-        );
-        return [
-          entry.key,
-          [passage ? says(passage) : "", ...drafted].filter(Boolean).join(" "),
-        ];
+        return [entry.key, passage ? says(passage) : ""];
       }),
     );
     // A draft's row reads its words as the map opens, as every view of drafts does
@@ -810,7 +804,9 @@ export function createPageMapDialog({
       (item) => KINDS[item.kind],
       searchTextByKey,
       (item) =>
-        item.draft ? excerptWords(loadDraft(item.draft)?.text ?? "", 60) : null,
+        item.kind === "draft" && item.draft
+          ? excerptWords(loadDraft(item.draft)?.text ?? "", 60)
+          : null,
     );
     Equal.byReferenceUnsafe(groups);
     actions = new Map(

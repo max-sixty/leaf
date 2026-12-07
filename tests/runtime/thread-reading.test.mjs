@@ -820,9 +820,9 @@ test("a primary that throws as it opens a thread leaves it to return to the page
   }
 });
 
-// The page draws a resolved thread in a card only while a reply is being written in it,
-// and the reply being written in a thread the primary holds as the last resort is the
-// primary's, so the thread stays there until it reopens.
+// The page draws a resolved thread in a card only while it holds a live reply or unsent
+// draft (`standsOnPage`), and any reply being written in a thread the primary holds as
+// the last resort is the primary's, so the thread stays there until it reopens.
 test("a resolved thread the primary holds as the last resort stays there", async () => {
   const { applicationState } = await import("/runtime/state/semantic-state.js");
   const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");

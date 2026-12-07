@@ -66,16 +66,12 @@ import {
   NO_OPEN_THREADS,
   THREADS_OFFLINE,
   anyOpenThread,
-  draftThread,
+  draftedThreads,
   threadCollectionAtom,
-  threadList,
   threadStateAtom,
 } from "../records/thread/state.js";
-import {
-  resolveThreadPlace,
-  savedDraftPlace,
-  threadPlace,
-} from "../records/thread/placement.js";
+import { replySessionsAtom, standsOnPage } from "../records/thread/replies.js";
+import { draftPlace, resolveThreadPlace } from "../records/thread/placement.js";
 import {
   byRenderedOrder,
   renderedOrder,
@@ -100,36 +96,31 @@ import { listWalkPosition,                   } from "../records/walk-position.js
 
 
 
-// The walk's stops, in the page's order (records/thread/placement.js, `threadPlace`): each
-// thread that stands open or holds the user's unsent words, by its id, and each comment
-// the user began and hasn't sent, by its draft's context (records/drafts.js, the drafts list),
-// placed at its passage or element (`savedDraftPlace`), so the walk reaches every draft
-// Threads lists. A reply or a rewrite is its thread's, whose stop opens the thread, a
-// resolved one included. A comment whose subject this version no longer shows stands
-// after every placed stop, as a general thread does. Read from the models rather than
-// from any surface that draws them, so every route into the walk steps through the
-// same list.
+// The walk's stops, in the page's order (records/thread/placement.js,
+// `resolveThreadPlace`, `draftPlace`): each thread standing on the page (`standsOnPage`),
+// by its id, and each comment the user began and hasn't sent, by its draft's context
+// (records/drafts.js, the drafts list), placed at its passage or element, so the walk
+// reaches every draft Threads lists. A reply or a rewrite is its thread's, whose stop
+// opens the thread, a resolved one included. A comment whose subject this version no
+// longer shows stands after every placed stop, as a general thread does. Read from the
+// models rather than from any surface that draws them, so every route into the walk steps
+// through the same list.
 function walkStops()        {
   const places = new Map                        ();
   const drafts                  = new Map();
-  const drafted = new Set        ();
   const state = readAtom(threadStateAtom);
-  for (const draft of readAtom(draftsAtom)) {
-    const thread = draftThread(draft, state);
-    if (thread) drafted.add(thread.id);
+  const listed = readAtom(draftsAtom);
+  const replies = readAtom(replySessionsAtom);
+  const drafted = draftedThreads(listed, state);
+  for (const draft of listed) {
     const anchor = draftAnchor(draft);
     if (anchor) drafts.set(draft.context, anchor);
   }
-  for (const thread of threadList(readAtom))
-    if (!thread.resolved || drafted.has(thread.id))
+  for (const thread of state.collection.threads)
+    if (standsOnPage(thread, replies, drafted))
       places.set(thread.id, resolveThreadPlace(readAtom, thread));
   for (const [context, anchor] of drafts)
-    places.set(
-      context,
-      threadPlace(readAtom, { id: context, anchor }, (saved) =>
-        savedDraftPlace(readAtom, saved),
-      ),
-    );
+    places.set(context, draftPlace(readAtom, { context, anchor }));
   const placeOf = (key        ) => places.get(key) ?? null;
   return { keys: byRenderedOrder([...places.keys()], placeOf), placeOf, drafts };
 }

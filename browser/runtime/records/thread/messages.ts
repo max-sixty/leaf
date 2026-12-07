@@ -54,6 +54,7 @@ import { stageWidgetDescriptors } from "../widget-descriptors.js";
 import {
   strongestWorkflow,
   threadAttention,
+  threadWord,
   workflowTitle,
   workflowWord,
 } from "./workflow.js";
@@ -91,7 +92,7 @@ import { addressableWord, tagWord } from "../../lib/element-word.js";
 import { datumLabel, visualPartLabel } from "../../readings/anchor-resolution.js";
 import { loadWidgetDependencies, warmWidgetModules } from "../widget-loader.js";
 import { draftsAtom, loadDraft } from "../drafts.js";
-import { draftThread, threadStateAtom } from "./state.js";
+import { draftedThreads, threadStateAtom } from "./state.js";
 import { showsContents } from "../../dom/geometry.js";
 import { playMotion } from "../../dom/motion.js";
 import { motionTime } from "../../lib/motion-timing.js";
@@ -313,23 +314,20 @@ export const PREVIEWED_LINE = 120;
 // and a thread card's own name keeps.
 export const LISTED_NAME = 60;
 // Where a thread stands, as its preview says it (`threadPreview`): its word
-// (`threadAttention`) and the agent's line on the work in hand, what it holds unread,
+// (`threadWord`) and the agent's line on the work in hand, what it holds unread,
 // whether it holds an unsent draft, and how many messages it holds, each said by
 // whoever says it, less the part `said`, which what it describes already says.
-function threadStands(thread: ThreadRecord, said: Words | null) {
-  const attention = threadAttention(thread, readAtom(agentAtom));
+function threadStands(thread: ThreadRecord, said: Words | null, hasDraft: boolean) {
+  const agent = readAtom(agentAtom);
+  const attention = threadAttention(thread, agent);
+  const word = threadWord(thread, agent);
   const detail = attention?.turn === "agent" ? attention.workflow?.detail : null;
   const unread = thread.unread.length;
-  const drafts = readAtom(draftsAtom);
-  const state = drafts.length ? readAtom(threadStateAtom) : null;
-  const hasDraft =
-    state !== null &&
-    drafts.some((draft) => draftThread(draft, state)?.id === thread.id);
   const saidParts = new Set(said ? runOf(said).map(wordsText) : []);
   return {
     turn: attention?.turn === "user" ? "user" : null,
     words: [
-      ...(attention ? [attention.word] : []),
+      ...(word ? [word] : []),
       ...(detail ? [agentSays(labelWords(detail))] : []),
       ...(unread ? [leafSays(`${unread} unread`)] : []),
       ...(hasDraft ? [leafSays("Draft")] : []),
@@ -361,6 +359,10 @@ export function threadPreview(
 ): Preview | null {
   const [only] = threads;
   if (!only) return null;
+  const drafts = readAtom(draftsAtom);
+  const drafted = drafts.length
+    ? draftedThreads(drafts, readAtom(threadStateAtom))
+    : null;
   const standing =
     ({ turn, words }: ReturnType<typeof threadStands>, lead: string = ""): Draw =>
     (h) =>
@@ -376,7 +378,7 @@ export function threadPreview(
         `${authorName(last)} · ${agoAt(last.ts, clockNow())}`,
         !opening &&
           (deleted(last) ? DELETED : excerptWords(openingLine(last), PREVIEWED_LINE)),
-        standing(threadStands(only, said)),
+        standing(threadStands(only, said, Boolean(drafted?.has(only.id)))),
       ],
     };
   }
@@ -385,7 +387,7 @@ export function threadPreview(
     list: {
       items: threads.map((thread) =>
         standing(
-          threadStands(thread, null),
+          threadStands(thread, null, Boolean(drafted?.has(thread.id))),
           `${excerptWords(threadName(thread), LISTED_NAME)} · `,
         ),
       ),

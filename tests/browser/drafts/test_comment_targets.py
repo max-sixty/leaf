@@ -447,7 +447,7 @@ def test_a_put_away_draft_dots_the_leaf_grey(browser, serve):
 def test_a_draft_stands_in_the_margin_where_it_is_about(browser, serve):
     """A new comment draft stands as its own margin entry in draft ink, while a reply
     or rewrite draft on an open thread dots the thread's entry grey and keeps one
-    Page Map row searchable by the draft's words."""
+    Page Map row marked Draft."""
     page = open_page(browser, serve(LONG_PAGE, anchored=[("p41", "Paragraph 41.")]))
     field = page.locator(".lf-fab-input")
     drafts = page.locator('.lf-margin-face[data-lf-kinds="draft"]')
@@ -488,13 +488,13 @@ def test_a_draft_stands_in_the_margin_where_it_is_about(browser, serve):
     ink = "n => getComputedStyle(n.querySelector('.lf-margin-entry-icon')).color"
     assert thread.evaluate(ink) not in drafts.evaluate_all(f"ns => ns.map({ink})")
 
-    # Page Map keeps one row for the thread and finds it by its reply draft's words.
+    # Page Map keeps one row for the thread, marked Draft.
     page.evaluate("() => document.activeElement?.blur()")
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
     search = page.locator(".lf-page-map-search input")
     expect(search).to_be_focused()
-    search.fill("zirconium")
+    search.fill("Paragraph 41")
     rows = page.locator(".lf-page-map-list .lf-page-map-action:visible")
     expect(rows).to_have_count(1)
     expect(rows.first).to_have_accessible_name(re.compile("^Open thread:"))
@@ -641,8 +641,23 @@ def test_drafts_stand_by_their_own_passage_and_outlast_a_resolved_thread(
     expect(reply).to_be_focused()
     write(reply, "A reply left unsent.")
     page.locator(".lf-margin-preview .lf-resolve").click()
-    expect(page.locator('.lf-margin-face[data-lf-kinds~="comment"]')).to_have_count(0)
-    expect(drafts).to_have_count(3)
+    # Resolving a thread that holds an unsent reply keeps the thread's own grey-dotted
+    # margin marker rather than turning it into a standalone draft marker.
+    thread_marker = page.locator('.lf-margin-face[data-lf-kinds~="comment"]')
+    expect(thread_marker).to_have_count(1)
+    expect(thread_marker).to_have_accessible_name(re.compile(r"Resolved · Draft"))
+    expect(thread_marker.locator(".lf-unread-dot")).to_have_attribute(
+        "data-lf-drafts", ""
+    )
+    expect(drafts).to_have_count(2)
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-margin-preview")).not_to_be_visible()
+    expect(thread_marker).to_have_count(1)
+    expect(thread_marker).to_have_accessible_name(re.compile(r"Resolved · Draft"))
+    expect(thread_marker.locator(".lf-unread-dot")).to_have_attribute(
+        "data-lf-drafts", ""
+    )
+    expect(drafts).to_have_count(2)
 
 
 def test_a_delayed_draft_close_yields_to_a_newer_page_selection(browser, serve):

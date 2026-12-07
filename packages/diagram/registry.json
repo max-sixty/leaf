@@ -1,9 +1,6 @@
 {
   "lf-diagram": {
     "description": "A Mermaid-syntax diagram rendered by Pele, each of whose named boxes takes a comment of its own.",
-    "attributes": {
-      "required": ["id"]
-    },
     "content": "data",
     "visual": {
       "prefixes": ["node:"]

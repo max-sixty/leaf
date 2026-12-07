@@ -93,12 +93,13 @@ Usage: leaf server start [OPTIONS] PAGE
   Returns once the server and this harness's watcher are ready; the server
   itself keeps running in a session of its own. `leaf server stop` takes one
   down, and a session server goes down with the session that claimed it besides.
-  A page already served reconnects delivery and prints that server's URL, after
-  restarting it at that URL where another Leaf started it. A persistent server
-  claims no page, reopens nothing, and prepares no agent delivery. For session
-  servers, activates saved source, reopens a closed page, and beside the URL
-  prints the server's lifetime, the Leaf serving it, and `on_user`, `on_agent`,
-  and `source_error`.
+  A page already served reconnects delivery and prints that server's URL,
+  restarting it in place where another Leaf started it or `--host` or
+  `--lifetime persistent` changes how it serves. A persistent server claims no
+  page, reopens nothing, and prepares no agent delivery. For session servers,
+  activates saved source, reopens a closed page, and beside the URL prints the
+  server's lifetime, the Leaf serving it, and `on_user`, `on_agent`, and
+  `source_error`.
 
 Options:
   --lifetime [session|persistent]

@@ -300,12 +300,17 @@
   inherits: false;
   initial-value: 0px;
 }
+/* Containment keeps the body's background off the canvas (`body`, below), so the root
+ * paints the page's ground itself from `--lf-paper` (`Canvas` on an unstyled page,
+ * styles/tokens.css). Zero specificity keeps any page or theme `html` background above it. */
+:where(html) {
+  background: var(--lf-paper);
+}
 /* The body's position and box are important against the page's own rules: Leaf's
  * document-anchored paint takes the initial containing block as its origin, so it may
- * not become a containing block, and the head's room pads it, which the live body's
- * minimum (below) fills the window with only at border-box. It is the shell, the
- * inline-size container a narrow column and a widget's `100cqi` ask (`lf-shell`,
- * panel/page-geometry.js). */
+ * not become a containing block, and block samples pad the body's foot, which its height
+ * includes only at border-box. It is the shell, the inline-size container a narrow
+ * column and a widget's `100cqi` ask (`lf-shell`, panel/page-geometry.js). */
 body {
   position: static !important;
   box-sizing: border-box !important;
@@ -359,7 +364,16 @@ body {
  * and paper has no fixed chrome. */
 @media screen {
   html[data-lf-live] {
+    /* The head's room pads the root rather than `body`, so a page's `body { padding: 0 }`
+     * reset leaves the safe-area room intact, and a page laying its body out as a grid or
+     * flex row finds no box of Leaf's among its items. `border-box` keeps `height: 100%`
+     * at the viewport height so `body` fills `100% - var(--lf-head-room)` without
+     * overflowing. The foot keeps no room: the floating panel stands over the page
+     * (browser/AGENTS.md, "The page holds still under the user's aim") and folds where it
+     * covers what the user reads. */
+    box-sizing: border-box;
     height: 100%;
+    padding-top: var(--lf-head-room);
     overflow-y: scroll;
     /* A sticky header over the whole root, a page tab strip, adds its stated height as
      * `--lf-root-headers` (dom/root-headers.js). Stated without `!important` in
@@ -388,15 +402,6 @@ body {
      * (`test_entering_and_leaving_a_floating_comment_box_restyles_only_the_chrome`). */
     &[data-lf-floating-editor] {
       scroll-padding: calc(0 * var(--lf-landing-top)) !important;
-    }
-    /* The head's room is the body's own start, padding rather than a box, so a page
-     * that lays its body out as a grid or flex row of header, nav and main finds no
-     * item of Leaf's among its own. The foot keeps no room: the floating panel stands
-     * over the page, as every control of Leaf's does (browser/AGENTS.md, "The page
-     * holds still under the user's aim"), and folds to its leaf where it covers what the
-     * user reads. */
-    body {
-      padding-top: var(--lf-head-room);
     }
     /* Every live body but a block sample's (below) fills the window less its own
      * margins, with or without a Layout. The body is a size container (`lf-shell`),
@@ -435,7 +440,7 @@ body {
 }
 /* Declared Markdown is the readable first paint, with its exact authored pre
    retained for semantic capture until the formatter adopts these same nodes. */
-:has(> .lf-markdown-body[data-lf-prepaint]) > pre {
+.lf-markdown-body[data-lf-prepaint] + pre {
   display: none;
 }
 /* Suppress startup transitions while keeping the document readable. Native hidden

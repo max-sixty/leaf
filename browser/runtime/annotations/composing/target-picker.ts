@@ -30,7 +30,7 @@ import {
   renderedUnder,
   skipped,
 } from "../../lib/shadow-tree.js";
-import { closeNativeLayer } from "../../dom/keyboard/layer-stack.js";
+import { closeNativeLayer } from "../../dom/layer-stack.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { repaint } from "../../dom/repaint.js";
 import { holds, union } from "../../lib/rect.js";

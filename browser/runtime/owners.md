@@ -122,13 +122,13 @@ where a package answers with the browser's own call instead.
 | Move a box to its end, or by an amount                                                                | `dom/scrolling.js` `scrollToEnd`, `moveScrollerBy` (_lint_)                            |
 | Set a box's offset outright; a package calls the browser's `scrollTo`, heard there, with a `behavior` | `dom/arrivals.js` `setScroll` (_lint_)                                                 |
 | Keep a reader who stands at a box's end there as it changes, and say whether they stand there         | `dom/scrolling.js` `followEnd`                                                         |
-| Open or close a native modal or popover                                                               | `dom/keyboard/layer-stack.js` `showNativeLayer`, `closeNativeLayer` (_lint_)           |
-| Focus on a popover's control as it opens, and the control's `aria-expanded`                           | `dom/keyboard/layer-stack.js`, as each popover opens or closes                         |
+| Open or close a native modal or popover                                                               | `dom/layer-stack.js` `showNativeLayer`, `closeNativeLayer` (_lint_)                    |
+| Focus on a popover's control as it opens, and the control's `aria-expanded`                           | `dom/layer-stack.js`, as each popover opens or closes                                  |
 | Whether a node is, or is inside, an open native layer, and of which kind                              | `lib/shadow-tree.js` `nativeLayerKind`, `isNativeLayer`, `nativeLayerHolding` (_lint_) |
 | Whether a node stands in content the browser skips, the box that skips it, and every element it draws | `lib/shadow-tree.js` `skipped`, `skipper`, `leavesUndrawn`, `drawnElements`            |
 | The closed boxes travel opens (a disclosure, popover, fold or unchosen view), and which hides a node  | `lib/shadow-tree.js` `closings`, `closedOver`                                          |
 | The elements an `aria-labelledby` names, in its element's own tree                                    | `lib/shadow-tree.js` `labelledBy`                                                      |
-| Which native layers are open, in opening order, and whether a modal admits a node                     | `dom/keyboard/layer-stack.js` `nativeLayers`, `nativeModalAdmits`                      |
+| Which native layers are open, in opening order, and whether a modal admits a node                     | `dom/layer-stack.js` `nativeLayers`, `nativeModalAdmits`                               |
 | The element a URL fragment names, or the part of a widget its key names; a package's address too      | `readings/anchor-resolution.js` `fragmentTarget`, `fragmentAddress`, `elementNamed`    |
 | The element an id names, read from the element that gives it: its message first, then the page        | `readings/references.js` `authoredElement`                                             |
 | The element an id names: the page's, else one an agent's message keeps, drawn or not                  | `records/thread/messages.js` `addressableAt`                                           |

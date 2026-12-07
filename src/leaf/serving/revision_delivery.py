@@ -42,7 +42,7 @@ import turbohtml
 
 from leaf.base.schema import BROWSER_DIRS, LAYER_TOP_FILES, MEDIA_DIR, RENDER_CHECKS_DIR
 from leaf.source.layer import DOCUMENT_LAYER_ORDER
-from leaf.source.passages import markdown_markup
+from leaf.source.passages import element_name, markdown_markup
 from leaf.source.registry.contract import (
     authored_inert,
     body_is_data,
@@ -383,7 +383,7 @@ def mark_declared(
         for element, _ in located
     }
     marks = {
-        element: _declared_marks(element, declaration)
+        element: _declared_marks(element, declaration, registry)
         for element, declaration in declarations.items()
     }
     # A flow's reach reads the reach of the flows standing in it, so they come first.
@@ -478,7 +478,7 @@ def inert_page_scripts(source: str) -> str:
     return splice(source, [(offset, offset, text) for offset, text in edits])
 
 
-def _declared_marks(element, declaration: Mapping) -> dict:
+def _declared_marks(element, declaration: Mapping, registry: Mapping) -> dict:
     """The attributes painting what the element's registry entry declares, and the
     flow mark of a native `section`, `article` or `details` (`mark_declared`)."""
     attrs = element_attrs(element)
@@ -505,7 +505,8 @@ def _declared_marks(element, declaration: Mapping) -> dict:
             value = "parts" if declared.get("parts") else ""
         marks[mark["attribute"]] = value
         if role := mark.get("role", {}).get(value):
-            for name, aria in (("role", role), ("aria-label", attrs.get("label"))):
+            aria_label = element_name(element, registry) or None
+            for name, aria in (("role", role), ("aria-label", aria_label)):
                 if name not in attrs:
                     marks[name] = aria
     if (

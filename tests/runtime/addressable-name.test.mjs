@@ -192,16 +192,27 @@ test("a heading titles the section or article it opens, and otherwise itself", (
   declare();
 });
 
-test("a heading inside a widget titles only itself", () => {
-  // A widget's name is its `label`, so no heading it leads with titles it.
-  declare({ "lf-card": {} });
+test("a heading inside a non-group widget titles only itself, while a group's opening heading titles the group", () => {
+  // Non-group widgets take their name from `label` only; `reading-role: group` falls back
+  // to its opening heading, which titles the group as a section's opening heading does.
+  declare({ "lf-card": {}, "lf-group": { "reading-role": "group" } });
   document.body.innerHTML = `<main><h2>Earlier</h2>
     <lf-card id="card"><header><h3 id="ship">Ship</h3></header><p>Words.</p></lf-card>
+    <lf-group id="cache-q"><h3 id="cache-h">Which cache?</h3><p>Details.</p></lf-group>
+    <lf-group id="late-q"><p>Context.</p><h3 id="late-h">Later</h3></lf-group>
   </main>`;
   const ship = /** @type {Element} */ (document.getElementById("ship"));
   const card = /** @type {Element} */ (document.getElementById("card"));
+  const cacheH = /** @type {Element} */ (document.getElementById("cache-h"));
+  const cacheQ = /** @type {Element} */ (document.getElementById("cache-q"));
+  const lateH = /** @type {Element} */ (document.getElementById("late-h"));
+  const lateQ = /** @type {Element} */ (document.getElementById("late-q"));
   assert.equal(titledElement(ship), ship);
   assert.equal(titlingHeading(card), null);
+  assert.equal(titledElement(cacheH), cacheQ);
+  assert.equal(titlingHeading(cacheQ), cacheH);
+  assert.equal(titledElement(lateH), lateH);
+  assert.equal(titlingHeading(lateQ), null);
   declare();
 });
 

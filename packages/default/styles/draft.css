@@ -37,6 +37,21 @@ lf-draft > .lf-markdown-body > :first-child {
 lf-draft > .lf-markdown-body > :last-child {
   margin-bottom: 0;
 }
+/* In a draft its field can open, a list item's bullet takes no height in its line, as
+   in a message the field rewrites (rendered.css): it can come from another font than
+   the words, and Firefox then grows its line by a fraction of a pixel, which the
+   field, typing the `-` as a word, doesn't, so each item below would move as the
+   draft opened. Its paragraphs and headings break their lines where the field does,
+   as the user's own message does (rendered.css, `text-wrap-style`). An exhibit, which
+   no field opens, keeps the reading face. */
+lf-draft:not(:where([data-lf-exhibit], [data-lf-exhibit] *)) > .lf-markdown-body {
+  & li::marker {
+    line-height: 0;
+  }
+  & :is(p, h1, h2, h3, h4, h5, h6) {
+    text-wrap-style: auto;
+  }
+}
 /* The shared source primitive owns fallback presentation, which a draft's source
  * does not wear: it reads as prose lines. */
 /* The component's boxes draw nothing of their own: the editor and toolbar inside them

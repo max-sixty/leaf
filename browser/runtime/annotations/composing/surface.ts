@@ -154,7 +154,7 @@ import {
   projectCommandScope,
 } from "../../dom/keyboard/scopes.js";
 import { under, upFrom, closestAcross } from "../../lib/shadow-tree.js";
-import { nativeLayers } from "../../dom/keyboard/layer-stack.js";
+import { nativeLayers } from "../../dom/layer-stack.js";
 import { heldObligation } from "../../records/current-target.js";
 import { focusPlace } from "../../readings/user-place.js";
 

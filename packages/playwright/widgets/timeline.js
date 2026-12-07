@@ -518,7 +518,7 @@ function LaneNames     (h             , marks               ) {
         h.span
           .key(lane)
           .class(`lf-trace-lane-name lf-trace-lane-name-${lane}`)
-          .attr("title", about)
+          .prop("lfPreview", () => ({ detail: [about] }))
           .attr("style", `--lf-trace-rows: ${lane === "calls" ? callRowCount : 1}`)
           .children(name),
       ),
@@ -768,22 +768,23 @@ export function Timeline     (h             , props               ) {
                 .attr("aria-hidden", "true")
                 .attr("style", `--lf-axis-at: ${at(time)}`)
                 .children(
-                  h.span
-                    .class("lf-trace-playhead-handle")
-                    .attr(
-                      "title",
+                  h.span.class("lf-trace-playhead-handle").prop("lfPreview", () => ({
+                    detail: [
                       quoted ? "Selected recorded time" : "Drag to scrub the recording",
-                    ),
+                    ],
+                  })),
                 ),
             ),
         ),
       h.div
         .class("lf-trace-overview")
         .attrs({
-          title: "Whole recording; drag to move the zoomed window",
           "data-lf-zoomed": zoom > 1 ? "" : undefined,
           style: `--lf-trace-time: ${at(time)}`,
         })
+        .prop("lfPreview", () => ({
+          detail: ["Whole recording; drag to move the zoomed window"],
+        }))
         .children(
           h.span.class("lf-trace-overview-window"),
           h.span.class("lf-trace-overview-time"),

@@ -66,7 +66,7 @@
    Escape that lets go of the thread; and reading a control off `data-lf-offer` alone, a
    press marker, which left out Leaf's own ranges and selects, since they wear an empty
    one. */
-import { nativeModalAdmits } from "../dom/keyboard/layer-stack.js";
+import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { controlKeys, reachingNow } from "../dom/keyboard/control-keys.js";
 import { drawnKeys } from "../readings/key-badges/command-hints.js";
 import { advertisesKeys, spell } from "../dom/keyboard/bindings.js";

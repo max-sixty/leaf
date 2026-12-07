@@ -317,8 +317,8 @@ def test_a_stuck_sidebar_track_keeps_its_place_to_the_page_end(
         else leaf_page(
             "sidebar track end",
             '<header><h1>Release review</h1></header><lf-parts id="parts">'
-            '<lf-part id="plan" label="Plan">'
-            f'<div class="layout-sidebar">{regions}</div></lf-part></lf-parts>',
+            '<lf-part id="plan" label="Plan" class="layout-sidebar">'
+            f"{regions}</lf-part></lf-parts>",
             layout=None,
         )
     )
@@ -346,8 +346,9 @@ def test_a_stuck_sidebar_track_keeps_its_place_to_the_page_end(
       scrollTo(0, 1500);
       await frame();
       const {top: mid, bottom} = track.getBoundingClientRect();
+      const main = document.querySelector('main');
       return {mid, end: (await atEnd()).top, bottom, window: innerHeight,
-              after: await stops((footer) => sidebar.after(footer)),
+              after: await stops((footer) => main.after(footer)),
               inSidebar: await stops((footer) => sidebar.append(footer))};
     }""")
     # The track reaches the window's foot, short only by the gap it keeps there.

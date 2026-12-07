@@ -466,26 +466,41 @@ def _serve_claim(
         raise Refused(
             f"this harness session no longer owns {page_dir}; the server was not started"
         )
-    if revive and service and service["lifetime"] == "session" and not claimed:
+    if (
+        revive
+        and not persistent
+        and service
+        and service["lifetime"] == "session"
+        and not claimed
+    ):
         raise Refused("this session no longer owns the service; not reviving")
     return claimed
 
 
-def check_reuse_flags(
+def _reuse_differs(
     existing: RunningService, host: str | None, persistent: bool
+) -> bool:
+    """Whether serve flags (`--host`, `--lifetime persistent`) ask to replace a
+    running server rather than reuse it."""
+    return bool(
+        (host and urlsplit(existing["url"]).hostname != host.lower())
+        or (persistent and existing["lifetime"] != "persistent")
+    )
+
+
+def _preflight_replace(
+    page_dir: Path,
+    host: str | None,
+    persistent: bool,
+    harness: Harness | None,
 ) -> None:
-    """Refuse serve flags (`--host`, `--lifetime persistent`) that conflict with a
-    running server (`_reuse_server`, `vendoring.renew_for_serve`)."""
-    if host and urlsplit(existing["url"]).hostname != host.lower():
-        raise Refused(
-            f"already serving at {existing['url']}; "
-            "leaf server stop first, then re-run with --host"
-        )
-    if persistent and existing["lifetime"] != "persistent":
-        raise Refused(
-            f"already serving as a session server at {existing['url']}; "
-            "leaf server stop first, then re-run with --lifetime persistent"
-        )
+    """Validate flags, servability, and hold ownership before stopping a running
+    server to replace it, so any refusal leaves the existing server untouched."""
+    if host:
+        page_access(page_dir, host)
+    check_servable(page_dir)
+    if persistent or harness is None:
+        refuse_held(page_dir, harness)
 
 
 def _reuse_server(page_dir: Path, host: str | None, persistent: bool) -> str | None:
@@ -500,7 +515,8 @@ def _reuse_server(page_dir: Path, host: str | None, persistent: bool) -> str | N
     if not existing:
         return None
     layer_metadata(page_dir)
-    check_reuse_flags(existing, host, persistent)
+    if _reuse_differs(existing, host, persistent):
+        return None
     return existing["url"]
 
 
@@ -666,6 +682,11 @@ def cmd_serve(
     lease = None
     httpd = None
     delivery = contextlib.nullcontext()
+    if handshake is None and acquire:
+        existing = running_server(page_dir)
+        if existing is not None and _reuse_differs(existing, host, persistent):
+            _preflight_replace(page_dir, host, persistent, harness)
+            cmd_stop(page_dir)
     if acquire and not persistent and harness is not None:
         prepared_claim = prepared_claim or prepare_claim(harness, page_dir)
         if handshake is None:
@@ -903,30 +924,45 @@ def claim_and_start(
 
 def start_page(page_dir: Path, host: str | None, persistent: bool) -> PageStart:
     """`leaf server start`: take and serve the page (`claim_and_start`) with this
-    Leaf, restarting at its address a running server another Leaf started
-    (`layer.other_serving_leaf`).
+    Leaf, restarting in place when another Leaf started the running server
+    (`layer.other_serving_leaf`) or when `--host` or `--lifetime persistent` asks
+    to change how it serves (`_reuse_differs`).
 
     A server keeps the Leaf it started under, and markup and layout contracts move
     between commits with no protocol change, so the agent asking to serve a page
     must get the Leaf whose `page check` it read, not one an older session or a
     deleted checkout left running.
 
-    Whether this Leaf can serve the page is decided first, as a fresh bind decides
-    it (`http.page_endpoint`), so a refusal leaves the page with its owner and the
-    other Leaf serving it. The restart is `page init`'s (`restarting_server`), made
-    once the page is taken, since a session service comes back only for the
-    session holding it; one that can't start again leaves the service enabled and
-    down, for a revival to bring back. A server follows updates to its copy or to
-    the session's hooks (`server_lifetime.stop_when_service_ends`); a watch reviving
-    a page restarts nothing."""
-    replacing = other_serving_leaf(page_dir) is not None
+    Whether this Leaf can serve the page (and whether `--host` is valid and
+    `--lifetime persistent` isn't targeting another live session's page) is decided
+    first, before claiming or stopping, so a refusal leaves the page with its owner
+    and the running server untouched. The restart is `page init`'s
+    (`restarting_server`), preserving the port; one that can't start again leaves
+    the service enabled and down, for a revival to bring back. A server follows
+    updates to its copy or to the session's hooks
+    (`server_lifetime.stop_when_service_ends`); a watch reviving a page restarts
+    nothing."""
+    existing = running_server(page_dir)
+    replacing = existing is not None and (
+        other_serving_leaf(page_dir) is not None
+        or _reuse_differs(existing, host, persistent)
+    )
     if replacing:
-        check_servable(page_dir)
+        harness = session_harness()
+        _preflight_replace(page_dir, host, persistent, harness)
+        if not persistent and harness is not None:
+            claim_for_harness(page_dir, harness)
+        with restarting_server(
+            page_dir,
+            harness,
+            host=host,
+            persistent=persistent or harness is None,
+        ) as restarted:
+            pass
+        if restarted:
+            return restarted[0]
     with claim_and_start(page_dir, host, persistent) as started:
         pass
-    if replacing:
-        with restarting_server(page_dir, session_harness()):
-            pass
     return started
 
 
@@ -1017,7 +1053,12 @@ def cmd_stop(
 
 @contextlib.contextmanager
 def restarting_server(
-    page_dir: Path, harness: Harness | None, *, deadline: float | None = None
+    page_dir: Path,
+    harness: Harness | None,
+    *,
+    host: str | None = None,
+    persistent: bool = False,
+    deadline: float | None = None,
 ):
     """Hold a page's service down for the block, and start it again after, for the
     session `harness` names.
@@ -1071,14 +1112,14 @@ def restarting_server(
         # stopped.
         cmd_stop(page_dir)
         note(Finding("server-stays-stopped", values={"page": str(page_dir)}))
-        yield
+        yield []
         return
     if not service or not service["enabled"]:
-        yield
+        yield []
         return
-    persistent = service["lifetime"] == "persistent"
+    effective_persistent = persistent or service["lifetime"] == "persistent"
     held = page_claim(page_dir)
-    comes_back = persistent or claim_is_active(held)
+    comes_back = effective_persistent or claim_is_active(held)
     mark = f"{os.getpid()}:{secrets.token_hex(8)}" if comes_back else None
 
     def clear_restart() -> None:
@@ -1102,10 +1143,11 @@ def restarting_server(
         )
     if not comes_back:
         note(Finding("server-unowned", values={"page": str(page_dir)}))
-        yield
+        yield []
         return
+    restarted: list[PageStart] = []
     try:
-        yield
+        yield restarted
     except BaseException:
         clear_restart()
         note(Finding("server-stays-stopped", values={"page": str(page_dir)}))
@@ -1119,12 +1161,15 @@ def restarting_server(
         note(Finding("stopped-during-init", values={"page": str(page_dir)}))
         return
     try:
-        start_server(
-            page_dir,
-            persistent=persistent,
-            revive=True,
-            harness=harness,
-            deadline=deadline,
+        restarted.append(
+            start_server(
+                page_dir,
+                **({"host": host} if host is not None else {}),
+                persistent=effective_persistent,
+                revive=True,
+                harness=harness,
+                deadline=deadline,
+            )
         )
     except StartRefused as error:
         raise Refused(f"the page's server did not start again: {error}") from error

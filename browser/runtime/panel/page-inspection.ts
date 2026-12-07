@@ -51,7 +51,7 @@ import { PresentCopy, WatchCopy } from "../transport/copy-control.js";
 import { pageControls } from "../base/page-controls.js";
 import { closeLayer, handBack, openLayer, openerOf } from "../dom/focus-layers.js";
 import { focusDestination } from "../dom/focus.js";
-import { showNativeLayer, closeNativeLayer } from "../dom/keyboard/layer-stack.js";
+import { showNativeLayer, closeNativeLayer } from "../dom/layer-stack.js";
 import { requestJson, sessionIsActive } from "../transport/layer-client.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";

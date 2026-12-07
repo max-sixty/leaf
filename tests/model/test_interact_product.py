@@ -303,12 +303,15 @@ def test_a_question_on_a_page_stands_in_a_group_its_author_names(page_dir):
         document = SourceDocument(f"<main>{body}</main>")
         return obligation_sources_model.obligation_sources(document, registry).prompts
 
-    # The label names the question, wherever the widget stands in the group; several
-    # widgets in one group share it.
+    # The label or opening heading (alone or in an <hgroup>) names the question,
+    # wherever the widget stands in the group; several widgets in one group share it.
     group = '<lf-group id="d" label="Choose">{}</lf-group>'
     for named in (
         group.format(f"<p>Context.</p>{first}"),
         group.format(f"<div><p>Context.</p>{first}</div>"),
+        f'<lf-group id="d"><h2>Choose</h2><p>Context.</p>{first}</lf-group>',
+        f'<lf-group id="d"><hgroup><p>Step 1</p><h2>Choose</h2></hgroup>{first}</lf-group>',
+        f'<lf-group id="d" label="Choose"><h2>Longer heading</h2>{first}</lf-group>',
     ):
         assert refused(named) == [], named
         assert prompts(named)["g-one"] == {"text": "Choose", "target": "d"}, named
@@ -331,15 +334,46 @@ def test_a_question_on_a_page_stands_in_a_group_its_author_names(page_dir):
         )
     assert prompts(first)["g-one"] == {"text": "", "target": "g-one"}
     (finding,) = question_errors(SourceDocument(f"<main>{first}</main>"), registry)
-    assert finding.refuses and '<lf-group id="…" label="…">' in str(finding)
-    # A blank label names nothing either, and the finding names the group to fix.
-    blank = f'<lf-group id="d" label=" ">{first}</lf-group>'
-    (finding,) = question_errors(SourceDocument(f"<main>{blank}</main>"), registry)
-    assert (finding.code, finding.values["group"]) == (
-        "unnamed-question",
-        "<lf-group id=d>",
+    assert finding.refuses and '<lf-group id="…">' in str(finding)
+    # A blank label with no opening heading, or a heading after words, names nothing,
+    # and the finding names the group to fix.
+    for unnamed in (
+        f'<lf-group id="d" label=" ">{first}</lf-group>',
+        f'<lf-group id="d"><p>Context.</p><h2>Later</h2>{first}</lf-group>',
+    ):
+        (finding,) = question_errors(
+            SourceDocument(f"<main>{unnamed}</main>"), registry
+        )
+        assert (finding.code, finding.values["group"]) == (
+            "unnamed-question",
+            "<lf-group id=d>",
+        )
+        assert prompts(unnamed)["g-one"] == {"text": "", "target": "d"}
+    # A standalone group with neither `label` nor opening heading is advised; an unnamed
+    # group holding an asking widget is already refused by `unnamed-question` so it is
+    # not reported a second time as `unnamed-group`, and one named by its opening heading
+    # gets neither `unnamed-group` nor `unnamed-card`.
+    from leaf.records.markup_checks.instances import instance_errors
+
+    bare_findings = instance_errors(
+        SourceDocument('<main><lf-group id="bare"><p>Notes.</p></lf-group></main>'),
+        registry,
     )
-    assert prompts(blank)["g-one"] == {"text": "", "target": "d"}
+    assert [(f.code, f.at, f.severity) for f in bare_findings] == [
+        ("unnamed-group", "<lf-group id=bare>", "advice")
+    ]
+    asking_bare = instance_errors(
+        SourceDocument(f'<main><lf-group id="ask-bare">{first}</lf-group></main>'),
+        registry,
+    )
+    assert not [f for f in asking_bare if f.code == "unnamed-group"]
+    headed_findings = instance_errors(
+        SourceDocument(
+            '<main><lf-group id="ok"><h2>Cache</h2><strong>Redis</strong></lf-group></main>'
+        ),
+        registry,
+    )
+    assert headed_findings == []
     # A widget whose own label names its question stands outside the region On Me
     # selects, which is advice.
     labelled = {

@@ -8,6 +8,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
     consume_browser_errors,
+    hold_routes,
     leaf_page,
     open_latest,
     open_page,
@@ -43,38 +44,30 @@ def test_reading_precedes_modules_and_widgets_restore_their_view(browser, serve)
     resized(page, 390, 844)
     page.locator("#feed .lf-activity-news").click()
     expect(page.locator("#feed .lf-activity-row")).to_have_count(1)
-    boot = []
-    page.route("**/leaf.js", lambda route: boot.append(route))
-    try:
+    with hold_routes(page, "**/leaf.js") as boot:
         with page.expect_request("**/leaf.js"):
             page.reload(wait_until="commit")
         expect(page.locator("main")).to_be_visible()
         expect(page.locator("#early-link")).to_be_visible()
         assert boot, "the runtime must remain held while authored text is readable"
-        boot.pop().continue_()
-        page.unroute("**/leaf.js")
-        wait_until_ready(page)
+    wait_until_ready(page)
 
-        expect(page.locator("main")).to_be_visible()
-        expect(page.locator("#left .lf-tally-words")).to_have_text("1 left to answer")
-        expect(page.locator("#left .lf-tally-next")).to_be_enabled()
-        expect(page.locator("#feed .lf-activity-row")).to_be_visible()
-        expect(page.locator("#feed .lf-activity-news")).to_have_attribute(
-            "aria-expanded", "true"
-        )
-        # The reload returns focus to the control the user last pressed.
-        expect(page.locator("#feed .lf-activity-news")).to_be_focused()
-        summary = page.locator("#contents summary")
-        summary.press("Enter")
-        expect(page.locator("#contents details")).not_to_have_attribute("open", "")
-        summary.press("Enter")
-        expect(page.locator('#contents a[href="#evidence"]')).to_be_visible()
-        page.locator("#feed .lf-activity-news").click()
-        expect(page.locator("#feed .lf-activity-row")).to_be_hidden()
-    finally:
-        for route in boot:
-            route.continue_()
-        page.unroute_all(behavior="wait")
+    expect(page.locator("main")).to_be_visible()
+    expect(page.locator("#left .lf-tally-words")).to_have_text("1 left to answer")
+    expect(page.locator("#left .lf-tally-next")).to_be_enabled()
+    expect(page.locator("#feed .lf-activity-row")).to_be_visible()
+    expect(page.locator("#feed .lf-activity-news")).to_have_attribute(
+        "aria-expanded", "true"
+    )
+    # The reload returns focus to the control the user last pressed.
+    expect(page.locator("#feed .lf-activity-news")).to_be_focused()
+    summary = page.locator("#contents summary")
+    summary.press("Enter")
+    expect(page.locator("#contents details")).not_to_have_attribute("open", "")
+    summary.press("Enter")
+    expect(page.locator('#contents a[href="#evidence"]')).to_be_visible()
+    page.locator("#feed .lf-activity-news").click()
+    expect(page.locator("#feed .lf-activity-row")).to_be_hidden()
 
 
 @pytest.mark.parametrize("failed_file", ["registry.json", "widgets/lf-tabs.js"])
@@ -82,9 +75,7 @@ def test_a_required_startup_failure_releases_every_authored_tab(
     browser, serve, failed_file
 ):
     page = browser.new_page()
-    held = []
-    page.route("**/" + failed_file, lambda route: held.append(route))
-    try:
+    with hold_routes(page, "**/" + failed_file) as held:
         source = _source().replace(
             "</main>",
             '<lf-tabs id="fallback-views">'
@@ -107,10 +98,6 @@ def test_a_required_startup_failure_releases_every_authored_tab(
         page.keyboard.press("Tab")
         expect(page.locator("#early-link")).to_be_focused()
         consume_browser_errors(page, failed_file, "net::ERR_FAILED", "Failed to fetch")
-    finally:
-        for route in held:
-            route.continue_()
-        page.unroute_all(behavior="wait")
 
 
 def test_page_scripts_run_once_after_the_root_draws_while_the_registry_loads(
@@ -120,14 +107,12 @@ def test_page_scripts_run_once_after_the_root_draws_while_the_registry_loads(
     the markup's however long the registry takes, each script runs once, and a revision
     keeps the nodes a script holds."""
     page = browser.new_page()
-    held = []
-    page.route("**/registry.json", lambda route: held.append(route))
     script = """<script>
       window.captureProbeRuns = (window.captureProbeRuns || 0) + 1;
       window.captureOption = document.getElementById('yes');
     </script>"""
     source = _source().replace("</body>", script + "</body>")
-    try:
+    with hold_routes(page, "**/registry.json") as held:
         address = live_url(serve(source))
         # Once the runtime's modules have run, whose listener reports the fault.
         page.goto(address, wait_until="domcontentloaded")
@@ -144,36 +129,28 @@ def test_page_scripts_run_once_after_the_root_draws_while_the_registry_loads(
         expect(page.locator("main")).to_be_visible()
         assert held, "typed capture must still await its registry"
         assert page.evaluate("window.captureProbeRuns") is None
-        for route in held:
-            route.continue_()
-        held.clear()
-        page.unroute("**/registry.json")
-        expect(page.locator("body")).to_have_attribute("data-lf-upgraded", "1")
-        page.wait_for_function("window.captureProbeRuns === 1")
-        expect(page.locator("main")).to_be_visible()
-        assert (
-            page.evaluate(
-                """async () => (await window.__lfCheckApi()).readApplication()
-              .document.authored.get('choice').state.choose.value"""
-            )
-            == []
+    expect(page.locator("body")).to_have_attribute("data-lf-upgraded", "1")
+    page.wait_for_function("window.captureProbeRuns === 1")
+    expect(page.locator("main")).to_be_visible()
+    assert (
+        page.evaluate(
+            """async () => (await window.__lfCheckApi()).readApplication()
+          .document.authored.get('choice').state.choose.value"""
         )
+        == []
+    )
 
-        stamp_page(
-            serve.page_dir,
-            source.replace("Read the counts.", "Read the revised counts."),
-            "Revise surrounding prose",
-        )
-        expect(page.locator("#prose")).to_have_text("Read the revised counts.")
-        assert page.evaluate(
-            "window.captureProbeRuns === 1 && "
-            "window.captureOption === document.getElementById('yes')"
-        )
-        consume_browser_errors(page, "Nonfatal authored capture probe")
-    finally:
-        for route in held:
-            route.continue_()
-        page.unroute_all(behavior="wait")
+    stamp_page(
+        serve.page_dir,
+        source.replace("Read the counts.", "Read the revised counts."),
+        "Revise surrounding prose",
+    )
+    expect(page.locator("#prose")).to_have_text("Read the revised counts.")
+    assert page.evaluate(
+        "window.captureProbeRuns === 1 && "
+        "window.captureOption === document.getElementById('yes')"
+    )
+    consume_browser_errors(page, "Nonfatal authored capture probe")
 
 
 PROGRESSIVE_WIDGET = """import { keepsText } from '/runtime/lib/keeps.js';
@@ -238,9 +215,7 @@ def test_native_input_survives_progressive_render_revision_and_export(
         )
     )
     page = browser.new_page()
-    held = []
-    page.route("**/leaf.js", lambda route: held.append(route))
-    try:
+    with hold_routes(page, "**/leaf.js") as held:
         page.goto(url, wait_until="commit")
         expect(page.locator("h1")).to_be_visible()
         expect(page.locator("#proof .proof-control")).to_have_count(0)
@@ -253,80 +228,72 @@ def test_native_input_survives_progressive_render_revision_and_export(
             "e => {e.setSelectionRange(2,7);window.earlyInput=e;}"
         )
         assert held, "the widget must remain unupgraded during native input"
-        for route in held:
-            route.continue_()
-        held.clear()
-        page.unroute("**/leaf.js")
-        wait_until_ready(page)
+    wait_until_ready(page)
 
-        expect(page.locator("#proof .proof-control")).to_have_text("first")
-        expect(page.locator("#early-details")).to_have_attribute("open", "")
-        assert page.locator("#early-draft").evaluate(
-            "e => e.value==='Typed before upgrade' && e.selectionStart===2 && "
-            "e.selectionEnd===7 && document.activeElement===e"
-        )
-        expect(page.locator("#early-tick")).to_be_checked()
-        expect(page.locator("textarea:not([id])")).to_have_value("Unnamed words")
-        expect(page.locator("details.unnamed")).to_have_attribute("open", "")
-        assert page.locator("#leading-code").text_content() == "\nAuthored code"
-        expect(page.locator("#authored-area")).to_have_value("\nAuthored area")
+    expect(page.locator("#proof .proof-control")).to_have_text("first")
+    expect(page.locator("#early-details")).to_have_attribute("open", "")
+    assert page.locator("#early-draft").evaluate(
+        "e => e.value==='Typed before upgrade' && e.selectionStart===2 && "
+        "e.selectionEnd===7 && document.activeElement===e"
+    )
+    expect(page.locator("#early-tick")).to_be_checked()
+    expect(page.locator("textarea:not([id])")).to_have_value("Unnamed words")
+    expect(page.locator("details.unnamed")).to_have_attribute("open", "")
+    assert page.locator("#leading-code").text_content() == "\nAuthored code"
+    expect(page.locator("#authored-area")).to_have_value("\nAuthored area")
 
-        # The first revision replaces the owner: no intervening patch may refresh
-        # the authored baseline and hide a preboot edit copied into that baseline.
-        revised = (
-            source.replace('label="first"', 'label="revised"')
-            .replace(
-                '<details id="authored-default">',
-                '<details id="authored-default" open>',
-            )
-            .replace("\n\nAuthored area", "\n\nRevised area")
+    # The first revision replaces the owner: no intervening patch may refresh
+    # the authored baseline and hide a preboot edit copied into that baseline.
+    revised = (
+        source.replace('label="first"', 'label="revised"')
+        .replace(
+            '<details id="authored-default">',
+            '<details id="authored-default" open>',
         )
-        stamp_page(serve.page_dir, revised, "Revise widget inputs and defaults")
-        told(page)
-        open_latest(page)
-        expect(page.locator("#proof .proof-control")).to_have_text("revised")
-        expect(page.locator("#early-details")).to_have_attribute("open", "")
-        expect(page.locator("#authored-default")).to_have_attribute("open", "")
-        expect(page.locator("#early-draft")).to_have_value("Typed before upgrade")
-        expect(page.locator("#early-tick")).to_be_checked()
-        assert page.locator("#leading-code").text_content() == "\nAuthored code"
-        expect(page.locator("#authored-area")).to_have_value("\nRevised area")
+        .replace("\n\nAuthored area", "\n\nRevised area")
+    )
+    stamp_page(serve.page_dir, revised, "Revise widget inputs and defaults")
+    told(page)
+    open_latest(page)
+    expect(page.locator("#proof .proof-control")).to_have_text("revised")
+    expect(page.locator("#early-details")).to_have_attribute("open", "")
+    expect(page.locator("#authored-default")).to_have_attribute("open", "")
+    expect(page.locator("#early-draft")).to_have_value("Typed before upgrade")
+    expect(page.locator("#early-tick")).to_be_checked()
+    assert page.locator("#leading-code").text_content() == "\nAuthored code"
+    expect(page.locator("#authored-area")).to_have_value("\nRevised area")
 
-        page.locator("#early-draft").click()
-        page.locator("#early-draft").evaluate("e => e.setSelectionRange(2,7)")
+    page.locator("#early-draft").click()
+    page.locator("#early-draft").evaluate("e => e.setSelectionRange(2,7)")
 
-        # A revision of the widget's children draws the widget anew, since its module
-        # built from them, and the words typed in it and the caret come with it after
-        # explicit Open latest activation.
-        revised = revised.replace("Authored evidence.", "Revised evidence.")
-        stamp_page(serve.page_dir, revised, "Revise the slotted evidence")
-        told(page)
-        open_latest(page)
-        expect(page.locator("#prose")).to_have_text("Revised evidence.")
-        expect(page.locator("#proof .proof-control")).to_have_text("revised")
-        assert page.locator("#early-draft").evaluate(
-            "e => e.value==='Typed before upgrade' && e.selectionStart===2 && e.selectionEnd===7"
-        )
+    # A revision of the widget's children draws the widget anew, since its module
+    # built from them, and the words typed in it and the caret come with it after
+    # explicit Open latest activation.
+    revised = revised.replace("Authored evidence.", "Revised evidence.")
+    stamp_page(serve.page_dir, revised, "Revise the slotted evidence")
+    told(page)
+    open_latest(page)
+    expect(page.locator("#prose")).to_have_text("Revised evidence.")
+    expect(page.locator("#proof .proof-control")).to_have_text("revised")
+    assert page.locator("#early-draft").evaluate(
+        "e => e.value==='Typed before upgrade' && e.selectionStart===2 && e.selectionEnd===7"
+    )
 
-        # Export keeps the stamped document over a newer working copy, and takes
-        # the same ordinary render path without carrying this tab's native edits.
-        (serve.page_dir / "index.html").write_text(
-            revised.replace('label="revised"', 'label="unstamped"')
-        )
-        export = tmp_path / "proof.html"
-        result = CliRunner().invoke(
-            cli.cli,
-            ["page", "export", str(serve.page_dir), "--out", str(export), "--runtime"],
-        )
-        assert result.exit_code == 0, result.output
-        offline = browser.new_page()
-        offline.goto(export.as_uri())
-        wait_until_ready(offline)
-        expect(offline.locator("#proof .proof-control")).to_have_text("revised")
-        expect(offline.locator("#prose")).to_have_text("Revised evidence.")
-        expect(offline.locator("#early-draft")).to_have_value("authored")
-        expect(offline.locator("#early-tick")).not_to_be_checked()
-    finally:
-        for route in held:
-            route.continue_()
-        page.unroute_all(behavior="wait")
+    # Export keeps the stamped document over a newer working copy, and takes
+    # the same ordinary render path without carrying this tab's native edits.
+    (serve.page_dir / "index.html").write_text(
+        revised.replace('label="revised"', 'label="unstamped"')
+    )
+    export = tmp_path / "proof.html"
+    result = CliRunner().invoke(
+        cli.cli,
+        ["page", "export", str(serve.page_dir), "--out", str(export), "--runtime"],
+    )
+    assert result.exit_code == 0, result.output
+    offline = browser.new_page()
+    offline.goto(export.as_uri())
+    wait_until_ready(offline)
+    expect(offline.locator("#proof .proof-control")).to_have_text("revised")
+    expect(offline.locator("#prose")).to_have_text("Revised evidence.")
+    expect(offline.locator("#early-draft")).to_have_value("authored")
+    expect(offline.locator("#early-tick")).not_to_be_checked()

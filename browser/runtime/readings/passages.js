@@ -1050,11 +1050,13 @@ export const layoutBox = () => {
   const main = document.querySelector("body > main");
   if (!main || isLayoutBox(main)) return main;
   const parts = partsOf(main);
-  // Only a shell holds a layout box, so a `main` of plain sections is read once, not once
-  // for each section (layouts.css, `--lf-layout-shell`).
-  const boxes = [main, ...(parts?.children ?? [])]
-    .filter(isLayoutShell)
-    .flatMap((shell) => [...shell.children]);
+  // Only a parts holder or a Layout shell holds a Layout box, so a `main` of plain
+  // sections is read once, not once for each section (layouts.css, `--lf-layout-shell`).
+  const boxes = parts
+    ? [...parts.children]
+    : isLayoutShell(main)
+      ? [...main.children]
+      : [];
   return boxes.find((box) => box.checkVisibility() && isLayoutBox(box)) ?? main;
 };
 // A page of parts' views: the parts a `main` with no Layout of its own shows one at a

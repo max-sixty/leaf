@@ -7,6 +7,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import HOLD_MOTION, PANEL_PAGE, panel_comment
 from render_harness import (
     LONG_PAGE,
+    hold_routes,
     holding,
     nudge,
     open_page,
@@ -278,38 +279,32 @@ def test_live_agent_reply_unfolds_smoothly_and_reopening_pending_thread_does_not
 
     # Hold a reply POST so the user's message stays pending (`aria-busy="true"`), switch
     # away to another thread, then switch back: the pending turn must not replay entry motion.
-    held = []
-    page.route(
+    with hold_routes(
+        page,
         "**/api/event",
-        lambda route: (
-            held.append(route)
-            if '"kind":"reply"' in (route.request.post_data or "").replace(" ", "")
-            else route.continue_()
+        when=lambda route: (
+            '"kind":"reply"' in (route.request.post_data or "").replace(" ", "")
         ),
-    )
-    editor = page.locator(PANEL_REPLY)
-    editor.click()
-    write(editor, "Still awaiting server admission.")
-    page.keyboard.press("Enter")
-    holding(page, held, 1, "pending reply POST")
-    expect(view.locator('.lf-msg[aria-busy="true"]')).to_have_count(1)
+    ) as held:
+        editor = page.locator(PANEL_REPLY)
+        editor.click()
+        write(editor, "Still awaiting server admission.")
+        page.keyboard.press("Enter")
+        holding(page, held, 1, "pending reply POST")
+        expect(view.locator('.lf-msg[aria-busy="true"]')).to_have_count(1)
 
-    open_panel_thread(page, second)
-    open_panel_thread(page, first)
-    pending = view.locator('.lf-msg[aria-busy="true"]')
-    expect(pending).to_be_visible()
-    state = pending.evaluate("""node => ({
-      opacity: Number(getComputedStyle(node).opacity),
-      translate: getComputedStyle(node).translate,
-      unfolding: node.getAnimations().some(
-        a => a.effect?.getKeyframes?.().some(k => 'blockSize' in k)
-      ),
-    })""")
-    assert state == {"opacity": 1, "translate": "none", "unfolding": False}, state
-
-    while held:
-        held.pop().continue_()
-    page.unroute_all(behavior="wait")
+        open_panel_thread(page, second)
+        open_panel_thread(page, first)
+        pending = view.locator('.lf-msg[aria-busy="true"]')
+        expect(pending).to_be_visible()
+        state = pending.evaluate("""node => ({
+          opacity: Number(getComputedStyle(node).opacity),
+          translate: getComputedStyle(node).translate,
+          unfolding: node.getAnimations().some(
+            a => a.effect?.getKeyframes?.().some(k => 'blockSize' in k)
+          ),
+        })""")
+        assert state == {"opacity": 1, "translate": "none", "unfolding": False}, state
     expect(view.locator('.lf-msg[aria-busy="true"]')).to_have_count(0)
 
 

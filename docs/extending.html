@@ -1668,7 +1668,7 @@ flowchart TD
             <p id="page-parts">
               When different parts of the work need different layouts,
               <code>lf-parts</code> holds an <code>lf-part</code> for each. Each part
-              contains its own layout container; <code>main</code> itself carries no
+              carries its own Layout class directly; <code>main</code> itself carries no
               Layout. For example, one part can hold an interactive workspace and
               another a proposal read in a column. Parts share the page’s history,
               threads, and On Me list. The
@@ -2231,10 +2231,10 @@ $ leaf page check PAGE --render</code></pre>
               a page restyles a widget there.
             </p>
             <figure id="cascade-figure" class="gist" data-width="wide">
-              <div class="lf-scroll" id="cascade-scroll" style="overflow-x: auto">
+              <div class="lf-scroll" id="cascade-scroll">
                 <svg
                   class="lf-drawing"
-                  style="max-width: none; min-width: 760px"
+                  style="min-width: 760px"
                   viewBox="0 0 760 310"
                   role="img"
                   aria-label="The page document's cascade tiers, highest first: the page's unlayered rules; any other layer the page names, where Tailwind's theme, components and utilities go; Leaf's widgets, controls, Layouts and drawn text; the page's base layer, where Tailwind puts preflight and the author's base rules; the theme the page selects; Leaf's clearing of form controls; and the page's reset layer, where a page can import preflight instead."
@@ -2378,10 +2378,10 @@ $ leaf page check PAGE --render</code></pre>
               Leaf's.
             </p>
             <figure id="head-figure" class="gist" data-width="wide">
-              <div class="lf-scroll" id="head-scroll" style="overflow-x: auto">
+              <div class="lf-scroll" id="head-scroll">
                 <svg
                   class="lf-drawing"
-                  style="max-width: none; min-width: 760px"
+                  style="min-width: 760px"
                   viewBox="0 0 760 230"
                   role="img"
                   aria-label="Where a page's styles come from. The agent runs leaf page init --package reading once, which records the page's packages; on every serve Leaf composes its own sheets and each package's into theme.css and links it first in the page's head, its first rule naming reset, lf-reset, lf-theme, base, lf-base, lf-layouts, lf-overrides and lf-state. The page's own head follows as written, such as a link to a Tailwind build under page/, whose statement names theme, base, components and utilities: base keeps the rank Leaf gave it, and the other three rank above Leaf."

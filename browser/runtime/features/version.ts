@@ -863,7 +863,11 @@ export function createVersionController({
         authoredHeadNodes = activateHead(doc, target, authoredHeadNodes);
         await revisePage(plan.nodes);
         restoreSelection();
-        restoreCarryScroll = restoreCarry(carry.records, carry.held, currentIntent.handoff);
+        restoreCarryScroll = restoreCarry(
+          carry.records,
+          carry.held,
+          currentIntent.handoff,
+        );
         pruneScopedElements();
         authoredSource = source;
         authoredRoot = arrivingRoot;

@@ -17,6 +17,7 @@ from render_harness import (
     RELEASE_FOCUS,
     consume_browser_errors,
     delivered,
+    hold_routes,
     holding,
     open_page,
     open_threads,
@@ -229,11 +230,9 @@ def test_comment_focus_waits_for_the_lazy_placement_module(browser, serve):
     arrived keeps its focus request while it loads, rather than focusing a still-hidden
     text box."""
     context = browser.new_context(viewport={"width": 1280, "height": 800})
-    held = []
-    context.route("**/vendor/floating-ui.esm.js", lambda route: held.append(route))
-    page = open_page(browser, serve(LONG_PAGE), context=context, upgraded=False)
-    field = page.locator(".lf-fab-input")
-    try:
+    with hold_routes(context, "**/vendor/floating-ui.esm.js") as held:
+        page = open_page(browser, serve(LONG_PAGE), context=context, upgraded=False)
+        field = page.locator(".lf-fab-input")
         wait_until_ready(page, through="presented")
         holding(page, held, 1, "the response placement module")
         assert (
@@ -257,17 +256,11 @@ def test_comment_focus_waits_for_the_lazy_placement_module(browser, serve):
         expect(field).to_be_visible()
         expect(field).to_be_focused()
         assert page.evaluate("() => getSelection().toString()") == ""
-    finally:
-        for route in held:
-            route.continue_()
-        context.unroute_all(behavior="wait")
 
 
 def _hold_the_editor(context):
-    """Hold CodeMirror's module; the returned list collects each held request."""
-    held = []
-    context.route("**/vendor/codemirror.esm.js", lambda route: held.append(route))
-    return held
+    """Hold CodeMirror's module; yields the list collecting each held request."""
+    return hold_routes(context, "**/vendor/codemirror.esm.js")
 
 
 def _release(page, held, context):
@@ -285,10 +278,9 @@ def test_words_typed_while_the_editor_loads_are_its_first_words(engine, request,
     holds once it does, as one step undo takes back."""
     browser = request.getfixturevalue(engine)
     context = browser.new_context(viewport={"width": 1280, "height": 800})
-    held = _hold_the_editor(context)
-    page = open_page(browser, serve(LONG_PAGE), context=context, upgraded=False)
-    field = page.locator('.lf-fp-field leaf-text[name="comment"]')
-    try:
+    with _hold_the_editor(context) as held:
+        page = open_page(browser, serve(LONG_PAGE), context=context, upgraded=False)
+        field = page.locator('.lf-fp-field leaf-text[name="comment"]')
         wait_until_ready(page, through="presented")
         holding(page, held, 1, "CodeMirror")
         assert (
@@ -317,10 +309,6 @@ def test_words_typed_while_the_editor_loads_are_its_first_words(engine, request,
         expect(field).to_have_js_property("value", "Typed ear and\nly")
         page.keyboard.press("ControlOrMeta+z")
         expect(field).to_have_js_property("value", "")
-    finally:
-        for route in held:
-            route.continue_()
-        context.unroute_all(behavior="wait")
 
 
 def test_a_kept_draft_and_an_input_method_reach_the_editor_as_it_loads(browser, serve):
@@ -334,8 +322,7 @@ def test_a_kept_draft_and_an_input_method_reach_the_editor_as_it_loads(browser, 
     page.keyboard.press("c")
     page.keyboard.type("Kept")
     expect(field).to_have_js_property("value", "Kept")
-    held = _hold_the_editor(context)
-    try:
+    with _hold_the_editor(context) as held:
         page.reload()
         wait_until_ready(page, through="presented")
         holding(page, held, 1, "CodeMirror")
@@ -360,10 +347,6 @@ def test_a_kept_draft_and_an_input_method_reach_the_editor_as_it_loads(browser, 
         ime.send("Input.insertText", {"text": "日本"})
         expect(field).to_have_js_property("value", "日本")
         expect(field).to_be_focused()
-    finally:
-        for route in held:
-            route.continue_()
-        context.unroute_all(behavior="wait")
 
 
 def runtime_reports_failed_import(message):
@@ -485,7 +468,7 @@ def test_a_page_with_a_diff_loads_the_renderer_when_it_draws_lines(browser, serv
         "a collapsed manifest draws no lines, so nothing has needed the renderer yet"
     )
     diff = page.locator("lf-diff#patch")
-    expect(diff).to_have_class(re.compile(r"\blf-rendered\b"))
+    expect(diff).to_have_attribute("data-lf-rendered", "")
     files = diff.locator("details > summary")
     expect(files.first).to_be_visible()
     expect(diff.locator(".lf-diff-metadata")).to_contain_text("old.py → new.py")
@@ -533,8 +516,6 @@ def test_a_widget_a_reply_carries_arrives_with_its_module(browser, serve):
             "reply",
             "--done",
             response_reference(d, "c-store"),
-            "--title",
-            "Which store",
             "--text",
             "Depends what you want to keep:"
             + "\n\n"

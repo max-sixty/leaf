@@ -38,11 +38,11 @@ So a change that finds a widget needing something of Leaf asks:
   the page's state, which belongs in the library (`../browser/runtime/AGENTS.md`, "The library
   of shared web code").
 - **Whether Leaf can do it without the widget's help.** Every widget that draws moves
-  to `defineWidget` (`../browser/AGENTS.md`, "Renderers"), and Leaf sets the properties
-  of the element it defines, hears its events, and reads what the element and its
-  stylesheet state. Work Leaf does there holds for every widget with no code in the
-  widget, so prefer it to a function or service the widget calls, and to a rule that
-  every widget with the need follows.
+  to `defineWidget` (`../browser/AGENTS.md`, "Renderers"), and `Seat` renders the outer
+  `<tag>`, passes `widgetProps` and declared `inputs` as props, and collects
+  `WidgetOutput` publications. Work Leaf does there holds for every widget with no
+  code in the widget, so prefer it to a function or service the widget calls, and to a
+  rule that every widget with the need follows.
 - **Which kind of thing it is.** Each kind of thing a package leans on Leaf for takes
   one form ("Interface kinds" below). A need
   takes its kind's form. A need that fits no kind shows a gap in the contract, and

@@ -3,6 +3,7 @@
    edge of a line's shown words act on the blocks the field shows, and a seeded fuzzer
    holds every key to what the field promises over generated drafts. */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import process from "node:process";
 import test from "node:test";
 
@@ -1024,29 +1025,12 @@ test("a key taking a message's blank line replaces only that line", async () => 
 // takes at most one letter or digit, and Return and Tab take none. For edits whose
 // intended blocks and position follow from the generated setup, compare the rendered
 // structure and caret as well. `LEAF_FUZZ_DRAFTS` raises the drafts run and
-// `LEAF_FUZZ_SEED` picks another run (`pnpm run fuzz:editor`).
-const FUZZ_LINES = [
-  ...["", "", "", "", " ", ">", "> ", "  ", "Alpha one two.", "Use [a link](/x) now."],
-  ...["Bravo **bold words** and `code` here.", "[ref]: /x", "# Title here", "## Sub"],
-  ...["---", "> Quoted words.", "> > Deep words.", "> - quoted item", "- first item"],
-  ...["- second item", "  continued words", "  - nested item", "1. one", "2. two"],
-  ...["- [ ] task", "```", "```python", "x = 1", "~~~", "    indented", "| a | b |"],
-  ...[
-    "| - | - |",
-    "` Alpha ` span",
-    "**\\*Hello**",
-    "Broken line\\",
-    "Tail &amp; entity",
-  ],
-  ...["Setext", "===", "*em* and _em_", "~~struck~~", "![alt](/p.png)", "<b>html</b>"],
-  // Keep a code block together when drawing fragments to place beside other blocks.
-  "# A [a&bcde](u) B",
-  "# A [a&amp;bcde](u) B",
-  "# A ![link](/long-target) B",
-  ">     A\n>     \n>     B",
-  "> - Item\n>\n>       A\n>       \n>       B",
-  "https://foo.net/a/b tail",
-];
+// `LEAF_FUZZ_SEED` picks another run (`pnpm run fuzz:editor`). The lines a draft is
+// drawn from are shared with the browser stage (`tests/journeys/drafts/test_draft_fuzz.py`),
+// and a line holding a line break keeps a code block together beside other blocks.
+const FUZZ_LINES = JSON.parse(
+  readFileSync(new URL("../draft_fuzz_lines.json", import.meta.url), "utf8"),
+);
 const FUZZ_KEYS = [
   ...["Enter", "Enter", "Shift-Enter", "Backspace", "Backspace", "Backspace", "Delete"],
   ...[

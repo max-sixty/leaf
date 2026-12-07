@@ -32,7 +32,7 @@ import {
   contributionState,
   contributionEntryStateRank,
 } from "../base/contribution-model.js";
-import { threadAttention } from "../records/thread/workflow.js";
+import { threadAttention, threadWord } from "../records/thread/workflow.js";
 import { leafSays, runOf, wordsText } from "../base/voice.js";
 import type {
   ContributionKind,
@@ -69,22 +69,36 @@ type AnnotationBase = {
   words?: Words;
   atWork?: boolean;
   cardOpen?: boolean;
-  draft?: string;
-  drafts?: readonly string[];
 };
 export type ThreadItem = AnnotationBase & {
   kind: "comment";
   marker?: true;
   thread: ThreadRecord;
+  drafted?: true;
+};
+export type DraftItem = AnnotationBase & {
+  kind: "draft";
+  marker?: true;
+  draft: string;
+  thread?: never;
+  drafted?: never;
 };
 export type AnnotationItem =
   | ThreadItem
-  | (AnnotationBase & { kind: Exclude<Kind, "comment">; thread?: never })
+  | DraftItem
   | (AnnotationBase & {
-      kind: "comment";
+      kind: Exclude<Kind, "comment" | "draft">;
+      thread?: never;
+      draft?: never;
+      drafted?: never;
+    })
+  | (AnnotationBase & {
+      kind: "comment" | "draft";
       marker: false;
       owner: string;
       thread?: never;
+      draft?: never;
+      drafted?: never;
     });
 export type MarginGroup<O extends Offer = Offer> = {
   key: string;
@@ -101,11 +115,18 @@ export type ThreadChoice = {
   items: readonly [ThreadItem, ...ThreadItem[]];
   text: string;
 };
+export type DraftChoice = {
+  key: string;
+  kind: "draft";
+  items: readonly [DraftItem, ...DraftItem[]];
+  text: string;
+};
 export type ReadingChoice =
   | ThreadChoice
+  | DraftChoice
   | {
       key: string;
-      kind: Exclude<Kind, "comment">;
+      kind: Exclude<Kind, "comment" | "draft">;
       items: readonly [AnnotationItem, ...AnnotationItem[]];
       text: string;
     };
@@ -220,6 +241,13 @@ const deriveReadingChoices = (
   for (const item of items) {
     if (item.marker === false) continue;
     if (item.kind === "comment") threadList.push(item);
+    else if (item.kind === "draft")
+      choices.push({
+        key: contributionItemKey(item),
+        kind: "draft",
+        items: [item],
+        text: item.text,
+      });
     else
       choices.push({
         key: contributionItemKey(item),
@@ -351,7 +379,7 @@ export const unreadOnUser = (items: readonly AnnotationItem[]) =>
   items.some((item) => (item.unread ?? 0) > 0 && Boolean(item.userAttention));
 // Whether any thread a reading carries holds an unsent reply or rewrite draft.
 export const hasDrafts = (items: readonly AnnotationItem[]) =>
-  items.some((item) => Boolean(item.drafts?.length));
+  items.some((item) => Boolean(item.drafted));
 
 const withDraft = (line: Words | null, draft: boolean): Words | null => {
   if (!draft) return line;
@@ -360,25 +388,25 @@ const withDraft = (line: Words | null, draft: boolean): Words | null => {
 };
 
 // What a thread's margin item and its Page Map row carry of it beside its name and
-// place, from the one reading of the thread's state (`threadAttention`) that Threads
-// paints as its status: whose turn it is; the workflow its progress decoration paints
-// while the thread waits on the agent, saying that workflow's word (`workflowWord`);
-// and its line, the thread's word wherever no such receipt says it, else how many of
-// its messages the user has not read, with Draft appended while an unsent reply or
-// edit waits. A stalled receipt, or one waiting on a dialog in the terminal, paints no
-// progress (`progressFace`), so the line says its word.
+// place, from the one reading of the thread's state (`threadAttention`, `threadWord`)
+// that Threads paints as its status: whose turn it is; the workflow its progress
+// decoration paints while the thread waits on the agent, saying that workflow's word
+// (`workflowWord`); and its line, the thread's word wherever no such receipt says it,
+// else how many of its messages the user has not read, with Draft appended while an
+// unsent reply or edit waits. A stalled receipt, or one waiting on a dialog in the
+// terminal, paints no progress (`progressFace`), so the line says its word.
 export function threadMarks(thread: ThreadRecord, agent: string, hasDraft: boolean) {
   const attention = threadAttention(thread, agent);
   const onUser = attention?.turn === "user";
   const receipt = attention?.turn === "agent" ? attention.workflow : null;
   const unread = thread.unread.length;
-  // The thread's word, said by whoever says it (`threadAttention`), or Leaf's count of
-  // what it holds unread, with Draft appended while an unsent reply or edit waits.
-  const base =
-    (attention &&
-      (!receipt || receipt.state === "stalled" || receipt.reason !== null) &&
-      attention.word) ||
-    (unread ? leafSays(`${unread} unread`) : null);
+  // The thread's word, said by whoever says it (`threadWord`), or Leaf's count of what
+  // it holds unread, with Draft appended while an unsent reply or edit waits.
+  const word =
+    !receipt || receipt.state === "stalled" || receipt.reason !== null
+      ? threadWord(thread, agent)
+      : null;
+  const base = word || (unread ? leafSays(`${unread} unread`) : null);
   const line = withDraft(base, hasDraft);
   return {
     userAttention: onUser

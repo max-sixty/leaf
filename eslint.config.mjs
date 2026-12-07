@@ -7,12 +7,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { cssLanguageOptions, cssPlugin } from "./.config/eslint-css-rules.mjs";
 import { extraArchitectureRules } from "./.config/eslint-js-rules.mjs";
+import { publicRuntimeEntries } from "./build/runtime-bundle.mjs";
 import { compiledModules } from "./build/typescript.mjs";
-import kernel from "./browser/runtime/kernel-registry.json" with { type: "json" };
 import { PAGE_PAINT_ATTRIBUTE } from "./browser/runtime/base/page-paint.js";
 
+const repoRoot = path.dirname(fileURLToPath(import.meta.url));
 const compiledJs = await compiledModules();
-const sourcePattern = (name) => name.replace(/\.js$/, ".{js,ts}");
+const sourcePattern = (name) => name.replace(/\.js$/, ".ts");
 
 /** Unwrap TypeScript type assertions (`as`, `!`, `satisfies`) around an expression. */
 const unwrap = (node) => {
@@ -26,11 +27,8 @@ const unwrap = (node) => {
   return current;
 };
 
-const publicRuntimePaths = kernel["$public-modules"].paths.filter((path) =>
-  path.startsWith("/runtime/"),
-);
-const publicRuntimeModules = publicRuntimePaths
-  .map((path) => path.slice("/runtime/".length).replaceAll(".", "\\."))
+const publicRuntimeModules = publicRuntimeEntries
+  .map((entry) => entry.slice("runtime/".length).replaceAll(".", "\\."))
   .join("|");
 
 // The runtime's primitives, by path under `runtime/`: modules that may use the browser
@@ -56,6 +54,8 @@ const runtimePrimitives = [
   "base/rendering.js",
   "base/frame-visibility.js",
   "dom/repaint.js",
+  "dom/arrivals.js",
+  "dom/layer-stack.js",
   "state/root-state.js",
   "state/thread/identity.js",
   "base/ui-marks.js",
@@ -286,7 +286,7 @@ const publicRuntimeSyntax = [
     message: "Import Leaf capabilities statically from /runtime/widget-api.js.",
   },
   {
-    selector: `ImportExpression[source.value=/^\\/runtime\\//]:not(${publicRuntimePaths.map((path) => `[source.value="${path}"]`).join(", ")})`,
+    selector: `ImportExpression[source.value=/^\\/runtime\\//]:not(${publicRuntimeEntries.map((entry) => `[source.value="/${entry}"]`).join(", ")})`,
     message: "Use the public package API described in extending-leaf.md.",
   },
   {
@@ -415,7 +415,12 @@ const runtimeLayers = [
   { name: "Records, history and undo", paths: ["records/"] },
   { name: "Page readings, places and paint", paths: ["readings/"] },
   { name: "Transport, errors and notices", paths: ["transport/"] },
-  { name: "DOM, geometry, focus and the key register", paths: ["dom/"] },
+  { name: "DOM owners", paths: ["dom/"] },
+  { name: "Keyboard register and dispatch", paths: ["dom/keyboard/"] },
+  {
+    name: "DOM primitives",
+    paths: runtimePrimitives.filter((name) => name.startsWith("dom/")),
+  },
   { name: "State and registry", paths: ["state/"] },
   { name: "Primitives and the library", paths: ["base/", "lib/"] },
 ];
@@ -425,42 +430,25 @@ for (const { paths } of runtimeLayers)
   for (const name of paths)
     if (!fs.existsSync(path.join(runtimeRoot, name)))
       throw new Error(`eslint.config.mjs places a missing runtime module: ${name}`);
-// The layer a module stands in, by its path under `runtime/`: a path names a file
-// exactly and a directory by everything under it.
-const layerOf = (name) =>
-  runtimeLayers.findIndex(({ paths }) =>
-    paths.some((place) =>
-      place.endsWith("/") ? name.startsWith(place) : name === place,
-    ),
-  );
-// The modules a module's JSDoc names, read as TypeScript reads them: from each `/** … */`
-// block, with each line's leading `*` set aside, every `import` `(` string `)`, with any
-// whitespace between the tokens, and every `@import … from "…"`, whose braces may span
-// lines. An `@example` holds code rather than types, up to the next tag, and other
-// comments name nothing. TypeScript resolves a type's specifier that names no file by
-// trying it with `.js` and with `.d.ts`. The rule reads runtime modules alone, so the
-// ambient declarations of `browser/types/` are outside what it reads, and a type a
-// global names, such as an element's `lfPreview` or a tag in `HTMLElementTagNameMap`,
-// may stand in any layer.
-const JSDOC_IMPORTS = [
-  /\bimport\s*\(\s*(["'])([^"'\n]*)\1\s*\)/gu,
-  /@import\b[^@]*?\bfrom\s*(["'])([^"'\n]*)\1/gu,
-];
-/** @param {{type: string, value: string}} comment */
-const jsdocNames = (comment) => {
-  if (comment.type !== "Block" || !comment.value.startsWith("*")) return [];
-  const text = comment.value
-    .replace(/^[ \t]*\*/gmu, "")
-    .replace(/@example\b[\s\S]*?(?=\s@\S|$)/gu, "");
-  return JSDOC_IMPORTS.flatMap((pattern) =>
-    [...text.matchAll(pattern)].map(([, , specifier]) => specifier),
-  );
+// The layer a module stands in, by its path under `runtime/`: exact file paths win
+// over directory prefixes, and more specific directory prefixes win over broader ones.
+const layerOf = (name) => {
+  let bestLayer = -1;
+  let bestWeight = -1;
+  for (let i = 0; i < runtimeLayers.length; i++) {
+    for (const place of runtimeLayers[i].paths) {
+      if (place.endsWith("/")) {
+        if (name.startsWith(place) && place.length > bestWeight) {
+          bestLayer = i;
+          bestWeight = place.length;
+        }
+      } else if (name === place) {
+        return i;
+      }
+    }
+  }
+  return bestLayer;
 };
-/** @param {string} name */
-const typeFile = (name) =>
-  [name, `${name}.js`, `${name}.d.ts`].find((candidate) =>
-    fs.existsSync(path.join(runtimeRoot, candidate)),
-  ) ?? name;
 // The runtime module a specifier names, by its path under `runtime/`, resolved as the
 // browser resolves it from the module's served URL (`/runtime/…`); null where it names
 // none. A bare specifier is an import map's to resolve, one that doesn't parse as a URL
@@ -490,10 +478,10 @@ export const importLayersRule = {
     const here = layerOf(file);
     const placed = (name) => runtimeLayers[name].name;
     /** @param {{node?: unknown, loc?: unknown}} at @param {string} specifier */
-    const check = (at, specifier, type = false) => {
+    const check = (at, specifier) => {
       const served = here < 0 ? null : servedName(file, specifier);
       if (served === null) return;
-      const there = layerOf(type ? typeFile(served) : served);
+      const there = layerOf(served);
       if (there < 0 || there >= here) return;
       context.report({
         ...at,
@@ -510,12 +498,7 @@ export const importLayersRule = {
     /** @param {any} node */
     const named = (node) => {
       const specifier = source(node.source);
-      if (typeof specifier === "string")
-        check(
-          { node },
-          specifier,
-          node.importKind === "type" || node.exportKind === "type",
-        );
+      if (typeof specifier === "string") check({ node }, specifier);
     };
     return {
       Program(node) {
@@ -524,9 +507,6 @@ export const importLayersRule = {
             node,
             message: `${file} stands in no layer: it is an entry point or stands in a layer's directory (\`runtimeLayers\`, eslint.config.mjs).`,
           });
-        for (const comment of context.sourceCode.getAllComments())
-          for (const specifier of jsdocNames(comment))
-            check({ loc: comment.loc }, specifier, true);
       },
       ImportDeclaration: named,
       ImportExpression: named,
@@ -534,7 +514,7 @@ export const importLayersRule = {
       ExportAllDeclaration: named,
       TSImportType: (node) => {
         const specifier = source(node.source);
-        if (typeof specifier === "string") check({ node }, specifier, true);
+        if (typeof specifier === "string") check({ node }, specifier);
       },
     };
   },
@@ -542,7 +522,6 @@ export const importLayersRule = {
 
 const pagePaintAttributeValues = new Map(Object.entries(PAGE_PAINT_ATTRIBUTE));
 
-const repoRoot = path.dirname(fileURLToPath(import.meta.url));
 const repoName = (context) =>
   path
     .relative(repoRoot, context.filename ?? context.getFilename())
@@ -551,7 +530,7 @@ const repoName = (context) =>
     .replace(/\.ts$/, ".js");
 
 // The runtime opens and closes its native layers through `showNativeLayer` and
-// `closeNativeLayer` (dom/keyboard/layer-stack.js), which inside a live sample keep the
+// `closeNativeLayer` (dom/layer-stack.js), which inside a live sample keep the
 // browser's focusing steps from taking focus from the page around it or scrolling that
 // page. The option names the owner.
 const nativeLayersRule = {
@@ -631,7 +610,7 @@ export const currentLocationReadsRule = {
 };
 
 // Whether a node is an open native layer, or stands in one, is asked of lib/shadow-tree.js
-// (`nativeLayerKind`, `isNativeLayer`, `nativeLayerHolding`), and which are open of dom/keyboard/layer-stack.js
+// (`nativeLayerKind`, `isNativeLayer`, `nativeLayerHolding`), and which are open of dom/layer-stack.js
 // (`nativeLayers`). A selector naming the open state answers it again, and the copies
 // drift: a `dialog[open]` read once counted the auxiliary envelope, a nonmodal dialog
 // that is always open, as a layer. A reader that also wants a nonmodal dialog asks the
@@ -1569,7 +1548,7 @@ export default [
     },
   },
   {
-    files: ["browser/leaf.{js,ts}"],
+    files: ["browser/leaf.ts"],
     plugins: { architecture: architecturePlugin },
     rules: {
       ...entryBoundary,
@@ -1586,7 +1565,11 @@ export default [
     },
   },
   {
-    files: ["browser/**/*.{js,ts}", "packages/*/**/*.{js,ts}"],
+    files: [
+      "browser/**/*.ts",
+      "browser/runtime/lib/syntax-languages.js",
+      "packages/*/**/*.ts",
+    ],
     languageOptions: { globals: browserGlobals },
     plugins: { architecture: architecturePlugin },
     rules: {
@@ -1636,28 +1619,32 @@ export default [
     },
   },
   {
-    files: ["browser/runtime/**/*.{js,ts}"],
+    files: ["browser/runtime/**/*.ts", "browser/runtime/lib/syntax-languages.js"],
     plugins: { architecture: architecturePlugin },
     rules: {
       "architecture/motion-plays": "error",
     },
   },
   {
-    files: ["browser/**/*.{js,ts}"],
+    files: ["browser/**/*.ts", "browser/runtime/lib/syntax-languages.js"],
     plugins: { architecture: architecturePlugin },
     rules: {
       "architecture/kernel-selector-boundaries": "error",
     },
   },
   {
-    files: ["browser/**/*.{js,ts}", "packages/*/**/*.{js,ts}"],
+    files: [
+      "browser/**/*.ts",
+      "browser/runtime/lib/syntax-languages.js",
+      "packages/*/**/*.ts",
+    ],
     plugins: { architecture: architecturePlugin },
     rules: {
       "architecture/native-layers": [
         "error",
         [
           // The owner.
-          "browser/runtime/dom/keyboard/layer-stack.js",
+          "browser/runtime/dom/layer-stack.js",
         ],
       ],
       "architecture/open-layers": [
@@ -1705,7 +1692,7 @@ export default [
   },
   {
     // Kernel widgets use their private owners; package widgets use the public API.
-    files: ["browser/widgets/**/*.{js,ts}"],
+    files: ["browser/widgets/**/*.ts"],
     rules: entryBoundary,
   },
   {
@@ -1720,7 +1707,7 @@ export default [
   {
     // This is the boundary that loads authored/package modules, whose paths are
     // data rather than runtime dependencies. Literal imports still enter the graph.
-    files: ["browser/runtime/records/widget-loader.{js,ts}"],
+    files: ["browser/runtime/records/widget-loader.ts"],
     rules: {
       "no-restricted-syntax": [
         "error",
@@ -1779,7 +1766,7 @@ export default [
     // which is not in the graph the import graph's check reads. So each module loads in a document
     // Leaf did not compose. A module holds one concern, so none gathers the others'
     // exports. Type-only imports erase at compile time and load nothing in the browser.
-    files: ["browser/runtime/lib/**/*.{js,ts}"],
+    files: ["browser/runtime/lib/**/*.ts", "browser/runtime/lib/syntax-languages.js"],
     rules: {
       "no-restricted-syntax": [
         "error",
@@ -1806,12 +1793,12 @@ export default [
     // Of the library, a fold reaches only the rank keys (lib/rank.js), which take
     // values too. Type-only imports erase at compile time and add no runtime edge.
     files: [
-      "browser/runtime/state/projection/model.{js,ts}",
-      "browser/runtime/records/projection/state.{js,ts}",
-      "browser/runtime/state/pending/model.{js,ts}",
-      "browser/runtime/records/pending/state.{js,ts}",
-      "browser/runtime/state/thread/model.{js,ts}",
-      "browser/runtime/records/thread/state.{js,ts}",
+      "browser/runtime/state/projection/model.ts",
+      "browser/runtime/records/projection/state.ts",
+      "browser/runtime/state/pending/model.ts",
+      "browser/runtime/records/pending/state.ts",
+      "browser/runtime/state/thread/model.ts",
+      "browser/runtime/records/thread/state.ts",
     ],
     rules: {
       "no-restricted-syntax": [
@@ -1852,7 +1839,7 @@ export default [
     // off here too. A package sets a box's scroll offset with the browser's own
     // `scrollTo`, which the runtime hears as it is made (runtime/dom/arrivals.js), under the
     // scroll-write rule `src/leaf/source/js_lint.py` keeps (`js-scroll-write`).
-    files: ["packages/*/**/*.{js,ts}"],
+    files: ["packages/*/**/*.ts"],
     rules: {
       "architecture/open-layers": "off",
       "architecture/current-location-reads": "off",

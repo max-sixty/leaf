@@ -3,6 +3,10 @@ import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { ShowHeld } from "/runtime/effect-widget.js";
+import "/runtime/host/widget-seat.js";
+import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
+import { afterDraw } from "/runtime/readings/effect-root.js";
+import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   AtlasPlan,
   ShowAtlasChildren,
@@ -54,12 +58,22 @@ test("Show latest requests the latest from the plan's children", () =>
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("a revision that replaces the overview at the same address leaves Show latest enabled", async () => {
-  const main = document.createElement("main");
-  main.innerHTML =
+  adoptRegistry({
+    "lf-atlas-plan": {},
+    $modules: { "lf-atlas-plan": true },
+  });
+  const tpl = document.createElement("template");
+  tpl.innerHTML =
     '<section id="overview"><button class="atlas-refresh" disabled>Show latest</button></section>' +
     '<lf-atlas-plan id="plan" overview="overview" label="Plan"><div data-atlas-pending></div></lf-atlas-plan>';
+  const main = document.createElement("main");
   document.body.append(main);
-  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const tree = mountTree(main, walkSource(tpl.content));
+  const flush = async () => {
+    await afterDraw(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await afterDraw(() => {});
+  };
   const button = () => main.querySelector(".atlas-refresh");
   try {
     await flush();
@@ -72,6 +86,7 @@ test("a revision that replaces the overview at the same address leaves Show late
     await flush();
     assert.equal(button()?.hasAttribute("disabled"), false);
   } finally {
+    tree.close();
     main.remove();
   }
 });

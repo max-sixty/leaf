@@ -27,6 +27,11 @@ from typing import cast
 PLUGIN_ROOT = Path(__file__).resolve().parents[3]
 
 
+def launcher() -> Path:
+    """Path to this Leaf install's `bin/leaf` launcher, read from `PLUGIN_ROOT`."""
+    return PLUGIN_ROOT / "bin" / "leaf"
+
+
 EVENTS_FILE = "events.jsonl"
 
 

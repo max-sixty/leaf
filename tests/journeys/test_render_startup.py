@@ -582,8 +582,28 @@ def test_bad_shadow_words_after_upgrade_keep_the_page_usable(browser, serve):
         "shadow": True,
         "example": '<lf-probe id="probe"></lf-probe>',
     }
-    widget = """import {shadowStage} from '/runtime/widget-api.js';
-customElements.define('lf-probe',class extends HTMLElement {connectedCallback(){if (this._init) return; this._init = true;const p=document.createElement('p');p.textContent='Good words';shadowStage(this,[p]);}});"""
+    widget = """import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { shadowStage } from '/runtime/widget-api.js';
+const StageProbe = Mount.make('StageProbe', {}, (node) =>
+  Effect.sync(() => {
+    const p = document.createElement('p');
+    p.textContent = 'Good words';
+    shadowStage(node, [p]);
+    return Component.noop;
+  }),
+);
+const Probe = Html.component({
+  name: 'lf-probe',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => h.div.attr('data-stage', '').onMount(StageProbe()),
+});
+export default defineWidget('lf-probe', Probe);"""
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     held = []
     page.route("**/api/state*", lambda r: held.append(r))
@@ -599,7 +619,7 @@ customElements.define('lf-probe',class extends HTMLElement {connectedCallback(){
     )
     expect(page.locator("body")).to_have_attribute("data-lf-upgraded", "1")
     page.evaluate(
-        """async()=>{const host=document.querySelector('lf-probe');host.shadowRoot.append(document.createTextNode('Broken author words'));const {textNodesUnder}=await window.__lfCheckApi();[...textNodesUnder(document.body)];}"""
+        """async()=>{const stage=document.querySelector('lf-probe [data-stage]');stage.shadowRoot.append(document.createTextNode('Broken author words'));const {textNodesUnder}=await window.__lfCheckApi();[...textNodesUnder(document.body)];}"""
     )
     assert page.evaluate("document.documentElement.hasAttribute('data-lf-interactive')")
     expect(

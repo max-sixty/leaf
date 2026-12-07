@@ -744,21 +744,21 @@ def test_single_heading_parts_keep_their_contents_in_the_window(request, serve, 
     source = leaf_page(
         "single-heading parts",
         '<header><h1>Study</h1></header><lf-parts id="parts">'
-        '<lf-part id="short-spine" label="Short spine">'
-        '<article class="layout-column"><lf-toc id="toc-short-spine"></lf-toc>'
+        '<lf-part id="short-spine" label="Short spine" class="layout-column">'
+        '<lf-toc id="toc-short-spine"></lf-toc>'
         '<h2 id="h-short">Only one heading</h2>'
-        "<p>Short paragraph.</p></article></lf-part>"
-        '<lf-part id="hidden-spine" label="Hidden spine">'
-        '<article class="layout-column"><lf-toc id="toc-hidden-spine"></lf-toc>'
+        "<p>Short paragraph.</p></lf-part>"
+        '<lf-part id="hidden-spine" label="Hidden spine" class="layout-column">'
+        '<lf-toc id="toc-hidden-spine"></lf-toc>'
         "<p>Intro before details.</p>"
         '<details id="hidden-details"><summary>More</summary>'
         '<h2 id="h-hidden">Hidden single heading</h2>'
-        '<div style="height: 1200px"></div></details></article></lf-part>'
-        '<lf-part id="outline-part" label="Outline part">'
-        '<div class="layout-sidebar"><aside><div class="layout-track">'
+        '<div style="height: 1200px"></div></details></lf-part>'
+        '<lf-part id="outline-part" label="Outline part" class="layout-sidebar">'
+        '<aside><div class="layout-track">'
         '<lf-toc id="toc-outline"></lf-toc></div></aside>'
         '<article class="layout-column"><h2 id="h-outline">Only outline heading</h2>'
-        f"<p>{'Paragraph. ' * 250}</p></article></div></lf-part></lf-parts>",
+        f"<p>{'Paragraph. ' * 250}</p></article></lf-part></lf-parts>",
         layout=None,
     )
     page = open_page(request.getfixturevalue(engine), live_url(serve(source)))

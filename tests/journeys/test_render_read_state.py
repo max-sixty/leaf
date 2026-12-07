@@ -399,7 +399,9 @@ def test_a_reply_in_a_diff_thread_draws_where_the_user_is_and_waits_elsewhere(
     url = serve(LONG_LINE_DIFF_PAGE)
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", MULTI_HUNK_PATCH)
     page = open_page(browser, url)
-    page.wait_for_function("document.querySelector('lf-diff.lf-rendered') !== null")
+    page.wait_for_function(
+        "document.querySelector('lf-diff[data-lf-rendered]') !== null"
+    )
     _select_new_route(page)
     expect(page.locator(".lf-fab-bar")).to_be_visible()
     write(page.locator(".lf-composer leaf-text"), "Can this route stay?")
@@ -480,7 +482,9 @@ def test_a_page_seat_the_open_panel_stands_over_is_not_read(
     url = serve(LONG_LINE_DIFF_PAGE)
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", MULTI_HUNK_PATCH)
     page = open_page(browser, url)
-    page.wait_for_function("document.querySelector('lf-diff.lf-rendered') !== null")
+    page.wait_for_function(
+        "document.querySelector('lf-diff[data-lf-rendered]') !== null"
+    )
     _select_new_route(page)
     expect(page.locator(".lf-fab-bar")).to_be_visible()
     write(page.locator(".lf-composer leaf-text"), "Can this route stay?")

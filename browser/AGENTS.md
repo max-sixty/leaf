@@ -125,14 +125,15 @@ header lists what it credits.
   opened card scrolls, to open clear of its target, and a field in flow, to keep its
   controls in view (`records/thread/reply-landing.js`). Owners:
   `annotations/annotation-overlay/comment-placement.js` and `thread-preview.js`.
-- **Readable content comes before activation.** Authored HTML paints while modules load
-  and stays in the light DOM, where CSS owns its first layout. Each control waits only
-  for the behavior it needs, and nothing holds the document behind widget readiness.
+- **One single tree owns authored markup and widgets.** The server delivers authored
+  body markup inside `<template id="lf-source">`, and boot mounts one Effect UI tree
+  directly into `<body>`. Each widget renders inside a `Seat` that draws the authored
+  children as its loading fallback while its module loads and swaps in the widget once
+  ready.
 - **A widget grows with its content** and keeps its visible geometry as its state
   updates. It scrolls inside itself only where its task needs a region kept in view
   while its contents move, or for a live stream, and then declares
-  `--lf-holds-height: 1`. Checks: the widget quality checks `keeps-first-box` and
-  `grows-with-content`.
+  `--lf-holds-height: 1`. Check: the widget quality check `grows-with-content`.
 - **Room is held only for what will be drawn.** A state that may never come, such as a
   failed save, shows in a slot already on screen, and the user's gesture makes the room
   it needs. Feedback may repaint a control or change its label, never its size
@@ -229,9 +230,7 @@ pressing it opens, or the fact it stands for, so the user can judge before going
   such as a walk or an arrow key, reads nothing, since that place is what the user asked
   for, and `K` reads it on demand
   (`test_a_walk_s_landing_previews_nothing_and_tab_reads_it`). A preview the user put
-  away stays away until they aim again. A `title` is its writer's: the browser shows it
-  to a pointer and Leaf's preview to focus and a finger, so two tooltips never stand
-  together, and Leaf's own controls write none.
+  away stays away until they aim again.
 - **A preview says what its target doesn't**: where a link or mark leads, the fact
   behind a compact face, a symbol's name and keys, and words a box cut short. It never
   repeats what the target or its neighbours show whole, and a figure or drawing previews
@@ -342,16 +341,11 @@ a local write, such as a hover or a focus move, into a restyle of the whole page
 chrome. Prefer a class that names the targets, or a condition its owner sets on the
 styled element or its parent, such as a property a style query reads. The lints that
 catch these traps each say why in their comment: `css-selector-subject-key`,
-`css-has-typed-subject`, `css-has-sibling-subject`,
-`css-no-has-focus`, `css-has-named-anchor` (`src/leaf/source/css_lint.py`).
-No lint catches a `:has(> …)` asked again for each element a later compound tests, a
-focus mark read in a compound before a subject that names only a type, a `:has()` on the
-chrome root, `body` or `html`, an explicit `inherit` of a property that doesn't inherit,
-a `::highlight()` rule that names no element, or a position counted from the end of
-every box's children; the sheets and comments that avoid them say why
-(`styles/components/prose-face.css`, the sticky row names; the `css-no-has-focus`
-and `css-has-typed-subject` comments; `layouts.css`, `--lf-prose-measure`;
-`runtime/marks.css`; `styles/components/rendered.css`). Count what each write restyles
+`css-has-typed-subject`, `css-has-sibling-subject`, `css-no-has-focus`,
+`css-has-named-anchor`, `css-highlight-keyed`, `css-focus-ancestor-type`, and
+`css-from-end-position` (`src/leaf/source/css_lint.py`). No lint catches an explicit
+`inherit` of a property that doesn't inherit (`layouts.css`, `--lf-prose-measure`).
+Count what each write restyles
 with `leaf-dev bench --read count` (`styles`, Chromium's count), and measure Firefox with
 `--browser firefox`.
 
@@ -469,26 +463,24 @@ state in Effect Atoms. Where code a change touches is awkward
 to work with, move it toward that form rather than working around it; root `AGENTS.md`,
 "Responsiveness", says how the move weighs against speed.
 
-Every content widget, bundled or not, is its declaration plus, if it draws anything, an
-Effect UI component defined with `defineWidget` (`runtime/effect-widget.js`); one that
-draws nothing has no module, and Leaf sets on its element what its declaration states.
-Leaf draws the page as one Effect UI tree with itself as the root
-(`runtime/records/leaf-root.js`), and each widget's element as a seat in that tree,
-which draws the widget's component and the author's children
-(`runtime/effect-widget.js`, header). Every widget draws in the page's document beside
-what the author wrote, so a reader that takes the author's blocks, headings or words
-from the document asks `authorWrote` (`runtime/base/ui-marks.js`).
-Leaf's own elements that draw no view but act on the author's nodes, as `lf-suggestion`
-does, stay plain custom elements (`runtime/host/element-integration.ts`), since
-`Contribute` couldn't carry what they offer without growing the package interface
-(`widgets/lf-suggestion.js` says what). Leaf's chrome draws with Effect UI a whole
-surface at a time: its owner mounts one root with `mountChrome`
-(`readings/effect-root.ts`), gives it props and hears its events, and the surface
-composes its parts as child components. Never slice a control or fragment out of an
-imperative owner into a root of its own: port the enclosing surface top-down, or draw
-the fragment with its owner's plain DOM renderer until then. Each component keeps one
-renderer from first paint through live updates, and imperative rendering of generated UI
-stays only for a requirement Effect UI can't meet, recorded beside it.
+Every widget with a module, bundled, packaged, or page-local, is its declaration plus an
+Effect UI component exported as `default` from `defineWidget(tag, component, options)`
+(`runtime/effect-widget.js`); one that draws nothing has no module, and `AuthoredTree`
+sets its declared marks on the element. Leaf draws the page as one Effect UI tree rooted
+directly in `<body>` (`runtime/records/leaf-root.js`, `runtime/readings/authored-tree.js`),
+and each widget's `Seat` (`runtime/host/widget-seat.js`) draws the outer `<tag>` (with
+authored attributes, declared marks, and `data-lf-rendered` or `data-lf-failed`), loads
+the widget module with `Component.lazy`, and renders the component's inner view. Every
+widget draws in the page's document beside what the author wrote, so a reader that takes
+the author's blocks, headings or words from the document asks `authorWrote`
+(`runtime/base/ui-marks.js`). Leaf's chrome draws with Effect UI a whole surface at a
+time: its owner mounts one root with `mountChrome` (`readings/effect-root.ts`), gives it
+props and hears its events, and the surface composes its parts as child components. Never
+slice a control or fragment out of an imperative owner into a root of its own: port the
+enclosing surface top-down, or draw the fragment with its owner's plain DOM renderer until
+then. Each component keeps one renderer from first paint through live updates, and
+imperative rendering of generated UI stays only for a requirement Effect UI can't meet,
+recorded beside it.
 
 A port, the change that moves one view to Effect UI, is worth making because it brings
 Leaf closer to drawing everything one way. It leaves the view no harder to work on, and
@@ -508,28 +500,32 @@ the maintainer:
   `AGENTS.md`, "Responsiveness", says: its `leaf-dev bench` run, base beside head, reads
   a page full of its widget and, where the view's input work grows with what one widget
   holds, a page that grows one widget's content, and drives the input whose work grows.
-- **A widget that decorates the author's children draws in its seat** (`data-lf-gen`)
-  and places them with `authored` or `outlet`, so the port has each reader that took
-  the element's children for its drawing, or the reverse, such as a child selector,
-  name what it means: the drawing by its class, its arrival by `lf-rendered`, the
-  children by `authoredChildren`. A shadow root stays only where a library draws into
-  one of its own (`shadowStage`).
+- **A widget draws its own view inside `<tag>`** (`data-lf-gen` on generated chrome) and
+  places authored `Source` children with `drawAuthored` or `drawSource`. `Seat` writes
+  `data-lf-rendered` or `data-lf-failed` and declared scalar `value`-record attributes
+  onto `<tag>`; widgets keep all other state inside their own view wrappers (and style
+  host selectors with `:has()` when needed). A shadow root stays only where a
+  third-party library draws into one of its own inside a `Mount` (`shadowStage`).
 
 A component's effects are values its `init`, `update`, `subscriptions` and view return,
-so a Story or Scene sees each one. `init`, `update` and `view` read no node, renderer or
-cache, so an owner passes what its view needs from the page as a prop. What the
-component can derive from its props and Model, it derives where it reads them, and a
-message carries only what `update` decides. `extending-leaf.md`, "Connection and Effect
-lifetimes", owns the choice between an `inputs` listener, a Subscription and a Mount. In
-Leaf:
+so a Story or Scene sees each one. `init`, `update` and `view` read no DOM node, renderer
+or cache: `Seat` passes `widgetProps` (`runtime/effect-widget.ts`) plus each declared
+`inputs` prop derived from `Source`, `WidgetState`, `Kept`, `Views`, and `Output`, and
+reads of Leaf's page atoms run through `h.queries` (or `readObligations`/`readThreads`/
+`sourceById` over `Source` ids). What the component can derive from its props and Model,
+it derives where it reads them, and a message carries only what `update` decides.
+`extending-leaf.md`, "Connection and Effect lifetimes", owns the choice between a
+reactive query, a Subscription and a Mount. In Leaf:
 
 - An act done once is a Command that `init` or `update` returns: one of Leaf's services
   for an act beyond the component's own nodes (`runtime/effect-widget.js`, "Services"),
   `HtmlCommand` on its own nodes, or else its own `Command.make` calling Leaf's
   functions, such as `holdPlace` or `focusDestination`, on them. A service standing for
   such a function would be a second name for it.
-- A value the page reads from a widget is a member it declares and reports from its
-  Model and props (`runtime/effect-widget.js`, "Members"), never a Command.
+- A value a widget publishes to sibling consumers by `id` is reported to its `Seat` via
+  `WidgetOutput` (`outputs` in `registry.json`), and shared state inside a subtree uses
+  Effect UI `shares` / `reads` / `$.send` / `collects`, never a custom element property
+  or synthetic `CustomEvent`.
 - A Mount acquires what it needs, follows its args (`changes`) and releases what it
   holds when the view stops issuing it, all in its own scope, never in a table keyed by
   node. It acts on its nodes through Leaf's functions, tells `update` only what `update`
@@ -546,8 +542,9 @@ Leaf:
   does.
 - The view's handler (`on`), where it has the payload and timing the event needs, or a
   declared key row sends a message and decides nothing else, apart from filtering the
-  event and cancelling its default. A chrome view declares key rows
-  with `DeclareKeys` or `standKeys` (`runtime/dom/keyboard/scopes.js`);
+  event and cancelling its default. A widget declares key rows and margin entries with
+  `Contribute` (`runtime/effect-widget.js`), and a chrome view declares key rows with
+  `DeclareKeys` or `standKeys` (`runtime/dom/keyboard/scopes.js`);
   `runtime/dom/keyboard/AGENTS.md`, "Scope resolution", says which keys a focused text
   field or option keeps, and `extending-leaf.md`, "Commands and keyboard routes", which
   of a button and its key row runs the press.

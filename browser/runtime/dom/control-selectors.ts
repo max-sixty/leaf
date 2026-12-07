@@ -15,6 +15,10 @@
 // package interface too.
 import { inputs } from "../base/inputs.js";
 export const TEXT_FIELD = inputs.textField;
+// A standalone `/media/…` image marked zoomable (records/media.js; base/page-paint.js,
+// `RUNTIME_PAINT_ATTRIBUTE.mediaZoom`). Kept as a literal so this primitive stays
+// independent of `base/page-paint.js`, like `LENT_REACH_STOP` below.
+export const MEDIA_ZOOM_IMAGE = "img[data-lf-media-zoom]";
 
 // The same modifiers as the platform's own keydowns: what `ev.key` says when a modifier
 // goes down alone, ahead of the key it modifies. The dispatcher's sequence asks this to tell
@@ -100,6 +104,7 @@ export const LENT_REACH_STOP = "data-lf-lent-reach-stop";
 const TAB_STOP_REGION = `[tabindex]:not([tabindex='-1']):not([${LENT_REACH_STOP}]):not([role='tabpanel'])`;
 const REGION_SELECTORS = [
   TAB_STOP_REGION,
+  MEDIA_ZOOM_IMAGE,
   "[contenteditable]:not([contenteditable='false'])",
   "[draggable='true']",
   "[role='application']",
@@ -116,7 +121,7 @@ const REGION_SELECTORS = [
 export const DIRECT_PRESSES = DIRECT_PRESS_SELECTORS.join(",");
 export const PRESSES = PRESS_SELECTORS.join(",");
 // The controls that leave a scroll key to the browser, which scrolls for it pressed on
-// one (scrolling.js, `scrollsFor`): a link takes Enter alone, so Space too; a plain
+// one (scrolling.js, `scrollsFor`): a link or zoomable image takes Enter alone, so Space too; a plain
 // press takes no key but Enter and Space, so an arrow, PageUp, PageDown, Home or End;
 // and a radio takes the arrows that move its group's choice, so PageUp, PageDown, Home
 // or End. Every other control takes those keys itself, as a select, a range or a
@@ -124,7 +129,9 @@ export const PRESSES = PRESS_SELECTORS.join(",");
 // `role` overrides its tag's, so a native tag counts by its tag only without one: a
 // `<button role="treeitem">` is a tree's row, whose arrows the tree takes.
 const unroled = (tags: string[]) => tags.map((tag) => `${tag}:not([role])`);
-export const LINKS = [...unroled(["a[href]"]), "[role='link']"].join(",");
+export const LINKS = [...unroled(["a[href]"]), "[role='link']", MEDIA_ZOOM_IMAGE].join(
+  ",",
+);
 export const RADIOS = [...unroled(["input[type='radio']"]), "[role='radio']"].join(",");
 export const PLAIN_PRESSES = [
   LINKS,

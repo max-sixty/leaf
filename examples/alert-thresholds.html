@@ -9,7 +9,7 @@
     <style>
       /* The stage holds the totals and one pair per alert: its evidence, and beside it
          the controls that change only that alert. */
-      .alert-board {
+      lf-alert-board {
         display: grid;
         gap: var(--lf-sp-4);
         min-width: 0;
@@ -181,213 +181,6 @@
         color: var(--lf-ok-ink);
       }
     </style>
-    <script type="module">
-      import { whileInterfaceConnected } from "/runtime/widget-api.js";
-      import { keepsText } from "/runtime/lib/keeps.js";
-
-      const ALERTS = [
-        {
-          key: "rate",
-          name: "payments-5xx-rate",
-          rotation: "payments on-call",
-          today: "1%",
-          route: "page",
-          rows: {
-            "0.5%": ["over 0.5%", 31, 3],
-            "1%": ["over 1%", 12, 3],
-            "2%": ["over 2%", 4, 3],
-            "5%": ["over 5%", 1, 1],
-          },
-        },
-        {
-          key: "latency",
-          name: "payments-p99-latency",
-          rotation: "payments on-call",
-          today: "800ms",
-          route: "page",
-          rows: {
-            "600ms": ["over 600 ms", 44, 2],
-            "800ms": ["over 800 ms", 19, 2],
-            "1200ms": ["over 1,200 ms", 5, 2],
-            "2000ms": ["over 2,000 ms", 0, 0],
-          },
-        },
-        {
-          key: "declines",
-          name: "card-auth-decline-spike",
-          rotation: "payments on-call",
-          today: "2x",
-          route: "ticket",
-          rows: {
-            "1.5x": ["over 1.5×", 9, 1],
-            "2x": ["over 2×", 3, 1],
-            "3x": ["over 3×", 1, 1],
-          },
-        },
-        {
-          key: "webhooks",
-          name: "webhook-backlog",
-          rotation: "payments on-call",
-          today: "5000",
-          route: "page",
-          rows: {
-            1000: ["over 1,000", 22, 0],
-            5000: ["over 5,000", 6, 1],
-            20000: ["over 20,000", 1, 1],
-          },
-        },
-        {
-          key: "ledger",
-          name: "ledger-reconciliation-lag",
-          rotation: "finance-ops",
-          today: "90min",
-          route: "off",
-          rows: {
-            "60min": ["over 60 min", 14, 2],
-            "90min": ["over 90 min", 7, 2],
-            "180min": ["over 180 min", 2, 2],
-          },
-        },
-        {
-          key: "cert",
-          name: "gateway-cert-expiry",
-          rotation: "payments on-call",
-          today: "14d",
-          route: "ticket",
-          rows: {
-            "30d": ["under 30 days", 1, 1],
-            "14d": ["under 14 days", 1, 1],
-            "7d": ["under 7 days", 1, 1],
-          },
-        },
-      ];
-      const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
-
-      function outcome(alert, values) {
-        const route = values[`${alert.key}-route`];
-        const [, fired, real] = alert.rows[values[`${alert.key}-threshold`]];
-        const seen = Math.max(...Object.values(alert.rows).map((row) => row[2]));
-        const missed = seen - (route === "off" ? 0 : real);
-        const head =
-          route === "page"
-            ? `${plural(fired, "page")} to ${alert.rotation}: ${real} real, ${fired - real} false`
-            : route === "ticket"
-              ? `${plural(fired, "ticket")}: ${real} real, ${fired - real} false`
-              : "Off: nothing fires";
-        const tail = !seen
-          ? ""
-          : missed
-            ? ` · misses ${plural(missed, "real incident")}`
-            : ` · catches ${seen === 1 ? "the" : `all ${seen}`} real`;
-        const tone = missed
-          ? "danger"
-          : route === "page" && fired > real
-            ? "warn"
-            : "ok";
-        return { route, fired, real, missed, text: head + tail, tone };
-      }
-
-      function totals(values) {
-        const sum = { oncall: 0, false: 0, finance: 0, tickets: 0, missed: 0 };
-        for (const alert of ALERTS) {
-          const result = outcome(alert, values);
-          sum.missed += result.missed;
-          if (result.route === "ticket") sum.tickets += result.fired;
-          if (result.route !== "page") continue;
-          const finance = alert.rotation === "finance-ops";
-          if (finance) sum.finance += result.fired;
-          if (!finance || values["finance-counts"]) {
-            sum.oncall += result.fired;
-            sum.false += result.fired - result.real;
-          }
-        }
-        return sum;
-      }
-
-      const keepsTone = (element, tone) => {
-        if (element.dataset.tone !== tone) element.dataset.tone = tone;
-      };
-
-      function paint(values, today) {
-        for (const alert of ALERTS) {
-          const pair = document.getElementById(`alert-${alert.key}`);
-          const chosen = values[`${alert.key}-threshold`];
-          for (const row of pair.querySelectorAll("tr[data-threshold]"))
-            row.classList.toggle("chosen", row.dataset.threshold === chosen);
-          const result = outcome(alert, values);
-          const line = pair.querySelector("[data-outcome]");
-          keepsText(line, result.text);
-          keepsTone(line, result.tone);
-        }
-        const now = totals(values);
-        const before = totals(today);
-        for (const item of document.querySelectorAll("[data-total]")) {
-          const key = item.dataset.total;
-          keepsText(item.querySelector("strong"), now[key]);
-          keepsText(
-            item.querySelector("span"),
-            key === "oncall"
-              ? `of ${values.budget} allowed · today ${before[key]}`
-              : `today ${before[key]}`,
-          );
-          keepsTone(
-            item,
-            key === "oncall"
-              ? now.oncall > values.budget
-                ? "danger"
-                : "ok"
-              : ["missed", "false"].includes(key)
-                ? now[key]
-                  ? "danger"
-                  : "ok"
-                : "",
-          );
-        }
-      }
-
-      function instruction(values) {
-        const settings = ALERTS.map((alert) => {
-          const route = values[`${alert.key}-route`];
-          const [label] = alert.rows[values[`${alert.key}-threshold`]];
-          const action =
-            route === "page"
-              ? `page ${alert.rotation}`
-              : route === "ticket"
-                ? "open a ticket"
-                : "off";
-          return `${alert.name} ${label}, ${action}`;
-        });
-        return (
-          `Apply these settings to payments-api's alerts in the monitoring config: ${settings.join("; ")}. ` +
-          `Hold payments on-call to ${values.budget} pages per 30 days` +
-          `${values["finance-counts"] ? ", counting finance-ops pages" : ""}, ` +
-          "and show me the config diff."
-        );
-      }
-
-      // What each alert does today: the replay's other column of comparison.
-      const today = {
-        budget: 10,
-        "finance-counts": false,
-        ...Object.fromEntries(
-          ALERTS.flatMap((alert) => [
-            [`${alert.key}-threshold`, alert.today],
-            [`${alert.key}-route`, alert.route],
-          ]),
-        ),
-      };
-      const playground = document.getElementById("alert-playground");
-      whileInterfaceConnected(playground, (signal) => {
-        const draw = () => {
-          const { values } = playground;
-          if (!values) return;
-          paint(values, today);
-          playground.instruction = instruction(values);
-        };
-        playground.addEventListener("change", draw, { signal });
-        draw();
-      });
-    </script>
   </head>
   <body>
     <main class="layout-column">
@@ -421,7 +214,7 @@
               finance-ops pages in the budget</label
             >
           </aside>
-          <div class="alert-board">
+          <lf-alert-board id="alert-board" class="alert-board">
             <dl
               class="alert-totals"
               aria-label="Last 30 days with these settings"
@@ -920,7 +713,7 @@
                 </fieldset>
               </section>
             </div>
-          </div>
+          </lf-alert-board>
           <lf-playground-output id="alert-instruction">
             Apply these alert settings to payments-api's monitoring config and show me
             the config diff.

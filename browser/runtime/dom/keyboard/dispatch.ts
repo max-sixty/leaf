@@ -115,7 +115,7 @@ import { takesLetters } from "../focus-targets.js";
 import { focused, recoveredLabelFocus } from "../focus.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import { invoke, scopesAt, scopesFor, scopeIdentity, settleKeys } from "./scopes.js";
-import { nativeModes } from "./layer-stack.js";
+import { nativeModes } from "../layer-stack.js";
 import {
   composedParentNode,
   renderedUnder,

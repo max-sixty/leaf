@@ -17,6 +17,7 @@ from render_harness import (
     _traffic,
     consume_browser_errors,
     expect_preview_words,
+    hold_routes,
     holding,
     http_error_console,
     leaf_page,
@@ -238,14 +239,14 @@ def test_a_presence_read_crossing_freshness_returns_to_the_current_lease(
             crossed.append(response.json()["reading"])
             route.fulfill(response=response)
 
-        page.route("**/api/state*", crossing)
-        release_lease(lease)
-        page.wait_for_function(
-            "read => read().authoritative.listening === false", arg=runtime
-        )
-        assert crossed, "the state read did not cross the temporary lease"
-        told(page)
-        page.unroute_all(behavior="wait")
+        with hold_routes(page):
+            page.route("**/api/state*", crossing)
+            release_lease(lease)
+            page.wait_for_function(
+                "read => read().authoritative.listening === false", arg=runtime
+            )
+            assert crossed, "the state read did not cross the temporary lease"
+            told(page)
 
 
 def test_status_changes_coalesce_behind_one_state_read(browser, serve):
@@ -362,30 +363,28 @@ def test_a_state_read_waits_while_news_answers_and_ends_when_a_look_fails(
     """
     page = open_page(browser, serve(LONG_PAGE), init_script=COUNT_ASKS + HELD_BOUNDS)
     open_threads(page)
-    held = []
-    page.route("**/api/state*", lambda route: held.append(route))
-    append_carried_log_record(
-        serve.page_dir,
-        {"kind": "comment", "author": "user", "revision": 1, "text": "Slow."},
-    )
-    holding(page, held, 1, "the read the news asked for")
-    # A read ten times as slow as the slowest the deployment answered.
-    assert page.evaluate("ms => window.__lfOutlast(ms)", 40_000) == [], (
-        "a read the server was still answering ended on time"
-    )
-    looked_since(page)
-    held[0].continue_()
-    notice = page.locator(".lf-fp-joined .lf-thread-news")
-    expect_preview_words(notice, "1 new thread")
+    with hold_routes(page, "**/api/state*") as held:
+        append_carried_log_record(
+            serve.page_dir,
+            {"kind": "comment", "author": "user", "revision": 1, "text": "Slow."},
+        )
+        holding(page, held, 1, "the read the news asked for")
+        # A read ten times as slow as the slowest the deployment answered.
+        assert page.evaluate("ms => window.__lfOutlast(ms)", 40_000) == [], (
+            "a read the server was still answering ended on time"
+        )
+        looked_since(page)
+        held.pop(0).continue_()
+        notice = page.locator(".lf-fp-joined .lf-thread-news")
+        expect_preview_words(notice, "1 new thread")
 
-    append_carried_log_record(
-        serve.page_dir,
-        {"kind": "comment", "author": "user", "revision": 1, "text": "Gone."},
-    )
-    holding(page, held, 2, "the read the next news asked for")
-    page.route("**/api/news*", refuse)
-    expect(panel_field(page)).to_have_attribute("placeholder", OFFLINE)
-    page.unroute_all(behavior="ignoreErrors")
+        append_carried_log_record(
+            serve.page_dir,
+            {"kind": "comment", "author": "user", "revision": 1, "text": "Gone."},
+        )
+        holding(page, held, 1, "the read the next news asked for")
+        page.route("**/api/news*", refuse)
+        expect(panel_field(page)).to_have_attribute("placeholder", OFFLINE)
 
 
 def test_a_widget_presents_its_authored_state_offline_and_the_log_on_recovery(
@@ -726,35 +725,48 @@ def test_a_failing_clock_selector_on_calibration_does_not_abort_state_applicatio
 ):
     """A derived Clock reader that throws during server clock calibration is isolated
     so the same server state response still finishes presentation."""
-    page = open_page(browser, serve(LONG_PAGE))
-    page.evaluate(
-        """async () => {
-          const { Atom, Html, Schema, UiAtom } = await window.__lfVendorImport('effect-ui.js');
-          const { Clock, defineWidget } = await import('/runtime/effect-widget.js');
-          window.__clockFail = false;
-          const FailingClock = UiAtom.share(
-            Atom.make((get) => {
-              const now = get(Clock.atom);
-              if (window.__clockFail) throw new Error('clock selector threw on calibration');
-              return now;
-            }),
-            { name: 'FailingClock' },
-          );
-          const Probe = Html.component({
-            name: 'FailingClockProbe',
-            props: Schema.Struct({}),
-            model: Schema.Struct({}),
-            reads: { now: FailingClock },
-          }).make({
-            init: () => ({}),
-            view: (h) => h.span.children(String(h.reads.now)),
-          });
-          defineWidget('lf-failing-clock-probe', Probe);
-          document.body.append(document.createElement('lf-failing-clock-probe'));
-          await new Promise((resolve) => setTimeout(resolve));
-          window.__clockFail = true;
-        }"""
+    entry = {
+        "description": "A clock probe whose selector throws on demand.",
+        "attributes": {"properties": {}, "required": ["id"]},
+        "content": "empty",
+        "example": '<lf-failing-clock-probe id="probe"></lf-failing-clock-probe>',
+    }
+    module = """
+import { Atom, Html, Schema, UiAtom } from '/vendor/effect-ui.js';
+import { Clock, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+
+const FailingClock = UiAtom.share(
+  Atom.make((get) => {
+    const now = get(Clock.atom);
+    if (window.__clockFail) throw new Error('clock selector threw on calibration');
+    return now;
+  }),
+  { name: 'FailingClock' },
+);
+const Probe = Html.component({
+  name: 'FailingClockProbe',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  reads: { now: FailingClock },
+}).make({
+  init: () => null,
+  view: (h) => h.span.children(String(h.reads.now)),
+});
+
+export default defineWidget('lf-failing-clock-probe', Probe);
+"""
+    page = open_page(
+        browser,
+        serve(
+            LONG_PAGE.replace(
+                "</main>",
+                '<lf-failing-clock-probe id="probe"></lf-failing-clock-probe></main>',
+            ),
+            layer_registry={"lf-failing-clock-probe": entry},
+            layer_widgets={"lf-failing-clock-probe.js": module},
+        ),
     )
+    page.evaluate("() => { window.__clockFail = true; }")
 
     # Shift server time slightly in the next /api/state answer so calibration fires.
     def shift_now(route):

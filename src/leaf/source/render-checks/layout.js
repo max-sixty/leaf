@@ -138,14 +138,40 @@ export function arrangedBoxes(open, { shown = false } = {}) {
   const opens = new Set(open);
   /** @type {[Element, string][]} */
   const boxes = [];
+  const authoredIn = (/** @type {Element} */ el) =>
+    el.querySelector(
+      ":scope > [data-lf-seat] > [data-lf-authored], :scope > [data-lf-seat] > * > [data-lf-authored]",
+    ) ?? el.querySelector(":scope > [data-lf-authored]");
+  const pathBetween = (
+    /** @type {Element} */ ancestor,
+    /** @type {Element} */ descendant,
+    /** @type {string} */ basePath,
+  ) => {
+    const steps = [];
+    for (
+      let at = /** @type {Element | null} */ (descendant);
+      at && at !== ancestor;
+      at = at.parentElement
+    ) {
+      const parent = at.parentElement;
+      if (!parent) return basePath;
+      const idx = [...parent.children].indexOf(at);
+      if (idx < 0) return basePath;
+      steps.push(` > :nth-child(${idx + 1})`);
+    }
+    return basePath + steps.reverse().join("");
+  };
   const walk = (/** @type {Element} */ el, /** @type {string} */ path) => {
     if (!inPage(el) || el.matches(".lf-ui, [data-lf-gen]") || (shown && skipped(el)))
       return;
     const widget = el.localName.includes("-");
     if (widget && !opens.has(el.localName)) return;
     if (!widget) boxes.push([el, path]);
-    [...el.children].forEach((child, i) =>
-      walk(child, `${path} > :nth-child(${i + 1})`),
+    const authored = widget ? authoredIn(el) : null;
+    const container = authored ?? el;
+    const basePath = authored ? pathBetween(el, authored, path) : path;
+    [...container.children].forEach((child, i) =>
+      walk(child, `${basePath} > :nth-child(${i + 1})`),
     );
   };
   walk(page, "body");
@@ -369,15 +395,26 @@ export function misplacedBoxes() {
   const pageBox = (el) =>
     !uiInside(el, main) ||
     el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-  // The shell the Layout's box stands in: `body`, or a `main` holding it.
-  const shell = main.parentElement ?? document.body;
+  // The shell the Layout's box stands in: `body`, or a `main` holding it. Walk past
+  // any `display: contents` ancestor (such as `lf-parts` when its parts sit in `main`'s
+  // grid), and trim `--lf-parts-list` (0px outside the parts grid) from the start edge.
+  let shell = main.parentElement ?? document.body;
+  while (shell.parentElement && getComputedStyle(shell).display === "contents") {
+    shell = shell.parentElement;
+  }
   const shellStyle = getComputedStyle(shell);
+  const rail = parseFloat(shellStyle.getPropertyValue("--lf-parts-list")) || 0;
+  const rtl = shellStyle.direction === "rtl";
   // Inside the shell's border, scrollbar gutters and padding, which are in the shell's
   // own pixels, carried to the window's through any transform on the shell or around it.
   const { left: roomLeft, right: roomRight } = innerBox(shell, {
-    left: shell.clientLeft + parseFloat(shellStyle.paddingLeft),
+    left: shell.clientLeft + parseFloat(shellStyle.paddingLeft) + (rtl ? 0 : rail),
     top: shell.clientTop,
-    right: shell.clientLeft + shell.clientWidth - parseFloat(shellStyle.paddingRight),
+    right:
+      shell.clientLeft +
+      shell.clientWidth -
+      parseFloat(shellStyle.paddingRight) -
+      (rtl ? rail : 0),
     bottom: shell.clientTop + shell.clientHeight,
   });
   const { isMarginContent, left, marginElements, right } = marginReading(

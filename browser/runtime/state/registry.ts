@@ -72,18 +72,11 @@ const indexedState = () => {
   return { recordSelectors, specs };
 };
 
-// Whether two verbs' records read their state from markup the same way. A value
-// record's `property` and `event` say how the element keeps the value on the page
-// (host/element-integration.js, "Recorded properties"), so two records that differ only
-// there are one, as Python's `registry.contract.recorded` reads them.
-const markupRecord = (record: StateRecord | undefined) =>
-  record?.kind === "value"
-    ? { kind: record.kind, attr: record.attr }
-    : (record ?? null);
+// Whether two verbs' records read their state from markup the same way.
 export const sameRecord = (
   one: StateRecord | undefined,
   other: StateRecord | undefined,
-) => JSON.stringify(markupRecord(one)) === JSON.stringify(markupRecord(other));
+) => JSON.stringify(one ?? null) === JSON.stringify(other ?? null);
 
 export const stateSpecs = () => indexedState().specs;
 export const recordedWidgetSelector = (record: StateRecord) =>
@@ -160,16 +153,34 @@ export const bodyIsData = (entry: WidgetDeclaration | undefined) =>
 // flag is present; other values compare with the attribute's text. The lint holds each
 // value to the attribute's schema.
 const matchesWhen = (
-  el: Element,
+  readAttr: (name: string) => string | null,
   when: Record<string, readonly (string | boolean)[]> | null | undefined,
 ) =>
-  Object.entries(when ?? {}).every(([attr, values]) =>
-    values.some((value) =>
-      typeof value === "boolean"
-        ? el.hasAttribute(attr) === value
-        : el.getAttribute(attr) === value,
-    ),
-  );
+  Object.entries(when ?? {}).every(([attr, values]) => {
+    const actual = readAttr(attr);
+    return values.some((value) =>
+      typeof value === "boolean" ? (actual !== null) === value : actual === value,
+    );
+  });
+
+const evaluateRule = (
+  readAttr: (name: string) => string | null,
+  rule: unknown,
+): unknown =>
+  typeof rule === "object" &&
+  rule !== null &&
+  "when" in rule &&
+  Object.keys(rule).length === 1
+    ? matchesWhen(readAttr, rule.when as Parameters<typeof matchesWhen>[1])
+    : rule;
+
+// A declared fact as it holds for one occurrence over plain authored attributes
+// (`readings/declared-marks.js`, `readings/authored-tree.js`).
+export const holdsForAttrs = (
+  attrs: Readonly<Record<string, string>>,
+  rule: unknown,
+): unknown =>
+  evaluateRule((name) => (Object.hasOwn(attrs, name) ? attrs[name]! : null), rule);
 
 // A declared fact as it holds for one occurrence. A fact declared with
 // `{when: {attribute: [values]}}` is `true` while the element's attributes match and
@@ -177,13 +188,8 @@ const matchesWhen = (
 // whether the tag declares the fact at all reads the declaration instead. The
 // declaration schema says which facts may take that form; Python's is
 // `registry.contract.holds_for`.
-export const holdsFor = (el: Element, rule: unknown): unknown =>
-  typeof rule === "object" &&
-  rule !== null &&
-  "when" in rule &&
-  Object.keys(rule).length === 1
-    ? matchesWhen(el, rule.when as Parameters<typeof matchesWhen>[1])
-    : rule;
+const holdsFor = (el: Element, rule: unknown): unknown =>
+  evaluateRule((name) => el.getAttribute(name), rule);
 
 // An occurrence quotes its descendants only while its declared condition holds.
 export const exhibits = (el: Element, entry: WidgetDeclaration | null | undefined) =>

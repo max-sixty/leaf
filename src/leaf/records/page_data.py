@@ -8,7 +8,8 @@ source. A later document's binding replaces an earlier one's (`page_bindings`).
 
 Reading a message's markup as it now reads takes the log
 (`events.thread_structure`), and a write holds the page transaction while it
-validates its value against those bindings and replaces the source's publication. So
+validates its value against those bindings (or `--contract` for an unbound
+source) and replaces the source's publication. So
 this module sits in `records`, beside the transaction and above the log. One
 document's bindings and the contracts that judge a value stay in `source`, in
 `data_contracts`, as do the publication file and its readers, in `data`.
@@ -161,7 +162,9 @@ def _published(page_dir: Path, source: str) -> None:
         )
 
 
-def _write_source(page_dir: Path, source: str, value) -> dict:
+def _write_source(
+    page_dir: Path, source: str, value, *, contract: str | None = None
+) -> dict:
     """Validate and atomically replace one source's value, returning its reading."""
     try:
         # Validate the value the file will actually hold. Python's encoder accepts
@@ -181,19 +184,25 @@ def _write_source(page_dir: Path, source: str, value) -> dict:
             raise DataError(
                 "conflicting data bindings: " + "; ".join(map(str, binding_errors))
             )
-        contract = bindings.get(source)
-        if contract is None:
+        bound = bindings.get(source)
+        if bound is not None and contract is not None and contract != bound:
+            raise DataError(
+                f"source {source!r} is already bound to contract {bound!r}, "
+                f"not {contract!r}"
+            )
+        selected = bound if bound is not None else contract
+        if selected is None:
             raise DataError(
                 f"source {source!r} is not bound by the page source, a version, or "
                 f"a thread widget; choose one of {json_value(sorted(bindings))}"
             )
-        if error := payload_error(f"source {source!r}", contract, value, registry):
+        if error := payload_error(f"source {source!r}", selected, value, registry):
             raise DataError(error)
         write_data(
             page_dir,
             {
                 source: {
-                    "contract": contract,
+                    "contract": selected,
                     "run": uuid4().hex,
                     "updated": now_iso(),
                     "value": value,
@@ -205,10 +214,12 @@ def _write_source(page_dir: Path, source: str, value) -> dict:
         return reading
 
 
-def cmd_data_set(page_dir: Path, source: str, value) -> dict:
+def cmd_data_set(
+    page_dir: Path, source: str, value, *, contract: str | None = None
+) -> dict:
     """Validate and atomically replace one source's complete current value, and
     return the written source's reading, less the value the writer just handed in."""
-    reading = _write_source(page_dir, source, value)
+    reading = _write_source(page_dir, source, value, contract=contract)
     return {"source": source} | {
         key: item for key, item in reading.items() if key != "value"
     }

@@ -26,12 +26,17 @@ from leaf_dev.rings import current_location_ring, ring_faults, rings_drawn
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def trace_id(archive: str, kind: str, value: str) -> str:
+    prefix = f"trace-{archive}-"
+    return f"{prefix}{kind}-{value.removeprefix(prefix)}"
+
+
 def test_trace_bookmarks_leave_the_image_allocation(browser, serve):
     """Saved moments follow the evidence; their number never consumes its viewport."""
     source = ROOT / "examples/developer/playwright-trace-gallery.data.json"
     record = json.loads(source.read_text())["release-journey"]
     action = next(action for action in record["actions"] if "after" in action["phases"])
-    target = f"trace-{record['archive']['sha256']}-phase-{action['id']}-after"
+    target = trace_id(record["archive"]["sha256"], "phase", f"{action['id']}-after")
     media = {
         image["url"]: (example_media() / Path(image["url"]).name).read_bytes()
         for image in record["images"]
@@ -311,7 +316,7 @@ def scrolled_closed_tree(browser, serve, motion):
         if len(action["phases"].get("after", {}).get("tree", {}).get("nodes", ())) > 5
     )
     node = action["phases"]["after"]["tree"]["nodes"][-1]
-    phase = f"trace-{archive}-phase-{action['id']}-after"
+    phase = trace_id(archive, "phase", f"{action['id']}-after")
     members = (
         f'<lf-trace-bookmark label="Checkpoint" target="{phase}"></lf-trace-bookmark>'
         f'<lf-trace-bookmark label="Saved element" '
@@ -386,7 +391,6 @@ def test_trace_tree_opened_by_the_browser_keeps_its_match(browser, serve):
     assert widget.locator(".lf-trace-tree").evaluate(
         "tree => tree.getBoundingClientRect().top >= innerHeight"
     )
-    user.wait_for_function("() => !lfInputRenderingOpen()")
     revealed = widget.locator(".lf-trace-node").last.evaluate(
         "row => { row.closest('details').open = true;"
         " row.scrollIntoView({block: 'nearest'});"
@@ -461,7 +465,7 @@ def test_trace_comparison_pairs_authored_results_across_delayed_sources(browser,
     record = json.loads(source.with_suffix(".data.json").read_text())["release-journey"]
     actions = [action for action in record["actions"] if "click" in action["title"]]
     targets = [
-        f"trace-{record['archive']['sha256']}-phase-{action['id']}-after"
+        trace_id(record["archive"]["sha256"], "phase", f"{action['id']}-after")
         for action in actions[:2]
     ]
     # The delayed recording would open on an earlier, unpaired bookmark. Its
@@ -594,11 +598,11 @@ def test_trace_initial_moment_uses_capture_order_and_skips_unavailable_targets(
     )
     earlier, later = frames[-2:]
     assert earlier["timestamp"] < later["timestamp"]
-    earlier_target = f"trace-{archive}-image-{earlier['id']}"
+    earlier_target = trace_id(archive, "image", earlier["id"])
     members = (
         f'<lf-trace-bookmark label="Missing capture" target="trace-{archive}-image-absent"></lf-trace-bookmark>'
-        f'<lf-trace-bookmark label="Orphaned checkpoint" target="trace-{archive}-image-{orphan["id"]}"></lf-trace-bookmark>'
-        f'<lf-trace-bookmark label="Later" target="trace-{archive}-image-{later["id"]}"></lf-trace-bookmark>'
+        f'<lf-trace-bookmark label="Orphaned checkpoint" target="{trace_id(archive, "image", orphan["id"])}"></lf-trace-bookmark>'
+        f'<lf-trace-bookmark label="Later" target="{trace_id(archive, "image", later["id"])}"></lf-trace-bookmark>'
         f'<lf-trace-bookmark label="Review begins" target="{earlier_target}"></lf-trace-bookmark>'
     )
     media = {
@@ -757,7 +761,7 @@ def test_a_reveal_the_reader_moves_away_from_settles(browser, serve):
     source = named_source("playwright-trace-gallery")
     record = json.loads(source.with_suffix(".data.json").read_text())["release-journey"]
     last = max(record["images"], key=lambda image: image["timestamp"])
-    key = f"trace-{record['archive']['sha256']}-image-{last['id']}"
+    key = trace_id(record["archive"]["sha256"], "image", last["id"])
     user = browser.new_page()
     held = []
     armed = False
@@ -968,7 +972,7 @@ def test_trace_comparison_shows_each_wrapped_recording_in_one_place(browser, ser
 
     def shown():
         return workspace.evaluate("""node => {
-            const view = node.querySelector(':scope > figure:not([hidden])');
+            const view = node.querySelector('figure[data-lf-view]:not([hidden])');
             const box = view.getBoundingClientRect();
             return {top: box.top, foot: box.bottom, end: node.getBoundingClientRect().bottom};
         }""")
@@ -1052,7 +1056,7 @@ def test_a_comment_on_a_hidden_recording_s_capture_shows_that_recording_at_it(
     source = named_source("playwright-trace-gallery")
     record = json.loads(source.with_suffix(".data.json").read_text())["release-journey"]
     image = next(image for image in record["images"] if image["kind"] == "checkpoint")
-    key = f"trace-{record['archive']['sha256']}-image-{image['id']}"
+    key = trace_id(record["archive"]["sha256"], "image", image["id"])
     viewers = "".join(
         f'<lf-trace id="{name}" label="{name.title()}" source="recording"></lf-trace>'
         for name in ("before", "after")
@@ -1137,7 +1141,7 @@ def test_trace_comparison_keeps_native_playback_and_shares_image_inspection(
     record = json.loads(source.with_suffix(".data.json").read_text())["release-journey"]
     actions = [action for action in record["actions"] if action["input"]]
     targets = [
-        f"trace-{record['archive']['sha256']}-phase-{action['id']}-after"
+        trace_id(record["archive"]["sha256"], "phase", f"{action['id']}-after")
         for action in actions
     ]
     bookmarks = "".join(
@@ -1224,3 +1228,75 @@ def test_trace_reveal_of_a_part_it_lacks_draws_playback_stopped(browser, serve):
     widget.evaluate("widget => widget.lfParts.reveal('trace-0000-action-missing')")
     expect(play).not_to_have_attribute("data-lf-playing", "")
     expect(play).to_have_attribute("aria-label", "Play")
+
+
+def test_group_bookmarks_resolve_pair_and_optional_viewer_url_hides_link(
+    browser, serve
+):
+    """`<lf-trace-bookmark group="...">` resolves to the group's last successful
+    action's `after` phase, pairs across `<lf-trace-compare>` with `key` defaulting
+    to `group`, honors explicit `target` overrides, and omitting `viewerUrl` hides
+    the Playwright viewer link."""
+    from copy import deepcopy
+
+    source = named_source("playwright-trace-gallery")
+    base = json.loads(source.with_suffix(".data.json").read_text())["release-journey"]
+    before_record = deepcopy(base)
+    before_record.pop("viewerUrl", None)
+    before_record["actions"][1]["groups"] = ["enter-ask"]
+    before_record["actions"][2]["groups"] = ["enter-ask"]
+
+    after_record = deepcopy(base)
+    after_record["actions"][1]["groups"] = ["enter-ask"]
+    after_record["actions"][2]["groups"] = ["enter-ask"]
+    after_record["actions"][3]["groups"] = ["enter-ask"]
+
+    sha = base["archive"]["sha256"]
+    before_target = trace_id(sha, "phase", f"{base['actions'][2]['id']}-after")
+    after_target = trace_id(sha, "phase", f"{base['actions'][3]['id']}-after")
+    explicit_target = trace_id(sha, "phase", f"{base['actions'][1]['id']}-before")
+
+    bookmarks = (
+        '<lf-trace-bookmark label="Ask" group="enter-ask"></lf-trace-bookmark>'
+        f'<lf-trace-bookmark label="Override" group="enter-ask" target="{explicit_target}"></lf-trace-bookmark>'
+    )
+    media = {
+        image["url"]: (example_media() / Path(image["url"]).name).read_bytes()
+        for image in base["images"]
+    }
+    url = serve(
+        leaf_page(
+            "Group bookmarks",
+            '<h1>Group bookmarks</h1><lf-trace-compare id="pair">'
+            f'<lf-trace id="before" label="Before" source="before-rec">{bookmarks}</lf-trace>'
+            f'<lf-trace id="after" label="After" source="after-rec">{bookmarks}</lf-trace>'
+            "</lf-trace-compare>",
+        ),
+        packages=("playwright",),
+        media=media,
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "before-rec", before_record)
+    page_data_model.cmd_data_set(serve.page_dir, "after-rec", after_record)
+    user = open_page(browser, url)
+
+    before = user.locator("#before")
+    after = user.locator("#after")
+    expect(before.locator(".lf-trace-viewer")).to_be_hidden()
+
+    before.locator(".lf-trace-bookmark", has_text="Ask").click()
+    expect(before.locator(".lf-trace-phase")).to_have_attribute(
+        "data-lf-datum", before_target
+    )
+
+    # Switching to After pairs by default `key` (= `group`) to After's terminal action.
+    user.get_by_role("radio", name="After", exact=True).click()
+    expect(after.locator(".lf-trace-viewer")).to_be_visible()
+    expect(after.locator(".lf-trace-phase")).to_have_attribute(
+        "data-lf-datum", after_target
+    )
+
+    # Explicit `target` overrides `group`.
+    after.locator(".lf-trace-bookmark", has_text="Override").click()
+    expect(after.locator(".lf-trace-phase")).to_have_attribute(
+        "data-lf-datum", explicit_target
+    )

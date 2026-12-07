@@ -162,24 +162,43 @@ def test_a_control_previews_the_quiet_words_its_face_leaves_unsaid(browser, serv
             assert preview_parts(page.locator(control), route) == [words], control
 
 
-# A widget's worded control that `f` presses, as its command row names it (`lfCommands`,
+# A widget's worded control that `f` presses, as its command row names it (`Contribute`,
 # `control`).
-KEYED = """import { COMMANDS, CONNECT } from "/runtime/lib/widget-events.js";
-import { offerAction } from "/runtime/lib/controls.js";
-customElements.define("lf-keyed", class extends HTMLElement {
-  connectedCallback() {
-    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
-    if (this._init) return; this._init = true;
-    const feedback = offerAction("word", "keyed-feedback", "Add feedback");
-    this.append(feedback);
-    this.lfCommands = {
-      title: "On a case",
-      rows: [{ id: "keyed.feedback", title: "Add feedback", keys: ["f"],
-        control: feedback, run: () => {} }],
-    };
-    this.dispatchEvent(new CustomEvent(COMMANDS, { bubbles: true, composed: true }));
-  }
+KEYED = """import { Html, Schema } from "/vendor/effect-ui.js";
+import { Contribute, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { actionPress } from "/runtime/lib/controls.js";
+
+const Keyed = Html.component({
+  name: "Keyed",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .style({ display: "contents" })
+      .onMount(
+        Contribute({
+          keys: {
+            title: "On a case",
+            rows: [
+              {
+                id: "keyed.feedback",
+                title: "Add feedback",
+                keys: ["f"],
+                control: ".keyed-feedback",
+                run: () => {},
+              },
+            ],
+          },
+        }),
+      )
+      .children(actionPress(h, "word", "keyed-feedback", "Add feedback")),
 });
+
+export default defineWidget("lf-keyed", Keyed);
 """
 # The control given a mark its quiet word names (`dataset.lfQuiet`, as a module writes
 # one), then the chip its face draws for `f`.
@@ -2557,24 +2576,39 @@ ROUTE = {
     "example": '<lf-route id="route"></lf-route>',
 }
 ROUTE_WIDGET = """
-customElements.define('lf-route', class extends HTMLElement {
-  connectedCallback() {
-    if (this.firstChild) return;
-    const words = ['Before the window', 'Confirm access', 'Record the baseline',
-      'Create the new credentials', 'Switch the services'];
-    for (const [n, said] of words.entries()) {
-      const row = document.createElement('div');
-      const link = document.createElement('a');
-      link.id = `route-${n}`;
-      link.href = `#t`;
-      link.textContent = said;
-      link.style.cssText = 'display: inline-block; padding-block: 3px';
-      if (n === 2) link.lfPreview = () => ({detail: ['1 thread']});
-      row.append(link);
-      this.append(row);
-    }
-  }
+import { Html, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+
+const WORDS = [
+  'Before the window',
+  'Confirm access',
+  'Record the baseline',
+  'Create the new credentials',
+  'Switch the services',
+];
+
+const Route = Html.component({
+  name: 'Route',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div.style({ display: 'contents' }).children(
+      ...WORDS.map((said, n) => {
+        let link = h.a
+          .attr('id', `route-${n}`)
+          .attr('href', '#t')
+          .style({ display: 'inline-block', paddingBlock: '3px' });
+        if (n === 2) link = link.prop('lfPreview', () => ({ detail: ['1 thread'] }));
+        return h.div.key(String(n)).children(link.children(said));
+      }),
+    ),
 });
+
+export default defineWidget('lf-route', Route);
 """
 
 
@@ -4036,11 +4070,11 @@ def test_a_held_reading_ends_as_its_control_scrolls_away(browser, serve, after):
         # holds a close watcher for the gesture to reach.
         page.evaluate(
             """async () => {
+              const { setContributedCommands } = await window.__lfCheckApi();
               const step = document.getElementById('step');
-              step.lfCommands = { title: 'The step', rows: [{id: 'test.step',
+              setContributedCommands(step, { title: 'The step', rows: [{id: 'test.step',
                 keys: ['Escape'], title: 'Take the step',
-                when: () => !step.dataset.fired, run: () => (step.dataset.fired = '')}] };
-              step.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
+                when: () => !step.dataset.fired, run: () => (step.dataset.fired = '')}] });
               step.focus();
             }"""
         )

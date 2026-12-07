@@ -11,10 +11,21 @@ Code's module adds what it alone sees: the tool calls the main thread is running
 the main thread's last request, which a light fork resends, and the end of a
 main-loop turn the model answered.
 
-How the agent hears what each call did, and when, is `agent_queue.py`'s rule. Each
-duty reads its answer against its own schema (`read_answer`), and a duty that follows
-the agent's guidance quotes it from the skill's references as the agent reads it
-(`reference_paragraph`, `guidance`).
+Leaf asks the session's model for these duties, each starting at the function named
+here. Its module's header says when Leaf asks it and what comes of the answer, and
+`hooks.cmd_fork` hands each report to the step that takes it:
+
+- the turn-end check (`turn_end_check.turn_ended`), the completion writing its asks'
+  threads (`turn_end_check.writer`) and the page repair it starts
+  (`turn_end_check.repair`, `page_repair.py`);
+- the line fork (`forks.look`) and the summary fork beside it (`summary_fork.due`);
+- a completion a page server asks for (`completions.listed`).
+
+How the agent hears what each call did, and when, is `agent_queue.py`'s rule. Leaf
+reads a fork's answer, or the asks' writer's, against that duty's own schema
+(`read_answer`); a page server's completion goes back to the page server as the
+model wrote it (`completions.replied`). A duty that follows the agent's guidance
+quotes it from the skill's references as the agent reads it (`guidance`).
 
 Claude Code keeps the module it loaded until it loads another copy or the module's
 own code changes (`hooks/claude-code.ts`), while a session whose hooks run a checkout
@@ -64,6 +75,8 @@ import json
 
 from leaf.base.schema import SKILL_FILE
 
+# Words an answer gives: a string holding more than whitespace (`read_answer`).
+WORDS = {"type": "string", "minLength": 1, "pattern": r"\S"}
 # The skill's references, whose paragraphs a duty that follows the agent's guidance
 # quotes (`reference_paragraph`).
 REFERENCES = SKILL_FILE.parent / "references"

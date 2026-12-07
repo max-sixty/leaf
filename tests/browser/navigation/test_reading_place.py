@@ -582,40 +582,84 @@ ITEMS_LAYER = {
 }
 ITEMS_WIDGETS = {
     "lf-items.js": """
-customElements.define('lf-items', class extends HTMLElement {
-  #item = null;
-  connectedCallback() {
-    if (!this._init) { this._init = true; this.#draw('a'); }
-  }
-  #draw(item) {
-    this.#item = item;
-    this.replaceChildren(...[1, 2, 3, 4].map((part) => {
-      const p = document.createElement('p');
-      p.dataset.item = item;
-      p.dataset.part = String(part);
-      p.style.minHeight = '400px';
-      p.textContent = `Item ${item}, part ${part}.`;
-      return p;
-    }));
-  }
-  lfRevealDatum(key) {
-    const [item] = key.split('/');
-    if (!['a', 'b'].includes(item) || item === this.#item) return null;
-    return new Promise((resolve) => setTimeout(resolve, 50)).then(() => this.#draw(item));
-  }
-  lfElementsFor(key) {
-    const [item, part] = key.split('/');
-    return item === this.#item ? [...this.querySelectorAll(`[data-part="${part}"]`)] : [];
-  }
+import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
+import { declare, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+
+const ItemsMsg = UiSchema.TaggedEnum({ Show: { item: Schema.String } });
+
+const ItemsHost = Mount.makeStream(
+  'test/ItemsHost',
+  { args: { item: Schema.String } },
+  (node, initial, changes) =>
+    Stream.callback((queue) =>
+      Effect.gen(function* () {
+        let current = initial.item;
+        let waiting = null;
+        const release = declare(node, {
+          lfRevealDatum(key) {
+            const [item] = key.split('/');
+            if (!['a', 'b'].includes(item) || item === current) return null;
+            return new Promise((resolve) => setTimeout(resolve, 50)).then(
+              () =>
+                new Promise((resolve) => {
+                  waiting = resolve;
+                  Queue.offerUnsafe(queue, ItemsMsg.Show({ item }));
+                }),
+            );
+          },
+          lfElementsFor(key) {
+            const [item, part] = key.split('/');
+            return item === current ? [...node.querySelectorAll(`[data-part="${part}"]`)] : [];
+          },
+        });
+        yield* Effect.addFinalizer(() => Effect.sync(release));
+        yield* Stream.runForEach(Stream.drop(changes, 1), ({ item }) =>
+          Effect.sync(() => {
+            current = item;
+            const done = waiting;
+            waiting = null;
+            done?.();
+          }),
+        );
+      }),
+    ),
+);
+
+const Items = Html.component({
+  name: 'Items',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({ item: Schema.String }),
+  message: ItemsMsg,
+}).make({
+  init: () => ({ item: 'a' }),
+  update: {
+    Show: ($, { item }) => $.evolve({ item }),
+  },
+  view: (h, model) =>
+    h.div
+      .style({ display: 'contents' })
+      .onMount(ItemsHost({ item: model.item }))
+      .children(
+        ...[1, 2, 3, 4].map((part) =>
+          h.p
+            .key(`${model.item}-${part}`)
+            .attr('data-item', model.item)
+            .attr('data-part', String(part))
+            .style({ minHeight: '400px' })
+            .children(`Item ${model.item}, part ${part}.`),
+        ),
+      ),
 });
+
+export default defineWidget('lf-items', Items);
 """,
     "lf-item-link.js": """
 import {Command, Component, Html, Schema, UiSchema} from '/vendor/effect-ui.js';
-import {defineWidget, Navigate} from '/runtime/effect-widget.js';
+import {defineWidget, Navigate, widgetProps} from '/runtime/effect-widget.js';
 const Message = UiSchema.TaggedEnum({Clicked: {}});
 const ItemLink = Html.component({
   name: 'ItemLink',
-  props: Schema.Struct({key: Schema.String}),
+  props: Schema.Struct(widgetProps),
   model: Schema.Struct({}),
   message: Message,
 }).make({
@@ -623,15 +667,13 @@ const ItemLink = Html.component({
   update: {
     Clicked: ($) => $.run(
       Navigate.make({
-        to: {datum: $.props.key, reference: 'for', success: '', missing: '', focus: true},
+        to: {datum: $.props.attrs?.key ?? '', reference: 'for', success: '', missing: '', focus: true},
       }).pipe(Command.map(() => Component.noop)),
     ),
   },
-  view: (h) => h.button.on('click', Message.Clicked()).children(`Open ${h.props.key}`),
+  view: (h) => h.button.on('click', Message.Clicked()).children(`Open ${h.props.attrs?.key ?? ''}`),
 });
-defineWidget('lf-item-link', ItemLink, {
-  inputs: (host) => ({key: host.getAttribute('key') ?? ''}),
-});
+export default defineWidget('lf-item-link', ItemLink);
 """,
 }
 

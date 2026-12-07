@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import {
   checkTypescriptOutputs,
   compile,
+  ensureTypescriptOutputs,
   staleCompiledModules,
   typescriptOutputs,
 } from "./typescript.mjs";
@@ -95,6 +96,53 @@ test("each module's output stands beside it, and is stale once its module is gon
     "browser/runtime/one.js",
   ]);
   await assert.rejects(checkTypescriptOutputs(scratch), /browser\/runtime\/one\.js/);
+});
+
+test("ensureTypescriptOutputs compiles missing and stale outputs but refuses hand-edited .js", async (context) => {
+  const scratch = await mkdtemp(path.join(tmpdir(), "leaf-ts-ensure-"));
+  context.after(() => rm(scratch, { recursive: true }));
+  const at = (name) => path.join(scratch, name);
+  const put = async (name, text) => {
+    await mkdir(path.dirname(at(name)), { recursive: true });
+    await writeFile(at(name), text);
+  };
+  await put("browser/runtime/one.ts", "export const one: number = 1;\n");
+  await mkdir(at("packages"), { recursive: true });
+
+  // Missing .js is compiled automatically.
+  await ensureTypescriptOutputs(scratch);
+  assert.equal(existsSync(at("browser/runtime/one.js")), true);
+  // Clean compiled output passes even when js.mtime > ts.mtime.
+  await utimes(at("browser/runtime/one.ts"), 1_700_000_000, 1_700_000_000);
+  await utimes(at("browser/runtime/one.js"), 1_700_000_100, 1_700_000_100);
+  await ensureTypescriptOutputs(scratch);
+
+  // Editing .ts (newer than .js) recompiles automatically.
+  await put("browser/runtime/one.ts", "export const one: number = 2;\n");
+  await utimes(at("browser/runtime/one.ts"), 1_700_000_200, 1_700_000_200);
+  await ensureTypescriptOutputs(scratch);
+  assert.match(await readFile(at("browser/runtime/one.js"), "utf8"), /one\s*=\s*2/);
+
+  // Hand-editing compiled .js after .ts is refused without clobbering.
+  const handEdited = `${(await readFile(at("browser/runtime/one.js"), "utf8")).replace("2", "99")}`;
+  await writeFile(at("browser/runtime/one.js"), handEdited);
+  await utimes(at("browser/runtime/one.ts"), 1_700_000_200, 1_700_000_200);
+  await utimes(at("browser/runtime/one.js"), 1_700_000_300, 1_700_000_300);
+  await assert.rejects(ensureTypescriptOutputs(scratch), /browser\/runtime\/one\.js/);
+  assert.equal(await readFile(at("browser/runtime/one.js"), "utf8"), handEdited);
+
+  // A .js lacking the compiled banner is refused even when .ts is newer.
+  await writeFile(at("browser/runtime/one.js"), "export const one = 7;\n");
+  await utimes(at("browser/runtime/one.js"), 1_700_000_100, 1_700_000_100);
+  await utimes(at("browser/runtime/one.ts"), 1_700_000_400, 1_700_000_400);
+  await assert.rejects(ensureTypescriptOutputs(scratch), /browser\/runtime\/one\.js/);
+
+  // Orphaned compiled .js is removed once its .ts is gone.
+  await rm(at("browser/runtime/one.js"));
+  await ensureTypescriptOutputs(scratch);
+  await rm(at("browser/runtime/one.ts"));
+  await ensureTypescriptOutputs(scratch);
+  assert.equal(existsSync(at("browser/runtime/one.js")), false);
 });
 
 test(".gitattributes and .rgignore hide compiled outputs without hiding hand-written JS", () => {

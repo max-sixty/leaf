@@ -59,3 +59,15 @@ export const draftThread = (
   draft.part === "reply" || draft.part === "rewrite"
     ? threadNamed(draft.name, state)
     : null;
+// The threads holding an unsent reply or rewrite draft, by id.
+export function draftedThreads(
+  drafts                        ,
+  state             ,
+)                      {
+  const ids = new Set        ();
+  for (const draft of drafts) {
+    const thread = draftThread(draft, state);
+    if (thread) ids.add(thread.id);
+  }
+  return ids;
+}

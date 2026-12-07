@@ -104,15 +104,18 @@ QUICK_KEYS_PAGE = leaf_page(
 const note = document.querySelector("#shortcut-note");
 const write = document.querySelector("#shortcut-focus-note");
 write.onclick = () => note.focus();
-document.querySelector("#local-shortcuts").lfCommands = { title: "In the note sample", rows: [{
-  id: "note.focus",
-  contextKeys: ["1"],
-  control: write,
-  bindingBadge: null,
-  title: "Write note",
-  description: "Focus the sample note",
-}] };
-document.querySelector("#local-shortcuts").dispatchEvent(new CustomEvent("lf-commands", { bubbles: true, composed: true }));
+const { setContributedCommands } = await window.__lfCheckApi();
+setContributedCommands(document.querySelector("#local-shortcuts"), {
+  title: "In the note sample",
+  rows: [{
+    id: "note.focus",
+    contextKeys: ["1"],
+    control: write,
+    bindingBadge: null,
+    title: "Write note",
+    description: "Focus the sample note",
+  }],
+});
 </script>""",
 )
 
@@ -340,6 +343,7 @@ def test_a_box_that_starts_scrolling_after_it_arrives_takes_a_stop(browser, serv
                 '<details id="more"><summary>More</summary><table id="drawn"><tbody>'
                 "<tr><td>Cell</td></tr></tbody></table></details>",
                 head="<style>.wide { width: 900px; }"
+                "#by-window, #by-container, #by-script { overflow-x: visible; }"
                 "@media (height < 860px) { #by-window { overflow-x: auto; } }"
                 "#holder { container-type: inline-size; width: 800px; }"
                 "@container (width < 600px) { #by-container { overflow-x: auto; } }"
@@ -685,7 +689,7 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve, live_le
     holders = page.evaluate(
         """ids => Object.fromEntries(ids.map(id => {
           const target = document.getElementById(id);
-          const panel = target?.closest('#bg-gallery-tabs > lf-tab');
+          const panel = target?.closest('#bg-gallery-tabs lf-tab');
           const tab = panel && document.querySelector(
             `#bg-gallery-tabs [role="tab"][aria-controls="${panel.id}"]`);
           return [id, {tag: target?.localName || null,
@@ -822,7 +826,9 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve, live_le
     page.locator("#bg-panel-sample").get_by_role(
         "button", name="Reset", exact=True
     ).click()
-    expect(page.locator("#bg-panel-sample")).to_have_js_property("loadState", "ready")
+    expect(
+        page.locator("#bg-panel-sample > [data-lf-seat] > .lf-sample-shell")
+    ).to_have_attribute("data-lf-load-state", "ready")
     expect(shown).to_have_attribute(
         "data-lf-thread", "bab3cdfcfb8c02aacbb27da731de947a"
     )
@@ -832,9 +838,14 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve, live_le
     summary.evaluate(
         """button => {
           button.addEventListener('click', () => {
-            document.querySelector('#bg-panel-sample').threadTarget = {
-              id: '72e031c5bf0d485ba9054628e09869d4', surface: 'panel',
-            };
+            document.querySelector('#bg-panel-sample').dispatchEvent(
+              new CommandEvent('command', {
+                command: '--show-thread',
+                source: Object.assign(document.createElement('button'), {
+                  value: 'panel:72e031c5bf0d485ba9054628e09869d4',
+                }),
+              }),
+            );
           }, {capture: true, once: true});
         }"""
     )

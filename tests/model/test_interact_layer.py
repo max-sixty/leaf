@@ -252,8 +252,6 @@ def test_reply_command_guides_selection_and_followup(claimed, server, regtest):
             ids[0],
             "--text",
             "Answer",
-            "--title",
-            "Thread title",
         ],
         0,
     )
@@ -336,7 +334,7 @@ def test_page_check_notes_a_live_server_running_another_leaf(page_dir):
         ]
 
     [noted] = advised("0123456789ab")
-    restart = f"`leaf server stop {page_dir}` then `leaf server start {page_dir}`"
+    restart = f"`leaf server start {page_dir}`"
     served = f"runs the Leaf at {cleanup_model.PLUGIN_ROOT} (0123456789ab)"
     assert served in noted["text"] and restart in noted["text"]
     own = layer_model.running_leaf()["commit"]
@@ -635,22 +633,11 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     assert (unnamed.code, unnamed.values["kind"]) == ("invalid-event", "comment")
     assert events_model.read_events(page_dir) == before
 
-    for command, rejected_kind in (
-        (
-            ["thread", "reply", str(page_dir), root, "--text", "x", "--title", "\n"],
-            "reply",
-        ),
-        (
-            ["thread", "edit", str(page_dir), root, "--text", "y", "--title", " "],
-            "thread_title",
-        ),
-    ):
-        [refused] = command_findings(*command)
-        assert (refused.code, refused.values["kind"]) == (
-            "invalid-event",
-            rejected_kind,
-        )
-        assert events_model.read_events(page_dir) == before
+    [refused] = command_findings(
+        "thread", "edit", str(page_dir), root, "--text", "y", "--title", " "
+    )
+    assert (refused.code, refused.values["kind"]) == ("invalid-event", "thread_title")
+    assert events_model.read_events(page_dir) == before
 
     # A title too long or broken over lines breaks nothing, so it is fitted rather
     # than refused, and the command says what the thread is named.
@@ -675,9 +662,6 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     assert (cut["code"], cut["severity"]) == ("title-fitted", "advice")
     assert repr(fitted["title"]) in cut["text"]
 
-    # A reply's --title names only a thread nothing has named, so a name the harness
-    # gave the thread while the agent worked stands, and the reply says which name
-    # stands and that edit renames it.
     followed = runner.invoke(
         cli_model.cli,
         [
@@ -687,15 +671,11 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
             root,
             "--text",
             "and wal mode",
-            "--title",
-            "WAL",
         ],
     )
     assert followed.exit_code == 0, followed.output
     [followed] = [json.loads(line) for line in followed.stdout.splitlines()]
-    [kept] = followed.pop("findings")
-    assert (kept["code"], kept["severity"]) == ("title-kept", "advice")
-    assert "'Storage'" in kept["text"] and "leaf thread edit" in kept["text"]
+    assert "findings" not in followed
     assert followed == logged(followed)
     assert followed["parent"] == root
     assert [
@@ -4646,9 +4626,9 @@ def test_an_installed_package_runs_its_own_scripts_by_name(tmp_path, monkeypatch
         "# /// script\n"
         "# dependencies = []\n"
         "# ///\n"
-        "import json, sys\n"
+        "import json, os, sys\n"
         "lines = sys.stdin.read().splitlines()\n"
-        "json.dump({'args': sys.argv[1:], 'lines': len(lines)}, sys.stdout)\n"
+        "json.dump({'args': sys.argv[1:], 'lines': len(lines), 'leaf_bin': os.environ.get('LEAF_BIN')}, sys.stdout)\n"
         "sys.exit(3 if '--fail' in sys.argv else 0)\n"
     )
     installed = CliRunner().invoke(cli_model.cli, ["package", "install", str(source)])
@@ -4669,10 +4649,19 @@ def test_an_installed_package_runs_its_own_scripts_by_name(tmp_path, monkeypatch
     missing = run("tally", "total.py")
     unknown = run("tallies", "count.py")
 
+    expected_leaf_bin = str(cleanup_model.launcher())
     assert counted.returncode == 0, counted.stderr
-    assert json.loads(counted.stdout) == {"args": ["--label", "x y"], "lines": 2}
+    assert json.loads(counted.stdout) == {
+        "args": ["--label", "x y"],
+        "lines": 2,
+        "leaf_bin": expected_leaf_bin,
+    }
     assert failed.returncode == 3
-    assert json.loads(failed.stdout) == {"args": ["--fail"], "lines": 2}
+    assert json.loads(failed.stdout) == {
+        "args": ["--fail"],
+        "lines": 2,
+        "leaf_bin": expected_leaf_bin,
+    }
     assert missing.returncode == 1
     # A script owns `package run`'s stdout, so its refusal goes to stderr.
     assert json.loads(missing.stderr)["error"] == (

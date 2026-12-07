@@ -492,16 +492,25 @@ DRAWING_CONTROL_LAYER = {
 }
 DRAWING_CONTROL_WIDGETS = {
     "lf-test-drawing-control.js": """
-import { offer } from '/runtime/lib/controls.js';
-customElements.define('lf-test-drawing-control', class extends HTMLElement {
-  connectedCallback() {
-    if (this._init) return; this._init = true;
-    const control = offer('button', 'drawing-control', 'Inspect');
-    control.id = `${this.id}-control`;
-    control.style.width = '100%';
-    this.append(control);
-  }
+import { Html, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { offerAttributes } from '/runtime/lib/controls.js';
+const DrawingControl = Html.component({
+  name: 'DrawingControl',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.button
+      .attrs(offerAttributes('button', 'drawing-control'))
+      .attr('id', `${h.props.id ?? ''}-control`)
+      .style({ width: '100%' })
+      .children('Inspect'),
 });
+export default defineWidget('lf-test-drawing-control', DrawingControl);
 """
 }
 # A scroller the page wrote and did not position, beside one it did. The commented

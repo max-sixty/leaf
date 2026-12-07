@@ -38,7 +38,10 @@ def test_native_sidebar_is_placed_before_widget_activation(browser, serve):
     for width in (1600, 720):
         page = browser.new_page(viewport={"width": width, "height": 900})
         held = []
-        page.route("**/leaf.js", lambda route, _request, held=held: held.append(route))
+        page.route(
+            "**/widgets/lf-worktree-diffs.js",
+            lambda route, _request, held=held: held.append(route),
+        )
         page.goto(url, wait_until="commit")
         page.locator("#prose").wait_for(state="visible")
         page.locator("#after").wait_for(state="attached")
@@ -50,7 +53,7 @@ def test_native_sidebar_is_placed_before_widget_activation(browser, serve):
         assert (before["route"]["top"] < before["body"]["top"]) == (width == 720)
         for route in held:
             route.continue_()
-        page.unroute("**/leaf.js")
+        page.unroute("**/widgets/lf-worktree-diffs.js")
         wait_until_ready(page)
         assert page.evaluate(read) == before
 
@@ -317,8 +320,8 @@ def test_a_stuck_sidebar_track_keeps_its_place_to_the_page_end(
         else leaf_page(
             "sidebar track end",
             '<header><h1>Release review</h1></header><lf-parts id="parts">'
-            '<lf-part id="plan" label="Plan">'
-            f'<div class="layout-sidebar">{regions}</div></lf-part></lf-parts>',
+            '<lf-part id="plan" label="Plan" class="layout-sidebar">'
+            f"{regions}</lf-part></lf-parts>",
             layout=None,
         )
     )
@@ -346,8 +349,9 @@ def test_a_stuck_sidebar_track_keeps_its_place_to_the_page_end(
       scrollTo(0, 1500);
       await frame();
       const {top: mid, bottom} = track.getBoundingClientRect();
+      const main = document.querySelector('main');
       return {mid, end: (await atEnd()).top, bottom, window: innerHeight,
-              after: await stops((footer) => sidebar.after(footer)),
+              after: await stops((footer) => main.after(footer)),
               inSidebar: await stops((footer) => sidebar.append(footer))};
     }""")
     # The track reaches the window's foot, short only by the gap it keeps there.

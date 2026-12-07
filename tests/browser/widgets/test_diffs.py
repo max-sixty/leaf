@@ -27,6 +27,7 @@ from render_harness import (
     consume_browser_errors,
     displayed,
     expect_preview_words,
+    hold_routes,
     leaf_page,
     long_press,
     open_page,
@@ -154,7 +155,7 @@ def test_a_rewrite_reads_its_deletions_above_its_additions(browser, serve):
             leaf_page("Rewrite", f'<lf-diff id="rewrite"><pre>{patch}</pre></lf-diff>')
         ),
     )
-    page.wait_for_function("() => document.querySelector('lf-diff.lf-rendered')")
+    page.wait_for_function("() => document.querySelector('lf-diff[data-lf-rendered]')")
     sides = page.evaluate("""() => [
       ...document.querySelector('#rewrite').querySelectorAll('[data-lf-datum]'),
     ].map(row => JSON.parse(row.dataset.lfDatum)).filter(d => d.length === 3)
@@ -239,60 +240,53 @@ def test_an_inline_patch_stays_readable_until_its_drawing_arrives(
         is_mobile=touch,
     )
     page = context.new_page()
-    boot = []
-    page.route("**/leaf.js", lambda route: boot.append(route))
-    try:
-        with page.expect_request("**/leaf.js"):
+    with hold_routes(page, "**/widgets/lf-diff.js") as boot:
+        with page.expect_request("**/widgets/lf-diff.js"):
             page.goto(serve(FIRST_PAINT_PAGE), wait_until="commit")
         displayed(page)
-        assert boot, "the runtime was not held"
+        assert boot, "the diff widget module was not held"
         # First paint can precede later patches; measure their complete authored input.
         page.wait_for_function("document.readyState !== 'loading'")
-        sources = page.locator("lf-diff > pre")
+        sources = page.locator("lf-diff pre")
         expect(sources).to_have_count(6)
         for source in sources.all():
             expect(source).to_be_visible()
             expect(source).to_contain_text("diff --git")
-        expect(page.locator("#single > lf-diff-note")).to_be_visible()
-        note_width = page.locator("#single > lf-diff-note").evaluate(
-            "note => note.getBoundingClientRect().width"
-        )
-        boot.pop().continue_()
-        wait_until_ready(page)
-        page.wait_for_function(
-            "() => [...document.querySelectorAll('lf-diff')].every(d => d.matches('.lf-rendered'))"
-        )
-        expect(page.locator("#code [data-line]").last).to_contain_text("z = 3")
         expect(page.locator("#single lf-diff-note")).to_be_visible()
-        assert page.locator("#single lf-diff-note").evaluate(
+        note_width = page.locator("#single lf-diff-note").evaluate(
             "note => note.getBoundingClientRect().width"
-        ) == pytest.approx(note_width)
-        expect(page.locator("#folded details[open]")).to_have_count(0)
-        expect(page.locator("#file-view [data-line]").last).to_contain_text(
-            "The first file remains readable."
         )
-        expect(page.locator("#file-view .lf-diff-fold:visible")).to_have_count(1)
-        expect(page.locator("#relative-font [data-line]").last).to_contain_text(
-            "A wrapped row uses its inherited code font."
-        )
-        # A code size the page sets on one diff sizes that diff's source, here the
-        # 1em of the text it stands in, while a diff that sets none keeps the theme's.
-        sizes = page.evaluate("""() => {
-          const size = (el) => getComputedStyle(el).fontSize;
-          const code = (id) => document.getElementById(id)
-            .querySelector('code[data-code]');
-          const relative = document.getElementById('relative-font');
-          return {
-            text: size(relative.parentElement),
-            relative: size(code('relative-font')),
-            theme: size(code('code')),
-          };
-        }""")
-        assert sizes["relative"] == sizes["text"] != sizes["theme"], sizes
-    finally:
-        for route in boot:
-            route.continue_()
-        page.unroute_all(behavior="wait")
+    wait_until_ready(page)
+    page.wait_for_function(
+        "() => [...document.querySelectorAll('lf-diff')].every(d => d.matches('[data-lf-rendered]'))"
+    )
+    expect(page.locator("#code [data-line]").last).to_contain_text("z = 3")
+    expect(page.locator("#single lf-diff-note")).to_be_visible()
+    assert page.locator("#single lf-diff-note").evaluate(
+        "note => note.getBoundingClientRect().width"
+    ) == pytest.approx(note_width)
+    expect(page.locator("#folded details[open]")).to_have_count(0)
+    expect(page.locator("#file-view [data-line]").last).to_contain_text(
+        "The first file remains readable."
+    )
+    expect(page.locator("#file-view .lf-diff-fold:visible")).to_have_count(1)
+    expect(page.locator("#relative-font [data-line]").last).to_contain_text(
+        "A wrapped row uses its inherited code font."
+    )
+    # A code size the page sets on one diff sizes that diff's source, here the
+    # 1em of the text it stands in, while a diff that sets none keeps the theme's.
+    sizes = page.evaluate("""() => {
+      const size = (el) => getComputedStyle(el).fontSize;
+      const code = (id) => document.getElementById(id)
+        .querySelector('code[data-code]');
+      const relative = document.getElementById('relative-font');
+      return {
+        text: size(relative.parentElement),
+        relative: size(code('relative-font')),
+        theme: size(code('code')),
+      };
+    }""")
+    assert sizes["relative"] == sizes["text"] != sizes["theme"], sizes
 
 
 def test_diff_draws_long_lines_whole_and_wraps_prose_unless_told(browser, serve):
@@ -325,7 +319,7 @@ def test_diff_draws_long_lines_whole_and_wraps_prose_unless_told(browser, serve)
     )
     resized(page, 800, 900)
     page.wait_for_function(
-        "() => document.querySelectorAll('lf-diff.lf-rendered').length === 5"
+        "() => document.querySelectorAll('lf-diff[data-lf-rendered]').length === 5"
     )
     added = page.evaluate("""() => [...document.querySelectorAll('lf-diff')].map(
       diff => diff.querySelector('[data-line][data-line-type="change-addition"]')
@@ -429,7 +423,7 @@ def test_any_box_that_scrolls_starts_the_sticky_header_slot_again(browser, serve
     resized(page, 1600, 1000)
     expect(page.locator("#side")).to_have_css("position", "sticky")
     page.wait_for_function(
-        "() => document.querySelectorAll('lf-diff.lf-rendered').length === 4"
+        "() => document.querySelectorAll('lf-diff[data-lf-rendered]').length === 4"
     )
     read = page.evaluate(
         f"""async () => {{
@@ -524,7 +518,7 @@ def test_a_diff_pins_to_its_page_tab_panel_or_past_an_option_card(browser, serve
     # The page's own face: a set in its flow draws no frame.
     expect(page.locator("lf-tabs")).to_have_css("border-left-width", "0px")
     page.wait_for_function(
-        "() => document.querySelectorAll('lf-diff.lf-rendered').length === 2"
+        "() => document.querySelectorAll('lf-diff[data-lf-rendered]').length === 2"
     )
     read = page.evaluate(
         f"""async () => {{
@@ -1785,7 +1779,7 @@ def test_a_diff_in_a_pane_pins_the_file_name_at_the_pane_top_and_lands_below_it(
     page = open_page(browser, url)
     page.set_viewport_size({"width": 1024, "height": 560})
     page.wait_for_function(
-        "() => document.querySelector('lf-diff.lf-rendered') !== null"
+        "() => document.querySelector('lf-diff[data-lf-rendered]') !== null"
     )
     page.emulate_media(reduced_motion="reduce")
     scrollport = """() => {
@@ -1986,7 +1980,7 @@ def test_a_backward_hunk_step_from_the_diff_itself_opens_one_file_and_lands_in_i
     )
     page = open_page(browser, url)
     page.wait_for_function(
-        "() => document.querySelector('lf-diff.lf-rendered') !== null"
+        "() => document.querySelector('lf-diff[data-lf-rendered]') !== null"
     )
     # Focused as `focusDestination` leaves a host that an in-page link named.
     page.evaluate(
@@ -2046,7 +2040,7 @@ def test_a_phone_keeps_the_diff_file_name_and_the_sticky_header_height(
         ),
         context=iphone,
     )
-    page.wait_for_function("() => document.querySelector('lf-diff.lf-rendered')")
+    page.wait_for_function("() => document.querySelector('lf-diff[data-lf-rendered]')")
     head = page.evaluate(
         """() => {
         const head = document.querySelector('lf-diff')
@@ -2113,7 +2107,7 @@ def test_a_file_row_says_its_whole_path_to_the_keyboard_and_a_held_finger(
         ),
         context=context,
     )
-    page.wait_for_function("() => document.querySelector('lf-diff.lf-rendered')")
+    page.wait_for_function("() => document.querySelector('lf-diff[data-lf-rendered]')")
     head = page.locator("lf-diff .lf-diff-head").first
     preview = page.locator(PREVIEW)
     read = """head => {
@@ -2357,7 +2351,7 @@ def test_keyboard_fold_turns_its_chevron_without_a_transition(browser, serve):
     page = open_page(browser, serve(FIRST_PAINT_PAGE))
     page.emulate_media(reduced_motion="no-preference")
     page.wait_for_function(
-        "() => document.querySelector('lf-diff.lf-rendered') !== null"
+        "() => document.querySelector('lf-diff[data-lf-rendered]') !== null"
     )
     page.evaluate("""() => {
       window.__lfFoldTransitions = [];
@@ -2416,7 +2410,7 @@ def test_clicking_a_diff_line_keeps_diff_keys_and_tab_order(browser, serve):
         ),
     )
     page.wait_for_function(
-        "() => document.querySelector('#patch.lf-rendered') !== null"
+        "() => document.querySelector('#patch[data-lf-rendered]') !== null"
     )
     alpha_file = page.locator('#patch .lf-diff-file[data-lf-path="alpha.py"]')
     beta_file = page.locator('#patch .lf-diff-file[data-lf-path="beta.py"]')

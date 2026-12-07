@@ -266,13 +266,13 @@ def test_the_root_names_the_layouts_of_a_page_of_parts():
     }
     parts = structure_model.SourceDocument(
         '<main><header><h1>Review</h1></header><lf-parts id="parts">'
-        '<lf-part id="try" label="Try"><div class="layout-workspace"></div></lf-part>'
-        '<lf-part id="read" label="Read"><article class="layout-column"></article>'
-        "</lf-part></lf-parts></main>"
+        '<lf-part id="try" label="Try" class="layout-workspace"></lf-part>'
+        '<lf-part id="read" label="Read" class="layout-column"></lf-part>'
+        "</lf-parts></main>"
     )
     tabs = structure_model.SourceDocument(
-        '<main><lf-tabs id="tabs"><lf-tab id="one" label="One">'
-        '<div class="layout-workspace"></div></lf-tab></lf-tabs></main>'
+        '<main><lf-tabs id="tabs"><lf-tab id="one" label="One" class="layout-workspace">'
+        "</lf-tab></lf-tabs></main>"
     )
     assert structure_model.page_layout(parts, registry) == "workspace column"
     assert structure_model.page_layout(tabs, registry) is None
@@ -399,8 +399,6 @@ def test_a_message_sample_cannot_select_the_thread_holding_it(page_dir, poster):
             "aabb0011",
             "--text",
             f"Try:\n\n{sample}",
-            "--title",
-            "Thread title",
         )
     else:
         history = [
@@ -932,3 +930,55 @@ def test_a_fixture_anchor_keeps_the_context_it_gives(page_dir):
     )
     [comment] = [event for event in events if event["kind"] == "comment"]
     assert (comment["anchor"], notes) == (anchor, [])
+
+
+def test_package_ergonomic_attribute_schemas(tmp_path):
+    """Bundled package schemas admit omitted inferred fields and single-attribute
+    shorthands while still refusing incomplete or legacy forms."""
+    from PIL import Image
+
+    from leaf.pages.vendoring import cmd_init
+
+    page = tmp_path / "ergonomics"
+    cmd_init(page, ("default", "diff", "motion", "playwright"))
+    (page / "media").mkdir(exist_ok=True)
+    Image.new("RGB", (200, 100), "white").save(
+        page / "media" / "0000000000000001.png", "PNG"
+    )
+
+    valid = (
+        '<lf-trace id="run" source="journey">'
+        '<lf-trace-bookmark label="Ask" group="enter-ask"></lf-trace-bookmark>'
+        '<lf-trace-bookmark label="Before" group="enter-ask" phase="before"></lf-trace-bookmark>'
+        "</lf-trace>"
+        '<lf-worktree-diffs id="wts">'
+        '<lf-worktree id="wt-a" label="Changed" path="/repo/a" status="changed">'
+        '<lf-diff id="wt-diff"><pre>diff --git a/a.py b/a.py\n--- a/a.py\n+++ a/a.py\n'
+        "@@ -1 +1 @@\n-old\n+new\n</pre></lf-diff></lf-worktree>"
+        '<lf-worktree id="wt-b" label="Clean" path="/repo/b" status="clean">'
+        "<p>Clean</p></lf-worktree>"
+        "</lf-worktree-diffs>"
+        '<lf-motion id="clip" aria-label="Clip">'
+        '<video muted playsinline width="160" height="90" aria-label="Clip"></video>'
+        "</lf-motion>"
+        '<lf-shot id="shot" alt="View" before="/media/0000000000000001.png" '
+        'after="/media/0000000000000001.png" focus="10 20 100 50"></lf-shot>'
+    )
+    (page / "index.html").write_text(PAGE.replace("</main>", valid + "</main>"))
+    status, findings = check_findings(page)
+    assert status == 0, findings
+
+    invalid = (
+        '<lf-trace id="run" source="journey">'
+        '<lf-trace-bookmark label="Missing target and group"></lf-trace-bookmark>'
+        "</lf-trace>"
+        '<lf-shot id="bad-focus" alt="View" before="/media/0000000000000001.png" '
+        'after="/media/0000000000000001.png" focus="10 20 100"></lf-shot>'
+        '<lf-shot id="legacy-focus" alt="View" before="/media/0000000000000001.png" '
+        'after="/media/0000000000000001.png" focus-x="10"></lf-shot>'
+    )
+    (page / "index.html").write_text(PAGE.replace("</main>", invalid + "</main>"))
+    status, findings = check_findings(page)
+    assert status == 1
+    assert found(findings, "attribute-schema", "<lf-trace-bookmark>")
+    assert len(found(findings, "attribute-schema", "<lf-shot>")) == 2

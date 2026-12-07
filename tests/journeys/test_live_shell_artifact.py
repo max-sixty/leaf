@@ -25,10 +25,15 @@ def test_a_browser_executes_the_published_capture_with_live_api_routes(
     (authored / "nested").mkdir(parents=True)
     (authored / "widgets").mkdir()
     (authored / "widgets" / "lf-options.js").write_text(
-        "window.widgetLoads = (window.widgetLoads || 0) + 1; "
-        "export const moduleUrl = import.meta.url; "
-        'export const prose = "import.meta.url"; '
-        'customElements.define("lf-options", class extends HTMLElement {});'
+        'import { Html, Schema } from "/vendor/effect-ui.js";\n'
+        'import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";\n'
+        "window.widgetLoads = (window.widgetLoads || 0) + 1;\n"
+        "export const moduleUrl = import.meta.url;\n"
+        'export const prose = "import.meta.url";\n'
+        'const View = Html.component({ name: "lf-options", props: Schema.Struct(widgetProps), '
+        "model: Schema.Null, message: Schema.Never }).make({ "
+        "init: () => null, update: {}, view: (h) => drawAuthored(h, h.props.children ?? []) });\n"
+        'export default defineWidget("lf-options", View);\n'
     )
     (authored / "app.js").write_text(
         'import { value } from "./nested/value.js"; '

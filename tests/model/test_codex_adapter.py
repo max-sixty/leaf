@@ -38,6 +38,7 @@ from interact_support import (
     delivered,
     delivered_ref,
     fresh_imports,
+    inlined,
     last_deliverable_seq,
     page_state,
     publish,
@@ -62,7 +63,6 @@ from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.harnesses import codex as codex_harness_model
-from leaf.base.json_block import json_block, read_json_block
 from leaf.base.refusals import Refused
 from leaf.base.service import PREVIEW
 from leaf.commands import codex_run as codex_run_model
@@ -201,7 +201,7 @@ def test_a_hosted_turn_takes_input_that_arrives_while_it_runs(
         if delivery_hook == "Stop"
         else output["hookSpecificOutput"]["additionalContext"]
     )
-    envelope, _ = read_json_block(context)
+    envelope = inlined(context)
     assert [event["id"] for event in envelope["batches"][0]["events"]] == [later["id"]]
 
 
@@ -238,7 +238,7 @@ def test_a_hosted_turn_is_not_offered_a_comment_its_agent_already_answered(
     }
     hooks_model.cmd_hook("codex", tool_hook)
     context = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
-    offered, _ = read_json_block(context["additionalContext"])
+    offered = inlined(context["additionalContext"])
     [address] = [
         address
         for address in delivery_model.response_addresses(offered)
@@ -327,9 +327,6 @@ def test_embedded_codex_delivery_is_durable(page_dir):
         "hosted-thread", prompt.payload["id"], "app-turn"
     )
 
-    assert prompt.prompt.startswith("```xml\n<leaf-delivery ")
-    assert 'operation="delivery read"' in prompt.prompt
-    assert "skill=" not in prompt.prompt
     [batch] = prompt.payload["batches"]
     assert set(batch) == {
         "page",
@@ -1076,7 +1073,9 @@ def test_codex_tool_hook_delivers_into_the_running_turn_once(
         else output["hookSpecificOutput"]["additionalContext"]
     )
     [(path, record)] = codex_records("codex-thread")
-    envelope, after = read_json_block(context)
+    inline = delivery_model.inline_delivery(context)
+    assert inline is not None
+    envelope, after = inline
     if delivery_hook == "Stop":
         assert "no delivery adapter" in after
     else:
@@ -1156,7 +1155,7 @@ def test_a_codex_stop_hands_late_input_into_the_turn_its_adapter_would_follow(
         )
         answer = json.loads(capsys.readouterr().out)
         assert answer["decision"] == "block"
-        envelope, _ = read_json_block(answer["reason"])
+        envelope = inlined(answer["reason"])
         assert [event["id"] for event in envelope["batches"][0]["events"]] == [
             comment["id"]
         ]
@@ -1211,7 +1210,9 @@ def test_codex_hook_keeps_oversized_input_whole_for_its_reader(
         )
         [(path, record)] = codex_records("codex-thread")
         assert record["state"] == "hook"
-        assert context == delivery_model.delivery_pointer_prompt(path.stem)
+        assert context == delivery_model.pointer_context(
+            delivery_model.read_delivery(path.stem)
+        )
         assert acknowledged_through(page_dir) == 0
         reading = delivery_model.cmd_delivery_read(path.stem)
         assert reading["batches"][0]["events"][0]["text"] == text
@@ -1383,7 +1384,7 @@ def test_codex_resume_without_input_delivers_in_its_first_hook(
         leases_model.release_lease(waiter)
     offer = json.loads(capsys.readouterr().out)
     [(path, _)] = codex_records("codex-thread")
-    context = json_block(delivery_model.cmd_delivery_read(path.stem))
+    context = delivery_model.inline_context(delivery_model.cmd_delivery_read(path.stem))
     if delivery_hook == "Stop":
         assert offer == {"decision": "block", "reason": context}
     else:
@@ -1500,7 +1501,7 @@ def test_codex_tool_hook_offers_only_what_the_cursor_has_not_passed(
     ]
     assert [
         event["id"]
-        for batch in read_json_block(context)[0]["batches"]
+        for batch in inlined(context)["batches"]
         for event in batch["events"]
     ] == [newer["id"]]
 
@@ -1578,9 +1579,9 @@ def test_a_page_claimed_mid_turn_keeps_its_first_comment_for_the_tool_hook(
         },
     )
     [(path, record)] = codex_records("codex-thread")
-    assert read_json_block(
+    assert inlined(
         json.loads(capsys.readouterr().out)["hookSpecificOutput"]["additionalContext"]
-    )[0] == delivery_model.cmd_delivery_read(path.stem)
+    ) == delivery_model.cmd_delivery_read(path.stem)
     assert (record["state"], record["turn"]) == ("hook", "user-turn")
     delivery_model.cmd_delivery_read(path.stem)
     delivery_ack_model.cmd_delivery_ack(path.stem)
@@ -1959,7 +1960,7 @@ def test_an_unread_codex_hook_pointer_falls_back_to_the_idle_queue(
             offered.payload
         ) == delivery_model.cmd_delivery_read(path.stem)
         assert [args[2] for args in queued] == [
-            delivery_model.delivery_pointer_prompt(path.stem)
+            delivery_model.pointer_context(offered.payload)
         ]
         assert not codex_model.recover_codex_receipt("codex-thread")
         pickups = [
@@ -2322,7 +2323,10 @@ def test_a_desktop_start_the_app_may_have_run_is_settled_from_the_transcript(
     # delivery's tool output doesn't settle it.
     assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     chat.transcript("event_msg", type="task_started", turn_id="other-turn")
-    chat.tool_output("other-turn", json.dumps({**json.loads(output), "id": "0badc0de"}))
+    chat.tool_output(
+        "other-turn",
+        delivery_model.inline_context({**inlined(output), "id": "0badc0de"}),
+    )
     chat.transcript("event_msg", type="task_complete", turn_id="other-turn")
     assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     assert [record["state"] for _, record in codex_records("codex-thread")] == [
@@ -2491,7 +2495,7 @@ def test_a_codex_delivery_queued_twice_tells_its_second_turn_it_repeats(
     codex_loop(page_dir)
     path, comment, queued = _queued_with_lost_acceptance(page_dir, monkeypatch)
     assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    pointer = delivery_model.delivery_pointer_prompt(path.stem)
+    pointer = delivery_model.pointer_context(delivery_model.read_delivery(path.stem))
     assert [args[2] for args in queued] == [pointer, pointer]
 
     assert _ack_in("first-queued-turn", path.stem, capsys) == []
@@ -2818,7 +2822,7 @@ def test_a_codex_stop_without_turn_id_closes_the_turn_even_with_pending_input(
 
 
 def _near_codex_limit_text(page_dir: Path, headroom: int = 40) -> str:
-    """Comment text sized so `json_block(cmd_delivery_read(...))` fits Codex's
+    """Comment text sized so `inline_context(cmd_delivery_read(...))` fits Codex's
     hook-context limit on its own, while combining the inline delivery with a
     trailing reminder or renewal pushes it over."""
     limit = codex_harness_model.CodexHarness.hook_context_bytes
@@ -2850,7 +2854,7 @@ def _near_codex_limit_text(page_dir: Path, headroom: int = 40) -> str:
         ],
         acknowledge=delivery_model.pointer_acknowledgement("0" * 16),
     )
-    base = len(json_block(delivery).encode())
+    base = len(delivery_model.inline_context(delivery).encode())
     return "x" * (limit - base - headroom)
 
 
@@ -2892,16 +2896,23 @@ def test_codex_stop_keeps_owed_reminders_alongside_offered_input(
         assert "Leaf needs attention:" in reason
         assert older_delivery["id"] in reason
         if mode == "inline":
-            envelope, after = read_json_block(reason)
+            inline = delivery_model.inline_delivery(reason)
+            assert inline is not None
+            envelope, after = inline
             assert envelope["batches"][0]["events"][0]["text"] == new_text
             assert older_delivery["id"] in after
         else:
             # The raw inline envelope fits on its own; only combining it with
             # the owed reminder pushes it past Codex's spill limit.
             assert codex_harness_model.CodexHarness.fits_hook_context(
-                json_block(delivery_model.cmd_delivery_read(path.stem))
+                delivery_model.inline_context(
+                    delivery_model.cmd_delivery_read(path.stem)
+                )
             )
-            assert delivery_model.delivery_pointer_prompt(path.stem) in reason
+            assert (
+                delivery_model.pointer_context(delivery_model.read_delivery(path.stem))
+                in reason
+            )
     finally:
         adapter.close()
         leases_model.release_lease(waiter)
@@ -2946,10 +2957,13 @@ def test_codex_tool_hook_falls_back_to_pointer_when_renewal_pushes_inline_past_l
     ]
     [(path, _)] = codex_records("codex-thread")
     assert codex_harness_model.CodexHarness.fits_hook_context(
-        json_block(delivery_model.cmd_delivery_read(path.stem))
+        delivery_model.inline_context(delivery_model.cmd_delivery_read(path.stem))
     )
     assert codex_harness_model.CodexHarness.fits_hook_context(context)
-    assert delivery_model.delivery_pointer_prompt(path.stem) in context
+    assert (
+        delivery_model.pointer_context(delivery_model.read_delivery(path.stem))
+        in context
+    )
     [offer] = read_interactions(page_dir, types=("hook_delivery",))
     assert (offer["harness"], offer["session"], offer["hook"]) == (
         "codex",

@@ -1,100 +1,101 @@
-import { el } from "/runtime/lib/elements.js";
-import { offer } from "/runtime/lib/controls.js";
-import { keeps, keepsText } from "/runtime/lib/keeps.js";
-import { COMMANDS, CONNECT, sendGesture } from "/runtime/lib/widget-events.js";
+import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import {
+  Contribute,
+  defineWidget,
+  drawAuthored,
+  RecordAction,
+  widgetProps,
+} from "/runtime/effect-widget.js";
+import { pressAttributes } from "/runtime/lib/controls.js";
 
-// Only the generated controls repaint; authored evidence keeps its nodes and state.
-customElements.define(
-  "lf-review-summary",
-  class extends HTMLElement {
-    passButton = offer("button", "lf-btn", "Pass review");
-    failButton = offer("button", "lf-btn", "Fail review");
-    #state;
-    #result = null;
+const Outcome = Schema.Literals(["pass", "fail"]);
+const Message = UiSchema.TaggedEnum({
+  Reviewed: { outcome: Outcome },
+});
 
-    get state() {
-      return this.#state;
-    }
-    set state(value) {
-      this.#state = value;
-      this.#draw();
-    }
-
-    connectedCallback() {
-      if (!this._init) {
-        this._init = true;
-        const root = el("div", "review-controls");
-        this.#result = el("p", "review-result");
-        keeps(this.#result, "data-lf-gen", "1");
-        this.#result.toggleAttribute("data-lf-said", true);
-        root.append(this.#result);
-        if (!this.matches("[data-lf-exhibit] *")) {
-          // Each button owns its click; the rows name it so their keys press it.
-          this.passButton.addEventListener("click", () => this.review("pass"));
-          this.failButton.addEventListener("click", () => this.review("fail"));
-          const buttons = el("div", "review-buttons");
-          buttons.append(this.passButton, this.failButton);
-          root.append(buttons);
-          this.lfCommands = {
-            title: "Review result",
-            rows: [
-              {
-                id: "review.pass",
-                title: "Pass review",
-                keys: ["p"],
-                control: this.passButton,
-                bindingBadge: null,
-                when: () => this.state?.review.available ?? false,
-              },
-              {
-                id: "review.fail",
-                title: "Fail review",
-                keys: ["f"],
-                control: this.failButton,
-                bindingBadge: null,
-                when: () => this.state?.review.available ?? false,
-              },
-            ],
-          };
-        }
-        this.append(root);
-        if (this.lfCommands)
-          this.dispatchEvent(
-            new CustomEvent(COMMANDS, { bubbles: true, composed: true }),
-          );
-      }
-      this.dispatchEvent(
-        new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
-      );
-      if (this.#state) this.#draw();
-    }
-
-    review(outcome) {
-      if (!this.state?.review.available) return;
-      return sendGesture(this, "lf-action", {
-        verb: "review",
-        detail: { outcome },
-        says: outcome === "pass" ? "Passed review" : "Failed review",
-      });
-    }
-
-    #draw() {
-      if (!this.#result || !this.#state) return;
-      const outcome = this.#state.review.detail?.outcome;
-      const result =
-        outcome === "pass"
-          ? "Passed review"
-          : outcome === "fail"
-            ? "Failed review"
-            : "Not reviewed";
-      keeps(this.#result, "data-outcome", outcome ?? "");
-      keepsText(this.#result, result);
-      for (const button of [this.passButton, this.failButton])
-        keeps(button, "aria-disabled", this.#state.review.available ? null : "true");
-      if (this.isConnected)
-        this.dispatchEvent(
-          new CustomEvent(COMMANDS, { bubbles: true, composed: true }),
-        );
-    }
+const ReviewSummary = Html.component({
+  name: "ReviewSummary",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({}),
+  message: Message,
+}).make({
+  init: () => ({}),
+  update: {
+    Reviewed: ($, { outcome }) =>
+      $.props.state?.review?.available
+        ? $.run(
+            RecordAction.make({
+              verb: "review",
+              detail: { outcome },
+              says: outcome === "pass" ? "Passed review" : "Failed review",
+            }).pipe(Command.asNoop),
+          )
+        : $.model,
   },
-);
+  view: (h) => {
+    const review = h.props.state?.review;
+    const outcome = review?.detail?.outcome;
+    const available = Boolean(review?.available);
+    const result =
+      outcome === "pass"
+        ? "Passed review"
+        : outcome === "fail"
+          ? "Failed review"
+          : "Not reviewed";
+    const exhibit = Boolean(h.props.exhibit);
+    const controls = h.div.class("review-controls").children(
+      h.p
+        .class("review-result")
+        .attr("data-lf-gen", "1")
+        .attr("data-lf-said", "")
+        .attr("data-outcome", typeof outcome === "string" ? outcome : "")
+        .children(result),
+      exhibit
+        ? null
+        : h.div.class("review-buttons").children(
+            h.button
+              .attrs(pressAttributes("word", "review-pass"))
+              .attr("aria-disabled", available ? undefined : "true")
+              .on("click", Message.Reviewed({ outcome: "pass" }))
+              .children("Pass review"),
+            h.button
+              .attrs(pressAttributes("word", "review-fail"))
+              .attr("aria-disabled", available ? undefined : "true")
+              .on("click", Message.Reviewed({ outcome: "fail" }))
+              .children("Fail review"),
+          ),
+    );
+    const root = h.div
+      .style({ display: "contents" })
+      .children(drawAuthored(h, h.props.children ?? []), controls);
+    return exhibit
+      ? root
+      : root.onMount(
+          Contribute({
+            keys: {
+              title: "Review result",
+              rows: [
+                {
+                  id: "review.pass",
+                  title: "Pass review",
+                  keys: ["p"],
+                  control: ".review-pass",
+                  bindingBadge: null,
+                  when: available,
+                },
+                {
+                  id: "review.fail",
+                  title: "Fail review",
+                  keys: ["f"],
+                  control: ".review-fail",
+                  bindingBadge: null,
+                  when: available,
+                },
+              ],
+            },
+          }),
+        );
+  },
+});
+
+export default defineWidget("lf-review-summary", ReviewSummary);

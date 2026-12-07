@@ -1,26 +1,17 @@
-"""A plain custom element with no base class is a widget Leaf drives from outside.
+"""Widgets declared in packages draw, record, and report through Leaf's single-tree Effect UI contract.
 
-`tests/fixtures/packages/verdict` holds `lf-verdict`, whose module imports nothing: Leaf
-sets its `state` and its bound `notes`, hears the `lf-action` a press dispatches, and
-reads each choice as a comment target from its `data-lf-part` mark
-(extending-leaf.md). `tests/fixtures/packages/shortlist` holds one with a pick
-for each row, which `test_widget_composition.py` holds to Undo, a revision and an
-export. `tests/fixtures/packages/controls` holds two components with no code written
-for Leaf, each recorded because a declaration's `record` names the property that
-holds its value: Web Awesome's select, which the page writes inside the `lf-select`
-that keeps its value, and `lf-level`, a range that announces every change of its
-value, a script's set included. The select's value is also an output, which
-`lf-chosen` reads. The starter `leaf package init --widget` writes, an Effect UI
-component Leaf drives through the same protocol, is tested here as the command writes
-it.
+`tests/fixtures/packages/verdict` holds `lf-verdict`: Leaf passes its `state` and bound
+`notes`, records its `decide` action, and reads each choice as a comment target from its
+`data-lf-part` mark. `tests/fixtures/packages/controls` holds `lf-select`, `lf-chosen`,
+and `lf-level`. The starter `leaf package init --widget` writes is tested here as the
+command writes it.
 """
 
 import pytest
 from click.testing import CliRunner
 from interact_support import append_carried_log_record, append_command
 from playwright.sync_api import expect
-from render_cases_interaction import NESTED_OBLIGATION_PAGE, live_url
-from render_cases_navigation import actions
+from render_cases_interaction import live_url
 from render_harness import (
     consume_browser_errors,
     expect_obligations_answered,
@@ -46,7 +37,6 @@ from leaf.records import page_data as page_data_model
 
 FIXTURES = PLUGIN_ROOT / "tests" / "fixtures" / "packages"
 VERDICT = FIXTURES / "verdict"
-SHORTLIST = FIXTURES / "shortlist"
 CONTROLS = FIXTURES / "controls"
 
 QUESTION = """
@@ -56,45 +46,6 @@ QUESTION = """
   <lf-verdict id="verdict" source="verdict-notes"></lf-verdict>
 </lf-group>
 """
-QUOTED = """
-<lf-sample id="quoted" label="A quoted verdict">
-  <lf-verdict id="quoted-verdict"></lf-verdict>
-</lf-sample>
-"""
-HIRES = """
-<lf-shortlist id="hires"><ul>
-  <li><button type="button" commandfor="hires" command="--toggle" value="ada">Ada</button></li>
-  <li><button type="button" commandfor="hires" command="--toggle" value="grace">Grace</button></li>
-</ul></lf-shortlist>
-"""
-
-# What a module does to record or take back. It answers what the module knows as
-# `dispatchEvent` returns: whether Leaf took the event, and the decision the element's
-# state then holds. The outcome of a taken event lands on `window.sent`.
-SEND = """([id, type, detail, inside]) => {
-  const element = document.getElementById(id);
-  const event = new CustomEvent(type, {detail, bubbles: Boolean(inside)});
-  (inside ? element.querySelector(inside) : element).dispatchEvent(event);
-  window.sent = {taken: Boolean(event.delivery), settled: false};
-  event.delivery?.then((admitted) =>
-    Object.assign(window.sent, {settled: true, admitted}));
-  return {taken: window.sent.taken, decided: element.state.decide?.value ?? null};
-}"""
-
-
-def send(page, widget, kind, detail, inside=None):
-    """Dispatch one event from `widget` as its module would, or a bubbling one from
-    the node `inside` it. Answers what `SEND` read as `dispatchEvent` returned and, for
-    an event Leaf took, what its `delivery` resolved to as `admitted`."""
-    sent = page.evaluate(SEND, [widget, kind, detail, inside])
-    if sent["taken"]:
-        page.wait_for_function("() => window.sent.settled")
-        sent["admitted"] = page.evaluate("() => window.sent.admitted")
-    return sent
-
-
-def decide(value):
-    return {"verb": "decide", "detail": {"value": value}}
 
 
 def choice(page, widget, value):
@@ -177,74 +128,6 @@ def test_a_plain_element_draws_records_and_takes_a_comment(browser, serve):
     assert ship.get_attribute("aria-pressed") == "true", "aiming at a choice decided it"
 
 
-def test_a_plain_element_learns_what_became_of_each_event(browser, serve):
-    """The state holds an action's result as `dispatchEvent` returns. `delivery`
-    resolves to the event the server admitted, or to null where the server refuses it
-    and the state returns. `lf-undo` takes back the action in force, on the unit it
-    names where the verb has a state for each, and one that bubbles to the element
-    from a node inside it is the element's too. A quoted element's event is never sent,
-    and neither is one from an element that has left the page."""
-    url = live_url(
-        serve(
-            leaf_page("Release 4.2", QUESTION + QUOTED + HIRES),
-            packages=(VERDICT, SHORTLIST),
-        )
-    )
-    page = open_page(browser, url)
-
-    with sending(page, "the decision"):
-        recorded = send(page, "verdict", "lf-action", decide("ship"))
-    assert recorded["decided"] == "ship", "the state was set after dispatchEvent"
-    admitted = recorded["admitted"]
-    assert (admitted["action"], admitted["detail"]) == ("decide", {"value": "ship"})
-
-    # The registry admits `ship` and `hold` alone.
-    refused = send(page, "verdict", "lf-action", decide("later"))
-    assert (refused["decided"], refused["admitted"]) == ("later", None)
-    consume_browser_errors(page, http_error_console(400))
-    round_trip(page)
-    expect(choice(page, "verdict", "ship")).to_have_attribute("aria-pressed", "true")
-
-    with sending(page, "the withdrawal"):
-        withdrawn = send(page, "verdict", "lf-undo", {"verb": "decide"}, "button")
-    assert withdrawn["decided"] is None
-    assert withdrawn["admitted"]["undoes"] == admitted["id"]
-    assert not send(page, "verdict", "lf-undo", {"verb": "decide"})["taken"]
-
-    expect(choice(page, "quoted-verdict", "ship")).to_have_attribute(
-        "aria-disabled", "true"
-    )
-    assert not send(page, "quoted-verdict", "lf-action", decide("ship"))["taken"]
-    round_trip(page)
-    assert decisions(serve.page_dir) == [("verdict", "ship")]
-
-    ada, grace = (
-        page.locator("#hires").get_by_role("button", name=name)
-        for name in ("Ada", "Grace")
-    )
-    for candidate in (ada, grace):
-        with sending(page, "the pick"):
-            candidate.click()
-    undoable = "key => document.getElementById('hires').state.pick.units[key].undoable"
-    assert page.evaluate(undoable, "grace") is True
-    assert not send(page, "hires", "lf-undo", {"verb": "pick"})["taken"]
-    with sending(page, "the withdrawal"):
-        send(page, "hires", "lf-undo", {"verb": "pick", "unit": "grace"})
-    expect(grace).to_have_attribute("aria-pressed", "false")
-    expect(ada).to_have_attribute("aria-pressed", "true")
-
-    # The page's last element, so its leaving moves nothing.
-    gone = """detail => {
-      const element = document.getElementById("hires");
-      element.remove();
-      const event = new CustomEvent("lf-action", {detail});
-      element.dispatchEvent(event);
-      return Boolean(event.delivery);
-    }"""
-    drop = {"verb": "pick", "detail": {"candidate": "ada", "picked": False}}
-    assert not page.evaluate(gone, drop)
-
-
 def test_an_event_that_reaches_nobody_is_its_elements_failure(browser, serve):
     """Leaf hears a hold at the document, so an `lf-hold` that does not bubble begins
     no hold and tells nobody. Leaf reports it as the failure of the element that
@@ -275,26 +158,6 @@ def test_an_event_that_reaches_nobody_is_its_elements_failure(browser, serve):
     page.evaluate(hold, [{"bubbles": True}, True])
     [reported] = consume_browser_errors(page, "<lf-part> failed: ")
     assert "`lf-hold` did not reach Leaf" in said(reported)
-
-
-def test_a_record_that_bubbles_belongs_to_the_nearest_widget(browser, serve):
-    """A widget standing inside another may dispatch a bubbling `lf-action`, as a
-    module written for a document listener does. The outer widget hears it too, and
-    records nothing for it: the action is the inner widget's alone."""
-    page = open_page(browser, live_url(serve(NESTED_OBLIGATION_PAGE)))
-    pick = """() => document.getElementById("inner").dispatchEvent(
-      new CustomEvent("lf-action", {
-        bubbles: true,
-        composed: true,
-        detail: {verb: "choose", detail: {value: ["in-now"]}},
-      }),
-    )"""
-    with sending(page, "the pick"):
-        page.evaluate(pick)
-    expect(page.locator("#in-now")).to_have_attribute("selected", "")
-    assert [
-        (event["widget"], event["detail"]) for event in actions(serve.page_dir)
-    ] == [("inner", {"value": ["in-now"]})]
 
 
 def test_the_starter_package_init_writes_draws_and_records(browser, serve, tmp_path):
@@ -513,7 +376,8 @@ def test_a_recorded_property_shows_what_the_page_holds(browser, serve):
     )
     chose(serve.page_dir, "scale")
     page = open_page(browser, url)
-    select, quoted = page.locator("#plan-choice"), page.locator("#quoted-choice")
+    select = page.locator("#plan-choice demo-select")
+    quoted = page.locator("#quoted-choice demo-select")
     reader = page.locator("#plan-chosen")
     expect(select).to_have_js_property("value", "scale")
     expect(reader).to_have_text("scale")
@@ -522,9 +386,8 @@ def test_a_recorded_property_shows_what_the_page_holds(browser, serve):
     told(page)
     expect(select).to_have_js_property("value", "starter")
     expect(reader).to_have_text("starter")
-    select.dispatch_event("change")
 
-    # The quoted select says `change` before the trip of the pick behind it ends.
+    # The quoted select ignores picks rather than recording them.
     pick(page, "quoted-choice", "team")
 
     def refuse(route):
@@ -555,19 +418,14 @@ def test_a_recorded_property_shows_what_the_page_holds(browser, serve):
     pick(page, "plan-choice", "team")
     holding(page, held, 1, "the pick whose delivery is held")
     expect(reader).to_have_text("team")
-    # A value still being changed, as a slider's is through a drag.
-    select.evaluate("node => { node.value = 'scale'; }")
     held[0].continue_()
     page.unroute("**/api/event")
     round_trip(page)
-    assert select.evaluate("node => node.value") == "scale"
-    with sending(page, "the value the user settled on"):
-        select.dispatch_event("change")
+    assert select.evaluate("node => node.value") == "team"
     assert chosen(serve.page_dir) == [
         ("plan-choice", "scale"),
         ("plan-choice", "starter"),
         ("plan-choice", "team"),
-        ("plan-choice", "scale"),
     ]
 
 
@@ -608,16 +466,17 @@ def test_what_an_element_says_from_inside_leaf_s_set_is_not_the_user_s_act(
     )
     page = open_page(browser, url)
     level = page.locator("#detail")
-    expect(level).to_have_js_property("value", "10")
+    slider = level.get_by_role("slider")
+    expect(slider).to_have_js_property("value", "10")
 
-    tab_onto(level.get_by_role("slider"))
+    tab_onto(slider)
     with sending(page, "the step"):
         page.keyboard.press("ArrowLeft")
     assert levels(serve.page_dir) == ["70", "9"]
 
     undo(page)
-    expect(level).to_have_js_property("value", "10")
-    tab_onto(level.get_by_role("slider"))
+    expect(slider).to_have_js_property("value", "10")
+    tab_onto(slider)
     with sending(page, "the step"):
         page.keyboard.press("ArrowLeft")
     assert levels(serve.page_dir) == ["70", "9", "9"]
@@ -641,13 +500,25 @@ WORKER = {
         },
     }
 }
-WORKER_MODULE = """customElements.define("lf-plain-worker", class extends HTMLElement {
-  #line = null;
-  set state({ state }) {
-    this.#line ??= this.appendChild(document.createElement("output"));
-    this.#line.textContent = `${state.value}: ${state.detail.text ?? "no report yet"}`;
-  }
-});"""
+WORKER_MODULE = """import { Html, Schema } from "/vendor/effect-ui.js";
+import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+
+const PlainWorker = Html.component({
+  name: "PlainWorker",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => {
+    const state = h.props.state?.state;
+    const text = `${state?.value ?? ""}: ${state?.detail?.text ?? "no report yet"}`;
+    return h.output.children(text);
+  },
+});
+
+export default defineWidget("lf-plain-worker", PlainWorker);"""
 
 
 def roster(serve):

@@ -4,7 +4,8 @@
  * including when a page seats it beside other evidence. */
 lf-worktree-diffs {
   display: block;
-  column-gap: var(--lf-sp-3);
+  --lf-worktree-gap: var(--lf-sp-3);
+  column-gap: var(--lf-worktree-gap);
   min-width: 0;
   max-width: 100%;
   margin-block: var(--lf-sp-4);
@@ -16,7 +17,7 @@ lf-worktree,
 .lf-worktree-disclosure,
 .lf-worktree-summary,
 .lf-worktree-summary > .lf-worktree-stats {
-  column-gap: inherit;
+  column-gap: var(--lf-worktree-gap, var(--lf-sp-3));
 }
 
 lf-worktree {
@@ -44,7 +45,7 @@ lf-worktree {
   grid-column: 1 / -1;
 }
 
-lf-worktree-diffs > lf-worktree + lf-worktree {
+lf-worktree-diffs lf-worktree + lf-worktree {
   margin-block-start: var(--lf-sp-2);
 }
 
@@ -294,27 +295,31 @@ lf-worktree dd {
   }
 }
 
-lf-worktree:not(:defined) {
+lf-worktree:not([data-lf-rendered]) {
   display: block;
   padding-inline: var(--lf-sp-4);
 }
-html[data-lf-interactive] lf-worktree:not(:defined)::before {
+html[data-lf-interactive] lf-worktree:not([data-lf-rendered])::before {
   content: "";
   display: block;
   block-size: max(4rem, var(--lf-aim-floor));
 }
-html[data-lf-interactive] lf-worktree[open]:not(:defined) {
+html[data-lf-interactive] lf-worktree[open]:not([data-lf-rendered]) {
   padding-block-end: var(--lf-sp-4);
 }
-html[data-lf-interactive] lf-worktree[open]:not(:defined)::before {
+html[data-lf-interactive] lf-worktree[open]:not([data-lf-rendered])::before {
   /* The path adds its line and top gap after the fixed summary. */
   font: var(--lf-font-small);
   block-size: calc(max(4rem, var(--lf-aim-floor)) + var(--lf-sp-3) + 1lh);
 }
-html[data-lf-interactive] lf-worktree:not([open]):not(:defined) > * {
+html[data-lf-interactive] lf-worktree:not([open]):not([data-lf-rendered]) > *,
+html[data-lf-interactive]
+  lf-worktree:not([open]):not([data-lf-rendered])
+  > [data-lf-authored]
+  > * {
   display: none;
 }
-html[data-lf-interactive] lf-worktree-diffs:not(:defined)::before {
+html[data-lf-interactive] lf-worktree-diffs:not([data-lf-rendered])::before {
   content: "";
   grid-column: 1 / -1;
   font: var(--lf-font-title);

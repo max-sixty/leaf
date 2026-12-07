@@ -35,7 +35,7 @@ from leaf.base.schema import (
     WIDGET_NAME,
     WIDGET_NAME_RULE,
 )
-from leaf.base.state import fsync_parents, json_bytes
+from leaf.base.state import fsync_parents, json_bytes, launcher
 from leaf.log.event_log import initialized
 from leaf.source.layer import (
     LayerComposition,
@@ -176,18 +176,15 @@ const Choice = Html.component({{
   }},
 }});
 
-defineWidget("{tag}", Choice);
+export default defineWidget("{tag}", Choice);
 """.encode()
 
 
 def starter_widget_styles(tag: str) -> bytes:
-    """The starter's styles: the box the module's row of buttons takes, held from
-    first paint, and the room between the buttons."""
+    """The starter's styles: block display and the room between the buttons."""
     return f"""\
-/* The first box: references/extending-leaf.md, "Checking before handoff", in the Leaf skill. */
 {tag} {{
   display: block;
-  min-block-size: var(--lf-line);
 }}
 
 {tag} .choices {{
@@ -656,6 +653,7 @@ def cmd_package_run(name: str, script: str, arguments: tuple[str, ...]) -> None:
         raise Refused(
             f"package {name!r} has no script {script!r}; available: {offered}"
         )
+    env = {**os.environ, "LEAF_BIN": str(launcher())}
     command = ["uv", "run", "--quiet", "--script", str(scripts / script), *arguments]
     sys.stdout.flush()
-    os.execvp(command[0], command)
+    os.execvpe(command[0], command, env)

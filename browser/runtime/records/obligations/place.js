@@ -10,7 +10,7 @@
 
    A widget's source owns its answer; the context supplies its prompt. The context is
    the part of the page the author assigned to the question: the innermost named group
-   round the widget, such as an `lf-group`, whose label words it (`prompt.target`,
+   round the widget, such as an `lf-group`, whose name words it (`prompt.target`,
    `obligation_sources.widget_groups` in Python), or else the widget itself. A unique context
    is also its current node, so `m` lands on the whole question, its premise and
    evidence included, and focus anywhere in it is being at the question, where digits
@@ -65,13 +65,23 @@
    than membership (`obligationHolding`, records/current-target.js). It reads every placed
    obligation, and also falls back to an obligation's unique context. */
 import { elementById, leafSurface } from "../../readings/passages.js";
+import { sourceParentsOf,                    } from "../../readings/authored-tree.js";
 import { queuesAtom,                       } from "../../state/queue-api.js";
 import { documentChangesAtom, selectPart } from "../../state/semantic-state.js";
 
 
-import { under } from "../../lib/shadow-tree.js";
 import { keptEach } from "../../state/kept.js";
-import { filedAbove, pageFiling, resolveThreadPlace } from "../thread/placement.js";
+import { readPageSourceIndex } from "../../state/widget-output.js";
+import {
+  filedAbove,
+  filedForRegions,
+  hasRegion,
+  lookupRegion,
+  nodeInRegion,
+  pageFiling,
+  resolveThreadPlace,
+
+} from "../thread/placement.js";
 import { threadNamed, threadStateAtom } from "../thread/state.js";
 
 
@@ -90,19 +100,17 @@ export const obligationsAtom = pageObligationsPart.atom;
 
 
 
-/** The page's obligations, or those `region` holds, read through `get`. A region's are
- * read from the page as well, so the reader follows the page as it is presented
- * (`presentDocument`), and the queue, the threads and their placement it files them by.
- * Its lazy `places` and `asks` read through the same `get`, so a widget's `inputs`
- * follows only what it reads of them there. */
+/** The page's obligations, or those `region` holds, read through `get`. Accepts a live
+ *  DOM `Node`, a `SourceElement`, or a region id string; all three read the same O(1)
+ *  regional filing built once per reading. */
 export function readObligations(
   get          ,
-  region       ,
+  region               ,
 )                                      {
   const page = get(obligationsAtom);
   if (region === undefined) return page;
   get(documentChangesAtom);
-  const all = heldBy(region, page);
+  const all = heldBy(get, region, page);
   const { items: user, pagePlaces, livePlaces } = userBy(get, region);
   let places                                      = null;
   return {
@@ -119,7 +127,8 @@ export function readObligations(
       for (const item of user) {
         const pageAt = pagePlaces.get(item.id);
         const at =
-          (pageAt && under(pageAt, region) ? pageAt : null) ?? livePlaces?.get(item.id);
+          (pageAt && nodeInRegion(pageAt, region) ? pageAt : null) ??
+          livePlaces?.get(item.id);
         if (at) scoped.set(item.id, at);
       }
       for (const item of all) {
@@ -211,32 +220,63 @@ function queueItemPagePlace(get          , item                  )              
   return resolveThreadPlace(get, threadNamed(item.thread, get(threadStateAtom)));
 }
 
-// Each region's live page-widget list is handed to every reader of the region, so it is
-// frozen, as the page's reading is.
-const filedOnPage = keptEach((all                             ) => {
-  const filed = filedAbove(placed(all).onPage, obligationSource);
-  for (const held of filed.values()) Object.freeze(held);
-  return filed;
-});
+// Each region's live page-widget list is handed to every reader of the region, frozen,
+// filed once per inventory + page source across DOM Nodes, SourceElements, and ids.
+const filedOnPage = keptEach(
+  (all                             , sourceIndex                              ) =>
+    filedForRegions(
+      placed(all).onPage,
+      obligationSource,
+      (item) =>
+        item.source.kind === "widget"
+          ? ((sourceIndex.get(item.source.id)                             ) ?? null)
+          : null,
+      sourceParentsOf(sourceIndex),
+    ),
+);
 const NONE                              = Object.freeze([]);
 const NO_PLACES                               = new Map();
 
 // Each region's authored-page actionable On Me obligations and one page-wide `places`
 // map (O(items) map entries), derived from the queue's `on_user` once per reading.
-const fileOnUser = (get          ) => {
+const filedOnUser = pageFiling((get) => {
+  const sourceIndex = readPageSourceIndex(get);
   const places = new Map                 ();
-  const placed                     = [];
+  const sourceIds = new Map                ();
+  const placedItems                     = [];
   for (const item of get(queuesAtom).on_user) {
     const place = queueItemPagePlace(get, item);
-    if (!place) continue;
-    places.set(item.obligation.id, place);
-    placed.push(item.obligation);
+    if (place) {
+      places.set(item.obligation.id, place);
+      placedItems.push(item.obligation);
+      continue;
+    }
+    if (item.thread !== null) continue;
+    const unmountedId =
+      item.kind === "widget" && item.obligation.source.kind === "widget"
+        ? item.obligation.source.id
+        : item.kind === "update" &&
+            item.subject.kind !== "page" &&
+            item.subject.kind !== "thread" &&
+            !subjectPlace(item.subject)
+          ? item.subject.id
+          : null;
+    if (unmountedId && sourceIndex.has(unmountedId)) {
+      sourceIds.set(item.obligation.id, unmountedId);
+      placedItems.push(item.obligation);
+    }
   }
-  const byRegion = filedAbove(placed, (item) => places.get(item.id) ?? null);
-  for (const list of byRegion.values()) Object.freeze(list);
-  return { byRegion, places };
-};
-const filedOnUser = pageFiling(fileOnUser);
+  const regions = filedForRegions(
+    placedItems,
+    (item) => places.get(item.id) ?? null,
+    (item) => {
+      const id = sourceIds.get(item.id);
+      return id ? ((sourceIndex.get(id)                             ) ?? null) : null;
+    },
+    sourceParentsOf(sourceIndex),
+  );
+  return { regions, places };
+});
 
 // Actionable On Me obligations held by `region` in the queue's `on_user` order, with
 // page-wide authored places plus any live mounted message widgets inside `region`,
@@ -244,20 +284,20 @@ const filedOnUser = pageFiling(fileOnUser);
 // under `region`).
 function userBy(
   get          ,
-  region      ,
+  region              ,
 )
 
 
 
   {
-  const { byRegion, places: pagePlaces } = get(filedOnUser);
-  const onPage = byRegion.get(region) ?? NONE;
+  const { regions, places: pagePlaces } = get(filedOnUser);
+  const onPage = lookupRegion(regions, region, NONE);
   const queue = get(queuesAtom).on_user;
   const inMessages                                                     = [];
   for (const item of queue) {
     if (item.kind !== "widget" || item.thread === null) continue;
     const mounted = obligationSource(item.obligation);
-    if (mounted && under(mounted, region))
+    if (mounted && nodeInRegion(mounted, region))
       inMessages.push({ obligation: item.obligation, place: mounted });
   }
   if (!inMessages.length) return { items: onPage, pagePlaces, livePlaces: null };
@@ -277,11 +317,11 @@ function userBy(
 }
 
 // The live widget obligations of `page.all` that `region` holds, in its order.
-function heldBy(region      , page                 ) {
+function heldBy(get          , region              , page                 ) {
   const { all } = page;
-  const onPage = filedOnPage(all).get(region) ?? NONE;
+  const onPage = lookupRegion(filedOnPage(all, readPageSourceIndex(get)), region, NONE);
   const inMessages = placed(all).inMessages.filter((item) =>
-    under(obligationSource(item), region),
+    nodeInRegion(obligationSource(item), region),
   );
   if (!inMessages.length) return onPage;
   const held = new Set([...onPage, ...inMessages]);
@@ -292,11 +332,17 @@ function heldBy(region      , page                 ) {
 // messages', as the fold reads them once for every region (state/semantic-application.js,
 // `askingWidgets`).
 const askingAtom = selectPart((root) => root.effective.asking).atom;
-const askingOnPage = pageFiling((get) =>
-  filedAbove(get(askingAtom).onPage, elementById),
-);
+const askingOnPage = pageFiling((get) => {
+  const sourceIndex = readPageSourceIndex(get);
+  return filedForRegions(
+    get(askingAtom).onPage,
+    elementById,
+    (id) => (sourceIndex.get(id)                             ) ?? null,
+    sourceParentsOf(sourceIndex),
+  );
+});
 
 // Whether `region`'s markup holds a widget that asks the user something.
-const asks = (get          , region      ) =>
-  get(askingOnPage).has(region) ||
-  get(askingAtom).inMessages.some((id) => under(elementById(id), region));
+const asks = (get          , region              ) =>
+  hasRegion(get(askingOnPage), region) ||
+  get(askingAtom).inMessages.some((id) => nodeInRegion(elementById(id), region));

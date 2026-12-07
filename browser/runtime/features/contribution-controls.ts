@@ -41,7 +41,7 @@ import type {
   ContributionSource,
   ContributionSurface,
 } from "./contributions.js";
-import type { CommandCapability } from "../dom/keyboard/scopes.js";
+import type { CommandCapability, CommandDeclaration } from "../dom/keyboard/scopes.js";
 import type { Workflow } from "../../types/domain.js";
 import type { Read } from "../base/preview-declaration.js";
 
@@ -51,7 +51,7 @@ export type EntryInput = Omit<
   import("../base/contribution-model.js").EntryInput,
   "scope"
 > & {
-  scope?: NonNullable<Element["lfCommands"]> | CommandCapability | null | undefined;
+  scope?: CommandDeclaration | CommandCapability | null | undefined;
 };
 type Entry = ContributionEntry;
 type PresentedEntry = Entry & { owner?: string };

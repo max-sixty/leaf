@@ -587,8 +587,9 @@ def package_run(name: str, script: str, arguments: tuple[str, ...]) -> None:
     """Run SCRIPT from PACKAGE's scripts/ with ARGS.
 
     PACKAGE is a bundled or installed package's name, as `page init --package`
-    takes it. The script reads and writes stdin and stdout itself, so it sits
-    in a pipeline as printed, and its exit status is the command's.
+    takes it. LEAF_BIN in the script's environment names this Leaf's launcher.
+    The script reads and writes stdin and stdout itself, so it sits in a
+    pipeline as printed, and its exit status is the command's.
     """
     from leaf.pages.packages import cmd_package_run
 
@@ -1244,13 +1245,47 @@ def data() -> None:
 @data.command("set", short_help="Replace one bound source value.")
 @page_argument(renew=True)
 @click.argument("source", metavar="SOURCE")
-@body_options("the JSON value")
-def data_set(page_dir: Path, source: str, text: str | None, body_file) -> dict:
-    """Validate and replace SOURCE with one complete JSON value."""
+@body_options("the value (JSON, or text with --raw)")
+@click.option(
+    "--contract",
+    metavar="CONTRACT",
+    help="validate an unbound source against CONTRACT in the page's $data.contracts, "
+    "or confirm a bound source's contract",
+)
+@click.option(
+    "--raw",
+    is_flag=True,
+    help="store the text as given instead of parsing it as JSON",
+)
+@click.option(
+    "--name",
+    metavar="NAME",
+    help='with --raw: wrap the text as {"name": NAME, "text": ...} for text-document',
+)
+def data_set(
+    page_dir: Path,
+    source: str,
+    text: str | None,
+    body_file,
+    contract: str | None,
+    raw: bool,
+    name: str | None,
+) -> dict:
+    """Validate and replace SOURCE with one complete value."""
     from leaf.records.page_data import cmd_data_set
 
-    value = json_body(text, body_file)
-    return cmd_data_set(page_dir, source, value)
+    if name is not None and not raw:
+        raise click.UsageError("--name requires --raw")
+    if raw:
+        body = read_body(text, body_file)
+        if body is None:
+            from leaf.base.piped_input import NO_BODY
+
+            raise click.ClickException(f"no text given ({NO_BODY})")
+        value = {"name": name, "text": body} if name is not None else body
+    else:
+        value = json_body(text, body_file)
+    return cmd_data_set(page_dir, source, value, contract=contract)
 
 
 @data.command("clear", short_help="Remove one source's current value.")
@@ -1315,8 +1350,9 @@ def start(page_dir: Path, host: str | None, lifetime: str) -> dict:
     itself keeps running in a session of its own. `leaf server stop` takes one
     down, and a session server goes down with the session that claimed it
     besides. A page already served reconnects delivery and prints that server's
-    URL, after restarting it at that URL where another Leaf started it. A
-    persistent server claims no page and prepares no agent delivery. Beside the URL
+    URL, restarting it in place where another Leaf started it or `--host` or
+    `--lifetime persistent` changes how it serves. A persistent server claims
+    no page and prepares no agent delivery. Beside the URL
     it prints the server's lifetime, the page's layer and the Leaf serving it.
     """
     from leaf.base.findings import note
@@ -1340,7 +1376,8 @@ def run(page_dir: Path, host: str | None, lifetime: str) -> None:
 
     Run this in a terminal of your own to hold a page up where you can watch it.
     Browser harnesses use `--lifetime temporary`; a user page in an agent session
-    uses `server start`. A page already served prints that server's URL and exits.
+    uses `server start`. A page already served with matching flags prints that server's
+    URL and exits; differing `--host` or `--lifetime persistent` replaces it.
     """
     from leaf.base.findings import note
     from leaf.base.harness import session_harness
@@ -1498,18 +1535,31 @@ def _asked_questions(_ctx, _param, given: tuple[str, ...]) -> bool | list[str]:
     return True
 
 
-def _title_option(*, required: bool):
-    """`--title`, which names the thread a command writes in: a new thread always,
-    and a thread a reply joins where it has no title yet (`untitled-thread`)."""
-    return click.option(
-        "--title",
-        required=required,
-        help=(
-            "a few words naming the thread's subject"
-            + ("" if required else ", needed where it has no title yet")
-            + f"; one past {title_limit()} characters is cut at a word"
-        ),
-    )
+def _with_drawn_visuals(call):
+    """Run a thread write `call(drawn)` that may raise `UndrawnPart` when no render
+    reading or visual cache holds the target visual yet, draw the visuals once
+    outside the page lease, and retry `call(drawn)`."""
+    from leaf.agents.thread import Drawn, UndrawnPart
+
+    try:
+        return call(None)
+    except UndrawnPart as undrawn:
+        # No render check has read what the visual draws in this version, so the
+        # page is drawn for it, outside the page's lease, since a browser takes a
+        # second or more.
+        from leaf.pages.render_gate.drawn_anchor import drawn_visuals
+
+        drawn = Drawn(
+            undrawn.revision,
+            undrawn.digest,
+            drawn_visuals(
+                undrawn.page_dir,
+                undrawn.revision,
+                document=undrawn.document,
+                artifact=undrawn.artifact,
+            ),
+        )
+    return call(drawn)
 
 
 @thread.command(
@@ -1524,7 +1574,14 @@ def _title_option(*, required: bool):
     help="a visual part within --section, such as one `page state` lists in its `parts`",
 )
 @body_options("the comment's text")
-@_title_option(required=True)
+@click.option(
+    "--title",
+    required=True,
+    help=(
+        "a few words naming the thread's subject; one past "
+        f"{title_limit()} characters is cut at a word"
+    ),
+)
 @click.option(
     "--obligation",
     is_flag=True,
@@ -1555,12 +1612,12 @@ def thread_create(
     --section the active revision doesn't hold, and a --part the page would show
     nowhere. The comment's id is the thread's.
     """
-    from leaf.agents.thread import Drawn, UndrawnPart, cmd_comment
+    from leaf.agents.thread import cmd_comment
     from leaf.pages.render_gate.messages import message_check
 
     body = read_body(text, body_file)
-    try:
-        return cmd_comment(
+    return _with_drawn_visuals(
+        lambda drawn: cmd_comment(
             page_dir,
             quote,
             section,
@@ -1568,27 +1625,9 @@ def thread_create(
             body,
             title=title,
             obligation=obligation,
+            drawn=drawn,
             check=message_check,
         )
-    except UndrawnPart as undrawn:
-        # No render check has read what the visual draws in this version, so the
-        # page is drawn for it, outside the page's lease, since a browser takes a
-        # second or more.
-        from leaf.pages.render_gate.drawn_anchor import drawn_visuals
-
-        drawn = Drawn(
-            undrawn.revision, drawing=drawn_visuals(page_dir, undrawn.revision)
-        )
-    return cmd_comment(
-        page_dir,
-        quote,
-        section,
-        part,
-        body,
-        title=title,
-        obligation=obligation,
-        drawn=drawn,
-        check=message_check,
     )
 
 
@@ -1605,6 +1644,11 @@ def thread_create(
     is_flag=True,
     help="settle the update quietly with no visible message, as for a thumbs-up or thanks",
 )
+@click.option(
+    "--resolve",
+    is_flag=True,
+    help="also close the thread in the same step (with --done, --no-reply, or PAGE MESSAGE)",
+)
 @body_options("the reply's text")
 @click.option(
     "--emoji",
@@ -1616,6 +1660,11 @@ def thread_create(
     metavar="TITLE",
     help="the reply promises work it doesn't deliver; opens that to-do on the "
     "thread, updated by `leaf task status` with the reply's id",
+)
+@click.option(
+    "--running",
+    metavar="LINE",
+    help="with --todo: also start the to-do immediately with LINE as its working status",
 )
 @click.option(
     "--later",
@@ -1636,7 +1685,6 @@ def thread_create(
     "until the to-do ends; repeatable",
 )
 @click.option("--ephemeral", is_flag=True, help="one-line progress, without answering")
-@_title_option(required=False)
 @click.option(
     "--obligation",
     metavar="[ID]",
@@ -1663,6 +1711,7 @@ def thread_reply(
     message: str | None,
     done: bool,
     no_reply: bool,
+    resolve: bool,
     **options,
 ) -> dict | None:
     """Answer a delivered update by its `answer.ref` alone, or post into the
@@ -1674,15 +1723,17 @@ def thread_reply(
     An answer declares what it leaves with --done, --no-reply, --todo or
     --obligation, or carries a widget in its text that asks, as an `lf-options`
     choice asks a question whose answers you can list; --ephemeral progress
-    declares nothing, and --done and --no-reply need a reference. The reply
-    publishes your saved page edits, checked as `page check` checks them without a
-    browser. The Leaf skill's references/threads.md says which to use and what
-    each leaves.
+    declares nothing, and --done and --no-reply need a reference. Add --resolve
+    with --done, --no-reply, or PAGE MESSAGE to close the thread atomically.
+    The reply publishes your saved page edits, checked as `page check` checks
+    them without a browser. The Leaf skill's references/threads.md says which
+    to use and what each leaves.
     """
     from leaf.agents.thread import post_reply, post_response
     from leaf.pages.render_gate.messages import message_check
 
     text, body_file = options.pop("text"), options.pop("body_file")
+    running = options.pop("running")
     later = options.pop("later")
     on_hold = options.pop("on_hold")
     gates = options.pop("gates")
@@ -1693,16 +1744,30 @@ def thread_reply(
             )
         if (
             any(options[flag] for flag in ("quote", "section", "part", "detach"))
+            or running is not None
             or later
             or on_hold is not None
         ):
             raise click.UsageError(
-                "--no-reply cannot move a thread or carry --later or --on-hold"
+                "--no-reply cannot move a thread or carry --running, --later or --on-hold"
             )
-    if later and on_hold is not None:
-        raise click.UsageError("--later and --on-hold cannot be used together")
-    if (later or on_hold is not None or gates) and options["todo"] is None:
-        raise click.UsageError("--later, --on-hold and --gates require --todo")
+    todo_modes = [
+        flag
+        for flag, given in (
+            ("--running", running is not None),
+            ("--later", later),
+            ("--on-hold", on_hold is not None),
+        )
+        if given
+    ]
+    if len(todo_modes) > 1:
+        raise click.UsageError(f"{' and '.join(todo_modes)} cannot be used together")
+    if (todo_modes or gates) and options["todo"] is None:
+        raise click.UsageError(
+            "--running, --later, --on-hold and --gates require --todo"
+        )
+    if running is not None:
+        options["running"] = running
     if later:
         options["todo_state"] = "later"
     elif on_hold is not None:
@@ -1710,6 +1775,14 @@ def thread_reply(
         options["waiting_on"] = on_hold
     if gates:
         options["gates"] = gates
+    if resolve and (
+        options["obligation"] or options["todo"] is not None or options["ephemeral"]
+    ):
+        raise click.UsageError(
+            "--resolve cannot be combined with --obligation, --todo, or --ephemeral"
+        )
+    if resolve:
+        options["resolve"] = True
     if options["emoji"] is not None and (text is not None or body_file is not None):
         raise click.UsageError("give the reply as --text, --file or --emoji, not two")
     text = (
@@ -1717,8 +1790,7 @@ def thread_reply(
         if (options["emoji"] is not None or no_reply)
         else read_body(text, body_file)
     )
-    # The agent names a thread nobody has titled yet (`untitled-thread`), and places
-    # one a revision moved (`rewritten-anchor`).
+    # The agent places a thread a revision moved (`rewritten-anchor`).
     options["choices_owed"] = True
     if message is not None:
         if done or no_reply:
@@ -1727,13 +1799,17 @@ def thread_reply(
                 f"use an answer reference with {flag}; "
                 f"use `leaf thread reply <answer.ref>`"
             )
-        return post_reply(
-            resolve_dir(destination),
-            {"parent": message},
-            text,
-            validate_source=True,
-            check=message_check,
-            **options,
+        page_dir = resolve_dir(destination)
+        return _with_drawn_visuals(
+            lambda drawn: post_reply(
+                page_dir,
+                {"parent": message},
+                text,
+                validate_source=True,
+                drawn=drawn,
+                check=message_check,
+                **options,
+            )
         )
 
     declared = [
@@ -1753,11 +1829,19 @@ def thread_reply(
         raise click.UsageError(
             f"{declared[0]} declares what an answer leaves; progress answers nothing"
         )
+    if resolve and not (done or no_reply):
+        raise click.UsageError(
+            "--resolve with an answer reference requires --done or --no-reply"
+        )
     # An answer that declares nothing must carry a widget that asks; `post_reply`
     # refuses it otherwise (`undeclared-answer`).
     options["asks_back"] = not declared and answers
     options["no_reply"] = no_reply
-    return post_response(destination, text, check=message_check, **options)
+    return _with_drawn_visuals(
+        lambda drawn: post_response(
+            destination, text, drawn=drawn, check=message_check, **options
+        )
+    )
 
 
 @thread.command("edit", short_help="Edit a message's text, or its thread's title.")
@@ -1836,15 +1920,19 @@ def task() -> None:
 @click.argument("subject", metavar="SUBJECT")
 @click.option("--title", required=True, help="the to-do, in a few words")
 @click.option(
-    "--later",
-    is_flag=True,
-    help="defer the to-do to Later (no idle wake until started or promoted)",
+    "--status",
+    type=click.Choice(["active", "running", "later", "on-hold"]),
+    default="active",
+    show_default=True,
+    help="initial status (mirrors `leaf task status`)",
 )
 @click.option(
-    "--on-hold",
-    metavar="WHAT",
-    help="park the to-do on hold waiting on WHAT (something you don't control, in a "
-    "few words); stays on hold until you change its status or end it",
+    "--text",
+    "detail",
+    help=(
+        "required with --status running (what you are doing) and --status on-hold "
+        "(what you wait on); not used with active or later"
+    ),
 )
 @click.option(
     "--gates",
@@ -1857,28 +1945,30 @@ def task_create(
     page_dir: Path,
     subject: str,
     title: str,
-    later: bool,
-    on_hold: str | None,
+    status: str,
+    detail: str | None,
     gates: tuple[str, ...],
 ) -> dict:
     """Create a to-do titled --title on SUBJECT and print it; its `id` names it later.
 
     SUBJECT is a thread id, an element's id, or `page` for the whole page.
-    A thread attachment provides discussion context;
-    replying does not complete the task. New to-dos start in `active` unless
-    `--later` or `--on-hold` is given. To leave the user something to do or
-    answer, send a message with --obligation instead."""
+    A thread attachment provides discussion context; replying does not complete
+    the task. New to-dos start in `active` unless `--status` sets `running`
+    (with `--text "<line>"`), `later`, or `on-hold` (with `--text "<what>"`),
+    mirroring `leaf task status`. To leave the user something to do or answer,
+    send a message with --obligation instead."""
     from leaf.commands.tasks import cmd_create
 
-    if later and on_hold is not None:
-        raise click.UsageError("--later and --on-hold cannot be used together")
-    state = "later" if later else ("on_hold" if on_hold is not None else None)
+    if status in {"running", "on-hold"} and detail is None:
+        raise click.UsageError(f"--status {status} requires --text")
+    if status in {"active", "later"} and detail is not None:
+        raise click.UsageError(f"--status {status} does not take --text")
     return cmd_create(
         page_dir,
         subject,
         title,
-        on_hold,
-        state=state,
+        status=status,
+        text=detail,
         gates=gates or None,
     )
 

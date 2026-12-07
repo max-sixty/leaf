@@ -7,8 +7,9 @@
 
 The archive remains the evidence owner. This producer reads entries in memory,
 never extracts archive paths, and imports original raster bytes through the
-chosen Leaf launcher's page-media command. Stdout is the complete manifest for
-`leaf data set`; diagnostics use stderr. The page must already bind its source.
+chosen Leaf launcher's page-media command (`--leaf`, defaulting to `LEAF_BIN`
+from `leaf package run`). Stdout is the complete manifest for `leaf data set`;
+diagnostics use stderr.
 Native methods and input events retain selector, key, pointer coordinates and the
 input snapshot's viewport for interaction review. Other API parameters remain in the archive and viewer, since
 a manifest reaches every page user and should not duplicate URLs or filled values.
@@ -191,7 +192,9 @@ def _media(page, launcher, images):
         return urls
 
 
-def import_trace(trace: Path, *, page: Path, launcher: Path, viewer_url: str) -> dict:
+def import_trace(
+    trace: Path, *, page: Path, launcher: Path, viewer_url: str | None = None
+) -> dict:
     """Read native stream/action/image/tree facts, then import their original rasters."""
     archive_bytes = trace.read_bytes()
     archive_hash = hashlib.sha256(archive_bytes).hexdigest()
@@ -350,6 +353,7 @@ def import_trace(trace: Path, *, page: Path, launcher: Path, viewer_url: str) ->
                             capture.input_viewports.get(call_id),
                         ),
                         "title": title,
+                        "groups": list(group_contexts[call_id]),
                         "startTime": event["startTime"],
                         "endTime": event.get("endTime"),
                         "error": error,
@@ -364,14 +368,16 @@ def import_trace(trace: Path, *, page: Path, launcher: Path, viewer_url: str) ->
     urls = _media(page, launcher, rasters)
     for image, url in zip(images, urls, strict=True):
         image["url"] = url
-    return {
+    result = {
         "archive": {"sha256": archive_hash, "format": archive_format},
-        "viewerUrl": viewer_url,
         "streams": streams,
         "pages": list(pages.values()),
         "actions": actions,
         "images": images,
     }
+    if viewer_url is not None:
+        result["viewerUrl"] = viewer_url
+    return result
 
 
 @click.command()
@@ -384,13 +390,16 @@ def import_trace(trace: Path, *, page: Path, launcher: Path, viewer_url: str) ->
 @click.option(
     "--leaf",
     "launcher",
+    envvar="LEAF_BIN",
+    show_envvar=True,
     required=True,
     type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    help="Leaf launcher, which `leaf package run` sets.",
 )
 @click.option(
     "--viewer-url",
-    required=True,
-    help="Running Playwright viewer for this same unchanged archive.",
+    default=None,
+    help="Optional running Playwright viewer for this same unchanged archive.",
 )
 def main(trace, page, launcher, viewer_url):
     """Import native TRACE rasters into PAGE and write review JSON on stdout."""

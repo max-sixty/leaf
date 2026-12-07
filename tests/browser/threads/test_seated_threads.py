@@ -38,7 +38,6 @@ from browser.threads import (
     append_user_reply,
     clear_of_the_panel,
     long_diff_thread,
-    open_panel_thread,
     paste,
     seated_page,
     summarize_thread,
@@ -1126,34 +1125,22 @@ def test_a_thread_resolved_while_its_reply_is_written_keeps_the_user_on_it(
     if finish == "reload":
         page.reload()
         wait_until_ready(page)
-        # The entry names the card's thread, so the reload opens it again, in the panel,
-        # since the page draws a resolved thread nowhere.
-        open_panel_thread(page, root)
-        settle = page.locator(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)")
-        expect(settle).to_have_accessible_name("Resolved by Codex · Reopen")
-        # Writing there has the margin keep an entry for the resolved thread, yet the
-        # thread stays in the panel through any later thread pass, until it reopens.
-        page.locator(PANEL_REPLY).click()
-        page.evaluate(
-            """async () => {
-              const api = await window.__lfCheckApi();
-              api.presentDocument();
-              await api.whenDocumentPresented();
-            }"""
+        # The entry names the card's thread, and its unsent reply keeps the resolved
+        # thread standing on the page, so the reload opens it directly beside its passage.
+        card = page.locator(
+            f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]'
         )
-        rendered(page)
-        expect(page.locator(PANEL)).to_have_attribute("data-lf-open", "thread")
-        expect(
-            page.locator(f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]')
-        ).to_have_count(0)
+        card_reply = card.locator(
+            ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
+        )
+        expect(card_reply).to_be_visible()
+        expect(card_reply).to_have_js_property("value", "Half a thought")
+        settle = card.locator(":is(.lf-resolve, .lf-reopen)")
+        expect(settle).to_have_accessible_name("Resolved by Codex · Reopen")
         with sending(page, "reopen the thread with the saved reply"):
             settle.click()
         round_trip(page)
-        # Reopened, the thread goes back beside its passage, its reply with it.
-        card_reply = page.locator(
-            f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]'
-            " > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
-        )
+        expect(card).not_to_have_attribute("data-lf-resolved", "")
         expect(card_reply).to_have_js_property("value", "Half a thought")
         return
     if finish == "clear":

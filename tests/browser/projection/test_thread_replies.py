@@ -148,22 +148,53 @@ def test_thread_body_initial_state_comes_from_source_before_upgrade(
             },
             "layer_widgets": {
                 f"{tag}.js": """
-import { PendingTaskEvent } from '/runtime/lib/pending-task.js';
-import { CONNECT } from '/runtime/lib/widget-events.js';
+import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
+import { defineWidget, drawSource, widgetProps } from '/runtime/effect-widget.js';
 import { keepsText } from '/runtime/lib/keeps.js';
-customElements.define('lf-delayed-body', class extends HTMLElement {
-  connectedCallback() {
-    this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
-    if (this._init) return; this._init = true;
-    this.dispatchEvent(new PendingTaskEvent(
-      new Promise(resolve => requestAnimationFrame(() => {
-        this.querySelector('pre').textContent = 'Presentation-only rewrite.';
-        resolve();
-      })),
-    ));
-  }
-  set state(state) { keepsText(this.querySelector('pre'), state.edit.value); }
+import { PendingTaskEvent } from '/runtime/lib/pending-task.js';
+
+const DelayedSync = Mount.make(
+  'test/DelayedBodySync',
+  { args: { value: Schema.Any } },
+  (node, _initial, changes) =>
+    Effect.sync(() => {
+      const host = node.closest('lf-delayed-body');
+      if (!host) return;
+      host.dispatchEvent(new PendingTaskEvent(
+        new Promise((resolve) => requestAnimationFrame(() => {
+          const pre = node.querySelector('pre');
+          if (pre) pre.textContent = 'Presentation-only rewrite.';
+          resolve();
+        })),
+      ));
+    }).pipe(
+      Effect.andThen(
+        Stream.runForEach(Stream.drop(changes, 1), ({ value }) =>
+          Effect.sync(() => {
+            keepsText(node.querySelector('pre'), value);
+          }),
+        ),
+      ),
+      Effect.as(Component.noop),
+    ),
+);
+
+const DelayedBody = Html.component({
+  name: 'DelayedBody',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .style({ display: 'contents' })
+      .onMount(DelayedSync({ value: h.props.state?.edit?.value ?? '' }))
+      .children(drawSource(h, h.props.children ?? [])),
 });
+
+export default defineWidget('lf-delayed-body', DelayedBody);
 """
             },
         }

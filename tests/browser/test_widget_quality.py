@@ -23,22 +23,42 @@ def test_package_render_check_refuses_a_failed_async_paint(tmp_path, browser):
     package = tmp_path / "package"
     add_test_widget(package, "lf-async-panel", upgrade=True)
     (package / "widgets/lf-async-panel.js").write_text("""\
+import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
+import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
-import { CONNECT } from "/runtime/lib/widget-events.js";
-customElements.define("lf-async-panel", class extends HTMLElement {
-  connectedCallback() {
-    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
-    if (this._init) return; this._init = true;
-    this.textContent = "Instrument";
+
+const AsyncPaint = Mount.make("test/AsyncPaint", { args: {} }, (node) =>
+  Effect.sync(() => {
+    const host = node.closest("lf-async-panel");
     const work = Promise.resolve().then(() => {
       throw new Error("The instrument paint failed");
     });
-    this.dispatchEvent(new PendingTaskEvent(
-      work.then(() => undefined, (error) => failSoft(this, error)),
-    ));
-  }
+    node.dispatchEvent(
+      new PendingTaskEvent(
+        work.then(() => undefined, (error) => failSoft(host ?? node, error)),
+      ),
+    );
+    return Component.noop;
+  }),
+);
+
+const AsyncPanel = Html.component({
+  name: "AsyncPanel",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .style({ display: "contents" })
+      .onMount(AsyncPaint({}))
+      .children("Instrument"),
 });
+
+export default defineWidget("lf-async-panel", AsyncPanel);
 """)
     with pytest.raises(UnreadablePage, match="The instrument paint failed"):
         widget_findings(browser.unwatched, package)
@@ -48,20 +68,29 @@ def test_package_render_check_names_the_import_a_module_fails_to_link(
     tmp_path, browser, monkeypatch
 ):
     """A widget module that imports a name the imported module doesn't export fails to
-    link, so the page of worked examples says it cannot start. The check ends when the
-    page says so and reports the page's reason, which quotes the browser's message
-    naming the module and the name. A wait that ran to its deadline would instead
-    name the stage the page never reached."""
+    link, so its seat reports the browser's link error. The check ends promptly without
+    waiting for a timeout and reports the failure naming the widget, module, and
+    missing export."""
     package = tmp_path / "package"
     made = CliRunner().invoke(
         cli_model.cli, ["package", "init", str(package), "--widget", "lf-unlinked"]
     )
     assert made.exit_code == 0, made.output
     (package / "widgets/lf-unlinked.js").write_text("""\
+import { Html, Schema } from "/vendor/effect-ui.js";
+import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { notExported } from "/runtime/portable-api.js";
-customElements.define("lf-unlinked", class extends HTMLElement {
-  connectedCallback() { this.textContent = notExported; }
+const Unlinked = Html.component({
+  name: "Unlinked",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => h.span.children(String(notExported)),
 });
+export default defineWidget("lf-unlinked", Unlinked);
 """)
     monkeypatch.setattr(
         render_command_model,
@@ -71,7 +100,7 @@ customElements.define("lf-unlinked", class extends HTMLElement {
     [finding] = render_command_model.widget_quality(package).findings
     assert finding.code == "unreadable-examples"
     error = finding.values["error"]
-    assert error.startswith("the runtime could not start: "), error
+    assert "<lf-unlinked" in error and "no progress in" not in error, error
     assert "/runtime/portable-api.js" in error and "notExported" in error, error
 
 
@@ -79,20 +108,40 @@ def keyed(tag: str, badge: str) -> str:
     """A widget module that declares a command with a context key on its element, and
     `badge` as the command's `bindingBadge` field, verbatim."""
     return f"""\
+import {{ Html, Schema }} from "/vendor/effect-ui.js";
+import {{ Contribute, defineWidget, widgetProps }} from "/runtime/effect-widget.js";
 
-customElements.define(
-  "{tag}",
-  class extends HTMLElement {{
-    connectedCallback() {{
-      if (this._init) return; this._init = true;
-      this.lfCommands = {{ title: "Keyed", rows: [
-        {{ id: "{tag[3:]}.go", keys: [], contextKeys: ["1"], control: this,
-          title: "Go", run: () => {{}}{badge} }},
-      ] }};
-      this.dispatchEvent(new CustomEvent("lf-commands", {{ bubbles: true, composed: true }}));
-    }}
-  }},
-);
+const Keyed = Html.component({{
+  name: "Keyed:{tag}",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}}).make({{
+  init: () => null,
+  update: {{}},
+  view: (h) =>
+    h.div
+      .style({{ display: "contents" }})
+      .onMount(
+        Contribute({{
+          keys: {{
+            title: "Keyed",
+            rows: [
+              {{
+                id: "{tag[3:]}.go",
+                keys: [],
+                contextKeys: ["1"],
+                control: () => document.getElementById(h.props.id ?? ""),
+                title: "Go",
+                run: () => {{}}{badge},
+              }},
+            ],
+          }},
+        }}),
+      ),
+}});
+
+export default defineWidget("{tag}", Keyed);
 """
 
 

@@ -63,14 +63,11 @@ delivery:
           The batch's `threads` holds the thread's context; `leaf page state <page>
           <message>` reads its full history.
         h2: >-
-          The thread has no title yet. Name its subject with `--title "<a few words>"`
-          on your reply.
-        h3: >-
           This thread's entry in the batch's `threads` has a `summary_hint`: an
           earlier range of messages worth summarizing. As you answer, follow the
           Leaf skill's `references/threads.md`, "Summarize a long discussion". The
           hint needs no separate answer.
-        h4: >-
+        h3: >-
           If the event asks for work, first post one line in its thread before any
           other command, even a read: `leaf thread reply <answer.ref> --ephemeral
           --text "<what you will do>"`. Then update the page with what shows the
@@ -82,15 +79,15 @@ delivery:
           is the user's (a decision, something to try or review before deciding,
           or an answer or permission) — puts the reply on On Me even where the decision
           itself is already there. When your answer asks a question with listable
-          choices, put them in your reply instead of `--obligation`, in a widget
-          that asks, such as `<lf-options id="…">` holding an `<lf-option id="…">`
-          per choice: the user answers with a press, and the choice waits on them
-          by itself (`references/threads.md`, "Ask for a pick"). `--todo "<what
-          you owe>"` when it is yours beyond this turn, with `--later` for deferred
-          work or `--on-hold "<what>"` if blocked externally. `--done` when nobody
-          has a next move. `--no-reply` (no text) to settle quietly when no message
-          is needed, as for 👍 or "thanks!".
-        h5: >-
+          choices, put them in your reply in a widget that asks, such as `<lf-options
+          id="…">` holding an `<lf-option id="…">` per choice: the user answers
+          with a press, and the choice waits on them by itself (`references/threads.md`,
+          "Ask for a pick"). `--todo "<what you owe>"` when it is yours beyond this
+          turn, with `--running "<line>"` to start now, `--later` for deferred work,
+          or `--on-hold "<what>"` if blocked externally. `--done` when nobody has
+          a next move, or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!";
+          add `--resolve` with either to close the thread.
+        h4: >-
           Replies render as Markdown in a narrow card; keep points in short paragraphs
           or list items and fence code or markup. The thread already reaches its
           own passage or section, so describe changes there in words and link only
@@ -111,7 +108,7 @@ delivery:
             kind: thread
             id: event-2
           threads: [event-2]
-          handling: [h1, h2, h3, h4, h5]
+          handling: [h1, h2, h3, h4]
           answer:
             kind: reply
             parent: event-9

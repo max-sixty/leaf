@@ -36,7 +36,6 @@ from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.findings import Finding
 from leaf.base.harnesses import base as harness_base_model
-from leaf.base.json_block import read_json_block
 from leaf.commands import cli as cli_model
 from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import hooks as hooks_model
@@ -879,8 +878,8 @@ One top-level key per route, holding exactly what reaches the agent's task:
   Codex queue:       the `--message` given to `codex queue`, and the output of
                      the `leaf delivery read` it points at.
   Codex App Server:  the `turn/start` params. `toolOutput.output` is the
-                     delivery serialized as one line of JSON; it is shown
-                     decoded here.
+                     instruction line, a blank line and the delivery as a JSON
+                     block; it shows here as that line and the decoded delivery.
 
 JSON is shown as YAML, and each clause in a batch's `handling` as wrapped prose,
 so the four read side by side. Every text is exactly what the agent receives.
@@ -949,7 +948,10 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
     )
     started = codex_model.app_server_turn_start_params(thread, prepared.payload)
     reader = delivery_model.cmd_delivery_read(prepared.payload["id"])
-    assert json.loads(started["toolOutput"]["output"]) == prepared.payload
+    assert delivery_model.inline_delivery(started["toolOutput"]["output"]) == (
+        prepared.payload,
+        "",
+    )
     assert reader["batches"] == prepared.payload["batches"]
     assert f"leaf delivery ack {prepared.payload['id']}" in reader["acknowledge"]
 
@@ -969,8 +971,10 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
     context = json.loads(capsys.readouterr().out)["hookSpecificOutput"][
         "additionalContext"
     ]
-    instruction, _, rest = context.partition("\n\n")
-    hooked, attention = read_json_block(rest)
+    inline = delivery_model.inline_delivery(context)
+    assert inline is not None
+    hooked, attention = inline
+    instruction = context.partition("\n\n")[0]
 
     pinned = {
         logged["id"]: "1946b466",
@@ -1000,7 +1004,15 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
         return delivery
 
     started = json.loads(pin(json.dumps(started)))
-    started["toolOutput"]["output"] = readable(started["toolOutput"]["output"])
+    app_output = started["toolOutput"]["output"]
+    app_inline = delivery_model.inline_delivery(app_output)
+    assert app_inline is not None
+    app_delivery, app_after = app_inline
+    assert app_after == ""
+    started["toolOutput"]["output"] = {
+        "instruction": Prose(app_output.partition("\n\n")[0]),
+        "delivery": readable(json.dumps(app_delivery, ensure_ascii=False)),
+    }
     snapshot.check(
         yaml_document(
             ROUTE_WALKTHROUGH,
@@ -1015,7 +1027,9 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
                     },
                 },
                 "Codex queue": {
-                    "codex queue --message": Prose(pin(queued.prompt)),
+                    "codex queue --message": Prose(
+                        pin(delivery_model.pointer_context(queued.payload))
+                    ),
                     "leaf delivery read 22222222": readable(read),
                 },
                 "Codex App Server": {"turn/start": started},

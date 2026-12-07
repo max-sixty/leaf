@@ -91,7 +91,6 @@ from typing import NamedTuple
 from urllib.parse import urljoin
 
 import click
-import psutil
 from playwright.sync_api import BrowserContext, Locator, Page
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
@@ -130,6 +129,7 @@ from leaf_dev.review_scenario import (
     require,
     settled,
 )
+from leaf_dev.sandbox import stop_left_running
 from leaf_dev.serving import PageClient
 from leaf_dev.startup import startup_profile, startup_reading
 from leaf_dev.website import (
@@ -1075,38 +1075,6 @@ class Isolation(NamedTuple):
         return place
 
 
-def stop_left_running(state: Path) -> list[str]:
-    """Stop every process running with `state` as its state home, which only the
-    journey's session and what it started have, and name each. One outlives the
-    session by design: the sandbox bridge, which Claude Code's hooks start and
-    which retires on its next sweep after the last session it serves ends
-    (`leaf.base.bridge`), writing the state home as it goes. Each gets 10 s to exit on
-    SIGTERM before SIGKILL. The system hides its own binaries' environments, such
-    as `sleep`'s, but not Leaf's Python or a harness's, which are what write the
-    state home."""
-    left = []
-    for process in psutil.process_iter():
-        try:
-            if process.environ().get("XDG_STATE_HOME") == str(state):
-                left.append(process)
-        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
-            continue
-    commands = []
-    for process in left:
-        try:
-            # A process's arguments can carry a credential, so its name and id say
-            # what was stopped.
-            commands.append(f"{process.name()} (pid {process.pid})")
-            process.terminate()
-        except psutil.NoSuchProcess:
-            pass
-    _, alive = psutil.wait_procs(left, timeout=10)
-    for process in alive:
-        process.kill()
-    psutil.wait_procs(alive, timeout=10)
-    return commands
-
-
 @contextmanager
 def isolated(
     target: str, environment: Callable[[Isolation], dict[str, str]]
@@ -1118,8 +1086,9 @@ def isolated(
 
     Every run keeps the page's log in its evidence directory, beside whatever the
     harness module writes there (`trace.jsonl`, its screen or log). Before reading
-    the log, it stops every process the session left running (`stop_left_running`),
-    since one that writes the state home later would race the copy and the removal.
+    the log, it stops every process the session left running
+    (`sandbox.stop_left_running`), since one that writes the state home or workspace
+    later would race the copy and the removal.
     The root, which holds a copy of the login, is removed when every check passes
     and kept, with its path printed, when one fails."""
     evidence = run_directory(ROOT / ".tmp" / "journey")
@@ -1137,7 +1106,7 @@ def isolated(
         passed = True
     finally:
         run_leaf(ROOT, place.state, "server", "stop", str(place.page))
-        if left := stop_left_running(place.state):
+        if left := stop_left_running(place.root):
             click.echo(
                 "Stopped what the session left running:\n"
                 + "\n".join(f"  {command}" for command in left),

@@ -25,17 +25,13 @@ import {
   threadPassage,
   threadPreview,
 } from "../records/thread/messages.js";
-import {
-  resolveThreadPlace,
-  savedDraftPlace,
-  threadPlace,
-} from "../records/thread/placement.js";
+import { draftPlace, resolveThreadPlace } from "../records/thread/placement.js";
 import {
 
   draftThread,
   threadStateAtom,
 } from "../records/thread/state.js";
-import { RESOLVED, threadAttention } from "../records/thread/workflow.js";
+import { RESOLVED, threadAttention, threadWord } from "../records/thread/workflow.js";
 import { clockTime, shortAgo } from "../state/presence.js";
 import { agentAtom } from "../state/semantic-state.js";
 import {
@@ -236,11 +232,7 @@ export function createThreadsController({
         ? rows.filter((row) => `${row.about} ${row.said}`.toLowerCase().includes(words))
         : rows,
       (row) =>
-        row.thread
-          ? resolveThreadPlace(get, row.thread)
-          : threadPlace(get, { id: row.context, anchor: row.anchor }, (context) =>
-              savedDraftPlace(get, context),
-            ),
+        row.thread ? resolveThreadPlace(get, row.thread) : draftPlace(get, row),
     );
     const drawn = getOpening().drawnDrafts;
     return {
@@ -353,7 +345,11 @@ export function createThreadsController({
       const resolved = thread.resolved?.ts;
       const read = threadPreview(
         [thread],
-        route === "focus" && attention ? wordsText(attention.word) : null,
+        resolved
+          ? RESOLVED
+          : route === "focus" && attention
+            ? wordsText(attention.word)
+            : null,
       );
       return read && resolved
         ? { ...read, detail: [...(read.detail ?? []), ageLine(RESOLVED, resolved)] }
@@ -374,7 +370,7 @@ export function createThreadsController({
     const agent = get(agentAtom);
     const threadRow = (thread              ) => {
       const attention = threadAttention(thread, agent);
-      const word = thread.resolved ? RESOLVED : (attention?.word ?? null);
+      const word = threadWord(thread, agent);
       const resolvedTs = thread.resolved?.ts ?? null;
       return {
         key: thread.key,

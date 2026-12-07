@@ -11,7 +11,7 @@
         --lf-block-frame: 1;
       }
 
-      code-reader-comparison {
+      lf-code-reader-comparison {
         display: grid;
         grid-template-columns: minmax(0, 1fr) minmax(16rem, 1fr);
         gap: var(--lf-sp-3);
@@ -21,7 +21,8 @@
       }
 
       /* This stylesheet explicitly styles the controls this module builds. */
-      code-reader-comparison :is(.code-comparison-toolbar, .code-candidate-controls) {
+      lf-code-reader-comparison
+        :is(.code-comparison-toolbar, .code-candidate-controls) {
         display: flex;
         flex-wrap: wrap;
         /* Wrapped rows keep each button's reach, which stands past its face
@@ -151,7 +152,7 @@
       }
 
       @container (width <= 40rem) {
-        code-reader-comparison {
+        lf-code-reader-comparison {
           grid-template-columns: minmax(0, 1fr);
         }
 
@@ -160,262 +161,6 @@
         }
       }
     </style>
-    <script type="module">
-      import {
-        Command,
-        Component,
-        Effect,
-        Html,
-        Mount,
-        Option,
-        Renderer,
-        Schema,
-        Stream,
-        UiSchema,
-      } from "/vendor/effect-ui.js";
-      import { defineWidget } from "/runtime/effect-widget.js";
-      import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
-      import { sizeObserver } from "/runtime/lib/frame-pass.js";
-      import { keeps, keepsText } from "/runtime/lib/keeps.js";
-
-      const DEFAULT_COMPARISON = {
-        candidateA: { density: "compact", wrap: false },
-        candidateB: { density: "comfortable", wrap: true },
-      };
-
-      const Setting = Schema.Struct({
-        density: Schema.String,
-        wrap: Schema.Boolean,
-      });
-      const Comparison = Schema.Struct({
-        candidateA: Setting,
-        candidateB: Setting,
-      });
-      const CandidateKey = Schema.Literals(["candidateA", "candidateB"]);
-      const Msg = UiSchema.TaggedEnum({
-        ToggleDensity: { candidate: CandidateKey },
-        Copy: { from: CandidateKey, to: CandidateKey },
-      });
-
-      // The toolbar the view draws, from which a Command finds the playground.
-      const Toolbar = Html.ref("CodeComparison.toolbar", "div");
-
-      const SetComparison = Command.make(
-        "SetCodeComparison",
-        { args: { comparison: Comparison } },
-        ({ comparison }) =>
-          Effect.gen(function* () {
-            const refs = yield* Renderer.Refs;
-            const toolbar = Option.getOrNull(yield* refs.lookup(Toolbar));
-            const playground = toolbar?.closest("lf-playground");
-            if (playground) playground.values = { comparison };
-            return Component.noop;
-          }),
-      );
-
-      function instructionOf(comparison, chosenKey, width) {
-        const chosen = comparison[chosenKey === "A" ? "candidateA" : "candidateB"];
-        const wrapping = chosen.wrap ? "wrap long lines" : "keep horizontal scrolling";
-        return `Update the built Leaf code reader in packages/default/widgets/lf-code.ts to use the ${chosen.density} reading density and ${wrapping} at a ${width}px comparison viewport. Preserve syntax and line anchors, then show the focused browser measurement test.`;
-      }
-
-      const SyncCandidates = Mount.make(
-        "SyncCodeCandidates",
-        {
-          args: {
-            comparison: Comparison,
-            chosen: Schema.NullOr(Schema.String),
-            width: Schema.NullOr(Schema.Number),
-            ready: Schema.Boolean,
-          },
-        },
-        (toolbar, _args, changes) =>
-          Effect.gen(function* () {
-            const host = toolbar.closest("code-reader-comparison");
-            const playgroundOf = () => host.closest("lf-playground");
-            for (const words of host.querySelectorAll(
-              ".code-candidate-title, .code-measurement",
-            )) {
-              keeps(words, "data-lf-gen", "1");
-              words.toggleAttribute("data-lf-said", true);
-            }
-            const declareSlices = () => {
-              const playground = playgroundOf();
-              if (!playground) return;
-              playground.slices = {
-                comparison: {
-                  default: DEFAULT_COMPARISON,
-                  editor: "code-comparison-toolbar",
-                },
-              };
-            };
-            let frame = 0;
-            const measure = () => {
-              if (frame) return;
-              frame = requestAnimationFrame(() => {
-                frame = 0;
-                for (const name of ["A", "B"]) {
-                  const candidate = host.querySelector(`[data-candidate="${name}"]`);
-                  const pre = candidate?.querySelector("lf-code .lf-code-source");
-                  const measurement = candidate?.querySelector(".code-measurement");
-                  if (!pre || !measurement) continue;
-                  keepsText(
-                    measurement,
-                    `${Math.round(pre.getBoundingClientRect().height)}px tall · ${pre.scrollWidth}px source width`,
-                  );
-                }
-                host.dispatchEvent(
-                  new CustomEvent("lf-layout", { bubbles: true, composed: true }),
-                );
-              });
-            };
-            yield* Effect.acquireRelease(
-              Effect.sync(() => {
-                const controller = new AbortController();
-                if (playgroundOf()?.values) declareSlices();
-                document.addEventListener(
-                  "lf-page-interface",
-                  (event) => {
-                    declareSlices();
-                    event.detail.present(Promise.resolve());
-                  },
-                  { signal: controller.signal },
-                );
-                host.addEventListener(
-                  "lf-layout",
-                  (event) => {
-                    if (
-                      event.target instanceof Element &&
-                      event.target.matches("lf-code")
-                    )
-                      measure();
-                  },
-                  { signal: controller.signal },
-                );
-                const watching = sizeObserver(measure);
-                for (const reader of host.querySelectorAll(".code-candidate lf-code"))
-                  watching.observe(reader);
-                return () => {
-                  controller.abort();
-                  watching.disconnect();
-                  if (frame) cancelAnimationFrame(frame);
-                };
-              }),
-              (stop) => Effect.sync(stop),
-            );
-            yield* Stream.runForEach(changes, ({ comparison, chosen, width, ready }) =>
-              Effect.sync(() => {
-                if (!ready || chosen === null || width === null) return;
-                const playground = playgroundOf();
-                if (playground)
-                  playground.instruction = instructionOf(comparison, chosen, width);
-                for (const [name, key] of [
-                  ["A", "candidateA"],
-                  ["B", "candidateB"],
-                ]) {
-                  const candidate = host.querySelector(`[data-candidate="${name}"]`);
-                  if (!(candidate instanceof HTMLElement)) continue;
-                  const setting = comparison[key];
-                  keeps(candidate, "data-density", setting.density);
-                  keeps(candidate, "data-wrap", String(setting.wrap));
-                  candidate.style.width = `${width}px`;
-                  keepsText(
-                    candidate.querySelector(".code-candidate-title"),
-                    `${setting.density} · ${setting.wrap ? "wrap" : "scroll"}`,
-                  );
-                }
-                measure();
-              }),
-            );
-            return Component.noop;
-          }),
-      );
-
-      const CodeComparison = Html.component({
-        name: "CodeComparison",
-        props: Schema.Struct({
-          comparison: Comparison,
-          chosen: Schema.NullOr(Schema.String),
-          width: Schema.NullOr(Schema.Number),
-          ready: Schema.Boolean,
-        }),
-        model: Schema.Struct({}),
-        message: Msg,
-      }).make({
-        init: () => ({}),
-        update: {
-          ToggleDensity: ($, { candidate }) => {
-            const state = $.props.comparison;
-            const current = state[candidate];
-            return $.run(
-              SetComparison.make({
-                comparison: {
-                  ...state,
-                  [candidate]: {
-                    ...current,
-                    density: current.density === "compact" ? "comfortable" : "compact",
-                  },
-                },
-              }),
-            );
-          },
-          Copy: ($, { from, to }) => {
-            const state = $.props.comparison;
-            return $.run(
-              SetComparison.make({
-                comparison: { ...state, [to]: state[from] },
-              }),
-            );
-          },
-        },
-        view: (h) =>
-          h.div
-            .ref(Toolbar)
-            .attrs(offerAttributes("div", "code-comparison-toolbar"))
-            .attrs({
-              id: "code-comparison-toolbar",
-              "aria-label": "Candidate-specific controls",
-            })
-            .onMount(SyncCandidates(h.props))
-            .children(
-              h.button
-                .attrs(pressAttributes("word", "small"))
-                .on("click", Msg.ToggleDensity({ candidate: "candidateA" }))
-                .children("Toggle A density"),
-              h.button
-                .attrs(pressAttributes("word", "small"))
-                .on("click", Msg.ToggleDensity({ candidate: "candidateB" }))
-                .children("Toggle B density"),
-              h.button
-                .attrs(pressAttributes("word", "small"))
-                .on("click", Msg.Copy({ from: "candidateA", to: "candidateB" }))
-                .children("Copy A to B"),
-              h.button
-                .attrs(pressAttributes("word", "small"))
-                .on("click", Msg.Copy({ from: "candidateB", to: "candidateA" }))
-                .children("Copy B to A"),
-            ),
-      });
-
-      // The playground's configuration holds both candidates' settings as one slice,
-      // which the toolbar edits; each change draws the candidates again.
-      defineWidget("code-reader-comparison", CodeComparison, {
-        inputs: (host, { reread, signal }) => {
-          const playground = host.closest("lf-playground");
-          if (playground) {
-            playground.addEventListener("change", reread, { signal });
-            document.addEventListener("lf-page-interface", reread, { signal });
-          }
-          const values = playground?.values;
-          return {
-            comparison: values?.comparison ?? DEFAULT_COMPARISON,
-            chosen: values ? String(values.chosen) : null,
-            width: values ? Number(values.width) : null,
-            ready: Boolean(values?.comparison),
-          };
-        },
-      });
-    </script>
   </head>
   <body>
     <main class="layout-workspace" id="code-comparison-workspace">
@@ -436,7 +181,7 @@
               contract="code-comparison-values"
               submit-label="Apply treatment"
             >
-              <code-reader-comparison id="code-reader-comparison">
+              <lf-code-reader-comparison id="code-reader-comparison">
                 <div class="code-width" id="width">
                   <label
                     >Comparison viewport, px
@@ -507,7 +252,7 @@ export function releaseLabels(releases) {
                     </section>
                   </div>
                 </fieldset>
-              </code-reader-comparison>
+              </lf-code-reader-comparison>
               <lf-playground-output id="code-comparison-instruction">
                 Update the built Leaf code reader and show the focused browser
                 measurement test.

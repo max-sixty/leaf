@@ -3,11 +3,7 @@
 The keyboard's modules stand in three directories of the runtime, each importing only
 the ones listed before it:
 
-- `dom/keyboard/`, this one: the register, its dispatch, the layer stack and the keys a
-  control names. The `dom/` owners that read it, such as `dom/geometry.js` and
-  `dom/widget-elements.js`, share its import layer, so it imports none of them; only
-  `dispatch.js`'s closure (`.config/dependency-cruiser.mjs`) and knip's cycle check
-  catch a breach.
+- `dom/keyboard/`, this one: the register, its dispatch, and the keys a control names.
 - `readings/key-badges/`: the hint codes and binding badges painted on the page, and
   where they stand.
 - `panel/page-keys/`: the keys the page itself answers, such as a link's or a

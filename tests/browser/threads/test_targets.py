@@ -714,8 +714,6 @@ def test_original_quoted_words_remain_readable_after_the_page_rewrites_them(
                 "--done",
                 response_reference(d, root),
                 "--detach",
-                "--title",
-                "Removed plan",
                 "--text",
                 "The earlier plan has been removed.",
             ],
@@ -916,30 +914,49 @@ def test_a_changed_datum_keeps_its_old_words_open_when_its_label_changes(
     """Subject identity survives a rewrite; neither its label nor location is the quote."""
     old = "The original requirement keeps a human review before release. " * 12
     module = """
+import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
 import { keeps, keepsText } from '/runtime/lib/keeps.js';
-import { CONNECT } from '/runtime/lib/widget-events.js';
-customElements.define('lf-quote-subject', class extends HTMLElement {
-  #datum = null;
-  connectedCallback() {
-    this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
-    if (this._init) return; this._init = true;
-    const p = document.createElement('p');
-    p.setAttribute('data-lf-datum', 'plan');
-    p.setAttribute('data-lf-identity', 'plan');
-    this.#datum = p;
-    this.replaceChildren(p);
-    window.quoteSubject = this;
-    this.show('Old plan', this.dataset.words);
-  }
-  show(label, words) {
-    this.label = label;
-    this.words = words;
-    if (!this.#datum) return;
-    keeps(this.#datum, 'data-lf-datum-label', label);
-    keepsText(this.#datum, words);
-    this.dispatchEvent(new CustomEvent('drawn', {detail: {value: words}}));
-  }
+
+const MountQuoteSubject = Mount.make(
+  'test/QuoteSubject',
+  { args: { words: Schema.String } },
+  (node, initial) =>
+    Effect.sync(() => {
+      const host = node.closest('lf-quote-subject');
+      if (!host) return Component.noop;
+      const p = document.createElement('p');
+      p.setAttribute('data-lf-datum', 'plan');
+      p.setAttribute('data-lf-identity', 'plan');
+      node.replaceChildren(p);
+      host.show = (label, words) => {
+        host.label = label;
+        host.words = words;
+        keeps(p, 'data-lf-datum-label', label);
+        keepsText(p, words);
+        host.dispatchEvent(new CustomEvent('drawn', { detail: { value: words } }));
+      };
+      window.quoteSubject = host;
+      host.show('Old plan', initial.words);
+      return Component.noop;
+    }),
+);
+
+const QuoteSubject = Html.component({
+  name: 'QuoteSubject',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .style({ display: 'contents' })
+      .onMount(MountQuoteSubject({ words: h.props.attrs?.['data-words'] ?? '' })),
 });
+
+export default defineWidget('lf-quote-subject', QuoteSubject);
 """
     url = serve(
         leaf_page(

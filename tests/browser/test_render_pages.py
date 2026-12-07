@@ -3434,24 +3434,29 @@ def test_each_part_of_a_page_of_parts_is_laid_out_as_a_page_of_its_own(browser, 
         "parts",
         f"""<header id="title"><h1>Release review</h1></header>
 <lf-parts id="parts">
-<lf-part id="plan" label="Plan"><article id="box" class="layout-column">{column_body}</article></lf-part>
-<lf-part id="queue" label="Queue"><div id="work" class="layout-workspace">
+<lf-part id="plan" label="Plan" class="layout-column">{column_body}</lf-part>
+<lf-part id="queue" label="Queue" class="layout-workspace">
 <header><h1>Queue</h1></header><div id="regions"><p>Work one item at a time.</p></div>
-</div></lf-part>
-<lf-part id="note" label="Note"><article class="layout-column"><p>One line.</p></article></lf-part>
+</lf-part>
+<lf-part id="note" label="Note" class="layout-column"><p>One line.</p></lf-part>
 </lf-parts>""",
         layout=None,
     )
     reading = """() => {
-      const box = document.getElementById('box') ?? document.querySelector('main');
-      const shell = box.parentElement;
-      const origin = shell.getBoundingClientRect().left + shell.clientLeft;
+      const box = document.getElementById('plan') ?? document.querySelector('main');
+      let shell = box.parentElement;
+      let rail = 0;
+      if (getComputedStyle(shell).display === 'contents') {
+        shell = shell.parentElement;
+        rail = parseFloat(getComputedStyle(shell).getPropertyValue('--lf-parts-list')) || 0;
+      }
+      const origin = shell.getBoundingClientRect().left + shell.clientLeft + rail;
       const rect = (node) => {
         const b = node.getBoundingClientRect();
         return [Math.round(b.left - origin), Math.round(b.right - origin)];
       };
       const measured = {
-        width: shell.clientWidth,
+        width: Math.round(shell.clientWidth - rail),
         box: rect(box),
       };
       for (const id of ['route', 'room', 'contents']) {
@@ -3486,7 +3491,7 @@ def test_each_part_of_a_page_of_parts_is_laid_out_as_a_page_of_its_own(browser, 
     work = page.evaluate(
         """async () => {
           const {layoutBox} = await window.__lfCheckApi();
-          const work = document.getElementById('work').getBoundingClientRect();
+          const work = document.getElementById('queue').getBoundingClientRect();
           const main = document.querySelector('main').getBoundingClientRect();
           return {width: Math.round(work.width), top: Math.round(work.top),
                   bottom: Math.round(work.bottom),
@@ -3494,7 +3499,7 @@ def test_each_part_of_a_page_of_parts_is_laid_out_as_a_page_of_its_own(browser, 
                   box: layoutBox().id};
         }"""
     )
-    assert work["box"] == "work", work
+    assert work["box"] == "queue", work
     assert work["width"] == in_part["width"], work
     assert work["top"] == round(view_box["y"]), work
     assert work["bottom"] == work["mainBottom"] == work["window"], work
@@ -3707,26 +3712,48 @@ def test_a_control_a_widget_draws_in_its_shadow_tree_yields_to_the_widget_s_rule
             layer_registry={"lf-own-controls": declaration},
             layer_widgets={
                 "lf-own-controls.js": """
-import {shadowStage} from '/runtime/widget-api.js';
+import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { shadowStage } from '/runtime/widget-api.js';
+
 const sheet = new CSSStyleSheet();
 sheet.replaceSync(`@layer lf-base {
   @layer library { .library { font: 18px Georgia; } }
   .own { font: 20px Georgia; }
 }`);
-customElements.define('lf-own-controls', class extends HTMLElement {
-  connectedCallback() {
-    if (this._init) return; this._init = true;
-    const root = this.attachShadow({mode: 'open'});
-    root.adoptedStyleSheets = [sheet];
-    shadowStage(this, ['bare', 'own', 'library'].map((name) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = name;
-      button.textContent = name;
-      return button;
-    }));
-  }
+
+const StageControls = Mount.make(
+  'test/OwnControlsStage',
+  { args: {} },
+  (node) =>
+    Effect.sync(() => {
+      const host = node.closest('lf-own-controls');
+      if (!host) return Component.noop;
+      const root = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
+      root.adoptedStyleSheets = [sheet];
+      shadowStage(host, ['bare', 'own', 'library'].map((name) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = name;
+        button.textContent = name;
+        return button;
+      }));
+      return Component.noop;
+    }),
+);
+
+const OwnControls = Html.component({
+  name: 'OwnControls',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => h.div.onMount(StageControls({})),
 });
+
+export default defineWidget('lf-own-controls', OwnControls);
 """
             },
         ),

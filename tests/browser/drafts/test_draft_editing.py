@@ -242,6 +242,39 @@ leaf page init ./workshop
 
 Tables seat four."""
 
+# Lines where several of the prose's boxes start or end: a quoted list opening the
+# draft, a list right after it, a quote holding indented code right after that list,
+# and a heading over indented code.
+STACKED = """> - quoted item
+> - another item
+- outer item
+>     ledger total
+
+# Heading over code
+    indented ink
+
+Closing words."""
+
+# Blocks inside list items and quotes: a nested list, a loose list holding code, and a
+# nested quote whose paragraph runs on across two source lines.
+NESTED = """Opening words.
+
+- outer item
+  - nested item
+  - deeper item
+- next item
+
+1. Step one
+
+       indented code
+
+2. Finish two
+
+> > Deep quote
+> > runs on
+
+Closing words."""
+
 # A picture named by a reference, and one whose source spans two lines.
 NAMED_PICTURES = """![Room layout][room]
 
@@ -296,13 +329,20 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
     A draft that drew a line break at each of its source's would show a short line after
     each long one when wrapped for a wider editor. It reads as a Markdown file, a line
     break inside a paragraph a space, and its editor joins those lines too, so each
-    word stays where the prose showed it."""
+    word stays where the prose showed it.
+
+    A line where several of the prose's boxes start stood only one box's room above
+    it, as a quote's padding without its code block's, and the blocks inside a list
+    item or a quote stood no room between them, so the words below moved. Each row
+    stands the room the prose leaves, its margins collapsed and its paddings added."""
     url = serve(
         leaf_page(
             "Draft faces",
             f'<h1>Draft faces</h1><lf-draft id="faces"><pre>{DRAFT_BLOCKS}</pre></lf-draft>'
             f'<lf-draft id="named"><pre>{NAMED_PICTURES}</pre></lf-draft>'
-            f'<lf-draft id="wrapped"><pre>{WRAPPED}</pre></lf-draft>',
+            f'<lf-draft id="wrapped"><pre>{WRAPPED}</pre></lf-draft>'
+            f'<lf-draft id="stacked"><pre>{STACKED}</pre></lf-draft>'
+            f'<lf-draft id="nested"><pre>{NESTED}</pre></lf-draft>',
         )
     )
     (serve.page_dir / "media").mkdir(exist_ok=True)
@@ -344,16 +384,20 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
         )
         rendered(page)
         editing = draft.evaluate(DRAFT_AS_DRAWN, words)
-        # Exactly: a word moved by a fraction of a pixel still moves a device pixel on a
-        # screen of two to the CSS pixel.
-        assert editing == shown, (shown, editing)
+        # Within a hundredth of a pixel: a word moved by a fraction of a pixel still
+        # moves a device pixel on a screen of two to the CSS pixel, and Firefox lays the
+        # field out a few millionths of a pixel off the prose.
+        for key, at in shown.items():
+            assert editing[key] == pytest.approx(at, abs=0.01), (key, shown, editing)
         # The caret in a fence's code leaves the fence's lines standing for its padding.
         box = draft.bounding_box()
         page.mouse.click(
             box["x"] + editing["leaf"][0] + 2, box["y"] + editing["leaf"][1] + 5
         )
         rendered(page)
-        assert draft.evaluate(DRAFT_AS_DRAWN, words)["Tables"] == editing["Tables"]
+        assert draft.evaluate(DRAFT_AS_DRAWN, words)["Tables"] == pytest.approx(
+            editing["Tables"], abs=0.01
+        )
         # A press on the picture opens its source and leaves the picture drawn after it.
         page.mouse.click(
             box["x"] + editing["picture"][0] + 20, box["y"] + editing["picture"][1] + 20
@@ -381,7 +425,11 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
         ), "the caret in a cell shows the table's pipes"
         in_table = draft.evaluate(DRAFT_AS_DRAWN, words)
         for word in ("Chairs", "hall", "Annex", "Tables"):
-            assert in_table[word] == editing[word], (word, in_table, editing)
+            assert in_table[word] == pytest.approx(editing[word], abs=0.01), (
+                word,
+                in_table,
+                editing,
+            )
         # A paragraph typed after the last one starts on the line it will stand on, the
         # blank line before it already standing as the gap.
         last_line = """draft => [...window.marginEditorRoots.get(draft.querySelector('leaf-text'))
@@ -409,6 +457,27 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
             len(pictures) == 1 and pictures[0][0] and pictures[0][1] == "Room layout"
         ), pictures
         page.keyboard.press("Escape")
+
+    for draft_id, words in (
+        ("stacked", ["quoted", "another", "outer", "ledger", "Heading", "indented"]),
+        ("nested", ["outer", "deeper", "next", "Step", "indented", "Deep", "Closing"]),
+    ):
+        with subtests.test("a draft whose boxes nest", draft=draft_id):
+            draft = page.locator(f"#{draft_id}")
+            shown = draft.evaluate(DRAFT_AS_DRAWN, words)
+            draft_control(page, "edit", draft_id).click()
+            expect(draft.locator("leaf-text")).to_be_focused()
+            rendered(page)
+            editing = draft.evaluate(DRAFT_AS_DRAWN, words)
+            # Within a hundredth of a pixel: Firefox lays the field out a few
+            # millionths of a pixel off the prose.
+            for key, at in shown.items():
+                assert editing[key] == pytest.approx(at, abs=0.01), (
+                    key,
+                    shown,
+                    editing,
+                )
+            page.keyboard.press("Escape")
 
     with subtests.test("a draft a file wrapped"):
         draft = page.locator("#wrapped")
@@ -439,6 +508,48 @@ delta span` too.
 
 > A quoted passage wrapped across two of its source lines joins as well, the quote's
 > charlie marker hidden with the break before it."""
+
+
+def test_a_new_bullet_moves_the_rows_below_once(browser, serve):
+    """Return at the end of a nested item opens a new bullet, which stands as the row
+    the prose will draw for it, with its item's room: the words below move once, on
+    Return, and the bullet's first letter moves them no further. A field that drew an
+    empty item as a bare line moved them twice, the item's room coming only with the
+    letter."""
+    url = serve(
+        leaf_page(
+            "New bullet",
+            '<h1>New bullet</h1><lf-draft id="list"><pre>- outer item\n'
+            "  - nested item\n- next item\n\nClosing words.</pre></lf-draft>",
+        )
+    )
+    page = open_page(browser, url, init_script=MARGIN_EDITOR_ROOTS)
+    draft = page.locator("#list")
+    draft_control(page, "edit", "list").click()
+    expect(draft.locator("leaf-text")).to_be_focused()
+    page.keyboard.press("ControlOrMeta+Home")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("End")
+    rendered(page)
+
+    def below():
+        drawn = draft.evaluate(DRAFT_AS_DRAWN, ["next", "Closing"])
+        return [drawn["next"][1], drawn["Closing"][1]]
+
+    before = below()
+    page.keyboard.press("Enter")
+    rendered(page)
+    expect(draft.locator("leaf-text")).to_have_js_property(
+        "value", "- outer item\n  - nested item\n  - \n- next item\n\nClosing words."
+    )
+    opened = below()
+    assert all(o - b > 20 for o, b in zip(opened, before, strict=True)), (
+        before,
+        opened,
+    )
+    page.keyboard.type("n")
+    rendered(page)
+    assert below() == pytest.approx(opened, abs=0.01), (opened, below())
 
 
 def test_a_draft_shows_each_blank_line_and_saves_one_per_gap(browser, serve):
@@ -796,8 +907,6 @@ def test_a_click_on_a_reply_s_draft_opens_it_in_the_panel(browser, serve):
             "reply",
             "--done",
             response_reference(serve.page_dir, question),
-            "--title",
-            "Note draft",
             "--text",
             "Here it is:"
             + "\n\n"

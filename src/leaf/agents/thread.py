@@ -14,6 +14,11 @@ from leaf.agents.delivery import (
     record_pickup,
     response_address,
 )
+from leaf.agents.thread_titles import (
+    fallback_title,
+    fit_title,
+    title_event,
+)
 from leaf.base.files import (
     latest_revision,
     require_revision,
@@ -22,7 +27,7 @@ from leaf.base.findings import Finding, Rejected, element_at, note
 from leaf.base.harness import message_identity
 from leaf.base.leases import contract_writer
 from leaf.base.sessions import acting_turn
-from leaf.log.event_log import read_events
+from leaf.log.event_log import new_event_id, read_events
 from leaf.log.events import (
     active_summaries,
     build_threads,
@@ -49,7 +54,7 @@ from leaf.records.authored_checks.source import (
     source_advice,
 )
 from leaf.records.event_contracts import append_admitted, append_all_admitted
-from leaf.records.todos import TodoReading
+from leaf.records.todos import TodoReading, start_event
 from leaf.records.transaction import PageTransaction
 from leaf.records.work import page_subject
 from leaf.source.anchor_capture import Drawing, capture_anchor, drawn_part
@@ -59,7 +64,11 @@ from leaf.source.passages import drawn_markup, fitted
 from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import matches_when
 from leaf.source.registry.kernel import kinds_declaring, title_limit, wait_limit
-from leaf.source.revision_artifact import active_enclosing, read_revision
+from leaf.source.revision_artifact import (
+    RevisionArtifact,
+    active_enclosing,
+    read_revision,
+)
 from leaf.source.structure import SourceDocument, shown_in
 from leaf.source.vocabulary import require_registry
 
@@ -124,21 +133,6 @@ def _attribute_written(attr: str, values: list) -> str:
     if values == [False]:
         return f"no `{attr}`"
     return f'`{attr}="{values[0]}"`'
-
-
-def second_request(asking: dict | None) -> list[Finding]:
-    """What `--obligation` beside `asking`, a widget in the message that asks, does:
-    the message asks twice, and the obligation stays on On Me after the user answers
-    the widget, since only their words answer it. Advice, since the words may ask
-    something the widget doesn't."""
-    if asking is None:
-        return []
-    return [
-        Finding(
-            "obligation-beside-widget",
-            values={"tag": asking["tag"], "id": asking["attrs"].get("id")},
-        )
-    ]
 
 
 def _unknown_message(page_dir: Path, events: list, name: str) -> Never:
@@ -252,41 +246,81 @@ LAST_CHECKED = "when the page was last checked"
 
 
 class UndrawnPart(Exception):
-    """A `--part` in a visual that no render reading of `revision`, with the page's
-    data as it stands, read (`render_reading`), which a caller may learn by drawing the
-    page (`render_gate.drawn_anchor.drawn_visuals`)."""
+    """A `--part` in a visual that no render reading of `revision` (`digest`), with
+    the page's data as it stands, read (`render_reading`), which a caller may learn by
+    drawing the page (`render_gate.drawn_anchor.drawn_visuals`). `document` and
+    `artifact` are set when `revision` is an unpublished candidate revision
+    (`post_reply` with edited `index.html`)."""
 
-    def __init__(self, revision: int):
+    def __init__(
+        self,
+        page_dir: Path,
+        revision: int,
+        digest: str,
+        *,
+        document: SourceDocument | None = None,
+        artifact: RevisionArtifact | None = None,
+    ):
         super().__init__(f"no render reading of revision r{revision} read the visual")
+        self.page_dir = page_dir
         self.revision = revision
+        self.digest = digest
+        self.document = document
+        self.artifact = artifact
 
 
 class Drawn(NamedTuple):
-    """What the page drew of `revision` in a browser, where the files couldn't settle a
-    `--part` (`render_gate.drawn_anchor`): the `drawing` of the page's visuals the part
-    is checked against."""
+    """What the page drew of `revision` (`digest`) in a browser, where the files
+    couldn't settle a `--part` (`render_gate.drawn_anchor`): the `drawing` of the
+    page's visuals the part is checked against."""
 
     revision: int
+    digest: str
     drawing: Drawing
 
 
 def _drawn_part(
-    page_dir: Path, revision: int, section: str, part: str, drawing: Drawing | None
+    page_dir: Path,
+    revision: int,
+    section: str,
+    part: str,
+    drawn: Drawn | None,
+    *,
+    checked: SourceCheck | None = None,
 ) -> Finding | None:
     """What the page drew says of a thread on `part` in the visual `section` of
-    `revision` (`anchor_capture.drawn_part`), as `drawing` read the page, or else as
-    the page's render reading of `revision` with the data the page holds now read it.
-    Raises `UndrawnPart` where that reading didn't read the visual, and refuses a part
-    the page would show nowhere as a capture refuses its target."""
-    if drawing is None:
+    `revision` (`anchor_capture.drawn_part`), as `drawn` read the page (matching both
+    `revision` and content `digest`), or else as the page's render reading or visual
+    cache of `revision` with the data the page holds now read it. Raises `UndrawnPart`
+    where neither read the visual, and refuses a part the page would show nowhere as a
+    capture refuses its target."""
+    if checked is not None and not checked.revision.unchanged:
+        assert checked.artifact is not None
+        registry = checked.reading.registry
+        digest = checked.artifact.digest
+        candidate_doc = checked.reading.document
+        candidate_artifact = checked.artifact
+    else:
+        stored = read_revision(page_dir, revision)
+        registry = stored.registry
+        digest = stored.digest
+        candidate_doc = None
+        candidate_artifact = None
+    if drawn is not None and (drawn.revision, drawn.digest) == (revision, digest):
+        drawing = drawn.drawing
+    else:
         from leaf.records.render_reading import drawn_visuals
 
-        data = read_data(page_dir, read_revision(page_dir, revision).registry)
-        visuals = drawn_visuals(
-            page_dir, read_revision(page_dir, revision).digest, data["version"]
-        )
+        data = read_data(page_dir, registry)
+        visuals = drawn_visuals(page_dir, digest, data["version"])
         if section not in visuals:
-            raise UndrawnPart(revision)
+            raise UndrawnPart(
+                page_dir,
+                revision,
+                digest,
+                document=candidate_doc,
+                artifact=candidate_artifact,
+            )
         drawing = Drawing(visuals, LAST_CHECKED)
     try:
         return drawn_part(section, part, drawing)
@@ -366,7 +400,8 @@ def open_thread(
     """The agent's thread opened in `page`, an open transaction, as `cmd_comment`
     describes, from a `body` already checked (`checked_text`), and the notes to give
     beside it; `identity` names the agent and session where the writer isn't the
-    agent's own process, as Leaf's clerk is (`clerk.apply_answer`). `drawn` is what
+    agent's own process, as Leaf's turn-end check is
+    (`turn_end_check.apply_answer`). `drawn` is what
     the page drew of the revision the command's first attempt read, where the files
     couldn't settle a part (`render_gate.drawn_anchor`)."""
     events = page.events
@@ -379,21 +414,14 @@ def open_thread(
         None if drawn is None else drawn.revision,
         transaction=page,
     )
-    placed = (
-        _drawn_part(
-            page_dir, revision, section, part, None if drawn is None else drawn.drawing
-        )
-        if part
-        else None
-    )
-    twice = []
+    placed = _drawn_part(page_dir, revision, section, part, drawn) if part else None
+    asking = None
     if markup := drawn_markup(body):
         publication = revision_publication(page_dir, revision)
         fragment = check_markup(
             page_dir, "comment", markup, events, publication=publication
         )
-        if obligation:
-            twice = second_request(asking_widget(fragment, publication.registry))
+        asking = asking_widget(fragment, publication.registry)
     event = {
         "kind": "comment",
         "author": "agent",
@@ -401,7 +429,16 @@ def open_thread(
         "revision": revision,
         "text": body,
     }
-    if obligation:
+    # When an asking widget is present in the message, let it own the On Me
+    # obligation so bare `--obligation` does not leave a duplicate message obligation,
+    # and tell the caller what happened.
+    omitted = None
+    if obligation and asking is not None:
+        omitted = Finding(
+            "obligation-omitted-for-widget",
+            values={"tag": asking["tag"], "id": asking["attrs"].get("id")},
+        )
+    elif obligation:
         event["obligation"] = True
     if anchor:
         event["anchor"] = anchor
@@ -410,7 +447,7 @@ def open_thread(
     record = append_admitted(page, event)[0]
     # The caller says them once the message stands, which a later gate could still
     # refuse.
-    return record, [*twice, *(found for found in (placed, quoted) if found)]
+    return record, [found for found in (placed, quoted, omitted) if found]
 
 
 class OwedAnswer(Exception):
@@ -463,8 +500,10 @@ def ask_again(
         section="",
         part="",
         detach=False,
-        title=None,
         choices_owed=False,
+        resolve=False,
+        running=None,
+        drawn=None,
     )[0]
 
 
@@ -598,6 +637,8 @@ def post_reply(
     todo_state: str | None = None,
     waiting_on: str | None = None,
     gates: Sequence[str] | None = None,
+    running: str | None = None,
+    resolve: bool = False,
     asks_back: bool = False,
     obligation: bool | list[str] = False,
     ephemeral: bool = False,
@@ -605,8 +646,8 @@ def post_reply(
     section: str = "",
     part: str = "",
     detach: bool = False,
-    title: str | None = None,
     choices_owed: bool = False,
+    drawn: Drawn | None = None,
     check: MessageCheck | None = None,
 ) -> dict | None:
     """Post one complete threaded reply, optionally moving or detaching its anchor;
@@ -658,12 +699,18 @@ def post_reply(
     the user's message is answered and the work stays on the agent in one write.
     ``waiting_on`` names what that work waits on (`todos`), fitted to `wait_limit`.
     ``gates`` names widget obligation ids (`widget:<id>`) gated off On Me
-    until the to-do ends.
+    until the to-do ends. ``running`` starts the newly opened to-do atomically
+    in the same transaction with that working line.
 
-    ``title`` names the thread where it has no title yet. ``choices_owed`` makes the
-    agent's own command owe the choices only the agent can make about the thread it
-    writes in (`_compose_and_append`): Leaf's own writes, such as a line fork's
-    working line, owe none.
+    ``resolve`` appends a `resolve` event in the same transaction (refused with
+    `--obligation`, `--todo`, `--ephemeral`, or an asking widget).
+
+    ``choices_owed`` makes the agent's own command owe the choices only the agent can
+    make about the thread it writes in (`_compose_and_append`): Leaf's own writes,
+    such as a line fork's working line, owe none.
+
+    ``drawn`` is what the page drew of the revision the command's first attempt read,
+    where the files couldn't settle a `--part` (`render_gate.drawn_anchor`).
 
     ``ephemeral`` posts progress at the same response address without answering it.
     It remains content, and cannot carry an obligation, a to-do, widgets, failure or
@@ -676,7 +723,8 @@ def post_reply(
     from one write, and a promise's thread and On <agent> row show the line its work
     runs under. A `Receipt`'s progress takes nothing in hand.
     """
-    title = agent_title(title)
+    if running is not None and todo is None:
+        raise ValueError("running requires todo")
     # The to-do's fields the reply carries, nested under `todo`. Admission refuses a
     # blank title, a state or wait with no title, or a wait with a non-on_hold state.
     effective_state = (
@@ -767,8 +815,10 @@ def post_reply(
             section=section,
             part=part,
             detach=detach,
-            title=title,
             choices_owed=choices_owed,
+            resolve=resolve,
+            running=running,
+            drawn=drawn,
         )
         returned: list[str] = []
         if claimed_session is None and promise and addressed.gated_decisions:
@@ -794,7 +844,7 @@ def post_reply(
                     },
                 )
             )
-        if record.get("unannounced"):
+        if record.get("unannounced") and not resolve:
             # The agent may not have heard of the user's resolve, and what it just
             # said may be news they would want to stop for, which only it can judge.
             note(
@@ -1031,8 +1081,10 @@ def _compose_and_append(
     section: str,
     part: str,
     detach: bool,
-    title: str | None,
     choices_owed: bool,
+    resolve: bool = False,
+    running: str | None = None,
+    drawn: Drawn | None = None,
 ) -> tuple[dict, "_Published | None"]:
     """Check the reply's content (`drawn_markup`) against the page, compose its event
     and append it at `obligation`. `said` is what the reply says: its `text`, its
@@ -1043,17 +1095,13 @@ def _compose_and_append(
     publication for `_revision_advice` to read.
 
     `promise` holds the fields of the to-do the reply opens, its `todo` title and any
-    `waiting_on`, which the event carries as they are.
+    `waiting_on`, which the event carries as they are. When `running` is set, a `start`
+    event taking the newly opened to-do in hand lands atomically with the reply; when
+    `resolve` is True, a `resolve` event closes the thread atomically with the reply.
 
     `choices_owed` refuses a reply that leaves unmade a choice only the agent can
-    make, naming every such choice at once. Leaf asks for each earlier, in a
-    delivery's `handling` or a note beside a command's result, but an agent that
-    filters what it reads, as `jq` with a field list does, never sees the request:
+    make:
 
-    - a title, in a thread that has none (`untitled-thread`). The user asked for
-      every thread to have a title, whether or not a surface shows it. On a page no
-      session claims, no harness is asked for one as the user posts
-      (`thread_titles`), so the agent's reply is where it comes from.
     - a place, in an open thread a revision moved to its section and nothing has
       placed since (`rewritten-anchor`, `source.moved_threads`), whether the move is
       in the log or the revision this reply publishes makes it. The user asked for
@@ -1063,9 +1111,9 @@ def _compose_and_append(
       it stands. Nor does progress, a reaction or a quiet settlement, none of
       which can move a thread.
 
-    Progress (`--ephemeral`) and quiet settlements owe no title: progress is replaced
-    by the reply that answers the thread, which still owes one, and a quiet
-    settlement says nothing in the thread."""
+    Any non-ephemeral reply (including `--no-reply`, excluding failure receipts) into a
+    thread that still has no title stamps a deterministic fallback title
+    (`thread_titles.fallback_title`) atomically on the reply event."""
     page_dir, events = page.page_dir, page.events
     parent, thread_id, responds, in_hand, _advice, _gated = obligation
     markup = drawn_markup(said["text"]) if "text" in said else ""
@@ -1090,21 +1138,14 @@ def _compose_and_append(
         promise or explicit_obligation or widget or failure or moving or detach
     ):
         raise Rejected([Finding("ephemeral-content")])
+    if resolve and (ephemeral or promise or explicit_obligation):
+        raise Rejected([Finding("resolve-with-open-work")])
     if detach and moving:
         raise Rejected([Finding("detach-with-target")])
     relocating = moving or detach
     if relocating and opening.get("holds"):
         raise Rejected([Finding("held-anchor", values={"thread": thread_id})])
-    owed = (
-        [Finding("untitled-thread", values={"thread": thread_id})]
-        if choices_owed
-        and not quiet
-        and not ephemeral
-        and title is None
-        and before is not None
-        and before["title"] is None
-        else []
-    )
+    owed: list[Finding] = []
     if detach:
         # A thread the user took back whole is gone from the reading, and the
         # append door refuses a reply into it (`withdrawn-parent`).
@@ -1182,7 +1223,7 @@ def _compose_and_append(
             part,
             revision=require_revision(page_dir)
             if failure is not None
-            else reply_revision,
+            else (reply_revision if drawn is None else drawn.revision),
             transaction=page,
         )
     elif detach:
@@ -1191,6 +1232,11 @@ def _compose_and_append(
         revision, anchor = None, None
     if relocating or markup:
         revision = revision or latest_revision(page_dir)
+    placed = (
+        _drawn_part(page_dir, revision, section, part, drawn, checked=checked)
+        if part and revision is not None
+        else None
+    )
     if markup:
         # Every route that publishes saved edits has published or planned them by
         # now, so the markup is checked under the reading the reply is stored with.
@@ -1208,16 +1254,30 @@ def _compose_and_append(
             thread=thread_id,
         )
     asking = asking_widget(fragment, publication.registry) if markup else None
-    twice = second_request(asking) if explicit_obligation else []
+    if resolve and asking is not None:
+        raise Rejected([Finding("resolve-with-open-work")])
+    # When an asking widget is present, bare `--obligation` (`True`) lets the widget
+    # own the On Me obligation rather than leaving a duplicate message obligation,
+    # and tells the caller what happened; re-asking explicit prior question IDs
+    # (`list[str]`) still stands.
+    omitted = None
+    if asking is not None and explicit_obligation is True:
+        effective_obligation: bool | list[str] = False
+        omitted = Finding(
+            "obligation-omitted-for-widget",
+            values={"tag": asking["tag"], "id": asking["attrs"].get("id")},
+        )
+    else:
+        effective_obligation = explicit_obligation
     # An answer that declares nothing must ask with a widget in its text. Explicit
     # obligations need no widget: the message is their source.
-    if asks_back and not explicit_obligation and asking is None:
+    if asks_back and not effective_obligation and asking is None:
         unasked = unasked_widget(fragment, publication.registry) if markup else {}
         raise Rejected([Finding("undeclared-answer", values=unasked)])
     unannounced = (
         not quiet
         and before is not None
-        and _goes_in_unannounced(before, asks=bool(explicit_obligation or asking))
+        and _goes_in_unannounced(before, asks=bool(effective_obligation or asking))
         and not ephemeral
         and failure is None
     )
@@ -1233,8 +1293,8 @@ def _compose_and_append(
     # message still runs (`activity.turn_runs`).
     if turn := acting_turn(page.claim, posting_identity.get("session")):
         event["turn"] = turn
-    if explicit_obligation:
-        event["obligation"] = explicit_obligation
+    if effective_obligation:
+        event["obligation"] = effective_obligation
     if promise:
         event.update(promise)
     if attempt is not None:
@@ -1245,25 +1305,43 @@ def _compose_and_append(
         event["revision"] = revision
     if relocating:
         event["anchor"] = anchor
-    if title is not None:
-        event["title"] = title
+    if (
+        not ephemeral
+        and failure is None
+        and before is not None
+        and before["title"] is None
+        and (fallback := fallback_title(before)) is not None
+    ):
+        event["title"] = fallback
+    follow: list[dict] = []
+    if running is not None:
+        reply_id = new_event_id(events)
+        event["id"] = reply_id
+        follow.append(start_event(page.claim, reply_id, running, posting_identity))
+    if resolve:
+        follow.append(
+            {
+                "kind": "resolve",
+                "author": "agent",
+                **posting_identity,
+                "parent": parent,
+            }
+        )
     published = None
     if checked is not None:
         from leaf.records.revision_publication import publish_checked_event
 
-        record = publish_checked_event(page, checked, event)
+        record = publish_checked_event(page, checked, event, follow=follow)
         if failure is None:
             published = _Published(
                 events, record["revision"], checked, thread_id if relocating else None
             )
+    elif follow:
+        record, *_ = append_all_admitted(page, [event, *follow])
     else:
         record, _ = append_admitted(page, event)
     # Said once the message stands, which a later gate could still refuse.
-    note(*twice, *([quoted] if quoted else []))
-    if title is not None and before and before["title"] not in (None, title):
-        # A thread keeps the first title it was given (`events.build_threads`), so
-        # the agent hears which one stands.
-        note(Finding("title-kept", values={"title": before["title"]}))
+    note(*(found for found in (placed, quoted, omitted) if found))
     return record, published
 
 
@@ -1300,6 +1378,7 @@ def post_response(
     reference: str,
     text,
     *,
+    drawn: Drawn | None = None,
     check: MessageCheck | None = None,
     **options,
 ) -> dict | None:
@@ -1346,6 +1425,7 @@ def post_response(
         text,
         attempt=attempt,
         validate_source=True,
+        drawn=drawn,
         check=check,
         **options,
     )
@@ -1420,11 +1500,6 @@ def _fail_markup_answer(
         return record_pickup(page, [update], phase="failed", failure=failure)
 
 
-def fit_title(words: str) -> str:
-    """`words` as a thread title, fitted to `title_limit`."""
-    return fitted(words, title_limit())
-
-
 def agent_title(words: str | None) -> str | None:
     """The title the agent gave a command, fitted (`fit_title`), noting beside the
     command's result the name a cut leaves."""
@@ -1439,31 +1514,6 @@ def agent_title(words: str | None) -> str | None:
             )
         )
     return title
-
-
-def title_event(thread: str, title: str, identity: dict | None = None) -> dict:
-    """The `thread_title` event naming `thread`, in the voice of `identity` where one
-    is given; without one, admission gives it the posting session's
-    (`event_contracts.voiced`)."""
-    return {
-        "kind": "thread_title",
-        "author": "agent",
-        **(identity or {}),
-        "thread": thread,
-        "title": title,
-    }
-
-
-def name_untitled(page, thread: str, title: str, identity: dict) -> dict | None:
-    """Append `thread`'s first title in the voice of `identity`, within the caller's
-    page transaction, or nothing where it has one: a name given once stands until
-    someone renames the thread on purpose (`cmd_edit`)."""
-    if (
-        build_threads(page.events, active_enclosing(page.page_dir))[thread]["title"]
-        is not None
-    ):
-        return None
-    return append_admitted(page, title_event(thread, title, identity))[0]
 
 
 @contract_writer

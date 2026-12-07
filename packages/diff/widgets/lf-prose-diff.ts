@@ -154,9 +154,6 @@ const RenderDiff = Mount.makeStream(
               const element = node.closest("lf-prose-diff");
               if (beforeText === null || afterText === null) {
                 node.replaceChildren();
-                if (element?.classList.contains("lf-rendered")) {
-                  element.classList.remove("lf-rendered");
-                }
                 reportDrawn(element, null);
                 return;
               }
@@ -186,9 +183,6 @@ const RenderDiff = Mount.makeStream(
                 if (seq !== renderSeq) return;
                 node.replaceChildren(tree);
                 const folds = readFolds();
-                if (element && !element.classList.contains("lf-rendered")) {
-                  element.classList.add("lf-rendered");
-                }
                 reportDrawn(element, afterText);
                 Queue.offerUnsafe(queue, {
                   kind: "rendered",
@@ -287,6 +281,4 @@ export const ProseDiff = Html.component({
   },
 });
 
-defineWidget("lf-prose-diff", ProseDiff, {
-  properties: ["beforeText", "afterText"],
-});
+export default defineWidget("lf-prose-diff", ProseDiff);

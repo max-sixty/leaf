@@ -303,7 +303,6 @@ _SELECTED = "the page draws with the packages it selected"
 _RETRIED = "a retried write returns the event it first made, never a second"
 _OWED = "what an answer leaves owed stays on the user's or agent's list"
 _SHOWN = "an answer settles only the input the agent was shown"
-_TITLED = "every thread the agent writes in has a title naming its subject"
 _PLACED = (
     "a thread the agent answers in words after a revision moved it to its section"
     " stands where the agent placed it"
@@ -426,7 +425,7 @@ def _scroll_mark(v: dict) -> str:
             " its package's CSS, since the page's markup can't reach a box the module"
             " builds"
         )
-    return 'with overflow-x: auto and class="lf-scroll"'
+    return 'with class="lf-scroll"'
 
 
 def _clipped_content(at: str, v: dict) -> str:
@@ -446,7 +445,7 @@ def _clipped_content(at: str, v: dict) -> str:
 
 def _question_group(v: dict) -> str:
     """The named groups an asking widget may stand in (`values.groups`), as markup."""
-    return " or ".join(f'<{tag} id="…" label="…">' for tag in v["groups"])
+    return " or ".join(f'<{tag} id="…">' for tag in v["groups"])
 
 
 # The places a reply can give a thread a revision moved to its section.
@@ -814,25 +813,9 @@ _TEXT = {
             + f", but that value does not resolve to valid {v['property']}"
         ),
     ),
-    "missing-upgrades": _fails(
-        _WORKS,
-        lambda at, v: (
-            "upgraded widgets did not define their elements: "
-            + ", ".join(f"<{tag}>" for tag in v["tags"])
-        ),
-    ),
     "tiny-boxes": _fails(
         _WORKS,
         lambda at, v: f"widgets rendered with no usable size: {json_value(v['boxes'])}",
-    ),
-    "unread-commands": _fails(
-        _WORKS,
-        lambda at, v: (
-            f"{at} sets lfCommands, but no lf-commands event from it reached Leaf, so"
-            " its keys bind nothing and the buttons its rows name do nothing; dispatch"
-            " a bubbling, composed lf-commands event on the element once it stands in"
-            " the page (extending-leaf.md, lf-commands)"
-        ),
     ),
     "unmarkable": _fails(
         _MARKS,
@@ -854,6 +837,11 @@ _TEXT = {
         f"{at} carries {v['attr']!r}, which its element declaration does not name —"
         " declare it as a verb's record form (`verbs`) if a version is meant to carry"
         " it, or write the state on the chrome the module built"
+    ),
+    "authored-dom-mutation": lambda at, v: (
+        f"{at} differs from its authored Source after page scripts ran ({v['detail']});"
+        " move script-drawn DOM inside a declared page widget (`page/widgets/<tag>.js`)"
+        " or an undeclared custom element (`customElements.define`)"
     ),
     "settlement-mark": _fails(
         _STATE,
@@ -1100,6 +1088,14 @@ _TEXT = {
             " Markdown fence"
         ),
     ),
+    "message-script-body": _refuses(
+        _SHOWS,
+        lambda at, v: (
+            f'{_line(at, v)}: a thread message can\'t hold a <script type="text/plain">'
+            " body, since Markdown inserts tags into its text at line breaks; write the"
+            " body in a <pre> with & < > escaped"
+        ),
+    ),
     "noscript": lambda at, v: (
         f"{at} at line {v['line']}: a browser running the page's scripts draws none"
         " of its content, so the user never sees it; write it plainly or leave it out"
@@ -1229,7 +1225,30 @@ _TEXT = {
             "{sheet}:{line}: key `@scope ({selector})` by a class, id, or attribute"
             " rather than a type alone"
         ),
+        "root-has": (
+            "{sheet}:{line}: avoid `:has()` on `:root`, `html`, `body`, or `.lf-chrome`"
+            " in `{selector}` (except a direct-child `:root:has(> .keyed)`); carry the"
+            " state on the styled container or `.lf-chrome` instead"
+        ),
+        "unguarded-child-has": (
+            "{sheet}:{line}: `:has(> …)` before a later compound on an unkeyed container"
+            " in `{selector}` needs a keyed container or an earlier descendant `:has()`"
+            " guard"
+        ),
     }[v["kind"]].format(**v),
+    "css-highlight-keyed": lambda at, v: (
+        f"{v['sheet']}:{v['line']}: key `::highlight()` by an element or filtered"
+        f" ancestor in `{v['selector']}`"
+    ),
+    "css-focus-ancestor-type": lambda at, v: (
+        f"{v['sheet']}:{v['line']}: focus state in an ancestor compound before a"
+        f" type-only subject in `{v['selector']}` restyles every matching element on"
+        " focus moves; key the subject with a class, id, attribute, or custom tag"
+    ),
+    "css-from-end-position": lambda at, v: (
+        f"{v['sheet']}:{v['line']}: from-end positional pseudo in `{v['selector']}`"
+        " needs a keyed or custom subject or a filtered ancestor"
+    ),
     "css-no-has-focus": lambda at, v: (
         f"{v['sheet']}:{v['line']}: `:has()` must not read focus state"
         f" (`{v['selector']}`); name the box with `--lf-focus-box` and read its"
@@ -1261,6 +1280,11 @@ _TEXT = {
     "css-widget-shadow-scoped": lambda at, v: (
         f"{v['sheet']}:{v['line']}: rule `{v['selector']}` in `widget-shadow.css` must"
         " name an `lf-` element/class or `:host`"
+    ),
+    "css-no-defined-pseudo": lambda at, v: (
+        f"{v['sheet']}:{v['line']}: avoid `:defined` in `{v['selector']}` — Leaf"
+        " widgets render through `Seat` rather than custom-element upgrades; match"
+        " `[data-lf-rendered]` instead"
     ),
     "js-placement": lambda at, v: {
         "scroll-into-view": (
@@ -1317,6 +1341,11 @@ _TEXT = {
     "js-children-spread": lambda at, v: (
         f"{v['file']}:{v['line']}: pass the array directly to `.children(rows)` rather"
         " than spreading `...rows`; Effect UI flattens array arguments"
+    ),
+    "js-no-title-attr": lambda at, v: (
+        f"{v['file']}:{v['line']}: avoid writing a native `title` attribute outside"
+        " `<iframe>` or `document.title`; customize previews via `lfPreview` (or name"
+        " elements for assistive tech with `aria-label`)"
     ),
     "js-layout-isolation": lambda at, v: (
         f"{v['file']}:{v['line']}: widget reads Layout class `{v['name']}`; adapt via"
@@ -1470,9 +1499,9 @@ _TEXT = {
         lambda at, v: (
             f"{_line(at, v)}: "
             + (
-                "its bound input supplies the text, so it holds no <pre>"
+                'its bound input supplies the text, so it holds no <pre> or <script type="text/plain">'
                 if v.get("bound")
-                else "its body is one <pre> holding the text (escape < and >)"
+                else 'its body is one <pre> (escape < and >) or <script type="text/plain"> holding the text'
             )
             + ", found "
             + (", ".join(f"<{c}>" for c in v["children"]) or "nothing")
@@ -1482,7 +1511,7 @@ _TEXT = {
     "text-outside-pre": _refuses(
         _SHOWS,
         lambda at, v: (
-            f"{_line(at, v)}: text outside its <pre> — the whole body goes inside it"
+            f'{_line(at, v)}: text outside its body (<pre> or <script type="text/plain">) — the whole body goes inside it'
         ),
     ),
     "stray-members": _refuses(
@@ -1499,13 +1528,8 @@ _TEXT = {
     "parts-in-layout": lambda at, v: (
         f"{_line(at, v)}: stands in a <main> that carries {v['layout']}, so its"
         " parts draw as a strip of tabs inside that Layout rather than as a page of"
-        " parts; a page of parts needs a <main> with no Layout, since each part's"
-        ' child carries its own (page-layout.md, "A page of parts")'
-    ),
-    "part-carries-layout": lambda at, v: (
-        f"{_line(at, v)}: carries {v['layout']} directly on the part, where Leaf's"
-        f" Layout rules do not apply; move {v['layout']} onto the single child box"
-        ' inside the part (page-layout.md, "A page of parts")'
+        " parts; a page of parts needs a <main> with no Layout, since each part"
+        ' carries its own (page-layout.md, "A page of parts")'
     ),
     "pane-ends": lambda at, v: (
         f"{_line(at, v)}: `reading-role` {v['role']} holds more than one direct"
@@ -1558,21 +1582,28 @@ _TEXT = {
         _DECIDES,
         lambda at, v: f"{_line(at, v)}: a matching {v['role']} instance requires an id",
     ),
+    "unnamed-group": lambda at, v: (
+        f"{_line(at, v)}: has no name; open it with a heading (or <hgroup>) or give"
+        ' its name in label="…"'
+    ),
     "ungrouped-question": lambda at, v: (
         f"{_line(at, v)}: asks the user, but no group holds its question, so On Me"
         " names it by the widget's label alone and selects only the widget; where"
         " its premise stands outside it, write that premise and this widget in"
-        f" {_question_group(v)}, its label asking the question"
+        f" {_question_group(v)}, opening with a heading or carrying a label asking"
+        " the question"
     ),
     "unnamed-question": _refuses(
         _ASKS,
         lambda at, v: (
             f"{_line(at, v)}: asks the user, but "
             + (
-                f"{v['group']} round it has a blank label; give it a label"
+                f"{v['group']} round it has no name; open it with a heading or give it"
+                " a label"
                 if "group" in v
-                else "no label names its question; write its premise and this"
-                f" widget in {_question_group(v)}, its label"
+                else "no heading or label names its question; write its premise and this"
+                f" widget in {_question_group(v)}, opening with a heading or carrying"
+                " a label"
             )
             + " asking the question"
         ),
@@ -1824,13 +1855,13 @@ _TEXT = {
     ),
     "data-input": _declared(
         lambda v: {
-            "inputs": "its <pre> is the text of its `value` input when the markup"
+            "inputs": "its body is the text of its `value` input when the markup"
             " binds none, so content: data takes at most one `value` input",
-            "words": "content: markdown takes no `value` input, since its <pre> is"
+            "words": "content: markdown takes no `value` input, since its body is"
             " its words",
-            "state": "its <pre> is the text of its `value` input when the markup"
+            "state": "its body is the text of its `value` input when the markup"
             " binds none, so content: data takes no `value` input with a body"
-            " record, whose <pre> is its state",
+            " record, whose body is its state",
         }[v["reason"]]
     ),
     "requires": _declared(
@@ -1895,11 +1926,6 @@ _TEXT = {
             " never compared with its source's latest run"
         ),
         keeps=None,
-    ),
-    "visual-id": _declared(
-        lambda v: (
-            "has addressable visual parts but does not require an `id` for their anchor"
-        )
     ),
     # Its conditions, read against its own attributes.
     "predicate-attribute": _declared(
@@ -2135,8 +2161,8 @@ _TEXT = {
     "module-outside-page": _captured(
         lambda v: (
             "a module the page imports is a public entry point such as"
-            " /runtime/widget-api.js, an http(s) URL, or the page's own file under"
-            f" page/; {_MOVE_UNDER_PAGE}"
+            " /runtime/widget-api.js, a declared layer widget module under /widgets/,"
+            f" an http(s) URL, or the page's own file under page/; {_MOVE_UNDER_PAGE}"
         )
     ),
     "script-not-utf8": _captured(lambda v: "JavaScript is not UTF-8"),
@@ -2168,10 +2194,6 @@ _TEXT = {
         _EXAMPLES, lambda at, v: f"widget examples could not be drawn: {v['error']}"
     ),
     "example": lambda at, v: f"{at} example: no worked example shows it",
-    "keeps-first-box": lambda at, v: (
-        f"{at} keeps-first-box: in a {v['layout']} page, {_size(v['first'])}"
-        f" before upgrade, {_size(v['now'])} once presented"
-    ),
     "shows-context-keys": lambda at, v: (
         f"{at} shows-context-keys: in a {v['layout']} page, {v['command']} declares"
         " context keys and no"
@@ -2616,8 +2638,7 @@ _TEXT = {
             else ""
         )
         + ", not this one, so the user's tab may not draw what this Leaf checked;"
-        f" restart it with `leaf server stop {v['page']}` then"
-        f" `leaf server start {v['page']}`"
+        f" restart it with `leaf server start {v['page']}`"
     ),
     # `page check`'s advice on a page holding drafts a Leaf of another version kept,
     # which this one never reads (`validation.command.other_version_drafts`).
@@ -2709,6 +2730,10 @@ _TEXT = {
         lambda at, v: (
             f"cannot {v['operation']} while index.html is invalid: {v['error']}"
         ),
+    ),
+    "source-not-activated": lambda at, v: (
+        f"saved index.html failed activation ({v['error']}); showing the last active"
+        " revision (run `leaf page check` to inspect)"
     ),
     "unanchorable": _refuses(
         _PASSAGE,
@@ -2841,11 +2866,17 @@ _TEXT = {
             )
         ),
     ),
-    "obligation-beside-widget": lambda at, v: (
-        f"the <{v['tag']} id={v['id']!r}> in the text also waits on the user, so"
-        " this message asks twice: their pick answers the widget, and --obligation"
-        " keeps the message on their On Me list until they reply in words or the"
-        " thread is resolved"
+    "resolve-with-open-work": _refuses(
+        _OWED,
+        lambda at, v: (
+            "--resolve closes the thread and cannot be combined with --obligation,"
+            " --todo, --ephemeral, or a widget that asks"
+        ),
+    ),
+    "obligation-omitted-for-widget": lambda at, v: (
+        "omitted bare `--obligation` because "
+        + (f"<{v['tag']} id={v['id']!r}>" if v.get("id") else f"<{v['tag']}>")
+        + " in the message already puts this ask on On Me"
     ),
     "detail-field": _refuses(
         _PLAIN, lambda at, v: f"detail fields are name=value, got {v['field']!r}"
@@ -2880,13 +2911,6 @@ _TEXT = {
         f"{v['decisions']} returned to On Me; if waiting on to-do {v['todo']!r},"
         f" `{v['command']}` gates the decision(s) off On Me until the to-do ends"
     ),
-    "untitled-thread": _refuses(
-        _TITLED,
-        lambda at, v: (
-            f"thread {v['thread']!r} has no title yet; name its subject with"
-            ' --title "<a few words>" on this reply'
-        ),
-    ),
     "rewritten-anchor": _refuses(
         _PLACED,
         lambda at, v: (
@@ -2894,10 +2918,6 @@ _TEXT = {
             f" section {v['section']!r}; say where it stands now on this reply:"
             f" {_PLACEMENTS}"
         ),
-    ),
-    "title-kept": lambda at, v: (
-        f"the thread is already titled {v['title']!r}, so the reply's title went"
-        " unused; `leaf thread edit` with --title renames the thread"
     ),
 }
 

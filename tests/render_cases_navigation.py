@@ -997,37 +997,74 @@ DATA_PROJECTION_PAGE = leaf_page(
 )
 
 DATA_PROJECTION_MODULE = """
-import { setChildLists } from '/runtime/widget-api.js';
-import { offer } from '/runtime/lib/controls.js';
-import { keeps } from '/runtime/lib/keeps.js';
-import { CONNECT } from '/runtime/lib/widget-events.js';
-customElements.define('lf-feed', class extends HTMLElement {
-  #value = null;
-  get value() {
-    return this.#value;
-  }
-  set value(next) {
-    this.#value = next;
-    if (this.isConnected) this.show(next);
-  }
-  connectedCallback() {
-    const hosted = !this.dispatchEvent(
-      new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
-    );
-    if (!hosted) this.show(this.#value);
-  }
-  show(value) {
-    const rows = (value ?? []).map(({key, value: words}, index) => {
-      const row = document.createElement('p');
-      row.append(words, offer('button', 'inspect', 'Inspect'));
-      keeps(row, 'data-lf-datum', key);
-      keeps(row, 'data-lf-origin-path', JSON.stringify([index, 'value']));
-      return row;
-    });
-    setChildLists([[this, rows]]);
-    this.dispatchEvent(new CustomEvent('drawn', {detail: {value}}));
-  }
+import { Component, Effect, Equal, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { offerAttributes } from '/runtime/lib/controls.js';
+import { failSoft } from '/runtime/lib/failure.js';
+
+const tokens = new WeakMap();
+const tokenFor = (value) => {
+  if (value === null || typeof value !== 'object') return value;
+  let token = tokens.get(value);
+  if (!token) tokens.set(value, (token = Equal.byReferenceUnsafe({ value })));
+  return token;
+};
+
+const ReportDrawn = Mount.make(
+  'test/FeedDrawn',
+  { args: { token: Schema.Any } },
+  (node, _initial, changes) =>
+    Stream.runForEach(changes, ({ token }) =>
+      Effect.sync(() => {
+        const host = node.closest('lf-feed');
+        if (!host) return;
+        const value = token && typeof token === 'object' ? token.value : token;
+        host.value = value;
+        if (typeof host.show === 'function') {
+          try {
+            host.show(value);
+          } catch (error) {
+            failSoft(host, error);
+          }
+        }
+        host.dispatchEvent(new CustomEvent('drawn', { detail: { value } }));
+      }),
+    ).pipe(Effect.as(Component.noop)),
+);
+
+const Feed = Html.component({
+  name: 'Feed',
+  props: Schema.Struct({
+    ...widgetProps,
+    value: Schema.optional(Schema.Any),
+  }),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => {
+    const value = h.props.value ?? null;
+    const rows = Array.isArray(value) ? value : [];
+    return h.div
+      .style({ display: 'contents' })
+      .onMount(ReportDrawn({ token: tokenFor(value) }))
+      .children(
+        ...rows.map(({ key, value: words }, index) =>
+          h.p
+            .key(key)
+            .attr('data-lf-datum', key)
+            .attr('data-lf-origin-path', JSON.stringify([index, 'value']))
+            .children(
+              words,
+              h.button.attrs(offerAttributes('button', 'inspect')).children('Inspect'),
+            ),
+        ),
+      );
+  },
 });
+
+export default defineWidget('lf-feed', Feed);
 """
 
 

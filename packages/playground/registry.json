@@ -14,8 +14,7 @@
           "type": "string",
           "minLength": 1
         }
-      },
-      "required": ["id"]
+      }
     },
     "awaits": {
       "value": "choose"
@@ -94,10 +93,10 @@
     },
     "content": "empty",
     "owners": ["lf-playground-preset"],
-    "instructions": "Set for to the name of a field in the same playground and write value as that field's `value` attribute would: a number for a range or number input, true or false for a checkbox, a radio's or option's value, and for a `<select multiple>` the values of the options it selects, separated by spaces."
+    "instructions": "Set `for` to a field or declared slice name in this playground. For fields, match the field's `value` attribute (number, true/false, radio/option value, or space-separated values for `<select multiple>`). For slices, write JSON or a plain string."
   },
   "lf-playground-output": {
-    "description": "The task instruction displayed by a playground and sent with the chosen configuration; an `<output for>` inside shows a field's value.",
+    "description": "The task instruction displayed by a playground and sent with the chosen configuration (optional when a script sets `playground.instruction`).",
     "owners": ["lf-playground"]
   }
 }

@@ -15,55 +15,68 @@
  * reading through `registerContribution`; the margin projection joins it to comment threads,
  * decisions, delivery status, activity, and temporary reaction controls for this same
  * target.
- * That owner renders and places the resulting entries, in the rail or as a pin, and
- * reads rendered descendants when a project makes the target `display: contents`. A suggestion never creates a second RHS surface or
- * geometry model of its own.
  *
- * It draws no view: its words are the author's two slots, which the theme paints from
- * the marks this module writes on them, its controls are entries the margin draws, and
- * its emphasis is highlight ranges. So it is a plain custom element on the protocol
- * host/element-integration.ts states, not an Effect UI widget (browser/AGENTS.md,
- * "Renderers"): `Contribute` (effect-widget.ts) stands entries on the widget's element and
- * hands focus nowhere, where this contribution perches on the containing passage once
- * an accepted deletion leaves layout (`#offer`) and takes the user from what a decision
- * retires to the control that replaces it (`#draw`). Each set of `state` draws in the
- * setter, a press's included, since Leaf sets the reading that holds the press before
- * `lf-action` returns. */
-import { keeps } from "/runtime/lib/keeps.js";
-import { COMMANDS, CONNECT, sendGesture } from "/runtime/lib/widget-events.js";
-import { currentLocationIn } from "../runtime/dom/focus.js";
-import { foldBlock, motionPlays } from "../runtime/dom/motion.js";
-import { registerContribution } from "../runtime/features/contributions.js";
+ * Single-tree Effect UI: `Suggestion` draws the authored `<lf-old>` / `<lf-new>` slots
+ * inside `[data-lf-authored]` via `drawSource` with declarative `data-lf-quiet` and
+ * `data-lf-retired` attributes, sends `RecordAction` / `TakeBack` through `update`, and
+ * manages the margin contribution, keyboard commands, word-level highlight ranges, and
+ * block-fold motion inside `SuggestionMount`. Core `paintSettlements` owns the host's
+ * `data-lf-state` attribute. */
 import {
-  elementReading,
-  renderRetired,
-  textNodesUnder,
-} from "../runtime/readings/passages.js";
+  Command,
+  Effect,
+  Html,
+  Mount,
+  Queue,
+  Schema,
+  Stream,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import {
+  declare,
+  defineWidget,
+  drawSource,
+  RecordAction,
+  SourceNodes,
+  TakeBack,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { alignText } from "/runtime/lib/text-alignment.js";
 import { readAtom } from "../runtime/base/state-atom.js";
+import { currentLocationIn, focused, onCurrentLocation } from "../runtime/dom/focus.js";
+import { foldBlock, motionPlays } from "../runtime/dom/motion.js";
+import { registerContribution } from "../runtime/features/contributions.js";
+import { mounted } from "../runtime/host/mounted.js";
+import { elementReading, textNodesUnder } from "../runtime/readings/passages.js";
 import type { WidgetState } from "../types/domain.js";
 import type {
   EntryInput,
   ReadingOptions,
 } from "../runtime/features/contribution-controls.js";
 
-type Outcome = "accept" | "reject";
-type SuggestionState = { decide?: { detail?: { outcome?: Outcome } } };
+const OutcomeSchema = Schema.Literals(["accept", "reject"]);
+type Outcome = typeof OutcomeSchema.Type;
 type TextSegment = ReturnType<typeof textNodesUnder>[number];
 
-const WORDS = { accept: "Accept", reject: "Reject" };
+const WORDS: Record<Outcome, string> = { accept: "Accept", reject: "Reject" };
+
 // A slot's words as its author wrote them, which name the change whatever was decided:
 // the decision in force retires a slot from what the page says (`says`).
 const proposed = (slot: Element) => elementReading(readAtom, slot, "wrote");
+
 // The outcome of the decision in force, or null while the suggestion is undecided or
 // has no reading.
-const outcomeOf = (state: SuggestionState | undefined) =>
-  state?.decide?.detail?.outcome ?? null;
+const outcomeOf = (state: WidgetState | undefined): Outcome | null => {
+  const outcome = state?.decide?.detail?.outcome;
+  return outcome === "accept" || outcome === "reject" ? outcome : null;
+};
+
 // The slot each outcome retires, and the one it keeps.
 const SLOTS = {
   accept: { going: ":scope > lf-old", kept: ":scope > lf-new" },
   reject: { going: ":scope > lf-new", kept: ":scope > lf-old" },
-};
+} as const;
+
 const FACE: Record<Outcome, Pick<EntryInput, "action" | "tone" | "rank">> = {
   accept: { action: "accept", tone: "positive", rank: "primary" },
   reject: { action: "reject", tone: "negative", rank: "secondary" },
@@ -76,20 +89,8 @@ const FACE: Record<Outcome, Pick<EntryInput, "action" | "tone" | "rank">> = {
 // so no node is wrapped (Paint; don't wrap) and cleared when the suggestion settles.
 // `movedWords` keeps alignment and the similarity threshold in one reading before
 // this module turns its offsets into highlight ranges.
-//
-// The two highlights are registered once and shared. A suggestion's ranges arrive
-// and leave through `arriving` and `leaving`, applied together in a microtask at the
-// end of the task, so the paint still lands before the next frame. In Firefox a
-// highlight's delete costs more the larger the highlight is, since it walks the list
-// to find the range; an add doesn't. So taking each suggestion's ranges off as it
-// left, like rebuilding both highlights from every suggestion for each one, would
-// cost the square of the ranges when a page removed or upgraded many suggestions. A
-// removal rebuilds each highlight once from the ranges it keeps, as
-// lf-text-document.js's `unpaint` does. The ranges are static, as lf-text-document.js's
-// are: a live range collapses when a move carries its nodes, as a card carries a
-// suggestion to another column, and the slots' words never change under one.
 const EMPHASIS = { del: "lf-sug-del", ins: "lf-sug-ins" };
-const emphasized = new Map<Element, StaticRange[]>(); // suggestion element → its ranges in either highlight
+const emphasized = new Map<Element, StaticRange[]>();
 let painted: { del: Highlight; ins: Highlight } | null = null;
 const arriving: { del: StaticRange[]; ins: StaticRange[] } = {
   del: [],
@@ -209,421 +210,404 @@ function toRanges(
   return ranges;
 }
 
-customElements.define(
-  "lf-suggestion",
-  class extends HTMLElement {
-    // What the obligation was answered with: the decision.
-    static answerWords(value: unknown) {
-      return value !== null &&
-        typeof value === "object" &&
-        "outcome" in value &&
-        value.outcome === "accept"
-        ? "Accepted"
-        : "Rejected";
-    }
+// ---------- Component & Mount ----------
 
-    #state: WidgetState | undefined;
-    #margin: ReturnType<typeof registerContribution> | null = null;
-    #commands: HTMLElement["lfCommands"] = null;
-    #presentedOutcome: Outcome | null = null;
-    #folding: Animation | null = null;
-    // Whether a press of the suggestion is running: one of its controls, on any surface,
-    // or one of its keys (`activate`), which the draw it causes reads (`#draw`).
-    #pressing = false;
+const SuggestionMessage = UiSchema.TaggedEnum({
+  Decided: { outcome: OutcomeSchema, label: Schema.String },
+  Undid: {},
+});
+type SuggestionMessage = typeof SuggestionMessage.Type;
 
-    /** Leaf's reading of the suggestion (extending-leaf.md, "Verbs, `state`, obligations, and bound data"), undefined off a
-     *  Leaf page. Each set draws it at once. */
-    get state() {
-      return this.#state;
-    }
-    set state(value: WidgetState | undefined) {
-      this.#state = value;
-      this.#draw();
-    }
+const SuggestionMountArgs = Schema.Struct({
+  id: Schema.String,
+  outcome: Schema.NullOr(OutcomeSchema),
+  available: Schema.Boolean,
+  undoable: Schema.Boolean,
+  exhibit: Schema.Boolean,
+  children: SourceNodes,
+});
+type SuggestionMountArgs = typeof SuggestionMountArgs.Type;
 
-    // A move that keeps the element in the page (`moveBefore`, dom-move.js), as a card
-    // carried to another column makes, keeps its contribution to the shared margin
-    // entry cluster and its emphasis, which follow it there. A move that takes it out
-    // and puts it back, as where the browser lacks `moveBefore`, disconnects it, and
-    // connecting again restores both.
-    connectedCallback() {
-      // Leaf sets `state` before this returns where it can, which draws it.
-      this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true }));
-      // The controls first, so a failure of the paint below leaves them working.
-      this.#offer();
-      // Presentation, not input, so an exhibited pending change gets it too: quoting
-      // gates the action channel, never what a change looks like. Both read the state
-      // Leaf set; painted attributes are output only.
-      this.#voice();
-      this.#emphasize();
-    }
+const SuggestionMount = Mount.makeStream(
+  "SuggestionMount",
+  { args: SuggestionMountArgs.fields },
+  (wrapper: HTMLElement, initial, changes) =>
+    Stream.callback<SuggestionMessage>((queue) =>
+      Effect.gen(function* () {
+        const host = wrapper.closest<HTMLElement>("lf-suggestion");
+        if (!host) return;
+        const send = (message: SuggestionMessage) => Queue.offerUnsafe(queue, message);
 
-    connectedMoveCallback() {}
+        let current: SuggestionMountArgs = initial;
+        let presentedOutcome: Outcome | null = initial.outcome;
+        let folding: Animation | null = null;
+        let margin: ReturnType<typeof registerContribution> | null = null;
+        let commands: Parameters<
+          NonNullable<ReturnType<typeof mounted>>["setContributedCommands"]
+        >[1] = null;
+        let pendingFocus = false;
+        let lastFocusedSlot: "lf-old" | "lf-new" | null = null;
 
-    disconnectedCallback() {
-      this.#margin?.unregister();
-      this.#margin = null;
-      clearEmphasis(this);
-    }
+        const oldSlot = () => wrapper.querySelector(":scope > lf-old");
+        const newSlot = () => wrapper.querySelector(":scope > lf-new");
 
-    #offer() {
-      // Quoted material is exhibited, not offered: a suggestion inside an
-      // exhibit shows what a pending change looks like, so it keeps the marks
-      // the theme draws and never grows controls to decide it with.
-      if (this.matches("[data-lf-exhibit] *") || this.#margin) return;
-      this.#ensureCommands();
-      this.#margin = registerContribution({
-        key: `suggestion:${this.id}`,
-        // An accepted deletion (or rejected insertion) has no surviving slot and the
-        // suggestion itself leaves layout. Undo still belongs to the containing passage,
-        // so that passage becomes its perch while the gesture can be withdrawn. Which
-        // slot survives is the outcome's, so no reading of layout decides it.
-        target: () => {
-          const outcome = this.#outcome();
-          return !outcome || this.querySelector(SLOTS[outcome].kept)
-            ? this
-            : this.parentElement;
-        },
-        source: () => this,
-        read: () => this.#readMargin(),
-        activate: (activation: string) => {
-          this.#pressing = true;
-          try {
-            if (activation === "accept" || activation === "reject")
-              this.#decide(activation);
-            else if (activation === "undo") this.#undoOutcome();
-          } finally {
-            this.#pressing = false;
+        // What the change is about, for the button's label and failure receipt: the
+        // proposal where there is one, since that is what accepting brings about —
+        // a deletion has only the markup it would remove.
+        const label = () => {
+          const slot = newSlot() || oldSlot();
+          const text = (slot && proposed(slot)) || current.id;
+          return text.length > 48 ? text.slice(0, 48) + "…" : text;
+        };
+
+        const subject = () => {
+          const cut = oldSlot();
+          const put = newSlot();
+          const before = cut ? proposed(cut) : "";
+          const after = put ? proposed(put) : "";
+          if (before && after) return `${before} → ${after}`;
+          return before || after || current.id;
+        };
+
+        const lfWord = () => {
+          const cut = oldSlot();
+          const put = newSlot();
+          return cut && put ? "rewrite" : put ? "insertion" : "deletion";
+        };
+
+        const offered = (): (Outcome | "undo")[] => {
+          if (current.outcome) return current.undoable ? ["undo"] : [];
+          return ["accept", "reject"];
+        };
+
+        const focusKey = () => (current.outcome ? "undo" : "accept");
+
+        const triggerDecide = (outcome: Outcome) => {
+          if (current.outcome || !current.available) return;
+          // Clear any page selection inside the suggestion before moving or retiring its
+          // words; otherwise reconciliation can reconstruct the range and reopen Comment.
+          getSelection()?.removeAllRanges();
+          send(SuggestionMessage.Decided({ outcome, label: label() }));
+        };
+
+        const triggerUndo = () => {
+          if (!current.outcome) return;
+          send(SuggestionMessage.Undid());
+        };
+
+        const entries = (): EntryInput[] => {
+          const outcome = current.outcome;
+          let words: string | undefined;
+          const change = () => (words ??= label());
+          const undoEntry = (): EntryInput => ({
+            key: "undo",
+            action: "undo",
+            label: "Undo",
+            accessibleLabel: `Undo ${outcome === "accept" ? "accepting" : "rejecting"} the suggested change: ${change()}`,
+            rank: "primary",
+            activation: "undo",
+            scope: commands,
+          });
+          const decisionEntry = (kind: Outcome): EntryInput => ({
+            key: kind,
+            ...FACE[kind],
+            label: WORDS[kind],
+            accessibleLabel: `${WORDS[kind]} the suggested change: ${change()}`,
+            disabled: !current.available,
+            activation: kind,
+            scope: commands,
+          });
+          return offered().map((key) =>
+            key === "undo" ? undoEntry() : decisionEntry(key),
+          );
+        };
+
+        const readMargin = (): ReadingOptions => {
+          const outcome = current.outcome;
+          const items = entries();
+          return {
+            kind: "change",
+            subject: subject(),
+            side: "before",
+            entries: items,
+            readings: items.length
+              ? [
+                  {
+                    id: `suggestion:${current.id}`,
+                    kind: outcome ? "action" : "on-me",
+                    ...(outcome ? {} : { represents: true }),
+                    text: outcome
+                      ? `${outcome === "accept" ? "Accepted" : "Rejected"} suggested change`
+                      : "Accept or reject suggested change",
+                    activate: () => margin?.focus(focusKey(), "move"),
+                  },
+                ]
+              : [],
+          };
+        };
+
+        const syncEmphasis = () => {
+          if (current.outcome) {
+            clearEmphasis(host);
+            return;
           }
-        },
-      });
-    }
+          const cut = oldSlot();
+          const put = newSlot();
+          if (!cut || !put) {
+            clearEmphasis(host);
+            return;
+          }
+          const oldSegs = textNodesUnder(cut);
+          const newSegs = textNodesUnder(put);
+          const read = (segs: readonly TextSegment[]) =>
+            segs.map((s) => s.node.data.slice(s.start, s.end)).join("");
+          const moved = movedWords(read(oldSegs), read(newSegs));
+          if (!moved) {
+            clearEmphasis(host);
+            return;
+          }
+          emphasize(host, {
+            del: toRanges(oldSegs, moved.del),
+            ins: toRanges(newSegs, moved.ins),
+          });
+        };
 
-    // Which controls the suggestion offers now, as keys: the question a command row's
-    // `when` asks on every keyboard repaint, answered without building the entries, whose
-    // labels read the suggestion's words.
-    #offered(): (Outcome | "undo")[] {
-      const outcome = this.#outcome();
-      const decide = this.#state?.decide;
-      if (outcome)
-        return decide && "undoable" in decide && decide.undoable ? ["undo"] : [];
-      const decisions: Outcome[] = ["accept", "reject"];
-      return decisions;
-    }
+        const withdrawOffer = () => {
+          margin?.unregister();
+          margin = null;
+          if (commands) {
+            commands = null;
+            mounted()?.setContributedCommands(host, null);
+          }
+        };
 
-    #entries() {
-      const outcome = this.#outcome();
-      let words: string | undefined;
-      const change = () => (words ??= this.#label());
-      const entry = {
-        undo: (): EntryInput => ({
-          key: "undo",
-          action: "undo",
-          label: "Undo",
-          accessibleLabel: `Undo ${outcome === "accept" ? "accepting" : "rejecting"} the suggested change: ${change()}`,
-          rank: "primary",
-          activation: "undo",
-          scope: this.#commands,
-        }),
-      };
-      const decision = (kind: Outcome): EntryInput => ({
-        key: kind,
-        ...FACE[kind],
-        label: WORDS[kind],
-        accessibleLabel: `${WORDS[kind]} the suggested change: ${change()}`,
-        disabled: !this.#state?.decide?.available,
-        activation: kind,
-        scope: this.#commands,
-      });
-      return this.#offered().map((key) =>
-        key === "undo" ? entry.undo() : decision(key),
-      );
-    }
-
-    #readMargin(): ReadingOptions {
-      const outcome = this.#outcome();
-      const entries = this.#entries();
-      return {
-        // What a suggestion is, for a face that stands for it: a pin folded for want of
-        // room wears this kind's (features/margin-model.js, `clusterProjection`).
-        kind: "change",
-        // The slots use tint and strike/insert paint to carry their relationship on the
-        // page. Away from that paint, concatenating them turns `red` → `blue` into the
-        // meaningless `redblue`; give Page Map that relation in words.
-        subject: this.#subject(),
-        side: "before",
-        entries,
-        readings: entries.length
-          ? [
-              {
-                id: `suggestion:${this.id}`,
-                // Before settlement this contribution is the obligation, so suppress the shared
-                // ask at the same target. Afterwards Undo remains without inventing a
-                // second page-map reading.
-                kind: outcome ? "action" : "on-me",
-                ...(outcome ? {} : { represents: true }),
-                text: outcome
-                  ? `${outcome === "accept" ? "Accepted" : "Rejected"} suggested change`
-                  : "Accept or reject suggested change",
-                activate: () => this.#margin?.focus(this.#focusKey(), "move"),
+        const ensureOffer = () => {
+          if (current.exhibit || host.matches("[data-lf-exhibit] *")) {
+            withdrawOffer();
+            return;
+          }
+          if (!commands) {
+            const labels: [Outcome | "undo", string][] = [
+              ["accept", "Accept"],
+              ["reject", "Reject"],
+              ["undo", "Undo"],
+            ];
+            commands = {
+              title: "On a suggested change",
+              rows: labels.map(([key, title]) => ({
+                id: `suggestion.${key}`,
+                contextKeys: () => {
+                  const position = offered().indexOf(key);
+                  return position === -1 ? [] : [String(position + 1)];
+                },
+                control: () => margin?.control(key) ?? null,
+                bindingBadge: null,
+                decision: true,
+                title,
+                when: () => offered().includes(key),
+                run: () => margin?.activate(key),
+              })),
+            };
+            mounted()?.setContributedCommands(host, commands);
+          }
+          if (!margin && mounted()) {
+            margin = registerContribution({
+              key: `suggestion:${current.id}`,
+              // An accepted deletion (or rejected insertion) has no surviving slot and
+              // the suggestion leaves layout; Undo perches on the containing passage.
+              target: () => {
+                const outcome = current.outcome;
+                return !outcome || wrapper.querySelector(SLOTS[outcome].kept)
+                  ? host
+                  : host.parentElement;
               },
-            ]
-          : [],
-      };
-    }
+              source: () => host,
+              read: readMargin,
+              activate: (activation: string) => {
+                pendingFocus = true;
+                if (activation === "accept" || activation === "reject")
+                  triggerDecide(activation);
+                else if (activation === "undo") triggerUndo();
+                // If the gesture is a no-op (e.g. disabled), clear pendingFocus after the
+                // microtask turn so a later external update doesn't steal focus.
+                queueMicrotask(() => {
+                  if (pendingFocus && current.outcome === presentedOutcome)
+                    pendingFocus = false;
+                });
+              },
+            });
+          }
+        };
 
-    #focusKey() {
-      return this.#outcome() ? "undo" : "accept";
-    }
+        const stopFocus = onCurrentLocation((target) => {
+          if (!target || !wrapper.contains(target)) {
+            lastFocusedSlot = null;
+            return;
+          }
+          if (oldSlot() && target.closest("lf-old") === oldSlot())
+            lastFocusedSlot = "lf-old";
+          else if (newSlot() && target.closest("lf-new") === newSlot())
+            lastFocusedSlot = "lf-new";
+        });
 
-    #refreshMargin(held: boolean) {
-      if (!this.#margin) return;
-      this.#margin.update({ focus: held ? this.#focusKey() : null });
-      this.dispatchEvent(new CustomEvent(COMMANDS, { bubbles: true, composed: true }));
-    }
+        const undeclare = declare(wrapper, {
+          lfWord,
+          lfSays: subject,
+        });
 
-    #ensureCommands() {
-      if (this.#commands) return;
-      const labels: [Outcome | "undo", string][] = [
-        ["accept", "Accept"],
-        ["reject", "Reject"],
-        ["undo", "Undo"],
-      ];
-      this.#commands = {
-        title: "On a suggested change",
-        rows: labels.map(([key, label]) => ({
-          id: `suggestion.${key}`,
-          contextKeys: () => {
-            const position = this.#offered().indexOf(key);
-            return position === -1 ? [] : [String(position + 1)];
-          },
-          control: () => this.#margin?.control(key) ?? null,
-          bindingBadge: null,
-          decision: true,
-          title: label,
-          when: () => this.#offered().includes(key),
-          run: () => this.#margin?.activate(key),
-        })),
-      };
-      this.lfCommands = this.#commands;
-      this.dispatchEvent(new CustomEvent(COMMANDS, { bubbles: true, composed: true }));
-    }
+        // Bridge for `obligations/view.ts` (`answerAll` / "Accept all"), which currently
+        // reflects `source[decision.verb](outcome)` on the host element.
+        Reflect.set(host, "decide", (outcome: Outcome) => triggerDecide(outcome));
 
-    // What the change is about, for the button's label and failure receipt: the
-    // proposal where there is one, since that is what accepting brings about —
-    // a deletion has only the markup it would remove.
-    #label() {
-      const slot =
-        this.querySelector(":scope > lf-new") || this.querySelector(":scope > lf-old");
-      const text = (slot && proposed(slot)) || this.id;
-      return text.length > 48 ? text.slice(0, 48) + "…" : text;
-    }
+        ensureOffer();
+        syncEmphasis();
 
-    #subject() {
-      const cut = this.querySelector(":scope > lf-old");
-      const put = this.querySelector(":scope > lf-new");
-      const before = cut ? proposed(cut) : "";
-      const after = put ? proposed(put) : "";
-      if (before && after) return `${before} → ${after}`;
-      return before || after || this.id;
-    }
-
-    // The page's blanket answer (`awaits.all`) calls the deciding verb by name.
-    decide(outcome: Outcome) {
-      return this.#decide(outcome);
-    }
-
-    // A press makes the reversible decision locally and the outbox carries that exact
-    // projection until the log accounts for it. Leaf sets the reading that holds it
-    // before `lf-action` returns, which settles the slot (`#draw`), so the retired slot
-    // folds before the document-wide settlement paint can hide the old words without
-    // motion. A refusal removes the local winner, and the reading returns the pending
-    // suggestion with Accept and Reject.
-    #decide(outcome: Outcome) {
-      if (this.#outcome()) return;
-      if (!this.#state?.decide?.available) return;
-      const label = this.#label();
-      // This decision replaces words the user may still have selected. Clear that
-      // page range before moving its nodes, independent of whether activation came from
-      // pointer, Enter, Space, or an address route; otherwise later reconciliation can
-      // reconstruct the relocated range and raise its Comment field again.
-      getSelection()?.removeAllRanges();
-      // Leaf's set inside `lf-action` draws the decision, which hands a user who
-      // pressed it to Undo (`#draw`).
-      sendGesture(this, "lf-action", {
-        verb: "decide",
-        detail: { outcome },
-        says: `${outcome === "accept" ? "Accepted" : "Rejected"} suggested change: ${label}`,
-      });
-    }
-
-    #undoOutcome() {
-      if (this.#outcome()) sendGesture(this, "lf-undo", { verb: "decide" });
-    }
-
-    // Draws the reading Leaf set. A draw that finds the outcome it presents already
-    // changes nothing on the page, which is what makes the poll's replay of this tab's
-    // own decision the no-op an absolute action promises to be. The private presented
-    // outcome owns that idempotence; the attribute is CSS and export paint and never
-    // feeds the component's semantic decisions back in. Every draw publishes the margin
-    // reading, since whether a decision is available or undoable moves with no outcome
-    // moving. Asked once the page stands as the decision leaves it, since a margin
-    // entry says where down the page its target is.
-    //
-    // The user lands on the control the new state offers, Undo once decided and Accept
-    // once undone, where they pressed the suggestion or stood in what the change
-    // retires. A press is one of its controls on any surface, by key or pointer, whether
-    // or not the browser focused it, or one of its keys; Page Map closes as it runs one.
-    // Standing in it, as when another tab decides, is being on one of its controls,
-    // which the new reading replaces, or in the slot a decision hides, whose typed words
-    // Undo brings back. Undo stands at the head of the suggestion's row, as the
-    // contribution's one entry, so after a Reject it stands where Accept stood.
-    #draw() {
-      const outcome = this.#outcome();
-      const changing = outcome !== this.#presentedOutcome;
-      const going =
-        changing && outcome ? this.querySelector(SLOTS[outcome].going) : null;
-      const held =
-        this.#pressing ||
-        Boolean(
-          this.#margin?.hasCurrentLocation() ||
-          (going && currentLocationIn(readAtom, going)),
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            folding?.cancel();
+            folding = null;
+            stopFocus();
+            withdrawOffer();
+            clearEmphasis(host);
+            undeclare();
+            Reflect.deleteProperty(host, "decide");
+          }),
         );
-      if (changing) {
-        // Cancel only the fold this suggestion started so any author animation on a slot survives.
-        this.#folding?.cancel();
-        this.#folding = null;
-        if (outcome) this.#settle(outcome);
-        else this.#reopen();
-      }
-      this.#refreshMargin(held);
-    }
 
-    #settle(outcome: Outcome) {
-      // Read before the state moves: deciding retires the slot, and its words leave
-      // the page's reading with it.
-      const fold = this.#fold(outcome);
-      this.#presentedOutcome = outcome;
-      keeps(this, "data-lf-state", outcome);
-      // The retired slot's marker is the layer's rendering of that state, and the
-      // theme's one hide rule reads it. The accepted response replays through this
-      // method on the gesture's own tab, so it hides the slot in the frame the
-      // decision lands; the layer then writes the same mark unconditionally.
-      renderRetired(this, outcome);
-      // The emphasis goes with the pending state: a decided suggestion is plain
-      // prose. So does the word naming each slot, which is the same fact said to
-      // whoever is listening.
-      clearEmphasis(this);
-      this.#voice();
-      this.#folding = fold?.() ?? null;
-      // The only remaining circle is Undo, which still acts; the fold and surviving
-      // content carry the outcome without leaving another status beside them.
-    }
-
-    // An undo, from this tab or another: the slots stand as proposed again, with their
-    // words and emphasis, and any fold still playing was stopped above.
-    #reopen() {
-      this.#presentedOutcome = null;
-      // The page's settlement paint (paintSettlements) writes the same marks, but only
-      // in a later pass, so an Undo pressed here shows the slots in the press's task.
-      this.removeAttribute("data-lf-state");
-      renderRetired(this, null);
-      this.#voice();
-      this.#emphasize();
-    }
-
-    // The retired slot's room, given back as motion rather than taken in a frame. Only
-    // where there is room worth following: a slot holding block content is the case that
-    // moves the page, and an inline one swaps a few words inside a line the user is
-    // looking at.
-    //
-    // Chosen before the decision and played after it, so the state the rest of the
-    // page reads is true from the first frame — the log has it, the panel's count has
-    // it, a second tab converging on it has it — while the pixels catch up. `foldBlock`
-    // keeps the slot drawn over the rule that hides it for exactly as long as its
-    // pixels fold, starts from its intrinsic size and releases every override when the
-    // effect ends or Undo cancels it.
-    #fold(outcome: Outcome) {
-      if (!motionPlays()) return null;
-      const going = this.querySelector<HTMLElement>(SLOTS[outcome].going);
-      if (!going) return null;
-      const style = getComputedStyle(going);
-      if (style.display !== "block") return null;
-      return () => foldBlock(going);
-    }
-
-    // Which slot is which, for a user listening. A struck red run and a green one
-    // are the whole of what says "these words are going" and "these are the proposal",
-    // and none of it is text: a screen reader reads the sentence twice, the two
-    // readings contradicting each other, with nothing to say that either is a change.
-    // Worst on the case the emphasis below hands back for the same reason — an
-    // insert- or delete-only change, where the tint is the entire story and a listener
-    // hears one perfectly ordinary sentence.
-    //
-    // ARIA's own names for the two, said as text, because text is the one thing every
-    // screen reader announces in every mode, which is why role="deletion" is not what
-    // stands here. It follows the state exactly as the
-    // emphasis does: a decided suggestion is plain prose, so the surviving slot gives
-    // up this word along with its marks.
-    //
-    // "proposed", because the word is only ever on a slot nobody has decided and has to
-    // say so itself. Pendingness was encoded as the word's presence, which is the one
-    // thing no user can perceive — there is no settled slot alongside to compare it
-    // against — and `deletion` is ARIA's name for the act already carried out, so a
-    // listener heard a change announced as made while the page was still asking. The
-    // theme shows this word wherever the ✓/✗ row is not there to say the same thing.
-    #voice() {
-      const decided = Boolean(this.#outcome());
-      for (const [tag, word] of [
-        ["lf-old", "proposed deletion"],
-        ["lf-new", "proposed insertion"],
-      ] as const)
-        for (const slot of this.querySelectorAll(`:scope > ${tag}`))
-          keeps(slot, "data-lf-quiet", decided ? null : word);
-    }
-
-    // The words that moved, as ranges over both slots' own text nodes. Which words
-    // those are, and whether the pair shares enough ink to be worth marking at all,
-    // is `movedWords`.
-    #emphasize() {
-      if (this.#outcome()) return;
-      const oldSlot = this.querySelector(":scope > lf-old");
-      const newSlot = this.querySelector(":scope > lf-new");
-      if (!oldSlot || !newSlot) return; // insert- or delete-only: the tint is the story
-      const oldSegs = textNodesUnder(oldSlot);
-      const newSegs = textNodesUnder(newSlot);
-      const read = (segs: readonly TextSegment[]) =>
-        segs.map((s) => s.node.data.slice(s.start, s.end)).join("");
-      const moved = movedWords(read(oldSegs), read(newSegs));
-      if (!moved) return;
-      emphasize(this, {
-        del: toRanges(oldSegs, moved.del),
-        ins: toRanges(newSegs, moved.ins),
-      });
-    }
-
-    // Which of the three changes this is, for anything naming it away from the page:
-    // a row in the panel's On view, the label on a comment anchored here. The slots are the
-    // whole of the answer — both is a rewrite, lf-new alone inserts, lf-old alone
-    // deletes — and it is the reading #voice already speaks on the slots themselves,
-    // said once for the element. A settled suggestion keeps the word it had: the
-    // retired half stays in the markup, and a decision changed the outcome rather than
-    // the kind of thing that was proposed.
-    lfWord() {
-      const cut = this.querySelector(":scope > lf-old");
-      const put = this.querySelector(":scope > lf-new");
-      return cut && put ? "rewrite" : put ? "insertion" : "deletion";
-    }
-
-    // Its words, for the same askers: the slots' text nodes run together away from the
-    // strike and insert paint, and a thread on a rewrite was quoted as
-    // "courtyardcovered terrace".
-    lfSays() {
-      return this.#subject();
-    }
-
-    #outcome() {
-      return outcomeOf(this.#state);
-    }
-  },
+        yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
+          Effect.sync(() => {
+            const prevChildren = current.children;
+            current = next;
+            ensureOffer();
+            const outcome = next.outcome;
+            const changing = outcome !== presentedOutcome;
+            const goingTag =
+              outcome === "accept" ? "lf-old" : outcome === "reject" ? "lf-new" : null;
+            const going =
+              changing && outcome
+                ? wrapper.querySelector<HTMLElement>(SLOTS[outcome].going)
+                : null;
+            const active = focused(readAtom);
+            const wasInGoing =
+              Boolean(going && currentLocationIn(readAtom, going)) ||
+              (goingTag !== null &&
+                lastFocusedSlot === goingTag &&
+                (active === null || active === document.body));
+            const held =
+              pendingFocus || Boolean(margin?.hasCurrentLocation() || wasInGoing);
+            pendingFocus = false;
+            if (changing) {
+              lastFocusedSlot = null;
+              folding?.cancel();
+              folding = null;
+              presentedOutcome = outcome;
+              if (outcome) {
+                clearEmphasis(host);
+                if (
+                  going &&
+                  motionPlays() &&
+                  getComputedStyle(host).display === "block"
+                )
+                  folding = foldBlock(going);
+              } else {
+                syncEmphasis();
+              }
+            } else if (next.children !== prevChildren) {
+              syncEmphasis();
+            }
+            if (margin) {
+              margin.update({ focus: held ? focusKey() : null });
+              mounted()?.refreshContributedCommands(host);
+            }
+          }),
+        );
+      }),
+    ),
 );
+
+// What the obligation was answered with: the decision.
+function answerWords(value: unknown) {
+  return value !== null &&
+    typeof value === "object" &&
+    "outcome" in value &&
+    value.outcome === "accept"
+    ? "Accepted"
+    : "Rejected";
+}
+
+const SuggestionProps = Schema.Struct(widgetProps);
+
+export const Suggestion = Html.component({
+  name: "Suggestion",
+  props: SuggestionProps,
+  model: Schema.Null,
+  message: SuggestionMessage,
+}).make({
+  init: () => null,
+  update: {
+    Decided: ($, { outcome, label }) => {
+      const state = $.props.state;
+      if (outcomeOf(state) || !state?.decide?.available) return $.model;
+      return $.run(
+        RecordAction.make({
+          verb: "decide",
+          detail: { outcome },
+          says: `${outcome === "accept" ? "Accepted" : "Rejected"} suggested change: ${label}`,
+        }).pipe(Command.asNoop),
+      );
+    },
+    Undid: ($) => {
+      const state = $.props.state;
+      if (!outcomeOf(state)) return $.model;
+      return $.run(TakeBack.make({ verb: "decide" }).pipe(Command.asNoop));
+    },
+  },
+  view: (h) => {
+    const state = h.props.state;
+    const outcome = outcomeOf(state);
+    const decided = outcome !== null;
+    const decide = state?.decide;
+    const available = Boolean(decide?.available);
+    const undoable = Boolean(decide && "undoable" in decide && decide.undoable);
+    const children = h.props.children ?? [];
+    return h.span
+      .attr("data-lf-authored", "")
+      .style({ display: "contents" })
+      .onMount(
+        SuggestionMount({
+          id: h.props.id ?? "",
+          outcome,
+          available,
+          undoable,
+          exhibit: Boolean(h.props.exhibit),
+          children,
+        }),
+      )
+      .children(
+        children.map((node) => {
+          if (
+            typeof node !== "string" &&
+            (node.tag === "lf-old" || node.tag === "lf-new")
+          ) {
+            const retired =
+              (outcome === "accept" && node.tag === "lf-old") ||
+              (outcome === "reject" && node.tag === "lf-new");
+            const quiet = decided
+              ? false
+              : node.tag === "lf-old"
+                ? "proposed deletion"
+                : "proposed insertion";
+            return drawSource(h, node, {
+              attrs: {
+                "data-lf-quiet": quiet,
+                "data-lf-retired": retired ? "" : false,
+              },
+            });
+          }
+          return drawSource(h, node);
+        }),
+      );
+  },
+});
+
+export default defineWidget("lf-suggestion", Suggestion, { answerWords });

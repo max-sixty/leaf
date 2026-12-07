@@ -115,6 +115,12 @@ SHIPPED_PACKAGES = [
         )
     ),
 ]
+# The base layer (`browser/`) and every bundled package directory, each answering for
+# its own widgets as a package author's `package check --render` would.
+BUNDLED_PACKAGE_ROOTS = [
+    schema_model.ASSETS,
+    *sorted(path for path in schema_model.BUNDLED_PACKAGES.iterdir() if path.is_dir()),
+]
 COMMAND_SUBJECTS = (
     '<lf-test-worker id="worker" state="waiting" on="goal"><strong>Worker</strong>'
     '<lf-test-tree id="tree" source="project-worktrees"></lf-test-tree>'
@@ -2502,19 +2508,19 @@ def add_test_widget(package: Path, tag: str, *, upgrade: bool = False) -> dict:
     if upgrade:
         (package / "widgets").mkdir(exist_ok=True)
         (package / "widgets" / f"{tag}.js").write_text(
-            'import { CONNECT } from "/runtime/lib/widget-events.js";\n\n'
-            "customElements.define(\n"
-            f'  "{tag}",\n'
-            "  class extends HTMLElement {\n"
-            "    connectedCallback() {\n"
-            "      if (!this._init) { this._init = true; this.setup(); }\n"
-            "      this.dispatchEvent(\n"
-            "        new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),\n"
-            "      );\n"
-            "    }\n"
-            "    setup() {}\n"
-            "  },\n"
-            ");\n"
+            'import { Html, Schema } from "/vendor/effect-ui.js";\n'
+            'import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";\n\n'
+            "const View = Html.component({\n"
+            f'  name: "{tag}",\n'
+            "  props: Schema.Struct(widgetProps),\n"
+            "  model: Schema.Null,\n"
+            "  message: Schema.Never,\n"
+            "}).make({\n"
+            "  init: () => null,\n"
+            "  update: {},\n"
+            "  view: (h) => drawAuthored(h, h.props.children ?? []),\n"
+            "});\n\n"
+            f'export default defineWidget("{tag}", View);\n'
         )
     return declaration
 

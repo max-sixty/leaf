@@ -28,7 +28,7 @@ for (const { id, markup, quoted: expected } of cases)
       revision: 1,
     });
     assert.deepEqual(
-      Object.fromEntries(ids.map((id) => [id, staged.descriptors.get(id).quoted])),
+      Object.fromEntries(ids.map((id) => [id, staged.get(id).quoted])),
       expected,
     );
   });

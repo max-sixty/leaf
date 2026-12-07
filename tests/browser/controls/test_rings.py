@@ -245,10 +245,10 @@ def test_an_open_part_wears_a_tab_panels_ring_on_its_own_edge(browser, serve):
         leaf_page(
             "Parts",
             '<h1>Parts</h1><lf-parts id="parts">'
-            f'<lf-part id="first" label="First"><article class="layout-column">{para}'
-            "</article></lf-part>"
-            '<lf-part id="second" label="Second"><article class="layout-column">'
-            "<p>Second.</p></article></lf-part></lf-parts>",
+            f'<lf-part id="first" label="First" class="layout-column">{para}'
+            "</lf-part>"
+            '<lf-part id="second" label="Second" class="layout-column">'
+            "<p>Second.</p></lf-part></lf-parts>",
             layout=None,
         )
     )
@@ -294,25 +294,44 @@ def _button_pairs(serve):
         },
         layer_widgets={
             "lf-button-pairs.js": """
-import {offerAction} from '/runtime/lib/controls.js';
-customElements.define('lf-button-pairs', class extends HTMLElement {
-  connectedCallback() {
-    if (this._init) return; this._init = true;
-    for (const [id, role, icon] of [
-      ['quiet-back', 'symbol', 'previous'],
-      ['quiet-next', 'symbol', 'next'],
-      ['plain-back', 'word'],
-      ['plain-next', 'word'],
-      ['mode-on', 'word'],
-      ['mode-off', 'word'],
-    ]) {
-      const button = offerAction(role, '', id, {action: icon});
-      button.id = id;
-      if (id.startsWith('mode-')) button.setAttribute('aria-pressed', String(id === 'mode-on'));
-      this.append(button);
-    }
-  }
+import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { offerAction } from '/runtime/lib/controls.js';
+
+const MountPairs = Mount.make(
+  'test/ButtonPairsMount',
+  { args: {} },
+  (node) =>
+    Effect.sync(() => {
+      for (const [id, role, icon] of [
+        ['quiet-back', 'symbol', 'previous'],
+        ['quiet-next', 'symbol', 'next'],
+        ['plain-back', 'word'],
+        ['plain-next', 'word'],
+        ['mode-on', 'word'],
+        ['mode-off', 'word'],
+      ]) {
+        const button = offerAction(role, '', id, { action: icon });
+        button.id = id;
+        if (id.startsWith('mode-')) button.setAttribute('aria-pressed', String(id === 'mode-on'));
+        node.append(button);
+      }
+      return Component.noop;
+    }),
+);
+
+const ButtonPairs = Html.component({
+  name: 'ButtonPairs',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => h.div.style({ display: 'contents' }).onMount(MountPairs({})),
 });
+
+export default defineWidget('lf-button-pairs', ButtonPairs);
 """
         },
     )

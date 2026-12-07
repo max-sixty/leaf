@@ -59,7 +59,7 @@ def test_worktree_summaries_share_columns_without_cramping_their_evidence(
             reading = page.locator("#trees").evaluate("""node => {
               const box = n => n && n.getBoundingClientRect().toJSON();
               return {width: node.clientWidth, viewport: innerWidth,
-                rows: [...node.querySelectorAll(':scope > lf-worktree')]
+                rows: [...node.querySelectorAll('lf-worktree')]
                   .map(host => host.querySelector('.lf-worktree-summary'))
                   .map(summary => ({
                   box: box(summary), label: box(summary.querySelector('.lf-worktree-identity')),
@@ -1376,3 +1376,65 @@ def test_a_fold_redrawn_before_its_toggle_holds(browser, serve):
     assert page.evaluate("window.foldToggle") == "closed"
     rendered(page)
     assert details.evaluate("d => d.open") is False
+
+
+def test_worktree_derives_omitted_counts_from_child_diff_and_honors_overrides(
+    browser, serve
+):
+    """`<lf-worktree>` derives omitted count attributes from descendant `<lf-diff>`
+    summaries, defaults clean omitted counts to 0, ignores counts on unavailable,
+    and lets explicit count attributes override."""
+    patch = (
+        "diff --git a/a.py b/a.py\n"
+        "--- a/a.py\n"
+        "+++ b/a.py\n"
+        "@@ -1,2 +1,3 @@\n"
+        " keep\n"
+        "-old\n"
+        "+new1\n"
+        "+new2\n"
+        "diff --git a/logo.png b/logo.png\n"
+        "new file mode 100644\n"
+        "Binary files /dev/null and b/logo.png differ\n"
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Derived worktree counts",
+                "<h1>Derived worktree counts</h1>"
+                '<lf-worktree-diffs id="trees">'
+                '<lf-worktree id="derived" label="Derived" path="/work/derived" status="changed">'
+                f'<lf-diff id="derived-diff"><pre>{escape(patch)}</pre></lf-diff>'
+                "</lf-worktree>"
+                '<lf-worktree id="override" label="Override" path="/work/override" '
+                'status="changed" files="9">'
+                f'<lf-diff id="override-diff"><pre>{escape(patch)}</pre></lf-diff>'
+                "</lf-worktree>"
+                '<lf-worktree id="clean" label="Clean" path="/work/clean" status="clean">'
+                "<p>Nothing changed.</p></lf-worktree>"
+                '<lf-worktree id="missing" label="Missing" path="/work/missing" '
+                'status="unavailable" files="5" additions="3">'
+                "<p>Unavailable.</p></lf-worktree>"
+                "</lf-worktree-diffs>",
+            ),
+            packages=("diff",),
+        ),
+    )
+    expect(page.locator("#derived .lf-worktree-stats")).to_contain_text("2 files")
+    expect(page.locator("#derived .lf-worktree-stats")).to_contain_text("+2")
+    expect(page.locator("#derived .lf-worktree-stats")).to_contain_text("\u22121")
+    expect(page.locator("#derived .lf-worktree-stats")).to_contain_text("1 binary")
+
+    expect(page.locator("#override .lf-worktree-stats")).to_contain_text("9 files")
+    expect(page.locator("#override .lf-worktree-stats")).to_contain_text("+2")
+    expect(page.locator("#override .lf-worktree-stats")).to_contain_text("\u22121")
+
+    expect(page.locator("#clean .lf-worktree-stats")).to_contain_text("0 files")
+    expect(page.locator("#missing .lf-worktree-stats")).to_have_text("")
+
+    overview = page.locator("#trees .lf-worktree-overview")
+    expect(overview).to_contain_text("11 files")
+    expect(overview).to_contain_text("+4")
+    expect(overview).to_contain_text("\u22122")
+    expect(overview).to_contain_text("2 binary")

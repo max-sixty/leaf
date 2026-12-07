@@ -37,6 +37,21 @@ lf-draft > .lf-markdown-body > :first-child {
 lf-draft > .lf-markdown-body > :last-child {
   margin-bottom: 0;
 }
+/* In a draft its field can open, a list item's bullet takes no height in its line, as
+   in a message the field rewrites (rendered.css): it can come from another font than
+   the words, and Firefox then grows its line by a fraction of a pixel, which the
+   field, typing the `-` as a word, doesn't, so each item below would move as the
+   draft opened. Its paragraphs and headings break their lines where the field does,
+   as the user's own message does (rendered.css, `text-wrap-style`). An exhibit, which
+   no field opens, keeps the reading face. */
+lf-draft:not(:where([data-lf-exhibit], [data-lf-exhibit] *)) > .lf-markdown-body {
+  & li::marker {
+    line-height: 0;
+  }
+  & :is(p, h1, h2, h3, h4, h5, h6) {
+    text-wrap-style: auto;
+  }
+}
 /* The shared source primitive owns fallback presentation, which a draft's source
  * does not wear: it reads as prose lines. */
 /* The component's boxes draw nothing of their own: the editor and toolbar inside them
@@ -82,12 +97,16 @@ lf-draft > pre {
   /* The reading and its editor share a place while the field connects. Stacking
      them in flow lets native scroll anchoring follow the editor upward when the
      ready field replaces the reading, taking the reader away from the clicked word. */
-  lf-draft > :is(.lf-draft-body, .lf-markdown-body),
+  lf-draft .lf-draft-body,
+  lf-draft > .lf-markdown-body,
   lf-draft .lf-draft-edit {
     grid-area: 1 / 1;
   }
   lf-draft:has(.lf-draft-edit) {
     border-color: var(--lf-muted);
+  }
+  lf-draft:has(.lf-draft-face[aria-busy="true"]) {
+    cursor: progress;
   }
   lf-draft .lf-draft-edit {
     --lf-focus-box: lf-draft;
@@ -96,7 +115,7 @@ lf-draft > pre {
     outline: var(--lf-focus-ring);
     --lf-wears-ring: 1;
   }
-  lf-draft:has(.lf-draft-edit:state(ready)) > .lf-draft-body {
+  lf-draft:has(.lf-draft-edit:state(ready)) .lf-draft-body {
     display: none;
   }
   /* The toolbar is Leaf's mark toolbar (integration.css, `.lf-mark-bar`), in the seat a

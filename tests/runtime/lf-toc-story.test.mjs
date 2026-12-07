@@ -7,85 +7,135 @@ import test from "node:test";
 import { Locator } from "effect/ui/testing";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Effect } from "/vendor/effect-ui.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { Kept } from "/runtime/effect-widget.js";
+import "/runtime/host/widget-seat.js";
+import {
+  freshKey,
+  mountTree,
+  sealed,
+  walkSource,
+} from "/runtime/readings/authored-tree.js";
+import { afterDraw } from "/runtime/readings/effect-root.js";
+import { pageSourceAtom, reviseSource } from "/runtime/records/leaf-root.js";
 import { EMPTY_PAGE_SEARCH, publishPageSearch } from "/runtime/state/page-search.js";
+import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   EMPTY_TOC_SEARCH,
   FitMap,
   FollowPosture,
   FollowReading,
   Toc,
+  TocOutlineAtom,
   TocSearch,
 } from "../../packages/default/widgets/lf-toc.js";
 
 const task = () => new Promise((resolve) => setTimeout(resolve));
+const settle = async () => {
+  await afterDraw(() => {});
+  await task();
+  await afterDraw(() => {});
+};
 
-test("the contents the reader opened stay open when the element leaves and comes back", async () => {
-  const main = document.createElement("main");
-  main.innerHTML =
-    '<h1 id="title">Report</h1><lf-toc id="returning-contents"></lf-toc>' +
-    '<h2 id="evidence">Evidence</h2><p>Words.</p>';
-  document.body.append(main);
-  const toc = /** @type {HTMLElement} */ (main.querySelector("lf-toc"));
+/** @param {string} markup */
+const parseNodes = (markup) => {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = markup;
+  return walkSource(tpl.content);
+};
+
+test("the contents the reader opened stay open when the element leaves and comes back", async (t) => {
+  adoptRegistry({
+    "lf-toc": {},
+    $modules: { "lf-toc": true },
+  });
+  const withToc =
+    '<main><h1 id="title">Report</h1><lf-toc id="returning-contents"></lf-toc>' +
+    '<h2 id="evidence">Evidence</h2><p>Words.</p></main>';
+  const withoutToc =
+    '<main><h1 id="title">Report</h1>' +
+    '<h2 id="evidence">Evidence</h2><p>Words.</p></main>';
+
+  const container = document.createElement("div");
+  document.body.append(container);
+  let nodes = parseNodes(withToc);
+  documentRuntime.registry.set(pageSourceAtom, nodes);
+  const tree = mountTree(container, nodes);
+  t.after(() => {
+    tree.close();
+    container.remove();
+    documentRuntime.registry.set(pageSourceAtom, []);
+    documentRuntime.registry.set(
+      Kept.family({ tag: "lf-toc", id: "returning-contents", name: "fold" }),
+      undefined,
+    );
+  });
+
   const disclosure = () =>
-    /** @type {HTMLDetailsElement} */ (toc.querySelector("details.lf-toc-disclosure"));
-  try {
-    await task();
-    const first = disclosure();
-    assert.equal(first.open, false);
-    first.open = true;
-    await task();
-    // A thread view that closes takes the element away; one that opens again, in a
-    // later task, puts the same element back, and its root draws anew.
-    toc.remove();
-    await task();
-    main.insertBefore(toc, main.querySelector("#evidence"));
-    await task();
-    assert.notEqual(disclosure(), first);
-    assert.equal(disclosure().open, true);
-  } finally {
-    main.remove();
-  }
+    /** @type {HTMLDetailsElement} */ (
+      container.querySelector("lf-toc details.lf-toc-disclosure")
+    );
+
+  await settle();
+  const first = disclosure();
+  assert.equal(first.open, false);
+  first.open = true;
+  await settle();
+  // A thread view that closes takes the element away; one that opens again, in a
+  // later task, mounts it anew and restores the kept fold from `Kept`.
+  nodes = reviseSource(nodes, parseNodes(withoutToc), { held: null, arriving: null });
+  documentRuntime.registry.set(pageSourceAtom, nodes);
+  tree.revise(nodes);
+  await settle();
+  assert.equal(container.querySelector("lf-toc"), null);
+
+  nodes = reviseSource(nodes, parseNodes(withToc), { held: null, arriving: null });
+  documentRuntime.registry.set(pageSourceAtom, nodes);
+  tree.revise(nodes);
+  await settle();
+  assert.notEqual(disclosure(), first);
+  assert.equal(disclosure().open, true);
 });
 
 test("Toc marks matching and active-match sections and rolls off-map matches up in a Scene", () =>
   Effect.gen(function* () {
     const noMarks = { threads: 0, onMe: 0, changes: 0 };
     const props = {
-      element: document.createElement("lf-toc"),
-      outline: 1,
-      open: true,
-      sections: [
-        {
-          key: "start",
-          label: "Report",
-          href: "#title",
-          depth: 0,
-          marks: noMarks,
-        },
-        {
-          key: "#s1",
-          label: "Overview",
-          href: "#s1",
-          depth: 0,
-          marks: { threads: 0, onMe: 1, changes: 0 },
-        },
-        {
-          key: "#s2",
-          label: "Detail",
-          href: "#s2",
-          depth: 1,
-          marks: noMarks,
-        },
-      ],
+      id: "scene-toc",
+      attrs: { id: "scene-toc", open: "" },
     };
+    const rows = [
+      {
+        key: "start",
+        label: "Report",
+        href: "#title",
+        depth: 0,
+        marks: noMarks,
+      },
+      {
+        key: "#s1",
+        label: "Overview",
+        href: "#s1",
+        depth: 0,
+        marks: { threads: 0, onMe: 1, changes: 0 },
+      },
+      {
+        key: "#s2",
+        label: "Detail",
+        href: "#s2",
+        depth: 1,
+        marks: noMarks,
+      },
+    ];
 
     const scene = yield* HtmlScene.make(Toc, props);
+    scene.shared(TocOutlineAtom, { rows });
     scene.shared(TocSearch, EMPTY_TOC_SEARCH);
     const hrefs = ["#title", "#s1", "#s2"];
     const keys = ["start", "#s1", "#s2"];
-    scene.expectMount(FollowReading({ hrefs, keys }));
+    scene.expectMount(FollowReading({ maxLevel: 6, hrefs, keys }));
     scene.expectMount(FollowPosture());
-    scene.expectMount(FitMap({ hrefs, depths: [0, 0, 1], keys }));
+    scene.expectMount(FitMap({ maxLevel: 6, hrefs, depths: [0, 0, 1], keys }));
 
     const markerStates = () =>
       scene
@@ -125,20 +175,37 @@ test("Toc marks matching and active-match sections and rolls off-map matches up 
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("lf-toc reacts live to PageSearch updates and clears when search closes", async (t) => {
-  const main = document.createElement("main");
-  main.innerHTML =
-    '<h1 id="title">Report</h1><lf-toc id="live-search-toc" open></lf-toc>' +
+  adoptRegistry({
+    "lf-toc": {},
+    $modules: { "lf-toc": true },
+  });
+  const baseMarkup =
+    '<main><h1 id="title">Report</h1><lf-toc id="live-search-toc" open></lf-toc>' +
     '<section id="s1"><h2>First</h2><p id="p1">alpha and alpha</p></section>' +
     '<section id="s2"><h2>Second</h2><p id="p2">beta</p></section>' +
-    '<section id="s3"><h2>Third</h2><p id="p3">alpha end</p></section>';
-  document.body.append(main);
+    '<section id="s3"><h2>Third</h2><p id="p3">alpha end</p></section></main>';
+  const withFourthMarkup =
+    '<main><h1 id="title">Report</h1><lf-toc id="live-search-toc" open></lf-toc>' +
+    '<section id="s1"><h2>First</h2><p id="p1">alpha and alpha</p></section>' +
+    '<section id="s2"><h2>Second</h2><p id="p2">beta</p></section>' +
+    '<section id="s3"><h2>Third</h2><p id="p3">alpha end</p></section>' +
+    '<section id="s4"><h2>Fourth</h2><p>tail</p></section></main>';
+
+  const container = document.createElement("div");
+  document.body.append(container);
+  let nodes = parseNodes(baseMarkup);
+  documentRuntime.registry.set(pageSourceAtom, nodes);
+  const tree = mountTree(container, nodes);
   t.after(() => {
     publishPageSearch(EMPTY_PAGE_SEARCH);
-    main.remove();
+    tree.close();
+    container.remove();
+    documentRuntime.registry.set(pageSourceAtom, []);
   });
 
-  const toc = /** @type {HTMLElement} */ (main.querySelector("lf-toc"));
-  await task();
+  await settle();
+  const main = /** @type {HTMLElement} */ (container.querySelector("main"));
+  const toc = () => /** @type {HTMLElement} */ (main.querySelector("lf-toc"));
 
   const p1Text = /** @type {Text} */ (main.querySelector("#p1")?.firstChild);
   const p3Text = /** @type {Text} */ (main.querySelector("#p3")?.firstChild);
@@ -167,7 +234,9 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
   ]);
 
   const rowStates = () =>
-    [...toc.querySelectorAll("li")].map((row) => row.getAttribute("data-lf-toc-match"));
+    [...toc().querySelectorAll("li")].map((row) =>
+      row.getAttribute("data-lf-toc-match"),
+    );
 
   // Open search with no matches marks nothing.
   publishPageSearch({
@@ -177,7 +246,7 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
     active: -1,
     matches: [],
   });
-  await task();
+  await settle();
   assert.deepEqual(rowStates(), [null, null, null]);
 
   // First streaming slice publishes matches 0..1; second slice appends match 2.
@@ -189,7 +258,7 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
     active: 0,
     matches: firstSlice,
   });
-  await task();
+  await settle();
   assert.deepEqual(rowStates(), ["active", null, null]);
 
   publishPageSearch({
@@ -199,7 +268,7 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
     active: 0,
     matches,
   });
-  await task();
+  await settle();
   assert.deepEqual(rowStates(), ["active", null, "match"]);
 
   // Stepping within First (match 0 -> 1) keeps First active without changing rows.
@@ -210,7 +279,7 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
     active: 1,
     matches,
   });
-  await task();
+  await settle();
   assert.deepEqual(rowStates(), ["active", null, "match"]);
 
   // Stepping to match 2 moves active to Third.
@@ -221,25 +290,42 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
     active: 2,
     matches,
   });
-  await task();
+  await settle();
   assert.deepEqual(rowStates(), ["match", null, "active"]);
 
-  // Adding a heading while search is open rebinds TocSearch to the new outline.
-  const added = document.createElement("section");
-  added.id = "s4";
-  added.innerHTML = "<h2>Fourth</h2><p>tail</p>";
-  main.append(added);
+  // Adding a heading while search is open updates the outline rows.
+  nodes = reviseSource(nodes, parseNodes(withFourthMarkup), {
+    held: null,
+    arriving: null,
+  });
+  documentRuntime.registry.set(pageSourceAtom, nodes);
+  tree.revise(nodes);
   document.dispatchEvent(new CustomEvent("lf-page-interface"));
-  await task();
+  await settle();
   assert.deepEqual(rowStates(), ["match", null, "active", null]);
 
   // A revision that recreates a section unchanged leaves the rows as they were, and
   // the counts place matches by the new section, on either side of its start.
-  const third = /** @type {Element} */ (main.querySelector("#s3"));
-  const recreated = /** @type {Element} */ (third.cloneNode(true));
-  third.replaceWith(recreated);
+  const thirdBefore = main.querySelector("#s3");
+  const mainSource = /** @type {any} */ (nodes[0]);
+  const recreatedMain = sealed({
+    ...mainSource,
+    children: sealed(
+      mainSource.children.map((/** @type {any} */ child) =>
+        typeof child !== "string" && child.attrs?.id === "s3"
+          ? sealed({ ...child, key: freshKey() })
+          : child,
+      ),
+    ),
+  });
+  nodes = sealed([recreatedMain]);
+  documentRuntime.registry.set(pageSourceAtom, nodes);
+  tree.revise(nodes);
   document.dispatchEvent(new CustomEvent("lf-page-interface"));
-  await task();
+  await settle();
+  const recreated = /** @type {Element} */ (main.querySelector("#s3"));
+  assert.notEqual(recreated, thirdBefore);
+
   /** @param {Node | null | undefined} text @param {number} start @param {number} end */
   const range = (text, start, end) => ({
     startContainer: text,
@@ -258,11 +344,11 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
       range(recreated.querySelector("p")?.firstChild, 6, 7),
     ]),
   });
-  await task();
+  await settle();
   assert.deepEqual(rowStates(), [null, "active", "match", null]);
 
   // Closing search clears every match mark.
   publishPageSearch(EMPTY_PAGE_SEARCH);
-  await task();
+  await settle();
   assert.deepEqual(rowStates(), [null, null, null, null]);
 });

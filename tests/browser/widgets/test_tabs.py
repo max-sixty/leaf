@@ -13,6 +13,7 @@ from render_harness import (
     clocked,
     consume_browser_errors,
     displayed,
+    hold_routes,
     holding,
     leaf_page,
     open_page,
@@ -303,7 +304,7 @@ def _stacked_headers(browser, serve, flow):
     )
     resized(page, 1280, 720)
     page.wait_for_function(
-        "() => document.querySelectorAll('lf-diff.lf-rendered').length === 3"
+        "() => document.querySelectorAll('lf-diff[data-lf-rendered]').length === 3"
     )
     # A set in the page's flow draws no frame; a boxed one does.
     expect(page.locator("#tabs")).to_have_css(
@@ -587,7 +588,7 @@ def test_page_tabs_take_the_page_width_and_its_one_left_edge(browser, serve):
             },
             title: box(document.querySelector('main > header h1')),
             strip: box(document.querySelector('#root-tabs > [data-lf-gen] .lf-tabstrip')),
-            panel: box(document.querySelector('#root-tabs > lf-tab:not([hidden])')),
+            panel: box(document.querySelector('#root-tabs > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-tab:not([hidden])')),
           };
         }"""
     )
@@ -686,14 +687,13 @@ def test_a_workspace_page_tab_gives_its_only_block_its_box_before_upgrade(
         "</lf-tab></lf-tabs>",
         layout="workspace",
     )
-    boot = []
     page = browser.new_page(viewport={"width": 1280, "height": 720})
-    page.route("**/leaf.js", lambda route: boot.append(route))
-    try:
-        with page.expect_request("**/leaf.js"):
+    with hold_routes(page, "**/widgets/lf-tabs.js") as boot:
+        with page.expect_request("**/widgets/lf-tabs.js"):
             page.goto(serve(source), wait_until="commit")
+        page.locator("#work").wait_for(state="visible")
         displayed(page)
-        assert boot, "the runtime was not held"
+        assert boot, "the widget module was not held"
 
         def heights():
             return page.evaluate("""() => {
@@ -707,22 +707,17 @@ def test_a_workspace_page_tab_gives_its_only_block_its_box_before_upgrade(
 
         first = heights()
         assert first["tab"] > 300 and abs(first["bottom"]) <= 1, first
-        boot.pop().continue_()
-        wait_until_ready(page)
-        upgraded = heights()
-        assert abs(upgraded["bottom"]) <= 1, upgraded
-        assert upgraded["sides"] == pytest.approx(first["sides"], abs=0.5), (
-            first,
-            upgraded,
-        )
-        assert upgraded["block"] == pytest.approx(first["block"], abs=0.5), (
-            first,
-            upgraded,
-        )
-    finally:
-        for route in boot:
-            route.continue_()
-        page.unroute_all(behavior="wait")
+    wait_until_ready(page)
+    upgraded = heights()
+    assert abs(upgraded["bottom"]) <= 1, upgraded
+    assert upgraded["sides"] == pytest.approx(first["sides"], abs=0.5), (
+        first,
+        upgraded,
+    )
+    assert upgraded["block"] == pytest.approx(first["block"], abs=0.5), (
+        first,
+        upgraded,
+    )
 
 
 @pytest.mark.parametrize("layout", ["column", "sidebar", "workspace"])
@@ -762,10 +757,8 @@ def test_wide_evidence_in_a_page_tab_takes_the_room_it_would_outside_one(
         content,
         layout=layout,
     )
-    boot = []
     context = browser.new_context(viewport={"width": 1600, "height": 900})
     page = context.new_page()
-    page.route("**/leaf.js", lambda route: boot.append(route))
     measure = """() => Object.fromEntries(
       ['prose', 'out-wide', 'out-available', 'in-wide', 'in-available', 'boxed-open',
        'boxed-wide', 'boxed-available'].map(id => {
@@ -788,18 +781,14 @@ def test_wide_evidence_in_a_page_tab_takes_the_room_it_would_outside_one(
         assert root_overflow(page) == 0, state
         return at
 
-    try:
-        with page.expect_request("**/leaf.js"):
+    with hold_routes(page, "**/widgets/lf-tabs.js") as boot:
+        with page.expect_request("**/widgets/lf-tabs.js"):
             page.goto(serve(source), wait_until="commit")
+        page.locator("#in-wide").wait_for(state="visible")
         displayed(page)
-        assert boot, "the runtime was not held"
+        assert boot, "the widget module was not held"
         first = twins("first paint")
-        boot.pop().continue_()
-        wait_until_ready(page)
-    finally:
-        for route in boot:
-            route.continue_()
-        page.unroute_all(behavior="wait")
+    wait_until_ready(page)
     expect(page.locator("#root-tabs")).to_have_css("border-left-width", "0px")
     assert twins("desktop") == first
     # Wider than the reading column, which a workspace's prose does not keep.
@@ -1187,7 +1176,7 @@ def test_a_queue_stands_its_items_under_their_groups(browser, serve):
     geometry = thin.evaluate("""() => {
       const bar = document.querySelector('#queue > [data-lf-gen] .lf-tabbar').getBoundingClientRect();
       const strip = document.querySelector('#queue > [data-lf-gen] .lf-tabstrip').getBoundingClientRect();
-      const panel = document.querySelector('#queue > lf-tab:not([hidden])').getBoundingClientRect();
+      const panel = document.querySelector('#queue > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-tab:not([hidden])').getBoundingClientRect();
       return {bar, strip, panel};
     }""")
     assert geometry["panel"]["width"] == pytest.approx(geometry["bar"]["width"], abs=1)
@@ -1256,7 +1245,7 @@ def test_a_queue_stands_its_items_under_their_groups(browser, serve):
     )
     narrow_desktop = thin.evaluate("""() => ({
       strip: document.querySelector('#queue > [data-lf-gen] .lf-tabstrip').getBoundingClientRect().width,
-      panel: document.querySelector('#queue > lf-tab:not([hidden])').getBoundingClientRect().width,
+      panel: document.querySelector('#queue > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-tab:not([hidden])').getBoundingClientRect().width,
     })""")
     assert 190 <= narrow_desktop["strip"] < 230, narrow_desktop
     assert narrow_desktop["panel"] > 480, narrow_desktop
@@ -1619,43 +1608,35 @@ def test_a_workspace_part_fills_the_window_from_first_paint(browser, serve):
     source = leaf_page(
         "Workspace part",
         '<header><h1>Review</h1></header><lf-parts id="parts">'
-        '<lf-part id="work" label="Work"><div id="surface" class="layout-workspace">'
-        "<p>Work here.</p></div></lf-part>"
-        '<lf-part id="notes" label="Notes"><article class="layout-column"><p>Notes.</p>'
-        "</article></lf-part></lf-parts>",
+        '<lf-part id="work" label="Work" class="layout-workspace">'
+        "<p>Work here.</p></lf-part>"
+        '<lf-part id="notes" label="Notes" class="layout-column"><p>Notes.</p>'
+        "</lf-part></lf-parts>",
         layout=None,
     )
-    boot = []
     page = browser.new_page(viewport={"width": 1280, "height": 720})
-    page.route("**/leaf.js", lambda route: boot.append(route))
-    try:
-        with page.expect_request("**/leaf.js"):
+    with hold_routes(page, "**/widgets/lf-parts.js") as boot:
+        with page.expect_request("**/widgets/lf-parts.js"):
             page.goto(serve(source), wait_until="commit")
+        page.locator("#work").wait_for(state="visible")
         displayed(page)
-        assert boot, "the runtime was not held"
+        assert boot, "the widget module was not held"
 
         def heights():
             return page.evaluate("""() => {
-              const block = document.querySelector('#surface').getBoundingClientRect();
               const part = document.querySelector('#work').getBoundingClientRect();
               const scroller = document.scrollingElement;
-              return {top: Math.round(block.top), height: Math.round(block.height),
-                      under: Math.round(part.bottom - block.bottom),
+              return {top: Math.round(part.top), height: Math.round(part.height),
                       foot: Math.round(innerHeight - part.bottom),
                       scrolls: scroller.scrollHeight - scroller.clientHeight};
             }""")
 
         first = heights()
         assert first["height"] > 400, first
-        assert first["under"] == first["foot"] == 0, first
+        assert first["foot"] == 0, first
         assert first["scrolls"] <= 0, first
-        boot.pop().continue_()
-        wait_until_ready(page)
-        assert heights() == first
-    finally:
-        for route in boot:
-            route.continue_()
-        page.unroute_all(behavior="wait")
+    wait_until_ready(page)
+    assert heights() == first
 
 
 def test_the_list_of_parts_stays_in_reach_in_every_window(browser, serve, subtests):
@@ -1784,20 +1765,20 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
 
     def part(key):
         return (
-            f'<lf-part id="part-{key}" label="{key.title()}">'
-            f'<article class="layout-column"><h2>{key.title()}</h2>'
+            f'<lf-part id="part-{key}" label="{key.title()}" class="layout-column">'
+            f"<h2>{key.title()}</h2>"
             f'<lf-group id="{key}-ask" label="Pick the {key} route">'
             f'<lf-options id="{key}"><lf-option id="{key}-alpha">Alpha</lf-option>'
             f'<lf-option id="{key}-beta">Beta</lf-option></lf-options></lf-group>'
-            "</article></lf-part>"
+            "</lf-part>"
         )
 
     source = leaf_page(
         "Parts to answer",
         '<header><h1>Route review</h1></header><lf-parts id="parts">'
         + "".join(part(key) for key in ("untouched", "answered", "sent", "reopened"))
-        + '<lf-part id="part-notes" label="Notes"><article class="layout-column">'
-        "<p>Nothing to decide here.</p></article></lf-part></lf-parts>",
+        + '<lf-part id="part-notes" label="Notes" class="layout-column">'
+        "<p>Nothing to decide here.</p></lf-part></lf-parts>",
         layout=None,
     )
     page = open_page(browser, serve(source))
@@ -2032,16 +2013,20 @@ def test_authored_page_tabs_share_sidebar_tracks_beside_boxed_tabs(
             resized(page, width, 900)
             expect(flow).to_have_css("border-left-width", "0px")
             expect(boxed).to_have_css("border-left-width", "1px")
-            active = flow.locator(":scope > lf-tab:not([hidden])")
+            active = flow.locator(
+                ":scope > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-tab:not([hidden])"
+            )
             expect(active).to_have_css("container-type", "normal")
             prose = active.locator("p").bounding_box()
             reading = page.locator("#reading").bounding_box()
             assert (prose["x"], prose["width"]) == pytest.approx(
                 (reading["x"], reading["width"]), abs=0.5
             )
-            expect(boxed.locator(":scope > lf-tab:not([hidden])")).to_have_css(
-                "container-type", "inline-size"
-            )
+            expect(
+                boxed.locator(
+                    ":scope > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-tab:not([hidden])"
+                )
+            ).to_have_css("container-type", "inline-size")
             flow.get_by_role("tab", name="First", exact=True).click()
             page.keyboard.press("ArrowRight")
             expect(
@@ -2194,8 +2179,7 @@ def test_page_search_badges_matching_tabs_and_parts_and_tracks_the_active_match(
     source = leaf_page(
         "Search tabs and parts",
         '<lf-parts id="page-parts">'
-        '<lf-part id="part-a" label="Overview">'
-        '<article class="layout-column">'
+        '<lf-part id="part-a" label="Overview" class="layout-column">'
         "<h1>Overview</h1>"
         '<lf-tabs id="demo-tabs">'
         '<lf-tab id="tab-a" label="First">'
@@ -2208,13 +2192,10 @@ def test_page_search_badges_matching_tabs_and_parts_and_tracks_the_active_match(
         "<p>copper three</p>"
         "</lf-tab>"
         "</lf-tabs>"
-        "</article>"
         "</lf-part>"
-        '<lf-part id="part-b" label="Details">'
-        '<article class="layout-column">'
+        '<lf-part id="part-b" label="Details" class="layout-column">'
         "<h1>Details</h1>"
         "<p>copper four</p>"
-        "</article>"
         "</lf-part>"
         "</lf-parts>",
         layout=None,
@@ -2222,10 +2203,14 @@ def test_page_search_badges_matching_tabs_and_parts_and_tracks_the_active_match(
     page = open_page(browser, serve(source))
     rendered(page)
 
-    parts_strip = page.locator("#page-parts > [data-lf-gen] .lf-tabstrip")
+    parts_strip = page.locator(
+        "#page-parts > [data-lf-gen] > .lf-tabs-view > .lf-tabstrip"
+    )
     expect(parts_strip).to_have_attribute("data-lf-down", "")
     parts_tabs = parts_strip.locator(".lf-tab-btn")
-    inner_tabs = page.locator("#demo-tabs > [data-lf-gen] .lf-tabstrip .lf-tab-btn")
+    inner_tabs = page.locator(
+        "#demo-tabs > [data-lf-gen] > .lf-tabs-view > .lf-tabstrip .lf-tab-btn"
+    )
     expect(parts_tabs).to_have_count(2)
     expect(inner_tabs).to_have_count(3)
 

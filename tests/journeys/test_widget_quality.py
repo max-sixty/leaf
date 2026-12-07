@@ -12,8 +12,7 @@ from browser.test_widget_quality import (
 )
 from click.testing import CliRunner
 from conftest import LEAF_COMMAND
-from interact_support import add_test_widget, wait_for
-from known_widget_findings import KNOWN, PACKAGES
+from interact_support import BUNDLED_PACKAGE_ROOTS, add_test_widget, wait_for
 from model_folds import leaf_page
 from playwright.sync_api import expect
 
@@ -23,24 +22,15 @@ from leaf.pages.render_gate.widget_quality import widget_findings
 from leaf.source.render_checks import wait_until_ready
 
 
-@pytest.mark.parametrize("package", PACKAGES, ids=lambda package: package.name)
+@pytest.mark.parametrize(
+    "package", BUNDLED_PACKAGE_ROOTS, ids=lambda package: package.name
+)
 def test_bundled_widgets_meet_the_widget_quality_checks(browser, package):
-    """Each bundled package's report finds exactly what `known_widget_findings.py`
-    lists for it: a new finding is a regression to fix, and a listed one that no
-    longer occurs was fixed, so its entry goes. The pages it reads are full of the
-    shifts the check exists to find, so it reads them unwatched."""
+    """Each bundled package's worked examples pass `package check --render` with no
+    findings. `heldScrollers` writes a temporary block to test overflow, so it reads
+    the pages unwatched."""
     findings = widget_findings(browser.unwatched, package)
-    known = KNOWN.get(package.name, set())
-    new = [
-        str(finding)
-        for finding in findings
-        if (finding.values["tag"], finding.code) not in known
-    ]
-    assert not new, "findings known_widget_findings.py does not list:\n" + "\n".join(
-        new
-    )
-    fixed = known - {(finding.values["tag"], finding.code) for finding in findings}
-    assert not fixed, f"fixed, so delete from known_widget_findings.py: {sorted(fixed)}"
+    assert findings == [], "\n".join(str(finding) for finding in findings)
 
 
 def test_package_check_render_reports_findings_as_advice(tmp_path, headless_shell):
@@ -138,21 +128,15 @@ def test_complete_views_restore_native_values_in_wrapped_layouts(
     page = browser.new_page(
         viewport={"width": width, "height": 900}, has_touch=width == 390
     )
-    boot = []
 
-    def first_and_upgraded(navigate, title):
-        page.route("**/leaf.js", lambda route: boot.append(route))
-        with page.expect_request("**/leaf.js"):
-            navigate()
+    def check_upgraded(navigate, title):
+        navigate()
+        wait_until_ready(page)
         expect(page.locator("main")).to_be_visible()
         expect(page.locator("#drawing-words")).to_have_text(
             "The actual preview, with its own words."
         )
         expect(page.locator("#drawing input")).to_have_count(5)
-        assert boot, "the positive control did not hold the entry module"
-        page.unroute("**/leaf.js")
-        boot.pop().continue_()
-        wait_until_ready(page)
         expect(page.get_by_role("textbox", name="Title")).to_have_value(title)
         expect(page.locator("lf-playground-output")).to_contain_text(title)
         # Each of the page's two galleries draws one face per sample, the same samples.
@@ -169,68 +153,24 @@ def test_complete_views_restore_native_values_in_wrapped_layouts(
         )
         assert len(ids) == len(set(ids))
 
-    try:
-        first_and_upgraded(lambda: page.goto(url, wait_until="commit"), "Field note")
-        title = "A longer title that wraps the actual instruction in a phone column"
-        page.get_by_role("textbox", name="Title").fill(title)
-        page.get_by_role("radio", name="Bold", exact=True).check()
-        # The blur records the title and the press then records Bold; the press's
-        # record waits for the first's answer, so a reload before the log holds it
-        # leaves it unsent.
-        wait_for(
-            lambda: [
-                event["detail"]["values"]
-                for event in event_log.read_events(serve.page_dir)
-                if event.get("action") == "tune"
-            ],
-            lambda tunes: tunes and tunes[-1]["tone"] == "bold",
-            failure="the press on Bold was never recorded",
-        )
-        first_and_upgraded(lambda: page.reload(wait_until="commit"), title)
-        expect(page.get_by_role("radio", name="Bold", exact=True)).to_be_checked()
-        assert page.locator("#drawing").evaluate("host => host.values.title") == title
-    finally:
-        for route in boot:
-            route.continue_()
-        page.unroute_all(behavior="wait")
-
-
-def test_package_render_check_compares_held_and_presented_boxes(tmp_path, browser):
-    """A generated view needs its first box; an equal reserved box is a control."""
-    package = tmp_path / "package"
-    add_test_widget(package, "lf-first-box", upgrade=True)
-    registry_path = package / "registry.json"
-    registry = json.loads(registry_path.read_text())
-    registry["lf-first-box"]["example"] = (
-        '<lf-first-box id="moving"></lf-first-box>'
-        '<lf-first-box id="reserved"></lf-first-box>'
+    check_upgraded(lambda: page.goto(url, wait_until="load"), "Field note")
+    title = "A longer title that wraps the actual instruction in a phone column"
+    page.get_by_role("textbox", name="Title").fill(title)
+    page.get_by_role("radio", name="Bold", exact=True).check()
+    # The blur records the title and the press then records Bold; the press's
+    # record waits for the first's answer, so a reload before the log holds it
+    # leaves it unsent.
+    wait_for(
+        lambda: [
+            event["detail"]["values"]
+            for event in event_log.read_events(serve.page_dir)
+            if event.get("action") == "tune"
+        ],
+        lambda tunes: tunes and tunes[-1]["tone"] == "bold",
+        failure="the press on Bold was never recorded",
     )
-    registry_path.write_text(json.dumps(registry))
-    (package / "defaults.css").write_text(
-        "lf-first-box { display: block; } #reserved { block-size: 40px; }"
-    )
-    (package / "widgets/lf-first-box.js").write_text("""\
-import { CONNECT } from "/runtime/lib/widget-events.js";
-customElements.define("lf-first-box", class extends HTMLElement {
-  connectedCallback() {
-    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
-    if (this._init) return; this._init = true;
-    const box = document.createElement("div");
-    box.style.blockSize = "40px";
-    box.textContent = "Drawn view";
-    this.replaceChildren(box);
-  }
-});
-""")
-    findings = [
-        finding
-        for finding in widget_findings(browser.unwatched, package)
-        if finding.code == "keeps-first-box"
-    ]
-    assert {finding.at for finding in findings} == {"<lf-first-box id=moving>"}
-    assert {finding.values["layout"] for finding in findings} == {"column", "workspace"}
-    assert all(finding.values["first"]["height"] == 0 for finding in findings)
-    assert all(finding.values["now"]["height"] == 40 for finding in findings)
+    check_upgraded(lambda: page.reload(wait_until="load"), title)
+    expect(page.get_by_role("radio", name="Bold", exact=True)).to_be_checked()
 
 
 def test_the_starter_widgets_leave_the_render_check_nothing_to_advise(

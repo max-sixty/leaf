@@ -29,6 +29,8 @@ import {
 } from "../../readings/passages.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { agentAtom, documentChangesAtom } from "../../state/semantic-state.js";
+import { readPageSourceIndex } from "../../state/widget-output.js";
+import { sourceParentsOf,                    } from "../../readings/authored-tree.js";
 import { readAtom,               } from "../../base/state-atom.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 import { composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";
@@ -89,10 +91,9 @@ import { anchorPlacement,             } from "./anchor-placement.js";
 // inside one widget keep their order among themselves. A place in no tree at all — an
 // element a version activation has replaced — is no place, which is the same answer an
 // anchor that resolves nowhere gets.
-// Each reader here takes `get` (`threadPlace`, `resolveThreadPlace`), and follows
+// Each reader here takes `get` (`resolveThreadPlace`, `draftPlace`), and follows
 // through it the page as it is presented (`presentDocument`), placement, and what
 // settled away; a reading made once passes `readAtom`.
-
 
 // What settled away is read whether or not a place stands, since words a decision
 // retired stand nowhere (`resolveAnchor`) until the decision is undone.
@@ -102,14 +103,6 @@ const pagePlace = (
 )                 => {
   const away = settledAway(get, place);
   return place?.isConnected && !leafSurface(place) && !away ? place : null;
-};
-
-export const threadPlace = (get          , t           , placedAt          ) => {
-  get(documentChangesAtom);
-  return pagePlace(
-    get,
-    placedAt(t.id)?.place ?? (t.anchor ? sectionOf(t.anchor) : null),
-  );
 };
 
 /** Where anchor placement puts a thread, saved comment draft, or pending composer on the
@@ -185,6 +178,121 @@ export function resolveThreadPlace(
   );
 }
 
+/** Where a saved comment draft stands on the authored page: anchor placement's resolved
+ *  element, falling back to `sectionOf` for detached quotes, excluding Leaf's own
+ *  surfaces and settled-away suggestion slots. */
+export const draftPlace = (
+  get          ,
+  draft                                                                    ,
+)                 => {
+  get(documentChangesAtom);
+  return pagePlace(
+    get,
+    savedDraftPlace(get, draft.context)?.place ??
+      (draft.anchor ? sectionOf(draft.anchor) : null),
+  );
+};
+
+
+
+
+
+
+
+/** File `items` once under every ancestor DOM `Node`, `SourceElement`, and `id` above
+ *  each item's resolved place (climbing `composedParentNode` and any unmounted `Source`
+ *  parents), so regional queries by `Node`, `SourceElement`, or id are O(1). */
+export function filedForRegions   (
+  items              ,
+  atDom                          ,
+  atSource                                    ,
+  sourceParents                                            ,
+)                  {
+  const byNode = new Map           ();
+  const bySource = new Map                    ();
+  const byId = new Map             ();
+  const push =    (map             , key   , item   ) => {
+    const held = map.get(key);
+    if (held) held.push(item);
+    else map.set(key, [item]);
+  };
+  for (const item of items) {
+    const seenSource = new Set               ();
+    const seenId = new Set        ();
+    const climbSource = (start                                  ) => {
+      for (
+        let cur                            = start ?? undefined;
+        cur && !seenSource.has(cur);
+        cur = sourceParents?.get(cur)
+      ) {
+        seenSource.add(cur);
+        push(bySource, cur, item);
+        const id = cur.attrs.id;
+        if (id && !seenId.has(id)) {
+          seenId.add(id);
+          push(byId, id, item);
+        }
+      }
+    };
+    const dom = atDom(item);
+    if (dom) {
+      for (let node              = dom; node; node = composedParentNode(node)) {
+        push(byNode, node, item);
+        if (node instanceof Element) {
+          const src = node.lfSourceNode                             ;
+          if (src && !seenSource.has(src)) {
+            seenSource.add(src);
+            push(bySource, src, item);
+          }
+          if (node.id && !seenId.has(node.id)) {
+            seenId.add(node.id);
+            push(byId, node.id, item);
+          }
+        }
+      }
+      if (sourceParents) {
+        for (const src of [...seenSource]) {
+          const parent = sourceParents.get(src);
+          if (parent && !seenSource.has(parent)) climbSource(parent);
+        }
+      }
+    } else if (atSource) {
+      climbSource(atSource(item));
+    }
+  }
+  for (const list of byNode.values()) Object.freeze(list);
+  for (const list of bySource.values()) Object.freeze(list);
+  for (const list of byId.values()) Object.freeze(list);
+  return { byNode, bySource, byId };
+}
+
+export function lookupRegion   (
+  filing                 ,
+  region              ,
+  empty              ,
+)               {
+  if (typeof region === "string") return filing.byId.get(region) ?? empty;
+  if ("tag" in region) return filing.bySource.get(region) ?? empty;
+  return filing.byNode.get(region) ?? empty;
+}
+
+export function hasRegion   (filing                 , region              )          {
+  if (typeof region === "string") return filing.byId.has(region);
+  if ("tag" in region) return filing.bySource.has(region);
+  return filing.byNode.has(region);
+}
+
+export function nodeInRegion(node             , region              )          {
+  if (!node) return false;
+  if (typeof region !== "string" && !("tag" in region)) return under(node, region);
+  for (let cur              = node; cur; cur = composedParentNode(cur)) {
+    if (!(cur instanceof Element)) continue;
+    if (typeof region === "string" ? cur.id === region : cur.lfSourceNode === region)
+      return true;
+  }
+  return false;
+}
+
 // `items` filed under each node above where each stands (`at`), in their order: each
 // climbs once to the top of the page, shadow trees included.
 export function filedAbove   (items              , at                          ) {
@@ -213,10 +321,12 @@ export const pageFiling =    (file                      )               =>
 
 
 
-const NO_THREADS                    = Object.freeze([]);
 
-// Every placed thread filed once under each ancestor of its resolved element, with one
-// page-wide `places` map (O(items) map entries).
+const NO_THREADS                    = Object.freeze([]);
+const NO_PLACES                               = new Map();
+
+// Every placed thread filed once under each ancestor of its resolved element (by DOM
+// Node, SourceElement, and id), with one page-wide `places` map (O(items) entries).
 const filedThreads = pageFiling((get) => {
   const places = new Map                 ();
   const placed           = [];
@@ -226,9 +336,14 @@ const filedThreads = pageFiling((get) => {
     places.set(thread.id, place);
     placed.push(thread);
   }
-  const byRegion = filedAbove(placed, (thread) => places.get(thread.id) ?? null);
-  for (const list of byRegion.values()) Object.freeze(list);
-  return { byRegion, places };
+  const sourceParents = sourceParentsOf(readPageSourceIndex(get));
+  const regions = filedForRegions(
+    placed,
+    (thread) => places.get(thread.id) ?? null,
+    undefined,
+    sourceParents,
+  );
+  return { regions, places };
 });
 
 /** Threads whose anchor names `section` (even when currently unplaced, as in a collapsed
@@ -240,20 +355,23 @@ export const threadsInSection = (get          , section        )                
 
 
 /** The page's threads, or those whose resolved anchor stands inside `region`, with each
- *  thread's resolved element in `places`, read through `get`. A region's follow the
- *  threads' placement and the page as it is presented (`presentDocument`). */
-export function readThreads(get          , region       )                              {
+ *  thread's resolved element in `places`, read through `get`. Accepts a live DOM `Node`,
+ *  a `SourceElement`, or a region id string; all three read the same filed placement. */
+export function readThreads(
+  get          ,
+  region               ,
+)                              {
   const page = get(threadCollectionAtom);
   if (region === undefined) return page;
-  const { byRegion, places: pagePlaces } = get(filedThreads);
-  const threads = byRegion.get(region) ?? NO_THREADS;
+  const { regions, places: pagePlaces } = get(filedThreads);
+  const threads = lookupRegion(regions, region, NO_THREADS);
   let places                                      = null;
   return {
     phase: page.phase,
     threads,
     get places() {
       if (places) return places;
-      if (!threads.length) return (places = new Map                 ());
+      if (!threads.length) return (places = NO_PLACES);
       const scoped = new Map                 ();
       for (const thread of threads) {
         const at = pagePlaces.get(thread.id);

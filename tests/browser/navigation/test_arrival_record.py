@@ -520,9 +520,11 @@ def test_a_key_before_back_taken_before_leaf_starts_leaves_the_entry_its_record(
     module = []
     try:
         leaf_reloads_with_its_module_held(page, serve, module)
-        # A key the hold doesn't keep acts at once, here scrolling the page.
+        # A key the hold doesn't keep acts at once and counts as input on this entry.
         page.keyboard.press("ArrowDown")
-        page.wait_for_function("scrollY > 0")
+        page.wait_for_function(
+            'Reflect.get(window, Symbol.for("leaf.inputs")).count > 0'
+        )
         page.evaluate("history.back()")
         page.wait_for_function(
             f"new URL(location.href).searchParams.get('thread') === '{first}'"

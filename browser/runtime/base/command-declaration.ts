@@ -85,6 +85,7 @@ export type ScopeOptions = {
 export type ScopeDeclaration = ScopeOptions & {
   title: string | null;
   rows: readonly DeclaredCommand[];
+  identity?: object;
 };
 export type ScopeCapability = { scope: DeclaredScope };
 
@@ -161,7 +162,7 @@ type DrawnRouteInput<Msg> = {
 
 type DrawnRowInput<Msg> = {
   id: string;
-  message?: Msg | undefined;
+  message?: Msg | ((binding: string) => Msg) | undefined;
   run?: (() => unknown) | undefined;
   runKey?: ((binding: string) => unknown) | undefined;
   control?: DrawnControlTarget;
@@ -351,6 +352,7 @@ export function bindDrawnScope<Msg>(
   send: (message: Msg) => void,
 ): ScopeOptions & {
   at?: Element;
+  identity?: object;
   title: string | null;
   rows: readonly DeclaredCommand[];
 } {
@@ -358,6 +360,7 @@ export function bindDrawnScope<Msg>(
   const boundScopeWhen = bindWhen(scopeWhen);
   return {
     ...rest,
+    identity: scope,
     ...(boundScopeWhen !== undefined && { when: boundScopeWhen }),
     rows: rows.map((written) => {
       const { message, control, bindingBadge, when, routes, ...row } = written;
@@ -373,7 +376,13 @@ export function bindDrawnScope<Msg>(
       );
       const bound: Record<string, unknown> = {
         ...row,
-        ...(message !== undefined && { run: () => send(message) }),
+        ...(message !== undefined &&
+          (typeof message === "function"
+            ? {
+                runKey: (binding: string) =>
+                  send((message as (key: string) => Msg)(binding)),
+              }
+            : { run: () => send(message) })),
         ...(boundRowWhen !== undefined && { when: boundRowWhen }),
         ...(control !== undefined && {
           control: bindControlTarget(control, node, controls),

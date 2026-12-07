@@ -549,8 +549,9 @@ input[data-lf-voice="leaf"]::placeholder {
   align-self: center;
 }
 /* Scroll surfaces contain out-of-flow descendants and opt into keyboard reach and
- * continuation cues. Their owner declares overflow, including at breakpoints. A text
- * field holds none: its closed tree lays its words and placeholder in one grid cell
+ * continuation cues. `.lf-scroll` defaults to horizontal scrolling in `idioms.css`
+ * (`@layer lf-idioms`), while `[data-lf-scroll]` leaves overflow to its widget's CSS. A
+ * text field holds none: its closed tree lays its words and placeholder in one grid cell
  * (text-field.js), so it stays unpositioned, which Chromium's hit test, visiting every
  * positioned box on every call, would otherwise pay for in each field on the page. */
 :where(.lf-scroll:not(leaf-text)),
@@ -1332,6 +1333,10 @@ input[data-lf-voice="leaf"]::placeholder {
 
 .lf-picture:hover {
   box-shadow: none;
+}
+/* A standalone `/media/…` image marked zoomable by records/media.js. */
+:where(img[data-lf-media-zoom]) {
+  cursor: zoom-in;
 }
 /* The fold face: the line a folded group stands as, which opens and closes it, a
    settled decision's (lf-options-settled.js). It runs the group's width, its words at

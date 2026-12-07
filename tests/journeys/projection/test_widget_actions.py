@@ -92,9 +92,8 @@ def test_a_settled_holder_in_a_reply_joins_the_panel_wearing_its_mark(
     expect(page.locator("#rq-next")).to_be_hidden()
 
 
-@pytest.mark.parametrize("shadow", [False, True])
 def test_withdrawing_a_custom_settlement_clears_the_layers_mark(
-    browser, serve, tmp_path, monkeypatch, shadow
+    browser, serve, tmp_path, monkeypatch
 ):
     """A custom deciding payload can drive a widget's presentation alongside the
     layer's retirement. Undo clears both its presentation and the retired slot."""
@@ -103,8 +102,6 @@ def test_withdrawing_a_custom_settlement_clears_the_layers_mark(
     registry_path = tmp_path / ".leaf" / "registry.json"
     declarations = json.loads(registry_path.read_text())
     holder = declarations["lf-trial"]
-    if shadow:
-        holder["shadow"] = True
     holder["attributes"]["properties"]["decision"] = {"enum": ["open", "shelved"]}
     holder["attributes"].setdefault("required", []).append("decision")
     holder["example"] = holder["example"].replace(
@@ -114,23 +111,29 @@ def test_withdrawing_a_custom_settlement_clears_the_layers_mark(
     decide["detail"]["properties"]["decision"] = {"enum": ["open", "shelved"]}
     decide["detail"]["required"].append("decision")
     registry_path.write_text(json.dumps(declarations))
-    stage = "shadowStage(this, [...this.children]);" if shadow else ""
-    if shadow:
-        (tmp_path / ".leaf" / "widget-shadow.css").write_text(
-            "lf-current, lf-proposed { display: block; }"
-        )
     (tmp_path / ".leaf" / "widgets" / "lf-trial.js").write_text(
-        """import { shadowStage } from "/runtime/widget-api.js";
-import { keeps } from "/runtime/lib/keeps.js";
-import { CONNECT } from "/runtime/lib/widget-events.js";
-customElements.define("lf-trial", class extends HTMLElement {
-  connectedCallback() {
-    if (!this._init) { this._init = true; STAGE }
-    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
-  }
-  set state(state) { keeps(this, "decision", state.decide.detail.decision ?? "open"); }
+        """import { Html, Schema } from "/vendor/effect-ui.js";
+import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
+
+const Trial = Html.component({
+  name: "lf-trial",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => {
+    const decision = h.props.state?.decide?.detail?.decision ?? "open";
+    return h.div
+      .style({ display: "contents" })
+      .attr("data-decision", decision)
+      .children(drawAuthored(h, h.props.children ?? []));
+  },
 });
-""".replace("STAGE", stage)
+
+export default defineWidget("lf-trial", Trial);
+"""
     )
     page_html = TWO_HOLDER_PAGE.replace(
         '<lf-trial id="th-cache">', '<lf-trial id="th-cache" decision="open">'
@@ -148,8 +151,9 @@ customElements.define("lf-trial", class extends HTMLElement {
         },
     )
     page = open_page(browser, url)
-    assert page.locator("#th-cache").evaluate("el => Boolean(el.shadowRoot)") is shadow
-    expect(page.locator("#th-cache")).to_have_attribute("decision", "shelved")
+    expect(page.locator("#th-cache [data-decision]")).to_have_attribute(
+        "data-decision", "shelved"
+    )
     expect(page.locator("#th-cache")).to_have_attribute("data-lf-state", "shelve")
     expect(page.locator("#th-cache lf-proposed")).to_have_attribute(
         "data-lf-retired", ""
@@ -161,7 +165,9 @@ customElements.define("lf-trial", class extends HTMLElement {
         {"kind": "undo", "author": "user", "undoes": decision["id"]},
     )
     told(page)
-    expect(page.locator("#th-cache")).to_have_attribute("decision", "open")
+    expect(page.locator("#th-cache [data-decision]")).to_have_attribute(
+        "data-decision", "open"
+    )
     expect(page.locator("#th-cache")).not_to_have_attribute(
         "data-lf-state", re.compile(r".+")
     )

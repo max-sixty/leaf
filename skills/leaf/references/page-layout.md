@@ -2,8 +2,8 @@
 
 ## Layouts
 
-A Layout is a class that arranges the box it is on. Put one on `main`—or on a child of a
-Layout-less `main`, such as each part in a page of parts ("A page of parts"):
+A Layout is a class that arranges the box it is on. Put one on `main`, on a child of a
+Layout-less `main`, or directly on each part in a page of parts ("A page of parts"):
 
 | Class              | The page                                                            |
 | ------------------ | ------------------------------------------------------------------- |
@@ -37,8 +37,8 @@ gap, or order. Use a Layout where one fits; otherwise write your own grid or fle
 
 ## A page of parts
 
-Write one set of parts, such as `lf-parts`, in a `main` that carries no Layout, and give
-each part one child carrying that part's Layout:
+Write one set of parts, such as `lf-parts`, in a `main` that carries no Layout, and put
+each part's Layout class directly on that `lf-part`:
 
 ```html
 <main>
@@ -46,11 +46,16 @@ each part one child carrying that part's Layout:
     <h1>Floating comment panel</h1>
   </header>
   <lf-parts id="parts">
-    <lf-part id="try" label="Try" summary="The panel, live">
-      <div class="layout-workspace">…</div>
+    <lf-part id="try" label="Try" summary="The panel, live" class="layout-workspace">
+      …
     </lf-part>
-    <lf-part id="proposal" label="Proposal" summary="What changes and why">
-      <article class="layout-column">…</article>
+    <lf-part
+      id="proposal"
+      label="Proposal"
+      summary="What changes and why"
+      class="layout-column"
+    >
+      …
     </lf-part>
   </lf-parts>
 </main>

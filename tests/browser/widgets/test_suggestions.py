@@ -613,7 +613,7 @@ def test_a_refused_undo_keeps_the_outcome_and_its_undo(browser, serve):
     expect(page.locator("#sug")).to_have_attribute("data-lf-state", "reject")
     expect(row.locator(".lf-margin-receipt")).to_have_count(0)
     expect(panel_field(page)).to_have_attribute(
-        "placeholder", re.compile("Couldn't take this")
+        "placeholder", re.compile("Couldn't undo")
     )
     consume_browser_errors(page, http_error_console(400))
     page.unroute("**/api/event")
@@ -1001,7 +1001,7 @@ def test_a_refused_decision_returns_to_pending(held_events, serve):
     # And the page's own count is derived from that, so it comes back too.
     expect_accept_all(page, 3)
     expect(panel_field(page)).to_have_attribute(
-        "placeholder", re.compile("Couldn't take this")
+        "placeholder", re.compile("Couldn't save the update")
     )
     assert actions(serve.page_dir) == []
 

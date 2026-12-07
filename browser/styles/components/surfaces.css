@@ -336,9 +336,11 @@ button.lf-inline-action,
 /* A control a line tall or shorter meets the aim floor with a reach: a box of its own
    that paints nothing, standing out from its face to the floor on each axis the face
    is shorter, so a finger's floor grows no place the control stands in. The reach lies
-   in the room a place keeps around its controls, at least `--lf-reach-room` where
-   something else takes presses, and the aim sweeps (tests/page_scripts/aims.js) press
-   its ends to find one cut short or lying over another control. Sideways these
+   in the room a place keeps around its controls: at least the control's own reach
+   (`--lf-reach-room` for a line-tall control) where something else takes presses, and
+   both reaches between two such controls, as between wrapped rows of buttons. The aim
+   sweeps (tests/page_scripts/aims.js) scroll each control into view and press its
+   reach's ends to find one cut short or lying over another control. Sideways these
    controls are floor-wide boxes, so a place keeps room by the box's width, not the
    face's. A native field, picker or range can draw no box, so it stands at the line;
    a row of a stack, such as a group's Done, has no room for a reach and keeps the
@@ -1230,6 +1232,15 @@ button.lf-thread-news {
 /* A deleted message keeps its place, saying so in Leaf's voice (messages.js). */
 .lf-msg-deleted {
   color: var(--lf-muted);
+}
+/* A message the user is taking back stands in its place in a deleted message's ink
+   until the log's answer says what it becomes (state/thread/model.js, `foldThreads`).
+   A reaction's emoji takes no ink, so it fades. */
+.lf-msg[data-lf-withdrawing] > .lf-msg-body {
+  color: var(--lf-muted);
+}
+.lf-msg[data-lf-withdrawing] > .lf-msg-body .lf-react-said {
+  opacity: 0.5;
 }
 /* A thread projected inline uses the same receipt emphasis as the panel. Its words take
    their speaker's face (controls.css), so the colour alone sets them apart. */

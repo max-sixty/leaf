@@ -1,6 +1,6 @@
 """Declaration-driven state and retirement projections."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cached_property
 from typing import NamedTuple
 
@@ -136,9 +136,9 @@ def authored_rank(index: int) -> str:
 class StateProjection:
     """The durable widget state declared by one page and log window.
 
-    `absorbed` holds the moves whose unit this document writes into the move's
-    container (`move_absorbed`). An absorbed move still stands, but no longer
-    places its unit: the markup does.
+    `ranks` holds, by move id, the rank a revision through this document translated
+    a standing move to (`translated_ranks`); every other move stands at the rank it
+    names.
 
     `in_force` holds every action that survives, neither taken back nor taken out by
     a version, by id, each as it stands (`events.InForce`): where a version rewrote a
@@ -157,7 +157,7 @@ class StateProjection:
     report_settlements: dict
     classified: dict
     in_force: dict
-    absorbed: frozenset = frozenset()
+    ranks: dict = field(default_factory=dict)
 
     @cached_property
     def actions_by_owner(self) -> dict[str, dict]:
@@ -300,7 +300,10 @@ def state_projection(
     specs = {}
     # Each widget verb's current definition, read once for every event that names it.
     definitions = {}
+    ranks = {}
     for event in events:
+        if "replaced" in event and (upto is None or event["revision"] <= upto):
+            ranks.update(event["replaced"]["ranks"])
         if event["kind"] == "undo":
             in_force.withdraw(event["undoes"])
             continue
@@ -364,20 +367,6 @@ def state_projection(
     }
     desired = {coordinate: entries[-1] for coordinate, entries in reports.items()}
     desired.update(actions)
-    # Only a page move records the container it was made among, since a message's
-    # markup never changes once logged, and only one made on an earlier revision than
-    # this document can find its container authored otherwise.
-    moves = [
-        (event, spec)
-        for _coordinate, (event, spec) in classified.values()
-        if "among" in event["meaning"] and (upto is None or event["revision"] < upto)
-    ]
-    absorbed = frozenset()
-    if moves:
-        orders = AuthoredOrders(byid, registry)
-        absorbed = frozenset(
-            event["id"] for event, spec in moves if move_absorbed(event, spec, orders)
-        )
     return StateProjection(
         actions,
         reports,
@@ -385,7 +374,7 @@ def state_projection(
         settlement_versions,
         classified,
         in_force.standing(),
-        absorbed,
+        ranks,
     )
 
 
@@ -409,14 +398,13 @@ def thread_markup_reading(events: list, registry: dict) -> ThreadMarkupReading:
 def projected_action_holders(
     projection: StateProjection, byid: dict, registry: dict
 ) -> dict[str, dict]:
-    """Unit id → its enclosing vocabulary widget after position records in force
-    no later revision has absorbed; an absorbed move leaves its unit where the
-    markup has it. Only units `byid` holds are read."""
+    """Unit id → its enclosing vocabulary widget after position records in force.
+    Only units `byid` holds are read."""
     holders = {}
     for unit, unit_rec in byid.items():
         for event, spec in projection.desired_by_unit.get(unit, ()):
             record = spec.get("record") or {}
-            if record.get("kind") != "position" or event["id"] in projection.absorbed:
+            if record.get("kind") != "position":
                 continue
             target = byid.get(event["detail"]["value"])
             if target:
@@ -572,25 +560,74 @@ class AuthoredOrders:
         return self._orders.get((owner, record["within"]), {})
 
 
-def move_absorbed(event: dict, spec: dict, orders: AuthoredOrders) -> bool:
-    """Whether this document, whose `AuthoredOrders` are `orders`, has written a
-    move's unit into its container: it authors the unit there, and the units of the
-    container the move's revision listed (`meaning.among`) stand in another order
-    beside it. For a move into the container that holds whenever the unit is
-    authored there; for a move within it, once the version reorders those units.
-    A version that only adds or removes other units hasn't written the move, so its
-    rank goes on placing the unit in its container. The rank was read among the
-    move's revision's units and authored units rank by index, so the unit shifts
-    from its gap by up to as many places as the version adds or removes before it,
-    still in the container.
-    An absorbed move still stands but no longer places its unit: the markup does."""
-    unit = event["meaning"]["unit"]
-    authored = orders.of(event["widget"], spec["record"]).get(event["detail"]["value"])
-    if not authored or unit not in authored:
-        return False
-    among = event["meaning"]["among"]
-    listed, kept = {*among, unit}, set(authored)
-    return [u for u in authored if u in listed] != [u for u in among if u in kept]
+def translated_ranks(previous: PageReading, current: SourceReading) -> dict[str, str]:
+    """Move id → the rank each standing page move takes in `current`, the revision
+    replacing `previous`, for each container both author, `current` in another order.
+
+    A moved unit keeps its place right after the nearest unit before it in
+    `previous`'s fold that `current` still authors in the container and that no
+    move in force places, or at the start where none does. Units that move after
+    the same unit keep their order, right after it in `current`, ahead of any unit
+    `current` puts there. Each rank is read on `previous` as `previous.projection`
+    places it, and every standing move takes one, the ones a winner hides included,
+    so an undo that reveals a move finds it in `current`'s ranks too. A container
+    `previous` lacks has no order to translate from, so moves into it keep theirs."""
+    projection = previous.projection
+    then, now = AuthoredOrders.read(previous.reading), AuthoredOrders.read(current)
+    # (widget, verb) → the units a move in force places, as `folded_positions` places
+    # them (into a container the markup authors), and → its record and its standing
+    # moves by container.
+    placed, standing = {}, {}
+    for (owner, unit, verb), (event, spec) in projection.actions.items():
+        record = spec.get("record") or {}
+        if record.get("kind") == "position" and event["detail"]["value"] in then.of(
+            owner, record
+        ):
+            placed.setdefault((owner, verb), set()).add(unit)
+    for identity in projection.in_force:
+        _coordinate, (event, spec) = projection.classified[identity]
+        if (spec.get("record") or {}).get("kind") == "position":
+            _record, into = standing.setdefault(
+                (event["widget"], event["action"]), (spec["record"], {})
+            )
+            into.setdefault(event["detail"]["value"], []).append(event)
+
+    ranks = {}
+    for (owner, verb), (record, into) in standing.items():
+        before, after = then.of(owner, record), now.of(owner, record)
+        moved = placed.get((owner, verb), set())
+        for container, events in into.items():
+            units = after.get(container)
+            if units is None or before.get(container, units) == units:
+                continue
+            kept = {
+                unit: index for index, unit in enumerate(units) if unit not in moved
+            }
+            # The units that anchor a move: unmoved in `previous`, kept by `current`,
+            # by their rank in `previous`.
+            anchors = [
+                (authored_rank(index), unit)
+                for index, unit in enumerate(before[container])
+                if unit in kept
+            ]
+            at, behind, count = 0, None, 0
+            for key, _seq, identity in sorted(
+                (
+                    (
+                        projection.ranks.get(event["id"], event["detail"]["rank"]),
+                        event["meaning"]["unit"],
+                    ),
+                    event["seq"],
+                    event["id"],
+                )
+                for event in events
+            ):
+                while at < len(anchors) and anchors[at] < key:
+                    behind, count, at = anchors[at][1], 0, at + 1
+                floor = "" if behind is None else authored_rank(kept[behind])
+                ranks[identity] = floor + "0" + authored_rank(count)
+                count += 1
+    return ranks
 
 
 def folded_positions(
@@ -603,9 +640,10 @@ def folded_positions(
     """Container id → its units in the order the fold leaves on the markup whose
     `AuthoredOrders` are `orders`, which `projection` folds.
 
-    Authored units rank by authored index; each move in force this markup has not
-    absorbed (`StateProjection.absorbed`) puts its unit in its container at the rank
-    it names, and a container lists its units by rank, ties by id. `state/projection/model.js`'s
+    Authored units rank by authored index; each move in force puts its unit in its
+    container at its rank, the one a revision translated it to
+    (`StateProjection.ranks`) or else the one it names, and a container lists its
+    units by rank, ties by id. `state/projection/model.js`'s
     `foldWidgetStates` is the browser's reading of the same rule."""
     order = orders.of(owner, record)
     ranks = {
@@ -614,26 +652,16 @@ def folded_positions(
         for index, unit in enumerate(units)
     }
     where = {unit: container for container, units in order.items() for unit in units}
-    moves = sorted(
-        (
-            (unit, entry)
-            for (_owner, unit, action), entry in projection.desired_by_owner.get(
-                owner, ()
-            )
-            if action == verb
-        ),
-        key=lambda item: item[1][0]["seq"],
-    )
-    for unit, (event, _spec) in moves:
+    for (_owner, unit, action), (event, _spec) in projection.desired_by_owner.get(
+        owner, ()
+    ):
+        if action != verb:
+            continue
         destination = event["detail"]["value"]
-        if (
-            destination not in order
-            or unit not in ranks
-            or event["id"] in projection.absorbed
-        ):
+        if destination not in order or unit not in ranks:
             continue
         where[unit] = destination
-        ranks[unit] = event["detail"]["rank"]
+        ranks[unit] = projection.ranks.get(event["id"], event["detail"]["rank"])
     placed = {container: [] for container in order}
     for unit, container in where.items():
         placed[container].append(unit)

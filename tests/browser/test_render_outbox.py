@@ -795,13 +795,11 @@ def test_undo_puts_a_card_back_where_the_version_had_it(browser, serve):
     ]
 
 
-def test_undo_reaches_the_gestures_made_on_the_version_being_read(browser, serve):
-    """Where a unit has no earlier action, the state a move is taken back to is what
-    this version's markup arrived showing — and a version written around the
-    decision shows the decision. So on v2 the authored placement of a card moved on
-    v1 is where the move put it, and a press offered there would paint nothing at
-    all. The thread is not scoped this way and must not be: a thread outlives
-    the version it was opened on, which is why resolve carries no version."""
+def test_undo_takes_back_a_move_a_version_wrote_in(browser, serve):
+    """A move made on v1 stays the user's to take back on a v2 that writes it in.
+    Where a unit has no earlier action, the state a move is taken back to is what
+    this version's markup arrived showing, so the press withdraws the move and the
+    card stays where v2 authors it."""
     page = open_page(browser, live_url(serve(BOARD_PAGE)))
     page.locator("#card-baffle .lf-grip").focus()
     page.keyboard.press("Enter")
@@ -822,15 +820,14 @@ def test_undo_reaches_the_gestures_made_on_the_version_being_read(browser, serve
     stamp_page(d, carried, "carried")
     wait_for_revision(page, 2)
     expect(page.locator("#col-done #card-baffle")).to_have_count(1)
-    undo_offered(page, offered=False)
+    undo_offered(page)
     page.keyboard.press("ControlOrMeta+z")
     told(page)
-    # An undo posts no action, so counting actions says nothing about whether the
-    # press was refused — it stays at one either way, which is the assertion passing
-    # in exactly the failure the test is named for. The log holding no withdrawal is
-    # what says it, and the card still being where the move put it is what that means
-    # on the page.
-    assert [e["kind"] for e in events_model.read_events(d) if e["kind"] == "undo"] == []
+    # An undo posts no action, so the log holding the withdrawal is what says the
+    # press was taken, and the card staying in Done is what that means on the page.
+    assert [e["kind"] for e in events_model.read_events(d) if e["kind"] == "undo"] == [
+        "undo"
+    ]
     expect(page.locator("#col-done #card-baffle")).to_have_count(1)
 
 
@@ -2041,7 +2038,7 @@ def test_a_server_that_cannot_take_a_gesture_yet_says_so_and_keeps_it(browser, s
     for key in ["Enter", "ArrowRight", "Enter"]:
         page.keyboard.press(key)
     holding(page, refused, 2, "the move the server would not take yet")
-    expect_panel_says(page, "Not through yet")
+    expect_panel_says(page, "Update not through yet")
     # The same gesture throughout: a refusal that admits nothing cannot mint a second.
     assert len(set(refused)) == 1
 

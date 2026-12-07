@@ -101,8 +101,6 @@ export type LocalEdit = Extract<Command, { kind: "edit" }> & {
   pending: true;
   plainText?: string;
 };
-/** A user's edit as a thread holds it, with the words it replaced. */
-type Revision = (EventMap["edit"] | LocalEdit) & { was: string };
 /** What the ledger hands `foldThreads`: each message or rewrite as the thread draws it,
  * each settlement, and each undo. */
 export type ThreadGesture =
@@ -112,13 +110,13 @@ export type ThreadGesture =
   | Extract<Command, { kind: "undo" }>;
 /** A message as a served thread holds it (`Message` in `state.schema.json`): a logged
  * comment or reply naming its current content version. Its `edited` joins a rewrite
- * this tab has not sent yet, which has no `seq`, and its `withdrawn` an undo this tab
- * has not sent yet, which has no id or time. */
+ * this tab has not sent yet, which has no `seq`, and `withdrawing` marks one this tab
+ * is taking back, or whose rewrite it is taking back, until the log answers. */
 type ServedMessage = Without<
   NonNullable<
     ServedState["browser"]
   >["views"][string]["thread"]["threads"][number]["msgs"][number],
-  "edited" | "withdrawn"
+  "edited"
 >;
 type Without<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 export type Message = Without<
@@ -128,7 +126,7 @@ export type Message = Without<
   agent?: string | null;
   pending?: boolean;
   edited?: { id: string; seq?: number; ts: string; was: string; pending?: true };
-  withdrawn?: { id: string; ts: string; was: string } | { was: string; pending: true };
+  withdrawing?: boolean;
   plainText?: string;
 };
 /** The id of the obligation record that speaks for a thread (`standing.leading`), or
@@ -143,12 +141,11 @@ export interface Thread {
   /** The element the thread is about, where the latest version doesn't hold it, as the
    * version that placed the thread on it read it (`served_state.thread.gone_element`). */
   gone_element: ServedThread["gone_element"];
-  revisions: readonly Revision[];
   resolved: CompleteUnion<
     | NonNullable<
         ServedState["browser"]
       >["views"][string]["thread"]["threads"][number]["resolved"]
-    | { author: "user"; pending: true }
+    | (Omit<Settlement, "localParent"> & { author: "user" })
   > | null;
   seat: string | null;
   summaries: readonly (Pick<
@@ -160,7 +157,11 @@ export interface Thread {
   unread: Readonly<Record<string, string>>;
   attention: Attention;
 }
+/** A settlement as this tab draws it before the log has it: under its pending id, with
+ * the clock its gesture gave it, and the `localParent` its pending parent went by. */
 type Settlement = Extract<Command, { kind: "resolve" | "unresolve" }> & {
+  id: string;
+  ts: string;
   localParent?: string;
 };
 type WidgetEvent = EventMap[WidgetKind];
@@ -177,7 +178,7 @@ export interface ProjectionEntry {
   spec: ActionSpec;
   value: unknown;
   restated?: readonly string[];
-  absorbed?: boolean;
+  rank?: string | null;
   stands?: boolean;
   scope?: string;
   terminal?: boolean;

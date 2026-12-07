@@ -97,7 +97,12 @@ from leaf.source import layer as layer_model
 from leaf.source import render_checks as render_checks_model
 from leaf.source.registry.contract import is_element_name
 from leaf.source.registry.validation import incoming_registry
-from leaf.source.render_checks import asked_again, rendered, wait_until_ready
+from leaf.source.render_checks import (
+    SERVED_TIMEOUT_MS,
+    asked_again,
+    rendered,
+    wait_until_ready,
+)
 from leaf_dev.example_data import authored_sources, named_source, seed_log
 from leaf_dev.page_fixtures import read_event_lines
 
@@ -3139,7 +3144,9 @@ def _short_aims(page, *, every_tab):
 
     def read(roots, where):
         nonlocal seen
-        measured = roots.evaluate_all(AIM_BOXES, selectors)
+        measured = roots.evaluate_all(
+            AIM_BOXES, {"selectors": selectors, "deadline": SERVED_TIMEOUT_MS}
+        )
         assert measured["floor"] == 44, f"a finger asked for {measured['floor']}px"
         seen += measured["seen"]
         for found in measured["short"]:

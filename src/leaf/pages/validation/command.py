@@ -29,6 +29,7 @@ from leaf.records.authored_checks.source import (
     moved_threads,
     source_advice,
 )
+from leaf.records.revision_publication import prospective_activation
 from leaf.serving.handover_pass import remember_reading
 from leaf.source.anchor_capture import undrawn_threads
 from leaf.source.browser_judged import needs_browser
@@ -104,13 +105,17 @@ def check_page(page_dir: Path, render: bool = False, *, screens: bool = True):
             return reported(0, found), None
         from leaf.pages.page_snapshot import capture_page_snapshot
 
+        # The candidate shows as putting it live would leave the page: with the
+        # record of what it replaces, such as the ranks it translates moves to.
+        activation = prospective_activation(page_dir, events, result)
         snapshot = capture_page_snapshot(
             page_dir,
             result.document,
             result.revision.candidate,
             url="/",
             artifact=result.artifact,
-        ).through(events[-1]["seq"] if events else 0)
+            log=[*events, activation] if activation else events,
+        )
 
     from leaf.pages.render_gate.command import browser_check
 

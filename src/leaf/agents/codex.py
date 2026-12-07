@@ -426,7 +426,7 @@ RECORD_SCHEMA = {
         ),
     ],
 }
-RECORD = Record("codex-delivery", RECORD_SCHEMA, since=75)
+RECORD = Record("codex-delivery", RECORD_SCHEMA, since=76)
 
 
 def read_record(path: Path) -> DeliveryRecord | None:

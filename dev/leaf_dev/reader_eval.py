@@ -56,9 +56,8 @@ def execute_scenario(
     work.mkdir(parents=True, exist_ok=True)
     source = work / "source.html"
     source.write_text(fixture(CASES[case]))
-    (work / "work-dir").write_text(str(work))
     run = Run("dashboard", payload, work, shots)
-    build_source(payload, run.state, source, work / "page")
+    build_source(payload, work / "state", source, work / "page")
     captured = capture_phase(run, 1, work / "page")
     captures = captured["captures"]
     return {

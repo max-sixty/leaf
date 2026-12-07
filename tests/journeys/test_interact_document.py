@@ -25,7 +25,6 @@ from interact_support import (
     page_packages,
     publish,
     read_page_data,
-    refused_on,
     stamp,
     state_json,
     suggest,
@@ -194,20 +193,17 @@ def test_a_version_that_leaves_the_moves_column_alone_needs_not_write_it(page_di
     assert _todo_order(page_dir) == ["a", "x", "b", "c"]
 
 
-def test_a_version_that_writes_the_move_owns_its_order(page_dir):
-    """Once a version writes the move, its markup is where the card stands: the rank
-    no longer places it, and the move is no longer the user's to take back, since
-    the markup would decide the order an undo restored."""
+def test_a_version_that_writes_the_move_in_leaves_it_the_users(page_dir):
+    """A version that writes the move in, beside a card it adds above, shows the
+    column as written, and the move is still the user's to take back: withdrawing it
+    leaves x where the version authored it."""
     move = _drop_x_between_a_and_b(page_dir)
     _write_board(page_dir, "naxbc")
     assert check(page_dir).exit_code == 0, check(page_dir).output
     publish(page_dir)
     assert _todo_order(page_dir) == ["n", "a", "x", "b", "c"]
-    with pytest.raises(events_model.EventRefused) as refused:
-        append_command(
-            page_dir, {"kind": "undo", "author": "user", "undoes": move["id"]}
-        )
-    assert refused_on(refused.value).code == "absorbed-move"
+    append_command(page_dir, {"kind": "undo", "author": "user", "undoes": move["id"]})
+    assert _todo_order(page_dir) == ["n", "a", "x", "b", "c"]
 
 
 def test_a_later_version_can_reposition_a_card_without_retracting_its_move(page_dir):

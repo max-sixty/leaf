@@ -55,6 +55,7 @@ import {
   readPageDrafts,
   readPublication,
   readPublicationCommit,
+  sha256Hex,
   STORE_FORMAT,
 } from "./storage";
 
@@ -412,6 +413,38 @@ export class LeafSession extends DurableObject<Env> {
     } catch (error) {
       return lostAttempt("disconnected", "Lost the container's connection", error, 500);
     }
+    // Verify bodies the container stamped with `Leaf-Body-SHA256` before forwarding
+    // them out of the container TCP relay, and strip the internal digest header.
+    const expectedDigest = response.headers.get("Leaf-Body-SHA256");
+    if (expectedDigest !== null) {
+      let bytes: ArrayBuffer;
+      try {
+        bytes = await response.arrayBuffer();
+      } catch (error) {
+        return lostAttempt(
+          "disconnected",
+          "Lost the container's connection",
+          error,
+          500,
+        );
+      }
+      const actualDigest = await sha256Hex(bytes);
+      if (actualDigest !== expectedDigest) {
+        return lostAttempt(
+          "corrupted",
+          "Corrupted container response body",
+          `digest mismatch (${bytes.byteLength} bytes, expected ${expectedDigest.slice(0, 12)}, got ${actualDigest.slice(0, 12)})`,
+          502,
+        );
+      }
+      const headers = new Headers(response.headers);
+      headers.delete("Leaf-Body-SHA256");
+      response = new Response(bytes, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+      });
+    }
     if (response.status < 500) return { response, failure: null };
     // Python names the session on its own answers (`Leaf-Session`,
     // `WebsitePageEndpoint`) and logs page_fault for them.
@@ -440,11 +473,15 @@ export class LeafSession extends DurableObject<Env> {
           : null;
     const first = await this.attempt(request);
     if (first.failure === null) return first.response;
-    const retry = first.failure.source === "disconnected" && replay !== null;
+    const retry =
+      (first.failure.source === "disconnected" ||
+        first.failure.source === "corrupted") &&
+      replay !== null;
     logHttpError(request, first.response, first.failure, retry);
     if (!retry) return first.response;
     await first.response.body?.cancel();
-    await this.recovered().catch(() => undefined);
+    if (first.failure.source === "disconnected")
+      await this.recovered().catch(() => undefined);
     const second = await this.attempt(replay);
     if (second.failure !== null)
       logHttpError(request, second.response, second.failure, false);
@@ -496,7 +533,7 @@ export class LeafSession extends DurableObject<Env> {
 
 type HttpFailure =
   | { source: "adapter" | "unclassified" }
-  | { source: "start" | "disconnected"; detail: string };
+  | { source: "start" | "disconnected" | "corrupted"; detail: string };
 
 interface Attempt {
   response: Response;
@@ -508,7 +545,7 @@ interface Attempt {
 // The platform's sentence about it is the log's `detail`; neither Python's body nor
 // the request URL is logged.
 function lostAttempt(
-  source: "start" | "disconnected",
+  source: "start" | "disconnected" | "corrupted",
   summary: string,
   error: unknown,
   status: number,

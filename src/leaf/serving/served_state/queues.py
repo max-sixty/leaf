@@ -7,9 +7,10 @@ request, a widget's input, or an update handed back for resending
 Each source owns completion: conversational requests take a reply, widgets take their
 declared answer, and only the agent ends a to-do.
 A browser view serves these lists and `page state` prints them, so their counts and
-membership agree. The browser places its own unresolved sends against the served
-lists (`browser/runtime/state/semantic-application.js`, `localQueues`); it never selects
-them again.
+membership agree. Which list a row stands on is a function of its record (`row_list`),
+so the browser keeps each served row, and places it and a row for each record its
+unresolved sends publish on the list its own record of the row says
+(`browser/runtime/state/semantic-application.js`, `localQueues`).
 
 On Me holds records whose next actor is the user. On <agent> holds the open update
 records the agent owes, then the agent's to-dos. A widget's obligation becomes the
@@ -83,10 +84,27 @@ def _ended_at(record: dict) -> str | None:
     return ((record["end"] or record["answer"] or {}).get("event") or {}).get("ts")
 
 
+def row_list(record: dict) -> str | None:
+    """The list a record's row stands on: `done` once it ended, `on_user` while the move
+    is the user's, and `on_agent` while it is the agent's on an update or a to-do. A
+    question whose move is the agent's stands on none, since the update or to-do it
+    waits on stands there for it."""
+    if not is_open(record):
+        return "done"
+    if record["next_actor"] == "user":
+        return "on_user"
+    if record["next_actor"] == "agent" and record["source"]["kind"] in {
+        "update",
+        "todo",
+    }:
+        return "on_agent"
+    return None
+
+
 def _on_user(records: list[dict], threads: dict, within: dict) -> list[dict]:
     """On Me's rows, one per place the user has a move at: requests, then the updates
     to send again."""
-    users = [record for record in records if record["next_actor"] == "user"]
+    users = [record for record in records if row_list(record) == "on_user"]
     rows = []
     in_thread: dict[str, dict] = {}
     for record in sorted(
@@ -126,17 +144,18 @@ def _on_user(records: list[dict], threads: dict, within: dict) -> list[dict]:
 def queues(
     workflows: list[dict], records: list[dict], threads: dict, within: dict
 ) -> dict:
-    """Select records once, by next actor.
+    """Select records once, each by its list (`row_list`).
 
     `workflows` are served strongest first, and `records` are the view's obligation
     records, the user's updates' and the agent's to-dos included, in inventory order.
     `threads` are the page's threads by id and `within` the document's containment,
     which say what a thread is about."""
     on_user = _on_user(records, threads, within)
+    agents = [record for record in records if row_list(record) == "on_agent"]
     owing = {
         record["id"]: record
-        for record in records
-        if record["next_actor"] == "agent" and record["source"]["kind"] == "update"
+        for record in agents
+        if record["source"]["kind"] == "update"
     }
     served = dict.fromkeys(
         workflow["obligation"]
@@ -146,11 +165,11 @@ def queues(
     on_agent = [_record_row(owing[identity], "agent") for identity in served]
     on_agent += [
         _record_row(record, "agent")
-        for record in records
-        if record["source"]["kind"] == "todo" and is_open(record)
+        for record in agents
+        if record["source"]["kind"] == "todo"
     ]
     ended = sorted(
-        (record for record in records if not is_open(record)),
+        (record for record in records if row_list(record) == "done"),
         key=lambda record: (
             (at := _ended_at(record)) is not None,
             aware_instant(at) if at else None,

@@ -111,16 +111,9 @@ class UndoReading:
     :func:`undo_error`.
     """
 
-    def __init__(
-        self,
-        events: list,
-        *,
-        withdrawn: set | None = None,
-        absorbed: frozenset,
-    ):
+    def __init__(self, events: list, *, withdrawn: set | None = None):
         self.events_by_id = {event["id"]: event for event in events}
         self.withdrawn = taken_back(events) if withdrawn is None else withdrawn
-        self.absorbed = absorbed
 
     def error(self, event: dict) -> Finding | None:
         """The finding the append door refuses one proposed ``undo`` event on."""
@@ -138,17 +131,10 @@ class UndoReading:
                 "unundoable",
                 values={**named, "undoable": sorted(kinds_declaring("undoable"))},
             )
-        elif target["kind"] == "action" and target["id"] in self.absorbed:
-            # The newest revision's markup places the unit
-            # (`StateProjection.absorbed`), so taking the move back would restore
-            # nothing; a new move changes where the unit stands.
-            return Finding(
-                "absorbed-move", values={**named, "revision": target["revision"]}
-            )
         return None
 
 
-def undo_error(event: dict, events: list, absorbed: frozenset) -> Finding | None:
+def undo_error(event: dict, events: list) -> Finding | None:
     """Why this undo may not take back the event it names, or None.
 
     Checked once here, at the door the browser writes through, so nothing
@@ -163,11 +149,8 @@ def undo_error(event: dict, events: list, absorbed: frozenset) -> Finding | None
     answered a message keeps its place (`build_threads`), and the agent is told of the
     withdrawal as it was of the gesture (`event_contracts.admitted_event`). The browser
     offers exactly the gestures this reading admits
-    (`served_state.document.browser_undo_candidates`).
-
-    `absorbed` is the newest revision's absorbed moves, whose units its markup
-    places."""
-    return UndoReading(events, absorbed=absorbed).error(event)
+    (`served_state.document.browser_undo_candidates`)."""
+    return UndoReading(events).error(event)
 
 
 def is_reaction_chip(turn: dict, thread: dict) -> bool:

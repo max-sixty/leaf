@@ -13,6 +13,7 @@ from interact_support import (
 
 from leaf.base import standing as standing_model
 from leaf.log import obligations as obligations_model
+from leaf.log.projection import page_reading
 from leaf.log.replaced_versions import replaced
 from leaf.serving.served_state.browser import browser_state
 from leaf.source import structure as structure_model
@@ -325,7 +326,9 @@ def test_a_view_reads_what_earlier_versions_asked_from_the_log():
             "attention": False,
             "revision": index,
             "publication": f"r{index}-{'0' * 16}",
-            "replaced": replaced(readings[index - 1], readings[index]),
+            "replaced": replaced(
+                page_reading(readings[index - 1], [], index - 1), readings[index]
+            ),
         }
         for index in range(2, 5)
     ]

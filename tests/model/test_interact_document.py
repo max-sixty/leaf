@@ -1252,18 +1252,25 @@ def test_a_render_check_shows_the_board_as_publishing_will(page_dir, monkeypatch
 
 
 def test_an_export_reads_the_board_as_the_live_page_does(page_dir):
-    """The user dropped x right after a, and a page read puts live a source that adds
-    n above. The log an export folds keeps what that activation recorded, so the
-    export shows x right after a, as the live page does."""
+    """The user dropped x right after a, and the agent's reply puts live a source that
+    adds n above. The log an export folds keeps what that reply recorded of the
+    version it replaced and none of its words, so the export shows x right after a,
+    as the live page does."""
     from leaf.pages import exporting as exporting_model
 
     _drop_x_between_a_and_b(page_dir)
+    root = json.loads(comment(page_dir, "--text", "Where should x go?").output)
     _write_board(page_dir, "naxbc")
-    assert revisioning_model.activate_source(page_dir).error is None
+    assert (
+        command_notes(
+            "thread", "reply", page_dir, root["id"], "--text", "REPLYWORD kept x."
+        )
+        == []
+    )
+    page_log = exporting_model._page_log(events_model.read_events(page_dir))
+    assert "REPLYWORD" not in json.dumps(page_log)
     exported = projection_model.page_reading(
-        artifact_model.read_revision(page_dir, 2),
-        exporting_model._page_log(events_model.read_events(page_dir)),
-        2,
+        artifact_model.read_revision(page_dir, 2), page_log, 2
     )
     shown = projection_model.folded_positions(
         "b1",

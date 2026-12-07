@@ -5,7 +5,7 @@ A delivery carries a batch of the user's updates to the task. Its content is an
 immutable envelope (`delivery.freeze_delivery`, read with `leaf delivery read <id>`).
 Its progress is one mutable record per delivery under the state home, whose class
 says how far it has got: `Collecting` while `append_batch` adds events, `Offering`
-once `offer_delivery` freezes the envelope and hands out a pointer to it,
+once `offer_delivery` freezes the envelope for an idle transport,
 `HookOffer` when the envelope went to a hook's running turn, `StartingOffer` while
 a desktop start the app may have run waits for the chat's transcript to settle it,
 then `Accepted` (the queue took it), `Opened` (a known turn took it) or `Abandoned`
@@ -75,8 +75,9 @@ from leaf.agents.delivery import (
     batch_data,
     batch_refs,
     deliverable,
-    delivery_pointer_prompt,
     freeze_delivery,
+    inline_context,
+    inline_delivery,
     new_delivery_id,
     read_delivery,
     receive,
@@ -119,7 +120,7 @@ def app_server_turn_start_params(thread_id: str, payload: dict) -> dict:
         "input": [],
         "toolOutput": {
             "name": "leaf_delivery",
-            "output": json.dumps(payload, separators=(",", ":")),
+            "output": inline_context(payload),
         },
         "turnTrigger": "leaf",
     }
@@ -207,10 +208,10 @@ def _tool_output_delivery_id(item: dict) -> str | None:
     """The id of the Leaf delivery a `leaf_delivery` tool output item carries."""
     if item.get("name") != "leaf_delivery" or not isinstance(item.get("output"), str):
         return None
-    try:
-        payload = json.loads(item["output"])
-    except json.JSONDecodeError:
+    inline = inline_delivery(item["output"])
+    if inline is None:
         return None
+    payload, _ = inline
     if (
         not isinstance(payload, dict)
         or payload.get("format") != DELIVERY.format
@@ -527,7 +528,6 @@ def _collecting_record(session_id: str) -> tuple[Path, Collecting] | None:
 class PreparedDelivery:
     """One immutable delivery and its claim transition for rollback."""
 
-    prompt: str
     payload: dict
     claim_transition: ClaimTransition | None = field(
         default=None, compare=False, repr=False
@@ -547,7 +547,7 @@ def offer_delivery(
     record: Collecting | Offering,
     hook_turn: str | None = None,
 ) -> PreparedDelivery:
-    """Freeze a pointer and reserve its offer to the hook turn `hook_turn`, or to
+    """Freeze the delivery and reserve its offer to the hook turn `hook_turn`, or to
     the idle transport when that is None. Existing frozen input never changes, and
     a desktop start that may have run stays reserved until its chat's transcript
     settles it (`codex_desktop.settle_desktop_start`)."""
@@ -597,7 +597,7 @@ def offer_delivery(
     )
     if offered != record:
         write_record(path, offered)
-    return PreparedDelivery(delivery_pointer_prompt(path.stem), payload)
+    return PreparedDelivery(payload)
 
 
 def begin_delivery_start(session_id: str, delivery_id: str) -> bool:

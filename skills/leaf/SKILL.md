@@ -1,6 +1,6 @@
 ---
 name: leaf
-description: Builds a live page for the user to inspect, explore and act on the work. Use for findings, options or reviews instead of a chat write-up, for live progress or interactive tools, and for input from a Leaf page (`leaf_delivery`, `leaf-delivery`).
+description: Builds a live page for the user to inspect, explore and act on the work. Use for findings, options or reviews instead of a chat write-up, for live progress or interactive tools, and for input from a Leaf page.
 allowed-tools:
   - Bash(leaf:*)
   - Bash(jq:*)
@@ -11,9 +11,8 @@ Develop the work with the user on a live page. They can inspect the result, try 
 comment on exact passages and steer revisions. Keep the page current, and give their
 questions and changes of direction priority.
 
-With no subject in `$ARGUMENTS`, continue the work already under discussion. A
-`leaf_delivery` tool output, `leaf-delivery` element or envelope from `leaf wait`
-is input from an existing page: start at **Respond to input**, using that page.
+With no subject in `$ARGUMENTS`, continue the work already under discussion. For input
+Leaf delivers from an existing page, start at **Respond to input**, using that page.
 
 $ARGUMENTS
 

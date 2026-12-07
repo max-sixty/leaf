@@ -115,7 +115,6 @@ from leaf.serving.served_state import page as served_page
 from leaf.serving.served_state import service as served_service
 from leaf.source import data_contracts as data_contracts_model
 from leaf.source import page_inputs
-from leaf.source import passages as passages_model
 from leaf.source import reading as reading_model
 from leaf.source import revision_artifact as artifact_model
 from leaf.source import structure as structure_model
@@ -2117,10 +2116,7 @@ def test_undo_candidates_keep_only_user_gestures_in_force():
     ]
     empty = projection_model.StateProjection({}, {}, {}, {}, {}, {})
     source = structure_model.SourceDocument("")
-    passages = passages_model.page_passages(source, {})
-    document = document_reading_model.DocumentReading(
-        source, empty, {}, passages, [], {}, {}
-    )
+    document = document_reading_model.DocumentReading(source, empty, [], {})
     undo_reading = event_folds_model.UndoReading(events, absorbed=frozenset())
 
     candidates = served_document.browser_undo_candidates(
@@ -2162,10 +2158,7 @@ def test_undo_walk_ends_at_the_users_newest_gesture():
     ]
     empty = projection_model.StateProjection({}, {}, {}, {}, {}, {})
     source = structure_model.SourceDocument("")
-    passages = passages_model.page_passages(source, {})
-    document = document_reading_model.DocumentReading(
-        source, empty, {}, passages, [], {}, {}
-    )
+    document = document_reading_model.DocumentReading(source, empty, [], {})
 
     def walk(log):
         candidates = served_document.browser_undo_candidates(

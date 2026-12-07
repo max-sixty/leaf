@@ -150,8 +150,7 @@ def known_pages() -> tuple[list[Path], int]:
                     found.add(entry.resolve())
         except OSError:
             unreadable += 1
-    claims_dir = root / "claims"
-    for path in CLAIM.glob(claims_dir):
+    for path in CLAIM.glob(claims_home()):
         try:
             stored = CLAIM.read(path)
         except (OSError, ValueError):

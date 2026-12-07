@@ -16,7 +16,6 @@ import { opensElsewhere } from "../../base/links.js";
 import { loadMarkdown, isBlockPlacement } from "../../lib/markdown.js";
 import { isCanonicalMediaUrl, scopedMediaUrl } from "../../records/media.js";
 import {
-  LEAF,
   codeRows,
   container,
   eachLine,
@@ -162,7 +161,6 @@ export function createFieldPreview(
     item: Decoration.widget({ widget: new Inset("item"), side: -1 }),
   };
   const line = (cls        ) => Decoration.line({ class: cls });
-  const gap = line("lf-md-gap");
   // A quote and a list item are each a box around their lines, as the message's
   // blockquote and li are, so a nested one stands inside its container with the
   // container's rule and inset beside it, and so does a code block in either. An item
@@ -674,17 +672,6 @@ export function createFieldPreview(
         const outside = run.findLast((m) => m.level < container.level);
         if (outside) out.push(insets[container.kind].range(outside.to));
       }
-    }
-    // A line holding nothing but spaces and its quotes' `>`, outside every leaf
-    // block, is a gap the field draws at the room the body leaves for one blank line
-    // (text-field.js, `lf-md-gap`), as the renderer counts it (lib/markdown.js,
-    // `blank_lines`).
-    const leaves = placed.filter(({ token }) => LEAF.test(token.type));
-    for (let n = 1; n <= state.doc.lines; n++) {
-      const each = state.doc.line(n);
-      if (each.text.replace(/^[\s>]*/, "")) continue;
-      if (leaves.some(({ from, to }) => from <= each.from && each.from < to)) continue;
-      out.push(gap.range(each.from));
     }
     return {
       decorations: Decoration.set(out, true),

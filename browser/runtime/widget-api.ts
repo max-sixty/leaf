@@ -10,9 +10,10 @@
    references/extending-leaf.md files document each one. Kernel widgets import private
    capabilities from their owners rather than lending them through this surface.
 
-   The helpers that load in any document are portable-api.js's, re-exported here whole,
-   so a widget that must also run off a Leaf page imports from there and every other
-   widget keeps importing from here.
+   The helpers that work in any document are portable-api.js's, re-exported here whole.
+   This file loads in any document too, but brings most of Leaf's runtime with it, so a
+   widget meant for pages without Leaf imports from there and every other widget keeps
+   importing from here.
 
    Shared web code that reaches none of Leaf's is no part of this surface: it is the
    library's (lib/; browser/runtime/AGENTS.md, "The library of shared web code").

@@ -287,11 +287,16 @@ chrome.
 
 ## Widgets that also run off Leaf
 
-A widget that also runs on a plain HTML host imports only `/runtime/portable-api.js`,
-`/runtime/effect-widget.js`, `/runtime/threads.js`, `/runtime/lib/*`, and `/vendor/*`
-(the host serves `/runtime/` and `/vendor/` from `leaf --root` and links `portable.css`).
-Outside a Leaf document, `defineWidget` registers a custom-element wrapper whose host is
-`<tag>` and mounts the component's inner view into it. Read authored words from
-`h.props.attrs`, `h.props.children`, or `h.props.value`, and animate in CSS under
-`@media (prefers-reduced-motion: no-preference)`. Off Leaf, `state` is `undefined` and
-Commands no-op, so wire buttons with `click` + `aria-disabled`.
+A widget module loads on a plain HTML host whichever of Leaf's public modules it
+imports. The host serves `/runtime/` and `/vendor/` from `leaf --root` and links
+`portable.css`. Outside a Leaf document, `defineWidget` registers a custom-element
+wrapper whose host is `<tag>` and mounts the component's inner view into it. There
+`state` is `undefined`, Commands no-op and Leaf's stores keep nothing, so a widget that
+needs what only Leaf keeps, such as the user's recorded pick, shows its failure box.
+
+A widget meant for such hosts reads authored words from `h.props.attrs`,
+`h.props.children`, or `h.props.value`, wires buttons with `click` + `aria-disabled`,
+and animates in CSS under `@media (prefers-reduced-motion: no-preference)`. It imports
+only `/runtime/portable-api.js`, `/runtime/effect-widget.js`, `/runtime/threads.js`,
+`/runtime/lib/*`, and `/vendor/*`, since `/runtime/widget-api.js` brings most of Leaf's
+runtime with it.

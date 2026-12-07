@@ -19,13 +19,15 @@ import { share } from "../base/snapshot.js";
 import type { AtomRead } from "../base/state-atom.js";
 
 const storage = window.lfStorage as Window["lfStorage"] | undefined;
-export const tabStore: LeafStore = storage?.tabStore ?? {
+/** The store a document without prepaint has (state/storage.js's too). */
+export const nothingKept: LeafStore = {
   read: () => ({ available: false, value: null }),
   get: () => null,
   set: () => false,
   where: (key) => ({ store: "session", key }),
   keys: () => [],
 };
+export const tabStore: LeafStore = storage?.tabStore ?? nothingKept;
 
 const keyFor = (tag: string, id: string, scope?: string, ...names: string[]) => {
   if (!id) return null;

@@ -1035,38 +1035,27 @@ def test_a_revision_inside_one_tab_keeps_the_tab_set_and_every_other_tab(
 
 
 DRAWN_DATA = """import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawSource, sourceText, widgetProps } from '/runtime/effect-widget.js';
-
-const preText = (children) => {
-  for (const child of children ?? []) {
-    if (typeof child !== 'string' && child.tag === 'pre') {
-      return sourceText(child);
-    }
-  }
-  return '';
-};
+import { defineWidget, drawSource, widgetProps } from '/runtime/effect-widget.js';
 
 const DrawnData = Html.component({
   name: 'DrawnData',
-  props: Schema.Struct(widgetProps),
+  props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.NullOr(Schema.String)) }),
   model: Schema.Null,
   message: Schema.Never,
 }).make({
   init: () => null,
   update: {},
-  view: (h) => [
-    drawSource(h, h.props.children ?? []),
-    h.output.children(preText(h.props.children)),
-  ],
+  view: (h) =>
+    h.div.children(drawSource(h, h.props.children ?? []), h.output.children(h.props.value ?? '')),
 });
 
 export default defineWidget('lf-drawn-data', DrawnData);"""
 
 
-def test_a_revision_of_the_data_a_widget_draws_replaces_the_widget(browser, serve):
-    """A widget that draws its content itself (`content: data`) reads the text a
-    revision edits, so the revision replaces it and the replacement draws the new text.
-    Edited in place, its `<pre>` held the new text beside a drawing of the old."""
+def test_a_revision_of_the_data_a_widget_draws_redraws_the_widget(browser, serve):
+    """A widget that draws its content itself (`content: data`) takes the `<pre>`'s
+    text as its `value`, so a revision that edits the text draws the widget again with
+    the new value rather than leaving a drawing of the old beside the new `<pre>`."""
 
     def source(text):
         return leaf_page(
@@ -1137,13 +1126,14 @@ const Gripped = Html.component({
 export default defineWidget('lf-gripped', Gripped);"""
 
 
-def test_a_replaced_widget_gives_focus_back_to_the_grip_its_module_drew(browser, serve):
-    """A revision that rewrites a widget replaces it, and a user on a control the
-    widget's module drew is on the replacement's control of the same `data-lf-carry`
-    key. The control may stand in the widget's declared shadow root, where focus read
-    only in the page's own tree is the host's and the host would take it back. A board
-    keys each card's grip, so rewording one card leaves the user on the grip of
-    another."""
+def test_a_revision_of_a_widget_leaves_the_user_on_the_grip_its_module_drew(
+    browser, serve
+):
+    """A revision that rewrites a widget's words leaves a user on a control the
+    widget's module drew on that control. The control may stand in the widget's
+    declared shadow root, where focus read only in the page's own tree is the host's
+    and the host would take it back. Rewording one card of a board leaves the user on
+    the grip of another."""
 
     def source(words, card="First."):
         return leaf_page(
@@ -1176,20 +1166,16 @@ def test_a_replaced_widget_gives_focus_back_to_the_grip_its_module_drew(browser,
         ),
     )
     page.locator("#held button").focus()
-    page.evaluate("() => { window.__held = document.getElementById('held'); }")
 
     stamp_page(serve.page_dir, source("Two."), "reword")
     wait_for_revision(page, 2)
     expect(page.locator("#held p")).to_have_text("Two.")
-    assert page.evaluate("window.__held !== document.getElementById('held')")
     expect(page.locator("#held button")).to_be_focused()
 
     page.locator("#card-b .lf-grip").focus()
-    page.evaluate("() => { window.__card = document.getElementById('card-b'); }")
     stamp_page(serve.page_dir, source("Two.", "First, reworded."), "reword a card")
     wait_for_revision(page, 3)
     expect(page.locator("#card-a")).to_contain_text("First, reworded.")
-    assert page.evaluate("window.__card !== document.getElementById('card-b')")
     expect(page.locator("#card-b .lf-grip")).to_be_focused()
 
 

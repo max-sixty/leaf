@@ -875,23 +875,28 @@ def put_on_me_row(page, built):
     page.mouse.move(*ASIDE)
 
 
-def put_on_me_back_from(tab):
-    """On Me turned to `tab` and back by its tabs, which draws the list afresh, then
-    scrolled with the wheel past its first cards, the pointer resting on one in sight.
-    Nothing the user does after the tab press repaints the panel, and no card holds a
-    message for Leaf's reader to draw. The two tabs reach a fresh list by two paths:
-    back from On <agent>, the same view draws On Me's cards again, and back from
-    Threads, On Me opens in a new view."""
+def put_on_me(back_from=None, answer=None):
+    """On Me open in the panel and scrolled with the wheel past its first cards, the
+    pointer resting on Ask 6's card, or on its `answer` where one is named. No card
+    holds a message for Leaf's reader to draw, and nothing the user does after the
+    opening or tab press repaints the panel.
+
+    With `back_from`, On Me was first turned to that tab and back, which draws its list
+    afresh by one of two paths: back from On <agent>, the same view draws On Me's cards
+    again, and back from Threads, On Me opens in a new view. A card joining between
+    cards in sight moves those below it, which anchoring on the first card in view
+    leaves, so the answer under the pointer is the control the hold keeps."""
 
     def put(page, built):
         page.locator(".lf-fp-leaf").click()
         cards = page.locator(".lf-fp-on-item")
         expect(cards).to_have_count(ASKS)
-        tabs = page.locator(".lf-fp-controls .lf-fp-filters button")
-        tabs.filter(has_text=tab).click()
-        expect(cards).to_have_count(0)
-        tabs.filter(has_text="On Me").click()
-        expect(cards).to_have_count(ASKS)
+        if back_from:
+            tabs = page.locator(".lf-fp-controls .lf-fp-filters button")
+            tabs.filter(has_text=back_from).click()
+            expect(cards).to_have_count(0)
+            tabs.filter(has_text="On Me").click()
+            expect(cards).to_have_count(ASKS)
         view = page.locator(".lf-floating-panel .lf-fp-view")
         box = view.bounding_box()
         page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
@@ -899,8 +904,9 @@ def put_on_me_back_from(tab):
         expect(view).not_to_have_js_property("scrollTop", 0)
         scroll_settled(page, ".lf-floating-panel .lf-fp-view")
         card = cards.filter(has_text="Ask 6:")
-        expect(card).to_be_in_viewport()
-        card.hover()
+        target = card.get_by_role("button", name=answer) if answer else card
+        expect(target).to_be_in_viewport()
+        target.hover()
 
     return put
 
@@ -1260,7 +1266,7 @@ PLACES = [
     Place(
         "on-me-turned-back",
         "decisions",
-        put_on_me_back_from(re.compile(r"^\s*On (?!Me)")),
+        put_on_me(back_from=re.compile(r"^\s*On (?!Me)")),
         Found(".lf-fp-on-item", "Ask 6:"),
         {"ask above": "ask-0"},
         engines=BOTH_ENGINES,
@@ -1268,9 +1274,17 @@ PLACES = [
     Place(
         "on-me-back-from-threads",
         "decisions",
-        put_on_me_back_from("Threads"),
+        put_on_me(back_from="Threads"),
         Found(".lf-fp-on-item", "Ask 6:"),
         {"ask above": "ask-0"},
+        engines=BOTH_ENGINES,
+    ),
+    Place(
+        "on-me-answer",
+        "decisions",
+        put_on_me(answer="North"),
+        Found(".lf-fp-on-item", "Ask 6:"),
+        {"ask above": "p-16"},
         engines=BOTH_ENGINES,
     ),
     *floating_places(),
@@ -1520,8 +1534,9 @@ def new_thread(page, built, target, place):
 
 
 def ask(page, built, target, place):
-    """The agent asks on the page's opening part, whose row joins On Me's head, above
-    the rows in sight."""
+    """The agent asks on `target`, a part of the page above the card the user is on,
+    whose card joins On Me above that card: the page's opening part, at On Me's head,
+    or a paragraph between two cards in sight."""
     asked = ["--section", target, "--obligation", "--text", "One more ask?"]
     arriving(
         page,

@@ -69,6 +69,8 @@ const STACK: readonly (string | typeof ELEMENTS | typeof PAGE | typeof RUNGS)[] 
   "thread",
   "link",
   "disclosure",
+  // A standalone `/media/…` image whose preview Enter opens (records/media.js).
+  "image",
   // A heading or the section it opens, whose link Enter copies (records/heading-links.js).
   "heading",
   // The modes keep their own letters here and declare their Escape on the ladder,

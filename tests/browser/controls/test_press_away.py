@@ -15,7 +15,7 @@ from render_harness import (
     write,
 )
 
-from browser.drafts.test_reply_sessions import open_reply
+from browser.drafts.test_reply_sessions import open_reply, reply_is_editing
 from browser.margin.test_pins import FOLDING_PAGE
 from leaf.log import event_log as events_model
 from leaf_dev.browser import open_on_me
@@ -146,5 +146,12 @@ def test_a_press_away_ends_a_reply_s_composition(browser, serve):
     drag(page, centre(field), centre(passage))
     expect(field).to_be_visible()
     tap(page, centre(passage))
+    # The press ends the reply's composition. The resolved thread still stands while it
+    # holds the unsent words, so its card stays beside the passage until a press away
+    # from the card puts it away.
+    assert not reply_is_editing(page, root)
+    expect(field).not_to_be_focused()
+    expect(field).to_have_js_property("value", "A reply still being written.")
+    tap(page, centre(page.locator("#p4")))
     expect(field).not_to_be_visible()
     assert stored_draft_text(page, f"reply:{root}") == "A reply still being written."

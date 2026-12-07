@@ -323,7 +323,6 @@ export const pageFiling =    (file                      )               =>
 
 
 const NO_THREADS                    = Object.freeze([]);
-const NO_PLACES                               = new Map();
 
 // Every placed thread filed once under each ancestor of its resolved element (by DOM
 // Node, SourceElement, and id), with one page-wide `places` map (O(items) entries).
@@ -371,7 +370,6 @@ export function readThreads(
     threads,
     get places() {
       if (places) return places;
-      if (!threads.length) return (places = NO_PLACES);
       const scoped = new Map                 ();
       for (const thread of threads) {
         const at = pagePlaces.get(thread.id);

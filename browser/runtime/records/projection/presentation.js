@@ -53,10 +53,13 @@ function paintStateOrigins(
 
 // A widget whose tag has a deciding verb (`decisionFor`) is settled when that verb's
 // current outcome is one the registry says retires it. This marks every such widget,
-// whether or not its module renders anything. A module that animates its own settling,
-// as lf-suggestion does, has already run it in the publication before this writes the
-// same mark. A widget in a message's markup is marked before the thread mounts
-// it, so it joins the panel settled and the thread's passages skip what it retired.
+// whether or not its module renders anything, and writes the owner's mark and its
+// slots' in one step, since a settled slot's style reads both. A module that animates
+// its own settling, as lf-suggestion does, starts that motion from its own reading. A
+// widget in a message's markup is marked before the thread mounts it, so it joins the
+// panel settled and the thread's passages skip what it retired. A seat whose module's
+// box replaces the authored children it drew while loading presents the document, and
+// this marks the new slots (host/widget-seat.js, `onCommitted`).
 function paintSettlements(widgets                    ) {
   for (const [widgetId, { state }] of widgets) {
     const owner = addressableAt(widgetId);

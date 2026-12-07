@@ -1,7 +1,7 @@
 # An author asked for a stateful review checklist widget with per-item threads and a
 # quoted example inside `<lf-sample>` exercises three Leaf widget primitives together:
 # recorded `verbs` + `RecordAction` (surviving reload and Undo), `widgetProps.exhibit`
-# inertness inside quoted exhibits, and `ThreadSeat`/`ComposeThread` from
+# inertness inside quoted exhibits, and `ThreadCards`/`ComposeThread` from
 # `/runtime/threads.js`. Deterministic graders check widget form, canonical package
 # lint cleanliness, draw failures, and live browser behavior on both live and exhibited
 # instances.

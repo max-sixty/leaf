@@ -434,8 +434,11 @@ def test_an_interactive_export_reads_each_source_offline(browser, serve, tmp_pat
     expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
     expect(page.locator("#second")).to_have_attribute("hidden", "")
     for widget, source in (("#one", "notes-one"), ("#two", "notes-two")):
-        assert page.locator(widget).evaluate("widget => widget.value") == texts[source]
         expect(page.locator(f"{widget} code")).to_have_text(texts[source])
+        assert (
+            page.locator(f"{widget} code").evaluate("code => code.textContent")
+            == texts[source]
+        )
     for name in ("app.py", "lib.py"):
         page.locator("lf-diff summary", has_text=name).click()
         expect(
@@ -448,7 +451,12 @@ def test_an_export_keeps_a_trace_s_images_offline(browser, serve, tmp_path):
     """The images a data source owns travel with the offline export, the ones its
     widget hasn't shown yet included: each of a recorded trace's images loads with no
     network, and the image the trace shows draws."""
-    serve(named_source("playwright-trace-gallery"))
+    gallery = named_source("playwright-trace-gallery")
+    serve(gallery)
+    owned = json.loads(
+        gallery.with_name(gallery.stem + ".data.json").read_text(encoding="utf-8")
+    )["release-journey"]["images"]
+    urls = sorted({image["url"] for image in owned})
     out = tmp_path / "trace.html"
     exporting_model.cmd_export(serve.page_dir, out, None, runtime=True)
     context = browser.new_context(offline=True, viewport={"width": 1200, "height": 900})
@@ -461,17 +469,17 @@ def test_an_export_keeps_a_trace_s_images_offline(browser, serve, tmp_path):
     shown = trace.locator(".lf-trace-image img").first
     expect(shown).to_have_js_property("complete", True)
     assert shown.evaluate("image => image.naturalWidth") > 0
-    widths = trace.evaluate(
-        """async trace => {
+    widths = page.evaluate(
+        """async urls => {
           const {scopedMediaUrl} = await window.__lfWidgetApi();
-          const urls = [...new Set(trace.value.images.map(image => image.url))];
           return Promise.all(urls.map(url => new Promise(resolve => {
             const image = new Image();
             image.onload = () => resolve(image.naturalWidth);
             image.onerror = () => resolve(0);
             image.src = scopedMediaUrl(url);
           })));
-        }"""
+        }""",
+        urls,
     )
     assert len(widths) > 1 and all(widths), widths
     assert [url for url in requests if not url.startswith(("blob:", "data:"))] == [

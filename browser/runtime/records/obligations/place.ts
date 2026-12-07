@@ -122,7 +122,6 @@ export function readObligations(
     // no per-region map.
     get places() {
       if (places) return places;
-      if (!user.length && !all.length) return (places = NO_PLACES);
       const scoped = new Map<string, Element>();
       for (const item of user) {
         const pageAt = pagePlaces.get(item.id);
@@ -235,7 +234,6 @@ const filedOnPage = keptEach(
     ),
 );
 const NONE: readonly ObligationRecord[] = Object.freeze([]);
-const NO_PLACES: ReadonlyMap<string, Element> = new Map();
 
 // Each region's authored-page actionable On Me obligations and one page-wide `places`
 // map (O(items) map entries), derived from the queue's `on_user` once per reading.

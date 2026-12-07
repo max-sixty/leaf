@@ -285,10 +285,11 @@ leaf-text.lf-fab-input,
 }
 /* A `details` lays the children after its summary out in its content slot, and a style
  * query asks the nearest box in the flat tree, which is that slot rather than the
- * `details`. So the slot answers as its `details` does, or an edge the trim followed
- * into a `details` would stop there and leave its last block's margin trapped. */
+ * `details`. So the slot stands at whichever edges its `details` does, or an edge the
+ * trim followed into a `details` would stop there and leave its last block's margin
+ * trapped. `--lf-holds-edge` stays the slot's own: on a `details` it says the summary
+ * and the slot sit side by side, while the slot's children stay in block flow. */
 details::details-content {
   --lf-frame-start: inherit;
   --lf-frame-end: inherit;
-  --lf-holds-edge: inherit;
 }

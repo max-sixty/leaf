@@ -1231,6 +1231,11 @@ button.lf-thread-news {
 .lf-msg-deleted {
   color: var(--lf-muted);
 }
+/* A message the user is taking back stands dimmed in its place until the log's answer
+   says what it becomes (state/thread/model.js, `foldThreads`). */
+.lf-msg[data-lf-withdrawing] > .lf-msg-body {
+  opacity: 0.5;
+}
 /* A thread projected inline uses the same receipt emphasis as the panel. Its words take
    their speaker's face (controls.css), so the colour alone sets them apart. */
 .lf-msg-head .lf-msg-failure {

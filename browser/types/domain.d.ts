@@ -112,13 +112,13 @@ export type ThreadGesture =
   | Extract<Command, { kind: "undo" }>;
 /** A message as a served thread holds it (`Message` in `state.schema.json`): a logged
  * comment or reply naming its current content version. Its `edited` joins a rewrite
- * this tab has not sent yet, which has no `seq`, and its `withdrawn` an undo this tab
- * has not sent yet, which has no id or time. */
+ * this tab has not sent yet, which has no `seq`, and `withdrawing` marks one this tab
+ * is taking back, or whose rewrite it is taking back, until the log answers. */
 type ServedMessage = Without<
   NonNullable<
     ServedState["browser"]
   >["views"][string]["thread"]["threads"][number]["msgs"][number],
-  "edited" | "withdrawn"
+  "edited"
 >;
 type Without<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 export type Message = Without<
@@ -128,7 +128,7 @@ export type Message = Without<
   agent?: string | null;
   pending?: boolean;
   edited?: { id: string; seq?: number; ts: string; was: string; pending?: true };
-  withdrawn?: { id: string; ts: string; was: string } | { was: string; pending: true };
+  withdrawing?: boolean;
   plainText?: string;
 };
 /** The id of the obligation record that speaks for a thread (`standing.leading`), or
@@ -148,7 +148,7 @@ export interface Thread {
     | NonNullable<
         ServedState["browser"]
       >["views"][string]["thread"]["threads"][number]["resolved"]
-    | { author: "user"; pending: true }
+    | (Omit<Settlement, "localParent"> & { author: "user" })
   > | null;
   seat: string | null;
   summaries: readonly (Pick<
@@ -160,7 +160,11 @@ export interface Thread {
   unread: Readonly<Record<string, string>>;
   attention: Attention;
 }
+/** A settlement as this tab draws it before the log has it: under its pending id, with
+ * the clock its gesture gave it, and the `localParent` its pending parent went by. */
 type Settlement = Extract<Command, { kind: "resolve" | "unresolve" }> & {
+  id: string;
+  ts: string;
   localParent?: string;
 };
 type WidgetEvent = EventMap[WidgetKind];

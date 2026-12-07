@@ -9,7 +9,6 @@ import {
   workflowWord,
 } from "../../browser/runtime/records/thread/workflow.js";
 import {
-  deleted,
   foldThreads,
   reactionsAt,
   readThreadRecords,
@@ -457,111 +456,60 @@ test("a pending reply shows on its message and leaves whose turn it is to the lo
   assert.equal(record.attention, resend);
 });
 
-test("taking back a rewrite draws its message as the log's answer will", () => {
-  const [rewritten] = servedReading("rewritten twice").threads;
-  const [answered] = servedReading("rewritten twice, the last taken back").threads;
-  /** @param {{text?: string, edited?: object, content_version: string}} message */
-  const words = ({ text, edited, content_version }) => ({
-    text,
-    edited,
-    content_version,
-  });
-  const [folded] = foldThreads([rewritten], [{ kind: "undo", undoes: "e3" }]);
-  assert.equal(folded.root.text, "Chart 2025.");
-  assert.deepEqual(folded.msgs.map(words), answered.msgs.map(words));
-  assert.deepEqual(words(folded.root), words(answered.root));
-});
-
-test("taking back an answered reaction keeps its place as the log's answer will", () => {
-  const [answered] = servedReading("a reaction answered").threads;
-  const [taken] = servedReading(
-    "a reaction answered, both reactions taken back",
-  ).threads;
-  /** @param {import("../../browser/types/domain.js").Message} message */
-  const place = (message) => ({
-    id: message.id,
-    text: message.text,
-    emoji: message.emoji,
-    was: message.withdrawn?.was,
-    deleted: deleted(message),
-  });
-  const [folded] = foldThreads(
-    [answered],
-    [
-      { kind: "undo", undoes: "e3" },
-      { kind: "undo", undoes: "e1" },
-    ],
-  );
-  // The 👍 on the agent's message is a chip, which the agent's answer stands on.
-  assert.deepEqual(folded.msgs.map(place), [
-    { id: "e1", text: "", emoji: undefined, was: "❌", deleted: true },
-    { id: "e2", text: "Which part?", emoji: undefined, was: undefined, deleted: false },
-    { id: "e3", text: "", emoji: undefined, was: "👍", deleted: true },
-    { id: "e4", text: "Keeping it.", emoji: undefined, was: undefined, deleted: false },
-  ]);
-  assert.deepEqual(folded.msgs.map(place), taken.msgs.map(place));
-  assert.deepEqual(place(folded.root), place(taken.root));
-});
-
-test("the press leaves a sent message's place Deleted, as the log's answer does where answered", () => {
-  const [answered] = servedReading("a reply answered").threads;
-  const [taken] = servedReading("a reply answered, taken back").threads;
-  /** @param {import("../../browser/types/domain.js").Message} message */
-  const place = (message) => ({
-    id: message.id,
-    text: message.text,
-    was: message.withdrawn?.was,
-    deleted: deleted(message),
-  });
-  const [folded] = foldThreads([answered], [{ kind: "undo", undoes: "e3" }]);
-  assert.deepEqual(folded.msgs.map(place)[2], {
-    id: "e3",
-    text: "",
-    was: "The rollout section.",
-    deleted: true,
-  });
-  assert.deepEqual(folded.msgs.map(place), taken.msgs.map(place));
-  // Whether anything stands on a message is the log's to say, so the press leaves the
-  // place of one nothing answers, and of a comment alone in its thread, which the
-  // server's reading then takes away.
-  const loose = { ...answered.msgs[2], id: "loose", parent: "e4", text: "And this?" };
-  const alone = { ...answered, msgs: [answered.root] };
-  for (const [thread, undoes] of [
-    [{ ...answered, msgs: [...answered.msgs, loose] }, "loose"],
-    [alone, "e1"],
+test("a message being taken back stands as it was, marked, until the log answers", () => {
+  // Whether it keeps its place as Deleted or leaves with its thread is the log's to say,
+  // whatever stands on it (tests/gesture_cases.json holds the reading), so the press
+  // marks the message, or the message whose rewrite it takes back, and changes nothing.
+  for (const [name, undoes] of [
+    ["rewritten twice", "e3"],
+    ["a reply answered", "e3"],
+    ["a reaction answered", "e3"],
   ]) {
-    const [pressed] = foldThreads([thread], [{ kind: "undo", undoes }]);
-    const left = pressed.msgs.find(({ id }) => id === undoes);
+    const [served] = servedReading(name).threads;
+    const [pressed] = foldThreads([served], [{ kind: "undo", undoes }]);
     assert.deepEqual(
-      [pressed.msgs.length, left && place(left).deleted],
-      [thread.msgs.length, true],
+      pressed.msgs.map(({ withdrawing, ...message }) => [
+        message,
+        Boolean(withdrawing),
+      ]),
+      served.msgs.map((message) => [
+        message,
+        message.id === undoes || message.edited?.id === undoes,
+      ]),
+      name,
     );
   }
-});
-
-test("a reaction taken back keeps its place in the press as words do, and a chip comes off", () => {
-  const [holding] = servedReading("a reaction holding a to-do").threads;
-  const [held] = servedReading("a reaction holding a to-do taken back").threads;
-  assert.equal(held.root.withdrawn?.was, "❌");
-  // The press leaves the reaction's place Deleted, as it does a comment's; the log's
-  // answer decides whether the place stays, as a to-do keeps it here.
-  const [pressed] = foldThreads([holding], [{ kind: "undo", undoes: "e1" }]);
-  assert.deepEqual(pressed.root.withdrawn, { was: "❌", pending: true });
-  // The log's place stays through the next gesture, whatever else stood on it.
-  assert.deepEqual(foldThreads([held], [{ kind: "undo", undoes: "elsewhere" }]), [
-    held,
-  ]);
-  // A chip taken back comes off, and leaves the place it stood on.
-  const { withdrawn: _, ...said } = held.root;
-  const marked = {
-    ...held,
-    msgs: [...held.msgs, { ...said, id: "mark", parent: "e1", emoji: "👍" }],
+  // A reaction being taken back is in force nowhere, so a press on its emoji adds one
+  // rather than taking it back again: the chip on the agent's message, and the one that
+  // opened the thread on its passage.
+  const [answered] = servedReading("a reaction answered").threads;
+  const reacting = {
+    revision: 1,
+    registry: { $reactions: { emoji: ["❌", "👍"] } },
+    descriptors: new Map(),
+    messageBodies: new Map(),
   };
+  /** @param {import("../../browser/types/domain.js").ThreadGesture[]} gestures */
+  const inForce = (gestures) => {
+    const [record] = readThreadRecords(
+      foldThreads([answered], gestures),
+      reacting,
+      new Map(),
+      [],
+    );
+    const chips = record.msgs.find(({ id }) => id === "e2")?.reactions?.choices;
+    return [
+      chips?.flatMap(({ emoji, inForce }) => (inForce ? [emoji] : [])),
+      reactionsAt([record], () => true).map(({ id }) => id),
+    ];
+  };
+  assert.deepEqual(inForce([]), [["👍"], ["e1"]]);
   assert.deepEqual(
-    foldThreads([marked], [{ kind: "undo", undoes: "mark" }]).map(({ msgs }) =>
-      msgs.map(({ id }) => id),
-    ),
-    [["e1"]],
+    inForce([
+      { kind: "undo", undoes: "e3", attempt: "a1" },
+      { kind: "undo", undoes: "e1", attempt: "a2" },
+    ]),
+    [[], []],
   );
 });
 
@@ -639,7 +587,13 @@ test("pending thread gestures fold in the order the user made them, as the log w
   const reply = { ...rewrite, id: "pending:reply", kind: "reply", parent: "question" };
   const keep = { ...reply, id: "pending:keep", text: undefined, emoji: "👍" };
   const undo = { id: "pending:undo", kind: "undo", author: "user", undoes: "kept" };
-  const resolve = { kind: "resolve", parent: "root", author: "user" };
+  const resolve = {
+    kind: "resolve",
+    parent: "root",
+    attempt: "resolve",
+    id: "pending:resolve",
+    ts: "now",
+  };
   const unresolve = { ...resolve, kind: "unresolve" };
   const asks = "message:question";
   const fold = (changes, ...gestures) =>
@@ -650,8 +604,9 @@ test("pending thread gestures fold in the order the user made them, as the log w
   for (const gesture of [reply, rewrite, keep, undo, resolve, unresolve])
     assert.equal(fold({ attention: asks }, gesture).attention, asks, gesture.id);
   // A resolve after a turn closes the thread the turn reopened, and a turn after a
-  // resolve reopens it, while a reaction leaves it closed.
-  const closed = { author: "user", pending: true };
+  // resolve reopens it, while a reaction leaves it closed. The resolve is drawn with its
+  // own fields, so Threads dates it from the press.
+  const closed = { ...resolve, author: "user" };
   const resolved = { resolved: { id: "closed", kind: "resolve", author: "user" } };
   assert.deepEqual(fold({}, rewrite, resolve).resolved, closed);
   assert.equal(fold(resolved, resolve, reply).resolved, null);

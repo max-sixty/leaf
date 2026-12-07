@@ -1765,7 +1765,7 @@ test("the widgets of every drawing's messages stand before settling resolves", a
   for (const { node } of [margin, reader, part]) node.remove();
 });
 
-test("pending edits and pending undos of admitted edits do not reuse stale captured body.text", () => {
+test("a pending edit does not reuse the stale captured body.text, and a pending undo of one keeps it", () => {
   const root = {
     id: "m1",
     seq: 1,
@@ -1826,11 +1826,13 @@ test("pending edits and pending undos of admitted edits do not reuse stale captu
   const [edited] = readThreadRecords(withPendingEdit, doc, new Map(), []);
   assert.equal(edited.root.body.text, "New pending words");
 
-  // Pending undo of the admitted edit restores the prior version and falls through to `was`.
+  // A pending undo of the admitted edit leaves the words it stands at, captured, until
+  // the log's answer brings the prior version.
   const withPendingUndo = foldThreads(
     [served],
     [{ kind: "undo", author: "user", attempt: "a2", undoes: "e1" }],
   );
   const [undone] = readThreadRecords(withPendingUndo, doc, new Map(), []);
-  assert.equal(undone.root.body.text, "Original words");
+  assert.equal(undone.root.body.text, "Edited server words");
+  assert.equal(undone.root.withdrawing, true);
 });

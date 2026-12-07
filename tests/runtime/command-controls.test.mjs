@@ -2272,7 +2272,8 @@ test("keys withdrawn while their element was out of the page stand no more once 
 
 const contributedModules = {};
 const mountSeatedWidget = async (tag, Component) => {
-  const { defineWidget } = await import("/runtime/effect-widget.js");
+  const { defineTestWidget } = await import("./test-widgets.mjs");
+  const { warmWidgetModules } = await import("/runtime/records/widget-loader.js");
   await import("/runtime/host/widget-seat.js");
   const { mountTree, walkSource } = await import("/runtime/readings/authored-tree.js");
   const { adoptRegistry } = await import("/runtime/state/registry.js");
@@ -2289,11 +2290,14 @@ const mountSeatedWidget = async (tag, Component) => {
     $modules: { ...contributedModules },
     [tag]: {},
   });
-  defineWidget(tag, Component);
+  defineTestWidget(tag, Component);
   const container = document.createElement("div");
   document.body.append(container);
   const tpl = document.createElement("template");
   tpl.innerHTML = `<${tag}></${tag}>`;
+  // Preload the lazy widget module before mount so synchronous first-mount checks hold.
+  warmWidgetModules(tpl.content);
+  await new Promise((resolve) => setTimeout(resolve));
   const tree = mountTree(container, walkSource(tpl.content));
   const el = /** @type {HTMLElement} */ (container.querySelector(tag));
   return {

@@ -963,9 +963,8 @@ export function createVersionController({
       doc = await revisionDocument(target);
       source = pageDocument(doc);
       // Await semantic dependencies (Markdown / shadow rules) needed to construct Source,
-      // then warm declared widget modules best-effort without letting one broken module
-      // reject the entire revision (`Seat` renders per-widget failures beside authored
-      // content).
+      // then warm declared widget modules fire-and-forget (`Component.lazy` settles each
+      // widget inside its own Seat and isolates per-widget failures beside authored markup).
       await loadWidgetDependencies(source);
       warmWidgetModules(source);
       incomingNodes = buildPageSource(source);

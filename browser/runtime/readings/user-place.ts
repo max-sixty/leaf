@@ -429,12 +429,12 @@ const caretPlace = (node: Element): Range | null => {
   const [scroller] = scrollersOf(caret);
   return scroller && !stuckBox(holder, scroller) ? caret : null;
 };
-// The element under a pointer resting over the window, where one does.
+// The control under a resting pointer, as the browser hit-tests it: on the page, or on a
+// surface of Leaf's over it, such as On Me's cards in the floating panel. A mouse that
+// left the window stands at no point in it (base/pointer.js), where the hit test finds
+// nothing, and whether the user sees the control is `placeOf`'s to answer.
 const pointed = () => {
   const { x, y } = pointerAt();
-  const window = shownWindow();
-  if (x < window.left || x > window.right || y < window.top || y > window.bottom)
-    return null;
   return document.elementFromPoint(x, y)?.closest(PRESSES) ?? null;
 };
 export function holdUserPlace() {

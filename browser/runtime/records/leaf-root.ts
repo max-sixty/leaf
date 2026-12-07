@@ -338,17 +338,39 @@ function matchSourceElements(
   }
   anchors.push([prevEls.length, nextEls.length]);
 
+  const pairBy = (
+    segPrev: readonly SourceElement[],
+    segNext: readonly SourceElement[],
+    keyOf: (el: SourceElement) => string | null,
+  ) => {
+    const buckets = new Map<string, SourceElement[]>();
+    for (const el of segPrev) {
+      if (used.has(el)) continue;
+      const key = keyOf(el);
+      if (key === null) continue;
+      let bucket = buckets.get(key);
+      if (!bucket) buckets.set(key, (bucket = []));
+      bucket.push(el);
+    }
+    for (const el of segNext) {
+      if (matched.has(el)) continue;
+      const key = keyOf(el);
+      if (key === null) continue;
+      const prior = buckets.get(key)?.shift();
+      if (prior && !used.has(prior)) {
+        matched.set(el, prior);
+        used.add(prior);
+      }
+    }
+  };
+
   const matchSegment = (pStart: number, pEnd: number, nStart: number, nEnd: number) => {
-    const segPrev: SourceElement[] = [];
-    for (let i = pStart; i < pEnd; i++) {
-      const el = prevEls[i]!;
-      if (!used.has(el) && !el.attrs.id) segPrev.push(el);
-    }
-    const segNext: SourceElement[] = [];
-    for (let i = nStart; i < nEnd; i++) {
-      const el = nextEls[i]!;
-      if (!matched.has(el) && !el.attrs.id) segNext.push(el);
-    }
+    const segPrev = prevEls
+      .slice(pStart, pEnd)
+      .filter((el) => !used.has(el) && !el.attrs.id);
+    const segNext = nextEls
+      .slice(nStart, nEnd)
+      .filter((el) => !matched.has(el) && !el.attrs.id);
     if (!segPrev.length || !segNext.length) return;
 
     // 3a. Identical unrooted signature within segment. The identical siblings at the
@@ -404,40 +426,12 @@ function matchSourceElements(
 
     for (const [gapPrev, next] of gaps) {
       if (!gapPrev.length || !next.length) continue;
-      // 3b. Same tag + `name` attribute (named form controls without `id`).
-      const byName = new Map<string, SourceElement[]>();
-      for (const el of gapPrev) {
-        if (!el.attrs.name) continue;
-        const key = `${el.tag}\0${el.attrs.name}`;
-        let bucket = byName.get(key);
-        if (!bucket) byName.set(key, (bucket = []));
-        bucket.push(el);
-      }
-      for (const el of next) {
-        if (!el.attrs.name) continue;
-        const prior = byName.get(`${el.tag}\0${el.attrs.name}`)?.shift();
-        if (prior) {
-          matched.set(el, prior);
-          used.add(prior);
-        }
-      }
-
-      // 3c. Positional same-tag pairing.
-      const byTag = new Map<string, SourceElement[]>();
-      for (const el of gapPrev) {
-        if (used.has(el)) continue;
-        let bucket = byTag.get(el.tag);
-        if (!bucket) byTag.set(el.tag, (bucket = []));
-        bucket.push(el);
-      }
-      for (const el of next) {
-        if (matched.has(el)) continue;
-        const prior = byTag.get(el.tag)?.shift();
-        if (prior) {
-          matched.set(el, prior);
-          used.add(prior);
-        }
-      }
+      // 3b. Same tag + `name` attribute (named form controls without `id`), then
+      // 3c. positional same-tag pairing.
+      pairBy(gapPrev, next, (el) =>
+        el.attrs.name ? `${el.tag}\0${el.attrs.name}` : null,
+      );
+      pairBy(gapPrev, next, (el) => el.tag);
     }
   };
 

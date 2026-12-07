@@ -109,6 +109,9 @@ export const PAGE_PAINT_ATTRIBUTE = Object.freeze({
   // Which of a box's children are panes, which delivery paints from them
   // (revision_delivery.py, `_panes`; layouts.css).
   panes: "data-lf-panes",
+  // The page's Layout boxes and shell (`_mark_layout_boxes` in `revision_delivery.py`).
+  layoutBox: "data-lf-layout-box",
+  layoutShell: "data-lf-layout-shell",
   ...RUNTIME_PAINT_ATTRIBUTE,
   // A module's, not a runtime writer's: the quiet word it declares on a part, which the
   // runtime writes there (records/native-content.js, `watchQuietWords`). Paint even on an

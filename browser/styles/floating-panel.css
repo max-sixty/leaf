@@ -1620,9 +1620,7 @@
      `scroll-padding`. That padding also bounds where the browser's scroll anchoring
      picks the box it keeps still, so a card ending under the stuck band is no anchor,
      and a card arriving between it and the card read moves nothing in sight. */
-  .lf-fp-view:has(
-    > .lf-fp-queue > .lf-fp-on-list:first-child > .lf-rows-head:first-child
-  ) {
+  .lf-fp-view:has(> .lf-fp-queue > .lf-fp-on-list:first-child) {
     --lf-top-covered: var(--lf-rows-band);
     scroll-padding-top: var(--lf-top-covered);
   }

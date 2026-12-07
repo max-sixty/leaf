@@ -344,6 +344,10 @@ function createSeatController(initialNode               )                 {
   let readyHold                                          = null;
   let committed = false;
   let boxCommitted = false;
+  // Whether the box replaced the fallback and the document hasn't been presented since
+  // (`onCommitted`). Kept on the seat because a later commit's settlement replaces an
+  // earlier one still queued (`scheduleSeatCommit`).
+  let presentOwed = false;
   let commitSeq = 0;
   let replayTick = 0;
   let lastOutputs                                           = null;
@@ -612,12 +616,15 @@ function createSeatController(initialNode               )                 {
   // settlement's retired slots (records/projection/presentation.js), left with them.
   // The seat changed the document, so it presents it, before its own region settles.
   const onCommitted = () => {
-    const replacedFallback = !boxCommitted;
+    if (!boxCommitted) presentOwed = true;
     committed = true;
     boxCommitted = true;
     const settle = () => {
       keeper?.commit();
-      if (replacedFallback) void presentDocument();
+      if (presentOwed) {
+        presentOwed = false;
+        void presentDocument();
+      }
       syncReadiness();
     };
     const active = host;

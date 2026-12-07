@@ -27,7 +27,8 @@ from leaf.source.structure import SourceDocument
 def layer_advice(roots: list[Path], registry: dict) -> list[Finding]:
     """What each of `roots`, a layer's packages, advises of its own `registry.json`
     (`declaration_advice`), in `registry`, the stamped vocabulary they compose. A
-    page's own declarations its check has already read (`source.source_advice`)."""
+    page's own declarations are not among `roots`: its check reads them
+    (`source.source_advice`)."""
     return [
         finding
         for root in roots

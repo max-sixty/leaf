@@ -656,6 +656,7 @@ test("box-motion-controller syncRoom clears held height on refit and re-locks th
     stage,
     getTop: () => ({ view: "menu" }),
     getOpening: () => opening,
+    listed: () => true,
     openView: () => null,
     shownView: () => view,
     readCorner: () => {},

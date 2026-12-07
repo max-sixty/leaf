@@ -274,8 +274,14 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
      * finger or a trackpad scrolls the strip itself, and an opened tab brings itself
      * into view. */
     /* Native layout keeps the strip's room while its controls load. The same
-     * stated row height sizes both; side columns reserve no additional row. */
-    :is(lf-tabs, lf-parts)[data-lf-views]:not([data-lf-rendered])::before {
+     * stated row height sizes both; side columns reserve no additional row. A set
+     * whose module failed draws its panels beside the failure box (`.lf-error`, a
+     * child of the set) and no strip, so it keeps no room for one and its panels keep
+     * their names (below). */
+    :is(lf-tabs, lf-parts)[data-lf-views]:not(
+        [data-lf-rendered],
+        :has(> .lf-error)
+      )::before {
       content: "";
       display: block;
       min-block-size: var(--lf-tabstrip-h);
@@ -299,7 +305,7 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
       --lf-tabstrip-press: max(36px, var(--lf-aim-floor));
       --lf-more-fade-to: #000;
     }
-    lf-tabs[data-lf-views] > lf-tab::before,
+    lf-tabs[data-lf-views]:not(:has(> .lf-error)) > lf-tab::before,
     lf-tabs[data-lf-views] > [data-lf-authored] > lf-tab::before,
     lf-tabs[data-lf-views]
       > [data-lf-gen]
@@ -1035,7 +1041,7 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
       margin: 0;
       padding: 0;
     }
-    lf-parts[data-lf-views] > lf-part::before,
+    lf-parts[data-lf-views]:not(:has(> .lf-error)) > lf-part::before,
     lf-parts[data-lf-views] > [data-lf-authored] > lf-part::before,
     lf-parts[data-lf-views]
       > [data-lf-gen]

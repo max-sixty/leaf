@@ -196,13 +196,14 @@ export function scrollToElement(
   };
   if (pending) void ready.then(() => afterDraw(land));
   else land();
+  return ready;
 }
 
 export function scrollToRange(
   where: Range,
   behavior: ScrollBehavior = scrollBehavior(),
 ) {
-  if (!placeHolder(where)) return;
+  if (!placeHolder(where)) return undefined;
   // Reveal from where the words are drawn: text a host's slot takes stands in that slot,
   // inside the host's tree, which its light-tree holder (`placeHolder`) is outside.
   const start = where.startContainer;
@@ -217,6 +218,7 @@ export function scrollToRange(
   };
   if (pending) void ready.then(() => afterDraw(land));
   else land();
+  return ready;
 }
 
 // A passage is scrolled to where its words start (readings/passage-geometry.js, `passageStart`), as a
@@ -227,7 +229,7 @@ export function scrollToPassage(
   behavior: ScrollBehavior = scrollBehavior(),
 ) {
   const start = passageStart(segments);
-  if (start.length) scrollToRange(rangeOf(start), behavior);
+  return start.length ? scrollToRange(rangeOf(start), behavior) : undefined;
 }
 
 type TravelOptions = {

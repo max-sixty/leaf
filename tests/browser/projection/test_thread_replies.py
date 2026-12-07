@@ -257,8 +257,10 @@ export default defineWidget('lf-delayed-body', DelayedBody);
     assert original.evaluate("node => node === document.getElementById('reply-body')")
 
 
-def test_crossed_responses_wait_for_the_same_thread_widget_module(browser, serve):
-    """A later POST must join the reply's import before mounting or capturing it."""
+def test_a_response_crossing_a_reply_s_widget_module_keeps_the_widget(browser, serve):
+    """A newer response that arrives while a reply's widget module loads keeps the
+    reply's widget: the reading holds it at once, and it draws its body, ready to edit,
+    once its module arrives."""
     host = REPLY_HOST_PAGE.replace(
         "</main>",
         """
@@ -310,18 +312,14 @@ def test_crossed_responses_wait_for_the_same_thread_widget_module(browser, serve
         mounted: Boolean(document.getElementById('crossed-draft')),
       };
     }"""
-    assert page.evaluate(reply_reading) == {
-        "descriptor": False,
-        "authored": False,
-        "body": None,
-        "mounted": False,
-    }
+    # The reply's state stands in the reading while its module loads.
+    held_reading = page.evaluate(reply_reading)
+    assert held_reading["descriptor"] and held_reading["authored"], held_reading
     with page.expect_response("**/api/event") as newer:
         page.locator("#delivery-now").click()
     assert newer.value.ok
     newer.value.finished()
     one_frame(page)
-    assert page.locator("#crossed-draft").count() == 0
     held[0].continue_()
     page.unroute("**/widgets/lf-draft.js")
     told(page)

@@ -329,7 +329,9 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
     A draft that drew a line break at each of its source's would show a short line after
     each long one when wrapped for a wider editor. It reads as a Markdown file, a line
     break inside a paragraph a space, and its editor joins those lines too, so each
-    word stays where the prose showed it.
+    word stays where the prose showed it. A wrapped heading the reading face balances
+    would break its lines elsewhere than the field, so the draft's prose breaks them
+    where the field does.
 
     A line where several of the prose's boxes start stood only one box's room above
     it, as a quote's padding without its code block's, and the blocks inside a list
@@ -484,6 +486,7 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
         expect(draft.locator(".lf-draft-body blockquote")).to_be_visible()
         expect(draft.locator(".lf-draft-body br")).to_have_count(0)
         words = ["alpha", "stands", "delta", "bravo", "marker", "charlie", "hidden"]
+        words += ["enough", "wrap", "breaks", "lines", "field", "opening"]
         shown = draft.evaluate(DRAFT_AS_DRAWN, words)
         draft_control(page, "edit", "wrapped").click()
         expect(draft.locator("leaf-text")).to_be_focused()
@@ -498,8 +501,11 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
 
 
 # Wrapped for an editor wider than the draft, as a passage copied from a hard-wrapped
-# file is: a paragraph, a list item and a quote, each across two source lines.
-WRAPPED = """A paragraph a file wraps for a wider editor than this box reads here as one, its line
+# file is: a paragraph, a list item and a quote, each across two source lines. Its
+# heading wraps at the box's width, where the reading face would balance its lines.
+WRAPPED = """# A heading long enough to wrap in this box breaks its lines where the field opening over it does
+
+A paragraph a file wraps for a wider editor than this box reads here as one, its line
 alpha break a space, so each word after one stands where the prose puts it, in `a code
 delta span` too.
 

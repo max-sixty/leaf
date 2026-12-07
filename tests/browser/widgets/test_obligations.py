@@ -1653,7 +1653,7 @@ def test_the_walk_travels_to_an_obligation_a_page_left_boxless(browser, serve):
     # The decision draws no box, so each box it shows through draws the location ring
     # round itself (readings/target-paint.js, `paintLocation`).
     rings = page.evaluate("""() => ['lf-old', 'lf-new'].map(tag => {
-      const slot = document.querySelector(`#sug-refill > ${tag}`);
+      const slot = document.querySelector(`#sug-refill ${tag}`);
       return slot.hasAttribute('data-lf-projected-location')
         && getComputedStyle(slot).outlineStyle === 'solid'; })""")
     assert rings == [True, True], f"a slot of the decision wears no ring: {rings}"

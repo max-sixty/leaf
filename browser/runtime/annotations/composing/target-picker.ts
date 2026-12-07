@@ -594,7 +594,11 @@ export function createTargetPicker({
   // left open only lengthens the page. A chosen match keeps its popover open round the
   // selection. The maintainer may reverse this call.
   let openedPopover: Element | null = null;
+  // Moves with each step shown and each close, so a reveal that finishes late records
+  // its popover only while its step still stands.
+  let shownStep = 0;
   function closeOpenedPopover(keep: Node | null = null) {
+    shownStep++;
     const popover = openedPopover;
     if (!popover || (keep && renderedUnder(keep, popover))) return;
     openedPopover = null;
@@ -612,14 +616,21 @@ export function createTargetPicker({
     const start = segments?.[0]?.node ?? null;
     closeOpenedPopover(start);
     if (!segments || !start || matchRect(passageStart(segments))) return;
-    // Read after the step, since opening one box can make another a closed popover, as a
-    // side list's drawer becomes one once the tab holding it opens.
+    // Read after the step has revealed what it opens, since opening one box can make
+    // another a closed popover, as a side list's drawer becomes one once the tab holding
+    // it opens and draws.
     const before = new Set(layersOver(start));
-    scrollToPassage(segments, "instant");
+    const step = shownStep;
     // A step that opens nothing keeps the record: a landing again on a match in the
     // popover an earlier step opened, as a search that starts again lands, still holds it.
-    const opened = layersOver(start).findLast((layer) => !before.has(layer));
-    if (opened) openedPopover = opened;
+    const record = () => {
+      if (step !== shownStep) return;
+      const opened = layersOver(start).findLast((layer) => !before.has(layer));
+      if (opened) openedPopover = opened;
+    };
+    const exposed = scrollToPassage(segments, "instant");
+    record();
+    void exposed?.then(record, () => {});
   }
 
   function moveMatch(direction: Step) {

@@ -46,7 +46,11 @@ from leaf.records.plans import plan_error
 from leaf.records.read_state import read_contract_error
 from leaf.records.todos import start_reading, todo_error
 from leaf.records.work import widget_seat_error
-from leaf.records.workflows import agent_inputs, attention_reading
+from leaf.records.workflows import (
+    agent_inputs,
+    attention_reading,
+    page_action_batches,
+)
 from leaf.source.registry.contract import (
     created_child,
     detail_schema,
@@ -797,12 +801,12 @@ def _plan_error(event: dict, readings) -> Finding | None:
 
 def _todo_error(view, event: dict, readings) -> Finding | None:
     """A `todo` event stands on a thread, a declared widget, an element, or the page;
-    `gates` on a `todo`, `todo_status`, or `reply` names widget obligations;
-    `todo_status` names an open to-do; and a start names explicit agent work or an
-    owed update (`todos.todo_error`)."""
+    `gates` on a `todo`, `task_status`, or `reply` names widget obligations;
+    `task_status` names an open to-do or — with `done` — an owed page action; and a
+    start names explicit agent work or an owed update (`todos.todo_error`)."""
     if start := start_reading(event):
         event = start
-    elif event["kind"] not in {"todo", "todo_status"} and not (
+    elif event["kind"] not in {"todo", "task_status"} and not (
         event["kind"] == "reply" and "gates" in (event.get("todo") or {})
     ):
         return None
@@ -823,12 +827,21 @@ def _todo_error(view, event: dict, readings) -> Finding | None:
     owed = (
         agent_inputs(readings.work) if event["kind"] not in {"todo", "reply"} else set()
     )
+    page_batches = (
+        page_action_batches(
+            readings.work,
+            done_item=event["item"] if event["state"] == "done" else None,
+        )
+        if event["kind"] == "task_status"
+        else {}
+    )
     return todo_error(
         event,
         readings.log,
         seat_error=seat_error,
         element_error=element_error,
         owed=owed,
+        page_batches=page_batches,
         items=lambda: readings.work.all_obligations["all"],
     )
 
@@ -922,8 +935,8 @@ def admitted_event(view, events: list, event: dict) -> dict:
     if kind in ("comment", "reply"):
         event = placed_element(view, event, registry)
     if opens_on_newest(event):
-        # The revision the to-do was opened against, which the stamp that completes
-        # it must come after (`publishing`).
+        # The revision the to-do was opened against, so views of older revisions
+        # hide widget to-dos opened after them (`annotation-inventory.ts`).
         event = {**event, "revision": view.revisions[-1]}
     # Fold only a validated event. Attention is server-owned and boolean by
     # construction; the placeholder completes the stored shape before that fold.

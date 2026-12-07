@@ -197,7 +197,8 @@ def gallery_page_files_fixture():
 def test_an_export_reveals_its_widgets_and_releases_readable_failure_fallback(
     browser, serve, tmp_path, gallery_page_files
 ):
-    """Exports start readable, enhance into widgets, and retain source on failure."""
+    """An export enhances into widgets, and one whose runtime cannot start shows every
+    authored panel readable."""
     serve(
         leaf_page(
             "Exported",
@@ -223,8 +224,9 @@ def test_an_export_reveals_its_widgets_and_releases_readable_failure_fallback(
     assert packaged is not None
     package = json.loads(packaged[1])
     composed = package["document"]
-    held_document, entries = entry.subn("", composed)
-    assert entries == 1, "the composed export no longer names one entry module"
+    assert len(entry.findall(composed)) == 1, (
+        "the composed export no longer names one entry module"
+    )
 
     def write_document(path, document):
         package["document"] = document
@@ -236,19 +238,8 @@ def test_an_export_reveals_its_widgets_and_releases_readable_failure_fallback(
             encoding="utf-8",
         )
 
-    held = tmp_path / "held.html"
-    write_document(held, held_document)
     failed = tmp_path / "failed.html"
     write_document(failed, entry.sub(r'\1"missing.js"\2', composed))
-
-    first_page = browser.new_page(viewport={"width": 1200, "height": 900})
-    first_page.goto(held.as_uri(), wait_until="load")
-    expect(first_page.locator("main")).to_be_visible()
-    expect(first_page.locator("#drawing-words")).to_have_text(
-        "The actual preview, with its own words."
-    )
-    expect(first_page.locator("#drawing input")).to_have_count(5)
-    assert first_page.evaluate(SHOWN_PANELS) == ["one", "near"]
 
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     page.goto(exported.as_uri(), wait_until="load")

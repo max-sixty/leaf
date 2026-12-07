@@ -23,7 +23,6 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_cases_interaction import (
     CHANGE_SHAPES_PAGE,
-    SHORT_SUGGESTION,
     live_url,
     panel_comment,
 )
@@ -57,6 +56,7 @@ from render_harness import (
     close_panel_menu,
     compare_with,
     confirming_resize_notices,
+    consume_browser_errors,
     leaf_page,
     left_alone,
     live_counts,
@@ -1143,11 +1143,15 @@ def test_arrival_reading_reports_a_deterministic_transition(browser, serve):
 
     def start_transition(page):
         page.add_init_script(
-            """addEventListener("DOMContentLoaded", () => {
+            # The paragraph arrives when the runtime mounts the authored tree, after
+            # the document has parsed, so the transition starts once it stands.
+            """new MutationObserver((_, observer) => {
               const target = document.querySelector("#arrival");
+              if (!target) return;
+              observer.disconnect();
               getComputedStyle(target).color;
               requestAnimationFrame(() => target.classList.add("lf-arrived"));
-            }, { once: true });"""
+            }).observe(document, { childList: true, subtree: true });"""
         )
 
     arrival = arrival_findings(primed(browser.unwatched, start_transition), url)
@@ -1300,31 +1304,73 @@ def test_page_navigation_reports_a_recurring_resize_notice(browser, serve):
     ]
 
 
+# A widget with a recorded value, whose drawing throws once its state is set again as
+# an equal copy, as the render gate's replay sets it (render-checks/replay.js).
+REPLAY_THROWS = {
+    "lf-replay-throws": {
+        "description": "A widget that throws when its state is set again.",
+        "attributes": {
+            "properties": {"state": {"enum": ["idle", "working"]}},
+            "required": ["id", "state"],
+        },
+        "content": "empty",
+        "verbs": {
+            "state": {
+                "writer": "agent",
+                "unit": "widget",
+                "text": True,
+                "record": {"kind": "value", "attr": "state"},
+            }
+        },
+    }
+}
+REPLAY_THROWS_MODULE = """import { Html, Schema } from "/vendor/effect-ui.js";
+import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+
+let first;
+function replayProjection(state) {
+  if (first === undefined) first = state;
+  else if (state !== first) throw new TypeError("replay rejected");
+  return String(state?.state?.value ?? "none");
+}
+
+const ReplayThrows = Html.component({
+  name: "ReplayThrows",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => h.output.children(replayProjection(h.props.state)),
+});
+
+export default defineWidget("lf-replay-throws", ReplayThrows);"""
+
+
 def test_replay_findings_keep_the_throw_site(browser, serve):
-    """A replay whose `state` setter throws keeps the widget's original exception."""
-    page = open_page(browser, serve(SHORT_SUGGESTION))
-    page.evaluate("""async () => {
-      const {validationWidgetStates} = await window.__lfCheckApi();
-      const {widget} = validationWidgetStates().find(s => s.widget?.id === 'sug');
-      const reading = widget.state;
-      window.restoreReplay = () => { delete widget.state; };
-      Object.defineProperty(widget, 'state', {
-        configurable: true,
-        get: () => reading,
-        set: function replayProjection() { throw new TypeError('replay rejected'); },
-      });
-    }""")
-    try:
-        render_checks_model.evaluate_probe(page, "replayStates")
-    finally:
-        page.evaluate("restoreReplay()")
+    """A widget whose drawing throws on the gate's replay fails in its seat, and the
+    problem the gate reads keeps the widget's own exception and where it was thrown."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Replay throws",
+                '<lf-replay-throws id="w" state="idle"></lf-replay-throws>',
+            ),
+            layer_registry=REPLAY_THROWS,
+            layer_widgets={"lf-replay-throws.js": REPLAY_THROWS_MODULE},
+        ),
+    )
+    expect(page.locator("#w")).to_have_attribute("data-lf-rendered", "")
+    render_checks_model.evaluate_probe(page, "replayStates")
     render_checks_model.wait_for_probe(page, "replayDrawn")
-    findings = render_checks_model.evaluate_probe(page, "relativeReplays")
-    [finding] = findings
-    assert finding["code"] == "render-threw", finding
-    assert 'File "' not in finding["error"], finding
-    assert "TypeError: replay rejected" in finding["error"]
-    assert "replayProjection" in finding["error"]
+    expect(page.locator("#w")).to_have_attribute("data-lf-failed", "")
+    [error] = consume_browser_errors(page, "replay rejected")
+    text = error.values["text"]
+    assert 'File "' not in text, text
+    assert "TypeError: replay rejected" in text, text
+    assert "replayProjection" in text, text
 
 
 def test_diagrams_preserve_late_state_labels_and_sequence_titles(browser, serve):
@@ -3432,7 +3478,8 @@ def test_a_diagrams_reserved_box_includes_its_scrollbar_clearance(
     if track:
         source = source.replace(
             "</head>",
-            f"<style>lf-diagram::-webkit-scrollbar {{ height:{track}px }}</style></head>",
+            "<style>.lf-diagram-drawing::-webkit-scrollbar "
+            f"{{ height:{track}px }}</style></head>",
         )
     page = request.getfixturevalue(browser_fixture).new_page(
         viewport={"width": 678, "height": 900}
@@ -3443,12 +3490,13 @@ def test_a_diagrams_reserved_box_includes_its_scrollbar_clearance(
         const following = document.querySelector('#security-counterexample');
         if(box && following) {
           const svg=box.querySelector('svg');
+          const scroller=box.querySelector('.lf-diagram-drawing') ?? box;
           const ink=svg?.getBBox({stroke:true});
           const bottom=ink && new DOMPoint(ink.x,ink.y+ink.height).matrixTransform(svg.getScreenCTM()).y;
           window.diagramFrames.push({drawn:!!svg,visible:box.checkVisibility({visibilityProperty:true}),
             height:box.getBoundingClientRect().height,
             following:following.getBoundingClientRect().top,
-            track:box.offsetHeight-box.clientHeight,
+            track:scroller.offsetHeight-scroller.clientHeight,
             clear:svg ? box.getBoundingClientRect().bottom-bottom : null});
         }
         if(!window.diagramFramesDone) requestAnimationFrame(read);
@@ -3471,12 +3519,17 @@ def test_a_diagrams_reserved_box_includes_its_scrollbar_clearance(
     assert {frame["height"] for frame in frames} == {240}, frames
     assert len({frame["following"] for frame in frames}) == 1, frames
     # A missing or underestimated reservation must not sacrifice content to the bar;
-    # extra reserved room must not stretch the drawing into it.
+    # extra reserved room must not stretch the drawing into it. The drawing carries the
+    # authored `data-height` as `--lf-diagram-reserved` (lf-diagram.js), so each reading
+    # sets that in its place.
     reservations = page.locator("#security-before-flow").evaluate("""box => {
       const svg=box.querySelector('svg');
+      const drawing=box.querySelector('.lf-diagram-drawing');
+      drawing.style.removeProperty('--lf-diagram-reserved');
       const natural=svg.getBoundingClientRect().height;
-      return ['', String(natural - 16), String(natural + 100)].map(height=>{
-        box.setAttribute('data-lf-height',height);
+      return [null, natural - 16, natural + 100].map(height=>{
+        if (height === null) drawing.style.removeProperty('--lf-diagram-reserved');
+        else drawing.style.setProperty('--lf-diagram-reserved', `${height}px`);
         const bounds=box.getBoundingClientRect(), ink=svg.getBBox({stroke:true});
         const bottom=new DOMPoint(ink.x,ink.y+ink.height).matrixTransform(svg.getScreenCTM()).y;
         return {height:bounds.height,svg:svg.getBoundingClientRect().height,

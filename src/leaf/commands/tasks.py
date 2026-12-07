@@ -133,35 +133,34 @@ def cmd_status(
 
     - `running`: take an owed update or open to-do in hand with `text` as its line
       (`take_in_hand`, promoting `later`/`on_hold` to-dos to `waiting`).
-    - `active` / `later`: move an open to-do to `waiting` or `later` (`todo_status`),
+    - `active` / `later`: move an open to-do to `waiting` or `later` (`task_status`),
       clearing any active start or on-hold wait; `gates`, when given, replaces the
       widget obligations gated off On Me while the to-do is open.
     - `on-hold`: park an open to-do in `on_hold` with `text` as `waiting_on`,
       clearing any active start; `gates`, when given, replaces the widget obligations
       gated off On Me.
-    - `done` / `failed` / `dropped`: end an open to-do (`todo_status`), with optional
-      `text` as `detail`.
+    - `done` / `failed` / `dropped`: end an open to-do (`task_status`), or — with
+      `done` — settle an owed page action, with optional `text` as `detail`.
     """
     gated_ids = list(gates) if gates else None
     if gated_ids is not None and status not in {"active", "later", "on-hold"}:
         raise ValueError(f"status {status!r} does not take gates")
+    target = item.removeprefix("update:")
     with PageTransaction(page_dir) as page:
         activate_source(page_dir, transaction=page)
         if status == "running":
             if text is None:
                 raise ValueError("status 'running' requires text")
-            return take_in_hand(
-                page, item.removeprefix("update:"), text, message_identity()
-            )
+            return take_in_hand(page, target, text, message_identity())
         if status in {"active", "later"}:
             if text is not None:
                 raise ValueError(f"status {status!r} does not take text")
             record, _ = append_admitted(
                 page,
                 {
-                    "kind": "todo_status",
+                    "kind": "task_status",
                     "author": "agent",
-                    "todo": item,
+                    "item": target,
                     "state": "waiting" if status == "active" else "later",
                     **({"gates": gated_ids} if gated_ids is not None else {}),
                 },
@@ -173,9 +172,9 @@ def cmd_status(
             record, _ = append_admitted(
                 page,
                 {
-                    "kind": "todo_status",
+                    "kind": "task_status",
                     "author": "agent",
-                    "todo": item,
+                    "item": target,
                     "state": "on_hold",
                     "waiting_on": fitted(text, wait_limit()),
                     **({"gates": gated_ids} if gated_ids is not None else {}),
@@ -186,9 +185,9 @@ def cmd_status(
             record, _ = append_admitted(
                 page,
                 {
-                    "kind": "todo_status",
+                    "kind": "task_status",
                     "author": "agent",
-                    "todo": item,
+                    "item": target,
                     "state": status,
                     **({"detail": text} if text is not None else {}),
                 },

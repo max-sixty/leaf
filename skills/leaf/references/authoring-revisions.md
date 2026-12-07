@@ -48,16 +48,15 @@ entry for its HTML.
 
 ## Honor user state
 
-The event log keeps the user's choices, added options, edits and suggestion outcomes.
-A stamped version takes in the user's answers to the page's obligations: write into the
-markup what each answer's `holds` lists (in the delivery, or under
-`activity.obligations` in `leaf page state`), such as `selected` on each picked option,
-and stamp a revision newer than the one the user answered on. An answer with no `holds`
-needs only that stamp. Leave the rest of the user's state to the log rather than copying
-it into the markup. Revise your own markup when the content needs it, keeping the meaning of the
-user's decisions and the ids of content you retain. To ask the user again about a
-decision, follow the registry's `$restated`. A worker's report likewise stays
-provisional until the stamped revision its `handling` asks for.
+The event log is the sole store of the user's choices, added options, edits, moves and
+suggestion outcomes — leave them out of the markup rather than copying them back in.
+Settle an owed page action with `leaf task status <page> <event-id> done` once its work
+is finished (with `--text "<where the result is>"` when helpful), and update the page as
+the widget's instructions describe (such as marking a decided `lf-options` `settled` or
+folding a decided suggestion into prose). Revise your own markup when the content needs
+it, keeping the meaning of the user's decisions and the ids of content you retain. To ask
+the user again about a decision, follow the registry's `$restated`. A worker's report
+still stays provisional until the stamped revision its `handling` asks for.
 
 ## Make changes easy to find
 

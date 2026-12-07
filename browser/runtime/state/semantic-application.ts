@@ -1621,7 +1621,7 @@ export function createSemanticApplication({
       )
         added.event.answered = word;
       publish({ unresolved });
-      return entry(event.attempt);
+      return added;
     },
     // The POST accepted `attempt` as the log's `accepted`.
     accept(attempt: string, accepted: Event) {
@@ -1696,16 +1696,14 @@ export function createSemanticApplication({
     // an event (`nameAdmitted`): a reply's `parent`, the revision an edit is written over
     // (`base`), as a second rewrite over a first still sending is, an undo's target. A
     // renamed `parent` is kept as `namedParent`, which still finds the thread the reply
-    // was drawn in. Returns false for a gesture that cannot be sent: an undo still naming
-    // a gesture the log never took, since it would take back nothing the log knows.
-    nameEvents(attempt: string) {
-      const item = entry(attempt);
-      if (!item) return true;
-      const event = nameAdmitted(item.event, (pending) =>
+    // was drawn in. Returns the gesture to send, or null for an undo still naming a
+    // gesture the log never took, since it would take back nothing the log knows.
+    nameEvents(sent: Command) {
+      const event = nameAdmitted(sent, (pending) =>
         admittedId(pending, ...ledgerAndLog()),
       );
-      if (event !== item.event)
-        update(attempt, (item) => ({
+      if (event !== sent)
+        update(sent.attempt, (item) => ({
           ...item,
           ...(event.parent !== item.event.parent &&
           typeof item.event.parent === "string"
@@ -1713,7 +1711,7 @@ export function createSemanticApplication({
             : {}),
           event,
         }));
-      return !(event.kind === "undo" && namesPending(event));
+      return event.kind === "undo" && namesPending(event) ? null : event;
     },
   });
 }

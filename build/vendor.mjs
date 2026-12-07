@@ -296,6 +296,11 @@ const bundles = {
   // 4. `lazy.js`: mount the loaded replacement subtree before unmounting the fallback
   //    subtree during `Component.lazy` swap so `Seat` captures in-progress fallback form
   //    drafts and focus before the fallback nodes detach (`records/carry.ts`).
+  // 5. `kernel.js` `settle`: the `Component.lazy` swap mounts the loaded child outside
+  //    any draw, so the entry it pushes on the module-wide stack of children born in a
+  //    draw (`born`, which `paint` and `render` truncate) stayed for the session and
+  //    kept each lazily loaded widget's nodes alive after a revision removed them.
+  //    `settle` truncates the stack as `paint` does.
   "effect-ui": () => ({
     out: `${assets}/vendor/effect-ui.js`,
     entryPoints: [input("entries/effect-ui/entry.mjs")],
@@ -495,7 +500,17 @@ const bundles = {
                 "Effect UI dirty ancestor lookup",
                 count,
               ),
-            source,
+            seam(
+              seam(
+                source,
+                "  const old = rec.kids[0];\n  const outer = slot;\n  slot = at;\n",
+                "  const old = rec.kids[0];\n  const outer = slot;\n  const from = born.length;\n  slot = at;\n",
+                "Effect UI settle stack",
+              ),
+              '    fail(owner, "view", Cause.die(error));\n  } finally {\n    slot = outer;\n  }\n};\nconst noContent',
+              '    fail(owner, "view", Cause.die(error));\n  } finally {\n    born.length = from;\n    slot = outer;\n  }\n};\nconst noContent',
+              "Effect UI settle stack",
+            ),
           ),
       },
       {

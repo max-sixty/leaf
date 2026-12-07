@@ -74,6 +74,7 @@ import {
 import {
   attachApplicationPresentation,
   attachWidgetPresentation,
+  presentDocument,
 } from "../state/semantic-state.js";
 import { readKeptMembers } from "../state/tab-store.js";
 import {
@@ -343,6 +344,10 @@ function createSeatController(initialNode: SourceElement): SeatController {
   let readyHold: ReturnType<typeof holdRendering> | null = null;
   let committed = false;
   let boxCommitted = false;
+  // Whether the box replaced the fallback and the document hasn't been presented since
+  // (`onCommitted`). Kept on the seat because a later commit's settlement replaces an
+  // earlier one still queued (`scheduleSeatCommit`).
+  let presentOwed = false;
   let commitSeq = 0;
   let replayTick = 0;
   let lastOutputs: Readonly<Record<string, unknown>> | null = null;
@@ -606,19 +611,30 @@ function createSeatController(initialNode: SourceElement): SeatController {
     if (prior !== box) documentRuntime.registry.set(softFailureAtom, box);
   };
 
+  // A box that takes the place of the fallback draws the authored children anew, so
+  // the marks the document's regions painted on the fallback's nodes, such as a
+  // settlement's retired slots (records/projection/presentation.js), left with them.
+  // The seat changed the document, so it presents it, before its own region settles.
   const onCommitted = () => {
+    if (!boxCommitted) presentOwed = true;
     committed = true;
     boxCommitted = true;
+    const settle = () => {
+      keeper?.commit();
+      if (presentOwed) {
+        presentOwed = false;
+        void presentDocument();
+      }
+      syncReadiness();
+    };
     const active = host;
     if (active) {
       scheduleSeatCommit(active, () => {
         if (host !== active || !committed) return;
-        keeper?.commit();
-        syncReadiness();
+        settle();
       });
     } else {
-      keeper?.commit();
-      syncReadiness();
+      settle();
     }
   };
 

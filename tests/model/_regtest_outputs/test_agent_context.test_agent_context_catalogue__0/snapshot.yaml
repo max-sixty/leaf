@@ -18,17 +18,17 @@ budget_summary:
       threads_bytes: 456
       events_bytes: 287
     action_page_obligation:
-      total_bytes: 1524
-      handling_bytes: 339
+      total_bytes: 1550
+      handling_bytes: 365
       threads_bytes: 2
       events_bytes: 668
-  delivery_clauses_distinct_count: 33
-  delivery_clauses_distinct_total_chars: 11054
+  delivery_clauses_distinct_count: 32
+  delivery_clauses_distinct_total_chars: 10976
   typical_event_clause_chars:
     comment_untitled: 1782
     reply_titled: 1890
     reaction_on_reply: 2493
-    action_page_obligation: 780
+    action_page_obligation: 854
     action_in_thread: 1941
     resolve: 476
     edit_rewrite: 2187
@@ -189,86 +189,80 @@ delivery_clauses_index:
     when: [always]
     opening: The user already sees the action applied.
   c19:
-    chars: 53
+    chars: 79
     applies_to: [handling.action]
     when:
-      - {"allOf": [{"not": {"required": ["answer"]}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
-    opening: Every later version keeps the action without an edit.
+      - {"allOf": [{"not": {"required": ["action"], "properties": {"action": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
+    opening: The log keeps this action across later versions, so
   c20:
-    chars: 99
-    applies_to: [handling.action]
-    when:
-      - {"allOf": [{"required": ["meaning"], "properties": {"meaning": {"required": ["creates"]}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
-    opening: Every later version keeps the item the user added where
-  c21:
     chars: 226
     applies_to: [handling.action]
     when:
       - {"required": ["action"], "properties": {"action": {"const": "decide"}}}
     opening: The user decided a suggestion; `detail.outcome` says
-  c22:
+  c21:
     chars: 161
     applies_to: [handling.action]
     when:
       - {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
     opening: If you need clarification, ask in a thread on the
-  c23:
+  c22:
     chars: 38
     applies_to: [handling.action]
     when:
       - {"not": {"required": ["answer"]}}
     opening: This action owes no answer of its own.
-  c24:
+  c23:
     chars: 366
     applies_to: [handling.action]
     when:
       - {"required": ["waiting"]}
     opening: Your questions in `waiting`, asked in a thread about
-  c25:
+  c24:
     chars: 301
     applies_to: [handling.undo]
     when: [always]
     opening: The user took back the gesture `undoes` names. Treat it
-  c26:
+  c25:
     chars: 272
     applies_to: [handling.report]
     when: [always]
     opening: A worker reported provisional state for a page widget,
-  c27:
+  c26:
     chars: 131
     applies_to: [handling.error]
     when: [always]
     opening: The page's runtime reported a failure the user saw. Fix
-  c28:
+  c27:
     chars: 265
     applies_to: [handling.render]
     when: [always]
     opening: Leaf's render check read the version you handed over, as
-  c29:
+  c28:
     chars: 1384
     applies_to: [answering.reply]
     when: [always]
     opening: If the event asks for work, first post one line in its
-  c30:
+  c29:
     chars: 398
     applies_to: [answering.reply]
     when: [always]
     opening: Replies render as Markdown in a narrow card; keep points
-  c31:
+  c30:
     chars: 118
     applies_to: [answering.reply]
     when:
       - {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}
     opening: 'The widget is in a thread message: continue the work the'
-  c32:
+  c31:
     chars: 434
-    applies_to: [answering.reply, answering.markup]
+    applies_to: [answering.reply, answering.task]
     when:
       - {"required": ["on_hold"]}
     opening: Your to-dos in the batch's `on_hold` are on hold for
-  c33:
-    chars: 578
-    applies_to: [answering.markup]
+  c32:
+    chars: 573
+    applies_to: [answering.task]
     when: [always]
     opening: It answers the page's obligation, which waits on you
 

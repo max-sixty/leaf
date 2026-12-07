@@ -818,9 +818,9 @@ const DraftSubject = Html.component({
     h.div
       .style({ display: 'contents' })
       .onMount(AttachShow())
-      .onMount(ReportDrawn({ words: model.words, key: model.key }))
       .children(
         h.p
+          .onMount(ReportDrawn({ words: model.words, key: model.key }))
           .attr('data-lf-datum-label', 'Datum')
           .attr('data-lf-datum', model.key)
           .attr('data-lf-identity', IDENTITY)

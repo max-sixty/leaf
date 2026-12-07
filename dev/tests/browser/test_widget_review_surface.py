@@ -26,7 +26,7 @@ REGISTRY = {
 def _widget_source(*, guard_exhibit: bool = True, wire_composer: bool = True) -> str:
     exhibit_branch = (
         """if (h.props.exhibit) {
-      return h.div.children(authored(h), h.span.attr("data-lf-gen", "1").children("Approved"));
+      return h.div.children(drawAuthored(h, h.props.children ?? []), h.span.attr("data-lf-gen", "1").children("Approved"));
     }"""
         if guard_exhibit
         else ""
@@ -38,13 +38,12 @@ def _widget_source(*, guard_exhibit: bool = True, wire_composer: bool = True) ->
     )
     return f"""import {{ Command, Html, Schema, UiSchema }} from "/vendor/effect-ui.js";
 import {{
-  authored,
-  authoredProps,
   defineWidget,
+  drawAuthored,
   RecordAction,
   widgetProps,
 }} from "/runtime/effect-widget.js";
-import {{ ComposeThread, ThreadSeat }} from "/runtime/threads.js";
+import {{ ComposeThread, ThreadCards }} from "/runtime/threads.js";
 import {{ pressAttributes }} from "/runtime/lib/controls.js";
 
 const Message = UiSchema.TaggedEnum({{
@@ -54,7 +53,7 @@ const Message = UiSchema.TaggedEnum({{
 
 const CheckItem = Html.component({{
   name: "CheckItem",
-  props: Schema.Struct({{ ...widgetProps, ...authoredProps }}),
+  props: Schema.Struct(widgetProps),
   model: Schema.Struct({{}}),
   message: Message,
 }}).make({{
@@ -75,7 +74,7 @@ const CheckItem = Html.component({{
     const mark = h.props.state?.mark;
     const verdict = mark?.value ?? null;
     return h.div.children(
-      authored(h),
+      drawAuthored(h, h.props.children ?? []),
       h.div.attr("data-lf-gen", "1").children(
         h.button
           .attrs(pressAttributes("answer"))
@@ -94,12 +93,12 @@ const CheckItem = Html.component({{
           .on("click", Message.Comment())
           .children("Comment"),
       ),
-      h.section.attr("data-lf-gen", "1").onMount(ThreadSeat({{}})),
+      ThreadCards(h, {{ key: "threads", props: {{}} }}),
     );
   }},
 }});
 
-defineWidget("lf-check-item", CheckItem);
+export default defineWidget("lf-check-item", CheckItem);
 """
 
 

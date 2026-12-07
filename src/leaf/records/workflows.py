@@ -12,12 +12,10 @@ settled, and emits two readings of them, each the one home of its facts:
   - `{"kind": "reply", "parent": <message>, "responds": <event>}` — a thread message, or an
     action in an answered obligation in thread markup. The agent answers it with
     `leaf thread reply <answer.ref>`.
-  - `{"kind": "markup", "action": <action>}` — a page action that is part of its
-    widget's answered obligation and the authored markup does not yet record, answered
-    by a stamped version that writes it in. `activity` adds `holds`, what that
-    version's markup must hold where the unit's verbs declare record forms
-    (`PageSettlement.record`). An option the user added stays in the log, so a version
-    that takes in a pick of it need not write it into the markup.
+  - `{"kind": "task", "action": <action>}` — an answered page widget's newest unsettled
+    action, settled explicitly with `leaf task status <page> <action> done`. The log stays
+    the canonical store of user picks, drafts, and moves, so neither markup echo nor
+    stamping settles an owed page action.
 
   Every consumer that holds the agent to something — delivery, `page state`, activity
   counts, the Stop hook, `leaf page close`, the On lists and thread attention — reads
@@ -35,21 +33,23 @@ settled, and emits two readings of them, each the one home of its facts:
   onto the owed answer. An update no delivery has carried has no ref.
 
 A record exists only for an update an operation names: the newest input the agent owes
-an answer in a thread, the newest unsettled owed page action on a widget's unit, an
+an answer in a thread, the newest unsettled owed page action on a widget, an
 update a harness handed back, and every input a reply answered. A thread's waiting
 inputs are the user's turns there (`events.owed_turns`) and the user's newest owed
 action on each unit of a widget a message there sent, such as a message and a pick after
 it. They wait side by side in the thread's history (`events.settle`) and owe one reply,
 since two would say the same thing twice. That reply is addressed to the newest and
 settles them all, so each older input publishes no record, and its workflow names the
-newest input's record. A widget action that answers no obligation, such as an edit to a
+newest input's record. Similarly, an answered page widget's unsettled owed actions share
+one obligation record addressed to the newest of them, so one `leaf task status <page>
+<action> done` settles the widget's batch; removing the widget from a revision settles
+it too, while a late `done` after removal is still admitted cleanly. A widget action that answers no obligation, such as an edit to a
 user-owned draft or a moved card, owes nothing and publishes none. The log goes on
-applying it to later readings of the document, and `page check` makes the next version
-write any part of it the markup must record. Its receipt shows until the document takes
-it in: on the page, until the markup records it or a later version's note takes it in
-(`page_action_unsettled`); in thread markup, which no version rewrites, until the
-agent's next message in that thread or a resolution after it. A settled page action
-leaves the inventory: its widget's own record carries its ending. A turn or an owed
+applying it to later readings of the document. Its receipt shows until the page takes it
+in: on the page, until a later version's note (`versioned`) or the widget leaves the
+page; in thread markup, which no version rewrites, until the agent's next message in
+that thread or a resolution after it. A settled page action leaves the inventory: its
+widget's own record carries its ending. A turn or an owed
 action the user's resolve closed over keeps its record and its workflow, since that
 resolve settles nothing the agent owes; a closing that answers for the thread, such as
 the agent's own resolve, leaves none (`events.owed_turns`). An update handed back waits
@@ -68,7 +68,7 @@ widget is owed, and `obligations` decides when that is.
 When a harness gives up on an update, `thread.fail_answer` writes the failure, a reply
 in the thread or a failed pickup of a page action, each carrying `failure`. The update's
 record then waits on the user, and its workflow keeps the failed response
-(`handed_back`), until the user acts again or the markup records the action. A failure
+(`handed_back`), until the user acts again or a `task_status` `done` settles it. A failure
 in a thread settles every input waiting there with the update, and each of them keeps a
 handed-back workflow naming the update's record.
 """
@@ -83,19 +83,13 @@ from leaf.log.events import (
     exchange,
     is_answer,
     owed_turns,
+    retractions,
     settle,
     turn_message,
     widget_messages,
 )
 from leaf.log.obligations import collection, update_obligation
-from leaf.log.projection import (
-    NO_RECORD,
-    AuthoredOrders,
-    PageReading,
-    attribute_marks,
-    generated_children,
-    recorded_state,
-)
+from leaf.log.projection import PageReading
 from leaf.records.todos import TodoReading
 from leaf.source.registry.kernel import verb_writers
 
@@ -177,129 +171,131 @@ def agent_inputs(work) -> set[str]:
     }
 
 
-class PageSettlement:
-    """What settles the page's actions, read once for all the actions in force one
-    reading weighs, so each action costs what it touches rather than the page: the
-    document's `(by_id, attribute_marks, AuthoredOrders)`, the children each owner's
-    creating actions supply, each position owner's placements (`recorded_state`), and
-    the newest revision a version's note stamped after each point in the log."""
-
-    def __init__(self, page: PageReading):
-        self.page = page
-        byid = page.document.by_id
-        self.markup = (
-            byid,
-            attribute_marks(byid, page.spoken, page.registry),
-            AuthoredOrders(byid, page.registry),
-        )
-        self.added = {
-            owner: {child["id"] for child in children}
-            for owner, children in generated_children(
-                page.projection.desired, set(byid)
-            ).items()
-        }
-        self.placements: dict = {}
-        notes = sorted(
-            (event["seq"], event["revision"])
-            for event in page.events
-            if event["kind"] == "note"
-        )
-        self._note_seqs = [seq for seq, _revision in notes]
-        # The greatest revision any note from each position on stamped.
-        self._newest_after = list(
-            accumulate(reversed([revision for _seq, revision in notes]), max)
-        )[::-1]
-
-    def versioned(self, source: dict) -> bool:
-        """Whether a version's note follows `source` in the log and stamps a revision
-        after the one it was made on."""
-        later = bisect_right(self._note_seqs, source["seq"])
-        return (
-            later < len(self._note_seqs)
-            and self._newest_after[later] > source["revision"]
-        )
-
-    def reading(self, coordinate: tuple, source: dict, spec: dict):
-        """What the markup shows at an action's coordinate, what it must show to
-        record the action, and whether the user added any unit the action names:
-        `recorded_state`'s pair with an attribute record's added units set aside, or
-        NO_RECORD for a verb with no record form.
-
-        An option the user added stands in its group from the log, where the user put
-        it, and no version has to write it in. So a pick naming one names an element
-        the markup need not hold: the markup records the authored part of the pick,
-        and a later version's note takes in the part only the log holds."""
-        reading = recorded_state(
-            coordinate,
-            source,
-            spec,
-            self.markup,
-            self.page.projection,
-            self.placements,
-        )
-        if reading is NO_RECORD:
-            return NO_RECORD
-        shown, left = reading
-        if spec["record"]["kind"] != "attribute":
-            return shown, left, False
-        added = self.added.get(coordinate[0], set())
-        return (
-            shown,
-            [identity for identity in left if identity not in added],
-            any(identity in added for identity in left),
-        )
-
-    def record(self, coordinate: tuple, source: dict, spec: dict) -> dict | None:
-        """What a stamped version's markup must hold to record one page action: its
-        verb's `record` form on the action's unit, with `on`, the ids an attribute
-        record marks among the unit's own members and no others, or `value`, the
-        value a value record's attribute holds; None for a verb with no record form,
-        which a later version's note answers (`page_action_unsettled`)."""
-        if not spec.get("record"):
-            return None
-        _shown, left, _logged = self.reading(coordinate, source, spec)
-        record = {**spec["record"], "unit": coordinate[1]}
-        if record["kind"] == "attribute":
-            return record | {"on": left}
-        if record["kind"] == "value":
-            return record | {"value": left}
-        return record
+def _page_action_clocks(
+    events: list, by_id: dict[str, dict]
+) -> tuple[dict[tuple[str, str, str], int], dict[str, int]]:
+    """For page actions: latest seq each coordinate changed (action or undo of one)
+    and latest `task_status` `done` seq settling a page action on each widget."""
+    coord_seq: dict[tuple[str, str, str], int] = {}
+    settled_widget_seq: dict[str, int] = {}
+    for event in events:
+        kind = event["kind"]
+        if (
+            kind == "action"
+            and event["author"] == "user"
+            and event["meaning"]["scope"] == "page"
+        ):
+            coord = (event["widget"], event["meaning"]["unit"], event["action"])
+            coord_seq[coord] = event["seq"]
+        elif kind == "undo":
+            gone = by_id.get(event["undoes"])
+            if (
+                gone is not None
+                and gone["kind"] == "action"
+                and gone["author"] == "user"
+                and gone["meaning"]["scope"] == "page"
+            ):
+                coord = (gone["widget"], gone["meaning"]["unit"], gone["action"])
+                coord_seq[coord] = event["seq"]
+        elif kind == "task_status" and event["state"] == "done":
+            target = by_id.get(event["item"])
+            if (
+                target is not None
+                and target["kind"] == "action"
+                and target["meaning"]["scope"] == "page"
+            ):
+                settled_widget_seq[target["widget"]] = event["seq"]
+    return coord_seq, settled_widget_seq
 
 
-def page_action_unsettled(
-    coordinate: tuple,
+def _page_action_unsettled(
+    coordinate: tuple[str, str, str],
     source: dict,
-    spec: dict,
-    settlement: PageSettlement,
-    *,
-    owed: bool,
+    coord_seq: dict[tuple[str, str, str], int],
+    settled_widget_seq: dict[str, int],
 ) -> bool:
-    """Whether one page action in force is still unsettled.
+    """Whether an owed page action at `coordinate` has changed since its widget's
+    latest `task_status` `done`."""
+    return coord_seq.get(coordinate, source["seq"]) > settled_widget_seq.get(
+        coordinate[0], 0
+    )
 
-    An owed action — part of an answered obligation — settles when the authored markup
-    records it. The note of a later version settles the rest: a verb with no
-    authored record form, whose note is the document's answer to it, and an action
-    that owed nothing, which that version has taken in whether or not its markup
-    records it. The version must follow the action in the log and supersede the
-    revision it was made on; a note stamped over the very revision the user
-    acted on was written before the action reached anyone. A pick of an option the
-    user added also waits for that note (`PageSettlement.reading`).
-    """
-    widget, unit, _verb = coordinate
-    byid = settlement.markup[0]
-    if widget not in byid or (
-        (spec.get("record") or spec.get("creates")) and unit not in byid
+
+def _removed_page_action_unsettled(
+    events: list, withdrawn: set, live_widgets, item: str
+) -> bool:
+    """Whether `item` names an answered page action whose widget a revision removed
+    and that stays unsettled under `_page_action_unsettled` (not withdrawn, restated,
+    reopened, superseded by a newer answering action on the widget, or settled)."""
+    by_id = {event["id"]: event for event in events}
+    action = by_id.get(item)
+    if (
+        action is None
+        or action["kind"] != "action"
+        or action["author"] != "user"
+        or action["meaning"]["scope"] != "page"
+        or "answer" not in action["meaning"]
+        or item in withdrawn
+        or action["widget"] in live_widgets
     ):
         return False
-    reading = settlement.reading(coordinate, source, spec)
-    versioned = settlement.versioned(source)
-    if reading is NO_RECORD:
-        return not versioned
-    shown, left, logged = reading
-    recorded = shown == left
-    if owed:
-        return not recorded or (logged and not versioned)
-    return not versioned and not recorded
+    widget = action["widget"]
+    ret = retractions(events)
+    if any(
+        ret.get(dep, 0) > action["revision"]
+        for dep in (widget, *action["meaning"]["depends"])
+    ):
+        return False
+    for logged in events:
+        if logged["seq"] <= action["seq"] or logged["id"] in withdrawn:
+            continue
+        if (
+            logged["kind"] == "action"
+            and logged["author"] == "user"
+            and logged["widget"] == widget
+            and ("answer" in logged["meaning"] or logged.get("answered") is False)
+        ):
+            return False
+        if (
+            logged["kind"] == "undo"
+            and logged.get("answered") is False
+            and (gone := by_id.get(logged["undoes"])) is not None
+            and gone.get("widget") == widget
+        ):
+            return False
+    coord_seq, settled_widget_seq = _page_action_clocks(events, by_id)
+    coordinate = (widget, action["meaning"]["unit"], action["action"])
+    return _page_action_unsettled(coordinate, action, coord_seq, settled_widget_seq)
+
+
+def page_action_batches(work, *, done_item: str | None = None) -> dict[str, str]:
+    """Input id -> batch-head id for each open or handed-back page action batch in
+    `work`. When `done_item` names an unsettled answered page action whose widget a
+    revision removed, maps `done_item` to itself so a late `done` is still admitted."""
+    page_records = {
+        record["id"]: record["source"]["id"]
+        for record in work.updates["all"]
+        if record["thread"] is None
+    }
+    batches = {
+        wf["id"]: page_records[wf["obligation"]]
+        for wf in work.workflows
+        if wf["obligation"] in page_records
+    }
+    for settle_id in page_records.values():
+        batches.setdefault(settle_id, settle_id)
+    if (
+        done_item is not None
+        and done_item not in batches
+        and _removed_page_action_unsettled(
+            work.events,
+            work.log.withdrawn,
+            work.page.document.by_id if work.page is not None else {},
+            done_item,
+        )
+    ):
+        batches[done_item] = done_item
+    return batches
 
 
 class _Walk(NamedTuple):
@@ -347,7 +343,7 @@ def handed_over(
     This is one interaction-scoped projection over the document and log: a harness
     queue's acceptance is its `queued` pickup, entry into an exact agent turn its
     `opened` one, and a `start` naming the update holds it (`todos.item_starts`).
-    Replies and authored state settle the source update, so the workflow disappears
+    Replies and `task_status` `done` settle the source update, so the workflow disappears
     instead of becoming a second outcome surface; a failed response instead keeps a
     handed-back workflow, whose record waits on the user. A thread's waiting inputs,
     its turns and its owed widget actions, retain distinct workflows even though the
@@ -427,13 +423,11 @@ def handed_over(
         *,
         obligation: str | None,
         covering: list[dict],
-        holds: list[dict] | None = None,
     ) -> dict:
         """One update's workflow. `covering` are the starts that take it in hand, from
         which `activity.in_hand` tells whether a start holds it now: the one holding
-        it, and in a thread every start on an input the thread's one reply answers.
-        `holds` is what a version's markup must hold to answer an owed page action
-        (`PageSettlement.record`)."""
+        it, and in a thread or answered page widget every start on an input the batch's
+        one settlement answers."""
         delivery = deliveries.get(source["id"], {})
         opened = delivery.get("opened")
         queued = delivery.get("queued")
@@ -454,7 +448,6 @@ def handed_over(
             "delivery_session": pickup.get("session") if pickup else None,
             "delivery_turn": pickup.get("turn") if pickup else None,
             "receipt_refs": refs.get(source["id"], {}),
-            "holds": holds,
             "detail": start["text"] if start else None,
             "detail_seq": start["seq"] if start else None,
             "agent": start.get("agent") if start else None,
@@ -518,23 +511,38 @@ def handed_over(
     # obligation the user is still answering has not been handed over, so it has no receipt
     # until the finishing action carries one. The two documents differ only in what
     # settles an action and which operation answers an owed one.
-    page_settlement: PageSettlement | None = None
+    notes = sorted(
+        (event["seq"], event["revision"]) for event in events if event["kind"] == "note"
+    )
+    note_seqs = [seq for seq, _revision in notes]
+    # The greatest revision any note from each position on stamped.
+    newest_after = list(
+        accumulate(reversed([revision for _seq, revision in notes]), max)
+    )[::-1]
 
-    # What a version's markup must hold to answer each owed page unit, by widget and
-    # unit: each verb on a unit settles by its own record, so a version taking in the
-    # Done after a pick still marks the pick.
-    holds: dict[tuple[str, str], list[dict]] = {}
+    def versioned(source: dict) -> bool:
+        """Whether a version's note follows `source` in the log and stamps a revision
+        after the one it was made on."""
+        later = bisect_right(note_seqs, source["seq"])
+        return later < len(note_seqs) and newest_after[later] > source["revision"]
 
-    def page_action(coordinate: tuple, source: dict, spec: dict, owed: bool):
-        nonlocal page_settlement
+    coord_seq, settled_widget_seq = _page_action_clocks(events, by_id)
+
+    def page_action(coordinate: tuple, source: dict, spec: dict, owed: bool) -> bool:
         assert page is not None
-        if page_settlement is None:
-            page_settlement = PageSettlement(page)
-        if owed and (record := page_settlement.record(coordinate, source, spec)):
-            holds.setdefault((source["widget"], coordinate[1]), []).append(record)
-        return page_action_unsettled(
-            coordinate, source, spec, page_settlement, owed=owed
-        )
+        widget, unit, _verb = coordinate
+        byid = page.document.by_id
+        if owed:
+            if spec.get("creates") and unit not in byid:
+                return False
+            return _page_action_unsettled(
+                coordinate, source, coord_seq, settled_widget_seq
+            )
+        if widget not in byid or (
+            (spec.get("record") or spec.get("creates")) and unit not in byid
+        ):
+            return False
+        return not versioned(source)
 
     # Each thread's newest agent turn, which takes in the actions there that owe
     # nothing.
@@ -619,11 +627,7 @@ def handed_over(
     # One receipt per widget and unit, for the user's newest action on it. A tick and
     # the Done press that follows are two verbs on one unit, and each would mint a
     # line, showing "✓ Sent · just now" twice under one question. The later action
-    # supersedes the earlier for what the user is owed — that the press landed. In
-    # thread markup the answer that settles the newest settles them all. On the page
-    # each still settles by its own record: Done hands the tick over rather than
-    # replacing it, so the version that takes in the Done still writes the pick, and the
-    # receipt stands until every action on the unit has settled.
+    # supersedes the earlier for what the user is owed — that the press landed.
     # Units stay apart: two moved cards, two reviewed files, are two subjects with a
     # margin entry each in the margin.
     newest: dict[tuple[str, str], tuple] = {}
@@ -634,8 +638,8 @@ def handed_over(
             newest[key] = action
     pending = {
         (target["id"], coordinate[1])
-        for source, target, coordinate, unsettled, _owed, on_page in actions
-        if unsettled and (on_page or newest[(target["id"], coordinate[1])][0] is source)
+        for source, target, coordinate, unsettled, _owed, _on_page in actions
+        if unsettled and newest[(target["id"], coordinate[1])][0] is source
     }
     workflows = []
     # Each thread's owed actions in its markup, by thread, each with the place it
@@ -643,6 +647,9 @@ def handed_over(
     # waiting there.
     owed_in: dict[str, dict[str, tuple]] = {}
     waiting_in: dict[str, list[tuple]] = {}
+    # Each answered page widget's unsettled owed actions, coalesced onto one obligation
+    # record addressed to the newest action on that widget.
+    owed_page: dict[str, list[tuple]] = {}
     for source, target, coordinate, unsettled, owed, on_page in actions:
         key = (target["id"], coordinate[1])
         if newest[key][0] is not source:
@@ -656,43 +663,72 @@ def handed_over(
             continue
         if key not in pending:
             continue
-        # A harness that gave up on an owed page action recorded a failed pickup,
-        # which hands the action back to the user until a version settles it or a
-        # newer action replaces it. An owed page action publishes its record, which a
-        # version answers.
-        gave_up = owed and (
-            deliveries.get(source["id"], {}).get("failed")
-            or failed_responses.get(source["id"])
-        )
-        obligation = (
-            publish(
-                update_obligation(
-                    source["id"],
-                    target,
-                    None,
-                    None,
-                    next_actor="user" if gave_up else "agent",
-                )
+        if owed:
+            owed_page.setdefault(target["id"], []).append((source, target, coordinate))
+            continue
+        workflows.append(
+            workflow(
+                source,
+                target,
+                coordinate,
+                obligation=None,
+                covering=[held]
+                if (held := holding(source, target, delivered_at(source)))
+                else [],
             )
-            if owed
-            else None
         )
-        if gave_up:
-            assert obligation is not None
-            workflows.append(failed(source, target, coordinate, gave_up, obligation))
-        else:
+
+    def batch_workflows(
+        waiting: list[tuple[dict, dict, list[str]]], obligation: str
+    ) -> None:
+        address = waiting[-1][0]
+        starts_on = {
+            source["id"]: held
+            for source, on, _at in waiting
+            if (held := holding(source, on, delivered_at(source)))
+        }
+        for source, on, at in waiting:
             workflows.append(
                 workflow(
                     source,
-                    target,
-                    coordinate,
+                    on,
+                    at,
                     obligation=obligation,
-                    covering=[held]
-                    if (held := holding(source, target, delivered_at(source)))
+                    covering=list(starts_on.values())
+                    if source is address
+                    else [starts_on[source["id"]]]
+                    if source["id"] in starts_on
                     else [],
-                    holds=holds.get(key),
                 )
             )
+
+    for waiting in owed_page.values():
+        waiting.sort(key=lambda entry: entry[0]["seq"])
+        address, target, coordinate = waiting[-1]
+        # A harness that gave up on an owed page action recorded a failed pickup,
+        # which hands the widget's batch back to the user until `task_status` `done`
+        # settles it or a newer action replaces it.
+        gave_up = deliveries.get(address["id"], {}).get(
+            "failed"
+        ) or failed_responses.get(address["id"])
+        if gave_up and gave_up["seq"] < coord_seq.get(
+            tuple(coordinate), address["seq"]
+        ):
+            gave_up = None
+        obligation = publish(
+            update_obligation(
+                address["id"],
+                target,
+                None,
+                None,
+                next_actor="user" if gave_up else "agent",
+            )
+        )
+        if gave_up:
+            for source, on, at in waiting:
+                workflows.append(failed(source, on, at, gave_up, obligation))
+            continue
+        batch_workflows(waiting, obligation)
 
     newest: dict[str, int] = {}
     for thread_id, thread in threads.items():
@@ -789,25 +825,7 @@ def handed_over(
                 next_actor="agent",
             )
         )
-        starts_on = {
-            source["id"]: held
-            for source, on, _at, _place in waiting
-            if (held := holding(source, on, delivered_at(source)))
-        }
-        for source, on, at, _place in waiting:
-            workflows.append(
-                workflow(
-                    source,
-                    on,
-                    at,
-                    obligation=owed,
-                    covering=list(starts_on.values())
-                    if source is address
-                    else [starts_on[source["id"]]]
-                    if source["id"] in starts_on
-                    else [],
-                )
-            )
+        batch_workflows([(source, on, at) for source, on, at, _place in waiting], owed)
 
     # Every input a reply answered keeps its record, answered by its first answer in
     # the log, in the thread that answer stands in, whether or not the thread is

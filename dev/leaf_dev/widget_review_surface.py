@@ -8,7 +8,7 @@ Verifies on a disposable live copy in headless Chromium that:
 2. A quoted `<lf-check-item>` inside `[data-lf-exhibit]` renders no pressable controls
    (controls omitted, disabled, `aria-disabled="true"`, `inert`, or `pointer-events:
    none`) and clicking it neither records an action nor opens a visible composer.
-3. The package module imports `/runtime/threads.js` (`ThreadSeat` and `ComposeThread`),
+3. The package module imports `/runtime/threads.js` (`ThreadCards` and `ComposeThread`),
    no composer is visible on arrival, and clicking the live item's comment control opens
    a visible Leaf composer.
 4. No uncaught page errors occur.
@@ -57,8 +57,8 @@ def _uses_threads_api(page: Path) -> list[str]:
     missing = []
     if "/runtime/threads.js" not in combined:
         missing.append("package module does not import `/runtime/threads.js`")
-    if "ThreadSeat" not in combined:
-        missing.append("package module does not mount `ThreadSeat`")
+    if "ThreadCards" not in combined:
+        missing.append("package module does not draw `ThreadCards`")
     if "ComposeThread" not in combined:
         missing.append("package module does not issue `ComposeThread`")
     return missing

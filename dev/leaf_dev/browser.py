@@ -790,9 +790,7 @@ def show_done(page: Page | FrameLocator):
     heading = view.locator(".lf-fp-settled")
     if heading.get_attribute("aria-expanded") != "true":
         heading.click()
-    return view.locator(
-        ".lf-rows-group:has(> .lf-rows-head > .lf-fp-settled) > .lf-fp-on-item"
-    )
+    return view.locator(".lf-rows-head:has(> .lf-fp-settled) ~ .lf-fp-on-item")
 
 
 def go_to_threads(page: Page, frame: FrameLocator | None = None) -> None:

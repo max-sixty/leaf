@@ -218,9 +218,7 @@ ANCHOR_SOURCES = (
 )
 
 
-def stamp_page(
-    page_dir: Path, html: str, text: str, *, completes: tuple[str, ...] = ()
-) -> dict:
+def stamp_page(page_dir: Path, html: str, text: str) -> dict:
     """Save HTML as the next revision and stamp that exact source.
 
     The source and its stamp land in one step (`page stamp --replace`): a live tab
@@ -233,7 +231,6 @@ def stamp_page(
     previous = publishing_model.authored_files(
         page_dir / "index.html", page_dir / "page"
     )
-    complete_args = [arg for widget in completes for arg in ("--completes", widget)]
     # The candidate sits beside the page, in the test's own directory, and goes
     # with the stamp.
     candidate = page_dir.with_name(f"{page_dir.name}.candidate-{order}")
@@ -254,7 +251,6 @@ def stamp_page(
                 "--replace",
                 str(candidate),
                 publishing_model.authored_digest(previous),
-                *complete_args,
             ],
             catch_exceptions=False,
         )
@@ -2344,6 +2340,14 @@ def show_done(page):
     items = dev_browser.show_done(page)
     panel_settled(page, view="queue")
     return items
+
+
+def band_over(row):
+    """The band naming the group `row` stands in, in a list of groups: the nearest band
+    before it among the list's rows (panel/panel-helpers.js, `BandedGroups`)."""
+    return row.locator(
+        "xpath=preceding-sibling::*[contains(concat(' ', @class, ' '), ' lf-rows-head ')][1]"
+    )
 
 
 def issue(page, service, args=None):

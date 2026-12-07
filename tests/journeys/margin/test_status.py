@@ -243,8 +243,9 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
     target without making the margin entry respond like a control. The walk still arrives,
     because the phase is what a user listening came for. A real claim — work the
     user can watch — restores the same margin entry's activation semantics, in the same
-    seat, so the cluster's identity survives the change of promise. Once the handoff and
-    claim are complete, the margin entry leaves instead of restating widget state.
+    seat, so the cluster's identity survives the change of promise. A revision that
+    shows the pick leaves the work owed; once the agent marks it done, the margin entry
+    leaves instead of restating widget state.
 
     The group is single-choice so the pick itself answers the obligation: a tick in a
     group that waits for Done hands the agent nothing, so it has no receipt.
@@ -542,5 +543,13 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
     )
     stamped = stamp_page(page_dir, honored, "Honor the mounts choice")
     wait_for_revision(page, stamped["revision"])
+    # A revision alone leaves the pick owed; the agent settles it by name.
+    expect(page.locator('[data-lf-margin-for="jobs"]')).to_have_count(1)
+    settled = CliRunner().invoke(
+        cli_model.cli,
+        ["task", "status", str(page_dir), logged_action["id"], "done"],
+    )
+    assert settled.exit_code == 0, settled.output
+    told(page)
     expect(page.locator('[data-lf-margin-for="jobs"]')).to_have_count(0)
     expect(page.locator("#job-mounts[selected]")).to_have_count(1)

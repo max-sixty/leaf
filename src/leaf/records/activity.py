@@ -26,7 +26,6 @@ agent-facing state, takes this one answer.
 from collections import Counter
 from collections.abc import Callable
 from datetime import datetime, timedelta
-from html import escape
 from pathlib import Path
 from typing import NamedTuple
 
@@ -89,10 +88,9 @@ def _dropped(ts: str | None, ended: datetime | None) -> bool:
 
 
 def _answer_bindings(workflows: list[dict], present: dict) -> dict[str, dict]:
-    """Take each workflow's `holds` and `receipt_refs` off it, and return, by input,
-    what they give an answer owed to it: `holds`, what a stamped version's markup must
-    hold (`workflows.PageSettlement.record`), and the `ref` recorded under the page's
-    current claim (`workflows`, `receipt_refs`), each where there is one.
+    """Take each workflow's `receipt_refs` off it, and return, by input, the `ref`
+    recorded under the page's current claim (`workflows`, `receipt_refs`) where there
+    is one.
 
     A reference authorizes only the claim its delivery was captured under, and
     `post_reply` refuses it once another session claims the page, so a ref
@@ -100,46 +98,17 @@ def _answer_bindings(workflows: list[dict], present: dict) -> dict[str, dict]:
     the new owner again (`delivery.deliverable`), whose receipt records its ref."""
     bindings = {}
     for item in workflows:
-        holds = item.pop("holds", None)
         usable = item.pop("receipt_refs", {}).get(present.get("claim_session"))
-        bindings[item["input"]] = ({"holds": holds} if holds else {}) | (
-            {"ref": usable} if usable is not None else {}
-        )
+        bindings[item["input"]] = {"ref": usable} if usable is not None else {}
     return bindings
 
 
 def answer_command(answer: dict, page_dir: Path) -> str:
-    """The one operation that writes an answer on the page at `page_dir`, as every
-    refusal and reminder naming an owed update says it. A markup answer says what the
-    version's markup must hold, so the agent can write it without looking up the
-    widget's record form. A version stamped from the very revision the user acted on
-    answers nothing (`workflows.page_action_unsettled`), so the answer names the
-    revision the stamp must follow."""
+    """The one operation that settles an owed update on the page at `page_dir`, as
+    every refusal and reminder naming an owed update says it."""
     if answer["kind"] == "reply":
         return reply_command(answer, page_dir)
-    stamped = (
-        f"a version stamped after action {answer['action']}, from a revision newer"
-        " than the one the user acted on"
-    )
-    if "holds" not in answer:
-        return stamped
-    return f"{stamped}, its markup holding {' and '.join(map(_held, answer['holds']))}"
-
-
-def _held(record: dict) -> str:
-    """One record form a version's markup must hold, in words."""
-    unit = f"`{record['unit']}`"
-    if record["kind"] == "value":
-        if record["value"] is None:
-            return f"no `{record['attr']}` on {unit}"
-        return f'`{record["attr"]}="{escape(str(record["value"]))}"` on {unit}'
-    if record["kind"] != "attribute":
-        return f"{unit}'s {record['kind']} as the user left it"
-    members = f"among {unit}'s own members"
-    if not record["on"]:
-        return f"`{record['attr']}` on none {members}"
-    on = ", ".join(f"`{identity}`" for identity in record["on"])
-    return f"`{record['attr']}` on exactly {on} {members}"
+    return f"`leaf task status {page_dir} {answer['action']} done`"
 
 
 def reply_command(answer: dict, page_dir: Path) -> str:
@@ -297,7 +266,7 @@ def update_progress_seq(obligation: dict) -> int:
 
 
 def todo_progress_seq(todo: dict, progress_seqs: dict[str, int] | None = None) -> int:
-    """The newest progress seq on `todo`: its newest `start`/`todo_status`, else creation."""
+    """The newest progress seq on `todo`: its newest `start`/`task_status`, else creation."""
     return max(
         todo["seq"],
         todo["start"]["seq"] if todo.get("start") else 0,

@@ -22,10 +22,9 @@ A to-do is on a thread, a page widget, an element, or the whole page.
 `leaf task create` writes a `todo` event. A reply that promises work it doesn't
 deliver carries `todo: {title, state?, waiting_on?, gates?}`, which opens a to-do on
 the reply's thread under the reply's id (`todo_reading`), so one write answers the
-message and keeps the work on the agent. The to-do stays open until a `todo_status`
+message and keeps the work on the agent. The to-do stays open until a `task_status`
 gives it a terminal state (`done`, `failed` or `dropped`), with a detail saying where
-the result is or why there is none, or until a stamped version naming its widget with
-`--completes` ends it `done`. A reply, a resolution, another version, or the end of the
+the result is or why there is none. A reply, a resolution, another version, or the end of the
 session that opened it leaves it open; that is what a to-do adds over an update, which
 its answer settles. An open to-do keeps its thread the agent's (`standing.leading`),
 counts under `queues.on_agent` in `page state`, and shows in the page's status.
@@ -54,27 +53,28 @@ state (`waiting`, `later`, `on_hold`, `closed`) from its live execution lease
   against live turn presence (`running` while its lease holds, including
   `reason="terminal"`, and `stalled` with `stopped`/`quiet` once it lapses).
 - `closed`: terminal (`state="done"`, `outcome` `done`, `failed`, or `dropped`) via
-  `todo_status` or `--completes`.
+  `task_status`.
 
 `waiting_on` holds the agent's words rather than an id on the page, since what work
 waits on is as often off the page, such as a review or another session's change. Leaf
 reads nothing from the words: it shows them and never decides the wait is over. Starting
 a `later` or `on_hold` to-do moves it to `started` and clears `waiting_on`;
-`todo_status` moves any non-closed to-do to `waiting`, `later`, `on_hold`, `done`,
+`task_status` moves any non-closed to-do to `waiting`, `later`, `on_hold`, `done`,
 `failed`, or `dropped`, and clears any active start lease.
 
-`gates` on a `todo`, open `todo_status`, or `reply` carrying `todo` lists widget
+`gates` on a `todo`, open `task_status`, or `reply` carrying `todo` lists widget
 obligation ids (`widget:<id>`) that wait on the to-do (`obligations.apply_todo_gates`).
-Omitting `gates` on an open `todo_status` keeps the to-do's existing gates intact.
+Omitting `gates` on an open `task_status` keeps the to-do's existing gates intact.
 
-A `todo_status` names only a to-do. A question the agent asked in a thread,
-which the user answered elsewhere or which no longer applies, ends when the agent
+A `task_status` names an open to-do, or — with `state="done"` — an owed page action,
+which settles that update (`workflows.handed_over`). A question the agent asked in a
+thread, which the user answered elsewhere or which no longer applies, ends when the agent
 resolves the thread (`obligations`).
 
-A start lasts until its item ends (`todo_status` / `--completes`), changes state
-(`todo_status`), or a `status` declaration puts down every active start (`item_starts`).
-For an update, the reply or stamped version that answers it ends the start
-(`workflows.handed_over`). A start is a lease on the item, held by the turn that wrote it:
+A start lasts until its item ends (`task_status`), changes state (`task_status`), or a
+`status` declaration puts down every active start (`item_starts`). For an update, the
+reply or `task_status` `done` that answers it ends the start (`workflows.handed_over`). A
+start is a lease on the item, held by the turn that wrote it:
 the item reads `running` while that turn runs, and once the turn ends with the item still
 in hand, `stalled` (`activity`). Work that outlives the turn is whatever else holds the
 lease, another session's start or the claimant's background work (`standing`). A later
@@ -88,10 +88,10 @@ another session start the to-do first, a step that protects nothing.
 
 Admission (`todo_error`) accepts a `todo` on a thread, the page, any element, or a
 widget the newest revision declares (`work.widget_seat_error`). It accepts a `start` on
-an open to-do or an owed update, and a `todo_status` on any non-closed to-do per
-`TODO_TRANSITIONS`. `TodoReading` replays the state machine once for the log,
-and `work_state` serves each standing as `activity` reads it. The `leaf task` commands
-that write them are `tasks`'.
+an open to-do or an owed update, and a `task_status` on any non-closed to-do per
+`TODO_TRANSITIONS` or with `state="done"` on an owed page action. `TodoReading` replays
+the state machine once for the log, and `work_state` serves each standing as `activity`
+reads it. The `leaf task` commands that write them are `tasks`'.
 
 A plan (`plans`) arranges to-dos and obligations into an outline without owning them, so no
 rule here reads it.
@@ -107,7 +107,7 @@ from typing import Literal
 from leaf.base.findings import Finding
 from leaf.base.sessions import acting_turn
 from leaf.base.standing import ended, is_open, on
-from leaf.log.events import note_settlements, taken_back, unshown
+from leaf.log.events import taken_back, unshown
 from leaf.log.thread_context import thread_ids, thread_names
 
 # What `task create` takes for the page as a whole; any other id names a widget or an
@@ -181,17 +181,13 @@ def start_reading(event: dict) -> dict | None:
 
 def item_starts(events: list) -> dict[str, dict]:
     """The start in force on each item, by the item's id: the newest naming it, unless
-    a status change or ending (`todo_status` or `note --completes`), or a `status`
-    declaration came after it."""
+    a status change or ending (`task_status`), or a `status` declaration came after it."""
     starts: dict[str, dict] = {}
     for event in events:
         if start := start_reading(event):
             starts[start["item"]] = start
-        elif event["kind"] == "todo_status":
-            starts.pop(event["todo"], None)
-        elif event["kind"] == "note":
-            for identity in note_settlements(event, "todo"):
-                starts.pop(identity, None)
+        elif event["kind"] == "task_status":
+            starts.pop(event["item"], None)
         elif event["kind"] == "status":
             starts.clear()
     return starts
@@ -259,7 +255,7 @@ class TodoReading:
 
     @property
     def progress_seqs(self) -> dict[str, int]:
-        """Newest progress seq per to-do (opening, latest `start`, or `todo_status`)."""
+        """Newest progress seq per to-do (opening, latest `start`, or `task_status`)."""
         return self._reduced[2]
 
     @property
@@ -282,7 +278,7 @@ def _reduce_todos(
       `states[id] == "started"`.
     - `states`: durable log state per to-do id (`waiting`, `later`, `on_hold`,
       `started`, `closed`).
-    - `progress_seqs`: newest progress seq per to-do (creation, `start`, or `todo_status`).
+    - `progress_seqs`: newest progress seq per to-do (creation, `start`, or `task_status`).
     """
     todos: dict[str, dict] = {}
     states: dict[str, TodoLogState] = {}
@@ -323,7 +319,7 @@ def _reduce_todos(
                 todos[identity]["waiting_on"] = None
                 todos[identity]["start"] = running(start)
                 progress_seqs[identity] = max(progress_seqs[identity], start["seq"])
-        elif kind == "todo_status" and (identity := event["todo"]) in todos:
+        elif kind == "task_status" and (identity := event["item"]) in todos:
             target = event["state"]
             if target in _TERMINAL_STATES:
                 if next_state := TODO_TRANSITIONS.get((states[identity], "end")):
@@ -349,17 +345,6 @@ def _reduce_todos(
                 if next_state := TODO_TRANSITIONS.get((state, "status")):
                     states[identity] = next_state
                     todos[identity]["start"] = None
-        elif kind == "note":
-            for identity in note_settlements(event, "todo"):
-                if identity in todos and (
-                    next_state := TODO_TRANSITIONS.get((states[identity], "end"))
-                ):
-                    states[identity] = next_state
-                    todo = todos[identity]
-                    todo.update(ended("done"))
-                    todo["end"] = _end(event, f"v{event['version']}")
-                    todo["start"] = None
-                    todo["waiting_on"] = None
     return list(todos.values()), states, progress_seqs
 
 
@@ -381,16 +366,18 @@ def todo_error(
     seat_error,
     element_error,
     owed: set[str],
+    page_batches: dict[str, str],
     items,
 ) -> Finding | None:
     """Why the append door refuses a to-do, start, or status change, or None.
 
     A to-do stands on an admitted thread, widget, page element or page, and any `gates`
-    on it, on `todo_status`, or on a reply opening one must name widget obligations
+    on it, on `task_status`, or on a reply opening one must name widget obligations
     (`widget:<id>`). Replies can also open work on their own thread (`todo_reading`). A
-    start names an open to-do or an owed update. `todo_status` names a non-closed to-do
-    (`TODO_TRANSITIONS`), and naming a user obligation or owed update is refused with
-    how that item settles.
+    start names an open to-do or an owed update. `task_status` names a non-closed to-do
+    (`TODO_TRANSITIONS`), or — with `state == "done"` — a settleable page action
+    (`page_batches`); naming a user obligation or any other update is refused with how
+    that item settles.
     """
     kind = event["kind"]
     if kind == "reply":
@@ -423,17 +410,29 @@ def todo_error(
                 "ended-todo", values={"todo": item, "state": ended_todo["outcome"]}
             )
         return Finding("unowed-start", values={"item": item})
-    if kind != "todo_status":
+    if kind != "task_status":
         return None
-    identity = event["todo"]
+    identity = event["item"]
     named = {"todo": identity}
     target = event["state"]
     action: TodoAction = "end" if target in _TERMINAL_STATES else target
     todo = next((todo for todo in log.todos if todo["id"] == identity), None)
     if todo is None:
-        raw_update = identity.removeprefix("update:")
-        if identity in owed or raw_update in owed:
-            return Finding("update-status", values={"item": raw_update})
+        if (settle_id := page_batches.get(identity)) is not None:
+            if target == "done" and settle_id == identity:
+                return None
+            return Finding(
+                "update-status", values={"item": identity, "settle": settle_id}
+            )
+        if identity in owed:
+            return Finding("update-status", values={"item": identity})
+        if any(
+            logged["id"] == identity
+            and logged["kind"] == "action"
+            and logged.get("author") == "user"
+            for logged in log.events
+        ):
+            return Finding("unowed-update", values={"item": identity})
         item = next((item for item in items() if identity == item["id"]), None)
         if item is not None:
             return Finding(

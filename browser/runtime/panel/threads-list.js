@@ -306,7 +306,7 @@ export const threadsListView =      (
         );
   const optionsBox = h.div
     .key("options")
-    .class("lf-rows")
+    .class("lf-rows lf-rows-group")
     .attr("role", combobox ? "listbox" : undefined)
     .attr("aria-label", combobox ? "Threads" : undefined)
     .children(
@@ -321,24 +321,27 @@ export const threadsListView =      (
         listbox: combobox,
       }),
     );
-  return h.div.class("lf-fp-list").children(
-    combobox
-      ? optionsBox.ref(ListboxRef).on("mousedown", () => undefined, keepsFocus)
-      : optionsBox,
-    emptyEl,
-    resolvedGroups.length
-      ? h.div
-          .key("resolved")
-          .class("lf-rows")
-          .children(
-            BandedGroups(
-              h,
-              resolvedGroups,
-              (row) => renderThread(row, false),
-              (key) => onEvent(ThreadsListEvents.ToggledGroup({ key })),
-            ),
-          )
-      : null,
-    phaseEl,
-  );
+  return h.div
+    .class("lf-fp-list")
+    .attr("aria-busy", phase === "loading" ? "true" : undefined)
+    .children(
+      combobox
+        ? optionsBox.ref(ListboxRef).on("mousedown", () => undefined, keepsFocus)
+        : optionsBox,
+      emptyEl,
+      resolvedGroups.length
+        ? h.div
+            .key("resolved")
+            .class("lf-rows lf-rows-group")
+            .children(
+              BandedGroups(
+                h,
+                resolvedGroups,
+                (row) => renderThread(row, false),
+                (key) => onEvent(ThreadsListEvents.ToggledGroup({ key })),
+              ),
+            )
+        : null,
+      phaseEl,
+    );
 };

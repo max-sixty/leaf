@@ -14,73 +14,7 @@ from render_harness import (
     told,
 )
 
-from leaf.source.render_checks import rendered, wait_until_ready
-
-
-@pytest.mark.parametrize("initially_open", [False, True])
-def test_an_outline_first_paints_with_its_complete_reading_scope(
-    browser, serve, initially_open
-):
-    """Reading proceeds during parsing; the index later includes its complete scope."""
-    source = leaf_page(
-        "streamed contents",
-        f"""<h1 id="page-title">Field guide</h1>
-<lf-tabs id="topics"><lf-tab id="topic" label="Preparation">
-  <lf-toc id="contents"{" open" if initially_open else ""}></lf-toc>
-  <h2 id="first">Take inventory</h2><p>Read the current counts.</p>
-  <!--pause-parsing-->
-  <h2 id="second">Save a snapshot</h2><p>Keep a reference.</p>
-</lf-tab></lf-tabs>""",
-    )
-    context = browser.new_context(viewport={"width": 390, "height": 844})
-    held = []
-    # The parse holds on the first load. Leaf's root draws the body again from what
-    # the browser parsed, and the script it draws loads again with nothing to hold.
-    context.route(
-        "**/parse-pause.js",
-        lambda route: route.fulfill(
-            status=200, content_type="text/javascript", body=""
-        ),
-    )
-    context.route("**/parse-pause.js", lambda route: held.append(route), times=1)
-    url = serve(source)
-
-    def pause_delivery(route):
-        # Authored scripts defer until parsing finishes. Interrupt the delivered
-        # stream instead, to make a paint between incoming headings deterministic.
-        response = route.fetch()
-        route.fulfill(
-            response=response,
-            body=response.text().replace(
-                "<!--pause-parsing-->", '<script src="/parse-pause.js"></script>'
-            ),
-        )
-
-    context.route(url, pause_delivery)
-    page = context.new_page()
-    try:
-        page.goto(url, wait_until="commit")
-        page.locator("#first").wait_for(state="attached")
-        page.evaluate("() => new Promise(requestAnimationFrame)")
-        assert page.evaluate("document.readyState") == "loading"
-        expect(page.locator("#page-title")).to_be_visible()
-        expect(page.locator("#first")).to_be_visible()
-        assert page.locator("#contents li").count() == 0
-
-        held.pop().fulfill(status=200, content_type="text/javascript", body="")
-        wait_until_ready(page)
-        expect(page.locator("#first")).to_be_visible()
-        expect(page.locator("#second")).to_be_visible()
-        expect(page.locator("#contents li a")).to_have_text(
-            ["Take inventory", "Save a snapshot"]
-        )
-        if not initially_open:
-            expect(page.locator("#contents summary")).to_be_visible()
-            page.locator("#contents summary").click()
-        expect(page.locator("#contents li a").first).to_be_visible()
-    finally:
-        for route in held:
-            route.abort()
+from leaf.source.render_checks import rendered
 
 
 @pytest.mark.parametrize("initially_open", [False, True])

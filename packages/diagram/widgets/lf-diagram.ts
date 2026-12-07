@@ -20,10 +20,14 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import {
+  declare,
+  defineWidget,
+  HoldPresentation,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { frameFor } from "/runtime/portable-api.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
-import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { labelWords } from "/runtime/lib/words.js";
 
 // Room for a 15px overlay track plus the drawing's stroke. CSS lets a native
@@ -194,6 +198,7 @@ function installDrawing(
 let diagrams = 0;
 
 const DiagramMessage = UiSchema.TaggedEnum({
+  Drawn: {},
   ClickedNode: { id: Schema.String },
 });
 type DiagramMsg = typeof DiagramMessage.Type;
@@ -212,8 +217,12 @@ const Paint = Mount.makeStream(
     Stream.callback<DiagramMsg>((queue) =>
       Effect.gen(function* () {
         const host = node.closest<HTMLElement>("lf-diagram")!;
-        const first = Promise.withResolvers<void>();
-        host.dispatchEvent(new PendingTaskEvent(first.promise));
+        let reported = false;
+        const reportDrawn = () => {
+          if (reported) return;
+          reported = true;
+          Queue.offerUnsafe(queue, DiagramMessage.Drawn());
+        };
         const onClick = (event: MouseEvent) => {
           if (event.defaultPrevented || !(event.target instanceof Element)) return;
           const hit = event.target.closest(".pele-node[data-id]");
@@ -225,7 +234,6 @@ const Paint = Mount.makeStream(
           Effect.sync(() => {
             node.removeEventListener("click", onClick);
             node.toggleAttribute("data-lf-scroll", false);
-            first.resolve();
           }),
         );
         const [pele] = yield* Effect.promise(() =>
@@ -264,7 +272,7 @@ const Paint = Mount.makeStream(
                   drawn = { room: width, width: drawing.width };
                   if (drawing.svg !== shown) installDrawing(node, normal.type, drawing);
                   shown = drawing.svg;
-                  first.resolve();
+                  reportDrawn();
                 };
                 // Even a folded diagram has comment targets, so it draws at its natural
                 // size until it has a box to measure.
@@ -290,12 +298,14 @@ export const Diagram = Html.component({
     ...widgetProps,
     value: Schema.optional(Schema.NullOr(Schema.String)),
   }),
-  model: Schema.Struct({}),
+  model: Schema.Struct({ drawn: Schema.Boolean }),
   message: DiagramMessage,
   events: DiagramEvent,
 }).make({
-  init: () => ({}),
+  init: () => ({ drawn: false }),
+  subscriptions: ({ model }) => (model.drawn ? [] : [HoldPresentation("diagram")]),
   update: {
+    Drawn: ($) => ($.model.drawn ? $ : $.evolve({ drawn: true })),
     ClickedNode: ($, { id }) => $.emit(DiagramEvent["lf-node-click"]({ id })),
   },
   view: (h) => {

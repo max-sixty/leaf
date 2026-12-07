@@ -31,7 +31,7 @@ table {
 /* The editorial table is a block that scrolls its columns, and a breakout sizes that
  * block to at least the reading column. Kept here beside `display: block` so native
  * tables on unthemed and `ui` pages are never spread. */
-@container style(--lf-measure) {
+@container style(--lf-allocates-space: 1) {
   table[data-lf-space] {
     min-inline-size: min(100%, var(--lf-col));
   }

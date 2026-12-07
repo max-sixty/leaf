@@ -293,14 +293,16 @@ const bundles = {
   // 3. `effect-ui-atom-batch.patch`: verbatim backport of Effect-TS/effect#11585 so
   //    `Atom.batch` leaves unobserved lazy atoms stale until read while still rebuilding
   //    observed atoms and atoms written during the batch (`Atom.fn` / `Atom.fnSync`).
-  // 4. `lazy.js`: mount the loaded replacement subtree before unmounting the fallback
-  //    subtree during `Component.lazy` swap so `Seat` captures in-progress fallback form
-  //    drafts and focus before the fallback nodes detach (`records/carry.ts`).
-  // 5. `kernel.js` `settle`: the `Component.lazy` swap mounts the loaded child outside
-  //    any draw, so the entry it pushes on the module-wide stack of children born in a
-  //    draw (`born`, which `paint` and `render` truncate) stayed for the session and
-  //    kept each lazily loaded widget's nodes alive after a revision removed them.
-  //    `settle` truncates the stack as `paint` does.
+  // 4. `lazy.js`: call `Kernel.wake(owner.tree)` before `Kernel.settle(owner, rec, at)`.
+  //    In Effect 4.2.0, `Kernel.settle` runs `mountChild` while `tree.scheduled` is false,
+  //    causing `mountRun.schedule()` to fire every `onMount` synchronously on detached
+  //    DOM nodes before `place()` connects them. Waking first queues mounts into the
+  //    post-`place` flush so `Component.lazy` mounts always run on connected nodes.
+  // 5. `kernel.js` `settle`: `Kernel.settle` mounts a settled child outside any draw, so
+  //    the entry it pushes on the module-wide stack of children born in a draw (`born`,
+  //    which `paint` and `render` truncate) stayed for the session and kept settled
+  //    nodes alive after a revision removed them. `settle` truncates `born` as `paint`
+  //    does.
   "effect-ui": () => ({
     out: `${assets}/vendor/effect-ui.js`,
     entryPoints: [input("entries/effect-ui/entry.mjs")],
@@ -1227,6 +1229,9 @@ async function syntaxLoaders() {
       ` * @type {Record<string, string>} */\n// prettier-ignore\nexport const syntaxLanguagePaths = ${JSON.stringify(languageDeclarations().paths)};\n`,
   );
 }
+
+/** Effect UI adaptations shared between the browser vendor build and Node runtime tests. */
+export const effectUiAdaptations = () => bundles["effect-ui"]().adapt;
 
 /** Every bundle's outputs, and the library's syntax table, keyed by repository path. */
 export async function vendorOutputs() {

@@ -40,6 +40,7 @@ const NATIVE_FLOW_TAGS = new Set(["section", "article", "details"]);
 const NON_CONTENT_TAGS = new Set(["html", "body", "main"]);
 const IGNORED_PANE_SIBLINGS = new Set(["script", "style", "template"]);
 const HEADING_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
+const PAGE_LAYOUTS = new Set(["column", "sidebar", "workspace"]);
 
 const namedText = (node                          , root         )         => {
   if (typeof node === "string") return node;
@@ -82,6 +83,9 @@ const layoutNames = (classAttr                    )           =>
     .split(/\s+/)
     .filter((token) => token.startsWith("layout-"))
     .map((token) => token.slice("layout-".length));
+
+const hasPageLayout = (classAttr                    )          =>
+  layoutNames(classAttr).some((name) => PAGE_LAYOUTS.has(name));
 
 const authoredInert = (
   key        ,
@@ -154,8 +158,9 @@ const ownMarks = (
   return painted;
 };
 
-/** Compute declared registry marks (`$marks`, `data-lf-reach`, `data-lf-panes`) for
- *  every element in `nodes` (skipping inert `<template>` contents). */
+/** Compute declared registry marks (`$marks`, `data-lf-reach`, `data-lf-panes`,
+ *  `data-lf-layout-box`, `data-lf-layout-shell`) for every element in `nodes`
+ *  (skipping inert `<template>` contents). */
 export function computeDeclaredMarks(
   nodes                                       ,
   declarations                                                         ,
@@ -204,5 +209,41 @@ export function computeDeclaredMarks(
     }
   };
   for (const node of nodes) if (typeof node !== "string") visit(node);
+  if (surface === "page") {
+    // Mirror of `_mark_layout_boxes` in `src/leaf/serving/revision_delivery.py`.
+    const main =
+      nodes.find(
+        (node)                          =>
+          typeof node !== "string" && node.tag === "main",
+      ) ?? null;
+    if (main) {
+      const mainMarks = result.get(main) ;
+      if (hasPageLayout(main.attrs.class)) {
+        mainMarks[PAGE_PAINT_ATTRIBUTE.layoutBox] = "";
+      } else {
+        let hasDirectLayout = false;
+        let hasParts = false;
+        for (const child of main.children) {
+          if (typeof child === "string") continue;
+          const childMarks = result.get(child) ;
+          if (hasPageLayout(child.attrs.class)) {
+            childMarks[PAGE_PAINT_ATTRIBUTE.layoutBox] = "";
+            hasDirectLayout = true;
+          }
+          if (childMarks[KERNEL_MARKS.views.attribute] === "parts") {
+            hasParts = true;
+            for (const part of child.children) {
+              if (typeof part === "string") continue;
+              if (hasPageLayout(part.attrs.class)) {
+                result.get(part) [PAGE_PAINT_ATTRIBUTE.layoutBox] = "part";
+              }
+            }
+          }
+        }
+        if (hasParts) mainMarks[PAGE_PAINT_ATTRIBUTE.layoutShell] = "parts";
+        else if (hasDirectLayout) mainMarks[PAGE_PAINT_ATTRIBUTE.layoutShell] = "";
+      }
+    }
+  }
   return result;
 }

@@ -34,6 +34,7 @@ const props = {
 };
 const rest = {
   drawn: undefined,
+  settled: undefined,
   all: false,
   overflows: false,
   previewBlock: null,

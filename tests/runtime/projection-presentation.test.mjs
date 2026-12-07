@@ -253,7 +253,8 @@ test("a mark that changes while the event count stands is claimed before the sea
 
 test("a reading that stops restating a widget takes off its mark and its word", async () => {
   const { Html, Schema } = await import("/vendor/effect-ui.js");
-  const { defineWidget, widgetProps } = await import("/runtime/effect-widget.js");
+  const { widgetProps } = await import("/runtime/effect-widget.js");
+  const { defineTestWidget } = await import("./test-widgets.mjs");
   await import("/runtime/host/widget-seat.js");
   const { mountTree, walkSource } = await import("/runtime/readings/authored-tree.js");
   const { afterDraw } = await import("/runtime/readings/effect-root.js");
@@ -266,7 +267,7 @@ test("a reading that stops restating a widget takes off its mark and its word", 
       verbs: { decide: { ...spec, writer: "user" } },
     },
   });
-  defineWidget(
+  defineTestWidget(
     "lf-choice",
     Html.component({
       name: "TestChoice",

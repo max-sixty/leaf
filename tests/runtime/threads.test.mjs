@@ -6,7 +6,8 @@ import test from "node:test";
 import { Locator } from "effect/ui/testing";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { widgetProps } from "/runtime/effect-widget.js";
+import { defineTestWidget } from "./test-widgets.mjs";
 import "/runtime/host/widget-seat.js";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
@@ -36,7 +37,7 @@ const mountWidget = (tag, id, Comp) => {
     $modules: { ...testModules },
     [tag]: {},
   });
-  defineWidget(tag, Comp);
+  defineTestWidget(tag, Comp);
   const holder = document.createElement("div");
   document.body.append(holder);
   const tpl = document.createElement("template");

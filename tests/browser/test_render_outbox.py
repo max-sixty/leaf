@@ -921,15 +921,14 @@ def test_one_supplied_attempt_cannot_name_two_queued_actions(browser, serve):
     page = open_page(browser, serve(BOARD_PAGE))
     outcome = page.evaluate(
         """async () => {
-          const {controllerOf} = await window.__lfCheckApi();
+          const {dispatchWidget} = await window.__lfCheckApi();
           const board = document.querySelector('#sprint');
-          const controller = controllerOf(board);
           const attempt = 'one-attempt-two-actions';
-          const first = controller.dispatch({
+          const first = dispatchWidget(board, {
             kind: 'action', verb: 'move', attempt,
             detail: {unit: 'card-heater', value: 'col-done', rank: '0i'},
           });
-          const second = controller.dispatch({
+          const second = dispatchWidget(board, {
             kind: 'action', verb: 'move', attempt,
             detail: {unit: 'card-baffle', value: 'col-done', rank: '0i'},
           });
@@ -1457,11 +1456,11 @@ def test_a_refused_position_restores_the_complete_sibling_order(browser, serve):
     page.route("**/api/event", lambda route: held.append(route))
     with page.expect_request("**/api/event"):
         page.evaluate(
-            """() => { void window.__lfCheckApi().then(({controllerOf}) => {
+            """() => { void window.__lfCheckApi().then(({dispatchWidget}) => {
               const widget = document.querySelector('#sprint');
               const detail = {unit: 'card-baffle', value: 'col-todo', rank: 's'};
               document.getElementById(detail.value).append(document.getElementById(detail.unit));
-              controllerOf(widget).dispatch({kind: 'action', verb: 'move', detail});
+              dispatchWidget(widget, {kind: 'action', verb: 'move', detail});
             }); }"""
         )
     expect(page.locator("#col-todo > lf-card")).to_have_count(3)
@@ -1591,18 +1590,18 @@ export default defineWidget("lf-outer-board", OuterBoard);
 
     with page.expect_request("**/api/event"):
         page.evaluate(
-            """() => { void window.__lfCheckApi().then(({controllerOf}) => {
+            """() => { void window.__lfCheckApi().then(({dispatchWidget}) => {
               const widget = document.querySelector('#outer');
               const detail = {unit: 'outer-card', value: 'outer-done', rank: '0i'};
-              controllerOf(widget).dispatch({kind: 'action', verb: 'move', detail});
+              dispatchWidget(widget, {kind: 'action', verb: 'move', detail});
             }); }"""
         )
     holding(page, held, 1, "the outer-board move")
     page.evaluate(
-        """() => { void window.__lfCheckApi().then(({controllerOf}) => {
+        """() => { void window.__lfCheckApi().then(({dispatchWidget}) => {
           const widget = document.querySelector('#inner');
           const detail = {unit: 'inner-card', value: 'inner-done', rank: '0i'};
-          controllerOf(widget).dispatch({kind: 'action', verb: 'move', detail});
+          dispatchWidget(widget, {kind: 'action', verb: 'move', detail});
         }); }"""
     )
     expect(page.locator("#inner-done #inner-card")).to_have_count(1)

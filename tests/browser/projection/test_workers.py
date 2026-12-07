@@ -317,7 +317,7 @@ def test_coverage_waits_for_the_reported_widgets_own_preparation(browser, serve)
           window.__resumeWren = prepare(document.getElementById('ag-wren'));
           window.__resumeFinch = prepare(document.getElementById('ag-finch'));
           window.__preparing = (id) => readApplicationPresentation().pending
-            .includes(`widget:${id}:preparation`);
+            .includes(`widget:${id}:render`);
         }""",
     )
     report_state(d, "ag-wren", "idle", "held report")

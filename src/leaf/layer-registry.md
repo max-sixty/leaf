@@ -131,8 +131,9 @@ names the repair, and the acts that end one, a session's end, a stop, a withdraw
 a takeover of the page, end it at every shape (`state.Record`). A session that ended
 or died under a Leaf of another shape leaves that shape's lifecycle standing, so after
 a `SESSION` shape change, which comes with a protocol bump, its pages stay held for
-the newer Leaf until an agent's session takes each over with `leaf page claim` or
-`leaf server start`. `page check` names a drafts store of
+the newer Leaf until an agent's session takes each over with `leaf page claim`, which
+renews it; `server start` refuses such a page, naming the claim. `page check` names
+a drafts store of
 another shape, the user's unsent words, for the agent to point the user at; the
 other records of other shapes are disposable. The layer record keeps one file, since its `format` is the page's
 protocol (`registry.storage.write_layer`): its `since` is always the current protocol,

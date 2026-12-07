@@ -164,7 +164,7 @@ export { reveal, dragHeld } from "./dom/widget-elements.js";
 export { replyIsEditing } from "./records/thread/replies.js";
 export { THREAD, SAY_BOX } from "./records/thread/selectors.js";
 export { registerSampleCommand } from "./host/sample-child.js";
-export { controllerOf } from "./host/widget-controller.js";
+export { readWidget } from "./records/pending/dispatch.js";
 export { replaySeat } from "./host/widget-seat.js";
 export { recordInteraction } from "./transport/interaction-log.js";
 export { bringBackSurfaceOf } from "./readings/off-flow.js";
@@ -182,3 +182,23 @@ export { leavesOffered } from "./host/live-leaves.js";
 // the page (`openThread`).
 export { mounted } from "./host/mounted.js";
 export { leafServices } from "./host/leaf-services.js";
+import { requireMounted } from "./host/mounted.js";
+import {
+  readWidget as readCapturedWidget,
+
+} from "./records/pending/dispatch.js";
+import {
+  descriptorStillMatches,
+  widgetDescriptor,
+} from "./records/widget-descriptors.js";
+import { immutable } from "./state/widget-reading.js";
+export const dispatchWidget = (owner         , command               ) => {
+  const descriptor = widgetDescriptor(owner);
+  if (!descriptor)
+    throw new Error(
+      `leaf: <${owner.localName}>#${owner.id || "(missing id)"} has no captured widget descriptor`,
+    );
+  if (!descriptorStillMatches(owner, descriptor)) return null;
+  const delivery = requireMounted().dispatchWidget(descriptor, command);
+  return delivery ? immutable({ reading: readCapturedWidget(owner), delivery }) : null;
+};

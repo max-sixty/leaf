@@ -23,7 +23,8 @@ from leaf.base.sessions import hooks_ran
 #   before hooks finish), so the hook records an opened pickup and later hooks
 #   confirm receipt from the harness's transcript (`entered_context`).
 # - `record`: hooks offer from the detached adapter's shared delivery record and
-#   the agent confirms deliveries explicitly with `leaf delivery ack`.
+#   the agent confirms deliveries via `leaf delivery read` (for pointers) or
+#   `leaf delivery ack`.
 DeliveryReceipt = Literal["none", "on_return", "transcript", "record"]
 
 # The time every harness gives the prompt and Stop hooks: each registration's

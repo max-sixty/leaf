@@ -705,20 +705,19 @@ def test_input_too_large_for_the_turn_goes_as_a_pointer_its_reader_confirms(
     assert acknowledged_through(claimed) == 0
     assert all(e["kind"] != "pickup" for e in events_model.read_events(claimed))
 
-    # Confirmed by a command the model runs anyway, and which only confirms: the
-    # session's watch is the background Stop hook's, which a wait the model ran
-    # would only take the lease from.
+    # Confirmed by reading the pointer: the session's watch is the background Stop
+    # hook's, which a wait the model ran would only take the lease from.
+    monkeypatch.setattr("leaf.log.interaction_log.launched", time.time)
     read = CliRunner().invoke(cli_model.cli, ["delivery", "read", delivery_id])
     assert read.exit_code == 0, read.output
-    pointer = json.loads(read.output)
-    assert f"leaf delivery ack {delivery_id}" in pointer["acknowledge"]
-    monkeypatch.setattr("leaf.log.interaction_log.launched", time.time)
-    confirmed = CliRunner().invoke(cli_model.cli, ["delivery", "ack", delivery_id])
-    assert confirmed.exit_code == 0, confirmed.output
+    confirmed = json.loads(read.output)
+    assert confirmed["receipt"] == "confirmed"
+    assert confirmed["acknowledge"] is None
+    assert [f["code"] for f in confirmed["findings"]] == ["delivery-acknowledged"]
     command = read_interactions(claimed, types=("leaf_command",))[-1]
-    assert command["command"] == "delivery ack"
-    assert command["stdoutBytes"] == len(confirmed.stdout_bytes) == 0
-    [batch] = pointer["batches"]
+    assert command["command"] == "delivery read"
+    assert command["stdoutBytes"] == len(read.stdout_bytes) > 0
+    [batch] = confirmed["batches"]
     assert [event["id"] for event in batch["events"]] == [comment["id"]]
     assert acknowledged_through(claimed) == last_deliverable_seq(claimed)
 
@@ -2906,15 +2905,22 @@ def test_a_hook_too_slow_to_confirm_hands_over_a_pointer(
 
     sessions_model.close_session_turn("s1")
     closed = sessions_model.session_record("s1")
-    read = CliRunner().invoke(cli_model.cli, ["delivery", "read", delivery_id])
+    read = CliRunner().invoke(
+        cli_model.cli, ["delivery", "read", delivery_id, "--no-ack"]
+    )
     assert read.exit_code == 0, read.output
-    assert json.loads(read.output)["id"] == delivery_id
+    read_body = json.loads(read.output)
+    assert read_body["id"] == delivery_id
+    assert read_body["receipt"] == "required"
     assert sessions_model.session_record("s1") == closed
     assert acknowledged_through(claimed) < event["seq"]
     assert not any(e["kind"] == "pickup" for e in events_model.read_events(claimed))
 
-    confirmed = CliRunner().invoke(cli_model.cli, ["delivery", "ack", delivery_id])
+    confirmed = CliRunner().invoke(cli_model.cli, ["delivery", "read", delivery_id])
     assert confirmed.exit_code == 0, confirmed.output
+    confirmed_body = json.loads(confirmed.output)
+    assert confirmed_body["receipt"] == "confirmed"
+    assert [f["code"] for f in confirmed_body["findings"]] == ["delivery-acknowledged"]
     current = sessions_model.session_record("s1")
     assert current is not None
     assert closed is not None

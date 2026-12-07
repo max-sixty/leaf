@@ -204,8 +204,9 @@ def blocking_obligations(state: dict) -> list[dict]:
 
     `leaf page close` refuses over exactly these: the acknowledged updates nothing
     else is set to answer. An update the adapter queued is answered by the later turn
-    the queue opens, where the turn's `leaf delivery ack` of the queued pointer
-    records it `opened` (`codex.confirm_codex_pointer`) and it blocks from then on."""
+    the queue opens, where the turn's `leaf delivery read` (or `leaf delivery ack`) of
+    the queued pointer records it `opened` (`codex.confirm_codex_pointer`) and it
+    blocks from then on."""
     return [
         obligation
         for obligation in acknowledged_obligations(state)

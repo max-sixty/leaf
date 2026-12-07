@@ -2580,7 +2580,14 @@ _TEXT = {
         f"{len(v['answers'])} user update{'s' if len(v['answers']) != 1 else ''} with"
         f" no answer ({'; '.join(v['answers'])}); opening the page does not answer them"
     ),
-    # `delivery ack` of a delivery an earlier turn already picked up
+    # `delivery read` (single/final part without `--no-ack`) or `delivery ack`
+    # confirming receipt of a delivery (`delivery_ack.confirm_delivery`):
+    "delivery-acknowledged": lambda at, v: (
+        f"delivery {v['delivery']} acknowledged; no need to run `leaf delivery ack`"
+        if v.get("auto")
+        else f"delivery {v['delivery']} acknowledged"
+    ),
+    # `delivery read` or `delivery ack` of a delivery an earlier turn already picked up
     # (`delivery.earlier_pickup`), with the answers its updates still owe:
     "delivery-repeated": lambda at, v: (
         f"an earlier turn already picked up delivery {v['delivery']}, so don't redo"

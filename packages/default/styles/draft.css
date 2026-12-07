@@ -44,7 +44,7 @@ lf-draft > .lf-markdown-body > :last-child {
    draft opened. Its paragraphs and headings break their lines where the field does,
    as the user's own message does (rendered.css, `text-wrap-style`). An exhibit, which
    no field opens, keeps the reading face. */
-lf-draft:not(:where([data-lf-exhibit], [data-lf-exhibit] *)) > .lf-markdown-body {
+lf-draft:not(:where([data-lf-exhibit], [data-lf-exhibit] *)) .lf-draft-body {
   & li::marker {
     line-height: 0;
   }

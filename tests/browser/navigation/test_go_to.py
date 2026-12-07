@@ -157,7 +157,9 @@ def test_generated_hints_include_links_revealed_by_a_page_widget(browser, serve)
 
     A contents spine is page navigation even though its links are generated chrome.
     Arming the sequence reveals those labels, gives every visible row a hint, and
-    following one lands at the heading through the ordinary link route.
+    following one presses the link, which lands at the heading. The fixture's sections
+    carry no ids, so the row's own press scrolls to its section (lf-toc.js,
+    `ScrollToSection`) rather than following a fragment.
     """
     page = open_page(
         browser,
@@ -192,14 +194,12 @@ def test_generated_hints_include_links_revealed_by_a_page_widget(browser, serve)
     expect(page.locator(".lf-live")).to_have_text(
         f"Hint {first_code}: Link, Migration plan. Enter go to target"
     )
-    prepare_link = links.nth(1)
-    prepare_href = prepare_link.get_attribute("href")
-    assert prepare_href
     code = chips.nth(1).get_attribute("data-lf-hint-code")
     assert code
     page.keyboard.type(code)
-    page.wait_for_url(re.compile(rf"{re.escape(prepare_href)}$"))
-    expect(page.get_by_role("heading", name="Prepare", exact=True)).to_be_focused()
+    prepare = page.get_by_role("heading", name="Prepare", exact=True)
+    expect(prepare).to_be_focused()
+    expect(prepare).to_be_in_viewport()
 
 
 def test_generated_hints_fit_the_visible_screen(browser, serve):

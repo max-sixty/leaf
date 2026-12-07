@@ -2770,6 +2770,48 @@ def claim_and_wait_command(page: Path) -> str:
     )
 
 
+@contextmanager
+def entered_wait(monkeypatch, page_dir: Path | None = None):
+    """Run `session.cmd_wait(page_dir)` on a background thread until it enters
+    `Watch.await_news`, yielding while held; the caller triggers an exit (such as
+    appending input) before leaving the block, and exiting asserts return code 0."""
+    waiting = threading.Event()
+    release = threading.Event()
+    abort = threading.Event()
+    await_news = session_model.Watch.await_news
+
+    def pause(watch, mark, *args, **kwargs):
+        waiting.set()
+        release.wait(STATED_TIMEOUT)
+        if abort.is_set():
+            watch.release()
+            return False
+        return await_news(watch, mark, *args, **kwargs)
+
+    monkeypatch.setattr(session_model.Watch, "await_news", pause)
+    outcome: list[int] = []
+    waiter = threading.Thread(
+        target=lambda: outcome.append(session_model.cmd_wait(page_dir))
+    )
+    waiter.start()
+    try:
+        wait_for(
+            lambda: (waiting.is_set(), waiter.is_alive()),
+            lambda state: state[0] or not state[1],
+            failure="cmd_wait never entered wait",
+        )
+        assert waiting.is_set(), f"cmd_wait exited early: {outcome}"
+        yield
+    except BaseException:
+        abort.set()
+        raise
+    finally:
+        release.set()
+        waiter.join(timeout=STATED_TIMEOUT)
+    assert not waiter.is_alive()
+    assert outcome == [0]
+
+
 def last_deliverable_seq(page_dir: Path) -> int:
     """The last event a wait can print, excluding page-owned pickup records."""
     return transaction_model.unacknowledged(events_model.read_events(page_dir), 0)[-1][

@@ -276,32 +276,31 @@ def test_agent_status_leaves_the_margin_transcript_where_the_user_scrolled_it(
         "requestAnimationFrame(() => requestAnimationFrame(resolve)))"
     )
 
+    def measure(step) -> list[float]:
+        step()
+        told(page)
+        page.evaluate(settled)
+        ticked(page)
+        return transcript.evaluate(place)
+
+    def start_reading() -> None:
+        result = CliRunner().invoke(
+            cli_model.cli,
+            [
+                "task",
+                "status",
+                str(serve.page_dir),
+                "c" * 32,
+                "running",
+                "--text",
+                "Reading",
+            ],
+        )
+        assert result.exit_code == 0, result.output
+
     def statuses():
-        for name, command in (
-            (
-                "working",
-                lambda: CliRunner().invoke(
-                    cli_model.cli,
-                    [
-                        "task",
-                        "status",
-                        str(serve.page_dir),
-                        "c" * 32,
-                        "running",
-                        "--text",
-                        "Reading",
-                    ],
-                ),
-            ),
-            ("waiting", lambda: declare_open(serve.page_dir)),
-        ):
-            result = command()
-            if hasattr(result, "exit_code"):
-                assert result.exit_code == 0, result.output
-            told(page)
-            page.evaluate(settled)
-            ticked(page)
-            yield name, transcript.evaluate(place)
+        yield "working", measure(start_reading)
+        yield "waiting", measure(lambda: declare_open(serve.page_dir))
 
     partway = transcript.evaluate(place)
     assert 0 < partway[0] < partway[1] - 20, partway

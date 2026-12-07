@@ -26,6 +26,7 @@ from interact_support import (
     declare_idle,
     declared,
     delivered,
+    entered_wait,
     freeze_events,
     held_selection,
     last_deliverable_seq,
@@ -184,7 +185,6 @@ def test_wait_repeats_a_stable_transport_neutral_batch_until_ack(page_dir, sessi
     assert (event["id"], event["seq"], event["text"]) == ("c1", 1, "hi")
     assert acknowledged_through(page_dir) == 0
 
-    # Rereading does not confirm receipt either.
     reread = CliRunner().invoke(
         cli_model.cli, ["delivery", "read", first_payload["id"]]
     )
@@ -1032,23 +1032,7 @@ def test_wait_declares_open_on_held_pages_and_never_reopens_closed(
     declare_idle(closed)
     closed_events = events_model.read_events(closed)
 
-    waiting = threading.Event()
-    release = threading.Event()
-    passes = []
-    await_news = session_model.Watch.await_news
-
-    def entered_wait(watch, mark, *args, **kwargs):
-        passes.append(mark)
-        waiting.set()
-        release.wait(STATED_TIMEOUT)
-        return await_news(watch, mark, timeout=0)
-
-    monkeypatch.setattr(session_model.Watch, "await_news", entered_wait)
-    outcome = []
-    waiter = threading.Thread(target=lambda: outcome.append(session_model.cmd_wait()))
-    waiter.start()
-    try:
-        assert waiting.wait(STATED_TIMEOUT), "cmd_wait never entered wait"
+    with entered_wait(monkeypatch):
         status_events = [
             e for e in events_model.read_events(claimed) if e["kind"] == "status"
         ]
@@ -1061,11 +1045,6 @@ def test_wait_declares_open_on_held_pages_and_never_reopens_closed(
         append_carried_log_record(
             claimed, {"kind": "comment", "author": "user", "text": "next"}
         )
-    finally:
-        release.set()
-        waiter.join(timeout=STATED_TIMEOUT)
-    assert not waiter.is_alive()
-    assert outcome == [0]
     # Only one status event was written for the entire wait.
     assert (
         len([e for e in events_model.read_events(claimed) if e["kind"] == "status"])
@@ -1078,24 +1057,11 @@ def test_wait_declares_open_on_held_pages_and_never_reopens_closed(
     serving(unclaimed, 3)
     for name in harness_model.IDENTITY_VARIABLES:
         monkeypatch.delenv(name, raising=False)
-    waiting.clear()
-    release.clear()
-    bare_outcome = []
-    bare_waiter = threading.Thread(
-        target=lambda: bare_outcome.append(session_model.cmd_wait(unclaimed))
-    )
-    bare_waiter.start()
-    try:
-        assert waiting.wait(STATED_TIMEOUT), "bare cmd_wait never entered wait"
+    with entered_wait(monkeypatch, unclaimed):
         assert events_model.read_events(unclaimed) == []
         append_carried_log_record(
             unclaimed, {"kind": "comment", "author": "user", "text": "bare"}
         )
-    finally:
-        release.set()
-        bare_waiter.join(timeout=STATED_TIMEOUT)
-    assert not bare_waiter.is_alive()
-    assert bare_outcome == [0]
 
 
 @pytest.mark.parametrize("newer_ends", [False, True])

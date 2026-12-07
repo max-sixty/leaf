@@ -6,7 +6,6 @@ import json
 import os
 import signal
 import subprocess
-import threading
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,7 +14,6 @@ from typing import Any
 import pytest
 from interact_support import (
     FLOW_PAGE,
-    STATED_TIMEOUT,
     acknowledged_through,
     activity_reading,
     append_carried_log_record,
@@ -25,6 +23,7 @@ from interact_support import (
     declare_open,
     declared,
     delivered,
+    entered_wait,
     inlined,
     last_deliverable_seq,
     serving,
@@ -195,23 +194,7 @@ def test_work_in_hand_waits_and_leaf_wait_hands_over_in_its_turn(
     pass_page.passes.look()
     assert pass_page.reads == [], item
 
-    waiting = threading.Event()
-    release = threading.Event()
-    await_news = session_model.Watch.await_news
-
-    def entered_wait(watch, mark, *args, **kwargs):
-        waiting.set()
-        release.wait(STATED_TIMEOUT)
-        return await_news(watch, mark, timeout=0)
-
-    monkeypatch.setattr(session_model.Watch, "await_news", entered_wait)
-    outcome = []
-    waiter = threading.Thread(
-        target=lambda: outcome.append(session_model.cmd_wait(pass_page.dir))
-    )
-    waiter.start()
-    try:
-        assert waiting.wait(STATED_TIMEOUT), "cmd_wait never entered wait"
+    with entered_wait(monkeypatch, pass_page.dir):
         assert declared(pass_page.dir)["state"] == "open"
         assert declared(pass_page.dir)["ts"] is not None
         assert activity_reading(pass_page.dir)["state"] != "running"
@@ -221,11 +204,6 @@ def test_work_in_hand_waits_and_leaf_wait_hands_over_in_its_turn(
             pass_page.dir,
             {"kind": "comment", "author": "user", "text": "done waiting"},
         )
-    finally:
-        release.set()
-        waiter.join(timeout=STATED_TIMEOUT)
-    assert not waiter.is_alive()
-    assert outcome == [0]
 
 
 def test_a_save_reaches_a_reading_with_no_tab_open_to_activate_it(pass_page):

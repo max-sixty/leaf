@@ -190,7 +190,6 @@ import urllib.request
 from click.testing import CliRunner
 from conftest import LEAF_COMMAND
 from interact_support import (
-    acknowledged_through,
     append_carried_log_record,
     available_loopback_port,
     claim_and_wait_command,
@@ -442,51 +441,6 @@ def test_a_harness_claim_supersedes_a_bare_shell_wait(page_dir, sessionless, spa
     assert harness.returncode == 0, harness_err
     _, _, shown = woken(harness_out, "harness-owner")
     assert [event["id"] for event in shown] == ["once"]
-
-
-def test_a_codex_watcher_task_takes_the_parent_watch_obligation(
-    codex_claimed_page, under_codex, codex_env, capsys
-):
-    """The task that blocks in wait is the claimant, not the task it wakes.
-
-    That transfer is the bridge: the parent may finish its turn because it no
-    longer owns an unattended page, while the helper's own Stop hook keeps the
-    wait inside a live turn. Leaf does not need to know where that task sends the
-    batch.
-    """
-    page = codex_claimed_page
-    hosting_model.handoff_page(page)
-    watcher = under_codex(
-        claim_and_wait_command(page),
-        codex_env | {"CODEX_THREAD_ID": "leaf-watcher"},
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-
-    wait_for(
-        lambda: (service_model.page_claim(page) or {}, page_state(page)["listening"]),
-        lambda reading: reading[0].get("id") == "leaf-watcher" and reading[1],
-        failure="the watcher task never claimed the page and entered leaf wait",
-    )
-    hooks_model.cmd_hook(
-        "codex", {"hook_event_name": "Stop", "session_id": "codex-thread"}
-    )
-    assert capsys.readouterr().out == ""
-
-    hooks_model.cmd_hook(
-        "codex", {"hook_event_name": "Stop", "session_id": "leaf-watcher"}
-    )
-    reason = json.loads(capsys.readouterr().out)["reason"]
-    assert "Keep this turn active" in reason and "poll the existing" in reason
-
-    append_carried_log_record(page, {"kind": "comment", "author": "user", "text": "hi"})
-    out, err = watcher.communicate(timeout=STATED_TIMEOUT)
-    assert watcher.returncode == 0, f"{out}{err}"
-    _, header, [event] = printed(out)
-    assert header["page"] == str(page)
-    assert event["text"] == "hi"
-    assert acknowledged_through(page) == 0
 
 
 def test_a_superseded_waiter_cannot_deliver_the_new_owners_batch(

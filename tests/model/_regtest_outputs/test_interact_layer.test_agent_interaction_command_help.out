@@ -86,10 +86,10 @@ Usage: leaf server start [OPTIONS] PAGE
   A page already served reconnects delivery and prints that server's URL,
   restarting it in place where another Leaf started it or `--host` or
   `--lifetime persistent` changes how it serves. A persistent server claims no
-  page, reopens nothing, and prepares no agent delivery. For session servers,
-  activates saved source, reopens a closed page, and beside the URL prints the
-  server's lifetime, the Leaf serving it, and `on_user`, `on_agent`, and
-  `source_error`.
+  page, reopens nothing, and prepares no agent delivery. Beside the URL it
+  prints the server's lifetime and the Leaf serving it; a session server also
+  activates saved source, reopens a closed page, and prints `on_user`,
+  `on_agent`, and `source_error`.
 
 Options:
   --lifetime [session|persistent]

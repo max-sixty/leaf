@@ -1347,9 +1347,9 @@ def start(page_dir: Path, host: str | None, lifetime: str) -> dict:
     besides. A page already served reconnects delivery and prints that server's
     URL, restarting it in place where another Leaf started it or `--host` or
     `--lifetime persistent` changes how it serves. A persistent server claims
-    no page, reopens nothing, and prepares no agent delivery. For session
-    servers, activates saved source, reopens a closed page, and beside the URL
-    prints the server's lifetime, the Leaf serving it, and `on_user`,
+    no page, reopens nothing, and prepares no agent delivery. Beside the URL
+    it prints the server's lifetime and the Leaf serving it; a session server
+    also activates saved source, reopens a closed page, and prints `on_user`,
     `on_agent`, and `source_error`.
     """
     from leaf.base.findings import note
@@ -1362,7 +1362,7 @@ def start(page_dir: Path, host: str | None, lifetime: str) -> dict:
         note(unready)
     started = start_page(page_dir, host, lifetime == "persistent")
     result = started_server(page_dir, started.url, harness=harness)
-    if lifetime != "persistent":
+    if harness is not None and lifetime != "persistent":
         result |= handoff_page(page_dir)
     return result
 

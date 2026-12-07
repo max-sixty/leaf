@@ -717,7 +717,6 @@ def cmd_wait(page_dir: Path | None = None) -> int:
             if harness is not None and not opened:
                 _declare_open(reading.live, harness)
                 opened = True
-                continue
             watch.await_news(mark)
         note(Finding("watch-taken-over"))
         return 2

@@ -37,6 +37,7 @@ from interact_support import declare as declare_status
 from leaf.agents import delivery as delivery_model
 from leaf.agents import presence as presence_model
 from leaf.base import claims as claims_model
+from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import schema as schema_model
 from leaf.base import service as service_model
@@ -901,7 +902,8 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     assert events_model.read_events(claimed) == events_before
     assert page_state(claimed)["activity"]["detail"] == "Going"
 
-    # A persistent server leaves a closed page closed and skips handoff notes.
+    # A persistent server leaves a closed page closed and skips handoff notes,
+    # both for `--lifetime persistent` and for a bare-shell serve with no session.
     declare_idle(claimed)
     append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "Check this"}
@@ -912,6 +914,14 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     assert persistent.exit_code == 0, persistent.output
     persistent_body = json.loads(persistent.stdout)
     assert "on_user" not in persistent_body and "findings" not in persistent_body
+    assert page_state(claimed)["status"]["state"] == "closed"
+
+    for name in harness_model.IDENTITY_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+    bare = runner.invoke(cli_model.cli, ["server", "start", str(claimed)])
+    assert bare.exit_code == 0, bare.output
+    bare_body = json.loads(bare.stdout)
+    assert "on_user" not in bare_body and "findings" not in bare_body
     assert page_state(claimed)["status"]["state"] == "closed"
 
 

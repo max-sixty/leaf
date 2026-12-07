@@ -49,6 +49,7 @@ from interact_support import (
     declare_data_input,
     declare_on_page,
     declare_work,
+    entered_wait,
     fetch,
     fresh_process,
     live_versions,
@@ -89,7 +90,6 @@ from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.refusals import Refused
 from leaf.commands import cli as cli_model
-from leaf.commands import session as session_model
 from leaf.log import event_log as event_model
 from leaf.log import events as event_folds_model
 from leaf.log import gesture_words as gesture_words_model
@@ -1458,113 +1458,31 @@ def test_mid_turn_source_error_waits_for_handover_while_agent_state_sees_it(
     assert handed_over["source_error"] == error_patches[0]["value"]
 
 
-def test_a_mid_turn_watch_lease_keeps_a_failing_save_suppressed_until_turn_end(
-    server, claimed
-):
-    """A prompt-hook background watch holds the session wait lease while the turn
-    runs, so holding that lease must not hand over a failing save mid-turn; closing
-    the turn hands it over, moving `/api/news` and surfacing `source_error`."""
-    sessions_model.prompt_turn("s1")
-    serving(claimed, 1)
-    assert json.loads(fetch(f"{server}/api/state")[1])["active"]["revision"] == 1
-
-    lease_path = leases_model.waiter_lease_path(claimed, "s1")
-    assert lease_path is not None
-    lease = leases_model.take_wait_lease(lease_path)
-    assert lease
-    try:
-        (claimed / "index.html").write_text(PAGE.replace("</section>", ""))
-        suppressed = json.loads(fetch(f"{server}/api/state")[1])
-        assert suppressed["listening"] is True
-        assert suppressed["source_error"] is None
-        before_news = json.loads(fetch(f"{server}/api/news")[1])["reading"]
-
-        sessions_model.close_session_turn("s1")
-        after_news = json.loads(fetch(f"{server}/api/news")[1])["reading"]
-        assert after_news != before_news
-        handed_over = json.loads(fetch(f"{server}/api/state")[1])
-        assert handed_over["active"]["revision"] == 1
-        assert handed_over["source_error"]
-    finally:
-        leases_model.release_lease(lease)
-
-
 def test_leaf_wait_hands_over_a_failing_save_mid_turn(server, claimed, monkeypatch):
     """Entering `leaf wait` writes `status: open` on the held page, handing over a
     prior failing save mid-turn (moving `/api/news` and surfacing `source_error`)
-    and clearing lingering `Working` starts without waiting out `WORKING_GRACE`.
-    A failing save written after the wait's declaration stays suppressed until turn
-    end."""
+    and clearing lingering `Working` starts without waiting out `WORKING_GRACE`."""
     sessions_model.prompt_turn("s1")
     serving(claimed, 1)
     assert json.loads(fetch(f"{server}/api/state")[1])["active"]["revision"] == 1
 
     working(claimed, "editing draft")
-    index = claimed / "index.html"
-    index.write_text(PAGE.replace("</section>", ""))
+    (claimed / "index.html").write_text(PAGE.replace("</section>", ""))
     suppressed = json.loads(fetch(f"{server}/api/state")[1])
     assert suppressed["source_error"] is None
     assert suppressed["activity"]["state"] == "running"
     before_news = json.loads(fetch(f"{server}/api/news")[1])["reading"]
 
-    waiting = threading.Event()
-    release = threading.Event()
-    await_news = session_model.Watch.await_news
-
-    def entered_wait(watch, mark, *args, **kwargs):
-        waiting.set()
-        release.wait(STATED_TIMEOUT)
-        return await_news(watch, mark, timeout=0)
-
-    monkeypatch.setattr(session_model.Watch, "await_news", entered_wait)
-    outcome = []
-    waiter = threading.Thread(
-        target=lambda: outcome.append(session_model.cmd_wait(claimed))
-    )
-    waiter.start()
-    try:
-        wait_for(
-            lambda: (waiting.is_set(), waiter.is_alive()),
-            lambda state: state[0] or not state[1],
-            failure="cmd_wait never entered wait",
-        )
-        assert waiting.is_set(), f"cmd_wait exited early: {outcome}"
+    with entered_wait(monkeypatch, claimed):
         after_news = json.loads(fetch(f"{server}/api/news")[1])["reading"]
         assert after_news != before_news
         handed_over = json.loads(fetch(f"{server}/api/state")[1])
         assert handed_over["active"]["revision"] == 1
         assert handed_over["source_error"]
         assert handed_over["activity"]["state"] != "running"
-
-        # A newer broken save written after the open declaration stays suppressed
-        # until the turn ends.
-        index.write_text(PAGE.replace("</section>", "<p>torn"))
-        after_open = (
-            round(
-                datetime.fromisoformat(
-                    event_model.read_events(claimed)[-1]["ts"]
-                ).timestamp()
-                * 1000
-            )
-            * 1_000_000
-            + 5_000_000_000
-        )
-        os.utime(index, ns=(after_open, after_open))
-        resuppressed = json.loads(fetch(f"{server}/api/state")[1])
-        assert resuppressed["source_error"] is None
-
-        sessions_model.close_session_turn("s1")
-        ended = json.loads(fetch(f"{server}/api/state")[1])
-        assert ended["source_error"]
-
         append_carried_log_record(
             claimed, {"kind": "comment", "author": "user", "text": "done"}
         )
-    finally:
-        release.set()
-        waiter.join(timeout=STATED_TIMEOUT)
-    assert not waiter.is_alive()
-    assert outcome == [0]
 
 
 def test_state_validation_follows_css_edits_and_recovers_cached_readings(

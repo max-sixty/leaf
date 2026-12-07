@@ -1095,7 +1095,10 @@ def test_a_module_that_awaits_what_comes_later_neither_waits_forever_nor_holds_t
 
 
 def test_script_region_moves_reload_without_leaving_duplicate_nodes(browser, serve):
-    """Head and body scripts have distinct document lifetimes; body moves patch."""
+    """Head and body scripts have distinct document lifetimes; body moves patch.
+
+    Leaf runs every authored script in `<head>`, wherever the body placed it, so a
+    script stands in the document once and runs once whichever region holds it."""
     script = (
         '<script id="page-behavior" type="module">'
         "window.pageRuns = (window.pageRuns || 0) + 1;</script>"
@@ -1106,11 +1109,11 @@ def test_script_region_moves_reload_without_leaving_duplicate_nodes(browser, ser
     tail = source.replace("</body>", script + "</body>")
     page = open_page(browser, live_url(serve(head)))
     origin = page.evaluate("performance.timeOrigin")
-    for revision, html, region, reloads in [
-        (2, main, "main", True),
-        (3, main.replace(script, f"<div>{script}</div>"), "div", False),
-        (4, tail, "body", False),
-        (5, tail.replace("Original words.", "Revised words."), "body", False),
+    for revision, html, reloads in [
+        (2, main, True),
+        (3, main.replace(script, f"<div>{script}</div>"), False),
+        (4, tail, False),
+        (5, tail.replace("Original words.", "Revised words."), False),
     ]:
         stamp_page(serve.page_dir, html, "Revise script placement or prose")
         wait_for_revision(page, revision)
@@ -1118,10 +1121,6 @@ def test_script_region_moves_reload_without_leaving_duplicate_nodes(browser, ser
         assert (next_origin != origin) == reloads
         origin = next_origin
         expect(page.locator("#page-behavior")).to_have_count(1)
-        assert (
-            page.locator("#page-behavior").evaluate("el => el.parentElement.localName")
-            == region
-        )
         assert page.evaluate("window.pageRuns") == 1
     expect(page.locator("#words")).to_have_text("Revised words.")
 

@@ -326,12 +326,18 @@ def deployment_answer(events: list[dict], for_event: str) -> dict | None:
 
 
 def check_turn_answered(
-    url: str, marker: str, turn: TurnReading, asks: int, revision: int
+    url: str,
+    marker: str,
+    turn: TurnReading,
+    asks: int,
+    revision: int,
+    found: str | None = None,
 ) -> tuple[dict, dict]:
     """Require the turn to have published a revision naming `marker` and answered,
     reading only what the server admitted. A missing publication includes the
     source-validation reading, distinguishing a rejected source from a valid source
-    that never names the marker."""
+    that never names the marker, and what was `found` of the marker in the active
+    revision (`marker_found`), since a website's page is gone once the run ends."""
     state, published, replies, answer = turn
     tried = f" to {asks} asks" if asks > 1 else ""
     reading = (state.get("activity") or {}).get("state") or "no activity"
@@ -343,7 +349,8 @@ def check_turn_answered(
         f"{state['active']['revision']} from {revision} with the page "
         f"reading {reading}"
         + (said if replies else " and did not reply")
-        + f"; source validation: {state['source_error'] or 'no error'}",
+        + f"; source validation: {state['source_error'] or 'no error'}"
+        + ("" if found is None else f"; {found}"),
     )
     check(
         replies != [],
@@ -407,6 +414,30 @@ def board_names_release(html: str, marker: str) -> bool:
             for element in body.find_all(True)
         )
     )
+
+
+def release_words_in(html: str, marker: str) -> str:
+    """Where `marker`'s words stand in a revision's source, quoted with what
+    surrounds them, for a revision the board check (`board_names_release`) did not
+    find naming it: an attribute, the head or a template it does not read."""
+    words = marker.split("-")
+    found = [
+        " ".join(html[max(0, at.start() - 80) : at.end() + 80].split())
+        for at in re.finditer("|".join(map(re.escape, words)), html, re.IGNORECASE)
+    ]
+    if not found:
+        return f"its source holds no ‘{'’ or ‘'.join(words)}’"
+    return f"its source holds the words {len(found)} times: " + " | ".join(
+        f"…{quote}…" for quote in found[:3]
+    )
+
+
+def marker_found(end: HttpEnd | BrowserEnd, state: dict, marker: str) -> str:
+    """Where `marker`'s words stand in the active revision `state` names."""
+    source = end.source(state["active"])
+    if source is None:
+        return f"revision {state['active']['revision']} was not served"
+    return release_words_in(source, marker)
 
 
 def ask_to_record(
@@ -664,7 +695,10 @@ def run_journey(end: HttpEnd | BrowserEnd, version: str) -> dict:
     marker = release_name()
     opening = end.opening()
     turn, asks, revision, profile = ask_until_answered(end, marker)
-    published, answer = check_turn_answered(end.url, marker, turn, asks, revision)
+    found = None if turn.published else marker_found(end, turn.state, marker)
+    published, answer = check_turn_answered(
+        end.url, marker, turn, asks, revision, found
+    )
     await_title(end, answer["parent"], turn.state)
     comment = end.reading(
         profile, end.timings()[answer["responds"]]["milestones"], answer
@@ -1183,11 +1217,13 @@ class HttpEnd:
     def state(self) -> dict:
         return PageClient(self.url).state()
 
+    def source(self, active: dict) -> str:
+        """The `active` revision's authored source."""
+        return revision_path(self.page, active["revision"]).read_text()
+
     def names(self, active: dict, marker: str) -> bool:
         """Whether the `active` revision names `marker`."""
-        return board_names_release(
-            revision_path(self.page, active["revision"]).read_text(), marker
-        )
+        return board_names_release(self.source(active), marker)
 
     def ask(self, marker: str, profile: AgentProfile, ask: int) -> dict:
         """Post the release ask, the `ask`th time; return its admitted comment."""
@@ -1257,10 +1293,15 @@ class BrowserEnd:
             headers=self.session.headers,
         ).json()
 
+    def source(self, active: dict) -> str | None:
+        """The served `active` revision's source, or None where it is not served."""
+        document = self.session.context.request.get(urljoin(self.url, active["url"]))
+        return document.text() if document.ok else None
+
     def names(self, active: dict, marker: str) -> bool:
         """Whether the served revision's authored board names `marker`."""
-        document = self.session.context.request.get(urljoin(self.url, active["url"]))
-        return document.ok and board_names_release(document.text(), marker)
+        source = self.source(active)
+        return source is not None and board_names_release(source, marker)
 
     def ask(self, marker: str, profile: AgentProfile, ask: int) -> dict:
         return ask_to_record(self.session, marker, profile, ask)

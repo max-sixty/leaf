@@ -22,6 +22,7 @@ from render_harness import (
     EXAMPLES,
     RELEASE_FOCUS,
     back_gesture,
+    band_over,
     clocked,
     dwelt,
     leaf_page,
@@ -1305,10 +1306,10 @@ def test_a_thread_on_a_whole_section_stands_where_the_section_stands(browser, se
     page.mouse.move(1, 1)
     page.evaluate("() => window.lfStorage.userStore.set('lf-on-me-grouping', 'place')")
     page.locator(".lf-fp-leaf").click()
-    band = page.locator(".lf-rows-group").filter(
+    card = page.locator(".lf-fp-on-item").filter(
         has_text="Should this wait for the vendor's release?"
     )
-    expect(band.locator(".lf-row-main")).to_have_text("Link previews")
+    expect(band_over(card).locator(".lf-row-main")).to_have_text("Link previews")
 
 
 def test_a_message_s_parts_follow_an_edit_the_card_held_as_news(browser, serve):

@@ -2300,30 +2300,32 @@ input[data-lf-voice="leaf"]::placeholder {
   font: var(--lf-font-heading);
   color: var(--lf-muted);
 }
-/* A list holds each group in a box of its own (`.lf-rows-group`), and the heading opens
-   the box as its band: across the surface the list stands on (`--lf-rows-bleed`, the
-   padding its scroller keeps inside that surface), `--lf-rows-band` tall (tokens.css),
-   on a ground a shade off the surface's (`--lf-ground`), so every row down to the next
-   band reads as the band's. Its name takes one line, cut where the count begins, so a
-   stuck band always covers the height a landing clears. A row the pointer or the keys
-   stand on wears a wash a shade off the surface too, so the band keeps a gap of the
-   surface below it: the first row's wash met the band, and the two read as one block.
-   The rows of a group inside a list take the list's columns (`subgrid`), so a row's name
-   starts on one edge in every group; a group that holds a list of its own has its rows'
-   columns to itself.
+/* A group's heading is its band (`.lf-rows-head` in a `.lf-rows-group`): across the
+   surface the list stands on (`--lf-rows-bleed`, the padding its scroller keeps inside
+   that surface), `--lf-rows-band` tall (tokens.css), on a ground a shade off the
+   surface's (`--lf-ground`), so every row down to the next band reads as the band's. Its
+   name takes one line, cut where the count begins, so a stuck band always covers the
+   height a landing clears. A row the pointer or the keys stand on wears a wash a shade
+   off the surface too, so the band keeps a gap of the surface below it: the first row's
+   wash met the band, and the two read as one block.
+
+   A list of groups (`.lf-rows.lf-rows-group`, panel/panel-helpers.js `BandedGroups`)
+   keeps every row beside the bands, under the one list, so the rows share its columns
+   and a row whose group changes keeps its node, which the browser's scroll anchoring
+   needs to keep it where the reader had it (readings/user-place.js). A box that is one
+   group, as each of Page Map's is, holds its band and a list of its own, whose rows
+   have their columns to themselves.
 
    The band sticks at its scroller's top while its group passes under it, so the group
    being read is always named; a stuck band needs its ground anyway, since rows pass
-   beneath it. A
-   sticky box moves only inside its parent, so the next group's band pushes it off. A
-   list that keeps every row under one parent, as the command reference does, leaves
-   the box out of the layout, and there the next band slides over the stuck one. The
-   band sticks at the slot it meets, below any header already stuck over the list, and
-   the rows under it take that slot plus the band's height, which the group passes on
-   under a second name (`--lf-rows-slot`), since a custom property cannot read itself
-   (base.css, at `--lf-top`). So what a landing or focus brings into view stands below
-   the band (dom/geometry.js `headerInset`), and a press in the band counts as shown where
-   it sticks (surfaces.css, `--lf-head-inset`).
+   beneath it. A sticky box moves only inside its parent, so in a list of groups the
+   next band slides over the stuck one, and a box that is one group lets the next
+   box's band push its own off. The band sticks at the slot it meets, below any header
+   already stuck over the list, and the rows under it take that slot plus the band's
+   height, which the group passes on under a second name (`--lf-rows-slot`), since a
+   custom property cannot read itself (base.css, at `--lf-top`). So what a landing or
+   focus brings into view stands below the band (dom/geometry.js `headerInset`), and a
+   press in the band counts as shown where it sticks (surfaces.css, `--lf-head-inset`).
 
    A group that folds has a press for its band (panel/floating-panel.js, `settledHeading`),
    with its arrow hanging in the band's start padding, so its name starts where every
@@ -2343,19 +2345,12 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-rows-group > :not(.lf-rows-head) {
   --lf-top: calc(var(--lf-rows-slot) + var(--lf-rows-band));
 }
-/* The space between groups hangs below each group but the last, so a group joining
-   above the one being read leaves that group's style as it was: a margin changed on
-   the box holding the browser's scroll anchor suppresses the anchoring that holds the
-   row being read in place. */
-.lf-rows-group:not(:last-child) {
-  margin-block-end: 10px;
-}
-.lf-rows > .lf-rows-group {
-  display: grid;
-  grid-template-columns: subgrid;
-}
-.lf-rows > .lf-rows-group > * {
-  grid-column: 1 / -1;
+/* In a list of groups, the space between them hangs above each band but the first, so
+   a group joining above the one being read changes the style of no box holding the
+   row being read: a margin changed there suppresses the anchoring that holds that row
+   in place. */
+.lf-rows-group > .lf-rows-head:not(:first-child) {
+  margin-block-start: 10px;
 }
 .lf-rows-group > .lf-rows-head {
   --lf-head-inset: 0px;

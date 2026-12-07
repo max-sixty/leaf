@@ -2347,6 +2347,14 @@ def show_done(page):
     return items
 
 
+def band_over(row):
+    """The band naming the group `row` stands in, in a list of groups: the nearest band
+    before it among the list's rows (panel/panel-helpers.js, `BandedGroups`)."""
+    return row.locator(
+        "xpath=preceding-sibling::*[contains(concat(' ', @class, ' '), ' lf-rows-head ')][1]"
+    )
+
+
 def issue(page, service, args=None):
     """Issue the Command `service` of Leaf's services (`effect-widget.js`) with `args`
     on the page's body, as a widget's component issues it, and return what it succeeded

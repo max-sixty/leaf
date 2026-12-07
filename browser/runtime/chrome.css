@@ -890,6 +890,11 @@ html[data-lf-draw-mode] {
     overflow: auto;
     min-height: 0;
   }
+  /* Each group is a box of its own, its band over its list, and the space between
+     groups hangs below each but the last. */
+  .lf-page-map-group:not(:last-child) {
+    margin-block-end: 10px;
+  }
   /* The box each dialog's view draws in lends its parts to the sheet's column
      (panel/page-map-dialog.js, panel/page-inspection.js,
      panel/page-keys/command-reference.js). */

@@ -16,6 +16,7 @@ from render_cases_interaction import (
 from render_cases_navigation import source_revision
 from render_harness import (
     PANEL,
+    band_over,
     expect_obligations_answered,
     holding,
     leaf_page,
@@ -295,11 +296,7 @@ def test_obligation_cards_keep_identity_and_walk_order_when_the_live_dom_moves(
         order[4],
     ]
     expect(sug_refill).to_be_focused()
-    expect(
-        sug_refill.locator(
-            "xpath=ancestor::section[contains(@class, 'lf-rows-group')]"
-        ).locator(":scope > .lf-rows-head .lf-row-main")
-    ).to_have_text("The whole page")
+    expect(band_over(sug_refill).locator(".lf-row-main")).to_have_text("The whole page")
     assert cards.evaluate_all(
         """items => items.every(item => item.dataset.lfKey === 'widget:sug-refill'
           || window.__lfObligationCards.get(item.dataset.lfKey) === item)"""
@@ -600,7 +597,7 @@ def test_the_chosen_grouping_orders_on_me_and_the_m_walk_alike(browser, serve):
     chooser = page.get_by_role("combobox", name="Group On Me")
     expect(chooser).to_have_value("place")
     # Every group has its band, the card alone in its group included.
-    groups = view.locator(".lf-fp-on-list > .lf-rows-group > .lf-rows-head")
+    groups = view.locator(".lf-fp-on-list > .lf-rows-head")
     expect(groups).to_have_text(
         [
             re.compile(r"^\s*Implementation\s*2\s*$"),
@@ -683,7 +680,7 @@ def test_by_place_on_me_and_the_m_walk_go_down_the_page(browser, serve):
     page = open_page(browser, serve(RETURNING_PAGE))
     resized(page, 1440, 1400)
     view = open_on_me(page)
-    heads = view.locator(".lf-fp-on-list > .lf-rows-group > .lf-rows-head .lf-row-main")
+    heads = view.locator(".lf-fp-on-list > .lf-rows-head .lf-row-main")
     expect(heads).to_have_text(["Returning", "Umbrella", "Returning"])
     cards = view.locator(".lf-fp-on-item")
     keys = ["widget:one-q", "widget:two-q", "widget:three-q", "widget:four-q"]
@@ -761,7 +758,7 @@ def test_on_me_follows_a_name_or_an_id_the_page_changes(browser, serve):
     page = open_page(browser, serve(PARTS_PAGE))
     resized(page, 1440, 900)
     view = open_on_me(page)
-    heads = view.locator(".lf-fp-on-list > .lf-rows-group > .lf-rows-head .lf-row-main")
+    heads = view.locator(".lf-fp-on-list > .lf-rows-head .lf-row-main")
     cards = view.locator(".lf-fp-on-item")
     expect(heads).to_have_text(["First part", "Second part"])
 
@@ -812,7 +809,7 @@ def test_an_answer_in_on_me_keeps_its_groups_and_the_m_walk_in_one_order(
     exit_code.get_by_role("button", name="75").click()
     round_trip(page)
     expect(exit_code.locator(".lf-fp-said")).to_contain_text("Answered: 75")
-    groups = view.locator(".lf-fp-on-list > .lf-rows-group > .lf-rows-head")
+    groups = view.locator(".lf-fp-on-list > .lf-rows-head")
     expect(groups).to_have_text(
         [re.compile(r"^\s*Options\s*1\s*$"), re.compile(r"^\s*Reply\s*1\s*$")]
     )
@@ -830,26 +827,68 @@ def test_an_answer_in_on_me_keeps_its_groups_and_the_m_walk_in_one_order(
     expect_walk_position(page, "2 of 2 waiting on me")
 
 
+# Questions under the page's title only past a headed part, so By place their band
+# follows that part's, until a question asked above the part heads a band of the
+# title's of its own.
+RETURNED_TO_PAGE = leaf_page(
+    "a part the page returns to, asked about above",
+    '<h1 id="title">Parent</h1><p id="opening">Where the work starts.</p>'
+    '<section id="inside"><h2>Inside</h2>'
+    + _ask("in", "h3")
+    + "</section>"
+    + "".join(_ask(f"after-{n}", "h2") for n in range(1, 7)),
+)
+# Questions under the page's title on both sides of a headed part that asks nothing,
+# so By place they stand in one band, until a question asked in the part splits it.
+SPLIT_PAGE = leaf_page(
+    "a band a part splits",
+    '<h1 id="title">Parent</h1>'
+    + "".join(_ask(f"before-{n}", "h2") for n in range(1, 3))
+    + '<section id="inside"><h2>Inside</h2><p id="inner">Inner words.</p></section>'
+    + "".join(_ask(f"after-{n}", "h2") for n in range(1, 7)),
+)
+
+
+@pytest.mark.parametrize(
+    ("source", "asked_on", "asked_at", "count", "read_key"),
+    [
+        pytest.param(WALKED_PAGE, "title", 0, 8, "widget:pick-7", id="in-its-band"),
+        pytest.param(
+            RETURNED_TO_PAGE,
+            "opening",
+            0,
+            7,
+            "widget:after-6-q",
+            id="heading-a-band",
+        ),
+        pytest.param(
+            SPLIT_PAGE, "inner", 2, 8, "widget:after-5-q", id="splitting-its-band"
+        ),
+    ],
+)
+@pytest.mark.parametrize("browser_fixture", ["browser", "firefox_browser"])
 def test_an_item_arriving_above_takes_its_walk_place_and_moves_no_card_read(
-    browser, serve
+    request, browser_fixture, serve, source, asked_on, asked_at, count, read_key
 ):
     """An item that joins On Me while it is open takes its place in the walk's order,
-    so a question asked on the page's title is the first card as `m` reaches it first.
-    The list scrolled to a later card keeps that card where it stood on screen: the
-    browser's scroll anchoring holds it as the new card grows the list above."""
-    url = serve(WALKED_PAGE)
-    page = open_page(browser, url)
+    the place `m` reaches it in. The list scrolled to a later card keeps that card
+    where it stood on screen: each engine's scroll anchoring holds it as the new card
+    grows the list above, whether the new card joins the band over it, heads a band
+    of its own that By place names after the same heading as the band of the card
+    read, as a part the page returns to does, or splits the band of the card read in
+    two."""
+    page = open_page(request.getfixturevalue(browser_fixture), serve(source))
     resized(page, 1000, 560)
     view = open_on_me(page)
     cards = view.locator(".lf-fp-on-item")
-    expect(cards).to_have_count(8)
+    expect(cards).to_have_count(count)
     view.evaluate("view => { view.scrollTop = view.scrollHeight; }")
-    read = on_card(page, "widget:pick-7")
+    read = on_card(page, read_key)
     before = read.bounding_box()
-    ask_in_thread(serve.page_dir, "title", "Can you check the title?")
+    ask_in_thread(serve.page_dir, asked_on, "Can you check this part?")
     told(page)
-    expect(cards).to_have_count(9)
-    expect(cards.first).to_contain_text("Can you check the title?")
+    expect(cards).to_have_count(count + 1)
+    expect(cards.nth(asked_at)).to_contain_text("Can you check this part?")
     # Scroll anchoring restores the offset to the scroller's subpixel precision.
     after = read.bounding_box()
     assert after["y"] == pytest.approx(before["y"], abs=1), (before, after)

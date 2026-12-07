@@ -11,8 +11,8 @@
    - `PanelAge`: draws a `<time>` element carrying `agePreview` from pre-computed
      relative age text (computed inside the owner's frame atom so clock ticks stay
      subscribed).
-   - `BandedGroups`: draws keyed `.lf-rows-group` sections with sticky count bands and
-     optional foldable disclosure headings (`.lf-fp-settled`). */
+   - `BandedGroups`: draws a list's groups, each a sticky count band, or a foldable
+     disclosure heading (`.lf-fp-settled`), followed by its rows. */
 
 import {
   Component,
@@ -197,11 +197,15 @@ export const PanelAge =      (
 
 
 
-/** Groups of rows, each in a keyed `.lf-rows-group` section opened by its sticky count
- *  band, with foldable groups wearing a `.lf-fp-settled` disclosure press. Inside a
- *  combobox listbox (`listbox: true`), each group takes `role="group"` with an
- *  `aria-label` and hides its visual heading from the accessibility tree so the listbox
- *  contains only groups and options. */
+/** Groups of rows, each opened by its sticky count band, with foldable groups wearing a
+ *  `.lf-fp-settled` disclosure press, for a list that holds them as `.lf-rows-group`.
+ *  Every row stands beside the bands in that one list rather than inside a box of its
+ *  group's, so a row keeps its node as the groups around it change, as when an item
+ *  arriving above heads a group of its own or splits the one the row stood in, and the
+ *  browser's scroll anchoring keeps the row where the reader had it
+ *  (readings/user-place.js). Inside a combobox listbox (`listbox: true`), a band that
+ *  is no press stands out of the accessibility tree, so the listbox holds only
+ *  options. */
 export const BandedGroups =         (
   h             ,
   groups                           ,
@@ -210,40 +214,35 @@ export const BandedGroups =         (
   options                                 ,
 ) => {
   const listbox = Boolean(options?.listbox);
-  return groups.map((group) => {
+  return groups.flatMap((group) => {
     const count = group.count ?? group.items.length;
     const folds = Boolean(group.folds);
     const isOpen = Boolean(group.open);
     const folded = folds && !isOpen;
-    return h.section
-      .key(group.key)
-      .class("lf-rows-group")
-      .attr("role", listbox ? "group" : undefined)
-      .attr("aria-label", listbox ? group.title : undefined)
-      .children(
-        h.h3
-          .key("head")
-          .class("lf-rows-head")
-          .attr("aria-hidden", listbox && !folds ? "true" : undefined)
-          .children(
-            folds
-              ? h.button
-                  .ref(PanelRowRef.at(`group:${group.key}`))
-                  .attrs(pressAttributes("row", "lf-fp-settled lf-disclosure-marker"))
-                  .attr("data-lf-walk-key", `group:${group.key}`)
-                  .attr("data-lf-band", "")
-                  .attr("aria-expanded", isOpen ? "true" : "false")
-                  .on("click", () => onToggle?.(group.key))
-                  .children(
-                    h.span.class("lf-row-main").children(group.title),
-                    h.span.class("lf-row-end").children(String(count)),
-                  )
-              : [
+    return [
+      h.h3
+        .key(`band:${group.key}`)
+        .class("lf-rows-head")
+        .attr("aria-hidden", listbox && !folds ? "true" : undefined)
+        .children(
+          folds
+            ? h.button
+                .ref(PanelRowRef.at(`group:${group.key}`))
+                .attrs(pressAttributes("row", "lf-fp-settled lf-disclosure-marker"))
+                .attr("data-lf-walk-key", `group:${group.key}`)
+                .attr("data-lf-band", "")
+                .attr("aria-expanded", isOpen ? "true" : "false")
+                .on("click", () => onToggle?.(group.key))
+                .children(
                   h.span.class("lf-row-main").children(group.title),
                   h.span.class("lf-row-end").children(String(count)),
-                ],
-          ),
-        folded ? [] : group.items.map((item) => renderRow(item, group)),
-      );
+                )
+            : [
+                h.span.class("lf-row-main").children(group.title),
+                h.span.class("lf-row-end").children(String(count)),
+              ],
+        ),
+      ...(folded ? [] : group.items.map((item) => renderRow(item, group))),
+    ];
   });
 };

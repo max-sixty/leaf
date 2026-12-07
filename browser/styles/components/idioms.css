@@ -195,13 +195,15 @@
 
   /* A horizontal scroll container. In `lf-idioms` (which outranks `lf-theme` / `base.css`
    * and loses to unlayered page CSS), a bare `class="lf-scroll"` scrolls sideways inside
-   * flex/grid tracks (`min-width: 0`) and lets media inside keep its drawn width, while a
-   * page's own stylesheet can still override `overflow-x` (including at breakpoints). */
+   * flex/grid tracks (`min-width: 0`) and lets direct-child media keep its drawn width,
+   * while media nested inside a scrolling table or other wrapper keeps `base.css`'s
+   * `max-width: 100%` so cells fit their columns. A page's own stylesheet can still
+   * override `overflow-x` (including at breakpoints). */
   :where(.lf-scroll:not(leaf-text)) {
     overflow-x: auto;
     min-width: 0;
   }
-  :where(.lf-scroll) :where(img, svg:not([data-lf-icon]), video) {
+  :where(.lf-scroll) > :where(img, svg:not([data-lf-icon]), video) {
     max-width: none;
   }
 }

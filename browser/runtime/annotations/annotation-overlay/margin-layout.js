@@ -59,7 +59,6 @@
    target has no rendered part to offer. */
 import { onCurrentLocation } from "../../dom/focus.js";
 import { afterScript } from "../../base/rendering.js";
-import { registerMarginBoxes } from "../../records/block-controls.js";
 import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js";
 import {
   clippedContents,
@@ -567,21 +566,6 @@ export function syncMarginContentLayout(changed         ) {
   if (changed) scheduleMarginLayout();
 }
 
-// Standing margin rows intersecting [top, bottom] in viewport coordinates, so a
-// transient block control (heading-links.js) clears them without moving a pin.
-function standingMarginBoxes(top        , bottom        )        {
-  const boxes        = [];
-  for (const row of rows.keys()) {
-    const stands = standsNow(row);
-    if (!stands || stands.bottom <= top || stands.top >= bottom) continue;
-    if (!row.checkVisibility({ visibilityProperty: true })) continue;
-    const box = paintedBox(row, row);
-    if (box.width && box.height && box.bottom > top && box.top < bottom)
-      boxes.push(box);
-  }
-  return boxes;
-}
-
 // The layer's root lane, where rows whose targets scroll with the document stand, and one
 // lane per bounded reading region, keyed by the box that scrolls it. A scroll anywhere
 // but the document's may take a target out of view or bring it back, so it is heard once,
@@ -589,7 +573,6 @@ function standingMarginBoxes(top        , bottom        )        {
 export function mountMarginLayer(root             , projection             ) {
   layer = { root, projection, lanes: new Map(), sizes: sizeObserver(layoutMovedPage) };
   seatings.clear();
-  registerMarginBoxes(standingMarginBoxes);
   // A window resize can change the posture and bounds of every row.
   window.addEventListener("resize", () => {
     seatings.clear();
@@ -968,6 +951,7 @@ export function unregisterMarginRow(row             ) {
   registered.delete(row);
   restyled.delete(row);
   seatings.delete(row);
+  standsBy.delete(row);
   anchors.delete(row);
   withheldRows.delete(row);
   pushes.delete(row);
@@ -1118,13 +1102,16 @@ function scheduleStirReading() {
         point?.getBoundingClientRect() ??
         words[0] ??
         targetBox(target).getBoundingClientRect();
-      if (!withheld && subjectMoved(row, subject)) {
+      const moved = subjectMoved(row, subject);
+      if (!withheld && moved) {
         scheduleMarginLayout();
         return;
       }
       // The row's own box is not read: a carried row's box is read a frame late
-      // after a scroll, which is not where it is painted.
-      const now = withheld ? null : standsNow(row);
+      // after a scroll, which is not where it is painted. A row withheld because its
+      // seat scrolled out while its target still overlaps the view keeps its `standsBy`
+      // reading, so scrolls past a tall target stay quiet until the seat returns.
+      const now = moved ? null : standsNow(row);
       const stands = now && (row.dataset.lfPlace === "pin" ? now : { top: now.top });
       const scroller = enclosingScroller(point ?? start ?? target);
       const extent = start
@@ -1438,6 +1425,7 @@ function writePostures(
 ) {
   for (const { row, target, shown, place } of reads) {
     if (keeping.has(row)) continue;
+    if (!shown) standsBy.delete(row);
     withhold(row, !shown, !shown && Boolean(target));
     if (!target) continue;
     if (row.dataset.lfPlace !== place) {

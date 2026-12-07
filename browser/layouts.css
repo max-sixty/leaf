@@ -16,11 +16,11 @@
    * Layout keeps the browser's margin. A Layout's body drops its margin and, as every
    * live body but a block sample's does (base.css), fills the window's height. Body
    * rules key on the root's `data-lf-layout` (revision_delivery.py), since the body is
-   * styled before the parser reaches `main`. The column and sidebar page are
-   * documents: they set the text measure (`--lf-measure`, read by base.css) and
-   * allocate each block's declared room (`data-lf-space`), whose rules name the
-   * document Layouts in one list (Breakouts, below). A workspace does neither: its grid
-   * sizes its regions.
+   * styled before the parser reaches `main`. Every page Layout sets the text measure
+   * (`--lf-measure`, read by base.css), so prose stays readable in wide panes and tabs
+   * without narrowing wide exhibits. The column and sidebar page are documents: they also
+   * allocate each block's declared room (`data-lf-space`, gated by `--lf-allocates-space`
+   * below). A workspace ignores `data-lf-space` so wide blocks fill their region.
    * A document ends at its last line, as a web page does. So where the window shows
    * that line, a block that shrinks, such as a closing disclosure, moves what stands
    * above it down, since the browser scrolls no further than the page's end. A deck
@@ -69,38 +69,32 @@
     inherits: false;
   }
   /* A Layout box sits in `main`, in a parts view, or in that view's seated authored
-   * markup. `:is()` takes its most specific argument's weight on every match, so the
-   * seated paths sit in `:where()`: a Layout rule weighs the same wherever its box sits,
-   * and the held workspace's rules below still override the defaults these set. */
-  :is(
+   * markup. Wrapping every location filter in `:where()` keeps each Layout rule at one
+   * class's weight (`(0, 1, 0)`), so cascade order decides between default, flowing and
+   * held rules regardless of how many wrapper paths sit in the selector. */
+  :where(
     main,
     main > *,
     main > [data-lf-views="parts"] > *,
-    :where(
-      main > [data-lf-views="parts"] > [data-lf-authored] > *,
-      main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
-      main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
-    )
+    main > [data-lf-views="parts"] > [data-lf-authored] > *,
+    main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+    main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
   ).layout-column,
-  :is(
+  :where(
     main,
     main > *,
     main > [data-lf-views="parts"] > *,
-    :where(
-      main > [data-lf-views="parts"] > [data-lf-authored] > *,
-      main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
-      main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
-    )
+    main > [data-lf-views="parts"] > [data-lf-authored] > *,
+    main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+    main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
   ).layout-sidebar,
-  :is(
+  :where(
     main,
     main > *,
     main > [data-lf-views="parts"] > *,
-    :where(
-      main > [data-lf-views="parts"] > [data-lf-authored] > *,
-      main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
-      main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
-    )
+    main > [data-lf-views="parts"] > [data-lf-authored] > *,
+    main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+    main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
   ).layout-workspace {
     --lf-layout-box: 1;
     --lf-block-frame: trim;
@@ -397,6 +391,17 @@
     inherits: true;
     initial-value: 0px;
   }
+  /* Only a block standing directly in a column or flow reads the room, so every
+   * other box sets it back to zero, and a flow inside a plain wrapper, such as a `div`,
+   * stays within the wrapper rather than breaking out as one standing in the column
+   * does. Stated before `.layout-column` so the column's own room rules win by source
+   * order at `(0, 1, 0)`. */
+  :not(.layout-column, [data-lf-flow]) > * {
+    --lf-free-start: 0px;
+    --lf-free-end: 0px;
+    --lf-free-left: 0px;
+    --lf-free-right: 0px;
+  }
   .layout-column {
     max-inline-size: var(--lf-col);
     margin-inline: auto;
@@ -405,11 +410,12 @@
     grid-template-columns: minmax(0, 1fr);
     padding-block: var(--lf-page-pad-start) var(--lf-page-pad-end);
     --lf-measure: var(--lf-col);
+    --lf-allocates-space: 1;
     --lf-prose-measure: var(--lf-col);
     --lf-free-start: 0px;
     --lf-free-end: 0px;
   }
-  :is(
+  :where(
     main,
     main:not(.layout-column, .layout-sidebar, .layout-workspace) > *,
     main:not(.layout-column, .layout-sidebar, .layout-workspace)
@@ -440,24 +446,26 @@
    * short parts at the full column measure (capped by `.layout-column`'s `max-inline-size`)
    * instead of shrink-wrapping to their widest line, while `--lf-shell-width` subtracts
    * the fixed parts column (`0px` below 44rem and on paper). */
-  main:not(.layout-column, .layout-sidebar, .layout-workspace)
-    > [data-lf-views="parts"]
-    > .layout-column,
-  main:not(.layout-column, .layout-sidebar, .layout-workspace)
-    > [data-lf-views="parts"]
-    > [data-lf-authored]
-    > .layout-column,
-  main:not(.layout-column, .layout-sidebar, .layout-workspace)
-    > [data-lf-views="parts"]
-    > [data-lf-seat]
-    > [data-lf-authored]
-    > .layout-column,
-  main:not(.layout-column, .layout-sidebar, .layout-workspace)
-    > [data-lf-views="parts"]
-    > [data-lf-seat]
-    > *
-    > [data-lf-authored]
-    > .layout-column {
+  :where(
+    main:not(.layout-column, .layout-sidebar, .layout-workspace)
+      > [data-lf-views="parts"]
+      > *,
+    main:not(.layout-column, .layout-sidebar, .layout-workspace)
+      > [data-lf-views="parts"]
+      > [data-lf-authored]
+      > *,
+    main:not(.layout-column, .layout-sidebar, .layout-workspace)
+      > [data-lf-views="parts"]
+      > [data-lf-seat]
+      > [data-lf-authored]
+      > *,
+    main:not(.layout-column, .layout-sidebar, .layout-workspace)
+      > [data-lf-views="parts"]
+      > [data-lf-seat]
+      > *
+      > [data-lf-authored]
+      > *
+  ).layout-column {
     --lf-shell-width: calc(100cqi - var(--lf-parts-list));
     inline-size: -moz-available;
     inline-size: stretch;
@@ -469,12 +477,9 @@
    * arranges what it holds, and one carrying a width of its own (`data-width`) is a
    * block that takes the room itself, so its children use the room inside it; neither
    * is a flow. A flow shares the room of the column's flow it stands in, at any depth;
-   * one in any other box has none to share. Only a block standing directly in a column or flow reads the room, so every
-   * other box sets it back to zero, and a flow inside a plain wrapper, such as a `div`,
-   * stays within the wrapper rather than breaking out as one standing in the column
-   * does. A section that draws a frame is a flow all the same: its box grows round a
-   * wide block in it (the reach, below), which runs over the frame's border and
-   * padding, as the render check reports (`outside-frame`).
+   * one in any other box has none to share. A section that draws a frame is a flow all
+   * the same: its box grows round a wide block in it (the reach, below), which runs over
+   * the frame's border and padding, as the render check reports (`outside-frame`).
    *
    * Delivery paints `data-lf-flow` on every flow: on a widget where its registry
    * entry's `flow` holds, and on a section, article or disclosure that has neither a
@@ -482,12 +487,6 @@
    * `src/leaf/serving/revision_delivery.py`). A section a page's own script adds later
    * carries no mark, so it is no flow, and neither is any element in a thread's
    * message, whose room is the panel's. */
-  :not(.layout-column, [data-lf-flow]) > * {
-    --lf-free-start: 0px;
-    --lf-free-end: 0px;
-    --lf-free-left: 0px;
-    --lf-free-right: 0px;
-  }
   /* The column also states each side's room by the side it lies on, and a flow takes
    * its start and end from those in its own direction, so a flow written the other way
    * from its column, as a right-to-left question on a left-to-right page, grows toward
@@ -524,7 +523,7 @@
     max-inline-size: 100%;
     box-sizing: border-box;
   }
-  @container style(--lf-measure) {
+  @container style(--lf-allocates-space: 1) {
     [data-lf-space="wide"] {
       max-inline-size: min(100%, var(--lf-wide));
     }
@@ -550,9 +549,9 @@
     > :not(.layout-column, [data-lf-flow]) {
       --lf-prose-measure: 0px;
     }
-    /* Only a Layout that states a measure hands out room: in a workspace every block
-     * fills its region, a flow's included. */
-    @container style(--lf-measure) {
+    /* Only document Layouts hand out breakout room: in a workspace every block fills
+     * its region, a flow's included. */
+    @container style(--lf-allocates-space: 1) {
       /* A table with a breakout is only as wide as its columns need, up to its room,
        * where a breakout's width would spread two short columns across the whole room.
        * Editorial scrolling tables supply their own column minimum in prose-face.css. */
@@ -649,6 +648,7 @@
     );
     padding-block: var(--lf-page-pad-start) var(--lf-page-pad-end);
     --lf-measure: var(--lf-col);
+    --lf-allocates-space: 1;
     --lf-wide-page: 1;
     --lf-holds-edge: 1;
     --lf-aside: auto;
@@ -868,38 +868,41 @@
    * painted by delivery; a widget-generated one also carries `data-lf-generated`. The
    * workspace takes the whole window, with minimal gutter, gap and header, since every
    * pixel of frame comes from the panes. Type is the theme's (`--package ui`). */
-  :is(
+  :where(
     main,
     main > *,
     main > [data-lf-views="parts"] > *,
-    :where(
-      main > [data-lf-views="parts"] > [data-lf-authored] > *,
-      main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
-      main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
-    )
+    main > [data-lf-views="parts"] > [data-lf-authored] > *,
+    main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+    main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
   ).layout-workspace {
     --lf-workspace-gutter: 12px;
+    --lf-measure: var(--lf-col);
+    --lf-allocates-space: 0;
+    --lf-wide-page: 1;
     padding-inline: var(--lf-workspace-gutter);
     padding-block: var(--lf-sp-2) var(--lf-page-pad-end);
   }
-  main:not(.layout-column, .layout-sidebar, .layout-workspace)
-    > [data-lf-views="parts"]
-    > .layout-workspace,
-  main:not(.layout-column, .layout-sidebar, .layout-workspace)
-    > [data-lf-views="parts"]
-    > [data-lf-authored]
-    > .layout-workspace,
-  main:not(.layout-column, .layout-sidebar, .layout-workspace)
-    > [data-lf-views="parts"]
-    > [data-lf-seat]
-    > [data-lf-authored]
-    > .layout-workspace,
-  main:not(.layout-column, .layout-sidebar, .layout-workspace)
-    > [data-lf-views="parts"]
-    > [data-lf-seat]
-    > *
-    > [data-lf-authored]
-    > .layout-workspace {
+  :where(
+    main:not(.layout-column, .layout-sidebar, .layout-workspace)
+      > [data-lf-views="parts"]
+      > *,
+    main:not(.layout-column, .layout-sidebar, .layout-workspace)
+      > [data-lf-views="parts"]
+      > [data-lf-authored]
+      > *,
+    main:not(.layout-column, .layout-sidebar, .layout-workspace)
+      > [data-lf-views="parts"]
+      > [data-lf-seat]
+      > [data-lf-authored]
+      > *,
+    main:not(.layout-column, .layout-sidebar, .layout-workspace)
+      > [data-lf-views="parts"]
+      > [data-lf-seat]
+      > *
+      > [data-lf-authored]
+      > *
+  ).layout-workspace {
     container-type: inline-size;
   }
   @media screen {
@@ -910,28 +913,27 @@
       margin-block-end: 0;
     }
   }
-  /* Held, the root workspace reaches the window's foot, short only by the gap it keeps
-   * at its head, and the floating panel stands over whatever it crosses there, as it
-   * stands over a document's end. Where it flows, it ends as a document does. */
-  @media screen and (height >= 30rem) {
-    @container lf-shell (width >= 44rem) {
-      html[data-lf-live][data-lf-layout~="workspace"] body > main.layout-workspace {
-        block-size: calc(100dvh - var(--lf-head-room));
-        padding-block-end: var(--lf-sp-2);
-      }
-    }
-  }
   /* The header is one row: the title with the page's status beside it, wrapping only
-   * where the row runs out. A lede belongs in a pane. */
-  :is(
+   * where the row runs out. A lede belongs in a pane. Text in the header and footer
+   * keeps no measure. */
+  :where(
       main,
       main > *,
       main > [data-lf-views="parts"] > *,
-      :where(
-        main > [data-lf-views="parts"] > [data-lf-authored] > *,
-        main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
-        main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
-      )
+      main > [data-lf-views="parts"] > [data-lf-authored] > *,
+      main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+      main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
+    ).layout-workspace
+    > :is(header, footer) {
+    --lf-measure: none;
+  }
+  :where(
+      main,
+      main > *,
+      main > [data-lf-views="parts"] > *,
+      main > [data-lf-views="parts"] > [data-lf-authored] > *,
+      main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+      main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
     ).layout-workspace
     > header {
     display: flex;
@@ -941,15 +943,13 @@
     padding-block: 0 var(--lf-sp-2);
     --lf-block-frame: 1;
   }
-  :is(
+  :where(
       main,
       main > *,
       main > [data-lf-views="parts"] > *,
-      :where(
-        main > [data-lf-views="parts"] > [data-lf-authored] > *,
-        main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
-        main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
-      )
+      main > [data-lf-views="parts"] > [data-lf-authored] > *,
+      main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+      main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
     ).layout-workspace
     > header
     > * {
@@ -957,15 +957,13 @@
   }
   /* A body that is not itself a pane is a reading region of the Layout's own
    * (readings/reading-regions.js, `syncLayoutRegion`). */
-  :is(
+  :where(
       main,
       main > *,
       main > [data-lf-views="parts"] > *,
-      :where(
-        main > [data-lf-views="parts"] > [data-lf-authored] > *,
-        main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
-        main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
-      )
+      main > [data-lf-views="parts"] > [data-lf-authored] > *,
+      main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+      main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
     ).layout-workspace
     > :not(header, footer, [data-lf-reading-role="pane"]) {
     --lf-reading-region: layout;
@@ -980,15 +978,13 @@
    * paints which of a box's children are panes the page wrote (`data-lf-panes`,
    * `_panes` in `src/leaf/serving/revision_delivery.py`, which says why no `:has()`
    * asks it here). */
-  :is(
+  :where(
       main,
       main > *,
       main > [data-lf-views="parts"] > *,
-      :where(
-        main > [data-lf-views="parts"] > [data-lf-authored] > *,
-        main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
-        main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
-      )
+      main > [data-lf-views="parts"] > [data-lf-authored] > *,
+      main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+      main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
     ).layout-workspace
     [data-lf-panes="only"]:not([data-lf-reading-role="pane"] > *) {
     gap: 1px;
@@ -1013,30 +1009,26 @@
    * the sticky header stays below earlier sticky page controls with a positive z-index
    * and nothing the body lifts paints over the header. */
   @media screen {
-    :is(
+    :where(
       main,
       main > *,
       main > [data-lf-views="parts"] > *,
-      :where(
-        main > [data-lf-views="parts"] > [data-lf-authored] > *,
-        main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
-        main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
-      )
+      main > [data-lf-views="parts"] > [data-lf-authored] > *,
+      main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+      main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
     ).layout-workspace {
       --lf-workspace-top: var(--lf-top);
       padding-block-start: 0;
       isolation: isolate;
     }
     @container not style(--lf-full-height: 1) {
-      :is(
+      :where(
           main,
           main > *,
           main > [data-lf-views="parts"] > *,
-          :where(
-            main > [data-lf-views="parts"] > [data-lf-authored] > *,
-            main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
-            main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
-          )
+          main > [data-lf-views="parts"] > [data-lf-authored] > *,
+          main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+          main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
         ).layout-workspace
         > header {
         position: sticky;
@@ -1049,15 +1041,13 @@
           calc(-1 * var(--lf-workspace-gutter)) 0 var(--lf-paper),
           var(--lf-workspace-gutter) 0 var(--lf-paper);
       }
-      :is(
+      :where(
           main,
           main > *,
           main > [data-lf-views="parts"] > *,
-          :where(
-            main > [data-lf-views="parts"] > [data-lf-authored] > *,
-            main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
-            main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
-          )
+          main > [data-lf-views="parts"] > [data-lf-authored] > *,
+          main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+          main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
         ).layout-workspace
         > :not(header) {
         --lf-top: calc(var(--lf-workspace-top) + var(--lf-layout-head-h, 0px));
@@ -1066,13 +1056,10 @@
     }
   }
   @media screen and (height >= 30rem) {
-    /* Listing every workspace box, as the flowing rule above does, keeps this rule at
-     * least as specific, so a held workspace's padding wins over that rule's
-     * `padding-block-start: 0`. A part holds at a wider `main` (below). */
+    /* Held workspaces fill the window and restore their top gutter over the flowing
+     * rule above by source order alone. A part holds at a wider `main` (below). */
     @container (width >= 44rem) {
-      :is(main, main > *, main > [data-lf-views="parts"] > *).layout-workspace:not(
-          [data-lf-views="parts"] > *
-        ) {
+      :where(main, main > *).layout-workspace {
         --lf-full-height: 1;
         display: flex;
         flex-direction: column;
@@ -1085,24 +1072,26 @@
     /* A workspace part stands beside the 15rem parts column (`--lf-parts-list` caps at
      * 15rem once 26cqi >= 15rem), so the part itself holds 44rem once `main` is 59rem. */
     @container (width >= 59rem) {
-      main:not(.layout-column, .layout-sidebar, .layout-workspace)
-        > [data-lf-views="parts"]
-        > .layout-workspace,
-      main:not(.layout-column, .layout-sidebar, .layout-workspace)
-        > [data-lf-views="parts"]
-        > [data-lf-authored]
-        > .layout-workspace,
-      main:not(.layout-column, .layout-sidebar, .layout-workspace)
-        > [data-lf-views="parts"]
-        > [data-lf-seat]
-        > [data-lf-authored]
-        > .layout-workspace,
-      main:not(.layout-column, .layout-sidebar, .layout-workspace)
-        > [data-lf-views="parts"]
-        > [data-lf-seat]
-        > *
-        > [data-lf-authored]
-        > .layout-workspace {
+      :where(
+        main:not(.layout-column, .layout-sidebar, .layout-workspace)
+          > [data-lf-views="parts"]
+          > *,
+        main:not(.layout-column, .layout-sidebar, .layout-workspace)
+          > [data-lf-views="parts"]
+          > [data-lf-authored]
+          > *,
+        main:not(.layout-column, .layout-sidebar, .layout-workspace)
+          > [data-lf-views="parts"]
+          > [data-lf-seat]
+          > [data-lf-authored]
+          > *,
+        main:not(.layout-column, .layout-sidebar, .layout-workspace)
+          > [data-lf-views="parts"]
+          > [data-lf-seat]
+          > *
+          > [data-lf-authored]
+          > *
+      ).layout-workspace {
         --lf-full-height: 1;
         display: flex;
         flex-direction: column;
@@ -1112,31 +1101,36 @@
         box-sizing: border-box;
       }
     }
+    /* Held, the root workspace reaches the window's foot, short only by the gap it keeps
+     * at its head, and the floating panel stands over whatever it crosses there, as it
+     * stands over a document's end. Where it flows, it ends as a document does. */
+    @container lf-shell (width >= 44rem) {
+      html[data-lf-live][data-lf-layout~="workspace"] body > main.layout-workspace {
+        block-size: calc(100dvh - var(--lf-head-room));
+        padding-block-end: var(--lf-sp-2);
+      }
+    }
   }
   @media screen {
     @container style(--lf-full-height: 1) {
-      :is(
+      :where(
           main,
           main > *,
           main > [data-lf-views="parts"] > *,
-          :where(
-            main > [data-lf-views="parts"] > [data-lf-authored] > *,
-            main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
-            main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
-          )
+          main > [data-lf-views="parts"] > [data-lf-authored] > *,
+          main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+          main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
         ).layout-workspace
         > :is(header, footer) {
         flex: none;
       }
-      :is(
+      :where(
           main,
           main > *,
           main > [data-lf-views="parts"] > *,
-          :where(
-            main > [data-lf-views="parts"] > [data-lf-authored] > *,
-            main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
-            main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
-          )
+          main > [data-lf-views="parts"] > [data-lf-authored] > *,
+          main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+          main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
         ).layout-workspace
         > :not(header, footer) {
         flex: 1 1 0;
@@ -1149,15 +1143,13 @@
        * grid of panes (above), this holds for a box whose rows mix panes with boxes of
        * panes, and passes the height on, so a pane above a row of two splits the window
        * with that row. A body widget lays out its own tracks. */
-      :is(
+      :where(
           main,
           main > *,
           main > [data-lf-views="parts"] > *,
-          :where(
-            main > [data-lf-views="parts"] > [data-lf-authored] > *,
-            main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
-            main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
-          )
+          main > [data-lf-views="parts"] > [data-lf-authored] > *,
+          main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+          main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
         ).layout-workspace
         [data-lf-panes]:not([data-lf-reading-role="pane"] > *) {
         grid-auto-rows: minmax(0, 1fr);
@@ -1173,15 +1165,13 @@
        * ring round a question filling the workspace does; the run along its foot falls
        * below the window, which the body meets. Inside it, a mark ran over its first
        * words and under the panes it holds, which paint over their holder's outline. */
-      :is(
+      :where(
           main,
           main > *,
           main > [data-lf-views="parts"] > *,
-          :where(
-            main > [data-lf-views="parts"] > [data-lf-authored] > *,
-            main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
-            main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
-          )
+          main > [data-lf-views="parts"] > [data-lf-authored] > *,
+          main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+          main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
         ).layout-workspace
         > :not(header, footer, [data-lf-reading-role="pane"]) {
         overflow: auto;

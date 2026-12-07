@@ -41,7 +41,7 @@ typing after a pause across whichever file a multi-file editor has open) or `bef
 text as a `text-document` source and rerun after a commit:
 
 ```bash
-git show HEAD:README.md | leaf data set <page> readme-committed --raw --name README.md
+git show HEAD:README.md | jq -Rs '{name: "README.md", text: .}' | leaf data set <page> readme-committed
 ```
 
 ## Worktree snapshots

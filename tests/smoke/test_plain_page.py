@@ -34,6 +34,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 import pytest
+from interact_support import ROOT as CHECKOUT
 from interact_support import running_http_server
 from playwright.sync_api import expect
 from render_harness import consume_browser_errors, leaf_page, open_page
@@ -415,6 +416,35 @@ def test_a_display_widget_draws_on_a_page_without_leaf(browser, subtests):
         # page without Leaf has no guard for it (extending-leaf.md, "Widgets that also run off Leaf").
         page.emulate_media(reduced_motion="reduce")
         assert page.evaluate(MOVING) == []
+
+
+def test_every_module_a_package_ships_loads_on_a_page_without_leaf(browser):
+    """A host may import any widget module Leaf's packages ship, whichever of Leaf's
+    public modules it imports, since none reads at import what only Leaf's prepaint or
+    delivery puts in a page. Loading is all this holds: a widget that needs what only
+    Leaf keeps, such as the user's recorded pick, shows its failure box there."""
+    shipped = json.loads((CHECKOUT / "examples" / "layer.json").read_text("utf-8"))
+    resources = install(*shipped)
+    modules = sorted(
+        path
+        for path in resources
+        if path.startswith("/widgets/") and path.endswith(".js")
+    )
+    # One that reads the user's recorded pick, through Leaf's stores, is among them.
+    assert "/widgets/lf-options.js" in modules, modules
+    markup = f"""<!doctype html>
+<html><head><meta charset="utf-8"><title>Every module</title>
+<script type="importmap">{json.dumps(layer_import_map(ROOT))}</script>
+<script type="module">
+window.failures = Promise.all({json.dumps(modules)}.map(path => import(path)
+  .then(() => null, error => `${{path}}: ${{error}}`))).then(seen => seen.filter(Boolean));
+</script></head><body></body></html>"""
+    with host_page(markup, resources) as url:
+        page = browser.new_page()
+        page.goto(url)
+        # A module that reads a prepaint global at import, such as `window.lfStorage`,
+        # fails here: give it what it reads a fallback for a document Leaf didn't compose.
+        assert page.evaluate("failures") == []
 
 
 def test_a_host_draws_each_widget_as_a_leaf_page_does(browser, serve):

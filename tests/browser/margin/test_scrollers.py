@@ -848,6 +848,113 @@ def test_a_pin_in_a_pane_takes_one_seat_at_every_scroll(browser, serve):
     ), (far, top)
 
 
+def test_scrolling_past_a_tall_target_s_withheld_pin_in_a_pane_lays_out_no_margin_pass(
+    browser, serve
+):
+    """Once a tall target's pin has scrolled out of its pane and been withheld, further
+    scrolls down that target lay out no margin pass; scrolling back to the top restores
+    the pin at its seat without building ViewTimelines for unstuck sticky rows inside."""
+    sticky_rows = "".join(
+        f'<div class="row"><button class="gutter">{i}</button><span>line {i}</span></div>'
+        for i in range(120)
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "a tall pinned section in a pane",
+                '<header><h1 id="t">Tall pane</h1></header>'
+                '<lf-pane id="tall-pane" label="Tall"><div class="pane-body">'
+                '<section id="tall-section">'
+                "<h2>Tall section</h2><p>Summary above a long list.</p>"
+                f'<div class="rows">{sticky_rows}</div>'
+                "</section></div></lf-pane>",
+                head="<style>"
+                ".row { display: flex; height: 24px; }"
+                ".gutter { position: sticky; left: 0; width: 48px; }"
+                "</style>",
+                layout="workspace",
+            ),
+            events=[_comment_on("tall-section")],
+        ),
+    )
+    resized(page, 1024, 600)
+    body = page.locator("#tall-pane > .pane-body")
+    pane_scroll_behavior(page, page.locator("#tall-pane"), "bounded")
+    margins_laid_out(page)
+    row = page.locator('.lf-margin-lane [data-lf-margin-for="tall-section"]')
+    expect(row).to_have_attribute("data-lf-place", "pin")
+    expect(row).not_to_have_class(re.compile(r"\blf-withheld\b"))
+
+    def seat_offset():
+        return page.evaluate(
+            """() => {
+              const r = document.querySelector('[data-lf-margin-for="tall-section"]')
+                .getBoundingClientRect();
+              const t = document.getElementById('tall-section').getBoundingClientRect();
+              return {dx: Math.round(r.right - t.right), dy: Math.round(r.top - t.top)};
+            }"""
+        )
+
+    initial = seat_offset()
+    # Scroll past the pin's top while the tall section still fills the pane.
+    body.evaluate("el => { el.scrollTop = 300; }")
+    expect(row).to_have_class(re.compile(r"\blf-withheld\b"))
+    margins_laid_out(page)
+
+    # Further scrolls down the tall section lay out no margin pass.
+    laid_out = page.evaluate(
+        """async () => {
+          const body = document.querySelector('#tall-pane > .pane-body');
+          let count = 0;
+          const onLayout = () => count++;
+          document.addEventListener('lf-margin-layout', onLayout);
+          try {
+            for (const top of [700, 1200, 1700, 2200]) {
+              body.scrollTop = top;
+              await new Promise(requestAnimationFrame);
+              await new Promise(requestAnimationFrame);
+            }
+            return count;
+          } finally {
+            document.removeEventListener('lf-margin-layout', onLayout);
+          }
+        }"""
+    )
+    assert laid_out == 0, laid_out
+
+    # Returning to the top restores the pin within the scroll's rendering update,
+    # without building ViewTimelines for the 120 unstuck sticky gutter buttons.
+    returned = page.evaluate(
+        """async () => {
+          const body = document.querySelector('#tall-pane > .pane-body');
+          const row = document.querySelector('[data-lf-margin-for="tall-section"]');
+          let timelines = 0;
+          const Orig = window.ViewTimeline;
+          if (Orig) {
+            window.ViewTimeline = function(...args) {
+              timelines++;
+              return new Orig(...args);
+            };
+            window.ViewTimeline.prototype = Orig.prototype;
+          }
+          try {
+            body.scrollTop = 0;
+            await new Promise(requestAnimationFrame);
+            await new Promise(requestAnimationFrame);
+            return {
+              withheld: row.classList.contains('lf-withheld'),
+              timelines,
+            };
+          } finally {
+            if (Orig) window.ViewTimeline = Orig;
+          }
+        }"""
+    )
+    assert returned == {"withheld": False, "timelines": 0}, returned
+    assert seat_offset() == initial
+
+
 def sticky_header_page(nested):
     """A section whose sticky header's control spans its right strip; `nested` sticks
     the control in a box of its own inside the header too."""

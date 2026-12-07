@@ -436,7 +436,10 @@ const slotHolder = (el: Element, scroller: Element) => {
 // A sticky box in an element scroller sticks past that scroller's padding; a sticky box
 // in the root scroller sticks from the viewport edge, unaffected by `html` padding (such
 // as `html[data-lf-live]`'s safe-area `--lf-head-room`, base.css).
-const scrollerPad = (scroller: Element, padding: "paddingTop" | "paddingBottom") =>
+const scrollerPad = (
+  scroller: Element,
+  padding: "paddingTop" | "paddingBottom" | "paddingLeft" | "paddingRight",
+) =>
   scroller === scroller.ownerDocument.scrollingElement
     ? 0
     : Number.parseFloat(getComputedStyle(scroller)[padding]) || 0;
@@ -590,45 +593,78 @@ export function stickyHolder(sticky: Element, stop: Element | null = null) {
     parent = renderedParent(parent);
   return parent;
 }
-// Where `sticky` sticks: the scroller around it, that scroller's shown band and padding,
-// and the lines its top and its foot stick at, each NaN on a side it doesn't stick to.
-// A sticky box that clips what it holds, as a tab strip does, still sticks in that
-// scroller.
-function stickLines(sticky: Element, style: CSSStyleDeclaration) {
+const STICKY_AXES = {
+  y: {
+    start: "top",
+    end: "bottom",
+    size: "height",
+    padStart: "paddingTop",
+    padEnd: "paddingBottom",
+    scroll: "scrollTop",
+    extent: "scrollHeight",
+  },
+  x: {
+    start: "left",
+    end: "right",
+    size: "width",
+    padStart: "paddingLeft",
+    padEnd: "paddingRight",
+    scroll: "scrollLeft",
+    extent: "scrollWidth",
+  },
+} as const;
+// Where `sticky` sticks on `axis`: the scroller around it, that scroller's shown band
+// and padding, and the lines its start and end stick at, each NaN on a side it doesn't
+// stick to. A sticky box that clips what it holds, as a tab strip does, still sticks in
+// that scroller.
+function stickLines(
+  sticky: Element,
+  style: CSSStyleDeclaration,
+  axis: "x" | "y" = "y",
+) {
   let scroller = renderedParent(sticky);
   while (scroller?.nodeType === 1 && !scrollContainer(scroller))
     scroller = renderedParent(scroller);
   if (scroller?.nodeType !== 1) return null;
   const band = shownBand(scroller);
   if (!band) return null;
-  const padTop = scrollerPad(scroller, "paddingTop");
-  const padBottom = scrollerPad(scroller, "paddingBottom");
+  const { start, end, padStart: padStartProp, padEnd: padEndProp } = STICKY_AXES[axis];
+  const padStart = scrollerPad(scroller, padStartProp);
+  const padEnd = scrollerPad(scroller, padEndProp);
   return {
     scroller,
     band,
-    padTop,
-    padBottom,
-    top: band.top + padTop + Number.parseFloat(style.top),
-    foot: band.bottom - padBottom - Number.parseFloat(style.bottom),
+    padStart,
+    padEnd,
+    start: band[start] + padStart + Number.parseFloat(style[start]),
+    end: band[end] - padEnd - Number.parseFloat(style[end]),
   };
 }
-// Whether `sticky` stands where sticking holds it, in the scroller around it.
-function sticks(sticky: Element) {
-  const lines = stickLines(sticky, getComputedStyle(sticky));
+// Whether `sticky` stands where sticking holds it on `axis`, in the scroller around it.
+function sticks(
+  sticky: Element,
+  style: CSSStyleDeclaration = getComputedStyle(sticky),
+  axis: "x" | "y" = "y",
+) {
+  const lines = stickLines(sticky, style, axis);
   if (!lines) return false;
-  const { scroller, band, padTop, padBottom, top: topLine, foot: footLine } = lines;
+  const { scroller, band, padStart, padEnd, start: startLine, end: endLine } = lines;
+  const { start, end, scroll, extent } = STICKY_AXES[axis];
   const box = sticky.getBoundingClientRect();
   // Where that holder is the scroller itself, its scrolled content rather than its frame.
   const parent = stickyHolder(sticky, scroller);
-  const content = band.top - scroller.scrollTop;
+  const content = band[start] - scroller[scroll];
   const holder =
     parent === scroller
-      ? { top: content + padTop, bottom: content + scroller.scrollHeight - padBottom }
+      ? {
+          [start]: content + padStart,
+          [end]: content + scroller[extent] - padEnd,
+        }
       : parent && shownBox(parent);
   if (!holder) return false;
-  if (box.top <= topLine + 1 && holder.top < box.top - 1) return true;
-  if (Math.abs(box.bottom - footLine) <= 1) return true;
-  return box.bottom > footLine && holder.bottom > box.bottom + 1;
+  if (box[start] <= startLine + 1 && holder[start]! < box[start] - 1) return true;
+  if (Math.abs(box[end] - endLine) <= 1) return true;
+  return box[end] > endLine && holder[end]! > box[end] + 1;
 }
 // How far sticking moves `sticky` from its own place in its holder, `{x, y}` in client
 // pixels, zero for a box that is not sticky or stands in its own place. Its own place
@@ -687,16 +723,17 @@ export function stuckShift(
   }
   return shift;
 }
-const SIDES = {
-  y: { start: "top", end: "bottom", size: "height" },
-  x: { start: "left", end: "right", size: "width" },
-} as const;
 // How far a sticky box is drawn from its own place on one axis, and the scroller that
 // place is counted in, or null where the box sticks on neither of that axis's sides.
 function displaced(sticky: Element, style: CSSStyleDeclaration, axis: "x" | "y") {
-  const { start, end, size } = SIDES[axis];
+  const { start, end, size } = STICKY_AXES[axis];
   const fromStart = style[start] !== "auto";
   if (!fromStart && style[end] === "auto") return null;
+  // In Chromium, every `ViewTimeline` stays registered on the document as a
+  // `ScrollSnapshotClient` until a full GC sweeps it; creating hundreds across a diff's
+  // sticky line numbers slows every `checkVisibility` and style read linearly with the
+  // live count. Skip boxes that are not stuck on this axis before creating a timeline.
+  if (!sticks(sticky, style, axis)) return null;
   const timeline = new globalThis.ViewTimeline({
     subject: sticky,
     axis,
@@ -808,7 +845,7 @@ export function carried(node: Element | Range, box: Element, by: number) {
     if (style.position !== "sticky") continue;
     const lines = stickLines(el, style);
     if (lines?.scroller !== box) continue;
-    const { band, padTop, padBottom } = lines;
+    const { band, padStart, padEnd } = lines;
     const { top, bottom } = el.getBoundingClientRect();
     // How far the box's local top and foot stand from the band's, which a flipped
     // scroller draws at the other edge of the window.
@@ -821,8 +858,8 @@ export function carried(node: Element | Range, box: Element, by: number) {
     // on the line, further below where the scroll carries it away from the line, and
     // NaN on a side it doesn't stick to.
     const size = Math.abs(scale);
-    const below = start / size - padTop - Number.parseFloat(style.top);
-    const above = end / size - padBottom - Number.parseFloat(style.bottom);
+    const below = start / size - padStart - Number.parseFloat(style.top);
+    const above = end / size - padEnd - Number.parseFloat(style.bottom);
     for (const short of [way * below, -way * above])
       if (short >= -1) ride = way * Math.min(way * ride, Math.max(0, short));
   }

@@ -3357,12 +3357,9 @@ def test_data_set_contract_publishes_unbound_source_and_checks_bound_contract(pa
     assert "other-metric" not in read_page_data(page_dir)["sources"]
 
 
-def test_data_set_raw_and_name_store_utf8_text_without_json_encoding(
-    page_dir, tmp_path
-):
-    """`--raw` stores raw UTF-8 text from stdin, `--text`, or `--file` without JSON
-    decoding, and `--name` with `--raw` wraps it as `{name, text}`; without `--raw`,
-    malformed JSON still fails loudly and `--name` is refused."""
+def test_data_set_raw_stores_utf8_text_without_json_encoding(page_dir, tmp_path):
+    """`--raw` stores raw UTF-8 text from stdin or `--file` without JSON decoding;
+    without `--raw`, malformed JSON still fails loudly."""
     runner = CliRunner()
     sample_file = tmp_path / "README.md"
     raw_text = '# Heading\n\nLine with "quotes" and \\backslash\n'
@@ -3387,18 +3384,11 @@ def test_data_set_raw_and_name_store_utf8_text_without_json_encoding(
     assert from_file.exit_code == 0, from_file.output
     assert read_page_data(page_dir)["sources"]["doc-file"]["value"] == raw_text
 
-    from_stdin_named = set_doc(
-        "doc-named", "--raw", "--name", "README.md", input="line 1\nline 2\n"
+    from_stdin = set_doc("doc-stdin", "--raw", input="line 1\nline 2\n")
+    assert from_stdin.exit_code == 0, from_stdin.output
+    assert (
+        read_page_data(page_dir)["sources"]["doc-stdin"]["value"] == "line 1\nline 2\n"
     )
-    assert from_stdin_named.exit_code == 0, from_stdin_named.output
-    assert read_page_data(page_dir)["sources"]["doc-named"]["value"] == {
-        "name": "README.md",
-        "text": "line 1\nline 2\n",
-    }
-
-    name_without_raw = set_doc("doc-named", "--name", "README.md", "--text", '"hello"')
-    assert name_without_raw.exit_code != 0
-    assert "--name requires --raw" in name_without_raw.output
 
     malformed_json = set_doc("doc-file", "--text", "not valid json")
     assert malformed_json.exit_code != 0

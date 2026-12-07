@@ -52,7 +52,7 @@ def test_reading_precedes_modules_and_widgets_restore_their_view(browser, serve)
     wait_until_ready(page)
 
     expect(page.locator("main")).to_be_visible()
-    expect(page.locator("#left .lf-tally-words")).to_have_text("1 left to answer")
+    expect(page.locator("#left .lf-tally-count")).to_have_text("1 left to answer")
     expect(page.locator("#left .lf-tally-next")).to_be_enabled()
     expect(page.locator("#feed .lf-activity-row")).to_be_visible()
     expect(page.locator("#feed .lf-activity-news")).to_have_attribute(

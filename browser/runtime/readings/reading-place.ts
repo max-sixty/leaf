@@ -234,14 +234,19 @@ export const mayShow = (part: Element) => {
 // The browser can bound a block's text in one Range read, including positioned
 // children outside its own box. A Range cannot cross shadow roots or read skipped
 // contents without forcing their layout; those blocks keep the per-segment reading.
-const textEnvelope = (block: Element, segments: Segment[], range: Range) => {
-  if (
-    !segments.every(({ node }) => block.contains(node)) ||
-    [...block.querySelectorAll("*")].some(skipped)
-  )
-    return null;
-  range.selectNodeContents(block);
-  return range.getBoundingClientRect();
+const textEnvelope = (
+  block: Element,
+  segments: Segment[],
+  range: Range,
+  blocks: Map<Element, DOMRect | null>,
+) => {
+  if (!segments.every(({ node }) => block.contains(node))) return null;
+  if (blocks.has(block)) return blocks.get(block)!;
+  const rect = [...block.querySelectorAll("*")].some(skipped)
+    ? null
+    : (range.selectNodeContents(block), range.getBoundingClientRect());
+  blocks.set(block, rect);
+  return rect;
 };
 // Where each run's words stood the last time a reading of the screen laid the page out,
 // so a later reading measures only the runs that stood in its band rather than every
@@ -337,10 +342,12 @@ function originOf(
 function envelope(
   { block, segments }: BlockRun,
   range: Range,
+  blocks: Map<Element, DOMRect | null>,
 ): (Span & { byBox: boolean }) | null {
   if (!block) return null;
   const own = block.getBoundingClientRect();
-  const words = textEnvelope(block, segments, range) ?? wordsBox(segments, range);
+  const words =
+    textEnvelope(block, segments, range, blocks) ?? wordsBox(segments, range);
   const drawn: Box[] = [];
   for (const rect of [own, words])
     if (rect && (rect.width || rect.height)) drawn.push(rect);
@@ -529,6 +536,7 @@ function readFrame(
     for (let one = laid[at]; one && one.top < bottom; one = laid[++at])
       if (one.bottom > top && one.right > left && one.left < right) inBand.push(one);
     const past = laid[at];
+    const blockEnvelopes = new Map<Element, DOMRect | null>();
     const stands = (one: Entry) => {
       if ("frame" in one) return standsAt(one, one.at.getBoundingClientRect());
       const { block } = one.member.run;
@@ -536,7 +544,7 @@ function readFrame(
       if (!block || skipped(block)) return false;
       return one.byBox
         ? standsAt(one, block.getBoundingClientRect())
-        : standsAt(one, envelope(one.member.run, range));
+        : standsAt(one, envelope(one.member.run, range, blockEnvelopes));
     };
     const standsAt = (
       one: Entry,
@@ -637,6 +645,7 @@ function layOut(
   });
   const laid: Entry[] = [];
   const inner = new Map<Element, Member[]>();
+  const blockEnvelopes = new Map<Element, DOMRect | null>();
   for (const member of frame.members) {
     const { block } = member.run;
     if (!block || inChrome(block)) continue;
@@ -663,7 +672,7 @@ function layOut(
       laid.push({ member, ...all, byBox: false });
       continue;
     }
-    const at = envelope(member.run, range);
+    const at = envelope(member.run, range, blockEnvelopes);
     if (at) laid.push({ member, ...span(at), byBox: at.byBox });
   }
   const held: Element[] = [];
@@ -723,8 +732,7 @@ function* renderedBlocks(
 }
 
 // The page block a node stands in, among those the user may see.
-function passageBlock(node: Node) {
-  const { blocks } = blockIndex();
+function passageBlock(node: Node, blocks: ReadonlySet<Element>) {
   for (
     let at = node instanceof Element ? node : node.parentElement;
     at;
@@ -1040,7 +1048,7 @@ function scrollsAlone(node: Node, box: Element) {
 // is a block of its own is the picture. A part of the page's reading holds words wherever
 // it stands, shown or not, so a box holding one holds text.
 function drawnAt(body: Element, box: Element, x: number, edge: number) {
-  const { holding } = blockIndex();
+  const { blocks, holding } = blockIndex();
   const holdsText = (element: Element) => holding.has(element);
   for (const hit of document.elementsFromPoint(x, edge + 1)) {
     if (inChrome(hit) || inUi(hit)) continue;
@@ -1048,7 +1056,7 @@ function drawnAt(body: Element, box: Element, x: number, edge: number) {
       return null;
     let found = scrollsAlone(hit, box);
     if (!found) {
-      if (passageBlock(hit) || holdsText(hit)) return null;
+      if (passageBlock(hit, blocks) || holdsText(hit)) return null;
       let drawing = draws(hit);
       found = hit;
       for (

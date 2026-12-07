@@ -63,7 +63,7 @@
           </p>
           <pre
             id="file-editing-committed"
-          ><code>git show HEAD:research-notes.md | leaf data set "$PAGE" research-committed --raw --name research-notes.md</code></pre>
+          ><code>git show HEAD:research-notes.md | jq -Rs '{name: "research-notes.md", text: .}' | leaf data set "$PAGE" research-committed</code></pre>
           <p>
             The page binds <code>files/research-notes.md</code> in its own directory, so
             every copy of the page, a preview or a visitor's on leaf.page, edits its own

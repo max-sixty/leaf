@@ -388,8 +388,8 @@ def unreadable_line(page_dir: Path, refused: PageUnreadable) -> str:
     return (
         f"{page_dir}: {refused}. `leaf page events {page_dir}` still prints its log. "
         "If an earlier Leaf wrote the events this one can't read, write the page into "
-        "a new directory, hand over that page's URL, and move this directory aside so "
-        "the session stops holding it."
+        "a new directory, restating what its log leaves open, hand over that page's "
+        "URL, and move this directory aside so the session stops holding it."
     )
 
 

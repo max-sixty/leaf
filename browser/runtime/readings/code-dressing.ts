@@ -2,7 +2,7 @@
    (syntax-tokens.js, `codeLanguage`): a block coloured by its grammar (syntax.js), a
    formula typeset (formulas.js), and every block's lines boxed so their wrapped rows
    hang from each line's indent (code-lines.js). One pass, which whatever places markup
-   runs over what it placed: the document's dressing (records/declared-words.js), a message's
+   runs over what it placed: the page's draw (records/leaf-root.js), a message's
    draw and a widget's own draw (extending-leaf.md, "Connection and Effect lifetimes"), such as a draft's repaint of its
    body. The lines are boxed first, so the tokens land in their lines. */
 import { boxLines } from "./code-lines.js";

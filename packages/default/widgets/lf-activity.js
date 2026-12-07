@@ -434,8 +434,11 @@ export const Activity = Html.component({
         .attr("data-lf-news", news ? "" : undefined)
         .on("click", ActivityMessage.ClickedNotice())
         .children(label),
+      // A bounded feed marks its list `data-lf-bound-box` so the toggle stays in view
+      // and its focus ring is not clipped by the host.
       h.ol
         .class("lf-activity-list")
+        .attr("data-lf-bound-box", "")
         .attr("data-lf-scroll", "")
         .attr("data-lf-gen", "1")
         .attr("hidden", hidden ? "" : undefined)

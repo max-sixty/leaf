@@ -167,10 +167,11 @@ keyboard step focus onto the next active tab or question with `"step"`. Use nati
 ## Scrolling, sizing, and motion
 
 - **Bounded logs and feeds**: declare `"bound": "end"` or `"start"` in `registry.json`
-  and size with `max-block-size` or `--lf-bound` (`--lf-holds-height: 1` on an inner
-  scroller; `--lf-bound-box` takes a selector naming the inner box, and your host rule
-  clears `[data-lf-bound]`'s `max-block-size` and `overflow`). With `"bound": "end"`,
-  Leaf opens at the bottom and follows new entries automatically.
+  and size with `--lf-bound` (or `max-block-size` when the host itself scrolls). To
+  scroll an inner element instead of the host, keeping a header or toggle outside the
+  scroller, put `data-lf-bound-box` on that element; Leaf moves the bound and
+  `--lf-holds-height: 1` onto it. With `"bound": "end"`, Leaf opens at the bottom and
+  follows new entries automatically.
 - **Definite height**: gate filling and internal column scroll on
   `@container style(--lf-full-height: 1)` rather than `100vh`, `innerHeight`, or
   `getBoundingClientRect()` (`--lf-full-height` does not inherit, so forward it through

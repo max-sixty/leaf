@@ -97,8 +97,8 @@ only whole-record questions at the end.
 When evidence, option captures, or `across` cards need more than column width, put
 `data-width` on that block (the `lf-options`, figure, or playground) so prose keeps the
 column edge (`page-layout.md`, "Bounds and widths"). Crop option pictures to the region
-that differs and scale them so options fit the window together, linking each to its
-full-size `/media/…` image. Read the asking widget's own instructions for layout options
+that differs and scale them so options fit the window together; the reader can open each
+`/media/…` image full size. Read the asking widget's own instructions for layout options
 such as `across`.
 
 ## One answer in its question and on a board

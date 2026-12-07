@@ -206,13 +206,14 @@ def widget_errors(lf_elements: list, registry: dict) -> list[Finding]:
                 )
             )
         # Tags that name this declaration in `owners` are its admissible members
-        # under any content model. "data" and "markdown" take one <pre>. Where the
-        # markup binds the input (`inputs`) whose property is `value`, that input
-        # supplies the text and the element holds no <pre>. Where the declaration has
-        # such an input and the markup binds only other inputs, the element may hold a
-        # <pre> or not, since the declaration doesn't say whether those inputs supply
-        # the data in its place, as a diff's two compared texts do. "members" takes
-        # element members only, and "empty" takes nothing.
+        # under any content model. "data" and "markdown" take one `<pre>` or inline
+        # `<script type="text/plain">`. Where the markup binds the input (`inputs`)
+        # whose property is `value`, that input supplies the text and the element holds
+        # no body. Where the declaration has such an input and the markup binds only
+        # other inputs, the element may hold a body or not, since the declaration
+        # doesn't say whether those inputs supply the data in its place, as a diff's two
+        # compared texts do. "members" takes element members only, and "empty" takes
+        # nothing.
         content = entry["content"]
         allowed = members_of.get(tag, set())
         stray = sorted({c for c in rec["children"] if c not in allowed})
@@ -223,7 +224,7 @@ def widget_errors(lf_elements: list, registry: dict) -> list[Finding]:
         ]
         texts = [spec.get("property") == "value" for spec in specs]
         bound = any(on and text for on, text in zip(binds, texts, strict=True))
-        pres_taken = {0} if bound else {0, 1} if any(texts) and any(binds) else {1}
+        bodies_taken = {0} if bound else {0, 1} if any(texts) and any(binds) else {1}
         if content == "empty" and (rec["children"] or rec["text"]):
             errors.append(
                 found_at(
@@ -231,9 +232,9 @@ def widget_errors(lf_elements: list, registry: dict) -> list[Finding]:
                 )
             )
         elif body_is_data(entry):
-            others = [c for c in stray if c != "pre"]
-            pres = rec["children"].count("pre")
-            if pres not in pres_taken or others:
+            others = sorted({c for c in rec["non_body_children"] if c not in allowed})
+            bodies = rec["data_bodies"]
+            if bodies not in bodies_taken or others:
                 errors.append(
                     found_at(
                         "data-body",

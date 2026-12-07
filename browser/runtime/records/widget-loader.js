@@ -10,6 +10,7 @@ import {
 } from "./declared-words.js";
 import { watchCodeBlocks } from "./code-copy.js";
 import { watchHeadingLinks } from "./heading-links.js";
+import { watchMediaImages } from "./media.js";
 import { watchRootHeaders } from "../dom/root-headers.js";
 import { reachScrollers } from "../dom/reach.js";
 import { adoptRegistry, registry, tagsDeclaring, upgrades } from "../state/registry.js";
@@ -150,6 +151,7 @@ async function installDocument(captured               ) {
     watchPanes();
     watchCodeBlocks();
     watchHeadingLinks();
+    watchMediaImages();
     watchRootHeaders();
     const presenting = presentation.present();
     presenting.resolve(paintDeclaredWords(scope));

@@ -481,15 +481,10 @@ def _lines(sid: str, page_dir, looked: dict) -> list[dict]:
 def cmd_fork(payload: dict) -> dict | None:
     """Leaf's answer to a hooks module's or Pi extension's report `payload`
     (`carrier.py`): a turn's end goes to the turn-end check
-    (`turn_end_check.turn_ended`)
-    with what its fork is shown of each page the session holds
-    (`agent_state.turn_end_facts`), and an instruction's result to the step its
-    basis's `kind` names: the turn-end check's fork (`check`), the completion
-    writing its asks' threads, whose report applies its answer (`ask`), the agent
-    repairing a page's stale passages (`repair`), a completion a page server asked
-    for (`completion`), or a thread's line fork or a fork beside it (`line`,
-    `beside`). A kind no step takes answers with a line for the log, so the caller
-    stops reporting it."""
+    (`turn_end_check.turn_ended`) with what its fork is shown of each page the
+    session holds (`agent_state.turn_end_facts`), and an instruction's result to the
+    step its basis's `kind` names. A kind no step takes answers with a line for the log, so
+    the caller stops reporting it."""
     sid = payload.get("session_id") or ""
     if not sid:
         return None
@@ -507,8 +502,10 @@ def cmd_fork(payload: dict) -> dict | None:
         from leaf.agents.turn_end_check import repaired as taken
     elif kind == "completion":
         from leaf.agents.completions import replied as taken
-    elif kind in ("line", "beside"):
+    elif kind == "line":
         from leaf.agents.forks import step as taken
+    elif kind == "summary":
+        from leaf.agents.summary_fork import take_answer as taken
     else:
         return {"log": f"no step of this Leaf takes a {kind!r} instruction's report"}
     return taken(sid, payload)

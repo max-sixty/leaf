@@ -317,6 +317,16 @@ def _speaks_here(tokens: list[bytes]) -> bool:
         return False
 
 
+def carrier_path(session_id: str) -> Path:
+    return session_file(session_id, "completion-carrier")
+
+
+def carrier_up(session_id: str) -> bool:
+    """Whether a completion carrier (`hooks.cmd_pages` or a test stand-in) is
+    watching `session_id`'s completion requests now."""
+    return lease_speaks_here(carrier_path(session_id))
+
+
 def lease_speaks_here(lease_path: Path | None) -> bool:
     """Whether a lease `take_wait_lease` took at `lease_path` is held now by a
     process whose Leaf speaks this Leaf's page protocol or a later one."""

@@ -239,8 +239,6 @@ def test_wait_repeats_a_stable_transport_neutral_batch_until_ack(page_dir, sessi
             "--ephemeral",
             "--text",
             "Checking",
-            "--title",
-            "Thread title",
         ],
     )
     assert progress.exit_code == 0, progress.output
@@ -1499,8 +1497,6 @@ def test_a_wait_hands_a_new_owner_the_update_its_predecessor_left_unanswered(
             event["answer"]["ref"],
             "--text",
             "Here.",
-            "--title",
-            "Thread title",
         ],
     )
     assert reply.exit_code == 0, reply.output

@@ -933,8 +933,6 @@ def agent_seated_reply(tab: Tab) -> float:
         "reply",
         tab.bench.directory,
         "c0",
-        "--title",
-        "Bench seated thread",
         "--text",
         tab.words,
     )

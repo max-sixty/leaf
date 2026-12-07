@@ -202,8 +202,6 @@ def test_reply_validates_widget_markup(page_dir):
                 "reply",
                 "--done",
                 response_reference(page_dir, "c1"),
-                "--title",
-                "Diagram check",
                 "--text",
                 f"See:\n\n{markup}",
             ],
@@ -211,7 +209,18 @@ def test_reply_validates_widget_markup(page_dir):
 
     bad = reply('<lf-diagram id="f">\n<pre>graph LR</pre><b>x</b></lf-diagram>')
     assert bad.exit_code != 0
-    assert "its body is one <pre> holding the text" in bad.output
+    assert (
+        'its body is one <pre> (escape < and >) or <script type="text/plain"> holding the text'
+        in json.loads(bad.output)["error"]
+    )
+    script_in_reply = reply(
+        '<lf-diagram id="f-raw">\n<script type="text/plain">\ngraph LR\n  A --> B\n</script></lf-diagram>'
+    )
+    assert script_in_reply.exit_code != 0
+    assert (
+        'a thread message can\'t hold a <script type="text/plain"> body'
+        in json.loads(script_in_reply.output)["error"]
+    )
     good = reply('<lf-diagram id="f">\n<pre>\ngraph LR\n  A --> B\n</pre></lf-diagram>')
     assert good.exit_code == 0, good.output
     event = events_model.read_events(page_dir)[-1]
@@ -268,8 +277,6 @@ def test_a_reply_drawn_before_posting_runs_no_script_its_thread_would_not(page_d
             "reply",
             "--done",
             response_reference(page_dir, "c1"),
-            "--title",
-            "Inert script",
             "--text",
             'See:\n\n<lf-diagram id="f">\n<pre>\ngraph LR\n  A --> B\n</pre></lf-diagram>\n'
             '<script type="module">throw new Error("inert-message-script")</script>',
@@ -300,8 +307,6 @@ def test_the_wire_ships_a_message_as_logged(page_dir):
             "reply",
             "--done",
             response_reference(page_dir, "c1"),
-            "--title",
-            "Poll fix",
             "--text",
             'Fixed in `poll()`.\n\n<lf-diagram id="fix">\n<pre>\ngraph LR\n  A --> B\n</pre></lf-diagram>',
         ],

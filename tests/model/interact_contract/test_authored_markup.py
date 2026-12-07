@@ -399,8 +399,6 @@ def test_a_message_sample_cannot_select_the_thread_holding_it(page_dir, poster):
             "aabb0011",
             "--text",
             f"Try:\n\n{sample}",
-            "--title",
-            "Thread title",
         )
     else:
         history = [

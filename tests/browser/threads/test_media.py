@@ -9,7 +9,13 @@ import pytest
 from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, panel_comment
-from render_cases_layout import SHOT_SRC, SHOTS, solid_png
+from render_cases_layout import (
+    SHOT_SRC,
+    SHOTS,
+    serious_axe_violations,
+    solid_png,
+)
+from render_cases_navigation import go_to_address
 from render_harness import (
     LONG_PAGE,
     example_media,
@@ -725,3 +731,137 @@ def test_capture_in_design_keeps_the_exact_repeated_control(browser, serve):
     assert anchor["part"] == "Delete row"
     assert anchor["quote"] == "Remove"
     assert "web" in anchor.get("prefix", "") + anchor.get("suffix", "")
+
+
+def test_standalone_media_images_zoom_by_click_and_keyboard(browser, serve):
+    """Standalone authored `/media/…` images open the media viewer on click, Enter, and
+    Go-to with `cursor: zoom-in` and native `img` role, keeping figure/table captions and
+    option clicks safe while leaving decorative, linked, button, and widget frames alone."""
+    shot = SHOT_SRC["before"]
+    after = SHOT_SRC["after"]
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Standalone zoom",
+                f"""
+                <h1>Standalone zoom</h1>
+                <figure id="fig-hero">
+                  <img id="hero" src="{shot}" width="180" height="90" alt="System layout">
+                  <figcaption>System layout caption</figcaption>
+                </figure>
+                <table id="grid">
+                  <thead><tr><td></td><th scope="col">Light</th></tr></thead>
+                  <tbody><tr><th scope="row">After</th>
+                    <td><img id="cell-img" src="{after}" width="120" height="60" alt="After render"></td>
+                  </tr></tbody>
+                </table>
+                <lf-group id="pick-q" label="Pick a design">
+                  <h2>Pick a design</h2>
+                  <lf-options id="pick">
+                    <lf-option id="opt-a" label="Option A">
+                      <strong>Option A</strong>
+                      <img id="opt-img" src="{shot}" width="120" height="60" alt="Option A capture">
+                    </lf-option>
+                    <lf-option id="opt-b" label="Option B"><strong>Option B</strong></lf-option>
+                  </lf-options>
+                </lf-group>
+                <p>
+                  <img id="deco" src="{shot}" width="60" height="30" alt="">
+                  <img id="hidden" src="{shot}" width="60" height="30" alt="Ignored" aria-hidden="true">
+                  <a id="other-link" href="#grid"><img id="in-other-link" src="{shot}" width="60" height="30" alt="Jump to grid"></a>
+                  <button id="btn" type="button"><img id="in-btn" src="{shot}" width="60" height="30" alt="Action icon"></button>
+                  <a id="self-link" href="{shot}"><img id="in-self-link" src="{shot}" width="60" height="30" alt="Legacy linked"></a>
+                </p>
+                <details id="det"><summary><img id="in-summary" src="{shot}" width="60" height="30" alt="Toggle details"></summary><p>Details body</p></details>
+                <label><input id="chk" type="checkbox"><img id="in-label" src="{shot}" width="60" height="30" alt="Toggle box"></label>
+                <lf-shot id="pair" before="{shot}" after="{after}" alt="Before and after"></lf-shot>
+                """,
+            ),
+            media={SHOT_SRC[name]: data for name, data in SHOTS.items()},
+        ),
+    )
+    viewer = page.get_by_role("dialog", name="Image preview")
+    hero = page.get_by_role("img", name="System layout")
+    expect(hero).to_have_attribute("id", "hero")
+    expect(hero).to_have_attribute("tabindex", "0")
+    expect(hero).to_have_css("cursor", "zoom-in")
+    expect(page.locator("#opt-img")).to_have_css("cursor", "zoom-in")
+    # Standalone zoomable images keep their screen-reader comment proxy button.
+    expect(
+        page.locator(".lf-visual-action", has_text="Respond to img · After render")
+    ).to_have_count(1)
+
+    # Non-standalone / decorative / widget-internal images do not receive zoom-in or tabindex.
+    for excluded in (
+        "#deco",
+        "#hidden",
+        "#in-other-link",
+        "#in-btn",
+        "#in-summary",
+        "#in-label",
+    ):
+        expect(page.locator(excluded)).not_to_have_attribute("tabindex", "0")
+        expect(page.locator(excluded)).not_to_have_css("cursor", "zoom-in")
+    expect(page.locator("#pair img").first).not_to_have_css("cursor", "zoom-in")
+
+    # Click opens viewer with <figcaption>, Escape returns focus to the <img>.
+    hero.click()
+    expect(viewer).to_be_visible()
+    expect(viewer.locator(".lf-media-viewer-caption")).to_have_text(
+        "System layout caption"
+    )
+    page.keyboard.press("Escape")
+    expect(viewer).to_be_hidden()
+    expect(hero).to_be_focused()
+
+    # Keyboard Enter on focused standalone <img> opens viewer, Escape returns focus.
+    hero.focus()
+    page.keyboard.press("Enter")
+    expect(viewer).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(viewer).to_be_hidden()
+    expect(hero).to_be_focused()
+
+    # Go-to (`g`) reaches the standalone image as a Control and opens it.
+    go_to_address(page, "Control", "hero")
+    expect(viewer).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(viewer).to_be_hidden()
+    expect(hero).to_be_focused()
+
+    # Table cell image keeps cellHeads caption.
+    page.locator("#cell-img").click()
+    expect(viewer).to_be_visible()
+    expect(viewer.locator(".lf-media-viewer-caption")).to_have_text("Light · After")
+    page.keyboard.press("Escape")
+    expect(viewer).to_be_hidden()
+
+    # Clicking a standalone image inside <lf-option> zooms without selecting the option.
+    page.locator("#opt-img").click()
+    expect(viewer).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(viewer).to_be_hidden()
+    expect(page.locator("#opt-a")).not_to_have_attribute("selected", "")
+
+    # Decorative, button-wrapped, and non-self-linked images do not open the viewer;
+    # images inside <summary> and <label> keep activating their native controls.
+    for non_zoom in ("#deco", "#in-btn", "#in-other-link"):
+        page.locator(non_zoom).click()
+        expect(viewer).to_be_hidden()
+    page.locator("#in-summary").click()
+    expect(viewer).to_be_hidden()
+    expect(page.locator("#det")).to_have_attribute("open", "")
+    page.locator("#in-label").click()
+    expect(viewer).to_be_hidden()
+    expect(page.locator("#chk")).to_be_checked()
+
+    # Legacy <a href="/media/…"> continues to open the viewer identically.
+    page.locator("#self-link").click()
+    expect(viewer).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(viewer).to_be_hidden()
+    expect(page.locator("#self-link")).to_be_focused()
+
+    violations, summary = serious_axe_violations(page)
+    assert violations == [], summary

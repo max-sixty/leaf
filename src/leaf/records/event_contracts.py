@@ -1009,12 +1009,14 @@ def append_admitted(
     return record, True
 
 
-def append_all_admitted(page: OpenTransaction, events: list[dict]) -> list[dict]:
+def append_all_admitted(
+    page: OpenTransaction, events: list[dict], *, view=None
+) -> list[dict]:
     """Admit `events` in order, each against the log as the ones before it leave it,
     then append them; their records. A refusal of any appends none, so a command that
     writes several events writes all of them or none. An event keeps the `id` it
     names, so a later one in `events` can name it."""
-    view = PageView(page.page_dir)
+    view = view if view is not None else PageView(page.page_dir)
     trial = list(page.events)
     for event in events:
         # A retry the trial already holds appends nothing, and one whose attempt

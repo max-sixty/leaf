@@ -1920,7 +1920,8 @@ def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
                 "page",
                 "--title",
                 "Deferred later",
-                "--later",
+                "--status",
+                "later",
             ],
         )
         .output.strip()
@@ -2101,8 +2102,6 @@ def test_agent_sees_the_complete_interaction_recovery(claimed, capsys, snapshot)
                 envelope["batches"][0]["events"][0]["answer"]["ref"],
                 "--text",
                 "I will add the camera first.",
-                "--title",
-                "Thread title",
             ],
         )
         assert result.exit_code == 0, result.output
@@ -2208,8 +2207,6 @@ def test_a_new_owners_prompt_delivers_the_update_its_predecessor_left_unanswered
             ref,
             "--text",
             "Because.",
-            "--title",
-            "Thread title",
         ],
     )
     assert reply.exit_code == 0, reply.output

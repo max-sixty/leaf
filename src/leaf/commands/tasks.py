@@ -14,12 +14,11 @@ from leaf.agents.thread import agent_title
 from leaf.base.findings import Finding, Rejected, note
 from leaf.base.harness import message_identity
 from leaf.base.leases import contract_writer
-from leaf.base.sessions import acting_turn
 from leaf.log.event_log import new_event_id
 from leaf.records.event_contracts import append_admitted, append_all_admitted
 from leaf.records.plans import skipped_levels
 from leaf.records.revisioning import activate_source
-from leaf.records.todos import PAGE_SUBJECT
+from leaf.records.todos import PAGE_SUBJECT, start_event
 from leaf.records.transaction import PageTransaction
 from leaf.records.work import page_element, page_subject
 from leaf.source.passages import fitted
@@ -31,20 +30,30 @@ def cmd_create(
     page_dir: Path,
     subject: str,
     title: str,
-    waiting_on: str | None = None,
     *,
-    state: str | None = None,
+    status: str = "active",
+    text: str | None = None,
     gates: Sequence[str] | None = None,
 ) -> dict:
     """Create a to-do titled `title` on what `subject` names: a page widget, thread,
     any other element of the page by its id, or `page` for the page as a whole, in
-    durable state `state` (default `waiting`, or `on_hold` when `waiting_on` is
-    given); the record. `gates`, when non-empty, names widget obligations (`widget:<id>`)
-    gated off On Me until this to-do ends. A thread attachment
-    supplies discussion context without making a reply complete the task. A long title
-    or wait is fitted (`thread.agent_title`, `passages.fitted`)."""
-    effective_state = (
-        state if state is not None else ("on_hold" if waiting_on is not None else None)
+    initial `status` (`active`, `running`, `later`, or `on-hold`, mirroring
+    `cmd_status`); the `todo` record.
+
+    `text` is required for `running` (the working status line; appends `todo` and
+    `start` atomically in the same transaction) and `on-hold` (`waiting_on`, fitted to
+    `wait_limit`), and forbidden for `active` and `later`. `gates`, when non-empty,
+    names widget obligations (`widget:<id>`) gated off On Me until this to-do ends.
+    A thread attachment supplies discussion context without making a reply complete
+    the task. A long title or wait is fitted (`thread.agent_title`, `passages.fitted`)."""
+    if status not in {"active", "running", "later", "on-hold"}:
+        raise ValueError(f"unknown status {status!r}")
+    if status in {"running", "on-hold"} and text is None:
+        raise ValueError(f"status {status!r} requires text")
+    if status in {"active", "later"} and text is not None:
+        raise ValueError(f"status {status!r} does not take text")
+    durable_state = (
+        "later" if status == "later" else ("on_hold" if status == "on-hold" else None)
     )
     gated_ids = list(gates) if gates else None
     with PageTransaction(page_dir) as page:
@@ -64,22 +73,32 @@ def cmd_create(
                     )
                 ]
             )
-        record, _ = append_admitted(
-            page,
-            {
-                "kind": "todo",
-                "author": "agent",
-                "subject": named,
-                "title": agent_title(title),
-                **({"state": effective_state} if effective_state is not None else {}),
-                **(
-                    {"waiting_on": fitted(waiting_on, wait_limit())}
-                    if waiting_on is not None
-                    else {}
-                ),
-                **({"gates": gated_ids} if gated_ids else {}),
-            },
-        )
+        todo_event = {
+            "kind": "todo",
+            "author": "agent",
+            "subject": named,
+            "title": agent_title(title),
+            **({"state": durable_state} if durable_state is not None else {}),
+            **(
+                {"waiting_on": fitted(text, wait_limit())}
+                if status == "on-hold" and text is not None
+                else {}
+            ),
+            **({"gates": gated_ids} if gated_ids else {}),
+        }
+        if status == "running":
+            assert text is not None
+            todo_id = new_event_id(page.events)
+            todo_event["id"] = todo_id
+            record, _ = append_all_admitted(
+                page,
+                [
+                    todo_event,
+                    start_event(page.claim, todo_id, text, message_identity()),
+                ],
+            )
+            return record
+        record, _ = append_admitted(page, todo_event)
         return record
 
 
@@ -97,18 +116,7 @@ def take_in_hand(page, item: str, text: str, identity: dict) -> dict:
     carry their start on the message itself (`thread.post_reply`), and every
     start consumer reads either form through `todos.start_reading`. A start on a page
     declared `closed` reopens it (`activity.declaration`)."""
-    turn = acting_turn(page.claim, identity.get("session"))
-    record, _ = append_admitted(
-        page,
-        {
-            "kind": "start",
-            "author": "agent",
-            **identity,
-            "item": item,
-            "text": text,
-            **({"turn": turn} if turn else {}),
-        },
-    )
+    record, _ = append_admitted(page, start_event(page.claim, item, text, identity))
     return record
 
 

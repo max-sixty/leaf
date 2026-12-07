@@ -139,8 +139,15 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
 
 - `<state-home>/render-readings/<page-key>.json` — the page's latest render check
   (`render_reading.py`), for its server (`handover_pass.py`), for the
-  parts `leaf page state` lists and for the parts `leaf thread create --part` takes. No
-  page's fold reads it, and without it a version is read again.
+  parts `leaf page state` lists and for the parts `leaf thread create --part` and
+  `leaf thread reply --part` take. No page's fold reads it, and without it a version is
+  read again.
+
+- `<state-home>/drawn-visuals/<page-key>.json` — disposable single-pass visual-parts
+  cache written by on-demand `drawn_anchor.drawn_visuals` (targeted
+  `leaf page state <page> <visual-id>` and `thread create`/`reply --part`), kept
+  separate from `render-readings` so caching visuals never marks a version render-checked
+  for `handover_pass.py`.
 
 ## Revision delivery
 

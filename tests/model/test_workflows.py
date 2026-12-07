@@ -1348,19 +1348,24 @@ def test_no_reply_lifecycle_undo_title_history_and_refusals(page_dir):
     assert revisioning_model.activate_source(page_dir).error is None
     root = append_carried_log_record(
         page_dir,
-        {"kind": "comment", "author": "user", "revision": 1, "emoji": "👍"},
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "emoji": "👍",
+            "anchor": {"section": None, "quote": "Ship dark"},
+        },
     )
     settled = thread_model.post_reply(
         page_dir,
         {"parent": root["id"], "responds": root["id"]},
         None,
         no_reply=True,
-        title="Quick nod",
     )
     assert settled is not None
 
     [thread] = served_thread(page_state(page_dir)["browser"])["threads"]
-    assert thread["title"] == "Quick nod"
+    assert thread["title"] == "Ship dark"
     assert [m["id"] for m in thread["msgs"]] == [root["id"]]
 
     # Repeating `--no-reply` on an already-answered reference refuses clearly.

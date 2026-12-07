@@ -462,8 +462,6 @@ def test_a_request_the_user_resolved_is_answered_at_its_reference(page_dir):
             reference,
             "--text",
             "I checked it.",
-            "--title",
-            "Thread title",
         ],
     )
 
@@ -539,8 +537,6 @@ def test_the_result_of_promised_work_stays_in_the_thread_the_user_closed(page_di
                 "--text",
                 text,
                 *flags,
-                "--title",
-                "Thread title",
             ],
         )
         assert said.exit_code == 0, said.output
@@ -581,7 +577,7 @@ def test_a_message_misplaced_after_the_agents_resolution_names_the_resolution(
 
     replied = CliRunner().invoke(
         cli_model.cli,
-        ["thread", "reply", "--done", reference, "--title", "Check", "--text", "Done."],
+        ["thread", "reply", "--done", reference, "--text", "Done."],
     )
     assert replied.exit_code == 0, replied.output
     [reply] = [e for e in events_model.read_events(page_dir) if e["kind"] == "reply"]
@@ -612,8 +608,6 @@ def test_a_section_handed_a_delivered_move_names_the_option_for_one(page_dir):
             response_reference(page_dir, "c1"),
             "--text",
             f"Which?\n\n{ask}",
-            "--title",
-            "Thread title",
         ],
     )
     assert answered.exit_code == 0, answered.output
@@ -828,6 +822,118 @@ def test_a_part_no_browser_could_check_is_taken_with_a_note(
         "section": "flow",
         "visual": "node:C",
     }
+
+
+def test_reply_part_checks_drawn_visuals_on_active_and_candidate_revisions(
+    page_dir, monkeypatch
+):
+    """`leaf thread reply --section <visual> --part <id>` checks drawn parts on demand
+    symmetrically with `thread create`, on both the active revision and an edited
+    unpublished candidate revision (refusing undrawn parts before publishing)."""
+    from leaf.agents import thread as thread_model
+    from leaf.pages.render_gate import drawn_anchor as drawn_anchor_model
+
+    (page_dir / "index.html").write_text(FLOW_PAGE)
+    published(page_dir)
+    root = append_carried_log_record(
+        page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "Move to B?"},
+    )
+    ref = response_reference(page_dir, root["id"])
+    calls = []
+
+    def stub_drawn(target, revision, *, document=None, artifact=None):
+        calls.append((revision, document is not None, artifact is not None))
+        return Drawing({"flow": {"parts": [BOX_A, BOX_B], "whole": False}}, "drawn")
+
+    monkeypatch.setattr(drawn_anchor_model, "drawn_visuals", stub_drawn)
+
+    # Undrawn part on active revision triggers on-demand check and is refused cleanly.
+    bad_active = CliRunner().invoke(
+        cli_model.cli,
+        [
+            "thread",
+            "reply",
+            ref,
+            "--done",
+            "--section",
+            "flow",
+            "--part",
+            "node:C",
+            "--text",
+            "Moved.",
+        ],
+    )
+    assert bad_active.exit_code != 0
+    assert "drew no part 'node:C'" in bad_active.output
+    assert calls == [(1, False, False)]
+
+    # Edited unpublished candidate revision: undrawn part draws the candidate document
+    # (passing its captured artifact) and refuses WITHOUT publishing revision 2.
+    (page_dir / "index.html").write_text(
+        FLOW_PAGE.replace("A --> B", "A --> B\n  B --> A")
+    )
+    bad_candidate = CliRunner().invoke(
+        cli_model.cli,
+        [
+            "thread",
+            "reply",
+            ref,
+            "--done",
+            "--section",
+            "flow",
+            "--part",
+            "node:C",
+            "--text",
+            "Moved.",
+        ],
+    )
+    assert bad_candidate.exit_code != 0
+    assert "drew no part 'node:C'" in bad_candidate.output
+    assert files_model.latest_revision(page_dir) == 1
+    assert calls[-1] == (2, True, True)
+
+    # Drawn part on the edited candidate succeeds and publishes revision 2 atomically.
+    moved = CliRunner().invoke(
+        cli_model.cli,
+        [
+            "thread",
+            "reply",
+            ref,
+            "--done",
+            "--section",
+            "flow",
+            "--part",
+            "node:B",
+            "--text",
+            "Moved to B.",
+        ],
+    )
+    assert moved.exit_code == 0, moved.output
+    assert json.loads(moved.output)["anchor"] == {"section": "flow", "visual": "node:B"}
+    assert files_model.latest_revision(page_dir) == 2
+
+    # A stale `Drawn` whose revision number matches an edited candidate but whose
+    # digest no longer matches must raise `UndrawnPart` rather than trusting old parts.
+    (page_dir / "index.html").write_text(
+        FLOW_PAGE.replace("A --> B", "A --> B\n  B --> C")
+    )
+    stale = thread_model.Drawn(
+        3, "stale-digest", Drawing({"flow": {"parts": [BOX_A], "whole": False}}, "old")
+    )
+    with pytest.raises(thread_model.UndrawnPart) as undrawn_exc:
+        thread_model.post_reply(
+            page_dir,
+            {"parent": root["id"]},
+            "Move to B.",
+            validate_source=True,
+            section="flow",
+            part="node:B",
+            drawn=stale,
+        )
+    assert undrawn_exc.value.revision == 3
+    assert undrawn_exc.value.digest != "stale-digest"
+    assert undrawn_exc.value.artifact is not None
 
 
 def test_reply_replacement_precedes_automatic_fallback_for_other_threads(page_dir):
@@ -1052,10 +1158,9 @@ def test_the_agents_reply_places_a_thread_a_revision_moved(page_dir):
     )
     refused = command_findings(*reply(roots[1], "--text", "Renamed it."))
     assert [(f.code, f.values) for f in refused] == [
-        ("untitled-thread", {"thread": roots[1]["id"]}),
         ("rewritten-anchor", {"thread": roots[1]["id"], "section": "wording"}),
     ]
-    placed = reply(roots[1], "--quote", "Delta", "--title", "Gamma", "--text", "Done.")
+    placed = reply(roots[1], "--quote", "Delta", "--text", "Done.")
     assert command_findings(*placed) == []
     threads = build_threads(events_model.read_events(page_dir), {})
     assert threads[roots[1]["id"]]["anchor"]["quote"] == "Delta"
@@ -1638,17 +1743,15 @@ def test_a_withdrawn_reaction_root_takes_no_reply(page_dir):
         cli_model.cli,
         [
             "thread",
-            "reply",
+            "edit",
             str(page_dir),
             root["id"],
             "--title",
             "Shorter flow",
-            "--text",
-            "Name the withdrawn mark's thread.",
         ],
     )
     assert titled.exit_code != 0
-    assert refused_on(titled.stdout).code == "withdrawn-parent"
+    assert refused_on(titled.stdout).code == "missing-thread"
 
 
 def test_a_reply_refuses_to_change_a_held_command_goal_anchor(page_dir):
@@ -1745,8 +1848,6 @@ def test_detach_after_a_reader_already_activated_the_removal(page_dir):
             "--detach",
             "--text",
             "Removed this.",
-            "--title",
-            "Thread title",
         ],
     )
 
@@ -2201,8 +2302,6 @@ def test_resolve_closes_a_thread_the_way_the_panel_does(page_dir, monkeypatch):
                 response_reference(page_dir, root["id"]),
                 "--text",
                 "fixed in v2",
-                "--title",
-                "Thread title",
             ],
         )
         .output

@@ -1181,13 +1181,11 @@ def test_a_revision_of_a_widget_leaves_the_user_on_the_grip_its_module_drew(
 
 @pytest.mark.parametrize("departure", ["focused", "link", "selection"])
 def test_a_revision_releases_the_served_markup_it_removes(browser, serve, departure):
-    """Markup the page was served with leaves memory once a revision removes it. The
-    served baseline's source copy routes each copied node to the live node it came
-    from, so holding that copy past the revision that replaced it kept every served
-    node alive for the rest of the session. A host painted before modules run is
-    included, since the first-paint coordinator copies it separately. Neither the
-    dropped focus, before another input, nor a fragment navigation step's history checkpoint
-    may keep removed markup alive."""
+    """Markup the page was served with leaves memory once a revision removes it, a
+    widget whose module loaded after the first draw included, since the draw that
+    swaps the loaded widget in can hold its nodes past the revision that removes it.
+    Neither the dropped focus, before another input, nor a fragment navigation step's
+    history checkpoint may keep removed markup alive."""
     first = leaf_page(
         "Served",
         '<h1>Served</h1><section id="served"><h2>Served section</h2>'

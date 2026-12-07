@@ -278,10 +278,10 @@ def host_key() -> str:
     that long after the last handover, rather than until the browser quits.
 
     Minted under a lock, so two first serves racing on a fresh machine agree on
-    whichever won. Each keeping its own would have their servers overwrite the one
-    shared cookie in turn, for as long as both ran. A file holding a record this
-    Leaf doesn't read, at another `ACCESS` format, is replaced, which signs out the
-    tabs that held its key."""
+    whichever won. Each keeping its own would refuse the tabs that arrived with only
+    the other's key, for as long as both ran. A Leaf at another `ACCESS`
+    format keeps its key in a file of its own (`Record.file`), so this Leaf mints a
+    separate key and refuses tabs that hold only the other one."""
     path = state_home() / "access.json"
     if (access := ACCESS.read(path)) is None:
         with flocked(path.with_name("access.lock")):

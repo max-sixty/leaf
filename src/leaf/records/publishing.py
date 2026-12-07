@@ -38,7 +38,6 @@ from leaf.records.revision_publication import (
     publish_checked_event,
 )
 from leaf.records.revisioning import hold_published
-from leaf.records.todos import TodoReading
 from leaf.records.transaction import PageTransaction
 from leaf.source.page_inputs import source_readings
 
@@ -133,48 +132,6 @@ def _stamp_reading(events: list, checked, revision: int):
     return registry, page.projection, page.document, page.spoken
 
 
-def _completed_tasks(
-    events: list,
-    revision: int,
-    completes: tuple[str, ...],
-) -> list[str]:
-    """End only the open widget to-dos explicitly named by ``completes``.
-
-    Removing a target leaves its to-do open on the agent's list; a page edit does not
-    establish that the to-do is complete.
-    """
-    todos = [(todo, todo["source"]["subject"]) for todo in TodoReading(events).owed]
-    on_widgets = [(todo, on) for todo, on in todos if on["kind"] == "widget"]
-    unearned = sorted(set(completes) - {on["id"] for _todo, on in on_widgets})
-    if unearned:
-        # An author who has just recorded a user's answer on a widget, such as a
-        # playground's submitted settings, reaches for --completes to finish it; the
-        # version that records an answer takes it in by itself.
-        mine = "; ".join(
-            f"{todo['id']} on {on.get('id') or on['kind']} ({todo['prompt']['text']})"
-            for todo, on in todos
-        )
-        raise Refused(
-            "no open to-do on "
-            + ", ".join(repr(widget) for widget in unearned)
-            + ": --completes ends the agent's own to-dos opened on a widget, and "
-            + (f"the open ones are {mine}" if todos else "none is open")
-            + ". A user's answer on a widget needs no --completes: the version that"
-            " records it takes it in; end a to-do on the page with"
-            " `leaf task status <page> <id> done`"
-        )
-    completed = [(todo, on) for todo, on in on_widgets if on["id"] in completes]
-    not_later = sorted(
-        {on["id"] for todo, on in completed if revision <= todo["revision"]}
-    )
-    if not_later:
-        raise Refused(
-            f"revision r{revision} is not later than the open to-do on "
-            + ", ".join(repr(widget) for widget in not_later)
-        )
-    return sorted(todo["id"] for todo, _on in completed)
-
-
 def _settled_reports(projection, parser, spk: dict, registry: dict) -> list[str]:
     settled = []
     byid = parser.by_id
@@ -194,7 +151,6 @@ def _stamp_event(
     revision: int,
     parser,
     settled_reports: list[str],
-    completed: list[str],
 ) -> dict:
     event = {
         "kind": "note",
@@ -205,12 +161,8 @@ def _stamp_event(
     }
     if parser.restated:
         event["restated"] = sorted(parser.restated)
-    settlements = [
-        *({"kind": "report", "id": identity} for identity in sorted(settled_reports)),
-        *({"kind": "todo", "id": identity} for identity in completed),
-    ]
-    if settlements:
-        event["settles"] = settlements
+    if settled_reports:
+        event["settles"] = sorted(settled_reports)
     return event
 
 
@@ -223,9 +175,7 @@ def _checked(page_dir: Path, events: list | None = None) -> tuple[tuple, object]
     )
 
 
-def _stamp_locked(
-    page_dir: Path, page, readings, checked, body: str, completes: tuple[str, ...]
-) -> dict:
+def _stamp_locked(page_dir: Path, page, readings, checked, body: str) -> dict:
     """Map `checked`, a check of what `page`'s transaction holds, to a version.
     `readings` are those taken before that check."""
     if checked.errors:
@@ -237,11 +187,10 @@ def _stamp_locked(
     revision = activation.revision
     assert revision is not None
     registry, projection, parser, spk = _stamp_reading(events, checked, revision)
-    completed = _completed_tasks(events, revision, completes)
     settled_reports = _settled_reports(projection, parser, spk, registry)
     notes = [event for event in events if event["kind"] == "note"]
     version = max((event["version"] for event in notes), default=0) + 1
-    event = _stamp_event(body, version, revision, parser, settled_reports, completed)
+    event = _stamp_event(body, version, revision, parser, settled_reports)
     # Stamp-specific refusals precede publication. The publisher admits this
     # note and every anchor move it requires before the revision marker.
     accepted = publish_checked_event(page, checked, event)
@@ -250,7 +199,7 @@ def _stamp_locked(
     return accepted
 
 
-def _stamp_in_place(page_dir: Path, body: str, completes: tuple[str, ...]) -> dict:
+def _stamp_in_place(page_dir: Path, body: str) -> dict:
     """Check the source outside the transaction, then publish under it if nothing
     moved. The page's own activation of the save usually lands during the first
     check, so a second one runs outside it too; the last checks under it."""
@@ -258,17 +207,16 @@ def _stamp_in_place(page_dir: Path, body: str, completes: tuple[str, ...]) -> di
         readings, checked = _checked(page_dir)
         with PageTransaction(page_dir) as page:
             if source_readings(page_dir) == readings:
-                return _stamp_locked(page_dir, page, readings, checked, body, completes)
+                return _stamp_locked(page_dir, page, readings, checked, body)
     with PageTransaction(page_dir) as page:
         readings, checked = _checked(page_dir, page.events)
-        return _stamp_locked(page_dir, page, readings, checked, body, completes)
+        return _stamp_locked(page_dir, page, readings, checked, body)
 
 
 @contract_writer
 def cmd_stamp(
     page_dir: Path,
     text,
-    completes: tuple[str, ...] = (),
     *,
     replace: tuple[Path, str] | None = None,
 ) -> dict:
@@ -278,7 +226,7 @@ def cmd_stamp(
     no longer has that digest."""
     body = checked_text(page_dir, text)
     if replace is None:
-        return _stamp_in_place(page_dir, body, completes)
+        return _stamp_in_place(page_dir, body)
     candidate, digest = replace
     incoming = authored_files(*authored_roots(candidate))
     with PageTransaction(page_dir) as page:
@@ -287,4 +235,4 @@ def cmd_stamp(
             raise Refused("authored inputs changed; reconcile them before retrying")
         with replaced_authored_files(page_dir, incoming, previous):
             readings, checked = _checked(page_dir, page.events)
-            return _stamp_locked(page_dir, page, readings, checked, body, completes)
+            return _stamp_locked(page_dir, page, readings, checked, body)

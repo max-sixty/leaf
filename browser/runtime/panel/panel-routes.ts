@@ -116,6 +116,7 @@ export interface PanelView<R extends PanelRoute> {
     parts: NominationParts,
   ) => unknown;
   at?: string;
+  listed?: (get: AtomRead) => boolean;
   row?: PanelRoute;
   launcher?: boolean;
   keys?: readonly Command[];

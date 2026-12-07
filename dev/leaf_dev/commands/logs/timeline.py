@@ -265,11 +265,11 @@ def event_entry(
             "agent",
             f"{kind}: “{clip(event.get('title') or event.get('text'), 70)}”",
         )
-    if kind == "todo_status":
+    if kind == "task_status":
         state = event["state"]
         detail = event.get("waiting_on") or event.get("detail")
         suffix = f" ({clip(detail, 60)})" if detail else ""
-        return entry(at, "agent", f"set {event['todo']}: {state}{suffix}")
+        return entry(at, "agent", f"set {event['item']}: {state}{suffix}")
     return entry(at, author or "page", kind, thread=thread)
 
 

@@ -492,15 +492,23 @@ def test_the_asset_site_is_the_live_immutable_half_of_each_page(site):
     for private in ("data", "events.jsonl"):
         assert not stored_file(example_root / private).exists()
 
+    # A captured page widget's import of a public runtime module is bound to the
+    # page's release address, as every module it loads from the layer is.
     notification_root = assets / "examples" / "notification-playground"
     notification = manifest["pages"]["/examples/notification-playground"]
-    notification_document = (notification_root / "index.html").read_text()
     notification_revision = active_revision_directory(
         site / "examples" / "notification-playground"
     )
+    notification_widget = (
+        notification_root
+        / notification_revision
+        / "page"
+        / "widgets"
+        / "lf-notification-candidate.js"
+    ).read_text()
     assert (
         f'from "{notification["assets"]}/{notification_revision}/runtime/effect-widget.js"'
-        in notification_document
+        in notification_widget
     )
 
     # Public paths remain page-scoped, but repeated immutable payload bytes occupy one
@@ -789,17 +797,20 @@ def test_published_typed_media_loads_from_its_page(served_example, browser):
     shown = trace.locator(".lf-trace-image img").first
     expect(shown).to_have_js_property("complete", True)
     assert shown.evaluate("image => image.naturalWidth") > 0
-    widths = trace.evaluate(
-        """async trace => {
+    record = json.loads(
+        (ROOT / "examples/developer/playwright-trace-gallery.data.json").read_text()
+    )[trace.get_attribute("source")]
+    widths = page.evaluate(
+        """async urls => {
           const {scopedMediaUrl} = await window.__lfWidgetApi();
-          const urls = [...new Set(trace.value.images.map(image => image.url))];
           return Promise.all(urls.map(url => new Promise(resolve => {
             const image = new Image();
             image.onload = () => resolve(image.naturalWidth);
             image.onerror = () => resolve(0);
             image.src = scopedMediaUrl(url);
           })));
-        }"""
+        }""",
+        list(dict.fromkeys(image["url"] for image in record["images"])),
     )
     assert len(widths) > 1 and all(widths), widths
 

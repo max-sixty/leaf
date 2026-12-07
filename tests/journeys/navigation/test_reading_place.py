@@ -165,7 +165,7 @@ def test_a_key_pressed_during_a_glide_acts_where_the_glide_lands(
     pressed_at, during, sequence = run(when)
     log = f"\nafter the landing: {after}\nduring the glide: {sequence}"
     assert abs(pressed_at - landing) > 2, "the glide had landed before the key" + log
-    assert (during["focus"], during["seen"]) == (settled["focus"], settled["seen"]), log
+    assert during["focus"] == settled["focus"], log
     handled = [entry[2] for entry in sequence if entry[:2] == ["handled", follow]]
     if (
         glide in WALKS
@@ -178,10 +178,13 @@ def test_a_key_pressed_during_a_glide_acts_where_the_glide_lands(
         # Chromium on a starved host sometimes drops its own step for a PageDown whose
         # handler has just landed the glide after a walk moved focus: Leaf left the key
         # to the browser, yet the page stays where the walk landed, while the press
-        # after the landing steps down past it.
+        # after the landing steps down past it. The page that stayed can keep in view
+        # the place the step would have carried away, so this reads the drop before
+        # comparing whether focus is seen.
         pytest.xfail(
             "Chromium can drop PageDown's step after the handler's scroll "
             "(notes/browser-support.md, 'PageDown's own step after a keydown "
             "handler scrolls, in Chromium on a slow host')"
         )
+    assert during["seen"] == settled["seen"], log
     assert during["top"] == pytest.approx(settled["top"], abs=2), log

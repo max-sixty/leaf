@@ -44,9 +44,17 @@ DECK_PAGE = leaf_page(
     + "</lf-deck><p>After the deck.</p>",
 )
 
-OPEN = "() => document.querySelector('lf-deck > [data-lf-view]:not([hidden], [data-lf-deck-leaving])')?.id ?? null"
-# Whether no card is in flight, so the deck stands where its last change left it.
-LANDED = "() => !document.querySelector('lf-deck[data-lf-deck-flying]')"
+# The card the deck shows: a card stands among the authored children its Seat draws.
+SHOWN = (
+    "lf-deck [data-lf-authored] > [data-lf-view]:not([hidden], [data-lf-deck-leaving])"
+)
+OPEN = f"() => document.querySelector('{SHOWN}')?.id ?? null"
+# The deck's drawing, which carries its layout flags.
+DRAWING = "lf-deck .lf-deck-drawing"
+# Whether a card is in flight, and whether none is, so the deck stands where its last
+# change left it.
+FLYING = f"() => document.querySelector('{DRAWING}[data-lf-deck-flying]')"
+LANDED = f"() => !({FLYING})()"
 
 
 def open_card(page, name):
@@ -81,9 +89,7 @@ def test_a_pass_moves_on_by_answers_keeps_later_and_reviews_every_card(browser, 
     forward(page, "Next")
     open_card(page, "notes-ask")
     answer(page, "notes-no")
-    expect(
-        page.locator("lf-deck > [data-lf-view]:not([hidden], [data-lf-deck-leaving])")
-    ).to_have_count(0)
+    expect(page.locator(SHOWN)).to_have_count(0)
 
     again(page, "Review 1 remaining card")
     open_card(page, "beta-ask")
@@ -97,9 +103,7 @@ def test_a_pass_moves_on_by_answers_keeps_later_and_reviews_every_card(browser, 
     page.locator("lf-deck .lf-deck-back").click()
     open_card(page, "beta-ask")
     answer(page, "beta-yes")
-    expect(
-        page.locator("lf-deck > [data-lf-view]:not([hidden], [data-lf-deck-leaving])")
-    ).to_have_count(0)
+    expect(page.locator(SHOWN)).to_have_count(0)
 
     again(page, "Review from the start")
     open_card(page, "store-ask")
@@ -108,9 +112,7 @@ def test_a_pass_moves_on_by_answers_keeps_later_and_reviews_every_card(browser, 
     forward(page, "Next")
     open_card(page, "notes-ask")
     forward(page, "Summary")
-    expect(
-        page.locator("lf-deck > [data-lf-view]:not([hidden], [data-lf-deck-leaving])")
-    ).to_have_count(0)
+    expect(page.locator(SHOWN)).to_have_count(0)
 
 
 # A deck at the page's top with more page below it than the window shows, so a landing
@@ -180,9 +182,7 @@ def test_the_end_of_the_pass_lists_each_answer_and_a_row_opens_its_card(browser,
     page.keyboard.press("Enter")
     open_card(page, "beta-ask")
     page.locator("lf-deck .lf-deck-summary").click()
-    expect(
-        page.locator("lf-deck > [data-lf-view]:not([hidden], [data-lf-deck-leaving])")
-    ).to_have_count(0)
+    expect(page.locator(SHOWN)).to_have_count(0)
     recap.get_by_role("link", name="Keep Redis?").click()
     open_card(page, "store-ask")
 
@@ -205,9 +205,7 @@ def test_a_recap_row_opens_a_card_with_no_id_of_its_own(browser, serve):
     answer(page, "store-yes")
     expect(page.locator("#docs-ask")).to_be_visible()
     answer(page, "docs-no")
-    expect(
-        page.locator("lf-deck > [data-lf-view]:not([hidden], [data-lf-deck-leaving])")
-    ).to_have_count(0)
+    expect(page.locator(SHOWN)).to_have_count(0)
 
     page.locator("lf-deck .lf-deck-recap").get_by_role(
         "link", name="Ship the docs?"
@@ -237,9 +235,7 @@ def test_a_recap_row_names_a_question_with_no_words_as_on_me_does(browser, serve
     round_trip(page)
     open_card(page, "store-ask")
     answer(page, "store-yes")
-    expect(
-        page.locator("lf-deck > [data-lf-view]:not([hidden], [data-lf-deck-leaving])")
-    ).to_have_count(0)
+    expect(page.locator(SHOWN)).to_have_count(0)
     expect(page.locator("lf-deck .lf-deck-recap > li > a")).to_have_text(
         ["Users may need to clear their cache in some cases. → Clear…", "Keep Redis?"]
     )
@@ -625,9 +621,7 @@ def test_deck_steps_mirror_back_and_leave_the_outgoing_card_out_of_tab_order(
     page.evaluate("() => {" + HOLD_MOTION + "}")
 
     def frame(incoming, direction):
-        page.wait_for_function(
-            "() => document.querySelector('lf-deck[data-lf-deck-flying]')"
-        )
+        page.wait_for_function(FLYING)
         x, tilt, arriving, exit_x, exit_tilt, departing = incoming.evaluate("""card => {
           const deck = card.closest('lf-deck');
           const leaving = deck.querySelector('[data-lf-deck-leaving]');
@@ -904,7 +898,7 @@ def test_on_me_keeps_the_height_of_a_tall_revealed_card(browser, serve):
     page.keyboard.press("m")
     open_card(page, "beta-ask")
     page.wait_for_function(
-        "() => parseFloat(getComputedStyle(document.querySelector('#deck')).minBlockSize) >= 950"
+        f"() => parseFloat(getComputedStyle(document.querySelector('{DRAWING}')).minBlockSize) >= 950"
     )
     tall = deck.bounding_box()
     page.keyboard.press("Shift+m")
@@ -1228,9 +1222,7 @@ def test_chrome_reseats_cleanly_after_a_deck_card_slides(browser, serve):
     page.evaluate("() => {" + HOLD_MOTION + "}")
     page.keyboard.press("ArrowRight")
     open_card(page, "beta-ask")
-    page.wait_for_function(
-        "() => document.querySelector('lf-deck[data-lf-deck-flying]')"
-    )
+    page.wait_for_function(FLYING)
     page.evaluate("() => __lfHeld.slice().forEach(a => a.finish())")
     page.wait_for_function(LANDED)
     # The box first seats against the arriving card's start-of-slide transform, and

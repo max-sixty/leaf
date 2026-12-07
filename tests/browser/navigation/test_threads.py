@@ -647,8 +647,9 @@ def test_a_thread_stop_says_c_in_a_reply_box_holding_words(browser, serve):
 def test_the_thread_walk_reaches_a_resolved_thread_holding_an_unsent_reply(
     browser, serve
 ):
-    """A thread resolved with a reply still unsent is a stop of the walk, which opens it
-    where the reply's words wait, so `t` reaches every draft Threads lists."""
+    """A thread resolved with a reply still unsent stands in the margin and is a stop of
+    the walk, which opens its card where the reply's words wait, so `t` reaches every
+    draft Threads lists."""
     url = serve(
         leaf_page(
             "a resolved thread with a reply",
@@ -664,7 +665,7 @@ def test_the_thread_walk_reaches_a_resolved_thread_holding_an_unsent_reply(
     page.locator("h1").click()
 
     page.keyboard.press("t")
-    expect(page.locator(PANEL_THREAD)).to_be_focused()
+    expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
     page.keyboard.press("Enter")
     expect(page.locator("leaf-text:focus")).to_have_js_property(
         "value", "A reply left unsent."

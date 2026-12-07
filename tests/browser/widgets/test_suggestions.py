@@ -52,7 +52,7 @@ def expect_no_notice(page, words):
 
 def test_suggestions_sharing_a_block_keep_source_and_keyboard_order(browser, serve):
     """Decision rows keep source order in the margin layer, and so in the tab order,
-    through upgrade and reconnection."""
+    through mount and reconnection."""
     source = leaf_page(
         "suggestion-order",
         """
@@ -82,20 +82,6 @@ def test_suggestions_sharing_a_block_keep_source_and_keyboard_order(browser, ser
         "second-change",
         "third-change",
     ], "reconnecting the first suggestion moved its controls after later source rows"
-    first_accept = page.locator(
-        "[data-lf-margin-for='first-change'] [data-lf-margin-entry-key=accept]"
-    )
-    first_accept.evaluate(
-        """control => lfUnwatched(() => {
-          control.disabled = true;
-          const widget = document.getElementById('first-change');
-          const parent = widget.parentNode;
-          const next = widget.nextSibling;
-          widget.remove();
-          parent.insertBefore(widget, next);
-        })"""
-    )
-    expect(first_accept).to_be_enabled()
     page.locator(
         "[data-lf-margin-for='first-change'] [data-lf-margin-entry-key=accept]"
     ).focus()

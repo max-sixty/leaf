@@ -366,6 +366,20 @@ def test_a_margin_entry_carries_a_suggestion_through_its_whole_lifecycle(
         "Apply the selected route",
     )
     wait_for_revision(page, stamped["revision"])
+    # A revision alone leaves the acceptance owed; the agent settles it by name.
+    expect(undo_button).to_have_attribute("data-lf-agent-workflow", "working")
+    settled = CliRunner().invoke(
+        cli_model.cli,
+        [
+            "task",
+            "status",
+            str(serve.page_dir),
+            newest_move(serve.page_dir, "s-replace"),
+            "done",
+        ],
+    )
+    assert settled.exit_code == 0, settled.output
+    told(page)
     expect(workflow.locator("[data-lf-agent-workflow]")).to_have_count(0)
     expect(page.locator("#s-replace lf-new")).to_be_visible()
     expect(workflow.locator(".lf-margin-receipt")).to_have_count(0)

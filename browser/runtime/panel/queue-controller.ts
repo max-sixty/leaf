@@ -9,7 +9,7 @@ import { elementBorderFrame, elementMatrix } from "../dom/element-axes.js";
 import { focusDestination, focused, pressLed } from "../dom/focus.js";
 import { seenRect } from "../dom/geometry.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
-import { retainUserIntent } from "../dom/user-intent.js";
+import { retainUserIntent, type UserIntent } from "../dom/user-intent.js";
 import type { createUndo } from "../records/undo.js";
 import type { createQueueActions } from "../state/queue-api.js";
 import { capitalized, excerptWords } from "../lib/words.js";
@@ -413,13 +413,19 @@ export function createQueueController({
   );
 
   // A press on a line opens its card, or folds it; the view keeps its height where the
-  // list allows (`fitOpened`).
+  // list allows (`fitOpened`). The press's intent goes with the card: a fit, as one its
+  // message's drawing asks for later, moves the list only while the press is still the
+  // user's latest act (dom/user-intent.js), so one that lands after they scrolled to
+  // another card leaves them there.
   let fitting = false;
+  let fitIntent: UserIntent | null = null;
   function toggleItem(key: string) {
     const prev = getOpenItem();
     if (prev) getOpening().seatHeights.delete(prev);
     toggleOpenItem(key);
     fitting = true;
+    fitIntent = retainUserIntent();
+    return fitIntent;
   }
 
   // The open item still drawn by the current list, or null when it has left the list.
@@ -430,15 +436,15 @@ export function createQueueController({
 
   // Escape folds the open card back to its line, where it leaves the user.
   function foldItem(key: string) {
-    toggleItem(key);
+    const intent = toggleItem(key);
     const targetOpening = getOpening();
-    const intent = retainUserIntent();
     void whenCommitted().then(() => {
       if (getOpening() !== targetOpening || !intent()) return;
       const line = shownView()?.querySelector(
         `.lf-fp-on-item[data-lf-key="${CSS.escape(key)}"] .lf-fp-on-line`,
       );
-      if (line) focusDestination(line, "return");
+      // The press keeps its intent across the focus it moves, for the fits after it.
+      if (line) intent.handoff(() => focusDestination(line, "return"));
     });
   }
 
@@ -456,6 +462,7 @@ export function createQueueController({
     if (view && listed && opening.room === null) return;
     fitting = false;
     if (!view || !listed || opening.room === null) return;
+    if (fitIntent && !fitIntent()) return;
     // Measured on screen and held in the view's own pixels, which a page's `zoom`
     // scales (`heightOf`).
     const scale = elementMatrix(view).d;
@@ -474,8 +481,14 @@ export function createQueueController({
       opening.room = Math.max(0, opening.room + change);
       extendViewMotion();
       const targetOpening = opening;
+      const intent = fitIntent;
       void paint().then(() => {
-        if (getOpening() === targetOpening && card?.isConnected && shownView() === view)
+        if (
+          getOpening() === targetOpening &&
+          card?.isConnected &&
+          shownView() === view &&
+          (!intent || intent())
+        )
           scrollIntoView(card, { block: "nearest", within: view });
       });
       return;
@@ -879,6 +892,7 @@ export function createQueueController({
       props: {
         kind: "list",
         plans: [],
+        loading: get(queuesAtom).phase === "waiting",
         empty: items.length ? null : emptyListText("me", get),
         groups,
       },
@@ -905,7 +919,9 @@ export function createQueueController({
       items.filter((item) => item.obligation.state === "later");
     const onHold = (items: ReturnType<typeof queueLists>["agent"]) =>
       items.filter((item) => item.obligation.state === "on_hold");
-    if (layoutOf(get) === "summary") {
+    // A summary says what the agent's list holds, so until the list has arrived the
+    // list's own line says it loads or is unavailable.
+    if (layoutOf(get) === "summary" && get(queuesAtom).phase === "ready") {
       return {
         props: {
           kind: "summary",
@@ -965,6 +981,7 @@ export function createQueueController({
       props: {
         kind: "list",
         plans: planCardsProps(goals, get),
+        loading: get(queuesAtom).phase === "waiting",
         empty: goals.length || agent.length ? null : emptyListText(agentLabel, get),
         groups,
       },
@@ -1092,13 +1109,17 @@ export function createQueueController({
     fitting = true;
     const byPress = pressLed();
     const intent = retainUserIntent();
+    fitIntent = intent;
     void whenCommitted().then(() => {
       if (getOpening() !== targetOpening || !intent()) return;
       const view = shownView();
       const line = view?.querySelector(
         `.lf-fp-on-item[data-lf-key="${CSS.escape(todo)}"] .lf-fp-on-line`,
       );
-      if (view) focusDestination(byPress || !line ? view : line, "move");
+      // The press keeps its intent across the focus it moves into the panel, so the
+      // card's fit still brings it into view (`fitOpened`).
+      if (view)
+        intent.handoff(() => focusDestination(byPress || !line ? view : line, "move"));
     });
   }
 
@@ -1138,13 +1159,16 @@ export function createQueueController({
     if (!showingQueue()) return;
     const opening = getOpening();
     let draw = false;
+    let refit = false;
     const cards = stage.querySelectorAll<HTMLElement>(
       ".lf-fp-on-item:is([data-lf-card], [data-lf-open])",
     );
     for (const card of cards) {
       const outlet = card.querySelector(".lf-fp-asked:empty");
       if (outlet) {
-        draw ||= !asked.has(outlet);
+        const fresh = !asked.has(outlet);
+        draw ||= fresh;
+        refit ||= fresh && card.hasAttribute("data-lf-open");
         asked.add(outlet);
       } else {
         const key = card.getAttribute("data-lf-key");
@@ -1153,11 +1177,12 @@ export function createQueueController({
           opening.seatHeights.set(key, elementBorderFrame(card).height);
       }
     }
-    // The drawing grows the card after it was fitted, so it is fitted again once the
-    // drawing lands (`fitOpened`).
+    // The drawing grows an open card after it was fitted, so that card is fitted again
+    // once its drawing lands (`fitOpened`). Another card's drawing leaves the list where
+    // the reader has it, though a card stands open elsewhere in it.
     if (draw)
       void presentQueue().then(() => {
-        fitting = true;
+        fitting ||= refit;
         void paint();
       });
   }

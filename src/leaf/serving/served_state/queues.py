@@ -43,8 +43,8 @@ A row that leaves a list lands in Done, whose `owner` names the list: the record
 longer open, which an update's is when the agent's reply answered it, a widget's
 when the user answered it, here or elsewhere, or it was withdrawn, and a to-do's when
 the agent ended it. Done is served newest first by when each ended, and a row without a
-time goes last. An answer the agent owes in markup settles when a version writes the
-action in, and its widget's record carries that ending, so the update's leaves the
+time goes last. A page-action update settles when `leaf task status <page> <id> done`
+ends it, and its widget's record carries that ending, so the update's leaves the
 inventory and lands in no Done.
 """
 

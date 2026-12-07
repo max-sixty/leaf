@@ -262,7 +262,7 @@ def test_stop_and_idle_hold_the_agent_to_the_answers_it_owed_before(claimed):
             moves[-1]["id"],
             {"kind": "reply", "parent": board["id"], "responds": moves[-1]["id"]},
         ),
-        (picked["id"], {"kind": "markup", "action": picked["id"]}),
+        (picked["id"], {"kind": "task", "action": picked["id"]}),
     ]
     assert _owed_answers(claimed, activity_model.blocking_obligations) == expected
     assert _owed_answers(claimed, activity_model.turn_obligations) == expected

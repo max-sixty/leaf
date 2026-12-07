@@ -874,10 +874,8 @@ def test_page_owned_registry_and_widget_use_the_captured_controller(browser, ser
     expect(page.locator("#page-local").get_by_role("status")).to_have_text("chosen")
     page.unroute("**/api/event")
 
+    # Another widget's action leaves this one's reading as it was, so it draws nothing.
     readings = int(page.locator("#page-local").get_attribute("data-readings"))
-    page.evaluate(
-        "window.pageLocal = document.querySelector('#page-local'); pageLocal.remove()"
-    )
     page.locator("#package-a").click()
     round_trip(page)
     assert page.evaluate("Number(pageLocal.dataset.readings)") == readings
@@ -885,6 +883,9 @@ def test_page_owned_registry_and_widget_use_the_captured_controller(browser, ser
     # it was, and reattaching a live Seat node does not trigger a redundant redraw.
     page.evaluate("document.querySelector('main').append(pageLocal)")
     rendered(page)
+    expect(page.locator("#package-a .lf-pick")).to_have_attribute(
+        "aria-checked", "true"
+    )
     assert page.evaluate("Number(pageLocal.dataset.readings)") == readings
     expect(page.locator("#page-local").get_by_role("status")).to_have_text("chosen")
 

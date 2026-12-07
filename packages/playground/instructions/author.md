@@ -127,7 +127,9 @@ Write stateful preview logic as a declared page widget (`page/registry.json` +
 `page/widgets/<tag>.js`, `references/page-behavior.md`) placed inside `<lf-playground>`.
 Import `PlaygroundShare` and `PlaygroundMessage` from `/widgets/lf-playground.js`:
 
-- Read `{ values, instruction }` reactively through `reads: { playground: PlaygroundShare }`.
+- Read `{ values, instruction }` reactively through
+  `reads: { playground: { owner: PlaygroundShare, optional: true } }`; the widget can
+  mount before its playground does, so a required read fails the widget there.
 - Declare structured slices by reporting `{ slices: { filters: { default: DEFAULT_FILTERS } } }`
   (add `editor: "query-editor"` when a slice has an interactive editor whose focus should
   stay independent of visual candidates, keep slice names distinct from field names, and
@@ -148,7 +150,7 @@ const AlertOutcome = Html.component({
   props: Schema.Struct(widgetProps),
   model: Schema.Null,
   message: Schema.Never,
-  reads: { playground: PlaygroundShare },
+  reads: { playground: { owner: PlaygroundShare, optional: true } },
 }).make({
   init: () => null,
   update: {},

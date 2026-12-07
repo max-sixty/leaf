@@ -494,7 +494,7 @@ def markup_value(unit: str, spec: dict, byid: dict, marks: dict):
     """What one version's markup shows for a unit's declared record form: every
     element inside it carrying the attribute, the unit's own attribute's value, or
     its body's words — the empty list where the markup shows no pick. A unit's
-    place is read against the whole fold instead (`recorded_state`). `marks` is the
+    place is read against the whole fold instead (`folded_positions`). `marks` is the
     same version's `attribute_marks`.
 
     An attribute record is a set, never one element: a group taking several
@@ -504,7 +504,7 @@ def markup_value(unit: str, spec: dict, byid: dict, marks: dict):
     if not record:
         return NO_RECORD
     if record["kind"] == "position":
-        raise ValueError("a position is read against the whole fold: recorded_state")
+        raise ValueError("a position is read against the whole fold: folded_positions")
     if record["kind"] == "attribute":
         return list(marks.get(record["attr"], {}).get(unit, ()))
     if record["kind"] == "value":
@@ -669,67 +669,6 @@ def folded_positions(
         container: sorted(units, key=lambda unit: (ranks[unit], unit))
         for container, units in placed.items()
     }
-
-
-class Placement(NamedTuple):
-    """Where one unit stands: its container, and the nearest unit both documents
-    list before it there, None where no shared unit precedes it."""
-
-    container: str | None
-    after: str | None
-
-
-def _placements(order: dict, shared: set) -> dict[str, Placement]:
-    """Each unit of an order → its `Placement` there."""
-    placements = {}
-    for container, units in order.items():
-        after = None
-        for unit in units:
-            placements.setdefault(unit, Placement(container, after))
-            if unit in shared:
-                after = unit
-    return placements
-
-
-def recorded_state(
-    coordinate: tuple,
-    event: dict,
-    spec: dict,
-    markup: tuple,
-    projection: StateProjection,
-    placements: dict,
-):
-    """What one version's markup shows at a coordinate in force, beside the state
-    the fold leaves there: a pair the caller compares, or NO_RECORD for a verb with
-    no record form. `markup` is a document's `(byid, attribute_marks,
-    AuthoredOrders)`, and the fold is `projection` read on that document.
-
-    Most record forms are the event's own detail. A position is a `Placement`,
-    read on both sides from the whole fold: the unit's container and the nearest
-    unit both documents list before it, which is the gap the user dropped it into.
-    A version may add or drop cards around it, or rearrange cards away from it, and
-    still say the same. `placements` caches each owner's placements on both sides
-    across the calls one reading makes."""
-    widget, unit, verb = coordinate
-    record = spec.get("record")
-    if not record:
-        return NO_RECORD
-    byid, marks, orders = markup
-    if record["kind"] != "position":
-        return markup_value(unit, spec, byid, marks), folded_value(event, spec)
-    if (widget, verb) not in placements:
-        shown = orders.of(widget, record)
-        left = folded_positions(widget, verb, record, orders, projection)
-        shared = {i for units in shown.values() for i in units} & {
-            i for units in left.values() for i in units
-        }
-        placements[widget, verb] = (
-            _placements(shown, shared),
-            _placements(left, shared),
-        )
-    shown, left = placements[widget, verb]
-    nowhere = Placement(None, None)
-    return shown.get(unit, nowhere), left.get(unit, nowhere)
 
 
 def folded_value(e: dict, spec: dict):

@@ -9,6 +9,7 @@ import pytest
 from interact_support import (
     append_carried_log_record,
     append_command,
+    end_work_on,
     record_claim,
     refused_on,
     working,
@@ -854,7 +855,7 @@ def test_each_shape_of_obligation_leads_with_its_question_and_joins_its_cells(
             cells = page.locator(f"#{group}").evaluate(
                 r"""el => {
                      const px = (v) => parseFloat(v) || 0;
-                     const flat = (n) => [...n.children].flatMap((c) => c.localName === 'div' && (c.hasAttribute('data-lf-gen') || c.style.display === 'contents') ? flat(c) : [c]);
+                     const flat = (n) => [...n.children].flatMap((c) => getComputedStyle(c).display === 'contents' ? flat(c) : [c]);
                      const kids = flat(el).filter((c) => c.checkVisibility());
                      return kids.map((c, i) => {
                        const s = getComputedStyle(c);
@@ -1236,7 +1237,7 @@ def test_a_group_on_a_wide_page_draws_its_cells_to_its_own_frame(browser, serve)
           const group = document.getElementById(id);
           const box = group.getBoundingClientRect();
           const inner = box.right - parseFloat(getComputedStyle(group).borderRightWidth);
-          const flat = (n) => [...n.children].flatMap((c) => c.localName === 'div' && (c.hasAttribute('data-lf-gen') || c.style.display === 'contents') ? flat(c) : [c]);
+          const flat = (n) => [...n.children].flatMap((c) => getComputedStyle(c).display === 'contents' ? flat(c) : [c]);
           const cells = flat(group).filter((cell) => cell.checkVisibility());
           const prose = group.closest('lf-group').querySelector(':scope > p');
           return {
@@ -1546,7 +1547,7 @@ def test_a_group_of_bare_labels_reads_as_a_question_about_the_page(browser, serv
       const s = getComputedStyle(el);
       const inner = el.getBoundingClientRect().width
         - parseFloat(s.borderLeftWidth) - parseFloat(s.borderRightWidth);
-      const flat = (n) => [...n.children].flatMap((c) => c.localName === 'div' && (c.hasAttribute('data-lf-gen') || c.style.display === 'contents') ? flat(c) : [c]);
+      const flat = (n) => [...n.children].flatMap((c) => getComputedStyle(c).display === 'contents' ? flat(c) : [c]);
       const cells = flat(el).filter((c) => c.checkVisibility());
       return cells.length > 2
         && cells.every((c) => Math.abs(c.getBoundingClientRect().width - inner) < 0.5);
@@ -2754,13 +2755,7 @@ def test_widget_work_in_a_declared_shadow_tree_keeps_its_button_and_leaves_with_
         expect(work_button).to_have_css("height", "26px")
 
     with subtests.test("it leaves with its task"):
-        settled = stamp_page(
-            d,
-            work_page,
-            "Shard checked",
-            completes=("shadow-card",),
-        )
-        assert settled["version"] == 2
+        end_work_on(d, "shadow-card")
         told(page)
         expect(work_button).to_have_count(0)
 
@@ -3206,3 +3201,89 @@ def test_an_option_set_as_a_paragraph_starts_under_its_title_as_a_sentence_does(
     )
     for shape in ("element", "paragraph"):
         assert gaps[shape] == pytest.approx(gaps["sentence"], abs=1), gaps
+
+
+def test_a_settled_pick_reads_from_the_log_across_versions_export_and_undo(
+    browser, serve, tmp_path
+):
+    """Settling a page pick via `leaf task status … done` without echoing `selected`
+    into markup keeps the pick in `<lf-options settled>`, `/versions/vN.html`, and
+    `--export`, and lets ⌘Z withdraw the pick cleanly."""
+    from click.testing import CliRunner
+
+    from leaf.commands import cli as cli_model
+
+    source = leaf_page(
+        "Rollout choice",
+        '<lf-group id="rollout-q" label="How should it roll out?">'
+        "<h2>How should it roll out?</h2>"
+        '<lf-options id="rollout">'
+        '<lf-option id="flag-first" label="Flag first">'
+        "<strong>Flag first</strong> Ship behind a flag.</lf-option>"
+        '<lf-option id="backfill-first" label="Backfill first">'
+        "<strong>Backfill first</strong> Run the backfill first.</lf-option>"
+        "</lf-options></lf-group>",
+    )
+    v1_url = serve(source)
+    page = open_page(browser, live_url(v1_url))
+    d = serve.page_dir
+
+    # User picks an option; no `selected` is written back into markup.
+    with sending(page, "the pick"):
+        page.locator("#backfill-first").click()
+    round_trip(page)
+    [pick] = [
+        event
+        for event in events_model.read_events(d)
+        if event["kind"] == "action" and event["widget"] == "rollout"
+    ]
+
+    # Agent marks the group `settled` without echoing `selected`, stamps v2, and
+    # settles the pick explicitly with `leaf task status … done`.
+    settled_source = source.replace(
+        '<lf-options id="rollout">', '<lf-options id="rollout" settled>'
+    )
+    stamp_page(d, settled_source, "Applied backfill-first")
+    wait_for_revision(page, 2)
+    done = CliRunner().invoke(
+        cli_model.cli, ["task", "status", str(d), pick["id"], "done"]
+    )
+    assert done.exit_code == 0, done.output
+    told(page)
+
+    # Settled row reads the pick from the log, not from markup.
+    settled_row = page.locator("#rollout .lf-settled")
+    expect(settled_row).to_contain_text("Settled: Backfill first")
+
+    # `/versions/v2.html` and `--export --runtime` also render the pick from the log.
+    pinned = open_page(
+        browser, v1_url.replace("/versions/v1.html", "/versions/v2.html")
+    )
+    expect(pinned.locator("#rollout .lf-settled")).to_contain_text(
+        "Settled: Backfill first"
+    )
+    pinned.close()
+
+    exported = tmp_path / "rollout-choice.html"
+    res = CliRunner().invoke(
+        cli_model.cli, ["page", "export", str(d), "--runtime", "-o", str(exported)]
+    )
+    assert res.exit_code == 0, res.output
+    offline = browser.new_page()
+    offline.goto(exported.as_uri(), wait_until="load")
+    wait_until_ready(offline, fixed_server=True)
+    expect(offline.locator("#rollout .lf-settled")).to_contain_text(
+        "Settled: Backfill first"
+    )
+    offline.close()
+
+    # ⌘Z Undo on the settled pick withdraws it cleanly from the log and UI.
+    page.keyboard.press("ControlOrMeta+z")
+    round_trip(page)
+    assert any(
+        event["kind"] == "undo" and event["undoes"] == pick["id"]
+        for event in events_model.read_events(d)
+    )
+    expect(settled_row).to_have_text("Settled")
+    settled_row.click()
+    expect(page.locator("#rollout lf-option[selected]")).to_have_count(0)

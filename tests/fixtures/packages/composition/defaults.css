@@ -8,8 +8,7 @@ lf-review-summary {
 
 /* The package names its own structure, so a nested widget's paragraphs keep their own
    presentation. */
-lf-review-summary > p,
-lf-review-summary > [data-lf-seat] > [data-lf-authored] > p {
+.review-summary > [data-lf-authored] > p {
   border-inline-start: 0.2rem solid var(--lf-accent);
   padding-inline-start: var(--lf-sp-3);
 }

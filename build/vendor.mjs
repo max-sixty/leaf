@@ -293,6 +293,11 @@ const bundles = {
   // 3. `effect-ui-atom-batch.patch`: verbatim backport of Effect-TS/effect#11585 so
   //    `Atom.batch` leaves unobserved lazy atoms stale until read while still rebuilding
   //    observed atoms and atoms written during the batch (`Atom.fn` / `Atom.fnSync`).
+  // 4. `kernel.js` `settle`: `Kernel.settle` mounts a settled child outside any draw, so
+  //    the entry it pushes on the module-wide stack of children born in a draw (`born`,
+  //    which `paint` and `render` truncate) stayed for the session and kept settled
+  //    nodes alive after a revision removed them. `settle` truncates `born` as `paint`
+  //    does.
   "effect-ui": () => ({
     out: `${assets}/vendor/effect-ui.js`,
     entryPoints: [input("entries/effect-ui/entry.mjs")],
@@ -492,7 +497,17 @@ const bundles = {
                 "Effect UI dirty ancestor lookup",
                 count,
               ),
-            source,
+            seam(
+              seam(
+                source,
+                "  const old = rec.kids[0];\n  const outer = slot;\n  slot = at;\n",
+                "  const old = rec.kids[0];\n  const outer = slot;\n  const from = born.length;\n  slot = at;\n",
+                "Effect UI settle stack",
+              ),
+              '    fail(owner, "view", Cause.die(error));\n  } finally {\n    slot = outer;\n  }\n};\nconst noContent',
+              '    fail(owner, "view", Cause.die(error));\n  } finally {\n    born.length = from;\n    slot = outer;\n  }\n};\nconst noContent',
+              "Effect UI settle stack",
+            ),
           ),
       },
       patches("effect-ui-atom-batch.patch"),

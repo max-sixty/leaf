@@ -189,9 +189,10 @@ const trackUnfold = (el: Element, played: Animation | null) => {
 // discretely half way. There the effect first holds the block at `auto`, reads that
 // height and restarts from it in pixels, all before the next frame. The pixels live
 // only in the effect's keyframes, so content that changes mid-fold keeps the starting
-// height it was read with. Firefox cannot animate `display` either, so an
-// already-retired slot is drawn by an inline `display` that the effect's end or
-// cancellation removes; the retirement rule then hides it again.
+// height it was read with. Firefox cannot animate `display` either, so the slot is
+// drawn by an inline `display` that the effect's end or cancellation removes, whether
+// the retirement rule hides it already or only once the settlement paints; that rule
+// then hides it again.
 // When retiring also replaces adjacent UI, the container's prior allocation supplies
 // the starting room: its final composition may replace an editor with a disclosure.
 // Account for that difference in the retiring block's size, so the first
@@ -244,11 +245,11 @@ export function foldBlock(
     ms,
   );
   if (!played || native) return played;
-  if (getComputedStyle(el).display === "none") {
-    el.style.display = "block";
-    const release = () => el.style.removeProperty("display");
-    played.finished.then(release, release);
-  }
+  const drawn = getComputedStyle(el).display;
+  const prior = el.style.getPropertyValue("display");
+  el.style.display = drawn === "none" ? "block" : drawn;
+  const release = () => el.style.setProperty("display", prior);
+  played.finished.then(release, release);
   const size = Math.max(0, parseFloat(getComputedStyle(el).blockSize) + adjustment);
   const effect = played.effect;
   if (effect instanceof KeyframeEffect) effect.setKeyframes(frames(`${size}px`));

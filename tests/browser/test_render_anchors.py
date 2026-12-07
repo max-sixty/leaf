@@ -814,8 +814,12 @@ def test_a_selection_around_a_targets_buttons_does_not_deaden_them(browser, serv
         steps=16,
     )
     expect(page.locator(".lf-fab-input")).to_be_visible()
-    quote = composer_quote(page)
-    assert quote["shown"] and "Refill" in quote["text"]
+    # The passage resolves across the suggestions' cells, so the draft's mark names it
+    # on the page, without the words of the controls the suggestions draw.
+    page.wait_for_function(f"() => ({PENDING})().includes('Switch the north')")
+    pending = page.evaluate(PENDING)
+    assert "Refill every feeder" in pending and "Switch the north" in pending, pending
+    assert not re.search(r"Accept|Reject", pending), pending
     assert "Refill" in page.evaluate("getSelection().toString()")
     expect(page.locator(".lf-fab-input")).not_to_be_focused()
     assert not page.evaluate("getSelection().isCollapsed")
@@ -6873,9 +6877,10 @@ def test_a_section_staged_again_in_a_new_widget_keeps_its_thread(browser, serve)
     )
     page.evaluate(
         """async () => {
+          const { shadowStage } = await import('/runtime/widget-api.js');
           const host = document.createElement('lf-late-stage');
           host.innerHTML = '<p id="inner">The staged section.</p>';
-          host.stage();
+          shadowStage(host, [...host.childNodes]);
           await new Promise(requestAnimationFrame);
           host.id = 'late';
           document.getElementById('late').replaceWith(host);
@@ -7061,12 +7066,15 @@ STAGED_QUOTE = (
     + "<p>After.</p>"
     * 4
 )
-# A widget staged alike, filled while it stands apart, then put in the first one's place
-# in a later task, so nothing the filling did reads the page after the swap.
+# A host of the same declared tag, staged alike through the public `shadowStage` while
+# it stands apart, then put in the first one's place in a later task, so nothing the
+# staging did reads the page after the swap. A script's element mounts no widget
+# module, so the script stages it itself.
 STAGE_AGAIN = """async () => {
+  const { shadowStage } = await import('/runtime/widget-api.js');
   const host = document.createElement('lf-late-stage');
   host.innerHTML = '<p id="inside">Words inside the stage hold the passage.</p>';
-  host.stage();
+  shadowStage(host, [...host.childNodes]);
   await new Promise(requestAnimationFrame);
   await new Promise(requestAnimationFrame);
   host.id = 'late';

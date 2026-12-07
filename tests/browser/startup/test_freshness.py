@@ -453,11 +453,12 @@ def test_a_widget_draws_its_authored_state_while_its_first_read_waits(browser, s
     page.route("**/api/state*", lambda route: held.append(route))
     page.goto(url, wait_until="load")
     holding(page, held, 1, "the first state read")
+    # The body mounts from its source template, which can come after the read starts.
+    expect(page.locator("#options")).to_be_attached()
     waiting = page.evaluate(
         """async () => {
           const {readWidget, readAtom} = await window.__lfCheckApi();
           const options = document.querySelector('#options');
-          await options.updateComplete;
           const {state} = readWidget(options, readAtom);
           return {
             verbs: Object.keys(state).sort(),

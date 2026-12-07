@@ -1200,9 +1200,15 @@ export class ThreadView {
     // where it is headed (`scrollGoal`).
     const stood = scrollGoal(scroller);
     const atEnd = !readerScrolls(scroller) && before.limit - stood <= SCROLL_SLACK;
+    // How far the box can scroll the turn up toward its top edge: to that edge's
+    // padding, but no further than back to the box's start, since a first message pulls
+    // its band into that padding (surfaces.css) and stands in sight there.
     const pad = Number.parseFloat(getComputedStyle(scroller).paddingTop);
     const from = () =>
-      turn.getBoundingClientRect().top - scroller.getBoundingClientRect().top - pad;
+      Math.max(
+        turn.getBoundingClientRect().top - scroller.getBoundingClientRect().top - pad,
+        -scroller.scrollTop,
+      );
     if (
       !waiting &&
       atEnd &&

@@ -28,7 +28,7 @@ from leaf.base.harnesses.pi import PiHarness
 from leaf.base.machine import ancestry
 
 # The harnesses an environment can imply, in the order that breaks a tie in
-# `session_harness`, and every harness a claim can name.
+# `session_harness`. A claim can also name `EmbeddedHarness` (`HARNESSES`).
 _ENVIRONMENT_HARNESSES: tuple[type[EnvironmentHarness], ...] = (
     ClaudeCodeHarness,
     CodexHarness,

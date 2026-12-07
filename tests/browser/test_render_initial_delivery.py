@@ -2,7 +2,6 @@
 
 import re
 
-import pytest
 from click.testing import CliRunner
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -70,47 +69,40 @@ def test_reading_precedes_modules_and_widgets_restore_their_view(browser, serve)
     expect(page.locator("#feed .lf-activity-row")).to_be_hidden()
 
 
-@pytest.mark.parametrize("failed_file", ["registry.json", "widgets/lf-tabs.js"])
-def test_a_required_startup_failure_releases_every_authored_tab(
-    browser, serve, failed_file
-):
+def test_a_registry_that_never_arrives_releases_every_authored_tab(browser, serve):
+    """Leaf mounts nothing in the body until its registry arrives (the authored markup
+    waits in `<template id="lf-source">`), so a registry that fails reveals that source:
+    every tab panel stands readable under its own label, the notice says Leaf couldn't
+    start, the page never claims to be presented, and the keyboard reaches its links. A
+    widget module that fails alone is the widget's failure, not the page's
+    (`test_render_pages.py`, `test_a_tab_set_whose_module_could_not_load_shows_every_panel`)."""
+    source = _source().replace(
+        "</main>",
+        '<lf-tabs id="fallback-views">'
+        '<lf-tab id="first-panel" label="First"><p>First authored panel.</p></lf-tab>'
+        '<lf-tab id="second-panel" label="Second"><p>Second authored panel.</p></lf-tab>'
+        "</lf-tabs></main>",
+    )
     page = browser.new_page()
-    with hold_routes(page, "**/" + failed_file) as held:
-        source = _source().replace(
-            "</main>",
-            '<lf-tabs id="fallback-views">'
-            '<lf-tab id="first-panel" label="First"><p>First authored panel.</p></lf-tab>'
-            '<lf-tab id="second-panel" label="Second"><p>Second authored panel.</p></lf-tab>'
-            "</lf-tabs></main>",
+    page.route("**/registry.json", lambda route: route.abort())
+    page.goto(asked_again(serve(source)), wait_until="load")
+    expect(
+        page.get_by_text("Leaf couldn't start. Waiting for Leaf to update.")
+    ).to_be_visible()
+    expect(page.locator("#prose")).to_be_visible()
+    expect(page.locator("#first-panel")).to_be_visible()
+    expect(page.locator("#second-panel")).to_be_visible()
+    assert (
+        page.evaluate(
+            "getComputedStyle(document.getElementById('second-panel'), '::before')"
+            ".content"
         )
-        with page.expect_request("**/" + failed_file):
-            page.goto(asked_again(serve(source)), wait_until="commit")
-        holding(page, held, 1, failed_file)
-        held.pop().abort()
-        expect(page.locator("#prose")).to_be_visible()
-        expect(page.locator("#first-panel")).to_be_visible()
-        expect(page.locator("#second-panel")).to_be_visible()
-        if failed_file == "registry.json":
-            expect(
-                page.get_by_text("Leaf couldn't start. Waiting for Leaf to update.")
-            ).to_be_visible()
-            expect(page.locator("body")).not_to_have_attribute("data-lf-presented", "1")
-            page.keyboard.press("Tab")
-            expect(page.locator("#early-link")).to_be_focused()
-        else:
-            # A broken widget module isolates inside its Seat failure box while the
-            # rest of the page stays live.
-            wait_until_ready(page)
-            expect(page.locator("#fallback-views")).to_have_attribute(
-                "data-lf-failed", ""
-            )
-            expect(page.locator("#left .lf-tally-words")).to_have_text(
-                "1 left to answer"
-            )
-            expect(
-                page.get_by_text("Leaf couldn't start. Waiting for Leaf to update.")
-            ).to_have_count(0)
-        consume_browser_errors(page, failed_file, "net::ERR_FAILED", "Failed to fetch")
+        == '"Second"'
+    )
+    expect(page.locator("body")).not_to_have_attribute("data-lf-presented", "1")
+    page.keyboard.press("Tab")
+    expect(page.locator("#early-link")).to_be_focused()
+    consume_browser_errors(page, "registry.json", "net::ERR_FAILED", "Failed to fetch")
 
 
 def test_page_scripts_run_once_after_the_root_draws_while_the_registry_loads(

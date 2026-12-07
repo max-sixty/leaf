@@ -266,7 +266,7 @@ def test_a_comment_turned_away_mid_turn_is_not_asked_of_the_turn(
 
 @pytest.mark.parametrize(
     ("answer", "owed_move"),
-    (("markup", _page_pick), ("reply", _message)),
+    (("task", _page_pick), ("reply", _message)),
 )
 def test_a_failed_turn_hands_every_kind_of_owed_move_back(
     page_dir, monkeypatch, answer, owed_move
@@ -319,7 +319,7 @@ def test_a_failed_turn_hands_every_kind_of_owed_move_back(
     returned = [
         workflow for workflow in state["workflows"] if workflow["input"] == move["id"]
     ]
-    if answer == "markup":
+    if answer == "task":
         [gave_up] = [
             event
             for event in events
@@ -538,7 +538,7 @@ def test_a_harness_receipt_leaves_input_a_turn_claims_as_it_is_written(
     move = owed_move(page_dir)
     harness = website_server.website_harness("hosted-thread", os.getpid())
     website_server.prepare_codex_delivery(page_dir, harness)
-    writer = "_fail_markup_answer" if owed_move is _page_pick else "post_reply"
+    writer = "_fail_page_action_answer" if owed_move is _page_pick else "post_reply"
     written = getattr(thread_model, writer)
 
     def picked_up_first(*arguments, **options):

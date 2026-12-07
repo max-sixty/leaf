@@ -56,24 +56,18 @@ window.authoredModuleRan = true;
     assert any(
         is_problem(error, 'MIME type of "application/json"') for error in errors
     ), errors
-    framed = page.locator("body").evaluate(
-        """async (body, url) => {
+    page.locator("body").evaluate(
+        """(body, url) => {
               const frame = document.createElement('iframe');
               frame.id = 'framed-leaf';
               frame.src = url;
-              const loaded = new Promise((resolve, reject) => {
-                frame.addEventListener('load', resolve, {once: true});
-                setTimeout(() => reject(new Error('framed Leaf did not settle')), 5000);
-              });
               body.append(frame);
-              await loaded;
-              return frame.contentDocument?.querySelector('#h')?.textContent ?? null;
             }""",
         page.url,
     )
-    assert framed == "Boundaries"
     frame = page.frame_locator("#framed-leaf")
     expect(frame.locator("body")).to_have_attribute("data-lf-presented", "1")
+    expect(frame.locator("#h")).to_have_text("Boundaries")
     frame.locator("#yes").click()
     page.wait_for_function(
         "() => document.querySelector('#yes')?.hasAttribute('selected')"

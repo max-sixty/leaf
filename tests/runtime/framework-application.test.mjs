@@ -1193,6 +1193,8 @@ test("receipt adoption keeps attempts until presentation proof and preserves dep
   const first = app.enqueue(action("first"), "now");
   app.enqueue({ kind: "undo", undoes: first.localId, attempt: "undo" }, "now");
   assert.equal(decision(app), null);
+  // Until the log takes the action, the undo would take back nothing it knows.
+  assert.equal(app.nameEvents(app.entry("undo").event), null);
   const accepted = { ...action("first"), id: "e1", seq: 1 };
   app.adopt(state(2, [accepted]));
   app.accept("first", accepted);
@@ -1201,7 +1203,8 @@ test("receipt adoption keeps attempts until presentation proof and preserves dep
   app.present([accepted]);
   app.release(new Set(["first"]));
   assert.equal(decision(app), null);
-  assert.equal(app.nameEvents("undo"), true);
+  // The undo goes naming the action by the id the log gave it, as the ledger now does.
+  assert.equal(app.nameEvents(app.entry("undo").event)?.undoes, "e1");
   assert.equal(app.entry("undo").event.undoes, "e1");
 });
 

@@ -817,18 +817,11 @@ def let_a_pick_settle_a_thread(page_dir, thread):
     )
 
 
-def stamp(d, text="stamped", completes=()):
+def stamp(d, text="stamped"):
     """Stamp the fixture's canonical authored source through the CLI."""
     return CliRunner().invoke(
         cli_model.cli,
-        [
-            "page",
-            "stamp",
-            str(d),
-            "--text",
-            text,
-            *(arg for widget in completes for arg in ("--completes", widget)),
-        ],
+        ["page", "stamp", str(d), "--text", text],
     )
 
 
@@ -1975,9 +1968,9 @@ def end_work(page_dir):
             append_carried_log_record(
                 page_dir,
                 {
-                    "kind": "todo_status",
+                    "kind": "task_status",
                     "author": "agent",
-                    "todo": task["id"],
+                    "item": task["id"],
                     "state": "done",
                 },
             )

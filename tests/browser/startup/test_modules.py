@@ -46,8 +46,8 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 def test_startup_continues_while_the_registry_fetch_is_held(browser, serve):
     """The first state read runs ahead of widget startup but is applied only after
-    authored capture. Authored content remains readable while the registry waits.
-    Once prepared, general and anchored comments both reach the page.
+    the authored tree mounts, which waits for the registry to say which tags are
+    widgets. Once prepared, general and anchored comments both reach the page.
     """
     gate_registry = """
       const nativeFetch = window.fetch.bind(window);
@@ -180,7 +180,8 @@ def test_a_page_loads_only_the_widget_modules_its_markup_uses(browser, serve):
         p for p in asked if p == "/registry.json"
     ]
 
-    expect(page.locator("lf-board").first).to_have_attribute("data-lf-rendered", "")
+    # The board's module drew the board.
+    expect(page.locator("lf-board[data-lf-rendered]")).to_have_count(1)
 
 
 def test_composers_take_their_fields_when_they_first_open(browser, serve):
@@ -485,11 +486,9 @@ def test_a_widget_a_reply_carries_arrives_with_its_module(browser, serve):
     """A tag the document never had still upgrades in the panel.
 
     The markup an agent's reply carries is the third boundary that can
-    introduce a widget, and `buildMsgBody` instantiates it synchronously once the
-    panel builds a body — so the module has to be in hand before the state that
-    carries the reply is applied, not fetched on a mutation once the element is
-    already connected. The board is served first with no options anywhere on it, so
-    the module can only have arrived because the reply asked for it.
+    introduce a widget, and the message's seat loads the module its tag declares.
+    The board is served first with no options anywhere on it, so the module can only
+    have arrived because the reply asked for it.
     """
     example = named_source("triage-board")
     context = browser.new_context(viewport={"width": 1280, "height": 800})

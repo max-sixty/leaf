@@ -318,36 +318,136 @@ def test_a_revision_keeps_the_pane_read_over_a_pane_holding_offscreen_focus(
     assert after == pytest.approx(before, abs=4), (landmark, before, after)
 
 
-def test_revision_changes_keep_the_complete_heading_below_user_chrome(browser, serve):
-    """A partly cut title is the page opening, not a reading place to preserve.
+@pytest.mark.parametrize("edge", ["heading", "wrapped-heading", "padded-code"])
+def test_taking_back_a_place_just_read_moves_nothing(browser, serve, edge):
+    """A place restored with nothing changed leaves the page where it stood.
 
-    A revision change that used the heading as its semantic landmark and restored its
-    exact viewport coordinate would, when the user had moved just far enough for the
-    first title line to sit above the scroller's landable top, faithfully restore that
-    broken view for both an arriving current revision and a chosen historical version:
-    the later line would look like the whole heading. The scroller
-    declares its landable top through scroll-padding, so a heading landmark must honor
-    that edge while ordinary passage landmarks retain their exact coordinate.
+    Every in-place revision restores the place it read just before, so a capture and a
+    restore that disagree move the user on revisions that changed nothing above them.
+    On real pages a heading the edge cut was recorded at the edge and taken back whole,
+    moving the user by up to its height; a line whose inline code is padded was
+    measured with the padding and taken back without it.
     """
+    blocks = {
+        "heading": "<h2 id='cut'>A heading the user has scrolled partly past</h2>",
+        "wrapped-heading": (
+            "<h2 id='cut' style='max-width: 12em'>A heading long enough to wrap"
+            " onto several lines in a narrow column</h2>"
+        ),
+        "padded-code": (
+            "<p id='cut'>Words before <code style='padding-top: 32px;"
+            " display: inline-block'>/tmp</code> and words after it on the line"
+            " the user reads, long enough to quote.</p>"
+        ),
+    }
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Round trip",
+                    "<div style='height: 900px'></div>"
+                    + blocks[edge]
+                    + "<p>Words that follow, long enough to name a place.</p>"
+                    "<div style='height: 1500px'></div>",
+                )
+            )
+        ),
+    )
+    resized(page, 900, 700)
+    moved = page.evaluate(
+        """async () => {
+          const api = await window.__lfCheckApi();
+          const cut = document.getElementById('cut');
+          const edge = api.landingBand(document.scrollingElement).top;
+          const words = document.createRange();
+          words.selectNodeContents(cut);
+          const last = [...words.getClientRects()].filter((r) => r.height).at(-1);
+          // The edge stands a third of the way down the block's last line of text.
+          document.scrollingElement.scrollBy({
+            top: last.top + last.height / 3 - edge, behavior: 'instant',
+          });
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const before = document.scrollingElement.scrollTop;
+          api.restorePlace(api.capturePlace(null), null);
+          await new Promise((r) => requestAnimationFrame(r));
+          return document.scrollingElement.scrollTop - before;
+        }"""
+    )
+    assert moved == pytest.approx(0, abs=1)
+
+
+def test_a_place_in_a_wrapped_heading_follows_the_line_the_user_saw(browser, serve):
+    """Where the edge cuts the last line of a heading that wraps, the place is that
+    line's words, so when the heading rewraps onto fewer lines those words stay where
+    the user saw them, rather than the heading's first word."""
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Wrapped heading",
+                    "<div style='height: 900px'></div>"
+                    "<h2 id='cut' style='max-width: 10em'>A heading long enough to wrap"
+                    " onto several lines in a narrow column ends here</h2>"
+                    "<p>Words that follow, long enough to name a place.</p>"
+                    "<div style='height: 1500px'></div>",
+                )
+            )
+        ),
+    )
+    resized(page, 900, 700)
+    moved = page.evaluate(
+        """async () => {
+          const api = await window.__lfCheckApi();
+          const cut = document.getElementById('cut');
+          const text = cut.firstChild;
+          const edge = api.landingBand(document.scrollingElement).top;
+          const at = text.data.indexOf('ends here');
+          const tail = document.createRange();
+          tail.setStart(text, at);
+          tail.setEnd(text, at + 'ends here'.length);
+          const line = tail.getClientRects()[0];
+          document.scrollingElement.scrollBy({
+            top: line.top + line.height / 3 - edge, behavior: 'instant',
+          });
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const before = tail.getClientRects()[0].top;
+          const place = api.capturePlace(null);
+          cut.style.maxWidth = 'none';
+          api.restorePlace(place, null);
+          await new Promise((r) => requestAnimationFrame(r));
+          return tail.getClientRects()[0].top - before;
+        }"""
+    )
+    assert moved == pytest.approx(0, abs=1)
+
+
+def test_a_heading_the_user_scrolled_partly_past_stays_where_they_left_it(
+    browser, serve
+):
+    """A revision, and travel back to an earlier version, leave a heading the user has
+    scrolled partly past where it stood, whether the revision changed only what lies
+    below or rewrote the heading itself."""
     title = "The page should own the complete one-off playground"
     revised_title = "The complete one-off playground belongs to the page"
-    first = leaf_page(
-        "Heading continuity",
-        f"""
+
+    def source(heading, filler):
+        return leaf_page(
+            "Heading continuity",
+            f"""
 <header id="summary">
   <p>Playground replacement audit</p>
-  <h1>{title}</h1>
+  <h1>{heading}</h1>
   <p>The opening account is long enough to become the next reading landmark.</p>
 </header>
-<div style="height: 1200px"></div>
+<div style="height: {filler}px"></div>
 """,
-    )
-    version_url = serve(first)
-    page = open_page(browser, live_url(version_url))
-    resized(page, 668, 704)
+        )
 
-    # The heading's first line stands 12px above the landable top the scroller's
-    # scroll-padding declares, the rest of it below.
+    first = source(title, 1200)
+    page = open_page(browser, live_url(serve(first)))
+    resized(page, 668, 704)
     clip_heading = """() => {
           const heading = document.querySelector('#summary h1');
           const inset = parseFloat(
@@ -357,69 +457,26 @@ def test_revision_changes_keep_the_complete_heading_below_user_chrome(browser, s
             top: heading.getBoundingClientRect().top - inset + 12,
             behavior: 'instant',
           });
-          const title = heading.getBoundingClientRect();
-          const summary = document.getElementById('summary').getBoundingClientRect();
-          return {title: title.toJSON(), summary: summary.toJSON(), inset};
+          return heading.getBoundingClientRect().top;
         }"""
-    heading_position = """() => {
-          const title = document.querySelector('#summary h1').getBoundingClientRect();
-          const inset = parseFloat(
-            getComputedStyle(document.scrollingElement).scrollPaddingTop
-          );
-          return {
-            title: title.toJSON(),
-            inset,
-            live: document.documentElement.hasAttribute('data-lf-live'),
-          };
-        }"""
-
+    heading_top = "document.querySelector('#summary h1').getBoundingClientRect().top"
     clipped = page.evaluate(clip_heading)
-    assert clipped["title"]["top"] < clipped["inset"], clipped
-    assert clipped["title"]["bottom"] > clipped["inset"], clipped
 
-    # The producer owns the invariant: a saved semantic heading coordinate is never
-    # inside the chrome, so in-place activation and document travel consume the same
-    # valid view rather than each repairing it independently.
-    page.evaluate("dispatchEvent(new PageTransitionEvent('pagehide'))")
-    view = page.evaluate(
-        """() => {
-          for (const key of Object.keys(sessionStorage))
-            if (key.endsWith('lf-view')) return JSON.parse(sessionStorage[key]).page;
-          return null;
-        }"""
-    )
-    assert view["quote"].startswith(title), view
-    # A view measures its places from the top of the scroller's visible band, which
-    # scroll-padding declares: a heading's is never above it.
-    assert view["quoteTop"] >= 0, view
-    assert view["section"] == "summary", view
-    assert view["sectionTop"] > clipped["summary"]["top"] - clipped["inset"], view
-
-    stamp_page(
-        serve.page_dir,
-        first.replace(title, revised_title).replace("1200px", "1201px"),
-        "Changed evidence below the page heading",
-    )
+    stamp_page(serve.page_dir, source(title, 1201), "Changed what lies below")
     wait_for_revision(page, 2)
-    live_landed = page.evaluate(heading_position)
-    assert live_landed["live"], "revision activation removed the live shell"
-    assert live_landed["inset"] == clipped["inset"], live_landed
-    assert live_landed["title"]["top"] >= live_landed["inset"], (
-        f"the arriving revision left the heading under user chrome: {live_landed}"
-    )
+    assert page.evaluate(heading_top) == pytest.approx(clipped, abs=1)
+
+    stamp_page(serve.page_dir, source(revised_title, 1201), "Rewrote the heading")
+    wait_for_revision(page, 3)
+    assert page.evaluate(heading_top) == pytest.approx(clipped, abs=1)
 
     clipped = page.evaluate(clip_heading)
-    assert clipped["title"]["top"] < clipped["inset"], clipped
     panel_menu(page, "versions").locator(".lf-fp-version").filter(
         has_text=re.compile(r"^\s*v1(?!\d)")
     ).locator(".lf-fp-item").click()
     page.wait_for_url(re.compile(r"/versions/v1\.html"))
     wait_until_ready(page)
-
-    landed = page.evaluate(heading_position)
-    assert landed["title"]["top"] >= landed["inset"], (
-        f"version travel left the heading under user chrome: {landed}"
-    )
+    assert page.evaluate(heading_top) == pytest.approx(clipped, abs=1)
 
 
 def test_revision_changes_follow_authored_text_into_declared_shadow_trees(

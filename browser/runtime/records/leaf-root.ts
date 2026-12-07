@@ -260,7 +260,8 @@ const signatureOf = (
  *  1. Compatible authored `id` + tag
  *  2. Unique identical unrooted markup signature (forms anchor boundaries)
  *  3. Within each interval bounded by monotonically increasing anchors: duplicate
- *     identical signatures in order, then, within the gaps those leave, same-`name`
+ *     identical signatures, first at the interval's two ends and then in order, then,
+ *     within the gaps those leave, same-`name`
  *     form controls, then positional same-tag pairing. Interval bounding ensures
  *     removing an earlier unnamed control never steals the DOM node (or typed words) of
  *     a later surviving control across unchanged siblings, and that no pairing inside
@@ -350,11 +351,32 @@ function matchSourceElements(
     }
     if (!segPrev.length || !segNext.length) return;
 
-    // 3a. Identical unrooted signature within segment, in order: each incoming element
-    // takes the first identical one after the last taken, and the pairs bound the gaps
-    // 3b and 3c pair within.
+    // 3a. Identical unrooted signature within segment. The identical siblings at the
+    // segment's two ends pair first, as a text diff trims its common ends, so an edit
+    // to one of several identical siblings leaves the others on their own nodes.
+    const sameAt = (p: number, n: number) =>
+      prevSig.get(segPrev[p]!) === nextSig.get(segNext[n]!);
+    let lead = 0;
+    while (lead < segPrev.length && lead < segNext.length && sameAt(lead, lead)) lead++;
+    let trail = 0;
+    while (
+      trail < Math.min(segPrev.length, segNext.length) - lead &&
+      sameAt(segPrev.length - 1 - trail, segNext.length - 1 - trail)
+    )
+      trail++;
+    const pair = (p: number, n: number) => {
+      matched.set(segNext[n]!, segPrev[p]!);
+      used.add(segPrev[p]!);
+    };
+    for (let i = 0; i < lead; i++) pair(i, i);
+    for (let i = 1; i <= trail; i++) pair(segPrev.length - i, segNext.length - i);
+    const midPrev = segPrev.slice(lead, segPrev.length - trail);
+    const midNext = segNext.slice(lead, segNext.length - trail);
+
+    // Between the ends, in order: each incoming element takes the first identical one
+    // after the last taken, and the pairs bound the gaps 3b and 3c pair within.
     const atBySig = new Map<string, { at: number[]; taken: number }>();
-    segPrev.forEach((el, i) => {
+    midPrev.forEach((el, i) => {
       const sig = prevSig.get(el)!;
       let same = atBySig.get(sig);
       if (!same) atBySig.set(sig, (same = { at: [], taken: 0 }));
@@ -363,7 +385,7 @@ function matchSourceElements(
     const gaps: [prev: SourceElement[], next: SourceElement[]][] = [];
     let prevAt = 0;
     let gapNext: SourceElement[] = [];
-    for (const el of segNext) {
+    for (const el of midNext) {
       const same = atBySig.get(nextSig.get(el)!);
       while (same && same.taken < same.at.length && same.at[same.taken]! < prevAt)
         same.taken++;
@@ -372,13 +394,13 @@ function matchSourceElements(
         gapNext.push(el);
         continue;
       }
-      gaps.push([segPrev.slice(prevAt, found), gapNext]);
-      matched.set(el, segPrev[found]!);
-      used.add(segPrev[found]!);
+      gaps.push([midPrev.slice(prevAt, found), gapNext]);
+      matched.set(el, midPrev[found]!);
+      used.add(midPrev[found]!);
       prevAt = found + 1;
       gapNext = [];
     }
-    gaps.push([segPrev.slice(prevAt), gapNext]);
+    gaps.push([midPrev.slice(prevAt), gapNext]);
 
     for (const [gapPrev, next] of gaps) {
       if (!gapPrev.length || !next.length) continue;

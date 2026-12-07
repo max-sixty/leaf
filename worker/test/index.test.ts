@@ -27,7 +27,7 @@ vi.mock("cloudflare:workers", () => ({
 
 import worker, { LeafSession, SessionOutbound, type Env } from "../src/index";
 import { activeCookie } from "../src/routing";
-import { STORE_FORMAT } from "../src/storage";
+import { STORE_FORMAT, sha256Hex } from "../src/storage";
 
 function executionContext(waitUntil = vi.fn()): ExecutionContext {
   return { waitUntil } as unknown as ExecutionContext;
@@ -2281,6 +2281,122 @@ describe("website page agent", () => {
         retried: true,
       });
       expect(JSON.stringify(log.mock.calls)).not.toMatch(/private|secret/);
+    } finally {
+      log.mockRestore();
+      close();
+    }
+  });
+
+  it("verifies Leaf-Body-SHA256, retries a corrupted read once without probing health, and refuses a corrupted write", async () => {
+    const { storage, close } = sqliteStorage();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { ctx, session } = await startedSession(storage);
+      let healthChecks = 0;
+      ctx.container.getTcpPort.mockImplementation(() => ({
+        fetch: async (url: string, init?: Request) => {
+          if (url === "http://container/health") {
+            healthChecks += 1;
+            return new Response("ok");
+          }
+          return forwardedContainerFetch(init!);
+        },
+      }));
+      const intactBody = "export const ok = 1;\n";
+      const intactDigest = await sha256Hex(new TextEncoder().encode(intactBody));
+      const corruptedBody = "const ok = 1;\nexport ";
+
+      // Corrupted first GET retries immediately and returns the intact body with
+      // the internal digest header stripped.
+      forwardedContainerFetch
+        .mockResolvedValueOnce(
+          new Response(corruptedBody, {
+            status: 200,
+            headers: {
+              "Content-Type": "application/javascript; charset=utf-8",
+              "Leaf-Body-SHA256": intactDigest,
+            },
+          }),
+        )
+        .mockResolvedValueOnce(
+          new Response(intactBody, {
+            status: 200,
+            headers: {
+              "Content-Type": "application/javascript; charset=utf-8",
+              "Leaf-Body-SHA256": intactDigest,
+            },
+          }),
+        );
+      const response = await session.fetch(
+        new Request(
+          "https://leaf.page/examples/triage-board/revisions/deadbeef/page/app.js",
+        ),
+      );
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe(intactBody);
+      expect(response.headers.get("Leaf-Body-SHA256")).toBeNull();
+      expect(forwardedContainerFetch).toHaveBeenCalledTimes(2);
+      expect(healthChecks).toBe(0);
+      expect(log).toHaveBeenCalledExactlyOnceWith({
+        component: "leaf-container",
+        event: "http_error",
+        method: "GET",
+        status: 502,
+        source: "corrupted",
+        detail: expect.stringContaining("digest mismatch"),
+        retried: true,
+      });
+
+      // Corruption on both attempts never delivers corrupted bytes.
+      forwardedContainerFetch.mockClear();
+      log.mockClear();
+      forwardedContainerFetch
+        .mockResolvedValueOnce(
+          new Response(corruptedBody, {
+            status: 200,
+            headers: { "Leaf-Body-SHA256": intactDigest },
+          }),
+        )
+        .mockResolvedValueOnce(
+          new Response(corruptedBody, {
+            status: 200,
+            headers: { "Leaf-Body-SHA256": intactDigest },
+          }),
+        );
+      const bothCorrupted = await session.fetch(
+        new Request(
+          "https://leaf.page/examples/triage-board/revisions/deadbeef/page/app.js",
+        ),
+      );
+      expect(bothCorrupted.status).toBe(502);
+      expect(forwardedContainerFetch).toHaveBeenCalledTimes(2);
+
+      // A corrupted non-idempotent POST is refused with 502 rather than retried.
+      forwardedContainerFetch.mockClear();
+      log.mockClear();
+      forwardedContainerFetch.mockResolvedValueOnce(
+        new Response(corruptedBody, {
+          status: 200,
+          headers: { "Leaf-Body-SHA256": intactDigest },
+        }),
+      );
+      const write = await session.fetch(
+        new Request("https://leaf.page/examples/triage-board/api/event", {
+          method: "POST",
+          body: '{"kind":"comment"}',
+        }),
+      );
+      expect(write.status).toBe(502);
+      expect(forwardedContainerFetch).toHaveBeenCalledOnce();
+      expect(log).toHaveBeenLastCalledWith({
+        component: "leaf-container",
+        event: "http_error",
+        method: "POST",
+        status: 502,
+        source: "corrupted",
+        detail: expect.stringContaining("digest mismatch"),
+        retried: false,
+      });
     } finally {
       log.mockRestore();
       close();

@@ -175,18 +175,12 @@ const storedOpen = (holderId: string): string | null => {
   return window.lfStorage?.tabStore?.get(`lf-open:${holderId}`) ?? null;
 };
 
-// Matches `views.opening(null)`: returns the matching card index when an active view,
-// URL fragment, or saved tab selection names one; otherwise -1 so the deck defaults to
-// the first waiting card once obligations arrive.
-function resolveDeckOpening(
-  holderId: string,
-  cards: readonly SourceElement[],
-  activeView: string | null | undefined,
-): number {
-  if (activeView) {
-    const idx = cards.findIndex((card) => sourceContainsId(card, activeView));
-    if (idx >= 0) return idx;
-  }
+// Matches `views.opening(null)`: returns the matching card index when the URL fragment
+// or the tab's saved card names one; otherwise -1 so the deck opens on the first waiting
+// card once obligations arrive. `Seat`'s `activeView` can't answer this: it falls back
+// to the first card when nothing names one. Every card the deck shows saves itself as
+// the tab's card, so the saved card covers any selection made before a remount.
+function resolveDeckOpening(holderId: string, cards: readonly SourceElement[]): number {
   const named: (string | null)[][] = [fragmentIds(), [storedOpen(holderId)]];
   if (isReloadNavigation()) named.reverse();
   for (const ids of named) {
@@ -1031,7 +1025,7 @@ export const Deck = Html.component({
   init: ($) => {
     const cards = cardNodesOf($.props.children);
     const id = $.props.id ?? $.props.attrs?.id ?? "";
-    const opening = resolveDeckOpening(id, cards, $.props.activeView);
+    const opening = resolveDeckOpening(id, cards);
     const open = opening >= 0 ? opening : cards.length ? 0 : null;
     const rtl = $.props.attrs?.dir === "rtl";
     return $.set({

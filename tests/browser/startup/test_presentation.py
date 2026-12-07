@@ -689,15 +689,18 @@ def test_reading_regions_read_scroll_behavior_from_the_stylesheet_and_announce_a
           const idOf = (box) => leaf.readingRegions().find(({body}) => body === box)?.id;
           const staged = document.createElement('section');
           staged.id = 'stage-host';
-          staged.attachShadow({mode: 'open'}).innerHTML = ['first', 'second'].map(id =>
-            `<div id="${id}"><div data-lf-scroll="list"></div></div>`).join('');
           const message = document.createElement('div');
           message.className = 'lf-msg-body';
           message.innerHTML =
             '<section id="in-message" data-lf-scroll="list" data-lf-bound></section>';
           main.append(staged, message);
-          staged.dispatchEvent(new CustomEvent('lf-connect',
-            {bubbles: true, composed: true, cancelable: true}));
+          // A widget's shadow tree is a stage Leaf hears, as `shadowStage` builds it.
+          leaf.shadowStage(staged, ['first', 'second'].map((id) => {
+            const holder = document.createElement('div');
+            holder.id = id;
+            holder.innerHTML = '<div data-lf-scroll="list"></div>';
+            return holder;
+          }));
           const stagedIds = [...staged.shadowRoot.querySelectorAll('[data-lf-scroll]')]
             .map(idOf);
           const messageId = idOf(message.firstElementChild);
@@ -774,52 +777,49 @@ def test_reading_regions_read_scroll_behavior_from_the_stylesheet_and_announce_a
 
 
 def test_a_pane_registers_the_body_it_holds_across_moves_and_revisions(browser, serve):
-    """A pane's region is its one body element, named after the pane: a body that
-    replaces it takes the same id, leaving the document retires it, and returning
-    restores it with the user's draft untouched, since no wrapper is built around what
-    the author wrote."""
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "a pane that moves",
-                """
-<h1>Moving pane</h1>
-<lf-pane id="moving-pane" label="Moving pane"><header>Heading</header><div id="first-body"><input value="Authored"></div></lf-pane>
-""",
-            )
-        ),
-    )
+    """A pane's region is its one body element, named after the pane: a body a
+    revision puts in its place takes the same id, leaving the document retires it, and
+    returning restores it with the user's draft untouched, since no wrapper is built
+    around what the author wrote."""
+
+    def source(body):
+        return leaf_page(
+            "a pane that moves",
+            '<h1>Moving pane</h1><lf-pane id="moving-pane" label="Moving pane">'
+            f'<header>Heading</header><div id="{body}"><input value="Authored"></div>'
+            "</lf-pane>",
+        )
+
+    page = open_page(browser, live_url(serve(source("first-body"))))
+    region = """async () => (await window.__lfCheckApi())
+      .readingRegion('lf-region:moving-pane:body')?.body.id"""
+    first = page.evaluate(region)
+    stamp_page(serve.page_dir, source("second-body"), "replace the pane's body")
+    wait_for_revision(page, 2)
+    replaced = page.evaluate(region)
     result = page.evaluate(
         """async () => {
           const leaf = await Promise.all([window.__lfWidgetApi(),window.__lfCheckApi()]).then(parts=>Object.assign({},...parts));
           const main = document.querySelector('main');
           const pane = document.querySelector('#moving-pane');
-          const first = leaf.readingRegion('lf-region:moving-pane:body')?.body.id;
           const authored = [...pane.childNodes];
-
-          const next = document.createElement('div');
-          next.id = 'second-body';
-          next.innerHTML = '<input value="Authored">';
-          pane.querySelector('#first-body').replaceWith(next);
-          await new Promise(resolve => setTimeout(resolve));
-          const replaced = leaf.readingRegion('lf-region:moving-pane:body')?.body.id;
-
           pane.querySelector('input').value = 'User draft';
-          pane.remove();
-          const retired = leaf.readingRegion('lf-region:moving-pane:body') === undefined;
-          main.append(pane);
-          const restored = leaf.readingRegion('lf-region:moving-pane:body')?.body.id;
-          const value = pane.querySelector('input').value;
-          const label = pane.getAttribute('aria-label');
-          pane.remove();
-          return {first, replaced, retired, restored, value, label,
-                  unwrapped: authored[0] === pane.firstChild};
+          // The move puts the pane back where it stood, which the write watch would
+          // read as a write that changes nothing.
+          return window.lfUnwatched(() => {
+            pane.remove();
+            const retired =
+              leaf.readingRegion('lf-region:moving-pane:body') === undefined;
+            main.append(pane);
+            const restored = leaf.readingRegion('lf-region:moving-pane:body')?.body.id;
+            return {retired, restored, value: pane.querySelector('input').value,
+                    label: pane.getAttribute('aria-label'),
+                    unwrapped: authored[0] === pane.firstChild};
+          });
         }"""
     )
+    assert (first, replaced) == ("first-body", "second-body")
     assert result == {
-        "first": "first-body",
-        "replaced": "second-body",
         "retired": True,
         "restored": "second-body",
         "value": "User draft",

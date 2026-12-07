@@ -1248,11 +1248,6 @@ def data() -> None:
     is_flag=True,
     help="store the text as given instead of parsing it as JSON",
 )
-@click.option(
-    "--name",
-    metavar="NAME",
-    help='with --raw: wrap the text as {"name": NAME, "text": ...} for text-document',
-)
 def data_set(
     page_dir: Path,
     source: str,
@@ -1260,20 +1255,17 @@ def data_set(
     body_file,
     contract: str | None,
     raw: bool,
-    name: str | None,
 ) -> dict:
     """Validate and replace SOURCE with one complete value."""
     from leaf.records.page_data import cmd_data_set
 
-    if name is not None and not raw:
-        raise click.UsageError("--name requires --raw")
     if raw:
         body = read_body(text, body_file)
         if body is None:
             from leaf.base.piped_input import NO_BODY
 
             raise click.ClickException(f"no text given ({NO_BODY})")
-        value = {"name": name, "text": body} if name is not None else body
+        value = body
     else:
         value = json_body(text, body_file)
     return cmd_data_set(page_dir, source, value, contract=contract)

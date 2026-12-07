@@ -7,8 +7,9 @@
  *   draws all governed `Source` children declaratively via `drawSource`.
  * - At Skim, `planSkim` computes folded runs and gap markers (`⋯`) purely over `Source`
  *   and the snapshotted open awaiting obligations; folded blocks receive
- *   `data-lf-dial-folded`, `hidden="until-found"`, and a `beforematch` reveal handler,
- *   and `.lf-dial-more` buttons render inline after each gap's last block in its box.
+ *   `data-lf-dial-folded` and `hidden="until-found"`, a `beforematch` on any of them
+ *   opens its whole gap, and `.lf-dial-more` buttons render inline after each gap's
+ *   last block in its box.
  * - At Everything (`all`), authored-closed `<details>` receive `open=""` and
  *   `data-lf-dial-opened` via `drawSource`.
  * - Depth persists via `Kept` (`kept: ["depth"]`), and reading-place preservation
@@ -989,6 +990,16 @@ const DialPage = Mount.makeStream(
           return { name: PREVIEWS[depth], at: bar, serial };
         };
         for (const [depth, radio] of radios) radio.lfPreview = () => read(depth);
+        // Find-in-page, a fragment or travel to a comment opening one folded block
+        // opens the whole gap holding it.
+        listen(root, "beforematch", (event) => {
+          const fold =
+            event.target instanceof Element
+              ? event.target.closest(`[${FOLDED}]`)
+              : null;
+          const gap = fold?.getAttribute(FOLDED);
+          if (gap) send(Message.GapFound({ gap }));
+        });
         for (const target of [bar, ...radios.map(([, radio]) => radio)])
           listen(target, "lf-preview-ended", (event) => {
             if (event instanceof CustomEvent && ended(event.detail))
@@ -1365,9 +1376,6 @@ const Dial = Html.component({
           out.push(
             drawSource(h, child, {
               ...(Object.keys(attrs).length > 0 && { attrs }),
-              ...(token !== undefined && {
-                on: { beforematch: () => Message.GapFound({ gap: token }) },
-              }),
               ...(hasNested && { children: drawGoverned(child.children) }),
             }),
           );

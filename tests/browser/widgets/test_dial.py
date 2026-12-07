@@ -41,8 +41,9 @@ def section(name, paragraphs):
 SECTIONS = ("impact", "cause", "fix", "timeline", "method", "owners", "followups")
 DIAL_PAGE = leaf_page(
     "Dial",
-    '<h1>Report</h1><p class="lf-lede">What happened.</p><lf-dial id="dial"></lf-dial>'
-    + "".join(section(name, 3) for name in SECTIONS),
+    '<h1>Report</h1><p class="lf-lede">What happened.</p><lf-dial id="dial">'
+    + "".join(section(name, 3) for name in SECTIONS)
+    + "</lf-dial>",
 )
 
 
@@ -134,13 +135,14 @@ def test_each_gap_keeps_its_fold_after_a_gist_is_closed(browser, serve):
         serve(
             leaf_page(
                 "Dial",
-                '<h1>Report</h1><lf-dial id="dial"></lf-dial>'
+                '<h1>Report</h1><lf-dial id="dial">'
                 '<section><h2>Cause</h2><p class="gist">The cache missed.</p>'
                 '<p id="a1">The key changed.</p><p id="a2">The hit rate fell.</p>'
                 "<details open><summary>Key numbers</summary>"
                 '<p class="gist">Every checkout read the database.</p></details>'
                 '<p id="a3">The replicas fell behind.</p><p id="a4">Retries doubled.</p>'
-                '<p class="gist"><a href="#a4">Read about retries</a>.</p></section>',
+                '<p class="gist"><a href="#a4">Read about retries</a>.</p></section>'
+                "</lf-dial>",
             )
         ),
     )
@@ -457,12 +459,13 @@ def test_a_folded_block_that_sets_its_own_height_takes_no_room(browser, serve):
         serve(
             leaf_page(
                 "Dial",
-                '<h1>Report</h1><lf-dial id="dial"></lf-dial>'
+                '<h1>Report</h1><lf-dial id="dial">'
                 '<section id="flow"><h2>Flow</h2>'
                 '<p class="gist" id="flow-gist">Every order ends in one queue.</p>'
                 '<div id="drawn">A sized block.</div></section>'
                 '<section id="next"><h2 id="next-heading">Next</h2>'
-                '<p class="gist">The warehouse picks in order.</p></section>',
+                '<p class="gist">The warehouse picks in order.</p></section>'
+                "</lf-dial>",
                 head="<style>#drawn { block-size: 240px; min-block-size: 170px; }</style>",
             )
         ),
@@ -498,7 +501,7 @@ def test_skim_keeps_what_the_author_marks_whatever_it_is(browser, serve):
             leaf_page(
                 "Dial",
                 '<h1>Report</h1><p class="lf-lede">What happened.</p>'
-                '<lf-dial id="dial"></lf-dial>'
+                '<lf-dial id="dial">'
                 '<section id="cause"><h2 id="cause-heading">Cause</h2>'
                 '<p class="gist" id="cause-gist">The key changed.</p>'
                 '<p id="cause-0">How the key changed.</p>'
@@ -543,7 +546,7 @@ def test_skim_keeps_what_the_author_marks_whatever_it_is(browser, serve):
                 f'<figure id="method-figure">{SQUARE}</figure>'
                 '<details id="method-raw"><summary>Raw</summary><h3>Runs</h3>'
                 f'<figure class="gist" id="raw-figure">{SQUARE}</figure></details>'
-                "</section>",
+                "</section></lf-dial>",
             )
         ),
     )
@@ -608,9 +611,9 @@ def test_a_dial_in_a_sidebar_page_s_body_governs_the_body_alone(browser, serve):
                 '<aside id="route"><div class="layout-track">'
                 '<lf-toc id="contents"></lf-toc></div></aside>'
                 '<div class="layout-column" id="body"><h1>Report</h1>'
-                '<p class="lf-lede">What happened.</p><lf-dial id="dial"></lf-dial>'
+                '<p class="lf-lede">What happened.</p><lf-dial id="dial">'
                 + "".join(section(name, 3) for name in SECTIONS)
-                + "</div>",
+                + "</lf-dial></div>",
                 layout="sidebar",
             )
         ),
@@ -639,7 +642,7 @@ def test_a_section_without_a_gist_folds_whole(browser, serve):
             leaf_page(
                 "Dial",
                 '<hgroup id="title"><h1>Report</h1></hgroup>'
-                '<p class="lf-lede">What happened.</p><lf-dial id="dial"></lf-dial>'
+                '<p class="lf-lede">What happened.</p><lf-dial id="dial">'
                 '<section id="cause"><h2>Cause</h2>'
                 '<p class="gist" id="cause-gist">The key changed.</p>'
                 '<section id="detail"><h3 id="detail-heading">Detail</h3>'
@@ -651,7 +654,8 @@ def test_a_section_without_a_gist_folds_whole(browser, serve):
                 '<p class="gist">Checkout slowed.</p></section>'
                 '<h2 id="fix-heading">Fix</h2><p class="gist">Roll back.</p>'
                 '<h3 id="steps-heading">Steps</h3><p id="steps-0">First this.</p>'
-                '<h2 id="appendix-heading">Appendix</h2><p id="appendix-0">Raw.</p>',
+                '<h2 id="appendix-heading">Appendix</h2><p id="appendix-0">Raw.</p>'
+                "</lf-dial>",
             )
         ),
     )

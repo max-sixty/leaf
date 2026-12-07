@@ -876,11 +876,14 @@ def put_on_me_row(page, built):
     page.mouse.move(*ASIDE)
 
 
-def put_on_me(back_from=None, answer=None):
+def put_on_me(back_from=None, answer=None, finger=False):
     """On Me open in the panel and scrolled with the wheel past its first cards, the
     pointer resting on Ask 6's card, or on its `answer` where one is named. No card
     holds a message for Leaf's reader to draw, and nothing the user does after the
-    opening or tab press repaints the panel.
+    opening or tab press repaints the panel. With `finger`, a finger touches the page
+    beside the panel before the mouse comes to rest, and the browser cancels it once
+    the mouse is there, as on a device with both: the mouse's point is still where the
+    user stands.
 
     With `back_from`, On Me was first turned to that tab and back, which draws its list
     afresh by one of two paths: back from On <agent>, the same view draws On Me's cards
@@ -898,6 +901,8 @@ def put_on_me(back_from=None, answer=None):
             expect(cards).to_have_count(0)
             tabs.filter(has_text="On Me").click()
             expect(cards).to_have_count(ASKS)
+        # The wheel goes where the view stands once its opening clip has finished.
+        panel_settled(page, view="queue")
         view = page.locator(".lf-floating-panel .lf-fp-view")
         box = view.bounding_box()
         page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
@@ -907,7 +912,19 @@ def put_on_me(back_from=None, answer=None):
         card = cards.filter(has_text="Ask 6:")
         target = card.get_by_role("button", name=answer) if answer else card
         expect(target).to_be_in_viewport()
+        touch = page.context.new_cdp_session(page) if finger else None
+        if touch:
+            point = dict(zip("xy", ASIDE, strict=True))
+            touch.send(
+                "Input.dispatchTouchEvent",
+                {"type": "touchStart", "touchPoints": [point]},
+            )
         target.hover()
+        if touch:
+            touch.send(
+                "Input.dispatchTouchEvent", {"type": "touchCancel", "touchPoints": []}
+            )
+            touch.detach()
 
     return put
 
@@ -915,12 +932,7 @@ def put_on_me(back_from=None, answer=None):
 def on_me_north(ask):
     """The answer North on the card of Ask `ask`: the control itself, so an answer
     moving inside a card that stands still moves the place too."""
-    return f"""() => {{
-      const card = [...document.querySelectorAll('.lf-fp-on-item')]
-        .find((each) => each.textContent.includes('Ask {ask}:'));
-      return card && [...card.querySelectorAll('button')]
-        .find((press) => press.textContent.includes('North')) || null;
-    }}"""
+    return Found(f'.lf-fp-on-item[data-lf-key="widget:ways-{ask}"] button', "North")
 
 
 def lift_finger_over(page, control, scroller=None):
@@ -1361,6 +1373,13 @@ PLACES = [
         on_me_north(6),
         {"ask above": "p-16"},
         engines=BOTH_ENGINES,
+    ),
+    Place(
+        "on-me-answer-finger-cancelled",
+        "decisions",
+        put_on_me(answer="North", finger=True),
+        on_me_north(6),
+        {"ask above": "p-16"},
     ),
     Place(
         "on-me-swiped",

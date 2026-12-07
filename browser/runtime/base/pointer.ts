@@ -3,6 +3,8 @@
 import { isNode } from "../lib/shadow-tree.js";
 let x = -1;
 let y = -1;
+// The pointer that gave the position, by its `pointerId`.
+let source: number | null = null;
 
 // Read pointer events rather than legacy mouse events, whose client coordinates are
 // rounded away from the point the browser hit-tested. A snapshot keeps consumers from
@@ -10,6 +12,7 @@ let y = -1;
 const remember = (ev: PointerEvent) => {
   x = ev.clientX;
   y = ev.clientY;
+  source = ev.pointerId;
 };
 document.addEventListener("pointermove", remember, { capture: true });
 // A finger can arrive already down, with no preceding pointermove. The press is its
@@ -17,10 +20,12 @@ document.addEventListener("pointermove", remember, { capture: true });
 document.addEventListener("pointerdown", remember, { capture: true });
 // A mouse that left the window stands over nothing in it, as `:hover` says once it
 // goes: the browser sends `pointerout` with nothing to relate it to. A finger's out,
-// after every lift, keeps its tap's position. A finger the browser takes over, as it
-// does to scroll, ends in `pointercancel` rather than a tap, and what stood under the
-// point it set off from has moved away, so it stands over nothing here, as a mouse
-// that left does.
+// after every lift, keeps its tap's position. A pointer the browser takes over, as it
+// does to scroll with a finger or a pen, ends in `pointercancel` rather than a press,
+// and what stood under the point it set off from has moved away, so where that
+// pointer gave the position, the user stands over nothing here, as with a mouse that
+// left. Another pointer's cancel, such as a finger's while a mouse moves, leaves the
+// position its own pointer gave.
 document.addEventListener(
   "pointerout",
   (ev) => {
@@ -31,7 +36,7 @@ document.addEventListener(
 document.addEventListener(
   "pointercancel",
   (ev) => {
-    if (ev.pointerType === "touch") x = y = -1;
+    if (ev.pointerId === source) x = y = -1;
   },
   { capture: true },
 );

@@ -30,6 +30,7 @@ from leaf.base import state as state_model
 from leaf.base.harnesses import antigravity as antigravity_model
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
+from leaf.pages import hosting as hosting_model
 
 
 @pytest.fixture
@@ -40,7 +41,6 @@ def agy_claimed(page_dir, monkeypatch):
     monkeypatch.setenv("ANTIGRAVITY_CONVERSATION_ID", sid)
     record_claim(page_dir, id=sid, harness="antigravity", agent="Antigravity")
     serving(page_dir, 1)
-    session_model.cmd_waiting(page_dir)
     return page_dir, sid
 
 
@@ -1260,7 +1260,6 @@ def test_started_server_includes_sidecar_url_only_in_antigravity_desktop_app(
     omits it in `agy` CLI or other harnesses."""
     from leaf.base import findings as findings_model
     from leaf.base.harnesses.claude_code import ClaudeCodeHarness
-    from leaf.pages import hosting as hosting_model
 
     url = "http://127.0.0.1:4321/?key=k"
     desktop_pid = os.getpid()

@@ -213,7 +213,7 @@ def constructed_content(
                 owner["attrs"].pop(record["attr"], None)
             else:
                 owner["attrs"][record["attr"]] = value
-        elif kind == "position" and event["id"] not in projection.absorbed:
+        elif kind == "position":
             owner.setdefault("authored", {})["placement"] = {"parent": parents[unit]}
             placed[(widget, event["action"])] = record
 

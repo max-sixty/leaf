@@ -65,7 +65,7 @@ const reading = (events, restated = []) => {
                 scope: "page",
                 value: "decide",
                 restated,
-                absorbed: false,
+                rank: null,
                 stands: true,
               })),
               actions: events.map((event) => event.id),

@@ -37,7 +37,7 @@ state (`waiting`, `later`, `on_hold`, `closed`) from its live execution lease
 
 - `waiting`: ready for work now (`state="waiting"`), with no active start lease;
   default for `leaf task create` and `leaf thread reply --todo`, written by `leaf task
-  status … active`, and where `leaf page open` (`status`) puts down an active start
+  status … active`, and where a `status` declaration puts down an active start
   lease. Wakes once on idle when not running.
 - `later`: deferred backlog (`state="later"`), set via `leaf task create --status later`,
   `leaf thread reply --todo … --later`, `leaf task status … later`, or newly created
@@ -122,7 +122,7 @@ _OPEN_LOG_STATES: tuple[TodoLogState, ...] = ("waiting", "later", "on_hold", "st
 _TERMINAL_STATES = frozenset({"done", "failed", "dropped"})
 
 # Canonical durable transition table for a to-do's log state. `closed` is terminal;
-# `status` (`leaf page open`) puts down only active starts (`started -> waiting`),
+# a `status` declaration puts down only active starts (`started -> waiting`),
 # leaving durable states (`waiting`, `later`, `on_hold`) intact.
 TODO_TRANSITIONS: dict[tuple[TodoLogState, TodoAction], TodoLogState] = {
     **{(state, "start"): "started" for state in _OPEN_LOG_STATES},

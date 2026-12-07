@@ -480,13 +480,13 @@ export const OpenPanel = Command.make(
       const tab = open && Option.getOrNull(yield* refs.lookup(TabRef.at(open.id)));
       const switched = open !== null && open !== previous;
       // A box's own switch made while its strip (or thin-width bar) is pinned opens the
-      // panel at its start.
-      const head = bar && bar.checkVisibility() ? bar : strip;
+      // panel at its start. Only check bar visibility when a press or step could pin.
       const pinned =
         switched &&
         (how === "press" || how === "step") &&
         !flow &&
-        host.getBoundingClientRect().top < head.getBoundingClientRect().top - 1;
+        host.getBoundingClientRect().top <
+          (bar && bar.checkVisibility() ? bar : strip).getBoundingClientRect().top - 1;
       if (switched) {
         if (how !== "reveal") viewsOf(host).show(open);
         revealFlash.get(host)?.cancel();

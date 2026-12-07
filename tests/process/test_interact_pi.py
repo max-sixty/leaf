@@ -28,9 +28,9 @@ from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.harnesses import pi as pi_model
 from leaf.base.json_block import json_block
 from leaf.base.refusals import Refused
-from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
 from leaf.log.interaction_log import read_interactions
+from leaf.pages import hosting as hosting_model
 from leaf.records import transaction as transaction_model
 from leaf.serving import event_endpoint as endpoint_model
 
@@ -175,7 +175,7 @@ def start_pi_fixture(page_dir, monkeypatch, spawn, sessionless):
         monkeypatch.setenv("LEAF_PI_PID", str(driven.pid))
         transaction_model.claim_page(page_dir)
         serving(page_dir, 1)
-        session_model.cmd_waiting(page_dir)
+        hosting_model.handoff_page(page_dir)
         driven.emit("session_start", idle=True, reason="startup")
         return driven
 

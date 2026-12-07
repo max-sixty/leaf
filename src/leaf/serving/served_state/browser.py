@@ -117,9 +117,7 @@ def browser_state(
     active_registry = active_page.registry
     withdrawn = durable.log.withdrawn
     threads = durable.threads
-    undo_reading = UndoReading(
-        events, withdrawn=withdrawn, absorbed=active_page.projection.absorbed
-    )
+    undo_reading = UndoReading(events, withdrawn=withdrawn)
     workflows = work.workflows
 
     words = GestureWords(events, active_registry, revisions or readings.__getitem__)

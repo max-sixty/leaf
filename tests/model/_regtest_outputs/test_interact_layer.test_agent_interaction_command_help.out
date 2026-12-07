@@ -6,9 +6,9 @@ Usage: leaf wait [OPTIONS] PAGE
 
   Print one page's complete ordered batch, thread context, and response
   requirements as an immutable delivery, whose `acknowledge` says how to confirm
-  it. `leaf delivery read <id>` reads that same delivery. Where the harness's
-  hook carries input into the turn, as in Claude Code, print one line naming the
-  page with new input instead, and end.
+  it. `leaf delivery read <id>` rereads that same delivery without confirming
+  it. Where the harness's hook carries input into the turn, as in Claude Code,
+  print one line naming the page with new input instead, and end.
 
 Options:
   --help  Show this message and exit.
@@ -16,20 +16,23 @@ Options:
 ## leaf delivery read --help
 Usage: leaf delivery read [OPTIONS] DELIVERY_ID
 
-  Print DELIVERY_ID, or one part of a large one, without confirming it.
+  Print DELIVERY_ID, or one part of a large one.
 
-  Each part except the last gives the command for the next part in `next`; the
-  last gives in `acknowledge` how to confirm the delivery.
+  Follow each part's `next` command. Reading the last part confirms receipt,
+  unless `--no-ack` is given or the delivery's `acknowledge` names its own
+  command, as `leaf wait`'s does.
 
 Options:
   --part INTEGER RANGE  this numbered part of a large delivery  [x>=1]
+  --no-ack              print without confirming receipt (for read-only
+                        inspection)
   --help                Show this message and exit.
 
 ## leaf delivery ack --help
 Usage: leaf delivery ack [OPTIONS] DELIVERY_ID
 
   Confirm that every part of DELIVERY_ID is in your context, so its updates read
-  Delivered.
+  Delivered. Run it where a delivery's `acknowledge` names it.
 
 Options:
   --help  Show this message and exit.
@@ -68,14 +71,43 @@ Usage: leaf page claim [OPTIONS] PAGE
   server.
 
   Delivery is ready before ownership moves; renewing an older page protocol
-  still restarts a running server under this Leaf. A watch another session runs
-  on PAGE stops watching it. --manual-delivery leaves delivery to your explicit
-  leaf wait.
+  still restarts a running server under this Leaf. Also activates saved source,
+  reopens a closed page, and reports `on_user`, `on_agent`, and `source_error`.
+  A watch another session runs on PAGE stops watching it.
 
 Options:
-  --manual-delivery  claim for an explicit leaf wait watcher instead of
-                     preparing harness delivery
-  --help             Show this message and exit.
+  --help  Show this message and exit.
+
+## leaf server start --help
+Usage: leaf server start [OPTIONS] PAGE
+
+  Start a page's server and print its URL.
+
+  Returns once the server and this harness's watcher are ready; the server
+  itself keeps running in a session of its own. `leaf server stop` takes one
+  down, and a session server goes down with the session that claimed it besides.
+  A page already served reconnects delivery and prints that server's URL,
+  restarting it in place where another Leaf started it or `--host` or
+  `--lifetime persistent` changes how it serves. A persistent server claims no
+  page, reopens nothing, and prepares no agent delivery. Beside the URL it
+  prints the server's lifetime and the Leaf serving it; a session server also
+  activates saved source, reopens a closed page, and prints `on_user`,
+  `on_agent`, and `source_error`.
+
+Options:
+  --lifetime [session|persistent]
+                                  session: claimed by this agent session, ending
+                                  when no live session claims the page
+                                  (persistent from a shell outside any session);
+                                  persistent: declines the session claim, so
+                                  only `leaf server stop` ends it, for a page
+                                  kept up across sessions  [default: session]
+  --host NAME                     bind every interface and put NAME in the URL,
+                                  for a user the derived address can't reach;
+                                  recorded in service.json. A page with no
+                                  service.json takes NAME from `host` in
+                                  ~/.config/leaf/config.toml where that is set
+  --help                          Show this message and exit.
 
 ## leaf thread summarize --help
 Usage: leaf thread summarize [OPTIONS] PAGE
@@ -95,18 +127,6 @@ Options:
                      neither option, from piped stdin
   --label TEXT       a name for the folded range, leading the summary
   --help             Show this message and exit.
-
-## leaf page open --help
-Usage: leaf page open [OPTIONS] PAGE
-
-  Keep PAGE available for feedback and put down current work.
-
-  This clears every task start; to-dos and unanswered updates stay owed. To
-  request an answer, send a thread message with --obligation so the question
-  appears in On Me. Opening a page creates no obligation.
-
-Options:
-  --help  Show this message and exit.
 
 ## leaf page close --help
 Usage: leaf page close [OPTIONS] PAGE

@@ -1,16 +1,9 @@
-# Opening a page names unanswered work until the reply settles it.
+# Claiming a page names unanswered work until the reply settles it.
 
 before reply:
   exit: 0
   status:
-    kind: status
-    author: agent
-    agent: Claude
     session: s1
-    state: open
-    id: event-2
-    attention: false
-    seq: 2
     on_user: 0
     on_agent: 1
     source_error: null
@@ -21,20 +14,13 @@ before reply:
           answers: ["`leaf thread reply <answer.ref>` with the `answer.ref` that `leaf wait <page>` delivers for event-1"]
         text: >-
           1 user update with no answer (`leaf thread reply <answer.ref>` with the
-          `answer.ref` that `leaf wait <page>` delivers for event-1); opening the
-          page does not answer them
+          `answer.ref` that `leaf wait <page>` delivers for event-1); serving or
+          claiming the page does not answer them
 
 after reply:
   exit: 0
   status:
-    kind: status
-    author: agent
-    agent: Claude
     session: s1
-    state: open
-    id: event-4
-    attention: false
-    seq: 4
     on_user: 0
     on_agent: 0
     source_error: null

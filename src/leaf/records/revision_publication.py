@@ -36,6 +36,7 @@ reading parses the replaced version for it.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, NamedTuple
 
 from leaf.base.files import latest_revision, list_revisions
@@ -45,7 +46,11 @@ from leaf.records.authored_checks.source_history import (
     PredecessorReading,
     revision_reanchors,
 )
-from leaf.records.event_contracts import OpenTransaction, append_admitted
+from leaf.records.event_contracts import (
+    OpenTransaction,
+    append_admitted,
+    append_all_admitted,
+)
 from leaf.records.page_view import CandidatePageView
 from leaf.source.revision_artifact import (
     publish_artifact,
@@ -125,7 +130,7 @@ def finish_publications(page: OpenTransaction, publications: list[dict]) -> None
         publish_artifact(page.page_dir, event["publication"], reading)
 
 
-def _publish_checked_source(page, checked, event=None):
+def _publish_checked_source(page, checked, event=None, *, follow: Sequence[dict] = ()):
     activation = planned_activation(page.page_dir, checked)
     if activation.error:
         return activation, None
@@ -155,10 +160,13 @@ def _publish_checked_source(page, checked, event=None):
             **({"publication": publication} if publication else {}),
             **history,
         }
-        # A note may take back the decision that resolved a quoted thread. Read
-        # its effects from the admitted log, as interrupted publication does,
-        # before making the revision discoverable.
-        accepted, _ = append_admitted(page, event, view=view)
+        # A note may take back the decision that resolved a quoted thread, and a
+        # reply may close it (`--resolve`) or start its to-do (`--running`). Admit
+        # them together before reading reanchors or making the revision discoverable.
+        if follow:
+            accepted, *_ = append_all_admitted(page, [event, *follow], view=view)
+        else:
+            accepted, _ = append_admitted(page, event, view=view)
         previous = checked.revision.active if activation.created else revision
         predecessor = PredecessorReading(
             previous,
@@ -197,10 +205,15 @@ def activate_checked_source(page: OpenTransaction, checked: SourceCheck) -> Acti
 
 
 def publish_checked_event(
-    page: OpenTransaction, checked: SourceCheck, event: dict
+    page: OpenTransaction,
+    checked: SourceCheck,
+    event: dict,
+    *,
+    follow: Sequence[dict] = (),
 ) -> dict:
-    """Publish checked inputs and their required reply or version note as one transition."""
-    activation, accepted = _publish_checked_source(page, checked, event)
+    """Publish checked inputs and their required reply or version note (plus any
+    atomic follow-up events such as `resolve` or `start`) as one transition."""
+    activation, accepted = _publish_checked_source(page, checked, event, follow=follow)
     if activation.error:
         raise ValueError(activation.error)
     return accepted

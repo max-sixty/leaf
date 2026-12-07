@@ -245,10 +245,10 @@ def test_an_open_part_wears_a_tab_panels_ring_on_its_own_edge(browser, serve):
         leaf_page(
             "Parts",
             '<h1>Parts</h1><lf-parts id="parts">'
-            f'<lf-part id="first" label="First"><article class="layout-column">{para}'
-            "</article></lf-part>"
-            '<lf-part id="second" label="Second"><article class="layout-column">'
-            "<p>Second.</p></article></lf-part></lf-parts>",
+            f'<lf-part id="first" label="First" class="layout-column">{para}'
+            "</lf-part>"
+            '<lf-part id="second" label="Second" class="layout-column">'
+            "<p>Second.</p></lf-part></lf-parts>",
             layout=None,
         )
     )

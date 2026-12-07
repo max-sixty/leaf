@@ -395,15 +395,26 @@ export function misplacedBoxes() {
   const pageBox = (el) =>
     !uiInside(el, main) ||
     el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-  // The shell the Layout's box stands in: `body`, or a `main` holding it.
-  const shell = main.parentElement ?? document.body;
+  // The shell the Layout's box stands in: `body`, or a `main` holding it. Walk past
+  // any `display: contents` ancestor (such as `lf-parts` when its parts sit in `main`'s
+  // grid), and trim `--lf-parts-list` (0px outside the parts grid) from the start edge.
+  let shell = main.parentElement ?? document.body;
+  while (shell.parentElement && getComputedStyle(shell).display === "contents") {
+    shell = shell.parentElement;
+  }
   const shellStyle = getComputedStyle(shell);
+  const rail = parseFloat(shellStyle.getPropertyValue("--lf-parts-list")) || 0;
+  const rtl = shellStyle.direction === "rtl";
   // Inside the shell's border, scrollbar gutters and padding, which are in the shell's
   // own pixels, carried to the window's through any transform on the shell or around it.
   const { left: roomLeft, right: roomRight } = innerBox(shell, {
-    left: shell.clientLeft + parseFloat(shellStyle.paddingLeft),
+    left: shell.clientLeft + parseFloat(shellStyle.paddingLeft) + (rtl ? 0 : rail),
     top: shell.clientTop,
-    right: shell.clientLeft + shell.clientWidth - parseFloat(shellStyle.paddingRight),
+    right:
+      shell.clientLeft +
+      shell.clientWidth -
+      parseFloat(shellStyle.paddingRight) -
+      (rtl ? rail : 0),
     bottom: shell.clientTop + shell.clientHeight,
   });
   const { isMarginContent, left, marginElements, right } = marginReading(

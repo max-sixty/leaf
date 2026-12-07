@@ -7,6 +7,7 @@ import re
 import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
+from render_cases_interaction import live_url
 from render_cases_navigation import source_revision
 from render_cases_widgets import LONG_LINE_DIFF_PAGE
 from render_harness import (
@@ -21,7 +22,9 @@ from render_harness import (
     select,
     select_words,
     sending,
+    stamp_page,
     told,
+    wait_for_revision,
     write,
 )
 
@@ -2274,3 +2277,104 @@ print("no notes")
     expect(page.locator("#freeze")).to_be_hidden()
     page.emulate_media(media="print")
     expect(page.locator("#freeze")).to_be_visible()
+
+
+def test_plain_text_script_bodies_render_unescaped_across_widgets(browser, serve):
+    """`<script type="text/plain">` lets `lf-code`, `lf-chart`, `lf-diagram`, `lf-draft`,
+    `lf-text-document`, and `lf-diff` carry unescaped `-->`, `<`, `>`, and `&` with the
+    same leading-newline handling as `<pre>`, and edits live-revise in place."""
+    url = serve(
+        leaf_page(
+            "Raw bodies",
+            """
+            <h1 id="t">Raw bodies</h1>
+            <lf-code id="raw-code" class="language-typescript"><script type="text/plain">
+function check<T>(x: number, y: number): boolean {
+  return x < 10 && y > 0;
+}
+</script></lf-code>
+            <lf-chart id="raw-chart"><script type="text/plain">
+{
+  ariaLabel: "Values where x < 10 & y > 0",
+  marks: [
+    Plot.barY(
+      [{name: "A & B", value: 3}, {name: "C > D", value: 5}],
+      {x: "name", y: "value", fill: "var(--lf-series-1)"}
+    )
+  ]
+}
+</script></lf-chart>
+            <lf-diagram id="raw-diagram"><script type="text/plain">
+flowchart LR
+  accTitle: Raw arrows & labels
+  accDescr: Input flows to Output
+  In["x < 10 & y > 0"] --> Out["done"]
+</script></lf-diagram>
+            <lf-draft id="raw-draft"><script type="text/plain">
+**Keep** `a < b & c > d`.</script></lf-draft>
+            <lf-text-document id="raw-doc" label="notes.md" preview="markdown"><script type="text/plain">
+# Notes
+
+Check `x < 10 && y > 0`.
+</script></lf-text-document>
+            <lf-diff id="raw-diff"><script type="text/plain">
+diff --git a/check.ts b/check.ts
+--- a/check.ts
++++ b/check.ts
+@@ -1 +1 @@
+-if (x < 10 && y > 0)
++if (x <= 10 && y >= 0)
+</script></lf-diff>
+            """,
+        ),
+    )
+    page = open_page(browser, live_url(url))
+
+    # lf-code renders unescaped generics/operators and syntax-colors them.
+    code = page.locator("#raw-code")
+    expect(code).to_contain_text("function check<T>(x: number, y: number): boolean")
+    expect(code).to_contain_text("return x < 10 && y > 0;")
+    assert code.locator(".lf-code-line span[style]").count() > 0
+
+    # lf-chart renders its Plot SVG with the unescaped aria-label and labels.
+    chart = page.locator("#raw-chart svg")
+    expect(chart).to_be_visible()
+    expect(chart).to_have_attribute("aria-label", "Values where x < 10 & y > 0")
+    expect(chart).to_contain_text("A & B")
+    expect(chart).to_contain_text("C > D")
+
+    # lf-diagram renders Mermaid arrows (`-->`) and `<`/`&`/`>` node text.
+    diagram = page.locator("#raw-diagram svg")
+    expect(diagram).to_be_visible()
+    expect(diagram).to_contain_text("x < 10 & y > 0")
+
+    # lf-draft renders Markdown with unescaped code span and no spurious leading newline.
+    draft = page.locator("#raw-draft")
+    expect(draft.locator("strong")).to_have_text("Keep")
+    expect(draft.locator("code")).to_have_text("a < b & c > d")
+
+    # lf-text-document previews Markdown and shows raw source on its Source tab.
+    doc = page.locator("#raw-doc")
+    expect(doc.get_by_role("heading", name="Notes")).to_be_visible()
+    expect(doc.locator(".lf-text-document-preview code")).to_have_text(
+        "x < 10 && y > 0"
+    )
+
+    # lf-diff renders unescaped `<`, `>`, `&` on old and new lines.
+    diff = page.locator("#raw-diff")
+    expect(diff).to_contain_text("if (x < 10 && y > 0)")
+    expect(diff).to_contain_text("if (x <= 10 && y >= 0)")
+
+    # Editing a `<script type="text/plain">` body live-revises in place without reload.
+    page.evaluate("window.__sameDocument = true")
+    source_path = serve.page_dir / "index.html"
+    stamp_page(
+        serve.page_dir,
+        source_path.read_text().replace(
+            "return x < 10 && y > 0;", "return x < 20 && y > 1;"
+        ),
+        "update raw script body",
+    )
+    wait_for_revision(page, 2)
+    expect(code).to_contain_text("return x < 20 && y > 1;")
+    assert page.evaluate("window.__sameDocument") is True

@@ -22,6 +22,7 @@ import { widgetImports } from "../state/widget-imports.js";
 import { revealLayer, sameLayer } from "../transport/layer-client.js";
 import { watchCodeBlocks } from "./code-copy.js";
 import { watchHeadingLinks } from "./heading-links.js";
+import { watchMediaImages } from "./media.js";
 import { buildPageSource, mountPage, runHeadScripts } from "./leaf-root.js";
 import { watchNativeContent, watchQuietWords } from "./native-content.js";
 import { loadDeclaredMarkdown } from "./page-markdown.js";
@@ -118,6 +119,7 @@ export async function upgradeWidgets({
     watchQuietWords();
     watchCodeBlocks();
     watchHeadingLinks();
+    watchMediaImages();
     watchRootHeaders();
     const presenting = presentation.present();
     presenting.resolve(dressCode(scope));

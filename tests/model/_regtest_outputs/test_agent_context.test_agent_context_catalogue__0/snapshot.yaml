@@ -3,15 +3,15 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 3395
-      handling_bytes: 1899
+      total_bytes: 3312
+      handling_bytes: 1831
       threads_bytes: 454
-      events_bytes: 529
+      events_bytes: 520
     reply_with_dead_progress_and_summary:
-      total_bytes: 4143
-      handling_bytes: 2018
+      total_bytes: 4060
+      handling_bytes: 1950
       threads_bytes: 1033
-      events_bytes: 498
+      events_bytes: 489
     resolve_only:
       total_bytes: 1704
       handling_bytes: 489
@@ -22,16 +22,16 @@ budget_summary:
       handling_bytes: 339
       threads_bytes: 2
       events_bytes: 668
-  delivery_clauses_distinct_count: 34
-  delivery_clauses_distinct_total_chars: 11128
+  delivery_clauses_distinct_count: 33
+  delivery_clauses_distinct_total_chars: 11054
   typical_event_clause_chars:
-    comment_untitled: 1839
-    reply_titled: 1856
-    reaction_on_reply: 2459
+    comment_untitled: 1782
+    reply_titled: 1890
+    reaction_on_reply: 2493
     action_page_obligation: 780
-    action_in_thread: 1907
+    action_in_thread: 1941
     resolve: 476
-    edit_rewrite: 2153
+    edit_rewrite: 2187
   delivery_framing_chars:
     inline_opening: 79
     pointer_opening_one: 200
@@ -127,152 +127,146 @@ delivery_clauses_index:
       - {"required": ["unsent"]}
     opening: The user wrote this while unsubmitted widget work stood
   c08:
-    chars: 91
-    applies_to: [handling.comment, handling.reply]
-    when:
-      - {"required": ["thread", "answer"], "properties": {"thread": {"required": ["title"], "properties": {"title": {"type": "null"}}}, "answer": {"properties": {"kind": {"const": "reply"}}}}}
-    opening: The thread has no title yet. Name its subject with
-  c09:
     chars: 108
     applies_to: [handling.reply]
     when: [always]
     opening: The batch's `threads` holds the thread's context; `leaf
-  c10:
+  c09:
     chars: 244
     applies_to: [handling.reply]
     when:
       - {"required": ["thread"], "properties": {"thread": {"required": ["summary_hint"]}}}
     opening: This thread's entry in the batch's `threads` has a
-  c11:
+  c10:
     chars: 730
     applies_to: [handling.reply]
     when:
       - {"required": ["settled"]}
     opening: The user's message answered your questions in `settled`,
-  c12:
-    chars: 373
+  c11:
+    chars: 356
     applies_to: [handling.reply]
     when:
       - {"required": ["waiting"]}
     opening: Your questions in `waiting`, asked with a widget in this
-  c13:
+  c12:
     chars: 405
     applies_to: [handling.edit]
     when:
       - {"properties": {"text": {"minLength": 1}}}
     opening: 'The user rewrote their message `message`: `text` is the'
-  c14:
+  c13:
     chars: 285
     applies_to: [handling.edit]
     when:
       - {"properties": {"text": {"maxLength": 0}}}
     opening: 'The user deleted their message `message`: `was` is what'
-  c15:
+  c14:
     chars: 366
     applies_to: [handling.edit]
     when:
       - {"required": ["thread"], "properties": {"thread": {"required": ["summaries"], "properties": {"summaries": {"minItems": 1}}}}}
     opening: Where a summary in this thread's `summaries` lists
-  c16:
+  c15:
     chars: 133
     applies_to: [handling.edit]
     when:
       - {"required": ["suggestion"], "properties": {"suggestion": {"const": true}, "text": {"minLength": 1}}}
     opening: The message is a suggestion, so `text` is now its exact
-  c17:
+  c16:
     chars: 476
     applies_to: [handling.resolve]
     when: [always]
     opening: The user resolved the thread, which takes it off their
-  c18:
+  c17:
     chars: 192
     applies_to: [handling.unresolve]
     when: [always]
     opening: The user reopened a closed thread. Reopening needs no
-  c19:
+  c18:
     chars: 41
     applies_to: [handling.action]
     when: [always]
     opening: The user already sees the action applied.
-  c20:
+  c19:
     chars: 53
     applies_to: [handling.action]
     when:
       - {"allOf": [{"not": {"required": ["answer"]}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
     opening: Every later version keeps the action without an edit.
-  c21:
+  c20:
     chars: 99
     applies_to: [handling.action]
     when:
       - {"allOf": [{"required": ["meaning"], "properties": {"meaning": {"required": ["creates"]}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
     opening: Every later version keeps the item the user added where
-  c22:
+  c21:
     chars: 226
     applies_to: [handling.action]
     when:
       - {"required": ["action"], "properties": {"action": {"const": "decide"}}}
     opening: The user decided a suggestion; `detail.outcome` says
-  c23:
+  c22:
     chars: 161
     applies_to: [handling.action]
     when:
       - {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
     opening: If you need clarification, ask in a thread on the
-  c24:
+  c23:
     chars: 38
     applies_to: [handling.action]
     when:
       - {"not": {"required": ["answer"]}}
     opening: This action owes no answer of its own.
-  c25:
+  c24:
     chars: 366
     applies_to: [handling.action]
     when:
       - {"required": ["waiting"]}
     opening: Your questions in `waiting`, asked in a thread about
-  c26:
+  c25:
     chars: 301
     applies_to: [handling.undo]
     when: [always]
     opening: The user took back the gesture `undoes` names. Treat it
-  c27:
+  c26:
     chars: 272
     applies_to: [handling.report]
     when: [always]
     opening: A worker reported provisional state for a page widget,
-  c28:
+  c27:
     chars: 131
     applies_to: [handling.error]
     when: [always]
     opening: The page's runtime reported a failure the user saw. Fix
-  c29:
+  c28:
     chars: 265
     applies_to: [handling.render]
     when: [always]
     opening: Leaf's render check read the version you handed over, as
-  c30:
-    chars: 1350
+  c29:
+    chars: 1384
     applies_to: [answering.reply]
     when: [always]
     opening: If the event asks for work, first post one line in its
-  c31:
+  c30:
     chars: 398
     applies_to: [answering.reply]
     when: [always]
     opening: Replies render as Markdown in a narrow card; keep points
-  c32:
+  c31:
     chars: 118
     applies_to: [answering.reply]
     when:
       - {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}
     opening: 'The widget is in a thread message: continue the work the'
-  c33:
+  c32:
     chars: 434
     applies_to: [answering.reply, answering.markup]
     when:
       - {"required": ["on_hold"]}
     opening: Your to-dos in the batch's `on_hold` are on hold for
-  c34:
+  c33:
     chars: 578
     applies_to: [answering.markup]
     when: [always]
@@ -534,7 +528,7 @@ fork_prompts:
       'conversation-loop.md: The user''s **On Me** list holds': 528
       'conversation-loop.md: For an action you take once the user agrees': 667
     answer_form: 576
-    writer_system: 8135
+    writer_system: 7951
     total_static_chars: 7653
   turn_end_check_found_kinds:
     stale: the page holding what no longer fits the work

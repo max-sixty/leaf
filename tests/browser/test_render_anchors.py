@@ -493,19 +493,31 @@ def test_a_part_no_check_has_read_is_checked_on_the_page_as_drawn(serve):
     taken = create("deploy-order", "event:nope")
     assert taken.exit_code == 0, taken.output
     assert [found["text"] for found in json.loads(taken.output)["findings"]] == [
-        "§ deploy-order drew no part 'event:nope' when Leaf drew the page just now,"
+        "§ deploy-order drew no part 'event:nope' when the page was last checked,"
         " so the thread stands on the whole visual until the visual draws that part;"
         " it drew event:deploy-compile"
+    ]
+
+    # Targeted `leaf page state <page> flow` reads the cached/on-demand drawn parts.
+    targeted = CliRunner().invoke(
+        cli_model.cli, ["page", "state", str(serve.page_dir), "flow"]
+    )
+    assert targeted.exit_code == 0, targeted.output
+    assert [p["id"] for p in json.loads(targeted.output)["widget"]["parts"]] == [
+        "node:build",
+        "node:test",
+        "node:ship",
     ]
 
 
 def test_the_render_check_names_an_open_thread_on_a_part_its_visual_did_not_draw(
     serve,
 ):
-    """A reply can move a thread onto a part its visual didn't draw, where the page
-    shows it nowhere, as a revision that stops drawing a part can leave one. The render
-    check names each such open thread with the parts the visual drew. A thread on an
-    event the timeline didn't draw stands on the whole timeline, so it names none."""
+    """`thread reply --part` refuses an undrawn part symmetrically with `thread create`.
+    When a later revision stops drawing a part that an open thread already stands on,
+    the render check names each such open thread with the parts the visual drew. A
+    thread on an event the timeline didn't draw stands on the whole timeline, so it
+    names none."""
     serve(DRAWN_PARTS_PAGE)
     page = str(serve.page_dir)
 
@@ -514,6 +526,7 @@ def test_the_render_check_names_an_open_thread_on_a_part_its_visual_did_not_draw
         assert result.exit_code == 0, result.output
         return json.loads(result.output)
 
+    flow_thread = None
     for section, part in (("flow", "node:build"), ("deploy-order", "event:nope")):
         thread = leaf(
             "thread",
@@ -529,20 +542,31 @@ def test_the_render_check_names_an_open_thread_on_a_part_its_visual_did_not_draw
             "Is this the slow step?",
         )
         if section == "flow":
-            moved = leaf(
-                "thread",
-                "reply",
-                page,
-                thread["id"],
-                "--section",
-                "flow",
-                "--part",
-                "node:nope",
-                "--text",
-                "Moved it here.",
+            flow_thread = thread
+            refused = CliRunner().invoke(
+                cli_model.cli,
+                [
+                    "thread",
+                    "reply",
+                    page,
+                    thread["id"],
+                    "--section",
+                    "flow",
+                    "--part",
+                    "node:nope",
+                    "--text",
+                    "Moved it here.",
+                ],
             )
-            assert moved["anchor"] == {"section": "flow", "visual": "node:nope"}
+            assert refused.exit_code != 0
+            assert "§ flow drew no part 'node:nope'" in refused.output
 
+    # Removing `build` from the diagram leaves `flow_thread` standing on an undrawn part.
+    assert flow_thread is not None
+    (serve.page_dir / "index.html").write_text(
+        DRAWN_PARTS_PAGE.replace("build[Build] --&gt; ", ""),
+        encoding="utf-8",
+    )
     checked = CliRunner().invoke(cli_model.cli, ["page", "check", page, "--render"])
     undrawn = [
         found["text"]
@@ -550,9 +574,9 @@ def test_the_render_check_names_an_open_thread_on_a_part_its_visual_did_not_draw
         if found["code"] == "undrawn-part"
     ]
     assert undrawn == [
-        f"open thread {moved['parent']} stands on part 'node:nope' of § flow, which"
+        f"open thread {flow_thread['id']} stands on part 'node:build' of § flow, which"
         " the visual didn't draw, so the page shows no marker for it; it drew"
-        " node:build, node:test, node:ship. Move the thread with `leaf thread reply"
+        " node:test, node:ship. Move the thread with `leaf thread reply"
         " --section flow` and --part naming one of those, or without --part for the"
         " whole visual (fails the check so that each comment anchors to the one"
         " passage its quote or id names)"
@@ -3672,8 +3696,6 @@ def test_an_ambiguous_revised_passage_keeps_its_section_until_the_agent_moves_it
             "drift",
             "--quote",
             revised_passage,
-            "--title",
-            "Drifted passage",
             "--text",
             "I revised this passage and moved the thread onto it.",
         ],
@@ -3748,8 +3770,6 @@ def test_a_removed_subject_keeps_its_thread_open_and_detached(browser, serve):
             "--done",
             response_reference(d, root["id"]),
             "--detach",
-            "--title",
-            "Removed section",
             "--text",
             "I removed the section; this thread no longer has a page target.",
         ],

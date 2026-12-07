@@ -3434,24 +3434,29 @@ def test_each_part_of_a_page_of_parts_is_laid_out_as_a_page_of_its_own(browser, 
         "parts",
         f"""<header id="title"><h1>Release review</h1></header>
 <lf-parts id="parts">
-<lf-part id="plan" label="Plan"><article id="box" class="layout-column">{column_body}</article></lf-part>
-<lf-part id="queue" label="Queue"><div id="work" class="layout-workspace">
+<lf-part id="plan" label="Plan" class="layout-column">{column_body}</lf-part>
+<lf-part id="queue" label="Queue" class="layout-workspace">
 <header><h1>Queue</h1></header><div id="regions"><p>Work one item at a time.</p></div>
-</div></lf-part>
-<lf-part id="note" label="Note"><article class="layout-column"><p>One line.</p></article></lf-part>
+</lf-part>
+<lf-part id="note" label="Note" class="layout-column"><p>One line.</p></lf-part>
 </lf-parts>""",
         layout=None,
     )
     reading = """() => {
-      const box = document.getElementById('box') ?? document.querySelector('main');
-      const shell = box.parentElement;
-      const origin = shell.getBoundingClientRect().left + shell.clientLeft;
+      const box = document.getElementById('plan') ?? document.querySelector('main');
+      let shell = box.parentElement;
+      let rail = 0;
+      if (getComputedStyle(shell).display === 'contents') {
+        shell = shell.parentElement;
+        rail = parseFloat(getComputedStyle(shell).getPropertyValue('--lf-parts-list')) || 0;
+      }
+      const origin = shell.getBoundingClientRect().left + shell.clientLeft + rail;
       const rect = (node) => {
         const b = node.getBoundingClientRect();
         return [Math.round(b.left - origin), Math.round(b.right - origin)];
       };
       const measured = {
-        width: shell.clientWidth,
+        width: Math.round(shell.clientWidth - rail),
         box: rect(box),
       };
       for (const id of ['route', 'room', 'contents']) {
@@ -3486,7 +3491,7 @@ def test_each_part_of_a_page_of_parts_is_laid_out_as_a_page_of_its_own(browser, 
     work = page.evaluate(
         """async () => {
           const {layoutBox} = await window.__lfCheckApi();
-          const work = document.getElementById('work').getBoundingClientRect();
+          const work = document.getElementById('queue').getBoundingClientRect();
           const main = document.querySelector('main').getBoundingClientRect();
           return {width: Math.round(work.width), top: Math.round(work.top),
                   bottom: Math.round(work.bottom),
@@ -3494,7 +3499,7 @@ def test_each_part_of_a_page_of_parts_is_laid_out_as_a_page_of_its_own(browser, 
                   box: layoutBox().id};
         }"""
     )
-    assert work["box"] == "work", work
+    assert work["box"] == "queue", work
     assert work["width"] == in_part["width"], work
     assert work["top"] == round(view_box["y"]), work
     assert work["bottom"] == work["mainBottom"] == work["window"], work

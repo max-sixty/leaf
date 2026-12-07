@@ -152,13 +152,14 @@ for fonts, `--lf-r` for corners, `--lf-col` for column width, and `color-scheme:
 
 Put page content (including the title) in one direct `<main>` under `body` carrying the
 Layout; site-wide headers, navigation, or footers can stand beside `main` (`page-layout.md`,
-"Layouts"). Leaf pads `body`'s top for the phone status bar and overlays its panel at the
-foot without taking layout room. An unthemed page paints its background on `html` and sets
-`--lf-paper` and `--lf-ink` so Leaf's chrome matches; a reset that clears `body` padding,
-or a custom scrolling shell, keeps `padding-top: env(safe-area-inset-top)`. Opaque page
-chrome such as a sticky bar uses `background: var(--lf-ground)` to match its surface
-(cards and playground previews set it for their descendants). See `page-layout.md`, "Page
-CSS and Leaf's controls", and `page-checkpoints.md`, "Page diagnostics".
+"Layouts"). Leaf pads `html` for the phone status bar, paints the canvas from
+`--lf-paper`, and overlays its panel at the foot without taking layout room. An unthemed
+page sets `--lf-paper` and `--lf-ink` on `:root` so both canvas and Leaf's chrome match;
+only a custom scrolling shell that overrides `html` padding keeps
+`padding-top: env(safe-area-inset-top)`. Opaque page chrome such as a sticky bar uses
+`background: var(--lf-ground)` to match its surface (cards and playground previews set it
+for their descendants). See `page-layout.md`, "Page CSS and Leaf's controls", and
+`page-checkpoints.md`, "Page diagnostics".
 
 ## Read the registry
 
@@ -201,9 +202,11 @@ page CSS in `<style>` and scripts in `<script>` (`page-behavior.md`), and close 
 ## Markup
 
 Widget attributes hold scalars and children hold prose. Compound-widget members carry
-their name in `label` and show their visible title as a leading `<strong>`. Data-bodied
-widgets (such as `lf-code`) hold HTML-escaped text in `<pre>` (escape `&`, then `<` and
-`>`). Format filenames and paths in `<code>`.
+their name in `label` and show their visible title as a leading `<strong>`. A widget whose
+body is data or Markdown (such as `lf-code`) holds its text in an inline
+`<script type="text/plain">`, unescaped, or in a `<pre>` with `&`, then `<` and `>`,
+escaped; use `<pre>` where the text contains `</script>` or inside a thread reply. One
+newline right after either opening tag is dropped. Format filenames and paths in `<code>`.
 
 Write LaTeX formulas in `<code class="language-math">` (escaping `&`, `<`, `>`): inline in
 prose, or inside `<pre id="…">` for display math. `page check --render` flags unreadable

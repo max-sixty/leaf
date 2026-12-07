@@ -75,12 +75,14 @@ or withdrawn; if you retire one yourself, state what made it unnecessary.
 Pressing `m` jumps to the question's named group and brings its start to the top of the
 window, so wrap each question — premise, current state, shared evidence, and answering
 widget — in a group declaring `reading-role: group` (such as `lf-group`) with a stable
-`id` and a standalone `label` asking the question (put the visible heading inside the
-group, since `label` isn't drawn; `page check` flags ungrouped or unlabeled questions).
-Put shared evidence and its limits before the control, and optional detail after it:
+`id` and an opening heading (or `<hgroup>`) asking the question. Leaf derives the
+group's name for On Me and threads from that opening heading; add `label="…"` only when
+there is no opening heading or On Me needs shorter wording (`label` isn't drawn; `page
+check` flags ungrouped or unnamed questions). Put shared evidence and its limits before
+the control, and optional detail after it:
 
 ```html
-<lf-group id="material-q" label="Which material for the housing?">
+<lf-group id="material-q">
   <h2>Which material for the housing?</h2>
   <p>Aluminium costs three times as much and halves the weight.</p>
   <table id="material-weights">
@@ -97,8 +99,8 @@ only whole-record questions at the end.
 When evidence, option captures, or `across` cards need more than column width, put
 `data-width` on that block (the `lf-options`, figure, or playground) so prose keeps the
 column edge (`page-layout.md`, "Bounds and widths"). Crop option pictures to the region
-that differs and scale them so options fit the window together, linking each to its
-full-size `/media/…` image. Read the asking widget's own instructions for layout options
+that differs and scale them so options fit the window together; the reader can open each
+`/media/…` image full size. Read the asking widget's own instructions for layout options
 such as `across`.
 
 ## One answer in its question and on a board
@@ -112,10 +114,7 @@ Ask permission for an action as a choice between keeping things as they are and 
 action, stating the exact action and backing evidence in the group's heading and prose:
 
 ```html
-<lf-group
-  id="publish-report-question"
-  label="Publish this report to the team workspace?"
->
+<lf-group id="publish-report-question">
   <h2>Publish this report to the team workspace?</h2>
   <p>The report shown above, including the revised cost estimate.</p>
   <lf-options id="publish-report">

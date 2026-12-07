@@ -66,6 +66,8 @@ const STACK                                                                     
   "thread",
   "link",
   "disclosure",
+  // A standalone `/media/…` image whose preview Enter opens (records/media.js).
+  "image",
   // A heading or the section it opens, whose link Enter copies (records/heading-links.js).
   "heading",
   // Generic Escape release for any focused destination; stands after specific surface

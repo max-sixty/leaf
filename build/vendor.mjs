@@ -43,9 +43,15 @@ const version = (name) =>
   ).version;
 
 /** The registry's language names, the vocabulary `page check` accepts. */
-const languageDeclarations = () =>
-  JSON.parse(readFileSync(path.join(root, assets, "registry.json"), "utf8")).$languages;
+const registry = () =>
+  JSON.parse(readFileSync(path.join(root, assets, "registry.json"), "utf8"));
+const languageDeclarations = () => registry().$languages;
 const languages = () => languageDeclarations().names;
+const seriesColors = () =>
+  Array.from(
+    { length: registry().$series.steps },
+    (_, i) => `var(--lf-series-${i + 1})`,
+  );
 
 /** Replace text an upstream module must contain exactly `count` times. */
 export function seam(source, original, replacement, what, count = 1) {
@@ -866,19 +872,28 @@ const bundles = {
           seam(
             seam(
               seam(
-                source,
-                "\nfunction getSourceChannels(channels, scales) {",
-                "\nexport function getSourceChannels(channels, scales) {",
-                "Plot tip sources",
+                seam(
+                  source,
+                  "\nfunction getSourceChannels(channels, scales) {",
+                  "\nexport function getSourceChannels(channels, scales) {",
+                  "Plot tip sources",
+                ),
+                "\nfunction* formatChannels(i, index, channels, scales, values) {",
+                "\nexport function* formatChannels(i, index, channels, scales, values) {",
+                "Plot tip rows",
               ),
-              "\nfunction* formatChannels(i, index, channels, scales, values) {",
-              "\nexport function* formatChannels(i, index, channels, scales, values) {",
-              "Plot tip rows",
+              "yield {",
+              "yield {key,",
+              "Plot tip row channel",
+              4,
             ),
-            "yield {",
-            "yield {key,",
-            "Plot tip row channel",
-            4,
+            // Categorical color scales up to `$series.steps` default to Leaf's theme
+            // series tokens; larger domains keep Plot's 10-color palette so categories
+            // past `$series.steps` do not silently repeat colors. Ordinal, boolean, and
+            // continuous scales keep Plot's own defaults.
+            '    if (scheme === undefined && range === undefined) {\n      scheme = type === "ordinal" ? "turbo" : "observable10";\n    }',
+            `    if (scheme === undefined && range === undefined) {\n      if (type === "ordinal") scheme = "turbo";\n      else {\n        const leafSeries = ${JSON.stringify(seriesColors())};\n        range = (d) => d.length <= leafSeries.length ? leafSeries : ordinalScheme("observable10");\n      }\n    }`,
+            "Plot categorical color default",
           ),
       },
     ],

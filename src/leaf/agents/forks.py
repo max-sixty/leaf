@@ -96,11 +96,12 @@ tens of messages.
 Leaf may ask for more forks of the conversation at the same moment, beside the line
 fork (`ask`'s `beside`), each for a duty the line fork's moment suits, such as
 summarizing a long thread's earlier discussion (`summary_fork`). The module makes
-each at once and hands its answer back with the basis Leaf gave it, and Leaf writes
-what it answered by the duty the basis names (`BESIDE`). Each fork answers on its
-own, so none holds back the line. A new duty needs its module, the calls in `ask`
-that say when its fork is due and write its prompt from the thread `ask` renders
-once, and its entry in `BESIDE`, with no change to the hooks module.
+each at once and hands its answer back with the basis Leaf gave it, whose `kind`
+names the duty, and `hooks.cmd_fork` hands the report to that duty's module. Each
+fork answers on its own, so none holds back the line. A new duty needs its module,
+the calls in `ask` that say when its fork is due and write its prompt from the
+thread `ask` renders once, and its entry in `hooks.cmd_fork`, with no change to the
+hooks module (`hooks/claude-code.ts`).
 
 The line goes in as the agent's own (`thread.post_reply` with the claim's identity),
 and nothing once the page is no longer the session's. The page's diagnostics
@@ -145,11 +146,6 @@ ANSWER = {
     "required": ["line"],
     "additionalProperties": False,
 }
-
-
-# What Leaf does with the answer of each fork it makes beside a line fork, by the
-# duty its basis names (`ask`'s `beside`).
-BESIDE = {"summary": summary_fork.take_answer}
 
 
 def _threads(page: PageTransaction) -> dict[str, dict]:
@@ -219,25 +215,11 @@ def _awaits_line(page: PageTransaction, basis: dict) -> bool:
 
 
 def step(session_id: str, payload: dict) -> dict | None:
-    """Leaf's answer to the module's report of one of a thread's instructions
-    (`hooks.cmd_fork`), by its basis's `kind`. For a round that awaits a line (`line`),
-    the follower's report asks the line fork's question (`ask`), with the forks to
-    make beside it, and the line fork's answer, or a failed step, is posted or
-    recorded (`route`). For a fork beside it (`beside`), Leaf writes what it answered
-    by the duty its basis names (`BESIDE`)."""
+    """Leaf's answer to the module's report of a round that awaits a line
+    (`hooks.cmd_fork`): the follower's report asks the line fork's question (`ask`),
+    with the forks to make beside it, each under the basis its duty gave it, and the
+    line fork's answer, or a failed step, is posted or recorded (`route`)."""
     basis = payload["basis"]
-    kind = basis["kind"]
-    if kind == "beside":
-        outcome = BESIDE[basis["duty"]](
-            session_id,
-            basis,
-            answer=payload.get("answer"),
-            failed=payload.get("failed"),
-            run=run_facts(payload),
-        )
-        duty, thread = basis["duty"], basis["thread"]
-        log = f"the {duty} fork for thread {thread}: {outcome['outcome']}"
-        return {**outcome, "log": log}
     thread = basis["thread"]
     if payload["do"] == "report" and "failed" not in payload:
         running = payload.get("running") or []
@@ -255,9 +237,9 @@ def step(session_id: str, payload: dict) -> dict | None:
                 ),
                 *(
                     light_fork(
-                        f"{beside['basis']['duty']}:{named}",
+                        f"{beside['basis']['kind']}:{named}",
                         beside["prompt"],
-                        {"kind": "beside", **beside["basis"]},
+                        beside["basis"],
                     )
                     for beside in question.get("beside", [])
                 ),

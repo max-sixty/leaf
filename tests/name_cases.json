@@ -128,5 +128,65 @@
     },
     "markup": "<lf-option id=\"it\"><strong>Flag first</strong> Ship dark.</lf-option>",
     "name": ""
+  },
+  {
+    "id": "a reading-role group without label takes its opening heading",
+    "registry": {
+      "lf-group": {
+        "reading-role": "group"
+      }
+    },
+    "markup": "<lf-group id=\"it\"><h2>Which cache?</h2><p>Both hold a day.</p></lf-group>",
+    "name": "Which cache?"
+  },
+  {
+    "id": "a reading-role group without label takes its opening hgroup heading",
+    "registry": {
+      "lf-group": {
+        "reading-role": "group"
+      }
+    },
+    "markup": "<lf-group id=\"it\"><hgroup><p>Step 2</p><h3>Rollout order</h3></hgroup></lf-group>",
+    "name": "Rollout order"
+  },
+  {
+    "id": "a reading-role group prefers non-empty label over opening heading",
+    "registry": {
+      "lf-group": {
+        "reading-role": "group"
+      }
+    },
+    "markup": "<lf-group id=\"it\" label=\"Cache choice\"><h2>Which cache should the importer use?</h2></lf-group>",
+    "name": "Cache choice"
+  },
+  {
+    "id": "a reading-role group with blank label falls back to opening heading",
+    "registry": {
+      "lf-group": {
+        "reading-role": "group"
+      }
+    },
+    "markup": "<lf-group id=\"it\" label=\"  \"><h2>Which cache?</h2></lf-group>",
+    "name": "Which cache?"
+  },
+  {
+    "id": "a reading-role group does not take a heading after words",
+    "registry": {
+      "lf-group": {
+        "reading-role": "group"
+      }
+    },
+    "markup": "<lf-group id=\"it\"><p>Context.</p><h2>Later</h2></lf-group>",
+    "name": ""
+  },
+  {
+    "id": "a reading-role group with neither label nor opening heading has no name",
+    "registry": {
+      "lf-group": {
+        "reading-role": "group"
+      }
+    },
+    "markup": "<lf-group id=\"it\"><p>Just prose.</p></lf-group>",
+    "name": ""
   }
 ]

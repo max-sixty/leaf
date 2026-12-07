@@ -34,6 +34,7 @@ from pathlib import Path
 from leaf.agents.delivery import current_responses
 from leaf.agents.turn_end_check import page_facts
 from leaf.base.files import revision_path
+from leaf.base.findings import Finding, note
 from leaf.base.refusals import PageUnreadable, Refused, reading_page
 from leaf.base.schema import DATA_DIR
 from leaf.base.server import running_server
@@ -115,6 +116,7 @@ def cmd_page_state(
         raise Refused(
             "--all applies only to whole-page state; omit it when naming a thread or widget"
         )
+    undrawn_revision: int | None = None
     with PageTransaction(page_dir) as page:
         activation = activate_source(page_dir, transaction=page)
         state = page_state(
@@ -133,7 +135,30 @@ def cmd_page_state(
                 if registry is not None
                 else {}
             )
-        return state
+        elif "widget" in state and "parts" not in state["widget"]:
+            context = read_page(page_dir, page.events)
+            registry = context.registry
+            if (
+                registry is not None
+                and context.active is not None
+                and isinstance(
+                    (registry.get(state["widget"]["tag"]) or {}).get("visual"), dict
+                )
+            ):
+                undrawn_revision = context.active["revision"]
+    if undrawn_revision is not None:
+        from leaf.pages.render_gate.drawn_anchor import (
+            drawn_visuals as draw_page_visuals,
+        )
+
+        drawing = draw_page_visuals(page_dir, undrawn_revision)
+        if drawing.visuals is not None and (
+            visual := drawing.visuals.get(state["widget"]["id"])
+        ):
+            state["widget"]["parts"] = visual["parts"]
+    if activation.error is not None:
+        note(Finding("source-not-activated", values={"error": activation.error}))
+    return state
 
 
 def turn_end_facts(session_id: str) -> list[dict]:

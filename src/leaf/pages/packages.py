@@ -35,7 +35,7 @@ from leaf.base.schema import (
     WIDGET_NAME,
     WIDGET_NAME_RULE,
 )
-from leaf.base.state import fsync_parents, json_bytes
+from leaf.base.state import fsync_parents, json_bytes, launcher
 from leaf.log.event_log import initialized
 from leaf.source.layer import (
     LayerComposition,
@@ -653,6 +653,7 @@ def cmd_package_run(name: str, script: str, arguments: tuple[str, ...]) -> None:
         raise Refused(
             f"package {name!r} has no script {script!r}; available: {offered}"
         )
+    env = {**os.environ, "LEAF_BIN": str(launcher())}
     command = ["uv", "run", "--quiet", "--script", str(scripts / script), *arguments]
     sys.stdout.flush()
-    os.execvp(command[0], command)
+    os.execvpe(command[0], command, env)

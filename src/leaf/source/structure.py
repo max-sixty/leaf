@@ -147,6 +147,32 @@ def script_kind(attrs: dict) -> str:
     return "classic" if kind in JAVASCRIPT_TYPES else "data"
 
 
+def is_plain_text_script_attrs(attrs: Mapping) -> bool:
+    """Whether a `<script>`'s attributes declare an inline `text/plain` data body."""
+    return (
+        "src" not in attrs and (attrs.get("type") or "").strip().lower() == "text/plain"
+    )
+
+
+def is_data_body_element(node) -> bool:
+    """Whether `node` is a `<pre>` or inline `<script type="text/plain">` widget body."""
+    if not isinstance(node, turbohtml.Element):
+        return False
+    if node.tag == "pre":
+        return True
+    return node.tag == "script" and is_plain_text_script_attrs(element_attrs(node))
+
+
+def data_body_text(node) -> str:
+    """The text of a `<pre>` or `<script type="text/plain">` body.
+
+    HTML5 drops one leading newline immediately following `<pre>` during parsing, while
+    `<script>` keeps every character verbatim; dropping one leading newline on `<script>`
+    makes multi-line `<script type="text/plain">\\n…` read identically to `<pre>\\n…`."""
+    text = _text_content(node)
+    return text.removeprefix("\n") if node.tag == "script" else text
+
+
 def _srcset_urls(value: str):
     """Yield URL spans from the browser's comma-and-descriptor image candidate form."""
     cursor = 0
@@ -311,20 +337,18 @@ def splice(source, edits):
 
 
 def pre_body(element) -> str | None:
-    """The text of `element`'s first `<pre>` child, as the browser reads a data body
-    (lib/data-body.js, `dataBody`): its `textContent`, so a `<code>` naming its
-    language is read through. The body a Markdown-bodied element renders, a written
-    Markdown file first paints and a `body` state record reads, or None where it has
-    none."""
-    pre = next(
-        (
-            child
-            for child in element.children
-            if isinstance(child, turbohtml.Element) and child.tag == "pre"
-        ),
+    """The text of `element`'s first `<pre>` or inline `<script type="text/plain">`
+    child: for `<pre>`, its `textContent` so a `<code>` naming its language is read
+    through; for `<script type="text/plain">`, its raw text with one optional leading
+    newline dropped to match HTML's `<pre>` rule. Delivery rewrites `<script>` bodies to
+    `<pre>` (`revision_delivery.mark_declared`) so the browser reads one `<pre>` form.
+    The body a Markdown-bodied element renders, a written Markdown file first paints and
+    a `body` state record reads, or None where it has none."""
+    body = next(
+        (child for child in element.children if is_data_body_element(child)),
         None,
     )
-    return None if pre is None else _text_content(pre)
+    return None if body is None else data_body_text(body)
 
 
 def _text_content(node) -> str:
@@ -454,6 +478,8 @@ class SourceDocument:
                     else None,
                     "direct": [],
                     "children": [],
+                    "data_bodies": 0,
+                    "non_body_children": [],
                     "text": False,
                     "body": "",
                     "holder": holder,
@@ -484,6 +510,10 @@ class SourceDocument:
             if isinstance(child, turbohtml.Element):
                 record["children"].append(child.tag)
                 record["direct"].append(child.tag)
+                if is_data_body_element(child):
+                    record["data_bodies"] += 1
+                else:
+                    record["non_body_children"].append(child.tag)
             elif isinstance(child, turbohtml.Text) and child.data.strip():
                 record["text"] = True
                 record["direct"].append("#text")
@@ -1061,20 +1091,19 @@ def layout_boxes(document: SourceDocument, registry: Mapping) -> list:
     """The document's `main` and the shown boxes under it that can carry its Layout.
 
     A page Layout's class is on `main`, on a shown child of a `main` that carries none,
-    or on the child of each part of such a `main`'s parts (`views.parts`,
-    layouts.css, `--lf-layout-box`). Which part opens is the browser's, so every part's
-    box is one. A child the page hides is not the page's shape, so it is none."""
+    or on each part of such a `main`'s parts (`views.parts`, layouts.css,
+    `--lf-layout-box`). Which part opens is the browser's, so every part is one. A child
+    the page hides is not the page's shape, so it is none."""
     main = document.tree.select_one("body > main")
     if main is None:
         return []
     boxes = [main, *shown_children(main)]
     if not layout_names(main):
         boxes += [
-            child
+            part
             for holder in shown_children(main)
             if is_parts_holder(holder.tag, registry)
             for part in shown_children(holder)
-            for child in shown_children(part)
         ]
     return boxes
 

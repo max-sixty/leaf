@@ -1333,6 +1333,10 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-picture:hover {
   box-shadow: none;
 }
+/* A standalone `/media/…` image marked zoomable by records/media.js. */
+:where(img[data-lf-media-zoom]) {
+  cursor: zoom-in;
+}
 /* The fold face: the line a folded group stands as, which opens and closes it, a
    settled decision's (lf-options-settled.js). It runs the group's width, its words at
    weight 600 after the disclosure arrow, which the line's gap parts from them, and

@@ -741,6 +741,8 @@ def test_a_delivered_document_carries_its_declared_marks_in_the_source():
         '<aside class="lf-callout" id="chart-note" data-width="wide">Chart.</aside>'
         '<lf-zone id="queue" label="Queue"><div><lf-label>new</lf-label></div></lf-zone>'
         '<lf-set id="kit" label="Kit" aria-label="Field kit"><p>Maps.</p></lf-set>'
+        '<lf-set id="headed"><hgroup><p>Step 1</p><h3>Cache choice</h3></hgroup><p>Redis.</p></lf-set>'
+        '<lf-set id="bare"><p>No heading.</p></lf-set>'
         '<lf-board id="board" data-width="available"></lf-board>'
         '<lf-feed id="feed" class="selected"></lf-feed><section id="wide" data-width="wide"></section>'
         '<table id="native"></table>'
@@ -785,6 +787,8 @@ def test_a_delivered_document_carries_its_declared_marks_in_the_source():
     assert marks[("lf-plot", "tall")] == {"data-lf-height": "240"}
     assert marks[("lf-zone", "later")] == {}
     assert marks[("lf-set", "kit")] == {"data-lf-reading-role": "group"}
+    assert marks[("lf-set", "headed")] == {"data-lf-reading-role": "group"}
+    assert marks[("lf-set", "bare")] == {"data-lf-reading-role": "group"}
     assert {
         element.attrs.get("id"): (
             element.attrs.get("role"),
@@ -792,12 +796,18 @@ def test_a_delivered_document_carries_its_declared_marks_in_the_source():
         )
         for element in body.find_all(True)
         if element.tag in {"lf-zone", "lf-set"} and "aria-label" in element.attrs
-    } == {"queue": ("region", "Queue"), "kit": ("group", "Field kit")}
+    } == {
+        "queue": ("region", "Queue"),
+        "kit": ("group", "Field kit"),
+        "headed": ("group", "Cache choice"),
+    }
     for mark in (
         ' data-lf-space="wide"',
         ' data-lf-panes="some"',
         ' data-lf-space="wide"',
         ' data-lf-reading-role="pane" role="region" aria-label="Queue"',
+        ' data-lf-reading-role="group" role="group"',
+        ' data-lf-reading-role="group" role="group" aria-label="Cache choice"',
         ' data-lf-reading-role="group" role="group"',
         ' data-lf-inline=""',
         ' data-lf-space="available"',
@@ -1126,8 +1136,6 @@ def test_a_revision_takes_its_place_in_the_log_from_the_event_naming_its_bundle(
             response_reference(page_dir, asked),
             "--text",
             "The rollout flag, off by default.",
-            "--title",
-            "Thread title",
         ],
         catch_exceptions=False,
     )
@@ -1334,3 +1342,155 @@ def test_capture_records_external_public_runtime_scripts_for_offline_export(tmp_
     urls = _module_urls(enriched, doc, inliner)
     assert "/runtime/lib/text-width.js" in urls
     assert "/runtime/lib/canvas.js" in urls
+
+
+def test_declared_markdown_plain_text_script_prepaints_and_rewrites_to_pre():
+    """`<script type="text/plain">` on a `content: markdown` widget prepaints identically
+    to `<pre>`, strips one optional leading newline, and rewrites the script to `<pre>`
+    so first paint and every browser reader see one canonical `<pre>`."""
+    source = (
+        '<lf-editable id="note"><script type="text/plain">\n'
+        "**Keep** `a < b & c`.\n\n- One\n- Two</script></lf-editable>"
+    )
+    marked = mark_declared(source, {"lf-editable": {"content": "markdown"}})
+    document = SourceDocument(marked)
+    [host] = document.tree.find_all("lf-editable")
+    assert host.select_one("script") is None
+    pre = host.select_one("pre")
+    assert pre is not None
+    assert pre.text == "**Keep** `a < b & c`.\n\n- One\n- Two"
+    body = host.select_one(".lf-markdown-body")
+    assert body is not None
+    assert body.attrs["data-lf-source-words"] == pre.text
+    assert "data-lf-prepaint" in body.attrs
+    strong = body.select_one("strong")
+    code = body.select_one("code")
+    assert strong is not None and strong.text == "Keep"
+    assert code is not None and code.text == "a < b & c"
+    assert len(body.find_all("li")) == 2
+
+
+@pytest.mark.parametrize("address", [ADDRESS, lambda _path: None])
+def test_delivery_rewrites_plain_text_data_body_to_pre_in_served_and_fallback_documents(
+    address,
+):
+    """Every delivery (`mark_declared` for script-free export fallbacks, and
+    `rewrite_plain_text_bodies` for runtime-backed served pages) rewrites a
+    `content: data` or `content: markdown` widget's `<script type="text/plain">`
+    into `<pre>` holding escaped text and preserving intentional leading blank lines."""
+    from leaf.serving.revision_delivery import unwrap_source_template
+
+    source = (
+        "<!doctype html><html><head><title>Delivery</title></head><body><main>"
+        '<lf-code id="c"><script type="text/plain">\n\nif a < b & c > d:\n    pass</script></lf-code>'
+        '<lf-draft id="d"><script type="text/plain">\n**Readable** fallback</script></lf-draft>'
+        "<script>window.ran = true</script>"
+        "</main></body></html>"
+    )
+    registry = {
+        "lf-code": {"content": "data"},
+        "lf-draft": {"content": "markdown"},
+    }
+    delivered = compose_document(
+        source,
+        1,
+        None,
+        executable="sha256:test",
+        resources={},
+        registry=registry,
+        delivery=Delivery(address=address),
+    )
+    parsed = SourceDocument(delivered)
+    [code] = parsed.tree.find_all("lf-code")
+    assert code.select_one("script") is None
+    pre = code.select_one("pre")
+    assert pre is not None
+    assert pre.text == "\nif a < b & c > d:\n    pass"
+    [draft] = parsed.tree.find_all("lf-draft")
+    assert draft.select_one("script") is None
+    draft_pre = draft.select_one("pre")
+    draft_strong = draft.select_one(".lf-markdown-body strong")
+    assert draft_pre is not None and draft_pre.text == "**Readable** fallback"
+    assert draft_strong is not None and draft_strong.text == "Readable"
+
+    # Runtime-backed delivery also rewrites plain-text bodies inside `<template id="lf-source">`.
+    if address is ADDRESS:
+        runtime_resources = {
+            "/runtime/base/document-inputs.js": Resource(
+                b"// inputs", "application/javascript"
+            ),
+            "/runtime/prepaint.js": Resource(b"// prepaint", "application/javascript"),
+            "/runtime/chrome.css": Resource(b"", "text/css"),
+            "/chrome.css": Resource(b"", "text/css"),
+            "/runtime/marks.css": Resource(b"", "text/css"),
+            "/runtime/annotations/annotation-overlay/annotation-chrome.css": Resource(
+                b"", "text/css"
+            ),
+            "/runtime/annotations/annotation-overlay/annotation-theme.css": Resource(
+                b"", "text/css"
+            ),
+        }
+        served = compose_document(
+            source,
+            1,
+            None,
+            executable="sha256:test",
+            resources=runtime_resources,
+            registry=registry,
+            delivery=Delivery(
+                address=ADDRESS,
+                import_map={"imports": {"/runtime/": ROOT + "/runtime/"}},
+                runtime="<script data-lf-runtime></script>",
+                page_root=PAGE_ROOT,
+            ),
+        )
+        unwrapped = SourceDocument(unwrap_source_template(served.removeprefix("\ufeff")))
+        [rt_code] = unwrapped.tree.find_all("lf-code")
+        assert rt_code.select_one("script") is None
+        rt_pre = rt_code.select_one("pre")
+        assert rt_pre is not None and rt_pre.text == "\nif a < b & c > d:\n    pass"
+        [rt_draft] = unwrapped.tree.find_all("lf-draft")
+        assert rt_draft.select_one("script") is None
+        rt_draft_pre = rt_draft.select_one("pre")
+        assert rt_draft_pre is not None and rt_draft_pre.text == "**Readable** fallback"
+
+
+def test_plain_text_widget_body_stays_inert_and_keeps_executable_digest_stable(
+    tmp_path,
+):
+    """Inline `<script type="text/plain">` widget bodies stay untouched by
+    `wrap_source_template` and do not enter `artifact.executable`, so editing a widget's
+    body or switching between `<pre>` and `<script type="text/plain">` live-patches in
+    place without forcing a document reload."""
+    raw = (
+        "<!doctype html><html><head><title>Live</title></head><body><main>"
+        '<lf-code id="c"><script type="text/plain">\nx < 1\n</script></lf-code>'
+        "</main></body></html>"
+    )
+    wrapped = wrap_source_template(raw)
+    assert '<script type="text/plain">\nx < 1\n</script>' in wrapped
+
+    page_dir = tmp_path / "page"
+    page_dir.mkdir()
+    registry = {"lf-code": {"content": "data"}, "$layer": {"generation": "test"}}
+
+    def capture(body_markup: str):
+        html = (
+            "<!doctype html><html><head><title>Live</title></head>"
+            f"<body><main>{body_markup}</main></body></html>"
+        )
+        return capture_artifact(page_dir, SourceDocument(html), registry)
+
+    with_pre = capture('<lf-code id="c"><pre>\nx &lt; 1\n</pre></lf-code>')
+    with_script_1 = capture(
+        '<lf-code id="c"><script type="text/plain">\nx < 1\n</script></lf-code>'
+    )
+    with_script_2 = capture(
+        '<lf-code id="c"><script type="text/plain">\nx < 2\n</script></lf-code>'
+    )
+    with_json_data = capture(
+        '<lf-code id="c"><script type="text/plain">\nx < 2\n</script></lf-code>'
+        '<script type="application/json">{"boot": 1}</script>'
+    )
+    assert with_pre.executable == with_script_1.executable == with_script_2.executable
+    assert with_json_data.executable != with_script_2.executable

@@ -41,6 +41,7 @@ lf-tab::before,
 lf-part::before {
   content: attr(label);
   display: block;
+  flex: 1 0 100%;
   margin: 18px 0 8px;
   font: var(--lf-font-heading);
   letter-spacing: 0.06em;
@@ -1070,14 +1071,6 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
             border-bottom: 0;
             border-radius: 0;
             --lf-tabstrip-bg: var(--lf-paper);
-          }
-          :scope:is(lf-parts)[data-lf-views] > lf-part:not([hidden]),
-          :scope:is(lf-parts)[data-lf-views]
-            > [data-lf-gen]
-            > .lf-tabs-view
-            > [data-lf-authored]
-            > lf-part:not([hidden]) {
-            border-inline-start: 1px solid var(--lf-rule);
           }
         }
         @container lf-shell (width < 44rem) {

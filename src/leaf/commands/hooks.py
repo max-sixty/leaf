@@ -105,6 +105,7 @@ from leaf.base.state import (
     flocked,
     installed_protocol,
     kernel_protocol,
+    launcher,
     still_named,
 )
 from leaf.log.interaction_log import record_follower
@@ -448,7 +449,7 @@ def _moved_on() -> bool:
     starts the follower again from the same launcher; where the tree is gone, none
     starts until `/reload-plugins`. A registry read mid-write reads as unmoved until
     it settles."""
-    if not os.access(PLUGIN_ROOT / "bin" / "leaf", os.X_OK):
+    if not os.access(launcher(), os.X_OK):
         return True
     try:
         return installed_protocol() != kernel_protocol()
@@ -480,15 +481,10 @@ def _lines(sid: str, page_dir, looked: dict) -> list[dict]:
 def cmd_fork(payload: dict) -> dict | None:
     """Leaf's answer to a hooks module's or Pi extension's report `payload`
     (`carrier.py`): a turn's end goes to the turn-end check
-    (`turn_end_check.turn_ended`)
-    with what its fork is shown of each page the session holds
-    (`agent_state.turn_end_facts`), and an instruction's result to the step its
-    basis's `kind` names: the turn-end check's fork (`check`), the completion
-    writing its asks' threads, whose report applies its answer (`ask`), the agent
-    repairing a page's stale passages (`repair`), a completion a page server asked
-    for (`completion`), or a thread's line fork or a fork beside it (`line`,
-    `beside`). A kind no step takes answers with a line for the log, so the caller
-    stops reporting it."""
+    (`turn_end_check.turn_ended`) with what its fork is shown of each page the
+    session holds (`agent_state.turn_end_facts`), and an instruction's result to the
+    step its basis's `kind` names. A kind no step takes answers with a line for the log, so
+    the caller stops reporting it."""
     sid = payload.get("session_id") or ""
     if not sid:
         return None
@@ -506,8 +502,10 @@ def cmd_fork(payload: dict) -> dict | None:
         from leaf.agents.turn_end_check import repaired as taken
     elif kind == "completion":
         from leaf.agents.completions import replied as taken
-    elif kind in ("line", "beside"):
+    elif kind == "line":
         from leaf.agents.forks import step as taken
+    elif kind == "summary":
+        from leaf.agents.summary_fork import take_answer as taken
     else:
         return {"log": f"no step of this Leaf takes a {kind!r} instruction's report"}
     return taken(sid, payload)
@@ -595,9 +593,9 @@ def _watch_from_new_copy(harness: str, payload: dict) -> NoReturn:
         incoming.write(json.dumps(payload).encode())
         incoming.seek(0)
         os.dup2(incoming.fileno(), 0)
-    launcher = PLUGIN_ROOT / "bin" / "leaf"
+    exe = launcher()
     os.execve(
-        launcher,
-        [str(launcher), "hook", "--harness", harness, "--watch"],
+        exe,
+        [str(exe), "hook", "--harness", harness, "--watch"],
         os.environ,
     )

@@ -39,6 +39,42 @@ export const isPagePaint = (name        )          =>
 const NATIVE_FLOW_TAGS = new Set(["section", "article", "details"]);
 const NON_CONTENT_TAGS = new Set(["html", "body", "main"]);
 const IGNORED_PANE_SIBLINGS = new Set(["script", "style", "template"]);
+const HEADING_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
+
+const namedText = (node                          , root         )         => {
+  if (typeof node === "string") return node;
+  if (!root && Object.hasOwn(node.attrs, "popover")) return "";
+  return node.children.map((child) => namedText(child, false)).join("");
+};
+
+const openingGroupHeading = (node                 )                         => {
+  for (const child of node.children) {
+    if (typeof child === "string") {
+      if (child.trim()) return null;
+      continue;
+    }
+    if (child.tag === "hgroup") {
+      return (
+        child.children.find(
+          (grand)                           =>
+            typeof grand !== "string" && HEADING_TAGS.has(grand.tag),
+        ) ?? null
+      );
+    }
+    return HEADING_TAGS.has(child.tag) ? child : null;
+  }
+  return null;
+};
+
+/** Accessible name for a `reading-role` element: its `label` attribute, falling back to
+ *  its opening heading / `<hgroup>` for `group` (`passages.element_name`). */
+const roleAriaLabel = (node                 , roleValue        )         => {
+  const label = node.attrs.label?.trim();
+  if (label) return label;
+  if (roleValue !== "group") return "";
+  const heading = openingGroupHeading(node);
+  return heading ? namedText(heading, true).replace(/\s+/g, " ").trim() : "";
+};
 
 const layoutNames = (classAttr                    )           =>
   (classAttr ?? "")
@@ -64,11 +100,11 @@ const authoredInert = (
 };
 
 const ownMarks = (
-  tag        ,
-  attrs                                  ,
+  node                 ,
   declaration                               ,
   surface                    ,
 )                         => {
+  const { tag, attrs } = node;
   const content = surface === "message" || !NON_CONTENT_TAGS.has(tag);
   const painted                         = {};
   for (const [key, rawMark] of Object.entries(KERNEL_MARKS)) {
@@ -101,8 +137,10 @@ const ownMarks = (
     const role = mark.role?.[value];
     if (role) {
       if (!Object.hasOwn(attrs, "role")) painted.role = role;
-      if (!Object.hasOwn(attrs, "aria-label") && Object.hasOwn(attrs, "label"))
-        painted["aria-label"] = attrs.label ;
+      if (!Object.hasOwn(attrs, "aria-label")) {
+        const ariaLabel = roleAriaLabel(node, value);
+        if (ariaLabel) painted["aria-label"] = ariaLabel;
+      }
     }
   }
   if (
@@ -126,7 +164,7 @@ export function computeDeclaredMarks(
   const result = new Map                                         ();
   const visit = (node                 ) => {
     const declaration = isElementName(node.tag) ? declarations[node.tag] : undefined;
-    const painted = ownMarks(node.tag, node.attrs, declaration, surface);
+    const painted = ownMarks(node, declaration, surface);
     result.set(node, painted);
     if (node.tag === "template") return;
     const childElements                    = [];

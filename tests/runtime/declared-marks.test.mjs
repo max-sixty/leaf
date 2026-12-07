@@ -17,9 +17,13 @@ const toNode = (element) => {
     children:
       element.localName === "template"
         ? []
-        : [...element.childNodes]
-            .filter((n) => n.nodeType === Node.ELEMENT_NODE)
-            .map(toNode),
+        : [...element.childNodes].flatMap((n) =>
+            n.nodeType === Node.TEXT_NODE
+              ? [n.data]
+              : n.nodeType === Node.ELEMENT_NODE
+                ? [toNode(n)]
+                : [],
+          ),
   };
 };
 

@@ -18,7 +18,9 @@ test("a message's element in a reading role says its ARIA role and its label", a
   message.innerHTML =
     '<lf-zone id="queue" label="Queue"><div></div></lf-zone>' +
     '<lf-zone id="log" label="Log" role="log"><div></div></lf-zone>' +
-    '<lf-set id="kit" label="Kit" aria-label="Field kit"></lf-set>';
+    '<lf-set id="kit" label="Kit" aria-label="Field kit"></lf-set>' +
+    '<lf-set id="headed"><h3>Cache choice</h3><p>Redis.</p></lf-set>' +
+    '<lf-set id="bare"><p>No heading.</p></lf-set>';
   const nodes = walkSource(message.content, {
     scope: { kind: "message", thread: "t1", message: "m1" },
   });
@@ -37,6 +39,9 @@ test("a message's element in a reading role says its ARIA role and its label", a
     // The role and the name an author writes are the element's.
     assert.deepEqual(said("log"), ["pane", "log", "Log"]);
     assert.deepEqual(said("kit"), ["group", "group", "Field kit"]);
+    // A group without `label` derives `aria-label` from its opening heading, else omits it.
+    assert.deepEqual(said("headed"), ["group", "group", "Cache choice"]);
+    assert.deepEqual(said("bare"), ["group", "group", null]);
   } finally {
     tree.close();
     host.remove();

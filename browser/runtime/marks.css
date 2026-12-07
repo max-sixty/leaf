@@ -113,7 +113,7 @@
    mark on each of them (code-face.css, `pre`, says why). The hang indents the rows after
    the first, and so leaves the first row's tab stops where the block's are. The mark
    stands past the line's own padding, which the owner states as
-   `--lf-pre-line-inset`. It is here because this sheet reaches every root that draws
+   `--lf-pre-line-inset` across it and `--lf-pre-line-above` and `-below` along it. It is here because this sheet reaches every root that draws
    such a line, and in lf-base, so a page's own rules still outrank it. */
 @layer lf-base {
   [data-lf-pre-line] {
@@ -125,7 +125,7 @@
   [data-lf-pre-line]::before {
     content: "";
     position: absolute;
-    inset-block: 1lh 0;
+    inset-block: calc(var(--lf-pre-line-above, 0px) + 1lh) var(--lf-pre-line-below, 0px);
     inset-inline-start: calc(var(--lf-pre-line-inset, 0px) + var(--lf-code-hang) - 2ch);
     inline-size: 1ch;
     background: var(--lf-code-muted);

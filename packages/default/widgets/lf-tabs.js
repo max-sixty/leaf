@@ -7,6 +7,7 @@
  *   authored `<lf-tab>` / `<lf-part>` children via `drawSource`, so the strip comes first
  *   in reading and focus order and every panel attribute (`data-lf-view`, `hidden`,
  *   `data-lf-scroll`, `role`, `aria-label`, `aria-labelledby`, `tabindex`) is declarative.
+ *   In a page of parts (`lf-parts`), each `<lf-part>` carries its own Layout directly.
  * - The keys on a tab (`Contribute`) are the strip's own scope, so they apply where focus
  *   is on a tab and never in a panel.
  * - `TabFacts` derives reactive page structure (`root`, `flow`, strip `label`, `agent`),

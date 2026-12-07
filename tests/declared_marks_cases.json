@@ -18,7 +18,7 @@
         "lf-source": { "content": "data", "awaits": { "value": "choose" } },
         "lf-literal": { "content": "data", "verbatim": true }
       },
-      "html": "<header id=\"banner\" data-width=\"wide\">Banner</header><main data-width=\"available\" data-bound=\"end\"><aside id=\"note\">Paused.</aside><aside id=\"chart-note\" data-width=\"wide\">Chart.</aside><lf-zone id=\"queue\" label=\"Queue\"><div><lf-label id=\"lbl\">new</lf-label></div></lf-zone><lf-set id=\"kit\" label=\"Kit\" aria-label=\"Field kit\"><p>Maps.</p></lf-set><lf-board id=\"board\" data-width=\"available\"></lf-board><lf-feed id=\"feed\"></lf-feed><section id=\"wide\" data-width=\"wide\"></section><table id=\"table\" data-height=\"80\" data-width=\"wide\"><tr><td>A</td></tr></table><lf-plot id=\"plot\"></lf-plot><lf-plot id=\"tall\" data-height=\"240\"></lf-plot><lf-sample id=\"quote\"></lf-sample><lf-sample id=\"working\" interactive></lf-sample><lf-source id=\"src\"><pre>x</pre></lf-source><lf-literal id=\"lit\">y</lf-literal><lf-tabs id=\"tabs\"><lf-tab id=\"t1\"><div data-width=\"wide\"></div></lf-tab></lf-tabs><template><lf-zone id=\"later\" label=\"Later\"><p>x</p></lf-zone></template></main>",
+      "html": "<header id=\"banner\" data-width=\"wide\">Banner</header><main data-width=\"available\" data-bound=\"end\"><aside id=\"note\">Paused.</aside><aside id=\"chart-note\" data-width=\"wide\">Chart.</aside><lf-zone id=\"queue\" label=\"Queue\"><div><lf-label id=\"lbl\">new</lf-label></div></lf-zone><lf-set id=\"kit\" label=\"Kit\" aria-label=\"Field kit\"><p>Maps.</p></lf-set><lf-set id=\"headed\"><hgroup><p>Step 1</p><h3>Cache choice</h3></hgroup><p>Redis.</p></lf-set><lf-set id=\"bare\"><p>No heading.</p></lf-set><lf-board id=\"board\" data-width=\"available\"></lf-board><lf-feed id=\"feed\"></lf-feed><section id=\"wide\" data-width=\"wide\"></section><table id=\"table\" data-height=\"80\" data-width=\"wide\"><tr><td>A</td></tr></table><lf-plot id=\"plot\"></lf-plot><lf-plot id=\"tall\" data-height=\"240\"></lf-plot><lf-sample id=\"quote\"></lf-sample><lf-sample id=\"working\" interactive></lf-sample><lf-source id=\"src\"><pre>x</pre></lf-source><lf-literal id=\"lit\">y</lf-literal><lf-tabs id=\"tabs\"><lf-tab id=\"t1\"><div data-width=\"wide\"></div></lf-tab></lf-tabs><template><lf-zone id=\"later\" label=\"Later\"><p>x</p></lf-zone></template></main>",
       "expected": {
         "banner": { "data-lf-space": "wide" },
         "note": {},
@@ -30,6 +30,12 @@
         },
         "lbl": { "data-lf-inline": "" },
         "kit": { "data-lf-reading-role": "group", "role": "group" },
+        "headed": {
+          "data-lf-reading-role": "group",
+          "role": "group",
+          "aria-label": "Cache choice"
+        },
+        "bare": { "data-lf-reading-role": "group", "role": "group" },
         "board": { "data-lf-space": "available" },
         "feed": { "data-lf-bound": "end" },
         "wide": { "data-lf-space": "wide" },

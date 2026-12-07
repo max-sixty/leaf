@@ -328,14 +328,28 @@ def test_fork_replay_hands_the_answer_through_the_arms_leaf(
     assert metadata["checks"] == checks
     opening = {"turn-end": turn_end_check.OPENING, "line": forks.LINE_OPENING}
     assert opening[fork_eval.CASES[case]["fork"]] in asked.read_text()
-    first, environment, after = [
+    records = [
         json.loads(line)
-        for line in (work / "transcript.jsonl").read_text().splitlines()[:3]
+        for line in (work / "transcript.jsonl").read_text().splitlines()
     ]
+    first, environment, after = records[:3]
     assert (environment["parentUuid"], after["parentUuid"]) == (first["uuid"], "env")
     # The live session's prefix follows the environment, as it does in a live session.
     assert after["attachment"] == snapshot
     assert any(judged in text for text in metadata["texts"].values())
+    # A finding the conversation passed to the agent reaches the fork in the line the
+    # arm's check told the agent.
+    told = [
+        line
+        for record in records
+        if record.get("attachment", {}).get("type") == "hook_additional_context"
+        for line in record["attachment"]["content"]
+    ]
+    for turn in fork_eval.CASES[case]["conversation"]:
+        if found := turn.get("found"):
+            assert any(
+                found["summary"] in line and found["quote"] in line for line in told
+            )
 
 
 def test_catalog_builds_authoring_and_workflow_promptfoo_tests(tmp_path, monkeypatch):

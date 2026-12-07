@@ -273,7 +273,9 @@ def execute_scenario(
         raise ValueError("Leaf's conversation forks run only in Claude Code")
     work.mkdir(parents=True, exist_ok=True)
     session = str(uuid.uuid4())
-    page = work / "page"
+    # Resolved, as the session's claim names the page, which the check matches an
+    # answer's findings against.
+    page = work.resolve() / "page"
     # The case's `{page}` and `{session}`, wherever they stand, such as a running call.
     scenario = substitute(CASES[case], {"{page}": str(page), "{session}": session})
     leaf = Leaf(payload, work / "state", session)

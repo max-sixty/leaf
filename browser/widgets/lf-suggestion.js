@@ -17,11 +17,13 @@
  * target.
  *
  * Single-tree Effect UI: `Suggestion` draws the authored `<lf-old>` / `<lf-new>` slots
- * inside `[data-lf-authored]` via `drawSource` with declarative `data-lf-quiet` and
- * `data-lf-retired` attributes, sends `RecordAction` / `TakeBack` through `update`, and
- * manages the margin contribution, keyboard commands, word-level highlight ranges, and
- * block-fold motion inside `SuggestionMount`. Core `paintSettlements` owns the host's
- * `data-lf-state` attribute. */
+ * inside `[data-lf-authored]` via `drawSource` with a declarative `data-lf-quiet`
+ * attribute, sends `RecordAction` / `TakeBack` through `update`, and manages the margin
+ * contribution, keyboard commands, word-level highlight ranges, and block-fold motion
+ * inside `SuggestionMount`. Core `paintSettlements` paints the settlement: the host's
+ * `data-lf-state` and the retired slot's `data-lf-retired` together, so no style pass
+ * sees one without the other: a pass that did would set off the slots' padding
+ * transition (elements.css) on an undo. */
 import {
   Command,
   Effect,
@@ -283,16 +285,18 @@ const SuggestionMount = Mount.makeStream(
         const focusKey = () => (current.outcome ? "undo" : "accept");
 
         const triggerDecide = (outcome         ) => {
-          if (current.outcome || !current.available) return;
+          if (current.outcome || !current.available) return false;
           // Clear any page selection inside the suggestion before moving or retiring its
           // words; otherwise reconciliation can reconstruct the range and reopen Comment.
           getSelection()?.removeAllRanges();
           send(SuggestionMessage.Decided({ outcome, label: label() }));
+          return true;
         };
 
         const triggerUndo = () => {
-          if (!current.outcome) return;
+          if (!current.outcome) return false;
           send(SuggestionMessage.Undid());
+          return true;
         };
 
         const entries = ()               => {
@@ -423,17 +427,14 @@ const SuggestionMount = Mount.makeStream(
               },
               source: () => host,
               read: readMargin,
+              // A press that sends a gesture holds the user for the draw that
+              // presents its result, which arrives through the component's update
+              // and the next props, however many turns that takes. A press that
+              // sends nothing holds no one, so no later update takes focus.
               activate: (activation        ) => {
-                pendingFocus = true;
                 if (activation === "accept" || activation === "reject")
-                  triggerDecide(activation);
-                else if (activation === "undo") triggerUndo();
-                // If the gesture is a no-op (e.g. disabled), clear pendingFocus after the
-                // microtask turn so a later external update doesn't steal focus.
-                queueMicrotask(() => {
-                  if (pendingFocus && current.outcome === presentedOutcome)
-                    pendingFocus = false;
-                });
+                  pendingFocus = triggerDecide(activation);
+                else if (activation === "undo") pendingFocus = triggerUndo();
               },
             });
           }
@@ -589,19 +590,13 @@ export const Suggestion = Html.component({
             typeof node !== "string" &&
             (node.tag === "lf-old" || node.tag === "lf-new")
           ) {
-            const retired =
-              (outcome === "accept" && node.tag === "lf-old") ||
-              (outcome === "reject" && node.tag === "lf-new");
             const quiet = decided
               ? false
               : node.tag === "lf-old"
                 ? "proposed deletion"
                 : "proposed insertion";
             return drawSource(h, node, {
-              attrs: {
-                "data-lf-quiet": quiet,
-                "data-lf-retired": retired ? "" : false,
-              },
+              attrs: { "data-lf-quiet": quiet },
             });
           }
           return drawSource(h, node);

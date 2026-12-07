@@ -587,8 +587,9 @@ def package_run(name: str, script: str, arguments: tuple[str, ...]) -> None:
     """Run SCRIPT from PACKAGE's scripts/ with ARGS.
 
     PACKAGE is a bundled or installed package's name, as `page init --package`
-    takes it. The script reads and writes stdin and stdout itself, so it sits
-    in a pipeline as printed, and its exit status is the command's.
+    takes it. LEAF_BIN in the script's environment names this Leaf's launcher.
+    The script reads and writes stdin and stdout itself, so it sits in a
+    pipeline as printed, and its exit status is the command's.
     """
     from leaf.pages.packages import cmd_package_run
 
@@ -1255,13 +1256,47 @@ def data() -> None:
 @data.command("set", short_help="Replace one bound source value.")
 @page_argument(renew=True)
 @click.argument("source", metavar="SOURCE")
-@body_options("the JSON value")
-def data_set(page_dir: Path, source: str, text: str | None, body_file) -> dict:
-    """Validate and replace SOURCE with one complete JSON value."""
+@body_options("the value (JSON, or text with --raw)")
+@click.option(
+    "--contract",
+    metavar="CONTRACT",
+    help="validate an unbound source against CONTRACT in the page's $data.contracts, "
+    "or confirm a bound source's contract",
+)
+@click.option(
+    "--raw",
+    is_flag=True,
+    help="store the text as given instead of parsing it as JSON",
+)
+@click.option(
+    "--name",
+    metavar="NAME",
+    help='with --raw: wrap the text as {"name": NAME, "text": ...} for text-document',
+)
+def data_set(
+    page_dir: Path,
+    source: str,
+    text: str | None,
+    body_file,
+    contract: str | None,
+    raw: bool,
+    name: str | None,
+) -> dict:
+    """Validate and replace SOURCE with one complete value."""
     from leaf.records.page_data import cmd_data_set
 
-    value = json_body(text, body_file)
-    return cmd_data_set(page_dir, source, value)
+    if name is not None and not raw:
+        raise click.UsageError("--name requires --raw")
+    if raw:
+        body = read_body(text, body_file)
+        if body is None:
+            from leaf.base.piped_input import NO_BODY
+
+            raise click.ClickException(f"no text given ({NO_BODY})")
+        value = {"name": name, "text": body} if name is not None else body
+    else:
+        value = json_body(text, body_file)
+    return cmd_data_set(page_dir, source, value, contract=contract)
 
 
 @data.command("clear", short_help="Remove one source's current value.")

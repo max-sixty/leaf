@@ -208,10 +208,11 @@ tool-boundary and Stop hooks hand into a turn:
   `leaf delivery read`, whose single or final part confirms receipt automatically
   (unless `--no-ack` is passed).
 - Under Claude Code, the prompt and tool-boundary hooks also carry the lines Leaf
-  queued for the session's next step in `sessions/<session>.clerk`, and take each off
-  the queue once printed (`clerk.py`). A line that tells the session of work it now
-  owes wakes it: the watch wakes for it once the turn has closed, following that file
-  itself since no page's reading stamps it.
+  queued for the session's next step in `sessions/<session>.agent_queue`, and take each
+  off the queue once printed (`agent_queue.py`). A line queued to wake the session,
+  as only a renewal Leaf held back is (`vendoring.follow_copy`), wakes it: the watch
+  wakes for it once the turn has closed, following that file itself since no page's
+  reading stamps it.
 
 `delivery.py` owns receipt: when each harness's hook output counts as read, and how a
 handover the turn never confirmed becomes input again. Session death is neither

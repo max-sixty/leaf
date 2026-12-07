@@ -243,3 +243,42 @@ def test_native_parent_graph_omits_missing_labels_and_refuses_cycles(
     with pytest.raises(PRODUCER["TraceError"], match="parentId cycle"):
         imported(trace, media_page)
     assert not list((media_page / "media").glob("*"))
+
+
+def test_cli_defaults_launcher_to_leaf_bin_and_allows_override(
+    media_page, tmp_path, monkeypatch
+):
+    """`import_trace.py` takes its launcher from `LEAF_BIN` when `--leaf` is omitted,
+    still honors an explicit `--leaf` override, and fails clearly when neither is set."""
+    trace = tmp_path / "minimal.zip"
+    with ZipFile(trace, "w") as archive:
+        archive.writestr(
+            "trace.trace",
+            json.dumps({"type": "context-options", "version": 10, "origin": "library"}),
+        )
+    base_args = [
+        str(trace),
+        "--page",
+        str(media_page),
+        "--viewer-url",
+        "http://127.0.0.1:63819/",
+    ]
+    launcher = str(ROOT / "bin/leaf")
+    runner = CliRunner()
+
+    monkeypatch.delenv("LEAF_BIN", raising=False)
+    missing = runner.invoke(PRODUCER["main"], base_args)
+    assert missing.exit_code != 0
+    assert "--leaf" in missing.output and "LEAF_BIN" in missing.output
+
+    from_env = runner.invoke(PRODUCER["main"], base_args, env={"LEAF_BIN": launcher})
+    assert from_env.exit_code == 0, from_env.output
+    assert json.loads(from_env.stdout)["archive"]["format"] == 10
+
+    override = runner.invoke(
+        PRODUCER["main"],
+        [*base_args, "--leaf", launcher],
+        env={"LEAF_BIN": str(tmp_path / "missing-leaf")},
+    )
+    assert override.exit_code == 0, override.output
+    assert json.loads(override.stdout)["archive"]["format"] == 10

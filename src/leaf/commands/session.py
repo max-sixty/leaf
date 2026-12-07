@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, NamedTuple
 
-from leaf.agents.clerk import QUEUED, waking
+from leaf.agents.agent_queue import QUEUED, waking
 from leaf.agents.delivery import quoted_input
 from leaf.agents.presence import read_work, turn_ending
 from leaf.agents.wake import left_owed_page, note_woken, wake_session
@@ -221,7 +221,7 @@ class Watch:
             session_claims(self.session_id) if self.session_id else claims_home()
         )
         # The lines Leaf queued for the session's next step, some of which wake it
-        # (`clerk.waking`); no page's reading stamps them.
+        # (`agent_queue.waking`); no page's reading stamps them.
         self.told = (
             QUEUED.file(session_file(self.session_id, QUEUED.kind)).resolve()
             if self.session_id
@@ -623,7 +623,7 @@ def _ended_watch(
 
 # What a watch wakes the session for: new input on a page, an answer the closed turn
 # left owed on it (`left_owed`), or a line Leaf queued that tells the session of work
-# it now owes, such as a renewal Leaf held back (`clerk.waking`).
+# it now owes, such as a renewal Leaf held back (`agent_queue.waking`).
 Wake = Literal["input", "owed", "told"]
 
 
@@ -808,7 +808,7 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
     Settled thread input alone never wakes; it remains in the next receipt batch.
     Once the turn has closed, the watch also wakes for an answer it left owed
     (`left_owed`), and for a line Leaf queued that tells the session of work it now
-    owes, such as a renewal of one of its pages Leaf held back (`clerk.waking`),
+    owes, such as a renewal of one of its pages Leaf held back (`agent_queue.waking`),
     until a hook has printed it; the watch follows the queue's
     file itself (`Watch.told`), since no page's reading stamps it. Escape leaves the turn open, so after it both wait for the
     user's next prompt, as input the stopped turn confirmed does. The session lease

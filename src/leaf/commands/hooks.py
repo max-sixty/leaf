@@ -105,6 +105,7 @@ from leaf.base.state import (
     flocked,
     installed_protocol,
     kernel_protocol,
+    launcher,
     still_named,
 )
 from leaf.log.interaction_log import record_follower
@@ -448,7 +449,7 @@ def _moved_on() -> bool:
     starts the follower again from the same launcher; where the tree is gone, none
     starts until `/reload-plugins`. A registry read mid-write reads as unmoved until
     it settles."""
-    if not os.access(PLUGIN_ROOT / "bin" / "leaf", os.X_OK):
+    if not os.access(launcher(), os.X_OK):
         return True
     try:
         return installed_protocol() != kernel_protocol()
@@ -479,7 +480,8 @@ def _lines(sid: str, page_dir, looked: dict) -> list[dict]:
 
 def cmd_fork(payload: dict) -> dict | None:
     """Leaf's answer to a hooks module's or Pi extension's report `payload`
-    (`carrier.py`): a turn's end goes to the turn-end check (`clerk.turn_ended`)
+    (`carrier.py`): a turn's end goes to the turn-end check
+    (`turn_end_check.turn_ended`)
     with what its fork is shown of each page the session holds
     (`agent_state.turn_end_facts`), and an instruction's result to the step its
     basis's `kind` names: the turn-end check's fork (`check`), the completion
@@ -492,17 +494,17 @@ def cmd_fork(payload: dict) -> dict | None:
     if not sid:
         return None
     if payload.get("turn_end"):
-        from leaf.agents.clerk import turn_ended
+        from leaf.agents.turn_end_check import turn_ended
         from leaf.commands.agent_state import turn_end_facts
 
         return turn_ended(sid, turn_end_facts(sid))
     kind = payload["basis"]["kind"]
     if kind == "check":
-        from leaf.agents.clerk import checked as taken
+        from leaf.agents.turn_end_check import checked as taken
     elif kind == "ask":
-        from leaf.agents.clerk import written as taken
+        from leaf.agents.turn_end_check import written as taken
     elif kind == "repair":
-        from leaf.agents.clerk import repaired as taken
+        from leaf.agents.turn_end_check import repaired as taken
     elif kind == "completion":
         from leaf.agents.completions import replied as taken
     elif kind in ("line", "beside"):
@@ -594,9 +596,9 @@ def _watch_from_new_copy(harness: str, payload: dict) -> NoReturn:
         incoming.write(json.dumps(payload).encode())
         incoming.seek(0)
         os.dup2(incoming.fileno(), 0)
-    launcher = PLUGIN_ROOT / "bin" / "leaf"
+    exe = launcher()
     os.execve(
-        launcher,
-        [str(launcher), "hook", "--harness", harness, "--watch"],
+        exe,
+        [str(exe), "hook", "--harness", harness, "--watch"],
         os.environ,
     )

@@ -66,12 +66,12 @@ over again, as they do input Escape dropped.
 Claude Code waits for its tool-boundary hook before every model call, and nearly
 every boundary has nothing to carry. So a boundary first reads each page's log, and
 folds its pages only for input past a cursor (`new_input`), a status check coming
-due or a line the clerk queued. This module imports the page model only where a
-hook folds a page. An update the cursor has passed that its owner holds no usable
+due or a line Leaf queued for the agent (`agent_queue`). This module imports the page
+model only where a hook folds a page. An update the cursor has passed that its owner holds no usable
 reference for (`delivery.unreferenced`) reaches the turn only where a hook folds
 the pages:
 
-- a boundary with new input or a clerk line beside it;
+- a boundary with new input or a queued line beside it;
 - a boundary whose status check is due, every `STATUS_RENEWAL` and at a session's
   first boundary;
 - Stop under plain `--print`, where no watch follows the turn;
@@ -117,10 +117,10 @@ line to renew. Whether the work has moved on is the agent's judgement; the hook 
 says how long the line has stood. This was the user's choice over
 Leaf reading the turn's liveness, or its current step, from the hooks itself.
 
-The prompt hook and a tool boundary also carry what Leaf's clerk wrote or found at
-the last turn's end and what a summary fork wrote (`summary_fork`), one line each
-(`clerk.queued`), and take them off the queue once printed (`clerk.heard`).
-Stop carries none: the clerk forks only after the turn has ended.
+The prompt hook and a tool boundary also carry the lines Leaf queued for the agent's
+next step (`agent_queue.queued`), and take them off the queue once printed
+(`agent_queue.heard`). Stop carries none: the turn-end check forks only after the turn
+has ended.
 
 A subagent's tool boundary carries nothing: Claude Code names the subagent in its
 PostToolBatch's payload, which the hook skips (`hooks.worker_tool_batch`), so the
@@ -139,7 +139,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from leaf.agents.clerk import heard, queued
+from leaf.agents.agent_queue import heard, queued
 from leaf.agents.delivery import (
     batch_data,
     deliverable,
@@ -718,7 +718,7 @@ def carry_turn(
         if message:
             print(json.dumps(harness.hook_context(event, message)), flush=True)
         return False, expected
-    # What Leaf queued since the agent last heard (`clerk.queued`), which the next
+    # What Leaf queued since the agent last heard (`agent_queue.queued`), which the next
     # prompt or tool boundary carries.
     told = queued(sid) if event in {"UserPromptSubmit", "PostToolBatch"} else []
     due = event == "PostToolBatch" and take_status_check(sid, deadline=deadline)

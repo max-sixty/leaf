@@ -58,7 +58,7 @@ def serve_again(harness: Harness, started: float) -> list[Finding]:
     loaded machine, and one not ready and confirmed by the deadline is refused, so
     the hook exits inside its timeout; a start that took the time the hook had to
     hand over input inline leaves that input to a pointer instead
-    (`hook_transport`). A port another process holds refuses at once
+    (`hook_transport`). An address another listener holds refuses at once
     (`hosting.listening_socket`)."""
     found = []
     if pages := to_serve(harness):

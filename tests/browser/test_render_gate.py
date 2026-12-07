@@ -11,6 +11,7 @@ import pytest
 import tinycss2
 from browser_sources import browser_function
 from interact_support import (
+    BUNDLED_PACKAGE_ROOTS,
     COMMAND_HUB_PACKAGE,
     STATED_TIMEOUT,
     add_test_widget,
@@ -18,7 +19,6 @@ from interact_support import (
     element_declaration,
     running_http_server,
 )
-from known_widget_findings import KNOWN, PACKAGES
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -761,6 +761,30 @@ def test_an_unanswered_entry_fails_the_render_gate(
     assert [failure.code for failure in failures] == ["no-runtime"]
 
 
+def test_the_readiness_wait_names_the_widget_still_asking_for_a_paint(browser, serve):
+    """A widget whose paint schedules another keeps the page's rendering from settling.
+    The wait fails at its deadline as it does for any stage, and names the element
+    still asking for a paint, so its author knows which widget to look at."""
+    page = browser.new_page()
+    page.goto(serve(LONG_PAGE), wait_until="load")
+    wait_until_ready(page)
+    page.evaluate(
+        """async () => {
+          const { frameFor } = await import("/runtime/widget-api.js");
+          const paint = frameFor(document.getElementById("t"), () => paint());
+          paint();
+        }"""
+    )
+
+    with pytest.raises(render_checks_model.PageNotReady) as unready:
+        wait_until_ready(page, timeout_ms=EXPECTED_STALL_MS)
+    assert unready.value.stage == "rendering"
+    assert str(unready.value) == (
+        f"the page's rendering never settled: no progress in {EXPECTED_STALL_MS}ms,"
+        " and <h1 id=t> was still asking for a paint"
+    )
+
+
 def test_browser_like_console_words_remain_console_diagnostics(browser):
     """An authored message cannot establish an HTTP failure by imitating Chrome."""
     page = browser.new_page()
@@ -1466,6 +1490,37 @@ def test_only_a_final_settling_failure_keeps_projection_findings(
     codes = {failure.code for failure in failures}
     assert ("undeclared-attr" in codes) is expects_projection
     assert ("never-settled" in codes) is (failed_stage == "pageSettled")
+
+
+def test_a_page_whose_rendering_never_settles_is_read_no_further(
+    browser, serve, tmp_path, monkeypatch
+):
+    """Every reading after readiness waits for the page's rendering to settle, so a
+    page whose rendering never does fails on the stage it never reached, rather than
+    on the first reading's own wait running out."""
+    monkeypatch.chdir(tmp_path)
+    _author_callout_writing_an_undeclared_attribute(tmp_path)
+    ready = render_gate_model.wait_until_ready
+
+    def unready(page, *args, through=None, **kwargs):
+        if through == "upgraded":
+            return ready(page, *args, through=through, **kwargs)
+        raise render_checks_model.PageNotReady("rendering", "held rendering")
+
+    monkeypatch.setattr(render_gate_model, "wait_until_ready", unready)
+
+    failures, _notices, completed = render_gate_model._render_page(
+        browser,
+        serve(CUSTOM_WIDGET_PAGE, packages=(*EXAMPLE_PACKAGES, "./.leaf")),
+        {"width": 1200, "height": 900},
+        3_000,
+        [],
+    )
+
+    assert completed is False
+    assert [(f.code, f.values) for f in failures] == [
+        ("not-ready", {"stage": "rendering", "error": "held rendering"})
+    ]
 
 
 def test_a_transition_on_a_hidden_control_leaves_the_page_settled(
@@ -2418,9 +2473,9 @@ def typed_box_findings(page):
     return findings
 
 
-# Each bundled widget's package, which answers for it in `KNOWN`, by tag.
-WIDGET_PACKAGES = {
-    tag: package.name for package in PACKAGES for tag in own_tags(package)
+# Every widget tag declared by the base layer or a bundled package.
+BUNDLED_WIDGET_TAGS = {
+    tag for package in BUNDLED_PACKAGE_ROOTS for tag in own_tags(package)
 }
 
 
@@ -2429,10 +2484,9 @@ def unshown_key_findings(page, source):
     (`shows-context-keys`, widget_quality.py), in the page and each Leaf document it
     frames. A worked example shows one state of its widget, and a command a widget
     declares only in another, such as a multiple-choice obligation's Done, goes unseen
-    there; the corpus holds those states. Widgets and `KNOWN` are read as for
-    `held_scroller_findings`."""
+    there; the corpus holds those states."""
     local = source.with_suffix(".page")
-    tags = sorted({*WIDGET_PACKAGES, *(own_tags(local) if local.is_dir() else ())})
+    tags = sorted({*BUNDLED_WIDGET_TAGS, *(own_tags(local) if local.is_dir() else ())})
     findings = []
     for frame in page.frames:
         if not frame.evaluate(
@@ -2446,8 +2500,6 @@ def unshown_key_findings(page, source):
             for command in render_checks_model.evaluate_probe(
                 frame, "unshownContextKeys", tags
             )
-            if (command["tag"], "shows-context-keys")
-            not in KNOWN.get(WIDGET_PACKAGES.get(command["tag"]), set())
         ]
     return findings
 
@@ -2458,12 +2510,11 @@ def held_scroller_findings(page, source):
     frames. `package check --render` reads a widget's worked example, which carries no
     data, so a box that holds its height only once rows arrive goes unseen there; the
     corpus gives the widgets their data. A widget is one a bundled package or the page's
-    own package declares, and a finding `KNOWN` lists for the widget's package is that
-    defect, wherever it stands. A box the page or a Layout bounds on purpose declares
+    own package declares. A box the page or a Layout bounds on purpose declares
     `--lf-holds-height: 1`, as a workspace's panes do. `heldScrollers` writes the page,
     so it reads a page nothing reads again."""
     local = source.with_suffix(".page")
-    tags = sorted({*WIDGET_PACKAGES, *(own_tags(local) if local.is_dir() else ())})
+    tags = sorted({*BUNDLED_WIDGET_TAGS, *(own_tags(local) if local.is_dir() else ())})
     findings = []
     for frame in page.frames:
         if not frame.evaluate(
@@ -2475,8 +2526,6 @@ def held_scroller_findings(page, source):
             f"<{box['tag']} id={box['id']!r}> {box['at']} holds {box['height']}px and "
             f"scrolls inside it{where}"
             for box in render_checks_model.evaluate_probe(frame, "heldScrollers", tags)
-            if (box["tag"], "grows-with-content")
-            not in KNOWN.get(WIDGET_PACKAGES.get(box["tag"]), set())
         ]
     return findings
 

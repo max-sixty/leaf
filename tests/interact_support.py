@@ -115,6 +115,12 @@ SHIPPED_PACKAGES = [
         )
     ),
 ]
+# The base layer (`browser/`) and every bundled package directory, each answering for
+# its own widgets as a package author's `package check --render` would.
+BUNDLED_PACKAGE_ROOTS = [
+    schema_model.ASSETS,
+    *sorted(path for path in schema_model.BUNDLED_PACKAGES.iterdir() if path.is_dir()),
+]
 COMMAND_SUBJECTS = (
     '<lf-test-worker id="worker" state="waiting" on="goal"><strong>Worker</strong>'
     '<lf-test-tree id="tree" source="project-worktrees"></lf-test-tree>'

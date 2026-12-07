@@ -43,13 +43,13 @@ budget_summary:
     wait_ack_bare: 384
   lifecycle_notices_chars:
     session_start_compact: 217
-    clerk_found_fixed: 256
-    clerk_found_unfixed_current: 356
-    clerk_found_unfixed_earlier: 381
-    clerk_told_new_thread: 406
-    clerk_told_again_widget: 436
-    clerk_unasked: 296
-    clerk_owed: 290
+    turn_end_check_found_fixed: 256
+    turn_end_check_found_unfixed_current: 356
+    turn_end_check_found_unfixed_earlier: 381
+    turn_end_check_told_new_thread: 406
+    turn_end_check_told_again_widget: 436
+    turn_end_check_unasked: 296
+    turn_end_check_owed: 290
     summary_fork_told: 300
     summary_fork_handed: 170
     status_reminder_with_line: 203
@@ -81,7 +81,7 @@ budget_summary:
     line_fork_idle: 985
     line_fork_running: 1046
     summary_fork: 2494
-    clerk_static_without_page_text: 7653
+    turn_end_check_static_without_page_text: 7653
 
 delivery_clauses_index:
   c01:
@@ -320,35 +320,35 @@ lifecycle_notices:
     This session holds the Leaf page <page>. Before your next `leaf` command, reread
     <skill> if its full text isn't in context, and reread any references or `leaf
     page vocabulary` your work needs (compaction drops those).
-  clerk_found_fixed: >-
+  turn_end_check_found_fixed: >-
     Leaf's turn-end check changed "dark." to "behind a flag." in <page>/index.html
     and published it (The page says the rollout ships dark, but your turn shipped
     it behind a flag). Revert or edit it if wrong, and carry it into any file you
     build this page from.
-  clerk_found_unfixed_current: |-
+  turn_end_check_found_unfixed_current: |-
     Leaf's turn-end check read your last turn and found the page holding what no longer fits the work on <page>: The page says the rollout ships dark, but your turn shipped it behind a flag.
     It rests on these words in this session's transcript (session s1):
     > Shipped the rollout behind the new flag.
     Leaf changed nothing for this; act on it if it still holds.
-  clerk_found_unfixed_earlier: |-
+  turn_end_check_found_unfixed_earlier: |-
     Leaf's turn-end check read a turn before the user's latest message and found the page holding what no longer fits the work on <page>: The page says the rollout ships dark, but your turn shipped it behind a flag.
     It rests on these words in this session's transcript (session s1):
     > Shipped the rollout behind the new flag.
     Leaf changed nothing for this; act on it if it still holds.
-  clerk_told_new_thread: |-
+  turn_end_check_told_new_thread: |-
     From your last reply, Leaf's turn-end check asked the user "Rollout window" On Me, in a new thread quoting "Ship dark." in <page>, opened by your message m1:
     > Should we roll out Tuesday or Wednesday?
     It is yours like any message you write: the user's reply reaches you as any reply does; edit it, ask it another way, or resolve its thread with `leaf thread resolve <page> m1` if it isn't theirs to decide.
-  clerk_told_again_widget: |-
+  turn_end_check_told_again_widget: |-
     From your last reply, Leaf's turn-end check asked the user "Rollout window" On Me again, with your message m2 in the thread of message:m1 on <page>, which reopens the thread if it was closed:
     > Pick a window below.
     It is yours like any message you write: the user's answer in its widget reaches you as any answer does; edit it, ask it another way, or resolve its thread with `leaf thread resolve <page> m2` if it isn't theirs to decide.
-  clerk_unasked: |-
+  turn_end_check_unasked: |-
     From your last reply, Leaf's turn-end check would have asked the user "Rollout window" On Me in <page> with this message:
     > <script>bad()</script>
     It refused the message, so nothing was asked: script tags are not allowed
     If it is still theirs to decide, ask it yourself (`references/threads.md`).
-  clerk_owed: >-
+  turn_end_check_owed: >-
     From your last reply, Leaf's turn-end check would have asked the user "Rollout
     window" On Me again, in the thread of message:m1 on <page>, but that thread
     waits on your reply: thread t1 has an unanswered user message. The question
@@ -495,9 +495,9 @@ fork_prompts:
 
     Reply with this JSON alone: {"from": "<the range's first message id>", "through": "<its last message id>", "text": "<the summary's Markdown>"}, or {"fold": false} where nothing in the thread compresses without losing wording the current exchange still turns on.
     </leaf-summary-fork>
-  clerk_repair_fork: 'Leaf started you, a fork of this conversation, to repair the
-    page at <page>. You are not the agent: do only this repair, then answer. Leaf
-    tells the agent what you changed.
+  page_repair_prompt: 'Leaf started you, a fork of this conversation, to repair
+    the page at <page>. You are not the agent: do only this repair, then answer.
+    Leaf tells the agent what you changed.
 
 
     Leaf''s turn-end check found the page out of date here:
@@ -526,7 +526,7 @@ fork_prompts:
 
     Reply with only this JSON object, no code fence: {"undone": "<what you left
     undone, and why>" or null}'
-  clerk_static_overhead_chars:
+  turn_end_check_static_overhead_chars:
     turn_end_check_md: 5882
     guidance_paragraphs:
       'conversation-loop.md: The user''s **On Me** list holds': 528
@@ -534,16 +534,16 @@ fork_prompts:
     answer_form: 576
     writer_system: 8135
     total_static_chars: 7653
-  clerk_found_kinds:
+  turn_end_check_found_kinds:
     stale: the page holding what no longer fits the work
     settled: an On Me item already settled
     unshown: work no page shows
     overtaken: a thread of yours the user would misread (threads.md, "Keeping a
       thread current")
-  clerk_answer_form: |-
+  turn_end_check_answer_form: |-
     Reply with only this JSON object, no code fence, with empty lists where there is nothing, and each title under 80 characters:
     {"asks": [{"page": "<page path>", "title": "<title>", "text": "<notes>", "passage": "<the page's words, or empty>", "again": "<the id of the question it asks again, or empty>", "quote": "<the agent's words>"}], "findings": [{"kind": "stale" or "settled" or "unshown" or "overtaken", "page": "<page path>", "summary": "<summary>", "quote": "<the words it rests on>", "edit": {"words": "<the page's words>", "replacement": "<the new words>"} or null}]}
-  clerk_page_block_sample: |-
+  turn_end_check_page_block_sample: |-
     Page "Rollout plan" (<page>)
     On Me, what the page lists as waiting on the user:
     - decision: Ship Tuesday or Wednesday?

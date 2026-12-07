@@ -27,7 +27,7 @@ sandbox bridge runs for Claude Code is timed from the bridge's start of it.
 Claude Code's pages follower records in each page the session holds that it runs
 there, listing line forks for the page's rounds (`record_follower`). The line fork
 notes each question Leaf gives the hooks module for it (`fork_asked`), and the line
-fork, the summary fork and the clerk's turn-end check each note what came of their
+fork, the summary fork and the turn-end check each note what came of their
 fork (`fork_outcome`, `summary_fork`, `turn_end_check`), and the check notes what
 came of the repair fork it started (`page_repair`), all through `note`.
 

@@ -4520,10 +4520,15 @@ def test_a_stated_host_is_a_hostname_or_ip_and_nothing_else(page_dir):
     assert server_model.page_access(page_dir, host="fd7a:115c:a1e0::1")["bind"] == "::"
 
 
-def test_server_bind_failure_preserves_the_real_socket_error(page_dir, monkeypatch):
+@pytest.mark.parametrize("bind", ["127.0.0.1", "::"])
+def test_server_bind_failure_preserves_the_real_socket_error(
+    page_dir, monkeypatch, bind
+):
     """An address another listener holds refuses at its first bind, retaining
     EADDRINUSE: the bind passes TIME_WAIT, so only a live listener refuses it, and
     waiting would not move that listener."""
+    if bind == "::" and not socket.has_dualstack_ipv6():
+        pytest.skip("the kernel has no dual-stack listener")
     attempts = []
     native_bind = socket.socket.bind
 
@@ -4531,10 +4536,13 @@ def test_server_bind_failure_preserves_the_real_socket_error(page_dir, monkeypat
         attempts.append(address)
         return native_bind(sock, address)
 
-    with socket.socket() as occupied:
-        occupied.bind(("127.0.0.1", 0))
+    family = socket.AF_INET6 if ":" in bind else socket.AF_INET
+    with socket.socket(family, socket.SOCK_STREAM) as occupied:
+        if family == socket.AF_INET6:
+            occupied.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        occupied.bind((bind, 0))
         occupied.listen()
-        address = occupied.getsockname()
+        address = (bind, occupied.getsockname()[1])
         monkeypatch.setattr(socket.socket, "bind", counted_bind)
         with pytest.raises(OSError) as refused:
             hosting_model.LeafHTTPServer(
@@ -4542,26 +4550,6 @@ def test_server_bind_failure_preserves_the_real_socket_error(page_dir, monkeypat
             )
     assert refused.value.errno == errno.EADDRINUSE
     assert attempts == [address]
-
-
-@pytest.mark.parametrize("occupant_bind", ["127.0.0.1", "::1"])
-def test_a_wildcard_restart_refuses_live_listeners_immediately(page_dir, occupant_bind):
-    """A fixed-port wildcard bind refuses a live listener at a specific address on
-    its port at once, with EADDRINUSE."""
-    if not socket.has_dualstack_ipv6():
-        pytest.skip("the kernel has no dual-stack listener")
-    family = socket.AF_INET6 if ":" in occupant_bind else socket.AF_INET
-    with socket.socket(family, socket.SOCK_STREAM) as occupied:
-        if family == socket.AF_INET6:
-            occupied.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
-        occupied.bind((occupant_bind, 0))
-        occupied.listen()
-        port = occupied.getsockname()[1]
-        with pytest.raises(OSError) as refused:
-            hosting_model.LeafHTTPServer(
-                ("::", port), http_model.page_endpoint(page_dir, TOKEN)
-            )
-    assert refused.value.errno == errno.EADDRINUSE
 
 
 @pytest.mark.parametrize(

@@ -177,6 +177,7 @@ export const sameDrawnKeys = (a         , b         )          =>
 
 
 
+
 // The controls and badges a drawn scope's rows name by selector or Effect UI `Html.Ref`,
 // read through `get`. Any draw may replace or insert an earlier matching sibling, so a
 // MutationObserver beneath `node` re-queries tracked selectors, and `refreshRefs`
@@ -309,16 +310,18 @@ const bindBadgeTarget = (
   return target;
 };
 
-const bindRoute = (
-  route                 ,
+const bindRoute =      (
+  route                      ,
   node         ,
   controls                                        ,
+  send                        ,
 ) => {
   if ("run" in route || "runKey" in route)
     throw new TypeError(
       `leaf: route ${route.id ?? "(unnamed)"} may not declare run or runKey`,
     );
   const {
+    message: routeMessage,
     control: routeControl,
     bindingBadge: routeBadge,
     when: routeWhen,
@@ -327,6 +330,7 @@ const bindRoute = (
   const boundRouteWhen = bindWhen(routeWhen);
   return {
     ...routeRest,
+    ...(routeMessage !== undefined && { run: () => send(routeMessage) }),
     ...(boundRouteWhen !== undefined && { when: boundRouteWhen }),
     ...(routeControl !== undefined && {
       control: bindControlTarget(routeControl, node, controls),
@@ -364,7 +368,9 @@ export function bindDrawnScope     (
       if (routes !== undefined && !Array.isArray(routes))
         throw new TypeError(`leaf: ${row.id} routes must be an array`);
       const boundRowWhen = bindWhen(when);
-      const boundRoutes = routes?.map((route) => bindRoute(route, node, controls));
+      const boundRoutes = routes?.map((route) =>
+        bindRoute(route, node, controls, send),
+      );
       const bound                          = {
         ...row,
         ...(message !== undefined && { run: () => send(message) }),

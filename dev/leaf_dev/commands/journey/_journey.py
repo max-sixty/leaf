@@ -110,6 +110,7 @@ from leaf.log.event_log import read_events
 from leaf.log.events import build_threads, logged_fragment
 from leaf.log.interaction_log import read_interactions
 from leaf.records.page_timings import Records, page_timings
+from leaf.serving.revision_delivery import unwrap_source_template
 from leaf.source.render_checks import open_render_context, open_render_page
 from leaf.source.structure import SourceDocument
 from leaf_dev import ROOT, state_home
@@ -395,8 +396,10 @@ def release_ask(marker: str) -> str:
 
 
 def board_names_release(html: str, marker: str) -> bool:
-    """Read board text and widget labels, excluding release-scoped resource URLs."""
-    body = SourceDocument(html).tree.select_one("body")
+    """Read board text and widget labels, excluding release-scoped resource URLs.
+    A served revision holds its authored body inside `<template id="lf-source">`,
+    whose content a parser keeps out of `<body>`, so read the unwrapped source."""
+    body = SourceDocument(unwrap_source_template(html)).tree.select_one("body")
     return body is not None and (
         names_release(body.to_text(), marker)
         or any(

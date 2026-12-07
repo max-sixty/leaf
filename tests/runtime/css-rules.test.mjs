@@ -160,6 +160,27 @@ test("reduced-motion-owner keeps reduced motion in state.css and forbids animati
   );
 });
 
+test("prefer-dvh refuses 100vh on height properties and custom properties while allowing 100dvh, partial vh, and clip-path", () => {
+  const good = `
+    .ok {
+      height: 100dvh;
+      max-height: calc(100dvh - var(--lf-head-room) - 16px);
+      max-block-size: 50vh;
+      --lf-view-height: calc(100dvh - var(--lf-head-room));
+      clip-path: inset(-100vh 0 -100vh -100vw);
+    }
+  `;
+  assert.deepEqual(reports("prefer-dvh", good), []);
+
+  const bad = `
+    .full { height: 100vh; }
+    .cap { max-height: var(--lf-float-h, calc(100vh - var(--lf-head-room) - 16px)); }
+    .block { min-block-size: 100vh; }
+    .tok { --lf-h: calc(100vh - 16px); }
+  `;
+  assert.equal(reports("prefer-dvh", bad).length, 4);
+});
+
 test("no-rounded-side-edge refuses thick one-sided border or inset shadow beside non-zero radius", () => {
   assert.deepEqual(
     reports(

@@ -664,28 +664,19 @@ def test_an_answer_says_what_it_leaves_while_that_stands(browser, serve, request
     )
     expect(word).to_have_accessible_name("Still to do, Open On Codex")
     item = page.locator(f".lf-fp-view .lf-fp-on-item[data-lf-key='{promise['id']}']")
-
-    def in_view():
-        panel_settled(page, view="queue")
-        rendered(page)
-        return item.evaluate(
-            """(card) => {
-              const box = card.getBoundingClientRect();
-              const view = card.closest('.lf-fp-view').getBoundingClientRect();
-              return box.top >= view.top - 1 && box.bottom <= view.bottom + 1;
-            }"""
-        )
-
     word.focus()
     page.keyboard.press("Enter")
     expect(item).to_have_attribute("data-lf-open", "")
     expect(item.locator(".lf-fp-on-line")).to_be_focused()
-    assert in_view(), "the to-do's card opened out of the list's view"
+    expect(item).to_be_in_viewport(ratio=1)
     page.keyboard.press("Escape")
     expect(item).not_to_have_attribute("data-lf-open", "")
+    # The pointer's route starts from a list that has not yet scrolled to the to-do.
+    open_on_me(page)
+    open_margin_card(page, "lede")
     word.click()
     expect(item).to_have_attribute("data-lf-open", "")
-    assert in_view(), "the to-do's card opened out of the list's view"
+    expect(item).to_be_in_viewport(ratio=1)
 
     thread_model.post_reply(
         serve.page_dir,

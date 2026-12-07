@@ -439,7 +439,7 @@ export function createQueueController({
     const intent = toggleItem(key);
     const targetOpening = getOpening();
     void whenCommitted().then(() => {
-      if (getOpening() !== targetOpening) return;
+      if (getOpening() !== targetOpening || !intent()) return;
       const line = shownView()?.querySelector(
         `.lf-fp-on-item[data-lf-key="${CSS.escape(key)}"] .lf-fp-on-line`,
       );
@@ -1107,7 +1107,7 @@ export function createQueueController({
     const intent = retainUserIntent();
     fitIntent = intent;
     void whenCommitted().then(() => {
-      if (getOpening() !== targetOpening) return;
+      if (getOpening() !== targetOpening || !intent()) return;
       const view = shownView();
       const line = view?.querySelector(
         `.lf-fp-on-item[data-lf-key="${CSS.escape(todo)}"] .lf-fp-on-line`,

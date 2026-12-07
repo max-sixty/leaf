@@ -54,6 +54,7 @@ import {
 } from "../readings/authored-tree.js";
 import { Adopt, afterDraw, keepAcross } from "../readings/effect-root.js";
 import { beginScopedCarry } from "../records/carry.js";
+import { awaitsAdoption } from "../records/widget-descriptors.js";
 import { projectMarked } from "../records/projection/data.js";
 import { projectionOriginsAtom } from "../records/projection/authored.js";
 import {
@@ -500,7 +501,11 @@ function createSeatController(initialNode: SourceElement): SeatController {
       ? ((id ? readActiveView(get, id) : undefined) ??
         initialViewId(id, node.children, decl.views.members))
       : undefined;
-    const waitingData = awaitsDataAttrs(tag, node.attrs, get);
+    // A widget waits, drawing its authored children, for the data its inputs bind or
+    // for the reading of the revision that inserts it.
+    const waitingData =
+      awaitsDataAttrs(tag, node.attrs, get) ||
+      Boolean(decl?.verbs && id && awaitsAdoption(get, id));
 
     const inputProps: Record<string, unknown> = {};
     const primitiveSnapshots: (readonly [string, unknown, DataSnapshot | null])[] = [];

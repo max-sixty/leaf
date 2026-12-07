@@ -17,7 +17,7 @@ import { runtime } from "../state/context.js";
 import { declaredElements, exhibits } from "../state/registry.js";
 import { isElementName } from "../state/registry-contract.js";
 import { selectPart } from "../state/semantic-state.js";
-import { readAtom } from "../base/state-atom.js";
+import { readAtom, type AtomRead } from "../base/state-atom.js";
 import type { WidgetDescriptor } from "../state/semantic-application.js";
 
 const byElement = new WeakMap<Element, WidgetDescriptor>();
@@ -89,6 +89,13 @@ let drawn: ReadonlyMap<string, WidgetDescriptor> = new Map();
  *  source captured under its id, unless it was bound one before. */
 export const drawDescriptors = (descriptors: ReadonlyMap<string, WidgetDescriptor>) =>
   void (drawn = descriptors);
+
+/** Whether the page's tree draws widget `id` from a revision whose reading the page has
+ *  not adopted yet: one the arriving source declares and the adopted document doesn't
+ *  hold. An install draws its revision before adopting the reading that speaks for it
+ *  (host/state-application.js), so until then such a widget has no state to draw. */
+export const awaitsAdoption = (get: AtomRead, id: string) =>
+  drawn.has(id) && !get(adoptedDescriptors).has(id);
 
 export function widgetDescriptor(owner: Element) {
   const captured = byElement.get(owner);

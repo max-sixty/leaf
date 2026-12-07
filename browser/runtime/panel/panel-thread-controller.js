@@ -38,7 +38,7 @@ import { placedThread } from "../records/thread/placement.js";
 
 
 
-import { releaseReplies } from "../records/thread/replies.js";
+import { saveDisplacedReply } from "../records/thread/replies.js";
 import {
   readingIn,
   showReading,
@@ -569,6 +569,7 @@ export function createPanelThreadController({
     // place (records/thread/destination.js, `reader: "page"`) and the view goes once it has,
     // keeping its reply's words as a close does. A route that lands nowhere leaves the
     // view where the user was.
+    saveDisplacedReply(replyOutlet);
     void threadActions
       .open(key, { part: openingPart({ moved: key }), intent, reader: "page" })
       .then((landed) => {
@@ -695,7 +696,7 @@ export function createPanelThreadController({
         const shown = threadOf(top, readAtom(threadStateAtom))?.key === thread.key;
         if (page) {
           if (top?.thread) {
-            if (shown) releaseReplies(replyOutlet);
+            if (shown) saveDisplacedReply(replyOutlet);
             close({ handedOn: shown });
           }
           return false;

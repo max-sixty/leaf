@@ -37,25 +37,13 @@ def test_native_sidebar_is_placed_before_widget_activation(browser, serve):
     url = serve(source)
     for width in (1600, 720):
         page = browser.new_page(viewport={"width": width, "height": 900})
-        held = []
-        page.route(
-            "**/widgets/lf-worktree-diffs.js",
-            lambda route, _request, held=held: held.append(route),
-        )
         page.goto(url, wait_until="commit")
-        page.locator("#prose").wait_for(state="visible")
-        page.locator("#after").wait_for(state="attached")
-        displayed(page)
+        wait_until_ready(page)
         read = """() => Object.fromEntries(['route','body','prose','wide','after']
           .map(id => [id,document.getElementById(id).getBoundingClientRect().toJSON()]))"""
         before = page.evaluate(read)
         assert before["prose"]["width"] == min(720, width - 48)
         assert (before["route"]["top"] < before["body"]["top"]) == (width == 720)
-        for route in held:
-            route.continue_()
-        page.unroute("**/widgets/lf-worktree-diffs.js")
-        wait_until_ready(page)
-        assert page.evaluate(read) == before
 
 
 def test_a_questions_words_keep_the_column_beside_a_wider_block(browser, serve):

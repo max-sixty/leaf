@@ -30,7 +30,7 @@ import { focused, focusDestination, currentLocationIn } from "../../dom/focus.js
 import { readAtom } from "../../base/state-atom.js";
 import { HeldNews } from "./held-news.js";
 import { landSent } from "./landing.js";
-import { releaseReplies, repliesTo } from "./replies.js";
+import { repliesTo, saveDisplacedReply } from "./replies.js";
 import { threadStateAtom } from "./state.js";
 import { passOn } from "../../dom/user-intent.js";
 import { foldBlock } from "../../dom/motion.js";
@@ -109,7 +109,7 @@ class ResolvedThreads {
   #count = new Text();
   #names = new Text();
 
-  constructor(opened            ) {
+  constructor(toggled                         ) {
     this.node.className = "lf-resolved-threads lf-ui";
     this.node.dataset.lfRuntime = ""; // readings/passages.js, leafSurface
     generatedElement(this.node);
@@ -118,7 +118,7 @@ class ResolvedThreads {
     this.summary.append("Resolved · ", this.#count, this.#names);
     // Native disclosure opens at the attribute checkpoint, before paint.
     new MutationObserver(() => {
-      if (this.node.open) opened();
+      toggled(this.node.open);
     }).observe(this.node, { attributeFilter: ["open"] });
   }
 
@@ -227,12 +227,11 @@ class ThreadSeat {
       (thread) => !prior.threads.some(({ key }) => key === thread.key),
     );
     const wanted = new Set(shown.threads.map((thread) => thread.key));
-    // A thread leaving the seat releases the reply being written in it before its card
-    // goes, so the editor goes on where the thread now stands (replies.js), still
-    // listening if the user was dictating; the card retires only what stays with it.
+    // A thread leaving the seat records any active reply caret and transfer mark
+    // before its card retires so the destination surface mounts fresh from `drafts.ts`.
     for (const [key, view] of this.#views)
       if (!wanted.has(key)) {
-        releaseReplies(view.node);
+        saveDisplacedReply(view.node);
         view.retire();
       }
     const settled = shown.threads.filter(
@@ -246,8 +245,14 @@ class ThreadSeat {
     // outside it while folding, inert so no outgoing control remains actionable.
     if (!settled.length) this.#resolved = null;
     else
-      this.#resolved ??= new ResolvedThreads(() => {
-        if (!this.#folding.size) return;
+      this.#resolved ??= new ResolvedThreads((open) => {
+        for (const [key, view] of this.#views)
+          if (this.#settled.has(key))
+            view.setFoldedInto(
+              this.#resolved?.node ?? null,
+              this.#folding.get(key)?.played?.finished ?? null,
+            );
+        if (!open || !this.#folding.size) return;
         for (const [key, fold] of this.#folding) this.#stopFold(key, fold);
         this.present(this.#model);
       });
@@ -337,7 +342,7 @@ class ThreadSeat {
     }
     if (immediate) place();
     const fold = this.#resolved;
-    this.claim();
+    this.#connected ||= this.node.isConnected;
     // The seat's own box gives way to the thread its message started, and the user is
     // on that thread, where any send leaves them (`landSent`). A disclosure the user was
     // on that went, as its last thread reopened, hands them to that thread.
@@ -384,18 +389,6 @@ class ThreadSeat {
     this.#folding.delete(key);
     node.inert = false;
     played?.cancel();
-  }
-
-  // Each thread the seat shows takes the reply being written in it where no view holds
-  // it (replies.js, `claim`), once the seat stands in the document, so the move keeps the
-  // user in the editor. A seat drawn before it is placed, as the margin card's is, claims
-  // once its owner places it (`claimSeatReplies`).
-  claim() {
-    this.#connected ||= this.node.isConnected;
-    const shown = () => this.node.isConnected;
-    for (const [key, view] of this.#views)
-      if (this.#shown.threads.some((thread) => thread.key === key))
-        view.claimReply(shown);
   }
 
   commit() {
@@ -473,8 +466,6 @@ export function renderThreadSurface(
     seatReading(threads, "outlet", commands, context, response),
   );
 }
-
-export const claimSeatReplies = (host         ) => seats.get(host)?.claim();
 
 export function clearThreadSurface(host         ) {
   seats.get(host)?.present(EMPTY);

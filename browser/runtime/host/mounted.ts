@@ -1,9 +1,8 @@
 /* The Leaf application this document mounted, for code that must reach it without
    loading it. `mountApplication` sets it once; a document Leaf doesn't serve never
    does. Effect UI widgets' services (effect-widget.js), the margin entries a view
-   draws (effect-widget.js, `Contribute`), the public facade's mounted routes
-   (widget-api.js), and the widget controller (host/widget-controller.js) read it, so
-   none of them loads the application, and a call made on a Leaf page runs in the task
+   draws (effect-widget.js, `Contribute`), and the public facade's mounted routes
+   (widget-api.js) read it, so none of them loads the application, and a call made on a Leaf page runs in the task
    of the input that asked rather than after a module load. The render gate and the
    suite read it too (check-api.js), for the routes under those services with every
    option the routes take. */
@@ -85,19 +84,9 @@ export type MountedApplication = {
   postComment: ThreadActions["create"];
   threadActions: ThreadActions;
   dispatchWidget: ReturnType<typeof createCommandDispatch>["dispatchWidget"];
-  recordWidgetAction: (
-    owner: Element,
-    action: {
-      verb: string;
-      detail?: Record<string, unknown>;
-      says?: string;
-      attempt?: string;
-    },
-  ) => Promise<unknown> | null;
-  takeBackWidgetAction: (
-    owner: Element,
-    args: { verb: string; unit?: string },
-  ) => Promise<unknown> | null;
+  dispatchWidgetOwner: ReturnType<typeof createCommandDispatch>["dispatchWidgetOwner"];
+  recordWidgetAction: ReturnType<typeof createCommandDispatch>["recordWidgetAction"];
+  takeBackWidgetAction: ReturnType<typeof createCommandDispatch>["takeBackWidgetAction"];
   invalidateDom: () => Promise<void>;
   flushMarginLayout: (() => void) | undefined;
   registerThreadPresentation: (

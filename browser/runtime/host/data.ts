@@ -36,7 +36,7 @@ export type DataSnapshot =
   | (OutputReading & { source?: never; revision?: never; origin: DataOrigin });
 
 export type InputReading =
-  | { readonly ok: true; readonly snapshot: DataSnapshot | null }
+  | { readonly ok: true; readonly snapshot: DataSnapshot | null; readonly cloned?: boolean }
   | { readonly ok: false; readonly error: unknown };
 
 type Supplied = Extract<InputReading, { ok: true }>;
@@ -127,22 +127,22 @@ function deliveredSource(
       { immediate: false },
     );
   });
+  const sourceSnapshot = Atom.make((get) =>
+    Object.hasOwn(get(deliveredData.atom).sources, source)
+      ? (get(deliveredData.atom).sources[source] ?? null)
+      : null,
+  ).pipe(
+    Atom.map((reading) =>
+      reading ? snapshotForSource({ [source]: reading }, source, declaration, input) : null,
+    ),
+  );
   type Delivered = Supplied & { readonly claims: number };
-  let lastReading: SourceReading | null = null;
-  let lastSnapshot: DataSnapshot | null = null;
   return Atom.make((get): Delivered => {
     get(watchAccepted);
-    const data = get(deliveredData.atom);
-    const reading = Object.hasOwn(data.sources, source)
-      ? (data.sources[source] ?? null)
-      : null;
-    if (reading !== lastReading) {
-      lastReading = reading;
-      lastSnapshot = snapshotForSource(data.sources, source, declaration, input);
-    }
+    get(deliveredData.atom);
     return {
       ok: true,
-      snapshot: lastSnapshot,
+      snapshot: get(sourceSnapshot),
       claims,
     };
   }).pipe(
@@ -193,7 +193,7 @@ function producerOutput(
         value: copy,
         origin: { derived: [{ widget }] },
       });
-      if (snapshot !== held.snapshot) held = { ok: true, snapshot };
+      if (snapshot !== held.snapshot) held = { ok: true, snapshot, cloned: true };
       return held;
     } catch (error) {
       return { ok: false, error };
@@ -272,7 +272,7 @@ export function seatInputReader(
     }
     if (incompatible || !store || !Object.hasOwn(store, "value")) return NOTHING;
     if (store !== copied?.store) {
-      const snapshot = structuredClone(store);
+      const snapshot = reading.cloned ? store : structuredClone(store);
       copied = { store, reading: { ok: true, snapshot } };
       const { value } = snapshot;
       if (value !== null && typeof value === "object") supplied.set(value, snapshot);

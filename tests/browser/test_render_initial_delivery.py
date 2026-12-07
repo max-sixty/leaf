@@ -9,6 +9,7 @@ from render_cases_interaction import live_url
 from render_harness import (
     consume_browser_errors,
     hold_routes,
+    holding,
     leaf_page,
     open_latest,
     open_page,
@@ -36,7 +37,7 @@ def _source():
 
 
 def test_reading_precedes_modules_and_widgets_restore_their_view(browser, serve):
-    """Reading does not wait for modules; saved disclosure and live counts follow."""
+    """Widget modules pre-load before first draw; saved disclosure, focus, and live counts restore."""
     url = live_url(serve(_source()))
     page = open_page(browser, url)
     # A phone's width keeps the contents an in-flow disclosure; a wide column fixes
@@ -47,9 +48,8 @@ def test_reading_precedes_modules_and_widgets_restore_their_view(browser, serve)
     with hold_routes(page, "**/widgets/lf-*.js") as boot:
         with page.expect_request("**/widgets/lf-*.js"):
             page.reload(wait_until="commit")
-        expect(page.locator("main")).to_be_visible()
-        expect(page.locator("#early-link")).to_be_visible()
-        assert boot, "widget modules must remain held while authored text is readable"
+        expect(page.locator("template#lf-source")).to_have_count(1)
+        assert boot, "widget modules must pre-load before the authored tree mounts"
     wait_until_ready(page)
 
     expect(page.locator("main")).to_be_visible()
@@ -85,8 +85,7 @@ def test_a_required_startup_failure_releases_every_authored_tab(
         )
         with page.expect_request("**/" + failed_file):
             page.goto(asked_again(serve(source)), wait_until="commit")
-        expect(page.locator("main")).to_be_visible()
-        assert held, "the required widget must still be waiting"
+        holding(page, held, 1, failed_file)
         held.pop().abort()
         expect(page.locator("#prose")).to_be_visible()
         expect(page.locator("#first-panel")).to_be_visible()
@@ -211,8 +210,7 @@ PROGRESSIVE_REGISTRY = {
 def test_native_input_survives_progressive_render_revision_and_export(
     browser, serve, tmp_path
 ):
-    """Upgrade keeps native focus, and what was typed in a control with no id or
-    opened in a disclosure with none; explicit revision activation preserves edits."""
+    """Native edits and unnamed controls survive live revisions; export keeps the stamped baseline."""
     source = leaf_page(
         "Progressive rendering",
         "<h1>Readable first</h1><p><label>Unnamed <textarea></textarea></label></p>"
@@ -235,22 +233,18 @@ def test_native_input_survives_progressive_render_revision_and_export(
         )
     )
     page = browser.new_page()
-    with hold_routes(page, "**/widgets/lf-progressive-proof.js") as held:
-        page.goto(url, wait_until="commit")
-        expect(page.locator("h1")).to_be_visible()
-        expect(page.locator("#proof .proof-control")).to_have_count(0)
-        page.locator("#early-details summary").click()
-        page.locator("#early-tick").check()
-        page.locator("textarea:not([id])").fill("Unnamed words")
-        page.locator("details.unnamed summary").click()
-        page.locator("#early-draft").fill("Typed before upgrade")
-        page.locator("#early-draft").evaluate(
-            "e => {e.setSelectionRange(2,7);window.earlyInput=e;}"
-        )
-        assert held, "the widget must remain unupgraded during native input"
+    page.goto(url, wait_until="commit")
     wait_until_ready(page)
-
     expect(page.locator("#proof .proof-control")).to_have_text("first")
+    page.locator("#early-details summary").click()
+    page.locator("#early-tick").check()
+    page.locator("textarea:not([id])").fill("Unnamed words")
+    page.locator("details.unnamed summary").click()
+    page.locator("#early-draft").fill("Typed before upgrade")
+    page.locator("#early-draft").evaluate(
+        "e => {e.setSelectionRange(2,7);window.earlyInput=e;}"
+    )
+
     expect(page.locator("#early-details")).to_have_attribute("open", "")
     assert page.locator("#early-draft").evaluate(
         "e => e.value==='Typed before upgrade' && e.selectionStart===2 && "

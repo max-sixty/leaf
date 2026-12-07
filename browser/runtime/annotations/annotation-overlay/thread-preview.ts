@@ -214,7 +214,11 @@ import { move } from "../../dom/dom-move.js";
 import { registerReadingRegion } from "../../readings/reading-regions.js";
 import { enclosingScroller } from "../../readings/scroll-containers.js";
 import { declareOffFlowSurface } from "../../readings/off-flow.js";
-import { chromeRoot, chromeForeground } from "../../base/chrome.js";
+import {
+  chromeRoot,
+  chromeForeground,
+  setChromeSurfaceVisible,
+} from "../../base/chrome.js";
 import { drawnThreadsWithId } from "../../records/thread/selectors.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
@@ -222,7 +226,6 @@ import { threadIdNamed, threadStateAtom } from "../../records/thread/state.js";
 import { threadKey } from "../../state/thread/model.js";
 import {
   anchorLabel,
-  releaseAuthoredUnder,
   threadHeadingWords,
   threadPassage,
 } from "../../records/thread/messages.js";
@@ -253,11 +256,11 @@ import {
 import { keys } from "../../dom/keyboard/scopes.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { threadFocusDestination } from "../../records/thread/focus.js";
-import { claimSeatReplies, pruneThreadSeat } from "../../records/thread/inline.js";
+import { pruneThreadSeat } from "../../records/thread/inline.js";
 import {
   dismissReply,
-  releaseReplies,
   replyIsEditing,
+  saveDisplacedReply,
 } from "../../records/thread/replies.js";
 import { IN_PANEL } from "../../records/thread/threads-in-panel.js";
 import {
@@ -1475,9 +1478,6 @@ export function createThreadPreview({
       const replaced = shownBody !== item.body ? shownBody : null;
       setChildren(previewList, [item.node]);
       shownBody = item.body;
-      // The thread renders before the card shows it, and takes the reply being written
-      // in it once it stands in the document (records/thread/inline.js, `claimSeatReplies`).
-      claimSeatReplies(item.body);
       // The thread the card showed before goes with its seat (records/thread/inline.js,
       // `pruneThreadSeat`), so a card that opens on a thread again, as one closed on a
       // choice an agent's reply asks and opened by `m`, draws the choice.
@@ -1526,9 +1526,8 @@ export function createThreadPreview({
     }
     const { node, body } = view;
     const shownThread = item.thread;
-    // The panel's view carries the reply being written along from the closed card
-    // (records/thread/replies.js, `carry`).
     previewOpenInPanel.onclick = () => {
+      saveDisplacedReply(preview);
       dismiss();
       openInPanel(shownThread.id);
     };
@@ -1595,7 +1594,7 @@ export function createThreadPreview({
   function releaseLeft(items: Set<string>) {
     for (const node of previewList.children)
       if (!items.has(node.getAttribute("data-lf-margin-entry") ?? ""))
-        releaseReplies(node);
+        saveDisplacedReply(node);
   }
 
   function show({
@@ -1649,6 +1648,7 @@ export function createThreadPreview({
       close();
       return null;
     }
+    setChromeSurfaceVisible("margin", true);
     keepsHidden(preview, false);
     keeps(preview, "inert", null);
     openLayer(preview);
@@ -1710,8 +1710,9 @@ export function createThreadPreview({
       invalidate(cardDrawn);
       fade.finished.then(hide, hide);
     } else hide();
-    // The widgets of a reply the card held go back to another drawing of it.
-    releaseAuthoredUnder(preview);
+    // Reactive chrome visibility immediately transfers authored message widget ownership
+    // to any other open surface even while this card fades out inertly.
+    setChromeSurfaceVisible("margin", false);
     onClose(closed);
   }
 

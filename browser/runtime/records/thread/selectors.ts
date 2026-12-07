@@ -21,7 +21,7 @@ export const messageWithId = (id: string) =>
 // part does (primary-reader.js); the row a drawn thread holds, in the box its view keeps
 // the row in (thread-view.js) or as a reply part holds it; and the box in that row.
 export const SAY_ROW = ".lf-thread-reply";
-export const OWN_SAY_ROW = `:scope > ${SAY_ROW}`;
+const OWN_SAY_ROW = `:scope > ${SAY_ROW}`;
 const VIEW_SAY_ROW = `:scope > .lf-thread-view > .lf-thread-reply-box > ${SAY_ROW}`;
 export const THREAD_SAY_ROW = `${VIEW_SAY_ROW}, ${OWN_SAY_ROW}`;
 // Whether `row`, a reply row, is thread `held`'s own (`THREAD_SAY_ROW`), read from the
@@ -132,12 +132,16 @@ export function dropMessageElement(id: string, container: Element) {
   if (keptMessageElements.get(id)?.container === container)
     keptMessageElements.delete(id);
 }
-// Where an element an agent sent in a message stands, by its id: resolved live from
-// the adopted message container, so lazy widget swaps inside the message never leave
-// stale detached references behind.
+// Where an element an agent sent in a message stands, by its id: prefers the live
+// connected element inside an open `.lf-msg` drawing, falling back to the inert prepared
+// source markup when no thread view is open.
 export function messageHolding(id: string) {
   const kept = keptMessageElements.get(id);
   if (!kept) return null;
-  const element = kept.container.querySelector(`[id="${CSS.escape(id)}"]`);
+  const live = document.getElementById(id);
+  const element =
+    live && live.closest(".lf-msg")
+      ? live
+      : kept.container.querySelector(`[id="${CSS.escape(id)}"]`);
   return element ? { element, ...kept.document } : null;
 }

@@ -212,7 +212,6 @@ test("a primary reply forwards the field's live hint and accessible name callbac
         return wireInput();
       },
     },
-    () => {},
     { hintParts, hintLead, accessibleName },
   );
   try {

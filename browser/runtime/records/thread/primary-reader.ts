@@ -5,7 +5,8 @@ import { aborted } from "../../base/abort.js";
 import { randomId } from "../../base/ids.js";
 import { under, renderedUnder, shadowHost } from "../../lib/shadow-tree.js";
 import { ThreadView, threadReading } from "./thread-card.js";
-import { HOLDS, authoredSettled, messageReading } from "./messages.js";
+import { HOLDS, messageReading } from "./messages.js";
+import type { ChromeSurface } from "../../base/chrome.js";
 import { threadAttention } from "./workflow.js";
 import { MessageAlone } from "./transcript.js";
 import { createReplyView } from "./replies.js";
@@ -13,7 +14,6 @@ import { keeps } from "../../lib/keeps.js";
 import { generatedElement } from "../../dom/widget-elements.js";
 import { elementById } from "../../readings/passages.js";
 import {
-  OWN_SAY_ROW,
   THREAD,
   declareThreadParts,
   messageWithId,
@@ -138,8 +138,14 @@ export function createPrimaryReader(
   {
     answersAtOnce = false,
     messagesAside = false,
+    chromeSurface = null,
     onFailure = () => {},
-  }: { answersAtOnce?: boolean; messagesAside?: boolean; onFailure?: () => void } = {},
+  }: {
+    answersAtOnce?: boolean;
+    messagesAside?: boolean;
+    chromeSurface?: ChromeSurface | null;
+    onFailure?: () => void;
+  } = {},
 ) {
   let active = true;
   // Whether the presentation's own part of the current pass failed: its render, the
@@ -486,9 +492,10 @@ export function createPrimaryReader(
       let view = views.get(item.identity);
       if (!view) {
         if (item.kind === "thread") {
-          const whole: WholePart = Object.assign(new ThreadView(commands, reading), {
-            kind: "thread",
-          } satisfies { kind: "thread" });
+          const whole: WholePart = Object.assign(
+            new ThreadView(commands, reading, { chromeSurface }),
+            { kind: "thread" } satisfies { kind: "thread" },
+          );
           view = whole;
         } else {
           const node = document.createElement("div");
@@ -502,14 +509,18 @@ export function createPrimaryReader(
             // A press on a reply's reactions is the user acting in this thread, so
             // what the reader holds of it shows with it, as in a card (thread-card.js).
             // The part's box holds the message alone, its notice in its head.
-            const alone = new MessageAlone(node, {
-              ...commands,
-              reaction: {
-                ...commands.reaction,
-                pressed: () => shown.get(item.key)?.news?.open(),
+            const alone = new MessageAlone(
+              node,
+              {
+                ...commands,
+                reaction: {
+                  ...commands.reaction,
+                  pressed: () => shown.get(item.key)?.news?.open(),
+                },
+                edit: rewritesOf(item.key).edit,
               },
-              edit: rewritesOf(item.key).edit,
-            });
+              { chromeSurface },
+            );
             declareThreadParts(node, {
               reply: () => replyOf(item.key),
               settlement: () => null,
@@ -538,17 +549,7 @@ export function createPrimaryReader(
             const notice = newsNotice();
             notice.node.classList.add("lf-primary-news");
             let joined = false;
-            // What the box reads, when it holds its sends and how a send lands are the
-            // presentation's (replies.js, `createReplyView`), given with its nomination.
-            // The part draws whichever row the view holds: its own, or the session's
-            // row it takes from a view that can draw the thread no more, the user
-            // still in it (replies.js, `carry`).
-            const redraw = () => {
-              for (const row of node.querySelectorAll(OWN_SAY_ROW))
-                if (row !== reply.node) row.remove();
-              move(node, reply.node, node.firstChild);
-            };
-            const reply = createReplyView(item.key, commands.reply, redraw, {
+            const reply = createReplyView(item.key, commands.reply, {
               ...item.options,
               onChange: () => {
                 if (joined) void update().catch(() => {});
@@ -651,20 +652,12 @@ export function createPrimaryReader(
         } else view.notice.node.remove();
       }
     }
-    // A thread or a reply part standing in the document takes the row being written in
-    // its thread that no view holds (replies.js, `claim`).
-    for (const view of views.values())
-      if (view.kind === "reply")
-        view.reply.claim(() => view.node.isConnected && !view.node.hidden);
-      else if (view.kind === "thread") view.claimReply(() => view.node.isConnected);
     // What the reader drew is on screen once its views' draws have committed
     // (transcript.js): it becomes the held-news baseline and its presentation can land
     // it before the next frame. Widget preparation is separate readiness, which the
     // presentation waits for once every surface has drawn, so it postpones neither
     // these words nor what the page's seats draw.
     await Promise.all(draws);
-    // The widgets of the messages it drew stand in it, or in the drawing that holds them.
-    await authoredSettled();
     drawn();
     passDrawn();
     // Which widgets the presentation waits for is read once: a widget arriving is no

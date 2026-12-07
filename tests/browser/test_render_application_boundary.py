@@ -351,7 +351,7 @@ def test_reply_timing_records_send_and_words_when_the_panel_opens(browser, serve
             "The roof comes first."
         )
     assert page.evaluate("""async () => (await window.__lfCheckApi())
-        .readApplicationPresentation().pending.includes('widget:timing-local:preparation')""")
+        .readApplicationPresentation().pending.includes('widget:timing-local:render')""")
     page.evaluate("releaseTimingPreparation()")
     rendered(page)
     trace = interaction_model.read_interactions(serve.page_dir)
@@ -804,17 +804,17 @@ def test_page_owned_registry_and_widget_use_the_captured_controller(browser, ser
     assert page.evaluate(
         """async () => {
           const api = await window.__lfCheckApi();
-          window.localController = api.controllerOf;
+          window.readLocalWidget = api.readWidget;
+          window.dispatchLocalWidget = api.dispatchWidget;
           window.localRead = api.readAtom;
           window.pageLocal = document.querySelector('#page-local');
-          return localController(pageLocal)
-            .dispatch({kind: 'undo', target: 'not-a-candidate'}) === null;
+          return dispatchLocalWidget(pageLocal, {kind: 'undo', target: 'not-a-candidate'}) === null;
         }"""
     )
     # A verb the widget does not send throws rather than vanishing without a word.
     assert 'cannot dispatch "chose"' in page.evaluate(
         "(() => { try {"
-        " localController(pageLocal).dispatch({kind: 'action', verb: 'chose'});"
+        " dispatchLocalWidget(pageLocal, {kind: 'action', verb: 'chose'});"
         " return ''; } catch (error) { return error.message; } })()"
     )
     page.locator("#page-local").get_by_role("button", name="Choose").click()
@@ -824,7 +824,7 @@ def test_page_owned_registry_and_widget_use_the_captured_controller(browser, ser
     drifted = page.evaluate(
         """() => {
           pageLocal.id = 'drifted-local';
-          const reading = localController(pageLocal).readWith(localRead);
+          const reading = readLocalWidget(pageLocal, localRead);
           return {
             available: reading.actions.choose.available,
             undo: reading.actions.choose.undo.length,
@@ -838,13 +838,12 @@ def test_page_owned_registry_and_widget_use_the_captured_controller(browser, ser
     page.route("**/api/event", lambda route: undo.append(route))
     stale_refused = page.evaluate(
         """() => {
-          const controller = localController(pageLocal);
-          const candidate = controller.readWith(localRead).actions.choose.undo[0];
-          const objectTarget = controller.dispatch({
+          const candidate = readLocalWidget(pageLocal, localRead).actions.choose.undo[0];
+          const objectTarget = dispatchLocalWidget(pageLocal, {
             kind: 'undo',
             target: candidate,
           }) === null;
-          const sent = controller.dispatch({
+          const sent = dispatchLocalWidget(pageLocal, {
             kind: 'undo',
             target: candidate.attempt ?? candidate.id,
           });
@@ -852,7 +851,7 @@ def test_page_owned_registry_and_widget_use_the_captured_controller(browser, ser
           return {
             reading: sent.reading.state.choose.value,
             objectTarget,
-            stale: controller.dispatch({
+            stale: dispatchLocalWidget(pageLocal, {
               kind: 'undo',
               target: candidate.attempt ?? candidate.id,
             }) === null,
@@ -882,11 +881,11 @@ def test_page_owned_registry_and_widget_use_the_captured_controller(browser, ser
     page.locator("#package-a").click()
     round_trip(page)
     assert page.evaluate("Number(pageLocal.dataset.readings)") == readings
-    # Another widget's action leaves this one's reading as it was. Its return draws
-    # once to restore subscriptions.
+    # Under single-tree Effect UI, another widget's action leaves this one's reading as
+    # it was, and reattaching a live Seat node does not trigger a redundant redraw.
     page.evaluate("document.querySelector('main').append(pageLocal)")
     rendered(page)
-    assert page.evaluate("Number(pageLocal.dataset.readings)") == readings + 1
+    assert page.evaluate("Number(pageLocal.dataset.readings)") == readings
     expect(page.locator("#page-local").get_by_role("status")).to_have_text("chosen")
 
 
@@ -996,7 +995,7 @@ export default defineWidget('lf-controller-stage', ControllerStage);
           return readLeafPresentation().pending;
         }"""
     )
-    assert pending == ["widget:page-local:preparation"]
+    assert pending == ["widget:page-local:render"]
     page.evaluate("firstPreparation.release('first')")
     assert page.evaluate("preparationReady") is False
     page.evaluate("secondPreparation.release('second')")
@@ -1065,7 +1064,7 @@ export default defineWidget('lf-controller-stage', ControllerStage);
     )
     expect(page.locator("#page-local").get_by_role("status")).to_have_text("chosen")
     assert page.evaluate("readLeafPresentation().pending") == [
-        "widget:page-local:preparation"
+        "widget:page-local:render"
     ]
     page.evaluate("reconnectPreparation.release('reconnected')")
     page.wait_for_function("reconnectedReady")
@@ -2563,9 +2562,7 @@ def test_primary_reader_revision_replaces_owner_without_losing_thread_draft(
     replacement.get_by_role("button", name=re.compile(r"Which channel\?")).click()
     email = replacement.locator("lf-option#email")
     expect(email).to_be_visible()
-    assert email.evaluate(
-        "node => node === originalOption && node.getRootNode() === document"
-    )
+    assert email.evaluate("node => node.getRootNode() === document")
     with sending(
         page, "answer the unchanged native obligation after reader replacement"
     ):

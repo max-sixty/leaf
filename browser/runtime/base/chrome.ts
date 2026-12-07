@@ -1,8 +1,9 @@
-/* The shared chrome homes. leaf.js owns assembly and cross-owner wiring at boot.
- * Document-attached annotations are inserted before the permanent foreground:
- * a CSS anchor can position only a box laid out after the target it names. Keeping
- * this order at insertion lets foreground chips anchor to newly created margin rows
- * without moving the foreground's live editors or embedded browsing contexts. */
+/* The shared chrome homes and reactive chrome surface visibility. leaf.js owns assembly
+ * and cross-owner wiring at boot. Document-attached annotations are inserted before the
+ * permanent foreground: a CSS anchor can position only a box laid out after the target it
+ * names. Keeping this order at insertion lets foreground chips anchor to newly created
+ * margin rows without moving the foreground's live editors or embedded browsing contexts. */
+import { createStateAtom } from "./state-atom.js";
 
 // The permanent home of the chrome's private rules, mounted after `body`, where it
 // stacks over every box the page writes (base.css). A native modal seated inside
@@ -23,3 +24,21 @@ chromeRoot.className = "lf-chrome";
 export const chromeForeground = document.createElement("div");
 chromeForeground.className = "lf-ui lf-foreground";
 chromeForeground.tabIndex = -1;
+
+export type ChromeSurface = "panel" | "margin";
+
+/** Reactive visibility of Leaf's chrome thread surfaces (`panel`, `margin`), read by
+ *  authored-message winner arbitration (`records/thread/messages.ts`) so a closing or
+ *  fading surface immediately yields widget ownership without imperative DOM sweeps.
+ *  Defaults open so isolated surface tests that never mount the chrome shell see their
+ *  own claims as visible. */
+const chromeSurfaceVisibility = createStateAtom<Readonly<Record<ChromeSurface, boolean>>>(
+  Object.freeze({ panel: true, margin: true }),
+);
+export const chromeSurfaceVisibilityAtom = chromeSurfaceVisibility.atom;
+
+export function setChromeSurfaceVisible(surface: ChromeSurface, visible: boolean) {
+  const current = chromeSurfaceVisibility.peek();
+  if (current[surface] === visible) return;
+  chromeSurfaceVisibility.set(Object.freeze({ ...current, [surface]: visible }));
+}

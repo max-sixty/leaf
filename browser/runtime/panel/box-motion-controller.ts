@@ -148,6 +148,7 @@ const inRewrite = (node: Node | null): boolean =>
 export interface BoxMotionControllerOptions {
   restBox: HTMLElement;
   host: HTMLElement;
+  mountNode?: HTMLElement;
   card: HTMLElement;
   head: HTMLElement;
   stage: HTMLElement;
@@ -164,6 +165,7 @@ export interface BoxMotionControllerOptions {
 export function createBoxMotionController({
   restBox,
   host,
+  mountNode = host,
   card,
   head,
   stage,
@@ -701,7 +703,7 @@ export function createBoxMotionController({
   }
 
   function mount(parent: Element) {
-    parent.append(host);
+    parent.append(mountNode);
     follow.observe(card);
     addEventListener("resize", announceReach);
   }

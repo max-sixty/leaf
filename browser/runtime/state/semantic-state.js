@@ -95,11 +95,10 @@ export const projectDocument = applicationState.projectDocument;
 export const selectWidgets = applicationState.selectWidgets;
 export const attachApplicationPresentation = (region        ) =>
   presentation.attach(region);
-const widgetRegion = (widget        , kind        ) => `widget:${widget}:${kind}`;
-const widgetRegions = (widget        ) =>
-  ["render", "preparation"].map((kind) => widgetRegion(widget, kind));
-export const attachWidgetPresentation = (widget        , kind        ) =>
-  presentation.attach(widgetRegion(widget, kind));
+const widgetRegion = (widget        ) => `widget:${widget}:render`;
+const widgetRegions = (widget        ) => [widgetRegion(widget)];
+export const attachWidgetPresentation = (widget        ) =>
+  presentation.attach(widgetRegion(widget));
 
 // The document-wide presenters, in registration order. `presentDocument` is what a
 // caller reaches for when it has changed something every region may be showing and has
@@ -281,6 +280,8 @@ export function setPresentationFailureReporter(
 ) {
   reportPresentationFailure = (reason) => report(reason, "Presentation failed");
 }
+export const reportPresentationError = (reason         ) =>
+  reportPresentationFailure(reason);
 export const watchSemantic = (
   callback                                                       ,
 ) =>

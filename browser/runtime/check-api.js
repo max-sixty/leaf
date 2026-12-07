@@ -164,7 +164,7 @@ export { reveal, dragHeld } from "./dom/widget-elements.js";
 export { replyIsEditing } from "./records/thread/replies.js";
 export { THREAD, SAY_BOX } from "./records/thread/selectors.js";
 export { registerSampleCommand } from "./host/sample-child.js";
-export { controllerOf } from "./host/widget-controller.js";
+export { readWidget } from "./records/pending/dispatch.js";
 export { replaySeat } from "./host/widget-seat.js";
 export { recordInteraction } from "./transport/interaction-log.js";
 export { bringBackSurfaceOf } from "./readings/off-flow.js";
@@ -182,3 +182,7 @@ export { leavesOffered } from "./host/live-leaves.js";
 // the page (`openThread`).
 export { mounted } from "./host/mounted.js";
 export { leafServices } from "./host/leaf-services.js";
+import { requireMounted } from "./host/mounted.js";
+
+export const dispatchWidget = (owner         , command               ) =>
+  requireMounted().dispatchWidgetOwner(owner, command);

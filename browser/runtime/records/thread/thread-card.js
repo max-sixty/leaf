@@ -125,8 +125,12 @@ import { generatedElement } from "../../dom/widget-elements.js";
 import { measure } from "../../lib/shown-box.js";
 import { keeps, layoutPx } from "../../lib/keeps.js";
 import { setChildren } from "../../dom/dom-children.js";
-import { move } from "../../dom/dom-move.js";
-import { createReplyView, dismissReply } from "./replies.js";
+import {
+  createReplyController,
+  createReplyView,
+  dismissReply,
+
+} from "./replies.js";
 import {
   glideBy,
   glideTo,
@@ -152,6 +156,7 @@ import {
 } from "./workflow.js";
 import { leafSays, REOPEN_HINT, REPLY_HINT } from "../../base/voice.js";
 import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
+
 import { carried, growthIsSeen, shownRect } from "../../dom/geometry.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { scrollThreadIntoView, pinnedReply } from "./reply-landing.js";
@@ -616,8 +621,6 @@ const replyBox = () => {
 
 // The thread's content region, in its view, where no head line stands in the thread.
 const CONTENT = ":scope > .lf-thread-view > .lf-thread-content";
-// The box the view keeps the reply row in, where the row stands in the thread.
-const REPLY_BOX = ".lf-thread-reply-box";
 
 // The settlement as the view draws it: Reopen on a resolved thread, naming who resolved
 // it, and Resolve on an open one; `settle` is what its press does, by pointer or key.
@@ -655,10 +658,12 @@ export class ThreadView {
   }
   set #model(model) {
     this.#latest = model;
-    this.#reply?.sync();
+    this.#replyView?.sync();
+    this.#replyController?.sync();
   }
   #transcript;
-  #reply                                            = null;
+  #replyController                         = null;
+  #replyView                                            = null;
   // The thread's view, drawn in its node (thread-view.js), from what the transcript last
   // gave it and the rest of what this view last set.
   #view                                     = null;
@@ -705,7 +710,11 @@ export class ThreadView {
     reopen: () => this.#settle(true),
   };
 
-  constructor(commands                , model                 ) {
+  constructor(
+    commands                ,
+    model                 ,
+    { chromeSurface = null }                                           = {},
+  ) {
     this.#latest = model;
     this.#quoted = createStateAtom(model.source);
     this.#commands = commands;
@@ -716,7 +725,7 @@ export class ThreadView {
       views: () => this.#transcript.views,
       paint: () => this.repaint({ placing: true }),
       // Its reply box where it stands, in the thread or where its container stands it.
-      box: () => this.#reply?.input ?? null,
+      box: () => this.#replyView?.input ?? this.#replyController?.input ?? null,
       home: () => this.node,
       // Opening a rewrite shows what the thread holds (held-news.js), and unfolds a
       // summary holding the message, since it opens to be seen.
@@ -741,6 +750,7 @@ export class ThreadView {
         this.#transcriptProps = props;
         return this.#drawView();
       },
+      chromeSurface,
     });
     this.#transcriptProps = this.#transcript.props;
     this.node.tabIndex = -1;
@@ -777,6 +787,7 @@ export class ThreadView {
   ) {
     this.#foldedInto = group;
     this.#retirement = retirement;
+    this.#transcript.setFolded(Boolean(group && !group.open));
   }
   get transcript() {
     return this.#transcript.node;
@@ -822,7 +833,9 @@ export class ThreadView {
     // Folded in its seat's closed Resolved disclosure, the card moves nothing as it
     // changes, and draws at once whatever its settlement does to the seat.
     if (this.#fold) return false;
-    const pinned = pinnedReply(this.#reply?.node);
+    const pinned = pinnedReply(
+      this.#replyView?.node ?? this.#replyController?.node ?? undefined,
+    );
     // A floating card grows at one of its own edges: the one it does not hold
     // (`CardOutlets`, `endNewsMoves`; thread-preview.js, `keptLine`). That edge is the
     // card's alone, since it stands itself rather than in a flow its growth moves, so
@@ -883,6 +896,11 @@ export class ThreadView {
     // Whether the container gives the thread a head line, outside it or in it.
     const lined = Boolean(drawHead || inLine);
     const replyApart = Boolean(reply?.outlet);
+    if (replyApart) {
+      this.#replyView ??= this.#createReplyView(model);
+    } else {
+      this.#replyController ??= this.#createReplyController(model);
+    }
     // The view mounts as the thread is first presented, once the container has said
     // where its parts stand: whether its head line stands in the thread decides where
     // the transcript stands, and the transcript's element, which the container's box
@@ -892,6 +910,10 @@ export class ThreadView {
         ...this.#emptyView(),
         line: inLine,
         scrolls: Boolean(scroller),
+        reply:
+          !replyApart && this.#replyController
+            ? { controller: this.#replyController }
+            : null,
       };
       // A draw that takes away the control the user is on hands them on (`#handOn`),
       // which is the card's own act and one the list holding the card defers to.
@@ -959,7 +981,6 @@ export class ThreadView {
     const settlement = model.settlement
       ? settlementProps(model, model.settlement, this.#settlePress)
       : null;
-    this.#reply ??= this.#createReply(model);
     // The words the thread is about, read with the rest of what this paint draws, and
     // again as the page changes without one (`#followQuote`). The paint reads them once
     // and follows nothing; the follower then reads the thread this paint drew, so its
@@ -982,7 +1003,10 @@ export class ThreadView {
       newsHeader: this.#newsHeader,
       settlement: drawHead ? null : settlement,
       unread: inLine ? unread : null,
-      reply: replyApart ? null : this.#reply.node,
+      reply:
+        !replyApart && this.#replyController
+          ? { controller: this.#replyController }
+          : null,
     };
     this.#transcript.present(model, {
       arrived: prior !== null,
@@ -993,15 +1017,10 @@ export class ThreadView {
         readingIsContinuous(),
       awaited: this.#waiting ? { label: this.#waiting.label } : null,
     });
-    setChildren(this.replyOutlet, replyApart ? [this.#reply.node] : []);
-    // The reply row moves into the view that takes it within the task, ahead of the draw
-    // that keeps it there (thread-view.js, `Adopt`): the place it leaves, a package's
-    // seat or a margin card that closes, lets it go at once, and only a move straight
-    // from there keeps the user in it with their caret (dom/dom-move.js). The draw,
-    // a microtask later, would put back a row already taken out, the user's focus gone.
-    const replyBox = this.node.querySelector(`:scope > .lf-thread-view > ${REPLY_BOX}`);
-    if (!replyApart && replyBox && this.#reply.node.parentNode !== replyBox)
-      move(replyBox, this.#reply.node, replyBox.firstChild);
+    setChildren(
+      this.replyOutlet,
+      replyApart && this.#replyView ? [this.#replyView.node] : [],
+    );
     // What reads the transcript this paint changes waits for its draw, a microtask later
     // (transcript.js): the room the first header leaves held news, and the user's place.
     // Only the latest paint's reading runs, since each reads the document every paint
@@ -1015,7 +1034,10 @@ export class ThreadView {
       else this.#releaseHeaderSlot();
       // In-flow page seats draw arrivals at settled height immediately so scroll
       // anchoring and send landings keep the page still; cancel any reply-row shrink too.
-      if (!this.#outlets.scroller) this.#reply?.cancelShrink();
+      if (!this.#outlets.scroller) {
+        this.#replyView?.cancelShrink();
+        this.#replyController?.cancelShrink();
+      }
     });
     return this.node;
   }
@@ -1062,10 +1084,12 @@ export class ThreadView {
         const scroller = this.#outlets.scroller?.(this.#transcript.node);
         if (scroller && !this.#waiting && scrollLimit(scroller) <= 0.5) {
           this.#transcript.unfoldArrival();
-          this.#reply?.playShrink();
+          this.#replyView?.playShrink();
+          this.#replyController?.playShrink();
         } else {
           this.#transcript.dropUnfold();
-          this.#reply?.cancelShrink();
+          this.#replyView?.cancelShrink();
+          this.#replyController?.cancelShrink();
         }
       });
     settle(this.#transcript.committed());
@@ -1494,7 +1518,8 @@ export class ThreadView {
       const places = [place, ...apart];
       if (!mayLand() || !places.some((at) => currentLocationIn(readAtom, at)))
         return false;
-      if (reopening) landInThread(this.#reply?.input ?? this.node);
+      if (reopening)
+        landInThread(this.#replyView?.input ?? this.#replyController?.input ?? this.node);
       // A floating card stands itself (`CardOutlets`, `endNewsMoves`), so landing in
       // it scrolls nothing into view.
       const control = focused(readAtom);
@@ -1503,63 +1528,65 @@ export class ThreadView {
     };
   };
 
-  // Every thread keeps its reply box. A resolved thread's says that a reply reopens it
-  // (events.md), as the floating panel's field does.
-  #createReply(model                 ) {
+  #replyConfig() {
     const commands = this.#commands.reply;
     const { hint, hintParts, hintLead, enters, ...options } =
       this.#outlets.reply?.options ?? {};
-    // The box's empty words say the thread as this view draws it, held news included,
-    // so they change with its settlement and notice, when the user shows the news, and
-    // not before. `set #model` syncs the box with each reading the thread draws.
     const drawn = ()              => {
       const { resolved, resolvedBy, attention } = this.#latest;
       return { resolved, resolvedBy, attention };
     };
-    return createReplyView(
-      model.key,
-      {
+    return {
+      commands: {
         ...commands,
         actions: {
           ...commands.actions,
-          reply: (key, text, options) => {
+          reply: (
+            key        ,
+            text        ,
+            replyOptions                     ,
+          ) => {
             // The user's turn takes New reply away, with the paint it brings.
             const stood = this.#waiting;
             this.#stopWaiting();
-            const flight = commands.actions.reply(key, text, options);
+            const flight = commands.actions.reply(key, text, replyOptions);
             if (!flight && stood) this.repaint();
             return flight;
           },
         },
       },
-      () => this.repaint(),
-      {
+      options: {
         hint: hint
           ? () => hint(drawn())
           : () => (drawn().resolved ? REOPEN_HINT : REPLY_HINT),
         ...(hintParts && { hintParts: () => hintParts(drawn()) }),
         ...(hintLead && { hintLead: () => hintLead(drawn()) }),
         ...(enters && { enters: () => enters(drawn()) }),
-        // A container says what the box reads and how a send lands there, as a margin
-        // card moves with the send it presents (`ThreadOutlets`, `reply`).
         ...options,
         editLast: this.#rewrites.editLast,
       },
-    );
+    };
+  }
+
+  // Every thread keeps its reply box. A resolved thread's says that a reply reopens it
+  // (events.md), as the floating panel's field does.
+  #createReplyController(model                 ) {
+    const { commands, options } = this.#replyConfig();
+    return createReplyController(model.key, commands, options);
+  }
+
+  #createReplyView(model                 ) {
+    const { commands, options } = this.#replyConfig();
+    return createReplyView(model.key, commands, options);
   }
 
   commit() {
     this.#transcript.commit(this.#model);
   }
 
-  // The reply being written in this thread, which no view holds, comes into this one
-  // once it is `shown` (replies.js, `claim`).
-  claimReply(shown               ) {
-    this.#reply?.claim(shown);
-  }
-
   retire() {
-    this.#reply?.cancelDictation();
+    this.#replyView?.cancelDictation();
+    this.#replyController?.cancelDictation();
     this.#transcript.retire();
   }
 
@@ -1574,7 +1601,8 @@ export class ThreadView {
     this.retire();
     this.#view?.close();
     this.#view = null;
-    this.#reply?.dispose();
-    this.#reply = null;
+    this.#replyView?.dispose();
+    this.#replyView = null;
+    this.#replyController = null;
   }
 }

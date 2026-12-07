@@ -35,7 +35,7 @@ from browser.widgets import (
     PLAYGROUND_PAGE,
 )
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_checks import asked_again, wait_until_ready
 from leaf_dev.browser import text_field
 from leaf_dev.example_data import named_source
 
@@ -638,20 +638,19 @@ def test_a_multiple_select_sends_and_restores_every_option_it_selects(browser, s
 
 
 def test_playground_preview_stays_readable_until_its_controls_load(browser, serve):
-    """Authored content is readable while loading; upgrade applies control defaults."""
+    """Authored content stays readable on startup failure; normal load applies control defaults."""
     page = browser.new_page(viewport={"width": 1280, "height": 900})
-    held = []
-    page.route("**/widgets/lf-playground.js", lambda route: held.append(route))
-    with page.expect_request("**/widgets/lf-playground.js"):
-        page.goto(serve(PLAYGROUND_PAGE), wait_until="commit")
-    displayed(page)
-    assert held
-    assert page.evaluate("() => !customElements.get('lf-playground')")
+    url = serve(PLAYGROUND_PAGE)
+    page.route("**/widgets/lf-playground.js", lambda route: route.abort())
+    page.goto(asked_again(url), wait_until="load")
     card = page.locator("#playground-card")
     expect(card).to_be_visible()
     expect(card).to_contain_text("Card preview")
     expect(card).to_contain_text("Open until dusk.")
-    held.pop().continue_()
+    consume_browser_errors(page, "lf-playground.js", "net::ERR_FAILED")
+    page.unroute("**/widgets/lf-playground.js")
+
+    page.goto(url, wait_until="commit")
     wait_until_ready(page)
     expect(card).to_have_css("border-radius", "12px")
     expect(card).to_have_css("border-top-color", "rgb(79, 118, 111)")
@@ -2043,8 +2042,8 @@ def test_a_choice_made_while_the_settings_hold_a_retired_field_reads_as_chosen(
     wait_for(
         lambda: playground.evaluate(
             """async root => {
-              const { controllerOf, readAtom } = await window.__lfCheckApi();
-              return controllerOf(root).readWith(readAtom).state.tune?.detail?.values?.retired;
+              const { readWidget, readAtom } = await window.__lfCheckApi();
+              return readWidget(root, readAtom).state.tune?.detail?.values?.retired;
             }"""
         ),
         lambda retired: retired == "kept",

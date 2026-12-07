@@ -133,7 +133,7 @@ import { renderedUnder, closestAcross } from "../../lib/shadow-tree.js";
 import { deleted, editable } from "../../state/thread/model.js";
 import { openMessageEditIn } from "./message-edit.js";
 import { authoredHolder } from "./messages.js";
-import { drawnThreadId, THREAD } from "./selectors.js";
+import { drawnThreadId, messageHolding, THREAD } from "./selectors.js";
 import { placedThread } from "./placement.js";
 import { createStateAtom,                readAtom } from "../../base/state-atom.js";
 import { documentChangesAtom } from "../../state/semantic-state.js";
@@ -804,26 +804,33 @@ export function createThreadDestinations({
   ) {
     const held = placedAt(readAtom, id)?.messageTarget;
     if (!held) return null;
-    const { message, element } = held;
+    const { message } = held;
+    const targetId = held.element.id;
     const shown = await openPageThread(message, {
       part: "message",
       focus: false,
       travel: false,
       intent,
     });
-    if (!shown || !element.isConnected) return null;
+    const live = () =>
+      (targetId ? messageHolding(targetId)?.element : null) ??
+      (held.element.isConnected ? held.element : null);
+    const element = live();
+    if (!shown || !element || !element.isConnected) return null;
     const arrived = await arrive(
-      () =>
-        element.isConnected
+      () => {
+        const current = live();
+        return current?.isConnected
           ? {
-              where: element,
-              focus: element,
-              scroll: [{ at: element, block: "nearest" }],
+              where: current,
+              focus: current,
+              scroll: [{ at: current, block: "nearest" }],
             }
-          : null,
+          : null;
+      },
       { intent },
     );
-    return arrived ? element : null;
+    return arrived ? (live() ?? element) : null;
   }
 
   // Where a thread holds the user's draft `context`, with its box ready for the caret:

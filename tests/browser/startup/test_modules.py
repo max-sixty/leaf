@@ -84,7 +84,7 @@ Two classic models.</pre></lf-code>
         "data-lf-applied", re.compile(".")
     )
     expect(page.locator("body")).not_to_have_attribute("data-lf-presented", "1")
-    expect(page.locator("body > main")).to_be_visible()
+    expect(page.locator("template#lf-source")).to_have_count(1)
     expect(page.locator(PANEL)).to_have_count(0)
     expect(page.locator("#gate-code .lf-code-line")).to_have_count(0)
     expect(page.locator("#draft-ops .lf-draft-body")).to_have_count(0)
@@ -180,7 +180,7 @@ def test_a_page_loads_only_the_widget_modules_its_markup_uses(browser, serve):
         p for p in asked if p == "/registry.json"
     ]
 
-    assert page.evaluate("() => !!customElements.get('lf-board')")
+    expect(page.locator("lf-board").first).to_have_attribute("data-lf-rendered", "")
 
 
 def test_composers_take_their_fields_when_they_first_open(browser, serve):
@@ -496,7 +496,6 @@ def test_a_widget_a_reply_carries_arrives_with_its_module(browser, serve):
     asked = _asked(context)
     page = open_page(browser, serve(example), context=context)
     assert "/widgets/lf-options.js" not in asked
-    assert page.evaluate("() => !customElements.get('lf-options')")
 
     d = serve.page_dir
     append_carried_log_record(
@@ -532,7 +531,6 @@ def test_a_widget_a_reply_carries_arrives_with_its_module(browser, serve):
 
     told(page)
     assert "/widgets/lf-options.js" in asked
-    assert page.evaluate("() => !!customElements.get('lf-options')")
 
     options = open_panel_thread(page, "c-store").locator("lf-options#store-pick")
     expect(options).to_be_visible()

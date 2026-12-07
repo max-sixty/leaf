@@ -1,4 +1,4 @@
-/* Single-tree `AuthoredTree`, `Seat`, `walkSource`, `reviseSource`, `FallbackCarry`,
+/* Single-tree `AuthoredTree`, `Seat`, `walkSource`, `reviseSource`,
    and scoped `Kept`/`Output` invariants (Phase 2 regression coverage). */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -7,9 +7,14 @@ import {
   defineWidget,
   drawAuthored,
   drawSource,
+  HoldPresentation,
   Kept,
   widgetProps,
 } from "/runtime/effect-widget.js";
+import {
+  readApplicationPresentation,
+  whenApplicationPresented,
+} from "/runtime/state/semantic-state.js";
 import "/runtime/host/widget-seat.js";
 import {
   indexSourceById,
@@ -289,5 +294,106 @@ test("Kept isolates page vs message scopes and Output waits for a message-author
   } finally {
     dropSourceIndex(msgScope, token);
     pageProd.release();
+  }
+});
+
+test("two anonymous widgets in one scope keep independent Seat identity, local state, readiness, and disposal", async () => {
+  const Msg = UiSchema.TaggedEnum({
+    Bump: {},
+    Settle: {},
+  });
+  const AnonCounter = Html.component({
+    name: "AnonCounter",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({ count: Schema.Number, waiting: Schema.Boolean }),
+    message: Msg,
+  }).make({
+    init: ($) => ({
+      count: 0,
+      waiting: $.props.attrs?.hold === "yes",
+    }),
+    update: {
+      Bump: ($) => $.evolve({ count: $.model.count + 1 }),
+      Settle: ($) => $.evolve({ waiting: false }),
+    },
+    subscriptions: ({ model }) => (model.waiting ? [HoldPresentation("anon-hold")] : []),
+    view: (h, model) =>
+      h.div.children(
+        h.button.class("bump").on("click", Msg.Bump()).children(String(model.count)),
+        h.button.class("settle").on("click", Msg.Settle()).children("Done"),
+      ),
+  });
+  adoptRegistry({
+    "lf-anon-pair": {},
+    $modules: { "lf-anon-pair": "widgets/lf-anon-pair.js" },
+  });
+  defineWidget("lf-anon-pair", AnonCounter);
+
+  const initial = parseNodes(
+    '<lf-anon-pair hold="yes"></lf-anon-pair><lf-anon-pair></lf-anon-pair>',
+  );
+  const body = document.createElement("div");
+  document.body.append(body);
+  const tree = mountTree(body, initial);
+  try {
+    await settled();
+    const [first, second] = [...body.querySelectorAll("lf-anon-pair")];
+    assert.ok(first && second);
+    // Second instance settled immediately; first holds presentation via HoldPresentation.
+    assert.equal(second.hasAttribute("data-lf-rendered"), true);
+    assert.equal(first.hasAttribute("data-lf-rendered"), false);
+    assert.ok(
+      readApplicationPresentation().pending.some((r) => r.startsWith("seat:lf-anon-pair:")),
+    );
+    // Independent local state: clicking bump on first leaves second untouched.
+    first.querySelector(".bump").click();
+    await settled();
+    assert.equal(first.querySelector(".bump").textContent, "1");
+    assert.equal(second.querySelector(".bump").textContent, "0");
+    // Releasing first's HoldPresentation settles its Seat and clears pending presentation.
+    first.querySelector(".settle").click();
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(first.hasAttribute("data-lf-rendered"), true);
+    assert.deepEqual(readApplicationPresentation().pending, []);
+    // Revising to drop the second anonymous instance keeps the first instance's state alive.
+    const revised = reviseSource(initial, parseNodes('<lf-anon-pair hold="yes"></lf-anon-pair>'), {
+      held: "/r1",
+      arriving: "/r2",
+    });
+    tree.revise(revised);
+    await settled();
+    assert.equal(body.querySelectorAll("lf-anon-pair").length, 1);
+    assert.equal(body.querySelector("lf-anon-pair .bump").textContent, "1");
+  } finally {
+    tree.close();
+    body.remove();
+  }
+});
+
+test("portable lf-diff mounts on a plain HTML page without Leaf runtime or composed registry", async () => {
+  // Ensure plain-page mode (no data-lf-interactive, no mounted Leaf app).
+  document.documentElement.removeAttribute("data-lf-interactive");
+  adoptRegistry({});
+  await import("../../packages/diff/widgets/lf-diff.js");
+  assert.ok(customElements.get("lf-diff"), "lf-diff registers PortableWidgetElement");
+
+  const host = document.createElement("div");
+  host.innerHTML =
+    '<lf-diff id="plain-diff" view="file" collapsed><pre>' +
+    "diff --git a/hello.txt b/hello.txt\n" +
+    "--- a/hello.txt\n+++ b/hello.txt\n@@ -1 +1 @@\n-old line\n+new line\n" +
+    "</pre></lf-diff>";
+  document.body.append(host);
+  try {
+    await settled();
+    const diffEl = host.querySelector("lf-diff");
+    assert.ok(diffEl);
+    assert.equal(diffEl.hasAttribute("data-lf-rendered"), true);
+    assert.equal(diffEl.hasAttribute("data-lf-failed"), false);
+    assert.equal(diffEl.querySelector(".lf-error"), null);
+    assert.match(diffEl.textContent ?? "", /hello\.txt/);
+  } finally {
+    host.remove();
   }
 });

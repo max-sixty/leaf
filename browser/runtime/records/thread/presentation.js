@@ -351,11 +351,13 @@ export function createThreadPresentation({
       messagesAside = false,
     }                                                ,
     onFailure                           = undefined,
+    chromeSurface                 = null,
   ) => {
     if (primary) throw new Error("The page already has a primary Thread presentation");
     const reader = createPrimaryReader(owner, render, surfaceView, () => present(), {
       answersAtOnce,
       messagesAside,
+      chromeSurface,
       ...(onFailure ? { onFailure } : {}),
     });
     const registration                      = { owner, open: reveal, reader };
@@ -376,7 +378,12 @@ export function createThreadPresentation({
   let authored                           = null;
   const restoreYielding = () => {
     if (yielding && !yielding.attached)
-      yielding.attached = attachPresentation(yielding.owner, yielding.spec);
+      yielding.attached = attachPresentation(
+        yielding.owner,
+        yielding.spec,
+        undefined,
+        "panel",
+      );
   };
   // A package's reader takes the place from the chrome's.
   const takePlace = (entry                   ) => {

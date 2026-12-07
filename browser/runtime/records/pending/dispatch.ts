@@ -23,17 +23,21 @@ import type {
   createSemanticApplication,
 } from "../../state/semantic-application.js";
 import type { DeliveryHandle } from "./state.js";
-import { readAtom } from "../../base/state-atom.js";
+import { readAtom, type AtomRead } from "../../base/state-atom.js";
+import { immutable, undoCandidates, type WidgetReading } from "../../state/widget-reading.js";
+import {
+  descriptorStillMatches,
+  widgetDescriptor,
+} from "../widget-descriptors.js";
 
 type Application = ReturnType<typeof createSemanticApplication>;
 export type UndoCandidate = Atom.Type<
   ReturnType<Application["selectWidget"]>["atom"]
 >["actions"][string]["undo"][number];
-/** A widget's command, as its controller's `dispatch` takes it from the `lf-action` or
- * `lf-undo` the widget records with (`hearRecords`, host/widget-controller.js). Admission
- * judges each registry-declared detail schema. An action's `says` names the gesture in
- * the widget's words: the one name Leaf acknowledges it by once the log admits it, and
- * names it by when the user undoes it. */
+/** A widget's command (`action` or `undo`). Admission judges each registry-declared
+ * detail schema. An action's `says` names the gesture in the widget's words: the one
+ * name Leaf acknowledges it by once the log admits it, and names it by when the user
+ * undoes it. */
 export type WidgetCommand =
   | { kind: "undo"; target: string }
   | {
@@ -43,6 +47,29 @@ export type WidgetCommand =
       attempt?: string;
       says?: string;
     };
+
+const unavailable = (reading: WidgetReading) =>
+  immutable({
+    ...structuredClone(reading),
+    actions: Object.fromEntries(
+      Object.entries(reading.actions).map(([verb, entry]) => [
+        verb,
+        { ...entry, available: false, undo: [] },
+      ]),
+    ),
+  });
+
+/** Read a captured widget owner's current semantic reading, marking actions unavailable
+ *  if the element's live `id` or `tag` drifted from its captured descriptor. */
+export function readWidget(owner: Element, get: AtomRead = readAtom): WidgetReading {
+  const descriptor = widgetDescriptor(owner);
+  if (!descriptor)
+    throw new Error(
+      `leaf: <${owner.localName}>#${owner.id || "(missing id)"} has no captured widget descriptor`,
+    );
+  const reading = get(applicationState.selectWidget(descriptor).atom);
+  return descriptorStillMatches(owner, descriptor) ? reading : unavailable(reading);
+}
 
 type DispatchDependencies = {
   afterEnqueue: (entry: DeliveryHandle) => void;
@@ -115,6 +142,61 @@ export function createCommandDispatch() {
     if (command.says) current().named(entry, command.says);
     return entry.answer;
   };
+  const dispatchWidgetOwner = (owner: Element, command: WidgetCommand) => {
+    const descriptor = widgetDescriptor(owner);
+    if (!descriptor)
+      throw new Error(
+        `leaf: <${owner.localName}>#${owner.id || "(missing id)"} has no captured widget descriptor`,
+      );
+    if (!descriptorStillMatches(owner, descriptor)) return null;
+    const delivery = dispatchWidget(descriptor, command);
+    if (!delivery) return null;
+    return immutable({ reading: readWidget(owner), delivery });
+  };
+  const recordWidgetAction = (
+    owner: Element,
+    action: {
+      verb: string;
+      detail?: Record<string, unknown>;
+      says?: string;
+      attempt?: string;
+    },
+  ) => {
+    if (!owner.isConnected) return null;
+    const descriptor = widgetDescriptor(owner);
+    if (!descriptor?.declaration.verbs) return null;
+    return (
+      dispatchWidgetOwner(owner, {
+        kind: "action",
+        verb: action.verb,
+        ...(action.detail && { detail: action.detail }),
+        ...(action.says && { says: action.says }),
+        ...(action.attempt && { attempt: action.attempt }),
+      })?.delivery ?? null
+    );
+  };
+  const takeBackWidgetAction = (
+    owner: Element,
+    args: { verb: string; unit?: string },
+  ) => {
+    if (!owner.isConnected) return null;
+    const descriptor = widgetDescriptor(owner);
+    if (!descriptor?.declaration.verbs) return null;
+    const { state, actions } = readWidget(owner);
+    const units = undoCandidates(actions[args.verb]);
+    const verbState = state[args.verb];
+    const candidate =
+      verbState && "units" in verbState
+        ? units.get(args.unit ?? "")
+        : units.values().next().value;
+    if (!candidate) return null;
+    return (
+      dispatchWidgetOwner(owner, {
+        kind: "undo",
+        target: ("attempt" in candidate ? candidate.attempt : null) ?? candidate.id,
+      })?.delivery ?? null
+    );
+  };
   return Object.freeze({
     ledger,
     mount(installed: DispatchDependencies) {
@@ -122,5 +204,8 @@ export function createCommandDispatch() {
     },
     post,
     dispatchWidget,
+    dispatchWidgetOwner,
+    recordWidgetAction,
+    takeBackWidgetAction,
   });
 }

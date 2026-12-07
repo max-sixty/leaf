@@ -30,7 +30,6 @@ import { createObligationView } from "./records/obligations/view.js";
 import { watchPendingTraffic } from "./transport/traffic.js";
 import { createCommandDispatch } from "./records/pending/dispatch.js";
 import { widgetAnswered } from "./host/widget-state.js";
-import { recordWidgetAction, takeBackWidgetAction } from "./host/widget-controller.js";
 import { setMounted } from "./host/mounted.js";
 import { deferredArrival } from "./readings/presentation.js";
 import { viewsHost } from "./records/views.js";
@@ -1163,8 +1162,9 @@ function createApplication({
     registerThreadSeat,
     releaseThreadSeats,
     dispatchWidget: commandDispatch.dispatchWidget,
-    recordWidgetAction,
-    takeBackWidgetAction,
+    dispatchWidgetOwner: commandDispatch.dispatchWidgetOwner,
+    recordWidgetAction: commandDispatch.recordWidgetAction,
+    takeBackWidgetAction: commandDispatch.takeBackWidgetAction,
     invalidateDom,
     flushMarginLayout: overlay?.flushLayout,
     registerThreadPresentation: threadPresenter.registerThreadPresentation,

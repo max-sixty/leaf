@@ -180,7 +180,7 @@ import { Atom } from "/vendor/effect-ui.js";
 
 import { claimedThreadsAtom } from "../../records/thread/surfaces.js";
 import { scrollThreadIntoView } from "../../records/thread/reply-landing.js";
-import { releaseReplies } from "../../records/thread/replies.js";
+import { saveDisplacedReply } from "../../records/thread/replies.js";
 
 import { createMarginClusterViews } from "./margin-cluster-view.js";
 import { createWritingBeacon } from "./writing-beacon.js";
@@ -1442,7 +1442,7 @@ export function createMarginProjection({
     const inCard = currentLocationIn(readAtom, preview);
     const replying = card.replying();
     const intent = retainUserIntent();
-    releaseReplies(preview);
+    saveDisplacedReply(preview);
     closePreview(() => {});
     if (id)
       void openPageThread(id, {

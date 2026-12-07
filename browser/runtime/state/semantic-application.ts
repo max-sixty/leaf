@@ -14,7 +14,6 @@ import {
 import { VERB_WRITERS } from "./kernel-facts.js";
 import { Atom, AtomRegistry, Equal } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../base/state-atom.js";
-import { batched } from "../base/batched.js";
 import { createApplicationPublisher, share } from "../base/snapshot.js";
 import {
   coordinateOf,
@@ -880,17 +879,18 @@ export function createSemanticApplication({
   );
   // Every captured widget's folded state, as one batch of writes to its inputs leaves
   // it, so each fold that moved runs once and what reads the folds hears them once.
-  const foldedWidgets = (authored: AuthoredMap, projection: FoldedProjection) =>
-    batched(() => {
+  const foldedWidgets = (authored: AuthoredMap, projection: FoldedProjection) => {
+    const states: Map<string, FoldedWidget> = new Map();
+    Atom.batch(() => {
       const inForce = entriesInForce(projection);
-      const states: Map<string, FoldedWidget> = new Map();
       for (const [id, widget] of authored) {
         registry.set(authoredOf(id), widget);
         registry.set(entriesOf(id), inForce.get(id) ?? NO_ENTRIES_IN_FORCE);
         states.set(id, registry.get(foldOf(id)) as FoldedWidget);
       }
-      return states;
     });
+    return states;
+  };
   const initial = {
     document: {
       revision: null,

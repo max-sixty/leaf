@@ -455,10 +455,10 @@ def test_a_widget_draws_its_authored_state_while_its_first_read_waits(browser, s
     holding(page, held, 1, "the first state read")
     waiting = page.evaluate(
         """async () => {
-          const {controllerOf, readAtom} = await window.__lfCheckApi();
+          const {readWidget, readAtom} = await window.__lfCheckApi();
           const options = document.querySelector('#options');
           await options.updateComplete;
-          const {state} = controllerOf(options).readWith(readAtom);
+          const {state} = readWidget(options, readAtom);
           return {
             verbs: Object.keys(state).sort(),
             chosen: state.choose.value,

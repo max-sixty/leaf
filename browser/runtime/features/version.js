@@ -81,7 +81,10 @@ import {
   stageWidgetDescriptors,
   widgetDescriptor,
 } from "../records/widget-descriptors.js";
-import { loadWidgetDependencies, warmWidgetModules } from "../records/widget-loader.js";
+import {
+  importWidgetModules,
+  loadWidgetDependencies,
+} from "../records/widget-loader.js";
 import {
   LIVE_ROOT,
   PAGE_ROOT,
@@ -950,12 +953,7 @@ export function createVersionController({
     try {
       doc = await revisionDocument(target);
       source = pageDocument(doc);
-      // Await semantic dependencies (Markdown / shadow rules) needed to construct Source,
-      // then warm declared widget modules best-effort without letting one broken module
-      // reject the entire revision (`Seat` renders per-widget failures beside authored
-      // content).
-      await loadWidgetDependencies(source);
-      warmWidgetModules(source);
+      await Promise.all([loadWidgetDependencies(source), importWidgetModules(source)]);
       incomingNodes = buildPageSource(source);
     } catch (error) {
       forceActivation = false;

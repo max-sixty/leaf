@@ -31,12 +31,11 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
-import { strictRef } from "../../lib/effect-helpers.js";
 import { voicedNodes, wordsText } from "../../base/voice.js";
 import { measure } from "../../lib/shown-box.js";
-import { isHTML } from "../../lib/shadow-tree.js";
 import { sizeObserver, nextRender } from "../../lib/frame-pass.js";
 import { Adopt } from "../../readings/effect-root.js";
+import { ReplyComposer, ReplyComposerProps } from "./replies.js";
 import {
   ThreadMessages,
   ThreadMessagesEvent,
@@ -98,8 +97,8 @@ const ThreadCardProps = Schema.Struct({
   transcript: Schema.declare((value)                           => isObject(value)),
   ...headControls,
   newsHeader: Schema.NullOr(NewsHeader),
-  // The composer's reply row, where it stands in the thread.
-  reply: Schema.NullOr(strictRef(isHTML)),
+  // The composer's reply props, where it stands inline in the thread.
+  reply: Schema.NullOr(ReplyComposerProps),
 });
 
 
@@ -351,7 +350,12 @@ export const ThreadCardView = Html.component({
         ? h.div
             .key("reply")
             .class("lf-thread-reply-box")
-            .onMount(Adopt({ nodes: [props.reply] }))
+            .children(
+              ReplyComposer(h, {
+                key: props.reply.controller.key,
+                props: props.reply,
+              }),
+            )
         : null,
     );
   },

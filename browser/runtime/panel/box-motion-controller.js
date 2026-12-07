@@ -161,9 +161,11 @@ const inRewrite = (node             )          =>
 
 
 
+
 export function createBoxMotionController({
   restBox,
   host,
+  mountNode = host,
   card,
   head,
   stage,
@@ -701,7 +703,7 @@ export function createBoxMotionController({
   }
 
   function mount(parent         ) {
-    parent.append(host);
+    parent.append(mountNode);
     follow.observe(card);
     addEventListener("resize", announceReach);
   }

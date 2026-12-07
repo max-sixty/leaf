@@ -45,6 +45,7 @@ import {
 } from "/runtime/widget-api.js";
 import {
   Contribute,
+  HoldPresentation,
   RecordAction,
   WidgetOutput,
   defineWidget,
@@ -57,7 +58,6 @@ import { actionPress, offerAttributes, offer } from "/runtime/lib/controls.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { restArming } from "/runtime/lib/rest-arming.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
-import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   paintMarkdown,
@@ -84,8 +84,10 @@ const DraftModel = Schema.Struct({
   failed: Schema.Boolean,
   typing: Schema.Boolean,
   pointed: Schema.Boolean,
+  dressed: Schema.NullOr(Schema.String),
 });
 const DraftMessage = UiSchema.TaggedEnum({
+  Dressed: { text: Schema.String },
   // The words the editor opened on.
   OpenedEditor: { text: Schema.String },
   // Whether the user was in the draft as its editor closed.
@@ -142,18 +144,22 @@ function caretAt(body             , x        , y        )               {
 }
 
 // The saved source in the authored body, and its code and formulas dressed before the
-// drawing counts as done (`pending-task`).
-const PaintBody = Mount.make(
+// drawing counts as done (`HoldPresentation`).
+const PaintBody = Mount.makeStream(
   "PaintBody",
   { args: { text: Schema.String } },
   (body             , _args, changes) =>
-    Stream.runForEach(changes, ({ text }) =>
-      Effect.sync(() => {
-        const host = hostOf(body);
-        paintMarkdown(body, text, pageLinks);
-        host.dispatchEvent(new PendingTaskEvent(dressCode(body)));
-      }),
-    ).pipe(Effect.as(Component.noop)),
+    changes.pipe(
+      Stream.switchMap(({ text }) =>
+        Stream.fromEffect(
+          Effect.gen(function* () {
+            paintMarkdown(body, text, pageLinks);
+            yield* Effect.promise(() => dressCode(body));
+            return DraftMessage.Dressed({ text });
+          }),
+        ),
+      ),
+    ),
 );
 
 
@@ -610,8 +616,12 @@ export const Draft = Html.component({
     failed: false,
     typing: false,
     pointed: false,
+    dressed: null,
   }),
+  subscriptions: ({ props, model }) =>
+    readingOf(props.state).saved === model.dressed ? [] : [HoldPresentation("body")],
   update: {
+    Dressed: ($, { text }) => ($.model.dressed === text ? $ : $.evolve({ dressed: text })),
     OpenedEditor: ($, { text }) => $.evolve({ editing: true, held: text }),
     ClosedEditor: ($, { focused }) => {
       const closed = $.evolve({

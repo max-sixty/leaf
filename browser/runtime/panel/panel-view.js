@@ -1512,3 +1512,5 @@ export const FloatingPanelView = Html.component({
       );
   },
 });
+
+export { FloatingPanelEvents, FloatingPanelProps };

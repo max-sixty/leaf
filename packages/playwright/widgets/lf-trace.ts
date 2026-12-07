@@ -110,6 +110,7 @@ import {
   declare,
   defineWidget,
   Contribute,
+  HoldPresentation,
   Kept,
   widgetProps,
   type DrawnKeys,
@@ -124,7 +125,6 @@ import {
   scrollIntoView,
   showReadingSubject,
 } from "/runtime/widget-api.js";
-import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import {
   actionPress,
   offerAttributes,
@@ -1636,17 +1636,6 @@ const ViewPicture = Mount.makeStream(
         let committed: CompletedViewer | null = null;
         let applying = false;
         let applied: InspectionView | null | undefined;
-        let settle: (() => void) | null = null;
-        const wait = () => {
-          if (settle) return;
-          const { promise, resolve } = Promise.withResolvers<void>();
-          settle = resolve;
-          host?.dispatchEvent(new PendingTaskEvent(promise));
-        };
-        const settled = () => {
-          settle?.();
-          settle = null;
-        };
         const fit = (shown: CompletedViewer) => {
           const { clientWidth: width, clientHeight: height } = canvas;
           const view = args.view;
@@ -1706,11 +1695,9 @@ const ViewPicture = Mount.makeStream(
           send(
             Message.CommittedPicture({ id: args.id, viewed: false, focused: false }),
           );
-          settled();
         };
         const prepare = () => {
           if (viewer || committed || !canvas.clientWidth) return;
-          wait();
           // Viewer clears its canvas before decoding a replacement. Prepare its complete
           // surface separately; only public viewed + decoded pixels can replace the
           // committed capture and its exact comment identity.
@@ -1777,7 +1764,6 @@ const ViewPicture = Mount.makeStream(
                   );
                   fit(made);
                   mark();
-                  settled();
                 }, failed);
               },
               moved: () => {
@@ -1796,7 +1782,6 @@ const ViewPicture = Mount.makeStream(
             if (!committed) {
               viewer?.destroy();
               viewer = null;
-              settled();
             }
             return;
           }
@@ -1833,7 +1818,6 @@ const ViewPicture = Mount.makeStream(
             viewer?.destroy();
             viewer = null;
             committed = null;
-            settled();
           }),
         );
         prepare();
@@ -3417,10 +3401,14 @@ export const Trace = Html.component({
   // Playback is a clock that runs while the Model plays, and stops as the page hides;
   // while it plays, the frame it waits on and the next few captures decode.
   subscriptions: ({ props, model }) => {
-    if (!model.playing) return [];
     const ctx = contextOf(props);
     const settled = settle(ctx, model);
     const picture = pictureOf(ctx, settled);
+    const pendingHold =
+      picture.pending && settled.viewportWidth !== 0
+        ? [HoldPresentation(["viewer", picture.pending.id])]
+        : [];
+    if (!model.playing) return pendingHold;
     const place = picture.place;
     const at = positionOf(place, settled);
     const upcoming = new Map(
@@ -3432,6 +3420,7 @@ export const Trace = Html.component({
         : [],
     );
     return [
+      ...pendingHold,
       HtmlSubscription.onAnimationFrame((delta) => Message.Ticked({ delta })),
       HtmlSubscription.onVisibility((visible) =>
         Message.ChangedVisibility({ visible }),

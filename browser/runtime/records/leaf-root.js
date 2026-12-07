@@ -336,69 +336,45 @@ function matchSourceElements(
   }
   anchors.push([prevEls.length, nextEls.length]);
 
-  const matchSegment = (pStart        , pEnd        , nStart        , nEnd        ) => {
-    const segPrev                  = [];
-    for (let i = pStart; i < pEnd; i++) {
-      const el = prevEls[i] ;
-      if (!used.has(el) && !el.attrs.id) segPrev.push(el);
-    }
-    const segNext                  = [];
-    for (let i = nStart; i < nEnd; i++) {
-      const el = nextEls[i] ;
-      if (!matched.has(el) && !el.attrs.id) segNext.push(el);
-    }
-    if (!segPrev.length || !segNext.length) return;
-
-    // 3a. Identical unrooted signature within segment.
-    const bySig = new Map                         ();
-    for (const el of segPrev) {
-      const sig = prevSig.get(el) ;
-      let bucket = bySig.get(sig);
-      if (!bucket) bySig.set(sig, (bucket = []));
-      bucket.push(el);
-    }
-    for (const el of segNext) {
-      const prior = bySig.get(nextSig.get(el) )?.shift();
-      if (prior && !used.has(prior)) {
-        matched.set(el, prior);
-        used.add(prior);
-      }
-    }
-
-    // 3b. Same tag + `name` attribute within segment (named form controls without `id`).
-    const byName = new Map                         ();
-    for (const el of segPrev) {
-      if (used.has(el) || !el.attrs.name) continue;
-      const key = `${el.tag}\0${el.attrs.name}`;
-      let bucket = byName.get(key);
-      if (!bucket) byName.set(key, (bucket = []));
-      bucket.push(el);
-    }
-    for (const el of segNext) {
-      if (matched.has(el) || !el.attrs.name) continue;
-      const prior = byName.get(`${el.tag}\0${el.attrs.name}`)?.shift();
-      if (prior && !used.has(prior)) {
-        matched.set(el, prior);
-        used.add(prior);
-      }
-    }
-
-    // 3c. Positional same-tag pairing within segment.
-    const byTag = new Map                         ();
+  const pairBy = (
+    segPrev                          ,
+    segNext                          ,
+    keyOf                                                       ,
+  ) => {
+    const buckets = new Map                         ();
     for (const el of segPrev) {
       if (used.has(el)) continue;
-      let bucket = byTag.get(el.tag);
-      if (!bucket) byTag.set(el.tag, (bucket = []));
+      const key = keyOf(el, true);
+      if (key === null) continue;
+      let bucket = buckets.get(key);
+      if (!bucket) buckets.set(key, (bucket = []));
       bucket.push(el);
     }
     for (const el of segNext) {
       if (matched.has(el)) continue;
-      const prior = byTag.get(el.tag)?.shift();
+      const key = keyOf(el, false);
+      if (key === null) continue;
+      const prior = buckets.get(key)?.shift();
       if (prior && !used.has(prior)) {
         matched.set(el, prior);
         used.add(prior);
       }
     }
+  };
+
+  const matchSegment = (pStart        , pEnd        , nStart        , nEnd        ) => {
+    const segPrev = prevEls
+      .slice(pStart, pEnd)
+      .filter((el) => !used.has(el) && !el.attrs.id);
+    const segNext = nextEls
+      .slice(nStart, nEnd)
+      .filter((el) => !matched.has(el) && !el.attrs.id);
+    if (!segPrev.length || !segNext.length) return;
+
+    // 3a. Identical unrooted signature, 3b. same tag + `name`, 3c. positional same tag.
+    pairBy(segPrev, segNext, (el, isPrev) => (isPrev ? prevSig : nextSig).get(el) ?? null);
+    pairBy(segPrev, segNext, (el) => (el.attrs.name ? `${el.tag}\0${el.attrs.name}` : null));
+    pairBy(segPrev, segNext, (el) => el.tag);
   };
 
   let pStart = 0;

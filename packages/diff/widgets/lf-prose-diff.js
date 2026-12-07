@@ -7,11 +7,10 @@
  * a live editor (`lf-file` / `lf-draft`) with no new data contract.
  *
  * Markdown rendering (`markdownFileFragment`) is async and lazy; `RenderDiff` runs it
- * inside an Effect UI Mount, declares pending arrival via `PendingTaskEvent` so initial
- * presentation waits for the rendered prose, diffs the sanitized fragments with
- * `diffProseFragments`, folds long unchanged stretches into native `<details>` elements
- * (`buildFoldedProseTree`), and dresses whole code blocks and math formulas with
- * `dressCode`. */
+ * inside an Effect UI Mount, holds initial presentation via `HoldPresentation`, diffs
+ * the sanitized fragments with `diffProseFragments`, folds long unchanged stretches
+ * into native `<details>` elements (`buildFoldedProseTree`), and dresses whole code
+ * blocks and math formulas with `dressCode`. */
 
 import {
   Command,
@@ -25,12 +24,16 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { Announce, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import {
+  Announce,
+  defineWidget,
+  HoldPresentation,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { dressCode, pageLinks } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { strictRef } from "/runtime/lib/effect-helpers.js";
 import { loadMarkdown, markdownFileFragment } from "/runtime/lib/markdown.js";
-import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 
 import { buildFoldedProseTree, diffProseFragments } from "./prose-diff.js";
 
@@ -55,6 +58,8 @@ const ProseDiffProps = Schema.Struct({
 
 const ProseDiffModel = Schema.Struct({
   ready: Schema.Boolean,
+  renderedBefore: Schema.NullOr(TextDocument),
+  renderedAfter: Schema.NullOr(TextDocument),
   changedBlocks: Schema.Number,
   foldCount: Schema.Number,
   expand: Schema.Boolean,
@@ -62,6 +67,8 @@ const ProseDiffModel = Schema.Struct({
 
 export const ProseDiffMessage = UiSchema.TaggedEnum({
   Rendered: {
+    beforeText: Schema.NullOr(TextDocument),
+    afterText: Schema.NullOr(TextDocument),
     changedBlocks: Schema.Number,
     foldCount: Schema.Number,
     expand: Schema.Boolean,
@@ -88,6 +95,8 @@ const ToggleAllFolds = Command.make("ToggleAllProseFolds", {}, () =>
     return ProseDiffMessage.Folded({ open });
   }),
 );
+
+
 
 
 
@@ -186,12 +195,14 @@ const RenderDiff = Mount.makeStream(
                 reportDrawn(element, afterText);
                 Queue.offerUnsafe(queue, {
                   kind: "rendered",
+                  beforeText,
+                  afterText,
                   changedBlocks: result.changedBlocks,
                   foldCount: folds.length,
                   expand: folds.some((fold) => !fold.open),
                 });
               })();
-              element?.dispatchEvent(new PendingTaskEvent(task));
+              void task;
             }),
           ),
         );
@@ -205,10 +216,33 @@ export const ProseDiff = Html.component({
   model: ProseDiffModel,
   message: ProseDiffMessage,
 }).make({
-  init: () => ({ ready: false, changedBlocks: 0, foldCount: 0, expand: false }),
+  init: () => ({
+    ready: false,
+    renderedBefore: null,
+    renderedAfter: null,
+    changedBlocks: 0,
+    foldCount: 0,
+    expand: false,
+  }),
+  subscriptions: ({ props, model }) => {
+    const before = props.beforeText ?? null;
+    const after = props.afterText ?? null;
+    return before !== null &&
+      after !== null &&
+      (model.renderedBefore !== before || model.renderedAfter !== after)
+      ? [HoldPresentation("prose-diff")]
+      : [];
+  },
   update: {
-    Rendered: ($, { changedBlocks, foldCount, expand }) =>
-      $.evolve({ ready: true, changedBlocks, foldCount, expand }),
+    Rendered: ($, { beforeText, afterText, changedBlocks, foldCount, expand }) =>
+      $.evolve({
+        ready: true,
+        renderedBefore: beforeText,
+        renderedAfter: afterText,
+        changedBlocks,
+        foldCount,
+        expand,
+      }),
     ClickedToggleAll: ($) => $.run(ToggleAllFolds.make()),
     SyncedExpand: ($, { expand }) =>
       $.model.expand === expand ? $ : $.evolve({ expand }),
@@ -269,6 +303,8 @@ export const ProseDiff = Html.component({
             Mount.map((event) =>
               event.kind === "rendered"
                 ? ProseDiffMessage.Rendered({
+                    beforeText: event.beforeText,
+                    afterText: event.afterText,
                     changedBlocks: event.changedBlocks,
                     foldCount: event.foldCount,
                     expand: event.expand,

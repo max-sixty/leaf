@@ -1513,9 +1513,8 @@ export const FloatingPanelView = Html.component({
   },
 });
 
+export { FloatingPanelEvents, FloatingPanelProps };
 export type {
-  FloatingPanelEvents,
-  FloatingPanelProps,
   JoinedNoticeProps,
   PanelBadgesProps,
   PanelControlsProps,

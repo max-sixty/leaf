@@ -784,9 +784,10 @@ test("a seated widget waiting on initial data shows its authored children until 
   try {
     await settled();
     const el = mountedTree.host.querySelector(tag);
-    // While waiting for initial page data, Seat renders FallbackCarry with authored children.
+    // While waiting for initial page data, Seat renders inert authored children.
     assert.equal(shown(el), undefined);
     assert.equal(el.querySelector("p")?.textContent, "authored");
+    assert.equal(el.querySelector("[data-lf-authored]")?.hasAttribute("inert"), true);
     assert.equal(el.hasAttribute("data-lf-rendered"), false);
 
     await pushData({ deferred: "arrived" });

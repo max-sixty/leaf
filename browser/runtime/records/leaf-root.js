@@ -260,10 +260,11 @@ const signatureOf = (
  *  1. Compatible authored `id` + tag
  *  2. Unique identical unrooted markup signature (forms anchor boundaries)
  *  3. Within each interval bounded by monotonically increasing anchors: duplicate
- *     identical signatures, then same-`name` form controls, then positional same-tag
- *     pairing. Interval bounding ensures removing an earlier unnamed control never
- *     steals the DOM node (or typed words) of a later surviving control across unchanged
- *     siblings. */
+ *     identical signatures in order, then, within the gaps those leave, same-`name`
+ *     form controls, then positional same-tag pairing. Interval bounding ensures
+ *     removing an earlier unnamed control never steals the DOM node (or typed words) of
+ *     a later surviving control across unchanged siblings, and that no pairing inside
+ *     an interval crosses another, which would move nodes whose order never changed. */
 function matchSourceElements(
   before                       ,
   after                       ,
@@ -349,54 +350,71 @@ function matchSourceElements(
     }
     if (!segPrev.length || !segNext.length) return;
 
-    // 3a. Identical unrooted signature within segment.
-    const bySig = new Map                         ();
-    for (const el of segPrev) {
+    // 3a. Identical unrooted signature within segment, in order: each incoming element
+    // takes the first identical one after the last taken, and the pairs bound the gaps
+    // 3b and 3c pair within.
+    const atBySig = new Map                                         ();
+    segPrev.forEach((el, i) => {
       const sig = prevSig.get(el) ;
-      let bucket = bySig.get(sig);
-      if (!bucket) bySig.set(sig, (bucket = []));
-      bucket.push(el);
-    }
+      let same = atBySig.get(sig);
+      if (!same) atBySig.set(sig, (same = { at: [], taken: 0 }));
+      same.at.push(i);
+    });
+    const gaps                                                   = [];
+    let prevAt = 0;
+    let gapNext                  = [];
     for (const el of segNext) {
-      const prior = bySig.get(nextSig.get(el) )?.shift();
-      if (prior && !used.has(prior)) {
-        matched.set(el, prior);
-        used.add(prior);
+      const same = atBySig.get(nextSig.get(el) );
+      while (same && same.taken < same.at.length && same.at[same.taken]  < prevAt)
+        same.taken++;
+      const found = same?.at[same.taken++];
+      if (found === undefined) {
+        gapNext.push(el);
+        continue;
       }
+      gaps.push([segPrev.slice(prevAt, found), gapNext]);
+      matched.set(el, segPrev[found] );
+      used.add(segPrev[found] );
+      prevAt = found + 1;
+      gapNext = [];
     }
+    gaps.push([segPrev.slice(prevAt), gapNext]);
 
-    // 3b. Same tag + `name` attribute within segment (named form controls without `id`).
-    const byName = new Map                         ();
-    for (const el of segPrev) {
-      if (used.has(el) || !el.attrs.name) continue;
-      const key = `${el.tag}\0${el.attrs.name}`;
-      let bucket = byName.get(key);
-      if (!bucket) byName.set(key, (bucket = []));
-      bucket.push(el);
-    }
-    for (const el of segNext) {
-      if (matched.has(el) || !el.attrs.name) continue;
-      const prior = byName.get(`${el.tag}\0${el.attrs.name}`)?.shift();
-      if (prior && !used.has(prior)) {
-        matched.set(el, prior);
-        used.add(prior);
+    for (const [gapPrev, next] of gaps) {
+      if (!gapPrev.length || !next.length) continue;
+      // 3b. Same tag + `name` attribute (named form controls without `id`).
+      const byName = new Map                         ();
+      for (const el of gapPrev) {
+        if (!el.attrs.name) continue;
+        const key = `${el.tag}\0${el.attrs.name}`;
+        let bucket = byName.get(key);
+        if (!bucket) byName.set(key, (bucket = []));
+        bucket.push(el);
       }
-    }
+      for (const el of next) {
+        if (!el.attrs.name) continue;
+        const prior = byName.get(`${el.tag}\0${el.attrs.name}`)?.shift();
+        if (prior) {
+          matched.set(el, prior);
+          used.add(prior);
+        }
+      }
 
-    // 3c. Positional same-tag pairing within segment.
-    const byTag = new Map                         ();
-    for (const el of segPrev) {
-      if (used.has(el)) continue;
-      let bucket = byTag.get(el.tag);
-      if (!bucket) byTag.set(el.tag, (bucket = []));
-      bucket.push(el);
-    }
-    for (const el of segNext) {
-      if (matched.has(el)) continue;
-      const prior = byTag.get(el.tag)?.shift();
-      if (prior && !used.has(prior)) {
-        matched.set(el, prior);
-        used.add(prior);
+      // 3c. Positional same-tag pairing.
+      const byTag = new Map                         ();
+      for (const el of gapPrev) {
+        if (used.has(el)) continue;
+        let bucket = byTag.get(el.tag);
+        if (!bucket) byTag.set(el.tag, (bucket = []));
+        bucket.push(el);
+      }
+      for (const el of next) {
+        if (matched.has(el)) continue;
+        const prior = byTag.get(el.tag)?.shift();
+        if (prior) {
+          matched.set(el, prior);
+          used.add(prior);
+        }
       }
     }
   };

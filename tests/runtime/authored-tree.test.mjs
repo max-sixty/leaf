@@ -193,7 +193,7 @@ test("walker preserves declared widgets inside <pre> and keeps MathML annotation
   assert.equal(indexSourceById(mathNodes).has("inside-math"), true);
 });
 
-test("reviseSource tracks inExhibit, shadow changes, literal percent values, multi-revision URLs, and interval-anchored unnamed inputs", () => {
+test("reviseSource tracks inExhibit, shadow changes, literal percent values, multi-revision URLs, and interval-anchored unnamed inputs, and uncrossed duplicate pairing", () => {
   const declarations = {
     "lf-sample": { exhibit: true },
     "lf-options": {},
@@ -248,6 +248,19 @@ test("reviseSource tracks inExhibit, shadow changes, literal percent values, mul
   const fAfter = parseNodes('<p>mid</p><input placeholder="two">');
   const fRev = reviseSource(fBefore, fAfter, { held: "/r1", arriving: "/r2" });
   assert.equal(fRev[1].key, fBefore[2].key);
+
+  // 6. An edit that makes a sibling identical to a later one moves no node: the held
+  // nodes the revision keeps stay in their order.
+  const dBefore = parseNodes("<code>1,998</code> / <code>1,999</code> rows");
+  const dAfter = parseNodes("<code>1,999</code> / <code>1,999</code> rows");
+  const dRev = reviseSource(dBefore, dAfter, { held: "/r1", arriving: "/r2" });
+  const heldKeys = dBefore.filter((n) => typeof n !== "string").map((n) => n.key);
+  const keptAt = dRev
+    .filter((n) => typeof n !== "string")
+    .map((n) => heldKeys.indexOf(n.key))
+    .filter((at) => at >= 0);
+  assert.ok(keptAt.length > 0, "the revision keeps a held node");
+  assert.deepEqual(keptAt, [...keptAt].sort((x, y) => x - y));
 });
 
 test("Kept isolates page vs message scopes and Output waits for a message-authored producer", () => {

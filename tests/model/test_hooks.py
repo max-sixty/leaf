@@ -48,6 +48,7 @@ from interact_support import (
 )
 from interact_support import declare as declare_status
 
+from leaf.agents import agent_queue as agent_queue_model
 from leaf.agents import completions as completions_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents import presence as presence_model
@@ -2609,6 +2610,39 @@ def test_the_watch_and_the_pages_follower_skip_a_page_they_cant_read(
     monkeypatch.setattr(file_changes_model, "wait", release)
     hooks_model.cmd_pages({"session_id": "s1"})
     capsys.readouterr()
+
+
+def test_a_waking_line_wakes_a_session_whose_every_page_is_unreadable(
+    claimed, interactive, monkeypatch
+):
+    """A server following the session's new copy of Leaf that can't read the page
+    it renews queues the session a line saying why, which wakes the session while
+    it is idle (`vendoring.follow_copy`). Where that page is the only one the
+    session holds, the watch between turns has no page left to read, and it still
+    waits for the Stop hook beside it to close the turn and wakes for the line,
+    rather than leaving it for the user's next prompt."""
+    sessions_model.record_hook_seen("s1")
+    logged_under_an_older_protocol(claimed)
+    vendoring_model.renew_layer(claimed, harness_model.session_harness())
+    agent_queue_model.queue("s1", [f"{claimed}: Leaf can't read the page"], wake=True)
+    await_news = session_model.Watch.await_news
+
+    def the_stop_hook_closes_the_turn(watch, mark, *args, **kwargs):
+        assert sessions_model.close_session_turn("s1"), (
+            "the watch passed over the line once the turn had closed"
+        )
+        return await_news(watch, mark, *args, **kwargs)
+
+    monkeypatch.setattr(
+        session_model.Watch, "await_news", the_stop_hook_closes_the_turn
+    )
+
+    woke = hooks_model.cmd_watch(
+        "claude-code", {"hook_event_name": "Stop", "session_id": "s1"}
+    )
+
+    assert woke == session_model.TOLD_LINE
+    assert agent_queue_model.waking("s1"), "a hook, not the watch, hears the line"
 
 
 def test_a_session_wide_nudge_skips_a_page_it_cant_read(claimed, tmp_path, monkeypatch):

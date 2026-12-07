@@ -57,6 +57,7 @@ from leaf.base import page_memory
 from leaf.base import schema as schema_model
 from leaf.base import state as cleanup_model
 from leaf.base.findings import Finding
+from leaf.base.leases import page_locked
 from leaf.base.refusals import Refused
 from leaf.commands import cli as cli_model
 from leaf.commands import hooks as hooks_model
@@ -3453,6 +3454,45 @@ def test_a_reinit_names_the_packages_its_selection_dropped(tmp_path):
     assert finding.values["packages"] == ["reading"]
     assert "reading" in str(finding)
     assert dropped("diagram") == []
+
+
+def test_a_reinit_names_what_its_own_write_dropped(tmp_path, monkeypatch):
+    """`page init` names the packages its own write left out of the selection it
+    replaced, and returns the selection it wrote: another init that changes the
+    selection while this one waits on the page lock changes what this one replaces.
+
+    The test holds the page lock until this init is found waiting on it, and while
+    holding it writes the other init's selection, as that init's commit would."""
+    page = tmp_path / "page"
+    command_notes("page", "init", "--package", "reading", "--package", "diagram", page)
+    waiting = lock_contention(monkeypatch, page, by="init")
+    printed = []
+
+    def initialize():
+        result = CliRunner().invoke(
+            cli_model.cli, ["page", "init", "--package", "diagram", str(page)]
+        )
+        printed.append(result)
+
+    init = threading.Thread(target=initialize, name="init")
+    with page_locked(page):
+        init.start()
+        assert waiting.wait(STATED_TIMEOUT), "the init never waited on the page lock"
+        registry_storage.write_layer(
+            page, {"packages": ["diagram", "diff"], "generation": "other"}
+        )
+    init.join(timeout=STATED_TIMEOUT)
+    assert not init.is_alive(), "the init never finished"
+    [result] = printed
+    assert result.exit_code == 0, result.output
+    record = json.loads(result.stdout)
+    assert record["packages"] == ["diagram"]
+    dropped = [
+        Finding.loads(f)
+        for f in record.get("findings", [])
+        if f["code"] == "dropped-packages"
+    ]
+    assert [finding.values["packages"] for finding in dropped] == [["diff"]]
 
 
 def test_init_refuses_non_utf8_package_instructions_before_revendoring(

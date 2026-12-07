@@ -47,7 +47,6 @@ from leaf.base.refusals import Refused
 from leaf.base.schema import (
     HTML_NAME,
     INIT_LOCK,
-    LAYER_FILE,
     PACKAGES_DIR,
     PAGE_OWNED_DIRS,
     PAGE_OWNED_FILES,
@@ -62,7 +61,7 @@ from leaf.base.service import (
     refuse_held,
 )
 from leaf.base.sessions import hooks_run_here
-from leaf.base.state import flocked, stored_record
+from leaf.base.state import flocked
 from leaf.log.event_log import initialized, start_log
 from leaf.pages.hosting import (
     check_servable,
@@ -129,31 +128,25 @@ def cmd_init(
             with page_locked(page_dir):
                 plan = _plan_page(page_dir, selected, fresh=False)
             return {"page": str(page_dir), "changed": plan.changed}
-        # The record a re-init replaces. `_reinit` refuses one a newer Leaf wrote,
-        # whose shape may have moved its packages, so they are read only after it.
-        replaced = stored_record(page_dir / LAYER_FILE) or {}
-        errors, advice = _reinit(page_dir, selected, harness)
+        errors, plan = _reinit(page_dir, selected, harness)
         if unready := _unready(page_dir, errors):
             note(unready)
-        after = layer_packages(page_dir) or []
-        # A selection replaces the page's, theme included, and a page that drops its
-        # theme draws in the browser's defaults with no check reporting it.
-        before = replaced.get("packages", [])
-        if lost := [package for package in before if package not in after]:
-            note(Finding("dropped-packages", values={"packages": lost}))
     else:
         if dry_run:
             raise Refused(f"{page_dir} is not initialized")
         with restarting_server(page_dir, harness), page_locked(page_dir):
             try:
-                _, advice = _init_page(page_dir, selected)
+                _, plan = _init_page(page_dir, selected)
             except BaseException:
                 if made and not any(page_dir.iterdir()):
                     page_dir.rmdir()
                 raise
-    # What the selected packages advise their authors, who chose them here.
-    note(*advice)
-    return {"page": str(page_dir), "packages": layer_packages(page_dir)}
+    # A plan is missing only where a `still` turned false, and this init passes none.
+    assert plan is not None
+    # What the selected packages advise their authors, who chose them here, and what
+    # the selection the plan replaced held that this one leaves out.
+    note(*plan.advice)
+    return {"page": str(page_dir), "packages": plan.record["packages"]}
 
 
 def _can_renew(page_dir: Path, harness: Harness | None) -> bool:
@@ -349,13 +342,13 @@ def _reinit(
     selected: tuple[str, ...] | None,
     harness: Harness | None,
     still: Callable[[], bool] = lambda: True,
-) -> tuple[list[Finding], tuple[Finding, ...]]:
+) -> tuple[list[Finding], _PagePlan | None]:
     """Rewrite an initialized page's layer record inside a restart of its service,
     returning the errors that keep its index.html from activating under the new
-    layer, and what its packages advise (`_PagePlan`). Everything that can refuse is
-    decided first, with the page still served, and an unchanged record restarts
-    nothing (`cmd_init`). `still` says, under each lock, whether the rewrite is still
-    wanted.
+    layer, and the plan the page now stands at (`_PagePlan`), or None where `still`
+    no longer wanted the rewrite. Everything that can refuse is decided first, with
+    the page still served, and an unchanged record restarts nothing (`cmd_init`).
+    `still` says, under each lock, whether the rewrite is still wanted.
 
     A rewrite holds the page's init lock from `still`'s second reading through the
     restart, so re-initializations of one page take turns: two renewals at once, as
@@ -369,14 +362,14 @@ def _reinit(
     (`_init_page`)."""
     with page_locked(page_dir):
         if not still():
-            return [], ()
+            return [], None
         plan = _plan_page(page_dir, selected, fresh=False)
     if not plan.changed:
-        return [], plan.advice
+        return [], plan
     with flocked(page_dir / INIT_LOCK):
         with page_locked(page_dir):
             if not still():
-                return [], ()
+                return [], None
         with restarting_server(page_dir, harness), page_locked(page_dir):
             return _init_page(page_dir, selected, still)
 
@@ -421,11 +414,11 @@ def _init_page(
     page_dir: Path,
     selected: tuple[str, ...] | None,
     still: Callable[[], bool] = lambda: True,
-) -> tuple[list[Finding], tuple[Finding, ...]]:
+) -> tuple[list[Finding], _PagePlan | None]:
     """Start or re-select the page under its lock and its service's restart, and
-    return what keeps a re-selected index.html from activating, with what its
-    packages advise (`_PagePlan`); a re-selection `still` no longer wants under the
-    transaction commits nothing."""
+    return what keeps a re-selected index.html from activating, with the plan the
+    page now stands at (`_PagePlan`); a re-selection `still` no longer wants under
+    the transaction commits nothing and returns no plan."""
     from leaf.records.authored_checks.source import check_source
     from leaf.records.revision_publication import activate_checked_source
 
@@ -446,31 +439,31 @@ def _init_page(
         remove_claim(claim_path(page_dir))
         _write_record(page_dir, plan)
         start_log(page_dir)
-        return [], plan.advice
+        return [], plan
     # The page lock serializes this operation with other inits; an existing
     # page also has its ordinary transaction, which gives the record one order
     # against every browser append. No path takes the page transaction and then
     # the page lock, so this order cannot invert.
     with PageTransaction(page_dir) as page:
         if not still():
-            return [], ()
+            return [], None
         plan = _plan_page(page_dir, selected, fresh=False)
         if not plan.changed:
-            return [], plan.advice
+            return [], plan
         _write_record(page_dir, plan)
         checked = check_source(page_dir, page.events)
         if checked.revision.active:
             activate_checked_source(page, checked)
-        return checked.errors, plan.advice
+        return checked.errors, plan
 
 
 class _PagePlan(NamedTuple):
     """An admitted init, decided before anything is written: the record it writes,
     the package directories it copies into the page, by the name of each copy,
-    whether either differs from the page's, and what the selected packages advise
-    their authors of their own declarations
-    (`authored_checks.declarations.layer_advice`), which `page init` says beside the
-    page."""
+    whether either differs from the page's, and what `page init` says beside the
+    page: what the selected packages advise their authors of their own declarations
+    (`authored_checks.declarations.layer_advice`), and which packages the selection
+    the record replaces held and the record leaves out."""
 
     record: dict
     copies: dict[str, Path]
@@ -500,11 +493,12 @@ def _plan_page(
         except IncompatibleLayer as refused:
             if refused.findings[0].code == "newer-layer":
                 raise
+    held = () if fresh else tuple(layer_packages(page_dir) or ())
     # A selection the caller names resolves where they run; the page's own, against
     # the copies it holds.
     named = selected is not None
     if not named:
-        selected = () if fresh else tuple(layer_packages(page_dir) or ())
+        selected = held
     inputs = layer_inputs(selected, Path.cwd() if named else page_dir)
     _refuse_package_target(page_dir, inputs)
     roots = checked_layer_inputs(inputs)
@@ -522,6 +516,10 @@ def _plan_page(
         ),
         previous,
     )
+    # A selection replaces the page's, theme included, and a page that drops its theme
+    # draws in the browser's defaults with no check reporting it.
+    if dropped := [package for package in held if package not in record["packages"]]:
+        advice = (*advice, Finding("dropped-packages", values={"packages": dropped}))
     copied = {root.name: root for root in copies.values()}
     if record == previous and any(
         package_files(root) != package_files(page_dir / PACKAGES_DIR / name)

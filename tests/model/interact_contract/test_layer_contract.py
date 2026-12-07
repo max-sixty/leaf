@@ -161,7 +161,7 @@ def test_init_inherits_contract_members_a_layer_does_not_state(
         [
             "page",
             "init",
-            *package_selection_args(("reading", *page_packages(), "./.leaf")),
+            *package_selection_args((*page_packages(), "./.leaf")),
             str(page_dir),
         ],
     )
@@ -194,7 +194,7 @@ def test_a_layer_restates_one_kind_s_handling_and_inherits_the_rest(page_dir, tm
         [
             "page",
             "init",
-            *package_selection_args(("reading", *page_packages(), "./.leaf")),
+            *package_selection_args((*page_packages(), "./.leaf")),
             str(page_dir),
         ],
     )
@@ -207,24 +207,24 @@ def test_a_layer_restates_one_kind_s_handling_and_inherits_the_rest(page_dir, tm
 
 
 def init_refusal(page_dir) -> Finding:
-    """What `page init` of the page's selection (`reading` and its packages) and
-    the project layer `.leaf` over them stops at."""
+    """What `page init` of the page's packages and the project layer `.leaf` over
+    them stops at."""
     [refused] = command_findings(
         "page",
         "init",
-        *package_selection_args(("reading", *page_packages(), "./.leaf")),
+        *package_selection_args((*page_packages(), "./.leaf")),
         str(page_dir),
     )
     return refused
 
 
 def init_notes(page_dir) -> list[Finding]:
-    """What `page init` of the page's selection (`reading` and its packages) and
-    the project layer `.leaf` over them notes beside the page it initializes."""
+    """What `page init` of the page's packages and the project layer `.leaf` over
+    them notes beside the page it initializes."""
     return command_notes(
         "page",
         "init",
-        *package_selection_args(("reading", *page_packages(), "./.leaf")),
+        *package_selection_args((*page_packages(), "./.leaf")),
         str(page_dir),
     )
 
@@ -1067,7 +1067,7 @@ def test_a_project_layer_restates_a_key_doc(page_dir, tmp_path):
         [
             "page",
             "init",
-            *package_selection_args(("reading", *page_packages(), "./.leaf")),
+            *package_selection_args((*page_packages(), "./.leaf")),
             str(page_dir),
         ],
     )

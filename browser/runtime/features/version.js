@@ -72,6 +72,7 @@ import {
   buildPageSource,
   currentPageSource,
   retains,
+  planRevision,
   revisePage,
 } from "../records/leaf-root.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
@@ -778,7 +779,12 @@ export function createVersionController({
     location.href = PAGE_ROOT ?? "/";
   };
 
-  async function activateRevision(
+  // A revision's install in two steps. The capture runs before state application adopts
+  // the reading that speaks for the revision, and returns the document that reading
+  // adopts against; `draw` runs once it has, so a widget the revision inserts first draws
+  // with its adopted state (host/state-application.js). Everything the capture reads of
+  // the page, it reads before the draw changes it.
+  function activateRevision(
     doc          ,
     target                ,
     incomingNodes                       ,
@@ -800,58 +806,34 @@ export function createVersionController({
     const arrivingRoot = layerRoot(doc);
     if (authoredRoot && !seenAssetRoots.includes(authoredRoot))
       seenAssetRoots.push(authoredRoot);
-    dropRevisionDocument(target.revision);
+    const plan = planRevision(incomingNodes, {
+      held: authoredRoot,
+      arriving: arrivingRoot,
+      pageRoot: PAGE_ROOT,
+      priorRoots: seenAssetRoots,
+    });
     const prior = readApplication().document;
     const sourceAuthored = stageAuthoredStates(source);
     const sourceDescriptors = stageWidgetDescriptors(source, {
       kind: "page",
       revision: target.revision,
     });
-    drawDescriptors(sourceDescriptors);
-    authoredHtmlAttributes = replaceAuthoredAttributes(
-      document.documentElement,
-      doc.documentElement,
-      authoredHtmlAttributes,
-    );
-    authoredBodyAttributes = replaceAuthoredAttributes(
-      document.body,
-      source,
-      authoredBodyAttributes,
-    );
-    keeps(
-      document.documentElement,
-      "data-lf-layout",
-      doc.documentElement.getAttribute("data-lf-layout"),
-    );
-    authoredHeadNodes = activateHead(doc, target, authoredHeadNodes);
-    await revisePage(incomingNodes, {
-      held: authoredRoot,
-      arriving: arrivingRoot,
-      pageRoot: PAGE_ROOT,
-      priorRoots: seenAssetRoots,
-    });
-    restoreSelection();
-    const restoreCarryScroll = restoreCarry(
-      carry.records,
-      carry.held,
-      currentIntent.handoff,
-    );
-    pruneScopedElements();
-    authoredSource = source;
-    authoredRoot = arrivingRoot;
     const nextAuthored = new Map(
       [...prior.authored].filter(
         ([id]) => prior.descriptors.get(id)?.document.kind === "thread",
       ),
     );
     for (const [id, value] of sourceAuthored) nextAuthored.set(id, value);
+    // An element the revision keeps keeps the descriptor bound to it for its life.
     const descriptors = new Map();
     for (const [id, incoming] of sourceDescriptors) {
-      const liveEl = elementById(id, pageDocument());
-      descriptors.set(id, (liveEl && widgetDescriptor(liveEl)) ?? incoming);
+      const liveEl = elementById(id, live);
+      const kept = liveEl && plan.keeps(liveEl) ? widgetDescriptor(liveEl) : null;
+      descriptors.set(id, kept ?? incoming);
     }
     for (const [id, descriptor] of prior.descriptors)
       if (descriptor.document.kind === "thread") descriptors.set(id, descriptor);
+    let restoreCarryScroll = () => {};
     return {
       document: {
         ...prior,
@@ -859,6 +841,32 @@ export function createVersionController({
         stamp: target.version ?? null,
         authored: nextAuthored,
         descriptors,
+      },
+      draw: async () => {
+        dropRevisionDocument(target.revision);
+        drawDescriptors(sourceDescriptors);
+        authoredHtmlAttributes = replaceAuthoredAttributes(
+          document.documentElement,
+          doc.documentElement,
+          authoredHtmlAttributes,
+        );
+        authoredBodyAttributes = replaceAuthoredAttributes(
+          document.body,
+          source,
+          authoredBodyAttributes,
+        );
+        keeps(
+          document.documentElement,
+          "data-lf-layout",
+          doc.documentElement.getAttribute("data-lf-layout"),
+        );
+        authoredHeadNodes = activateHead(doc, target, authoredHeadNodes);
+        await revisePage(plan.nodes);
+        restoreSelection();
+        restoreCarryScroll = restoreCarry(carry.records, carry.held, currentIntent.handoff);
+        pruneScopedElements();
+        authoredSource = source;
+        authoredRoot = arrivingRoot;
       },
       land: () =>
         continuity.landContinuity(async () => {

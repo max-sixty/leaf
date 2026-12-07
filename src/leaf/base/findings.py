@@ -445,7 +445,7 @@ def _clipped_content(at: str, v: dict) -> str:
 
 def _question_group(v: dict) -> str:
     """The named groups an asking widget may stand in (`values.groups`), as markup."""
-    return " or ".join(f'<{tag} id="…" label="…">' for tag in v["groups"])
+    return " or ".join(f'<{tag} id="…">' for tag in v["groups"])
 
 
 # The places a reply can give a thread a revision moved to its section.
@@ -1506,13 +1506,8 @@ _TEXT = {
     "parts-in-layout": lambda at, v: (
         f"{_line(at, v)}: stands in a <main> that carries {v['layout']}, so its"
         " parts draw as a strip of tabs inside that Layout rather than as a page of"
-        " parts; a page of parts needs a <main> with no Layout, since each part's"
-        ' child carries its own (page-layout.md, "A page of parts")'
-    ),
-    "part-carries-layout": lambda at, v: (
-        f"{_line(at, v)}: carries {v['layout']} directly on the part, where Leaf's"
-        f" Layout rules do not apply; move {v['layout']} onto the single child box"
-        ' inside the part (page-layout.md, "A page of parts")'
+        " parts; a page of parts needs a <main> with no Layout, since each part"
+        ' carries its own (page-layout.md, "A page of parts")'
     ),
     "pane-ends": lambda at, v: (
         f"{_line(at, v)}: `reading-role` {v['role']} holds more than one direct"
@@ -1565,21 +1560,28 @@ _TEXT = {
         _DECIDES,
         lambda at, v: f"{_line(at, v)}: a matching {v['role']} instance requires an id",
     ),
+    "unnamed-group": lambda at, v: (
+        f"{_line(at, v)}: has no name; open it with a heading (or <hgroup>) or give"
+        ' its name in label="…"'
+    ),
     "ungrouped-question": lambda at, v: (
         f"{_line(at, v)}: asks the user, but no group holds its question, so On Me"
         " names it by the widget's label alone and selects only the widget; where"
         " its premise stands outside it, write that premise and this widget in"
-        f" {_question_group(v)}, its label asking the question"
+        f" {_question_group(v)}, opening with a heading or carrying a label asking"
+        " the question"
     ),
     "unnamed-question": _refuses(
         _ASKS,
         lambda at, v: (
             f"{_line(at, v)}: asks the user, but "
             + (
-                f"{v['group']} round it has a blank label; give it a label"
+                f"{v['group']} round it has no name; open it with a heading or give it"
+                " a label"
                 if "group" in v
-                else "no label names its question; write its premise and this"
-                f" widget in {_question_group(v)}, its label"
+                else "no heading or label names its question; write its premise and this"
+                f" widget in {_question_group(v)}, opening with a heading or carrying"
+                " a label"
             )
             + " asking the question"
         ),

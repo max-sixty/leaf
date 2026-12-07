@@ -740,6 +740,8 @@ def test_a_delivered_document_carries_its_declared_marks_in_the_source():
         '<aside class="lf-callout" id="chart-note" data-width="wide">Chart.</aside>'
         '<lf-zone id="queue" label="Queue"><div><lf-label>new</lf-label></div></lf-zone>'
         '<lf-set id="kit" label="Kit" aria-label="Field kit"><p>Maps.</p></lf-set>'
+        '<lf-set id="headed"><hgroup><p>Step 1</p><h3>Cache choice</h3></hgroup><p>Redis.</p></lf-set>'
+        '<lf-set id="bare"><p>No heading.</p></lf-set>'
         '<lf-board id="board" data-width="available"></lf-board>'
         '<lf-feed id="feed" class="selected"></lf-feed><section id="wide" data-width="wide"></section>'
         '<table id="native"></table>'
@@ -784,6 +786,8 @@ def test_a_delivered_document_carries_its_declared_marks_in_the_source():
     assert marks[("lf-plot", "tall")] == {"data-lf-height": "240"}
     assert marks[("lf-zone", "later")] == {}
     assert marks[("lf-set", "kit")] == {"data-lf-reading-role": "group"}
+    assert marks[("lf-set", "headed")] == {"data-lf-reading-role": "group"}
+    assert marks[("lf-set", "bare")] == {"data-lf-reading-role": "group"}
     assert {
         element.attrs.get("id"): (
             element.attrs.get("role"),
@@ -791,12 +795,18 @@ def test_a_delivered_document_carries_its_declared_marks_in_the_source():
         )
         for element in body.find_all(True)
         if element.tag in {"lf-zone", "lf-set"} and "aria-label" in element.attrs
-    } == {"queue": ("region", "Queue"), "kit": ("group", "Field kit")}
+    } == {
+        "queue": ("region", "Queue"),
+        "kit": ("group", "Field kit"),
+        "headed": ("group", "Cache choice"),
+    }
     for mark in (
         ' data-lf-space="wide"',
         ' data-lf-panes="some"',
         ' data-lf-space="wide"',
         ' data-lf-reading-role="pane" role="region" aria-label="Queue"',
+        ' data-lf-reading-role="group" role="group"',
+        ' data-lf-reading-role="group" role="group" aria-label="Cache choice"',
         ' data-lf-reading-role="group" role="group"',
         ' data-lf-inline=""',
         ' data-lf-space="available"',

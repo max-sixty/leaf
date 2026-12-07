@@ -366,7 +366,8 @@ def open_thread(
     """The agent's thread opened in `page`, an open transaction, as `cmd_comment`
     describes, from a `body` already checked (`checked_text`), and the notes to give
     beside it; `identity` names the agent and session where the writer isn't the
-    agent's own process, as Leaf's clerk is (`clerk.apply_answer`). `drawn` is what
+    agent's own process, as Leaf's turn-end check is
+    (`turn_end_check.apply_answer`). `drawn` is what
     the page drew of the revision the command's first attempt read, where the files
     couldn't settle a part (`render_gate.drawn_anchor`)."""
     events = page.events

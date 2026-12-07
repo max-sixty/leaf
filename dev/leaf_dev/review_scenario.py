@@ -33,7 +33,7 @@ REQUEST = definition("delivery_eval")["prompts"]["initial"]
 # of the claude-code journey's delivery steps asks to reword one phrase, and so do
 # `mid-turn` and `escape` on the other harnesses, which share them. A rewording keeps
 # the page's meaning and shape, which leaves the session and Claude Code's turn-end
-# check (`leaf.agents.clerk`) nothing more to raise with the user. Each quotes words found
+# check (`leaf.agents.turn_end_check`) nothing more to raise with the user. Each quotes words found
 # once in its section of `examples/triage-board.html`, and no two steps touch the
 # same words.
 COMMENTS = {

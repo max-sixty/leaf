@@ -11,12 +11,22 @@ Code's module adds what it alone sees: the tool calls the main thread is running
 the main thread's last request, which a light fork resends, and the end of a
 main-loop turn the model answered.
 
-The user asked that the agent hear what every call Leaf runs did, at its next step and
-as its own record, which it keeps or changes as it would one it wrote: what the
-turn-end check wrote, fixed, repaired and left to the agent, and the summary fork's
-summaries, reach it as queued lines (`clerk.queue`), and the line fork's line in its
-thread's next delivery. None of them wakes the agent, even where it leaves the agent
-work: the user chose that Leaf's upkeep of the page wait for the agent's next step.
+Leaf asks the session's model for these duties, and `hooks.cmd_fork` hands each
+report to the step that takes it:
+
+| duty | when Leaf asks it | call | module | what the agent hears back |
+| --- | --- | --- | --- | --- |
+| turn-end check | a main-loop turn the model answered ends while the session holds a page Leaf can read; turns that end while one runs report once after it | light fork | `turn_end_check.py` | each record it wrote, fix it made and finding, as a queued line |
+| the asks' writer | the check's answer has asks, and its turn is still the current one | completion | `turn_end_check.py` (`writer`) | each ask it wrote, with the check's other lines; an ask Leaf couldn't post, with its message or notes and why, for the agent to ask; an ask whose question's thread awaits the agent's reply, a line to reply there; no asks where another turn opened before the writer answered |
+| page repair | the check names a stale passage Leaf didn't fix, and its turn is still the current one; the module starts it only in a permission mode that asks the user nothing (`UNASKED_MODES`) | spawn fork | `turn_end_check.py` (`repair`), `page_repair.py` | as a queued line: the words it changed, with what it says it left undone; each finding as the check found it, with why, where it changed nothing; or the revision to compare the page with, where Leaf couldn't read its report |
+| line fork | a round of the user's in a thread awaits the agent's working line, beside the round's delivery | light fork | `forks.py` | its line, a progress message the agent sees in the thread while it stands; nothing where the agent spoke in the thread first, when Leaf drops the line and notes it in the page's diagnostics |
+| summary fork | at the line fork's moment, where Leaf suggests a range of a long thread to fold | light fork | `summary_fork.py` | the summary it wrote, or the range it couldn't fold, as a queued line; nothing where it folds nothing or a newer summary supersedes it |
+| page-server completion | a page server asks for one, such as a new thread's title | completion | `completions.py` | nothing: the page server takes the reply |
+
+How the agent hears what each call did, and when, is `agent_queue.py`'s rule. Each
+duty reads its answer against its own schema (`read_answer`), and a duty that follows
+the agent's guidance quotes it from the skill's references as the agent reads it
+(`reference_paragraph`, `guidance`).
 
 Claude Code keeps the module it loaded until it loads another copy or the module's
 own code changes (`hooks/claude-code.ts`), while a session whose hooks run a checkout
@@ -62,15 +72,35 @@ after. The pages follower lists instructions too (`hooks.cmd_pages`), the module
 in for what the session's pages ask, such as a completion a page server wants or a
 line fork for a round of the user's that awaits the agent's working line."""
 
+import json
+
+from leaf.base.schema import SKILL_FILE
+
+# Words an answer gives: a string holding more than whitespace (`read_answer`).
+WORDS = {"type": "string", "minLength": 1, "pattern": r"\S"}
+# The skill's references, whose paragraphs a duty that follows the agent's guidance
+# quotes (`reference_paragraph`).
+REFERENCES = SKILL_FILE.parent / "references"
+
 
 def light_fork(instruction: str, prompt: str, basis: dict) -> dict:
     """The instruction `instruction` to fork the conversation lightly with `prompt`,
     whose report comes back with `basis`.
 
-    The fork thinks at the session's effort, and Leaf's prompts ask it to answer
-    straight away. A fork at another effort reads the conversation from the cache only
-    where Claude Code's per-message effort reaches the model; elsewhere, as on Vertex,
-    through a proxy that rewrites mid-conversation system messages, or with
+    Every light fork thinks at the session's effort. The turn-end check's and the
+    line fork's prompts ask it to answer straight away without thinking it over, as
+    Claude Code's `$.model.fork` documentation suggests for a quick side job, since
+    each answer is worth more the sooner it comes: the line fork's line goes in
+    nowhere once the session's own words reach its thread, and a turn opened before
+    the turn-end check answers drops its asks. The summary fork's prompt doesn't,
+    since its summary comes second to the line. A fork at xhigh asked to answer straight away does as well as one
+    at `low` on the turn-end and line-fork eval cases, and one at `low` writes lines
+    as good as xhigh's while skipping the occasional line xhigh spends seconds
+    thinking over (`notes/fork-replies.md`, "How well the fork judges").
+
+    A fork at another effort reads the conversation from the cache only where Claude
+    Code's per-message effort reaches the model; elsewhere, as on Vertex, through a
+    proxy that rewrites mid-conversation system messages, or with
     `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS`, it writes the conversation to the cache
     again from the session's first reply on. Learning that per backend from each
     fork's usage would cost a stored answer per backend, a rewrite to learn it and
@@ -114,3 +144,44 @@ def run_facts(payload: dict) -> dict:
         "request": payload.get("resent"),
     }
     return {name: value for name, value in facts.items() if value is not None}
+
+
+def read_answer(text: str, schema: dict) -> dict:
+    """A call's reply as an answer `schema` takes, or `Refused` saying why not. A
+    fenced or prefaced object is read from its first `{` to its last `}`."""
+    from leaf.base.refusals import Refused
+    from leaf.source.registry.schema import json_validator
+
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0:
+        raise Refused("the answer holds no JSON object")
+    try:
+        answer = json.loads(text[start : end + 1])
+    except json.JSONDecodeError as error:
+        raise Refused(f"the answer is not JSON ({error.msg})") from error
+    errors = sorted(json_validator(schema).iter_errors(answer), key=str)
+    if errors:
+        raise Refused(f"the answer doesn't fit its schema: {errors[0].message}")
+    return answer
+
+
+def guidance(passages: tuple) -> list[str]:
+    """The agent's guidance in `passages`, each a reference's name and the words
+    that open one of its paragraphs, each paragraph as the agent reads it, with its
+    example (`reference_paragraph`)."""
+    return [reference_paragraph(*passage) for passage in passages]
+
+
+def reference_paragraph(name: str, opening: str) -> str:
+    """The paragraph of the skill's reference `name` that opens with `opening`, with
+    any fenced example right after it, as the agent reads it, for a call that follows
+    the agent's guidance."""
+    text = (REFERENCES / name).read_text()
+    start = text.find(f"\n\n{opening}") + 2
+    if start < 2:
+        raise ValueError(f"{name} has no paragraph opening {opening!r}")
+    end = text.find("\n\n", start)
+    while end >= 0 and text.startswith("```", end + 2):
+        closed = text.find("\n```", text.find("\n", end + 2))
+        end = text.find("\n\n", closed + 4)
+    return text[start:] if end < 0 else text[start:end]

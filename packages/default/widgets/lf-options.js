@@ -174,6 +174,7 @@ import {
   widgetProps,
 
 
+
   RecordAction,
   TakeBack,
 } from "/runtime/effect-widget.js";
@@ -375,12 +376,15 @@ export const ReachAnother = Command.make("ReachAnother", {}, () =>
   }),
 );
 
-// The group's keys (`lfCommands`): a numbered command for each option, another option
-// and Done, which the obligation view forwards. Each mark and key badge stands in its
-// option's own view, and the add field, Done and their badges in the group's, so each
-// row names its control and badge by selector there. The keys stand on the group's
-// view, which holds the options and any group nested in them, so each selector names
-// its widget by id and stops at that widget's outlet (`drawn`).
+// The group's keys (`lfCommands`): one `option.choose` capability row whose routes bind
+// digits 1–9 to each option, another option, and Done, and which the obligation view
+// forwards. The command reference collapses it to one `1–9 Choose an option` row
+// (`runFromCommandReference: false`) so several option groups on a page never accrue
+// per-option rows. Each mark and key badge stands in its option's own view, and the add
+// field, Done and their badges in the group's, so each route names its control and badge
+// by selector there. The keys stand on the group's view, which holds the options and any
+// group nested in them, so each selector names its widget by id and stops at that
+// widget's outlet (`drawn`).
 const groupKeys = (
   props              ,
   identities                   ,
@@ -396,55 +400,67 @@ const groupKeys = (
   const choosing = available(state, "choose");
   // An exhibited group takes no pick, so it answers no key.
   if (props.exhibit) return { title: SECTION, rows: [] };
+  const routes                               = [
+    ...faces.map(({ id, title, recommended }) => ({
+      id: `option.choose-${id}`,
+      contextKeys: digit(`choose:${id}`),
+      control: drawn(".lf-pick[role=checkbox]", `#${CSS.escape(id)}`),
+      decision: true,
+      bindingBadge: drawn(".lf-key-badge", `#${CSS.escape(id)}`),
+      title,
+      recommended,
+      when: choosing,
+      message: OptionsMessage.Picked({ id }),
+    })),
+    ...(offered
+      ? [
+          {
+            id: "option.write",
+            contextKeys: digit("write"),
+            control: drawn(".lf-another leaf-text", group),
+            decision: true,
+            bindingBadge: drawn(".lf-another > .lf-key-badge", group),
+            title: "Another option",
+            when: choosing,
+            message: OptionsMessage.ReachedAnother(),
+          },
+        ]
+      : []),
+    ...(multiple
+      ? [
+          // Done is the view's own button, which its digit presses. The view holds the
+          // options, and a group nested in one draws a Done of its own before this one,
+          // so the route names the Done outside the outlet.
+          {
+            id: "option.done",
+            contextKeys: digit("done"),
+            control: drawn(".lf-done", group),
+            decision: true,
+            commits: true,
+            bindingBadge: drawn("lf-options-done .lf-key-badge", group),
+            title: "Done",
+            description: isAnswered(state)
+              ? "Take back Done and keep choosing"
+              : "Finish choosing options",
+            when: doneAvailable(state),
+          },
+        ]
+      : []),
+  ];
   return {
     title: SECTION,
-    rows: [
-      ...faces.map(({ id, title, recommended }) => ({
-        id: `option.choose-${id}`,
-        contextKeys: digit(`choose:${id}`),
-        control: drawn(".lf-pick[role=checkbox]", `#${CSS.escape(id)}`),
-        decision: true,
-        bindingBadge: drawn(".lf-key-badge", `#${CSS.escape(id)}`),
-        title,
-        recommended,
-        when: choosing,
-        message: OptionsMessage.Picked({ id }),
-      })),
-      ...(offered
-        ? [
-            {
-              id: "option.write",
-              contextKeys: digit("write"),
-              control: drawn(".lf-another leaf-text", group),
-              decision: true,
-              bindingBadge: drawn(".lf-another > .lf-key-badge", group),
-              title: "Another option",
-              when: choosing,
-              message: OptionsMessage.ReachedAnother(),
-            },
-          ]
-        : []),
-      ...(multiple
-        ? [
-            // Done is the view's own button, which its digit presses. The view holds the
-            // options, and a group nested in one draws a Done of its own before this one,
-            // so the row names the Done outside the outlet.
-            {
-              id: "option.done",
-              contextKeys: digit("done"),
-              control: drawn(".lf-done", group),
-              decision: true,
-              commits: true,
-              bindingBadge: drawn("lf-options-done .lf-key-badge", group),
-              title: "Done",
-              description: isAnswered(state)
-                ? "Take back Done and keep choosing"
-                : "Finish choosing options",
-              when: doneAvailable(state),
-            },
-          ]
-        : []),
-    ],
+    rows: routes.length
+      ? [
+          {
+            id: "option.choose",
+            label: "1–9",
+            title: "Choose an option",
+            description: "Pick an option, add another, or mark Done",
+            runFromCommandReference: false,
+            routes,
+          },
+        ]
+      : [],
   };
 };
 

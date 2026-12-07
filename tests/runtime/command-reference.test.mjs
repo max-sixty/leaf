@@ -22,7 +22,6 @@ const entry = (id, title, facts = {}) => ({
   sectionId: "section-0",
   sectionTitle: "On this page",
   sequenceControl: false,
-  keyLabel: false,
   steps: [],
   keySequence: null,
   description: "",

@@ -131,8 +131,7 @@ header lists what it credits.
 - **A widget grows with its content** and keeps its visible geometry as its state
   updates. It scrolls inside itself only where its task needs a region kept in view
   while its contents move, or for a live stream, and then declares
-  `--lf-holds-height: 1`. Checks: the widget quality checks `keeps-first-box` and
-  `grows-with-content`.
+  `--lf-holds-height: 1`. Check: the widget quality check `grows-with-content`.
 - **Room is held only for what will be drawn.** A state that may never come, such as a
   failed save, shows in a slot already on screen, and the user's gesture makes the room
   it needs. Feedback may repaint a control or change its label, never its size

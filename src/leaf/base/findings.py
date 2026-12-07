@@ -1579,10 +1579,6 @@ _TEXT = {
         " of `<aside>` inside `.layout-sidebar`, not on `<aside>` itself or outside"
         ' a sidebar (page-layout.md, "A sidebar page")'
     ),
-    "needs-id": _refuses(
-        _DECIDES,
-        lambda at, v: f"{_line(at, v)}: a matching {v['role']} instance requires an id",
-    ),
     "unnamed-group": lambda at, v: (
         f"{_line(at, v)}: has no name; open it with a heading (or <hgroup>) or give"
         ' its name in label="…"'

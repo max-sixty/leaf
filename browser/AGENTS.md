@@ -465,19 +465,16 @@ Effect's users write the job. Where code a change touches is awkward to work wit
 it toward that form rather than working around it; root `AGENTS.md`, "Responsiveness",
 says how the move weighs against speed.
 
-A patch or seam to Effect in `build/vendor.mjs`, and a Leaf mechanism that orders or
-repeats work Effect already does, such as a second `Component.lazy` or a readiness gate
-beside Effect's own mount order, each keeps a behavior that Effect's form for the job
-doesn't give. Before building either, name that behavior and put relaxing it, priced by
-what the reader would lose, beside them (root `AGENTS.md`, "Weigh what a change adds").
-A behavior the reader plainly needs, such as authored MathML drawing as math, keeps its
-local fix to Effect until upstream ships one.
+A port that patches or seams Effect in `build/vendor.mjs`, or repeats work Effect
+already does, such as a second `Component.lazy` or a readiness gate beside Effect's own
+mount order, is the choice root `AGENTS.md`, "Weigh what a change adds", describes under
+"The cheaper change".
 
-The move spreads a layer of Effect, such as its renderer, its state primitive or its
-root, across more of Leaf's jobs only after one job converted end to end, from the
-user's act through the state it changes to what it draws, has deleted that job's old
-owner. Spread before that, the layer leaves the old owners deciding behind an adapter
-that a later step has to remove.
+Before a port is repeated across views, or a layer of Effect, such as its renderer, its
+state primitive or its root, is spread across more of Leaf's jobs, carry one interaction
+from the user's act through the state it changes to what it draws, and check who now
+decides its result and which adapter or owner the port removed. A layer spread while the
+old owners keep deciding leaves an adapter between them that a later step has to remove.
 
 Every widget with a module, bundled, packaged, or page-local, is its declaration plus an
 Effect UI component exported as `default` from `defineWidget(tag, component, options)`

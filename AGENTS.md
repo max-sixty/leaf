@@ -369,9 +369,10 @@ Weigh each addition against what it costs later changes and users, by the same b
   deleting a stale copy, or leaving the gap open with an issue filed. When `git log -L`
   shows repeated patches around one gap, ask whether the underlying primitive is wrong.
   When every option keeps the same behavior, as a patch to a dependency and a
-  mechanism of Leaf's own around it often do, relaxing that behavior is another
-  option: weigh it by what the user would see before fixing the dependency or building
-  around it.
+  mechanism of Leaf's own around it often do, separate the result the user needs from
+  the design that makes keeping it costly: changing that design is another option,
+  weighed by what the user would see, before fixing the dependency or building around
+  it.
 
 Keep an addition when its benefit is concrete and no cheaper change buys the same;
 otherwise make the cheaper change, or ask for it in review. A review tests contract

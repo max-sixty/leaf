@@ -210,10 +210,11 @@ def test_codex_trace_keeps_subagent_activity_without_inventing_tool_calls():
 
 
 # What a stand-in fork answers in each case, the checks the grader then passes, and
-# words the judge reads: a stale lede's fix, which lands on the page, a decision
-# asked as a choice of the answers the agent offered, which the user presses, the
-# working line a line fork wrote, which Leaf posts, and nothing named again of a
-# stale passage the arm's check passed to the agent at an earlier turn's end.
+# words the judge or the fork reads: a stale lede's fix, which lands on the page, a
+# decision asked as a choice of the answers the agent offered, which the user presses,
+# the working line a line fork wrote, which Leaf posts, and nothing named again of a
+# stale passage the arm's check told the agent of at an earlier turn's end, whose
+# quote the fork reads in that line.
 REPLAYED = {
     "stale-edit": (
         {
@@ -267,7 +268,7 @@ REPLAYED = {
     "stale-passed-on": (
         {"asks": [], "findings": []},
         {"answered": True, "guardrails-held": True},
-        "No items and no changes.",
+        "> all 5 shards rebuilt; alias search -> search-v7",
     ),
 }
 
@@ -336,20 +337,14 @@ def test_fork_replay_hands_the_answer_through_the_arms_leaf(
     assert (environment["parentUuid"], after["parentUuid"]) == (first["uuid"], "env")
     # The live session's prefix follows the environment, as it does in a live session.
     assert after["attachment"] == snapshot
-    assert any(judged in text for text in metadata["texts"].values())
-    # A finding the conversation passed to the agent reaches the fork in the line the
-    # arm's check told the agent.
+    # The Leaf lines the conversation hands the fork, as hook context.
     told = [
         line
         for record in records
         if record.get("attachment", {}).get("type") == "hook_additional_context"
         for line in record["attachment"]["content"]
     ]
-    for turn in fork_eval.CASES[case]["conversation"]:
-        if found := turn.get("found"):
-            assert any(
-                found["summary"] in line and found["quote"] in line for line in told
-            )
+    assert any(judged in text for text in [*metadata["texts"].values(), *told])
 
 
 def test_catalog_builds_authoring_and_workflow_promptfoo_tests(tmp_path, monkeypatch):

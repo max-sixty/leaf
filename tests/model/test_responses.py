@@ -1002,10 +1002,10 @@ def test_explicit_reply_refusal_reaches_its_author_before_commit(page_dir, inval
     assert QUESTION in answer["text"]
 
 
-def test_a_markup_reference_names_the_answer_owed_now(page_dir):
-    """A reply to a pick's reference is refused with the markup the pick owes. Once
-    the user picks again, the old reference owes nothing, so its refusal names none
-    of the markup its delivery froze, which would undo the newer pick."""
+def test_a_task_reference_names_the_answer_owed_now(page_dir):
+    """A reply to a page pick's reference is refused with the `task status` command the
+    pick owes. Once the user picks again, the old reference owes nothing, so its refusal
+    names none of the earlier pick's command."""
     (page_dir / "index.html").write_text(
         PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice">', 1)
     )
@@ -1025,12 +1025,13 @@ def test_a_markup_reference_names_the_answer_owed_now(page_dir):
             },
         )
 
-    reference = response_reference(page_dir, pick("flag-first"))
+    first = pick("flag-first")
+    reference = response_reference(page_dir, first)
     with pytest.raises(Refused) as refused:
         thread_model.post_response(reference, "Flag first.")
     assert (
-        "`selected` on exactly `flag-first` among `plan-choice`'s own members"
-        in (refused_on(refused.value).values["answer"])
+        f"`leaf task status {page_dir} {first['id']} done`"
+        == refused_on(refused.value).values["answer"]
     )
     pick("backfill-first")
     with pytest.raises(Refused) as refused:

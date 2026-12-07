@@ -159,9 +159,8 @@
     "wakes": "A report joins the watcher's batch: `leaf wait` prints it with the user's updates, the same `ack` confirms it, and `leaf page close` is refused while one is unread. The user's On Me doesn't count reports, which are news the agent owes the page."
   },
   "$settlement": {
-    "description": "The `settles` list on a version note ends provisional facts the agent supplied. Each entry is `{kind, id}`, so ids of different kinds can't collide and a new kind needs no new note field. The list is explicit and permanent: time alone ends nothing, and a later note need not repeat an entry.",
-    "report": "The id is a report event. Stamping adds one for each report whose state the source writes in or explicitly overrules.",
-    "todo": "The id is an open to-do on a page widget. `page stamp --completes <widget>` adds one for each to-do on that widget opened before the stamped revision, ending it as `done`, and lets the revision remove the widget.",
+    "description": "The `settles` list on a version note ends provisional reports the agent supplied. Each entry is a report event id. The list is explicit and permanent: time alone ends nothing, and a later note need not repeat an entry.",
+    "report": "Stamping adds each report id whose state the source writes in or explicitly overrules.",
     "why-restated-is-separate": "`restated` is not a settlement. It asks the user again about a decision because the authored words or state it rested on changed, while `settles` completes provisional information the agent supplied. Merging the two would make finishing work look like taking back the user's action."
   },
   "$awaits": {
@@ -173,7 +172,7 @@
   "$restated": {
     "description": "A boolean attribute saying this revision changed something the user already decided on, so the user is asked again. Put it on the element that changed. A rewritten `lf-option` leaves each pick without that option and keeps the rest, and a rewritten `lf-card` drops only that card's moves. A rewritten `lf-draft` or `lf-suggestion` drops the user's words or decision on it. An `lf-options` whose question you rewrote or gave another option keeps every pick and asks again, so mark the group, not its options, to ask again about a checklist given a step. A single choice kept that way takes two presses to confirm, so where the user should choose afresh, mark the picked option instead. Every widget whose decisions rested on a marked element asks again until the user's next gesture on it, and no decision the user had replaced comes back.",
     "why": "Decisions are recorded against the revision the user saw and survive ordinary edits, so change presentation and wording directly. Use this attribute only when the user should answer again; the log keeps the original answer.",
-    "when": "When a revision changes what a decision rests on and needs a fresh answer, write the new content, mark the element that changed, and say why in the stamp note. Changing decided wording or presentation alone needs no marker, and neither does writing the user's answer into the markup. An unused marker does no harm.",
+    "when": "When a revision changes what a decision rests on and needs a fresh answer, write the new content, mark the element that changed, and say why in the stamp note. Changing decided wording or presentation alone needs no marker. An unused marker does no harm.",
     "once": "Put the marker only on the revision that changed the element; stamping records it. Leave it off later revisions, since a later revision that keeps it asks again about any answer the user gave since.",
     "example": "<lf-draft id=\"note-cli\" restated><pre>\nAdds --dry-run to every mutating command. It defaults on for `purge`.</pre></lf-draft>"
   },

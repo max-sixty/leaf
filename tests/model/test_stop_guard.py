@@ -25,6 +25,7 @@ from interact_support import (
     append_carried_log_record,
     append_command,
     codex_records,
+    command_findings,
     consume_pending_input,
     continued,
     declare_idle,
@@ -300,7 +301,7 @@ def test_the_turn_holds_again_when_a_version_takes_the_answer_back(
         {"kind": "comment", "id": "which", "author": "user", "text": "which of these?"},
     )
     publish(claimed)
-    append_command(
+    pick = append_command(
         claimed,
         {
             "kind": "action",
@@ -310,6 +311,15 @@ def test_the_turn_holds_again_when_a_version_takes_the_answer_back(
             "action": "choose",
             "detail": {"value": ["flag-first"]},
             "answered": True,
+        },
+    )
+    append_carried_log_record(
+        claimed,
+        {
+            "kind": "task_status",
+            "author": "agent",
+            "item": pick["id"],
+            "state": "done",
         },
     )
     note = {
@@ -1083,16 +1093,16 @@ def test_a_stop_reminder_recovers_the_exact_reply_address(
         leases_model.release_lease(waiter)
 
 
-def test_a_page_pick_holds_the_turn_until_the_markup_records_it(
+def test_a_page_pick_holds_the_turn_until_settled_with_task_status(
     claimed, printing, capsys
 ):
-    """A pick on a page obligation is owed a version that writes it in. The delivery says
-    so, naming the markup that records it, the Stop hook and `idle` hold the agent to
-    it in the same words, and the stamped version whose markup records the pick
-    settles it — one rule, read by every consumer. Marking the group `settled` doesn't
-    record the pick. An edit to a draft that asks nothing is carried by the log and
-    owes nothing: it keeps a receipt that reports its delivery, which no count, Stop
-    or `idle` reads, and the next version retires it without writing the edit in."""
+    """A pick on a page obligation is owed explicit settlement with `leaf task status
+    <page> <event-id> done`. The delivery says so, the Stop hook and `page close` hold
+    the agent to it in the same words, stamping alone does not settle it, and `task
+    status … done` settles it while the log keeps the pick. An edit to a draft that asks
+    nothing is carried by the log and owes nothing: it keeps a receipt that reports its
+    delivery, which no count, Stop or `page close` reads, and the next version retires
+    it."""
     source = PAGE.replace(PAGE_GROUP, '<lf-options id="choice">').replace(
         "</section>", '<lf-draft id="note"><pre>Blue room.</pre></lf-draft></section>'
     )
@@ -1142,16 +1152,8 @@ def test_a_page_pick_holds_the_turn_until_the_markup_records_it(
     state = state_json(claimed)
     [workflow] = owed(state)
     assert workflow["answer"] == {
-        "kind": "markup",
+        "kind": "task",
         "action": picked["id"],
-        "holds": [
-            {
-                "kind": "attribute",
-                "attr": "selected",
-                "unit": "choice",
-                "on": ["backfill-first"],
-            }
-        ],
     }
     assert state["activity"]["counts"] == {
         "running": 0,
@@ -1168,20 +1170,23 @@ def test_a_page_pick_holds_the_turn_until_the_markup_records_it(
         "answer"
     ]
     told = [batch["handling"][ref] for ref in event["handling"]]
-    assert any("`answer.holds`" in text for text in told)
+    assert any("`leaf task status <page> <event-id> done`" in text for text in told)
     receive_through(claimed, last_deliverable_seq(claimed))
 
-    owes = "`selected` on exactly `backfill-first` among `choice`'s own members"
+    owes = f"`leaf task status {claimed} {picked['id']} done`"
     assert owes in _stop(capsys)
     refused = _idle(claimed)
     assert refused.exit_code == 1
     assert owes in refused.output
     # Started as the work the pick selects, it lets the turn end while that work
-    # runs, and still owes the version.
+    # runs, and still owes explicit settlement.
     assert _start(claimed, picked["id"], "building it").exit_code == 0
     assert _stop(capsys) is None
     assert owes in _idle(claimed).output
 
+    # Stamping a version (even marking `settled` or echoing `selected`) does not settle
+    # an owed page action; explicit `task status … done` settles it while the log keeps
+    # the pick.
     settled = source.replace(
         '<lf-options id="choice">', '<lf-options id="choice" settled>'
     )
@@ -1189,25 +1194,285 @@ def test_a_page_pick_holds_the_turn_until_the_markup_records_it(
     assert stamp(claimed, "Backfill leads").exit_code == 0
     assert owes in _idle(claimed).output
 
-    (claimed / "index.html").write_text(
-        settled.replace(
-            '<lf-option id="backfill-first" label="Backfill first">',
-            '<lf-option id="backfill-first" label="Backfill first" selected>',
-        )
+    done = CliRunner().invoke(
+        cli_model.cli,
+        [
+            "task",
+            "status",
+            str(claimed),
+            picked["id"],
+            "done",
+            "--text",
+            "Backfill leads",
+        ],
     )
-    assert stamp(claimed, "Backfill leads").exit_code == 0
+    assert done.exit_code == 0, done.output
+    final = state_json(claimed)
+    assert final["workflows"] == []
+    [recorded_pick] = [
+        item
+        for item in final["state"]
+        if item["widget"] == "choice" and item["action"] == "choose"
+    ]
+    assert recorded_pick["detail"]["value"] == ["backfill-first"]
+    assert _stop(capsys) is None
+    assert _idle(claimed).exit_code == 0
+    leases_model.release_lease(lease)
+
+
+def test_confirming_a_preselected_option_stays_owed_until_task_status_done(
+    claimed, printing, capsys
+):
+    """Confirming an already-`selected` recommendation stays owed until explicitly
+    settled with `leaf task status <page> <event-id> done`: stamping a newer version
+    does not clear it, and Stop and `leaf page close` hold until `done`."""
+    source = PAGE.replace(PAGE_GROUP, '<lf-options id="choice">').replace(
+        '<lf-option id="flag-first" label="Flag first">',
+        '<lf-option id="flag-first" label="Flag first" selected>',
+    )
+    (claimed / "index.html").write_text(source)
+    publish(claimed)
+    lease = _watched(claimed)
+    picked = append_command(
+        claimed,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "choice",
+            "action": "choose",
+            "detail": {"value": ["flag-first"]},
+            "answered": True,
+        },
+    )
+    assert picked["attention"] is True
+    [workflow] = owed(state_json(claimed))
+    assert workflow["answer"] == {"kind": "task", "action": picked["id"]}
+
+    receive_through(claimed, last_deliverable_seq(claimed))
+    owes = f"`leaf task status {claimed} {picked['id']} done`"
+    assert owes in _stop(capsys)
+    assert owes in _idle(claimed).output
+
+    (claimed / "index.html").write_text(
+        source.replace('<lf-options id="choice">', '<lf-options id="choice" settled>')
+    )
+    assert stamp(claimed, "Settled pre-selected choice").exit_code == 0
+    assert [item["input"] for item in owed(state_json(claimed))] == [picked["id"]]
+    assert owes in _stop(capsys)
+    assert owes in _idle(claimed).output
+
+    ended = CliRunner().invoke(
+        cli_model.cli, ["task", "status", str(claimed), picked["id"], "done"]
+    )
+    assert ended.exit_code == 0, ended.output
     assert state_json(claimed)["workflows"] == []
     assert _stop(capsys) is None
     assert _idle(claimed).exit_code == 0
     leases_model.release_lease(lease)
 
 
-def test_a_pick_of_an_added_option_settles_without_writing_the_option_in(claimed):
+def test_removing_widgets_settles_decided_suggestions_and_never_owes_optional_drafts(
+    claimed, printing, capsys
+):
+    """Removing a widget settles its action (so an edited optional draft never becomes
+    owed after removal), while a late `leaf task status <page> <id> done` after editing
+    out an accepted suggestion is still admitted once and clears any active start."""
+    draft = '<lf-draft id="notes"><pre>Initial note.</pre></lf-draft>'
+    suggestion = (
+        '<lf-suggestion id="sug-rollout">'
+        '<lf-old><p id="rollout-copy">Old wording.</p></lf-old>'
+        "<lf-new><p>New wording.</p></lf-new>"
+        "</lf-suggestion>"
+    )
+    source = PAGE.replace("</section>", f"{draft}{suggestion}</section>")
+    (claimed / "index.html").write_text(source)
+    publish(claimed)
+    lease = _watched(claimed)
+
+    # Optional draft edited (no `required`, so never owed) and then removed.
+    draft_edit = append_command(
+        claimed,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "notes",
+            "action": "edit",
+            "detail": {"value": "Updated note."},
+            "answered": True,
+        },
+    )
+    assert owed(state_json(claimed)) == []
+
+    # Accepted suggestion owed until settled or removed.
+    accepted = append_command(
+        claimed,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "sug-rollout",
+            "action": "decide",
+            "detail": {"outcome": "accept"},
+            "answered": True,
+        },
+    )
+    receive_through(claimed, last_deliverable_seq(claimed))
+    assert [item["input"] for item in owed(state_json(claimed))] == [accepted["id"]]
+    assert (
+        CliRunner()
+        .invoke(
+            cli_model.cli,
+            [
+                "task",
+                "status",
+                str(claimed),
+                accepted["id"],
+                "running",
+                "--text",
+                "Applying suggestion",
+            ],
+        )
+        .exit_code
+        == 0
+    )
+
+    # Remove the optional draft and replace the accepted suggestion with prose.
+    (claimed / "index.html").write_text(
+        source.replace(draft, "").replace(
+            suggestion, '<p id="rollout-copy">New wording.</p>'
+        )
+    )
+    assert stamp(claimed, "Applied suggestion").exit_code == 0
+    assert owed(state_json(claimed)) == []
+    assert state_json(claimed)["workflows"] == []
+    assert _stop(capsys) is None
+    assert _idle(claimed).exit_code == 0
+
+    # Optional draft edit was never an answered obligation, so `done` is refused.
+    [draft_refused] = command_findings(
+        "task", "status", claimed, draft_edit["id"], "done"
+    )
+    assert draft_refused.code == "unowed-update"
+
+    # Late `done` after editing out an accepted suggestion is admitted once and clears
+    # its running start; a second `done` is refused.
+    ended = CliRunner().invoke(
+        cli_model.cli,
+        [
+            "task",
+            "status",
+            str(claimed),
+            accepted["id"],
+            "done",
+            "--text",
+            "Applied suggestion in prose",
+        ],
+    )
+    assert ended.exit_code == 0, ended.output
+    [second_done] = command_findings("task", "status", claimed, accepted["id"], "done")
+    assert second_done.code == "unowed-update"
+    leases_model.release_lease(lease)
+
+
+def test_handed_back_page_action_and_undo_after_two_settled_picks_settle_with_task_status(
+    claimed, printing, capsys
+):
+    """A handed-back page action can still be settled with `task status … done`, and
+    undoing a second settled pick restores the earlier pick as owed again until
+    settled by `task status … done`."""
+    source = PAGE.replace(PAGE_GROUP, '<lf-options id="choice">')
+    (claimed / "index.html").write_text(source)
+    publish(claimed)
+    lease = _watched(claimed)
+
+    first = append_command(
+        claimed,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "choice",
+            "action": "choose",
+            "detail": {"value": ["flag-first"]},
+            "answered": True,
+        },
+    )
+    # Harness hands the pick back; agent can still settle it with `task status … done`.
+    thread_model.fail_answer(
+        claimed,
+        first["id"],
+        "delivery_unconfirmed",
+        "Send it again if I still need an answer.",
+        attempt=f"fail-{first['id']}",
+        identity={"session": "s1"},
+        claimed_session="s1",
+    )
+    handed_back = state_json(claimed)
+    assert any(
+        wf["input"] == first["id"] and wf["reason"] == "handed_back"
+        for wf in handed_back["workflows"]
+    )
+    assert (
+        CliRunner()
+        .invoke(cli_model.cli, ["task", "status", str(claimed), first["id"], "done"])
+        .exit_code
+        == 0
+    )
+    assert state_json(claimed)["workflows"] == []
+
+    # Second pick settled, then undone: first pick returns to force and is owed again.
+    second = append_command(
+        claimed,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "choice",
+            "action": "choose",
+            "detail": {"value": ["backfill-first"]},
+            "answered": True,
+        },
+    )
+    assert (
+        CliRunner()
+        .invoke(cli_model.cli, ["task", "status", str(claimed), second["id"], "done"])
+        .exit_code
+        == 0
+    )
+    assert state_json(claimed)["workflows"] == []
+
+    append_command(
+        claimed,
+        {
+            "kind": "undo",
+            "author": "user",
+            "undoes": second["id"],
+            "answered": True,
+        },
+    )
+    receive_through(claimed, last_deliverable_seq(claimed))
+    after_undo = state_json(claimed)
+    assert [item["input"] for item in owed(after_undo)] == [first["id"]]
+    assert f"`leaf task status {claimed} {first['id']} done`" in _stop(capsys)
+
+    assert (
+        CliRunner()
+        .invoke(cli_model.cli, ["task", "status", str(claimed), first["id"], "done"])
+        .exit_code
+        == 0
+    )
+    assert state_json(claimed)["workflows"] == []
+    assert _stop(capsys) is None
+    leases_model.release_lease(lease)
+
+
+def test_a_pick_of_an_added_option_settles_with_task_status_without_markup_echo(
+    claimed,
+):
     """An option the user added stands in its group from the log, where the user put
-    it, so no version has to place it in the markup, and the owed answer asks for none.
-    A pick of it is owed a stamped version all the same, and a version that leaves the
-    option out settles it; a version still marking an authored option `selected` does
-    not."""
+    it, and a pick of it settles with `leaf task status … done` without editing markup."""
     source = PAGE.replace(PAGE_GROUP, '<lf-options id="choice">').replace(
         '<lf-option id="flag-first" label="Flag first">',
         '<lf-option id="flag-first" label="Flag first" selected>',
@@ -1231,36 +1496,32 @@ def test_a_pick_of_an_added_option_settles_without_writing_the_option_in(claimed
             },
         )
     assert [workflow["answer"] for workflow in owed(state_json(claimed))] == [
-        {
-            "kind": "markup",
-            "action": picked["id"],
-            "holds": [
-                {"kind": "attribute", "attr": "selected", "unit": "choice", "on": []}
-            ],
-        }
+        {"kind": "task", "action": picked["id"]}
     ]
 
     (claimed / "index.html").write_text(source.replace("Ship dark.", "Ship it dark."))
-    assert stamp(claimed, "Still marks flag-first").exit_code == 0
+    assert stamp(claimed, "Still leaves pick owed").exit_code == 0
     assert [workflow["input"] for workflow in owed(state_json(claimed))] == [
         picked["id"]
     ]
 
-    (claimed / "index.html").write_text(
-        source.replace(
-            '<lf-option id="flag-first" label="Flag first" selected>',
-            '<lf-option id="flag-first" label="Flag first">',
-        )
+    ended = CliRunner().invoke(
+        cli_model.cli, ["task", "status", str(claimed), picked["id"], "done"]
     )
-    assert stamp(claimed, "Neither yet").exit_code == 0
-    assert state_json(claimed)["workflows"] == []
+    assert ended.exit_code == 0, ended.output
+    final = state_json(claimed)
+    assert final["workflows"] == []
+    [recorded_pick] = [
+        item
+        for item in final["state"]
+        if item["widget"] == "choice" and item["action"] == "choose"
+    ]
+    assert recorded_pick["detail"]["value"] == ["choice-option-mine"]
 
 
-def test_done_hands_over_a_pick_the_markup_must_still_record(claimed):
-    """Done finishes a multiple-choice answer without replacing it: the version that
-    takes the answer in still marks the authored picks `selected`, as the owed answer
-    on Done says, beside an added option that stays the log's, and a version without
-    them leaves the answer owed."""
+def test_done_hands_over_a_multiple_choice_pick_settled_by_task_status(claimed):
+    """Done finishes a multiple-choice answer and owes one `task status … done`
+    settlement while the log keeps both authored and added picks."""
     source = PAGE.replace(PAGE_GROUP, '<lf-options id="choice" multiple>')
     (claimed / "index.html").write_text(source)
     publish(claimed)
@@ -1282,38 +1543,35 @@ def test_done_hands_over_a_pick_the_markup_must_still_record(claimed):
             },
         )
     [workflow] = owed(state_json(claimed))
-    assert workflow["answer"] == {
-        "kind": "markup",
-        "action": done["id"],
-        "holds": [
-            {
-                "kind": "attribute",
-                "attr": "selected",
-                "unit": "choice",
-                "on": ["flag-first"],
-            }
-        ],
-    }
+    assert workflow["answer"] == {"kind": "task", "action": done["id"]}
 
     (claimed / "index.html").write_text(source.replace("Ship dark.", "Ship it dark."))
-    assert stamp(claimed, "Forgot the pick").exit_code == 0
+    assert stamp(claimed, "Stamp does not settle").exit_code == 0
     assert [item["input"] for item in owed(state_json(claimed))] == [done["id"]]
 
-    (claimed / "index.html").write_text(
-        source.replace(
-            '<lf-option id="flag-first" label="Flag first">',
-            '<lf-option id="flag-first" label="Flag first" selected>',
-        )
+    ended = CliRunner().invoke(
+        cli_model.cli, ["task", "status", str(claimed), done["id"], "done"]
     )
-    assert stamp(claimed, "Flag first, staged").exit_code == 0
-    assert state_json(claimed)["workflows"] == []
+    assert ended.exit_code == 0, ended.output
+    final = state_json(claimed)
+    assert final["workflows"] == []
+    [recorded_pick] = [
+        item
+        for item in final["state"]
+        if item["widget"] == "choice" and item["action"] == "choose"
+    ]
+    assert recorded_pick["detail"]["value"] == [
+        "flag-first",
+        "choice-option-mine",
+    ]
 
 
 def test_a_tick_before_done_hands_nothing_to_the_agent(claimed, capsys):
     """A multiple-choice obligation finishes with Done. Until then a tick is the user's
     own unfinished answer: it is not agent work, the panel does not count it as an
     update waiting, no delivery is prepared, and Stop does not
-    hold the turn. Done hands the obligation over, and the answer it owes is a version.
+    hold the turn. Done hands the obligation over, and the answer it owes settles with
+    `leaf task status … done`.
     The tick is held because the group says its question stands open."""
     source = PAGE.replace(PAGE_GROUP, '<lf-options id="choice" multiple>')
     (claimed / "index.html").write_text(source)
@@ -1360,7 +1618,7 @@ def test_a_tick_before_done_hands_nothing_to_the_agent(claimed, capsys):
     assert obligations_on_user(finished) == []
     [workflow] = owed(finished)
     assert (workflow["answer"]["kind"], workflow["answer"]["action"]) == (
-        "markup",
+        "task",
         done["id"],
     )
     delivery = delivery_through(claimed, done["seq"])
@@ -1432,13 +1690,17 @@ def test_a_queue_owes_nothing_until_it_is_finished_and_then_every_card_moved(
     assert sorting["workflows"] == []
     assert [item["widget"] for item in obligations_on_user(sorting)] == ["triage"]
 
-    sort("card-c", "w", emptied=True)
+    last = sort("card-c", "w", emptied=True)
     finished = state_json(page_dir)
     assert obligations_on_user(finished) == []
     moved = ["card-a", "card-b", "card-c"]
     assert sorted(item["coordinate"][1] for item in finished["workflows"]) == moved
-    # On the page the version that writes each move in answers it; in a thread, the
-    # reply to the newest answers them all.
-    assert sorted(item["coordinate"][1] for item in owed(finished)) == (
-        moved if where == "page" else ["card-c"]
-    )
+    # Both page and thread coalesce the finished queue onto one owed answer for the
+    # newest card, so one settlement finishes the batch.
+    assert sorted(item["coordinate"][1] for item in owed(finished)) == ["card-c"]
+    if where == "page":
+        ended = CliRunner().invoke(
+            cli_model.cli, ["task", "status", str(page_dir), last["id"], "done"]
+        )
+        assert ended.exit_code == 0, ended.output
+        assert state_json(page_dir)["workflows"] == []

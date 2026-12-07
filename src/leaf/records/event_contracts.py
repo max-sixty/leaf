@@ -23,6 +23,7 @@ from leaf.log.event_log import (
 )
 from leaf.log.events import (
     build_threads,
+    retractions,
     spoken_turns,
     taken_back,
     undo_error,
@@ -781,14 +782,53 @@ def _plan_error(event: dict, readings) -> Finding | None:
     return plan_error(event, readings.log.todos, readings.work.plan_ids)
 
 
+def _removed_settleable(events: list, withdrawn: set, live_widgets, item: str) -> bool:
+    """Whether `item` names an answered page action whose widget a revision removed
+    and that no later answering action, widget restatement, or `task_status` `done`
+    has already superseded or settled."""
+    action = next(
+        (
+            logged
+            for logged in events
+            if logged["id"] == item
+            and logged["kind"] == "action"
+            and logged["author"] == "user"
+            and logged["meaning"]["scope"] == "page"
+            and "answer" in logged["meaning"]
+        ),
+        None,
+    )
+    if action is None or item in withdrawn or action["widget"] in live_widgets:
+        return False
+    widget = action["widget"]
+    if retractions(events).get(widget, 0) > action["revision"]:
+        return False
+    for logged in events:
+        if logged["seq"] <= action["seq"]:
+            continue
+        if (
+            logged["kind"] == "action"
+            and logged["author"] == "user"
+            and logged["widget"] == widget
+            and "answer" in logged["meaning"]
+            and logged["id"] not in withdrawn
+        ) or (
+            logged["kind"] == "task_status"
+            and logged["state"] == "done"
+            and logged["item"] == item
+        ):
+            return False
+    return True
+
+
 def _todo_error(view, event: dict, readings) -> Finding | None:
     """A `todo` event stands on a thread, a declared widget, an element, or the page;
-    `gates` on a `todo`, `todo_status`, or `reply` names widget obligations;
-    `todo_status` names an open to-do; and a start names explicit agent work or an
-    owed update (`todos.todo_error`)."""
+    `gates` on a `todo`, `task_status`, or `reply` names widget obligations;
+    `task_status` names an open to-do or — with `done` — an owed page action; and a
+    start names explicit agent work or an owed update (`todos.todo_error`)."""
     if start := start_reading(event):
         event = start
-    elif event["kind"] not in {"todo", "todo_status"} and not (
+    elif event["kind"] not in {"todo", "task_status"} and not (
         event["kind"] == "reply" and "gates" in (event.get("todo") or {})
     ):
         return None
@@ -809,12 +849,40 @@ def _todo_error(view, event: dict, readings) -> Finding | None:
     owed = (
         agent_inputs(readings.work) if event["kind"] not in {"todo", "reply"} else set()
     )
+    page_batches: dict[str, str] = {}
+    if event["kind"] == "task_status":
+        page_records = {
+            record["id"]: record["source"]["id"]
+            for record in readings.work.updates["all"]
+            if record["thread"] is None
+        }
+        page_batches = {
+            wf["id"]: page_records[wf["obligation"]]
+            for wf in readings.work.workflows
+            if wf["obligation"] in page_records
+        }
+        for settle_id in page_records.values():
+            page_batches.setdefault(settle_id, settle_id)
+        if (
+            event["state"] == "done"
+            and event["item"] not in page_batches
+            and _removed_settleable(
+                readings.log.events,
+                readings.log.withdrawn,
+                readings.page(view.revisions[-1]).document.by_id
+                if view.revisions
+                else {},
+                event["item"],
+            )
+        ):
+            page_batches[event["item"]] = event["item"]
     return todo_error(
         event,
         readings.log,
         seat_error=seat_error,
         element_error=element_error,
         owed=owed,
+        page_batches=page_batches,
         items=lambda: readings.work.all_obligations["all"],
     )
 
@@ -908,8 +976,8 @@ def admitted_event(view, events: list, event: dict) -> dict:
     if kind in ("comment", "reply"):
         event = placed_element(view, event, registry)
     if opens_on_newest(event):
-        # The revision the to-do was opened against, which the stamp that completes
-        # it must come after (`publishing`).
+        # The revision the to-do was opened against, so views of older revisions
+        # hide widget to-dos opened after them (`annotation-inventory.ts`).
         event = {**event, "revision": view.revisions[-1]}
     # Fold only a validated event. Attention is server-owned and boolean by
     # construction; the placeholder completes the stored shape before that fold.

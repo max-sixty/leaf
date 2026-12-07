@@ -153,7 +153,7 @@
 #    This comment fits in one reading, shown here as the wait prints it:
 #
 #      {
-#        "format": "leaf-delivery/74",
+#        "format": "leaf-delivery/75",
 #        "id": "e8417b8a",
 #        "created_at": 1790046750.29,
 #        "acknowledge": "If the output was cut off, reread it with `leaf delivery read e8417b8a` and follow any `next` commands. Then, before any other work, start `leaf delivery ack e8417b8a && leaf wait` as the next background task, which confirms this delivery and waits for the next. If you forward the delivery instead of handling it, acknowledge once it arrives where you sent it.",
@@ -1374,24 +1374,28 @@ pick on the page:
     meaning:
       scope: page
     answer:
-      kind: markup
+      kind: task
   told:
     - text: >-
         The user already sees the action applied.
+    - when: {"allOf": [{"not": {"required": ["action"], "properties": {"action": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
+      text: >-
+        The log keeps this action across later versions, so leave it out of the
+        markup.
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
         a choice back in a later version, mark it `restated` and say why in the
         version note.
     - text: >-
-        It answers the page's obligation, which waits on you until a stamped version
-        takes the answer in. Before starting the work it selects or unblocks, name
-        it with `leaf task status <page> <event-id> running --text "<the work, in
-        a line>"`; then do it. Once the work is done, write into the markup what
-        the event's `answer.holds` lists, such as `selected` on the picked `lf-option`;
-        show the question as decided (`references/authoring-revisions.md`, "Keep
-        the current page current"), such as by marking its `lf-options` `settled`
-        with what came of it beside it; and stamp a version.
+        It answers the page's obligation, which waits on you until you end it with
+        `leaf task status <page> <event-id> done`. Before starting the work it selects
+        or unblocks, name it with `leaf task status <page> <event-id> running --text
+        "<the work, in a line>"`; then do it. Update the page with what came of
+        it (`references/authoring-revisions.md`, "Keep the current page current"),
+        such as marking a decided `lf-options` `settled` while leaving the pick
+        in the log, and end it with `leaf task status <page> <event-id> done` (pass
+        `--text "<line>"` to note where the result is).
 
 option the user added:
   event:
@@ -1402,13 +1406,10 @@ option the user added:
   told:
     - text: >-
         The user already sees the action applied.
-    - when: {"allOf": [{"not": {"required": ["answer"]}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
+    - when: {"allOf": [{"not": {"required": ["action"], "properties": {"action": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
       text: >-
-        Every later version keeps the action without an edit.
-    - when: {"allOf": [{"required": ["meaning"], "properties": {"meaning": {"required": ["creates"]}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
-      text: >-
-        Every later version keeps the item the user added where they put it, so
-        leave it out of the markup.
+        The log keeps this action across later versions, so leave it out of the
+        markup.
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
@@ -1428,24 +1429,28 @@ pick on a page with a held to-do:
         text: Redo the top line
         waiting_on: Q1
     answer:
-      kind: markup
+      kind: task
   told:
     - text: >-
         The user already sees the action applied.
+    - when: {"allOf": [{"not": {"required": ["action"], "properties": {"action": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
+      text: >-
+        The log keeps this action across later versions, so leave it out of the
+        markup.
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
         a choice back in a later version, mark it `restated` and say why in the
         version note.
     - text: >-
-        It answers the page's obligation, which waits on you until a stamped version
-        takes the answer in. Before starting the work it selects or unblocks, name
-        it with `leaf task status <page> <event-id> running --text "<the work, in
-        a line>"`; then do it. Once the work is done, write into the markup what
-        the event's `answer.holds` lists, such as `selected` on the picked `lf-option`;
-        show the question as decided (`references/authoring-revisions.md`, "Keep
-        the current page current"), such as by marking its `lf-options` `settled`
-        with what came of it beside it; and stamp a version.
+        It answers the page's obligation, which waits on you until you end it with
+        `leaf task status <page> <event-id> done`. Before starting the work it selects
+        or unblocks, name it with `leaf task status <page> <event-id> running --text
+        "<the work, in a line>"`; then do it. Update the page with what came of
+        it (`references/authoring-revisions.md`, "Keep the current page current"),
+        such as marking a decided `lf-options` `settled` while leaving the pick
+        in the log, and end it with `leaf task status <page> <event-id> done` (pass
+        `--text "<line>"` to note where the result is).
     - when: {"required": ["on_hold"]}
       text: >-
         Your to-dos in the batch's `on_hold` are on hold for what each one's `waiting_on`
@@ -1463,9 +1468,10 @@ pick before Done:
   told:
     - text: >-
         The user already sees the action applied.
-    - when: {"allOf": [{"not": {"required": ["answer"]}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
+    - when: {"allOf": [{"not": {"required": ["action"], "properties": {"action": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
       text: >-
-        Every later version keeps the action without an edit.
+        The log keeps this action across later versions, so leave it out of the
+        markup.
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
@@ -1484,10 +1490,14 @@ pick a thread's open question is about:
       - id: message:m1
         text: Try the previews first.
     answer:
-      kind: markup
+      kind: task
   told:
     - text: >-
         The user already sees the action applied.
+    - when: {"allOf": [{"not": {"required": ["action"], "properties": {"action": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
+      text: >-
+        The log keeps this action across later versions, so leave it out of the
+        markup.
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
@@ -1501,14 +1511,14 @@ pick a thread's open question is about:
         thread still waits on them: `leaf thread resolve <page> <message>`, the
         message being its id after `message:`. Leave one that still needs the user.
     - text: >-
-        It answers the page's obligation, which waits on you until a stamped version
-        takes the answer in. Before starting the work it selects or unblocks, name
-        it with `leaf task status <page> <event-id> running --text "<the work, in
-        a line>"`; then do it. Once the work is done, write into the markup what
-        the event's `answer.holds` lists, such as `selected` on the picked `lf-option`;
-        show the question as decided (`references/authoring-revisions.md`, "Keep
-        the current page current"), such as by marking its `lf-options` `settled`
-        with what came of it beside it; and stamp a version.
+        It answers the page's obligation, which waits on you until you end it with
+        `leaf task status <page> <event-id> done`. Before starting the work it selects
+        or unblocks, name it with `leaf task status <page> <event-id> running --text
+        "<the work, in a line>"`; then do it. Update the page with what came of
+        it (`references/authoring-revisions.md`, "Keep the current page current"),
+        such as marking a decided `lf-options` `settled` while leaving the pick
+        in the log, and end it with `leaf task status <page> <event-id> done` (pass
+        `--text "<line>"` to note where the result is).
 
 decided suggestion:
   event:
@@ -1517,7 +1527,7 @@ decided suggestion:
     meaning:
       scope: page
     answer:
-      kind: markup
+      kind: task
   told:
     - text: >-
         The user already sees the action applied.
@@ -1532,14 +1542,14 @@ decided suggestion:
         a choice back in a later version, mark it `restated` and say why in the
         version note.
     - text: >-
-        It answers the page's obligation, which waits on you until a stamped version
-        takes the answer in. Before starting the work it selects or unblocks, name
-        it with `leaf task status <page> <event-id> running --text "<the work, in
-        a line>"`; then do it. Once the work is done, write into the markup what
-        the event's `answer.holds` lists, such as `selected` on the picked `lf-option`;
-        show the question as decided (`references/authoring-revisions.md`, "Keep
-        the current page current"), such as by marking its `lf-options` `settled`
-        with what came of it beside it; and stamp a version.
+        It answers the page's obligation, which waits on you until you end it with
+        `leaf task status <page> <event-id> done`. Before starting the work it selects
+        or unblocks, name it with `leaf task status <page> <event-id> running --text
+        "<the work, in a line>"`; then do it. Update the page with what came of
+        it (`references/authoring-revisions.md`, "Keep the current page current"),
+        such as marking a decided `lf-options` `settled` while leaving the pick
+        in the log, and end it with `leaf task status <page> <event-id> done` (pass
+        `--text "<line>"` to note where the result is).
 
 pick inside a thread:
   event:

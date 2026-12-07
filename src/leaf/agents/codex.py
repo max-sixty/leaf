@@ -298,7 +298,7 @@ RECORD_VARIANTS = {
     )
 }
 _STRING = {"type": "string"}
-_ANSWER_FIELDS = {"reply": ("parent", "responds"), "markup": ("action",)}
+_ANSWER_FIELDS = {"reply": ("parent", "responds"), "task": ("action",)}
 _ANSWER = {
     "type": "object",
     "properties": {"kind": {"enum": list(_ANSWER_FIELDS)}},
@@ -426,7 +426,7 @@ RECORD_SCHEMA = {
         ),
     ],
 }
-RECORD = Record("codex-delivery", RECORD_SCHEMA, since=14)
+RECORD = Record("codex-delivery", RECORD_SCHEMA, since=75)
 
 
 def read_record(path: Path) -> DeliveryRecord | None:

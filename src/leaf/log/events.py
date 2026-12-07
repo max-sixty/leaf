@@ -925,13 +925,6 @@ def seat_root(thread: dict) -> str | None:
     return anchor.get("section")
 
 
-def note_settlements(event: dict, kind: str) -> set[str]:
-    """The ids one version note settles for a provisional-information kind."""
-    return {
-        target["id"] for target in event.get("settles", []) if target["kind"] == kind
-    }
-
-
 def retractions(events: list, upto=None) -> dict:
     """id → the greatest revision whose stamped transition took it back."""
     at = {}
@@ -946,7 +939,7 @@ def _report_notes(events: list, upto):
     """Each report id a note through revision `upto` settles, with that note."""
     for event in events:
         if event["kind"] == "note" and (upto is None or event["revision"] <= upto):
-            for identity in note_settlements(event, "report"):
+            for identity in event.get("settles", []):
                 yield identity, event
 
 

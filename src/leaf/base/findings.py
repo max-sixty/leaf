@@ -291,7 +291,9 @@ _NAMES = "each write acts on the item its id names"
 _STANDS = "each step of the agent's plan reads where its work stands"
 _PUBLISHES = "a reply reaches the user with the page edits saved before it"
 _PASSAGE = "each comment anchors to the one passage its quote or id names"
-_VERSION_ANSWERS = "a decision on the page is answered by the version that writes it in"
+_TASK_ANSWERS = (
+    "a decision on the page is settled with `leaf task status <page> <action> done`"
+)
 _IN_THREAD = "what a message asks, promises or changes stays shown in its thread"
 _PLAIN = "a command does only what its arguments plainly say"
 _HELD = "a thread sent from a widget stays shown in that widget"
@@ -2542,11 +2544,22 @@ _TEXT = {
     "update-status": _refuses(
         _NAMES,
         lambda at, v: (
-            f"{v['item']!r} is a user update, not a to-do; the reply or stamped"
-            " version that takes it in settles it, as its `answer` under"
-            " `activity.obligations` in `leaf page state <page>` says where it owes"
-            " one. Or mark it running with"
+            f"{v['item']!r} is an owed page update, not a to-do; settle it with"
+            f" `leaf task status <page> {v['settle']} done` or mark it running with"
             f' `leaf task status <page> {v["item"]} running --text "<what you are doing>"`'
+            if v.get("settle")
+            else f"{v['item']!r} is a user update, not a to-do; the reply that takes it"
+            " in settles it, as its `answer` under `activity.obligations` in"
+            " `leaf page state <page>` says where it owes one. Or mark it running with"
+            f' `leaf task status <page> {v["item"]} running --text "<what you are doing>"`'
+        ),
+    ),
+    "unowed-update": _refuses(
+        _NAMES,
+        lambda at, v: (
+            f"{v['item']!r} is not an owed page update (it was already settled,"
+            " superseded, withdrawn, or needs no answer); check"
+            " `leaf page state <page>` for what is owed now"
         ),
     ),
     "obligation-end": _refuses(
@@ -2822,11 +2835,11 @@ _TEXT = {
         ),
     ),
     "not-a-reply": _refuses(
-        _VERSION_ANSWERS,
+        _TASK_ANSWERS,
         lambda at, v: (
             f"response {v['reference']!r} requires {v['answer']}, not a reply"
             if v["answer"]
-            else f"response {v['reference']!r} is answered by a stamped version, not"
+            else f"response {v['reference']!r} is settled with `leaf task status`, not"
             " a reply, and nothing is owed for it now"
         ),
     ),

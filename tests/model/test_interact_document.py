@@ -1092,10 +1092,10 @@ def test_a_move_records_its_container_under_its_own_vocabulary():
 
 
 def test_a_position_is_never_read_as_one_actions_markup_value():
-    """A unit's place is read against the whole fold (`recorded_state`); reading it
+    """A unit's place is read against the whole fold (`folded_positions`); reading it
     the way a pick or a value is read would fall through to the unit's words."""
     spec = {"record": {"kind": "position", "within": "lf-column"}}
-    with pytest.raises(ValueError, match="recorded_state"):
+    with pytest.raises(ValueError, match="folded_positions"):
         projection_model.markup_value("x", spec, {}, {})
 
 
@@ -4058,7 +4058,7 @@ def test_page_state_carries_a_report_until_a_version_answers_it(page_dir):
             "version": 2,
             "revision": 2,
             "text": "absorbed",
-            "settles": [{"kind": "report", "id": rep["id"]}],
+            "settles": [rep["id"]],
         },
     )
     state = state_json(page_dir)

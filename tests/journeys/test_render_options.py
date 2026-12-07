@@ -225,12 +225,8 @@ def test_a_widget_without_a_thread_says_what_the_agent_is_doing(browser, serve):
     ).to_have_count(0)
     pinned.close()
 
-    stamp_page(
-        d,
-        work_page,
-        "Local work complete",
-        completes=("card-migration",),
-    )
+    end_work_on(d, "card-migration")
+    stamp_page(d, work_page, "Local work complete")
     wait_for_revision(page, 3)
     expect(page.locator(".lf-msg-sending")).to_have_count(0)
 

@@ -92,10 +92,8 @@ def test_a_decision_is_independent_and_survives_revision_until_restated():
         for item in state["views"]["1"]["queues"]["on_agent"]
     )
 
-    # The stamp that records the pick in the markup settles the agent's update.
-    revised = document.replace("Permission", "Permission and progress").replace(
-        '<lf-option id="publish">', '<lf-option id="publish" selected>'
-    )
+    # Explicit `task_status` `done` settles the agent's update while the log keeps the pick.
+    revised = document.replace("Permission", "Permission and progress")
     stamp = {
         "kind": "note",
         "author": "agent",
@@ -103,7 +101,13 @@ def test_a_decision_is_independent_and_survives_revision_until_restated():
         "revision": 2,
         "text": "Published the report.",
     }
-    state = model.reading({1: document, 2: revised}, [approved, stamp])
+    settled = {
+        "kind": "task_status",
+        "author": "agent",
+        "item": "approval",
+        "state": "done",
+    }
+    state = model.reading({1: document, 2: revised}, [approved, stamp, settled])
     items = {item["id"]: item for item in page_obligations(state, 2)["all"]}
     assert standing_model.answered(items["widget:permit"])
     assert state["views"]["2"]["queues"]["on_agent"] == []
@@ -866,7 +870,7 @@ def test_a_comment_on_an_obligation_is_the_agents_turn_until_the_agent_replies(
         item["id"]: item for item in gated_reading["views"]["1"]["obligations"]
     }
     assert gated_by_id["p2"]["gates"] == ["widget:choice"]
-    end = {"kind": "todo_status", "author": "agent", "todo": "p2", "state": "done"}
+    end = {"kind": "task_status", "author": "agent", "item": "p2", "state": "done"}
     assert lists(model.reading(FRAMED, [comment, gating, end])) == (items, [], [])
 
 
@@ -916,7 +920,7 @@ def test_todo_gates_releases_on_todo_end():
         ["widget:choice"],
     )
     for outcome in ("done", "failed", "dropped"):
-        end = {"kind": "todo_status", "author": "agent", "todo": "t1", "state": outcome}
+        end = {"kind": "task_status", "author": "agent", "item": "t1", "state": outcome}
         assert lists(model.reading(FRAMED, [todo, end])) == (
             ["widget:choice", "widget:y-choice"],
             [],
@@ -977,7 +981,7 @@ def test_a_reply_after_a_thread_obligation_is_the_agents_turn_until_the_agent_re
         ["p2"],
         ["widget:t-choice"],
     )
-    end = {"kind": "todo_status", "author": "agent", "todo": "p2", "state": "done"}
+    end = {"kind": "task_status", "author": "agent", "item": "p2", "state": "done"}
     assert lists(model.reading(document, [opened, asked, later, gating, end])) == (
         ["widget:t-choice"],
         [],
@@ -1040,10 +1044,10 @@ def test_a_todo_end_names_only_a_todo():
         )
     ]
     command = {
-        "kind": "todo_status",
+        "kind": "task_status",
         "id": "end",
         "author": "agent",
-        "todo": "message:prompt",
+        "item": "message:prompt",
         "state": "done",
     }
     for todo, code in (
@@ -1051,7 +1055,7 @@ def test_a_todo_end_names_only_a_todo():
         ("prompt", "unknown-todo"),
     ):
         with pytest.raises(EventRefused) as refused:
-            admitted_event(door, events, {**command, "todo": todo})
+            admitted_event(door, events, {**command, "item": todo})
         assert refused_on(refused.value).code == code
 
 

@@ -28,8 +28,8 @@ The plan keeps the breakdown apart from what is owed. A to-do or an obligation k
 own owner, rules and end (`todos`, `obligations`); a plan only arranges them under
 headings. So a rewrite that leaves out an open to-do ends nothing: the to-do stays on its
 list, outside the plan, until the agent ends it. This is the shape the user chose over
-giving to-dos a parent, which would have needed rules wherever a to-do ends (a stamp's
-`--completes`, `leaf task status ... done`) and left obligations out of the tree, over grouping
+giving to-dos a parent, which would have needed rules wherever a to-do ends (`leaf task
+status ... done`) and left obligations out of the tree, over grouping
 to-dos by the element they stand on, which shows no steps ahead, and over writing the
 plan into the page's markup, which makes every reshape a revision.
 

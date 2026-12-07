@@ -374,11 +374,13 @@ sequenceDiagram
                 explicitly starting it.
               </li>
               <li id="exchange-answer">
-                <strong>The agent incorporates the decision.</strong> It revises the
-                proposal to use backpressure and stamps a version that records the
-                choice in the markup. A <strong>revision</strong> captures authored
-                content; a version names a revision the user can revisit. If the update
-                was a comment, the agent answers in its thread.
+                <strong>The agent incorporates the decision.</strong> It updates the
+                work for backpressure (stamping a new version if the page itself
+                changed; the log keeps the choice across revisions) and settles the
+                action with <code>leaf task status … done</code>. A
+                <strong>revision</strong> captures authored content; a version names a
+                revision the user can revisit. If the update was a comment, the agent
+                answers in its thread.
               </li>
             </ol>
             <p id="exchange-obligations">
@@ -599,9 +601,11 @@ leaf thread create ./review --title "Revised policy" --obligation --text "Does t
                   registry entry declares <code>awaits</code>, creates an
                   <em>obligation</em> on the user’s On Me list, with a prompt, typed
                   answer, and lifecycle; the <code>lf-group</code> the author puts
-                  around it supplies the prompt in its <code>label</code>. The widget
-                  owns the value, and the agent records the decision in a stamped
-                  revision. The browser fetches the revised HTML and state.
+                  around it supplies the prompt in its <code>label</code>. The log
+                  carries the user’s decision across revisions, and the agent settles
+                  the obligation with <code>leaf task status … done</code> once it has
+                  acted on it (stamping a new revision only when the page itself
+                  changes).
                 </p>
                 <details id="decision-example">
                   <summary>Example: answer a page choice</summary>
@@ -609,26 +613,17 @@ leaf thread create ./review --title "Revised policy" --obligation --text "Does t
                     The page asks which queue policy to use with
                     <code>lf-options id="queue-policy"</code>. When the user chooses
                     Drop the oldest record, Leaf delivers that choice to the agent. The
-                    agent starts the choice event, reads the current choice, and revises
-                    the HTML to show the selected option:
-                  </p>
-                  <pre
-                    id="decision-markup"
-                  ><code class="language-html">&lt;lf-options id="queue-policy"&gt;
-  &lt;lf-option id="drop-oldest" selected&gt;Drop the oldest record&lt;/lf-option&gt;
-  &lt;lf-option id="block-producer"&gt;Pause the producer&lt;/lf-option&gt;
-&lt;/lf-options&gt;</code></pre>
-                  <p id="decision-stamp-reading">
-                    After checking and reviewing the result, the agent stamps the
-                    revision to record the decision. The stamped markup answers the
-                    choice event and ends its start:
+                    agent starts the choice event, acts on the decision (updating the
+                    code or revising the page if the page itself should reflect it), and
+                    leaves the widget’s markup alone—the log carries the pick across
+                    revisions:
                   </p>
                   <pre
                     id="decision-commands"
-                  ><code class="language-bash">leaf task status ./review &lt;event-id&gt; running --text "Recording the chosen queue policy"
+                  ><code class="language-bash">leaf task status ./review &lt;event-id&gt; running --text "Applying the chosen queue policy"
 leaf page state ./review
-# Add selected to the picked option in ./review/index.html; check and review.
-leaf page stamp ./review --text "Queue policy: drop the oldest record"</code></pre>
+# Apply the chosen policy (and stamp ./review if the page itself changed).
+leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest policy"</code></pre>
                 </details>
                 <details id="delivery-example">
                   <summary>Delivery fields and answer semantics</summary>
@@ -643,14 +638,15 @@ leaf page stamp ./review --text "Queue policy: drop the oldest record"</code></p
                   </p>
                   <p id="answer-kinds-details">
                     A user comment requires a reply in its thread. A decision on a page
-                    widget requires a stamped revision. If the obligation's widget
-                    declares a record form, the revised HTML uses it to show the
-                    decision, such as the chosen option. An obligation embedded in a
-                    thread message receives a thread reply, because that message's HTML
-                    is fixed. Moving a card can require no answer; the agent still
-                    receives the event. Resolving a thread takes it off the user's list
-                    and leaves a comment the agent has not answered owed its reply,
-                    which goes into the closed thread; the agent may reopen it. A
+                    widget settles with
+                    <code>leaf task status &lt;page&gt; &lt;event-id&gt; done</code>
+                    once the agent has acted on it; the log keeps the pick across later
+                    revisions, so the revised HTML does not echo it. An obligation
+                    embedded in a thread message receives a thread reply, because that
+                    message's HTML is fixed. Moving a card can require no answer; the
+                    agent still receives the event. Resolving a thread takes it off the
+                    user's list and leaves a comment the agent has not answered owed its
+                    reply, which goes into the closed thread; the agent may reopen it. A
                     multi-select obligation submits the choice when the user presses
                     Done.
                   </p>
@@ -837,10 +833,8 @@ leaf task status ./review &lt;todo-id&gt; done --text "The load check is recorde
                   <p id="todo-completion">
                     A to-do ends as <code>done</code>, <code>failed</code>, or
                     <code>dropped</code>, with a note saying where its result is or why
-                    there is none. A stamp with
-                    <code>--completes &lt;widget-id&gt;</code>
-                    ends every open to-do on that widget as done. Until then the to-do
-                    stays on the agent's list, On Claude.
+                    there is none. Until then the to-do stays on the agent's list, On
+                    Claude.
                   </p>
                 </details>
                 <details id="turn-end">
@@ -2721,11 +2715,11 @@ flowchart TD
                   coordinate and a later pick replaces an earlier one.</lf-note
                 >
                 <lf-note at="3"
-                  >How the current selection appears in markup: <code>selected</code> on
-                  each picked option. This effect also determines the payload:
-                  <code>detail.value</code>
-                  must be an array of owned option ids. The agent writes the pick into
-                  the next version.</lf-note
+                  >How the widget's initial selection appears in markup:
+                  <code>selected</code> on each pre-selected option. This effect also
+                  determines the payload: <code>detail.value</code> must be an array of
+                  owned option ids. User picks live in the event log across later
+                  versions rather than being echoed back into markup.</lf-note
                 >
                 <lf-note at="10"
                   >The unit is the value of <code>detail.option</code>, so each added
@@ -2967,10 +2961,11 @@ flowchart TD
                 </li>
               </ul>
               <p id="taking-back-markup">
-                Once the agent records a current decision in the markup, such as the
-                added option as an ordinary <code>lf-option</code> with the same id and
-                words, the document carries it and the action no longer changes what the
-                page shows.
+                User picks, drafts, and card moves stay in the event log across later
+                versions without being echoed into markup. If an author later promotes a
+                user-added element into the document, such as an added option written as
+                an ordinary <code>lf-option</code> with the same id, the document
+                carries that element itself.
               </p>
             </section>
             <section id="reports">
@@ -3604,10 +3599,12 @@ flowchart TD
                 multi-select choice offers as its own control. A question in a thread is
                 answered by the user’s reply there, in words or a reaction such as 👍.
                 The agent ends its to-dos with
-                <code>leaf task status ... done|failed|dropped</code>, and ends a thread
-                question the user answered elsewhere, such as in chat, by resolving its
-                thread. Done history records the outcome, including withdrawn
-                obligations and failed or dropped to-dos.
+                <code>leaf task status ... done|failed|dropped</code>, settles a page
+                widget decision with
+                <code>leaf task status ... &lt;event-id&gt; done</code>, and ends a
+                thread question the user answered elsewhere, such as in chat, by
+                resolving its thread. Done history records the outcome, including
+                withdrawn obligations and failed or dropped to-dos.
               </p>
 
               <p id="progress-lists-thread">
@@ -3713,11 +3710,12 @@ flowchart TD
                   <li id="updates-written-working">
                     <strong
                       ><code
-                        >leaf task status … &lt;id&gt; running --text "…"</code
+                        >leaf task status … &lt;id&gt; running|done --text "…"</code
                       ></strong
                     >
                     Names the current operation beside the thread or widget and in All
-                    pages until answered or ended.
+                    pages, and settles a page widget decision (or finishes a to-do) with
+                    <code>done</code>.
                   </li>
                   <li id="updates-written-waiting">
                     <strong><code>leaf page open …</code></strong> Leaves feedback open

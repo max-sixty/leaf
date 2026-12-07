@@ -258,44 +258,15 @@ _ANSWER = {
             ),
         ),
         described(
-            "A stamped page revision recording the widget action `action`.",
+            "An explicit `leaf task status <page> <action> done` settlement of page widget action `action`.",
             object_schema(
                 {
-                    "kind": {"const": "markup"},
+                    "kind": {"const": "task"},
                     "action": STRING,
                     "ref": described(
                         "The delivery reference identifying this answer.", STRING
                     ),
-                },
-                {
-                    "holds": described(
-                        "What the version's markup must hold to record the action, "
-                        "one entry per verb on its unit that declares a record form "
-                        "(`verbs.<verb>.record`): that form on the element `unit`, "
-                        "with `on`, for an `attribute` record, the ids among "
-                        "`unit`'s own members that carry the attribute, and no "
-                        "others, or `value`, for a `value` record, the attribute's "
-                        "value (`workflows.PageSettlement.record`). Absent where no "
-                        "verb there declares one. Either way the version is stamped "
-                        "after the action, from a revision newer than the one the user "
-                        "acted on.",
-                        {
-                            "type": "array",
-                            "items": {
-                                "type": "object",
-                                "required": ["kind", "unit"],
-                                "properties": {
-                                    "kind": STRING,
-                                    "unit": STRING,
-                                    "attr": STRING,
-                                    "within": STRING,
-                                    "on": _STRINGS,
-                                    "value": {},
-                                },
-                            },
-                        },
-                    ),
-                },
+                }
             ),
         ),
     ]
@@ -463,7 +434,7 @@ DELIVERY = Record(
             },
         ),
     ),
-    since=74,
+    since=75,
 )
 DELIVERY_ID = re.compile(r"[0-9a-f]{16}")
 

@@ -158,7 +158,7 @@ def _distinct_clauses(registry: dict) -> tuple[dict[str, dict], dict[str, int]]:
         "action_page_obligation": {
             "kind": "action",
             "meaning": {"scope": "page"},
-            "answer": {"kind": "markup"},
+            "answer": {"kind": "task"},
         },
         "action_in_thread": {
             "kind": "action",

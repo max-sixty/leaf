@@ -50,8 +50,8 @@ budgets, or handoff gates.
 ## Stamp checkpoints
 
 Stamp a record at each checkpoint the user would name (an approved plan, a settled stage,
-or completion) and whenever a reference requires one (such as recording a page obligation
-answer per `authoring-revisions.md`; routine thread replies don't need a stamp):
+or completion) and whenever a reference requires one (such as settling a worker report;
+routine thread replies and page-action settlements don't need a stamp):
 
 ```bash
 leaf page stamp <page> --text "<what changed>"

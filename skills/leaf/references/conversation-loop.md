@@ -41,9 +41,9 @@ declares every field; key semantics:
   on a thread message or edit holds the unsubmitted widget work present when the user
   wrote (its handling clause arrives on that message).
 - `answer` / `elided` / `on_hold`: `answer` names the owed response (`kind: "reply"` via
-  `leaf thread reply <answer.ref>`, or `kind: "markup"` via a stamped version holding
-  `answer.holds` — a reply doesn't replace a markup answer; events without `answer` owe
-  nothing). Long or `resolve`-only digests omit middle/settled messages and report
+  `leaf thread reply <answer.ref>`, or `kind: "task"` via
+  `leaf task status <page> <answer.action> done` — a reply doesn't replace a page-action
+  settlement; events without `answer` owe nothing). Long or `resolve`-only digests omit middle/settled messages and report
   `elided`; read full threads via `leaf page state <page> <message>` (paginated with
   `--after`). `on_hold` lists your `on_hold` to-dos; when a batch ends what one waits on,
   start it with `leaf task status <page> <id> running --text "<work>"` even if the event
@@ -121,9 +121,9 @@ the exact page URL (progress messages omit it; exports give their file URL; harn
 an embedded panel use their handoff link). When finished with the page, call
 `leaf page close <page>` (`page-checkpoints.md`, "Ending").
 
-End a to-do's start with `leaf task status <page> <todo> done|failed|dropped` or
-`leaf page stamp <page> --text "…" --completes <widget-id>` (`--completes` names your own
-to-dos; widget answers settle automatically when stamped into markup).
+End a to-do with `leaf task status <page> <todo> done|failed|dropped`, and settle an owed
+page action with `leaf task status <page> <event-id> done` (pass `--text "<line>"` for a
+short note).
 
 ## Long-running work
 
@@ -208,14 +208,14 @@ answer:
 leaf page state <page> | jq '{source, obligations, queues}'
 ```
 
-Read `queues.on_user` (On Me) and `queues.on_agent` (owed replies/versions and to-dos) as
-given rather than rebuilding from events. Each row names its `id` and any co-located
-`also` obligations; each `obligations` entry carries `prompt`, `answer`, `next_actor`,
-`state` (`waiting`, `running`, `stalled`, `later`, `on_hold`, `done`), `reason` (e.g.
-`stopped`, `terminal`), and `outcome` (pass `--all` to include `omitted` finished items).
-`activity.obligations` lists owed answers with usable `ref` or markup `holds`
-(`authoring-revisions.md`, "Honor user state") for recovery when no delivery is at hand;
-unsent drafts and tabs on older revisions are omitted. `leaf page state` emits a
+Read `queues.on_user` (On Me) and `queues.on_agent` (owed replies, page actions, and
+to-dos) as given rather than rebuilding from events. Each row names its `id` and any
+co-located `also` obligations; each `obligations` entry carries `prompt`, `answer`,
+`next_actor`, `state` (`waiting`, `running`, `stalled`, `later`, `on_hold`, `done`),
+`reason` (e.g. `stopped`, `terminal`), and `outcome` (pass `--all` to include `omitted`
+finished items). `activity.obligations` lists owed answers with usable `ref` or page
+`action` id (`authoring-revisions.md`, "Honor user state") for recovery when no delivery
+is at hand; unsent drafts and tabs on older revisions are omitted. `leaf page state` emits a
 `source-not-activated` finding beside `source.error` whenever `index.html` is invalid or
 missing; check `source` before treating an empty queue as clean.
 

@@ -11,6 +11,7 @@ from render_cases_interaction import OBLIGATION_PAGE, PANEL_PAGE, panel_comment
 from render_harness import (
     LONG_PAGE,
     expect_preview_words,
+    hold_routes,
     holding,
     leaf_page,
     margins_laid_out,
@@ -43,26 +44,24 @@ pytestmark = pytest.mark.shifts_unsurveyed
 def test_a_thread_card_is_unseen_until_its_first_placement_lands(browser, serve):
     """An unplaced card is unseen; switching and closing retire its pending work."""
     context = browser.new_context(viewport={"width": 1440, "height": 900})
-    held = []
-    context.route("**/vendor/floating-ui.esm.js", lambda route: held.append(route))
-    page = open_page(
-        browser,
-        serve(
-            OBLIGATION_PAGE,
-            events=[
-                COMMENT_ON_OBLIGATION,
-                {
-                    **COMMENT_ON_OBLIGATION,
-                    "text": "Check the tools separately.",
-                    "anchor": {"section": "tools"},
-                },
-            ],
-        ),
-        context=context,
-        upgraded=False,
-    )
-    preview = page.locator(".lf-margin-preview")
-    try:
+    with hold_routes(context, "**/vendor/floating-ui.esm.js") as held:
+        page = open_page(
+            browser,
+            serve(
+                OBLIGATION_PAGE,
+                events=[
+                    COMMENT_ON_OBLIGATION,
+                    {
+                        **COMMENT_ON_OBLIGATION,
+                        "text": "Check the tools separately.",
+                        "anchor": {"section": "tools"},
+                    },
+                ],
+            ),
+            context=context,
+            upgraded=False,
+        )
+        preview = page.locator(".lf-margin-preview")
         holding(page, held, 1, "the positioning module")
         first = page.locator('[data-lf-margin-for="bracket"] .lf-margin-marker')
         second = page.locator('[data-lf-margin-for="tools"] .lf-margin-marker')
@@ -87,10 +86,6 @@ def test_a_thread_card_is_unseen_until_its_first_placement_lands(browser, serve)
         expect(preview).to_have_attribute("data-lf-thread-placement", re.compile(r".+"))
         expect(preview).to_have_css("opacity", "1")
         expect(preview).to_have_css("pointer-events", "auto")
-    finally:
-        for route in held:
-            route.continue_()
-        context.unroute_all(behavior="wait")
 
 
 @pytest.mark.parametrize("width", [1440, 2400])

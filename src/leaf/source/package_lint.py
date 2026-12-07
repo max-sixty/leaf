@@ -98,8 +98,15 @@ def package_css_options(full: Path, ctx: PackageLintContext) -> CssLintOptions:
     )
 
 
-def package_js_options(rel: str, ctx: PackageLintContext) -> JsLintOptions:
-    """Canonical JS lint options for one module inside a package."""
+def package_js_options(
+    rel: str, ctx: PackageLintContext, *, allow_title_attr: bool = True
+) -> JsLintOptions:
+    """Canonical JS lint options for one module inside a package.
+
+    Third-party and page-local packages default to `allow_title_attr=True` so Leaf does
+    not police native HTML `title` attributes (`AGENTS.md`, "Leaf's role"); repo lint
+    (`dev/leaf_dev/commands/lint.py`) passes `allow_title_attr=False` for Leaf's own
+    bundled packages."""
     parts = Path(rel).parts
     is_bound_end = (
         len(parts) >= 2 and parts[0] == "widgets" and Path(rel).stem in ctx.bound_end
@@ -107,6 +114,7 @@ def package_js_options(rel: str, ctx: PackageLintContext) -> JsLintOptions:
     return JsLintOptions(
         is_package=True,
         is_bound_end_widget=is_bound_end,
+        allow_title_attr=allow_title_attr,
     )
 
 

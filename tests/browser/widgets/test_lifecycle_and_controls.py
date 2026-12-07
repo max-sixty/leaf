@@ -6,7 +6,13 @@ import re
 import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import CHIP_PAGE
-from render_harness import consume_browser_errors, displayed, leaf_page, open_page
+from render_harness import (
+    consume_browser_errors,
+    displayed,
+    hold_routes,
+    leaf_page,
+    open_page,
+)
 
 from leaf.source.render_checks import wait_until_ready
 from leaf_dev.rings import rings_drawn
@@ -72,9 +78,7 @@ customElements.define('lf-source-stage', class extends HTMLElement {
         line: style.lineHeight, color: style.color, overflow: style.overflowX};
     }"""
     page = browser.new_page()
-    boot = []
-    page.route("**/leaf.js", lambda route: boot.append(route))
-    try:
+    with hold_routes(page, "**/leaf.js") as boot:
         with page.expect_request("**/leaf.js"):
             page.goto(url, wait_until="commit")
         displayed(page)
@@ -94,10 +98,6 @@ customElements.define('lf-source-stage', class extends HTMLElement {
                 key: fallback[key] for key in typography
             }, widget_id
         assert len(boot) == 1, "the preview runtime was not held before widget upgrade"
-    finally:
-        for route in boot:
-            route.continue_()
-        page.unroute_all(behavior="wait")
     wait_until_ready(page)
     expect(page.locator("#diff")).to_have_class(re.compile("lf-rendered"))
     expect(page.locator("#diff")).to_have_css("font-family", fallback["font"])

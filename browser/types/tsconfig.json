@@ -48,10 +48,7 @@
   "include": [
     "*.d.ts",
     "domain.test.js",
-    "../leaf.js",
-    "../runtime/**/*.js",
-    "../widgets/*.js",
-    "../../packages/*/widgets/**/*.js",
+    "../runtime/lib/syntax-languages.js",
     "../**/*.ts",
     "../../packages/*/**/*.ts",
     "../../src/leaf/source/render-checks/*.js",

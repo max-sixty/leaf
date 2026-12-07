@@ -53,7 +53,7 @@ from leaf.base.schema import (
     PAGE_OWNED_FILES,
     SERVER_LOCK,
 )
-from leaf.base.server import running_server
+from leaf.base.server import page_access, running_server
 from leaf.base.service import (
     claim_is_active,
     held_elsewhere,
@@ -65,7 +65,6 @@ from leaf.base.sessions import hooks_run_here
 from leaf.base.state import flocked, stored_record
 from leaf.log.event_log import initialized, start_log
 from leaf.pages.hosting import (
-    check_reuse_flags,
     check_servable,
     claim_for_harness,
     restarting_server,
@@ -247,8 +246,8 @@ def renew_for_serve(
     if refusal is None or refusal.code != "foreign-layer":
         return None
     persistent = lifetime == "persistent"
-    if existing := running_server(page_dir):
-        check_reuse_flags(existing, host, persistent)
+    if host:
+        page_access(page_dir, host)
     held = held_elsewhere(page_dir, harness)
     if held is not None and (persistent or harness is None):
         refuse_held(page_dir, harness)

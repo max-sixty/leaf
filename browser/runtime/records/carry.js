@@ -63,7 +63,7 @@ import {
   skipped,
   upFrom,
 } from "../lib/shadow-tree.js";
-import { closeNativeLayer, showNativeLayer } from "../dom/keyboard/layer-stack.js";
+import { closeNativeLayer, showNativeLayer } from "../dom/layer-stack.js";
 import { readingRegions } from "../readings/reading-regions.js";
 import { elementById, inPage, pageDocument } from "../readings/passages.js";
 import { ADDRESSABLE } from "../readings/anchor-resolution.js";

@@ -49,11 +49,7 @@ import { closeControl } from "../dom/widget-elements.js";
 import { offer, offerAction } from "../lib/controls.js";
 import { pageScope } from "../dom/keyboard/register.js";
 import { keys } from "../dom/keyboard/scopes.js";
-import {
-  nativeLayers,
-  showNativeLayer,
-  closeNativeLayer,
-} from "../dom/keyboard/layer-stack.js";
+import { nativeLayers, showNativeLayer, closeNativeLayer } from "../dom/layer-stack.js";
 import { keeps, keepsHidden, keepsText } from "../lib/keeps.js";
 import { closestAcross } from "../lib/shadow-tree.js";
 import { setChildren } from "../dom/dom-children.js";

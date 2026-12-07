@@ -12,7 +12,7 @@ import { installStageIntegration } from "./dom/shadow-stage.js";
 import { shadowRules } from "./dom/shadow.js";
 import { chromeSheet, marksSheet } from "./base/stylesheets.js";
 import { watchCurrentLocationIn } from "./dom/focus.js";
-import { installLayerStyleIntegration } from "./dom/keyboard/layer-stack.js";
+import { installLayerStyleIntegration } from "./dom/layer-stack.js";
 import { move } from "./dom/dom-move.js";
 import { watchPassageRoot } from "./readings/passages.js";
 

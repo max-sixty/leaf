@@ -50,6 +50,7 @@ from render_harness import (
     assert_follows_in_every_frame,
     compositor_trace,
     frame_image,
+    hold_routes,
     holding,
     judge_watches,
     margins_laid_out,
@@ -2234,63 +2235,56 @@ def test_send_expands_card_outward_from_comment_field(
     page.keyboard.insert_text(f"Outward expand check ({expected_side}).")
     rendered(page)
     field = page.locator(".lf-fab-bar .lf-compose-field").bounding_box()
-    held = []
-
-    def hold_comment(route):
-        if route.request.method == "POST":
-            held.append(route)
-        else:
-            route.continue_()
-
-    page.route("**/api/event", hold_comment)
-    page.evaluate("() => {" + HOLD_MOTION + "}")
-    page.keyboard.press("Enter")
-    holding(page, held, 1, "the comment")
-    card = page.locator(".lf-margin-preview")
-    expect(card).to_be_visible()
-    rendered(page)
-    expect(card).to_have_attribute("data-lf-thread-placement", expected_side)
-    sample_js = """async () => {
-      const { seenRect } = await window.__lfCheckApi();
-      const card = document.querySelector('.lf-margin-preview');
-      const face = card.querySelector('.lf-margin-preview-card');
-      const list = card.querySelector('.lf-margin-preview-list');
-      const msg = card.querySelector('.lf-msg:first-child');
-      const body = msg.querySelector('.lf-msg-body');
-      const cs = getComputedStyle(msg);
-      const anims = face.getAnimations();
-      return {
-        card: card.getBoundingClientRect().toJSON(),
-        face: face.getBoundingClientRect().toJSON(),
-        seenList: seenRect(list, new Map()),
-        bodyTop: body.getBoundingClientRect().top,
-        opacity: Number(cs.opacity),
-        translate: cs.translate,
-        animCount: anims.length,
-        duration: Number(anims[0]?.effect?.getComputedTiming().duration) || 0,
-        sameAnim: anims[0] === window.__beforeAnim,
-        overflows: card.querySelector('.lf-thread-transcript').hasAttribute('data-lf-overflows'),
-      };
-    }"""
-    page.evaluate(
-        "() => { window.__beforeAnim = document.querySelector('.lf-margin-preview-card').getAnimations()[0]; }"
-    )
-    at_start = page.evaluate(sample_js)
-    assert at_start["animCount"] > 0 and at_start["duration"] > 0, at_start
-    assert at_start["face"]["top"] == pytest.approx(field["y"], abs=1), (
-        field,
-        at_start,
-    )
-    assert at_start["face"]["bottom"] == pytest.approx(
-        field["y"] + field["height"], abs=1
-    ), (field, at_start)
-    assert at_start["seenList"]["top"] >= at_start["face"]["top"] - 0.5, at_start
-    assert at_start["seenList"]["bottom"] <= at_start["face"]["bottom"] + 0.5, at_start
-    assert at_start["opacity"] == 1 and at_start["translate"] == "none", at_start
-
+    with hold_routes(
+        page, "**/api/event", when=lambda route: route.request.method == "POST"
+    ) as held:
+        page.evaluate("() => {" + HOLD_MOTION + "}")
+        page.keyboard.press("Enter")
+        holding(page, held, 1, "the comment")
+        card = page.locator(".lf-margin-preview")
+        expect(card).to_be_visible()
+        rendered(page)
+        expect(card).to_have_attribute("data-lf-thread-placement", expected_side)
+        sample_js = """async () => {
+          const { seenRect } = await window.__lfCheckApi();
+          const card = document.querySelector('.lf-margin-preview');
+          const face = card.querySelector('.lf-margin-preview-card');
+          const list = card.querySelector('.lf-margin-preview-list');
+          const msg = card.querySelector('.lf-msg:first-child');
+          const body = msg.querySelector('.lf-msg-body');
+          const cs = getComputedStyle(msg);
+          const anims = face.getAnimations();
+          return {
+            card: card.getBoundingClientRect().toJSON(),
+            face: face.getBoundingClientRect().toJSON(),
+            seenList: seenRect(list, new Map()),
+            bodyTop: body.getBoundingClientRect().top,
+            opacity: Number(cs.opacity),
+            translate: cs.translate,
+            animCount: anims.length,
+            duration: Number(anims[0]?.effect?.getComputedTiming().duration) || 0,
+            sameAnim: anims[0] === window.__beforeAnim,
+            overflows: card.querySelector('.lf-thread-transcript').hasAttribute('data-lf-overflows'),
+          };
+        }"""
+        page.evaluate(
+            "() => { window.__beforeAnim = document.querySelector('.lf-margin-preview-card').getAnimations()[0]; }"
+        )
+        at_start = page.evaluate(sample_js)
+        assert at_start["animCount"] > 0 and at_start["duration"] > 0, at_start
+        assert at_start["face"]["top"] == pytest.approx(field["y"], abs=1), (
+            field,
+            at_start,
+        )
+        assert at_start["face"]["bottom"] == pytest.approx(
+            field["y"] + field["height"], abs=1
+        ), (field, at_start)
+        assert at_start["seenList"]["top"] >= at_start["face"]["top"] - 0.5, at_start
+        assert at_start["seenList"]["bottom"] <= at_start["face"]["bottom"] + 0.5, (
+            at_start
+        )
+        assert at_start["opacity"] == 1 and at_start["translate"] == "none", at_start
     # Releasing server confirmation keeps the exact same Animation running uninterrupted.
-    held.pop().continue_()
-    page.unroute_all(behavior="wait")
     expect(card.locator(".lf-msg:first-child")).not_to_have_attribute(
         "aria-busy", "true"
     )

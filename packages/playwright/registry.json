@@ -413,7 +413,7 @@
           "minLength": 1
         }
       },
-      "required": ["id", "source"]
+      "required": ["source"]
     },
     "content": "members",
     "inputs": {
@@ -464,7 +464,6 @@
   },
   "lf-trace-compare": {
     "description": "Several Playwright recordings inspected together, with their results paired by key.",
-    "attributes": { "required": ["id"] },
     "views": { "members": ":not(script, style, template)" },
     "space": "available",
     "instructions": "Each direct child is one recording view: a labeled `lf-trace`, or any wrapper holding one with its caption. Put shared introductory text outside the comparison.",

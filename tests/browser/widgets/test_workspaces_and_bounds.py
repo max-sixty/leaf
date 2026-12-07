@@ -12,6 +12,7 @@ from render_harness import (
     expect_obligations_answered,
     fills_the_window,
     held_frames,
+    hold_routes,
     leaf_page,
     open_page,
     pane_scroll_behavior,
@@ -634,10 +635,8 @@ def test_a_package_pane_is_held_where_an_lf_pane_is(browser, serve):
     body, and one written inside that pane's body is content there and scrolls with it,
     exactly as lf-panes nested the same way do. The role arrives with the document, so
     the workspace holds the same panes while the runtime has not started."""
-    boot = []
     context = browser.new_context(viewport={"width": 1280, "height": 720})
     page = context.new_page()
-    page.route("**/leaf.js", lambda route: boot.append(route))
     url = serve(NESTED_PANES_PAGE, layer_registry=ZONE_PACKAGE)
 
     def scroll_behaviors():
@@ -645,19 +644,14 @@ def test_a_package_pane_is_held_where_an_lf_pane_is(browser, serve):
             pane_scroll_behavior(page, page.locator(f"#outer-{tag}"), "bounded")
             pane_scroll_behavior(page, page.locator(f"#inner-{tag}"), "flow")
 
-    try:
+    with hold_routes(page, "**/leaf.js") as boot:
         with page.expect_request("**/leaf.js"):
             page.goto(url, wait_until="commit")
         displayed(page)
         assert boot, "the runtime was not held"
         scroll_behaviors()
-        boot.pop().continue_()
-        wait_until_ready(page)
-        scroll_behaviors()
-    finally:
-        for route in boot:
-            route.continue_()
-        page.unroute_all(behavior="wait")
+    wait_until_ready(page)
+    scroll_behaviors()
 
 
 def test_a_question_section_gives_its_answer_what_its_context_leaves(browser, serve):

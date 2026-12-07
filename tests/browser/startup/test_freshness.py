@@ -17,6 +17,7 @@ from render_harness import (
     _traffic,
     consume_browser_errors,
     expect_preview_words,
+    hold_routes,
     holding,
     http_error_console,
     leaf_page,
@@ -238,14 +239,14 @@ def test_a_presence_read_crossing_freshness_returns_to_the_current_lease(
             crossed.append(response.json()["reading"])
             route.fulfill(response=response)
 
-        page.route("**/api/state*", crossing)
-        release_lease(lease)
-        page.wait_for_function(
-            "read => read().authoritative.listening === false", arg=runtime
-        )
-        assert crossed, "the state read did not cross the temporary lease"
-        told(page)
-        page.unroute_all(behavior="wait")
+        with hold_routes(page):
+            page.route("**/api/state*", crossing)
+            release_lease(lease)
+            page.wait_for_function(
+                "read => read().authoritative.listening === false", arg=runtime
+            )
+            assert crossed, "the state read did not cross the temporary lease"
+            told(page)
 
 
 def test_status_changes_coalesce_behind_one_state_read(browser, serve):
@@ -362,30 +363,28 @@ def test_a_state_read_waits_while_news_answers_and_ends_when_a_look_fails(
     """
     page = open_page(browser, serve(LONG_PAGE), init_script=COUNT_ASKS + HELD_BOUNDS)
     open_threads(page)
-    held = []
-    page.route("**/api/state*", lambda route: held.append(route))
-    append_carried_log_record(
-        serve.page_dir,
-        {"kind": "comment", "author": "user", "revision": 1, "text": "Slow."},
-    )
-    holding(page, held, 1, "the read the news asked for")
-    # A read ten times as slow as the slowest the deployment answered.
-    assert page.evaluate("ms => window.__lfOutlast(ms)", 40_000) == [], (
-        "a read the server was still answering ended on time"
-    )
-    looked_since(page)
-    held[0].continue_()
-    notice = page.locator(".lf-fp-joined .lf-thread-news")
-    expect_preview_words(notice, "1 new thread")
+    with hold_routes(page, "**/api/state*") as held:
+        append_carried_log_record(
+            serve.page_dir,
+            {"kind": "comment", "author": "user", "revision": 1, "text": "Slow."},
+        )
+        holding(page, held, 1, "the read the news asked for")
+        # A read ten times as slow as the slowest the deployment answered.
+        assert page.evaluate("ms => window.__lfOutlast(ms)", 40_000) == [], (
+            "a read the server was still answering ended on time"
+        )
+        looked_since(page)
+        held.pop(0).continue_()
+        notice = page.locator(".lf-fp-joined .lf-thread-news")
+        expect_preview_words(notice, "1 new thread")
 
-    append_carried_log_record(
-        serve.page_dir,
-        {"kind": "comment", "author": "user", "revision": 1, "text": "Gone."},
-    )
-    holding(page, held, 2, "the read the next news asked for")
-    page.route("**/api/news*", refuse)
-    expect(panel_field(page)).to_have_attribute("placeholder", OFFLINE)
-    page.unroute_all(behavior="ignoreErrors")
+        append_carried_log_record(
+            serve.page_dir,
+            {"kind": "comment", "author": "user", "revision": 1, "text": "Gone."},
+        )
+        holding(page, held, 1, "the read the next news asked for")
+        page.route("**/api/news*", refuse)
+        expect(panel_field(page)).to_have_attribute("placeholder", OFFLINE)
 
 
 def test_a_widget_presents_its_authored_state_offline_and_the_log_on_recovery(

@@ -724,7 +724,7 @@ function messageView(
         ? h.span
             .key("kept")
             .class("lf-msg-kept")
-            .attr("title", "The edit is kept; open it to save or discard")
+            .prop("lfPreview", keptEditPreview)
             .children("unsaved edit")
         : null,
     ]),
@@ -834,6 +834,12 @@ const editedPreview = (edited: NonNullable<MessageRow["edited"]>) =>
   function (this: Element): Preview {
     return { name: editedWords(edited), about: this.closest(".lf-msg") };
   };
+const keptEditPreview = function (this: Element): Preview {
+  return {
+    name: "The edit is kept; open it to save or discard",
+    about: this.closest(".lf-msg"),
+  };
+};
 
 // A step's face: the step, drawn as a message is, with who wrote it and when at its
 // head, but dimmed, and under a passing sheen while it is the working message and the

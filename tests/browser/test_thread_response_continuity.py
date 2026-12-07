@@ -1,7 +1,14 @@
 """A thread's reply box through a send still under way."""
 
 from playwright.sync_api import expect
-from render_harness import holding, leaf_page, open_page, panel_field, round_trip
+from render_harness import (
+    hold_routes,
+    holding,
+    leaf_page,
+    open_page,
+    panel_field,
+    round_trip,
+)
 
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
@@ -26,27 +33,22 @@ def test_a_draft_typed_during_a_reply_s_send_outlives_its_admission(browser, ser
     page = open_page(browser, url)
     open_panel_thread(page, "root")
     draft = panel_field(page)
-    held = []
-    page.route(
+    with hold_routes(
+        page,
         "**/api/event",
-        lambda route: (
-            held.append(route)
-            if route.request.post_data_json["kind"] == "reply"
-            else route.continue_()
-        ),
-    )
-    first = "Keep the reader's words in the thread while this reply is being sent."
-    newer = "Keep the next draft separate from the reply still being sent."
-    draft.click()
-    page.keyboard.insert_text(first)
-    page.keyboard.press("ControlOrMeta+Enter")
-    holding(page, held, 1, "the first reply")
-    rendered(page)
-    expect(draft).to_have_js_property("value", "")
-    draft.click()
-    page.keyboard.insert_text(newer)
-    held.pop().continue_()
-    round_trip(page)
-    rendered(page)
-    expect(draft).to_have_js_property("value", newer)
-    page.unroute_all(behavior="wait")
+        when=lambda route: route.request.post_data_json["kind"] == "reply",
+    ) as held:
+        first = "Keep the reader's words in the thread while this reply is being sent."
+        newer = "Keep the next draft separate from the reply still being sent."
+        draft.click()
+        page.keyboard.insert_text(first)
+        page.keyboard.press("ControlOrMeta+Enter")
+        holding(page, held, 1, "the first reply")
+        rendered(page)
+        expect(draft).to_have_js_property("value", "")
+        draft.click()
+        page.keyboard.insert_text(newer)
+        held.pop().continue_()
+        round_trip(page)
+        rendered(page)
+        expect(draft).to_have_js_property("value", newer)

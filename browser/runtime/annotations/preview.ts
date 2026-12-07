@@ -262,7 +262,7 @@ import {
   nativeLayers,
   nativeModalAdmits,
   showNativeLayer,
-} from "../dom/keyboard/layer-stack.js";
+} from "../dom/layer-stack.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
 import { createStateAtom, readAtom } from "../base/state-atom.js";
 import { onDocumentKeyboardFocus } from "../dom/focus-targets.js";

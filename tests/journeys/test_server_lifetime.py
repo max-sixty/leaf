@@ -433,25 +433,50 @@ def test_server_start_hands_the_page_to_a_process_of_its_own(page_dir):
     assert response.headers["Leaf-Server"] == service["server_id"]
 
 
-def test_server_start_forwards_flags_and_returns_service_output(page_dir):
-    """`server start` states nothing about a serve itself. The flags go verbatim
-    to the service it spawns and the account comes back from there, so the
-    lifetime a flag declared and the refusal a running server earns are both that
-    process's own words, carried out with its exit status."""
-    persistent = start_server_command(page_dir, "--lifetime", "persistent")
-    assert persistent.returncode == 0, persistent.stderr
-    assert json.loads(persistent.stdout)["lifetime"] == "persistent"
-    assert read_record(page_dir / "service.json")["lifetime"] == "persistent"
-    assert service_model.page_claim(page_dir) is None
+def test_server_start_forwards_flags_and_restarts_in_place_on_flag_change(page_dir):
+    """`server start` forwards `--lifetime` and `--host` to the service it spawns,
+    restarting in place (preserving the port) when `--host` or `--lifetime persistent`
+    changes how a running server serves, while still refusing `--lifetime persistent`
+    when another live session holds the page."""
+    # Start a session server owned by session-a, then verify another session cannot
+    # upgrade it to persistent (refused before stopping).
+    session_started = start_server_command(page_dir, session_id="session-a")
+    assert session_started.returncode == 0, session_started.stderr
+    session_url = json.loads(session_started.stdout)["url"]
+    session_port = urllib.parse.urlsplit(session_url).port
+    assert read_record(page_dir / "service.json")["lifetime"] == "session"
 
-    refused = start_server_command(page_dir, "--host", "devbox.corp.example")
+    refused = start_server_command(
+        page_dir, "--lifetime", "persistent", session_id="session-b"
+    )
     assert refused.returncode != 0
     said = json.loads(refused.stdout)
-    assert "already serving at" in said["error"]
-    assert "server stop" in said["error"]
-    # A refusal, so a caller reading the URL there reads no URL.
+    assert "leaf page claim" in said["error"]
     assert "url" not in said
-    assert service_model.page_claim(page_dir) is None
+    assert read_record(page_dir / "service.json")["lifetime"] == "session"
+
+    # The owning session upgrades it to persistent in place, keeping the port.
+    upgraded = start_server_command(
+        page_dir, "--lifetime", "persistent", session_id="session-a"
+    )
+    assert upgraded.returncode == 0, upgraded.stderr
+    upgraded_out = json.loads(upgraded.stdout)
+    assert upgraded_out["lifetime"] == "persistent"
+    assert urllib.parse.urlsplit(upgraded_out["url"]).port == session_port
+    assert read_record(page_dir / "service.json")["lifetime"] == "persistent"
+
+    # Changing --host restarts in place on the new hostname, keeping port & lifetime.
+    rehosted = start_server_command(
+        page_dir, "--host", "devbox.corp.example", session_id="session-a"
+    )
+    assert rehosted.returncode == 0, rehosted.stderr
+    rehosted_out = json.loads(rehosted.stdout)
+    parsed = urllib.parse.urlsplit(rehosted_out["url"])
+    assert parsed.hostname == "devbox.corp.example"
+    assert parsed.port == session_port
+    assert rehosted_out["lifetime"] == "persistent"
+    assert read_record(page_dir / "service.json")["host"] == "devbox.corp.example"
+    assert read_record(page_dir / "service.json")["lifetime"] == "persistent"
 
 
 def test_a_sessionless_server_ignores_a_stale_claim_and_requires_explicit_stop(

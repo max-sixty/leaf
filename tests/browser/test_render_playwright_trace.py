@@ -391,7 +391,6 @@ def test_trace_tree_opened_by_the_browser_keeps_its_match(browser, serve):
     assert widget.locator(".lf-trace-tree").evaluate(
         "tree => tree.getBoundingClientRect().top >= innerHeight"
     )
-    user.wait_for_function("() => !lfInputRenderingOpen()")
     revealed = widget.locator(".lf-trace-node").last.evaluate(
         "row => { row.closest('details').open = true;"
         " row.scrollIntoView({block: 'nearest'});"

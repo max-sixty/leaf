@@ -334,7 +334,7 @@ def test_page_check_notes_a_live_server_running_another_leaf(page_dir):
         ]
 
     [noted] = advised("0123456789ab")
-    restart = f"`leaf server stop {page_dir}` then `leaf server start {page_dir}`"
+    restart = f"`leaf server start {page_dir}`"
     served = f"runs the Leaf at {cleanup_model.PLUGIN_ROOT} (0123456789ab)"
     assert served in noted["text"] and restart in noted["text"]
     own = layer_model.running_leaf()["commit"]

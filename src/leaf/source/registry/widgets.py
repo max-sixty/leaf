@@ -228,8 +228,6 @@ def _validate_widget_structure(
                 needs="content",
                 value="markup",
             )
-        if "id" not in required:
-            raise registry_error("reading-role-attr", path, tag, role=layout, attr="id")
         if (layout == "pane" and "label" not in required) or not _typed(
             properties, "label", "string"
         ):
@@ -261,8 +259,6 @@ def _validate_widget_structure(
         raise registry_error(
             "undeclared-attributes", path, tag, key="refers", names=unknown
         )
-    if isinstance(entry.get("visual"), dict) and "id" not in required:
-        raise registry_error("visual-id", path, tag)
     return properties
 
 

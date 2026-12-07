@@ -16,34 +16,38 @@ ROOT = Path(__file__).resolve().parents[2]
 LEAF_COMMAND = (sys.executable, "-m", "leaf")
 
 
-def compile_typescript(root: Path = ROOT) -> None:
-    """Compile changed TypeScript modules in `root` to their sibling `.js` files."""
-    script = root / "build" / "typescript.mjs"
-    if not script.is_file():
-        return
+def _typescript(script: Path, *args: str, cwd: Path | None = None) -> None:
     result = subprocess.run(
-        ["node", str(script)],
-        cwd=root,
+        ["node", str(script), *args],
+        cwd=cwd,
         capture_output=True,
         text=True,
     )
     if result.returncode:
         detail = (result.stderr or result.stdout).strip()
-        raise RuntimeError(detail or "node build/typescript.mjs failed")
+        flags = f" {' '.join(args[:1])}" if args else ""
+        raise RuntimeError(detail or f"node build/typescript.mjs{flags} failed")
+
+
+def compile_typescript(root: Path = ROOT) -> None:
+    """Compile changed TypeScript modules in `root` to their sibling `.js` files."""
+    script = root / "build" / "typescript.mjs"
+    if script.is_file():
+        _typescript(script, cwd=root)
 
 
 def check_typescript(root: Path = ROOT) -> None:
     """Refuse a tree, this checkout or a copy of it such as an arm's plugin payload,
     whose compiled `.js` outputs are stale, missing or diverged, as this checkout's
     build judges them."""
-    result = subprocess.run(
-        ["node", str(ROOT / "build" / "typescript.mjs"), "--check", str(root)],
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode:
-        detail = (result.stderr or result.stdout).strip()
-        raise RuntimeError(detail or "node build/typescript.mjs --check failed")
+    _typescript(ROOT / "build" / "typescript.mjs", "--check", str(root))
+
+
+def ensure_typescript(root: Path = ROOT) -> None:
+    """Compile any missing or out-of-date TypeScript outputs in `root` and remove
+    orphans, refusing if a differing `.js` was hand-edited or lacks the compiled
+    banner."""
+    _typescript(ROOT / "build" / "typescript.mjs", "--ensure", str(root))
 
 
 def typescript_modules(root: Path = ROOT) -> list[Path]:

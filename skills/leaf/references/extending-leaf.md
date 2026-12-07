@@ -59,9 +59,9 @@ Non-`$` keys in `registry.json` declare `lf-*` tags with `description`, a valid
 strings), `owners`, `content` (`"markup"`, `"members"`, `"data"`, `"markdown"`,
 `"empty"`), `verbs`, `awaits`, `inputs`, `outputs`, `views`, `bound`, `visual`,
 `refers`, or `instructions`. Leaf supplies `"type": "object"`,
-`"additionalProperties": false`, standard global attributes, and `id` as a string. Put
-`"id"` in `attributes.required` on any tag that records `verbs` (or asks unconditionally),
-since instances without an `id` receive no `state` and cannot record actions.
+`"additionalProperties": false`, standard global attributes, and `id` as a string, and
+auto-requires `id` on any tag declaring `verbs`, `awaits`, `views`, `reading-role`, or
+`visual`.
 
 - **CSS-only widgets** need only `registry.json` and CSS — omit `widgets/<tag>.js` and
   omit `verbatim` (comments already quote across un-upgraded markup).

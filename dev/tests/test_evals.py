@@ -520,7 +520,7 @@ def test_eval_command_delegates_configuration_and_status_to_promptfoo(
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setattr(arms, "build_arm", build_arm)
     # The stand-in head holds no TypeScript to check.
-    monkeypatch.setattr(arms, "check_typescript", lambda root: None)
+    monkeypatch.setattr(arms, "ensure_typescript", lambda root: None)
     # A stored run lasts as long as its link: one whose worktree is gone goes, one
     # whose link remains stays.
     store = tmp_path / "state" / "leaf-dev" / "eval"

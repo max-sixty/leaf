@@ -1,13 +1,11 @@
 /* Both arms ask the same host model for the same request under different output
- * contracts. The component owns each arm's progress and settles the comparison
- * after both previews have started or failed. The form and result sections are
- * authored, so one Mount finds them from the builder it draws in and follows the
- * component’s display at those nodes. Each
- * preview Mount reveals its own frame before reporting readiness. The words in the
- * request field are the `draft` member, kept in the tab (`members`), so a reload
- * starts the field with them. */
+ * contracts. The component owns each arm's progress, renders the authored form and
+ * comparison lanes declaratively via `drawSource`, shares the current request and
+ * instructions documents with `<lf-generated-document>` children via
+ * `BuilderDocumentsShare`, and keeps the typed request in tab-scoped `Kept` state. */
 import {
   Command,
+  Component,
   Effect,
   Html,
   Mount,
@@ -19,14 +17,12 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
+  drawSource,
   Generate,
-  Members,
+  Kept,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { dressCode } from "/runtime/widget-api.js";
-import { strictRef } from "/runtime/lib/effect-helpers.js";
-import { isHTML } from "/runtime/lib/shadow-tree.js";
-import { keepsText } from "/runtime/lib/keeps.js";
 import { stagePreview, stageLeafPreview } from "../preview.js";
 import * as catalog from "../catalog.js";
 
@@ -59,30 +55,7 @@ const approaches = {
 /** @type {("leaf" | "html")[]} */
 const names = ["leaf", "html"];
 const Name = Schema.Literals(names);
-// An authored part the builder writes into, which the page must hold.
-const Part = strictRef(isHTML);
-const Form = Schema.Struct({
-  form: strictRef((node) => isHTML(node, "form")),
-  field: strictRef((node) => isHTML(node, "textarea")),
-  button: strictRef((node) => isHTML(node, "button")),
-  status: Part,
-});
-const Region = Schema.Struct({
-  section: Part,
-  status: Part,
-  clock: Part,
-  metrics: Part,
-  error: Part,
-  preview: Part,
-  empty: Part,
-  request: Part,
-  instructions: Part,
-  code: Part,
-  compiled: Schema.NullOr(Part),
-  css: Schema.NullOr(Part),
-  js: Schema.NullOr(Part),
-});
-const Regions = Schema.Struct({ leaf: Region, html: Region });
+
 const Output = Schema.Struct({
   code: Schema.String,
   compiled: Schema.String,
@@ -106,14 +79,11 @@ const Lane = Schema.Struct({
   generatedAt: Schema.Number,
   finishedAt: Schema.Number,
 });
-// The authored nodes the Mounts work on, which `inputs` checks are all there.
-const Authored = Schema.Struct({ form: Form, regions: Regions });
-const Props = Schema.Struct({ exhibit: widgetProps.exhibit, kept: widgetProps.kept });
+const Props = Schema.Struct({ ...widgetProps });
 const Lanes = Schema.Struct({ leaf: Lane, html: Lane });
 const Model = Schema.Struct({
   request: Schema.NullOr(Schema.String),
-  // The words in the request field, once the reader has typed there or the tab kept
-  // some.
+  // The words in the request field, once the reader has typed there or the tab kept some.
   draft: Schema.NullOr(Schema.String),
   start: Schema.Number,
   now: Schema.Number,
@@ -136,6 +106,7 @@ const waiting = ({ phase }) => phase === "generating" || phase === "rendering";
 const comparing = (lanes) => names.some((name) => waiting(lanes[name]));
 /** @param {number} ms */
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
+
 const Message = UiSchema.TaggedEnum({
   Typed: { text: Schema.String },
   Submitted: { input: Schema.String, at: Schema.Number },
@@ -160,19 +131,27 @@ const Message = UiSchema.TaggedEnum({
   },
 });
 
-const LaneDisplay = Schema.Struct({
-  status: Schema.String,
-  clock: Schema.String,
-  metrics: Schema.String,
-  error: Schema.String,
-  ready: Schema.Boolean,
-  output: Schema.NullOr(Output),
+/** Share key publishing the generated request and instructions text by element id to
+ *  descendant `<lf-generated-document>` widgets. */
+export const BuilderDocumentsShare = Component.sharedKey({
+  name: "WidgetBuilderDocuments",
+  schema: Schema.Record(Schema.String, Schema.String),
 });
-const Display = Schema.Struct({
-  request: Schema.NullOr(Schema.String),
-  busy: Schema.Boolean,
-  status: Schema.String,
-  lanes: Schema.Struct({ leaf: LaneDisplay, html: LaneDisplay }),
+
+const BuilderDocumentsScope = Html.component({
+  name: "WidgetBuilderDocuments",
+  props: Schema.Struct({ docs: Schema.Record(Schema.String, Schema.String) }),
+  model: Schema.Null,
+  message: Schema.Never,
+  shares: {
+    key: BuilderDocumentsShare,
+    schema: Schema.Record(Schema.String, Schema.String),
+    value: ({ props }) => props.docs,
+  },
+}).make({
+  init: () => null,
+  update: {},
+  parts: () => ({}),
 });
 
 /** @param {typeof Model.Type} model */
@@ -220,150 +199,125 @@ function displayOf({ request, start, now, lanes }) {
   };
 }
 
-/** @param {HTMLElement} element @param {string} text */
-function holdDocument(element, text) {
-  if (Reflect.get(element, "document") === text) return;
-  Reflect.set(element, "document", text);
-  element.dispatchEvent(new Event("change"));
-}
-
-/** @param {typeof Region.Type} region @param {typeof Output.Type | null} output */
-function writeListings(region, output) {
-  /** @type {[HTMLElement | null, string][]} */
-  const listings = [
-    [region.code, output?.code ?? "No output yet."],
-    [region.compiled, output?.compiled || "No source yet."],
-    [region.css, output?.css ?? "No output yet."],
-    [region.js, output?.js ?? "No output yet."],
-  ];
-  let changed = false;
-  for (const [listing, text] of listings) {
-    if (!listing || listing.textContent === text) continue;
-    keepsText(listing, text);
-    delete listing.dataset.lfSyntax;
-    changed = true;
-  }
-  if (changed && output) void dressCode(region.section);
-}
-
-// The page authors the controls, text and source slots, which the view cannot draw
-// into. One Mount listens to the native form and reflects the current display there.
-const PresentBuilder = Mount.makeStream(
-  "PresentWidgetBuilder",
-  {
-    args: {
-      initialRequest: Schema.NullOr(Schema.String),
-      display: Display,
-    },
-  },
-  (marker, { initialRequest }, changes) =>
+// Restores a tab-kept draft into the uncontrolled textarea once on mount without
+// interfering with live typing, and captures form submission.
+const BindBuilderForm = Mount.makeStream(
+  "BindWidgetBuilderForm",
+  { args: { initialRequest: Schema.NullOr(Schema.String) } },
+  (form, { initialRequest }) =>
     Stream.callback((queue) =>
       Effect.gen(function* () {
-        const { form, regions } = authoredOf(
-          /** @type {HTMLElement} */ (marker.closest("lf-widget-builder")),
+        const field = /** @type {HTMLTextAreaElement | null} */ (
+          form.querySelector("#widget-request")
         );
+        if (field && initialRequest !== null) field.value = initialRequest;
         const controller = new AbortController();
         const { signal } = controller;
         yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
-        if (initialRequest !== null) form.field.value = initialRequest;
-        for (const name of names) {
-          holdDocument(regions[name].instructions, approaches[name].instructions);
-          holdDocument(regions[name].request, "No generation yet.");
-        }
-        form.field.addEventListener(
-          "input",
-          () => {
-            Queue.offerUnsafe(queue, Message.Typed({ text: form.field.value }));
-          },
-          { signal },
-        );
-        form.form.addEventListener(
+        form.addEventListener(
           "submit",
           (event) => {
             event.preventDefault();
+            const current = /** @type {HTMLTextAreaElement | null} */ (
+              form.querySelector("#widget-request")
+            );
             Queue.offerUnsafe(
               queue,
               Message.Submitted({
-                input: form.field.value.trim(),
+                input: current?.value.trim() ?? "",
                 at: performance.now(),
               }),
             );
           },
           { signal },
         );
-        yield* Stream.runForEach(changes, ({ display }) =>
-          Effect.sync(() => {
-            form.button.toggleAttribute("disabled", display.busy);
-            keepsText(form.status, display.status);
-            for (const name of names) {
-              const region = regions[name];
-              const lane = display.lanes[name];
-              if (display.request !== null) {
-                holdDocument(region.request, display.request);
-                writeListings(region, lane.output);
-              }
-              keepsText(region.status, lane.status);
-              keepsText(region.clock, lane.clock);
-              keepsText(region.metrics, lane.metrics);
-              keepsText(region.error, lane.error);
-              region.error.toggleAttribute("hidden", !lane.error);
-              region.empty.toggleAttribute("hidden", lane.ready);
-            }
-          }),
-        );
       }),
     ),
 );
 
-// A preview belongs inside its authored lf-sample, which the component's light-DOM
-// view cannot reach. The Mount owns the frame and its listeners until the arm fails,
-// a new request clears it, or the builder closes. Ready keeps the same mount and frame.
+const DressListing = Mount.make(
+  "DressWidgetBuilderListing",
+  { args: { text: Schema.String } },
+  (pre, _initial, changes) =>
+    Stream.runForEach(changes, () =>
+      Effect.sync(() => {
+        const code = pre.querySelector("code");
+        if (code instanceof HTMLElement) delete code.dataset.lfSyntax;
+        void dressCode(pre);
+      }),
+    ).pipe(Effect.as(Component.noop)),
+);
+
+// Stages the generated iframe inside its lane's authored `<lf-sample>` preview container
+// and keeps the empty placeholder hidden while ready.
 const Preview = Mount.makeStream(
   "WidgetBuilderPreview",
   {
-    args: { name: Name, output: Output, start: Schema.Number },
+    args: {
+      name: Name,
+      output: Output,
+      start: Schema.Number,
+      ready: Schema.Boolean,
+    },
   },
-  (marker, { name, output, start }) =>
-    Stream.callback((queue) => {
-      const { preview: container } = authoredOf(
-        /** @type {HTMLElement} */ (marker.closest("lf-widget-builder")),
-      ).regions[name];
-      /** @param {unknown} error */
-      const failed = (error) => {
-        Queue.offerUnsafe(
-          queue,
-          Message.PreviewFailed({
-            name,
-            start,
-            error: error instanceof Error ? error.message : String(error),
-            at: performance.now(),
+  (marker, { name, output, start }, changes) =>
+    Stream.callback((queue) =>
+      Effect.gen(function* () {
+        const host = marker.closest("lf-widget-builder");
+        const section = host?.querySelector(`[data-approach="${name}"]`);
+        const container = /** @type {HTMLElement | null} */ (
+          section?.querySelector('[data-part="preview"]') ?? null
+        );
+        if (!container) return;
+        const empty = /** @type {HTMLElement | null} */ (
+          section?.querySelector('[data-part="empty"]') ?? null
+        );
+        /** @param {unknown} error */
+        const failed = (error) => {
+          Queue.offerUnsafe(
+            queue,
+            Message.PreviewFailed({
+              name,
+              start,
+              error: error instanceof Error ? error.message : String(error),
+              at: performance.now(),
+            }),
+          );
+        };
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            const staged =
+              name === "leaf"
+                ? stageLeafPreview(container, output.compiled, failed)
+                : stagePreview(
+                    container,
+                    { html: output.code, css: output.css, js: output.js },
+                    failed,
+                  );
+            staged.ready.then(() => {
+              staged.frame.removeAttribute("data-staging");
+              staged.frame.inert = false;
+              staged.frame.removeAttribute("aria-hidden");
+              Queue.offerUnsafe(
+                queue,
+                Message.PreviewReady({ name, start, at: performance.now() }),
+              );
+            }, failed);
+            return staged;
+          }),
+          (staged) =>
+            Effect.sync(() => {
+              empty?.toggleAttribute("hidden", false);
+              staged.dispose();
+            }),
+        );
+        yield* Stream.runForEach(changes, ({ ready }) =>
+          Effect.sync(() => {
+            empty?.toggleAttribute("hidden", ready);
           }),
         );
-      };
-      return Effect.acquireRelease(
-        Effect.sync(() => {
-          const staged =
-            name === "leaf"
-              ? stageLeafPreview(container, output.compiled, failed)
-              : stagePreview(
-                  container,
-                  { html: output.code, css: output.css, js: output.js },
-                  failed,
-                );
-          staged.ready.then(() => {
-            staged.frame.removeAttribute("data-staging");
-            staged.frame.inert = false;
-            staged.frame.removeAttribute("aria-hidden");
-            Queue.offerUnsafe(
-              queue,
-              Message.PreviewReady({ name, start, at: performance.now() }),
-            );
-          }, failed);
-          return staged;
-        }),
-        (staged) => Effect.sync(() => staged.dispose()),
-      );
-    }),
+      }),
+    ),
 );
 
 const Clock = Subscription.make(
@@ -444,20 +398,130 @@ function changeLane($, name, change) {
   });
 }
 
+const LISTING_META = {
+  "leaf-code": {
+    lane: "leaf",
+    part: "code",
+    lang: "language-json",
+    fallback: "No output yet.",
+  },
+  "leaf-compiled": {
+    lane: "leaf",
+    part: "compiled",
+    lang: "language-html",
+    fallback: "No source yet.",
+  },
+  "html-code": {
+    lane: "html",
+    part: "code",
+    lang: "language-html",
+    fallback: "No output yet.",
+  },
+  "html-css": {
+    lane: "html",
+    part: "css",
+    lang: "language-css",
+    fallback: "No output yet.",
+  },
+  "html-js": {
+    lane: "html",
+    part: "js",
+    lang: "language-javascript",
+    fallback: "No output yet.",
+  },
+};
+
+/** Recursively decorate authored builder markup from pure display state. */
+function drawBuilderNode(h, node, display, initialRequest, exhibit, activeLane) {
+  if (typeof node === "string") return node;
+  const id = node.attrs.id ?? "";
+
+  if (node.tag === "form" && id === "widget-form") {
+    const children = node.children.map((child) =>
+      drawBuilderNode(h, child, display, initialRequest, exhibit, activeLane),
+    );
+    if (exhibit) return drawSource(h, node, { children });
+    return h.form
+      .key(node.key)
+      .attrs(node.attrs)
+      .prop("lfSourceNode", node)
+      .onMount(BindBuilderForm({ initialRequest }))
+      .children(children);
+  }
+
+  if (node.tag === "textarea" && id === "widget-request") {
+    return drawSource(h, node, {
+      on: exhibit
+        ? undefined
+        : { input: ({ value }) => Message.Typed({ text: value }) },
+    });
+  }
+
+  if (node.tag === "button" && id === "widget-generate") {
+    return drawSource(h, node, {
+      attrs: { disabled: display.busy ? "" : null },
+    });
+  }
+
+  if (id === "widget-status") {
+    return drawSource(h, node, { children: display.status });
+  }
+
+  if (node.tag === "pre" && Object.hasOwn(LISTING_META, id)) {
+    if (display.request === null) return drawSource(h, node);
+    const meta = LISTING_META[id];
+    const output = display.lanes[meta.lane].output;
+    const text = output?.[meta.part] || meta.fallback;
+    return h.pre
+      .key(node.key)
+      .attrs(node.attrs)
+      .prop("lfSourceNode", node)
+      .onMount(DressListing({ text }))
+      .children(
+        h.code
+          .key(meta.part)
+          .class(meta.lang)
+          .attr("data-part", meta.part)
+          .children(text),
+      );
+  }
+
+  const nextLane =
+    node.attrs["data-approach"] === "leaf" || node.attrs["data-approach"] === "html"
+      ? node.attrs["data-approach"]
+      : activeLane;
+
+  if (nextLane) {
+    const lane = display.lanes[nextLane];
+    const part = node.attrs["data-part"];
+    if (part === "status") return drawSource(h, node, { children: lane.status });
+    if (part === "clock") return drawSource(h, node, { children: lane.clock });
+    if (part === "metrics") return drawSource(h, node, { children: lane.metrics });
+    if (part === "error") {
+      return drawSource(h, node, {
+        attrs: { hidden: lane.error ? null : "" },
+        children: lane.error,
+      });
+    }
+  }
+
+  // Stop descending into declared child widgets (`lf-sample`, `lf-generated-document`, etc.)
+  // so their own `Seat`s draw them directly.
+  if (node.tag.includes("-") || !node.children.length || node.markup !== undefined)
+    return drawSource(h, node);
+
+  return drawSource(h, node, {
+    children: node.children.map((child) =>
+      drawBuilderNode(h, child, display, initialRequest, exhibit, nextLane),
+    ),
+  });
+}
+
 export const WidgetBuilder = Html.component({
   name: "WidgetBuilder",
   props: Props,
   model: Model,
   message: Message,
-  reads: {
-    members: {
-      owner: Members,
-      optional: true,
-      // The words in the request field, which the tab keeps. Where the tab kept none,
-      // it gives none until the reader types.
-      report: ({ draft }) => ({ draft: draft ?? undefined }),
-    },
-  },
 }).make({
   init: ({ props }) => ({
     request: null,
@@ -467,7 +531,13 @@ export const WidgetBuilder = Html.component({
     lanes: { leaf: idle, html: idle },
   }),
   update: {
-    Typed: ($, { text }) => $.evolve({ draft: text }),
+    Typed: ($, { text }) => {
+      const next = $.evolve({ draft: text });
+      const id = $.props.id;
+      return id
+        ? next.run(Kept.set({ id, name: "draft", scope: $.props.scope }, text))
+        : next;
+    },
     Submitted: ($, { input, at }) => {
       if ($.props.exhibit || !input || comparing($.model.lanes)) return $.model;
       /** @type {typeof Lane.Type} */
@@ -502,73 +572,50 @@ export const WidgetBuilder = Html.component({
   },
   subscriptions: ({ model }) => [comparing(model.lanes) ? Clock : null],
   view: (h, model) => {
-    const marker = h.div.attr("hidden", "");
-    if (h.props.exhibit) return marker;
-    return marker
-      .onMount(
-        PresentBuilder({
-          initialRequest: keptDraft(h.props),
-          display: displayOf(model),
-        }),
-      )
-      .children(
-        names.map((name) => {
-          const { phase, output } = model.lanes[name];
-          return output && (phase === "rendering" || phase === "ready")
-            ? h.span.key(`${name}:${model.start}`).onMount(
-                Preview({
-                  name,
-                  output,
-                  start: model.start,
+    const exhibit = Boolean(h.props.exhibit);
+    const display = displayOf(model);
+    const initialRequest = keptDraft(h.props);
+    const requestDoc = model.request ?? "No generation yet.";
+    const docs = {
+      "leaf-instructions": approaches.leaf.instructions,
+      "leaf-request": requestDoc,
+      "html-instructions": approaches.html.instructions,
+      "html-request": requestDoc,
+    };
+    return BuilderDocumentsScope(h, {
+      props: { docs },
+      view: () =>
+        h.div.style({ display: "contents" }).children(
+          h.div
+            .attr("data-lf-authored", "")
+            .style({ display: "contents" })
+            .children(
+              (h.props.children ?? []).map((child) =>
+                drawBuilderNode(h, child, display, initialRequest, exhibit, null),
+              ),
+            ),
+          exhibit
+            ? null
+            : h.div.attr("hidden", "").children(
+                names.map((name) => {
+                  const { phase, output } = model.lanes[name];
+                  return output && (phase === "rendering" || phase === "ready")
+                    ? h.span.key(`${name}:${model.start}`).onMount(
+                        Preview({
+                          name,
+                          output,
+                          start: model.start,
+                          ready: phase === "ready",
+                        }),
+                      )
+                    : null;
                 }),
-              )
-            : null;
-        }),
-      );
+              ),
+        ),
+    });
   },
 });
 
-/** @param {HTMLElement} host @param {typeof Name.Type} name */
-function readRegion(host, name) {
-  const section = host.querySelector(`[data-approach="${name}"]`);
-  /** @param {string} key */
-  const part = (key) => section?.querySelector(`[data-part="${key}"]`);
-  return {
-    section,
-    status: part("status"),
-    clock: part("clock"),
-    metrics: part("metrics"),
-    error: part("error"),
-    preview: part("preview"),
-    empty: part("empty"),
-    request: part("request"),
-    instructions: part("instructions"),
-    code: part("code"),
-    compiled: part("compiled"),
-    css: part("css"),
-    js: part("js"),
-  };
-}
-
-const readAuthored = Schema.decodeUnknownSync(Authored);
-
-/** The builder's authored form and result sections, or a thrown error naming the part
- * the page lacks. @param {HTMLElement} host */
-const authoredOf = (host) =>
-  readAuthored({
-    form: {
-      form: host.querySelector("#widget-form"),
-      field: host.querySelector("#widget-request"),
-      button: host.querySelector("#widget-generate"),
-      status: host.querySelector("#widget-status"),
-    },
-    regions: { leaf: readRegion(host, "leaf"), html: readRegion(host, "html") },
-  });
-
-defineWidget("lf-widget-builder", WidgetBuilder, {
-  members: { draft: { kept: true } },
-  inputs: (host) => {
-    authoredOf(host);
-    return {};
-  },
+export default defineWidget("lf-widget-builder", WidgetBuilder, {
+  kept: ["draft"],
 });

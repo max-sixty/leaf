@@ -29,21 +29,55 @@ const reading = (value) => ({
 /** @param {string} id @param {object} [more] */
 const card = (id, more = {}) => ({ id, title: id, shows: null, choice: null, ...more });
 
-const props = {
-  exhibit: false,
-  columns: [
-    { id: "todo", label: "Todo", value: "" },
-    { id: "doing", label: "Doing", value: "next" },
-    { id: "done", label: "Done", value: "later" },
-  ],
-  cards: [card("heater"), card("baffle"), card("camera")],
-  state: reading({ todo: ["heater", "baffle"], doing: ["camera"], done: [] }),
+/** @param {any[]} columns @param {any[]} cards */
+const boardChildren = (columns, cards) =>
+  columns.map((col, ci) => ({
+    tag: "lf-column",
+    key: col.id,
+    attrs: { id: col.id, label: col.label, ...(col.value ? { value: col.value } : {}) },
+    children:
+      ci === 0
+        ? cards.map((c) => ({
+            tag: "lf-card",
+            key: c.id,
+            attrs: { id: c.id, label: c.title, ...(c.shows ? { shows: c.shows } : {}) },
+            children: [],
+          }))
+        : [],
+  }));
+
+const defaultColumns = [
+  { id: "todo", label: "Todo", value: "" },
+  { id: "doing", label: "Doing", value: "next" },
+  { id: "done", label: "Done", value: "later" },
+];
+const defaultCards = [card("heater"), card("baffle"), card("camera")];
+
+const makeProps = (given = {}) => {
+  const columns = given.columns ?? defaultColumns;
+  const cards = given.cards ?? defaultCards;
+  return {
+    id: "board",
+    attrs: { id: "board" },
+    exhibit: given.exhibit ?? false,
+    children: boardChildren(columns, cards),
+    state:
+      given.state ??
+      reading({ todo: ["heater", "baffle"], doing: ["camera"], done: [] }),
+  };
 };
+
+const props = makeProps();
 
 /** @param {object} given @param {(s: any) => void} story */
 const tell = (given, story) =>
   Effect.gen(function* () {
-    story(yield* Story.make(Board, { ...props, ...given }));
+    const s = yield* Story.make(Board, makeProps(given));
+    for (const c of given.cards ?? []) {
+      if (c.shows && c.choice !== undefined)
+        s.send(BoardMessage.CardChoice({ card: c.id, choice: c.choice }));
+    }
+    story(s);
   }).pipe(Effect.scoped, Effect.runSync);
 
 const said = (/** @type {string} */ words) => Announce.make({ words });
@@ -327,6 +361,7 @@ test("a card showing a choice asks its owner for the column's value, past a colu
         .expectExact(
           AskOwner.make({
             card: "rail",
+            owner: "rail-choice",
             value: "next",
             says: "Moved “rail” to Doing",
           }),
@@ -348,8 +383,8 @@ test("a card showing a choice stands where the choice puts it, whatever the boar
   ));
 
 test("board card placement and drag/press invariants hold across every gesture interleaving", () => {
-  const columnIds = new Set(props.columns.map((c) => c.id));
-  const cardIds = props.cards.map((c) => c.id).sort();
+  const columnIds = new Set(defaultColumns.map((c) => c.id));
+  const cardIds = defaultCards.map((c) => c.id).sort();
   const explored = Story.explore(Board, props, {
     messages: [
       BoardMessage.PressedGrab({ card: "heater" }),

@@ -225,8 +225,32 @@ export function keepAcross(
   let pending:
     | { restore: ReturnType<typeof holdFocus>; drawn: Promise<void> }
     | undefined;
+  let captured:
+    | { restore: ReturnType<typeof holdFocus>; stays: Element | null }
+    | undefined;
+  let commitWaiters: Array<() => void> = [];
   const latestDrawn = () => pending?.drawn;
   return {
+    /** Synchronously capture focus by `keep.key` BEFORE Effect UI mutates DOM;
+     *  paired with `commit()` once the DOM update has actually committed. */
+    capture() {
+      const restore = holdFocus(scope, keep) ?? captured?.restore ?? null;
+      const stays = restore && focused(readAtom) === scope ? deepFocus() : null;
+      captured = { restore, stays };
+    },
+    /** Restore captured focus and invoke `latest` strictly AFTER DOM commit. */
+    commit() {
+      const held = captured;
+      captured = undefined;
+      if (held && (!held.stays || deepFocus() !== held.stays))
+        held.restore?.(...standIns);
+      latest?.();
+      if (commitWaiters.length) {
+        const waiters = commitWaiters;
+        commitWaiters = [];
+        for (const resolve of waiters) resolve();
+      }
+    },
     drawn(): Promise<void> {
       const restore = holdFocus(scope, keep) ?? pending?.restore ?? null;
       // A user on `scope` itself, as on a text field whose placeholder a view draws
@@ -248,9 +272,22 @@ export function keepAcross(
       pending = { restore, drawn };
       return drawn;
     },
-    committed: () => latestDrawn() ?? Promise.resolve(),
+    committed: (): Promise<void> => {
+      if (pending) return pending.drawn;
+      if (captured)
+        return new Promise<void>((resolve) => {
+          commitWaiters.push(resolve);
+        });
+      return Promise.resolve();
+    },
     cancel() {
       pending = undefined;
+      captured = undefined;
+      if (commitWaiters.length) {
+        const waiters = commitWaiters;
+        commitWaiters = [];
+        for (const resolve of waiters) resolve();
+      }
     },
   };
 }
@@ -402,10 +439,12 @@ export const adoptNodes = (
   {
     release = (nodes) => takeOut(element, nodes),
     placing,
+    placed,
     failed,
   }: {
     release?: (nodes: readonly Node[]) => void;
     placing?: (nodes: readonly Node[]) => void;
+    placed?: (nodes: readonly Node[]) => void;
     failed?: (error: unknown) => void;
   } = {},
 ) => {
@@ -421,12 +460,18 @@ export const adoptNodes = (
       const next = new Map(nodes.map((node) => [node, placedBy(node)] as const));
       takeOut(
         element,
-        [...held].flatMap(([node, placed]) => (next.has(node) ? [] : placed)),
+        [...held].flatMap(([node, placedNodes]) => (next.has(node) ? [] : placedNodes)),
       );
       held = next;
-      if (!failed) return leadChildren(element, [...next.values()].flat());
+      const ordered = [...next.values()].flat();
+      if (!failed) {
+        leadChildren(element, ordered);
+        placed?.(ordered);
+        return;
+      }
       try {
-        leadChildren(element, [...next.values()].flat());
+        leadChildren(element, ordered);
+        placed?.(ordered);
       } catch (error) {
         failed(error);
       }

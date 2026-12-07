@@ -447,7 +447,7 @@ def test_a_put_away_draft_dots_the_leaf_grey(browser, serve):
 def test_a_draft_stands_in_the_margin_where_it_is_about(browser, serve):
     """A new comment draft stands as its own margin entry in draft ink, while a reply
     or rewrite draft on an open thread dots the thread's entry grey and keeps one
-    Page Map row searchable by the draft's words."""
+    Page Map row marked Draft."""
     page = open_page(browser, serve(LONG_PAGE, anchored=[("p41", "Paragraph 41.")]))
     field = page.locator(".lf-fab-input")
     drafts = page.locator('.lf-margin-face[data-lf-kinds="draft"]')
@@ -488,13 +488,13 @@ def test_a_draft_stands_in_the_margin_where_it_is_about(browser, serve):
     ink = "n => getComputedStyle(n.querySelector('.lf-margin-entry-icon')).color"
     assert thread.evaluate(ink) not in drafts.evaluate_all(f"ns => ns.map({ink})")
 
-    # Page Map keeps one row for the thread and finds it by its reply draft's words.
+    # Page Map keeps one row for the thread, marked Draft.
     page.evaluate("() => document.activeElement?.blur()")
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
     search = page.locator(".lf-page-map-search input")
     expect(search).to_be_focused()
-    search.fill("zirconium")
+    search.fill("Paragraph 41")
     rows = page.locator(".lf-page-map-list .lf-page-map-action:visible")
     expect(rows).to_have_count(1)
     expect(rows.first).to_have_accessible_name(re.compile("^Open thread:"))
@@ -641,8 +641,23 @@ def test_drafts_stand_by_their_own_passage_and_outlast_a_resolved_thread(
     expect(reply).to_be_focused()
     write(reply, "A reply left unsent.")
     page.locator(".lf-margin-preview .lf-resolve").click()
-    expect(page.locator('.lf-margin-face[data-lf-kinds~="comment"]')).to_have_count(0)
-    expect(drafts).to_have_count(3)
+    # Resolving a thread that holds an unsent reply keeps the thread's own grey-dotted
+    # margin marker rather than turning it into a standalone draft marker.
+    thread_marker = page.locator('.lf-margin-face[data-lf-kinds~="comment"]')
+    expect(thread_marker).to_have_count(1)
+    expect(thread_marker).to_have_accessible_name(re.compile(r"Resolved · Draft"))
+    expect(thread_marker.locator(".lf-unread-dot")).to_have_attribute(
+        "data-lf-drafts", ""
+    )
+    expect(drafts).to_have_count(2)
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-margin-preview")).not_to_be_visible()
+    expect(thread_marker).to_have_count(1)
+    expect(thread_marker).to_have_accessible_name(re.compile(r"Resolved · Draft"))
+    expect(thread_marker.locator(".lf-unread-dot")).to_have_attribute(
+        "data-lf-drafts", ""
+    )
+    expect(drafts).to_have_count(2)
 
 
 def test_a_delayed_draft_close_yields_to_a_newer_page_selection(browser, serve):
@@ -741,40 +756,84 @@ def test_commenting_on_the_same_selection_preserves_the_existing_suggestion(
 def datum_draft_url(serve, *, identified=False):
     """Serve a projected subject whose rendering can change independently of its identity."""
     module = """
-import { keeps, keepsText } from '/runtime/lib/keeps.js';
-import { CONNECT } from '/runtime/lib/widget-events.js';
-customElements.define('lf-draft-subject', class extends HTMLElement {
-  #datum = null;
-  words = 'Original datum words.';
-  key = 'datum';
-  connectedCallback() {
-    this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
-    if (this._init) return; this._init = true;
-    const p = document.createElement('p');
-    p.setAttribute('data-lf-datum-label', 'Datum');
-    IDENTITY
-    const other = document.createElement('p');
-    other.textContent = 'Other words in the same widget.';
-    this.#datum = p;
-    this.replaceChildren(p, other);
-    this.#draw();
-  }
-  show(words, key = 'datum') {
-    this.words = words;
-    this.key = key;
-    this.#draw();
-  }
-  #draw() {
-    if (!this.#datum) return;
-    keeps(this.#datum, 'data-lf-datum', this.key);
-    keepsText(this.#datum, this.words);
-    this.dispatchEvent(new CustomEvent('drawn', {detail: {value: this.words}}));
-  }
+import { Component, Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+
+const Message = UiSchema.TaggedEnum({
+  Show: { words: Schema.String, key: Schema.String },
 });
+
+const AttachShow = Mount.makeStream('test/DraftSubjectShow', {}, (node) =>
+  Stream.callback((queue) =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const host = node.closest('lf-draft-subject');
+        if (host) {
+          host.show = (words, key = 'datum') =>
+            Queue.offerUnsafe(queue, Message.Show({ words, key }));
+        }
+        return host;
+      }),
+      (host) =>
+        Effect.sync(() => {
+          if (host) delete host.show;
+        }),
+    ),
+  ),
+);
+
+const ReportDrawn = Mount.make(
+  'test/DraftSubjectDrawn',
+  { args: { words: Schema.String, key: Schema.String } },
+  (node, initial, changes) =>
+    Effect.sync(() => {
+      node.closest('lf-draft-subject')?.dispatchEvent(
+        new CustomEvent('drawn', { detail: { value: initial.words } }),
+      );
+    }).pipe(
+      Effect.andThen(
+        Stream.runForEach(Stream.drop(changes, 1), ({ words }) =>
+          Effect.sync(() => {
+            node.closest('lf-draft-subject')?.dispatchEvent(
+              new CustomEvent('drawn', { detail: { value: words } }),
+            );
+          }),
+        ),
+      ),
+      Effect.as(Component.noop),
+    ),
+);
+
+const DraftSubject = Html.component({
+  name: 'DraftSubject',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({ words: Schema.String, key: Schema.String }),
+  message: Message,
+}).make({
+  init: () => ({ words: 'Original datum words.', key: 'datum' }),
+  update: {
+    Show: ($, { words, key }) => $.evolve({ words, key }),
+  },
+  view: (h, model) =>
+    h.div
+      .style({ display: 'contents' })
+      .onMount(AttachShow())
+      .onMount(ReportDrawn({ words: model.words, key: model.key }))
+      .children(
+        h.p
+          .attr('data-lf-datum-label', 'Datum')
+          .attr('data-lf-datum', model.key)
+          .attr('data-lf-identity', IDENTITY)
+          .children(model.words),
+        h.p.children('Other words in the same widget.'),
+      ),
+});
+
+export default defineWidget('lf-draft-subject', DraftSubject);
 """
     module = module.replace(
         "IDENTITY",
-        "p.setAttribute('data-lf-identity', 'subject');" if identified else "",
+        "'subject'" if identified else "undefined",
     )
     return serve(
         leaf_page("Datum draft", '<lf-draft-subject id="subject"></lf-draft-subject>'),

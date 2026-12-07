@@ -6,20 +6,18 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
+import { walkSource } from "/runtime/readings/authored-tree.js";
 import {
   Playground,
   PlaygroundMessage as Message,
 } from "../../packages/playground/widgets/lf-playground.js";
 
-/** A text field named `name` whose authored value is `value`. */
-const field = (name, value) => ({
-  name,
-  kind: "text",
-  quoted: true,
-  options: [],
-  input: { name, value },
-  initial: value,
-});
+const parseChildren = (html) => {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html;
+  return walkSource(tpl.content, { allowHyphenated: true });
+};
+
 const verbs = ({
   tune = null,
   choose = null,
@@ -41,19 +39,20 @@ const verbs = ({
     undoable,
   },
 });
-const props = (state) => ({
+
+const defaultChildren = parseChildren(`
+  <aside>
+    <input name="title" value="Field note">
+    <input name="tone" value="quiet">
+  </aside>
+  <lf-playground-output>Build it.</lf-playground-output>
+`);
+
+const props = (state, children = defaultChildren) => ({
   state,
   id: "settings",
-  fields: [field("title", "Field note"), field("tone", "quiet")],
-  presets: [],
-  asides: [],
-  stage: [],
-  output: 0,
-  pageSubmit: false,
-  pageReset: false,
-  initialEdited: {},
-  initialSubmitLabel: "Use these settings",
-  initialInstruction: "Build it.",
+  attrs: { id: "settings" },
+  children,
 });
 
 // Leaf delivers each recorded gesture, and a pause still running ends with the story.
@@ -116,10 +115,20 @@ test("an edit made while no tune can be recorded is recorded once one can", () =
 
 test("a preset pressed while no tune can be recorded is recorded once one can", () =>
   Effect.gen(function* () {
-    const s = yield* Story.make(Playground, {
-      ...props(verbs({ available: false })),
-      presets: [{ place: 0, label: "Bold", settings: { tone: "bold" } }],
-    });
+    const presetChildren = parseChildren(`
+      <aside>
+        <input name="title" value="Field note">
+        <input name="tone" value="quiet">
+      </aside>
+      <lf-playground-preset label="Bold">
+        <lf-playground-setting for="tone" value="bold"></lf-playground-setting>
+      </lf-playground-preset>
+      <lf-playground-output>Build it.</lf-playground-output>
+    `);
+    const s = yield* Story.make(
+      Playground,
+      props(verbs({ available: false }), presetChildren),
+    );
     s.send(Message.PressedPreset({ index: 0 }));
     s.send(Message.Ended());
     assert.ok(!names(s).includes("leaf/RecordAction"));
@@ -196,18 +205,22 @@ test("each edit a script sets holds, and setting the values held changes nothing
 
 test("a preset applies fields and declared slices in one tune step and refuses undeclared targets", () =>
   Effect.gen(function* () {
-    const s = yield* Story.make(Playground, {
-      ...props(verbs()),
-      output: null,
-      initialInstruction: "",
-      presets: [
-        {
-          place: 0,
-          label: "Errors",
-          settings: { tone: "bold", filters: { level: "error" } },
-        },
-      ],
-    });
+    const s = yield* Story.make(
+      Playground,
+      props(
+        verbs(),
+        parseChildren(`
+          <aside>
+            <input name="title" value="Field note">
+            <input name="tone" value="quiet">
+          </aside>
+          <lf-playground-preset id="p-errors" label="Errors">
+            <lf-playground-setting for="tone" value="bold"></lf-playground-setting>
+            <lf-playground-setting for="filters" value='{"level":"error"}'></lf-playground-setting>
+          </lf-playground-preset>
+        `),
+      ),
+    );
     // Before `filters` declares, pressing the preset refuses without mutating values.
     s.send(Message.PressedPreset({ index: 0 }));
     assert.equal(
@@ -245,12 +258,21 @@ test("a preset applies fields and declared slices in one tune step and refuses u
 
 test("SettledSetup refuses unknown preset targets on field-only playgrounds and missing instructions", () =>
   Effect.gen(function* () {
-    const s = yield* Story.make(Playground, {
-      ...props(verbs()),
-      output: null,
-      initialInstruction: "",
-      presets: [{ place: 0, label: "Typo", settings: { cutoff: 10 } }],
-    });
+    const s = yield* Story.make(
+      Playground,
+      props(
+        verbs(),
+        parseChildren(`
+          <aside>
+            <input name="title" value="Field note">
+            <input name="tone" value="quiet">
+          </aside>
+          <lf-playground-preset id="p-typo" label="Typo">
+            <lf-playground-setting for="cutoff" value="10"></lf-playground-setting>
+          </lf-playground-preset>
+        `),
+      ),
+    );
     s.send(Message.SettledSetup());
     const refusals = s.pending
       .filter(({ command }) => command.name === "PlaygroundRefusal")

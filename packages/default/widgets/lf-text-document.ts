@@ -77,9 +77,10 @@
  * - The colours, the observers that size and colour the runs in view, and the
  *   measures it tells `update`, which the view draws.
  *
- * It also marks the element `lf-rendered` once the first drawing stands, says each
- * drawing once the view names it (`drawn`, `settle`), waits for the frame to load each
- * text (`followFrame`), and declares the parts a link reaches (`lfElementsFor`). */
+ * It also tracks once the first drawing stands (`Seat` owns `data-lf-rendered` on the
+ * host), says each drawing once the view names it (`drawn`, `settle`), waits for the
+ * frame to load each text (`followFrame`), and declares the parts a link reaches
+ * (`lfElementsFor`). */
 import {
   Command,
   Component,
@@ -94,10 +95,16 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
+  Contribute,
   declare,
   defineWidget,
+  drawSource,
   Navigate,
+  viewsOf,
   widgetProps,
+  type DrawnKeys,
+  type SourceElement,
+  type SourceNode,
 } from "/runtime/effect-widget.js";
 import {
   setRenderedChildren,
@@ -112,9 +119,13 @@ import {
 } from "/runtime/widget-api.js";
 import { strictRef } from "/runtime/lib/effect-helpers.js";
 import { failSoft } from "/runtime/lib/failure.js";
-import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
+import {
+  offerAttributes,
+  pressAttributes,
+  selectableAttributes,
+} from "/runtime/lib/controls.js";
 import { sizeObserver, nextFrame } from "/runtime/lib/frame-pass.js";
-import { plainPress } from "/runtime/lib/keys.js";
+import { plainPress, PRESS } from "/runtime/lib/keys.js";
 import {
   loadMarkdown,
   markdownFileFragment,
@@ -123,12 +134,10 @@ import {
 import { MAX_EDIT_LENGTH } from "/runtime/lib/text-alignment.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
-import {
-  codeLanguage,
-  ensureSyntaxLanguage,
-  syntax,
-} from "/runtime/lib/syntax-tokens.js";
+import { syntaxLanguageNames } from "/runtime/lib/syntax-languages.js";
+import { ensureSyntaxLanguage, syntax } from "/runtime/lib/syntax-tokens.js";
 import { textWidth } from "/runtime/lib/text-width.js";
+import { WALK } from "/runtime/lib/widget-events.js";
 import { diffArrays } from "/vendor/array-diff.esm.js";
 import type { DataTextDocument as DocumentValue } from "../../../browser/types/contract.js";
 
@@ -1006,12 +1015,56 @@ const ReadingArgs = Schema.Struct({
 type ReadingArgs = typeof ReadingArgs.Type;
 type DrawnValue = typeof Drawn.Type;
 
+const TabKey = Schema.Literals(["preview", "source"]);
+type TabKey = typeof TabKey.Type;
+
+const LANGUAGE_CLASS = /(?:^|\s)language-(\S+)/;
+const classLanguage = (cls: string | undefined): string | null | undefined => {
+  const name = cls?.match(LANGUAGE_CLASS)?.[1];
+  if (!name) return undefined;
+  return Object.hasOwn(syntaxLanguageNames, name) ? syntaxLanguageNames[name] : null;
+};
+
+const preLanguageCache = new WeakMap<SourceElement, string | null | undefined>();
+function preCodeLanguage(pre: SourceElement): string | null | undefined {
+  if (preLanguageCache.has(pre)) return preLanguageCache.get(pre);
+  let found: string | null | undefined;
+  if (pre.markup !== undefined) {
+    const scratch = document.createElement("pre");
+    scratch.innerHTML = pre.markup;
+    found = classLanguage(
+      scratch.querySelector(":scope > code")?.getAttribute("class") ?? undefined,
+    );
+  } else {
+    const code = pre.children.find(
+      (node): node is SourceElement => typeof node !== "string" && node.tag === "code",
+    );
+    found = classLanguage(code?.attrs.class);
+  }
+  preLanguageCache.set(pre, found);
+  return found;
+}
+
+function sourceCodeLanguage(
+  attrs: Readonly<Record<string, string>> | undefined,
+  children: readonly SourceNode[] | undefined,
+): string | null | undefined {
+  const pre = children?.find(
+    (node): node is SourceElement => typeof node !== "string" && node.tag === "pre",
+  );
+  const fromPre = pre ? preCodeLanguage(pre) : undefined;
+  return fromPre === undefined ? classLanguage(attrs?.class) : fromPre;
+}
+
 export const TextDocumentMessage = UiSchema.TaggedEnum({
   Drew: { value: Schema.NullOr(Value) },
   PressedMore: {},
   HeldSource: { block: Schema.String },
   Overflowed: { overflows: Schema.Boolean },
   EditedAtLine: { key: Schema.String, line: Schema.Number, name: Schema.String },
+  PickedTab: { tab: TabKey, focus: Schema.Boolean },
+  FocusedTab: { tab: TabKey },
+  RevealedTab: { tab: TabKey },
 });
 type Msg = typeof TextDocumentMessage.Type;
 
@@ -1124,6 +1177,7 @@ class Readings {
     const shown = this.preview?.parentElement;
     this.panels =
       shown && source && source !== figure ? { preview: shown, source } : null;
+    if (this.panels) this.firstBox = this.host.getBoundingClientRect().height;
     this.sight = new IntersectionObserver(
       (entries) => {
         if (entries.at(-1)?.isIntersecting === false) this.fold();
@@ -1205,7 +1259,6 @@ class Readings {
     this.sight.disconnect();
     this.colours?.clear();
     this.shown.clear();
-    this.host.classList.toggle("lf-rendered", false);
   }
 
   // The Source tab takes the preview's height once the preview has shown, so switching
@@ -1515,22 +1568,11 @@ class Readings {
   settle(value: DrawnValue) {
     if (value === undefined || this.signal.aborted) return;
     this.host.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
-    this.stand();
     this.measure();
     if (this.#waiting?.value === value) {
       this.#waiting.done();
       this.#waiting = null;
     }
-  }
-
-  // The drawing stands in place of the written source once its rows do
-  // (text-document.css), and the box the page first painted, the written source's,
-  // which a document drawn on its Source tab keeps (`holdSource`), is read before it.
-  stand() {
-    const { host } = this;
-    if (!this.built || host.classList.contains("lf-rendered")) return;
-    if (this.panels) this.firstBox = host.getBoundingClientRect().height;
-    host.classList.toggle("lf-rendered", true);
   }
 
   // Measured once drawn, since until then the host wears the source face
@@ -1576,7 +1618,6 @@ class Readings {
     // editor's name by `key`.
     const binding = typeof value === "string" ? null : (value?.key ?? null);
     try {
-      if (preview) await import("./lf-tabs.js");
       if (language) await ensureSyntaxLanguage(language);
       if (preview === "markdown") {
         let failure;
@@ -1612,7 +1653,6 @@ class Readings {
       };
       if (value === this.named) {
         write();
-        this.stand();
         this.measure();
       } else {
         const named = new Promise<void>((done) => {
@@ -1715,7 +1755,9 @@ const ListingPre = Html.ref("TextDocument.listing", "pre");
 const ListingCodeRef = Html.ref("TextDocument.code", "code");
 const PreviewDivRef = Html.ref("TextDocument.previewDiv", "div");
 const PreviewFrameRef = Html.ref("TextDocument.previewFrame", "iframe");
-const PreviewTab = Renderer.ref<HTMLElement>("TextDocument.preview");
+const PreviewTab = Renderer.ref<unknown>("TextDocument.preview");
+const SourceTab = Renderer.ref<unknown>("TextDocument.source");
+const TabBtnRef = Html.ref("TextDocument.tabBtn", "span");
 
 // The drawing on the figure (`Readings`), which draws each change of its args and tells
 // `update` what it measured and what the reader asked of the preview. Each draw it
@@ -1748,13 +1790,97 @@ export const ReadingsMount = Mount.makeStream(
     ),
 );
 
+// Synchronizes the embedded Preview/Source `<lf-tabs>` with Leaf's view store (`viewsOf`)
+// so reload persistence and fragment/comment reveal (`#id--preview`, `#id--source`) work
+// cleanly without depending on a custom-element upgrade for `<lf-tabs>`.
+const SyncPreviewTabs = Mount.makeStream(
+  "SyncPreviewTabs",
+  { args: { id: Schema.String, activeTab: TabKey } },
+  (node: unknown, initial, changes) =>
+    Stream.callback<Msg, never, Renderer.Refs>((queue) =>
+      Effect.gen(function* () {
+        if (!(node instanceof HTMLElement)) return;
+        const tabsHost = node;
+        const refs = yield* Renderer.Refs;
+        const rawPreview = Option.getOrNull(yield* refs.lookup(PreviewTab));
+        const rawSource = Option.getOrNull(yield* refs.lookup(SourceTab));
+        const previewPanel = rawPreview instanceof HTMLElement ? rawPreview : null;
+        const sourcePanel = rawSource instanceof HTMLElement ? rawSource : null;
+        const views = viewsOf(tabsHost);
+        const panelFor = (tab: TabKey) =>
+          tab === "preview" ? previewPanel : sourcePanel;
+        let revealedTab: TabKey | null = null;
+        const opening = views.opening();
+        const initialTab: TabKey =
+          opening && sourcePanel && opening === sourcePanel ? "source" : "preview";
+        const panel = panelFor(initialTab);
+        if (panel) views.show(panel);
+        if (initialTab !== initial.activeTab) {
+          revealedTab = initialTab;
+          Queue.offerUnsafe(
+            queue,
+            TextDocumentMessage.RevealedTab({ tab: initialTab }),
+          );
+        }
+        yield* Effect.forkScoped(
+          Stream.runForEach(views.reveals, (member) =>
+            Effect.sync(() => {
+              const tab: TabKey = member === sourcePanel ? "source" : "preview";
+              revealedTab = tab;
+              Queue.offerUnsafe(queue, TextDocumentMessage.RevealedTab({ tab }));
+            }),
+          ),
+        );
+        yield* Stream.runForEach(Stream.drop(changes, 1), ({ activeTab }) =>
+          Effect.sync(() => {
+            if (revealedTab === activeTab) {
+              revealedTab = null;
+              return;
+            }
+            revealedTab = null;
+            const panel = panelFor(activeTab);
+            if (panel) views.show(panel);
+          }),
+        );
+      }),
+    ),
+);
+
+const FocusDocumentTab = Command.make(
+  "FocusDocumentTab",
+  { args: { tab: TabKey } },
+  ({ tab }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const btn = Option.getOrNull(yield* refs.lookup(TabBtnRef.at(tab)));
+      const first = Option.getOrNull(yield* refs.lookup(TabBtnRef.at("preview")));
+      const last = Option.getOrNull(yield* refs.lookup(TabBtnRef.at("source")));
+      if (btn) {
+        focusDestination(btn, "move");
+        btn.dispatchEvent(
+          new CustomEvent(WALK, {
+            bubbles: true,
+            composed: true,
+            detail: {
+              noun: "Tab",
+              position: tab === "preview" ? 1 : 2,
+              total: 2,
+              list: [first, last],
+            },
+          }),
+        );
+      }
+      return Component.noop;
+    }),
+);
+
 // Shows the whole document, which the press asked for, and takes the reader to the
-// text they now read whole: the preview where its tab is open, else the listing. Which
-// tab is open is lf-tabs', so it is read off the panel once this draw has committed.
+// text they now read whole: the preview where its tab is open, else the listing.
 export const ShowWhole = Command.make("ShowWholeDocument", {}, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
-    const panel = Option.getOrNull(yield* refs.lookup(PreviewTab));
+    const rawPanel = Option.getOrNull(yield* refs.lookup(PreviewTab));
+    const panel = rawPanel instanceof HTMLElement ? rawPanel : null;
     const text =
       panel && !panel.hidden ? panel : Option.getOrNull(yield* refs.lookup(ListingPre));
     if (text) focusDestination(text, "return");
@@ -1762,31 +1888,68 @@ export const ShowWhole = Command.make("ShowWholeDocument", {}, () =>
   }),
 );
 
-const Tabs = Html.customElement({ tag: "lf-tabs" });
-const Tab = Html.customElement({ tag: "lf-tab" });
+const previewTabKeys = (
+  activeTab: TabKey,
+  focusedTab: TabKey | null,
+): DrawnKeys<Msg> => {
+  const from = focusedTab ?? activeTab;
+  const other: TabKey = from === "preview" ? "source" : "preview";
+  return {
+    title: "On a tab strip",
+    rows: [
+      {
+        id: "tabs.step",
+        keys: ["ArrowLeft", "ArrowRight"],
+        title: "Switch tab",
+        message: TextDocumentMessage.PickedTab({ tab: other, focus: true }),
+      },
+      {
+        id: "tabs.first",
+        keys: ["Home"],
+        title: "First tab",
+        message: TextDocumentMessage.PickedTab({ tab: "preview", focus: true }),
+      },
+      {
+        id: "tabs.last",
+        keys: ["End"],
+        title: "Last tab",
+        message: TextDocumentMessage.PickedTab({ tab: "source", focus: true }),
+      },
+      {
+        id: "tabs.open",
+        keys: [...PRESS],
+        title: "Open tab",
+        when: from !== activeTab,
+        message: TextDocumentMessage.PickedTab({ tab: from, focus: false }),
+      },
+    ],
+  };
+};
 
 export const TextDocument = Html.component({
   name: "TextDocument",
   props: Schema.Struct({
     ...widgetProps,
     value: Schema.optional(Schema.NullOr(Value)),
-    id: Schema.String,
-    label: Schema.NullOr(Schema.String),
-    source: Schema.NullOr(Schema.String),
-    reference: Schema.NullOr(Schema.String),
-    preview: Schema.NullOr(Schema.String),
-    language: Schema.NullOr(Schema.String),
-    bound: Schema.String,
   }),
   model: Schema.Struct({
     drawn: Drawn,
     all: Schema.Boolean,
     overflows: Schema.Boolean,
     previewBlock: Schema.NullOr(Schema.String),
+    activeTab: TabKey,
+    focusedTab: Schema.NullOr(TabKey),
   }),
   message: TextDocumentMessage,
 }).make({
-  init: () => ({ drawn: undefined, all: false, overflows: false, previewBlock: null }),
+  init: () => ({
+    drawn: undefined,
+    all: false,
+    overflows: false,
+    previewBlock: null,
+    activeTab: "preview",
+    focusedTab: null,
+  }),
   update: {
     Drew: ($, { value }) => (value === $.model.drawn ? $ : $.evolve({ drawn: value })),
     PressedMore: ($) => $.evolve({ all: true }).run(ShowWhole.make()),
@@ -1806,17 +1969,33 @@ export const TextDocument = Html.component({
           },
         }).pipe(Command.asNoop),
       ),
+    PickedTab: ($, { tab, focus }) => {
+      const next = $.evolve({ activeTab: tab, ...(focus ? { focusedTab: tab } : {}) });
+      return focus ? next.run(FocusDocumentTab.make({ tab })) : next;
+    },
+    FocusedTab: ($, { tab }) =>
+      $.model.focusedTab === tab ? $ : $.evolve({ focusedTab: tab }),
+    RevealedTab: ($, { tab }) =>
+      $.model.activeTab === tab ? $ : $.evolve({ activeTab: tab }),
   },
   // What the view says of the text, its caption, count, marks and frame, is of the
   // value the readings last drew (`drawn`), so it changes with the words it names; the
   // value to draw next goes to the readings.
-  view: (h, { drawn, all, overflows, previewBlock }) => {
-    const { id, label, reference, preview, language, bound } = h.props;
+  view: (h, { drawn, all, overflows, previewBlock, activeTab, focusedTab }) => {
+    const id = h.props.id ?? "";
+    const attrs = h.props.attrs ?? {};
+    const label = attrs.label ?? null;
+    const sourceAttr = attrs.source ?? null;
+    const reference = attrs.for ?? null;
+    const preview = attrs.preview ?? null;
+    const namedLang = sourceCodeLanguage(attrs, h.props.children);
+    const language = namedLang === undefined ? preview : namedLang;
+    const bound = attrs["data-lf-bound"] ?? attrs["data-bound"] ?? "start";
     const value = h.props.value ?? null;
     const shownValue = drawn ?? null;
     const source = textOf(shownValue);
     const file = fileOf(shownValue);
-    const named = label ?? nameOf(shownValue) ?? h.props.source ?? reference ?? "";
+    const named = label ?? nameOf(shownValue) ?? sourceAttr ?? reference ?? "";
     const count = lineCount(source);
     const listing = h.div
       .ref(ListingRef)
@@ -1846,18 +2025,84 @@ export const TextDocument = Html.component({
           .children(`Show all ${count} lines`),
       );
     const shown = marks("preview", file);
+    const previewId = `${id}--preview`;
+    const sourceId = `${id}--source`;
+    const previewTabId = `lf-tab-${previewId}`;
+    const sourceTabId = `lf-tab-${sourceId}`;
+    const isPreview = activeTab === "preview";
     const readings = preview
       ? [
-          Tabs(h)
+          h
+            .el("lf-tabs")
             .attr("id", `${id}--views`)
+            .attr("class", "lf-ring-frame")
             // Its members are this document's data readings, not authored page content.
             .attr("data-lf-gen", "1")
+            .attr("data-lf-views", "")
+            .attr("data-lf-rendered", "")
+            .attr("data-lf-view-members", "lf-tab")
+            .onMount(SyncPreviewTabs({ id, activeTab }))
             .children(
-              Tab(h)
+              h.div
+                .attr("data-lf-gen", "1")
+                .style({ display: "contents" })
+                .children(
+                  h.div
+                    .attrs(offerAttributes("div", "lf-tabstrip"))
+                    .attr("role", "tablist")
+                    .attr("aria-label", named || undefined)
+                    .attr("data-lf-scroll", "")
+                    .onMount(
+                      Contribute({ keys: previewTabKeys(activeTab, focusedTab) }),
+                    )
+                    .children(
+                      (
+                        [
+                          ["preview", previewId, previewTabId, "Preview"],
+                          ["source", sourceId, sourceTabId, "Source"],
+                        ] as const
+                      ).map(([tab, panelId, tabElId, tabLabel]) => {
+                        const selected = activeTab === tab;
+                        return h.span
+                          .key(tab)
+                          .ref(TabBtnRef.at(tab))
+                          .attrs(selectableAttributes("lf-tab-btn"))
+                          .attr("id", tabElId)
+                          .attr("role", "tab")
+                          .attr("aria-selected", selected ? "true" : "false")
+                          .attr("aria-controls", panelId)
+                          .attr("tabindex", selected ? "0" : "-1")
+                          .on(
+                            "click",
+                            TextDocumentMessage.PickedTab({ tab, focus: false }),
+                          )
+                          .on("focus", TextDocumentMessage.FocusedTab({ tab }))
+                          .children(
+                            h.span
+                              .class("lf-tab-name")
+                              .attr("data-lf-authored", "")
+                              .children(
+                                tabLabel,
+                                h.span.class("lf-tab-mark").attr("aria-hidden", "true"),
+                              ),
+                          );
+                      }),
+                      h.span.class("lf-tab-selection").attr("aria-hidden", "true"),
+                    ),
+                ),
+              h
+                .el("lf-tab")
                 .ref(PreviewTab)
-                .attr("id", `${id}--preview`)
+                .attr("id", previewId)
                 .attr("label", "Preview")
+                .attr("role", "tabpanel")
+                .attr("aria-label", "Preview")
+                .attr("aria-labelledby", previewTabId)
+                .attr("data-lf-view", "")
+                .attr("data-lf-scroll", "")
                 .attr("data-lf-bound", bound)
+                .attr("tabindex", isPreview ? "0" : "-1")
+                .attr("hidden", isPreview ? undefined : "")
                 .children(
                   preview === "html"
                     ? h.iframe
@@ -1873,17 +2118,30 @@ export const TextDocument = Html.component({
                         .class("lf-text-document-preview lf-markdown-body")
                         .attrs(shown),
                 ),
-              Tab(h)
-                .attr("id", `${id}--source`)
+              h
+                .el("lf-tab")
+                .ref(SourceTab)
+                .attr("id", sourceId)
                 .attr("label", "Source")
+                .attr("role", "tabpanel")
+                .attr("aria-label", "Source")
+                .attr("aria-labelledby", sourceTabId)
+                .attr("data-lf-view", "")
+                .attr("data-lf-scroll", "")
                 .attr("data-lf-bound", bound)
-                .style(previewBlock ? { "--lf-preview-block": previewBlock } : {})
+                .attr("tabindex", isPreview ? "-1" : "0")
+                .attr("hidden", isPreview ? "" : undefined)
+                .attr(
+                  "style",
+                  previewBlock ? `--lf-preview-block: ${previewBlock}` : undefined,
+                )
                 .children(listing),
             ),
         ]
       : [listing];
-    return h.figure
+    const figure = h.figure
       .class("lf-text-document-view")
+      .attr("hidden", drawn === undefined ? "" : undefined)
       .attr("data-lf-all", all ? "" : undefined)
       .attrs(preview ? {} : marks("document", file))
       .onMount(
@@ -1903,28 +2161,20 @@ export const TextDocument = Html.component({
         readings,
         more,
       );
+    return h.div
+      .class("lf-text-document-host")
+      .style({ display: "contents" })
+      .children(
+        figure,
+        drawn === undefined && h.props.children?.length
+          ? h.span
+              .key("fallback")
+              .attr("data-lf-authored", "")
+              .style({ display: "contents" })
+              .children(drawSource(h, h.props.children))
+          : null,
+      );
   },
 });
 
-defineWidget("lf-text-document", TextDocument, {
-  // The text, set by whoever hosts the widget: Leaf from the bound source or output
-  // (the registry's `inputs.document.property`), or from the written `<pre>`; null
-  // while a bound source has none.
-  properties: ["value"],
-  inputs: (element) => {
-    const preview = element.getAttribute("preview");
-    // The language the text is coloured in (`codeLanguage`): the written `<pre>`'s or
-    // the element's, and only for a document naming none, its preview's. One naming a
-    // language Leaf can't colour stays uncoloured, as `page check` tells its author.
-    const named = codeLanguage(element);
-    return {
-      id: element.id,
-      label: element.getAttribute("label"),
-      source: element.getAttribute("source"),
-      reference: element.getAttribute("for"),
-      preview,
-      language: named === undefined ? preview : named,
-      bound: element.getAttribute("data-lf-bound") ?? "start",
-    };
-  },
-});
+export default defineWidget("lf-text-document", TextDocument);

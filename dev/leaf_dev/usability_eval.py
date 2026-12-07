@@ -32,7 +32,7 @@ from leaf_dev import ROOT
 from leaf_dev.arms import arm_python, environment, run_leaf
 from leaf_dev.eval_cases import definition
 from leaf_dev.leaf_assets import pinned_assets
-from leaf_dev.sandbox import scratch
+from leaf_dev.sandbox import child_home, scratch
 from leaf_dev.serving import PageClient, pages, read_page_state
 from leaf_dev.sessions import TURN_LIMIT, LiveChild, LiveSession
 from leaf_dev.traces import (
@@ -89,6 +89,10 @@ class Run:
     @property
     def work(self) -> Path:
         return Path((self.dir / "work-dir").read_text().strip())
+
+    def pages(self) -> list[Path]:
+        """Initialized pages across the workspace, its sibling home, and state home."""
+        return pages(self.work, child_home(self.work), self.state)
 
     def leaf(self, *args: str, **kwargs):
         return run_leaf(self.payload, self.state, *args, **kwargs)
@@ -618,7 +622,7 @@ def execute(run: Run, work: Path) -> None:
         # A copied or nested page can share another page's basename. Archive each
         # source separately and retain its address, not just its display name.
         archives = {}
-        for index, found in enumerate(pages(work, run.state)):
+        for index, found in enumerate(run.pages()):
             destination = Path("pages") / f"{index}-{found.name}"
             shutil.copytree(found, run.dir / destination, ignore=ignore)
             archives[str(found)] = str(destination)
@@ -665,7 +669,7 @@ def execute_live(run: Run, case: Case, work: Path, page: Path) -> None:
     An idle injection pauses so Leaf's watcher can take its lease. The session closes
     once the last round's turn ends or the session reaches TURN_LIMIT. Each turn's
     end records the page's status."""
-    prompt = prompt_text(case.prompts[0], page, work)
+    prompt = prompt_text(case.prompts[0], page)
     (run.dir / "prompt-1.txt").write_text(prompt)
     closing: threading.Timer | None = None
     posted, delivered = 0, 0
@@ -841,13 +845,9 @@ def week_ahead() -> str:
     return f"{day:%A} {day.day} {day:%B %Y}"
 
 
-def prompt_text(template: str, page: Path, work: Path) -> str:
-    """A phase's prompt with `{page}`, `{work}` and `{week_ahead}` filled in."""
-    return (
-        template.replace("{page}", str(page))
-        .replace("{work}", str(work))
-        .replace("{week_ahead}", week_ahead())
-    )
+def prompt_text(template: str, page: Path) -> str:
+    """A phase's prompt with `{page}` and `{week_ahead}` filled in."""
+    return template.replace("{page}", str(page)).replace("{week_ahead}", week_ahead())
 
 
 def attempt_key(n: int, i: int) -> str:
@@ -861,7 +861,7 @@ def execute_phases(run: Run, case: Case, work: Path, page: Path) -> None:
     The driver ends after the last answer settles; the author need not suppress
     serving or change its handoff to make the experiment finish.
     """
-    prompts = [prompt_text(template, page, work) for template in case.prompts]
+    prompts = [prompt_text(template, page) for template in case.prompts]
     for phase, prompt in enumerate(prompts, 1):
         (run.dir / f"prompt-{phase}.txt").write_text(prompt)
     with live_session(run, work, page, prompts[0]) as live:
@@ -913,7 +913,7 @@ def evidence(run: Run, traces: list[list[dict]]) -> dict:
     observations as facts, without converting them into task-specific pass flags.
     """
     found = []
-    for page in pages(run.work, run.state):
+    for page in run.pages():
         state = page_state(run, page)
         active = state.get("active") or {"file": "index.html"}
         found.append(

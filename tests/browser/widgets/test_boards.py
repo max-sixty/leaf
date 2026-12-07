@@ -196,8 +196,8 @@ def test_a_board_says_which_column_each_card_is_in(browser, serve):
         "    - strong: Heated perch\n"
         '- list "Done":\n'
         "  - listitem:\n"
-        "    - 'button \"Move: Squirrel baffle — Done\"'\n"
         "    - text: my change\n"
+        "    - 'button \"Move: Squirrel baffle — Done\"'\n"
         "    - strong: Squirrel baffle"
     )
 
@@ -242,11 +242,12 @@ def test_a_keyboard_move_keeps_the_card_in_view(
     page.emulate_media(reduced_motion=reduced_motion)
     resized(page, width, 500)
     board = page.locator("#crowd")
+    board_scroll = board.locator(".lf-board-scroll")
     card = page.locator("#sq-card-0")
     grip = card.locator(".lf-grip")
 
     if axis == "column":
-        assert board.evaluate("el => el.scrollWidth > el.clientWidth"), (
+        assert board_scroll.evaluate("el => el.scrollWidth > el.clientWidth"), (
             "the board fits, so the keyboard move has no hidden column to reveal"
         )
     elif axis == "row":
@@ -256,7 +257,7 @@ def test_a_keyboard_move_keeps_the_card_in_view(
     else:
         assert board.evaluate(
             """el => {
-              const [first, second] = [...el.querySelectorAll(':scope > lf-column')]
+              const [first, second] = [...el.querySelectorAll('lf-column')]
                 .map(column => column.getBoundingClientRect());
               return second.top >= first.bottom
                 && el.querySelector('#sq-col-4').getBoundingClientRect().top > innerHeight;
@@ -282,7 +283,7 @@ def test_a_keyboard_move_keeps_the_card_in_view(
         # A move along side-by-side columns travels the board's own scrollport; a move
         # down a column, or along stacked columns, travels the document.
         if axis == "column":
-            scroll_settled(page, scroller="#crowd", axis="x")
+            scroll_settled(page, scroller="#crowd .lf-board-scroll", axis="x")
         else:
             scroll_settled(page)
         page.wait_for_function(placement, arg=where)
@@ -349,8 +350,9 @@ def test_a_sideways_board_keeps_a_card_s_words_whole(browser, serve, subtests):
             const measure = box.width - parseFloat(style.paddingLeft)
                 - parseFloat(style.paddingRight) - parseFloat(style.borderLeftWidth)
                 - parseFloat(style.borderRightWidth);
+            const scroller = board.querySelector('.lf-board-scroll') ?? board;
             return { broken,
-                     scrolls: board.scrollWidth - board.clientWidth,
+                     scrolls: scroller.scrollWidth - scroller.clientWidth,
                      widths: columns.map((c) => c.getBoundingClientRect().width),
                      measure,
                      titleMeasure: measure - parseFloat(getComputedStyle(card, '::before').width) };
@@ -376,13 +378,13 @@ def test_a_sideways_board_keeps_a_card_s_words_whole(browser, serve, subtests):
         # The browser scrolls a sideways board only far enough to show the focused 30px
         # grip, which at a narrow width left the card's words cut off at the board's edge.
         resized(page, SIDEWAYS, 500)
-        assert page.locator("#crowd").evaluate(
+        assert page.locator("#crowd .lf-board-scroll").evaluate(
             "el => el.scrollWidth > el.clientWidth"
         ), "the board fits, so Tab has no hidden card to reveal"
         # A restored focus is not an arrival: it leaves the board where the user put it.
         assert page.evaluate(
             """() => {
-              const board = document.querySelector('#crowd');
+              const board = document.querySelector('#crowd .lf-board-scroll');
               const before = board.scrollLeft;
               document.querySelector('#sq-card-5 .lf-grip').focus({preventScroll: true});
               return board.scrollLeft === before;
@@ -414,7 +416,7 @@ def test_a_sideways_board_keeps_a_card_s_words_whole(browser, serve, subtests):
         page.keyboard.press("Escape")
 
     with subtests.test("dragging a card to the edge auto-scrolls the sideways board"):
-        board = page.locator("#crowd")
+        board = page.locator("#crowd .lf-board-scroll")
         board.evaluate("el => { el.scrollLeft = 0; }")
         box = board.bounding_box()
         grip = page.locator("#sq-card-0 .lf-grip").bounding_box()
@@ -423,7 +425,9 @@ def test_a_sideways_board_keeps_a_card_s_words_whole(browser, serve, subtests):
         page.mouse.move(
             box["x"] + box["width"] - 8, grip["y"] + grip["height"] / 2, steps=5
         )
-        page.wait_for_function("() => document.querySelector('#crowd').scrollLeft > 0")
+        page.wait_for_function(
+            "() => document.querySelector('#crowd .lf-board-scroll').scrollLeft > 0"
+        )
         page.keyboard.press("Escape")
         page.mouse.up()
 
@@ -533,17 +537,19 @@ def test_reversing_a_move_continues_from_the_painted_card(browser, serve, route)
         if route == "keyboard":
             page.keyboard.press(key)
         else:
-            # A move that reaches the board as a new reading, as RecordAction records it.
-            card.evaluate(
-                """(el, column) => void el.closest('lf-board').dispatchEvent(
-                  new CustomEvent('lf-action', {detail: {
-                    verb: 'move',
-                    detail: {unit: el.id, value: column, rank: '0i'},
-                    says: 'Moved card',
-                  }}),
-                )""",
-                column,
+            # A move that reaches the board as a new reading from the log.
+            append_command(
+                serve.page_dir,
+                {
+                    "kind": "action",
+                    "author": "user",
+                    "revision": 1,
+                    "widget": "sprint",
+                    "action": "move",
+                    "detail": {"unit": "card-heater", "value": column, "rank": "0i"},
+                },
             )
+            told(page)
         expect(page.locator(f"#{column} #card-heater")).to_have_count(1)
 
     if route == "keyboard":
@@ -764,10 +770,11 @@ def test_a_phone_board_stacks_its_columns_and_moves_a_card_by_its_destination_bu
     page = open_page(browser, serve(SQUEEZED_BOARD_PAGE), context=context)
     columns_of = """board => {
         const box = board.getBoundingClientRect();
-        const columns = [...board.querySelectorAll(':scope > lf-column')]
+        const columns = [...board.querySelectorAll('lf-column')]
           .map(column => column.getBoundingClientRect());
+        const scroller = board.querySelector('.lf-board-scroll') ?? board;
         return {board: box, columns,
-                scrolls: board.scrollWidth > board.clientWidth};
+                scrolls: scroller.scrollWidth > scroller.clientWidth};
     }"""
     measured = page.locator("#crowd").evaluate(columns_of)
     board = measured["board"]
@@ -841,38 +848,56 @@ def test_a_pending_drop_draws_other_choices_and_the_next_reading(browser, serve)
         '<lf-column id="col-open" label="Undecided">'
         '<lf-card id="notes" label="Notes">Notes</lf-card></lf-column>',
     )
-    page = open_page(browser, serve(source))
+    page = open_page(browser, live_url(serve(source)))
     board = page.locator("#plan")
-    board.evaluate(
-        """board => {
-          const reading = structuredClone(board.state);
-          let finish;
-          board.addEventListener('lf-action', event => {
-            event.stopImmediatePropagation();
-            event.delivery = new Promise(resolve => { finish = resolve; });
-          }, {capture: true, once: true});
-          window.refuseMove = () => { board.state = reading; };
-          window.finishMove = () => finish(null);
-        }"""
-    )
+    held = []
+
+    def hold_move(route):
+        body = route.request.post_data_json
+        if body.get("widget") == "plan" and body.get("action") == "move":
+            held.append((route, body["attempt"]))
+            return
+        route.continue_()
+
+    page.route("**/api/event", hold_move)
     page.locator("#notes .lf-grip").focus()
     for key in ("Enter", "ArrowRight", "Enter"):
         page.keyboard.press(key)
     try:
         expect(board.locator("#col-next > #notes")).to_have_count(1)
         expect(board.locator("#col-later > #card-rail")).to_have_count(1)
-        board.locator("#card-rail").evaluate(
-            "card => { card.choice = {...card.choice, value: 'next'}; }"
-        )
+        page.locator("#rail-next").click()
         expect(board.locator("#col-next > #card-rail")).to_have_count(1)
         expect(board.locator("#col-next > #notes")).to_have_count(1)
 
-        # Leaf can restore identical move data while the command is still running.
-        page.evaluate("window.refuseMove()")
+        # Refusing the board move restores the previous placement while keeping the
+        # other card where its choice put it.
+        assert held, "expected the board move request to be held"
+        route, attempt = held.pop()
+        route.fulfill(
+            status=400,
+            json={
+                "ok": False,
+                "attempt": attempt,
+                "error": "refused",
+                "final": True,
+            },
+        )
         expect(board.locator("#col-open > #notes")).to_have_count(1)
         expect(board.locator("#col-next > #card-rail")).to_have_count(1)
     finally:
-        page.evaluate("window.finishMove()")
+        for route, attempt in held:
+            route.fulfill(
+                status=400,
+                json={
+                    "ok": False,
+                    "attempt": attempt,
+                    "error": "refused",
+                    "final": True,
+                },
+            )
+        page.unroute("**/api/event")
+    consume_browser_errors(page, http_error_console(400))
 
 
 def test_a_section_and_a_board_answer_one_decision(browser, serve):
@@ -965,21 +990,9 @@ def test_a_card_offers_the_columns_its_choice_takes_once_the_choice_arrives(
         ).to_have_js_property("hidden", not offered)
 
 
-@pytest.mark.parametrize(
-    ("rewritten", "step", "asked"),
-    [
-        # Leaf has bound the card to `rail`, so the drop asks `rail`.
-        ("once the card has drawn", "ArrowLeft", "rail"),
-        # Leaf binds the card to `other`, so the drop asks `other`.
-        ("as the card is parsed", "ArrowRight", "other"),
-    ],
-)
-def test_a_drop_asks_the_widget_whose_choice_the_card_shows(
-    browser, serve, rewritten, step, asked
-):
-    """The card's binding names both the choice it shows and the widget its drop asks,
-    whenever a script rewrites `shows`: the drop asks the widget whose choice the card
-    stands by."""
+def test_a_drop_asks_the_widget_whose_choice_the_card_shows(browser, serve):
+    """A card's authored `shows` binds both the choice it displays and the widget its
+    drop asks, including after a revision rebinds `shows` to another question."""
     source = ANSWERS_BOARD_PAGE.replace(
         '<lf-board id="plan">',
         '<lf-group id="other-section" label="Keep the other rail?">'
@@ -988,31 +1001,29 @@ def test_a_drop_asks_the_widget_whose_choice_the_card_shows(
         '<lf-option id="other-later" value="later">Later</lf-option>'
         '</lf-options></lf-group><lf-board id="plan">',
     )
-    rewrite = "document.getElementById('card-rail').setAttribute('shows', 'other')"
-    context = browser.new_context()
-    if rewritten.startswith("as"):
-        # Before Leaf binds the card, which it does as the card connects.
-        context.add_init_script(
-            "new MutationObserver((_, observer) => {"
-            " if (!document.getElementById('card-rail')) return;"
-            f" {rewrite}; observer.disconnect();"
-            " }).observe(document, {childList: true, subtree: true});"
-        )
-    page = open_page(browser, live_url(serve(source)), context=context)
-    if rewritten.startswith("once"):
-        expect(page.locator("#col-later > #card-rail")).to_have_count(1)
-        page.evaluate(rewrite)
+    page = open_page(browser, live_url(serve(source)))
+    expect(page.locator("#col-later > #card-rail")).to_have_count(1)
+
+    # A revision rebinding `shows` from `rail` to `other` moves the card to `other`'s
+    # undecided column and routes a drop to `other`.
+    stamp_page(
+        serve.page_dir,
+        source.replace('shows="rail"', 'shows="other"'),
+        "rebind card shows",
+    )
+    told(page)
+    expect(page.locator("#col-open > #card-rail")).to_have_count(1)
 
     with sending(page, "the drop"):
         page.locator("#card-rail .lf-grip").focus()
-        for press in ("Enter", step, "Enter"):
+        for press in ("Enter", "ArrowRight", "Enter"):
             page.keyboard.press(press)
     expect(page.locator("#col-next > #card-rail")).to_have_count(1)
     assert [
         (event["widget"], event["action"], event["detail"])
         for event in events_model.read_events(serve.page_dir)
         if event["kind"] == "action"
-    ] == [(asked, "choose", {"value": [f"{asked}-next"]})]
+    ] == [("other", "choose", {"value": ["other-next"]})]
 
 
 def test_a_card_with_shows_never_stands_by_a_board_move(browser, serve):

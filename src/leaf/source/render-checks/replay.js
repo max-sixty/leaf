@@ -1,4 +1,4 @@
-import { shallowSigs, validationWidgetStates } from "/runtime/check-api.js";
+import { replaySeat, shallowSigs, validationWidgetStates } from "/runtime/check-api.js";
 import { exceptionText } from "/runtime/lib/exception.js";
 import { PENDING_TASK } from "/runtime/lib/pending-task.js";
 import { at } from "./locate.js";
@@ -28,9 +28,14 @@ export function replayStates() {
   };
   document.addEventListener(PENDING_TASK, hear);
   for (const { widget } of rendered) {
-    const element = /** @type {Element & {state?: object}} */ (widget);
     try {
-      element.state = { ...element.state };
+      const settled = replaySeat(widget);
+      if (settled) {
+        drawing.push(settled);
+      } else {
+        const element = /** @type {Element & {state?: object}} */ (widget);
+        element.state = { ...element.state };
+      }
     } catch (error) {
       found.push({ code: "render-threw", at: at(widget), error: exceptionText(error) });
     }

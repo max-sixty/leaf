@@ -50,7 +50,7 @@ async function captured(/** @type {any} */ served) {
   const template = document.createElement("template");
   template.innerHTML = page;
   const authored = stageAuthoredStates(template.content);
-  const { descriptors } = stageWidgetDescriptors(template.content, {
+  const descriptors = stageWidgetDescriptors(template.content, {
     kind: "page",
     revision,
   });
@@ -62,7 +62,7 @@ async function captured(/** @type {any} */ served) {
       const prepared = await prepareAuthoredMessage(message, thread);
       bodies.set(message.id, { ...prepared.body, version: message.content_version });
       for (const [id, state] of prepared.authored) authored.set(id, state);
-      for (const [id, descriptor] of prepared.descriptors.descriptors)
+      for (const [id, descriptor] of prepared.descriptors)
         descriptors.set(id, descriptor);
     }
     messageBodies.set(thread, bodies);

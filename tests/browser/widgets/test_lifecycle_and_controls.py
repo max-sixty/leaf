@@ -1,18 +1,10 @@
 """What every widget shares: its fallback face before it renders, detaching and
 reconnecting, and the controls it offers."""
 
-import re
-
 import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import CHIP_PAGE
-from render_harness import (
-    consume_browser_errors,
-    displayed,
-    hold_routes,
-    leaf_page,
-    open_page,
-)
+from render_harness import hold_routes, holding, leaf_page, open_page
 
 from leaf.source.render_checks import wait_until_ready
 from leaf_dev.rings import rings_drawn
@@ -47,28 +39,46 @@ def test_a_source_widget_releases_its_fallback_face_when_it_renders(browser, ser
         layer_registry={"lf-source-view": source, "lf-source-stage": stage},
         layer_widgets={
             "lf-source-view.js": """
-customElements.define('lf-source-view', class extends HTMLElement {
-  connectedCallback() {
-    if (this.querySelector('button')) return;
-    const button = document.createElement('button');
-    button.textContent = 'Draw source';
-    button.addEventListener('click', () => {
-      const drawing = document.createElement('span');
-      drawing.textContent = 'Rendered evidence';
-      this.replaceChildren(drawing);
-      this.classList.add('lf-rendered');
-    });
-    this.querySelector('pre').append(button);
-  }
+import { Html, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+const SourceView = Html.component({
+  name: 'SourceView',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => h.span.children('Rendered evidence'),
 });
+export default defineWidget('lf-source-view', SourceView);
 """,
             "lf-source-stage.js": """
-import {shadowStage} from '/runtime/widget-api.js';
-customElements.define('lf-source-stage', class extends HTMLElement {
-  connectedCallback() {
-    if (!this.shadowRoot) shadowStage(this, [...this.childNodes]);
-  }
+import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, drawSource, widgetProps } from '/runtime/effect-widget.js';
+import { shadowStage } from '/runtime/widget-api.js';
+const StageMount = Mount.make('test/SourceStage', { args: {} }, (node) =>
+  Effect.sync(() => {
+    const host = node.closest('lf-source-stage');
+    if (host && !host.shadowRoot) shadowStage(host, [...node.childNodes]);
+    return Component.noop;
+  }),
+);
+const SourceStage = Html.component({
+  name: 'SourceStage',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .style({ display: 'contents' })
+      .onMount(StageMount({}))
+      .children(drawSource(h, h.props.children ?? [])),
 });
+export default defineWidget('lf-source-stage', SourceStage);
 """,
         },
     )
@@ -78,15 +88,15 @@ customElements.define('lf-source-stage', class extends HTMLElement {
         line: style.lineHeight, color: style.color, overflow: style.overflowX};
     }"""
     page = browser.new_page()
-    with hold_routes(page, "**/leaf.js") as boot:
-        with page.expect_request("**/leaf.js"):
-            page.goto(url, wait_until="commit")
-        displayed(page)
+    with hold_routes(page, "**/widgets/lf-{code,diagram,diff,source-view}.js") as held:
+        page.goto(url, wait_until="commit")
+        holding(page, held, 4, "the data widget modules")
+        expect(page.locator("#document pre")).to_be_visible()
         fallback = page.locator("#document").evaluate(face)
         typography = ("font", "size", "line", "color")
         for widget_id in ("code", "diagram", "diff"):
             widget = page.locator(f"#{widget_id}")
-            expect(widget).not_to_have_class(re.compile("lf-rendered"))
+            expect(widget).not_to_have_attribute("data-lf-rendered", "")
             expect(widget.locator("pre")).to_be_visible()
             assert widget.locator("pre").evaluate(
                 "el => el.checkVisibility({opacityProperty: true, visibilityProperty: true})"
@@ -97,9 +107,18 @@ customElements.define('lf-source-stage', class extends HTMLElement {
             assert {key: actual[key] for key in typography} == {
                 key: fallback[key] for key in typography
             }, widget_id
-        assert len(boot) == 1, "the preview runtime was not held before widget upgrade"
+        for widget_id, reference_id in (
+            ("document", "document-face"),
+            ("nested", "stage-face"),
+        ):
+            widget = page.locator(f"#{widget_id}")
+            reference = page.locator(f"#{reference_id}").evaluate(face)
+            before = widget.evaluate(face)
+            assert before["font"] != reference["font"], before
+            assert before["color"] != reference["color"], before
+            assert before["overflow"] == "auto", before
     wait_until_ready(page)
-    expect(page.locator("#diff")).to_have_class(re.compile("lf-rendered"))
+    expect(page.locator("#diff")).to_have_attribute("data-lf-rendered", "")
     expect(page.locator("#diff")).to_have_css("font-family", fallback["font"])
     for widget_id in ("code", "diagram"):
         assert (
@@ -113,15 +132,9 @@ customElements.define('lf-source-stage', class extends HTMLElement {
         ("nested", "stage-face"),
     ):
         widget = page.locator(f"#{widget_id}")
-        reference = page.locator(f"#{reference_id}").evaluate(face)
-        fallback = widget.evaluate(face)
-        assert fallback["font"] != reference["font"], fallback
-        assert fallback["color"] != reference["color"], fallback
-        assert fallback["overflow"] == "auto", fallback
-        widget.get_by_role("button", name="Draw source").click()
-        expect(widget).to_have_class(re.compile(r"\blf-rendered\b"))
+        expect(widget).to_have_attribute("data-lf-rendered", "")
         drawings[widget_id] = widget.evaluate(face)
-        references[widget_id] = reference
+        references[widget_id] = page.locator(f"#{reference_id}").evaluate(face)
     assert drawings == references
 
 
@@ -260,66 +273,6 @@ def test_a_control_a_widget_built_is_told_from_a_label_it_wrote(browser, serve):
     )
 
 
-def test_retained_moves_wake_a_widget_waiting_for_inputs_and_use_the_final_parent(
-    browser, serve
-):
-    """Native moveBefore wakes a waiting-inputs widget and re-reads after a second move."""
-    probe = {
-        "description": "Probe widget reading its parent's label.",
-        "attributes": {"properties": {}, "required": ["id"]},
-        "content": "empty",
-    }
-    url = serve(
-        leaf_page(
-            "Retained moves",
-            "<h1>Retained moves</h1>"
-            '<div id="parent-a" data-context="from-a"></div>'
-            '<div id="parent-b" data-context="from-b"></div>'
-            '<lf-move-probe id="probe"></lf-move-probe>',
-        ),
-        layer_registry={"lf-move-probe": probe},
-        layer_widgets={
-            "lf-move-probe.js": """
-import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
-
-const Probe = Html.component({
-  name: "MoveProbe",
-  props: Schema.Struct({ ...widgetProps, context: Schema.String }),
-  model: Schema.Struct({}),
-  message: Schema.Never,
-}).make({
-  init: () => ({}),
-  update: {},
-  view: (h) => h.output.children(h.props.context),
-});
-
-defineWidget("lf-move-probe", Probe, {
-  inputs: (host) => {
-    const context = host.closest("[data-context]")?.getAttribute("data-context");
-    if (!context) throw new Error("missing context");
-    return { context };
-  },
-});
-""",
-        },
-    )
-    page = open_page(browser, url)
-    consume_browser_errors(page, "missing context")
-    expect(page.locator("#probe .lf-error")).to_be_visible()
-    # Two retained moves in one task: the first moves waiting-inputs -> scheduled, and
-    # the second must still reread so the widget mounts with parent-b's context.
-    page.evaluate(
-        """() => {
-          const el = document.getElementById("probe");
-          document.getElementById("parent-a").moveBefore(el, null);
-          document.getElementById("parent-b").moveBefore(el, null);
-        }"""
-    )
-    expect(page.locator("#parent-b #probe output")).to_have_text("from-b")
-    expect(page.locator("#probe .lf-error")).to_have_count(0)
-
-
 def test_diagram_unifies_edge_tone_node_vars_and_dispatches_node_click(browser, serve):
     """Setting `color` on `.pele-edge` / `.pele-edge-label` recolors path stroke,
     filled arrowhead fill, and label text fill together (leaving hollow class
@@ -354,10 +307,10 @@ def test_diagram_unifies_edge_tone_node_vars_and_dispatches_node_click(browser, 
             )
         ),
     )
-    expect(page.locator("#flow.lf-rendered svg")).to_be_visible()
-    expect(page.locator("#styled.lf-rendered svg")).to_be_visible()
-    expect(page.locator("#classes.lf-rendered svg")).to_be_visible()
-    expect(page.locator("#dark-group.lf-rendered svg")).to_be_visible()
+    expect(page.locator("#flow[data-lf-rendered] svg")).to_be_visible()
+    expect(page.locator("#styled[data-lf-rendered] svg")).to_be_visible()
+    expect(page.locator("#classes[data-lf-rendered] svg")).to_be_visible()
+    expect(page.locator("#dark-group[data-lf-rendered] svg")).to_be_visible()
 
     styles = page.evaluate("""() => {
       const flow = document.getElementById('flow');

@@ -644,11 +644,12 @@ def test_a_package_pane_is_held_where_an_lf_pane_is(browser, serve):
             pane_scroll_behavior(page, page.locator(f"#outer-{tag}"), "bounded")
             pane_scroll_behavior(page, page.locator(f"#inner-{tag}"), "flow")
 
-    with hold_routes(page, "**/leaf.js") as boot:
-        with page.expect_request("**/leaf.js"):
+    with hold_routes(page, "**/api/state*") as boot:
+        with page.expect_request("**/api/state*"):
             page.goto(url, wait_until="commit")
+        page.locator("#outer-zone").wait_for(state="visible")
         displayed(page)
-        assert boot, "the runtime was not held"
+        assert boot, "the initial state read was not held"
         scroll_behaviors()
     wait_until_ready(page)
     scroll_behaviors()

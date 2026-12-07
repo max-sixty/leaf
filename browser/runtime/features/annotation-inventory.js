@@ -22,7 +22,7 @@
    learns whether an entry changed by comparing the two. */
 import { share } from "../base/snapshot.js";
 import { leavePageModes } from "../dom/page-modes.js";
-import { repliesTo, replySessionsAtom } from "../records/thread/replies.js";
+import { replySessionsAtom, standsOnPage } from "../records/thread/replies.js";
 import { KINDS } from "../base/contribution-model.js";
 import { excerptWords, labelWords } from "../lib/words.js";
 import { contributionEntries } from "./contributions.js";
@@ -41,11 +41,7 @@ import {
 import { keptEach } from "../state/kept.js";
 import { addressableLabel } from "../readings/addressable-names.js";
 import { addressableWord } from "../lib/element-word.js";
-import {
-  draftThread,
-  threadCollectionAtom,
-  threadStateAtom,
-} from "../records/thread/state.js";
+import { draftedThreads, threadStateAtom } from "../records/thread/state.js";
 import { threadKey } from "../state/thread/model.js";
 import {
   readingOrder,
@@ -226,16 +222,12 @@ function receiptOf(
   );
 }
 
-// A resolved thread leaves the margin, unless a reply is being written in it: saved
-// words and an editing session are distinct, and only an active session keeps it.
-// A thread with a discussion, filed under the element placement put it at, and its
-// placement (`threadsByPlace`).
+// A thread standing on the page (`standsOnPage`), filed under the element placement put
+// it at, and its placement (`threadsByPlace`).
 
 
 
 
-const hasDiscussion = (replies                     , thread              ) =>
-  !thread.resolved || repliesTo(replies, threadKey(thread));
 
 export function createAnnotationInventory({
   placedAt = placedThread,
@@ -596,17 +588,20 @@ export function createAnnotationInventory({
   // the picture. There it outranks a thread on the whole picture, as a pointed row
   // does, since it is about where the user stands.
   //
-  // The threads with a discussion are filed under the element placement put each at,
-  // which is Leaf's own state: filed once for every reader, read through `get`, which
-  // follows the threads, the replies being written and placement. A reading of the
-  // threads at a node climbs from the place it stands for through the page as it stands
-  // now, so a node moved while focus stays on it is read where it is, and takes the
-  // threads filed under the nearest element that holds one about where it stands.
+  // The threads standing on the page (`standsOnPage`) are filed under the element
+  // placement put each at, which is Leaf's own state: filed once for every reader, read
+  // through `get`, which follows the threads, the replies being written, the drafts and
+  // placement. A reading of the threads at a node climbs from the place it stands for
+  // through the page as it stands now, so a node moved while focus stays on it is read
+  // where it is, and takes the threads filed under the nearest element that holds one
+  // about where it stands.
   const threadsByPlace = pageFiling((get) => {
     const byPlace = new Map                  ();
+    const state = get(threadStateAtom);
     const replies = get(replySessionsAtom);
-    for (const thread of get(threadCollectionAtom).threads) {
-      if (!hasDiscussion(replies, thread)) continue;
+    const drafted = draftedThreads(get(draftsAtom), state);
+    for (const thread of state.collection.threads) {
+      if (!standsOnPage(thread, replies, drafted)) continue;
       const placement = placedAt(get, thread.id);
       const target = placement?.place;
       if (!target) continue;
@@ -678,9 +673,8 @@ export function createAnnotationInventory({
       const coordinate = receipt.coordinate;
       receiptByCoordinate.set(JSON.stringify(coordinate), receipt);
     }
-    // Each standalone draft (a new comment, or an unsent reply or rewrite on a resolved
-    // thread that has left the margin) stands as its own entry where it is about. A
-    // press resumes it (`resumeDraft`), and its preview reads its words as they stand.
+    // Each paused new comment stands as its own entry where it is about. A press resumes
+    // it (`resumeDraft`), and its preview reads its words as they stand.
     const draftItem = (draft             )           => ({
       kind: "draft",
       id: `draft:${draft.context}`,
@@ -694,22 +688,13 @@ export function createAnnotationInventory({
         return resumeDraft(draft.context, route);
       },
     });
-    const threadDrafts = new Map                       ();
-    const placedDrafts                = [];
-    for (const draft of reading.drafts) {
-      const thread = draftThread(draft, reading.threads);
-      if (thread)
-        threadDrafts.set(thread.id, [...(threadDrafts.get(thread.id) ?? []), draft]);
-      else placedDrafts.push(draft);
-    }
-    // What stands on the page, each where anchor placement placed it: a shown thread,
-    // whose entry carries its reply and rewrite drafts (`drafts`), a resolved thread's
-    // drafts alone once the thread has left the margin, and a new comment's draft
-    // (`savedAt`). Each takes the row its passage, pointed row or part gives it, so a
-    // comment draft about the passage a thread quotes joins that thread's row, and
-    // drafts about two passages of one paragraph, or two points of one chart, stand
-    // apart.
-    const standing
+    const drafted = draftedThreads(reading.drafts, reading.threads);
+    // What stands on the page, each where anchor placement placed it: a standing thread
+    // (open, being replied to, or holding an unsent reply or rewrite draft) and a paused
+    // new comment's draft (`savedAt`). Each takes the row its passage, pointed row or
+    // part gives it, so a comment draft about the passage a thread quotes joins that
+    // thread's row, and drafts about two passages of one paragraph, or two points of one
+    // chart, stand apart.
 
 
 
@@ -717,11 +702,13 @@ export function createAnnotationInventory({
 
 
 
-        = [];
+
+
+
+    const standing             = [];
     const quotedIn = new Map                                               ();
     const stand = (
-      thread                     ,
-      drafts                        ,
+      subject                 ,
       placement                              ,
       anchor        ,
     ) => {
@@ -732,37 +719,27 @@ export function createAnnotationInventory({
       const passage                                          =
         !point && first ? [first, ...rest] : null;
       if (passage) quotedIn.set(target, [...(quotedIn.get(target) ?? []), passage]);
-      standing.push({ thread, drafts, placement, target, point, passage, anchor });
+      standing.push({ ...subject, placement, target, point, passage, anchor });
     };
     // Where placement puts each, as it stands now: the reading follows it (`placed`).
     for (const thread of reading.threads.collection.threads) {
-      if (!thread.anchor || reading.claimed.has(thread.id)) continue;
-      const drafts = threadDrafts.get(thread.id) ?? [];
-      const shown = hasDiscussion(reading.replies, thread);
-      if (shown || drafts.length)
-        stand(
-          shown ? thread : null,
-          drafts,
-          placedAt(readAtom, thread.id),
-          thread.anchor,
-        );
+      if (
+        !thread.anchor ||
+        reading.claimed.has(thread.id) ||
+        !standsOnPage(thread, reading.replies, drafted)
+      )
+        continue;
+      stand({ thread }, placedAt(readAtom, thread.id), thread.anchor);
     }
-    for (const draft of placedDrafts) {
+    for (const draft of reading.drafts) {
       const anchor = draftAnchor(draft);
-      if (anchor) stand(null, [draft], savedAt(readAtom, draft.context), anchor);
+      if (anchor) stand({ draft }, savedAt(readAtom, draft.context), anchor);
     }
     const rows                         = new Map(
       [...quotedIn].map(([target, quoted]) => [target, passageRows(target, quoted)]),
     );
-    for (const {
-      thread,
-      drafts,
-      placement,
-      target,
-      point,
-      passage,
-      anchor,
-    } of standing) {
+    for (const item of standing) {
+      const { placement, target, point, passage, anchor } = item;
       const pointed                 = point
         ? {
             key: placement.pointRow,
@@ -778,8 +755,10 @@ export function createAnnotationInventory({
                 name: pointName(anchor.quote),
               }
             : null;
-      if (thread) {
+      if (item.thread) {
+        const { thread } = item;
         const id = thread.id;
+        const hasDraft = drafted.has(id);
         add(
           groups,
           target,
@@ -792,21 +771,19 @@ export function createAnnotationInventory({
             id: marginThreadItem(thread),
             text: threadName(thread),
             thread,
-            ...(drafts.length
-              ? { drafts: Object.freeze(drafts.map((draft) => draft.context)) }
-              : {}),
+            ...(hasDraft ? { drafted: true          } : {}),
             // The Thread record already combines server attention with the local
             // workflow overlay. Margin and Page Map carry that reading rather than
             // deriving another answer from raw turn or workflow fields. Work decorates
             // the thread control; it never replaces the control's comment face or its
             // disclosure action.
-            ...threadMarks(thread, reading.agent, drafts.length > 0),
+            ...threadMarks(thread, reading.agent, hasDraft),
             activate: () => openThread(id),
           },
           pointed,
         );
       } else {
-        for (const draft of drafts) add(groups, target, draftItem(draft), pointed);
+        add(groups, target, draftItem(item.draft), pointed);
       }
     }
     // A widget's obligation has a place on the page (records/obligations/place.js); the rest

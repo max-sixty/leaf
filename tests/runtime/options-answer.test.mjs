@@ -3,6 +3,8 @@
    Leaf hands the formatter, which names the options the user added. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { walkSource } from "/runtime/readings/authored-tree.js";
+import { widgetMeta } from "/runtime/state/widget-output.js";
 
 await import("../../packages/default/widgets/lf-options.js");
 
@@ -13,9 +15,9 @@ test("a choice names the picks its markup and its state hold, and none it can't 
     '<lf-option id="ship-friday" label="Ship Friday"><strong>Ship Friday</strong> before the freeze</lf-option>' +
     '<lf-option id="ship-wait" label="Wait a week"><strong>Wait a week</strong></lf-option>' +
     "</lf-options>";
-  const group = template.content.firstElementChild;
+  const [group] = walkSource(template.content, { allowHyphenated: true });
   assert.ok(group);
-  const { answerWords } = customElements.get("lf-options");
+  const { answerWords } = widgetMeta("lf-options");
   assert.equal(
     answerWords(["ship-wait", "ship-friday"], group, {}),
     "Ship Friday, Wait a week",

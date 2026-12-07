@@ -355,7 +355,17 @@ export function popoverOpener(popover         )                 {
   const control = id
     ? [...tree.querySelectorAll("[popovertarget], [commandfor]")].find(names)
     : undefined;
-  return control ?? renderedParent(popover);
+  if (control) return control;
+  let parent = renderedParent(popover);
+  while (
+    parent &&
+    (parent.hasAttribute("data-lf-authored") ||
+      parent.hasAttribute("data-lf-seat") ||
+      (parent instanceof HTMLElement && parent.style.display === "contents"))
+  ) {
+    parent = renderedParent(parent);
+  }
+  return parent;
 }
 
 // Explicit inertness excludes a node through its composed ancestry. An open native

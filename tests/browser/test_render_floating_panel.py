@@ -2809,11 +2809,70 @@ def test_a_page_s_own_conversation_reader_takes_the_panel_s_threads(browser, ser
     expect(inventory).to_have_count(0)
 
 
+def _reader_entry(tag):
+    return {
+        "description": f"Test primary conversation reader <{tag}>.",
+        "attributes": {"properties": {}, "required": ["id"]},
+        "content": "empty",
+        "example": f'<{tag} id="reader"></{tag}>',
+    }
+
+
+LATE_PRIMARY_READER = """
+import { Html, Mount, Schema, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { PrimaryReader, ThreadPart } from '/runtime/threads.js';
+window.revealed = [];
+const Message = UiSchema.TaggedEnum({
+  Open: { token: Schema.Number, thread: Schema.String, part: Schema.NullOr(Schema.String), message: Schema.NullOr(Schema.String) },
+  Threads: { token: Schema.Number, threads: Schema.Unknown },
+});
+const LateReader = Html.component({
+  name: 'LateReader',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({ token: Schema.Number, threads: Schema.Unknown }),
+  message: Message,
+}).make({
+  init: () => ({ token: 0, threads: [] }),
+  update: {
+    Open: ($, { token, thread, part, message }) => {
+      window.revealed.push({ thread, part, message });
+      return { ...$.model, token };
+    },
+    Threads: ($, { token, threads }) => ({ ...$.model, token, threads }),
+  },
+  view: (h, model) =>
+    h.div
+      .onMount(
+        PrimaryReader({ ready: model.token }).pipe(
+          Mount.map((event) =>
+            event._tag === 'Open'
+              ? Message.Open({ token: event.token, thread: event.thread, part: event.part, message: event.message })
+              : Message.Threads({ token: event.token, threads: event.threads }),
+          ),
+        ),
+      )
+      .children(
+        model.threads.map((thread) =>
+          h.div.key(thread.key).onMount(ThreadPart({ kind: 'thread', thread: thread.key })),
+        ),
+      ),
+});
+export default defineWidget('lf-late-reader', LateReader);
+"""
+
+
 def test_a_conversation_reader_arriving_later_takes_the_open_thread(browser, serve):
     """A page's own reader (`PrimaryReader`) registered while the panel shows a thread
     takes that thread: the panel's view goes and the reader is asked to show it at the
     message the user was located on, with focus moving into the revealed message."""
-    url = serve(LONG_PAGE)
+    url = live_url(
+        serve(
+            LONG_PAGE,
+            layer_registry={"lf-late-reader": _reader_entry("lf-late-reader")},
+            layer_widgets={"lf-late-reader.js": LATE_PRIMARY_READER},
+        )
+    )
     panel_comment(serve.page_dir, "Is the window long enough?")
     page = floating(browser, url)
     page.locator("body").focus()
@@ -2824,56 +2883,17 @@ def test_a_conversation_reader_arriving_later_takes_the_open_thread(browser, ser
     view.get_by_role("button", name="Edit message").focus()
     stood_on = view.locator(".lf-msg").first.get_attribute("data-lf-message")
     assert stood_on
-    page.evaluate(
-        """async () => {
-          const { Html, Mount, Schema, UiSchema } = await window.__lfVendorImport('effect-ui.js');
-          const { defineWidget, widgetProps } = await window.__lfWidgetServices();
-          const { PrimaryReader, ThreadPart } = await window.__lfThreadsApi();
-          window.revealed = [];
-          const Message = UiSchema.TaggedEnum({
-            Open: { token: Schema.Number, thread: Schema.String, part: Schema.NullOr(Schema.String), message: Schema.NullOr(Schema.String) },
-            Threads: { token: Schema.Number, threads: Schema.Unknown },
-          });
-          const LateReader = Html.component({
-            name: 'LateReader',
-            props: Schema.Struct({ ...widgetProps }),
-            model: Schema.Struct({ token: Schema.Number, threads: Schema.Unknown }),
-            message: Message,
-          }).make({
-            init: () => ({ token: 0, threads: [] }),
-            update: {
-              Open: ($, { token, thread, part, message }) => {
-                window.revealed.push({ thread, part, message });
-                return { ...$.model, token };
-              },
-              Threads: ($, { token, threads }) => ({ ...$.model, token, threads }),
-            },
-            view: (h, model) =>
-              h.div
-                .onMount(
-                  PrimaryReader({ ready: model.token }).pipe(
-                    Mount.map((event) =>
-                      event._tag === 'Open'
-                        ? Message.Open({ token: event.token, thread: event.thread, part: event.part, message: event.message })
-                        : Message.Threads({ token: event.token, threads: event.threads }),
-                    ),
-                  ),
-                )
-                .children(
-                  model.threads.map((thread) =>
-                    h.div.key(thread.key).onMount(ThreadPart({ kind: 'thread', thread: thread.key })),
-                  ),
-                ),
-          });
-          defineWidget('lf-late-reader', LateReader);
-          const host = document.createElement('lf-late-reader');
-          host.id = 'late-reader';
-          host.style = 'position: fixed; inset: 0 0 auto auto; width: 320px';
-          document.querySelector('main').append(host);
-        }"""
+    stamp_page(
+        serve.page_dir,
+        LONG_PAGE.replace(
+            "</main>",
+            '<lf-late-reader id="late-reader" style="position: fixed; inset: 0 0 auto auto; width: 320px"></lf-late-reader></main>',
+        ),
+        "add late conversation reader",
     )
+    told(page)
     expect(view).to_have_count(0)
-    page.wait_for_function("() => window.revealed.length === 1")
+    page.wait_for_function("() => window.revealed?.length === 1")
     asked = page.evaluate(
         "() => ({part: window.revealed[0].part, message: window.revealed[0].message})"
     )
@@ -2883,58 +2903,61 @@ def test_a_conversation_reader_arriving_later_takes_the_open_thread(browser, ser
     ).to_be_focused()
 
 
+WHOLE_PRIMARY_READER = """
+import { Html, Mount, Schema, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { PrimaryReader, ThreadPart } from '/runtime/threads.js';
+const Message = UiSchema.TaggedEnum({
+  Open: { token: Schema.Number },
+  Threads: { token: Schema.Number, threads: Schema.Unknown },
+});
+const WholeReader = Html.component({
+  name: 'WholeReader',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({ token: Schema.Number, threads: Schema.Unknown }),
+  message: Message,
+}).make({
+  init: () => ({ token: 0, threads: [] }),
+  update: {
+    Open: ($, { token }) => ({ ...$.model, token }),
+    Threads: ($, { token, threads }) => ({ ...$.model, token, threads }),
+  },
+  view: (h, model) =>
+    h.div
+      .onMount(
+        PrimaryReader({ ready: model.token }).pipe(
+          Mount.map((event) =>
+            event._tag === 'Open'
+              ? Message.Open({ token: event.token })
+              : Message.Threads({ token: event.token, threads: event.threads }),
+          ),
+        ),
+      )
+      .children(
+        model.threads.map((thread) =>
+          h.div.key(thread.key).onMount(ThreadPart({ kind: 'thread', thread: thread.key })),
+        ),
+      ),
+});
+export default defineWidget('lf-whole-reader', WholeReader);
+"""
+
+
 def test_a_package_s_whole_thread_takes_its_notice_where_a_card_does(browser, serve):
     """A package that renders a whole thread (`PrimaryReader` + `ThreadPart({ kind: 'thread' })`):
     Leaf draws the thread, and news that would move it waits behind the notice beside its
     first message's head, as a card's does, which stands there from its first paint."""
-    url = serve(LONG_PAGE)
+    # Over the page, so drawing it moves none of the page's words.
+    url = serve(
+        LONG_PAGE.replace(
+            "</main>",
+            '<lf-whole-reader id="reader" style="position: fixed; inset: 0 0 auto auto; width: 320px"></lf-whole-reader></main>',
+        ),
+        layer_registry={"lf-whole-reader": _reader_entry("lf-whole-reader")},
+        layer_widgets={"lf-whole-reader.js": WHOLE_PRIMARY_READER},
+    )
     root = panel_comment(serve.page_dir, "Is the window long enough?")
     page = floating(browser, url)
-    page.evaluate(
-        """async () => {
-          const { Html, Mount, Schema, UiSchema } = await window.__lfVendorImport('effect-ui.js');
-          const { defineWidget, widgetProps } = await window.__lfWidgetServices();
-          const { PrimaryReader, ThreadPart } = await window.__lfThreadsApi();
-          const Message = UiSchema.TaggedEnum({
-            Open: { token: Schema.Number },
-            Threads: { token: Schema.Number, threads: Schema.Unknown },
-          });
-          const WholeReader = Html.component({
-            name: 'WholeReader',
-            props: Schema.Struct({ ...widgetProps }),
-            model: Schema.Struct({ token: Schema.Number, threads: Schema.Unknown }),
-            message: Message,
-          }).make({
-            init: () => ({ token: 0, threads: [] }),
-            update: {
-              Open: ($, { token }) => ({ ...$.model, token }),
-              Threads: ($, { token, threads }) => ({ ...$.model, token, threads }),
-            },
-            view: (h, model) =>
-              h.div
-                .onMount(
-                  PrimaryReader({ ready: model.token }).pipe(
-                    Mount.map((event) =>
-                      event._tag === 'Open'
-                        ? Message.Open({ token: event.token })
-                        : Message.Threads({ token: event.token, threads: event.threads }),
-                    ),
-                  ),
-                )
-                .children(
-                  model.threads.map((thread) =>
-                    h.div.key(thread.key).onMount(ThreadPart({ kind: 'thread', thread: thread.key })),
-                  ),
-                ),
-          });
-          defineWidget('lf-whole-reader', WholeReader);
-          const host = document.createElement('lf-whole-reader');
-          host.id = 'reader';
-          // Over the page, so drawing it moves none of the page's words.
-          host.style = 'position: fixed; inset: 0 0 auto auto; width: 320px';
-          document.querySelector('main').append(host);
-        }"""
-    )
     reader = page.locator("#reader")
     expect(reader.locator(".lf-msg")).to_contain_text("Is the window long enough?")
     agent_said(serve.page_dir, root, "Forty-eight hours covers the first cohort.")
@@ -2943,73 +2966,69 @@ def test_a_package_s_whole_thread_takes_its_notice_where_a_card_does(browser, se
     expect(reader.locator(".lf-msg")).to_have_count(1)
 
 
-# A shadow-DOM `PrimaryReader` that switches between whole-thread (`kind: 'thread'`)
+# A `PrimaryReader` that switches between whole-thread (`kind: 'thread'`)
 # and split fragment (`kind: 'message'` + `kind: 'reply'`) layouts.
-PACKAGE_PRIMARY_READER = """async () => {
-  const { Html, Mount, Schema, UiSchema } = await window.__lfVendorImport('effect-ui.js');
-  const { defineWidget, widgetProps } = await window.__lfWidgetServices();
-  const { PrimaryReader, ThreadPart } = await window.__lfThreadsApi();
-  const Message = UiSchema.TaggedEnum({
-    Open: { token: Schema.Number },
-    Threads: { token: Schema.Number, threads: Schema.Unknown },
-    SetMode: { mode: Schema.Literals(['whole', 'split']) },
-  });
-  const PackageReader = Html.component({
-    name: 'PackageReader',
-    props: Schema.Struct({ ...widgetProps }),
-    model: Schema.Struct({
-      token: Schema.Number,
-      threads: Schema.Unknown,
-      mode: Schema.Literals(['whole', 'split']),
-    }),
-    message: Message,
-  }).make({
-    init: () => ({ token: 0, threads: [], mode: 'whole' }),
-    update: {
-      Open: ($, { token }) => ({ ...$.model, token }),
-      Threads: ($, { token, threads }) => ({ ...$.model, token, threads }),
-      SetMode: ($, { mode }) => ({ ...$.model, mode }),
-    },
-    view: (h, model) =>
-      h.div
-        .onMount(
-          PrimaryReader({ ready: model.token }).pipe(
-            Mount.map((event) =>
-              event._tag === 'Open'
-                ? Message.Open({ token: event.token })
-                : Message.Threads({ token: event.token, threads: event.threads }),
-            ),
-          ),
-        )
-        .children(
-          h.button.key('toggle').class('switch-split').on('click', Message.SetMode({ mode: 'split' })).children('Split'),
-          ...model.threads.map((thread) =>
-            model.mode === 'whole'
-              ? h.div
-                  .key(`whole-${thread.key}`)
-                  .class('whole-slot')
-                  .onMount(ThreadPart({ kind: 'thread', thread: thread.key }))
-              : h.div.key(`split-${thread.key}`).children(
-                  ...thread.turns.map((turn) =>
-                    h.div
-                      .key(`msg-${turn.key}`)
-                      .class('msg-slot')
-                      .onMount(ThreadPart({ kind: 'message', thread: thread.key, message: turn.key })),
-                  ),
-                  h.div
-                    .key(`reply-${thread.key}`)
-                    .class('reply-slot')
-                    .onMount(ThreadPart({ kind: 'reply', thread: thread.key })),
-                ),
+PACKAGE_PRIMARY_READER = """
+import { Html, Mount, Schema, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { PrimaryReader, ThreadPart } from '/runtime/threads.js';
+const Message = UiSchema.TaggedEnum({
+  Open: { token: Schema.Number },
+  Threads: { token: Schema.Number, threads: Schema.Unknown },
+  SetMode: { mode: Schema.Literals(['whole', 'split']) },
+});
+const PackageReader = Html.component({
+  name: 'PackageReader',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({
+    token: Schema.Number,
+    threads: Schema.Unknown,
+    mode: Schema.Literals(['whole', 'split']),
+  }),
+  message: Message,
+}).make({
+  init: () => ({ token: 0, threads: [], mode: 'whole' }),
+  update: {
+    Open: ($, { token }) => ({ ...$.model, token }),
+    Threads: ($, { token, threads }) => ({ ...$.model, token, threads }),
+    SetMode: ($, { mode }) => ({ ...$.model, mode }),
+  },
+  view: (h, model) =>
+    h.div
+      .onMount(
+        PrimaryReader({ ready: model.token }).pipe(
+          Mount.map((event) =>
+            event._tag === 'Open'
+              ? Message.Open({ token: event.token })
+              : Message.Threads({ token: event.token, threads: event.threads }),
           ),
         ),
-  });
-  defineWidget('lf-package-reader', PackageReader);
-  const host = document.createElement('lf-package-reader');
-  host.id = 'reader';
-  host.style = 'position: fixed; inset: 0 0 auto auto; width: 320px';
-  document.querySelector('main').append(host);
-}"""
+      )
+      .children(
+        h.button.key('toggle').class('switch-split').on('click', Message.SetMode({ mode: 'split' })).children('Split'),
+        ...model.threads.map((thread) =>
+          model.mode === 'whole'
+            ? h.div
+                .key(`whole-${thread.key}`)
+                .class('whole-slot')
+                .onMount(ThreadPart({ kind: 'thread', thread: thread.key }))
+            : h.div.key(`split-${thread.key}`).children(
+                ...thread.turns.map((turn) =>
+                  h.div
+                    .key(`msg-${turn.key}`)
+                    .class('msg-slot')
+                    .onMount(ThreadPart({ kind: 'message', thread: thread.key, message: turn.key })),
+                ),
+                h.div
+                  .key(`reply-${thread.key}`)
+                  .class('reply-slot')
+                  .onMount(ThreadPart({ kind: 'reply', thread: thread.key })),
+              ),
+        ),
+      ),
+});
+export default defineWidget('lf-package-reader', PackageReader);
+"""
 
 
 def test_a_package_s_places_for_a_thread_s_parts_take_them_as_its_outlet_does(
@@ -3019,7 +3038,13 @@ def test_a_package_s_places_for_a_thread_s_parts_take_them_as_its_outlet_does(
     whole; and a package's `PrimaryReader` takes both whole-thread (`kind: 'thread'`)
     and split (`kind: 'message'` + `kind: 'reply'`) parts in the places its view gives
     them, and Reopen lands focus in the reply box."""
-    url = serve(LONG_PAGE)
+    url = live_url(
+        serve(
+            LONG_PAGE,
+            layer_registry={"lf-package-reader": _reader_entry("lf-package-reader")},
+            layer_widgets={"lf-package-reader.js": PACKAGE_PRIMARY_READER},
+        )
+    )
     words = "The earlier plan required a manual review before every rollout. " * 6
     panel_comment(
         serve.page_dir,
@@ -3043,7 +3068,15 @@ def test_a_package_s_places_for_a_thread_s_parts_take_them_as_its_outlet_does(
 
     # Now mount a package's `PrimaryReader`: whole-thread parts stand where its view
     # places them, and Resolve -> Reopen returns focus to the reply box.
-    page.evaluate(PACKAGE_PRIMARY_READER)
+    stamp_page(
+        serve.page_dir,
+        LONG_PAGE.replace(
+            "</main>",
+            '<lf-package-reader id="reader" style="position: fixed; inset: 0 0 auto auto; width: 320px"></lf-package-reader></main>',
+        ),
+        "mount package primary reader",
+    )
+    told(page)
     reader = page.locator("#reader")
     expect(reader.locator(".lf-msg")).to_have_count(1)
     assert page.evaluate(
@@ -3073,48 +3106,61 @@ def test_a_package_s_places_for_a_thread_s_parts_take_them_as_its_outlet_does(
     ) == {"wholeCount": 0, "msgHasTurn": True, "replyHasField": True}
 
 
+QUIET_PRIMARY_READER = """
+import { Html, Mount, Schema, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { PrimaryReader } from '/runtime/threads.js';
+const Message = UiSchema.TaggedEnum({
+  Ack: { token: Schema.Number },
+});
+const QuietReader = Html.component({
+  name: 'QuietReader',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({ token: Schema.Number }),
+  message: Message,
+}).make({
+  init: () => ({ token: 0 }),
+  update: { Ack: ($, { token }) => ({ token }) },
+  view: (h, model) =>
+    h.div.onMount(
+      PrimaryReader({ ready: model.token }).pipe(
+        Mount.map((event) => Message.Ack({ token: event.token })),
+      ),
+    ),
+});
+export default defineWidget('lf-quiet-reader', QuietReader);
+"""
+
+
 def test_a_reader_arriving_later_leaves_focus_the_user_moved_elsewhere(browser, serve):
     """The reader taking the panel's thread takes the user's place in it only where they
     stood in the panel: focus they moved to the page stays there."""
-    url = serve(LONG_PAGE)
+    base = LONG_PAGE.replace(
+        '<main class="layout-column">',
+        '<main class="layout-column"><input id="elsewhere" style="position: fixed; top: 8px; left: 8px">',
+    )
+    assert '<input id="elsewhere"' in base
+    url = live_url(
+        serve(
+            base,
+            layer_registry={"lf-quiet-reader": _reader_entry("lf-quiet-reader")},
+            layer_widgets={"lf-quiet-reader.js": QUIET_PRIMARY_READER},
+        )
+    )
     panel_comment(serve.page_dir, "Is the window long enough?")
     page = floating(browser, url)
     page.locator("body").focus()
     page.keyboard.press("t")
     expect(page.locator(panel_view("thread"))).to_be_visible()
-    page.evaluate(
-        """async () => {
-          const box = document.createElement('input');
-          box.id = 'elsewhere';
-          box.style.cssText = 'position: fixed; top: 8px; left: 8px';
-          document.querySelector('main').prepend(box);
-          box.focus();
-          const { Html, Mount, Schema, UiSchema } = await window.__lfVendorImport('effect-ui.js');
-          const { defineWidget, widgetProps } = await window.__lfWidgetServices();
-          const { PrimaryReader } = await window.__lfThreadsApi();
-          const Message = UiSchema.TaggedEnum({
-            Ack: { token: Schema.Number },
-          });
-          const QuietReader = Html.component({
-            name: 'QuietReader',
-            props: Schema.Struct({ ...widgetProps }),
-            model: Schema.Struct({ token: Schema.Number }),
-            message: Message,
-          }).make({
-            init: () => ({ token: 0 }),
-            update: { Ack: ($, { token }) => ({ token }) },
-            view: (h, model) =>
-              h.div.onMount(
-                PrimaryReader({ ready: model.token }).pipe(
-                  Mount.map((event) => Message.Ack({ token: event.token })),
-                ),
-              ),
-          });
-          defineWidget('lf-quiet-reader', QuietReader);
-          const host = document.createElement('lf-quiet-reader');
-          document.querySelector('main').append(host);
-        }"""
+    page.locator("#elsewhere").focus()
+    stamp_page(
+        serve.page_dir,
+        base.replace(
+            "</main>", '<lf-quiet-reader id="quiet-reader"></lf-quiet-reader></main>'
+        ),
+        "add quiet reader",
     )
+    told(page)
     expect(page.locator(panel_view("thread"))).to_have_count(0)
     expect(page.locator("#elsewhere")).to_be_focused()
 

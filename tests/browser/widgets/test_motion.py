@@ -1,9 +1,11 @@
 """Motion studies share an inspectable clock across authored views and release it
 when detached. Playback and seeking remain local presentation state."""
 
+import json
 import shutil
 
 import pytest
+from interact_support import element_declaration
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
@@ -21,6 +23,7 @@ from leaf.source.render_checks import wait_until_ready
 
 
 def test_motion_views_seek_together_and_play_only_while_requested(browser, serve):
+    travel_decl = element_declaration("lf-travel-sketch", upgrade=True)
     page = open_page(
         browser,
         serve(
@@ -29,29 +32,67 @@ def test_motion_views_seek_together_and_play_only_while_requested(browser, serve
                 """<h1>Motion comparison</h1>
 <div id="holder" style="min-height: 400px">
   <lf-motion id="study" duration="1000" aria-label="Two travel sketches">
-    <svg viewBox="0 0 300 80" role="img" aria-label="Forward travel">
-      <circle id="forward" cx="20" cy="40" r="10" />
-    </svg>
-    <svg viewBox="0 0 300 80" role="img" aria-label="Return travel">
-      <circle id="backward" cx="280" cy="40" r="10" />
-    </svg>
+    <lf-travel-sketch id="travel-sketch">
+      <svg viewBox="0 0 300 80" role="img" aria-label="Forward travel">
+        <circle id="forward" cx="20" cy="40" r="10" />
+      </svg>
+      <svg viewBox="0 0 300 80" role="img" aria-label="Return travel">
+        <circle id="backward" cx="280" cy="40" r="10" />
+      </svg>
+    </lf-travel-sketch>
   </lf-motion>
 </div>""",
-                head='<script type="module" src="/page/draw.js"></script>',
             ),
             packages=("motion",),
             page_files={
-                "draw.js": """
+                "registry.json": json.dumps({"lf-travel-sketch": travel_decl}),
+                "widgets/lf-travel-sketch.js": """
+import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
+import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
 import { keeps } from '/runtime/lib/keeps.js';
-await customElements.whenDefined('lf-motion');
-const study = document.getElementById('study');
-const forward = study.querySelector('#forward');
-const backward = study.querySelector('#backward');
-study.renderFrame = time => {
-  keeps(forward, 'cx', 20 + 260 * time / 1000);
-  keeps(backward, 'cx', 280 - 260 * time / 1000);
-};
-"""
+import { MotionClock } from '/widgets/lf-motion.js';
+
+const SyncCircles = Mount.make(
+  'test/TravelSketchSync',
+  { args: { time: Schema.Number } },
+  (node, initial, changes) => {
+    const draw = (time) => {
+      keeps(node.querySelector('#forward'), 'cx', 20 + 260 * time / 1000);
+      keeps(node.querySelector('#backward'), 'cx', 280 - 260 * time / 1000);
+    };
+    return Effect.sync(() => draw(initial.time)).pipe(
+      Effect.andThen(
+        Stream.runForEach(Stream.drop(changes, 1), ({ time }) => Effect.sync(() => draw(time))),
+      ),
+      Effect.as(Component.noop),
+    );
+  },
+);
+
+const TravelSketch = Html.component({
+  name: 'TravelSketch',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: {
+    motion: {
+      owner: MotionClock,
+      optional: true,
+      report: () => ({ ready: true }),
+    },
+  },
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .style({ display: 'contents' })
+      .onMount(SyncCircles({ time: h.reads.motion?.time ?? 0 }))
+      .children(drawAuthored(h, h.props.children ?? [])),
+});
+
+export default defineWidget('lf-travel-sketch', TravelSketch);
+""",
             },
         ),
     )
@@ -94,22 +135,24 @@ study.renderFrame = time => {
     play.click()
     expect(play).to_have_accessible_name("Pause")
     page.clock.run_for(160)
-    current = page.locator("#study").evaluate("study => study.currentTime")
+    current = float(time.input_value())
     assert current == pytest.approx(40, abs=4)
-    assert float(forward.get_attribute("cx")) == 20 + 260 * current / 1000
-    assert float(backward.get_attribute("cx")) == 280 - 260 * current / 1000
+    assert float(forward.get_attribute("cx")) == pytest.approx(
+        20 + 260 * current / 1000
+    )
+    assert float(backward.get_attribute("cx")) == pytest.approx(
+        280 - 260 * current / 1000
+    )
     play.click()
     page.clock.run_for(160)
-    assert page.locator("#study").evaluate("study => study.currentTime") == current
+    assert float(time.input_value()) == current
 
     time.press("End")
     play.click()
     page.clock.run_for(160)
-    assert page.locator("#study").evaluate(
-        "study => study.currentTime"
-    ) == pytest.approx(40, abs=4)
+    assert float(time.input_value()) == pytest.approx(40, abs=4)
     play.click()
-    current = page.locator("#study").evaluate("study => study.currentTime")
+    current = float(time.input_value())
 
     # A study a page's script takes out stops within a frame, and comes back paused
     # where it stopped.
@@ -118,12 +161,14 @@ study.renderFrame = time => {
         "window.detachedStudy = document.getElementById('study'); detachedStudy.remove()"
     )
     page.clock.run_for(160)
-    stopped = page.evaluate("detachedStudy.currentTime")
+    stopped = float(
+        page.evaluate("detachedStudy.querySelector('input[name=\"time\"]').value")
+    )
     assert stopped == pytest.approx(current, abs=4)
     page.evaluate("document.getElementById('holder').append(detachedStudy)")
     page.clock.run_for(160)
     expect(play).to_have_accessible_name("Play")
-    assert page.locator("#study").evaluate("study => study.currentTime") == stopped
+    assert float(time.input_value()) == stopped
 
     page.emulate_media(reduced_motion="reduce")
     expect(play).to_have_accessible_name("Show end")
@@ -137,6 +182,7 @@ study.renderFrame = time => {
 
 
 def test_a_motion_failure_shows_beside_the_study_and_reaches_the_agent(browser, serve):
+    breaking_decl = element_declaration("lf-breaking-sketch", upgrade=True)
     page = open_page(
         browser,
         serve(
@@ -144,23 +190,67 @@ def test_a_motion_failure_shows_beside_the_study_and_reaches_the_agent(browser, 
                 "Motion failures",
                 """<h1>Motion failures</h1>
 <lf-motion id="sketch" duration="1000" aria-label="A sketch that breaks past its start">
-  <figure id="sketch-study"><svg viewBox="0 0 300 80" role="img" aria-label="Travel">
-    <circle id="dot" cx="20" cy="40" r="10" /></svg></figure>
+  <lf-breaking-sketch id="breaking">
+    <figure id="sketch-study"><svg viewBox="0 0 300 80" role="img" aria-label="Travel">
+      <circle id="dot" cx="20" cy="40" r="10" /></svg></figure>
+  </lf-breaking-sketch>
 </lf-motion>
 <lf-motion id="recording" duration="1000" aria-label="A recording that cannot play">
   <figure><video muted playsinline width="160" height="90" aria-label="Clip"></video>
   </figure>
 </lf-motion>""",
-                head='<script type="module" src="/page/draw.js"></script>',
             ),
             packages=("motion",),
             page_files={
-                "draw.js": """
-await customElements.whenDefined('lf-motion');
-document.getElementById('sketch').renderFrame = time => {
-  if (time > 0) throw new Error('the frame broke');
-};
-"""
+                "registry.json": json.dumps({"lf-breaking-sketch": breaking_decl}),
+                "widgets/lf-breaking-sketch.js": """
+import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { MotionClock, MotionClockMessage } from '/widgets/lf-motion.js';
+
+const Msg = UiSchema.TaggedEnum({
+  Frame: {},
+});
+
+const BreakingSketch = Html.component({
+  name: 'BreakingSketch',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({ lastTime: Schema.Number, wasPlaying: Schema.Boolean }),
+  message: Msg,
+  reads: {
+    motion: {
+      owner: MotionClock,
+      optional: true,
+      onChange: () => Msg.Frame(),
+      report: () => ({ ready: true }),
+    },
+  },
+}).make({
+  init: () => ({ lastTime: 0, wasPlaying: false }),
+  update: {
+    Frame: ($) => {
+      const motion = $.reads.motion;
+      if (!motion) return $.model;
+      const { time, playing } = motion;
+      const next = $.evolve({ lastTime: time, wasPlaying: playing });
+      if (time === 0) {
+        return $.model.lastTime !== 0
+          ? next.send(MotionClock, MotionClockMessage.Drew())
+          : next;
+      }
+      if (time !== $.model.lastTime)
+        return next.send(
+          MotionClock,
+          MotionClockMessage.FailedDraw({ message: 'the frame broke' }),
+        );
+      return next;
+    },
+  },
+  view: (h) => drawAuthored(h, h.props.children ?? []),
+});
+
+export default defineWidget('lf-breaking-sketch', BreakingSketch);
+""",
             },
         ),
     )
@@ -204,11 +294,25 @@ document.getElementById('sketch').renderFrame = time => {
 # behavior.
 FIRST_PAINT_PLAY = """
 window.firstPlay = {};
-customElements.whenDefined('lf-motion').then(() => requestAnimationFrame(() => {
-  for (const study of document.querySelectorAll('lf-motion'))
-    window.firstPlay[study.id] =
-      study.querySelector('.lf-motion-play').getAttribute('aria-disabled');
-}));
+(() => {
+  const seen = () => {
+    const studies = [...document.querySelectorAll('lf-motion[data-lf-rendered]')];
+    if (studies.length < 2) return false;
+    requestAnimationFrame(() => {
+      for (const study of studies)
+        window.firstPlay[study.id] =
+          study.querySelector('.lf-motion-play')?.getAttribute('aria-disabled') ?? null;
+    });
+    return true;
+  };
+  const observer = new MutationObserver(() => { if (seen()) observer.disconnect(); });
+  observer.observe(document, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['data-lf-rendered'],
+  });
+})();
 """
 
 
@@ -318,7 +422,9 @@ def test_recordings_a_revision_adds_join_the_studys_clock(browser, serve):
     page = open_page(browser, live_url(serve(study(), packages=("motion",))))
     play = page.locator("#study .lf-motion-play")
     expect(play).to_have_attribute("aria-disabled", "true")
-    page.locator("#study").evaluate("study => study.currentTime = 2000")
+    page.get_by_role("slider", name="Time", exact=True).evaluate(
+        "el => { el.value = '2000'; el.dispatchEvent(new Event('input', { bubbles: true })); }"
+    )
     # The recordings' file joins the page as `leaf page media` puts it there.
     (serve.page_dir / "media").mkdir(exist_ok=True)
     shutil.copy2(example_media() / "2930ad3df7819c50.mp4", serve.page_dir / "media")
@@ -340,6 +446,7 @@ def test_scrolling_over_motion_previews_keeps_playback_running(browser, serve):
     """Scrolling across stacked previews with a wheel or touch gesture reads them while
     they play instead of interrupting playback; clicking or typing inside a preview still
     pauses it."""
+    dot_decl = element_declaration("lf-dot-sketch", upgrade=True)
     page = open_page(
         browser,
         serve(
@@ -347,30 +454,70 @@ def test_scrolling_over_motion_previews_keeps_playback_running(browser, serve):
                 "Motion scroll",
                 """<h1>Motion scroll</h1>
 <lf-motion id="study" duration="1000" aria-label="Scrollable travel sketch">
-  <div id="preview-box" style="height: 900px; padding: 12px">
-    <button type="button" id="preview-action">Inspect frame</button>
-    <svg viewBox="0 0 300 80" role="img" aria-label="Travel">
-      <circle id="dot" cx="20" cy="40" r="10" />
-    </svg>
-  </div>
+  <lf-dot-sketch id="dot-sketch">
+    <div id="preview-box" style="height: 900px; padding: 12px">
+      <button type="button" id="preview-action">Inspect frame</button>
+      <svg viewBox="0 0 300 80" role="img" aria-label="Travel">
+        <circle id="dot" cx="20" cy="40" r="10" />
+      </svg>
+    </div>
+  </lf-dot-sketch>
 </lf-motion>
 <div style="height: 1200px"></div>""",
-                head='<script type="module" src="/page/draw.js"></script>',
             ),
             packages=("motion",),
             page_files={
-                "draw.js": """
+                "registry.json": json.dumps({"lf-dot-sketch": dot_decl}),
+                "widgets/lf-dot-sketch.js": """
+import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
+import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
 import { keeps } from '/runtime/lib/keeps.js';
-await customElements.whenDefined('lf-motion');
-const study = document.getElementById('study');
-const dot = study.querySelector('#dot');
-study.renderFrame = time => { keeps(dot, 'cx', 20 + 260 * time / 1000); };
-"""
+import { MotionClock } from '/widgets/lf-motion.js';
+
+const SyncDot = Mount.make(
+  'test/DotSketchSync',
+  { args: { time: Schema.Number } },
+  (node, initial, changes) => {
+    const draw = (time) => keeps(node.querySelector('#dot'), 'cx', 20 + 260 * time / 1000);
+    return Effect.sync(() => draw(initial.time)).pipe(
+      Effect.andThen(
+        Stream.runForEach(Stream.drop(changes, 1), ({ time }) => Effect.sync(() => draw(time))),
+      ),
+      Effect.as(Component.noop),
+    );
+  },
+);
+
+const DotSketch = Html.component({
+  name: 'DotSketch',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: {
+    motion: {
+      owner: MotionClock,
+      optional: true,
+      report: () => ({ ready: true }),
+    },
+  },
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .style({ display: 'contents' })
+      .onMount(SyncDot({ time: h.reads.motion?.time ?? 0 }))
+      .children(drawAuthored(h, h.props.children ?? [])),
+});
+
+export default defineWidget('lf-dot-sketch', DotSketch);
+""",
             },
         ),
     )
     resized(page, 900, 600)
     play = page.locator("#study .lf-motion-play")
+    time = page.get_by_role("slider", name="Time", exact=True)
     preview = page.locator("#preview-box")
     page.clock.install(time=0)
     page.clock.pause_at(1)
@@ -382,7 +529,7 @@ study.renderFrame = time => { keeps(dot, 'cx', 20 + 260 * time / 1000); };
     page.mouse.wheel(0, 200)
     page.clock.run_for(120)
     expect(play).to_have_accessible_name("Pause")
-    assert page.locator("#study").evaluate("study => study.currentTime") > 80
+    assert float(time.input_value()) > 80
 
     # A touch-scroll press (without click) also keeps playback running.
     preview.evaluate(
@@ -410,13 +557,12 @@ study.renderFrame = time => { keeps(dot, 'cx', 20 + 260 * time / 1000); };
     expect(play).to_have_accessible_name("Play")
 
 
-def test_motion_infers_video_duration_and_accepts_render_frame_without_when_defined(
-    browser, serve
-):
+def test_motion_infers_video_duration_and_drives_declared_sketch(browser, serve):
     """Omitting `duration` infers the maximum finite `<video>` duration once metadata
-    loads (while explicit `duration` overrides), and a page module can assign
-    `el.renderFrame` directly without `customElements.whenDefined('lf-motion')`."""
+    loads (while explicit `duration` overrides), and a declared `MotionClock` drawing
+    widget draws frame 0 and tracks seeking."""
     clip_bytes = (example_media() / "2930ad3df7819c50.mp4").read_bytes()
+    dot_decl = element_declaration("lf-dot-sketch", upgrade=True)
     url = serve(
         leaf_page(
             "Inferred motion",
@@ -429,24 +575,62 @@ def test_motion_infers_video_duration_and_accepts_render_frame_without_when_defi
   <figure><video muted playsinline width="320" height="180" aria-label="Clip"
     src="/media/2930ad3df7819c50.mp4"></video></figure>
 </lf-motion>
-<lf-motion id="sketch" duration="1000" aria-label="Direct renderFrame sketch">
-  <svg viewBox="0 0 300 80" role="img" aria-label="Travel">
-    <circle id="dot" cx="0" cy="40" r="10" />
-  </svg>
+<lf-motion id="sketch" duration="1000" aria-label="Declared sketch">
+  <lf-dot-sketch id="dot-sketch">
+    <svg viewBox="0 0 300 80" role="img" aria-label="Travel">
+      <circle id="dot" cx="0" cy="40" r="10" />
+    </svg>
+  </lf-dot-sketch>
 </lf-motion>""",
-            head='<script type="module" src="/page/draw.js"></script>',
         ),
         packages=("motion",),
         media={"/media/2930ad3df7819c50.mp4": clip_bytes},
         page_files={
-            "draw.js": """
+            "registry.json": json.dumps({"lf-dot-sketch": dot_decl}),
+            "widgets/lf-dot-sketch.js": """
+import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
+import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
 import { keeps } from '/runtime/lib/keeps.js';
-const sketch = document.getElementById('sketch');
-const dot = sketch.querySelector('#dot');
-sketch.renderFrame = time => {
-  keeps(dot, 'cx', 20 + 260 * time / 1000);
-};
-"""
+import { MotionClock } from '/widgets/lf-motion.js';
+
+const SyncDot = Mount.make(
+  'test/InferredDotSync',
+  { args: { time: Schema.Number } },
+  (node, initial, changes) => {
+    const draw = (time) => keeps(node.querySelector('#dot'), 'cx', 20 + 260 * time / 1000);
+    return Effect.sync(() => draw(initial.time)).pipe(
+      Effect.andThen(
+        Stream.runForEach(Stream.drop(changes, 1), ({ time }) => Effect.sync(() => draw(time))),
+      ),
+      Effect.as(Component.noop),
+    );
+  },
+);
+
+const DotSketch = Html.component({
+  name: 'InferredDotSketch',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: {
+    motion: {
+      owner: MotionClock,
+      optional: true,
+      report: () => ({ ready: true }),
+    },
+  },
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .style({ display: 'contents' })
+      .onMount(SyncDot({ time: h.reads.motion?.time ?? 0 }))
+      .children(drawAuthored(h, h.props.children ?? [])),
+});
+
+export default defineWidget('lf-dot-sketch', DotSketch);
+""",
         },
     )
     page = open_page(browser, url)
@@ -468,7 +652,7 @@ sketch.renderFrame = time => {
         page.locator("#explicit").get_by_role("slider", name="Time", exact=True)
     ).to_have_attribute("max", "500")
 
-    # Direct `renderFrame` assignment draws frame 0 and drives seeking.
+    # Declared sketch widget draws frame 0 and tracks seeking.
     sketch_slider = page.locator("#sketch").get_by_role(
         "slider", name="Time", exact=True
     )

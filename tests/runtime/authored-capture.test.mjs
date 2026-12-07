@@ -3,17 +3,20 @@ import "/runtime/stage-integration.js";
    nodes without changing the document coordinates those inputs established. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import "../../packages/diff/widgets/lf-diff.js";
 import "../../packages/diff/widgets/lf-worktree.js";
 import "../../packages/diff/widgets/lf-worktree-diffs.js";
-import { authoredChildren } from "/runtime/effect-widget.js";
+import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
+import "/runtime/host/widget-seat.js";
+import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
+import { afterDraw } from "/runtime/readings/effect-root.js";
+import { createDataProjection } from "/runtime/records/projection/data.js";
+import { reviseSource } from "/runtime/records/leaf-root.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
+import { stageAuthoredStates } from "/runtime/records/projection/authored.js";
 import {
-  rememberAuthoredParents,
-  stageAuthoredStates,
-} from "/runtime/records/projection/authored.js";
-import {
+  drawDescriptors,
   stageWidgetDescriptors,
-  bindWidgetDescriptors,
   widgetDescriptor,
 } from "/runtime/records/widget-descriptors.js";
 
@@ -37,14 +40,19 @@ test("capture keeps authored values and parentage when rendering moves members",
   const root = document.querySelector("main");
   const outer = document.getElementById("outer");
   const inner = document.getElementById("inner");
-  rememberAuthoredParents(root);
   const states = stageAuthoredStates(root);
-  const descriptors = stageWidgetDescriptors(root, { kind: "page", revision: 1 });
+  const descriptors = stageWidgetDescriptors(root, {
+    kind: "page",
+    revision: 1,
+  });
+  drawDescriptors(descriptors);
   outer.setAttribute("status", "drawing");
   document.getElementById("right").append(inner);
-  bindWidgetDescriptors(descriptors.bindings);
   assert.equal(states.get("outer").state.set.value, "idle");
-  assert.deepEqual(widgetDescriptor(inner).parent, { id: "left", tag: "lf-left" });
+  assert.deepEqual(widgetDescriptor(inner).parent, {
+    id: "left",
+    tag: "lf-left",
+  });
   assert.equal(inner.parentElement.localName, "lf-right");
 });
 
@@ -61,7 +69,6 @@ test("a body record whose element holds no <pre> stages an empty body", () => {
     },
   });
   const root = document.querySelector("main");
-  rememberAuthoredParents(root);
   assert.equal(stageAuthoredStates(root).get("memo").state.edit.value, "");
 });
 
@@ -72,13 +79,15 @@ test("an attribute record counts only Leaf elements among its members", () => {
     $layer: { generation: "native-selected" },
     "lf-options": {
       verbs: {
-        choose: { unit: "widget", record: { kind: "attribute", attr: "selected" } },
+        choose: {
+          unit: "widget",
+          record: { kind: "attribute", attr: "selected" },
+        },
       },
     },
     "lf-option": {},
   });
   const root = document.querySelector("main");
-  rememberAuthoredParents(root);
   const states = stageAuthoredStates(root, new Map());
   assert.deepEqual(states.get("size").state.choose.value, ["small"]);
 });
@@ -102,11 +111,11 @@ test("native idioms never become widget descriptors or authored widget ancestors
     kind: "page",
     revision: 2,
   });
-  assert.deepEqual([...staged.descriptors.keys()], ["nested"]);
-  assert.deepEqual(staged.descriptors.get("nested").ancestors, []);
+  assert.deepEqual([...staged.keys()], ["nested"]);
+  assert.deepEqual(staged.get("nested").ancestors, []);
 });
 
-test("an arriving source root keeps its declared parent and exhibit fence", () => {
+test("a widget nested inside an exhibit stages its declared parent and exhibit fence", () => {
   adoptRegistry({
     $layer: { generation: "initial-arrival" },
     "lf-quoted-parent": {
@@ -115,25 +124,17 @@ test("an arriving source root keeps its declared parent and exhibit fence", () =
     "lf-arrival": {},
   });
   document.body.innerHTML =
-    '<main><lf-quoted-parent id="quote"></lf-quoted-parent></main>';
-  const parent = document.querySelector("lf-quoted-parent");
-  const arriving = document.createElement("lf-arrival");
-  arriving.id = "arrival";
-  arriving.innerHTML = "<p>Source</p>";
-  rememberAuthoredParents(arriving, parent);
-  const before = stageWidgetDescriptors(arriving, { kind: "page", revision: 2 });
-  assert.deepEqual(before.descriptors.get("arrival").parent, {
+    '<main><lf-quoted-parent id="quote"><lf-arrival id="arrival"><p>Source</p></lf-arrival></lf-quoted-parent></main>';
+  const main = document.querySelector("main");
+  const before = stageWidgetDescriptors(main, {
+    kind: "page",
+    revision: 2,
+  });
+  assert.deepEqual(before.get("arrival").parent, {
     id: "quote",
     tag: "lf-quoted-parent",
   });
-  assert.equal(before.descriptors.get("arrival").quoted, true);
-  arriving.append(document.createElement("button"));
-  const after = stageWidgetDescriptors(arriving, { kind: "page", revision: 2 });
-  assert.deepEqual(after.descriptors.get("arrival").parent, {
-    id: "quote",
-    tag: "lf-quoted-parent",
-  });
-  assert.equal(after.descriptors.get("arrival").quoted, true);
+  assert.equal(before.get("arrival").quoted, true);
 });
 
 test("member state owns each physical slot independently across a hierarchy", () => {
@@ -149,12 +150,18 @@ test("member state owns each physical slot independently across a hierarchy", ()
     $layer: { generation: "independent-member-records" },
     "lf-audit-board": {
       verbs: {
-        move: { unit: "unit", record: { kind: "position", within: "lf-audit-zone" } },
+        move: {
+          unit: "unit",
+          record: { kind: "position", within: "lf-audit-zone" },
+        },
       },
     },
     "lf-audit-zone": {
       verbs: {
-        choose: { unit: "widget", record: { kind: "attribute", attr: "selected" } },
+        choose: {
+          unit: "widget",
+          record: { kind: "attribute", attr: "selected" },
+        },
       },
     },
     "lf-audit-card": {
@@ -165,206 +172,245 @@ test("member state owns each physical slot independently across a hierarchy", ()
   };
   adoptRegistry(declarations);
   const states = stageAuthoredStates(root);
-  assert.deepEqual(states.get("outer").state.move.value, { one: ["card"], two: [] });
+  assert.deepEqual(states.get("outer").state.move.value, {
+    one: ["card"],
+    two: [],
+  });
   assert.deepEqual(states.get("one").state.choose.value, ["card"]);
   assert.deepEqual(states.get("inner-zone").state.choose.value, ["inner-card"]);
 });
 
 test("worktree presentation keeps native disclosure and authored evidence while totals change", async () => {
-  document.body.innerHTML = "<main></main>";
-  const collection = document.createElement("lf-worktree-diffs");
-  const host = document.createElement("lf-worktree");
-  const written = document.createElement("p");
-  written.textContent = "Kept evidence";
-  const attributes = {
-    id: "tree",
-    label: "Changes",
-    path: "/repo",
-    status: "changed",
-    files: "1",
-    additions: "4",
-    deletions: "2",
+  adoptRegistry({
+    $layer: { generation: "worktree-presentation" },
+    $modules: {
+      "lf-worktree": "widgets/lf-worktree.js",
+      "lf-worktree-diffs": "widgets/lf-worktree-diffs.js",
+    },
+    "lf-worktree": {},
+    "lf-worktree-diffs": {},
+  });
+  const parse = (files, additions) => {
+    const template = document.createElement("template");
+    template.innerHTML =
+      `<lf-worktree-diffs id="diffs">` +
+      `<lf-worktree id="tree" label="Changes" path="/repo" status="changed" ` +
+      `files="${files}" additions="${additions}" deletions="2">` +
+      `<p>Kept evidence</p>` +
+      `</lf-worktree></lf-worktree-diffs>`;
+    return walkSource(template.content);
   };
-  for (const [name, value] of Object.entries(attributes))
-    host.setAttribute(name, value);
-  host.append(written);
-  collection.append(host);
-  document.querySelector("main").append(collection);
-  // A widget that places the author's children and that no tree draws draws them, in
-  // a tree of its own, from what the author wrote, as its seat stands.
-  await new Promise((resolve) => setTimeout(resolve));
-  const evidence = /** @type {HTMLElement} */ (host.querySelector("p"));
-  // The collection draws its overview before its members.
-  const overview = /** @type {Element} */ (collection.firstElementChild);
-  const disclosure = /** @type {HTMLDetailsElement} */ (host.querySelector("details"));
-  const summary = /** @type {HTMLElement} */ (host.querySelector("summary"));
-  disclosure.open = true;
-  summary.focus();
-  /** @type {PromiseLike<unknown>[]} */
-  const pending = [];
-  document.addEventListener("pending-task", (event) =>
-    pending.push(/** @type {any} */ (event).complete),
-  );
-  host.setAttribute("files", "2");
-  host.setAttribute("additions", "7");
-  // A descendant connecting is what redraws a kept widget in place, once the draw that
-  // connected it has committed.
-  evidence.dispatchEvent(new Event("lf-connect", { bubbles: true, composed: true }));
-  await Promise.resolve();
-  await Promise.all(pending);
-  assert.equal(host.querySelector("details"), disclosure);
-  assert.equal(disclosure.open, true);
-  assert.equal(document.activeElement, summary);
-  // The evidence is the author's, held in the disclosure's body.
-  assert.equal(evidence.textContent, "Kept evidence");
-  assert.deepEqual(authoredChildren(host), [evidence]);
-  assert.equal(evidence.closest(".lf-worktree-body")?.parentElement, disclosure);
-  assert.match(host.querySelector(".lf-worktree-stats").textContent, /2 files/);
-  assert.match(overview.querySelector(".lf-worktree-stats").textContent, /\+7/);
-  assert.equal(overview.nextElementSibling, host);
-  assert.equal(collection.shadowRoot, null);
+  document.body.innerHTML = "<main></main>";
+  const main = document.querySelector("main");
+  const initial = parse(1, 4);
+  const tree = mountTree(main, initial);
+  try {
+    await afterDraw(() => {});
+    const collection = /** @type {HTMLElement} */ (
+      main.querySelector("lf-worktree-diffs")
+    );
+    const host = /** @type {HTMLElement} */ (main.querySelector("lf-worktree"));
+    const evidence = /** @type {HTMLElement} */ (host.querySelector("p"));
+    const overview = /** @type {Element} */ (
+      collection.querySelector(".lf-worktree-overview")
+    );
+    const disclosure = /** @type {HTMLDetailsElement} */ (
+      host.querySelector("details")
+    );
+    const summary = /** @type {HTMLElement} */ (host.querySelector("summary"));
+    disclosure.open = true;
+    summary.focus();
+    const revised = reviseSource(initial, parse(2, 7), {
+      held: null,
+      arriving: null,
+    });
+    tree.revise(revised);
+    await afterDraw(() => {});
+    assert.equal(host.querySelector("details"), disclosure);
+    assert.equal(disclosure.open, true);
+    assert.equal(document.activeElement, summary);
+    // The evidence is the author's, held in the disclosure's body.
+    assert.equal(host.querySelector("p"), evidence);
+    assert.equal(evidence.textContent, "Kept evidence");
+    assert.equal(evidence.closest(".lf-worktree-body")?.parentElement, disclosure);
+    assert.ok(evidence.closest("[data-lf-authored]"));
+    assert.match(host.querySelector(".lf-worktree-stats").textContent, /2 files/);
+    assert.match(overview.querySelector(".lf-worktree-stats").textContent, /\+7/);
+    assert.ok(
+      overview.compareDocumentPosition(host) & Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    assert.equal(collection.shadowRoot, null);
+  } finally {
+    tree.close();
+    document.body.replaceChildren();
+  }
 });
 
 test("worktree derives omitted counts from child lf-diff, defaults clean to 0, ignores unavailable, and honors explicit overrides", async () => {
-  await import("../../packages/diff/widgets/lf-diff.js");
-  document.body.innerHTML = "<main></main>";
-  const collection = document.createElement("lf-worktree-diffs");
-  collection.id = "derived-trees";
-  const changed = document.createElement("lf-worktree");
-  changed.id = "derived-changed";
-  changed.setAttribute("label", "Derived");
-  changed.setAttribute("path", "/repo/derived");
-  changed.setAttribute("status", "changed");
-  const diff = /** @type {HTMLElement & { value?: string; summary?: unknown }} */ (
-    document.createElement("lf-diff")
-  );
-  diff.id = "derived-diff";
-  changed.append(diff);
-
-  const overridden = document.createElement("lf-worktree");
-  overridden.id = "overridden-changed";
-  overridden.setAttribute("label", "Override");
-  overridden.setAttribute("path", "/repo/override");
-  overridden.setAttribute("status", "changed");
-  overridden.setAttribute("files", "9");
-  const overrideDiff = /** @type {HTMLElement & { value?: string }} */ (
-    document.createElement("lf-diff")
-  );
-  overrideDiff.id = "override-diff";
-  overridden.append(overrideDiff);
-
-  const clean = document.createElement("lf-worktree");
-  clean.id = "derived-clean";
-  clean.setAttribute("label", "Clean");
-  clean.setAttribute("path", "/repo/clean");
-  clean.setAttribute("status", "clean");
-
-  const unavailable = document.createElement("lf-worktree");
-  unavailable.id = "derived-unavailable";
-  unavailable.setAttribute("label", "Unavailable");
-  unavailable.setAttribute("path", "/repo/missing");
-  unavailable.setAttribute("status", "unavailable");
-  unavailable.setAttribute("files", "99");
-
-  collection.append(changed, overridden, clean, unavailable);
-  document.querySelector("main").append(collection);
+  const { resolveWorktreeCounts } =
+    await import("../../packages/diff/widgets/lf-worktree.js");
+  createDataProjection({ invalidateDom: () => {} });
+  adoptRegistry({
+    $layer: { generation: "worktree-derived-counts" },
+    $modules: {
+      "lf-diff": "widgets/lf-diff.js",
+      "lf-worktree": "widgets/lf-worktree.js",
+      "lf-worktree-diffs": "widgets/lf-worktree-diffs.js",
+    },
+    "lf-diff": {
+      content: "data",
+      inputs: {
+        document: {
+          contract: "unified-diff",
+          source: "source",
+          property: "value",
+        },
+      },
+    },
+    "lf-worktree": {},
+    "lf-worktree-diffs": {},
+  });
 
   const patch =
-    "diff --git a/a.js b/a.js\n--- a/a.js\n+++ b/a.js\n@@ -1,2 +1,3 @@\n keep\n-old\n+new1\n+new2\n" +
+    "diff --git a/a.js b/a.js\n--- a/a.js\n+++ a/a.js\n@@ -1,2 +1,3 @@\n keep\n-old\n+new1\n+new2\n" +
     "diff --git a/img.png b/img.png\nnew file mode 100644\nBinary files /dev/null and b/img.png differ\n";
-  diff.value = patch;
-  overrideDiff.value =
+  const overridePatch =
     "diff --git a/b.js b/b.js\n--- a/b.js\n+++ b/b.js\n@@ -1 +1 @@\n-x\n+y\n";
-  await new Promise((resolve) => setTimeout(resolve, 20));
-
-  assert.deepEqual(diff.summary, {
-    files: 2,
-    additions: 2,
-    deletions: 1,
-    binaryFiles: 1,
-  });
-  assert.match(changed.querySelector(".lf-worktree-stats").textContent, /2 files/);
-  assert.match(changed.querySelector(".lf-worktree-stats").textContent, /\+2/);
-  assert.match(changed.querySelector(".lf-worktree-stats").textContent, /−1/);
-  assert.match(changed.querySelector(".lf-worktree-stats").textContent, /1 binary/);
-
-  // Explicit `files="9"` wins over child diff's 1 file, while omitted additions/deletions still derive.
-  assert.match(overridden.querySelector(".lf-worktree-stats").textContent, /9 files/);
-  assert.match(overridden.querySelector(".lf-worktree-stats").textContent, /\+1/);
-  assert.match(overridden.querySelector(".lf-worktree-stats").textContent, /−1/);
-
-  // Clean defaults omitted counts to 0; unavailable renders no stats and is excluded from totals.
-  assert.match(clean.querySelector(".lf-worktree-stats").textContent, /0 files/);
-  assert.equal(unavailable.querySelector(".lf-worktree-stats").textContent, "");
-
-  const overview = collection.firstElementChild;
-  assert.match(overview.querySelector(".lf-worktree-stats").textContent, /11 files/);
-  assert.match(overview.querySelector(".lf-worktree-stats").textContent, /\+3/);
-  assert.match(overview.querySelector(".lf-worktree-stats").textContent, /−2/);
-  assert.match(overview.querySelector(".lf-worktree-stats").textContent, /1 binary/);
-  assert.match(
-    overview.querySelector(".lf-worktree-unavailable").textContent,
-    /1 unavailable/,
+  acceptData(
+    {
+      version: "1",
+      sources: {
+        "derived-patch": { contract: "unified-diff", revision: 1, value: patch },
+        "override-patch": {
+          contract: "unified-diff",
+          revision: 1,
+          value: overridePatch,
+        },
+      },
+    },
+    1,
   );
+  await notifyDataSubscribers();
+
+  document.body.innerHTML = "<main></main>";
+  const main = document.querySelector("main");
+  const tpl = document.createElement("template");
+  tpl.innerHTML = `
+    <lf-worktree-diffs id="derived-trees">
+      <lf-worktree id="derived-changed" label="Derived" path="/repo/derived" status="changed">
+        <lf-diff id="derived-diff" source="derived-patch"></lf-diff>
+      </lf-worktree>
+      <lf-worktree id="overridden-changed" label="Override" path="/repo/override" status="changed" files="9">
+        <lf-diff id="override-diff" source="override-patch"></lf-diff>
+      </lf-worktree>
+      <lf-worktree id="derived-clean" label="Clean" path="/repo/clean" status="clean"></lf-worktree>
+      <lf-worktree id="derived-unavailable" label="Unavailable" path="/repo/missing" status="unavailable" files="99"></lf-worktree>
+    </lf-worktree-diffs>`;
+  const tree = mountTree(main, walkSource(tpl.content));
+  try {
+    await afterDraw(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await afterDraw(() => {});
+
+    const collection = main.querySelector("#derived-trees");
+    const changed = main.querySelector("#derived-changed");
+    const overridden = main.querySelector("#overridden-changed");
+    const clean = main.querySelector("#derived-clean");
+    const unavailable = main.querySelector("#derived-unavailable");
+
+    assert.match(changed.querySelector(".lf-worktree-stats").textContent, /2 files/);
+    assert.match(changed.querySelector(".lf-worktree-stats").textContent, /\+2/);
+    assert.match(changed.querySelector(".lf-worktree-stats").textContent, /−1/);
+    assert.match(changed.querySelector(".lf-worktree-stats").textContent, /1 binary/);
+
+    // Explicit `files="9"` wins over child diff's 1 file, while omitted additions/deletions still derive.
+    assert.match(overridden.querySelector(".lf-worktree-stats").textContent, /9 files/);
+    assert.match(overridden.querySelector(".lf-worktree-stats").textContent, /\+1/);
+    assert.match(overridden.querySelector(".lf-worktree-stats").textContent, /−1/);
+
+    // Clean defaults omitted counts to 0; unavailable renders no stats and is excluded from totals.
+    assert.match(clean.querySelector(".lf-worktree-stats").textContent, /0 files/);
+    assert.equal(unavailable.querySelector(".lf-worktree-stats").textContent, "");
+
+    const overview = collection.querySelector(".lf-worktree-overview");
+    assert.match(overview.querySelector(".lf-worktree-stats").textContent, /11 files/);
+    assert.match(overview.querySelector(".lf-worktree-stats").textContent, /\+3/);
+    assert.match(overview.querySelector(".lf-worktree-stats").textContent, /−2/);
+    assert.match(overview.querySelector(".lf-worktree-stats").textContent, /1 binary/);
+    assert.match(
+      overview.querySelector(".lf-worktree-unavailable").textContent,
+      /1 unavailable/,
+    );
+  } finally {
+    tree.close();
+    document.body.replaceChildren();
+  }
 
   // Changed worktree with neither explicit count attrs nor child `<lf-diff>` returns null
-  // from `worktreeCounts` (so the collection keeps other rows) and fails on `<lf-worktree>`.
-  const { worktreeCounts } = await import("../../packages/diff/widgets/lf-worktree.js");
-  const bareChanged = document.createElement("lf-worktree");
-  bareChanged.id = "bare-changed";
-  bareChanged.setAttribute("label", "Bare");
-  bareChanged.setAttribute("path", "/repo/bare");
-  bareChanged.setAttribute("status", "changed");
-  assert.equal(worktreeCounts(bareChanged), null);
+  // from `resolveWorktreeCounts` and fails on `<lf-worktree>`.
+  assert.equal(resolveWorktreeCounts({ status: "changed" }, 0, []), null);
   /** @type {unknown[]} */
   const bareErrors = [];
-  bareChanged.addEventListener("error", (event) =>
-    bareErrors.push(/** @type {any} */ (event).error),
-  );
-  document.body.append(bareChanged);
+  const onBareError = (event) => bareErrors.push(event.error);
+  document.body.addEventListener("error", onBareError);
+  document.body.innerHTML = "<main></main>";
+  const bareMain = document.querySelector("main");
+  const bareTpl = document.createElement("template");
+  bareTpl.innerHTML =
+    '<lf-worktree id="bare-changed" label="Bare" path="/repo/bare" status="changed"></lf-worktree>';
+  const bareTree = mountTree(bareMain, walkSource(bareTpl.content));
   try {
-    await new Promise((resolve) => setTimeout(resolve));
+    await afterDraw(() => {});
     assert.ok(
       bareErrors.some((err) =>
         /changed worktree without an <lf-diff>/.test(String(err)),
       ),
     );
   } finally {
-    bareChanged.remove();
+    document.body.removeEventListener("error", onBareError);
+    bareTree.close();
+    document.body.replaceChildren();
   }
 });
 
 test("worktree stays unavailable while a child lf-diff is pending or refused rather than reporting zero", async () => {
-  await import("../../packages/diff/widgets/lf-diff.js");
-  const { worktreeCounts } = await import("../../packages/diff/widgets/lf-worktree.js");
+  const { resolveWorktreeCounts } =
+    await import("../../packages/diff/widgets/lf-worktree.js");
+  createDataProjection({ invalidateDom: () => {} });
+  adoptRegistry({
+    $layer: { generation: "worktree-pending-refused" },
+    $modules: {
+      "lf-diff": "widgets/lf-diff.js",
+      "lf-worktree": "widgets/lf-worktree.js",
+      "lf-worktree-diffs": "widgets/lf-worktree-diffs.js",
+    },
+    "lf-diff": {
+      content: "data",
+      inputs: {
+        document: {
+          contract: "unified-diff",
+          source: "source",
+          property: "value",
+        },
+      },
+    },
+    "lf-worktree": {},
+    "lf-worktree-diffs": {},
+  });
+
+  acceptData({ version: "pending-1", sources: {} }, 2);
+  await notifyDataSubscribers();
+
   document.body.innerHTML = "<main></main>";
-  const collection = document.createElement("lf-worktree-diffs");
-  collection.id = "pending-refused-trees";
-
-  const pendingRow = document.createElement("lf-worktree");
-  pendingRow.id = "pending-row";
-  pendingRow.setAttribute("label", "Pending");
-  pendingRow.setAttribute("path", "/repo/pending");
-  pendingRow.setAttribute("status", "changed");
-  const pendingDiff =
-    /** @type {HTMLElement & { value?: string | null; summary?: unknown }} */ (
-      document.createElement("lf-diff")
-    );
-  pendingDiff.id = "pending-diff";
-  pendingDiff.setAttribute("source", "pending-patch");
-  pendingRow.append(pendingDiff);
-
-  const refusedRow = document.createElement("lf-worktree");
-  refusedRow.id = "refused-row";
-  refusedRow.setAttribute("label", "Refused");
-  refusedRow.setAttribute("path", "/repo/refused");
-  refusedRow.setAttribute("status", "changed");
-  const refusedDiff =
-    /** @type {HTMLElement & { value?: string; summary?: unknown }} */ (
-      document.createElement("lf-diff")
-    );
-  refusedDiff.id = "refused-diff";
-  refusedDiff.innerHTML = `<pre>diff --git a/a.js b/a.js
+  const main = document.querySelector("main");
+  const tpl = document.createElement("template");
+  tpl.innerHTML = `
+    <lf-worktree-diffs id="pending-refused-trees">
+      <lf-worktree id="pending-row" label="Pending" path="/repo/pending" status="changed">
+        <lf-diff id="pending-diff" source="pending-patch"></lf-diff>
+      </lf-worktree>
+      <lf-worktree id="refused-row" label="Refused" path="/repo/refused" status="changed">
+        <lf-diff id="refused-diff"><pre>diff --git a/a.js b/a.js
 --- a/a.js
 +++ b/a.js
 @@ -1 +1 @@
@@ -376,41 +422,44 @@ diff --git a/a.js b/a.js
 @@ -1 +1 @@
 -b
 +c
-</pre>`;
-  refusedRow.append(refusedDiff);
-
-  const cleanRow = document.createElement("lf-worktree");
-  cleanRow.id = "clean-row";
-  cleanRow.setAttribute("label", "Clean");
-  cleanRow.setAttribute("path", "/repo/clean");
-  cleanRow.setAttribute("status", "clean");
+</pre></lf-diff>
+      </lf-worktree>
+      <lf-worktree id="clean-row" label="Clean" path="/repo/clean" status="clean"></lf-worktree>
+    </lf-worktree-diffs>`;
 
   /** @type {unknown[]} */
   const rowErrors = [];
   const onError = (event) => {
-    if (event.target === pendingRow || event.target === refusedRow)
-      rowErrors.push(event.error);
+    const id = event.target?.id;
+    if (id === "pending-row" || id === "refused-row") rowErrors.push(event.error);
   };
-  collection.addEventListener("error", onError);
-  collection.append(pendingRow, refusedRow, cleanRow);
-  document.querySelector("main").append(collection);
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  document.body.addEventListener("error", onError);
+  const tree = mountTree(main, walkSource(tpl.content));
 
   try {
-    assert.equal(pendingDiff.summary, null);
-    assert.equal(refusedDiff.summary, null);
-    assert.equal(worktreeCounts(pendingRow), null);
-    assert.equal(worktreeCounts(refusedRow), null);
-    assert.deepEqual(worktreeCounts(cleanRow), {
+    await afterDraw(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await afterDraw(() => {});
+
+    assert.equal(
+      resolveWorktreeCounts({ status: "changed" }, 1, [{ summary: null }]),
+      null,
+    );
+    assert.deepEqual(resolveWorktreeCounts({ status: "clean" }, 0, []), {
       files: 0,
       additions: 0,
       deletions: 0,
       binaryFiles: 0,
     });
+
+    const collection = main.querySelector("#pending-refused-trees");
+    const pendingRow = main.querySelector("#pending-row");
+    const refusedRow = main.querySelector("#refused-row");
+    const cleanRow = main.querySelector("#clean-row");
     assert.equal(pendingRow.querySelector(".lf-worktree-stats").textContent, "");
     assert.equal(refusedRow.querySelector(".lf-worktree-stats").textContent, "");
     assert.match(cleanRow.querySelector(".lf-worktree-stats").textContent, /0 files/);
-    const overview = collection.firstElementChild;
+    const overview = collection.querySelector(".lf-worktree-overview");
     assert.match(
       overview.querySelector(".lf-worktree-unavailable").textContent,
       /2 unavailable/,
@@ -418,15 +467,25 @@ diff --git a/a.js b/a.js
     assert.deepEqual(rowErrors, []);
 
     // Once the bound diff arrives, the pending row transitions to known with real totals.
-    pendingDiff.value =
-      "diff --git a/p.js b/p.js\n--- a/p.js\n+++ b/p.js\n@@ -1 +1,2 @@\n-x\n+y\n+z\n";
+    acceptData(
+      {
+        version: "pending-2",
+        sources: {
+          "pending-patch": {
+            contract: "unified-diff",
+            revision: 2,
+            value:
+              "diff --git a/p.js b/p.js\n--- a/p.js\n+++ b/p.js\n@@ -1 +1,2 @@\n-x\n+y\n+z\n",
+          },
+        },
+      },
+      3,
+    );
+    await notifyDataSubscribers();
+    await afterDraw(() => {});
     await new Promise((resolve) => setTimeout(resolve, 20));
-    assert.deepEqual(worktreeCounts(pendingRow), {
-      files: 1,
-      additions: 2,
-      deletions: 1,
-      binaryFiles: 0,
-    });
+    await afterDraw(() => {});
+
     assert.match(pendingRow.querySelector(".lf-worktree-stats").textContent, /1 file/);
     assert.match(
       overview.querySelector(".lf-worktree-unavailable").textContent,
@@ -435,6 +494,8 @@ diff --git a/a.js b/a.js
     assert.match(overview.querySelector(".lf-worktree-stats").textContent, /1 file/);
     assert.match(overview.querySelector(".lf-worktree-stats").textContent, /\+2/);
   } finally {
-    collection.removeEventListener("error", onError);
+    document.body.removeEventListener("error", onError);
+    tree.close();
+    document.body.replaceChildren();
   }
 });

@@ -584,7 +584,7 @@ diff --git a/feeders/mount.py b/feeders/mount.py
         at = page.evaluate(measure)
         if cap == "theme":
             cap = wide_width(page)
-            expect(page.locator("#patch")).to_have_class(re.compile(r"\blf-rendered\b"))
+            expect(page.locator("#patch")).to_have_attribute("data-lf-rendered", "")
             assert page.evaluate(scrolled) <= 0, at
         assert at["plain"]["width"] > 1080 + 200, at
         assert at["available"]["width"] == at["plain"]["width"], at

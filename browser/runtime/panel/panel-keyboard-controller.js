@@ -53,12 +53,13 @@ import {
 } from "./panel-routes.js";
 import { tabLabel } from "./queue-controller.js";
 
+import { chromeRest } from "../state/storage.js";
 import { threadStateAtom } from "../records/thread/state.js";
 
 
 
 
-const prefs = () => window.lfChrome;
+const prefs = () => chromeRest;
 
 export function isLatestVersionOffered(reading                 )          {
   const { latest } = reading;

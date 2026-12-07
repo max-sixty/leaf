@@ -131,10 +131,12 @@ the last resort; in review, ask why the fact isn't generated.
 
 ## Startup and presentation
 
-Authored HTML paints at once, and the floating panel mounts over it without moving the
-page. Prose, links and scrolling work while widgets upgrade; comments and drawing work
-from `data-lf-upgraded`. `boot()` in `../leaf.js` runs startup's steps in order, each
-relying on those before it, and `../../skills/leaf/references/extending-leaf.md`,
+Delivery wraps authored body markup and executable scripts inside `<template id="lf-source">`,
+and `boot()` in `../leaf.js` mounts one Effect UI tree directly into `<body>` while the
+floating panel mounts over it without moving the page. Declared widget modules load via
+`Component.lazy` inside `Seat` (showing authored children as fallback until ready), then
+authored `<script>` tags run in document order inside `<head>`. Comments and drawing work
+from `data-lf-upgraded`, and `../../skills/leaf/references/extending-leaf.md`,
 "Connection and Effect lifetimes", says how a module keeps work off the presentation
 path. Code outside the page waits on `pageReadiness`, through `wait_until_ready` in
 Python, rather than combining the readiness stamps itself.

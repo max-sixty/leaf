@@ -710,8 +710,8 @@ def test_a_sample_shows_its_threads_in_its_panel(browser, serve):
             "A sample's threads",
             """
 <style>#sample { height: 400px; }</style><h1>Containing page</h1>
-<button id="show-thread" type="button">Show the thread</button>
-<button id="show-threads" type="button">Show Threads</button>
+<button id="show-thread" type="button" commandfor="sample" command="--show-thread" value="panel:question">Show the thread</button>
+<button id="show-threads" type="button" commandfor="sample" command="--show-thread" value="panel">Show Threads</button>
 <script id="history" type="application/json">
 [{"id":"question","kind":"comment","author":"user","text":"Can we schedule lunch?"},
  {"id":"answered","kind":"comment","author":"user","text":"Is the room booked?"},
@@ -722,20 +722,13 @@ def test_a_sample_shows_its_threads_in_its_panel(browser, serve):
     <h1>Schedule</h1><p>Lunch is the remaining question.</p>
   </template>
 </lf-sample>
-<script type="module">
-  const sample = document.querySelector('#sample');
-  document.querySelector('#show-thread').onclick = () => {
-    sample.showThread('question', {surface: 'panel'});
-  };
-  document.querySelector('#show-threads').onclick = () => {
-    sample.showThread(null, {surface: 'panel'});
-  };
-</script>
     """,
         )
     )
     page = open_page(browser, url)
-    expect(page.locator("#sample")).to_have_js_property("loadState", "ready")
+    expect(
+        page.locator("#sample > [data-lf-seat] > .lf-sample-shell")
+    ).to_have_attribute("data-lf-load-state", "ready")
     child = page.frame_locator("#sample iframe")
     page.locator("#show-thread").click()
     reader = child.locator(panel_view("thread"))

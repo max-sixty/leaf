@@ -94,7 +94,7 @@ forks together grow with its square, which stays small while threads run to
 tens of messages.
 
 Leaf may ask for more forks of the conversation at the same moment, beside the line
-fork (`ask`'s `beside`), each for a duty the line fork's moment suits, such as
+fork (`ask`), each for a duty the line fork's moment suits, such as
 summarizing a long thread's earlier discussion (`summary_fork`). The module makes
 each at once and hands its answer back with the basis Leaf gave it, whose `kind`
 names the duty, and `hooks.cmd_fork` hands the report to that duty's module. Each
@@ -222,29 +222,8 @@ def step(session_id: str, payload: dict) -> dict | None:
     basis = payload["basis"]
     thread = basis["thread"]
     if payload["do"] == "report" and "failed" not in payload:
-        running = payload.get("running") or []
-        question = ask(session_id, thread, running)
-        if question is None:
-            return None
-        named = _round(thread)
-        forked = {"kind": "line", "thread": thread, "running": running}
-        return {
-            "do": [
-                *(
-                    [light_fork(f"fork:{named}", question["prompt"], forked)]
-                    if "prompt" in question
-                    else []
-                ),
-                *(
-                    light_fork(
-                        f"{beside['basis']['kind']}:{named}",
-                        beside["prompt"],
-                        beside["basis"],
-                    )
-                    for beside in question.get("beside", [])
-                ),
-            ]
-        }
+        forks = ask(session_id, thread, payload.get("running") or [])
+        return {"do": forks} if forks else None
     outcome = route(
         session_id,
         thread,
@@ -260,38 +239,38 @@ def step(session_id: str, payload: dict) -> dict | None:
     return {**outcome, "log": log}
 
 
-def ask(session_id: str, basis: dict, running: list[dict]) -> dict | None:
-    """What to fork the conversation with for the round `basis` names, as
-    `{"thread"}` with the line fork's `prompt` while the round still awaits its line
-    (`_awaits_line`), and `beside` listing the forks to make beside it, each
-    `{"prompt", "basis"}`, where any is due. A fork beside the line fork is due
-    whether or not the agent has spoken in the thread since, as by its own progress,
-    since the round's delivery left its work to that fork. None where neither is due,
-    as for a repeated step once the line went in, where the page is no longer the
-    session's, or where the round's newest turn owes no reply, which only the session
-    can settle."""
+def ask(session_id: str, basis: dict, running: list[dict]) -> list[dict]:
+    """The forks to make for the round `basis` names (`carrier.light_fork`): the line
+    fork while the round still awaits its line (`_awaits_line`), and beside it each
+    fork due at its moment, as the summary fork may be. A fork beside the line fork is
+    due whether or not the agent has spoken in the thread since, as by its own
+    progress, since the round's delivery left its work to that fork. Nothing where
+    neither is due, as for a repeated step once the line went in, where the page is no
+    longer the session's, or where the round's newest turn owes no reply, which only
+    the session can settle."""
     page_dir = Path(basis["page"])
     try:
         with PageTransaction(page_dir) as page:
             claim = page.active_claim
             if claim is None or claim["id"] != session_id:
-                return None
+                return []
             awaits = _awaits_line(page, basis)
             data = _thread_data(page, basis)
             summary = summary_fork.due(page, basis) if data else None
     except FileNotFoundError:
-        return None
+        return []
     if data is None or not (awaits or summary):
-        return None
+        return []
     # Rendered once, for whichever prompts are due.
     whole = thread_json(data)
+    named = _round(basis)
     beside = (
-        [{"prompt": summary_fork.prompt(whole, summary), "basis": summary}]
+        [light_fork(f"summary:{named}", summary_fork.prompt(whole, summary), summary)]
         if summary
         else []
     )
     if not awaits:
-        return {"thread": basis, "beside": beside}
+        return beside
     note(
         page_dir,
         {
@@ -302,11 +281,8 @@ def ask(session_id: str, basis: dict, running: list[dict]) -> dict | None:
             "running": [call["tool"] for call in running],
         },
     )
-    return {
-        "prompt": line_prompt(whole, running),
-        "thread": basis,
-        **({"beside": beside} if beside else {}),
-    }
+    forked = {"kind": "line", "thread": basis, "running": running}
+    return [light_fork(f"fork:{named}", line_prompt(whole, running), forked), *beside]
 
 
 def _owed(page: PageTransaction, thread: str, responses: dict) -> str | None:

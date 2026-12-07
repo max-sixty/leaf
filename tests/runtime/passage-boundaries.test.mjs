@@ -290,7 +290,7 @@ test("drawing a data widget silences its source in quotes and keeps what the aut
   const drawn = widget.querySelector("div pre").firstChild;
 
   assert.ok(pageText().positions.has(source));
-  widget.classList.add("lf-rendered");
+  widget.setAttribute("data-lf-rendered", "");
   const rendered = pageText();
   assert.equal(rendered.positions.has(source), false);
   assert.deepEqual(
@@ -303,13 +303,13 @@ test("drawing a data widget silences its source in quotes and keeps what the aut
   assert.ok(pageText().positions.has(source));
   widget.setAttribute("data-lf-content", "data");
   assert.equal(pageText().positions.has(source), false);
-  widget.classList.remove("lf-rendered");
+  widget.removeAttribute("data-lf-rendered");
   assert.ok(pageText().positions.has(source));
 
-  widget.classList.add("lf-rendered");
+  widget.setAttribute("data-lf-rendered", "");
   assert.equal(pageText().positions.has(source), false);
   widget.removeAttribute("data-lf-content");
-  widget.classList.remove("lf-rendered");
+  widget.removeAttribute("data-lf-rendered");
   assert.ok(pageText().positions.has(source));
 });
 
@@ -405,7 +405,9 @@ test("each document's reading is forgotten alone: the page's and a reply's", () 
   document.documentElement.append(chrome);
   try {
     const root = shadowStage(chrome.querySelector("lf-staged"), [
-      Object.assign(document.createElement("p"), { textContent: "Reply words." }),
+      Object.assign(document.createElement("p"), {
+        textContent: "Reply words.",
+      }),
     ]);
     const page = pageText();
     // A reply is a document of its own, so its widget redrawing is no change to the page.
@@ -494,7 +496,9 @@ test("startup refuses bare text staged inside another widget's root", () => {
     $layer: { generation: "passage-nested-bare" },
   });
   document.body.innerHTML = "<main><lf-staged id=outer></lf-staged></main>";
-  const inner = Object.assign(document.createElement("lf-staged"), { id: "inner" });
+  const inner = Object.assign(document.createElement("lf-staged"), {
+    id: "inner",
+  });
   const outer = shadowStage(document.getElementById("outer"), [inner]);
   shadowStage(inner, [document.createTextNode("Loose words")]);
   /** @type {string[]} */
@@ -546,7 +550,9 @@ test("startup's refusal sweep asks each of many sibling stages once", () => {
 // file reading can't know a script will, so the page reading leaves the root's words out
 // and reads the host by its light children, slotted or not, exactly as the file does.
 test("an undeclared shadow tree is opaque, and its host reads by its children", () => {
-  Object.assign(registry, { $layer: { generation: "passage-undeclared-root" } });
+  Object.assign(registry, {
+    $layer: { generation: "passage-undeclared-root" },
+  });
   document.body.innerHTML =
     '<main><p>Before</p><author-card><span slot="lead">Lead</span>Loose</author-card>' +
     "<p>After</p></main>";
@@ -696,7 +702,9 @@ test("a selection in nested slots keeps exactly the rendered words it covers", (
 // words only its shadow root shows. The reading and a native Range both take its children
 // in light order, so a selection is compared in that order rather than the one on screen.
 test("a selection in an undeclared host that reorders its children keeps its words", () => {
-  Object.assign(registry, { $layer: { generation: "passage-undeclared-order" } });
+  Object.assign(registry, {
+    $layer: { generation: "passage-undeclared-order" },
+  });
   document.body.innerHTML =
     '<main><p id="before">Before</p><u-card><p slot="body" id="body">Body</p>' +
     '<p slot="title" id="title">Title</p></u-card><p id="after">After</p></main>';

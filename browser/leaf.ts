@@ -12,7 +12,7 @@
 import "./runtime/dom/move-focus.js";
 import { registerSampleCommand, onSampleNotice } from "./runtime/host/sample-child.js";
 import "./runtime/stage-integration.js";
-import { hostDeclaredElements } from "./runtime/host/element-integration.js";
+import "./runtime/host/widget-seat.js";
 import "./runtime/transport/interaction-log.js";
 import {
   offlineInteractive,
@@ -32,7 +32,11 @@ import {
   annotationSheets,
 } from "./runtime/base/stylesheets.js";
 import { reportPageError } from "./runtime/transport/layer-client.js";
-import { prepareDocument, upgradeWidgets } from "./runtime/records/widget-loader.js";
+import {
+  mountInitialDocument,
+  prepareDocument,
+  upgradeWidgets,
+} from "./runtime/records/widget-loader.js";
 import {
   markPagePresented,
   markPageUpgraded,
@@ -117,7 +121,6 @@ async function boot() {
   const initialDocument = takeInitialDocument();
   if (!(await prepareDocument(initialDocument))) return;
   holdArrivingBounds();
-  hostDeclaredElements();
 
   // A published shell may bundle the entry without publishing its source modules beside
   // it. Keep the synchronous validation seam on Leaf's own bootstrap element so render
@@ -356,7 +359,11 @@ async function boot() {
             ...(key.caret && { caret: key.caret }),
             ...(key.control && { control: key.control }),
           }),
+    controls: version.captureControls,
   });
+  // Mount the single `AuthoredTree` directly into `document.body` before arrival
+  // restoration runs so `#fragment` targets and carried/reloaded form controls exist.
+  await mountInitialDocument(initialDocument);
   // The document's one arrival (records/document-arrival.js; records/history.js,
   // `beginArrival`), whose intent every route it starts runs under, and which the handoff
   // of a reload Leaf asked for joins (features/version.js, `installArrival`).
@@ -375,7 +382,7 @@ async function boot() {
     const target = (!offlineInteractive && items.arrivalFocusIn(host)) || host;
     if (focused(readAtom) !== target) focusDestination(target, "move");
   };
-  const { arrival, landFragment, landArrival } = version.installArrival({
+  const { arrival, landFragment, landArrival, reapplyCarry } = version.installArrival({
     offline: offlineInteractive,
     navigation: navigationKind,
     restoration,
@@ -449,6 +456,7 @@ async function boot() {
                 withdrawReaction: app.withdraw,
                 postReaction: app.post,
               }),
+        afterScripts: reapplyCarry,
       }),
       offlineInteractive
         ? Promise.resolve()

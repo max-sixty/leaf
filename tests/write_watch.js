@@ -306,7 +306,7 @@
       is(node, ":is(div, img):is([class^='viewer-'], [class*=' viewer-'])"),
     // The contents map decides which face it needs, roomy or compact, by measuring its
     // labels in each; a label's height is where it wraps in that face.
-    (what, node) => what === "data-lf-compact" && is(node, "lf-toc"),
+    (what, node) => what === "data-lf-compact" && is(node, "nav.lf-toc-nav"),
     // PhotoSwipe reasserts its root's zoom and pointer classes while handling
     // gestures and viewport changes, including when those classes already stand.
     (what, node) => what === "class" && is(node, "div.pswp"),

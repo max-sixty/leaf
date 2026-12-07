@@ -3,16 +3,26 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { applicationState } from "../../browser/runtime/state/semantic-state.js";
 import { dispatchKey } from "../../browser/runtime/dom/keyboard/dispatch.js";
+import {
+  refreshContributedCommands,
+  setContributedCommands,
+} from "../../browser/runtime/dom/keyboard/scopes.js";
 import { mounted, setMounted } from "../../browser/runtime/host/mounted.js";
 import { viewsHost } from "../../browser/runtime/records/views.js";
+import { revealView } from "../../browser/runtime/base/view-reveals.js";
 import { reveal } from "../../browser/runtime/dom/widget-elements.js";
 import { adoptRegistry } from "../../browser/runtime/state/registry.js";
+import "/runtime/host/widget-seat.js";
+import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import "../../packages/default/widgets/lf-tabs.js";
 
 adoptRegistry({
+  $layer: { generation: "package-readiness" },
+  $modules: { "lf-tabs": "widgets/lf-tabs.js" },
   "lf-tabs": {
     views: { members: "lf-tab" },
   },
+  "lf-tab": {},
 });
 
 // The set draws what a key or a focus says in Effect UI's flush, a microtask after it.
@@ -21,14 +31,22 @@ const drawn = () => new Promise((resolve) => setTimeout(resolve));
 for (const phase of ["waiting", "offline"])
   test(`package tabs remain keyboard-operable while saved state is ${phase}`, async () => {
     const previousApp = mounted();
-    setMounted({ ...(previousApp ?? {}), views: viewsHost });
+    setMounted({
+      ...(previousApp ?? {}),
+      views: viewsHost,
+      setContributedCommands,
+      refreshContributedCommands,
+    });
     applicationState.setPhase(phase);
     const owner = document.createElement("section");
-    owner.innerHTML =
-      '<lf-tabs id="reading-views"><lf-tab id="first" label="First">One</lf-tab><lf-tab id="second" label="Second">Two</lf-tab></lf-tabs>';
     document.body.append(owner);
-    const tabs = [...owner.querySelectorAll('[role="tab"]')];
+    const template = document.createElement("template");
+    template.innerHTML =
+      '<lf-tabs id="reading-views"><lf-tab id="first" label="First">One</lf-tab><lf-tab id="second" label="Second">Two</lf-tab></lf-tabs>';
+    const tree = mountTree(owner, walkSource(template.content));
     try {
+      await drawn();
+      const tabs = [...owner.querySelectorAll('[role="tab"]')];
       assert.equal(tabs.length, 2);
       tabs[0].focus();
       // The keys step from the tab focus is on, which it says as it arrives.
@@ -44,6 +62,7 @@ for (const phase of ["waiting", "offline"])
       // The step lands the user on the tab it opened.
       assert.equal(document.activeElement, tabs[1]);
     } finally {
+      tree.close();
       owner.remove();
       applicationState.setPhase("ready");
       setMounted(previousApp);
@@ -120,7 +139,7 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
       // Authoritative reveal of C during A -> B exit commits C, emits C on `reveals`,
       // and supersedes `finishAB` so calling it later does not reselect B.
       await drawn();
-      window.lfViews.reveal(keeping, cardC);
+      revealView(keeping, cardC);
       await drawn();
       assert.equal(cardC.hasAttribute("hidden"), false);
       assert.equal(cardA.getAttribute("hidden"), "");
@@ -141,8 +160,8 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
       assert.equal(keepingViews.opening(null), null);
       // Two reveals in the same task discard the superseded one before consumers see it.
       revealed.length = 0;
-      window.lfViews.reveal(keeping, cardA);
-      window.lfViews.reveal(keeping, cardC);
+      revealView(keeping, cardA);
+      revealView(keeping, cardC);
       await drawn();
       assert.deepEqual(revealed, [cardC]);
 
@@ -192,46 +211,8 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
       await Effect.runPromise(Scope.close(scope, Exit.void));
     }
 
-    // Startup bridge: before `setMounted` installs `views`, `viewsOf` still reads
-    // prepaint's choice from `window.lfViews` and keeps reveal subscriptions across mount.
+    // Off Leaf (no mounted application): degrades to no-ops cleanly.
     setMounted(null);
-    const startup = document.createElement("lf-package-views");
-    startup.id = "startup-holder";
-    startup.setAttribute("data-lf-view-members", ".view");
-    startup.innerHTML =
-      '<article id="st-a" class="view">A</article><article id="st-b" class="view">B</article>';
-    document.body.append(startup);
-    const [stA, stB] = startup.children;
-    window.lfViews.keep(startup, stB, null);
-    /** @type {Element[]} */
-    const startupRevealed = [];
-    const startupScope = Scope.makeUnsafe();
-    try {
-      const sv = viewsOf(startup);
-      assert.equal(sv.opening(), stB);
-      Effect.runFork(
-        Stream.runForEach(sv.reveals, (member) =>
-          Effect.sync(() => {
-            startupRevealed.push(member);
-          }),
-        ).pipe(Scope.provide(startupScope)),
-      );
-      await drawn();
-      setMounted({ ...(previousApp ?? {}), views: viewsHost });
-      window.lfViews.reveal(startup, stA);
-      await drawn();
-      assert.deepEqual(startupRevealed, [stA]);
-    } finally {
-      await Effect.runPromise(Scope.close(startupScope, Exit.void));
-      startup.remove();
-    }
-
-    // Off Leaf (neither mounted application nor `window.lfViews`): degrades to no-ops
-    // without initializing `window.lfViews`.
-    setMounted(null);
-    const savedLfViews = window.lfViews;
-    // @ts-ignore testing plain page without prepaint
-    delete window.lfViews;
     const plain = document.createElement("div");
     plain.innerHTML = '<section id="p1">1</section><section id="p2">2</section>';
     document.body.append(plain);
@@ -243,10 +224,8 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
       assert.equal(pv.opening(p1), p1);
       const finish = pv.show(p1);
       finish();
-      assert.equal("lfViews" in window, false);
     } finally {
       plain.remove();
-      window.lfViews = savedLfViews;
     }
   } finally {
     for (const holder of holders) holder.remove();

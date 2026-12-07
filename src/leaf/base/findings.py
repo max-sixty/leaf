@@ -812,25 +812,9 @@ _TEXT = {
             + f", but that value does not resolve to valid {v['property']}"
         ),
     ),
-    "missing-upgrades": _fails(
-        _WORKS,
-        lambda at, v: (
-            "upgraded widgets did not define their elements: "
-            + ", ".join(f"<{tag}>" for tag in v["tags"])
-        ),
-    ),
     "tiny-boxes": _fails(
         _WORKS,
         lambda at, v: f"widgets rendered with no usable size: {json_value(v['boxes'])}",
-    ),
-    "unread-commands": _fails(
-        _WORKS,
-        lambda at, v: (
-            f"{at} sets lfCommands, but no lf-commands event from it reached Leaf, so"
-            " its keys bind nothing and the buttons its rows name do nothing; dispatch"
-            " a bubbling, composed lf-commands event on the element once it stands in"
-            " the page (extending-leaf.md, lf-commands)"
-        ),
     ),
     "unmarkable": _fails(
         _MARKS,
@@ -852,6 +836,11 @@ _TEXT = {
         f"{at} carries {v['attr']!r}, which its element declaration does not name —"
         " declare it as a verb's record form (`verbs`) if a version is meant to carry"
         " it, or write the state on the chrome the module built"
+    ),
+    "authored-dom-mutation": lambda at, v: (
+        f"{at} differs from its authored Source after page scripts ran ({v['detail']});"
+        " move script-drawn DOM inside a declared page widget (`page/widgets/<tag>.js`)"
+        " or an undeclared custom element (`customElements.define`)"
     ),
     "settlement-mark": _fails(
         _STATE,
@@ -1290,6 +1279,11 @@ _TEXT = {
     "css-widget-shadow-scoped": lambda at, v: (
         f"{v['sheet']}:{v['line']}: rule `{v['selector']}` in `widget-shadow.css` must"
         " name an `lf-` element/class or `:host`"
+    ),
+    "css-no-defined-pseudo": lambda at, v: (
+        f"{v['sheet']}:{v['line']}: avoid `:defined` in `{v['selector']}` — Leaf"
+        " widgets render through `Seat` rather than custom-element upgrades; match"
+        " `[data-lf-rendered]` instead"
     ),
     "js-placement": lambda at, v: {
         "scroll-into-view": (
@@ -2166,8 +2160,8 @@ _TEXT = {
     "module-outside-page": _captured(
         lambda v: (
             "a module the page imports is a public entry point such as"
-            " /runtime/widget-api.js, an http(s) URL, or the page's own file under"
-            f" page/; {_MOVE_UNDER_PAGE}"
+            " /runtime/widget-api.js, a declared layer widget module under /widgets/,"
+            f" an http(s) URL, or the page's own file under page/; {_MOVE_UNDER_PAGE}"
         )
     ),
     "script-not-utf8": _captured(lambda v: "JavaScript is not UTF-8"),

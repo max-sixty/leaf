@@ -38,7 +38,10 @@ def test_native_sidebar_is_placed_before_widget_activation(browser, serve):
     for width in (1600, 720):
         page = browser.new_page(viewport={"width": width, "height": 900})
         held = []
-        page.route("**/leaf.js", lambda route, _request, held=held: held.append(route))
+        page.route(
+            "**/widgets/lf-worktree-diffs.js",
+            lambda route, _request, held=held: held.append(route),
+        )
         page.goto(url, wait_until="commit")
         page.locator("#prose").wait_for(state="visible")
         page.locator("#after").wait_for(state="attached")
@@ -50,7 +53,7 @@ def test_native_sidebar_is_placed_before_widget_activation(browser, serve):
         assert (before["route"]["top"] < before["body"]["top"]) == (width == 720)
         for route in held:
             route.continue_()
-        page.unroute("**/leaf.js")
+        page.unroute("**/widgets/lf-worktree-diffs.js")
         wait_until_ready(page)
         assert page.evaluate(read) == before
 

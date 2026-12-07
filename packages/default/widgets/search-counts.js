@@ -95,13 +95,16 @@ export function makeSearchIndex(
 
 
 
+
 /** Derive a `UiAtom.family` mapping each stable widget scope handle to its per-slot
  *  page search match counts and active-match slot index. */
 export function createSearchCountsFamily                                           ({
   name,
   ready,
   build,
+  revision,
 }
+
 
 
 
@@ -117,11 +120,13 @@ export function createSearchCountsFamily                                        
           return search.open ? search.matches : EMPTY_SEARCH_RANGES;
         });
         const indexedAtom = Atom.make((get)                       => {
+          const rev = revision?.(get);
           const matches = get(matchesAtom);
           if (!matches.length) return null;
           const previous = Option.getOrUndefined(get.self                      ());
           if (
             previous &&
+            Object.is(previous.rev, rev) &&
             matches.length >= previous.counted &&
             matches[0] === previous.first
           ) {
@@ -137,6 +142,7 @@ export function createSearchCountsFamily                                        
               hasAny: previous.hasAny || counts !== previous.counts,
               counted: matches.length,
               first: previous.first,
+              rev,
             };
           }
           const index = build(scope);
@@ -147,6 +153,7 @@ export function createSearchCountsFamily                                        
             hasAny: counts.some((n) => n > 0),
             counted: matches.length,
             first: matches[0] ,
+            rev,
           };
         });
         atom = Atom.make((get)                    => {

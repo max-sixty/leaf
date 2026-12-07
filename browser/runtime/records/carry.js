@@ -51,7 +51,7 @@
  * (panel/floating-panel.js, margin-projection.js, `captureCurrentLocation`).
  */
 import { setScroll } from "../dom/arrivals.js";
-import { focusDestination, focused } from "../dom/focus.js";
+import { focusDestination, focused, getLastLocation } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { likeSelector, readCaret } from "../dom/focus-targets.js";
 import { inputs } from "../base/inputs.js";
@@ -355,5 +355,239 @@ export function restoreCarry(
     // (base.css). Their focus joins the post-layout correction; authored fields
     // already took focus above so typing can continue while presentation is held.
     restoreFocus(true);
+  };
+}
+
+const SCOPED_CONTROL_SELECTOR = "input, textarea, select, details";
+
+const scopedControlType = (el         )         =>
+  el instanceof HTMLInputElement ? (el.type || "text").toLowerCase() : el.localName;
+
+// Same-document in-memory state for fallback carry: extends `controlState` to cover
+// `input[type="password"]` (which `document-inputs.ts` keeps out of storage).
+const scopedControlState = (el         )                      => {
+  if (el instanceof HTMLInputElement && el.type === "password")
+    return { value: el.value };
+  return controlState(el);
+};
+
+const putScopedControlState = (el         , state              ) => {
+  if (el instanceof HTMLInputElement && el.type === "password" && "value" in state) {
+    el.value = state.value;
+    return;
+  }
+  putControlState(el, state);
+};
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const formIndexMap = (root         )                               => {
+  const map = new Map                         ();
+  let idx = 0;
+  for (const form of root.querySelectorAll("form")) {
+    map.set(form, idx++);
+  }
+  return map;
+};
+
+const formIndexOf = (el         , forms                              )         => {
+  const form =
+    el instanceof HTMLInputElement ||
+    el instanceof HTMLSelectElement ||
+    el instanceof HTMLTextAreaElement
+      ? el.form
+      : null;
+  if (!form) return -1;
+  return forms.get(form) ?? -2;
+};
+
+/** Snapshot native form controls inside `anchor` (e.g. a `Seat`'s initial fallback)
+ *  and return a `restoreInto(host, schedule)` function that carries ONLY genuinely
+ *  changed controls or focus into replacement controls inside `host` (works in thread
+ *  messages, handles unnamed controls and passwords, preserves multi-form radio groups,
+ *  and never restores an explicit id/name into an unrelated control when it disappears).
+ *
+ *  Radio inputs are tracked via live `change` events on `anchor` rather than read at
+ *  finalizer time: `lazy.js` mounts the replacement subtree before unmounting the
+ *  fallback, so HTML5 radio-group mutual exclusion unchecks the fallback radio as the
+ *  replacement radio enters the same form. */
+export function beginScopedCarry(anchor         ) {
+  const entries                = [];
+  const nameCounts = new Map                ();
+  const anonCounts = new Map                ();
+  const anchorForms = formIndexMap(anchor);
+  const pickedRadioByGroup = new Map                          ();
+  const pickedNamelessRadios = new Set                  ();
+  const radioAbort = new AbortController();
+  anchor.addEventListener(
+    "change",
+    (event) => {
+      const target = event.target;
+      if (
+        target instanceof HTMLInputElement &&
+        target.type === "radio" &&
+        target.checked
+      ) {
+        if (target.name) {
+          const groupKey = `${formIndexOf(target, anchorForms)}\0${target.name}`;
+          pickedRadioByGroup.set(groupKey, target);
+        } else {
+          pickedNamelessRadios.add(target);
+        }
+      }
+    },
+    { capture: true, signal: radioAbort.signal },
+  );
+  for (const el of anchor.querySelectorAll(SCOPED_CONTROL_SELECTOR)) {
+    const state = scopedControlState(el);
+    if (!state) continue;
+    const tag = el.localName;
+    const controlType = scopedControlType(el);
+    const id = el.id;
+    const name = el.getAttribute("name") ?? "";
+    const isRadio = el instanceof HTMLInputElement && el.type === "radio";
+    const fIdx = formIndexOf(el, anchorForms);
+    let nameIndex = -1;
+    let anonIndex = -1;
+    if (!id && name && !isRadio) {
+      const key = `${fIdx}\0${tag}\0${controlType}\0${name}`;
+      nameIndex = nameCounts.get(key) ?? 0;
+      nameCounts.set(key, nameIndex + 1);
+    } else if (!id && !name) {
+      const key = `${fIdx}\0${tag}\0${controlType}`;
+      anonIndex = anonCounts.get(key) ?? 0;
+      anonCounts.set(key, anonIndex + 1);
+    }
+    entries.push({
+      element: el,
+      tag,
+      controlType,
+      id,
+      name,
+      value: isRadio ? (el.getAttribute("value") ?? "on") : "",
+      isRadio,
+      formIndex: fIdx,
+      nameIndex,
+      anonIndex,
+      baseline: JSON.stringify(state),
+    });
+  }
+  let restored = false;
+  return (host                , schedule                           ) => {
+    radioAbort.abort();
+    if (restored || !host || !host.isConnected || !entries.length) return;
+    restored = true;
+    const standing = focused(readAtom);
+    const active =
+      !standing || standing === document.body ? getLastLocation() : standing;
+    const pending
+
+
+
+
+       = [];
+    for (const entry of entries) {
+      const wasFocused = active === entry.element;
+      let current                     ;
+      let changed         ;
+      if (entry.isRadio) {
+        const picked = entry.name
+          ? pickedRadioByGroup.get(`${entry.formIndex}\0${entry.name}`) ===
+            entry.element
+          : pickedNamelessRadios.has(entry.element                    );
+        current = picked ? { checked: true } : null;
+        changed = picked && JSON.stringify(current) !== entry.baseline;
+      } else {
+        current = scopedControlState(entry.element);
+        changed = current !== null && JSON.stringify(current) !== entry.baseline;
+      }
+      if (!changed && !wasFocused) continue;
+      pending.push({
+        entry,
+        state: changed ? current : null,
+        focused: wasFocused,
+        caret: wasFocused ? readCaret(entry.element) : null,
+      });
+    }
+    if (!pending.length) return;
+    schedule(() => {
+      if (!host.isConnected) return;
+      const liveControls = [...host.querySelectorAll(SCOPED_CONTROL_SELECTOR)];
+      const liveForms = formIndexMap(host);
+      const findReplacement = (entry             )                 => {
+        // Explicit `id` identity: never fall back to an unrelated control if removed.
+        if (entry.id) {
+          return (
+            liveControls.find(
+              (el) =>
+                el.id === entry.id &&
+                el.localName === entry.tag &&
+                scopedControlType(el) === entry.controlType,
+            ) ?? null
+          );
+        }
+        // Named radio group scoped to matching form owner + (name, value).
+        if (entry.isRadio && entry.name) {
+          return (
+            liveControls.find(
+              (el) =>
+                el instanceof HTMLInputElement &&
+                el.type === "radio" &&
+                formIndexOf(el, liveForms) === entry.formIndex &&
+                el.getAttribute("name") === entry.name &&
+                (el.getAttribute("value") ?? "on") === entry.value,
+            ) ?? null
+          );
+        }
+        // Named non-radio control: match exact `(form, tag, type, name)` at `nameIndex`.
+        if (entry.name) {
+          const sameName = liveControls.filter(
+            (el) =>
+              !el.id &&
+              el.localName === entry.tag &&
+              scopedControlType(el) === entry.controlType &&
+              formIndexOf(el, liveForms) === entry.formIndex &&
+              el.getAttribute("name") === entry.name,
+          );
+          return sameName[entry.nameIndex] ?? null;
+        }
+        // Anonymous control (no `id` and no `name`): match compatible anonymous position.
+        const sameAnon = liveControls.filter(
+          (el) =>
+            !el.id &&
+            !el.getAttribute("name") &&
+            el.localName === entry.tag &&
+            scopedControlType(el) === entry.controlType &&
+            formIndexOf(el, liveForms) === entry.formIndex,
+        );
+        return sameAnon[entry.anonIndex] ?? null;
+      };
+      for (const item of pending) {
+        const target = findReplacement(item.entry);
+        if (!target || target === item.entry.element) continue;
+        if (item.state) {
+          const before = JSON.stringify(scopedControlState(target));
+          putScopedControlState(target, item.state);
+          if (JSON.stringify(scopedControlState(target)) !== before) {
+            target.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+          }
+        }
+        if (item.focused) {
+          focusDestination(target, "return", item.caret ? { caret: item.caret } : {});
+        }
+      }
+    });
   };
 }

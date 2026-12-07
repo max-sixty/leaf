@@ -8,8 +8,16 @@ import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { Announce, Navigate } from "/runtime/effect-widget.js";
-import { watchNativeContent } from "/runtime/records/declared-words.js";
+import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
+import "/runtime/host/widget-seat.js";
+import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
+import { afterDraw } from "/runtime/readings/effect-root.js";
+import { watchNativeContent } from "/runtime/records/native-content.js";
+import { createDataProjection } from "/runtime/records/projection/data.js";
+import { adoptRegistry } from "/runtime/state/registry.js";
 import { CallDiff, CallDiffMessage } from "../../packages/diff/widgets/lf-call-diff.js";
+
+createDataProjection({ invalidateDom: () => {} });
 
 /** @param {string} label @param {number} line */
 const root = (label, line) => ({
@@ -25,8 +33,61 @@ const value = {
 /** @param {(s: any) => void} body */
 const story = (body) =>
   Effect.gen(function* () {
-    body(yield* Story.make(CallDiff, { value, diff: "patch" }));
+    body(yield* Story.make(CallDiff, { id: "calls", attrs: { diff: "patch" }, value }));
   }).pipe(Effect.scoped, Effect.runSync);
+
+let dataSeq = 0;
+const adoptCallDiff = () =>
+  adoptRegistry({
+    "lf-call-diff": {
+      inputs: {
+        document: { contract: "calldiff", source: "source", property: "value" },
+      },
+    },
+    $modules: { "lf-call-diff": true },
+    $data: { contracts: { calldiff: {} } },
+  });
+
+/** @param {string} source @param {unknown} data */
+const setCallData = async (source, data) => {
+  acceptData(
+    {
+      version: `call-diff-${++dataSeq}`,
+      sources:
+        data === null
+          ? {}
+          : {
+              [source]: {
+                contract: "calldiff",
+                revision: `rev-${dataSeq}`,
+                value: data,
+              },
+            },
+    },
+    dataSeq,
+  );
+  await notifyDataSubscribers();
+};
+
+/** @param {string} id @param {string} source */
+const mountCallDiff = (id, source) => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const tpl = document.createElement("template");
+  tpl.innerHTML = `<lf-call-diff id="${id}" source="${source}" diff="patch"></lf-call-diff>`;
+  const tree = mountTree(host, walkSource(tpl.content));
+  return {
+    host,
+    tree,
+    element: () => /** @type {HTMLElement} */ (host.querySelector("lf-call-diff")),
+  };
+};
+
+const settle = async () => {
+  await afterDraw(() => {});
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await afterDraw(() => {});
+};
 
 test("the fold Expand all or Collapse all made is announced", () => {
   story((s) => {
@@ -59,112 +120,104 @@ test("a location's press travels to its line in the linked diff, taking focus th
 });
 
 test("Expand all and Collapse all read the roots' folds as pressed, and say the fold they make next", async () => {
-  const el = /** @type {HTMLElement & {value: unknown}} */ (
-    document.createElement("lf-call-diff")
-  );
-  el.id = "bulk-calls";
-  el.setAttribute("diff", "patch");
-  el.value = value;
-  document.body.append(el);
-  const task = () => new Promise((resolve) => setTimeout(resolve));
-  await task();
+  adoptCallDiff();
+  await setCallData("bulk-source", value);
+  const mounted = mountCallDiff("bulk-calls", "bulk-source");
+  await settle();
   const control = () =>
-    /** @type {HTMLButtonElement} */ (el.querySelector(".lf-call-toggle"));
+    /** @type {HTMLButtonElement} */ (
+      mounted.element().querySelector(".lf-call-toggle")
+    );
   const roots = () =>
     /** @type {HTMLDetailsElement[]} */ ([
-      ...el.querySelectorAll("details.lf-call-group"),
+      ...mounted.element().querySelectorAll("details.lf-call-group"),
     ]);
   try {
     assert.equal(control().getAttribute("aria-label"), "Collapse all 2 call trees");
     // The reader folds one root, and presses before the browser's `toggle` arrives.
     roots()[0].open = false;
     control().click();
-    await task();
+    await settle();
     assert.deepEqual(
       roots().map((root) => root.open),
       [true, true],
     );
     assert.equal(control().getAttribute("aria-label"), "Collapse all 2 call trees");
     control().click();
-    await task();
+    await settle();
     assert.deepEqual(
       roots().map((root) => root.open),
       [false, false],
     );
     assert.equal(control().getAttribute("aria-label"), "Expand all 2 call trees");
   } finally {
-    el.remove();
+    mounted.tree.close();
+    mounted.host.remove();
   }
 });
 
 test("a root the reader closed stays closed when the element leaves and comes back", async () => {
   // Leaf keeps a keyed fold from the arrival watch its runtime starts.
   watchNativeContent();
-  const el = /** @type {HTMLElement & {value: unknown}} */ (
-    document.createElement("lf-call-diff")
-  );
-  el.id = "returning-calls";
-  el.setAttribute("diff", "patch");
-  el.value = value;
-  document.body.append(el);
-  const task = () => new Promise((resolve) => setTimeout(resolve));
-  await task();
+  adoptCallDiff();
+  await setCallData("returning-source", value);
+  let mounted = mountCallDiff("returning-calls", "returning-source");
+  await settle();
   const roots = () =>
     /** @type {HTMLDetailsElement[]} */ ([
-      ...el.querySelectorAll("details.lf-call-group"),
+      ...mounted.element().querySelectorAll("details.lf-call-group"),
     ]);
   try {
     const [first] = roots();
     first.open = false;
-    await task();
+    await settle();
     // A thread view that closes takes the element away; one that opens again, in a
-    // later task, puts the same element back, and its root draws anew.
-    el.remove();
-    await task();
-    document.body.append(el);
-    await task();
+    // later task, mounts the widget back, and its root draws anew.
+    mounted.tree.close();
+    mounted.host.remove();
+    await settle();
+    mounted = mountCallDiff("returning-calls", "returning-source");
+    await settle();
     assert.notEqual(roots()[0], first);
     assert.deepEqual(
       roots().map((root) => root.open),
       [false, true],
     );
     // A spell without data, as while the source has none, keeps the fold too.
-    el.value = null;
-    await task();
-    el.value = value;
-    await task();
+    await setCallData("returning-source", null);
+    await settle();
+    await setCallData("returning-source", value);
+    await settle();
     assert.deepEqual(
       roots().map((root) => root.open),
       [false, true],
     );
     // Expand all, then Collapse all, closes every root, and each comes back closed.
     const control = /** @type {HTMLButtonElement} */ (
-      el.querySelector(".lf-call-toggle")
+      mounted.element().querySelector(".lf-call-toggle")
     );
     control.click();
-    await task();
+    await settle();
     control.click();
-    await task();
-    el.remove();
-    await task();
-    document.body.append(el);
-    await task();
+    await settle();
+    mounted.tree.close();
+    mounted.host.remove();
+    await settle();
+    mounted = mountCallDiff("returning-calls", "returning-source");
+    await settle();
     assert.deepEqual(
       roots().map((root) => root.open),
       [false, false],
     );
   } finally {
-    el.remove();
+    mounted.tree.close();
+    mounted.host.remove();
   }
 });
 
 test("nested call-tree datum labels use raw node labels without tree-drawing pipes", async () => {
-  const el = /** @type {HTMLElement & {value: unknown}} */ (
-    document.createElement("lf-call-diff")
-  );
-  el.id = "nested-calls";
-  el.setAttribute("diff", "patch");
-  el.value = {
+  adoptCallDiff();
+  await setCallData("nested-source", {
     mode: "diff",
     from: "main",
     to: "feature",
@@ -215,16 +268,16 @@ test("nested call-tree datum labels use raw node labels without tree-drawing pip
         },
       },
     ],
-  };
-  document.body.append(el);
-  await new Promise((resolve) => setTimeout(resolve));
+  });
+  const mounted = mountCallDiff("nested-calls", "nested-source");
+  await settle();
   try {
     assert.equal(
-      el.querySelector(".lf-call-summary")?.textContent,
+      mounted.element().querySelector(".lf-call-summary")?.textContent,
       "1 changed root · 1 added · 1 removed · 5 items",
     );
     assert.deepEqual(
-      [...el.querySelectorAll("[data-lf-datum-label]")].map((row) =>
+      [...mounted.element().querySelectorAll("[data-lf-datum-label]")].map((row) =>
         row.getAttribute("data-lf-datum-label"),
       ),
       [
@@ -237,6 +290,7 @@ test("nested call-tree datum labels use raw node labels without tree-drawing pip
       ],
     );
   } finally {
-    el.remove();
+    mounted.tree.close();
+    mounted.host.remove();
   }
 });

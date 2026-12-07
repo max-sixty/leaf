@@ -20,12 +20,11 @@
    Each export is a name every package author learns, so one joins this file only
    after the questions in packages/AGENTS.md, "A widget's need of Leaf".
 
-   A reader of what Leaf knows takes `get` first, the reader a widget's `inputs` is
-   handed (effect-widget.js), and reads through it what it reads of Leaf's state and, for
-   the page, the page as it is presented, so the widget follows what the reading read.
-   Code that reads once, outside `inputs`, as a press handler or a preview does, passes
-   `readAtom` in `get`'s place. Its owner's form without `get` is the runtime's own. */
-import "./host/element-integration.js";
+   A reader of what Leaf knows takes `get` first (inside a `Component` query or atom
+   reader) and reads through it what it reads of Leaf's state and `Source`, so the widget
+   follows only what the reading read. Code that reads once, outside a reactive query (as
+   a `Command`, `Mount`, or preview does), passes `readAtom` in `get`'s place. Its owner's
+   form without `get` is the runtime's own. */
 import { deferredArrival } from "./readings/presentation.js";
 import { growthIsSeen } from "./dom/geometry.js";
 import { mounted, requireMounted,                         } from "./host/mounted.js";
@@ -34,9 +33,11 @@ import { PendingTaskEvent } from "./lib/pending-task.js";
 import { PresentCopy as presentCopy } from "./transport/copy-control.js";
 export * from "./portable-api.js";
 
-// `elementById(get, address, from)`: the element an id, a widget's `id:key` or a
-// fragment names, in the message `from` was written in first, then on the page.
+// `elementById(get, address, from)`: legacy element lookup; new single-tree widgets use
+// `sourceById(get, id, scope)` and `readPageSource(get)` instead.
 export { elementNamed as elementById } from "./readings/anchor-resolution.js";
+export { sourceNodeById as sourceById } from "./state/widget-output.js";
+export { readPageSource } from "./records/leaf-root.js";
 // `nameOf(get, thing)`: the name Leaf gives an element, the page, a thread or an
 // obligation, in words.
 export { nameOf } from "./panel/names.js";
@@ -90,11 +91,7 @@ export { backgroundFlash, motion } from "./dom/motion.js";
 // components can hold arrival declaratively via `HoldPresentation(key, { until: "arrived" })`
 // in `effect-widget.js`). `afterPresentation`'s callback may return work the widget has
 // already started, which it counts from its call.
-export {
-  afterPresentation,
-  whenNear,
-  whileInterfaceConnected,
-} from "./readings/presentation.js";
+export { afterPresentation, whenNear } from "./readings/presentation.js";
 // Attach clipboard feedback to the button a widget drew for its current value.
 export function PresentCopy({
   value,

@@ -5,41 +5,49 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
-import { Effect } from "/vendor/effect-ui.js";
-
-// Verify pre-upgrade `el.renderFrame = ...` replay BEFORE importing `lf-motion.js`
-// defines the custom element (effect-widget.ts property replay).
-const preUpgradeElement =
-  /** @type {HTMLElement & { renderFrame?: (t: number) => void }} */ (
-    document.createElement("lf-motion")
-  );
-preUpgradeElement.id = "pre-upgrade-motion";
-preUpgradeElement.setAttribute("duration", "500");
-preUpgradeElement.setAttribute("aria-label", "Pre-upgrade study");
-/** @type {number[]} */
-const preUpgradeDrawn = [];
-preUpgradeElement.renderFrame = (t) => preUpgradeDrawn.push(t);
-const hadOwnBeforeUpgrade = Object.hasOwn(preUpgradeElement, "renderFrame");
-document.body.append(preUpgradeElement);
-
-const { Motion, MotionMessage, clockOf, normalizeVideo } =
-  await import("../../packages/motion/widgets/lf-motion.js");
+import { Component, Effect } from "/vendor/effect-ui.js";
+import { Kept } from "/runtime/effect-widget.js";
+import "/runtime/host/widget-seat.js";
+import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
+import { afterDraw } from "/runtime/readings/effect-root.js";
+import { adoptRegistry } from "/runtime/state/registry.js";
+import {
+  Motion,
+  MotionMessage,
+  normalizeVideo,
+} from "../../packages/motion/widgets/lf-motion.js";
 
 const props = {
+  id: "study",
   duration: 1000,
   label: "A study",
-  renderFrame: () => {},
 };
 
-/** @param {(s: any) => void} steps @param {object} [given] */
-const story = (steps, given = {}) =>
-  Effect.gen(function* () {
-    steps(yield* Story.make(Motion, { ...props, ...given }));
-  }).pipe(Effect.scoped, Effect.runSync);
+/** @param {number} time @param {number} rate */
+const keptClock = (time, rate) =>
+  Kept.set(
+    { id: "study", name: "clock", tag: "lf-motion", scope: undefined },
+    { time, rate },
+  );
 
-/** The clock the tab keeps as the story stands (lf-motion.ts, `members`): its time and
- *  speed at rest, and nothing while it plays. @param {any} s */
-const kept = (s) => clockOf(s.model);
+/** Expect and settle the `Kept.set` command recording `{ time, rate }` at rest. */
+const expectKept = (s, time, rate) => {
+  const cmd = keptClock(time, rate);
+  s.expectExact(cmd).resolve(cmd, Component.noop);
+};
+
+/** @param {(s: any) => void} steps @param {{ subscribed?: boolean, kept?: Record<string, unknown> }} [options] */
+const story = (steps, { subscribed = true, ...given } = {}) =>
+  Effect.gen(function* () {
+    const s = yield* Story.make(Motion, { ...props, ...given });
+    if (subscribed) {
+      s.send(
+        MotionMessage.CollectedReports({ reports: [{ ready: true }] }),
+      ).expectNone();
+    }
+    steps(s);
+    s.expectNone();
+  }).pipe(Effect.scoped, Effect.runSync);
 
 test("the study starts paused where the tab kept it", () => {
   story(
@@ -59,93 +67,100 @@ test("the study starts paused where the tab kept it", () => {
 test("Play runs the clock on animation frames at the chosen speed, to rest at the end", () =>
   story((s) => {
     s.send(MotionMessage.ChoseRate({ rate: 0.5 }));
-    assert.deepEqual(kept(s), { time: 0, rate: 0.5 });
-    s.send(MotionMessage.ClickedPlay());
+    expectKept(s, 0, 0.5);
+    s.send(MotionMessage.ClickedPlay()).expectNone();
     assert.equal(s.model.playing, true);
-    assert.equal(kept(s), undefined);
-    s.send(MotionMessage.TickedFrame({ delta: 400 }));
+    s.send(MotionMessage.TickedFrame({ delta: 400 })).expectNone();
     assert.equal(s.model.time, 200);
-    assert.equal(kept(s), undefined);
     s.send(MotionMessage.TickedFrame({ delta: 2000 }));
-    assert.deepEqual(kept(s), { time: 1000, rate: 0.5 });
+    expectKept(s, 1000, 0.5);
     assert.deepEqual([s.model.time, s.model.playing], [1000, false]);
     // Play at the end starts again from the beginning.
-    s.send(MotionMessage.ClickedPlay());
+    s.send(MotionMessage.ClickedPlay()).expectNone();
     assert.deepEqual([s.model.time, s.model.playing], [0, true]);
   }));
 
 test("the user's own input pauses playback and keeps where it stopped", () =>
   story((s) => {
-    s.send(MotionMessage.ClickedPlay());
-    s.send(MotionMessage.TickedFrame({ delta: 120 }));
-    assert.equal(kept(s), undefined);
+    s.send(MotionMessage.ClickedPlay()).expectNone();
+    s.send(MotionMessage.TickedFrame({ delta: 120 })).expectNone();
     s.send(MotionMessage.Interrupted());
-    assert.deepEqual(kept(s), { time: 120, rate: 1 });
+    expectKept(s, 120, 1);
     assert.equal(s.model.playing, false);
   }));
 
 test("seeking pauses, clamps to the duration and clears a failed playback", () =>
   story(
     (s) => {
-      s.send(MotionMessage.FoundVideos({ any: true, duration: 0, complete: true }));
-      s.send(MotionMessage.ClickedPlay());
+      s.send(
+        MotionMessage.FoundVideos({ any: true, duration: 0, complete: true }),
+      ).expectNone();
+      s.send(MotionMessage.ClickedPlay()).expectNone();
       s.send(MotionMessage.FailedPlayback());
-      assert.deepEqual(kept(s), { time: 0, rate: 1 });
+      expectKept(s, 0, 1);
       assert.deepEqual([s.model.failure, s.model.playing], ["Failed", false]);
       s.send(MotionMessage.Sought({ time: 5000 }));
-      assert.deepEqual(kept(s), { time: 1000, rate: 1 });
+      expectKept(s, 1000, 1);
       assert.deepEqual([s.model.time, s.model.failure], [1000, null]);
     },
-    { renderFrame: undefined },
+    { subscribed: false },
   ));
 
 test("recordings keep the time while they play, and their end stops the clock", () =>
   story(
     (s) => {
-      s.send(MotionMessage.FoundVideos({ any: true, duration: 0, complete: true }));
-      s.send(MotionMessage.ClickedPlay());
+      s.send(
+        MotionMessage.FoundVideos({ any: true, duration: 0, complete: true }),
+      ).expectNone();
+      s.send(MotionMessage.ClickedPlay()).expectNone();
       // The recordings' clock, not the frame's, moves the time.
-      s.send(MotionMessage.TickedFrame({ delta: 400 }));
+      s.send(MotionMessage.TickedFrame({ delta: 400 })).expectNone();
       assert.equal(s.model.time, 0);
-      s.send(MotionMessage.ReadVideos({ time: 330, ended: false }));
+      s.send(MotionMessage.ReadVideos({ time: 330, ended: false })).expectNone();
       assert.deepEqual([s.model.time, s.model.playing], [330, true]);
-      assert.equal(kept(s), undefined);
       s.send(MotionMessage.ReadVideos({ time: 990, ended: true }));
-      assert.deepEqual(kept(s), { time: 1000, rate: 1 });
+      expectKept(s, 1000, 1);
       assert.deepEqual([s.model.time, s.model.playing], [1000, false]);
     },
-    { renderFrame: undefined },
+    { subscribed: false },
   ));
 
 test("a study with nothing to play takes no press", () =>
   story(
     (s) => {
-      s.send(MotionMessage.ClickedPlay());
+      s.send(MotionMessage.ClickedPlay()).expectNone();
       assert.equal(s.model.playing, false);
     },
-    { renderFrame: undefined },
+    { subscribed: false },
   ));
 
 test("a frame that fails to draw stops the clock until one draws", () =>
   story((s) => {
-    s.send(MotionMessage.ClickedPlay());
+    s.send(MotionMessage.ClickedPlay()).expectNone();
     s.send(MotionMessage.FailedDraw({ message: "the frame broke" }));
-    assert.deepEqual(kept(s), { time: 0, rate: 1 });
+    const keepCmd = keptClock(0, 1);
+    const failCmd = s.pending.find(
+      ({ command }) => command.name === "MotionReportDrawFailure",
+    )?.command;
+    assert.ok(failCmd);
+    assert.deepEqual(failCmd.args, { message: "the frame broke" });
+    s.expectExact(keepCmd, failCmd);
+    s.resolve(keepCmd, Component.noop).resolve(failCmd, Component.noop);
     assert.deepEqual([s.model.broken, s.model.playing], ["the frame broke", false]);
-    s.send(MotionMessage.Drew());
+    s.send(MotionMessage.Drew()).expectNone();
     assert.equal(s.model.broken, null);
   }));
 
 test("under reduced motion Play shows the end, and asking for less motion ends playback", () =>
   story((s) => {
-    s.send(MotionMessage.ClickedPlay());
+    s.send(MotionMessage.ClickedPlay()).expectNone();
     s.send(MotionMessage.ChangedMotion({ reduced: true }));
-    assert.deepEqual(kept(s), { time: 1000, rate: 1 });
+    expectKept(s, 1000, 1);
     assert.deepEqual([s.model.time, s.model.playing], [1000, false]);
     s.send(MotionMessage.Sought({ time: 0 }));
-    assert.deepEqual(kept(s), { time: 0, rate: 1 });
+    expectKept(s, 0, 1);
     s.send(MotionMessage.ClickedPlay());
-    assert.deepEqual(kept(s), { time: 1000, rate: 1 });
+    expectKept(s, 1000, 1);
     assert.deepEqual([s.model.time, s.model.playing], [1000, false]);
   }));
 
@@ -175,127 +190,129 @@ test("child video normalization enforces muted playsinline and strips conflictin
 test("omitted duration infers video duration while explicit duration overrides it", () => {
   story(
     (s) => {
-      s.send(MotionMessage.FoundVideos({ any: true, duration: 2400, complete: true }));
+      s.send(
+        MotionMessage.FoundVideos({ any: true, duration: 2400, complete: true }),
+      ).expectNone();
       s.send(MotionMessage.Sought({ time: 2000 }));
+      expectKept(s, 2000, 1);
       assert.equal(s.model.time, 2000);
       s.send(MotionMessage.Sought({ time: 5000 }));
+      expectKept(s, 2400, 1);
       assert.equal(s.model.time, 2400);
-      s.send(MotionMessage.ClickedPlay());
+      s.send(MotionMessage.ClickedPlay()).expectNone();
       s.send(MotionMessage.ReadVideos({ time: 2400, ended: true }));
+      expectKept(s, 2400, 1);
       assert.deepEqual([s.model.time, s.model.playing], [2400, false]);
     },
-    { duration: null, renderFrame: undefined },
+    { duration: null, subscribed: false },
   );
   // Explicit `duration` overrides inferred video duration.
   story(
     (s) => {
-      s.send(MotionMessage.FoundVideos({ any: true, duration: 2400, complete: true }));
+      s.send(
+        MotionMessage.FoundVideos({ any: true, duration: 2400, complete: true }),
+      ).expectNone();
       s.send(MotionMessage.Sought({ time: 2000 }));
+      expectKept(s, 1000, 1);
       assert.equal(s.model.time, 1000);
     },
-    { duration: 1000, renderFrame: undefined },
+    { duration: 1000, subscribed: false },
   );
 });
 
-test("pre-upgrade renderFrame assignment replays through defineWidget on upgrade", async () => {
-  try {
-    assert.equal(hadOwnBeforeUpgrade, true);
-    assert.equal(Object.hasOwn(preUpgradeElement, "renderFrame"), false);
-    await new Promise((resolve) => setTimeout(resolve));
-    assert.deepEqual(preUpgradeDrawn, [0]);
-  } finally {
-    preUpgradeElement.remove();
-  }
-});
-
-test("illustration with renderFrame but omitted duration reports a failure", async () => {
-  const el = /** @type {HTMLElement & { renderFrame?: (t: number) => void }} */ (
-    document.createElement("lf-motion")
-  );
-  el.id = "missing-duration-motion";
-  el.setAttribute("aria-label", "Missing duration");
-  el.innerHTML = "<svg></svg>";
-  /** @type {unknown[]} */
-  const errors = [];
-  el.addEventListener("error", (event) =>
-    errors.push(/** @type {any} */ (event).error),
-  );
-  el.renderFrame = () => {};
-  document.body.append(el);
-  try {
-    await new Promise((resolve) => setTimeout(resolve));
-    assert.match(el.querySelector(".lf-error")?.textContent ?? "", /Give duration/);
-    assert.ok(errors.some((err) => /Give duration/.test(String(err))));
-  } finally {
-    el.remove();
-  }
-});
+test("illustration with omitted duration reports a failure", () =>
+  story(
+    (s) => {
+      s.send(MotionMessage.CollectedReports({ reports: [{ ready: true }] }));
+      const keepCmd = keptClock(0, 1);
+      const failCmd = s.pending.find(
+        ({ command }) => command.name === "MotionReportDrawFailure",
+      )?.command;
+      assert.ok(failCmd);
+      assert.match(failCmd.args.message, /Give duration/);
+      s.expectExact(keepCmd, failCmd);
+      s.resolve(keepCmd, Component.noop).resolve(failCmd, Component.noop);
+      assert.match(s.model.broken ?? "", /Give duration/);
+    },
+    { duration: null, subscribed: false },
+  ));
 
 test("shorter video metadata arriving before a longer video preserves restored time until all videos load", async () => {
   // Story-level check: 2 s arrives first (`complete: false`), 5 s arrives second (`complete: true`).
   story(
     (s) => {
       assert.equal(s.model.time, 4000);
-      s.send(MotionMessage.FoundVideos({ any: true, duration: 2000, complete: false }));
+      s.send(
+        MotionMessage.FoundVideos({ any: true, duration: 2000, complete: false }),
+      ).expectNone();
       assert.deepEqual([s.model.time, s.model.inferredDuration], [4000, 2000]);
-      s.send(MotionMessage.FoundVideos({ any: true, duration: 5000, complete: true }));
+      s.send(
+        MotionMessage.FoundVideos({ any: true, duration: 5000, complete: true }),
+      ).expectNone();
       assert.deepEqual([s.model.time, s.model.inferredDuration], [4000, 5000]);
     },
     {
       duration: null,
-      renderFrame: undefined,
+      subscribed: false,
       kept: { clock: { time: 4000, rate: 1 } },
     },
   );
   // Once all videos have reported and the longest is shorter than the restored time, clamp then.
   story(
     (s) => {
-      s.send(MotionMessage.FoundVideos({ any: true, duration: 2000, complete: false }));
+      s.send(
+        MotionMessage.FoundVideos({ any: true, duration: 2000, complete: false }),
+      ).expectNone();
       assert.equal(s.model.time, 4000);
-      s.send(MotionMessage.FoundVideos({ any: true, duration: 3000, complete: true }));
+      s.send(
+        MotionMessage.FoundVideos({ any: true, duration: 3000, complete: true }),
+      ).expectNone();
       assert.deepEqual([s.model.time, s.model.inferredDuration], [3000, 3000]);
     },
     {
       duration: null,
-      renderFrame: undefined,
+      subscribed: false,
       kept: { clock: { time: 4000, rate: 1 } },
     },
   );
 
-  // Element-level check through DriveStudy with two <video> elements loading out of order.
-  const el = /** @type {HTMLElement & { currentTime?: number }} */ (
-    document.createElement("lf-motion")
-  );
-  el.id = "multi-video-motion";
-  el.setAttribute("aria-label", "Multi-video study");
-  const shortVideo = document.createElement("video");
-  const longVideo = document.createElement("video");
-  let shortDur = Number.NaN;
-  let longDur = Number.NaN;
-  Object.defineProperty(shortVideo, "duration", { get: () => shortDur });
-  Object.defineProperty(longVideo, "duration", { get: () => longDur });
-  el.append(shortVideo, longVideo);
-  el.currentTime = 4000;
-  document.body.append(el);
+  // Single-tree element check through DriveStudy with two <video> elements loading out of order.
+  adoptRegistry({
+    "lf-motion": {},
+    $modules: { "lf-motion": true },
+  });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const tpl = document.createElement("template");
+  tpl.innerHTML =
+    '<lf-motion id="multi-video-motion" aria-label="Multi-video study"><video id="v-short"></video><video id="v-long"></video></lf-motion>';
+  const tree = mountTree(container, walkSource(tpl.content));
   try {
-    await new Promise((resolve) => setTimeout(resolve));
-    assert.equal(el.currentTime, 4000);
+    await afterDraw(() => {});
+    const el = /** @type {HTMLElement} */ (
+      container.querySelector("#multi-video-motion")
+    );
+    const shortVideo = /** @type {HTMLVideoElement} */ (el.querySelector("#v-short"));
+    const longVideo = /** @type {HTMLVideoElement} */ (el.querySelector("#v-long"));
+    let shortDur = Number.NaN;
+    let longDur = Number.NaN;
+    Object.defineProperty(shortVideo, "duration", { get: () => shortDur });
+    Object.defineProperty(longVideo, "duration", { get: () => longDur });
     // 2 s video loads first while 5 s video is still NaN.
     shortDur = 2;
     shortVideo.dispatchEvent(new Event("loadedmetadata"));
-    await new Promise((resolve) => setTimeout(resolve));
-    assert.equal(el.currentTime, 4000);
-    // 5 s video loads second -> max becomes 5000 ms and 4000 ms survives intact.
-    longDur = 5;
-    longVideo.dispatchEvent(new Event("loadedmetadata"));
-    await new Promise((resolve) => setTimeout(resolve));
-    assert.equal(el.currentTime, 4000);
+    await afterDraw(() => {});
     const range = /** @type {HTMLInputElement} */ (
       el.querySelector('input[type="range"]')
     );
+    assert.equal(range.max, "2000");
+    // 5 s video loads second -> max becomes 5000 ms.
+    longDur = 5;
+    longVideo.dispatchEvent(new Event("loadedmetadata"));
+    await afterDraw(() => {});
     assert.equal(range.max, "5000");
-    assert.equal(range.value, "4000");
   } finally {
-    el.remove();
+    tree.close();
+    container.remove();
   }
 });

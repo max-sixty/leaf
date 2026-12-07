@@ -33,6 +33,8 @@ from render_harness import (
     resized,
     scroll_settled,
     select,
+    stamp_page,
+    told,
 )
 
 from browser.threads import open_panel_thread
@@ -89,16 +91,22 @@ def image_loaded(page, source):
     )
 
 
-def restate(shot, attributes, *, read=True):
-    """Restate a capture in one task, as a containing module does."""
-    shot.evaluate(
-        """(node, attributes) => {
-          for (const [name, value] of attributes) node.setAttribute(name, value);
-        }""",
-        list(attributes.items()),
-    )
-    if read:
-        render_checks_model.rendered(shot.page)
+def restate(page_dir, page, source, attributes, *, wait=True):
+    """Restate a live shot's attributes via a revision, replacing the old element attrs."""
+    updated = source
+    for name, value in attributes.items():
+        if value is None:
+            updated = re.sub(rf'\s+{re.escape(name)}="[^"]*"', "", updated, count=1)
+        elif re.search(rf'\b{re.escape(name)}="[^"]*"', updated):
+            updated = re.sub(
+                rf'\b{re.escape(name)}="[^"]*"', f'{name}="{value}"', updated, count=1
+            )
+        else:
+            updated = updated.replace("<lf-shot ", f'<lf-shot {name}="{value}" ', 1)
+    stamp_page(page_dir, updated, "restate shot")
+    if wait:
+        told(page)
+    return updated
 
 
 def test_a_driver_that_never_starts_is_reported_rather_than_raised(serve, tmp_path):
@@ -149,10 +157,20 @@ UNLINKED = {
     "example": '<lf-unlinked id="example"></lf-unlinked>',
 }
 UNLINKED_MODULE = """
+import { Html, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
 import { notExported } from '/runtime/portable-api.js';
-customElements.define('lf-unlinked', class extends HTMLElement {
-  connectedCallback() { this.textContent = notExported; }
+const Unlinked = Html.component({
+  name: 'Unlinked',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => h.span.children(String(notExported)),
 });
+export default defineWidget('lf-unlinked', Unlinked);
 """
 # The same module, imported only once a reader outside the page first asks how ready
 # it is (`lfReadiness`, which the render gate's wait for the widget layer reads), so
@@ -217,10 +235,20 @@ TOUCH_ONLY = UNLINKED | {
     "example": '<lf-touch-only id="example"></lf-touch-only>',
 }
 TOUCH_ONLY_MODULE = """
+import { Html, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
 if (navigator.maxTouchPoints > 0) throw new Error('This module refuses touch');
-customElements.define('lf-touch-only', class extends HTMLElement {
-  connectedCallback() { this.textContent = 'Drawn without touch.'; }
+const TouchOnly = Html.component({
+  name: 'TouchOnly',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => h.span.children('Drawn without touch.'),
 });
+export default defineWidget('lf-touch-only', TouchOnly);
 """
 
 
@@ -235,7 +263,7 @@ def test_shot_controls_have_disjoint_targets_and_labels_stay_passive(
     )
     page = open_page(
         browser,
-        serve(SHOT_PAGE, media={SHOT_SRC[n]: d for n, d in SHOTS.items()}),
+        live_url(serve(SHOT_PAGE, media={SHOT_SRC[n]: d for n, d in SHOTS.items()})),
         context=context,
         # A classic track changes the stage's available width when its view changes.
         # This sheet models the platform outside Leaf's authored-CSS isolation.
@@ -456,7 +484,7 @@ def test_shot_inspects_either_original_without_flipping_or_moving(
     )
     page = open_page(
         browser,
-        serve(source, media={sources[n]: d for n, d in shots.items()}),
+        live_url(serve(source, media={sources[n]: d for n, d in shots.items()})),
         context=context,
     )
     shot = page.locator("lf-shot")
@@ -553,7 +581,7 @@ def test_shot_inspects_either_original_without_flipping_or_moving(
     render_checks_model.rendered(page)
     focused = view.element_handle()
     place = view.bounding_box()
-    shot.evaluate("node => node.setAttribute('alt', 'the updated rail')")
+    restate(serve.page_dir, page, source, {"alt": "the updated rail"})
     expect(after).to_have_accessible_name("Open after image — the updated rail")
     expect(shot.locator(".lf-shotframe img").first).to_have_attribute(
         "alt", "before: the updated rail"
@@ -620,7 +648,10 @@ def test_a_shot_compares_pixels_inside_an_opaque_live_sample(browser, serve):
         serve(source, media={SHOT_SRC["before"]: SHOTS["before"], after_url: after}),
     )
     sample = page.locator("#practice")
-    expect(sample).to_have_js_property("loadState", "ready")
+    expect(sample.frame_locator("iframe").locator("body")).to_have_attribute(
+        "data-lf-presented", "1"
+    )
+    expect(sample.locator(".lf-sample-status")).to_have_text("")
     child = sample.locator("iframe").element_handle().content_frame()
     assert child.evaluate("self.origin") == "null"
     shot = child.locator("#sample-shot")
@@ -885,10 +916,12 @@ def test_a_shot_releases_its_stated_height_once_captures_draw(browser, serve):
         f'<h1>Stated height</h1><lf-shot id="sized" alt="a pair" data-height="120"'
         f' before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>',
     )
-    url = serve(source, media={SHOT_SRC[n]: data for n, data in SHOTS.items()})
+    url = live_url(
+        serve(source, media={SHOT_SRC[n]: data for n, data in SHOTS.items()})
+    )
     page = open_page(browser, url)
     shot = page.locator("#sized")
-    assert shot.evaluate("el => el.classList.contains('lf-rendered')")
+    assert shot.evaluate("el => el.hasAttribute('data-lf-rendered')")
     assert shot.evaluate("el => el.getBoundingClientRect().height") > 200
 
 
@@ -902,7 +935,9 @@ def test_a_shot_takes_a_view_pressed_as_the_page_shows_and_keeps_its_divider(
         "Press a view",
         f'<h1>Press a view</h1><lf-shot id="pressed-pair" alt="a pair" before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>',
     )
-    url = serve(source, media={SHOT_SRC[n]: data for n, data in SHOTS.items()})
+    url = live_url(
+        serve(source, media={SHOT_SRC[n]: data for n, data in SHOTS.items()})
+    )
     # The press lands the moment the page shows, ahead of any work the page starts only
     # once it shows; on a slow network a reader's press can land there too.
     page = open_page(
@@ -952,7 +987,9 @@ def test_a_shot_opens_in_the_view_its_author_names(browser, serve):
         for view in ("pair", "pixels")
     )
     source = leaf_page("Opening views", f"<h1>Opening views</h1>{pairs}")
-    url = serve(source, media={SHOT_SRC[n]: data for n, data in SHOTS.items()})
+    url = live_url(
+        serve(source, media={SHOT_SRC[n]: data for n, data in SHOTS.items()})
+    )
     page = open_page(browser, url)
     for view, name in (("pair", "Pair"), ("pixels", "Pixels")):
         shot = page.locator(f"#opens-{view}")
@@ -1025,7 +1062,9 @@ def test_a_shot_masks_the_pair_that_replaced_the_one_it_was_masking(browser, ser
         "Replace a capture",
         f'<h1>Replace a capture</h1><lf-shot id="replaced-pair" alt="a pair" before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>',
     )
-    url = serve(source, media={SHOT_SRC[n]: data for n, data in SHOTS.items()})
+    url = live_url(
+        serve(source, media={SHOT_SRC[n]: data for n, data in SHOTS.items()})
+    )
     # Each mask waits for its release, so the old one is still running as the capture
     # is replaced. The readings wait behind it, so the page never reads as ready here.
     page = open_page(
@@ -1047,7 +1086,7 @@ def test_a_shot_masks_the_pair_that_replaced_the_one_it_was_masking(browser, ser
     shot = page.locator("lf-shot")
     mask = shot.locator(".lf-shot-pixel-mask")
     page.wait_for_function("window.lfHeldMasks.length === 1")
-    shot.evaluate("node => node.setAttribute('after', node.getAttribute('before'))")
+    restate(serve.page_dir, page, source, {"after": SHOT_SRC["before"]}, wait=False)
     expect(shot.locator(".lf-shotpixels img")).to_have_attribute(
         "src", re.compile(re.escape(SHOT_SRC["before"]))
     )
@@ -1078,7 +1117,7 @@ def test_a_shot_shows_its_images_until_a_new_pair_loads_and_ignores_a_superseded
     media = {SHOT_SRC[n]: data for n, data in SHOTS.items()}
     page = open_page(
         browser,
-        serve(source, media=media | dict(zip(stale_src, stale, strict=True))),
+        live_url(serve(source, media=media | dict(zip(stale_src, stale, strict=True)))),
         init_script=IMAGE_LOADS,
     )
     shot = page.locator("#replaced-pair")
@@ -1095,14 +1134,23 @@ def test_a_shot_shows_its_images_until_a_new_pair_loads_and_ignores_a_superseded
     assert [width for _, width in first] == [600, 600], first
     held = []
     page.route(f"**{stale_src[1]}", lambda route: held.append(route))
-    restate(shot, {"before": stale_src[0], "after": stale_src[1]}, read=False)
+    source = restate(
+        serve.page_dir,
+        page,
+        source,
+        {"before": stale_src[0], "after": stale_src[1]},
+        wait=False,
+    )
     holding(page, held, 1, "the new pair's after image")
     image_loaded(page, stale_src[0])
     render_checks_model.rendered(page, facts=("updatesSettled",))
     assert shown() == first
     # Replaced again, `after` first, so that no capture asks for the held image again.
-    restate(
-        shot, {"after": SHOT_SRC["after"], "before": SHOT_SRC["before"]}, read=False
+    source = restate(
+        serve.page_dir,
+        page,
+        source,
+        {"after": SHOT_SRC["after"], "before": SHOT_SRC["before"]},
     )
     render_checks_model.rendered(page, facts=("updatesSettled",))
     box = shot.bounding_box()
@@ -1177,7 +1225,9 @@ def test_a_shot_opens_on_its_focus_and_preserves_choices_when_it_changes(
     )
     page = open_page(
         browser,
-        serve(source, media={sources["before"]: before, sources["after"]: after}),
+        live_url(
+            serve(source, media={sources["before"]: before, sources["after"]: after})
+        ),
     )
     shot = page.locator("#inspected-pair")
     shot.get_by_role("button", name="Image options").click()
@@ -1231,20 +1281,14 @@ def test_a_shot_opens_on_its_focus_and_preserves_choices_when_it_changes(
     full.focus()
     # The comparison reads whole images, so its reading stands under the new focus,
     # which draws before the next frame rather than after another comparison.
-    assert (
-        shot.evaluate("""async node => {
-      node.setAttribute('focus', '5 25 120 50');
-      await new Promise(requestAnimationFrame);
-      return node.querySelector('.lf-shotframe .lf-shotimage').clientWidth;
-    }""")
-        == 120
-    )
+    source = restate(serve.page_dir, page, source, {"focus": "5 25 120 50"})
+    expect(image).to_have_js_property("clientWidth", 120)
     expect(full).to_be_focused()
     expect(full).not_to_be_checked()
     expect(
         shot.get_by_role("button", name="100%", exact=True, include_hidden=True)
     ).to_have_attribute("aria-pressed", "true")
-    shot.evaluate("node => node.removeAttribute('focus')")
+    restate(serve.page_dir, page, source, {"focus": None})
     expect(full).to_have_count(0)
     expect(image).to_have_js_property("clientWidth", 300)
 

@@ -242,8 +242,8 @@ def press_r(page):
 
 
 def card_surface(browser, serve, gesture):
-    """A margin card beside the thread's passage. No card draws a resolved thread, so
-    only a Resolve is made there."""
+    """A margin card beside the thread's passage. No card draws a resolved thread holding
+    no draft, so only a Resolve is made there."""
     url, root = anchored_long_page(serve, gesture)
     page = open_page(browser, url)
     resized(page, 1440, 900)

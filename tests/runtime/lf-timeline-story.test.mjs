@@ -5,25 +5,30 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect, HtmlCommand } from "/vendor/effect-ui.js";
-import { Announce } from "/runtime/effect-widget.js";
+import { Announce, Kept } from "/runtime/effect-widget.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
+import { walkSource } from "/runtime/readings/authored-tree.js";
 import {
   Timeline,
   TimelineMessage,
-  readTimeline,
   timeOf,
 } from "../../packages/timeline/widgets/lf-timeline.js";
 
-const host = document.createElement("div");
-host.innerHTML =
+const template = document.createElement("template");
+template.innerHTML =
   '<lf-lane label="Job A"><lf-event id="a-read" at="0" label="Reads"></lf-event>' +
   '<lf-event id="a-write" at="4200" label="Writes"></lf-event></lf-lane>' +
   '<lf-lane label="Job B"><lf-event id="b-read" at="1000" label="Reads"></lf-event>' +
   '<lf-event id="b-write" at="4200" label="Writes too"></lf-event></lf-lane>';
 const props = {
-  label: "The race",
-  reading: readTimeline(host),
+  id: "race",
+  attrs: { "aria-label": "The race" },
+  children: walkSource(template.content, { allowHyphenated: true }),
 };
+
+/** @param {number} time */
+const keepTime = (time) =>
+  Kept.set({ id: "race", name: "time", scope: undefined }, time);
 
 /** @param {(s: any) => void} story @param {object} [given] */
 const tell = (story, given = props) =>
@@ -31,19 +36,24 @@ const tell = (story, given = props) =>
     story(yield* Story.make(Timeline, given));
   }).pipe(Effect.scoped, Effect.runSync);
 
-// The tab keeps the time `timeOf` gives (lf-timeline.ts, `members`).
+// The tab keeps the time `timeOf` gives via `Kept.set`.
 test("Next keeps the step it reached for the tab and says it aloud", () => {
   tell((s) => {
+    const keepSecond = keepTime(1000);
     s.send(TimelineMessage.PressedStepControl({ step: 1 }))
-      .expectExact(Announce.make({ words: "Step 2 of 3. Job B: Reads" }))
+      .expectExact(keepSecond, Announce.make({ words: "Step 2 of 3. Job B: Reads" }))
+      .resolve(keepSecond, Component.noop)
       .resolve(Announce, Component.noop);
     assert.equal(s.model.current, 1);
     assert.equal(timeOf(s.model, props), 1000);
     // Every event of the step is said, in lane order.
+    const keepLast = keepTime(4200);
     s.send(TimelineMessage.PressedStepControl({ step: 9 }))
       .expectExact(
+        keepLast,
         Announce.make({ words: "Step 3 of 3. Job A: Writes; Job B: Writes too" }),
       )
+      .resolve(keepLast, Component.noop)
       .resolve(Announce, Component.noop);
     assert.equal(s.model.current, 2, "a step past the end clamps to the last");
     assert.equal(timeOf(s.model, props), 4200);
@@ -52,9 +62,15 @@ test("Next keeps the step it reached for the tab and says it aloud", () => {
 
 test("A row, a mark or a comment's event moves the step without a word", () => {
   tell((s) => {
-    s.send(TimelineMessage.PickedStep({ step: 2 })).expectNone();
+    const keepLast = keepTime(4200);
+    s.send(TimelineMessage.PickedStep({ step: 2 }))
+      .expectExact(keepLast)
+      .resolve(keepLast, Component.noop);
     assert.equal(timeOf(s.model, props), 4200);
-    s.send(TimelineMessage.RevealedEvent({ step: 0 })).expectNone();
+    const keepFirst = keepTime(0);
+    s.send(TimelineMessage.RevealedEvent({ step: 0 }))
+      .expectExact(keepFirst)
+      .resolve(keepFirst, Component.noop);
     assert.equal(timeOf(s.model, props), 0);
     assert.equal(s.model.current, 0);
   });
@@ -85,26 +101,28 @@ test("The timeline opens at the step the tab kept, by its time", () => {
 });
 
 test("A timeline with no step keeps the time the tab holds", () => {
-  const reading = readTimeline(document.createElement("div"));
-  tell((s) => assert.equal(timeOf(s.model, { ...props, reading }), undefined), {
-    ...props,
-    reading,
-  });
+  const empty = { ...props, children: [] };
+  tell((s) => assert.equal(timeOf(s.model, empty), undefined), empty);
 });
 
 test("Stepping while focused on a step row focuses the destination row via HtmlCommand.focus", () => {
   tell((s) => {
     s.send(TimelineMessage.FocusedStep({ step: 0 })).expectNone();
+    const keepLast = keepTime(4200);
     const step = s.send(TimelineMessage.PressedStepControl({ step: 2 }));
-    assert.equal(step.pending.length, 2);
-    assert.equal(step.pending[0].command.name, "leaf/Announce");
-    assert.equal(step.pending[1].command.name, "HtmlCommand.focus");
-    assert.equal(step.pending[1].command.args.ref.key, "Timeline.step[2]");
+    assert.equal(step.pending.length, 3);
+    assert.equal(step.pending[0].command.name, "leaf/Kept.set");
+    assert.equal(step.pending[1].command.name, "leaf/Announce");
+    assert.equal(step.pending[2].command.name, "HtmlCommand.focus");
+    assert.equal(step.pending[2].command.args.ref.key, "Timeline.step[2]");
+    step.resolve(keepLast, Component.noop);
     step.resolve(Announce, Component.noop);
     step.resolve(HtmlCommand.Focus, noop);
     s.send(TimelineMessage.BlurredStep({ step: 0 })).expectNone();
+    const keepFirst = keepTime(0);
     s.send(TimelineMessage.PressedStepControl({ step: 0 }))
-      .expectExact(Announce.make({ words: "Step 1 of 3. Job A: Reads" }))
+      .expectExact(keepFirst, Announce.make({ words: "Step 1 of 3. Job A: Reads" }))
+      .resolve(keepFirst, Component.noop)
       .resolve(Announce, Component.noop);
   });
 });

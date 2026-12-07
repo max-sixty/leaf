@@ -1,16 +1,33 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import "/runtime/host/widget-seat.js";
+import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
+import { afterDraw } from "/runtime/readings/effect-root.js";
+import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
 
 const { acceptData, notifyDataSubscribers } = await import("/runtime/host/data.js");
 const { adoptRegistry } = await import("/runtime/state/registry.js");
 const { createDataProjection } = await import("/runtime/records/projection/data.js");
 const { PendingTaskEvent } = await import("/runtime/lib/pending-task.js");
-const { CONNECT } = await import("/runtime/lib/widget-events.js");
 const { projectedDatum } = await import("/runtime/readings/anchor-resolution.js");
 const { deferredArrival, whenArrived } =
   await import("/runtime/readings/presentation.js");
-await import("/runtime/host/element-integration.js");
 createDataProjection({ invalidateDom() {} });
+
+const parse = (html) => {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html;
+  return walkSource(tpl.content);
+};
+
+const settle = async () => {
+  await whenApplicationPresented();
+  await afterDraw(() => {});
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await afterDraw(() => {});
+};
 
 test("a widget's marks become its datums, and a nested widget keeps its own", () => {
   adoptRegistry({
@@ -29,7 +46,11 @@ test("a widget's marks become its datums, and a nested widget keeps its own", ()
     </lf-marked></main>`;
   const outer = document.querySelector("#outer");
   const [row, inner] = document.querySelectorAll("p");
-  const snapshot = { source: "rows", revision: "r1", origin: { input: "rows" } };
+  const snapshot = {
+    source: "rows",
+    revision: "r1",
+    origin: { input: "rows" },
+  };
   projectMarked(outer, snapshot);
   const stamp = (node) => ({
     ...node.dataset,
@@ -85,9 +106,15 @@ test("a widget's marks become its datums, and a nested widget keeps its own", ()
 
 test("a draw reported after a newer value arrived keeps the revision it drew", async () => {
   adoptRegistry({
+    $layer: { generation: "project-data-valued" },
+    $modules: { "lf-valued": true },
     "lf-valued": {
       inputs: {
-        text: { contract: "text-document", source: "source", property: "value" },
+        text: {
+          contract: "text-document",
+          source: "source",
+          property: "value",
+        },
       },
     },
   });
@@ -96,74 +123,100 @@ test("a draw reported after a newer value arrived keeps the revision it drew", a
     sources: { note: { contract: "text-document", revision, value } },
   });
   acceptData(reading("first", "First"), 1);
-  // A widget that reads `.value` and draws each value when the test releases it, so
+  // A widget that receives `value` and draws each value when the test releases it, so
   // an older draw can finish after a newer one.
   const releases = new Map();
-  customElements.define(
+  const DrawValued = Mount.make(
+    "DrawValued",
+    { args: { value: Schema.Any } },
+    (node, _initial, changes) =>
+      Stream.runForEach(changes, ({ value: next }) =>
+        Effect.sync(() => {
+          const host = node.closest("lf-valued");
+          if (!host) return;
+          const release = Promise.withResolvers();
+          releases.set(next, release.resolve);
+          if (next === "First") release.resolve();
+          const shown = release.promise.then(() => {
+            const p =
+              node.querySelector("p") ?? node.appendChild(document.createElement("p"));
+            p.textContent = next;
+            p.dataset.lfDatum = "text";
+            host.dispatchEvent(new CustomEvent("drawn", { detail: { value: next } }));
+          });
+          host.dispatchEvent(new PendingTaskEvent(shown));
+        }),
+      ).pipe(Effect.as(Component.noop)),
+  );
+  defineWidget(
     "lf-valued",
-    class extends HTMLElement {
-      #value;
-      get value() {
-        return this.#value;
-      }
-      set value(next) {
-        this.#value = next;
-        const release = Promise.withResolvers();
-        releases.set(next, release.resolve);
-        if (next === "First") release.resolve();
-        const shown = release.promise.then(() => {
-          const p =
-            this.querySelector("p") ?? this.appendChild(document.createElement("p"));
-          p.textContent = next;
-          p.dataset.lfDatum = "text";
-          this.dispatchEvent(new CustomEvent("drawn", { detail: { value: next } }));
-        });
-        this.dispatchEvent(new PendingTaskEvent(shown));
-      }
-      connectedCallback() {
-        this.dispatchEvent(
-          new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
-        );
-      }
-    },
+    Html.component({
+      name: "Valued",
+      props: Schema.Struct({
+        ...widgetProps,
+        value: Schema.optional(Schema.Any),
+      }),
+      model: Schema.Null,
+      message: Schema.Never,
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) => h.div.onMount(DrawValued({ value: h.props.value ?? null })),
+    }),
   );
-  document.body.innerHTML =
-    '<main><lf-valued id="note" source="note"></lf-valued></main>';
-  const widget = document.querySelector("#note");
-  await notifyDataSubscribers();
-  const read = () => {
-    const p = widget.querySelector("p");
-    return [p.textContent, p.dataset.lfSourceRevision];
-  };
-  const first = read();
+  const main = document.createElement("main");
+  document.body.replaceChildren(main);
+  const tree = mountTree(
+    main,
+    parse('<lf-valued id="note" source="note"></lf-valued>'),
+  );
+  try {
+    await settle();
+    const widget = main.querySelector("#note");
+    await notifyDataSubscribers();
+    while (!widget.querySelector("p"))
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    const read = () => {
+      const p = widget.querySelector("p");
+      return [p.textContent, p.dataset.lfSourceRevision];
+    };
+    const first = read();
 
-  acceptData(reading("older", "Older"), 1);
-  const older = notifyDataSubscribers();
-  while (!releases.has("Older")) await new Promise((resolve) => setTimeout(resolve, 0));
-  acceptData(reading("newer", "Newer"), 1);
-  const newer = notifyDataSubscribers();
-  while (!releases.has("Newer")) await new Promise((resolve) => setTimeout(resolve, 0));
-  // The data version waits on the widget's pending drawing.
-  const held = document.body.dataset.lfDataVersion;
-  releases.get("Older")();
-  while (read()[0] !== "Older") await new Promise((resolve) => setTimeout(resolve, 0));
-  const afterOlder = read();
-  releases.get("Newer")();
-  await Promise.all([older, newer]);
-  assert.deepEqual(
-    { first, held, afterOlder, afterNewer: read() },
-    {
-      first: ["First", "first"],
-      held: "first",
-      afterOlder: ["Older", "older"],
-      afterNewer: ["Newer", "newer"],
-    },
-  );
-  document.body.replaceChildren();
+    acceptData(reading("older", "Older"), 1);
+    const older = notifyDataSubscribers();
+    while (!releases.has("Older"))
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    acceptData(reading("newer", "Newer"), 1);
+    const newer = notifyDataSubscribers();
+    while (!releases.has("Newer"))
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    // The data version waits on the widget's pending drawing.
+    const held = document.body.dataset.lfDataVersion;
+    releases.get("Older")();
+    while (read()[0] !== "Older")
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    const afterOlder = read();
+    releases.get("Newer")();
+    await Promise.all([older, newer]);
+    assert.deepEqual(
+      { first, held, afterOlder, afterNewer: read() },
+      {
+        first: ["First", "first"],
+        held: "first",
+        afterOlder: ["Older", "older"],
+        afterNewer: ["Newer", "newer"],
+      },
+    );
+  } finally {
+    tree.close();
+    document.body.replaceChildren();
+  }
 });
 
 test("a value the widget holds keeps its revision however many newer ones arrive", async () => {
   adoptRegistry({
+    $layer: { generation: "project-data-held" },
+    $modules: { "lf-held": true, "lf-held-text": true },
     "lf-held": {
       inputs: {
         rows: { contract: "rows", source: "source", property: "value" },
@@ -171,36 +224,75 @@ test("a value the widget holds keeps its revision however many newer ones arrive
       },
     },
     "lf-held-text": {
-      inputs: { text: { contract: "rows", source: "source", property: "value" } },
+      inputs: {
+        text: { contract: "rows", source: "source", property: "value" },
+      },
     },
   });
   // A widget that keeps drawing the first rows it was handed, as a held reading does,
   // and reports what `report` says it drew.
-  let report = (widget) => ({ value: widget.held });
-  class Held extends HTMLElement {
-    #value;
-    get value() {
-      return this.#value;
-    }
-    set value(next) {
-      this.#value = next;
-      this.held ??= next;
-      this.redraw();
-    }
-    connectedCallback() {
-      this.dispatchEvent(
-        new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
-      );
-    }
-    redraw() {
-      const p =
-        this.querySelector("p") ?? this.appendChild(document.createElement("p"));
-      if (p.dataset.lfDatum !== "row") p.dataset.lfDatum = "row";
-      this.dispatchEvent(new CustomEvent("drawn", { detail: report(this) }));
-    }
-  }
-  customElements.define("lf-held", class extends Held {});
-  customElements.define("lf-held-text", class extends Held {});
+  let report = (record) => ({ value: record.held });
+  const records = new Map();
+  const makeHeld = (tag) => {
+    const TrackHeld = Mount.make(
+      `TrackHeld:${tag}`,
+      { args: { value: Schema.Any, notes: Schema.Any } },
+      (node, _initial, changes) =>
+        Stream.runForEach(changes, ({ value: next, notes }) =>
+          Effect.sync(() => {
+            const host = node.closest(tag);
+            if (!host) return;
+            let record = records.get(host);
+            if (!record) {
+              record = {
+                held: undefined,
+                value: undefined,
+                notes: undefined,
+                redraw() {
+                  const p =
+                    node.querySelector("p") ??
+                    node.appendChild(document.createElement("p"));
+                  if (p.dataset.lfDatum !== "row") p.dataset.lfDatum = "row";
+                  host.dispatchEvent(
+                    new CustomEvent("drawn", { detail: report(record) }),
+                  );
+                },
+              };
+              records.set(host, record);
+            }
+            record.value = next;
+            record.notes = notes;
+            record.held ??= next;
+            record.redraw();
+          }),
+        ).pipe(Effect.as(Component.noop)),
+    );
+    defineWidget(
+      tag,
+      Html.component({
+        name: tag,
+        props: Schema.Struct({
+          ...widgetProps,
+          value: Schema.optional(Schema.Any),
+          notes: Schema.optional(Schema.Any),
+        }),
+        model: Schema.Null,
+        message: Schema.Never,
+      }).make({
+        init: () => null,
+        update: {},
+        view: (h) =>
+          h.div.onMount(
+            TrackHeld({
+              value: h.props.value ?? null,
+              notes: h.props.notes,
+            }),
+          ),
+      }),
+    );
+  };
+  makeHeld("lf-held");
+  makeHeld("lf-held-text");
   // A row object for `lf-held`, and its revision as a string for `lf-held-text`.
   const reading = (revision) => ({
     version: revision,
@@ -210,44 +302,60 @@ test("a value the widget holds keeps its revision however many newer ones arrive
     },
   });
   acceptData(reading("r0"), 1);
-  document.body.innerHTML =
-    '<main><lf-held id="held" source="rows"></lf-held>' +
-    '<lf-held-text id="held-text" source="text"></lf-held-text></main>';
-  const widget = document.querySelector("#held");
-  const text = document.querySelector("#held-text");
-  await notifyDataSubscribers();
-  for (let n = 1; n <= 12; n += 1) {
-    acceptData(reading(`r${n}`), 1);
+  const main = document.createElement("main");
+  document.body.replaceChildren(main);
+  const tree = mountTree(
+    main,
+    parse(
+      '<lf-held id="held" source="rows"></lf-held>' +
+        '<lf-held-text id="held-text" source="text"></lf-held-text>',
+    ),
+  );
+  try {
+    await settle();
+    const widget = main.querySelector("#held");
+    const text = main.querySelector("#held-text");
     await notifyDataSubscribers();
-  }
-  const row = widget.querySelector("p");
-  assert.deepEqual(
-    [widget.value.revision, row.dataset.lfSourceRevision],
-    ["r12", "r0"],
-  );
-  assert.deepEqual(
-    [text.value, text.querySelector("p").dataset.lfSourceRevision],
-    ["r12", "r0"],
-  );
-  for (const held of [widget, text])
-    assert.equal(held.querySelector(".lf-error"), null);
+    for (let n = 1; n <= 12; n += 1) {
+      acceptData(reading(`r${n}`), 1);
+      await notifyDataSubscribers();
+    }
+    const widgetRec = records.get(widget);
+    const textRec = records.get(text);
+    const row = widget.querySelector("p");
+    assert.deepEqual(
+      [widgetRec.value.revision, row.dataset.lfSourceRevision],
+      ["r12", "r0"],
+    );
+    assert.deepEqual(
+      [textRec.value, text.querySelector("p").dataset.lfSourceRevision],
+      ["r12", "r0"],
+    );
+    for (const held of [widget, text])
+      assert.equal(held.querySelector(".lf-error"), null);
 
-  // The unbound input's words carry no source; Leaf leaves its property to the widget.
-  report = () => ({ notes: "authored" });
-  widget.redraw();
-  assert.deepEqual(
-    [widget.notes, row.dataset.lfProjection, row.dataset.lfSource],
-    [undefined, "held", undefined],
-  );
+    // The unbound input's words carry no source; Leaf leaves its property to the widget.
+    report = () => ({ notes: "authored" });
+    widgetRec.redraw();
+    assert.deepEqual(
+      [widgetRec.notes, row.dataset.lfProjection, row.dataset.lfSource],
+      [undefined, "held", undefined],
+    );
 
-  // A seat carries one source, so a report naming two properties is refused, and so is
-  // a value Leaf never set.
-  for (const detail of [{ value: widget.held, notes: "authored" }, { value: {} }]) {
-    report = () => detail;
-    widget.redraw();
-    assert.match(widget.querySelector(".lf-error").textContent, /<lf-held/);
+    // A seat carries one source, so a report naming two properties is refused, and so is
+    // a value Leaf never set.
+    for (const detail of [
+      { value: widgetRec.held, notes: "authored" },
+      { value: {} },
+    ]) {
+      report = () => detail;
+      widgetRec.redraw();
+      assert.match(widget.querySelector(".lf-error").textContent, /<lf-held/);
+    }
+  } finally {
+    tree.close();
+    document.body.replaceChildren();
   }
-  document.body.replaceChildren();
 });
 
 // Readers of a widget's data keep one search of it until something announces a change

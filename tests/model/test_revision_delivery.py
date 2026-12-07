@@ -16,10 +16,11 @@ from leaf.serving.revision_delivery import (
     DeliveryAddress,
     compose_document,
     deliver_resource,
-    inert_page_scripts,
+    delivered_resource,
     json_script,
     mark_declared,
     rebase_document,
+    wrap_source_template,
 )
 from leaf.source.capture_refusals import ArtifactError
 from leaf.source.revision_artifact import (
@@ -1147,34 +1148,200 @@ def test_a_revision_takes_its_place_in_the_log_from_the_event_naming_its_bundle(
     assert place(reply["revision"]) == reply["seq"]
 
 
-def test_page_scripts_are_served_inert_for_leaf_to_run_after_its_draw():
-    """Leaf's root draws the body anew from the served document, so every page script,
-    which would otherwise run over the served body, arrives inert and Leaf runs it after
-    its draw; data blocks, templates, `nomodule` scripts and Leaf's own are left as
-    written."""
+def test_source_template_wraps_body_and_moves_executable_head_scripts():
+    """Runtime-backed delivery wraps authored body markup and executable head scripts in
+    `<template id="lf-source">` so no page script runs before the body mounts; data
+    blocks, templates, `nomodule` scripts, and Leaf's own stay in `<head>` as written."""
     source = (
         "<!doctype html><html><head>"
         "<script>window.early = 1</script>"
         '<script type="module">import "/page/a.js"</script>'
         '<script data-lf-runtime type="module" src="/runtime/leaf.js"></script>'
         '<script nomodule src="/page/old.js"></script>'
-        "</head><body>"
-        '<script>document.title = "x"</script>'
+        '<script type="application/json" id="cfg">{"a":1}</script>'
+        '</head><body class="custom">'
+        '<main><p>Hello</p><script>document.title = "x"</script>'
         '<script type="module" src="/page/b.js"></script>'
         '<script type="application/json">{}</script>'
-        "<template><script>inside()</script></template>"
+        "<template><script>inside()</script></template></main>"
         "</body></html>"
     )
-    served = inert_page_scripts(source)
-    inert = 'type="text/x-leaf-inert"'
-    assert served.count(inert) == 4
-    assert f"<script {inert}>window.early = 1</script>" in served
-    assert '<script nomodule src="/page/old.js">' in served
-    assert f'<script {inert} data-lf-type="module" type="module">import' in served
-    assert '<script data-lf-runtime type="module" src="/runtime/leaf.js">' in served
-    assert f"<script {inert}>document.title" in served
-    assert '<script type="application/json">' in served
+    served = wrap_source_template(source)
+    doc = SourceDocument(served).tree
+    head = doc.find("head")
+    body = doc.find("body")
+    assert head is not None and body is not None
+    assert body.attrs.get("class") == ["custom"]
+    # Only runtime, nomodule, and JSON data scripts remain in <head>.
+    head_scripts = head.find_all("script")
+    assert len(head_scripts) == 3
+    assert any("data-lf-runtime" in s.attrs for s in head_scripts)
+    assert any("nomodule" in s.attrs for s in head_scripts)
+    assert any(s.attrs.get("id") == "cfg" for s in head_scripts)
+    # <body> holds only <template id="lf-source"> containing head scripts first, then body.
+    assert [tag for child in body.children if (tag := getattr(child, "tag", None))] == [
+        "template"
+    ]
+    tmpl = body.find("template", id="lf-source")
+    assert tmpl is not None
+    assert "<script>window.early = 1</script>" in served
+    assert '<script type="module">import "/page/a.js"</script>' in served
+    assert served.index("window.early = 1") < served.index("<main><p>Hello</p>")
     assert "<template><script>inside()</script></template>" in served
+
+
+def test_compose_document_with_runtime_uses_source_template_and_keeps_layout():
+    """Runtime-backed `compose_document` skips server-side `mark_declared`, keeps
+    `data-lf-layout` on `<html>`, injects runtime head nodes ahead of authored head
+    elements, and wraps executable head scripts + body in `<template id="lf-source">`."""
+    source = (
+        "<!doctype html><html><head>"
+        "<script>window.early = 1</script>"
+        "<title>Demo</title>"
+        "</head><body>"
+        '<main class="layout-column"><lf-board id="b"></lf-board></main>'
+        "</body></html>"
+    )
+    resources = {
+        "/runtime/base/document-inputs.js": Resource(
+            b"// inputs", "application/javascript"
+        ),
+        "/runtime/prepaint.js": Resource(b"// prepaint", "application/javascript"),
+        "/runtime/chrome.css": Resource(b"", "text/css"),
+        "/chrome.css": Resource(b"", "text/css"),
+        "/runtime/marks.css": Resource(b"", "text/css"),
+        "/runtime/annotations/annotation-overlay/annotation-chrome.css": Resource(
+            b"", "text/css"
+        ),
+        "/runtime/annotations/annotation-overlay/annotation-theme.css": Resource(
+            b"", "text/css"
+        ),
+    }
+    delivered = compose_document(
+        source,
+        1,
+        None,
+        executable="sha256:fixture",
+        resources=resources,
+        registry={"lf-board": {"space": "wide"}},
+        delivery=Delivery(
+            address=ADDRESS,
+            import_map={"imports": {"/runtime/": ROOT + "/runtime/"}},
+            runtime="<script data-lf-runtime></script>",
+            page_root=PAGE_ROOT,
+        ),
+    )
+    doc = SourceDocument(delivered.removeprefix("\ufeff")).tree
+    html_el = doc.find("html")
+    assert html_el is not None
+    assert html_el.attrs.get("data-lf-layout") == "column"
+    assert 'data-lf-space="wide"' not in delivered
+    body = doc.find("body")
+    assert body is not None
+    assert [tag for child in body.children if (tag := getattr(child, "tag", None))] == [
+        "template"
+    ]
+    assert "data:text/javascript;charset=utf-8," in delivered
+    assert delivered.index('<template id="lf-source">') < delivered.index(
+        "data:text/javascript"
+    )
+
+
+def test_widget_aliases_forward_default_and_named_exports(tmp_path):
+    """Widget aliases re-export both named and default exports from the captured module."""
+    from leaf.source.revision_artifact import RevisionArtifact
+
+    artifact = RevisionArtifact(
+        html=b"<!doctype html><html><head></head><body></body></html>",
+        manifest=json.dumps(
+            {
+                "entries": [],
+                "implementations": {"lf-local": {"path": "/page/widgets/lf-local.js"}},
+                "declarations": {},
+                "executable": "sha256:test",
+            }
+        ).encode(),
+        resources={
+            "/page/widgets/lf-local.js": Resource(
+                b"export default function Widget() {}\n", "application/javascript"
+            )
+        },
+        page_dir=tmp_path,
+    )
+    res = delivered_resource(artifact, "/widgets/lf-local.js", ADDRESS)
+    assert res is not None
+    text = res.data.decode()
+    assert f'export * from "{ROOT}/page/widgets/lf-local.js";' in text
+    assert f'export {{ default }} from "{ROOT}/page/widgets/lf-local.js";' in text
+
+
+def test_declared_marks_shared_cases_parity():
+    """Python `mark_declared` matches every case in `tests/declared_marks_cases.json`,
+    shared with the browser's `readings/declared-marks.ts` painter."""
+    from pathlib import Path
+
+    cases = json.loads(
+        (Path(__file__).parents[1] / "declared_marks_cases.json").read_text("utf-8")
+    )["cases"]
+    for fixture in cases:
+        marked = mark_declared(
+            f"<!doctype html><html><head></head><body>{fixture['html']}</body></html>",
+            fixture["registry"],
+        )
+        body = SourceDocument(marked).tree.find("body")
+        assert body is not None
+        for element_id, expected in fixture["expected"].items():
+            element = body.find(id=element_id)
+            assert element is not None, f"missing #{element_id} in {fixture['name']}"
+            actual = {
+                name: value
+                for name, value in element.attrs.items()
+                if name.startswith("data-lf-")
+                or (name in {"role", "aria-label"} and name in expected)
+            }
+            assert actual == expected, (
+                f"{fixture['name']} #{element_id}: {actual!r} != {expected!r}"
+            )
+
+
+def test_capture_records_external_public_runtime_scripts_for_offline_export(tmp_path):
+    """External `<script type="module" src="/runtime/...">` entries stay in `artifact.entries`
+    without copying runtime bytes into the page's captured `resources`, so offline export
+    closes their relative imports (`./canvas.js`) through one entry walk."""
+    from leaf.pages.exporting import AssetInliner, _module_urls
+    from leaf.source.revision_artifact import RevisionArtifact, capture_artifact
+
+    html = (
+        "<!doctype html><html><head>"
+        '<script type="module" src="/runtime/lib/text-width.js"></script>'
+        "</head><body><main><h1>Width</h1></main></body></html>"
+    )
+    doc = SourceDocument(html)
+    artifact = capture_artifact(tmp_path, doc, {})
+    assert "/runtime/lib/text-width.js" in artifact.entries
+    assert "/runtime/lib/text-width.js" not in artifact.resources
+
+    # Adding the runtime files as `exporting` does lets `_module_urls` close `./canvas.js`.
+    enriched = RevisionArtifact(
+        html=artifact.html,
+        manifest=artifact.manifest,
+        resources={
+            **artifact.resources,
+            "/leaf.js": Resource(b"export {};\n", "application/javascript"),
+            "/runtime/lib/text-width.js": Resource(
+                b'import "./canvas.js";\nexport const w = 1;\n',
+                "application/javascript",
+            ),
+            "/runtime/lib/canvas.js": Resource(
+                b"export const c = 2;\n", "application/javascript"
+            ),
+        },
+        page_dir=tmp_path,
+    )
+    inliner = AssetInliner(lambda p: enriched.resources[p])
+    urls = _module_urls(enriched, doc, inliner)
+    assert "/runtime/lib/text-width.js" in urls
+    assert "/runtime/lib/canvas.js" in urls
 
 
 def test_declared_markdown_plain_text_script_prepaints_and_rewrites_to_pre():
@@ -1207,10 +1374,12 @@ def test_declared_markdown_plain_text_script_prepaints_and_rewrites_to_pre():
 def test_delivery_rewrites_plain_text_data_body_to_pre_in_served_and_fallback_documents(
     address,
 ):
-    """Every delivery (`mark_declared`, used by both served pages and script-free export
-    fallbacks) rewrites a `content: data` or `content: markdown` widget's
-    `<script type="text/plain">` into `<pre>` holding escaped text and preserving
-    intentional leading blank lines."""
+    """Every delivery (`mark_declared` for script-free export fallbacks, and
+    `rewrite_plain_text_bodies` for runtime-backed served pages) rewrites a
+    `content: data` or `content: markdown` widget's `<script type="text/plain">`
+    into `<pre>` holding escaped text and preserving intentional leading blank lines."""
+    from leaf.serving.revision_delivery import unwrap_source_template
+
     source = (
         "<!doctype html><html><head><title>Delivery</title></head><body><main>"
         '<lf-code id="c"><script type="text/plain">\n\nif a < b & c > d:\n    pass</script></lf-code>'
@@ -1244,12 +1413,55 @@ def test_delivery_rewrites_plain_text_data_body_to_pre_in_served_and_fallback_do
     assert draft_pre is not None and draft_pre.text == "**Readable** fallback"
     assert draft_strong is not None and draft_strong.text == "Readable"
 
+    # Runtime-backed delivery also rewrites plain-text bodies inside `<template id="lf-source">`.
+    if address is ADDRESS:
+        runtime_resources = {
+            "/runtime/base/document-inputs.js": Resource(
+                b"// inputs", "application/javascript"
+            ),
+            "/runtime/prepaint.js": Resource(b"// prepaint", "application/javascript"),
+            "/runtime/chrome.css": Resource(b"", "text/css"),
+            "/chrome.css": Resource(b"", "text/css"),
+            "/runtime/marks.css": Resource(b"", "text/css"),
+            "/runtime/annotations/annotation-overlay/annotation-chrome.css": Resource(
+                b"", "text/css"
+            ),
+            "/runtime/annotations/annotation-overlay/annotation-theme.css": Resource(
+                b"", "text/css"
+            ),
+        }
+        served = compose_document(
+            source,
+            1,
+            None,
+            executable="sha256:test",
+            resources=runtime_resources,
+            registry=registry,
+            delivery=Delivery(
+                address=ADDRESS,
+                import_map={"imports": {"/runtime/": ROOT + "/runtime/"}},
+                runtime="<script data-lf-runtime></script>",
+                page_root=PAGE_ROOT,
+            ),
+        )
+        unwrapped = SourceDocument(
+            unwrap_source_template(served.removeprefix("\ufeff"))
+        )
+        [rt_code] = unwrapped.tree.find_all("lf-code")
+        assert rt_code.select_one("script") is None
+        rt_pre = rt_code.select_one("pre")
+        assert rt_pre is not None and rt_pre.text == "\nif a < b & c > d:\n    pass"
+        [rt_draft] = unwrapped.tree.find_all("lf-draft")
+        assert rt_draft.select_one("script") is None
+        rt_draft_pre = rt_draft.select_one("pre")
+        assert rt_draft_pre is not None and rt_draft_pre.text == "**Readable** fallback"
+
 
 def test_plain_text_widget_body_stays_inert_and_keeps_executable_digest_stable(
     tmp_path,
 ):
     """Inline `<script type="text/plain">` widget bodies stay untouched by
-    `inert_page_scripts` and do not enter `artifact.executable`, so editing a widget's
+    `wrap_source_template` and do not enter `artifact.executable`, so editing a widget's
     body or switching between `<pre>` and `<script type="text/plain">` live-patches in
     place without forcing a document reload."""
     raw = (
@@ -1257,7 +1469,8 @@ def test_plain_text_widget_body_stays_inert_and_keeps_executable_digest_stable(
         '<lf-code id="c"><script type="text/plain">\nx < 1\n</script></lf-code>'
         "</main></body></html>"
     )
-    assert 'type="text/x-leaf-inert"' not in inert_page_scripts(raw)
+    wrapped = wrap_source_template(raw)
+    assert '<script type="text/plain">\nx < 1\n</script>' in wrapped
 
     page_dir = tmp_path / "page"
     page_dir.mkdir()

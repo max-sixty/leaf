@@ -134,7 +134,10 @@ def test_published_shells_bind_documents_and_resources_to_their_revision(
         assert runtime["/runtime/bootstrap.js"].data.decode() in document
         assert json_script(layer_import_map(root)) in document
         expected_widget = (
-            f'export * from "{root}/page/widgets/lf-options.js";\n'.encode()
+            (
+                f'export * from "{root}/page/widgets/lf-options.js";\n'
+                f'export {{ default }} from "{root}/page/widgets/lf-options.js";\n'
+            ).encode()
             if version == 2
             else runtime["/widgets/lf-options.js"].data
         )

@@ -268,8 +268,9 @@ const bundles = {
   // (runtime/records/leaf-root.js). The adaptation writes only the run between the
   // words the two share at either end, so a selection on either side stays put.
   //
-  // Local Effect 4.2.0 adaptations (validated locally before upstreaming; see
-  // notes/effect-ui-single-tree.md, Section A):
+  // TODO(2026-12-06): Upstream each validated local Effect 4.2.0 adaptation below to
+  // `Effect-TS/effect` (`dom.js`, `sharedRun.js`, `kernel.js`, `lazy.js`, and the
+  // `#11585` `Atom.batch` backport) and delete each local seam once released:
   //
   // 1. `dom.js`: Effect UI creates SVG elements in the SVG namespace but omits MathML
   //    (creating `<math>` and its descendants as XHTML), and writes attributes whenever
@@ -292,6 +293,9 @@ const bundles = {
   // 3. `effect-ui-atom-batch.patch`: verbatim backport of Effect-TS/effect#11585 so
   //    `Atom.batch` leaves unobserved lazy atoms stale until read while still rebuilding
   //    observed atoms and atoms written during the batch (`Atom.fn` / `Atom.fnSync`).
+  // 4. `lazy.js`: mount the loaded replacement subtree before unmounting the fallback
+  //    subtree during `Component.lazy` swap so `Seat` captures in-progress fallback form
+  //    drafts and focus before the fallback nodes detach (`records/carry.ts`).
   "effect-ui": () => ({
     out: `${assets}/vendor/effect-ui.js`,
     entryPoints: [input("entries/effect-ui/entry.mjs")],
@@ -492,6 +496,16 @@ const bundles = {
                 count,
               ),
             source,
+          ),
+      },
+      {
+        file: /effect\/dist\/ui\/internal\/lazy\.js$/,
+        edit: (source) =>
+          seam(
+            source,
+            "    Kernel.settle(owner, rec, at);\n    Kernel.wake(owner.tree);",
+            "    Kernel.wake(owner.tree);\n    Kernel.settle(owner, rec, at);",
+            "Effect UI lazy mount order",
           ),
       },
       patches("effect-ui-atom-batch.patch"),

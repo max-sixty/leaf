@@ -2,7 +2,7 @@
    order (`renderedOrder`, lib/shadow-tree.js): `t` and `m` step from the same place the same
    way, a place holding the user's is where they already are, and words a widget renders
    in a shadow tree keep their order among the places beside them. The threads `t` walks
-   keep one order (`threadPlace`, records/thread/placement.js) whatever surface draws them. */
+   keep one order (`resolveThreadPlace`, `draftPlace`, records/thread/placement.js) whatever surface draws them. */
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -14,7 +14,11 @@ import {
   renderedOrdering,
 } from "/runtime/lib/shadow-tree.js";
 import { stepFrom } from "/runtime/records/current-target.js";
-import { pageFiling, threadPlace } from "/runtime/records/thread/placement.js";
+import {
+  draftPlace,
+  pageFiling,
+  resolveThreadPlace,
+} from "/runtime/records/thread/placement.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 
 // <main><p first/><section><p held/></section><x-widget>#shadow<p inner-a/><p inner-b/></x-widget><p last/></main>
@@ -203,13 +207,19 @@ test("a thread on another thread's message keeps its order whether or not it is 
     { id: "on-reply", anchor: { section: "in-reply" } },
   ];
   const order = () =>
-    byRenderedOrder(threads, (thread) => threadPlace(readAtom, thread, () => null)).map(
+    byRenderedOrder(threads, (thread) => resolveThreadPlace(readAtom, thread)).map(
       (thread) => thread.id,
     );
+  const draftOrder = () =>
+    byRenderedOrder(threads, (thread) =>
+      draftPlace(readAtom, { context: thread.id, anchor: thread.anchor }),
+    ).map((thread) => thread.id);
   try {
     assert.deepEqual(order(), ["on-page", "general", "on-reply"]);
+    assert.deepEqual(draftOrder(), ["on-page", "general", "on-reply"]);
     document.querySelector(".lf-chrome").remove();
     assert.deepEqual(order(), ["on-page", "general", "on-reply"]);
+    assert.deepEqual(draftOrder(), ["on-page", "general", "on-reply"]);
   } finally {
     document.body.replaceChildren();
   }

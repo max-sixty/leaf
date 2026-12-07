@@ -171,7 +171,9 @@ test("a caret in a file's HTML, or in Markdown that a fold of it wraps, finds it
   // out (`markdownFileFragment`, whose sanitizer keeps it under happy-dom), and the fold
   // holds the paragraph inside it.
   const body = document.createElement("div");
-  body.innerHTML = makeMarkdown(module, false, true).render(source, { links: {} });
+  body.innerHTML = makeMarkdown(module, false, true).render(source, {
+    links: {},
+  });
   body.querySelector("style")?.remove();
   assert.ok(body.querySelector("details > p"));
   // A quoted `>` in an attribute ends no tag, a character reference stands for its
@@ -284,6 +286,7 @@ test("Markdown body readings share file dialect, safe destinations and native st
 
 test("a draft's answer reads its words as its body draws them, as a file", async () => {
   const { loadMarkdown, paintMarkdown } = await import("/runtime/lib/markdown.js");
+  const { widgetMeta } = await import("/runtime/state/widget-output.js");
   assert.equal(await loadMarkdown(), true);
   await import("../../packages/default/widgets/lf-draft.js");
   const source = "Title\n=====\n\nRun:\n\n    make";
@@ -292,7 +295,7 @@ test("a draft's answer reads its words as its body draws them, as a file", async
   const collapsed = (text) => text.replace(/\s+/g, " ").trim();
   assert.equal(collapsed(body.textContent), "Title Run: make");
   assert.equal(
-    collapsed(customElements.get("lf-draft").answerWords(source)),
+    collapsed(widgetMeta("lf-draft").answerWords(source)),
     collapsed(body.textContent),
   );
 });
@@ -518,7 +521,7 @@ test("a list item records the indent its later lines stand at past its container
 
 test("preloading an arriving Markdown widget preserves its exact authored body", async () => {
   const { registry } = await import("/runtime/state/registry.js");
-  const { preloadWidgets } = await import("/runtime/records/widget-loader.js");
+  const { loadWidgetDependencies } = await import("/runtime/records/widget-loader.js");
   const { formatDeclaredMarkdown } = await import("/runtime/records/page-markdown.js");
   const { dataBody } = await import("/runtime/lib/data-body.js");
   registry["lf-source-contract"] = {
@@ -532,7 +535,7 @@ test("preloading an arriving Markdown widget preserves its exact authored body",
       )
       .querySelector("main");
     const authored = source.innerHTML;
-    await preloadWidgets(source);
+    await loadWidgetDependencies(source);
     assert.equal(source.innerHTML, authored);
     assert.equal(
       dataBody(source.firstElementChild),

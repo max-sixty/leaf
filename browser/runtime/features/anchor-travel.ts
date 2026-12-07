@@ -75,6 +75,7 @@ import {
   targetShown,
 } from "../readings/landing-scroll.js";
 import { reveal } from "../dom/widget-elements.js";
+import { afterDraw } from "../readings/effect-root.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import {
@@ -178,15 +179,22 @@ function placeScroll(
   }
 }
 
-// Synchronous: the move is the caller's gesture, so its intent is the current one.
+// Synchronous when the target is already revealed; defers to `afterDraw` when an async
+// seated view (such as `<lf-tabs>`) must commit its visibility change first.
 export function scrollToElement(
   element: Element | null,
   behavior: ScrollBehavior = scrollBehavior(),
   block: ScrollLogicalPosition = "center",
 ) {
   if (!element) return;
-  const { replacedView } = reveal(element, retainUserIntent());
-  placeScroll({ at: element, behavior, block }, replacedView);
+  const intent = retainUserIntent();
+  const { ready, replacedView, pending } = reveal(element, intent);
+  const land = () => {
+    if (intent() && element.isConnected)
+      placeScroll({ at: element, behavior, block }, replacedView);
+  };
+  if (pending) void ready.then(() => afterDraw(land));
+  else land();
 }
 
 export function scrollToRange(
@@ -197,11 +205,17 @@ export function scrollToRange(
   // Reveal from where the words are drawn: text a host's slot takes stands in that slot,
   // inside the host's tree, which its light-tree holder (`placeHolder`) is outside.
   const start = where.startContainer;
-  const { replacedView } = reveal(
+  const intent = retainUserIntent();
+  const { ready, replacedView, pending } = reveal(
     isElement(start) ? start : renderedParent(start),
-    retainUserIntent(),
+    intent,
   );
-  placeScroll({ at: where, behavior }, replacedView);
+  const land = () => {
+    if (intent() && placeHolder(where))
+      placeScroll({ at: where, behavior }, replacedView);
+  };
+  if (pending) void ready.then(() => afterDraw(land));
+  else land();
 }
 
 // A passage is scrolled to where its words start (readings/passage-geometry.js, `passageStart`), as a

@@ -11,6 +11,7 @@ import {
   createPresentationPipeline,
 } from "../base/presentation.js";
 import { createSemanticApplication } from "./semantic-application.js";
+export { widgetReadingIn } from "./semantic-application.js";
 import { version } from "./kept.js";
 
 import { bindQueuedWork } from "../lib/queued-work.js";

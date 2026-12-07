@@ -257,7 +257,8 @@ const escapeOrder = (scopes         , active                , rootOf       ) => 
 };
 
 // The scopes the user is in, innermost first: as `STACK` places them for a press
-// (`press`), and ordered for Escape's unwind (`escape`, ordered when first asked).
+// (`press`, evaluated lazily so keys matched before outer scopes like `RUNGS` never read
+// them), and ordered for Escape's unwind (`escape`, ordered when first asked).
 // Assembled where it is read, since the walk reads the document around where the user
 // is, the native layers standing and the claims of the focused control, which no atom
 // holds; each scope's `at` and `when` are read through `get` from their answers
@@ -329,15 +330,42 @@ function stacks(get          )         {
     parts.push(layer.kind === "modal" ? MODAL_BOUNDARY : POPOVER_BOUNDARY);
   }
   if (!modal) parts.push(...pool);
-  const press = parts.filter((scope) => currentLocation(get, scope, rootOf));
+  const kept          = [];
+  let next = 0;
+  const pull = () => {
+    while (next < parts.length) {
+      const scope = parts[next++] ;
+      if (currentLocation(get, scope, rootOf)) {
+        kept.push(scope);
+        return scope;
+      }
+    }
+    return null;
+  };
+  const press                  = {
+    *[Symbol.iterator]() {
+      for (let i = 0; ; i++) {
+        if (i < kept.length) yield kept[i] ;
+        else {
+          const scope = pull();
+          if (!scope) return;
+          yield scope;
+        }
+      }
+    },
+  };
   let escape                 = null;
-  return { press, escape: () => (escape ??= escapeOrder(press, active, rootOf)) };
+  return {
+    press,
+    escape: () => (escape ??= escapeOrder([...press], active, rootOf)),
+  };
 }
-const stackFor = (all        , binding               ) =>
+const stackFor = (all        , binding               )                  =>
   binding === "Escape" ? all.escape() : all.press;
 /** The scopes a press of `binding` walks from where the user is, innermost first. */
-export const stack = (get          , binding                = null)          =>
-  stackFor(stacks(get), binding);
+export const stack = (get          , binding                = null)          => [
+  ...stackFor(stacks(get), binding),
+];
 // The ownership of every scope nearer the user than this one, accumulated as either
 // walk steps outward. An element scope owns both its broad native claims and every exact
 // binding for which it implements a Leaf invocation: a `run`, a routed command, or a

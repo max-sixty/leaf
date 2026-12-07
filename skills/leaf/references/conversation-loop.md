@@ -23,10 +23,14 @@ means no browser reported; a region on screen doesn't mean the user read it.
 
 ## Delivered event batches
 
-For a pointer delivery, run its read command and each `next` command until every part is
-in context, then run `acknowledge` on the last part if non-null (`acknowledge: null` means
-the harness already confirmed receipt; rereading doesn't confirm). Confirming marks
-updates **Delivered**, not answered.
+Each delivery carries a `receipt` state:
+
+- `confirmed` — nothing to run; Leaf records receipt itself (`acknowledge` is `null`),
+  including the single or final part of a pointer's `leaf delivery read`.
+- `pending_parts` — follow `next` until the final part (`acknowledge` is `null`).
+- `required` — run `acknowledge` once every part is in context.
+
+Confirming marks updates **Delivered**, not answered.
 
 Process every event in order following its `handling` clauses (clause ids are per batch),
 rereading current state when later input could change the work, and avoiding repeated
@@ -108,18 +112,12 @@ When input arrives:
 
 ## Page availability and handoff
 
-Reconcile both On lists ("The On lists") before handing over, then call `leaf page open`
-to leave the page available and clear active starts (keeping open to-dos):
-
-```bash
-leaf page open <page>
-```
-
-Page availability creates no user obligation. Tell the user what they can do on the page
-per your harness contract: from the first handoff on, every turn's final response includes
-the exact page URL (progress messages omit it; exports give their file URL; harnesses with
-an embedded panel use their handoff link). When finished with the page, call
-`leaf page close <page>` (`page-checkpoints.md`, "Ending").
+Reconcile both On lists ("The On lists") before handing over. Page availability creates no
+user obligation. Tell the user what they can do on the page per your harness contract: from
+the first handoff on, every turn's final response includes the exact page URL (progress
+messages omit it; exports give their file URL; harnesses with an embedded panel use their
+handoff link). When finished with the page, call `leaf page close <page>`
+(`page-checkpoints.md`, "Ending").
 
 End a to-do's start with `leaf task status <page> <todo> done|failed|dropped` or
 `leaf page stamp <page> --text "…" --completes <widget-id>` (`--completes` names your own

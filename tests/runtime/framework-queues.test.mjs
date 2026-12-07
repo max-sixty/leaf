@@ -141,16 +141,23 @@ test("words sent to a question leave it on the user until the log answers", () =
   assert.ok(!published(app).on_agent.some((item) => item.id === "update:pending:a4"));
 });
 
-// The widget's word on its obligation, as `widgetAnswered` reads it, for one widget.
-const says = (widget, answered) => (/** @type {string} */ asked) =>
-  asked === widget ? answered : undefined;
+// The widget's word on its obligation, as the ledger asks `widgetAnswered` for it, for
+// one widget.
+const says = (widget, answered) => ({
+  answered: (/** @type {string} */ asked) => (asked === widget ? answered : undefined),
+});
 const record = (app, id) => app.peek().effective.obligations.byId.get(id);
 
-test("a widget's gesture answers its question in the task that draws it", () => {
+test("a widget's gesture answers its question in the publication that draws it", () => {
   const { app } = adopted("queues on both sides");
-  const before = published(app);
   const onUser = () => published(app).on_user.some(({ id }) => id === "widget:pick");
   assert.ok(onUser());
+  // What each publication holding the pick says of it: its word, and whether On Me
+  // still lists its question.
+  const heard = [];
+  const stop = app
+    .select((root) => root.unresolved.find(({ event }) => event.attempt === "a2"))
+    .subscribe((held) => held && heard.push([held.event.answered, onUser()]));
   app.enqueue(
     {
       kind: "action",
@@ -161,15 +168,12 @@ test("a widget's gesture answers its question in the task that draws it", () => 
       attempt: "a2",
     },
     "now",
+    says("pick", true),
   );
-  // Until the widget says, a gesture moves nothing on either list.
-  assert.deepEqual(kinds(published(app).on_user), kinds(before.on_user));
-  assert.deepEqual(kinds(published(app).on_agent), kinds(before.on_agent));
-  app.answer("a2", says("pick", true));
-  // The event carries the word to the log, and the question leaves On Me for Done
-  // before the server has read the pick.
-  assert.equal(app.entry("a2")?.event.answered, true);
-  assert.ok(!onUser());
+  stop();
+  // No reading draws the pick without its word: the event carries the word to the
+  // log, and the question leaves On Me for Done before the server has read the pick.
+  assert.deepEqual(heard, [[true, false]]);
   assert.ok(published(app).done.some(({ id }) => id === "widget:pick"));
   const answered = record(app, "widget:pick");
   assert.deepEqual(
@@ -195,8 +199,8 @@ test("a gesture that leaves its widget open says nothing new", () => {
       attempt: "a2",
     },
     "now",
+    says("pick", false),
   );
-  app.answer("a2", says("pick", false));
   assert.equal(app.entry("a2")?.event.answered, false);
   assert.deepEqual(kinds(published(app).on_user), kinds(before.on_user));
   assert.equal(record(app, "widget:pick").state, "waiting");
@@ -207,8 +211,12 @@ test("undoing the act that answered a question asks it again at once", () => {
   const answered = record(app, "widget:ship");
   assert.equal(answered.state, "done");
   const id = /** @type {string} */ (answered.answer?.event?.id);
-  app.enqueue({ kind: "undo", undoes: id, attempt: "a9" }, "now");
-  app.answer("a9", says("ship", false));
+  // No captured descriptor names the widget, so the undo asks it by the kind its
+  // logged action names, as admission reads it.
+  app.enqueue({ kind: "undo", undoes: id, attempt: "a9" }, "now", {
+    answered: (/** @type {string} */ asked, /** @type {string | null} */ kind) =>
+      asked === "ship" && kind === "lf-options" ? false : undefined,
+  });
   assert.equal(app.entry("a9")?.event.answered, false);
   const reopened = record(app, "widget:ship");
   assert.deepEqual(
@@ -220,8 +228,9 @@ test("undoing the act that answered a question asks it again at once", () => {
 
 test("a gesture on nothing that asks carries no word", () => {
   const { app } = adopted("queues on both sides");
-  app.enqueue({ kind: "comment", text: "Hm.", revision: 1, attempt: "a3" }, "now");
-  app.answer("a3", () => true);
+  app.enqueue({ kind: "comment", text: "Hm.", revision: 1, attempt: "a3" }, "now", {
+    answered: () => true,
+  });
   assert.equal("answered" in (app.entry("a3")?.event ?? {}), false);
 });
 

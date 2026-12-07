@@ -70,7 +70,6 @@ from leaf.commands import cli as cli_model
 from leaf.commands import codex_run as codex_run_model
 from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import hooks as hooks_model
-from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
@@ -91,7 +90,7 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
     adapter offers the same delivery again before going on to the later ones."""
     page = codex_claimed_page
     program, log = fake_codex_cli(tmp_path)
-    session_model.cmd_waiting(page)
+    hosting_model.handoff_page(page)
     environment = codex_env | {
         "CODEX_THREAD_ID": "codex-thread",
         "FAKE_CODEX_LOG": str(log),
@@ -307,7 +306,7 @@ def test_adding_a_page_cannot_race_the_codex_adapter_exit(
         "CODEX_THREAD_ID": "codex-thread",
         "FAKE_CODEX_LOG": str(log),
     }
-    session_model.cmd_waiting(first)
+    hosting_model.handoff_page(first)
     start_lock = codex_adapter_model.adapter_start_lock_path("codex-thread")
     read_gate = tmp_path / "adapter-read-gate"
     os.mkfifo(read_gate)
@@ -376,7 +375,7 @@ raise SystemExit(codex_run_model.run_adapter(os.environ["CODEX_PATH"]))
         check=True,
     )
     assert json.loads(persistent.stdout)["url"].startswith("http://127.0.0.1:")
-    session_model.cmd_waiting(second)
+    hosting_model.handoff_page(second)
     starter = None
     finished = tmp_path / "second-start-finished"
     starter_ready = tmp_path / "second-start-lock"
@@ -632,7 +631,7 @@ def test_codex_restart_finishes_an_accepted_batch_without_queueing_again(
         {"kind": "comment", "id": "accepted", "author": "user", "text": "hi"},
     )
     delivered = events_model.read_events(page)[-1]
-    session_model.cmd_waiting(page)
+    hosting_model.handoff_page(page)
     with transaction_model.PageTransaction(page) as transaction:
         assert codex_adapter_model.capture_batch(
             "codex-thread", transaction, [delivered]
@@ -688,7 +687,7 @@ def test_codex_adapter_follows_ownership_across_idle_and_server_stop(
     """Status and server changes do not end a route still owned by the task."""
     page = codex_claimed_page
     program, log = fake_codex_cli(tmp_path)
-    session_model.cmd_waiting(page)
+    hosting_model.handoff_page(page)
     assert hosting_model.cmd_stop(page) is True
     checks = tmp_path / "adapter-checks.json"
     adapter = spawn_probe(
@@ -751,7 +750,7 @@ raise SystemExit(adapter.run_adapter(os.environ["CODEX_PATH"]))
             failure="the adapter never completed its idle-page reads",
         )
         assert codex_adapter_model.adapter_is_live("codex-thread")
-        session_model.cmd_waiting(page)
+        hosting_model.handoff_page(page)
         asked = append_carried_log_record(
             page, {"kind": "comment", "author": "user", "text": "Continue this review"}
         )
@@ -788,7 +787,7 @@ def test_a_later_claim_joins_the_running_adapter(
     """A later claim in the same task joins the running adapter."""
     page = codex_claimed_page
     program, log = fake_codex_cli(tmp_path)
-    session_model.cmd_waiting(page)
+    hosting_model.handoff_page(page)
     environment = codex_env | {
         "CODEX_THREAD_ID": "codex-thread",
         "FAKE_CODEX_LOG": str(log),
@@ -821,9 +820,9 @@ def test_a_later_claim_joins_the_running_adapter(
             failure="the persistent Codex harness did not finish its start commands",
         )
         assert status == 0, err
-        assert json.loads(first) == {"session": "codex-thread"}
+        assert json.loads(first)["session"] == "codex-thread"
         assert joined == 0
-        assert json.loads(again) == {"session": "codex-thread"}
+        assert json.loads(again)["session"] == "codex-thread"
         # Only the first claim started an adapter, which checked its queue once.
         assert [json.loads(line) for line in log.read_text().splitlines()] == [
             ["queue", "--help"]
@@ -854,7 +853,7 @@ def test_an_offline_sibling_does_not_stop_browser_comments_reaching_codex(
     assert stamped.exit_code == 0, stamped.output
     offline = tmp_path / "a-offline-page"
     vendoring_model.cmd_init(offline)
-    session_model.cmd_waiting(offline)
+    hosting_model.handoff_page(offline)
     write_record(
         offline / "service.json",
         {
@@ -867,7 +866,7 @@ def test_an_offline_sibling_does_not_stop_browser_comments_reaching_codex(
     )
 
     program, log = fake_codex_cli(tmp_path)
-    session_model.cmd_waiting(live)
+    hosting_model.handoff_page(live)
     finished = tmp_path / "codex-start-finished"
     # Both page claims and the adapter belong to the same actual task harness.
     # A second fake Codex process would declare a replacement session lifetime.
@@ -964,7 +963,7 @@ def test_codex_adapter_exits_when_delivery_retries_outlive_its_claim(
 ):
     page = codex_claimed_page
     program, log = fake_codex_cli(tmp_path)
-    session_model.cmd_waiting(page)
+    hosting_model.handoff_page(page)
     adapter = spawn_codex_adapter(
         spawn,
         program,
@@ -1224,10 +1223,11 @@ import json, subprocess, sys, time
 from pathlib import Path
 from leaf.base.leases import wait_is_live, adapter_is_live
 from leaf.records.transaction import PageTransaction, claim_page
-from leaf.commands.session import cmd_waiting, set_status
+from leaf.pages.hosting import handoff_page
+from leaf.records.event_contracts import set_status
 page = Path(sys.argv[1])
 claim_page(page)
-cmd_waiting(page)
+handoff_page(page)
 watch = subprocess.Popen([sys.executable, "-m", "leaf", "wait", str(page)],
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 try:
@@ -1495,8 +1495,11 @@ finally:
         )
         assert codex_adapter_model.adapter_is_live("preview-thread")
         if initially_idle:
-            assert declared(page_dir)["state"] == "closed"
-            session_model.cmd_waiting(page_dir)
+            if handoff == "start":
+                assert declared(page_dir)["state"] == "open"
+            else:
+                assert declared(page_dir)["state"] == "closed"
+                hosting_model.handoff_page(page_dir)
         endpoint = urlsplit(url)._replace(path="/api/event").geturl()
         status, body = fetch(
             endpoint,

@@ -586,7 +586,14 @@ const queueItemView =      (
         item.seatHeight !== null ? `min-height: ${item.seatHeight}px` : undefined,
       )
       .children(
-        h.div.key("head").class("lf-fp-on-head").children(first, show),
+        // A card that names its place, as every grouping but By place has it do, leads
+        // its head with the place, so a regroup that adds or drops the place draws the
+        // card a new head rather than swapping the lead of the row it keeps for one of
+        // another height.
+        h.div
+          .key(item.where ? "head:place" : "head")
+          .class("lf-fp-on-head")
+          .children(first, show),
         rest,
         item.carried.map((carried, index) =>
           carried.kind === "outlet"
@@ -727,7 +734,7 @@ export const queueView =      (
       empty ? h.p.key("empty").class("lf-rows-empty").children(empty) : null,
       h.div
         .key("list")
-        .class("lf-fp-on-list lf-rows")
+        .class("lf-fp-on-list lf-rows lf-rows-group")
         .children(
           BandedGroups(
             h,

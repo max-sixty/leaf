@@ -454,3 +454,103 @@ test("a route to a held message lands though another stage fails meanwhile", asy
   assert.equal(landed, page.owner.querySelector('[data-lf-message="rt2"]'));
   assert.ok(landed);
 });
+
+test("a navigation step to an undrawn thread target defers preview.open until scrollToThread reveals it", async (t) => {
+  const host = document.createElement("div");
+  host.style.display = "none";
+  document.body.append(host);
+  t.after(() => host.remove());
+  const order = [];
+  const destinations = createThreadDestinations({
+    threadIdsAt: () => [],
+    placedAt: () => ({ place: host }),
+    preview: {
+      open: () => {
+        order.push("open");
+        return { presented: Promise.resolve(true) };
+      },
+      focusTarget: () => host,
+    },
+    scrollToThread: async (_id, options) => {
+      order.push("scrollToThread:before-open");
+      host.style.display = "";
+      const opened = options?.open?.();
+      assert.ok(opened);
+      order.push("scrollToThread:after-open");
+      return true;
+    },
+    revealThread: async () => true,
+    arrive: async () => true,
+  });
+  const landed = await destinations.openPageThread("t-hidden", {
+    focus: false,
+    history: false,
+  });
+  assert.equal(landed, host);
+  assert.deepEqual(order, [
+    "scrollToThread:before-open",
+    "open",
+    "scrollToThread:after-open",
+  ]);
+});
+
+test("a superseded navigation step to an undrawn thread target does not fall back to the primary reader", async (t) => {
+  const host = document.createElement("div");
+  host.id = "superseded-host";
+  host.style.display = "none";
+  document.body.append(host);
+  const panel = document.createElement("aside");
+  document.body.append(panel);
+  t.after(() => {
+    host.remove();
+    panel.remove();
+  });
+  serve([threadOf(host.id, [said("s1", host.id)])]);
+  let live = true;
+  const intent = Object.assign(() => live, {
+    available: () => live,
+    handoff: (move) => {
+      if (!live) return false;
+      move();
+      return true;
+    },
+  });
+  const primaryRequests = [];
+  const primary = {
+    owner: panel,
+    open: (_key, request) => {
+      primaryRequests.push(request.last);
+      return false;
+    },
+    reader: {
+      update: () => Promise.resolve(),
+      destination: () => null,
+      ownsDestination: () => false,
+    },
+  };
+  let travelled = 0;
+  const destinations = createThreadDestinations({
+    threadIdsAt: () => [],
+    placedAt: () => ({ place: host }),
+    primaryPresentation: () => primary,
+    preview: {
+      open: () => ({ presented: Promise.resolve(true) }),
+      focusTarget: () => host,
+    },
+    scrollToThread: async () => {
+      travelled += 1;
+      // Simulate a later gesture superseding the walk before `open` runs.
+      live = false;
+      return false;
+    },
+    revealThread: async () => true,
+    arrive: async () => true,
+  });
+  const landed = await destinations.openPageThread("s1", {
+    history: false,
+    intent,
+  });
+  assert.equal(landed, null);
+  assert.equal(travelled, 1);
+  assert.deepEqual(primaryRequests, [false]);
+});

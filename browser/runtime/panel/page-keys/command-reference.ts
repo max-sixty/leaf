@@ -967,23 +967,18 @@ const EntryView = (
 
 // A section's band names the group of each command under it (`aria-labelledby`), as
 // a listbox holds only options and their groups, so it stands out of the
-// accessibility tree itself. Its box holds only the band, since every row stays under
-// one parent (`rankCatalog`), and takes no layout box (chrome.css).
+// accessibility tree itself. It stands beside the rows, under their one parent
+// (`rankCatalog`), as a list of groups holds its bands (controls.css, `.lf-rows-group`).
 // The band's words stand in a part of their own, which cuts them where the band
 // ends, with no space around them, so the heading reads as its title alone.
 const HeadingView = (h: H, item: Extract<ReferenceItem, { kind: "heading" }>) =>
-  h.div
+  h.h3
     .key(item.key)
-    .class("lf-rows-group")
-    .attr("role", "none")
+    .class("lf-rows-head")
+    .attr("id", item.id)
+    .attr("aria-hidden", "true")
     .attr("hidden", item.hidden ? "" : undefined)
-    .children(
-      h.h3
-        .class("lf-rows-head")
-        .attr("id", item.id)
-        .attr("aria-hidden", "true")
-        .children(h.span.class("lf-row-main").children(item.title)),
-    );
+    .children(h.span.class("lf-row-main").children(item.title));
 
 export const CommandReference = Html.component({
   name: "CommandReference",
@@ -1121,7 +1116,7 @@ export const CommandReference = Html.component({
       h.div
         .ref(ResultsRef)
         .attr("id", "lf-command-reference-results")
-        .class("lf-command-reference-results")
+        .class("lf-command-reference-results lf-rows-group")
         .attr("role", "listbox")
         .attr("aria-label", "Command reference")
         .onMount(

@@ -635,7 +635,6 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
                 leaf_in_process,
                 initialize=False,
                 seed_log=seed_log,
-                final_status=None,
                 current_note="t",
                 earlier_note="t",
             )
@@ -2345,6 +2344,14 @@ def show_done(page):
     items = dev_browser.show_done(page)
     panel_settled(page, view="queue")
     return items
+
+
+def band_over(row):
+    """The band naming the group `row` stands in, in a list of groups: the nearest band
+    before it among the list's rows (panel/panel-helpers.js, `BandedGroups`)."""
+    return row.locator(
+        "xpath=preceding-sibling::*[contains(concat(' ', @class, ' '), ' lf-rows-head ')][1]"
+    )
 
 
 def issue(page, service, args=None):

@@ -49,6 +49,7 @@ from interact_support import (
     declare_data_input,
     declare_on_page,
     declare_work,
+    entered_wait,
     fetch,
     fresh_process,
     live_versions,
@@ -64,9 +65,11 @@ from interact_support import (
     revision_root,
     running_http_server,
     served_state_error,
+    serving,
     state_json,
     stored_file,
     wait_for,
+    working,
     write_record,
     write_row,
 )
@@ -87,7 +90,6 @@ from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.refusals import Refused
 from leaf.commands import cli as cli_model
-from leaf.commands import session as session_model
 from leaf.log import event_log as event_model
 from leaf.log import events as event_folds_model
 from leaf.log import gesture_words as gesture_words_model
@@ -115,7 +117,6 @@ from leaf.serving.served_state import page as served_page
 from leaf.serving.served_state import service as served_service
 from leaf.source import data_contracts as data_contracts_model
 from leaf.source import page_inputs
-from leaf.source import passages as passages_model
 from leaf.source import reading as reading_model
 from leaf.source import revision_artifact as artifact_model
 from leaf.source import structure as structure_model
@@ -1456,23 +1457,31 @@ def test_mid_turn_source_error_waits_for_handover_while_agent_state_sees_it(
     assert handed_over["source_error"] == error_patches[0]["value"]
 
 
-def test_page_open_hands_over_a_failing_save_mid_turn(server, claimed):
-    """Declaring `leaf page open` after a failing save hands it over even while the
-    turn stays open, moving `/api/news` and surfacing `source_error`."""
+def test_leaf_wait_hands_over_a_failing_save_mid_turn(server, claimed, monkeypatch):
+    """Entering `leaf wait` writes `status: open` on the held page, handing over a
+    prior failing save mid-turn (moving `/api/news` and surfacing `source_error`)
+    and clearing lingering `Working` starts without waiting out `WORKING_GRACE`."""
     sessions_model.prompt_turn("s1")
+    serving(claimed, 1)
     assert json.loads(fetch(f"{server}/api/state")[1])["active"]["revision"] == 1
 
+    working(claimed, "editing draft")
     (claimed / "index.html").write_text(PAGE.replace("</section>", ""))
     suppressed = json.loads(fetch(f"{server}/api/state")[1])
     assert suppressed["source_error"] is None
+    assert suppressed["activity"]["state"] == "running"
     before_news = json.loads(fetch(f"{server}/api/news")[1])["reading"]
 
-    session_model.cmd_waiting(claimed)
-    after_news = json.loads(fetch(f"{server}/api/news")[1])["reading"]
-    assert after_news != before_news
-    handed_over = json.loads(fetch(f"{server}/api/state")[1])
-    assert handed_over["active"]["revision"] == 1
-    assert handed_over["source_error"]
+    with entered_wait(monkeypatch, claimed):
+        after_news = json.loads(fetch(f"{server}/api/news")[1])["reading"]
+        assert after_news != before_news
+        handed_over = json.loads(fetch(f"{server}/api/state")[1])
+        assert handed_over["active"]["revision"] == 1
+        assert handed_over["source_error"]
+        assert handed_over["activity"]["state"] != "running"
+        append_carried_log_record(
+            claimed, {"kind": "comment", "author": "user", "text": "done"}
+        )
 
 
 def test_state_validation_follows_css_edits_and_recovers_cached_readings(
@@ -2117,10 +2126,7 @@ def test_undo_candidates_keep_only_user_gestures_in_force():
     ]
     empty = projection_model.StateProjection({}, {}, {}, {}, {}, {})
     source = structure_model.SourceDocument("")
-    passages = passages_model.page_passages(source, {})
-    document = document_reading_model.DocumentReading(
-        source, empty, {}, passages, [], {}, {}
-    )
+    document = document_reading_model.DocumentReading(source, empty, [], {})
     undo_reading = event_folds_model.UndoReading(events)
 
     candidates = served_document.browser_undo_candidates(
@@ -2162,10 +2168,7 @@ def test_undo_walk_ends_at_the_users_newest_gesture():
     ]
     empty = projection_model.StateProjection({}, {}, {}, {}, {}, {})
     source = structure_model.SourceDocument("")
-    passages = passages_model.page_passages(source, {})
-    document = document_reading_model.DocumentReading(
-        source, empty, {}, passages, [], {}, {}
-    )
+    document = document_reading_model.DocumentReading(source, empty, [], {})
 
     def walk(log):
         candidates = served_document.browser_undo_candidates(
@@ -4910,9 +4913,8 @@ def test_a_different_key_does_not_replace_a_page_cookie(page_dir):
 
 
 def test_a_claimed_page_without_a_declaration_serves_its_state(page_dir, server):
-    """A claimed page whose agent has declared nothing yet, such as a copy served
-    before any `leaf page open`, answers `/api/state` as a page waiting on its
-    user."""
+    """A claimed page whose agent has declared nothing yet answers `/api/state` as a
+    page waiting on its user."""
     publish(page_dir)
     transaction_model.claim_page(page_dir)
 

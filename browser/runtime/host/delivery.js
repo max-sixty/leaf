@@ -86,8 +86,8 @@ export function createDelivery({
     retrying                                 ,
   )                                         =>
     Effect.gen(function* () {
-      if (!ledger.nameEvents(entry)) return { accepted: null };
-      const { event } = entry;
+      const event = ledger.nameEvents(entry);
+      if (!event) return { accepted: null };
       if (entry.admitted) return { accepted: entry.admitted };
       const held = heldReading();
       const kind = eventKindWord(event);

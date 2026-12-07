@@ -836,17 +836,15 @@ def test_the_on_view_is_titled_by_its_tab_with_that_list_s_done_under_it(
     expect(page.locator(".lf-fp-filters button")).to_have_text(
         ["Menu", "On Me 0", "On Claude 0", "Threads 1"]
     )
-    expect(
-        page.locator(".lf-fp-on-list > .lf-rows-group > .lf-rows-head")
-    ).to_have_count(0)
+    expect(page.locator(".lf-fp-on-list > .lf-rows-head")).to_have_count(0)
     page.locator(".lf-fp-filters button", has_text="On Claude").click()
     expect(title).to_have_text("On Claude")
     expect(page.locator(".lf-floating-panel .lf-rows-empty")).to_have_text(
         "Nothing waiting on Claude."
     )
-    expect(
-        page.locator(".lf-fp-on-list > .lf-rows-group > .lf-rows-head")
-    ).to_have_text(re.compile(r"^\s*Done\s*1\s*$"))
+    expect(page.locator(".lf-fp-on-list > .lf-rows-head")).to_have_text(
+        re.compile(r"^\s*Done\s*1\s*$")
+    )
     expect(page.locator(".lf-fp-on-item")).to_have_count(0)
     sent = show_done(page)
     expect(sent).to_have_count(1)
@@ -4510,9 +4508,7 @@ def test_on_me_groups_by_the_plan_and_the_plan_heads_on_claude(browser, serve):
     expect(page.get_by_role("combobox", name="Group On Me")).to_have_value("plan")
     # Each goal holds one item under its band, and each card says its place, and no
     # kind.
-    expect(
-        view.locator(".lf-fp-on-list > .lf-rows-group > .lf-rows-head")
-    ).to_have_text(
+    expect(view.locator(".lf-fp-on-list > .lf-rows-head")).to_have_text(
         [
             re.compile(r"^\s*Ship the migration\s*1\s*$"),
             re.compile(r"^\s*Not in the plan\s*1\s*$"),
@@ -4640,9 +4636,7 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
     page.locator(".lf-fp-filters button", has_text="On Claude").click()
     view = page.locator(panel_view("queue"))
     show_done(page)
-    expect(
-        view.locator(".lf-fp-on-list > .lf-rows-group > .lf-rows-head")
-    ).to_have_text(
+    expect(view.locator(".lf-fp-on-list > .lf-rows-head")).to_have_text(
         [
             re.compile(r"^\s*Running\s*1\s*$"),
             re.compile(r"^\s*Stalled\s*1\s*$"),

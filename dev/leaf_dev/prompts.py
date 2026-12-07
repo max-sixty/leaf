@@ -21,7 +21,13 @@ import json
 from pathlib import Path
 
 from leaf.agents import carrier, forks, summary_fork, thread_titles, turn_end_check
-from leaf.agents.delivery import DELIVERY, envelope, handled, inline_context
+from leaf.agents.delivery import (
+    DELIVERY,
+    confirmed_envelope,
+    envelope,
+    handled,
+    inline_context,
+)
 from leaf.agents.inference.base import answering
 from leaf.base.state import kernel_registry
 
@@ -163,7 +169,7 @@ def line() -> str:
 
 
 def delivery_context() -> str:
-    return inline_context(journey_delivery())
+    return inline_context(confirmed_envelope(journey_delivery()))
 
 
 def summary() -> str:

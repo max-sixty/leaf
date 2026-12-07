@@ -1142,13 +1142,16 @@ export function createQueueController({
     if (!showingQueue()) return;
     const opening = getOpening();
     let draw = false;
+    let refit = false;
     const cards = stage.querySelectorAll<HTMLElement>(
       ".lf-fp-on-item:is([data-lf-card], [data-lf-open])",
     );
     for (const card of cards) {
       const outlet = card.querySelector(".lf-fp-asked:empty");
       if (outlet) {
-        draw ||= !asked.has(outlet);
+        const fresh = !asked.has(outlet);
+        draw ||= fresh;
+        refit ||= fresh && card.hasAttribute("data-lf-open");
         asked.add(outlet);
       } else {
         const key = card.getAttribute("data-lf-key");
@@ -1157,11 +1160,12 @@ export function createQueueController({
           opening.seatHeights.set(key, elementBorderFrame(card).height);
       }
     }
-    // The drawing grows the card after it was fitted, so it is fitted again once the
-    // drawing lands (`fitOpened`).
+    // The drawing grows an open card after it was fitted, so that card is fitted again
+    // once its drawing lands (`fitOpened`). Another card's drawing leaves the list where
+    // the reader has it, though a card stands open elsewhere in it.
     if (draw)
       void presentQueue().then(() => {
-        fitting = true;
+        fitting ||= refit;
         void paint();
       });
   }

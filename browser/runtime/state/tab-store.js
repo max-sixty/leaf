@@ -19,13 +19,15 @@ import { share } from "../base/snapshot.js";
 
 
 const storage = window.lfStorage                                   ;
-export const tabStore            = storage?.tabStore ?? {
+/** The store a document without prepaint has (state/storage.js's too). */
+export const nothingKept            = {
   read: () => ({ available: false, value: null }),
   get: () => null,
   set: () => false,
   where: (key) => ({ store: "session", key }),
   keys: () => [],
 };
+export const tabStore            = storage?.tabStore ?? nothingKept;
 
 const keyFor = (tag        , id        , scope         , ...names          ) => {
   if (!id) return null;

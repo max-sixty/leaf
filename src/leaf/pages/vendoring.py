@@ -40,7 +40,7 @@ from typing import NamedTuple
 
 from leaf.agents.agent_queue import queue
 from leaf.base.claims import claim_path, remove_claim
-from leaf.base.findings import Finding, note
+from leaf.base.findings import Finding, hold, note, release
 from leaf.base.harness import claim_harness, session_harness
 from leaf.base.harnesses.base import Harness
 from leaf.base.leases import lock_is_held, page_locked
@@ -271,8 +271,7 @@ def follow_copy(page_dir: Path, server_id: str) -> None:
 
     A page at an older page protocol, as an update can leave it, is renewed first,
     for the live session holding the page (`renew_held`) or while none does
-    (`renew_layer`), and what holds the renewal back is queued for that session's
-    next step (`agent_queue.queue`). After an update in place, no hook runs before this
+    (`renew_layer`). After an update in place, no hook runs before this
     renewal, so the successors of the session's watch and of Codex's adapter read the
     page once it lands. The renewal restarts the server itself, and takes turns with a
     hook's renewal of the same page (`_reinit`).
@@ -296,7 +295,22 @@ def follow_copy(page_dir: Path, server_id: str) -> None:
     Both the renewal's restart and the follow's own stop no server but the one
     `server_id` names, which they compare under the lock that disables the service
     (`hosting.restarting_server`): a server another start put in its place, such as
-    a checkout's or a renewal's, keeps running, and the follow ends there."""
+    a checkout's or a renewal's, keeps running, and the follow ends there.
+
+    Nothing reads a follow's output, so what it notes, such as what holds a renewal
+    back or a restart that leaves the server stopped, and why it refused a page, is
+    queued for the live session holding the page, and wakes it (`agent_queue.queue`)."""
+    hold()
+    try:
+        _follow_copy(page_dir, server_id)
+    finally:
+        told = [str(found) for found in release()]
+        held = page_claim(page_dir)
+        if held is not None and claim_is_active(held):
+            queue(held["id"], told, wake=True)
+
+
+def _follow_copy(page_dir: Path, server_id: str) -> None:
     loaded = LoadedCopy()
 
     def displaced() -> bool:
@@ -312,11 +326,14 @@ def follow_copy(page_dir: Path, server_id: str) -> None:
                 if held is None or not claim_is_active(held):
                     renew_layer(page_dir, None, server_id)
                 elif unready := renew_held(page_dir, held["id"], server_id):
-                    queue(held["id"], [str(unready)], wake=True)
+                    note(unready)
             except PageUnreadable as unreadable:
-                # The session holding the page hears why its server stopped.
-                if held is not None and claim_is_active(held):
-                    queue(held["id"], [f"{page_dir}: {unreadable}"], wake=True)
+                note(
+                    Finding(
+                        "page-unreadable",
+                        values={"page": str(page_dir), "error": str(unreadable)},
+                    )
+                )
                 return
             with flocked(page_dir / INIT_LOCK):
                 if displaced():

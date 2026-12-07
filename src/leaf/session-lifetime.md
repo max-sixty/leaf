@@ -212,8 +212,8 @@ tool-boundary and Stop hooks hand into a turn:
 - Under Claude Code, the prompt and tool-boundary hooks also carry the lines Leaf
   queued for the session's next step in `sessions/<session>.agent_queue`, and take each
   off the queue once printed (`agent_queue.py`). Only `vendoring.follow_copy` queues a
-  line that wakes the session, saying what held back a page's renewal or why it
-  refused the page. The watch wakes the session for such a line once the turn has
+  line that wakes the session: what the follow noted, such as what held back a page's
+  renewal, a server it left stopped, or why it refused the page. The watch wakes the session for such a line once the turn has
   closed, whether or not a page the session holds reads, and follows the queue's file
   itself, since no page's reading stamps it.
 
@@ -346,9 +346,10 @@ service record names, and a developer preview's (`service.is_preview`).
 An update that moves the page protocol leaves the session's pages at the old one.
 The restart of each page's server renews the page first, as the session's next hook
 would (`vendoring.follow_copy`), and the renewal restarts the server itself; the
-successor adapter or watch delivers the page's input once the renewal lands. A line
-saying what held the renewal back, or why it refused the page, is queued for the
-session's next step, and wakes an idle session where a watch runs between turns.
+successor adapter or watch delivers the page's input once the renewal lands. What
+the follow notes, such as what held the renewal back, a server it left stopped, or
+why it refused the page, is queued for the session's next step, and wakes an idle
+session where a watch runs between turns.
 
 A server whose service is persistent, or whose page a live session holds, has the copy
 at its path restart it at the same address, for the session holding the page where

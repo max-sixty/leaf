@@ -773,6 +773,29 @@ def test_a_follow_leaves_the_server_another_start_put_in_place(claimed, monkeypa
     assert starts == []
 
 
+def test_a_follow_wakes_the_session_whose_server_it_left_stopped(claimed, monkeypatch):
+    """An update in place that changes the `SERVICE` shape leaves the new copy no
+    service record it can read, so its follow stops the server and can't bring it
+    back. Nothing reads the follow's output, so the session holding the page is
+    woken with what the follow noted, which names the `leaf server start` that
+    serves the page again."""
+    serving(claimed, available_loopback_port(), "session")
+    server_model.SERVICE.remove(claimed / "service.json")
+    cleanup_model.write_json(older_service(claimed), {"format": "leaf-service/0"})
+    # The server exits once the stop removes its record.
+    monkeypatch.setattr(
+        hosting_model.time,
+        "sleep",
+        lambda _seconds: leases_model.release_lease(HELD_LEASES.pop()),
+    )
+
+    vendoring_model.follow_copy(claimed, "fixture-server")
+
+    assert not leases_model.lock_is_held(claimed / "server.lock")
+    stopped = Finding("server-stays-stopped", values={"page": str(claimed)})
+    assert agent_queue_model.waking("s1") == [str(stopped)]
+
+
 def another_start(page_dir: Path, port: int) -> None:
     """Commit a server another start put on the page while no other holds its lease:
     the lease naming it, and this shape's service record naming it, as `cmd_serve`

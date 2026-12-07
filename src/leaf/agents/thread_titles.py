@@ -22,13 +22,15 @@ asking the agent to pass `--title` on `leaf thread reply`:
   (`inference.codex.app_server_generate`), whether the update starts a turn or waits
   for a running one to end. Its page server cannot: the page has no claim before the
   first turn, and the claim does not say how to reach that server;
-- lazily (`title_untitled_threads`, `start_title_inference`) when a page server starts
-  (`hosting.cmd_serve`), when a page is claimed without a live inference carrier
-  (`hosting.claim_for_harness`, deterministic fallback), or when a long-lived Codex
-  adapter captures a delivery batch (`codex.offer_delivery`) while an open thread still
-  has `title is None`;
+- lazily (`title_untitled_threads`, `start_title_inference`) from a live page server's
+  row publisher (`server_rows.RowPublisher`) whenever an active claiming harness has a
+  live inference carrier (including on a session's first page once its follower starts
+  after `leaf server start` or `leaf page claim`), or when a long-lived Codex adapter
+  captures a delivery batch (`codex.offer_delivery`) while an open thread still has
+  `title is None`;
 - atomically on a non-ephemeral reply (`thread._compose_and_append`) with
-  `fallback_title` whenever the thread still has `title is None`.
+  `fallback_title` whenever the thread still has `title is None`, covering sessions
+  without an inference carrier (such as unhooked `claude -p` or `pi --print`).
 
 A Codex title waits for no turn, so a thread opened while the task is busy, or on a
 task whose App Server Leaf cannot reach, is named as promptly as one opened while it
@@ -90,7 +92,7 @@ from leaf.agents.inference.dispatch import harness_generator
 from leaf.base.harness import claim_harness
 from leaf.base.leases import carrier_up
 from leaf.base.service import claim_is_active, page_claim
-from leaf.log.event_log import EventRefused
+from leaf.log.event_log import EventRefused, read_events
 from leaf.log.events import build_threads, spoken_turns
 from leaf.log.interaction_log import append_interactions
 from leaf.log.thread_context import thread_names
@@ -386,45 +388,29 @@ def start_title_inference(page_dir: Path, thread_ids: Iterable[str]) -> None:
         name_admitted_thread(generate, page_dir, tid, harness.session, harness.name)
 
 
-def title_untitled_threads(page_dir: Path, *, allow_async: bool = False) -> None:
-    """Lazily name open untitled threads on `page_dir`: when the active claiming
-    harness can answer now and `allow_async` is True (a long-lived process such as a
-    page server), starts async model inference; when no inference harness can answer
-    on a claimed non-embedded page, writes the deterministic `fallback_title`
-    synchronously."""
-    with PageTransaction(page_dir) as page:
-        active_claim = page.active_claim
-        if active_claim is None:
-            return
-        threads = build_threads(page.events, active_enclosing(page_dir))
-        untitled = [
-            (tid, title)
-            for tid, thread in threads.items()
-            if not thread["resolved"]
-            and thread["title"] is None
-            and (title := fallback_title(thread)) is not None
-        ]
-        if not untitled:
-            return
-        dispatched = _title_dispatcher(active_claim)
-        if dispatched is None:
-            if active_claim.get("harness") != "embedded":
-                identity = {
-                    "agent": active_claim["agent"],
-                    "session": active_claim["id"],
-                }
-                for tid, title in untitled:
-                    try:
-                        append_admitted(page, title_event(tid, title, identity))
-                    except EventRefused:
-                        continue
-            return
-        if not allow_async:
-            return
-        pending = [tid for tid, _title in untitled]
-    harness, generate = dispatched
-    for tid in pending:
-        name_admitted_thread(generate, page_dir, tid, harness.session, harness.name)
+def title_untitled_threads(page_dir: Path) -> bool:
+    """Start async model title inference for any open untitled threads on `page_dir`
+    when the active claiming harness can answer now. Call only from a long-lived
+    process (such as a page server), never from a short-lived CLI command. Returns
+    whether a live inference dispatcher was available to check the page (so callers
+    can retry once a session's completion carrier comes up, without prematurely
+    stamping `fallback_title`)."""
+    dispatched = _title_dispatcher(page_claim(page_dir))
+    if dispatched is None:
+        return False
+    threads = build_threads(read_events(page_dir), active_enclosing(page_dir))
+    pending = [
+        tid
+        for tid, thread in threads.items()
+        if not thread["resolved"]
+        and thread["title"] is None
+        and fallback_title(thread) is not None
+    ]
+    if pending:
+        harness, generate = dispatched
+        for tid in pending:
+            name_admitted_thread(generate, page_dir, tid, harness.session, harness.name)
+    return True
 
 
 def name_thread(

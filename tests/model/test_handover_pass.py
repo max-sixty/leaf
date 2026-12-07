@@ -631,7 +631,7 @@ def test_targeted_page_state_draws_visual_parts_on_demand_and_notes_source_error
     """Targeted `leaf page state <page> <visual-id>` draws single-pass visual parts on
     demand and caches them in `render_reading.VISUALS` without overwriting the full
     render reading or launching a browser on whole-page `page state`. When saved source
-    is invalid, `page state` notes `invalid-source` beside its JSON output."""
+    is invalid, `page state` notes `source-not-activated` beside its JSON output."""
     from click.testing import CliRunner
 
     from leaf.commands import cli as cli_model

@@ -430,8 +430,15 @@ def open_thread(
         "text": body,
     }
     # When an asking widget is present in the message, let it own the On Me
-    # obligation so bare `--obligation` does not leave a duplicate message obligation.
-    if obligation and asking is None:
+    # obligation so bare `--obligation` does not leave a duplicate message obligation,
+    # and tell the caller what happened.
+    omitted = None
+    if obligation and asking is not None:
+        omitted = Finding(
+            "obligation-omitted-for-widget",
+            values={"tag": asking["tag"], "id": asking["attrs"].get("id")},
+        )
+    elif obligation:
         event["obligation"] = True
     if anchor:
         event["anchor"] = anchor
@@ -440,7 +447,7 @@ def open_thread(
     record = append_admitted(page, event)[0]
     # The caller says them once the message stands, which a later gate could still
     # refuse.
-    return record, [found for found in (placed, quoted) if found]
+    return record, [found for found in (placed, quoted, omitted) if found]
 
 
 class OwedAnswer(Exception):
@@ -1250,13 +1257,18 @@ def _compose_and_append(
     if resolve and asking is not None:
         raise Rejected([Finding("resolve-with-open-work")])
     # When an asking widget is present, bare `--obligation` (`True`) lets the widget
-    # own the On Me obligation rather than leaving a duplicate message obligation;
-    # re-asking explicit prior question IDs (`list[str]`) still stands.
-    effective_obligation = (
-        False
-        if asking is not None and explicit_obligation is True
-        else explicit_obligation
-    )
+    # own the On Me obligation rather than leaving a duplicate message obligation,
+    # and tells the caller what happened; re-asking explicit prior question IDs
+    # (`list[str]`) still stands.
+    omitted = None
+    if asking is not None and explicit_obligation is True:
+        effective_obligation: bool | list[str] = False
+        omitted = Finding(
+            "obligation-omitted-for-widget",
+            values={"tag": asking["tag"], "id": asking["attrs"].get("id")},
+        )
+    else:
+        effective_obligation = explicit_obligation
     # An answer that declares nothing must ask with a widget in its text. Explicit
     # obligations need no widget: the message is their source.
     if asks_back and not effective_obligation and asking is None:
@@ -1329,7 +1341,7 @@ def _compose_and_append(
     else:
         record, _ = append_admitted(page, event)
     # Said once the message stands, which a later gate could still refuse.
-    note(*(found for found in (placed, quoted) if found))
+    note(*(found for found in (placed, quoted, omitted) if found))
     return record, published
 
 

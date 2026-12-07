@@ -2847,6 +2847,11 @@ _TEXT = {
             " --todo, --ephemeral, or a widget that asks"
         ),
     ),
+    "obligation-omitted-for-widget": lambda at, v: (
+        "omitted bare `--obligation` because "
+        + (f"<{v['tag']} id={v['id']!r}>" if v.get("id") else f"<{v['tag']}>")
+        + " in the message already puts this ask on On Me"
+    ),
     "detail-field": _refuses(
         _PLAIN, lambda at, v: f"detail fields are name=value, got {v['field']!r}"
     ),

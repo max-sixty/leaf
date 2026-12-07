@@ -743,18 +743,58 @@ def test_shared_inference_checks_structured_results(page_dir, app_server):
 
 
 def test_lazy_titling_on_claim_and_delivery_capture(page_dir):
-    """Open untitled threads are named lazily on claim (falling back deterministically
-    when no inference carrier is up, without spawning a doomed daemon thread from a
-    short-lived CLI when one is up), on long-lived server start (`allow_async=True`),
-    and on long-lived delivery capture (`start_title_inference`) without mutating the
-    log during batch projection."""
+    """Claiming a session's first page while no completion carrier is up does NOT
+    prematurely stamp `fallback_title`: once the carrier starts, the page server's
+    `RowPublisher` infers real model titles, while sessions without any carrier still
+    fall back cleanly on reply. Long-lived delivery capture (`start_title_inference`)
+    infers titles asynchronously without mutating the log during batch projection."""
     from leaf.agents import delivery as delivery_model
+    from leaf.agents import thread as thread_model
     from leaf.base.harnesses import claude_code as claude_code_harness
     from leaf.pages import hosting as hosting_model
     from leaf.records import transaction as transaction_model
+    from leaf.serving import server_rows as server_rows_model
 
-    # 1. Claim without a live completion lane falls back deterministically from opening
-    # words and anchored quote (fitted to title_limit()).
+    # 1. Session's first page claimed while no completion carrier is up yet: neither
+    # `claim_for_harness` nor a server `RowPublisher.refresh()` before the follower
+    # starts stamps `fallback_title`. Once the carrier comes up, `RowPublisher` gets
+    # the real model title (and a repeated refresh does not double-ask).
+    first_page_comment = append_carried_log_record(
+        page_dir,
+        {"kind": "comment", "author": "user", "text": "Can we cache the manifest?"},
+    )
+    hosting_model.claim_for_harness(
+        page_dir, claude_code_harness.ClaudeCodeHarness("s1", "Claude")
+    )
+    publisher = server_rows_model.RowPublisher(page_dir, "srv-1")
+    publisher.refresh()
+    assert [
+        e for e in events_model.read_events(page_dir) if e["kind"] == "thread_title"
+    ] == []
+
+    with claude_code_module("s1", '{"title": "Manifest cache"}') as asked:
+        publisher.refresh()
+        wait_for(
+            lambda: [
+                e["title"]
+                for e in events_model.read_events(page_dir)
+                if e["kind"] == "thread_title"
+                and e["thread"] == first_page_comment["id"]
+            ],
+            bool,
+            failure="page server never inferred the title once the carrier came up",
+        )
+        assert len(asked) == 1
+        publisher.refresh()
+        assert len(asked) == 1
+    assert [
+        e["title"]
+        for e in events_model.read_events(page_dir)
+        if e["kind"] == "thread_title" and e["thread"] == first_page_comment["id"]
+    ] == ["Manifest cache"]
+
+    # 2. Without any completion carrier (e.g. unhooked `claude -p`), replying still
+    # falls back atomically to a deterministic title from opening words or quote.
     spoken = append_carried_log_record(
         page_dir,
         {
@@ -773,45 +813,19 @@ def test_lazy_titling_on_claim_and_delivery_capture(page_dir):
             "anchor": {"section": None, "quote": "Export runs nightly"},
         },
     )
-    hosting_model.claim_for_harness(
-        page_dir, claude_code_harness.ClaudeCodeHarness("s1", "Claude")
+    thread_model.post_reply(page_dir, {"responds": spoken["id"]}, "Profiling it.")
+    thread_model.post_reply(
+        page_dir, {"responds": quoted["id"]}, "Confirmed nightly schedule."
     )
     titles = {
-        e["thread"]: e["title"]
+        e["parent"]: e["title"]
         for e in events_model.read_events(page_dir)
-        if e["kind"] == "thread_title"
+        if e["kind"] == "reply" and "title" in e
     }
     assert titles == {
         spoken["id"]: fit_title(spoken["text"]),
         quoted["id"]: "Export runs nightly",
     }
-
-    # 2. Short-lived `claim_for_harness` does NOT spawn a doomed daemon thread when a
-    # completion carrier is up; long-lived server startup (`allow_async=True`) does.
-    live_claim = append_carried_log_record(
-        page_dir,
-        {"kind": "comment", "author": "user", "text": "Can we cache the manifest?"},
-    )
-    with claude_code_module("s1", '{"title": "Manifest cache"}') as asked:
-        hosting_model.claim_for_harness(
-            page_dir, claude_code_harness.ClaudeCodeHarness("s1", "Claude")
-        )
-        assert asked == []
-        thread_titles.title_untitled_threads(page_dir, allow_async=True)
-        wait_for(
-            lambda: [
-                e["title"]
-                for e in events_model.read_events(page_dir)
-                if e["kind"] == "thread_title" and e["thread"] == live_claim["id"]
-            ],
-            bool,
-            failure="long-lived server claim never inferred the title",
-        )
-    assert [
-        e["title"]
-        for e in events_model.read_events(page_dir)
-        if e["kind"] == "thread_title" and e["thread"] == live_claim["id"]
-    ] == ["Manifest cache"]
 
     # 3. `batch_data` / `freeze_delivery` stays pure and never spawns a doomed thread;
     # long-lived delivery capture (`start_title_inference`, as in `codex.offer_delivery`)

@@ -214,8 +214,10 @@ def test_bare_obligation_beside_asking_widget_yields_to_the_widget(
     page_dir,
 ):
     """When a message carries an asking widget, bare `--obligation` yields to the
-    widget rather than duplicating On Me with a lingering `message:<id>` obligation.
-    Re-asking explicit prior question IDs (`--obligation message:<id>`) is kept."""
+    widget rather than duplicating On Me with a lingering `message:<id>` obligation,
+    and tells the agent with an `obligation-omitted-for-widget` advice note. Omitting
+    `--obligation` or re-asking explicit prior question IDs (`--obligation message:<id>`)
+    emits no note."""
     revisioning_model.activate_source(page_dir)
     asked = append_command(
         page_dir,
@@ -231,16 +233,35 @@ def test_bare_obligation_beside_asking_widget_yields_to_the_widget(
             QUESTION.replace("question", "again"),
         ),
     ):
-        assert (
-            command_notes(*command, "--obligation", "--text", f"Which?\n\n{question}")
-            == []
+        notes = command_notes(
+            *command, "--obligation", "--text", f"Which?\n\n{question}"
         )
+        assert [(f.code, f.severity) for f in notes] == [
+            ("obligation-omitted-for-widget", "advice")
+        ]
         posted = events_model.read_events(page_dir)[-1]
         assert "obligation" not in posted
         on_user_ids = [item["id"] for item in state_json(page_dir)["queues"]["on_user"]]
         assert f"message:{posted['id']}" not in on_user_ids
 
-    # Explicit prior-question re-ask alongside a new asking widget is preserved.
+    # Asking widget without `--obligation` emits no note on create or reply.
+    asked_clean = append_command(
+        page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "And this one?"},
+    )
+    for command, question in (
+        (
+            ["thread", "reply", response_reference(page_dir, asked_clean)],
+            QUESTION.replace("question", "clean-reply"),
+        ),
+        (
+            ["thread", "create", str(page_dir), "--title", "Clean widget thread"],
+            QUESTION.replace("question", "clean-create"),
+        ),
+    ):
+        assert command_notes(*command, "--text", f"Pick one:\n\n{question}") == []
+
+    # Explicit prior-question re-ask alongside a new asking widget is preserved with no note.
     prior = append_command(
         page_dir,
         {

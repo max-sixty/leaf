@@ -215,8 +215,8 @@ given rather than rebuilding from events. Each row names its `id` and any co-loc
 `stopped`, `terminal`), and `outcome` (pass `--all` to include `omitted` finished items).
 `activity.obligations` lists owed answers with usable `ref` or markup `holds`
 (`authoring-revisions.md`, "Honor user state") for recovery when no delivery is at hand;
-unsent drafts and tabs on older revisions are omitted. `leaf page state` emits an
-`invalid-source` finding beside `source.error` whenever `index.html` is invalid or
+unsent drafts and tabs on older revisions are omitted. `leaf page state` emits a
+`source-not-activated` finding beside `source.error` whenever `index.html` is invalid or
 missing; check `source` before treating an empty queue as clean.
 
 Before handing over a review, verify each proposal has its own scope choice

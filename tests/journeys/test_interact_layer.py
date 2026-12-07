@@ -530,8 +530,6 @@ def _replying_after(page, server, edit):
             "reply",
             reference,
             "--ephemeral",
-            "--title",
-            "Greeting",
             "--text",
             "Hi",
         ],

@@ -235,7 +235,7 @@
     "widget": "lf-[a-z0-9]+(?:-[a-z0-9]+)*"
   },
   "$marks": {
-    "description": "The declarations a stylesheet reads, each named by its fact (`$keys`) and painted on the element as the attribute `attribute` names, because neither a stylesheet nor the prepaint, which runs before the registry has loaded (`runtime/prepaint.js`), can read the registry: the room it takes (`space`), whether its blocks stand in the page's flow (`flow`), whether it sets inline among words (`inline`), quotes what it holds (`exhibit`), holds its own height (`bound`), draws into a box of a stated height (`height`), the reading structure it supplies (`reading-role`), whether it shows one member at a time (`views`), and whether it draws a picture (`visual`). The room is only ever past the measure: a widget read as lines of text keeps to the measure in its own stylesheet (`max-inline-size: var(--lf-measure)`), so `space` names a breakout and nothing else. `authored` is the attribute an occurrence writes to override its tag's declaration, and `authored_on` where that override means something, so elsewhere it is inert: `content`, a block inside `body` other than `main`, since the room and the bound size a block in the page's flow and on `main` or `body` would size the page itself; `declared`, an element whose tag declares the mark, since a stated height reserves room for a module's drawing and a block no module draws into would be clipped to it for good. `message` says whether the mark holds in a thread's message too: each is the element's own fact wherever it renders, except the room and whether blocks share it (`space`, `flow`), which are the document's to hand out; a message renders in the panel, whose width bounds it and which has no margin. `presence` paints only whether a declaration exists, without serializing its rules. `role` maps each of the fact's values to an ARIA role, painted as `role` beside the mark with the element's `label` as `aria-label`, each unless the element writes it itself: a stylesheet reads the role too (`element-marks.css`), and a widget that draws nothing needs no module to tell assistive technology what it is. A declaration that holds only for some occurrences, `{when: {attribute: [values]}}` where its fact admits that form, is painted only on an occurrence whose attributes match. Delivery paints a page's document from this table (`revision_delivery.mark_declared`), and also paints `flow` on each `section`, `article` and `details` that has no `layout-` class and no `data-width`, so a stylesheet selects every flow by its attribute alone. Beside these it paints two facts an element's children decide rather than any declaration: a flow's reach (`data-lf-reach`) and which of a box's children are panes (`data-lf-panes`). A layer that declares a different table is told it has no effect (`registry.layer.kernel_fact_advice`), so every composed vocabulary carries the kernel's table, from which the runtime paints a message it renders and tells the paint from the author's attributes (`isPagePaint`). Those attribute names are also the theme's contract: runtime modules import them from `runtime/state/kernel-facts.js`, which reads this table, and `build/registry.test.mjs` holds every stylesheet, the prepaint and every package module that spells one out to this table.",
+    "description": "The declarations a stylesheet reads, each named by its fact (`$keys`) and painted on the element as the attribute `attribute` names, because neither a stylesheet nor the prepaint, which runs before the registry has loaded (`runtime/prepaint.js`), can read the registry: the room it takes (`space`), whether its blocks stand in the page's flow (`flow`), whether it sets inline among words (`inline`), quotes what it holds (`exhibit`), holds its own height (`bound`), draws into a box of a stated height (`height`), the reading structure it supplies (`reading-role`), whether it shows one member at a time (`views`), and whether it draws a picture (`visual`). The room is only ever past the measure: a widget read as lines of text keeps to the measure in its own stylesheet (`max-inline-size: var(--lf-measure)`), so `space` names a breakout and nothing else. `authored` is the attribute an occurrence writes to override its tag's declaration, and `authored_on` where that override means something, so elsewhere it is inert: `content`, a block inside `body` other than `main`, since the room and the bound size a block in the page's flow and on `main` or `body` would size the page itself; `declared`, an element whose tag declares the mark, since a stated height reserves room for a module's drawing and a block no module draws into would be clipped to it for good. `message` says whether the mark holds in a thread's message too: each is the element's own fact wherever it renders, except the room and whether blocks share it (`space`, `flow`), which are the document's to hand out; a message renders in the panel, whose width bounds it and which has no margin. `presence` paints only whether a declaration exists, without serializing its rules. `role` maps each of the fact's values to an ARIA role, painted as `role` beside the mark with the element's resolved name (`element_name` / `addressableName`) as `aria-label`, each unless the element writes it itself: a stylesheet reads the role too (`element-marks.css`), and a widget that draws nothing needs no module to tell assistive technology what it is. A declaration that holds only for some occurrences, `{when: {attribute: [values]}}` where its fact admits that form, is painted only on an occurrence whose attributes match. Delivery paints a page's document from this table (`revision_delivery.mark_declared`), and also paints `flow` on each `section`, `article` and `details` that has no `layout-` class and no `data-width`, so a stylesheet selects every flow by its attribute alone. Beside these it paints two facts an element's children decide rather than any declaration: a flow's reach (`data-lf-reach`) and which of a box's children are panes (`data-lf-panes`). A layer that declares a different table is told it has no effect (`registry.layer.kernel_fact_advice`), so every composed vocabulary carries the kernel's table, from which the runtime paints a message it renders and tells the paint from the author's attributes (`isPagePaint`). Those attribute names are also the theme's contract: runtime modules import them from `runtime/state/kernel-facts.js`, which reads this table, and `build/registry.test.mjs` holds every stylesheet, the prepaint and every package module that spells one out to this table.",
     "content": { "attribute": "data-lf-content", "message": true },
     "verbatim": { "attribute": "data-lf-verbatim", "message": true },
     "space": {
@@ -475,29 +475,6 @@
             "required": ["unsent"]
           },
           "text": "The user wrote this while unsubmitted widget work stood on the page: `unsent` holds the state in force when they wrote it, while `leaf page state` may already hold later edits or the authored defaults. Read their message against `unsent`."
-        },
-        {
-          "when": {
-            "required": ["thread", "answer"],
-            "properties": {
-              "thread": {
-                "required": ["title"],
-                "properties": {
-                  "title": {
-                    "type": "null"
-                  }
-                }
-              },
-              "answer": {
-                "properties": {
-                  "kind": {
-                    "const": "reply"
-                  }
-                }
-              }
-            }
-          },
-          "text": "The thread has no title yet. Name its subject with `--title \"<a few words>\"` on your reply."
         }
       ],
       "reply": [
@@ -520,29 +497,6 @@
             }
           },
           "text": "The message links an image in Markdown, as `/media/<digest>.<ext>` under the page directory the batch names. Open the image before answering; its alt text is only a label."
-        },
-        {
-          "when": {
-            "required": ["thread", "answer"],
-            "properties": {
-              "thread": {
-                "required": ["title"],
-                "properties": {
-                  "title": {
-                    "type": "null"
-                  }
-                }
-              },
-              "answer": {
-                "properties": {
-                  "kind": {
-                    "const": "reply"
-                  }
-                }
-              }
-            }
-          },
-          "text": "The thread has no title yet. Name its subject with `--title \"<a few words>\"` on your reply."
         },
         {
           "when": {
@@ -571,7 +525,7 @@
           "when": {
             "required": ["waiting"]
           },
-          "text": "Your questions in `waiting`, asked with a widget in this thread, still wait on the user's pick. Judge from each one's `text` whether the user's words answer it. Once you have answered, if their words answer every one and nothing else in the thread waits on them, resolve the thread: `leaf thread resolve <page> <message>`, naming any message in it. Otherwise leave it open."
+          "text": "Your questions in `waiting`, asked with a widget in this thread, still wait on the user's pick. Judge from each one's `text` whether the user's words answer it. If their words answer every one and nothing else in the thread waits on them, close the thread with `--resolve` on your reply (or `leaf thread resolve <page> <message>`). Otherwise leave it open."
         }
       ],
       "edit": [
@@ -751,7 +705,7 @@
     "answering": {
       "reply": [
         {
-          "text": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. Then update the page with what shows the result and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`: what changed and where it shows, in a sentence or two (or answer at once if no work is needed). The reply checks your saved edit and makes it live before posting. The declaration says whose move your answer leaves, which completing what was asked doesn't settle. `--obligation` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) — puts the reply on On Me even where the decision itself is already there. When your answer asks a question with listable choices, put them in your reply instead of `--obligation`, in a widget that asks, such as `<lf-options id=\"…\">` holding an `<lf-option id=\"…\">` per choice: the user answers with a press, and the choice waits on them by itself (`references/threads.md`, \"Ask for a pick\"). `--todo \"<what you owe>\"` when it is yours beyond this turn, with `--later` for deferred work or `--on-hold \"<what>\"` if blocked externally. `--done` when nobody has a next move. `--no-reply` (no text) to settle quietly when no message is needed, as for 👍 or \"thanks!\"."
+          "text": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. Then update the page with what shows the result and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`: what changed and where it shows, in a sentence or two (or answer at once if no work is needed). The reply checks your saved edit and makes it live before posting. The declaration says whose move your answer leaves, which completing what was asked doesn't settle. `--obligation` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) — puts the reply on On Me even where the decision itself is already there. When your answer asks a question with listable choices, put them in your reply in a widget that asks, such as `<lf-options id=\"…\">` holding an `<lf-option id=\"…\">` per choice: the user answers with a press, and the choice waits on them by itself (`references/threads.md`, \"Ask for a pick\"). `--todo \"<what you owe>\"` when it is yours beyond this turn, with `--running \"<line>\"` to start now, `--later` for deferred work, or `--on-hold \"<what>\"` if blocked externally. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for 👍 or \"thanks!\"; add `--resolve` with either to close the thread."
         },
         {
           "text": "Replies render as Markdown in a narrow card; keep points in short paragraphs or list items and fence code or markup. The thread already reaches its own passage or section, so describe changes there in words and link only sections elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote the whole passage it turns on, conditions included (collapse long passages in `<details>`)."

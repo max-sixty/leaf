@@ -12,12 +12,14 @@ leaf thread create <page> --section <visual-id> --part <part-id> --title "…" -
 leaf thread create <page> --title "…" --obligation --text "…?"
 ```
 
-A visual is a widget whose `leaf page vocabulary <page>` entry declares `visual`; when
-that entry lists `prefixes`, `leaf page state <page>` lists drawn part ids and labels
-under `elements.<id>.parts` once `page check --render` (or the post-handover render pass)
-has read the current revision and data. Run `page check --render` if `parts` is missing
-after an edit; parts drawn only on demand (such as a chart data point or closed view) are
-named per the widget's guidance.
+A visual is a widget whose `leaf page vocabulary <page>` entry declares `visual`. When
+that entry lists prefixes, `leaf page state <page> <visual-id>` returns drawn part ids
+and labels under `widget.parts` on demand (drawing once and caching them when no render
+pass has read the current revision and data yet), and whole-page `leaf page state <page>`
+includes cached `parts` under `elements.<id>.parts` without launching a browser. Both
+`leaf thread create --part` and `leaf thread reply --part` also draw on demand when
+needed. Parts drawn only on demand (such as a chart data point or closed view) are named
+per the widget's guidance.
 
 `leaf thread create` anchors in the active revision as the user sees it: quote exact
 unique words within one widget part (including script- or data-drawn words inside
@@ -34,13 +36,12 @@ user comments on repeated text that surrounding context cannot disambiguate, the
 carries `anchor.detached: true` and keeps its quote in Threads.
 
 Threads lists each thread by its title, a few words naming its subject. Give one
-with `--title` when you open a thread. When the user opens a thread, Leaf usually titles
-it as they post; where it hasn't, pass `--title` on your reply (required on non-ephemeral,
-non-`--no-reply` replies):
+with `--title` when you open a thread with `leaf thread create`. When the user opens a
+thread, Leaf titles it automatically (falling back to the opening words or quote when
+needed).
 
 ```bash
 leaf thread create <page> --section <element-id> --title "Afternoon workshop" --text "…"
-leaf thread reply <answer.ref> --done --title "Afternoon workshop" --text "…"
 ```
 
 Keep titles stable; rename only when the subject moves on via
@@ -134,20 +135,26 @@ Every answer declares whose move it leaves:
   `--obligation`.
 - `--todo "<what you owe>"`: yours beyond this turn, opening a to-do under the reply's id
   until `leaf task status <page> <reply-id> done` ([Long-running work](conversation-loop.md#long-running-work)).
-  Starts `active` (waking if unstarted/stalled at turn end); add `--later` for deferred
-  work, `--on-hold "<what>"` when blocked externally (listed under `on_hold` on future
-  deliveries per [conversation loop](conversation-loop.md#delivered-event-batches)), or
+  Starts `active` (waking if unstarted/stalled at turn end); add `--running "<line>"` to
+  start it immediately, `--later` for deferred work, `--on-hold "<what>"` when blocked
+  externally (listed under `on_hold` on future deliveries per
+  [conversation loop](conversation-loop.md#delivered-event-batches)), or
   `--gates widget:<id>` when a decision waits on it. Move existing to-dos between lanes via
   `leaf task status`.
 - `--done`: nobody's; delivers what was asked and leaves no user decision.
 - `--no-reply`: nobody's, quietly (no text, bubble, unread mark, or reopen), for pure
   acknowledgements such as 👍 or `"thanks!"`.
 
+Add `--resolve` alongside `--done`, `--no-reply`, or `<page> <message>` to close the
+thread atomically in the same command (refused with `--obligation`, `--todo`,
+`--ephemeral`, or an asking widget).
+
 ```bash
 leaf thread reply <answer.ref> --obligation --text "How long must exports be kept?"
-leaf thread reply <answer.ref> --todo "Rebuild the banner quieter" --text "Rebuilding it; it lands in v4."
+leaf thread reply <answer.ref> --todo "Rebuild the banner quieter" --running "Drafting the quieter banner layout" --text "Rebuilding it; it lands in v4."
 leaf thread reply <answer.ref> --todo "Redo the card's top line" --on-hold "Whose Words" --text "Held until Whose Words lands, since the top line depends on it."
 leaf thread reply <answer.ref> --no-reply
+leaf thread reply <answer.ref> --done --resolve --text "Applied; closing this thread."
 ```
 
 The reply header displays **Waiting on me**, **Still to do**, **Later**, or
@@ -160,9 +167,8 @@ The reply header displays **Waiting on me**, **Still to do**, **Later**, or
 When a message asks the user to choose among answers you can list, such as which of two
 ways to proceed, whether to take an action or whether a step they took worked, send an
 asking widget such as `<lf-options id="…">` with `<lf-option id="…">` children instead of
-listing options in prose. A press answers faster than typing and waits on On Me by itself,
-so omit `--obligation` (which would leave the message on On Me after they pick). Put the
-question, shared facts, and your reasoning in the message text, and each option's unique
+listing options in prose. A press answers faster than typing and waits on On Me by itself.
+Put the question, shared facts, and your reasoning in the message text, and each option's unique
 effects and costs inside its card (no `<lf-group>` or heading needed). Title options by
 what choosing them does, mark your advice with `recommended` (`authoring-on-me.md`, "What
 a question holds"), and write in your own voice (“I” = you, “you” = user: “Hold it until
@@ -222,6 +228,7 @@ could change the outcome (finishing work alone doesn't show that; answer open us
 messages first):
 
 ```bash
+leaf thread reply <answer.ref> --done --resolve --text "Applied."
 leaf thread resolve <page> <message>
 ```
 

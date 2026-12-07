@@ -805,10 +805,11 @@ def test_a_shadow_tree_s_own_elements_keep_their_faces_where_its_slots_take_the_
 @pytest.mark.parametrize("reading", [True, False])
 def test_a_page_s_paper_and_ink_recolour_what_leaf_draws(browser, serve, reading):
     """A page states its ground and its text once, as `--lf-paper` and `--lf-ink`, and
-    the neutral colours Leaf draws in step from the one toward the other
-    (styles/tokens.css), with a theme or without one. Were each neutral a colour stated
-    for the reading theme's paper, a dark page would keep them, and a control's quiet
-    words and a field's edge would lose their contrast on it."""
+    both the root canvas (`:where(html)` in `base.css`) and the neutral colours Leaf
+    draws in step from the one toward the other (`styles/tokens.css`), with a theme or
+    without one. Were each neutral a colour stated for the reading theme's paper, a dark
+    page would keep them, and a control's quiet words and a field's edge would lose
+    their contrast on it."""
     page = open_page(
         browser,
         serve(
@@ -816,16 +817,98 @@ def test_a_page_s_paper_and_ink_recolour_what_leaf_draws(browser, serve, reading
                 "Night shift",
                 '<h1>Night shift</h1><p id="controls"></p>',
                 head="<style>:root { color-scheme: dark; --lf-paper: #101828;"
-                " --lf-ink: #e2e8f0; } html { background: var(--lf-paper); }</style>",
+                " --lf-ink: #e2e8f0; }</style>",
             ),
             reading=reading,
         ),
     )
     page.evaluate(LEAF_CONTROLS)
+    assert (
+        page.evaluate("getComputedStyle(document.documentElement).backgroundColor")
+        == "rgb(16, 24, 40)"
+    )
     words = page.evaluate(CONTRAST, ["#press", "color"])
     edge = page.evaluate(CONTRAST, ["#field", "borderTopColor"])
     assert words >= 4.5, f"a control's quiet words read {words:.2f}:1 on the page"
     assert edge >= 1.3, f"a field's edge reads {edge:.2f}:1 against its ground"
+
+
+def test_body_padding_reset_preserves_safe_area_head_room_without_overflow(
+    browser, serve
+):
+    """`html[data-lf-live]` holds `--lf-head-room` with `border-box` sizing so a page's
+    `body { padding: 0; margin: 0; }` reset keeps content clear of the phone status bar
+    without overflowing a short page or full-height workspace, and root sticky headers
+    do not double-count `html` padding."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Safe top",
+                '<header><h1 id="title">Safe top</h1></header>'
+                '<div id="body"><p>Workspace body.</p></div>',
+                layout="workspace",
+                head="<style>:root:root { --lf-safe-top: 40px; }"
+                " body { margin: 0; padding: 0; }</style>",
+            ),
+            reading=False,
+        ),
+    )
+    resized(page, 1000, 600)
+    read = page.evaluate("""() => {
+      const html = document.documentElement;
+      const body = document.body.getBoundingClientRect();
+      const main = document.querySelector('main').getBoundingClientRect();
+      return {
+        htmlPadTop: parseFloat(getComputedStyle(html).paddingTop),
+        bodyTop: Math.round(body.top),
+        bodyBottom: Math.round(body.bottom),
+        mainTop: Math.round(main.top),
+        mainBottom: Math.round(main.bottom),
+        scrollOverflow: html.scrollHeight - html.clientHeight,
+      };
+    }""")
+    assert read == {
+        "htmlPadTop": 40,
+        "bodyTop": 40,
+        "bodyBottom": 600,
+        "mainTop": 40,
+        "mainBottom": 600,
+        "scrollOverflow": 0,
+    }, read
+
+    # A root sticky header sticks at `--lf-top` (40px) rather than double-counting
+    # `html`'s 40px padding, and `visibleBand` places its cut at 40 + 36 = 76px.
+    sticky_page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Safe top sticky",
+                '<section style="--lf-top: calc(var(--lf-safe-top) + 36px)">'
+                '<h2 id="head" style="position: sticky; top: var(--lf-safe-top);'
+                ' height: 36px; margin: 0">Head</h2>'
+                '<p id="target">Target.</p>'
+                + '<p style="height: 80px">Filler.</p>' * 25
+                + "</section>",
+                head="<style>:root:root { --lf-safe-top: 40px; }"
+                " body { margin: 0; padding: 0; }</style>",
+            ),
+            reading=False,
+        ),
+    )
+    resized(sticky_page, 1000, 600)
+    sticky = sticky_page.evaluate("""async () => {
+      const { visibleBand } = await window.__lfCheckApi();
+      window.scrollTo(0, 400);
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      return {
+        headTop: Math.round(document.getElementById('head').getBoundingClientRect().top),
+        bandTop: Math.round(
+          visibleBand(document.scrollingElement, document.getElementById('target')).top,
+        ),
+      };
+    }""")
+    assert sticky == {"headTop": 40, "bandTop": 76}, sticky
 
 
 CODE_SURFACES = leaf_page(

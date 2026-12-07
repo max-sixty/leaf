@@ -300,12 +300,9 @@ def attribute_slot_errors(
 
 def parts_errors(document: SourceDocument, registry: dict) -> list[Finding]:
     """A page's parts (`views.parts`) written directly in `main` lay the page out
-    themselves, each part's child carrying its own Layout, so neither `main` nor a
-    part element itself carries one. With a Layout on `main`, both arrange the page;
-    with a Layout directly on a part element, Leaf's Layout rules (which match the
-    part's child) silently leave it unstyled. Both render with nothing out of reach,
-    so the render check passes them. Walks parts the same way `layout_boxes` does,
-    so any package parts widget's direct parts are covered regardless of their tag."""
+    themselves, each part carrying its own Layout, so `main` carries none. With a
+    Layout on `main`, both arrange the page. It renders with nothing out of reach, so
+    the render check passes it."""
     main = document.tree.select_one("body > main")
     if main is None:
         return []
@@ -325,43 +322,38 @@ def parts_errors(document: SourceDocument, registry: dict) -> list[Finding]:
                     },
                 )
             )
-        for part in shown_children(holder):
-            if part_layouts := layout_names(part):
-                findings.append(
-                    Finding(
-                        "part-carries-layout",
-                        element_at(part.tag, element_attrs(part).get("id", "")),
-                        {
-                            "line": document.line_of(part),
-                            "layout": f"layout-{part_layouts[0]}",
-                        },
-                    )
-                )
     return findings
 
 
-def question_errors(document: SourceDocument, registry: dict) -> list[Finding]:
-    """Each widget a page asks with has a question to show on On Me: the label of the
-    named group round it (`obligation_sources.widget_groups`), else the widget's own
-    `label` (`passages.element_name`), the words On Me lists and the agent hears. Leaf
-    reads both from the author's markup and infers neither. A question with no words,
-    as where neither the widget nor a group round it has a label that isn't blank, is
-    refused (`unnamed-question`). Where the widget's own label alone names it, On Me
-    selects and rings only the widget, so a premise written outside the widget is out
-    of view (`ungrouped-question`, advice). A widget set among words (`inline`) is
-    named by them, so it needs no group. A message's widget needs none either, since
-    the message names what it asks, so only a page's documents are checked."""
-    errors = []
+def _asking_widget_groups(document: SourceDocument, registry: dict):
+    """Non-inline active asking widgets outside exhibits, paired with their enclosing
+    group (`obligation_sources.widget_groups`)."""
     for rec, group in widget_groups(document, registry):
         entry = registry[rec["tag"]]
         if (
-            entry.get("inline")
-            or not matches_when(rec["attrs"], entry["awaits"].get("when"))
-            or shown_in(rec, registry)
+            not entry.get("inline")
+            and matches_when(rec["attrs"], entry["awaits"].get("when"))
+            and not shown_in(rec, registry)
         ):
-            continue
+            yield rec, group
+
+
+def question_errors(document: SourceDocument, registry: dict) -> list[Finding]:
+    """Each widget a page asks with has a question to show on On Me: the name of the
+    named group round it (`obligation_sources.widget_groups`), else the widget's own
+    `label` (`passages.element_name`), the words On Me lists and the agent hears. A
+    question with no words, as where neither the widget nor a group round it has a
+    non-empty `label` or (for a group) opening heading, is refused (`unnamed-question`).
+    Where the widget's own label alone names it, On Me selects and rings only the widget,
+    so a premise written outside the widget is out of view (`ungrouped-question`, advice).
+    A widget set among words (`inline`) is named by them, so it needs no group. A
+    message's widget needs none either, since the message names what it asks, so only a
+    page's documents are checked."""
+    errors = []
+    for rec, group in _asking_widget_groups(document, registry):
         values = {"line": rec["line"], "groups": group_tags(registry)}
-        if not element_name(group or rec, registry):
+        owner = group or rec
+        if not element_name(document.authoring.node_of(owner) or owner, registry):
             code = "unnamed-question"
             if group is not None:
                 values["group"] = element_at(group["tag"], group["attrs"].get("id", ""))
@@ -670,6 +662,35 @@ def inert_allocation_advice(document: SourceDocument, registry: dict) -> list[Fi
     return findings
 
 
+def group_advice(document: SourceDocument, registry: dict) -> list[Finding]:
+    """Each standalone `reading-role: group` element that resolves to no name — neither
+    a non-empty `label` nor an opening heading or `<hgroup>`. Groups holding an active
+    asking widget are refused by `question_errors` (`unnamed-question`), so skip them
+    here rather than reporting the same group twice."""
+    asking_groups = {
+        id(group)
+        for _, group in _asking_widget_groups(document, registry)
+        if group is not None
+    }
+    findings = []
+    for rec in document.lf_elements:
+        if (
+            registry.get(rec["tag"], {}).get("reading-role") != "group"
+            or id(rec) in asking_groups
+        ):
+            continue
+        node = document.authoring.node_of(rec) or rec
+        if not element_name(node, registry):
+            findings.append(
+                Finding(
+                    "unnamed-group",
+                    element_at(rec["tag"], rec["attrs"].get("id", "")),
+                    {"line": rec["line"]},
+                )
+            )
+    return findings
+
+
 def unnamed_card_advice(document: SourceDocument, registry: dict) -> list[Finding]:
     """Each widget that takes its name in `label` but has none, and holds a <strong>
     before any words of its own, whatever elements come first. The <strong> is a title
@@ -682,7 +703,9 @@ def unnamed_card_advice(document: SourceDocument, registry: dict) -> list[Findin
         if "label" not in properties.get("properties", {}) or "label" in rec["attrs"]:
             continue
         node = document.authoring.node_of(rec)
-        for child in node["content"] if node else ():
+        if node is None or element_name(node, registry):
+            continue
+        for child in node["content"]:
             if isinstance(child, str):
                 if child.strip():
                     break
@@ -710,6 +733,7 @@ def instance_errors(document: SourceDocument, registry: dict) -> list[Finding]:
         + addressable_instance_errors(lf_elements, registry)
         + declared_data_bindings(lf_elements, registry)[1]
         + pane_advice(document, registry)
+        + group_advice(document, registry)
         + sidebar_advice(document)
         + workspace_advice(document, registry)
         + unnamed_card_advice(document, registry)

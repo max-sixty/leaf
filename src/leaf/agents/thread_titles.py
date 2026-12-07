@@ -1,12 +1,13 @@
 """Name a thread from its opening message, with one request to a small model
-through the harness the page's agent runs in.
+through the harness the page's agent runs in, or a deterministic fallback from
+its opening words or quote when no inference harness is available or inference
+fails.
 
-An opening or reply may carry its untitled thread's first title atomically;
-`thread_title` names one independently or renames it. The agent's `leaf thread
-create` always names its thread, and its `leaf thread reply` names one still
-untitled, which the command requires (`untitled-thread`). That reply comes
-when the agent's work does, which can be minutes, so Leaf also asks for a title as
-soon as it can reach the harness's model:
+An opening comment or reply may carry its untitled thread's first title
+atomically; `thread_title` names one independently or renames it. The agent's
+`leaf thread create` always names its thread, and `leaf thread edit --title` is
+the single rename command. For user-opened threads, Leaf names them without
+asking the agent to pass `--title` on `leaf thread reply`:
 
 - a page server, as the user's comment or reply in the untitled thread is admitted
   (`name_admitted_thread`), through the claimant harness's widget inference
@@ -20,7 +21,16 @@ soon as it can reach the harness's model:
   thread to it (`name_thread`), through an ephemeral thread on the App Server it owns
   (`inference.codex.app_server_generate`), whether the update starts a turn or waits
   for a running one to end. Its page server cannot: the page has no claim before the
-  first turn, and the claim does not say how to reach that server.
+  first turn, and the claim does not say how to reach that server;
+- lazily (`title_untitled_threads`, `start_title_inference`) from a live page server's
+  row publisher (`server_rows.RowPublisher`) whenever an active claiming harness has a
+  live inference carrier (including on a session's first page once its follower starts
+  after `leaf server start` or `leaf page claim`), or when a long-lived Codex adapter
+  captures a delivery batch (`codex.offer_delivery`) while an open thread still has
+  `title is None`;
+- atomically on a non-ephemeral reply (`thread._compose_and_append`) with
+  `fallback_title` whenever the thread still has `title is None`, covering sessions
+  without an inference carrier (such as unhooked `claude -p` or `pi --print`).
 
 A Codex title waits for no turn, so a thread opened while the task is busy, or on a
 task whose App Server Leaf cannot reach, is named as promptly as one opened while it
@@ -48,7 +58,7 @@ So a title refused for rate limits (`RateLimited`) is asked again, every
 new thread, and only while its thread is still untitled (`_name_thread`). It then
 arrives within 5 s of a slot freeing, and the cap spans two of those minutes. On
 every harness the record counts the refusals and how long they held the title up. A
-refusal for any other reason, or past the cap, fails.
+refusal for any other reason, or past the cap, fails and falls back to `fallback_title`.
 
 Titles share every harness's tool-free JSON transport with widgets (`inference`).
 The title wrappers own their prompt, schema and rate-limit retry policy.
@@ -64,28 +74,32 @@ schema, which Claude Code and Pi are told at the end of the system prompt
 (`inference.base.answering`). The request runs beside the agent's work and never delays
 it.
 
-The title is fitted to one line and the title limit (`thread.fit_title`), and written
+The title is fitted to one line and the title limit (`fit_title`), and written
 as the session that holds the page's claim, and only while the thread is still
-untitled (`thread.name_untitled`), so a name the agent gave first stands, and an
-agent's reply that comes later leaves this one in place. A request that fails or
-finds no words leaves the thread untitled, and tells the caller's `record`. A delivery
-the agent answers with its own reply asks it to name an untitled thread, and the reply
-refuses to go in without one. A page no session claims has no harness to ask, so the
-agent's reply names each of its threads.
+untitled (`name_untitled`), so a name written first stands. When inference fails
+or no inference harness can answer, Leaf falls back to a deterministic title
+from the opening message's words or anchored quote (`fallback_title`) and still
+reports model failures to the caller's `record`.
 """
 
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from leaf.agents.inference.base import RateLimited
-from leaf.agents.thread import fit_title, name_untitled
-from leaf.log.event_log import EventRefused
+from leaf.agents.inference.dispatch import harness_generator
+from leaf.base.harness import claim_harness
+from leaf.base.leases import carrier_up
+from leaf.base.service import claim_is_active, page_claim
+from leaf.log.event_log import EventRefused, read_events
 from leaf.log.events import build_threads, spoken_turns
 from leaf.log.interaction_log import append_interactions
 from leaf.log.thread_context import thread_names
+from leaf.records.event_contracts import append_admitted
 from leaf.records.transaction import PageTransaction
+from leaf.source.passages import fitted
+from leaf.source.registry.kernel import title_limit
 from leaf.source.revision_artifact import active_enclosing
 
 INSTRUCTIONS = (
@@ -119,6 +133,52 @@ Record = Callable[..., None]
 EXCERPT_LIMIT = 2000
 # A request for one title: its text, and the page directory it is about.
 Generate = Callable[[str, Path], dict]
+# Deduplicate concurrent background inference requests for the same `(page, thread)`.
+_IN_FLIGHT: set[tuple[Path, str]] = set()
+_IN_FLIGHT_LOCK = threading.Lock()
+
+
+def fit_title(words: str) -> str:
+    """`words` as a thread title, fitted to `title_limit`."""
+    return fitted(words, title_limit())
+
+
+def title_event(thread: str, title: str, identity: dict | None = None) -> dict:
+    """The `thread_title` event naming `thread`, in the voice of `identity` where one
+    is given; without one, admission gives it the posting session's
+    (`event_contracts.voiced`)."""
+    return {
+        "kind": "thread_title",
+        "author": "agent",
+        **(identity or {}),
+        "thread": thread,
+        "title": title,
+    }
+
+
+def name_untitled(page, thread: str, title: str, identity: dict) -> dict | None:
+    """Append `thread`'s first title in the voice of `identity`, within the caller's
+    page transaction, or nothing where it has one: a name given once stands until
+    someone renames the thread on purpose (`thread.cmd_edit`)."""
+    if (
+        build_threads(page.events, active_enclosing(page.page_dir))[thread]["title"]
+        is not None
+    ):
+        return None
+    return append_admitted(page, title_event(thread, title, identity))[0]
+
+
+def fallback_title(thread: dict) -> str | None:
+    """Deterministic title for `thread` derived from its opening message's first words
+    or anchored quote, fitted to `title_limit()`. None when the thread has neither."""
+    opening = next((m for m in spoken_turns(thread) if m.get("text")), None)
+    for raw in (
+        opening["text"] if opening is not None else None,
+        (thread["root"].get("anchor") or {}).get("quote"),
+    ):
+        if raw and (title := fit_title(raw)):
+            return title
+    return None
 
 
 def title_request(page_dir: Path, message: str) -> tuple[str, str] | None:
@@ -174,7 +234,7 @@ def title_generator(infer: Callable[..., dict]) -> Generate:
 
 
 def write_title(page_dir: Path, thread: str, title: str, session_id: str) -> bool:
-    """Name `thread` `title`, fitted to a title (`thread.fit_title`), as the page's
+    """Name `thread` `title`, fitted to a title (`fit_title`), as the page's
     claimant, unless it has a name or another claimant; whether the name was
     written."""
     with PageTransaction(page_dir) as page:
@@ -183,6 +243,28 @@ def write_title(page_dir: Path, thread: str, title: str, session_id: str) -> boo
             return False
         identity = {"agent": claim["agent"], "session": claim["id"]}
         return name_untitled(page, thread, fit_title(title), identity) is not None
+
+
+def _safe_fallback(page_dir: Path, thread_id: str, session_id: str) -> None:
+    """Best-effort deterministic fallback title for an open untitled thread when
+    inference fails, written as `session_id` while it still holds the page claim."""
+    try:
+        with PageTransaction(page_dir) as page:
+            claim = page.active_claim
+            if claim is None or claim["id"] != session_id:
+                return
+            thread = build_threads(page.events, active_enclosing(page_dir)).get(
+                thread_id
+            )
+            if thread is None or thread["resolved"] or thread["title"] is not None:
+                return
+            title = fallback_title(thread)
+            if title is None:
+                return
+            identity = {"agent": claim["agent"], "session": claim["id"]}
+            append_admitted(page, title_event(thread_id, title, identity))
+    except (OSError, EventRefused):
+        return
 
 
 def _name_thread(
@@ -196,16 +278,24 @@ def _name_thread(
     first_asked = time.monotonic()
     refusals = 0
     reading = {}
+    key: tuple[Path, str] | None = None
     try:
         while True:
-            # Read again before each ask, so a thread the agent named while a
-            # refused title waited is asked about no more.
+            # Read again before each ask, so a thread named while a refused title
+            # waited is asked about no more.
             asked = title_request(page_dir, message)
             if asked is None:
                 if refusals:
                     record("thread_title_skipped", thread=thread, refusals=refusals)
                 return
             thread, request = asked
+            if key is None:
+                candidate = (page_dir.resolve(), thread)
+                with _IN_FLIGHT_LOCK:
+                    if candidate in _IN_FLIGHT:
+                        return
+                    _IN_FLIGHT.add(candidate)
+                key = candidate
             if not request:
                 record("thread_title_skipped", thread=thread, refusals=refusals)
                 return
@@ -222,6 +312,7 @@ def _name_thread(
     # A refusal's words can quote the title, which is drawn from the user's; its
     # code cannot.
     except EventRefused as error:
+        _safe_fallback(page_dir, thread, session_id)
         record(
             "thread_title_failed",
             thread=thread,
@@ -232,8 +323,9 @@ def _name_thread(
         )
         return
     # Every class, because this thread's only way to report is `record`: a failure
-    # here leaves the thread untitled, and nothing else would say why.
+    # here falls back to `fallback_title` and logs why model inference failed.
     except Exception as error:
+        _safe_fallback(page_dir, thread, session_id)
         record(
             "thread_title_failed",
             thread=thread,
@@ -243,6 +335,10 @@ def _name_thread(
             **reading,
         )
         return
+    finally:
+        if key is not None:
+            with _IN_FLIGHT_LOCK:
+                _IN_FLIGHT.discard(key)
     record(
         "thread_title_generated",
         thread=thread,
@@ -252,6 +348,69 @@ def _name_thread(
         refusedMs=round((asking - first_asked) * 1000),
         **reading,
     )
+
+
+def _can_infer(harness) -> bool:
+    """Whether `harness` can answer a lazy background title request now."""
+    if harness.inference in ("claude-completion", "pi-completion"):
+        return carrier_up(harness.session)
+    return harness.inference is not None
+
+
+def _title_dispatcher(claim: dict | None):
+    """`(harness, generate)` when `claim` names an active harness that can answer a
+    background title request now, else None."""
+    if not claim_is_active(claim):
+        return None
+    assert claim is not None
+    harness = claim_harness(claim)
+    if harness is None or not _can_infer(harness):
+        return None
+    infer = harness_generator(harness)
+    if infer is None:
+        return None
+    return harness, title_generator(infer)
+
+
+def start_title_inference(page_dir: Path, thread_ids: Iterable[str]) -> None:
+    """Start async model title inference for `thread_ids` on `page_dir` when the
+    active claiming harness can answer now, without taking `PageTransaction`. Call only
+    from a long-lived process (page server or detached adapter), never from a
+    short-lived CLI command."""
+    ids = list(thread_ids)
+    if not ids:
+        return
+    dispatched = _title_dispatcher(page_claim(page_dir))
+    if dispatched is None:
+        return
+    harness, generate = dispatched
+    for tid in ids:
+        name_admitted_thread(generate, page_dir, tid, harness.session, harness.name)
+
+
+def title_untitled_threads(page_dir: Path) -> bool:
+    """Start async model title inference for any open untitled threads on `page_dir`
+    when the active claiming harness can answer now. Call only from a long-lived
+    process (such as a page server), never from a short-lived CLI command. Returns
+    whether a live inference dispatcher was available to check the page (so callers
+    can retry once a session's completion carrier comes up, without prematurely
+    stamping `fallback_title`)."""
+    dispatched = _title_dispatcher(page_claim(page_dir))
+    if dispatched is None:
+        return False
+    threads = build_threads(read_events(page_dir), active_enclosing(page_dir))
+    pending = [
+        tid
+        for tid, thread in threads.items()
+        if not thread["resolved"]
+        and thread["title"] is None
+        and fallback_title(thread) is not None
+    ]
+    if pending:
+        harness, generate = dispatched
+        for tid in pending:
+            name_admitted_thread(generate, page_dir, tid, harness.session, harness.name)
+    return True
 
 
 def name_thread(
@@ -280,17 +439,20 @@ def name_admitted_thread(
     nowhere."""
 
     def record(event: str, **fields) -> None:
-        append_interactions(
-            page_dir,
-            [
-                {
-                    "source": "server",
-                    "type": event,
-                    "harness": harness,
-                    "session": session_id,
-                    **fields,
-                }
-            ],
-        )
+        try:
+            append_interactions(
+                page_dir,
+                [
+                    {
+                        "source": "server",
+                        "type": event,
+                        "harness": harness,
+                        "session": session_id,
+                        **fields,
+                    }
+                ],
+            )
+        except OSError:
+            return
 
     name_thread(generate, page_dir, message, session_id, record)

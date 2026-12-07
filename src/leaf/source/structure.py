@@ -1091,20 +1091,19 @@ def layout_boxes(document: SourceDocument, registry: Mapping) -> list:
     """The document's `main` and the shown boxes under it that can carry its Layout.
 
     A page Layout's class is on `main`, on a shown child of a `main` that carries none,
-    or on the child of each part of such a `main`'s parts (`views.parts`,
-    layouts.css, `--lf-layout-box`). Which part opens is the browser's, so every part's
-    box is one. A child the page hides is not the page's shape, so it is none."""
+    or on each part of such a `main`'s parts (`views.parts`, layouts.css,
+    `--lf-layout-box`). Which part opens is the browser's, so every part is one. A child
+    the page hides is not the page's shape, so it is none."""
     main = document.tree.select_one("body > main")
     if main is None:
         return []
     boxes = [main, *shown_children(main)]
     if not layout_names(main):
         boxes += [
-            child
+            part
             for holder in shown_children(main)
             if is_parts_holder(holder.tag, registry)
             for part in shown_children(holder)
-            for child in shown_children(part)
         ]
     return boxes
 

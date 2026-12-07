@@ -303,7 +303,6 @@ _SELECTED = "the page draws with the packages it selected"
 _RETRIED = "a retried write returns the event it first made, never a second"
 _OWED = "what an answer leaves owed stays on the user's or agent's list"
 _SHOWN = "an answer settles only the input the agent was shown"
-_TITLED = "every thread the agent writes in has a title naming its subject"
 _PLACED = (
     "a thread the agent answers in words after a revision moved it to its section"
     " stands where the agent placed it"
@@ -446,7 +445,7 @@ def _clipped_content(at: str, v: dict) -> str:
 
 def _question_group(v: dict) -> str:
     """The named groups an asking widget may stand in (`values.groups`), as markup."""
-    return " or ".join(f'<{tag} id="…" label="…">' for tag in v["groups"])
+    return " or ".join(f'<{tag} id="…">' for tag in v["groups"])
 
 
 # The places a reply can give a thread a revision moved to its section.
@@ -1507,13 +1506,8 @@ _TEXT = {
     "parts-in-layout": lambda at, v: (
         f"{_line(at, v)}: stands in a <main> that carries {v['layout']}, so its"
         " parts draw as a strip of tabs inside that Layout rather than as a page of"
-        " parts; a page of parts needs a <main> with no Layout, since each part's"
-        ' child carries its own (page-layout.md, "A page of parts")'
-    ),
-    "part-carries-layout": lambda at, v: (
-        f"{_line(at, v)}: carries {v['layout']} directly on the part, where Leaf's"
-        f" Layout rules do not apply; move {v['layout']} onto the single child box"
-        ' inside the part (page-layout.md, "A page of parts")'
+        " parts; a page of parts needs a <main> with no Layout, since each part"
+        ' carries its own (page-layout.md, "A page of parts")'
     ),
     "pane-ends": lambda at, v: (
         f"{_line(at, v)}: `reading-role` {v['role']} holds more than one direct"
@@ -1566,21 +1560,28 @@ _TEXT = {
         _DECIDES,
         lambda at, v: f"{_line(at, v)}: a matching {v['role']} instance requires an id",
     ),
+    "unnamed-group": lambda at, v: (
+        f"{_line(at, v)}: has no name; open it with a heading (or <hgroup>) or give"
+        ' its name in label="…"'
+    ),
     "ungrouped-question": lambda at, v: (
         f"{_line(at, v)}: asks the user, but no group holds its question, so On Me"
         " names it by the widget's label alone and selects only the widget; where"
         " its premise stands outside it, write that premise and this widget in"
-        f" {_question_group(v)}, its label asking the question"
+        f" {_question_group(v)}, opening with a heading or carrying a label asking"
+        " the question"
     ),
     "unnamed-question": _refuses(
         _ASKS,
         lambda at, v: (
             f"{_line(at, v)}: asks the user, but "
             + (
-                f"{v['group']} round it has a blank label; give it a label"
+                f"{v['group']} round it has no name; open it with a heading or give it"
+                " a label"
                 if "group" in v
-                else "no label names its question; write its premise and this"
-                f" widget in {_question_group(v)}, its label"
+                else "no heading or label names its question; write its premise and this"
+                f" widget in {_question_group(v)}, opening with a heading or carrying"
+                " a label"
             )
             + " asking the question"
         ),
@@ -2714,6 +2715,10 @@ _TEXT = {
             f"cannot {v['operation']} while index.html is invalid: {v['error']}"
         ),
     ),
+    "source-not-activated": lambda at, v: (
+        f"saved index.html failed activation ({v['error']}); showing the last active"
+        " revision (run `leaf page check` to inspect)"
+    ),
     "unanchorable": _refuses(
         _PASSAGE,
         lambda at, v: (
@@ -2845,11 +2850,17 @@ _TEXT = {
             )
         ),
     ),
-    "obligation-beside-widget": lambda at, v: (
-        f"the <{v['tag']} id={v['id']!r}> in the text also waits on the user, so"
-        " this message asks twice: their pick answers the widget, and --obligation"
-        " keeps the message on their On Me list until they reply in words or the"
-        " thread is resolved"
+    "resolve-with-open-work": _refuses(
+        _OWED,
+        lambda at, v: (
+            "--resolve closes the thread and cannot be combined with --obligation,"
+            " --todo, --ephemeral, or a widget that asks"
+        ),
+    ),
+    "obligation-omitted-for-widget": lambda at, v: (
+        "omitted bare `--obligation` because "
+        + (f"<{v['tag']} id={v['id']!r}>" if v.get("id") else f"<{v['tag']}>")
+        + " in the message already puts this ask on On Me"
     ),
     "detail-field": _refuses(
         _PLAIN, lambda at, v: f"detail fields are name=value, got {v['field']!r}"
@@ -2884,13 +2895,6 @@ _TEXT = {
         f"{v['decisions']} returned to On Me; if waiting on to-do {v['todo']!r},"
         f" `{v['command']}` gates the decision(s) off On Me until the to-do ends"
     ),
-    "untitled-thread": _refuses(
-        _TITLED,
-        lambda at, v: (
-            f"thread {v['thread']!r} has no title yet; name its subject with"
-            ' --title "<a few words>" on this reply'
-        ),
-    ),
     "rewritten-anchor": _refuses(
         _PLACED,
         lambda at, v: (
@@ -2898,10 +2902,6 @@ _TEXT = {
             f" section {v['section']!r}; say where it stands now on this reply:"
             f" {_PLACEMENTS}"
         ),
-    ),
-    "title-kept": lambda at, v: (
-        f"the thread is already titled {v['title']!r}, so the reply's title went"
-        " unused; `leaf thread edit` with --title renames the thread"
     ),
 }
 

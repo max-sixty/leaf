@@ -10,7 +10,7 @@
 
    A widget's source owns its answer; the context supplies its prompt. The context is
    the part of the page the author assigned to the question: the innermost named group
-   round the widget, such as an `lf-group`, whose label words it (`prompt.target`,
+   round the widget, such as an `lf-group`, whose name words it (`prompt.target`,
    `obligation_sources.widget_groups` in Python), or else the widget itself. A unique context
    is also its current node, so `m` lands on the whole question, its premise and
    evidence included, and focus anywhere in it is being at the question, where digits

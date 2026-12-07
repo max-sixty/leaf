@@ -64,6 +64,7 @@ from leaf.base.schema import (
 from leaf.base.state import kernel_protocol, record_name
 from leaf.log.event_log import initialized
 from leaf.serving.drafts import DRAFTS
+from leaf.source.resource_urls import javascript_imports
 from leaf_dev import ROOT, docs
 from leaf_dev.arms import run_leaf
 from leaf_dev.commands.site._distribution import prepare
@@ -150,7 +151,7 @@ def published_pages(
 
 
 def check_links(out: Path) -> None:
-    """Check the delivered documents against the public asset tree.
+    """Check the delivered documents and modules against the public asset tree.
 
     Authored paths name captured resources, not files served at the page root. The
     live shell has already addressed them; read those bytes, and map each release
@@ -189,6 +190,22 @@ def check_links(out: Path) -> None:
             public_target = urljoin(public_page, target)
             if not resolves(public_target):
                 dead.append(f"{public_page} → {target}")
+    # A declared widget loads lazily, so no document names its module: its
+    # `/widgets/<tag>.js` alias, and any captured module, names what it imports by
+    # release address. A layer's own modules import through the page's import map
+    # instead, and the layer ships whole, so only release-addressed imports can miss.
+    release = f"/_leaf-release/{manifest['release']}/"
+    read: set[tuple[int, int]] = set()
+    for module in sorted(assets.rglob("*.js")):
+        stat = module.stat()
+        if (stat.st_dev, stat.st_ino) in read:
+            continue  # a layer file linked into every page that selects it
+        read.add((stat.st_dev, stat.st_ino))
+        public_module = "/" + module.relative_to(assets).as_posix()
+        imports = javascript_imports(module.read_bytes(), public_module, [])
+        for target in dict.fromkeys(target for _start, _end, target in imports):
+            if target.startswith(release) and not resolves(target):
+                dead.append(f"{public_module} → {target}")
     # A card image is named in a content attribute rather than an href, so the sweep
     # above never sees it: an unfurled link is the one surface whose broken image
     # nobody browsing the site would notice.

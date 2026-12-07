@@ -468,16 +468,7 @@ export function createThreadPresentation({
     registerThreadPresentation: (
       owner         ,
       spec                  ,
-    )                           => {
-      const handle = presentThreads(owner, spec, takePlace);
-      return Object.freeze({
-        get primary() {
-          return handle.primary;
-        },
-        update: handle.update,
-        unregister: handle.unregister,
-      });
-    },
+    )                           => presentThreads(owner, spec, takePlace),
     registerChromeThreadPresentation: (
       owner         ,
       spec                          ,

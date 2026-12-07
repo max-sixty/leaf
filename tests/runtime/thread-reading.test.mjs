@@ -1718,6 +1718,13 @@ test("AuthoredWinner reactively arbitrates inline widget ownership by rank and s
   const reader = makeHandle();
   const aside = makeHandle();
   const winner = () => readAtom(authoredWinnerAtom(thread.root.key));
+  const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+  const seen = [];
+  const unsubscribe = documentRuntime.registry.subscribe(
+    authoredWinnerAtom(thread.root.key),
+    (id) => seen.push(id),
+    { immediate: true },
+  );
   try {
     margin.present(reading(HOLDS.margin), { visible: true });
     assert.equal(winner(), margin.claimId);
@@ -1732,7 +1739,22 @@ test("AuthoredWinner reactively arbitrates inline widget ownership by rank and s
     assert.equal(winner(), margin.claimId);
     margin.setClaimVisible(false);
     assert.equal(winner(), aside.claimId);
+    // Retiring every claim while a subscriber stays alive and presenting a replacement
+    // hands ownership to the replacement rather than stranding the winner on null (F8).
+    margin.retire();
+    reader.retire();
+    aside.retire();
+    assert.equal(winner(), null);
+    const replacement = makeHandle();
+    try {
+      replacement.present(reading(HOLDS.reader), { visible: true });
+      assert.equal(winner(), replacement.claimId);
+      assert.equal(seen.at(-1), replacement.claimId);
+    } finally {
+      replacement.retire();
+    }
   } finally {
+    unsubscribe();
     margin.retire();
     reader.retire();
     aside.retire();

@@ -688,7 +688,6 @@ function removeAuthoredClaim(key        , claimId        ) {
   const filtered = list.filter((item) => item.claimId !== claimId);
   if (filtered.length === list.length) return;
   state.set(filtered);
-  if (filtered.length === 0) claimsByKey.delete(key);
 }
 
 const winningClaim = (claims                          )                       => {

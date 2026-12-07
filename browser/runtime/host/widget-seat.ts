@@ -132,6 +132,7 @@ type SeatStatus = "loading" | "rendered" | "failed";
 const readyWidgets = new WeakMap<Component.Mountable.Any, SeatedBoxCall>();
 
 const seatedWidgetFor = (tag: string): SeatedBoxCall | null => {
+  if (loadedWidgetFailure(tag)) return null;
   const Inner =
     loadedWidgetComponent(tag) ??
     (widgetComponent(tag) as Component.Mountable.Any | undefined);
@@ -395,7 +396,7 @@ function createSeatController(initialNode: SourceElement): SeatController {
   // presentation region ticket whenever it has not yet committed its latest external
   // state or a child `HoldPresentation()` / `PendingTaskEvent` hold is still open.
   const syncReadiness = () => {
-    if (!host || disposed) return;
+    if (!host) return;
     if (!committed || openHolds.size > 0) {
       readyHold ??= holdRendering();
       stageRenderTicket();
@@ -436,7 +437,7 @@ function createSeatController(initialNode: SourceElement): SeatController {
       },
       (reason) => {
         if (!openHolds.delete(complete)) return;
-        if (host && !disposed) {
+        if (host) {
           if (seq === commitSeq) showFailure(host, reason);
           reportPresentationError(reason);
         }

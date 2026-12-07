@@ -243,6 +243,31 @@ test("leaving asks first while words wait that no write carries", async () => {
   assert.equal(leave(), true);
 });
 
+// Pressing Send while the server is out of reach masks the box while the send retries,
+// so leaving before the server takes the draft or the send must still ask first.
+test("leaving asks first while an unsaved draft is waiting to send offline", async () => {
+  await writesSettled();
+  const waiting = draftsWaiting();
+  assert.equal(leave(), true);
+  unreachable = true;
+  saveDraft("reply:stranded-send", "Words sent while the server was away.");
+  await writesSettled();
+  assert.equal(draftsWaiting(), waiting + 1);
+  let resolveSend = () => {};
+  const sending = sendDraft(
+    "reply:stranded-send",
+    () => true,
+    () => new Promise((resolve) => (resolveSend = resolve)),
+  );
+  assert.equal(leave(), false);
+  unreachable = false;
+  resolveSend(true);
+  await sending;
+  await writesSettled();
+  assert.equal(draftsWaiting(), waiting);
+  assert.equal(leave(), true);
+});
+
 // A comment's drawing is the user's work as its words are, so a draft holding only a
 // drawing that no write carries asks before leaving too.
 test("leaving asks first while a drawing waits that no write carries", async () => {

@@ -2597,7 +2597,9 @@ def tally_after_an_answer(page: Page) -> None:
     next_on_me = page.locator("#ar-left .lf-tally-next")
     next_on_me.click()
     page.locator("#ar-canary-consecutive").click()
-    expect(page.locator("#ar-left .lf-tally-words")).to_have_text("8 left to answer")
+    expect(
+        page.locator("#ar-left").get_by_text("8 left to answer", exact=True)
+    ).to_be_visible()
     next_on_me.click()
     expect(page.locator("#ar-latency-decision")).to_be_focused()
     settle(page)
@@ -4305,6 +4307,11 @@ STATES = (
         "alert-review",
         side_tab_drawer,
         window=Window((603, 800)),
+    ),
+    State(
+        "alert-narrow-pane",
+        "alert-review",
+        window=Window((640, 900)),
     ),
     State(
         "parts-thin-drawer",

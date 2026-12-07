@@ -8,9 +8,10 @@
    rather than to name renderers or order them. Accepted truth never rolls back when a
    view fails. Failed presentation reports visibly and leaves pending receipt accounting
    untouched, so another reading can retry from that same semantic root. A revision's
-   install returns only its immutable document capture and a mechanical landing. After
-   adoption, optional interface installation and the canonical document proof both
-   finish before that landing; declining stale focus never retracts accepted truth. */
+   install returns its immutable document capture, the draw that follows adoption, and a
+   mechanical landing. After adoption, the draw, optional interface installation and the
+   canonical document proof all finish before that landing; declining stale focus never
+   retracts accepted truth. */
 import {
   applicationState,
   whenDocumentPresented,
@@ -185,8 +186,9 @@ export function createStateApplication({
         return;
       }
       // A reload never returns to install this candidate in the old realm. A patch
-      // does, and adoption is where the revision it installed becomes current, so the
-      // document and the state that speaks for it reach the page in one reading.
+      // does: it captures the document the revision leaves, adoption makes that document
+      // and the state that speaks for it current in one reading, and only then does the
+      // patch draw the revision, so what it inserts draws once, from that reading.
       const installed =
         following !== null && activation ? await activation.install() : null;
       const prior = installed?.document ?? readApplication().document;
@@ -230,6 +232,7 @@ export function createStateApplication({
       observeServerNow(state.now, reportCarried);
       stateApplying.set(true);
       try {
+        if (installed) await installed.draw();
         // Optional interface preparation joins imports and installation, without
         // pretending to be a semantic renderer. Adoption already claimed every document
         // region for this epoch, and thread widgets joining the document reopen the

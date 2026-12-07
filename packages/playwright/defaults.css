@@ -19,9 +19,6 @@ lf-trace {
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
   padding: var(--lf-sp-3);
-  /* A solid surface, so it names its ground, and its opaque parts, the sticky heading
-     among them, paint it (extending-leaf.md). */
-  --lf-ground: var(--lf-paper);
   background: var(--lf-ground);
   font: var(--lf-font-ui);
   overflow-wrap: anywhere;
@@ -131,7 +128,7 @@ lf-trace {
   --lf-trace-row-h: 18px;
   --lf-trace-input-h: 36px;
   --lf-trace-capture-h: 14px;
-  --lf-trace-mark: color-mix(in srgb, var(--lf-ink) 55%, var(--lf-paper));
+  --lf-trace-mark: color-mix(in srgb, var(--lf-ink) 55%, var(--lf-ground));
   --lf-trace-input: var(--lf-accent);
   /* The band around the selected mark's name, which reaches past the label holding it. */
   --lf-trace-word-band: 2px;
@@ -228,7 +225,7 @@ lf-trace {
 .lf-trace-call-bar {
   inset-block-start: calc(3px + var(--row, 0) * var(--lf-trace-row-h));
   block-size: calc(var(--lf-trace-row-h) - 4px);
-  background: color-mix(in srgb, var(--lf-ink) 12%, var(--lf-paper));
+  background: color-mix(in srgb, var(--lf-ink) 12%, var(--lf-ground));
   border-inline-start: 2px solid var(--lf-trace-mark);
   overflow: hidden;
   display: flex;
@@ -342,7 +339,7 @@ lf-trace {
 :is(.lf-trace-word, .lf-trace-more)[data-lf-current] {
   border-radius: var(--lf-r-s);
   background: var(--lf-accent);
-  color: var(--lf-paper);
+  color: var(--lf-ground);
   box-shadow: 0 0 0 var(--lf-trace-word-band) var(--lf-accent);
 }
 /* A moment flag shows its selection on its staff and pill instead. */

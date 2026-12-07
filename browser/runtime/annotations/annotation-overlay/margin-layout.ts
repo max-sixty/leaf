@@ -59,6 +59,7 @@
    target has no rendered part to offer. */
 import { onCurrentLocation } from "../../dom/focus.js";
 import { afterScript } from "../../base/rendering.js";
+import { registerMarginBoxes } from "../../records/block-controls.js";
 import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js";
 import {
   clippedContents,
@@ -566,6 +567,21 @@ export function syncMarginContentLayout(changed: boolean) {
   if (changed) scheduleMarginLayout();
 }
 
+// Standing margin rows intersecting [top, bottom] in viewport coordinates, so a
+// transient block control (heading-links.js) clears them without moving a pin.
+function standingMarginBoxes(top: number, bottom: number): Box[] {
+  const boxes: Box[] = [];
+  for (const row of rows.keys()) {
+    const stands = standsNow(row);
+    if (!stands || stands.bottom <= top || stands.top >= bottom) continue;
+    if (!row.checkVisibility({ visibilityProperty: true })) continue;
+    const box = paintedBox(row, row);
+    if (box.width && box.height && box.bottom > top && box.top < bottom)
+      boxes.push(box);
+  }
+  return boxes;
+}
+
 // The layer's root lane, where rows whose targets scroll with the document stand, and one
 // lane per bounded reading region, keyed by the box that scrolls it. A scroll anywhere
 // but the document's may take a target out of view or bring it back, so it is heard once,
@@ -573,6 +589,7 @@ export function syncMarginContentLayout(changed: boolean) {
 export function mountMarginLayer(root: HTMLElement, projection: HTMLElement) {
   layer = { root, projection, lanes: new Map(), sizes: sizeObserver(layoutMovedPage) };
   seatings.clear();
+  registerMarginBoxes(standingMarginBoxes);
   // A window resize can change the posture and bounds of every row.
   window.addEventListener("resize", () => {
     seatings.clear();

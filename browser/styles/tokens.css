@@ -452,6 +452,7 @@
      sent message. */
   --lf-code-inline-size: 82%;
   --lf-code-inline-pad: 1px 5px;
+  --lf-code-inline-bg: var(--lf-chip);
   --lf-quote-rule: 2px solid var(--lf-rule);
   --lf-quote-style: italic;
   --lf-quote-inset: 18px;

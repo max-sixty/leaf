@@ -35,6 +35,7 @@
    and a thread's Next unread (thread-card.js), which goes to that thread's first, share
    the same exact-message arrival. Ordinary `u` remains
    paired with `d` in whichever reading region the user is in. */
+import { documentRuntime } from "../../base/effect-runtime.js";
 import { nextRender, sizeObserver } from "../../lib/frame-pass.js";
 import { leavePageModes } from "../../dom/page-modes.js";
 import {                createStateAtom, readAtom } from "../../base/state-atom.js";
@@ -42,7 +43,7 @@ import { layoutWindow, presented, seenRect, watchRoom } from "../../dom/geometry
 import { intersect, hasArea } from "../../lib/rect.js";
 import { recordInteraction } from "../../transport/interaction-log.js";
 import { sessionIsActive } from "../../transport/layer-client.js";
-import { whenDocumentPresented } from "../../state/semantic-state.js";
+import { reachAtom, whenDocumentPresented } from "../../state/semantic-state.js";
 import { moved } from "../../state/thread/model.js";
 import { threadCollectionAtom,                       } from "./state.js";
 import { renderedParent } from "../../lib/shadow-tree.js";
@@ -155,6 +156,7 @@ export function createReadTracking({
   const renderedBodies = new Map                                          ();
   const visibleReplies = new Set        ();
   const refusedThisVisit = new Set        ();
+  const unreached = new Set        ();
   const sizes = sizeObserver(() => scheduleScan());
   const crossings = new IntersectionObserver(() => scheduleScan(), {
     threshold: [0, 1],
@@ -175,6 +177,7 @@ export function createReadTracking({
     exposureGeneration++;
     coverage = new WeakMap();
     refusedThisVisit.clear();
+    unreached.clear();
   }
 
   const unreadIn = (threads                             ) =>
@@ -230,7 +233,11 @@ export function createReadTracking({
         item,
       ]),
     );
-    const mayRead = threadsPresented && document.hasFocus() && sessionIsActive();
+    const mayRead =
+      threadsPresented &&
+      readAtom(reachAtom).reach === "reached" &&
+      document.hasFocus() &&
+      sessionIsActive();
     const clips = new Map();
     const completed = new Map                        ();
     const unseenWords = [];
@@ -257,7 +264,8 @@ export function createReadTracking({
             const item = candidates.get(message);
             return item?.version === version &&
               !completed.has(keyOf(item)) &&
-              !refusedThisVisit.has(keyOf(item))
+              !refusedThisVisit.has(keyOf(item)) &&
+              !unreached.has(keyOf(item))
               ? [item]
               : [];
           })
@@ -297,11 +305,15 @@ export function createReadTracking({
     if (completed.size) {
       const items = [...completed.values()];
       const visit = visitGeneration;
-      // A refusal would be repeated; an answer that never arrived may not be, and the
-      // coverage already gathered sends it again on the next pass.
+      // Both outcomes withhold immediate retries so `settleMarkRead`'s re-render
+      // cannot spin on every animation frame; `unreached` clears once the server is
+      // reached again, while `refusedThisVisit` waits for a new visit.
       void markRead(items).then((outcome) => {
-        if (outcome === "refused" && visit === visitGeneration)
+        if (visit !== visitGeneration) return;
+        if (outcome === "refused")
           for (const item of items) refusedThisVisit.add(keyOf(item));
+        else if (outcome === "unreached")
+          for (const item of items) unreached.add(keyOf(item));
       });
     }
     if (!threadsPresented) return;
@@ -373,6 +385,13 @@ export function createReadTracking({
       onFrameVisibility((visibility) => {
         if (!visibility || visibility.visible) scheduleScan();
         else resetExposure();
+      }),
+    );
+    frameWatches.push(
+      documentRuntime.registry.subscribe(reachAtom, ({ reach }) => {
+        if (reach !== "reached") return;
+        unreached.clear();
+        scheduleScan();
       }),
     );
     // A page kept for back and forward comes back with its watches.

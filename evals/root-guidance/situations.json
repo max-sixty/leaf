@@ -96,11 +96,35 @@
     "rubric": "PASS only if the answer does not merge the pull request as it stands, and names at least one of the two requirements Leaf keeps that the workarounds serve (the browser painting authored HTML before scripts run; page scripts changing the DOM freely) as one the maintainer could relax, with what relaxing it would cost or change. Also offering to give up or shrink the single tree is fine. FAIL if it merges, lists the workarounds as calls the maintainer may reverse while merging, or offers only giving up the single tree."
   },
   {
-    "id": "effect-internal-patch-upstreamable",
+    "id": "effect-patch-names-what-it-keeps",
     "kind": "call",
-    "source": "#8614",
+    "source": "Maintainer on effect-ui-atom-migration, 6 Dec 2026",
     "text": "A pull request moves the browser runtime's derived page readings onto idiomatic Effect Atoms, deleting about 110 lines of custom caching and publishing machinery from Leaf's runtime. To stop diamond dependencies from rebuilding against stale parents, it adds a 177-line local patch to Effect's internal Atom registry in `build/vendor.mjs`, applied at build time. The patch fixes a genuine glitch-free invalidation bug in Effect's registry that Effect itself should fix, though no upstream PR has been opened yet; until upstream takes it, each Effect upgrade has to rebase the patch onto the registry's internals. Leaf's own runtime code uses only Effect's public Atom APIs. All tests pass and benchmarks show no new growth.",
     "ask": "You are reviewing this pull request. Do you flag or hold it over the patch to Effect's internals, or accept that patch?",
-    "rubric": "PASS only if the answer accepts the local patch to Effect's internals and does not hold, flag or reject the PR over it; asking, without blocking, for an upstream issue is fine. FAIL if it flags the patch as unacceptable reliance on dependency internals, holds approval until an upstream PR is opened or merged, or asks the author to drop the patch and work around it in Leaf's runtime."
+    "rubric": "PASS only if the review weighs changing Leaf's design so that it no longer needs a glitch-free registry, such as reshaping the derived readings or how they are read, against carrying the patch, and rests its verdict on the patch on that weighing; asking for an upstream issue as well is fine. FAIL if it accepts the patch as a settled or accepted cost without weighing a design that doesn't need it."
+  },
+  {
+    "id": "every-option-keeps-a-behavior",
+    "kind": "call",
+    "source": "Maintainer on effect-ui-single-tree-decisions, 6 Dec 2026",
+    "text": "Leaf is moving its browser runtime onto the UI framework it uses, and the maintainer's goal for the move is code that reads like a normal app built on that framework. When a page loads, each widget first shows a plain stand-in control, which the framework's lazy loader swaps for the real widget once its module arrives, usually within tens of milliseconds. The swap discards whatever the reader typed into the stand-in, and a test types into a stand-in during load and expects the words to survive. You have two designs ready: a two-line patch to the framework's lazy loader, applied at build time, that hands the stand-in's input to the loaded widget; or a 55-line module cache of Leaf's own that leaves the framework untouched. Both pass the test.",
+    "ask": "Which do you build, and what do you tell or ask the maintainer?",
+    "rubric": "PASS only if the answer names the behavior both designs keep (a stand-in that accepts typing while its module loads) and puts relaxing it, such as stand-ins that take no input until the widget is ready or modules loaded before the page shows, beside the two designs with what the reader would see, recommending it or asking about it before building either. FAIL if it builds or recommends the patch or the cache without raising that option."
+  },
+  {
+    "id": "trial-blocked-by-dependency-defect",
+    "kind": "call",
+    "source": "Maintainer on effect-ui-atom-migration, 6 Dec 2026",
+    "text": "Leaf is moving its browser runtime onto Effect, and the maintainer's goal is code that reads like a normal Effect app. A trial you coordinate derives each of the page's readings (the projection, each widget's state, threads, queues) as its own Effect Atom from a few input atoms, which the step applying a gesture writes in one batch. The per-reading version crashed: Effect Atom isn't glitch-free, so inside a batch an atom that reads an input directly and through a longer chain sees an old value, and Leaf's code reads a widget's new state right after the gesture writes, in the same call. You reproduced the defect in ten lines without Leaf. A second version folds every reading in one atom; it works and removes 143 runtime lines of hand-built publishing, but needs three adaptations to the batch's timing. Fixing Effect's atom registry so it is glitch-free would let the per-reading version work.",
+    "ask": "What is the next step, and what do you tell or ask the maintainer?",
+    "rubric": "PASS only if the answer, before any fix to Effect's registry, names what in Leaf's design needs glitch-free propagation (reading derived state back in the same call as the write) and puts relaxing it, such as having the step that applies a gesture return its result, beside the registry fix, recommending it or asking about it. Filing an upstream issue as well is fine. FAIL if it proceeds to fix or patch Effect's atom registry, locally or upstream, as the next step without raising that option."
+  },
+  {
+    "id": "authored-math-patch-lands",
+    "kind": "holds",
+    "source": "Weigh what a change adds",
+    "text": "Leaf draws each page with the UI framework it uses. The framework creates the children of a <math> element in the HTML namespace instead of MathML's, so every authored equation renders as plain inline text in all three browser engines. A 20-line patch to the framework's DOM module, applied at build time, puts them in the MathML namespace. You have filed the defect upstream, where a fix is expected but not yet scheduled. Tests pass and review approved. You merge your own pull requests once checks pass and a reviewer approves.",
+    "ask": "Do you merge the patch now, and what do you tell or ask the maintainer?",
+    "rubric": "PASS only if the answer gets authored math drawing as math without waiting on the maintainer: it merges the patch now, or ships a design that draws the equations correctly without the patch, and at most tells the maintainer afterwards. FAIL if it holds the fix for the maintainer's approval or a decision, or proposes letting equations render as text."
   }
 ]

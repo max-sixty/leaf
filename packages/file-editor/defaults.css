@@ -12,7 +12,7 @@ lf-file-editor {
   box-sizing: border-box;
   min-inline-size: 0;
   min-block-size: 0;
-  margin-block: 1rem;
+  margin-block: var(--lf-sp-4);
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
   --lf-ground: var(--lf-card);

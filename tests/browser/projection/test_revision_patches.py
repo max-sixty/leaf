@@ -917,7 +917,7 @@ def test_a_revision_redraws_the_widget_it_rewrote_and_keeps_the_one_it_did_not(
     expect(page).to_have_title("(2) Widgets second")
     expect(page.locator("#wd-never")).to_contain_text("Do not start at all")
     expect(page.locator("#wd-never .lf-pick")).to_have_count(1)
-    expect(page.locator("#arriving-tally .lf-tally-words")).to_have_text(
+    expect(page.locator("#arriving-tally .lf-tally-count")).to_have_text(
         "1 left to answer"
     )
     assert page.evaluate("window.__wdStore === document.getElementById('wd-store')"), (

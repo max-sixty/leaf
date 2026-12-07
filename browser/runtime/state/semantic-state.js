@@ -82,6 +82,9 @@ export const agentName = (get          ) => get(agentAtom);
 // has arrived.
 const pageClaimedPart = selectPart((root) => root.authoritative?.claim_session != null);
 export const pageClaimedAtom = pageClaimedPart.atom;
+// How the server answered the page's latest read.
+const reachPart = selectPart((root) => root.reach);
+export const reachAtom = reachPart.atom;
 // The page's history as widgets read it (`readHistory`, widget-api.js): `events`, the
 // server's newest logged events, newest first, each already carrying its thread,
 // whether it was undone, and a gesture's words as its own document had them, and the

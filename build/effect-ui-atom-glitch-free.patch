@@ -1,0 +1,177 @@
+--- a/node_modules/effect/dist/reactivity/AtomRegistry.js
++++ b/node_modules/effect/dist/reactivity/AtomRegistry.js
+@@ -457,12 +457,16 @@
+   // 1 << 0
+   initialized: 2,
+   // 1 << 1,
+-  waitingForValue: 4 // 1 << 2
++  waitingForValue: 4,
++  // 1 << 2
++  // a node above this one has changed, so its value may be stale
++  check: 8 // 1 << 3
+ };
+ const NodeState = {
+   uninitialized: NodeFlags.alive | NodeFlags.waitingForValue,
+   stale: NodeFlags.alive | NodeFlags.initialized | NodeFlags.waitingForValue,
+   valid: NodeFlags.alive | NodeFlags.initialized,
++  check: NodeFlags.alive | NodeFlags.initialized | NodeFlags.check,
+   removed: 0
+ };
+ class NodeImpl {
+@@ -496,6 +500,7 @@
+       case NodeState.uninitialized:
+         return "uninitialized";
+       case NodeState.stale:
++      case NodeState.check:
+         return "stale";
+       case NodeState.valid:
+         return "valid";
+@@ -529,6 +534,7 @@
+   }
+   _value = undefined;
+   value() {
++    if (this.state === NodeState.check) this.resolve();
+     // a build can be superseded by a nested one, and that one staled again
+     // before the outer read returns
+     while ((this.state & NodeFlags.waitingForValue) !== 0) {
+@@ -536,6 +542,21 @@
+     }
+     return this._value;
+   }
++  // A node that may be stale brings each parent up to date first, in the order
++  // its build read them. A parent whose value changes makes it stale, and it
++  // builds; if none does, its value stands.
++  resolve() {
++    for (const parent of Array.from(this.parents)) {
++      try {
++        parent.value();
++      } catch {
++        // the build reports the parent's failure
++        this.markStale();
++      }
++      if (this.state !== NodeState.check) return;
++    }
++    this.state = NodeState.valid;
++  }
+   build() {
+     const lifetime = makeLifetime(this);
+     // release a failed or superseded build; its finalizers run only once, so
+@@ -689,20 +710,62 @@
+     }
+   }
+   invalidate() {
+-    if (this.state === NodeState.valid) {
+-      this.state = NodeState.stale;
+-      try {
+-        this.disposeLifetime();
+-      } finally {
+-        this.propagate();
+-      }
+-    } else if (this.building && batchState.phase !== BatchPhase.collect) {
++    let failure = noFailure;
++    let marked = false;
++    try {
++      marked = this.markStale();
++    } catch (error) {
++      marked = true;
++      failure = error;
++    }
++    if (!marked && this.building && batchState.phase !== BatchPhase.collect) {
+       // the running build read a parent that has changed since
+       this.build();
+     } else {
+       this.propagate();
+     }
++    if (failure !== noFailure) throw failure;
+   }
++  // Marks this node stale, and every node that depends on it, directly or
++  // further down, before anything rebuilds, so a rebuild that reads one of them
++  // brings it up to date first (`value`). They may be stale (`check`), and keep
++  // their value until a parent's change reaches them, below an observed node or
++  // inside a batch, whose commit releases what nothing observes. Below a node
++  // nothing observes, outside a batch, they are stale and release what they
++  // hold, as nothing will rebuild them until they are read. Returns false for a
++  // node already stale.
++  markStale() {
++    if (this.state !== NodeState.valid && this.state !== NodeState.check) return false;
++    this.state = NodeState.stale;
++    let failure = noFailure;
++    try {
++      this.disposeLifetime();
++    } catch (error) {
++      failure = error;
++    }
++    const keep = this.isObserved || batchState.phase === BatchPhase.collect;
++    const pending = Array.from(this.children);
++    for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
++      if (keep) {
++        if (node.state !== NodeState.valid) continue;
++        node.state = NodeState.check;
++      } else {
++        if (node.state !== NodeState.valid && node.state !== NodeState.check) continue;
++        node.state = NodeState.stale;
++        try {
++          node.disposeLifetime();
++        } catch (error) {
++          if (failure === noFailure) failure = error;
++        }
++      }
++      for (const child of node.children) pending.push(child);
++    }
++    if (failure !== noFailure) throw failure;
++    return true;
++  }
++  // A stale node is rebuilt where something waits for its value: at the
++  // batch's commit, or now outside one if it is observed. One nothing observes
++  // stays stale until it is read.
+   propagate() {
+     if (batchState.phase === BatchPhase.collect) {
+       if (this.building) {
+@@ -711,8 +774,6 @@
+       batchState.stale.push(this);
+     } else if (this.isObserved) {
+       this.value();
+-    } else {
+-      this.invalidateChildren();
+     }
+   }
+   invalidateChildren() {
+@@ -721,8 +782,17 @@
+     }
+     let failure = noFailure;
+     // a snapshot: a rebuild adds and drops children
+-    for (const child of Array.from(this.children)) {
+-      if (!child.affectedBy(this)) continue;
++    const affected = Array.from(this.children).filter(child => child.affectedBy(this));
++    // every dependent is marked before any of them rebuilds, so none reads
++    // another that this change has not reached yet
++    for (const child of affected) {
++      try {
++        child.markStale();
++      } catch (error) {
++        if (failure === noFailure) failure = error;
++      }
++    }
++    for (const child of affected) {
+       try {
+         child.invalidate();
+       } catch (error) {
+@@ -737,7 +807,7 @@
+   // value. The exception is an observed node that is still stale: its rebuild
+   // failed, and a parent that has a value again is its chance to recover.
+   affectedBy(parent) {
+-    if (this.state === NodeState.valid) return true;
++    if (this.state === NodeState.valid || this.state === NodeState.check) return true;
+     const reads = this.lifetime?.reads;
+     if (reads !== undefined) return reads.has(parent);
+     return this.isObserved && parent.state === NodeState.valid;
+@@ -1055,8 +1125,7 @@
+       return;
+     }
+     node.invalidatedDuringBuild = false;
+-    node.state = NodeState.stale;
+-    node.disposeLifetime();
++    node.markStale();
+   }
+   if (node.isObserved || node.writing > 0 || batchState.written.has(node)) {
+     node.value();

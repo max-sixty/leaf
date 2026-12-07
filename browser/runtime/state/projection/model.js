@@ -201,7 +201,7 @@ export function foldWidgetStates(
 }
 
 // The entries in force on each widget, in the order the projection ranks them.
-function entriesInForce(projection            ) {
+export function entriesInForce(projection            ) {
   const inForce                                 = new Map();
   for (const entry of [...projection.desired.values()].sort(compareProjected)) {
     const entries = inForce.get(entry.e.widget);
@@ -213,7 +213,7 @@ function entriesInForce(projection            ) {
 
 // One widget's state: its authored state with each entry in force on it applied, in
 // the order the projection ranks them.
-function foldWidget(
+export function foldWidget(
   authored                                                              ,
   entries                            ,
 )               {

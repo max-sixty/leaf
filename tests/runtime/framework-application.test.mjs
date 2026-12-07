@@ -247,7 +247,7 @@ const everything = (root) => ({ ...root, effective: { ...root.effective } });
 const widgetReading = (app, captured) => registry.get(app.widgetReading(captured));
 const decision = (app) => outcomeOf(app.peek().effective.widgets.get("choice").state);
 
-test("a publication opens before subscribers, and one a subscriber makes joins it and seals with it", async () => {
+test("semantic publication opens before subscribers and seals the newest nested epoch", async () => {
   const coordinator = createPresentationCoordinator({ reportFailure: assert.fail });
   const lifecycle = [];
   const publications = [];
@@ -288,7 +288,8 @@ test("a publication opens before subscribers, and one a subscriber makes joins i
   app.setPhase("offline");
   assert.deepEqual(lifecycle, [
     ["begin", 1],
-    ["seal", 1],
+    ["begin", 2],
+    ["seal", 2],
   ]);
   assert.deepEqual(coordinator.read().pending, ["widget"]);
   let ready = false;
@@ -310,8 +311,8 @@ test("a publication opens before subscribers, and one a subscriber makes joins i
     false,
   );
   assert.deepEqual(lifecycle, [
-    ["begin", 2],
-    ["seal", 2],
+    ["begin", 3],
+    ["seal", 3],
   ]);
   assert.equal(coordinator.currentPresented(), true);
 });
@@ -342,35 +343,42 @@ test("one synchronous immutable reading combines authored, accepted, and later p
   assert.equal(decision(app), "accept");
 });
 
-// A gesture on one widget of a page of many leaves every other widget's reading the
-// very object it was.
-test("a gesture on one widget leaves every other widget's reading as it was", () => {
-  const other = { ...descriptor, id: "other" };
-  const app = setup(
-    [["other", other]],
-    [
-      [
-        "other",
-        {
-          tag: "lf-choice",
-          specs: new Map([["decide", spec]]),
-          positions: {},
-          state: { decide: { action: null, value: null, detail: {} } },
-        },
-      ],
-    ],
-  );
-  const stop = registry.subscribe(app.widgetReading(other), () => {});
-  const before = widgetReading(app, other);
-  app.enqueue(action("first"), "now");
-  assert.equal(decision(app), "accept");
-  assert.equal(widgetReading(app, other), before);
-  stop();
+// A gesture on one widget of a page of many folds that widget alone: every other keeps
+// the very state it had, and the gesture's fold costs as much beside 64 widgets as
+// beside 8. The work is counted in the widget states the fold copies.
+test("a gesture on one widget folds that widget alone, however many the page holds", () => {
+  /** @param {number} n */
+  const copies = (n) => {
+    const others = Array.from({ length: n }, (_, k) => [
+      `other-${k}`,
+      {
+        tag: "lf-choice",
+        specs: new Map([["decide", spec]]),
+        positions: {},
+        state: { decide: { action: null, value: null, detail: {} } },
+      },
+    ]);
+    const app = setup([], others);
+    const before = app.peek().effective.widgets;
+    const native = globalThis.structuredClone;
+    let count = 0;
+    globalThis.structuredClone = (value) => (count++, native(value));
+    try {
+      app.enqueue(action("first"), "now");
+    } finally {
+      globalThis.structuredClone = native;
+    }
+    const after = app.peek().effective.widgets;
+    assert.equal(decision(app), "accept");
+    for (const [id] of others) assert.equal(after.get(id), before.get(id));
+    return count;
+  };
+  assert.equal(copies(64), copies(8));
 });
 
-// A revision that drops one widget lets the dropped one's state go once nothing reads
-// it.
-test("a revision lets the widget it drops go", () => {
+// A revision that drops one widget and captures another folds the new one alone, and the
+// registry lets the dropped one's reading go once nothing reads it.
+test("a revision folds the widget it captures alone and lets the one it drops go", () => {
   // The registry's tasks queue here, so the test can run its sweep to the end.
   /** @type {(() => void)[]} */
   const tasks = [];
@@ -400,11 +408,21 @@ test("a revision lets the widget it drops go", () => {
     ["kept", kept],
     ["dropped", dropped],
   ]);
-  const droppedFold = app.peek().effective.widgets.get("dropped");
-  capture([
-    ["kept", kept],
-    ["added", added],
-  ]);
+  const before = app.peek().effective.widgets;
+  const droppedFold = before.get("dropped");
+  const native = globalThis.structuredClone;
+  let count = 0;
+  globalThis.structuredClone = (value) => (count++, native(value));
+  try {
+    capture([
+      ["kept", kept],
+      ["added", added],
+    ]);
+  } finally {
+    globalThis.structuredClone = native;
+  }
+  assert.equal(count, 1, "only the widget the revision captures folds");
+  assert.equal(app.peek().effective.widgets.get("kept"), before.get("kept"));
   assert.deepEqual([...app.peek().effective.widgets.keys()], ["kept", "added"]);
   // The registry sweeps what nothing reads in tasks it schedules, and a
   // task can schedule another, so run them until none remain.
@@ -416,9 +434,9 @@ test("a revision lets the widget it drops go", () => {
   assert.ok(!held.includes(dropped), "and so are its inputs");
 });
 
-// The state read once inside a batch, after a transition the batch has not yet brought
-// the readings up to date with, reads what the transition leads to, as a gesture's word
-// on its widget's answer does (`answer`).
+// The state read once inside a batch, after a transition the batch has not yet
+// committed, reads what the transition leads to, as a gesture's word on its widget's
+// answer does (`answer`).
 test("the state read once inside a batch reads what a transition in it leads to", () => {
   const app = setup();
   assert.equal(decision(app), null);

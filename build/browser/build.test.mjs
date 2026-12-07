@@ -470,6 +470,44 @@ describe("effect-ui bundle adaptations", () => {
     assert.deepEqual(registry.get(fn), Option.some(11));
   });
 
+  test("an atom rebuilds only once every atom it reads is current, in and out of Atom.batch", () => {
+    const { Atom, AtomRegistry } = ui;
+    for (const batched of [false, true]) {
+      const registry = AtomRegistry.make();
+      const source = Atom.make(1).pipe(Atom.keepAlive);
+      const middle = Atom.make((get) => get(source));
+      const far = Atom.make((get) => get(middle));
+      const seen = [];
+      const both = Atom.make((get) => {
+        const pair = [get(source), get(far)];
+        seen.push(pair);
+        return pair;
+      });
+      // Mounted first, so the write reaches it before the chain.
+      registry.mount(both);
+      seen.length = 0;
+      if (batched) Atom.batch(() => registry.set(source, 2));
+      else registry.set(source, 2);
+      assert.deepEqual(seen, [[2, 2]]);
+    }
+
+    // A read inside the batch, two atoms below its write, sees the write.
+    for (const observed of [false, true]) {
+      const registry = AtomRegistry.make();
+      const source = Atom.make(1).pipe(Atom.keepAlive);
+      const middle = Atom.make((get) => get(source) * 10);
+      const far = Atom.make((get) => get(middle) + 1);
+      if (observed) registry.mount(far);
+      else registry.get(far);
+      let inside;
+      Atom.batch(() => {
+        registry.set(source, 2);
+        inside = registry.get(far);
+      });
+      assert.equal(inside, 21);
+    }
+  });
+
   test("sharedRun binds replacement owner at the same path and retires dirty slotted children", async () => {
     const {
       Atom,

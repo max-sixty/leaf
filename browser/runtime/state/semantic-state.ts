@@ -48,7 +48,7 @@ const pipeline = createPresentationPipeline({
   bindJob: bindQueuedWork,
 });
 
-// What each `regionPresenter` claims as a publication's batch ends, before it seals.
+// What each `regionPresenter` claims as a publication ends, before it seals.
 const publicationClaims: Array<() => void> = [];
 export const applicationState = createSemanticApplication({
   presentation,
@@ -118,21 +118,22 @@ const documentPresenters: Array<() => Promise<void>> = [];
 // past the derivation follows nothing once the reading next changes, so nothing reads
 // through one later.
 //
-// The region reads the state as the outermost batch around a publication ends, once
-// every pass it owes has run and before the publication seals (`claim` in
-// `createSemanticApplication`), and claims a paint where the reading changed. A
-// subscriber would claim at the wrong moment: it hears the publication as the batch
-// drains, before the publication's other subscribers, such as a widget's element
-// drawing the state it moved (host/element-integration.js), have queued their work, so
-// the region would paint ahead of it. Inside an `Atom.batch` a caller opens itself
-// around a publication, rather than `batched`, the readings are not yet current as the
-// publication's batch ends, so there the region claims as the caller's batch drains,
-// after the seal. The reading also holds what else of Leaf's the region paints from, a
-// state atom such as the comment box's draft, and a change to one of those, heard while
-// no publication is under way, claims as the reading's subscriber hears it: as it is
-// set, or as the batch around it ends. That subscriber holds the reading's node until
-// the region disconnects; the registry drops a node nothing holds, and a rebuilt one
-// would answer a new reading, and claim a paint, at every publication.
+// The region reads the state as each outermost publication ends, before it seals
+// (`claim` in `createSemanticApplication`), and claims a paint where the reading
+// changed; inside a batch, the registry brings the reading up to date as it is read. A
+// subscriber would claim at the wrong moment. Inside another Atom batch, as in an
+// atom's listener or an outer `Atom.batch`, it hears the publication only as that batch
+// drains, after the seal, so a synchronous reader of the coordinator would see the page
+// presented while the region still owes its paint, and `whenDocumentPresented()` would
+// resolve before the paint. Outside one, it hears the publication before the
+// publication's other subscribers, such as a widget's element drawing the state it
+// moved (host/element-integration.js), have queued their work, so the region would
+// paint ahead of it. The reading also holds what else of Leaf's the
+// region paints from, a state atom such as the comment box's draft, and a change to one
+// of those, heard while no publication is under way, claims as the reading's subscriber
+// hears it: as it is set, or as the batch around it ends. That subscriber holds the
+// reading's node until the region disconnects; the registry drops a node nothing holds,
+// and a rebuilt one would answer a new reading, and claim a paint, at every publication.
 //
 // `paint(value, current)` runs on the next presentation pass, in `DOCUMENT_STAGES`
 // order, and paints from `value`, after an await included: a change to the reading
@@ -240,15 +241,11 @@ export const presentDocument = () => {
   return documentReaders.sync(true);
 };
 
-// The page has caught up with the state it is reading: every presenter the current
-// publications collected has painted, including the ones their painting collected, once
-// a publication still waiting for its batch to end has sealed. This is what a caller
-// awaits instead of naming renderers, and it carries the first paint failure of the
-// pass so an accepted reading that could not be shown stays unrecorded.
-export const whenDocumentPresented = () =>
-  applicationState.publishing()
-    ? applicationState.sealed().then(pipeline.passed)
-    : pipeline.passed();
+// The page has caught up with the root it is reading: every presenter the current
+// publications collected has painted, including the ones their painting collected. This
+// is what a caller awaits instead of naming renderers, and it carries the first paint
+// failure of the pass so an accepted reading that could not be shown stays unrecorded.
+export const whenDocumentPresented = () => pipeline.passed();
 
 // What `whenDocumentPresented` waits for, and the work registered apart from the
 // presenters too, such as a widget's asynchronous preparation or a gesture that holds

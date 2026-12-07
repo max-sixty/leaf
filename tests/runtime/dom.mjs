@@ -10,7 +10,9 @@
    page (`tests/served-paths.mjs`), but for Effect UI: a test loads the package the
    vendored bundle is built from (`build/entries/effect-ui/entry.mjs`), under the
    bundle's `production` condition, so a widget and `effect/ui/testing` share one copy
-   of it, as an app's components and their tests do.
+   of it, as an app's components and their tests do. The recorded Effect backports the
+   bundle applies (`EFFECT_UI_PATCHES`) apply to it as it loads, so a test runs the
+   Effect a page does.
 
    This is not Chrome, and which readings may be asked of it is `tests/AGENTS.md`'s,
    under "Put each assertion at the boundary that owns it". */
@@ -19,6 +21,7 @@ import { registerHooks } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { served, typescriptSource } from "../served-paths.mjs";
+import { EFFECT_UI_PATCHES, patches } from "../../build/vendor.mjs";
 
 GlobalRegistrator.register({ url: "https://leaf.test/" });
 // happy-dom does not implement custom element states. These tests inspect DOM
@@ -260,6 +263,7 @@ const ASSERT = new URL("./assert.mjs", import.meta.url).href;
 // The bundle a page serves, however a module spells its path, and what a test loads
 // in its place.
 const BUNDLE = served("/vendor/effect-ui.js");
+const effectPatches = patches(...EFFECT_UI_PATCHES);
 const EFFECT_UI = new URL("../../build/entries/effect-ui/entry.mjs", import.meta.url)
   .href;
 
@@ -309,6 +313,13 @@ registerHooks({
     const mapped = withTypescriptSource(resolved.url);
     if (mapped) return { url: mapped, shortCircuit: true };
     return resolved;
+  },
+  load(url, context, next) {
+    const loaded = next(url, context);
+    if (!url.startsWith("file:") || !effectPatches.file.test(fileURLToPath(url)))
+      return loaded;
+    const at = fileURLToPath(url);
+    return { ...loaded, source: effectPatches.edit(String(loaded.source), at) };
   },
 });
 

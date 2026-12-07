@@ -39,11 +39,12 @@ test("a state atom the reading holds claims the region as it moves, and a public
   assert.deepEqual(paints, [0, 1]);
 });
 
-// A publication inside an outer batch of Leaf's seals as that batch ends, so a reader
-// inside it reads the region unpresented; another atom the reading reads claims as the
-// batch drains.
-test("inside an outer batch, a publication's region stays unpresented until the batch ends, and another atom claims as it drains", async () => {
-  const { batched } = await import("/runtime/base/batched.js");
+// A publication inside another Atom batch seals before the batch drains. A part of the
+// root the reading reads is claimed as the publication ends, before the seal; another
+// atom it reads is claimed as the batch drains, which is why the thread presenter's
+// reading holds every part of the root its paint draws as a part of the root.
+test("inside an outer Atom batch, a reading's root part claims before the seal and another atom as the batch drains", async () => {
+  const { Atom } = await import("/vendor/effect-ui.js");
   const phaseAtom = selectPart((root) => root.phase).atom;
   const other = createStateAtom(0);
   const region = regionPresenter({
@@ -55,16 +56,15 @@ test("inside an outer batch, a publication's region stays unpresented until the 
   await whenApplicationPresented();
   const owed = () => !applicationRegionsPresented(["probe-batched"]);
   let inside;
-  batched(() => {
+  Atom.batch(() => {
     applicationState.setPhase(
       applicationState.peek().phase === "offline" ? "waiting" : "offline",
     );
     inside = owed();
   });
-  assert.equal(inside, true, "the publication has not sealed within the batch");
-  assert.equal(owed(), true, "the reading's part claims as the batch ends");
+  assert.equal(inside, true, "the reading's part claims before the publication seals");
   await whenApplicationPresented();
-  batched(() => {
+  Atom.batch(() => {
     other.set(1);
     inside = owed();
   });

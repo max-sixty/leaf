@@ -21,7 +21,6 @@ import {
   whenDocumentPresented,
 } from "/runtime/state/semantic-state.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
-import { batched } from "/runtime/base/batched.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { createProjectionPresentation } from "/runtime/records/projection/presentation.js";
@@ -158,18 +157,15 @@ test("a publication inside an outer Atom batch is claimed and sealed before the 
   assert.deepEqual(seen, [SEALED_OWING, PRESENTED]);
 });
 
-// A publication inside an outer batch of Leaf's seals as that batch ends, once every
-// region it moved has claimed.
-test("inside an outer batch, the region reads unpresented from the publication until it paints", async () => {
+test("inside an outer Atom batch, the region reads as owed as soon as the publication returns", async () => {
   await start();
   let inside;
-  batched(() => {
+  Atom.batch(() => {
     applicationState.adopt(reading(log, ["choice"]));
     // What a synchronous reader of the region, as a widget's report is, reads here.
-    inside = applicationRegionsPresented([REGION]);
+    inside = { ...presented(), presented: applicationRegionsPresented([REGION]) };
   });
-  assert.equal(inside, false);
-  assert.deepEqual(presented(), SEALED_OWING);
+  assert.deepEqual(inside, { ...SEALED_OWING, presented: false });
   await whenApplicationPresented();
 });
 
@@ -227,10 +223,10 @@ test("a region claimed as an outer batch drains joins the publication's pass", a
   }
 });
 
-test("the document waiter waits for the paint of a publication inside an outer batch", async () => {
+test("the document waiter waits for the paint of a publication inside an outer Atom batch", async () => {
   const choice = await start();
   let painted;
-  batched(() => {
+  Atom.batch(() => {
     applicationState.adopt(reading(log, ["choice"]));
     // Waiting from inside the batch, as an async caller the batch runs would.
     painted = whenDocumentPresented().then(() => choice.getAttribute(RESTATED));

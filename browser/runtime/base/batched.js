@@ -13,11 +13,8 @@
    moves in one set of props, even where a later pass of the same publication moves it
    again, as a producer's pass setting the value a widget reads does. All of it runs
    before the publication returns. A later pass of one kind for an element replaces an
-   earlier one. A pass that throws keeps no other from running. What waits for all of
-   that (`afterBatch`), as a publication's claims and seal do (state/semantic-state.js),
-   runs last, once every pass has run, when every atom the writes moved reads its new
-   value. Once it has run, `batched` throws what the writes threw, or else the first
-   error a pass threw.
+   earlier one. A pass that throws keeps no other from running. Once every pass has
+   run, `batched` throws what the writes threw, or else the first error a pass threw.
 
    An update owed outside any `batched`, as a page script's set of a widget's property
    is, runs at once. So does one owed inside a batch a caller opens with `Atom.batch`
@@ -29,8 +26,6 @@ import { byRenderedOrder } from "../lib/shadow-tree.js";
 
 
 const owing = { host: new Map               (), props: new Map               () };
-// What runs once the outermost batch has run every pass it owes (`afterBatch`).
-const settling         = [];
 // The `batched` calls and the run of owed passes under way in this stack.
 let depth = 0;
 
@@ -46,24 +41,9 @@ export function batched   (writes         )    {
   } catch (error) {
     failures.push(error);
   }
-  if (--depth === 0) {
-    runOwed(failures);
-    for (const settle of settling.splice(0))
-      try {
-        settle();
-      } catch (error) {
-        failures.push(error);
-      }
-  }
+  if (--depth === 0) runOwed(failures);
   if (failures.length) throw failures[0];
   return result;
-}
-
-/** Run `settle` once the outermost batch under way has made its writes and run every
- *  pass they owe, or at once outside any. */
-export function afterBatch(settle      ) {
-  if (depth === 0) settle();
-  else settling.push(settle);
 }
 
 /** Owe `element` its `kind` of pass, run once the publication under way has made all

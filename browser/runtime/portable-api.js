@@ -11,7 +11,7 @@
    the inventory of Comment targets it states (`data-lf-part` marks or `lfParts`,
    state/visual-parts.js), and the parts it marks for Leaf to dress, a block's Copy control
    (`data-lf-copy`, records/code-copy.js) and a quiet word (`data-lf-quiet`,
-   records/declared-words.js).
+   records/native-content.js).
    A page without Leaf reads none of them, so there the widget binds no key, shows no
    preview, says nothing aloud, offers no Comment target and shows no Leaf control.
 

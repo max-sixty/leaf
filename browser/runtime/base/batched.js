@@ -4,9 +4,8 @@
    Leaf makes its writes to the document's registry inside `batched`, which opens one
    Effect batch: what the writes move is rebuilt, and every listener hears it, before
    that batch returns. A listener that owes an element an update queues it here
-   (`owe`). As the outermost `batched` returns, Leaf runs every host's pass queued, each
-   setting an element's bound inputs and then its `state` (host/element-integration.js,
-   `draw`), in rendered order, a parent before what it holds. It runs them again for
+   (`owe`). As the outermost `batched` returns, Leaf runs every host's pass queued, in
+   rendered order, a parent before what it holds. It runs them again for
    the passes their own sets owe until none is left, and only then gives each widget
    whose props moved its props in one pass (effect-widget.js), again in rendered order,
    and runs host passes again if those owe any. So a widget is given what a publication

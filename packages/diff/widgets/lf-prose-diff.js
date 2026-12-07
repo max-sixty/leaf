@@ -110,7 +110,7 @@ const RenderDiff = Mount.makeStream(
     Stream.callback             ((queue) =>
       Effect.gen(function* () {
         let renderSeq = 0;
-        // A seat's stamp carries one source (host/element-data.js, "Bound values"),
+        // A seat's stamp carries one source (host/widget-seat.js, `handleDrawn`),
         // so the diff names the text it draws as current, as lf-diff does.
         let drawnAfter                                     ;
         const reportDrawn = (

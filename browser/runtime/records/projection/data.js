@@ -8,7 +8,7 @@
 
    A widget whose tag declares `inputs` names the items it drew from its bound value
    with plain attributes, and Leaf stamps them (`projectMarked`) once the widget
-   reports the value it drew (host/element-data.js, "Bound values"):
+   reports the value it drew (host/widget-seat.js, `handleDrawn`):
 
    - `data-lf-datum`, the key: a non-empty string unique within the seat, which core
      never interprets;
@@ -67,7 +67,7 @@
    The application constructs this owner with its semantic invalidation command.
    Each instance batches changed roots until the next microtask; the renderer never
    imports application coordination to discover how a changed datum is presented.
-   host/element-data.js, which may not import the application, stamps a widget's marks
+   host/widget-seat.js, which may not import the application, stamps a widget's marks
    through the module's `projectMarked`, which reaches the owner the application
    constructed.
 
@@ -189,7 +189,7 @@ export function createDataProjection({ invalidateDom }                          
   }
 
   /** Stamp the items a widget marked under `root` with the snapshot that supplied the
-   *  value it drew, or null for words no bound value supplied; host/element-data.js has
+   *  value it drew, or null for words no bound value supplied; host/widget-seat.js has
    *  matched the value to the snapshot. */
   function projectMarked(root         , snapshot                      ) {
     if (!root.id)

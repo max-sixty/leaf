@@ -932,7 +932,7 @@ test("a refused local message publishes one failed workflow before retirement", 
 test("a send keeps whether it had to launch the agent while it waits", () => {
   const app = setup();
   const comment = (attempt) => ({ kind: "comment", attempt, text: "Hi", revision: 1 });
-  app.enqueue(comment("first"), "now", "Hi", true);
+  app.enqueue(comment("first"), "now", { plainText: "Hi", launching: true });
   app.enqueue(comment("later"), "now");
   assert.deepEqual(
     app.peek().effective.workflows.map((item) => [item.local, item.launching]),
@@ -1957,9 +1957,10 @@ test("a pending undo's word reopens a completed empty answer and refusal restore
     reading.browser.views[1].queues = obligationQueues([item]);
     app.adopt(reading);
     assert.deepEqual(app.peek().effective.obligations.all[0].answer.value, value);
-    app.enqueue({ kind: "undo", undoes: accepted.id, attempt: "undo-empty" }, "now");
     // The widget says the undo leaves its question open, as the runtime asks it.
-    app.answer("undo-empty", () => false);
+    app.enqueue({ kind: "undo", undoes: accepted.id, attempt: "undo-empty" }, "now", {
+      answered: () => false,
+    });
     assert.equal(app.peek().effective.obligations.all[0].state, "waiting");
     assert.equal(app.peek().effective.obligations.all[0].answer, null);
     assert.equal(app.peek().effective.queues.on_user[0].obligation.answer, null);

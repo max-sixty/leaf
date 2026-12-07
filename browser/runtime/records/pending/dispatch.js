@@ -3,10 +3,9 @@
    the command synchronously.
 
    A widget's action, and an undo of one, carries what the widget says of its
-   obligation as the gesture leaves its state (`awaits`). The ledger publishes the
-   gesture first, so the widget's reading holds it, then asks the widget
-   (`answered`, the composition root's), and the word joins the event before transport
-   sends it. */
+   obligation as the gesture leaves its state (`awaits`): the ledger asks the widget
+   (`widgetAnswered`) as it takes the gesture, and publishes the gesture with its word
+   before transport sends it. */
 import { actionForWidget, isThreadEvent } from "../../state/pending/model.js";
 import { createPendingLedger } from "./state.js";
 import { applicationState, readApplication } from "../../state/semantic-state.js";
@@ -17,6 +16,7 @@ import { writeLaunchesAgent } from "../../transport/layer-client.js";
 import { recordInteraction } from "../../transport/interaction-log.js";
 import { raiseError } from "../../transport/errors.js";
 import { messageText } from "../thread/messages.js";
+import { widgetAnswered } from "../obligations/answer.js";
 
 
 
@@ -49,7 +49,6 @@ import { readAtom } from "../../base/state-atom.js";
 
 
 
-
 export function createCommandDispatch() {
   const submitted = new Set();
   const ledger = createPendingLedger({
@@ -61,12 +60,14 @@ export function createCommandDispatch() {
         submitted.add(event.attempt);
         recordInteraction("event_submit", { kind: event.kind, attempt: event.attempt });
       }
-      return applicationState.enqueue(
-        event,
-        saidNow(),
-        isThreadEvent(event) || event.kind === "edit" ? messageText(event) : undefined,
-        writeLaunchesAgent(),
-      );
+      return applicationState.enqueue(event, saidNow(), {
+        plainText:
+          isThreadEvent(event) || event.kind === "edit"
+            ? messageText(event)
+            : undefined,
+        launching: writeLaunchesAgent(),
+        answered: widgetAnswered,
+      });
     },
   });
   let dependencies                              = null;
@@ -75,13 +76,12 @@ export function createCommandDispatch() {
     return dependencies;
   };
   const startPost = (event                ) => {
-    const { afterEnqueue, answered } = current();
+    const { afterEnqueue } = current();
     const entry = ledger.enqueue(event);
     if (!entry) {
       raiseError(`Couldn't send — attempt ${event.attempt} is already in use`);
       return null;
     }
-    applicationState.answer(entry.event.attempt, answered);
     afterEnqueue(entry);
     return entry;
   };

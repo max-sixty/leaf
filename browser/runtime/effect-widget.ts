@@ -422,11 +422,12 @@ const drawerOf = (at: Node | null) => {
 };
 
 /** One route of a multi-key widget row (`DrawnRow.routes`). */
-export type DrawnRoute = Omit<
+export type DrawnRoute<Msg = never> = Omit<
   WidgetCommandFields,
   "control" | "bindingBadge" | "when"
 > & {
   binding?: string;
+  message?: Msg;
   control?: DrawnControlTarget;
   bindingBadge?: DrawnBadgeTarget;
   when?: DrawnWhen;
@@ -445,7 +446,7 @@ export type DrawnRow<Msg> = Omit<
   control?: DrawnControlTarget;
   bindingBadge?: DrawnBadgeTarget;
   when?: DrawnWhen;
-  routes?: readonly DrawnRoute[];
+  routes?: readonly DrawnRoute<Msg>[];
 } & (
     | { message: Msg; run?: never; runKey?: never }
     | { message?: never; run: () => unknown; runKey?: never }
@@ -494,6 +495,7 @@ const widgetRowFields = {
 const DrawnRouteSchema = Schema.Struct({
   ...widgetRowFields,
   binding: Schema.optional(Schema.String),
+  message: Schema.optional(Schema.Any),
 });
 const DrawnRowSchema = Schema.Struct({
   ...widgetRowFields,

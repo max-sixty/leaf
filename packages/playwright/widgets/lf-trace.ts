@@ -2401,7 +2401,7 @@ function momentKeys(one: Moment) {
     momentScopes.set(
       one,
       (scope = {
-        title: "On a recording's moment",
+        title: null,
         rows: [
           {
             id: `trace.moment-${one.index + 1}`,

@@ -148,7 +148,7 @@ function reactionChip(
   chip.addEventListener("click", () => {
     if (savedReadingSettled(readAtom) && reactionAvailable(readAtom)) pressed(emoji);
   });
-  keys(chip, "On a reaction", [
+  keys(chip, null, [
     {
       // Each chip's scope is its own, so one stable id names its press on every chip.
       id: "reaction.press",

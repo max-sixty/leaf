@@ -166,7 +166,7 @@ def test_a_control_previews_the_quiet_words_its_face_leaves_unsaid(browser, serv
 # `control`).
 KEYED = """import { Html, Schema } from "/vendor/effect-ui.js";
 import { Contribute, defineWidget, widgetProps } from "/runtime/effect-widget.js";
-import { actionPress } from "/runtime/lib/controls.js";
+import { pressAttributes } from "/runtime/lib/controls.js";
 
 const Keyed = Html.component({
   name: "Keyed",
@@ -195,7 +195,9 @@ const Keyed = Html.component({
           },
         }),
       )
-      .children(actionPress(h, "word", "keyed-feedback", "Add feedback")),
+      .children(
+        h.button.attrs(pressAttributes("word", "keyed-feedback")).children("Add feedback"),
+      ),
 });
 
 export default defineWidget("lf-keyed", Keyed);

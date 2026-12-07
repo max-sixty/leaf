@@ -325,10 +325,8 @@ def test_a_headings_link_follows_the_last_line_when_narrow_and_stacks_below_pins
         pin_box,
     )
     link_mid_y = link_box["y"] + link_box["height"] / 2
-    assert line_narrow["top"] <= link_mid_y <= line_narrow["bottom"], (
-        link_box,
-        line_narrow,
-    )
+    line_mid_y = (line_narrow["top"] + line_narrow["bottom"]) / 2
+    assert abs(link_mid_y - line_mid_y) <= 2, (link_box, line_narrow)
 
     # A heading focused at desktop width stands in the left gutter; narrowing the window
     # re-measures that already-shown link after the wrapped last line.
@@ -353,7 +351,8 @@ def test_a_headings_link_follows_the_last_line_when_narrow_and_stacks_below_pins
         line_after_resize,
     )
     resized_mid_y = link_narrow["y"] + link_narrow["height"] / 2
-    assert line_after_resize["top"] <= resized_mid_y <= line_after_resize["bottom"], (
+    resized_line_mid_y = (line_after_resize["top"] + line_after_resize["bottom"]) / 2
+    assert abs(resized_mid_y - resized_line_mid_y) <= 2, (
         link_narrow,
         line_after_resize,
     )

@@ -512,6 +512,6 @@ def test_a_timeline_s_unavailable_arrow_reaches_no_command_around_it(browser, se
     expect(rows.last).to_be_focused()
     page.evaluate(NEXT_FRAME)
     assert page.evaluate(
-        """() => [...document.querySelectorAll('#deck > section')]
+        """() => [...document.querySelectorAll('#deck [data-lf-authored] > section')]
           .filter((card) => card.matches('[data-lf-view]:not([hidden], [data-lf-deck-leaving])')).map((card) => card.id)"""
     ) == ["card-one"]

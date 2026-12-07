@@ -49,8 +49,12 @@ SHOWN = (
     "lf-deck [data-lf-authored] > [data-lf-view]:not([hidden], [data-lf-deck-leaving])"
 )
 OPEN = f"() => document.querySelector('{SHOWN}')?.id ?? null"
-# Whether no card is in flight, so the deck stands where its last change left it.
-LANDED = "() => !document.querySelector('lf-deck[data-lf-deck-flying]')"
+# The deck's drawing, which carries its layout flags.
+DRAWING = "lf-deck .lf-deck-drawing"
+# Whether a card is in flight, and whether none is, so the deck stands where its last
+# change left it.
+FLYING = f"() => document.querySelector('{DRAWING}[data-lf-deck-flying]')"
+LANDED = f"() => !({FLYING})()"
 
 
 def open_card(page, name):
@@ -617,9 +621,7 @@ def test_deck_steps_mirror_back_and_leave_the_outgoing_card_out_of_tab_order(
     page.evaluate("() => {" + HOLD_MOTION + "}")
 
     def frame(incoming, direction):
-        page.wait_for_function(
-            "() => document.querySelector('lf-deck[data-lf-deck-flying]')"
-        )
+        page.wait_for_function(FLYING)
         x, tilt, arriving, exit_x, exit_tilt, departing = incoming.evaluate("""card => {
           const deck = card.closest('lf-deck');
           const leaving = deck.querySelector('[data-lf-deck-leaving]');
@@ -896,7 +898,7 @@ def test_on_me_keeps_the_height_of_a_tall_revealed_card(browser, serve):
     page.keyboard.press("m")
     open_card(page, "beta-ask")
     page.wait_for_function(
-        "() => parseFloat(getComputedStyle(document.querySelector('#deck')).minBlockSize) >= 950"
+        f"() => parseFloat(getComputedStyle(document.querySelector('{DRAWING}')).minBlockSize) >= 950"
     )
     tall = deck.bounding_box()
     page.keyboard.press("Shift+m")
@@ -1220,9 +1222,7 @@ def test_chrome_reseats_cleanly_after_a_deck_card_slides(browser, serve):
     page.evaluate("() => {" + HOLD_MOTION + "}")
     page.keyboard.press("ArrowRight")
     open_card(page, "beta-ask")
-    page.wait_for_function(
-        "() => document.querySelector('lf-deck[data-lf-deck-flying]')"
-    )
+    page.wait_for_function(FLYING)
     page.evaluate("() => __lfHeld.slice().forEach(a => a.finish())")
     page.wait_for_function(LANDED)
     # The box first seats against the arriving card's start-of-slide transform, and

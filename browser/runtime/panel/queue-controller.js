@@ -879,6 +879,7 @@ export function createQueueController({
       props: {
         kind: "list",
         plans: [],
+        loading: get(queuesAtom).phase === "waiting",
         empty: items.length ? null : emptyListText("me", get),
         groups,
       },
@@ -905,7 +906,9 @@ export function createQueueController({
       items.filter((item) => item.obligation.state === "later");
     const onHold = (items                                        ) =>
       items.filter((item) => item.obligation.state === "on_hold");
-    if (layoutOf(get) === "summary") {
+    // A summary says what the agent's list holds, so until the list has arrived the
+    // list's own line says it loads or is unavailable.
+    if (layoutOf(get) === "summary" && get(queuesAtom).phase === "ready") {
       return {
         props: {
           kind: "summary",
@@ -965,6 +968,7 @@ export function createQueueController({
       props: {
         kind: "list",
         plans: planCardsProps(goals, get),
+        loading: get(queuesAtom).phase === "waiting",
         empty: goals.length || agent.length ? null : emptyListText(agentLabel, get),
         groups,
       },

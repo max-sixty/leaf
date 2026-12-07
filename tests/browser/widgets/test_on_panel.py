@@ -25,6 +25,7 @@ from render_harness import (
     panel_view,
     post_event,
     preview_parts,
+    primed,
     refuse,
     resized,
     round_trip,
@@ -460,6 +461,90 @@ WALKED_PAGE = leaf_page(
         for n in range(1, 9)
     ),
 )
+
+
+@pytest.mark.parametrize(
+    ("route", "key", "first_read", "waiting", "row"),
+    [
+        ("queue", "Shift+m", "held", "Loading On Me", ".lf-fp-on-item"),
+        (
+            "queue",
+            "Shift+m",
+            "refused",
+            "while the server is offline",
+            ".lf-fp-on-item",
+        ),
+        ("threads", "Shift+t", "held", "Loading current threads", ".lf-fp-thread"),
+    ],
+)
+@pytest.mark.parametrize("browser_fixture", ["browser", "firefox_browser"])
+def test_a_list_opened_before_its_reading_arrives_grows_to_its_rows(
+    request, browser_fixture, serve, route, key, first_read, waiting, row
+):
+    """On Me or Threads opened before the page's state has come, while the read is on
+    its way or after one failed, says so, and once the reading arrives the view grows
+    to show its rows, rather than holding the height of the line it opened with."""
+    url = serve(WALKED_PAGE)
+    for section in ("ask-2-h", "ask-5-h"):
+        ask_in_thread(serve.page_dir, section, f"Can you check {section}?")
+    held = []
+    browser = primed(
+        request.getfixturevalue(browser_fixture),
+        lambda page: page.route(
+            "**/api/state*",
+            refuse if first_read == "refused" else lambda r: held.append(r),
+        ),
+    )
+    page = open_page(browser, url, upgraded=False)
+    resized(page, 1000, 560)
+    if first_read == "held":
+        holding(page, held, 1, "the page's state")
+    page.keyboard.press("g")
+    page.keyboard.press(key)
+    view = page.locator(panel_view(route))
+    expect(view).to_contain_text(waiting)
+    page.unroute("**/api/state*")
+    for held_route in held:
+        held_route.continue_()
+    wait_until_ready(page)
+    panel_settled(page, view=route)
+    expect(view.locator(row).first).to_be_in_viewport(ratio=1)
+
+
+def test_on_agent_s_summary_waits_for_its_list(browser, serve):
+    """On <agent> shown as a summary sums up its list only once the list has arrived:
+    opened while the page's state is on its way, it says the list loads rather than
+    that the agent has nothing to do, and then sums up what the list holds."""
+    url = serve(WALKED_PAGE)
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "todo",
+            "author": "agent",
+            "agent": "Codex",
+            "subject": {"kind": "page"},
+            "title": "Check the release",
+        },
+    )
+    page = open_page(browser, url)
+    page.evaluate(
+        "() => window.lfStorage.userStore.set('lf-on-agent-layout', 'summary')"
+    )
+    held = []
+    page.route("**/api/state*", lambda route: held.append(route))
+    page.reload(wait_until="load")
+    holding(page, held, 1, "the page's state")
+    page.locator(".lf-fp-leaf").wait_for()
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+a")
+    view = page.locator(ON_ME)
+    expect(view).to_contain_text("Loading On")
+    expect(view).not_to_contain_text("Nothing to do right now")
+    page.unroute("**/api/state*")
+    for route in held:
+        route.continue_()
+    wait_until_ready(page)
+    expect(view.locator(".lf-fp-work-summary")).to_contain_text("1 up next")
 
 
 def test_the_m_walk_brings_its_card_into_on_me_s_view_and_rings_it(browser, serve):

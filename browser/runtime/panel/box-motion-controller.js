@@ -161,6 +161,7 @@ const inRewrite = (node             )          =>
 
 
 
+
 export function createBoxMotionController({
   restBox,
   host,
@@ -169,6 +170,7 @@ export function createBoxMotionController({
   stage,
   getTop,
   getOpening,
+  listed,
   openView,
   shownView,
   readCorner,
@@ -643,7 +645,9 @@ export function createBoxMotionController({
 
   // A list takes its room as soon as it stands at what it fits: in the paint that
   // first draws it, the frame after a refit settles (`refit`), or once Leaf's reader has
-  // drawn the messages its cards ask (`floating-panel.js`). Taking it then writes only
+  // drawn the messages its cards ask (`floating-panel.js`), and never before what it
+  // lists has arrived (`listed`), so a list opened before the page's state came stands
+  // at its rows rather than at the line saying it loads. Taking it then writes only
   // the height the list already stands at, and before news can arrive: Chromium suspends
   // the view's scroll anchoring for a layout in which the view's `height` changes, even
   // to the height it stands at, so the room written in the paint that adds a row above
@@ -653,7 +657,7 @@ export function createBoxMotionController({
     const top = getTop();
     const opening = getOpening();
     if (!top || top.thread || opening.room !== null || refitting) return false;
-    if (!opening.drawn) return false;
+    if (!opening.drawn || !listed(top)) return false;
     const view = shownView();
     if (!view || view.querySelector(".lf-fp-asked:empty")) return false;
     const height = heightOf(view);

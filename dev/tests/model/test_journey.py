@@ -18,7 +18,11 @@ from interact_support import STATED_TIMEOUT
 from playwright.sync_api import BrowserContext
 from playwright.sync_api import Page as BrowserPage
 
-from leaf.agents.delivery import inline_context, pointer_context
+from leaf.agents.delivery import (
+    delivery_pointer_xml,
+    inline_context,
+    pointer_context,
+)
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.harnesses.base import NUDGE_WORDS
 from leaf.commands.hook_transport import ATTENTION_OPENING
@@ -640,6 +644,11 @@ def test_a_stop_hook_that_hands_a_delivery_over_fails_the_step(hand_over):
 
     quiet = [
         hook("Stop", f"{ATTENTION_OPENING}\n- reply to f4a21046"),
+        hook(
+            "Stop",
+            f"{ATTENTION_OPENING}\n- reply to f4a21046\nRead these unanswered "
+            f"updates:\n\n{delivery_pointer_xml(delivery['id'])}",
+        ),
         hook("UserPromptSubmit", hand_over(delivery)),
     ]
     assert not journey_claude_code.stop_continued(quiet)

@@ -1102,12 +1102,15 @@ def deliveries(records: list[dict], update: str) -> list[int]:
 
 def hands_over(context: str) -> bool:
     """Whether a hook's `context` hands a delivery over, inline
-    (`inline_delivery`) or by its pointer block (`delivery_pointer_xml`), rather
-    than reminding the turn of input it already holds."""
+    (`inline_delivery`) or by pointer (`pointer_context`), rather than reminding
+    the turn of input it already holds. A hand-over opens the context; a reminder
+    opens with `ATTENTION_OPENING` and may carry pointer blocks of owed
+    deliveries after it."""
     if inline_delivery(context) is not None:
         return True
-    pointer = re.search(f'<leaf-delivery id="({DELIVERY_ID.pattern})"', context)
-    return pointer is not None and delivery_pointer_xml(pointer[1]) in context
+    opening, _, rest = context.partition("\n\n")
+    pointer = re.search(f"`leaf delivery read ({DELIVERY_ID.pattern})`", opening)
+    return pointer is not None and rest.startswith(delivery_pointer_xml(pointer[1]))
 
 
 def stop_continued(records: list[dict]) -> bool:

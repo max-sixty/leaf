@@ -7,7 +7,9 @@
    they did, so it is sent on its own, once, and a failure costs only a fact the page
    will observe again; it neither waits behind a gesture nor holds one up. */
 import { Effect } from "/vendor/effect-ui.js";
+import { capitalized } from "../lib/words.js";
 import { runtime } from "../state/context.js";
+import { isReaction } from "../state/thread/model.js";
 import {
   completeState,
   heldReading,
@@ -23,6 +25,20 @@ import { coverRefusal, keepRefusedWords } from "../records/draft-delivery.js";
 
 
 const RETRY_MS = 2000;
+
+// Name the queued update in the reader's words (glossary.md, "Reader-facing words").
+const eventKindWord = (event         ) => {
+  switch (event.kind) {
+    case "comment":
+    case "reply":
+      return isReaction(event) ? "reaction" : event.kind;
+    case "edit":
+    case "undo":
+      return event.kind;
+    default:
+      return "update";
+  }
+};
 
 
 // What an /api/event answer says, read the same way by both senders: accepted, with
@@ -74,6 +90,9 @@ export function createDelivery({
       const { event } = entry;
       if (entry.admitted) return { accepted: entry.admitted };
       const held = heldReading();
+      const kind = eventKindWord(event);
+      const outcome =
+        event.kind === "undo" ? "the undo goes through" : `the ${kind} saves`;
       const answered = yield* Effect.tryPromise({
         try: () => postEvent(event, held),
         catch: () => "lost"         ,
@@ -83,8 +102,8 @@ export function createDelivery({
           // than promising a retry that cannot succeed on its own.
           retrying(
             runtime.keyRefused
-              ? "This tab lost access — open the link again in a new tab and this goes through"
-              : "Lost the connection — keep this page open and this goes through",
+              ? `Lost access — reopen the link in a new tab so ${outcome}`
+              : `Lost the connection — keep this tab open so ${outcome}`,
           );
           return Effect.fail("retry"         );
         }),
@@ -96,7 +115,7 @@ export function createDelivery({
       // what it reported without this was the failed decode of a plain-text body
       // rather than what the server said.
       if (response.status === 503 || "error" in decoded) {
-        retrying("Not through yet — trying again…");
+        retrying(`${capitalized(kind)} not through yet — trying again…`);
         return yield* Effect.fail("retry"         );
       }
       const answer              = decoded.answer;
@@ -120,10 +139,10 @@ export function createDelivery({
         return {
           accepted: null,
           ...(answer.state ? { state: completeState(answer.state, held) } : {}),
-          refusal: `Couldn't ${event.kind === "edit" ? "save the edit" : "take this"} — ${answer.error || "it was refused"}`,
+          refusal: `Couldn't ${event.kind === "undo" ? "undo" : `save the ${kind}`} — ${answer.error || "it was refused"}`,
         };
       }
-      retrying("Not through yet — trying again…");
+      retrying(`${capitalized(kind)} not through yet — trying again…`);
       return yield* Effect.fail("retry"         );
     });
 

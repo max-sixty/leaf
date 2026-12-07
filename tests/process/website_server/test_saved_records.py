@@ -55,6 +55,7 @@ def durable_page_store():
         "uploads": [],
         "restores": 0,
         "truncate": False,
+        "corrupt_restores": 0,
         "inventories": 0,
         "fail": False,
         # Whether the next drafts save loses its answer after the store has had it.
@@ -105,8 +106,15 @@ def durable_page_store():
                     for file in record.values()
                     for digest in file["chunks"]
                 )
-                for digest in names:
-                    add(digest, stored["blobs"][digest])
+                corrupt = stored["corrupt_restores"] > 0
+                if corrupt:
+                    stored["corrupt_restores"] -= 1
+                for index, digest in enumerate(names):
+                    blob = stored["blobs"][digest]
+                    if corrupt and index == 0:
+                        # Same byte length, reordered bytes (models container relay corruption).
+                        blob = blob[::-1] if blob != blob[::-1] else b"X" + blob[1:]
+                    add(digest, blob)
                     if stored["truncate"]:
                         break
 
@@ -283,6 +291,20 @@ def test_website_restore_streams_shared_chunks_once_across_files_and_pages(
         with pytest.raises(ValueError, match="missing referenced chunks"):
             restore(site)
         assert previous.read_bytes() == b"previous local input"
+        # A single corrupted chunk across the outbound relay is detected by its
+        # SHA-256 member name and retried once before touching disk.
+        stored["truncate"] = False
+        stored["corrupt_restores"] = 1
+        restores_before = stored["restores"]
+        restore(site)
+        assert stored["restores"] == restores_before + 2
+        assert previous.read_bytes() == expected
+        # Persistent corruption on both attempts refuses before overwriting disk.
+        previous.write_bytes(b"previous local input")
+        stored["corrupt_restores"] = 2
+        with pytest.raises(ValueError, match="digest mismatch"):
+            restore(site)
+        assert previous.read_bytes() == b"previous local input"
 
 
 def test_a_release_that_drops_a_page_restores_the_sessions_others(
@@ -360,10 +382,11 @@ def test_publishing_saved_responses_keeps_the_reading_a_tab_holds(
 def test_a_saved_published_revision_loads_its_layer_from_the_release(
     page_dir, tmp_path, monkeypatch
 ):
-    """A comment on a published revision saves its document, not the revision's
-    resources: the release publishes those beside the runtime it runs, so the saved
-    document names them there, and a reload while the container sleeps loads them
-    from the edge rather than waking it for them."""
+    """A comment on a published revision—or a private revision that edits only
+    its document—saves its document, not the revision's runtime/layer resources:
+    the release publishes that execution at the edge, so the saved document names
+    it there and reloads load those scripts from the edge without waking the
+    container or duplicating them in durable storage."""
     from leaf_website.storage import restore
 
     publish(page_dir)
@@ -392,11 +415,32 @@ def test_a_saved_published_revision_loads_its_layer_from_the_release(
         )
         settle(publications, private)
         publication = stored["publications"][-1]
+        # Editing index.html creates private revision 2 under the same execution:
+        # its revision HTML is captured for dormant loads, while its runtime and
+        # layer scripts stay at revision 1's release edge address.
+        (private / "index.html").write_text(
+            PAGE.replace("<h2>Plan</h2>", "<h2>Revised plan</h2>")
+        )
+        settle(publications, private)
+        revised_publication = stored["publications"][-1]
     response = publication["responses"][""]
     document = b"".join(stored["blobs"][digest] for digest in response["chunks"])
     published = f"{page['assets']}/revisions/{revision_path(private, 1).stem}"
     assert f'data-lf-entry="{published}/leaf.js"'.encode() in document
     assert not any(path.startswith("revisions/") for path in publication["responses"])
+    assert "Leaf-Body-SHA256" not in response["headers"]
+
+    revised_document = b"".join(
+        stored["blobs"][digest]
+        for digest in revised_publication["responses"][""]["chunks"]
+    )
+    assert f'data-lf-entry="{published}/leaf.js"'.encode() in revised_document
+    revision_paths = [
+        path
+        for path in revised_publication["responses"]
+        if path.startswith("revisions/")
+    ]
+    assert revision_paths == [f"revisions/{revision_path(private, 2).name}"]
 
 
 def test_a_draft_write_is_answered_only_once_the_page_store_holds_it(

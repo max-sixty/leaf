@@ -39,6 +39,7 @@ codes and the records an operator reads.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -53,7 +54,7 @@ from contextlib import ExitStack
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, TypedDict
+from typing import TYPE_CHECKING, Any, Protocol, TypedDict
 
 import click
 from starlette.responses import Response
@@ -105,10 +106,10 @@ from leaf.records.revisioning import activate_source
 from leaf.records.transaction import PageTransaction, restore_page_claim
 from leaf.serving import drafts
 from leaf.serving.http import PageEndpoint
-from leaf.serving.http_assets import scope_page_urls
+from leaf.serving.http_assets import execution_for_revision, scope_page_urls
 from leaf.serving.http_routes import PostRoute, body_gate
 from leaf.serving.revision_delivery import Delivery, runtime_element
-from leaf.serving.served_state.service import PageStateService
+from leaf.serving.served_state.service import PageSource, PageStateService
 from leaf.source.file_bindings import bound_files
 from leaf.source.layer import selected_layer
 from leaf.source.registry.storage import layer_metadata, layer_record
@@ -1413,6 +1414,25 @@ def released_path(pages: dict, path: str) -> str | None:
     return None
 
 
+def published_revision_root(
+    page_dir: Path, source: PageSource, page: Mapping[str, Any], revision: int
+) -> str | None:
+    """Where the release publishes resources matching `revision`'s execution
+    (`live_shell`), comparing execution identities inside this process because the
+    release built its directories under the checkout's source-module runtime while
+    the container runs the compiled kernel."""
+    published = set(page["revisions"])
+    identity = execution_for_revision(page_dir, source, revision)
+    for other, other_name in source.revision_names.items():
+        stem = other_name.removesuffix(".html")
+        if (
+            stem in published
+            and execution_for_revision(page_dir, source, other) == identity
+        ):
+            return f"{page['assets']}/revisions/{stem}"
+    return None
+
+
 class WebsitePageEndpoint(PageEndpoint):
     """Bind every clean website route to one initialized page directory."""
 
@@ -1443,15 +1463,28 @@ class WebsitePageEndpoint(PageEndpoint):
         waits for no publication already under way, as of the agent's last edit."""
         publications = self.publications
         if publications is None:
-            return super()._answer(route, prepare)
+            answer = super()._answer(route, prepare)
+        else:
 
-        def published() -> Response:
-            publications.open(self.page_dir)
-            answer = route()
-            publications.settle(self.page_dir, wait=self.method not in {"GET", "HEAD"})
-            return answer
+            def published() -> Response:
+                publications.open(self.page_dir)
+                answer = route()
+                publications.settle(
+                    self.page_dir, wait=self.method not in {"GET", "HEAD"}
+                )
+                return answer
 
-        return super()._answer(published, prepare)
+            answer = super()._answer(published, prepare)
+        # Stamp a body digest on live in-memory answers so the Worker can detect
+        # and retry responses corrupted across the container TCP relay.
+        if (
+            self.page_snapshot is None
+            and self.method != "HEAD"
+            and type(answer) is Response
+            and answer.body
+        ):
+            answer.headers["Leaf-Body-SHA256"] = hashlib.sha256(answer.body).hexdigest()
+        return answer
 
     def page_state(self, view_revision: int | None = None) -> dict:
         state = super().page_state(view_revision)
@@ -1497,14 +1530,8 @@ class WebsitePageEndpoint(PageEndpoint):
         )
 
     def _published_root(self, revision: int) -> str | None:
-        """Where the release publishes a revision's resources beside the runtime it
-        runs (`live_shell`), for a revision file the release published; None for any
-        other, such as one the user's session created or one an earlier release
-        published, which this container serves itself."""
-        page = self.pages[self.page_root or "/"]
-        name = self.source.revision_names[revision].removesuffix(".html")
-        return (
-            f"{page['assets']}/revisions/{name}" if name in page["revisions"] else None
+        return published_revision_root(
+            self.page_dir, self.source, self.pages[self.page_root or "/"], revision
         )
 
     # A published revision's documents and samples load its graph from the release, so
@@ -1569,11 +1596,13 @@ class WebsitePageEndpoint(PageEndpoint):
         if match is None or self.method not in {"GET", "HEAD"}:
             return None
         revision = int(match["revision"])
+        page = self.pages[self.page_root or "/"]
         if (
             self.source.revision_names.get(revision) != match["name"] + ".html"
-            or (root := self._published_root(revision)) is None
+            or match["name"] not in page["revisions"]
         ):
             return None
+        root = f"{page['assets']}/revisions/{match['name']}"
         response = self.revision_resource(
             self.source.artifact(revision), "/" + match["resource"], root
         )

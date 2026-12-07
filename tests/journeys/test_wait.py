@@ -190,10 +190,10 @@ import urllib.request
 from click.testing import CliRunner
 from conftest import LEAF_COMMAND
 from interact_support import (
-    acknowledged_through,
     append_carried_log_record,
     available_loopback_port,
     claim_and_wait_command,
+    claim_only_command,
     declare_idle,
     held_selection,
     page_state,
@@ -277,11 +277,11 @@ def test_wait_revival_cannot_take_a_page_back_after_claim_transfer(
     """
     page = codex_claimed_page
     hosting_model.cmd_stop(page)
-    session_model.cmd_waiting(page)
+    hosting_model.handoff_page(page)
     selected = page.parent / "selected"
     first = under_codex(
-        shlex.join([*LEAF_COMMAND, "page", "claim", str(page), "--manual-delivery"])
-        + " >/dev/null && "
+        claim_only_command(page)
+        + " && "
         + shlex.join(held_selection(selected, page, "wait", str(page))),
         codex_env | {"CODEX_THREAD_ID": "leaf-watcher-1"},
         stdin=subprocess.PIPE,
@@ -316,7 +316,7 @@ def test_the_newest_watch_takes_the_session_over(claimed, monkeypatch, capsys):
     model left running gives way to it too."""
     sessions_model.record_hook_seen("s1")
     serving(claimed, 1)
-    session_model.cmd_waiting(claimed)
+    hosting_model.handoff_page(claimed)
     stop = {"hook_event_name": "Stop", "session_id": "s1"}
     passed = {name: threading.Event() for name in ("wait", "older", "newer")}
     await_news = session_model.Watch.await_news
@@ -387,7 +387,7 @@ def test_a_revived_server_keeps_the_lifetime_it_was_serving_under(
 
 def test_a_harness_claim_supersedes_a_bare_shell_wait(page_dir, sessionless, spawn):
     """A page has one wait owner even when the first has no harness identity."""
-    session_model.cmd_waiting(page_dir)
+    hosting_model.handoff_page(page_dir)
     serving(page_dir, 1)
     bare = spawn(
         [*LEAF_COMMAND, "wait", str(page_dir)],
@@ -443,51 +443,6 @@ def test_a_harness_claim_supersedes_a_bare_shell_wait(page_dir, sessionless, spa
     assert [event["id"] for event in shown] == ["once"]
 
 
-def test_a_codex_watcher_task_takes_the_parent_watch_obligation(
-    codex_claimed_page, under_codex, codex_env, capsys
-):
-    """The task that blocks in wait is the claimant, not the task it wakes.
-
-    That transfer is the bridge: the parent may finish its turn because it no
-    longer owns an unattended page, while the helper's own Stop hook keeps the
-    wait inside a live turn. Leaf does not need to know where that task sends the
-    batch.
-    """
-    page = codex_claimed_page
-    session_model.cmd_waiting(page)
-    watcher = under_codex(
-        claim_and_wait_command(page),
-        codex_env | {"CODEX_THREAD_ID": "leaf-watcher"},
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-
-    wait_for(
-        lambda: (service_model.page_claim(page) or {}, page_state(page)["listening"]),
-        lambda reading: reading[0].get("id") == "leaf-watcher" and reading[1],
-        failure="the watcher task never claimed the page and entered leaf wait",
-    )
-    hooks_model.cmd_hook(
-        "codex", {"hook_event_name": "Stop", "session_id": "codex-thread"}
-    )
-    assert capsys.readouterr().out == ""
-
-    hooks_model.cmd_hook(
-        "codex", {"hook_event_name": "Stop", "session_id": "leaf-watcher"}
-    )
-    reason = json.loads(capsys.readouterr().out)["reason"]
-    assert "Keep this turn active" in reason and "poll the existing" in reason
-
-    append_carried_log_record(page, {"kind": "comment", "author": "user", "text": "hi"})
-    out, err = watcher.communicate(timeout=STATED_TIMEOUT)
-    assert watcher.returncode == 0, f"{out}{err}"
-    _, header, [event] = printed(out)
-    assert header["page"] == str(page)
-    assert event["text"] == "hi"
-    assert acknowledged_through(page) == 0
-
-
 def test_a_superseded_waiter_cannot_deliver_the_new_owners_batch(
     codex_claimed_page, under_codex, codex_env
 ):
@@ -498,7 +453,7 @@ def test_a_superseded_waiter_cannot_deliver_the_new_owners_batch(
     disappears, without printing input that belongs to the replacement.
     """
     page = codex_claimed_page
-    session_model.cmd_waiting(page)
+    hosting_model.handoff_page(page)
     selected = page.parent / "waiter-selected-roots"
     held_subscription = """
 import sys
@@ -578,11 +533,11 @@ def test_a_claim_transfer_stops_a_waiter_already_inside_a_poll(
     despite the supersession check passing on every ordinary run.
     """
     page = codex_claimed_page
-    session_model.cmd_waiting(page)
+    hosting_model.handoff_page(page)
     selected = page.parent / "waiter-selected-page"
     first = under_codex(
-        shlex.join([*LEAF_COMMAND, "page", "claim", str(page), "--manual-delivery"])
-        + " >/dev/null && "
+        claim_only_command(page)
+        + " && "
         + shlex.join(held_selection(selected, page, "wait", str(page))),
         codex_env | {"CODEX_THREAD_ID": "leaf-watcher-1"},
         stdin=subprocess.PIPE,

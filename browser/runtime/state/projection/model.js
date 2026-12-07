@@ -53,7 +53,7 @@ const compareProjected = (a                 , b                 ) => {
 
 /* Fold normalized durable entries and pending local gestures into the canonical
    projection views. Each entry carries `coordinate`, `e`, `unit`, `spec`, and `value`;
-   it may also carry `restated`, `absorbed`, `stands`, `scope`, or `terminal`. Pending
+   it may also carry `restated`, `rank`, `stands`, `scope`, or `terminal`. Pending
    entries are already filtered for rejection and authoritative receipts by their
    delivery owner. A pending undo removes its target from the same coordinate fold,
    revealing the newest surviving local action, the newest durable action the server
@@ -188,10 +188,10 @@ export function projectionOrigins(
 
 
 
-// Compose complete verb values in memory. A position record the document has not
-// absorbed places its unit at the rank it names, a coordinate of that unit's own
-// (lib/rank.js), so each container lists its units by rank once every placement in force is
-// in. `projection.py`'s `folded_positions` is the server's reading of the same rule.
+// Compose complete verb values in memory. A position record places its unit at its
+// rank, a coordinate of that unit's own (lib/rank.js): the one the server translated it
+// to (`rank`) or else the one it names, so each container lists its units by rank once
+// every placement in force is in. `projection.py`'s `folded_positions` is the server's reading of the same rule.
 export function foldWidgetStates(
   authoredSnapshots             ,
   projection            ,
@@ -254,7 +254,8 @@ export function foldWidget(
     const target = state[e.action];
     if (target && "units" in target) {
       target.units[unit] = current;
-      if ("ranks" in target && !entry.absorbed) place(target, unit, e.detail);
+      if ("ranks" in target)
+        place(target, unit, { ...e.detail, rank: entry.rank ?? e.detail["rank"] });
     } else {
       if (spec.unit !== "widget")
         throw new Error(`Missing authored units for ${e.widget}/${e.action}`);

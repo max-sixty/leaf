@@ -104,15 +104,14 @@ Commands, and listen for their lifecycle events:
 - Listen for the bubbling `lf-sample-ready` after each successful load, including
   Reset and reload. It carries `detail.sample`. A failed load fires the bubbling
   `lf-sample-failed` with `detail.sample` and `detail.failure`, the message explaining
-  what failed. Read `sample.dataset.lfLoadState` (`idle`, `loading`, `ready`, or
-  `failed`) if a listener starts later.
+  what failed.
 - Set the `thread-target` attribute on `<lf-sample>` to open a thread or the Threads
   list inside the sample on load (for example `thread-target="t1"`,
   `thread-target="panel:t1"`, or `thread-target="panel"`). A button anywhere on the page
   can trigger `<lf-sample>` declaratively with HTML Invoker Commands
-  (`commandfor="sample-id" command="--show-thread" data-thread="t1" data-surface="panel"`
-  to switch or repeat a target, or `command="--reset"` to start a fresh child from the
-  template). A declared page widget can also render `<lf-sample>` with an updated
+  (`commandfor="sample-id" command="--show-thread"` with a `value` in the same form as
+  `thread-target`, such as `value="panel:t1"`, to switch or repeat a target, or
+  `command="--reset"` to start a fresh child from the template). A declared page widget can also render `<lf-sample>` with an updated
   `thread-target` attribute or component key.
 
 These attributes, Invoker Commands and events apply to live samples with a direct template. The

@@ -137,9 +137,9 @@
       }
     },
     {
-      "name": "an absorbed move leaves the order the markup wrote",
+      "name": "a translated rank places its unit in place of the one it names",
       "authored": {
-        "todo": ["a", "b", "c", "d"],
+        "todo": ["n", "a", "b", "d", "c"],
         "done": ["e"]
       },
       "moves": [
@@ -147,11 +147,11 @@
           "card": "d",
           "to": "todo",
           "rank": "0i",
-          "absorbed": true
+          "translated": "201"
         }
       ],
       "order": {
-        "todo": ["a", "b", "c", "d"],
+        "todo": ["n", "a", "d", "b", "c"],
         "done": ["e"]
       }
     }

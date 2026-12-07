@@ -25,7 +25,6 @@ from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import base as harness_base_model
 from leaf.commands import hooks as hooks_model
-from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import transaction as transaction_model
@@ -185,7 +184,6 @@ def test_session_end_cannot_release_a_page_claimed_by_its_successor(page_dir):
     serving(page_dir, 41000, "session")
     record_claim(page_dir, id="predecessor")
     record_claim(page_dir, id="successor")
-    session_model.cmd_waiting(page_dir)
     sessions_model.end_harness_instance("predecessor")
     claim_record_3 = service_model.page_claim(page_dir)
     assert claim_record_3 is not None

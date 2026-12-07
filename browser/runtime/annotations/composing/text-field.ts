@@ -8,7 +8,7 @@
  * message's disabled checkbox, a rule as the rule, a table as its grid, an entity as
  * the character it names, a picture as the picture, drawn after its source while the
  * caret is in it, and a link that leaves the page with the mark the page draws after
- * one (records/declared-words.js). The syntax that produces each (backticks, asterisks,
+ * one (base/links.js). The syntax that produces each (backticks, asterisks,
  * brackets, hashes, list markers, a rule's dashes, a table's `|`s and delimiter row, an
  * escape's or a break's backslash, an entity's name, a picture's source) is hidden
  * unless the selection touches the construct, a table's while the selection is in the

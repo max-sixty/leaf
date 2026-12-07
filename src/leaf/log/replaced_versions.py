@@ -10,6 +10,9 @@ it, carries `replaced`: what the version it replaces held that the new one doesn
 - `ids` lists the ids it authored that the new one doesn't.
 - `bindings` maps each data source it bound and the new one doesn't to the contract
   it bound the source under (`data_contracts.declared_data_bindings`).
+- `ranks` maps each standing position move whose container the new version authors
+  in another order to the rank it takes there (`projection.translated_ranks`), since
+  a rank lies among the authored units of the version it was read on.
 
 A version's own markup says what it holds while it is live, so the live version's
 markup and the `replaced` records before it say what every version so far held: the
@@ -23,6 +26,7 @@ later Leaf whose vocabulary reads old markup differently reads the same history.
 """
 
 from leaf.log.events import retractions
+from leaf.log.projection import PageReading, translated_ranks
 from leaf.source.data_contracts import (
     data_document_readings,
     merge_data_document_readings,
@@ -39,17 +43,18 @@ def _bindings(reading: SourceReading) -> dict:
     return bindings
 
 
-def replaced(previous: SourceReading, current: SourceReading) -> dict:
+def replaced(previous: PageReading, current: SourceReading) -> dict:
     """The `replaced` record of `current`'s publication over `previous`."""
     kept = _bindings(current)
     return {
-        "asked": sorted(previous.asks - current.asks),
+        "asked": sorted(previous.reading.asks - current.asks),
         "ids": sorted(previous.document.ids - current.document.ids),
         "bindings": {
             source: contract
-            for source, contract in sorted(_bindings(previous).items())
+            for source, contract in sorted(_bindings(previous.reading).items())
             if source not in kept
         },
+        "ranks": translated_ranks(previous, current),
     }
 
 

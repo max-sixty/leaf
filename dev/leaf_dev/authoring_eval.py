@@ -33,7 +33,7 @@ from leaf_dev.arms import arm_python, environment, instruction_context, run_leaf
 from leaf_dev.arrangement_eval import Run, capture_phase, is_leaf, preference
 from leaf_dev.browser import shell_executable
 from leaf_dev.eval_cases import DEFAULT_VIEWPORTS, definition, stage_task_files
-from leaf_dev.sandbox import scratch
+from leaf_dev.sandbox import child_state, scratch
 from leaf_dev.sessions import run_agent
 from leaf_dev.traces import author_failure, blocks, completed, trace_summary
 
@@ -168,8 +168,8 @@ def execute(
     instructions = ("--append-system-prompt", context) if context is not None else ()
     if context is not None:
         (evidence / "instructions.txt").write_text(context)
-    with scratch(payload) as cwd:
-        page, state = cwd / "page", cwd / "state"
+    with scratch() as cwd:
+        page, state = cwd / "page", child_state(cwd)
         images = stage_task_files(
             metadata.get("files") or metadata["case"].split("/", 1)[0], cwd
         )

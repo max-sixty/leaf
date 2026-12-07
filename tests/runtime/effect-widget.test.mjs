@@ -190,7 +190,7 @@ function pushWidgetState(updates) {
                   scope: "page",
                   value,
                   restated: [],
-                  absorbed: false,
+                  rank: null,
                   stands: latestByWidget.get(widget) === event.id,
                 })),
                 actions: events.map((event) => event.id),

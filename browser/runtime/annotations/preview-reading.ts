@@ -13,7 +13,7 @@
      as a key chip or a count beside a name leaves it said, or where the name is marks
      alone that the face draws and nothing more, as a reaction's emoji, and a name its
      content gives unless it cuts a word of it short. A face that cuts none leaves
-     unsaid only the control's quiet words (`.lf-quiet`, records/declared-words.js),
+     unsaid only the control's quiet words (`.lf-quiet`, records/native-content.js),
      which the screen doesn't show, as a check's verdict beside a case's title. The
      preview reads those words alone; where key chips stand in it, the control's whole
      name heads them. A control whose face says its name and that no key reaches
@@ -200,7 +200,7 @@ type Face = {
 // with its spaces aside, as a reaction's emoji is read; `partial` says some of its words
 // or numbers don't show, so the face can't stand for a name it only begins, and `cut`
 // that some of those are words a listener hears (`heardIn`). `quiet` is the quiet words
-// a listener hears in `root` (`.lf-quiet`, records/declared-words.js), which the screen never
+// a listener hears in `root` (`.lf-quiet`, records/native-content.js), which the screen never
 // shows, so they aren't cut. `chips` are the key chips it shows, in order.
 function faceOf(root: Element, skip: Element | null = null): Face | null {
   const walker = faceWalker(root, skip);

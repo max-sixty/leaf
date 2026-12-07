@@ -167,6 +167,12 @@ import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 
 
 
+/** Opens a thread card once travel has revealed its target, returning its presentation promise or falsy when declined. */
+
+
+
+
+
 /** The margin's thread card, where the overlay draws one
  * (annotations/annotation-overlay/margin-projection.js, `threadPreview`). */
 
@@ -209,6 +215,7 @@ export function createThreadDestinations({
   arrive,
   preview = null,
 }
+
 
 
 
@@ -613,10 +620,33 @@ export function createThreadDestinations({
       if (surfaceFocusTarget(readAtom, id, { part })) return openSurface();
       // A card stands beside its passage while the passage is drawn
       // (`commentAttachment`), and a card with nowhere to stand never places. A navigation step
-      // reveals the passage as it arrives. A thread opened where the user is reveals
+      // whose target sits in an inactive tab or closed disclosure reveals the passage
+      // before opening the card so placement runs once against the drawn target, after
+      // departure is planned. A thread opened where the user is reveals
       // it here, opening the tab or disclosure that holds it, unless the caller keeps
       // every scroller still, since a tab switch scrolls its strip. A passage that stays
       // hidden leaves the thread to the primary reader.
+      if (
+        preview &&
+        navigationStep &&
+        threadTarget(readAtom, id) &&
+        !placeDrawn(readAtom, id)
+      ) {
+        let opened                                    = null;
+        const arrived = await scrollToThread(id, {
+          part,
+          focus,
+          intent,
+          departure,
+          open: () => {
+            opened = preview.open(id, { origin, card });
+            if (opened) dismissPrimary();
+            return opened;
+          },
+        });
+        if (!opened) return mayPresent() ? DECLINED : null;
+        return arrived ? threadFocusTarget(id, { part, page: true }) : null;
+      }
       const place = preview && !navigationStep ? threadTarget(readAtom, id) : null;
       if (place && scroll && !placeDrawn(readAtom, id)) {
         await reveal(place, intent).ready;

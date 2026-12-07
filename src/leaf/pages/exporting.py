@@ -326,15 +326,23 @@ def _module_urls(
     return urls | {alias: urls[path] for alias, path in aliases.items() if path in urls}
 
 
+# The fields an `activation` shares with the reply or note that put a revision live.
+PUT_LIVE = ("id", "seq", "ts", "attention", "revision", "publication", "replaced")
+
+
 def _page_log(events: list[dict]) -> list[dict]:
     """The log an export's reading folds (the module header): each action and report on
-    a page widget (`verb_writers`), each undo of one, and each stamp, which maps a
-    version to its revision and names the decisions it takes back.
+    a page widget (`verb_writers`), each undo of one, each stamp, which maps a version
+    to its revision and names the decisions it takes back, and what each revision put
+    live recorded of the one it replaced (`replaced_versions`), such as the ranks it
+    translated moves to.
 
     A widget in a message belongs to its thread, so the file leaves its actions
     out with the thread. A stamp's changelog is the agent's words to the user, so a
-    blank replaces it, since the record's schema requires text. An event's `session`
-    names the agent's session, and the page has no use for it.
+    blank replaces it, since the record's schema requires text. A reply that put a
+    revision live keeps only that record, as the `activation` a page read would have
+    appended. An event's `session` names the agent's session, and the page has no use
+    for it.
     """
     widget_state = {
         event["id"]
@@ -345,6 +353,12 @@ def _page_log(events: list[dict]) -> list[dict]:
     for event in events:
         if event["kind"] == "note":
             event = {**event, "text": " "}
+        elif "replaced" in event:
+            event = {
+                **{key: event[key] for key in PUT_LIVE},
+                "author": "page",
+                "kind": "activation",
+            }
         elif not (event["id"] in widget_state or event.get("undoes") in widget_state):
             continue
         page_log.append(

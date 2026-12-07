@@ -630,10 +630,11 @@ export function createThreadPreview({
   };
   // Whether the user is on the entry the card hangs from, which the margin's keys ask
   // (`openerKeys`), so their reflection follows the card as it opens, closes, moves or
-  // hangs from another control while focus stays where it is.
+  // hangs from another control while focus stays where it is. Focus is checked before
+  // visibility so unrelated focus moves force no layout.
   const onOpener = (get          ) => {
-    const target = opener(get);
-    return Boolean(target) && focused(get) === target;
+    const control = selection(get)?.control;
+    return Boolean(control && focused(get) === control && control.checkVisibility());
   };
   // Moved as the card's own nodes change, as it is built and as it is shown or made
   // inert to fade out, so a reading of its tab stops asks them again (base/state-atom.js,
@@ -657,6 +658,7 @@ export function createThreadPreview({
     const at = focused(get);
     return (
       at !== null &&
+      under(at, preview) &&
       Boolean(opener(get)) &&
       stopsBeside(get, preview, at, side).length === 0
     );
@@ -870,14 +872,17 @@ export function createThreadPreview({
   // The line a card on `side` keeps still now (the header's rule): the edge it is
   // attached by, but beside its subject its own line, the top of its reply box
   // (`underReply`), while the user writes words in that box, where they are
-  // (readings/user-place.js, `focusPlace`), and no error covers them (transport/errors.js). Also where
-  // they are, if in the card, whether they type there, whether they write words in its
-  // reply box, and whether the card stands beside its subject.
+  // (readings/user-place.js, `focusPlace`), and no error covers them (transport/errors.js). Also
+  // whether they type in the card, whether they write words in its reply box, and whether
+  // the card stands beside its subject.
   function keptLine(side      ) {
-    const place = focusPlace();
-    const at = place && under(place, preview) ? place : null;
-    const typing = typesText(at);
-    const words = closestAcross(at, ".lf-thread-reply")?.querySelector(TEXT_FIELD);
+    const active = focused(readAtom);
+    const typing = Boolean(
+      active && under(active, preview) && typesText(active) && focusPlace(),
+    );
+    const words = typing
+      ? closestAcross(active, ".lf-thread-reply")?.querySelector(TEXT_FIELD)
+      : null;
     const writing =
       typing &&
       Boolean(words && "value" in words && words.value) &&
@@ -885,7 +890,7 @@ export function createThreadPreview({
     const beside = side === "left" || side === "right";
     const line                          =
       writing && beside ? "line" : attachedEdge(side);
-    return { line, typing, writing, at, beside };
+    return { line, typing, writing, beside };
   }
 
   // How much of the card stands under its own line, which a card beside its subject
@@ -911,7 +916,9 @@ export function createThreadPreview({
   function endNewsMoves(session         ) {
     const { side } = session.side.capture();
     if (!side) return false;
-    const { line, at } = keptLine(side);
+    const { line } = keptLine(side);
+    const active = focused(readAtom);
+    const at = active && under(active, preview) ? focusPlace() : null;
     const inReply = Boolean(at && closestAcross(standingAt(at), ".lf-thread-reply"));
     return line !== "top"
       ? !inReply
@@ -1289,6 +1296,10 @@ export function createThreadPreview({
         // comment box's field when opened by Send (`session.sent`).
         const anew = !session.followed;
         if (anew) session.followed = true;
+        // Read shadow reach before writing placement, visibility and clip properties so
+        // style writes stay batched before `withheldFocus` reads visibility.
+        const region = boundary.cut;
+        const reach = region ? shadowReach() : 0;
         // A drag the grip carried ends where the placement stands the card.
         placementDriver.stand(position);
         carry.placed();
@@ -1296,19 +1307,13 @@ export function createThreadPreview({
         const card = placementDriver.clientBox(position);
         if (anew && session.sent) cardMotion.play(card, scale.y, session.sent.field);
         preview.style.removeProperty("visibility");
-        session.withheldFocus?.();
-        session.withheldFocus = null;
-        session.away = card.bottom <= boundary.top || card.top >= boundary.bottom;
-        cardAway.set(session.away);
         // Leaving with what it is about, the card passes under the chrome, which stacks
         // over it, and a reading region it stands in cuts it at the region's edge as it
         // cuts the words, as does the edge of a block its row has crossed (`cut`). An
         // edge further out than the card paints cuts nothing, and stands at that reach,
         // so a scroll that moves it there writes nothing. Each
         // edge's cut is its own property, which the card's clip reads (annotation-chrome.css).
-        const region = boundary.cut;
         if (region) {
-          const reach = shadowReach();
           const cuts = {
             "--lf-cut-top": (region.top - card.top) / scale.y,
             "--lf-cut-right": (card.right - region.right) / scale.x,
@@ -1318,6 +1323,10 @@ export function createThreadPreview({
           for (const [edge, cut] of Object.entries(cuts))
             preview.style.setProperty(edge, layoutPx(Math.max(cut, -reach)));
         } else for (const edge of CUT_EDGES) preview.style.removeProperty(edge);
+        session.withheldFocus?.();
+        session.withheldFocus = null;
+        session.away = card.bottom <= boundary.top || card.top >= boundary.bottom;
+        cardAway.set(session.away);
         if (!session.answering?.())
           keepThreadLanding(previewList.querySelector(".lf-page-thread"));
         session.settled?.();

@@ -696,7 +696,7 @@ def test_page_fixture_opens_without_firefox_console_warnings(
     page = open_page(firefox_browser, serve(source))
     # A sample starts its page as it nears the window, so every one starts first.
     render_checks_model.start_near_work(page)
-    for sample in page.locator("lf-sample:has(> template[data-sample])").all():
+    for sample in page.locator("lf-sample:has(template[data-sample])").all():
         open_views_holding(page, sample)
         sample.scroll_into_view_if_needed()
         expect(

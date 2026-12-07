@@ -24,9 +24,9 @@ ANSWER_INSTRUCTION = (
 WAIT_BATCH_OUTPUT_INSTRUCTION = (
     "Print one page's complete ordered batch, thread context, and response "
     "requirements as an immutable delivery, whose `acknowledge` says how to confirm "
-    "it. `leaf delivery read <id>` reads that same delivery. Where the harness's hook "
-    "carries input into the turn, as in Claude Code, print one line naming the page "
-    "with new input instead, and end."
+    "it. `leaf delivery read <id>` rereads that same delivery without confirming it. "
+    "Where the harness's hook carries input into the turn, as in Claude Code, print "
+    "one line naming the page with new input instead, and end."
 )
 
 # The name grammars, declared in the kernel registry's `$names`, which the browser
@@ -269,7 +269,7 @@ DATA_INPUTS_SCHEMA = {
             },
             **dict.fromkeys(INPUT_BINDINGS, _ATTRIBUTE_NAME),
             # The element property the runtime sets to the delivered value
-            # (host/element-data.js, "Bound values").
+            # (host/widget-seat.js).
             "property": _SET_PROPERTY,
             # The widget attribute holding the receipt of the source's run that
             # produced the value written in the element's content.

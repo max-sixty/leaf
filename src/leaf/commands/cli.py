@@ -1008,43 +1008,36 @@ def interactions(
 @page.command(short_help="Connect a page to this session.")
 # Renew after claiming so taking over an older-protocol page renews it too.
 @page_argument(renew=False)
-@click.option(
-    "--manual-delivery",
-    is_flag=True,
-    help="claim for an explicit leaf wait watcher instead of preparing harness delivery",
-)
-def claim(page_dir: Path, manual_delivery: bool) -> dict:
+def claim(page_dir: Path) -> dict:
     """Connect PAGE's updates to this session without starting or stopping its server.
 
     Delivery is ready before ownership moves; renewing an older page protocol
     still restarts a running server under this Leaf. Also activates saved source,
     reopens a closed page, and reports `on_user`, `on_agent`, and `source_error`.
-    A watch another session runs on PAGE stops watching it. --manual-delivery
-    leaves delivery to your explicit leaf wait.
+    A watch another session runs on PAGE stops watching it.
     """
     from leaf.base.findings import note
     from leaf.base.harness import session_harness
     from leaf.pages.hosting import cmd_claim, handoff_page
     from leaf.pages.vendoring import renew_layer
 
-    result = cmd_claim(page_dir, manual_delivery=manual_delivery)
+    result = cmd_claim(page_dir)
     if unready := renew_layer(page_dir, session_harness()):
         note(unready)
     return {**result, **handoff_page(page_dir)}
 
 
-@cli.group(short_help="Read a delivery by its id, or confirm one explicitly.")
+@cli.group(short_help="Read a delivery by its id, and confirm you received it.")
 def delivery() -> None:
     """Read a delivery that Leaf names by its id instead of printing it, as a
-    `<leaf-delivery>` pointer, or confirm one whose `receipt` is `required`.
+    `<leaf-delivery>` pointer, and confirm you received it.
 
-    Run `leaf delivery read <id>` and follow each part's `next` command; reading
-    the single or final part confirms receipt automatically (`receipt: "confirmed"`).
-    Pass `--no-ack` for read-only inspection. Confirming a delivery marks its
-    updates Delivered for the user."""
+    Run `leaf delivery read <id>`, and each part's `next` command until none is
+    left, then follow the `acknowledge` instruction the last part carries.
+    Confirming a delivery marks its updates Delivered for the user."""
 
 
-@delivery.command("read", short_help="Print a delivery, confirming on the final part.")
+@delivery.command("read", short_help="Print a delivery, one part at a time.")
 @click.argument("delivery_id", metavar="DELIVERY_ID")
 @click.option(
     "--part",
@@ -1052,30 +1045,21 @@ def delivery() -> None:
     default=1,
     help="this numbered part of a large delivery",
 )
-@click.option(
-    "--no-ack",
-    is_flag=True,
-    help="print without confirming receipt (for read-only inspection)",
-)
-def delivery_read(delivery_id: str, part: int, no_ack: bool) -> dict:
-    """Print DELIVERY_ID, or one part of a large one.
+def delivery_read(delivery_id: str, part: int) -> dict:
+    """Print DELIVERY_ID, or one part of a large one, without confirming it.
 
-    Each non-final part prints `receipt: "pending_parts"` with the next command in
-    `next`. For pointer deliveries, the single or final part confirms receipt
-    automatically (`receipt: "confirmed"`, `acknowledge: null`) unless `--no-ack` is
-    given; deliveries with their own `acknowledge` instruction (such as `leaf wait`)
-    and `--no-ack` reads print `receipt: "required"` with `acknowledge`."""
-    from leaf.commands.delivery_ack import cmd_delivery_read
+    Each part except the last gives the command for the next part in `next`; the
+    last gives in `acknowledge` how to confirm the delivery."""
+    from leaf.agents.delivery import cmd_delivery_read
 
-    return cmd_delivery_read(delivery_id, part=part, no_ack=no_ack)
+    return cmd_delivery_read(delivery_id, part=part)
 
 
-@delivery.command("ack", short_help="Confirm receipt of a delivery explicitly.")
+@delivery.command("ack", short_help="Confirm you have read a whole delivery.")
 @click.argument("delivery_id", metavar="DELIVERY_ID")
 def delivery_ack(delivery_id: str) -> None:
     """Confirm that every part of DELIVERY_ID is in your context, so its updates
-    read Delivered. Needed only when `receipt` is `required` (`leaf wait`, Codex
-    inline hooks, or `leaf delivery read --no-ack`)."""
+    read Delivered."""
     from leaf.commands.delivery_ack import cmd_delivery_ack
 
     cmd_delivery_ack(delivery_id)

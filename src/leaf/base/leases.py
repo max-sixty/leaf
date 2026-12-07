@@ -239,16 +239,12 @@ def adapter_is_live(session_id: str) -> bool:
     return lock_is_held(adapter_lease_path(session_id))
 
 
-def take_wait_lease(path: Path, *, supersede: bool = False, explicit: bool = False):
+def take_wait_lease(path: Path, *, supersede: bool = False):
     """Take a lease that holds the page protocol this Leaf speaks, which
     `lease_speaks_here` reads: a watch's wait lease, or a session's forks lane
     (`take_lane`). `take_lease`, or `supersede_lease` from a live holder where
-    `supersede` says to. An explicit `leaf wait` (`session.cmd_wait`) marks the
-    lease `explicit` so `explicit_wait_started` distinguishes it from a harness's
-    mid-turn hook watch and dates when the wait began."""
-    speaks = (
-        f"{kernel_protocol()} explicit" if explicit else str(kernel_protocol())
-    ).encode()
+    `supersede` says to."""
+    speaks = str(kernel_protocol()).encode()
     if supersede:
         return supersede_lease(path, speaks)
 
@@ -270,26 +266,6 @@ def wait_is_live(page_dir: Path | None, session_id: str | None) -> bool:
     return lease_speaks_here(waiter_lease_path(page_dir, session_id))
 
 
-def explicit_wait_started(page_dir: Path | None, session_id: str | None) -> int | None:
-    """When an explicit `leaf wait` (`session.cmd_wait`) that speaks this Leaf's
-    protocol or a later one took this ownership scope's wait lease, in
-    nanoseconds since the epoch, or None when no such lease is held."""
-    lease_path = waiter_lease_path(page_dir, session_id)
-    if not (lease_path and lock_is_held(lease_path)):
-        return None
-    try:
-        with open(lease_path, "rb") as record:
-            tokens = record.read().split()
-            mtime_ns = os.fstat(record.fileno()).st_mtime_ns
-    except OSError:
-        return None
-    return (
-        mtime_ns
-        if len(tokens) >= 2 and tokens[1] == b"explicit" and _speaks_here(tokens)
-        else None
-    )
-
-
 def lane_path(session_id: str) -> Path:
     return session_file(session_id, "fork-lane")
 
@@ -306,24 +282,6 @@ def lane_up(session_id: str) -> bool:
     return lease_speaks_here(lane_path(session_id))
 
 
-def _lease_tokens(lease_path: Path | None) -> list[bytes] | None:
-    if not (lease_path and lock_is_held(lease_path)):
-        return None
-    try:
-        return lease_path.read_bytes().split()
-    except OSError:
-        return None
-
-
-def _speaks_here(tokens: list[bytes]) -> bool:
-    if not tokens:
-        return False
-    try:
-        return int(tokens[0]) >= kernel_protocol()
-    except ValueError:
-        return False
-
-
 def carrier_path(session_id: str) -> Path:
     return session_file(session_id, "completion-carrier")
 
@@ -337,5 +295,9 @@ def carrier_up(session_id: str) -> bool:
 def lease_speaks_here(lease_path: Path | None) -> bool:
     """Whether a lease `take_wait_lease` took at `lease_path` is held now by a
     process whose Leaf speaks this Leaf's page protocol or a later one."""
-    tokens = _lease_tokens(lease_path)
-    return tokens is not None and _speaks_here(tokens)
+    if not (lease_path and lock_is_held(lease_path)):
+        return False
+    try:
+        return int(lease_path.read_bytes()) >= kernel_protocol()
+    except (OSError, ValueError):
+        return False

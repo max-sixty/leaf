@@ -26,6 +26,7 @@ from leaf.base.files import (
 from leaf.base.rows import compact_activity
 from leaf.log.event_log import read_events
 from leaf.log.projection import page_reading
+from leaf.records.activity import source_handed_over
 from leaf.records.revisioning import activate_source
 from leaf.records.transaction import PageTransaction
 from leaf.serving.drafts import read_drafts
@@ -182,17 +183,15 @@ class LivePage:
             )
             # Valid saves activate live immediately; a failing save keeps the last
             # valid revision live and surfaces `source_error` only once handed over
-            # (`presence.page_handed_over`), the same boundary `HandoverPass` waits
+            # (`activity.source_handed_over`), the same boundary `HandoverPass` waits
             # on, so mid-turn multi-edit tears don't flash an error in the browser.
             source_error = (
                 activation.error
                 if activation.error is not None
-                and presence_model.page_handed_over(
-                    self.page_dir,
+                and source_handed_over(
                     context.presence,
                     context.work.turn,
                     version_written(self.page_dir),
-                    page.events,
                 )
                 else None
             )

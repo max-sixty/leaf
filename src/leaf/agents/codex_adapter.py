@@ -230,8 +230,8 @@ def offer_queued_delivery(codex_path: str, session_id: str) -> bool:
     # before this acceptance is recorded leaves the offer to be queued again rather
     # than risk losing it. A turn that acknowledges the first pointer before then
     # accepts it (`codex.confirm_codex_pointer`); otherwise Codex runs a turn
-    # for each, and the second one's `delivery read` or `delivery ack` says it
-    # repeats the first (`delivery.earlier_pickup`).
+    # for each, and the second one's `delivery ack` says it repeats the first
+    # (`delivery.earlier_pickup`).
     accept_codex_delivery(session_id, prepared.payload["id"], None)
     _wake_desktop_queue(session_id)
     return True

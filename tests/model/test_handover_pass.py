@@ -6,7 +6,8 @@ import json
 import os
 import signal
 import subprocess
-from datetime import datetime, timedelta
+import threading
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -14,16 +15,19 @@ from typing import Any
 import pytest
 from interact_support import (
     FLOW_PAGE,
+    STATED_TIMEOUT,
     acknowledged_through,
+    activity_reading,
     append_carried_log_record,
     append_command,
     continued,
     declare_data_input,
     declare_open,
+    declared,
     delivered,
     inlined,
     last_deliverable_seq,
-    stamp,
+    serving,
     state_json,
     working,
 )
@@ -31,15 +35,12 @@ from interact_support import (
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
 from leaf.agents import wake as wake_model
-from leaf.base import harness as harness_model
-from leaf.base import leases as leases_model
 from leaf.base import sessions as sessions_model
 from leaf.base.files import latest_revision
 from leaf.base.findings import Finding
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
-from leaf.log import event_log as event_log_model
 from leaf.log.event_log import read_events
 from leaf.log.interaction_log import read_interactions
 from leaf.records import page_data as page_data_model
@@ -183,190 +184,48 @@ def test_a_turn_reads_once_however_often_it_saved(pass_page):
     assert len(pass_page.reads) == 2
 
 
-def test_an_explicit_wait_hands_over_prior_saves_only_while_a_hook_watch_does_not(
-    pass_page,
-):
-    """A harness's mid-turn hook watch holds the session wait lease without handing
-    saves over. An explicit `leaf wait` hands over saves written at or before the
-    wait began (with no log write), while later saves made while a watcher already
-    waits stay suppressed until the turn ends."""
-    save(pass_page.dir, "mid-turn edit")
-    harness = harness_model.session_harness()
-    assert harness is not None
-
-    hook_watch = session_model.Watch(harness)
-    assert hook_watch.acquire(supersede=True)
-    try:
-        assert leases_model.wait_is_live(pass_page.dir, harness.session)
-        assert (
-            leases_model.explicit_wait_started(pass_page.dir, harness.session) is None
-        )
-        pass_page.passes.look()
-        assert pass_page.reads == []
-    finally:
-        hook_watch.release()
-
-    events_before = read_events(pass_page.dir)
-    explicit_wait = session_model.Watch(harness)
-    assert explicit_wait.acquire(explicit=True)
-    try:
-        assert leases_model.wait_is_live(pass_page.dir, harness.session)
-        wait_started = leases_model.explicit_wait_started(
-            pass_page.dir, harness.session
-        )
-        assert wait_started is not None
-        pass_page.passes.look()
-        assert len(pass_page.reads) == 1
-        assert read_events(pass_page.dir) == events_before
-
-        # A save written after the explicit wait already began (such as a page task
-        # editing while a Codex watcher sits in `leaf wait`) stays suppressed.
-        save(pass_page.dir, "later edit while watcher waits")
-        later = wait_started + 10_000_000
-        os.utime(pass_page.dir / "index.html", ns=(later, later))
-        pass_page.passes.look()
-        assert len(pass_page.reads) == 1
-
-        # A hook watch superseding the explicit wait clears the explicit marker.
-        superseded = session_model.Watch(harness)
-        assert superseded.acquire(supersede=True)
-        try:
-            assert (
-                leases_model.explicit_wait_started(pass_page.dir, harness.session)
-                is None
-            )
-        finally:
-            superseded.release()
-    finally:
-        explicit_wait.release()
-
-    sessions_model.close_session_turn("s1")
-    pass_page.passes.look()
-    assert len(pass_page.reads) == 2
-
-
-def test_explicit_wait_hands_over_subsequent_batches_on_settlement_only(
+def test_work_in_hand_waits_and_leaf_wait_hands_over_in_its_turn(
     pass_page, monkeypatch
 ):
-    """While an explicit `leaf wait` lease is held across batches (as in Codex
-    watcher mode where the watcher re-waits before the page task edits), mid-edit
-    saves and progress starts stay suppressed; an agent reply, stamp (`note`), or
-    terminal `todo_status` hands the preceding save over, and later edits suppress
-    again. Without an explicit wait lease, a mid-turn agent reply does not hand
-    the turn's edits over early."""
-    harness = harness_model.session_harness()
-    assert harness is not None
-    base = datetime.now().astimezone().replace(microsecond=0) + timedelta(seconds=2)
-    clock = [base]
-    monkeypatch.setattr(
-        event_log_model,
-        "now_iso",
-        lambda: clock[0].isoformat(timespec="milliseconds"),
-    )
-    monkeypatch.setattr(handover_pass_model.time, "time", lambda: clock[0].timestamp())
-
-    def at(seconds: int) -> int:
-        clock[0] = base + timedelta(seconds=seconds)
-        return int(clock[0].timestamp() * 1_000_000_000)
-
-    def save_at(words: str, seconds: int) -> None:
-        save(pass_page.dir, words)
-        ns = at(seconds)
-        os.utime(pass_page.dir / "index.html", ns=(ns, ns))
-
-    # Control: without an explicit wait lease (normal running turn), an agent reply
-    # mid-turn keeps turn-scoped coalescing intact until the turn closes.
-    save_at("normal turn edit", 1)
-    comment = append_command(
-        pass_page.dir,
-        {"kind": "comment", "author": "user", "text": "revise this", "revision": 1},
-    )
-    at(2)
-    thread_model.post_reply(
-        pass_page.dir, {"parent": comment["id"], "responds": comment["id"]}, "Replied."
-    )
-    pass_page.passes.look()
-    assert pass_page.reads == []
-
-    # Start an explicit wait lease dated ahead of subsequent page-task saves.
-    explicit_wait = session_model.Watch(harness)
-    assert explicit_wait.acquire(explicit=True)
-    try:
-        lease_path = leases_model.waiter_lease_path(pass_page.dir, harness.session)
-        assert lease_path is not None
-        wait_ns = at(3)
-        os.utime(lease_path, ns=(wait_ns, wait_ns))
-
-        # Batch 2: mid-edit save and progress `start` after `wait_started` stay suppressed.
-        at(4)
-        followup = append_command(
-            pass_page.dir,
-            {
-                "kind": "reply",
-                "author": "user",
-                "parent": comment["id"],
-                "text": "also update copy",
-                "revision": latest_revision(pass_page.dir),
-            },
-        )
-        save_at("batch 2 mid-edit", 5)
-        at(6)
-        start = working(pass_page.dir, "editing batch 2")
-        pass_page.passes.look()
-        assert pass_page.reads == []
-
-        # Answering the thread hands batch 2's save over immediately.
-        at(7)
-        thread_model.post_reply(
-            pass_page.dir,
-            {"parent": comment["id"], "responds": followup["id"]},
-            "Updated copy.",
-        )
-        pass_page.passes.look()
-        assert len(pass_page.reads) == 1
-
-        # Batch 3: a newer save after that reply is suppressed again until settled.
-        save_at("batch 3 mid-edit", 8)
-        pass_page.passes.look()
-        assert len(pass_page.reads) == 1
-
-        # Stamping (`note`) hands batch 3 over.
-        at(9)
-        stamp(pass_page.dir, "batch 3 stamped")
-        pass_page.passes.look()
-        assert len(pass_page.reads) == 2
-
-        # Batch 4: a newer save after the stamp stays suppressed until the to-do ends.
-        save_at("batch 4 mid-edit", 10)
-        pass_page.passes.look()
-        assert len(pass_page.reads) == 2
-
-        at(11)
-        append_command(
-            pass_page.dir,
-            {
-                "kind": "todo_status",
-                "author": "agent",
-                "todo": start["item"],
-                "state": "done",
-                "detail": "finished",
-            },
-        )
-        pass_page.passes.look()
-        assert len(pass_page.reads) == 3
-    finally:
-        explicit_wait.release()
-
-
-def test_work_in_hand_waits_and_a_page_declared_open_is_read_in_its_turn(pass_page):
-    """Where no hook closes the turn record, the agent's own declaration hands over."""
+    """Where no hook closes the turn record, entering `leaf wait` declares the page
+    open, putting down lingering starts and handing over prior saves."""
+    serving(pass_page.dir, 1)
     item = working(pass_page.dir, "editing the cutover note")
     save(pass_page.dir, "handed over")
     pass_page.passes.look()
     assert pass_page.reads == [], item
-    declare_open(pass_page.dir)
-    pass_page.passes.look()
-    assert len(pass_page.reads) == 1
+
+    waiting = threading.Event()
+    release = threading.Event()
+    await_news = session_model.Watch.await_news
+
+    def entered_wait(watch, mark, *args, **kwargs):
+        waiting.set()
+        release.wait(STATED_TIMEOUT)
+        return await_news(watch, mark, timeout=0)
+
+    monkeypatch.setattr(session_model.Watch, "await_news", entered_wait)
+    outcome = []
+    waiter = threading.Thread(
+        target=lambda: outcome.append(session_model.cmd_wait(pass_page.dir))
+    )
+    waiter.start()
+    try:
+        assert waiting.wait(STATED_TIMEOUT), "cmd_wait never entered wait"
+        assert declared(pass_page.dir)["state"] == "open"
+        assert declared(pass_page.dir)["ts"] is not None
+        assert activity_reading(pass_page.dir)["state"] != "running"
+        pass_page.passes.look()
+        assert len(pass_page.reads) == 1
+        append_carried_log_record(
+            pass_page.dir,
+            {"kind": "comment", "author": "user", "text": "done waiting"},
+        )
+    finally:
+        release.set()
+        waiter.join(timeout=STATED_TIMEOUT)
+    assert not waiter.is_alive()
+    assert outcome == [0]
 
 
 def test_a_save_reaches_a_reading_with_no_tab_open_to_activate_it(pass_page):
@@ -387,6 +246,7 @@ def test_a_data_update_after_the_declaration_still_hands_the_version_over(pass_p
     data takes back no declaration and holds off no reading."""
     # The save that binds the data, which a tab makes live.
     declare_data_input(pass_page.dir, "builds", {"type": "array"})
+    activate_source(pass_page.dir)
     declare_open(pass_page.dir)
     page_data_model.cmd_data_set(pass_page.dir, "builds", ["green"])
     pass_page.passes.look()
@@ -397,9 +257,10 @@ def test_a_declaration_in_the_millisecond_of_the_save_hands_it_over(pass_page):
     """The declaration keeps its time to the millisecond, so a save later in the same
     millisecond was made before it."""
     write_unread(pass_page.dir, "handed over at once")
+    activate_source(pass_page.dir)
     status = declare_open(pass_page.dir)
-    declared = round(datetime.fromisoformat(status["ts"]).timestamp() * 1000)
-    saved = declared * 1_000_000 + 999_999
+    declared_ms = round(datetime.fromisoformat(status["ts"]).timestamp() * 1000)
+    saved = declared_ms * 1_000_000 + 999_999
     os.utime(pass_page.dir / "index.html", ns=(saved, saved))
     pass_page.passes.look()
     assert len(pass_page.reads) == 1

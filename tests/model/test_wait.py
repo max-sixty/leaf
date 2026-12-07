@@ -184,14 +184,12 @@ def test_wait_repeats_a_stable_transport_neutral_batch_until_ack(page_dir, sessi
     assert (event["id"], event["seq"], event["text"]) == ("c1", 1, "hi")
     assert acknowledged_through(page_dir) == 0
 
-    # Plain `delivery read` on a `leaf wait` delivery never auto-confirms and keeps
-    # the `&& leaf wait` rearm instruction intact.
+    # Rereading does not confirm receipt either.
     reread = CliRunner().invoke(
         cli_model.cli, ["delivery", "read", first_payload["id"]]
     )
     assert reread.exit_code == 0, reread.output
     assert json.loads(reread.output) == first_payload
-    assert first_payload["receipt"] == "required"
     invalid = CliRunner().invoke(cli_model.cli, ["delivery", "read", "../status"])
     assert invalid.exit_code != 0
     assert "invalid delivery id" in invalid.output
@@ -206,12 +204,7 @@ def test_wait_repeats_a_stable_transport_neutral_batch_until_ack(page_dir, sessi
         "events": [{**event, "answer": {**event["answer"], "ref": retry_ref}}],
     }
     assert retry_payload["id"] != first_payload["id"]
-    assert (
-        delivery_model.reader_envelope(
-            delivery_model.read_delivery(first_payload["id"])
-        )
-        == first_payload
-    )
+    assert delivery_model.read_delivery(first_payload["id"]) == first_payload
     pickups = [e for e in events_model.read_events(page_dir) if e["kind"] == "pickup"]
     assert pickups == []
 
@@ -1011,30 +1004,98 @@ def test_a_watch_an_older_leaf_runs_takes_no_input(tmp_path, monkeypatch):
     watch, since that watch can't read those pages, so admission nudges the session
     past it; a Leaf at the same or an earlier protocol reads it as live."""
     path = tmp_path / "wait"
-    speaks = kernel_protocol()
     lease = leases_model.take_wait_lease(path)
     try:
         monkeypatch.setattr(leases_model, "waiter_lease_path", lambda *_: path)
         assert leases_model.wait_is_live(None, "s1")
-        assert leases_model.explicit_wait_started(None, "s1") is None
-        with monkeypatch.context() as scoped:
-            scoped.setattr(leases_model, "kernel_protocol", lambda: speaks + 1)
-            assert not leases_model.wait_is_live(None, "s1")
-            scoped.setattr(leases_model, "kernel_protocol", lambda: speaks - 1)
-            assert leases_model.wait_is_live(None, "s1")
+        speaks = kernel_protocol()
+        monkeypatch.setattr(leases_model, "kernel_protocol", lambda: speaks + 1)
+        assert not leases_model.wait_is_live(None, "s1")
+        monkeypatch.setattr(leases_model, "kernel_protocol", lambda: speaks - 1)
+        assert leases_model.wait_is_live(None, "s1")
     finally:
         leases_model.release_lease(lease)
 
-    explicit = leases_model.take_wait_lease(path, explicit=True)
+
+def test_wait_declares_open_on_held_pages_and_never_reopens_closed(
+    claimed, tmp_path, monkeypatch
+):
+    """Entering `leaf wait` writes `status: open` once on each held non-closed page
+    (clearing lingering starts) and never reopens a held `closed` page or writes
+    status in a bare-shell wait."""
+    serving(claimed, 1)
+    working(claimed, "drafting reply")
+    closed = tmp_path / "closed"
+    vendoring_model.cmd_init(closed)
+    serving(closed, 2)
+    transaction_model.claim_page(closed)
+    declare_idle(closed)
+    closed_events = events_model.read_events(closed)
+
+    waiting = threading.Event()
+    release = threading.Event()
+    passes = []
+    await_news = session_model.Watch.await_news
+
+    def entered_wait(watch, mark, *args, **kwargs):
+        passes.append(mark)
+        waiting.set()
+        release.wait(STATED_TIMEOUT)
+        return await_news(watch, mark, timeout=0)
+
+    monkeypatch.setattr(session_model.Watch, "await_news", entered_wait)
+    outcome = []
+    waiter = threading.Thread(target=lambda: outcome.append(session_model.cmd_wait()))
+    waiter.start()
     try:
-        assert leases_model.wait_is_live(None, "s1")
-        assert leases_model.explicit_wait_started(None, "s1") == path.stat().st_mtime_ns
-        with monkeypatch.context() as scoped:
-            scoped.setattr(leases_model, "kernel_protocol", lambda: speaks + 1)
-            assert not leases_model.wait_is_live(None, "s1")
-            assert leases_model.explicit_wait_started(None, "s1") is None
+        assert waiting.wait(STATED_TIMEOUT), "cmd_wait never entered wait"
+        status_events = [
+            e for e in events_model.read_events(claimed) if e["kind"] == "status"
+        ]
+        assert len(status_events) == 1
+        assert status_events[0]["state"] == "open"
+        assert activity_reading(claimed)["state"] != "running"
+        # Closed sibling was never reopened or written to.
+        assert events_model.read_events(closed) == closed_events
+        assert declared(closed)["state"] == "closed"
+        append_carried_log_record(
+            claimed, {"kind": "comment", "author": "user", "text": "next"}
+        )
     finally:
-        leases_model.release_lease(explicit)
+        release.set()
+        waiter.join(timeout=STATED_TIMEOUT)
+    assert not waiter.is_alive()
+    assert outcome == [0]
+    # Only one status event was written for the entire wait.
+    assert (
+        len([e for e in events_model.read_events(claimed) if e["kind"] == "status"])
+        == 1
+    )
+
+    # A bare-shell wait on an unclaimed page writes no agent status event.
+    unclaimed = tmp_path / "unclaimed"
+    vendoring_model.cmd_init(unclaimed)
+    serving(unclaimed, 3)
+    for name in harness_model.IDENTITY_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+    waiting.clear()
+    release.clear()
+    bare_outcome = []
+    bare_waiter = threading.Thread(
+        target=lambda: bare_outcome.append(session_model.cmd_wait(unclaimed))
+    )
+    bare_waiter.start()
+    try:
+        assert waiting.wait(STATED_TIMEOUT), "bare cmd_wait never entered wait"
+        assert events_model.read_events(unclaimed) == []
+        append_carried_log_record(
+            unclaimed, {"kind": "comment", "author": "user", "text": "bare"}
+        )
+    finally:
+        release.set()
+        bare_waiter.join(timeout=STATED_TIMEOUT)
+    assert not bare_waiter.is_alive()
+    assert bare_outcome == [0]
 
 
 @pytest.mark.parametrize("newer_ends", [False, True])

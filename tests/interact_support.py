@@ -2749,11 +2749,23 @@ def consume_pending_input(session_id):
     return payload
 
 
+_CLAIM_ONLY = (
+    "import sys; from pathlib import Path; "
+    "from leaf.records.transaction import claim_page; "
+    "assert claim_page(Path(sys.argv[1]))"
+)
+
+
+def claim_only_command(page: Path) -> str:
+    """Publish ownership without preparing a Codex adapter, for direct-wait tests."""
+    return shlex.join([sys.executable, "-c", _CLAIM_ONLY, str(page)])
+
+
 def claim_and_wait_command(page: Path) -> str:
     """Explicit ownership handoff followed by its ordinary observing wait."""
     return (
-        shlex.join([*LEAF_COMMAND, "page", "claim", str(page), "--manual-delivery"])
-        + " >/dev/null && "
+        claim_only_command(page)
+        + " && "
         + shlex.join([*LEAF_COMMAND, "wait", str(page)])
     )
 

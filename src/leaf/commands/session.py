@@ -4,6 +4,7 @@ A watch discovers its pages before loading delivery or page projections, and
 loads the HTTP server only to revive a dead one. Status writes use those same
 projections without importing a server. Receipt remains `delivery`'s."""
 
+import contextlib
 import shlex
 import time
 from collections.abc import Callable, Sequence
@@ -39,7 +40,7 @@ from leaf.log.event_log import write_json_line
 from leaf.log.file_changes import FileChanges, target_paths
 from leaf.log.interaction_log import record_command, record_watch
 from leaf.records.activity import blocking_obligations, unanswered
-from leaf.records.event_contracts import set_status
+from leaf.records.event_contracts import set_status, write_refusal
 from leaf.records.transaction import PageTransaction, owned_pages, unacknowledged
 from leaf.source.page_inputs import outside_inputs, page_input, page_reading, page_roots
 
@@ -231,14 +232,13 @@ class Watch:
         self.changes = None
         self.change_pages = None
 
-    def acquire(self, *, supersede: bool = False, explicit: bool = False) -> bool:
+    def acquire(self, *, supersede: bool = False) -> bool:
         """Hold the session lease, or every explicitly watched standalone page,
-        taking it from a live holder where `supersede` says to. `explicit` marks an
-        explicit `leaf wait` lease (`leases.explicit_wait_started`)."""
+        taking it from a live holder where `supersede` says to."""
         if self.leases:
             return True
         for path in self.lease_paths:
-            lease = take_wait_lease(path, supersede=supersede, explicit=explicit)
+            lease = take_wait_lease(path, supersede=supersede)
             if lease is None:
                 self.release()
                 return False
@@ -519,8 +519,8 @@ def wait_acknowledgement(
 
 
 def delivery_record(reading: PageTick, harness: Harness | None) -> dict:
-    """Freeze a watcher reading and present its bounded first part, keeping receipt
-    required until the reader runs `leaf delivery ack`."""
+    """Freeze a watcher reading and present its bounded first part, as `delivery
+    read` prints it."""
     from leaf.agents.delivery import batch_data, delivery_reading, freeze_delivery
 
     payload = freeze_delivery(
@@ -656,6 +656,21 @@ def wake_line(
     )
 
 
+def _declare_open(readings: Sequence[PageTick], harness: Harness) -> None:
+    """Declare each held non-closed page open before blocking in `leaf wait`,
+    handing over prior saves (`activity.source_handed_over`) and putting down
+    lingering starts (`todos.item_starts`)."""
+    for reading in readings:
+        if write_refusal(reading.page_dir) is not None:
+            continue
+        with (
+            contextlib.suppress(FileNotFoundError),
+            PageTransaction(reading.page_dir) as page,
+        ):
+            if page.watch_state(harness) == "watching":
+                set_status(page, "open")
+
+
 def cmd_wait(page_dir: Path | None = None) -> int:
     """Watch for the next batch.
 
@@ -669,7 +684,7 @@ def cmd_wait(page_dir: Path | None = None) -> int:
     harness = session_harness()
     explicit = (page_dir,) if page_dir else ()
     watch = Watch(harness, pages=explicit)
-    if not watch.acquire(explicit=True):
+    if not watch.acquire():
         target = "this session" if harness else ", ".join(map(str, explicit))
         note(Finding("wait-active", values={"target": target}))
         return 2
@@ -688,6 +703,7 @@ def cmd_wait(page_dir: Path | None = None) -> int:
         write_json_line(with_held(delivery_record(reading, harness)))
         return True
 
+    opened = False
     try:
         while watch.holds():
             mark = watch.mark()
@@ -698,6 +714,10 @@ def cmd_wait(page_dir: Path | None = None) -> int:
                 return reading.outcome
             if not reading.live:
                 return _ended_watch(reading.readings, page_dir, harness)
+            if harness is not None and not opened:
+                _declare_open(reading.live, harness)
+                opened = True
+                continue
             watch.await_news(mark)
         note(Finding("watch-taken-over"))
         return 2

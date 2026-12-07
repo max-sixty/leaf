@@ -579,16 +579,11 @@ def preparing_delivery(harness: Harness) -> contextlib.AbstractContextManager:
     return preparing_adapter(harness)
 
 
-def claim_for_harness(
-    page_dir: Path, harness: Harness, *, manual_delivery: bool = False
-) -> None:
+def claim_for_harness(page_dir: Path, harness: Harness) -> None:
     """Prepare `harness`'s delivery and publish its claim on `page_dir`."""
     claim = prepare_claim(harness, page_dir)
-    preparation = (
-        contextlib.nullcontext() if manual_delivery else preparing_delivery(harness)
-    )
     with (
-        preparation,
+        preparing_delivery(harness),
         PageTransaction(page_dir) as page,
         page.publishing_claim(claim),
     ):
@@ -635,18 +630,12 @@ def handoff_page(page_dir: Path) -> dict:
     }
 
 
-def cmd_claim(page_dir: Path, *, manual_delivery: bool = False) -> dict:
-    """Connect delivery before publishing ownership, without starting a server.
-
-    An explicit watcher claims with manual_delivery before its first wait, in the
-    same turn, and only a prompt hook serving a page again prepares an adapter
-    (`reconnect`), so this interval leaves delivery to that watcher; once its wait is
-    live, ordinary serving and reclaiming preserve the selected watch.
-    """
+def cmd_claim(page_dir: Path) -> dict:
+    """Connect delivery before publishing ownership, without starting a server."""
     harness = session_harness()
     if harness is None:
         raise Refused("only an agent session can claim a page")
-    claim_for_harness(page_dir, harness, manual_delivery=manual_delivery)
+    claim_for_harness(page_dir, harness)
     return {"session": harness.session}
 
 

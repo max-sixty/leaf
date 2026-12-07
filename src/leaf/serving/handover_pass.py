@@ -6,21 +6,14 @@ quick edit can hand the page over without it. So the server reads the version it
 and the agent hears what it found at its next delivery.
 
 **What starts a reading.** A live claimant has handed the page over
-(`presence.page_handed_over` / `activity.source_handed_over`, the same handover
-boundary the served state uses to surface a failing save's `source_error`), no
-file its version is built from has been written for `QUIET_S`
-(`version_written`), and its live version is not the one the latest reading read.
-A handover is the turn's end, as the activity fold reads it
-(`presence.claimant_reading`), an explicit `leaf wait` started at or after the
-save (`leases.explicit_wait_started`, as in manual wait loops or initial Codex
-watcher handoff), an agent reply, stamp, or terminal to-do status at or after
-the save while that explicit wait holds (`activity.explicit_handover_at`, as
-when a Codex watcher's page task finishes a later batch while leaving mid-edit
-saves and mid-turn hook watches suppressed), or an open `status` declaration
-after its last save (such as reopening a closed page or the website harness
-ending a turn), whichever its harness records first: a turn record can close
-only as the session ends, if at all. Log timestamps keep millisecond precision,
-so one in the millisecond of the save counts as after it. Saves
+(`activity.source_handed_over`, the same handover boundary the served state uses to
+surface a failing save's `source_error`), no file its version
+is built from has been written for `QUIET_S` (`version_written`), and its live version
+is not the one the latest reading read. A handover is the turn's end, as the activity
+fold reads it (`presence.claimant_reading`), or a `status: open` declaration (from
+`leaf wait` or a host) after its last save, whichever its harness records first: a
+turn record can close only as the session ends, if at all. The declaration keeps its time to
+the millisecond, so one made in the millisecond of the save counts as after it. Saves
 inside a turn coalesce into the one reading at its handover, and `QUIET_S` coalesces
 saves that keep landing after it, such as a build the agent left running. The server
 makes a save live only once a reading is due, so on a page with no tab open the saves
@@ -79,12 +72,13 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from leaf.agents.presence import claimant_reading, page_handed_over
+from leaf.agents.presence import claimant_reading
 from leaf.agents.wake import wake_page
 from leaf.base.findings import Finding
 from leaf.base.harness import detached_environment
 from leaf.log.event_log import read_events
 from leaf.log.interaction_log import note
+from leaf.records.activity import source_handed_over
 from leaf.records.event_contracts import append_admitted
 from leaf.records.render_reading import read_reading, write_reading
 from leaf.records.revisioning import activate_source
@@ -302,12 +296,11 @@ class HandoverPass:
         source = source_readings(page_dir)[0]
         if source == self.settled:
             return
-        events = read_events(page_dir)
-        present, turn = claimant_reading(page_dir, events)
+        present, turn = claimant_reading(page_dir, read_events(page_dir))
         if present["session_alive"] and present["status"]["state"] != "closed":
             saved = version_written(page_dir)
             if (
-                not page_handed_over(page_dir, present, turn, saved, events)
+                not source_handed_over(present, turn, saved)
                 or time.time() - saved / 1e9 < QUIET_S
             ):
                 return

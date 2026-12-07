@@ -202,8 +202,3 @@ summary from before a compaction, doesn't carry its rules.
   protocol change broke, or resuming another session's page.
 - `references/extending-leaf.md`: when writing a custom widget, page script helper,
   theme, or package.
-
-### Set up a Codex connection
-
-- `references/codex-watcher.md`: only after the user explicitly authorizes a
-  visible Codex watcher task. Follow it before handing over the page.

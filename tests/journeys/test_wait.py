@@ -194,6 +194,7 @@ from interact_support import (
     append_carried_log_record,
     available_loopback_port,
     claim_and_wait_command,
+    claim_only_command,
     declare_idle,
     held_selection,
     page_state,
@@ -280,8 +281,8 @@ def test_wait_revival_cannot_take_a_page_back_after_claim_transfer(
     hosting_model.handoff_page(page)
     selected = page.parent / "selected"
     first = under_codex(
-        shlex.join([*LEAF_COMMAND, "page", "claim", str(page), "--manual-delivery"])
-        + " >/dev/null && "
+        claim_only_command(page)
+        + " && "
         + shlex.join(held_selection(selected, page, "wait", str(page))),
         codex_env | {"CODEX_THREAD_ID": "leaf-watcher-1"},
         stdin=subprocess.PIPE,
@@ -581,8 +582,8 @@ def test_a_claim_transfer_stops_a_waiter_already_inside_a_poll(
     hosting_model.handoff_page(page)
     selected = page.parent / "waiter-selected-page"
     first = under_codex(
-        shlex.join([*LEAF_COMMAND, "page", "claim", str(page), "--manual-delivery"])
-        + " >/dev/null && "
+        claim_only_command(page)
+        + " && "
         + shlex.join(held_selection(selected, page, "wait", str(page))),
         codex_env | {"CODEX_THREAD_ID": "leaf-watcher-1"},
         stdin=subprocess.PIPE,

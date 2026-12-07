@@ -11,12 +11,7 @@ from typing import TYPE_CHECKING
 
 from leaf.base.files import file_stamp, latest_revision
 from leaf.base.harness import claim_harness
-from leaf.base.leases import (
-    explicit_wait_started,
-    lock_is_held,
-    wait_is_live,
-    waiter_lease_path,
-)
+from leaf.base.leases import lock_is_held, wait_is_live, waiter_lease_path
 from leaf.base.machine import pid_alive
 from leaf.base.page_memory import memo
 from leaf.base.refusals import PageUnreadable, reading_page
@@ -30,8 +25,6 @@ from leaf.records.activity import (
     claimant_turn,
     declaration,
     declared_at,
-    explicit_handover_at,
-    source_handed_over,
     undeclared,
 )
 from leaf.records.transaction import (
@@ -469,28 +462,6 @@ def claimant_reading(page_dir: Path, events: list) -> tuple[dict, Turn]:
         present, declared_at(present, events), datetime.fromisoformat(now_iso())
     )
     return present, turn
-
-
-def page_handed_over(
-    page_dir: Path, present: dict, turn: Turn, saved: int, events: list
-) -> bool:
-    """Whether `page_dir`'s claimant has handed over a source saved at `saved`
-    (`activity.source_handed_over`), including when an explicit `leaf wait` lease
-    started at or after `saved` (manual wait loops and initial Codex watcher
-    handoff) or an agent settled work (`activity.explicit_handover_at`) at or after
-    `saved` while that explicit wait holds (subsequent Codex watcher batches,
-    without handing over mid-edit saves or a harness's mid-turn hook watch)."""
-    wait_started = (
-        explicit_wait_started(
-            page_dir, present["claim_session"] if present["session_alive"] else None
-        )
-        if turn.running and present["listening"]
-        else None
-    )
-    answered_at = explicit_handover_at(events) if wait_started is not None else None
-    return source_handed_over(
-        present, turn, saved, wait_started=wait_started, answered_at=answered_at
-    )
 
 
 def read_work(page_dir: Path, events: list) -> "WorkState":

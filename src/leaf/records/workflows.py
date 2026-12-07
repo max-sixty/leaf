@@ -340,8 +340,9 @@ def handed_over(
     A start in force (`todos.item_starts`) holds an update it names, and a start running
     on an open to-do over a widget holds that widget's actions delivered before it, as
     the work the to-do answers. A `status` declaration in the log (such as
-    `leaf page close` or reopening a closed page) ends every start before it, so the
-    updates they named are no longer in hand. The workflow names the start holding it as `start`,
+    `leaf page close`, `leaf wait` entering wait, or reopening a closed page) ends every
+    start before it, so the updates they named are no longer in hand. The workflow names
+    the start holding it as `start`,
     which `activity` takes off before serving.
 
     This is one interaction-scoped projection over the document and log: a harness

@@ -4,7 +4,6 @@ delivery:
   format: leaf-delivery/74
   id: <delivery>
   created_at: <time>
-  receipt: required
   acknowledge: >-
     If the output was cut off, reread it with `leaf delivery read <delivery>` and
     follow any `next` commands. Then, before any other work, start `leaf delivery

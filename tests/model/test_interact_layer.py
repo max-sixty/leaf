@@ -611,6 +611,14 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
         0,
         None,
     )
+    # Retired `page open` and `page claim --manual-delivery` are no longer accepted.
+    assert runner.invoke(cli_model.cli, ["page", "open", str(page_dir)]).exit_code == 2
+    assert (
+        runner.invoke(
+            cli_model.cli, ["page", "claim", str(page_dir), "--manual-delivery"]
+        ).exit_code
+        == 2
+    )
 
     # The comment's id is the thread's; --title names it in the same command.
     opened = written(
@@ -896,7 +904,6 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         "skills/leaf/references/authoring-on-me.md",
         "skills/leaf/references/authoring-evidence.md",
         "skills/leaf/references/authoring-revisions.md",
-        "skills/leaf/references/codex-watcher.md",
         "skills/leaf/references/conversation-loop.md",
         "skills/leaf/references/threads.md",
         "skills/leaf/references/harnesses.md",

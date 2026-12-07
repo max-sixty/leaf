@@ -263,8 +263,8 @@ hides is translated too, so an undo that reveals it finds it where the user left
 
 Undo takes back any move, one the new markup already shows included, which can leave
 the screen as it was. The door refuses a move made on an older revision whose
-container the newest one authors differently, since its rank lies among that older
-revision's units.
+container the newest one authors differently, or into which a revision since
+translated a move, since its rank lies among the ranks that older revision showed.
 
 ### Widget answers
 

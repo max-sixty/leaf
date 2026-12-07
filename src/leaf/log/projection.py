@@ -650,17 +650,11 @@ def folded_positions(
         for index, unit in enumerate(units)
     }
     where = {unit: container for container, units in order.items() for unit in units}
-    moves = sorted(
-        (
-            (unit, entry)
-            for (_owner, unit, action), entry in projection.desired_by_owner.get(
-                owner, ()
-            )
-            if action == verb
-        ),
-        key=lambda item: item[1][0]["seq"],
-    )
-    for unit, (event, _spec) in moves:
+    for (_owner, unit, action), (event, _spec) in projection.desired_by_owner.get(
+        owner, ()
+    ):
+        if action != verb:
+            continue
         destination = event["detail"]["value"]
         if destination not in order or unit not in ranks:
             continue

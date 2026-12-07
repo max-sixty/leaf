@@ -1208,10 +1208,11 @@ def test_a_drop_made_before_its_column_was_translated_is_refused(page_dir):
     drop an old tab makes on r1, between a and x there, would land after x, so the
     door refuses it."""
     _drop_x_between_a_and_b(page_dir)
-    _write_board(page_dir, "nabc")
+    _write_board(page_dir, "nabc", "x")
     publish(page_dir)
-    _write_board(page_dir, "abc")
+    _write_board(page_dir, "abc", "x")
     publish(page_dir)
+    assert _todo_order(page_dir) == ["a", "x", "b", "c"]
     with pytest.raises(events_model.EventRefused) as refused:
         _move(page_dir, "c", "c-todo", "19")
     assert refused_on(refused.value).code == "stale-move"

@@ -855,7 +855,7 @@ def test_each_shape_of_obligation_leads_with_its_question_and_joins_its_cells(
             cells = page.locator(f"#{group}").evaluate(
                 r"""el => {
                      const px = (v) => parseFloat(v) || 0;
-                     const flat = (n) => [...n.children].flatMap((c) => c.localName === 'div' && (c.hasAttribute('data-lf-gen') || c.style.display === 'contents') ? flat(c) : [c]);
+                     const flat = (n) => [...n.children].flatMap((c) => getComputedStyle(c).display === 'contents' ? flat(c) : [c]);
                      const kids = flat(el).filter((c) => c.checkVisibility());
                      return kids.map((c, i) => {
                        const s = getComputedStyle(c);
@@ -1237,7 +1237,7 @@ def test_a_group_on_a_wide_page_draws_its_cells_to_its_own_frame(browser, serve)
           const group = document.getElementById(id);
           const box = group.getBoundingClientRect();
           const inner = box.right - parseFloat(getComputedStyle(group).borderRightWidth);
-          const flat = (n) => [...n.children].flatMap((c) => c.localName === 'div' && (c.hasAttribute('data-lf-gen') || c.style.display === 'contents') ? flat(c) : [c]);
+          const flat = (n) => [...n.children].flatMap((c) => getComputedStyle(c).display === 'contents' ? flat(c) : [c]);
           const cells = flat(group).filter((cell) => cell.checkVisibility());
           const prose = group.closest('lf-group').querySelector(':scope > p');
           return {
@@ -1547,7 +1547,7 @@ def test_a_group_of_bare_labels_reads_as_a_question_about_the_page(browser, serv
       const s = getComputedStyle(el);
       const inner = el.getBoundingClientRect().width
         - parseFloat(s.borderLeftWidth) - parseFloat(s.borderRightWidth);
-      const flat = (n) => [...n.children].flatMap((c) => c.localName === 'div' && (c.hasAttribute('data-lf-gen') || c.style.display === 'contents') ? flat(c) : [c]);
+      const flat = (n) => [...n.children].flatMap((c) => getComputedStyle(c).display === 'contents' ? flat(c) : [c]);
       const cells = flat(el).filter((c) => c.checkVisibility());
       return cells.length > 2
         && cells.every((c) => Math.abs(c.getBoundingClientRect().width - inner) < 0.5);

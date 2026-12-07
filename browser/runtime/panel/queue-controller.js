@@ -32,7 +32,6 @@ import { planAtom, queuesAtom,             } from "../state/queue-api.js";
 import {
   carriesObligation,
   emptyOnList,
-  onListLoading,
   itemEnding,
   itemNoun,
   itemOutcome,
@@ -880,7 +879,7 @@ export function createQueueController({
       props: {
         kind: "list",
         plans: [],
-        loading: onListLoading(get(queuesAtom).phase),
+        loading: get(queuesAtom).phase === "waiting",
         empty: items.length ? null : emptyListText("me", get),
         groups,
       },
@@ -967,7 +966,7 @@ export function createQueueController({
       props: {
         kind: "list",
         plans: planCardsProps(goals, get),
-        loading: onListLoading(get(queuesAtom).phase),
+        loading: get(queuesAtom).phase === "waiting",
         empty: goals.length || agent.length ? null : emptyListText(agentLabel, get),
         groups,
       },

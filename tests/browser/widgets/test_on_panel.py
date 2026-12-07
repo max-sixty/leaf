@@ -467,34 +467,45 @@ WALKED_PAGE = leaf_page(
 
 
 @pytest.mark.parametrize(
-    ("route", "key", "loading", "row"),
+    ("route", "key", "first_read", "waiting", "row"),
     [
-        ("queue", "Shift+m", "Loading On Me", ".lf-fp-on-item"),
-        ("threads", "Shift+t", "Loading current threads", ".lf-fp-thread"),
+        ("queue", "Shift+m", "held", "Loading On Me", ".lf-fp-on-item"),
+        (
+            "queue",
+            "Shift+m",
+            "refused",
+            "while the server is offline",
+            ".lf-fp-on-item",
+        ),
+        ("threads", "Shift+t", "held", "Loading current threads", ".lf-fp-thread"),
     ],
 )
 @pytest.mark.parametrize("browser_fixture", ["browser", "firefox_browser"])
 def test_a_list_opened_before_its_reading_arrives_grows_to_its_rows(
-    request, browser_fixture, serve, route, key, loading, row
+    request, browser_fixture, serve, route, key, first_read, waiting, row
 ):
-    """On Me or Threads opened while the page's state is still on its way says that it
-    loads, and once its reading arrives the view grows to show its rows, rather than
-    holding the height of the line that said so."""
+    """On Me or Threads opened before the page's state has come, while the read is on
+    its way or after one failed, says so, and once the reading arrives the view grows
+    to show its rows, rather than holding the height of the line it opened with."""
     url = serve(WALKED_PAGE)
     for section in ("ask-2-h", "ask-5-h"):
         ask_in_thread(serve.page_dir, section, f"Can you check {section}?")
     held = []
     browser = primed(
         request.getfixturevalue(browser_fixture),
-        lambda page: page.route("**/api/state*", lambda route: held.append(route)),
+        lambda page: page.route(
+            "**/api/state*",
+            refuse if first_read == "refused" else lambda r: held.append(r),
+        ),
     )
     page = open_page(browser, url, upgraded=False)
     resized(page, 1000, 560)
-    holding(page, held, 1, "the page's state")
+    if first_read == "held":
+        holding(page, held, 1, "the page's state")
     page.keyboard.press("g")
     page.keyboard.press(key)
     view = page.locator(panel_view(route))
-    expect(view).to_contain_text(loading)
+    expect(view).to_contain_text(waiting)
     page.unroute("**/api/state*")
     for held_route in held:
         held_route.continue_()

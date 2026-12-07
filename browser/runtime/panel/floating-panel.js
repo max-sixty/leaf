@@ -986,6 +986,9 @@ export function createFloatingPanel({
   // - `row`: the menu leads to it by a row of the page's controls, which the panel then
   //   opens itself, those rows leading the menu in this order.
   // - `at`: the row a list opens at (`focusView`).
+  // - `listed`: whether what it lists has arrived with the page's state. Until then it
+  //   fits what it shows without holding that height (`holdRoom`), so the rows that
+  //   arrive, after a wait or a failed read and its retry, set the height it holds.
   // - `keys`: the page's keys it acts on itself while it stands, and `claims`, those it
   //   rests (`panel-keyboard-controller.ts`).
   // Route keys and nesting parents (`panelRouteKey`, `panelRouteOver`, `pathToRoute`)
@@ -1016,6 +1019,7 @@ export function createFloatingPanel({
       // It opens on its first thread, so Enter there opens a conversation whether or
       // not Drafts stands over it.
       at: ".lf-fp-thread",
+      listed: inventoried,
       keys: [
         {
           id: "panel.floating.threads.find",
@@ -1033,6 +1037,7 @@ export function createFloatingPanel({
       title: (_route, get) => tabLabel(get(store.atom).queueTab, get(agentAtom)),
       quiet: () => true,
       nominate: (_route, collection, parts) => nominateAsked(collection, parts),
+      listed: (get) => get(queuesAtom).phase === "ready",
     },
     leaves: {
       title: () => "All pages",
@@ -1383,6 +1388,10 @@ export function createFloatingPanel({
     stage,
     getTop: () => getTrail().at(-1),
     getOpening: () => opening,
+    listed: () => {
+      const top = getTrail().at(-1);
+      return !top || (VIEWS[top.view].listed?.(readAtom) ?? true);
+    },
     openView: () => openView(),
     shownView: () => shownView(),
     readCorner,

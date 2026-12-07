@@ -26,7 +26,7 @@ import psutil
 
 from leaf.base.harnesses.claude_code import claude_code_config
 from leaf.base.harnesses.codex import codex_home as host_codex_home
-from leaf_dev.arms import arm_python, environment
+from leaf_dev.arms import environment
 
 
 def codex_program() -> Path:
@@ -156,81 +156,10 @@ def claude_environment(home: Path, **extra: str) -> dict[str, str]:
     return env
 
 
-def retire_sessions(payload: Path, state: Path) -> None:
-    """End this sample's generations, join detached delivery retirement and stop
-    the page servers it started.
-
-    The arm owns its records and leases, so its interpreter applies its canonical
-    lifecycle transition. A private App Server ending does not end persisted-chat
-    ownership. Take each adapter's lease, then its startup lock: the former joins
-    the watch, and the latter joins the final writes its retirement makes after
-    releasing that lease. Then stop each server this state home's rows name and
-    wait for its lease: a session's server would otherwise outlive the session by
-    its orphan grace, and a persistent one until it noticed its page gone, writing
-    into the state home while `scratch` removes it. No native session or server
-    may still use this state home.
-    """
-    # Startup can fail before anything uses this isolated state home.
-    if not state.exists() or not any(state.iterdir()):
-        return
-    subprocess.run(
-        [
-            *arm_python(payload),
-            "-c",
-            """
-import json
-from leaf.base.sessions import SESSION_SUFFIX, end_session
-from leaf.base.state import flocked, state_home
-from leaf.base.leases import adapter_lease_path
-from leaf.agents.codex_adapter import adapter_start_lock_path
-from leaf.pages.hosting import cmd_stop
-from leaf.agents.presence import live_servers
-
-sessions = state_home() / "sessions"
-for path in sessions.glob(f"*.{SESSION_SUFFIX}"):
-    session = json.loads(path.read_text())["id"]
-    end_session(session)
-    with flocked(adapter_lease_path(session)), flocked(adapter_start_lock_path(session)):
-        pass
-for page, _row, _service in list(live_servers()):
-    cmd_stop(page)
-""",
-        ],
-        env=environment(XDG_STATE_HOME=str(state)),
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-
-
-# Isolation variables that tie a child (and anything it detaches) to its
-# scratch directory or state home, without matching a developer's PWD.
-_OWNED_VARIABLES = (
-    "XDG_STATE_HOME",
-    "HOME",
-    "CODEX_HOME",
-    "PI_CODING_AGENT_DIR",
-    "XDG_CONFIG_HOME",
-)
-
-
-def _under_any(value: str, roots: tuple[Path, ...]) -> bool:
-    if not value or not os.path.isabs(value):
-        return False
-    try:
-        resolved = Path(value).resolve()
-    except (OSError, ValueError):
-        return False
-    return any(resolved.is_relative_to(root) for root in roots)
-
-
-def stop_left_running(*roots: Path) -> list[str]:
-    """Stop every process whose isolation variables sit under `roots`, and name each.
-
-    Resolves symlinks on both sides, excludes this process, and gives each
-    matched process 10 s to exit on SIGTERM before SIGKILL.
-    """
-    resolved = tuple(root.resolve() for root in roots)
+def stop_left_running(root: Path) -> list[str]:
+    """Stop every other process whose `HOME` or `XDG_STATE_HOME` lies under `root`,
+    and name each. Gives matched processes 10 s to exit on SIGTERM before SIGKILL."""
+    resolved = root.resolve()
     pid = os.getpid()
     left: list[psutil.Process] = []
     for process in psutil.process_iter():
@@ -240,7 +169,11 @@ def stop_left_running(*roots: Path) -> list[str]:
             env = process.environ()
         except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
             continue
-        if any(_under_any(env.get(name, ""), resolved) for name in _OWNED_VARIABLES):
+        if any(
+            Path(value).resolve().is_relative_to(resolved)
+            for name in ("HOME", "XDG_STATE_HOME")
+            if (value := env.get(name))
+        ):
             left.append(process)
     commands: list[str] = []
     for process in left:
@@ -268,38 +201,28 @@ def child_home(cwd: Path) -> Path:
     return cwd.with_name(f"{cwd.name}-home")
 
 
+def child_state(cwd: Path) -> Path:
+    """The child's `XDG_STATE_HOME`, at its `HOME`'s default `.local/state` so
+    the skill's literal `~/.local/state/leaf/pages/` lands in `state_home()/pages`."""
+    return child_home(cwd) / ".local" / "state"
+
+
 @contextmanager
-def scratch(payload: Path | None = None, *, state: Path | None = None):
+def scratch():
     """Own a scenario's cwd and sibling credential home until scoring ends.
 
-    A Leaf-owning sample supplies its arm and, when outside the cwd, its state
-    home. On exit, `scratch` retires native session resources in that state home
-    and stops any remaining processes tied to the temporary directory or state
-    home (`stop_left_running`) before deleting the directory. HTML samples and
-    nested readers sharing a parent's state omit the arm and own only their
-    workspace.
+    Stops every process whose `HOME` or `XDG_STATE_HOME` lies under the temporary
+    directory (`stop_left_running`) before deleting it.
     """
     with tempfile.TemporaryDirectory(prefix="leaf-eval-") as directory:
         root = Path(directory)
         work = root / "cwd"
         work.mkdir()
+        child_home(work).mkdir(mode=0o700)
         try:
             yield work
         finally:
-            try:
-                if payload is not None:
-                    retire_sessions(
-                        payload, state if state is not None else work / "state"
-                    )
-            finally:
-                if left := stop_left_running(
-                    root, *((state,) if state is not None else ())
-                ):
-                    click.echo(
-                        "Stopped what the session left running:\n"
-                        + "\n".join(f"  {command}" for command in left),
-                        err=True,
-                    )
+            stop_left_running(root)
 
 
 def authoring_sandbox(*owned: Path) -> str:

@@ -215,7 +215,7 @@ def markdown_dialect(message: bool, html: bool = False):
             parser.core.ruler.before("github-tasklists", "raw_html", _raw_html)
     else:
         parser.core.ruler.before("text_join", "file_formulas", _file_formulas)
-    parser.core.ruler.after("block", "blank_lines", _blank_lines)
+        parser.core.ruler.after("block", "blank_lines", _blank_lines)
     assert parser.linkify is not None
     parser.linkify.set({"fuzzy_link": False})
     # The browser accepts syntax first, then removes unsafe link destinations while

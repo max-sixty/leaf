@@ -990,10 +990,7 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
         {
             "before": large_src[0],
             "density": "2",
-            "focus-x": "300",
-            "focus-y": "200",
-            "focus-width": "200",
-            "focus-height": "200",
+            "focus": "300 200 200 200",
         },
     )
     expect(shot.locator(".lf-error")).to_have_count(0)
@@ -1037,14 +1034,14 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
     assert replaced["mask"] == ""
     # A focus arriving while that pair's mask encodes asks for a pair of its own,
     # which is refused, and the shot draws no frames beside the refusal.
-    restate(shot, {"focus-x": "900"}, read=False)
+    restate(shot, {"focus": "900 200 200 200"}, read=False)
     error = "focus 900,200 200×200 CSS px falls outside its captured images"
     expect(shot.locator(".lf-error")).to_contain_text(error)
     reported_browser_errors(page, error)
     assert shot.evaluate(painted) == {"ground": "", "mask": ""}
     page.evaluate("window.releaseShotMasks()")
     # Correcting the focus alone recovers.
-    restate(shot, {"focus-x": "300"})
+    restate(shot, {"focus": "300 200 200 200"})
     expect(shot.locator(".lf-error")).to_have_count(0)
     expect(pixels).to_be_focused()
     expect(pixels).to_have_attribute("aria-checked", "true")

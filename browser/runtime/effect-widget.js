@@ -115,6 +115,10 @@
      (state/tab-store.js). What a seat starts with, the report of its first draw, is not
      written. An element with no id keeps nothing.
 
+   `options.methods` defines methods on the element's prototype that forward each call's
+   returned message through `MemberSets()`, queuing while no seat stands just as a
+   writable member does.
+
    `options.statics` are the class's static members Leaf reads off a widget's class,
    such as `answered` (extending-leaf.md).
 
@@ -356,6 +360,7 @@ export const authoredProps = {
 
 
 // The options of a widget whose component takes `Props` and hears `Msg`.
+
 
 
 
@@ -1527,10 +1532,18 @@ export function defineWidget                                  (
 
    ,
   ...[
-    { arranges = false, statics, inputs, properties = [], members = {} } = {},
+    {
+      arranges = false,
+      statics,
+      inputs,
+      properties = [],
+      members = {},
+      methods = {},
+    } = {},
   ]
 ) {
   const named = Object.entries(members);
+  const methodEntries = Object.entries(methods);
   // A widget with members stands the `Members` owner over its component, which reports
   // them there (Members, above).
   const reported = named.length > 0;
@@ -1545,9 +1558,14 @@ export function defineWidget                                  (
     throw new TypeError(
       `defineWidget: ${tag} has members, so its component reads Members`,
     );
-  for (const [name] of named)
+  const seen = new Set        (properties);
+  for (const [name] of [...named, ...methodEntries]) {
     if (name in HTMLElement.prototype || (DECLARED                     ).includes(name))
       throw new TypeError(`defineWidget: every element has a property ${name}`);
+    if (seen.has(name))
+      throw new TypeError(`defineWidget: duplicate property ${name} on ${tag}`);
+    seen.add(name);
+  }
   // Whether the component draws the author's children itself (`authoredProps`).
   const places = definition.props?.fields?.authored === authoredProps.authored;
   const keptNames = named.flatMap(([name, { kept }]) => (kept ? [name] : []));
@@ -1895,22 +1913,21 @@ export function defineWidget                                  (
         });
       for (const [name, { set }] of named)
         Object.defineProperty(this.prototype, name, {
+          configurable: true,
           get(                                 ) {
             return this.#values.get(name);
           },
           ...(set && {
             set(                                   value         ) {
-              const message = set(value);
-              if (this.#failed) return;
-              if (!this.#emit) this.#held.push(message);
-              else {
-                this.#emit(message);
-                // A message can redraw the view though its update keeps the Model, as
-                // a Command it starts does for a view that asks `isRunning`, or fail it.
-                this.#redraws();
-              }
+              this.#send(set(value));
             },
           }),
+        });
+      for (const [name, method] of methodEntries)
+        Object.defineProperty(this.prototype, name, {
+          value(                                   ...args         ) {
+            this.#send(method(...args));
+          },
         });
     }
 
@@ -2287,6 +2304,19 @@ export function defineWidget                                  (
         if (this.#seat === seat) this.dispatchEvent(new PendingTaskEvent(first));
       });
       return seat;
+    }
+
+    // Sends a message from a writable member or method through `MemberSets`, or holds
+    // it until `MemberSets` stands.
+    #send(message     ) {
+      if (this.#failed) return;
+      if (!this.#emit) this.#held.push(message);
+      else {
+        this.#emit(message);
+        // A message can redraw the view though its update keeps the Model, as
+        // a Command it starts does for a view that asks `isRunning`, or fail it.
+        this.#redraws();
+      }
     }
 
     // `MemberSets` standing, or gone.

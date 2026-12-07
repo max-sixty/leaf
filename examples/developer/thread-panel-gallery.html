@@ -44,7 +44,7 @@
         "summary-sample": { id: "c1a39980", surface: "panel" },
       };
       for (const [id, target] of Object.entries(views))
-        document.getElementById(id).threadTarget = target;
+        document.getElementById(id).showThread(target.id, { surface: target.surface });
     </script>
   </head>
   <body>

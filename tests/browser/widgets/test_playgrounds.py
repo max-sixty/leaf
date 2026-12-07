@@ -2183,3 +2183,119 @@ def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_shows_de
         "cutoff": "42rem",
         "design": "a",
     }
+
+
+def test_preset_updates_fields_and_slices_in_one_undo_step_with_synthesized_output(
+    browser, serve
+):
+    """A preset targeting both form fields and declared slices (with optional `editor`)
+    applies both in one Undo step, tracks `aria-pressed`, and synthesizes
+    `<lf-playground-output>` when `instruction` is set from script."""
+    url = serve(
+        leaf_page(
+            "Slice presets",
+            """
+<lf-group id="lab-ask" label="Choose a layout"><h1 id="lab-ask-h">Choose a layout</h1>
+<lf-playground id="lab">
+  <aside>
+    <fieldset id="tone">
+      <legend>Tone</legend>
+      <label><input type="radio" name="tone" value="calm" checked /> Calm</label>
+      <label><input type="radio" name="tone" value="bold" /> Bold</label>
+    </fieldset>
+  </aside>
+  <lf-playground-preset id="preset-calm" label="Calm grid">
+    <lf-playground-setting for="tone" value="calm"></lf-playground-setting>
+    <lf-playground-setting for="layout" value="grid"></lf-playground-setting>
+  </lf-playground-preset>
+  <lf-playground-preset id="preset-bold" label="Bold stack">
+    <lf-playground-setting for="tone" value="bold"></lf-playground-setting>
+    <lf-playground-setting for="layout" value="stack"></lf-playground-setting>
+  </lf-playground-preset>
+  <p id="stage">calm / grid</p>
+</lf-playground>
+</lf-group>
+""",
+            head='<script type="module" src="/page/lab.js"></script>',
+        ),
+        page_files={
+            "lab.js": """
+import { whileInterfaceConnected } from "/runtime/widget-api.js";
+const lab = document.getElementById('lab');
+const stage = document.getElementById('stage');
+whileInterfaceConnected(lab, (signal) => {
+  const render = () => {
+    const values = lab.values;
+    if (!values || values.layout === undefined) return;
+    const { tone, layout } = values;
+    const summary = `${tone} / ${layout}`;
+    if (stage.textContent !== summary) stage.textContent = summary;
+    lab.instruction = `Use ${tone} tone with ${layout} layout.`;
+  };
+  lab.slices = {
+    layout: { default: 'grid' },
+  };
+  lab.addEventListener('change', render, { signal });
+  render();
+});
+"""
+        },
+    )
+    page = open_page(browser, url)
+    lab = page.locator("#lab")
+
+    calm = lab.get_by_role("button", name="Calm grid", exact=True)
+    bold = lab.get_by_role("button", name="Bold stack", exact=True)
+    expect(calm).to_have_attribute("aria-pressed", "true")
+    expect(bold).to_have_attribute("aria-pressed", "false")
+    expect(lab.locator("lf-playground-output")).to_have_text(
+        "Use calm tone with grid layout."
+    )
+
+    bold.click()
+    expect(page.locator("#stage")).to_have_text("bold / stack")
+    expect(lab.locator("lf-playground-output")).to_have_text(
+        "Use bold tone with stack layout."
+    )
+    expect(bold).to_have_attribute("aria-pressed", "true")
+    expect(calm).to_have_attribute("aria-pressed", "false")
+
+    undo(page)
+    expect(page.locator("#stage")).to_have_text("calm / grid")
+    expect(lab.locator("lf-playground-output")).to_have_text(
+        "Use calm tone with grid layout."
+    )
+    expect(calm).to_have_attribute("aria-pressed", "true")
+    expect(bold).to_have_attribute("aria-pressed", "false")
+
+
+def test_playground_reports_unknown_preset_for_and_missing_instruction_at_load(
+    browser, serve
+):
+    """After presentation, a field-only playground reports an unknown preset `for`
+    (such as a typo) and a playground missing both `<lf-playground-output>` and
+    `playground.instruction` reports that refusal through `reportFailure`."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Broken playground setup",
+                """
+<lf-group id="broken-ask" label="Broken setup"><h1 id="broken-h">Broken setup</h1>
+<lf-playground id="broken-lab">
+  <aside><label>Threshold <input type="number" name="threshold" value="5" /></label></aside>
+  <lf-playground-preset id="preset-strict" label="Strict">
+    <lf-playground-setting for="cutoff" value="10"></lf-playground-setting>
+  </lf-playground-preset>
+  <p>Preview</p>
+</lf-playground>
+</lf-group>
+""",
+            )
+        ),
+    )
+    consume_browser_errors(
+        page,
+        "preset Strict names no field or slice cutoff",
+        "lf-playground needs an <lf-playground-output> or playground.instruction",
+    )

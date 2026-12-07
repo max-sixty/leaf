@@ -1,9 +1,10 @@
 /* The collection's totals, drawn by an Effect UI component (runtime/effect-widget.js) from
- * the members' supplied scalars, never their rendered labels or patch text, and read
- * again as a revision's members connect. Unavailable snapshots stay apart from the
- * known totals. */
+ * the members' effective counts (explicit attributes or child `<lf-diff>` summaries), and
+ * read again as a revision's members connect or a child diff updates. Unavailable
+ * snapshots stay apart from the known totals. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { watchWorktreeDiffs, worktreeCounts } from "./lf-worktree.js";
 
 const WorktreeDiffsProps = Schema.Struct({
   ...widgetProps,
@@ -60,23 +61,30 @@ const WorktreeDiffs = Html.component({
 });
 
 defineWidget("lf-worktree-diffs", WorktreeDiffs, {
-  inputs: (host) => {
+  inputs: (host, { reread, signal }) => {
     const members = [...host.querySelectorAll(":scope > lf-worktree")];
-    const known = members.filter(
-      (member) => member.getAttribute("status") !== "unavailable",
-    );
-    const sum = (attribute: string) =>
-      known.reduce(
-        (total, member) => total + Number(member.getAttribute(attribute) ?? 0),
-        0,
-      );
+    let known = 0;
+    let files = 0;
+    let binary = 0;
+    let additions = 0;
+    let deletions = 0;
+    for (const member of members) {
+      watchWorktreeDiffs(member, reread, signal);
+      const counts = worktreeCounts(member);
+      if (!counts) continue;
+      known += 1;
+      files += counts.files;
+      binary += counts.binaryFiles;
+      additions += counts.additions;
+      deletions += counts.deletions;
+    }
     return {
       members: members.length,
-      known: known.length,
-      files: sum("files"),
-      binary: sum("binary-files"),
-      additions: sum("additions"),
-      deletions: sum("deletions"),
+      known,
+      files,
+      binary,
+      additions,
+      deletions,
     };
   },
 });

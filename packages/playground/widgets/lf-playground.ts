@@ -101,8 +101,9 @@
  *
  * A page's script reads and adds to the configuration through the element. `values`
  * reads the working configuration, an immutable record of every field and slice.
- * `slices` declares named structured slices, each with its authored `default` and the
- * id of the element holding the controls that edit it (`editor`); a slice the log holds
+ * `slices` declares named structured slices, each with its authored `default` and an
+ * optional `editor` id of the element holding the controls that edit it; a slice the
+ * log holds
  * already joins with that value, which waits until then as restoration input, never as
  * another working model; setting `slices` again states every slice the script
  * declares. Setting `values` sets the fields and slices it names, as the user's edit,
@@ -113,7 +114,8 @@
  * the preview it draws as it stood, with no failure box on the playground, and the
  * agent hears its error as the page's. A script that writes the instruction sets
  * `instruction` to the task's plain text as it draws, and that text takes the authored
- * `lf-playground-output`'s place. Simple previews read
+ * `lf-playground-output`'s place (or synthesizes one in the instruction popover when
+ * none was authored). Simple previews read
  * reflected `--playground-NAME` properties and `data-playground-NAME` attributes on the
  * playground and its sample roots. Rejected (the port to Effect UI): handles a
  * declaration returned, and paint callbacks and an instruction provider the playground
@@ -178,6 +180,7 @@ import {
   TakeBack,
 } from "/runtime/effect-widget.js";
 import {
+  afterPresentation,
   aimedAt,
   focusDestination,
   move,
@@ -519,7 +522,7 @@ const Props = Schema.Struct({
   lenses: Places,
   asides: Places,
   stage: Places,
-  output: Schema.Number,
+  output: Schema.NullOr(Schema.Number),
   // Whether the page writes its own submission, and its own Reset.
   pageSubmit: Schema.Boolean,
   pageReset: Schema.Boolean,
@@ -530,15 +533,18 @@ const Props = Schema.Struct({
 type Props = typeof Props.Type;
 
 const Configuration = Schema.Record(Schema.String, Schema.Json);
-const Slice = Schema.Struct({ default: Schema.Json, editor: Schema.String });
+const Slice = Schema.Struct({
+  default: Schema.Json,
+  editor: Schema.NullOr(Schema.String),
+});
 const Model = Schema.Struct({
   // The working configuration: every field and declared slice.
   values: Configuration,
   defaults: Configuration,
   // Restored values that wait for their slice's declaration.
   pending: Configuration,
-  // Each declared slice's editor, by id.
-  editors: Schema.Record(Schema.String, Schema.String),
+  // Each declared slice's optional editor element id (null when omitted).
+  editors: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
   // The names with an edit no tune records yet.
   unsent: Schema.Array(Schema.String),
   // The settings of the tune the controls last drew, as `configurationJSON` writes them.
@@ -552,6 +558,10 @@ const Model = Schema.Struct({
   controlsHeight: Schema.NullOr(Schema.Number),
   // The instruction a page's script set, which takes the authored one's place.
   instruction: Schema.NullOr(Schema.String),
+  // Whether initial page setup (including page scripts) has settled, and whether
+  // `slices` was already declared and checked against presets.
+  settled: Schema.Boolean,
+  slicesChecked: Schema.Boolean,
 });
 type Model = typeof Model.Type;
 
@@ -571,6 +581,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   ReadInstruction: { text: Schema.String },
   SetInstruction: { text: Schema.NullOr(Schema.String) },
   MeasuredControls: { height: Schema.Number },
+  SettledSetup: {},
 });
 const Message = PlaygroundMessage;
 type Msg = typeof Message.Type;
@@ -1088,6 +1099,7 @@ const Show = Mount.makeStream(
       blank: Schema.Array(Schema.String),
       instruction: Schema.NullOr(Schema.String),
       authoredInstruction: Schema.String,
+      settled: Schema.Boolean,
     },
   },
   (node: HTMLElement, args, changes) =>
@@ -1194,8 +1206,19 @@ const Show = Mount.makeStream(
           output.toggleAttribute("data-lf-said", false);
           output.replaceChildren(...children);
         };
+        const settled = Promise.withResolvers<void>();
+        let alive = true;
+        if (interactive) {
+          void afterPresentation(() => {
+            if (!alive) return;
+            Queue.offerUnsafe(queue, Message.SettledSetup());
+            return settled.promise;
+          });
+        }
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
+            alive = false;
+            settled.resolve();
             restoreOutput();
           }),
         );
@@ -1221,6 +1244,7 @@ const Show = Mount.makeStream(
           );
         let said: string | null = null;
         const draw = (next: typeof args) => {
+          if (next.settled) settled.resolve();
           currentChoosable = next.choosable;
           if (pageSubmitButton)
             keeps(pageSubmitButton, "aria-disabled", next.choosable ? null : "true");
@@ -1571,7 +1595,9 @@ export const Playground = Html.component({
         slices: Object.fromEntries(
           Object.entries(model.editors).map(([name, editor]) => [
             name,
-            { default: model.defaults[name] ?? null, editor },
+            editor === null
+              ? { default: model.defaults[name] ?? null }
+              : { default: model.defaults[name] ?? null, editor },
           ]),
         ),
       }),
@@ -1597,6 +1623,8 @@ export const Playground = Html.component({
         submitLabel: props.initialSubmitLabel,
         controlsHeight: null,
         instruction: null,
+        settled: false,
+        slicesChecked: false,
       },
       props,
     );
@@ -1644,11 +1672,20 @@ export const Playground = Html.component({
         ? step.run(Pause.make())
         : step;
     },
-    // A preset's values are edits, recorded as the press ends (Ended) or, where the page
-    // can't record yet, once it can (ReadTune).
+    // A preset's values are edits (fields and declared slices together), recorded as
+    // the press ends (Ended) or, where the page can't record yet, once it can (ReadTune).
     PressedPreset: ($, { index }) => {
       const preset = $.props.presets[index];
       if (!preset) return $;
+      const missing = Object.keys(preset.settings).find(
+        (name) => !Object.hasOwn($.model.defaults, name),
+      );
+      if (missing)
+        return $.run(
+          Refuse.make({
+            words: `preset ${preset.label} names no field or slice ${missing}`,
+          }),
+        );
       const names = Object.keys(preset.settings);
       return $.evolve({
         values: { ...$.model.values, ...preset.settings },
@@ -1674,7 +1711,7 @@ export const Playground = Html.component({
         return choose?.undoable
           ? $.run(TakeBack.make({ verb: "choose" }).pipe(Command.asNoop))
           : $;
-      if (!choose?.available) return $;
+      if (!choose?.available || !instruction) return $;
       const { unsent, commands } = commit(props, model);
       return $.evolve({ unsent }).run(
         ...commands,
@@ -1692,7 +1729,7 @@ export const Playground = Html.component({
       const values = { ...model.values };
       const defaults = { ...model.defaults };
       const pending = { ...model.pending };
-      const editors: Record<string, string> = {};
+      const editors: Record<string, string | null> = {};
       const refused: string[] = [];
       for (const name of Object.keys(model.editors))
         if (!Object.hasOwn(slices, name)) {
@@ -1713,9 +1750,18 @@ export const Playground = Html.component({
         defaults[name] = authored;
         editors[name] = editor;
       }
-      return $.set({ ...model, values, defaults, pending, editors }).run(
-        ...refused.map((words) => Refuse.make({ words })),
-      );
+      for (const preset of props.presets)
+        for (const name of Object.keys(preset.settings))
+          if (!Object.hasOwn(defaults, name))
+            refused.push(`preset ${preset.label} names no field or slice ${name}`);
+      return $.set({
+        ...model,
+        values,
+        defaults,
+        pending,
+        editors,
+        slicesChecked: true,
+      }).run(...refused.map((words) => Refuse.make({ words })));
     },
     // A script sets the fields and slices it names, as the user's edit; a value equal to
     // the one held changes nothing, so setting `values` to itself does nothing.
@@ -1753,6 +1799,27 @@ export const Playground = Html.component({
     ReadInstruction: ($, { text }) => $.evolve({ authoredInstruction: text }),
     SetInstruction: ($, { text }) => $.evolve({ instruction: text }),
     MeasuredControls: ($, { height }) => $.evolve({ controlsHeight: height }),
+    // After page scripts finish initial setup, report any preset target that still
+    // matches no field or declared slice, and any playground missing both an authored
+    // `<lf-playground-output>` and a script-supplied `instruction`.
+    SettledSetup: ($) => {
+      const { props, model } = $;
+      if (model.settled) return $;
+      const refused: string[] = [];
+      if (!model.slicesChecked)
+        for (const preset of props.presets)
+          for (const name of Object.keys(preset.settings))
+            if (!Object.hasOwn(model.defaults, name))
+              refused.push(`preset ${preset.label} names no field or slice ${name}`);
+      if (props.output === null && !instructionOf(model))
+        refused.push(
+          "lf-playground needs an <lf-playground-output> or playground.instruction",
+        );
+      const step = $.evolve({ settled: true });
+      return refused.length
+        ? step.run(...refused.map((words) => Refuse.make({ words })))
+        : step;
+    },
   },
   subscriptions: ({ props, model }) => [
     MemberSets(),
@@ -1781,7 +1848,9 @@ export const Playground = Html.component({
     const submitWords = chosen ? UNDO_WORDS : model.submitLabel;
     // Whether the submission acts now: send the working values, or take back the choice
     // they match.
-    const choosable = chosen ? Boolean(choose?.undoable) : Boolean(choose?.available);
+    const choosable = chosen
+      ? Boolean(choose?.undoable)
+      : Boolean(choose?.available && text);
     const submitRoom = `${model.submitLabel}\n${UNDO_WORDS}`;
     const show = Show({
       interactive,
@@ -1799,6 +1868,7 @@ export const Playground = Html.component({
       blank: model.blank,
       instruction,
       authoredInstruction: model.authoredInstruction,
+      settled: model.settled,
     });
     if (!interactive) return h.span.ref(QuotedRef).attr("hidden", "").onMount(show);
     const railAsideItems = props.toolbar ? asides : [...lenses, ...asides];
@@ -1816,8 +1886,10 @@ export const Playground = Html.component({
             Presets({
               presets: presets.map(({ label, settings }) => ({
                 label,
-                pressed: Object.entries(settings).every(([name, value]) =>
-                  same(model.values[name], value),
+                pressed: Object.entries(settings).every(
+                  ([name, value]) =>
+                    Object.hasOwn(model.defaults, name) &&
+                    same(model.values[name], value),
                 ),
               })),
             }),
@@ -1860,7 +1932,8 @@ export const Playground = Html.component({
       ? controlsRegion
       : controlsRegion.onMount(Controls());
     const instructionId = `${id}-instruction`;
-    const unavailable = choose?.unavailable ?? null;
+    const unavailable =
+      choose?.unavailable ?? (model.settled && !text ? "no instruction text" : null);
     const instructionPane = h.div
       .class("lf-playground-instruction-region")
       .attrs({
@@ -1918,7 +1991,19 @@ export const Playground = Html.component({
                     }),
                   ),
                 ),
-                outlet(h, h.div.class("lf-playground-instruction-body"), [output]),
+                output !== null
+                  ? outlet(h, h.div.class("lf-playground-instruction-body"), [output])
+                  : h.div
+                      .class("lf-playground-instruction-body")
+                      .children(
+                        text
+                          ? h
+                              .el("lf-playground-output")
+                              .attr("data-lf-gen", "1")
+                              .attr("data-lf-said", "")
+                              .children(text)
+                          : null,
+                      ),
               ),
             unavailable
               ? h.span
@@ -1957,7 +2042,14 @@ export const Playground = Html.component({
         role: "region",
         "aria-label": "Preview",
       })
-      .onMount(Hear({ fields, editors: Object.values(model.editors) }))
+      .onMount(
+        Hear({
+          fields,
+          editors: Object.values(model.editors).filter(
+            (id): id is string => id !== null,
+          ),
+        }),
+      )
       .children(
         h.div
           .class("lf-playground-preview-body")
@@ -2142,6 +2234,17 @@ function requiredAttribute(element: Element, name: string) {
   return value;
 }
 
+function parseSliceSetting(raw: string, label: string): Json {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("{") || trimmed.startsWith("["))
+    return jsonSnapshot(JSON.parse(trimmed), label);
+  try {
+    return jsonSnapshot(JSON.parse(raw), label);
+  } catch {
+    return raw;
+  }
+}
+
 function readForm(get: typeof readAtom, host: HTMLElement) {
   const nodes = authoredChildren(host);
   // Each child of a tag, with its place among the author's children.
@@ -2150,8 +2253,7 @@ function readForm(get: typeof readAtom, host: HTMLElement) {
   const presetNodes = placed("lf-playground-preset");
   const outputs = placed("lf-playground-output");
   const [output, extraOutput] = outputs;
-  if (!output || extraOutput)
-    throw new Error("playground needs one lf-playground-output");
+  if (extraOutput) throw new Error("playground takes at most one lf-playground-output");
   const lenses = placed("form").filter(({ node }) => isDialogForm(node));
   const asides = placed("aside");
   const kept = new Set(
@@ -2194,15 +2296,19 @@ function readForm(get: typeof readAtom, host: HTMLElement) {
       settings: Object.fromEntries(
         settings.map((setting) => {
           const name = requiredAttribute(setting, "for");
-          const target = fields.find((field) => field.name === name);
-          if (!target) throw new Error(`preset ${label} names no field ${name}`);
+          if (!NAME.test(name))
+            throw new Error(`preset ${label} names invalid setting ${name}`);
           const raw = requiredAttribute(setting, "value");
-          const value = parse(target, controls.get(name) ?? [], raw);
-          if (!holds(target, value))
-            throw new Error(
-              `preset ${label} sets ${name} to ${raw}, which it can't hold`,
-            );
-          return [name, value];
+          const target = fields.find((field) => field.name === name);
+          if (target) {
+            const value = parse(target, controls.get(name) ?? [], raw);
+            if (!holds(target, value))
+              throw new Error(
+                `preset ${label} sets ${name} to ${raw}, which it can't hold`,
+              );
+            return [name, value];
+          }
+          return [name, parseSliceSetting(raw, `preset ${label} setting ${name}`)];
         }),
       ),
     };
@@ -2218,7 +2324,7 @@ function readForm(get: typeof readAtom, host: HTMLElement) {
     lenses: lenses.map(({ place }) => place),
     asides: asides.map(({ place }) => place),
     stage,
-    output: output.place,
+    output: output ? output.place : null,
     pageSubmit: pageSubmit !== null,
     pageReset: pageReset !== null,
     initialEdited,
@@ -2226,7 +2332,9 @@ function readForm(get: typeof readAtom, host: HTMLElement) {
       pageSubmit?.textContent.trim() ||
       host.getAttribute("submit-label") ||
       "Use these settings",
-    initialInstruction: says(get, output.node, { format: "lines" }).trim(),
+    initialInstruction: output
+      ? says(get, output.node, { format: "lines" }).trim()
+      : "",
   };
 }
 
@@ -2269,13 +2377,21 @@ defineWidget("lf-playground", Playground, {
           slices: Object.fromEntries(
             Object.entries(value).map(([name, slice]) => {
               if (!NAME.test(name)) throw new TypeError(`invalid slice name ${name}`);
-              if (!isRecord(slice) || typeof slice.editor !== "string" || !slice.editor)
-                throw new TypeError(`slice ${name} needs the id of its editor`);
+              if (!isRecord(slice) || !Object.hasOwn(slice, "default"))
+                throw new TypeError(`slice ${name} needs a default value`);
+              if (
+                slice.editor !== undefined &&
+                slice.editor !== null &&
+                (typeof slice.editor !== "string" || !slice.editor)
+              )
+                throw new TypeError(
+                  `slice ${name} editor must be a non-empty element id`,
+                );
               return [
                 name,
                 {
                   default: jsonSnapshot(slice.default, `slice ${name}`),
-                  editor: slice.editor,
+                  editor: slice.editor ?? null,
                 },
               ];
             }),

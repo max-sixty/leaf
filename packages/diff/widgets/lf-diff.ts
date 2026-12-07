@@ -2938,6 +2938,15 @@ function outputOf(props: DiffProps, derived: Derived): DataFileList | null {
   };
 }
 
+/** Per-patch summary totals exposed on `<lf-diff>` for enclosing widgets such as
+ *  `<lf-worktree>`. */
+export interface DiffSummary {
+  readonly files: number;
+  readonly additions: number;
+  readonly deletions: number;
+  readonly binaryFiles: number;
+}
+
 // The diff's `files` member: the inventory once the files stand drawn or the diff is
 // refused, and null until then.
 const filesOf = (model: DiffModel, props: DiffProps) => {
@@ -2946,6 +2955,26 @@ const filesOf = (model: DiffModel, props: DiffProps) => {
     ? outputOf(props, derived)
     : null;
 };
+
+function summaryOf(model: DiffModel, props: DiffProps): DiffSummary | null {
+  const derived = derive(props, model);
+  if (props.refusal !== null || !derived.records || "error" in derived.records)
+    return null;
+  let additions = 0;
+  let deletions = 0;
+  let binaryFiles = 0;
+  for (const { record } of derived.entries) {
+    additions += record.additions ?? 0;
+    deletions += record.deletions ?? 0;
+    if (record.binary) binaryFiles += 1;
+  }
+  return {
+    files: derived.entries.length,
+    additions,
+    deletions,
+    binaryFiles,
+  };
+}
 
 /** The diff's `folds` member, the folds the tab keeps: each fold the Model holds that
  *  differs from how the source has its files, which is closed in a `collapsed` diff
@@ -3193,6 +3222,7 @@ export const Diff = Html.component({
       // looks at the diff, which the tab keeps.
       report: (model, props) => ({
         files: filesOf(model, props),
+        summary: summaryOf(model, props),
         filter: model.query,
         folds: foldsOf(model, props),
         expanded: model.expanded,
@@ -3407,6 +3437,7 @@ defineWidget("lf-diff", Diff, {
   properties: ["value", "beforeText", "afterText"],
   members: {
     files: {},
+    summary: {},
     filter: { kept: true },
     folds: { kept: true },
     expanded: { kept: true },

@@ -350,12 +350,13 @@ def traces(n: int) -> str:
     load."""
     record = trace_journey()
     archive = record["archive"]["sha256"]
+    prefix = f"trace-{archive}-"
     targets = [
-        f"trace-{archive}-phase-{action['id']}-{phase}"
+        f"{prefix}phase-{action['id'].removeprefix(prefix)}-{phase}"
         for action in record["actions"]
         for phase in action["phases"]
     ] + [
-        f"trace-{archive}-image-{image['id']}"
+        f"{prefix}image-{image['id'].removeprefix(prefix)}"
         for image in record["images"]
         if image["kind"] == "frame"
     ]

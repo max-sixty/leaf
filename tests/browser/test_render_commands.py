@@ -812,7 +812,7 @@ def test_a_shot_keeps_its_reserved_frame_while_images_load(browser, serve):
     }
     pairs = "".join(
         f'<lf-shot id="{shot}" alt="a focused pair" before="{before}" after="{after}"'
-        ' density="2" focus-x="20" focus-y="30" focus-width="200" focus-height="80">'
+        ' density="2" focus="20 30 200 80">'
         "</lf-shot>"
         for shot, (before, after) in sources.items()
     )
@@ -1173,7 +1173,7 @@ def test_a_shot_opens_on_its_focus_and_preserves_choices_when_it_changes(
     }
     source = leaf_page(
         "Inspect a focus",
-        f'<h1>Inspect a focus</h1><lf-shot id="inspected-pair" alt="a focused change" before="{sources["before"]}" after="{sources["after"]}" density="2" focus-x="5" focus-y="25" focus-width="100" focus-height="50"></lf-shot>',
+        f'<h1>Inspect a focus</h1><lf-shot id="inspected-pair" alt="a focused change" before="{sources["before"]}" after="{sources["after"]}" density="2" focus="5 25 100 50"></lf-shot>',
     )
     page = open_page(
         browser,
@@ -1233,7 +1233,7 @@ def test_a_shot_opens_on_its_focus_and_preserves_choices_when_it_changes(
     # which draws before the next frame rather than after another comparison.
     assert (
         shot.evaluate("""async node => {
-      node.setAttribute('focus-width', '120');
+      node.setAttribute('focus', '5 25 120 50');
       await new Promise(requestAnimationFrame);
       return node.querySelector('.lf-shotframe .lf-shotimage').clientWidth;
     }""")
@@ -1244,9 +1244,7 @@ def test_a_shot_opens_on_its_focus_and_preserves_choices_when_it_changes(
     expect(
         shot.get_by_role("button", name="100%", exact=True, include_hidden=True)
     ).to_have_attribute("aria-pressed", "true")
-    shot.evaluate(
-        "node => ['x', 'y', 'width', 'height'].forEach(side => node.removeAttribute(`focus-${side}`))"
-    )
+    shot.evaluate("node => node.removeAttribute('focus')")
     expect(full).to_have_count(0)
     expect(image).to_have_js_property("clientWidth", 300)
 

@@ -88,7 +88,7 @@ def test_sample_upgrade_does_not_wait_for_child_saved_state(
       window.sampleRequestReceived = () => Boolean(request);
     }""")
     sample.evaluate(
-        "(sample, surface) => { sample.threadTarget = {id: 'saved-thread', surface}; }",
+        "(sample, surface) => { sample.showThread('saved-thread', {surface}); }",
         surface,
     )
     # The child has received this command before newer input supersedes it.
@@ -337,7 +337,7 @@ document.querySelector('#popup').addEventListener('click', () => {
       sample.addEventListener('error', ({error}) => resolve({
         name: error.name, message: error.message, stack: error.stack,
       }), {once: true});
-      sample.threadTarget = {id: 'fault'};
+      sample.showThread('fault');
     })""")
     assert command_error["name"] == "RangeError"
     assert command_error["message"] == "Sample command failed"
@@ -510,7 +510,7 @@ def test_sample_native_departure_keeps_destination_and_reset(
         return new Promise(() => {});
       });
     }""")
-    sample.evaluate("sample => { sample.threadTarget = {id: 'pending'}; }")
+    sample.evaluate("sample => { sample.showThread('pending'); }")
     child.wait_for_function("window.waitingCommand")
     assert take_browser_errors(page) == []
     # Exercise departure while the real feed has a native read outstanding.
@@ -541,7 +541,7 @@ def test_sample_native_departure_keeps_destination_and_reset(
     )
     # The external document has no Leaf load state or thread target.
     expect(sample).to_have_js_property("loadState", "idle")
-    sample.evaluate("sample => { sample.threadTarget = null; }")
+    sample.evaluate("sample => { sample.showThread(null); }")
     reset = sample.get_by_role("button", name="Reset", exact=True)
     expect(reset).to_be_enabled()
     sample.get_by_role("button", name="Full view", exact=True).click()

@@ -318,3 +318,94 @@ defineWidget("lf-move-probe", Probe, {
     )
     expect(page.locator("#parent-b #probe output")).to_have_text("from-b")
     expect(page.locator("#probe .lf-error")).to_have_count(0)
+
+
+def test_diagram_unifies_edge_tone_node_vars_and_dispatches_node_click(browser, serve):
+    """Setting `color` on `.pele-edge` / `.pele-edge-label` recolors path stroke,
+    filled arrowhead fill, and label text fill together (leaving hollow class
+    markers unfilled); `--lf-diagram-fill` / `--lf-diagram-stroke` style nodes;
+    and clicking `.pele-node[data-id]` dispatches bubbling `lf-node-click`."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Diagram ergonomics",
+                """<h1>Diagram ergonomics</h1>
+<lf-diagram id="flow"><pre>flowchart LR
+  alpha[Alpha] -->|send| beta[Beta]</pre></lf-diagram>
+<lf-diagram id="styled"><pre>flowchart LR
+  a[A] --> b[B]
+  linkStyle 0 stroke:#008060</pre></lf-diagram>
+<lf-diagram id="classes"><pre>classDiagram
+  Animal &lt;|-- Dog</pre></lf-diagram>
+<lf-diagram id="dark-group"><pre>flowchart LR
+  subgraph G[Dark]
+    x[X] --> y[Y]
+  end
+  style G fill:#111</pre></lf-diagram>""",
+                head="""<style>
+#flow .pele-edge, #flow .pele-edge-label { color: rgb(220, 38, 38); }
+#flow .pele-node[data-id="alpha"] {
+  --lf-diagram-fill: rgb(254, 240, 138);
+  --lf-diagram-stroke: rgb(202, 138, 4);
+}
+#classes .pele-edge { color: rgb(220, 38, 38); }
+</style>""",
+            )
+        ),
+    )
+    expect(page.locator("#flow.lf-rendered svg")).to_be_visible()
+    expect(page.locator("#styled.lf-rendered svg")).to_be_visible()
+    expect(page.locator("#classes.lf-rendered svg")).to_be_visible()
+    expect(page.locator("#dark-group.lf-rendered svg")).to_be_visible()
+
+    styles = page.evaluate("""() => {
+      const flow = document.getElementById('flow');
+      const edgePath = flow.querySelector('.pele-edge path:not(.pele-marker)');
+      const edgeMarker = flow.querySelector('.pele-edge .pele-marker');
+      const edgeLabel = flow.querySelector('.pele-edge-label text');
+      const alphaShape = flow.querySelector('.pele-node[data-id="alpha"] rect');
+      const styled = document.getElementById('styled');
+      const linkPath = styled.querySelector('.pele-edge path:not(.pele-marker)');
+      const linkMarker = styled.querySelector('.pele-edge .pele-marker');
+      const clsMarker = document.querySelector('#classes .pele-edge .pele-marker');
+      const dark = document.getElementById('dark-group');
+      const darkPath = dark.querySelector('.pele-edge path:not(.pele-marker)');
+      const darkMarker = dark.querySelector('.pele-edge .pele-marker');
+      return {
+        edgeStroke: getComputedStyle(edgePath).stroke,
+        markerFill: getComputedStyle(edgeMarker).fill,
+        labelFill: getComputedStyle(edgeLabel).fill,
+        nodeFill: getComputedStyle(alphaShape).fill,
+        nodeStroke: getComputedStyle(alphaShape).stroke,
+        linkStroke: getComputedStyle(linkPath).stroke,
+        linkMarkerFill: getComputedStyle(linkMarker).fill,
+        hollowMarkerFill: getComputedStyle(clsMarker).fill,
+        hollowMarkerStroke: getComputedStyle(clsMarker).stroke,
+        darkStroke: getComputedStyle(darkPath).stroke,
+        darkMarkerFill: getComputedStyle(darkMarker).fill,
+      };
+    }""")
+    assert styles["edgeStroke"] == "rgb(220, 38, 38)", styles
+    assert styles["markerFill"] == "rgb(220, 38, 38)", styles
+    assert styles["labelFill"] == "rgb(220, 38, 38)", styles
+    assert styles["nodeFill"] == "rgb(254, 240, 138)", styles
+    assert styles["nodeStroke"] == "rgb(202, 138, 4)", styles
+    assert styles["linkStroke"] == "rgb(0, 128, 96)", styles
+    assert styles["linkMarkerFill"] == "rgb(0, 128, 96)", styles
+    assert styles["hollowMarkerStroke"] == "rgb(220, 38, 38)", styles
+    assert styles["hollowMarkerFill"] != "rgb(220, 38, 38)", styles
+    assert styles["darkStroke"] == "rgb(255, 255, 255)", styles
+    assert styles["darkMarkerFill"] == "rgb(255, 255, 255)", styles
+
+    page.evaluate("""() => {
+      window.clickedNodes = [];
+      document.addEventListener('lf-node-click', event => {
+        window.clickedNodes.push({
+          id: event.detail.id,
+          targetId: event.target.id,
+        });
+      });
+    }""")
+    page.locator('#flow .pele-node[data-id="beta"]').click()
+    assert page.evaluate("window.clickedNodes") == [{"id": "beta", "targetId": "flow"}]

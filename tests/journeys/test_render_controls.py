@@ -147,17 +147,13 @@ def _sample_containment_page():
     "text":"The destination is inside the nested reading region.\\n\\n<details><summary>Read the checks</summary><p>The reading region contains the destination.</p></details>"}]
 </script>
 <script type="module">
-  let sample = document.querySelector('#practice');
+  const sample = document.querySelector('#practice');
   for (const button of document.querySelectorAll('#host-controls button')) {
     button.addEventListener('click', () => {
       if (button.id === 'reset-child') {
-        const fresh = sample.cloneNode(false);
-        fresh.append(sample.querySelector(':scope > template[data-sample]').cloneNode(true));
-        fresh.threadTarget = sample.threadTarget;
-        sample.replaceWith(fresh);
-        sample = fresh;
+        sample.reset();
       } else {
-        sample.threadTarget = {id: 'question', surface: button.id === 'show-page' ? 'page' : 'panel'};
+        sample.showThread('question', {surface: button.id === 'show-page' ? 'page' : 'panel'});
       }
     });
   }
@@ -898,7 +894,7 @@ def test_thread_panel_gallery_shows_independent_live_views(browser, serve):
     reset.focus()
     expect(reset).to_be_focused()
     page.locator("#on-you-sample").evaluate(
-        "sample => { sample.threadTarget = {id: '98850286'}; }"
+        "sample => { sample.showThread('98850286'); }"
     )
     expect(reset).to_be_focused()
     expect(anchored).to_be_visible()
@@ -914,7 +910,7 @@ def test_thread_panel_gallery_shows_independent_live_views(browser, serve):
     child_field.click()
     expect(child_field).to_be_focused()
     page.locator("#on-you-sample").evaluate(
-        "sample => { sample.threadTarget = {id: '98850286', surface: 'panel'}; }"
+        "sample => { sample.showThread('98850286', {surface: 'panel'}); }"
     )
     rendered(page)
     expect(views["you"].locator(PANEL_THREAD)).to_have_count(0)
@@ -1957,7 +1953,7 @@ def test_sample_fixture_history_follows_the_target_on_mount_and_reset(browser, s
             document.querySelector('#arrivals').textContent = String(++arrivals);
           });
           for (const sample of document.querySelectorAll('lf-sample')) {
-            sample.threadTarget = {id: 'question', surface: 'panel'};
+            sample.showThread('question', {surface: 'panel'});
           }
         </script>
         """,

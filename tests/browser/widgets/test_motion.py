@@ -408,3 +408,70 @@ study.renderFrame = time => { keeps(dot, 'cx', 20 + 260 * time / 1000); };
     expect(play).to_have_accessible_name("Pause")
     page.locator("#preview-action").click()
     expect(play).to_have_accessible_name("Play")
+
+
+def test_motion_infers_video_duration_and_accepts_render_frame_without_when_defined(
+    browser, serve
+):
+    """Omitting `duration` infers the maximum finite `<video>` duration once metadata
+    loads (while explicit `duration` overrides), and a page module can assign
+    `el.renderFrame` directly without `customElements.whenDefined('lf-motion')`."""
+    clip_bytes = (example_media() / "2930ad3df7819c50.mp4").read_bytes()
+    url = serve(
+        leaf_page(
+            "Inferred motion",
+            """<h1>Inferred motion</h1>
+<lf-motion id="inferred" aria-label="Inferred clip">
+  <figure><video muted playsinline width="320" height="180" aria-label="Clip"
+    src="/media/2930ad3df7819c50.mp4"></video></figure>
+</lf-motion>
+<lf-motion id="explicit" duration="500" aria-label="Explicit clip">
+  <figure><video muted playsinline width="320" height="180" aria-label="Clip"
+    src="/media/2930ad3df7819c50.mp4"></video></figure>
+</lf-motion>
+<lf-motion id="sketch" duration="1000" aria-label="Direct renderFrame sketch">
+  <svg viewBox="0 0 300 80" role="img" aria-label="Travel">
+    <circle id="dot" cx="0" cy="40" r="10" />
+  </svg>
+</lf-motion>""",
+            head='<script type="module" src="/page/draw.js"></script>',
+        ),
+        packages=("motion",),
+        media={"/media/2930ad3df7819c50.mp4": clip_bytes},
+        page_files={
+            "draw.js": """
+import { keeps } from '/runtime/lib/keeps.js';
+const sketch = document.getElementById('sketch');
+const dot = sketch.querySelector('#dot');
+sketch.renderFrame = time => {
+  keeps(dot, 'cx', 20 + 260 * time / 1000);
+};
+"""
+        },
+    )
+    page = open_page(browser, url)
+
+    # Inferred duration matches the video's loaded metadata duration in ms.
+    video_ms = page.locator("#inferred video").evaluate(
+        """v => new Promise(resolve => {
+          const read = () => resolve(Math.round(v.duration * 1000));
+          if (Number.isFinite(v.duration) && v.duration > 0) read();
+          else v.addEventListener('loadedmetadata', read, { once: true });
+        })"""
+    )
+    assert video_ms > 500
+    expect(
+        page.locator("#inferred").get_by_role("slider", name="Time", exact=True)
+    ).to_have_attribute("max", str(video_ms))
+    # Explicit `duration` overrides the video's duration.
+    expect(
+        page.locator("#explicit").get_by_role("slider", name="Time", exact=True)
+    ).to_have_attribute("max", "500")
+
+    # Direct `renderFrame` assignment draws frame 0 and drives seeking.
+    sketch_slider = page.locator("#sketch").get_by_role(
+        "slider", name="Time", exact=True
+    )
+    expect(page.locator("#dot")).to_have_attribute("cx", "20")
+    sketch_slider.press("End")
+    expect(page.locator("#dot")).to_have_attribute("cx", "280")

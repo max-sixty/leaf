@@ -86,7 +86,7 @@ const decodeClock = Schema.decodeUnknownOption(Clock);
 const MotionProps = Schema.Struct({
   ...widgetProps,
   ...authoredProps,
-  duration: Schema.Number,
+  duration: Schema.NullOr(Schema.Number),
   label: Schema.String,
   renderFrame: Schema.optional(Schema.Any),
 });
@@ -97,6 +97,7 @@ const MotionModel = Schema.Struct({
   playing: Schema.Boolean,
   reduced: Schema.Boolean,
   videos: Schema.Boolean,
+  inferredDuration: Schema.Number,
   // A playback the browser refused, which the clock's place says.
   failure: Schema.NullOr(Schema.String),
   // Why the last frame failed to draw, which the failure box says.
@@ -111,7 +112,11 @@ export const MotionMessage = UiSchema.TaggedEnum({
   Interrupted: {},
   TickedFrame: { delta: Schema.Number },
   ReadVideos: { time: Schema.Number, ended: Schema.Boolean },
-  FoundVideos: { any: Schema.Boolean },
+  FoundVideos: {
+    any: Schema.Boolean,
+    duration: Schema.Number,
+    complete: Schema.Boolean,
+  },
   FailedPlayback: {},
   FailedDraw: { message: Schema.String },
   Drew: {},
@@ -126,6 +131,11 @@ const playable = (
 
 const clamp = (time: number, duration: number) => Math.max(0, Math.min(duration, time));
 
+const durationOf = (
+  props: { readonly duration: number | null },
+  model: { readonly inferredDuration: number },
+) => props.duration ?? model.inferredDuration;
+
 // The study's Play command, named by the word its button says now. A row with no run
 // names the press its control makes (dom/keyboard/bindings.js).
 const motionKeys = (word: string) => ({
@@ -135,6 +145,7 @@ const motionKeys = (word: string) => ({
 
 interface StudyArgs {
   readonly time: number;
+  readonly duration: number;
   readonly rate: number;
   readonly playing: boolean;
   readonly draw: unknown;
@@ -164,6 +175,7 @@ const DriveStudy = Mount.makeStream(
   {
     args: {
       time: Schema.Number,
+      duration: Schema.Number,
       rate: Schema.Number,
       playing: Schema.Boolean,
       draw: Schema.Any,
@@ -187,16 +199,33 @@ const DriveStudy = Mount.makeStream(
         let frame: number | null = null;
         let failed = false;
         let found: boolean | undefined;
+        let lastDuration: number | undefined;
+        let lastComplete: boolean | undefined;
 
         const report = () => {
           const list = videos();
+          let maxDuration = 0;
+          let complete = true;
           for (const video of list) {
             normalizeVideo(video);
             if (!last?.playing && !video.paused) video.pause();
+            if (Number.isFinite(video.duration) && video.duration > 0)
+              maxDuration = Math.max(
+                maxDuration,
+                Math.max(1, Math.round(video.duration * 1000)),
+              );
+            else complete = false;
           }
           const any = list.length > 0;
-          if (any !== found) send(MotionMessage.FoundVideos({ any }));
+          if (
+            any !== found ||
+            maxDuration !== lastDuration ||
+            complete !== lastComplete
+          )
+            send(MotionMessage.FoundVideos({ any, duration: maxDuration, complete }));
           found = any;
+          lastDuration = maxDuration;
+          lastComplete = complete;
         };
         // Every video is sought once any is off the time: a seek lands on the media's
         // own precision (Chromium truncates to whole microseconds), so a video left
@@ -257,6 +286,19 @@ const DriveStudy = Mount.makeStream(
           last = args;
           const moved = args.time !== before?.time;
           const started = args.playing && !before?.playing;
+          if (
+            typeof args.draw === "function" &&
+            !videos().length &&
+            args.duration <= 0
+          ) {
+            if (!failed) {
+              failed = true;
+              const message = "Give duration in milliseconds for illustrations";
+              reportFailure(host, new Error(message));
+              send(MotionMessage.FailedDraw({ message }));
+            }
+            return;
+          }
           for (const video of videos())
             if (video.playbackRate !== args.rate) video.playbackRate = args.rate;
           if (!args.playing && before?.playing) {
@@ -272,7 +314,10 @@ const DriveStudy = Mount.makeStream(
           if (!args.playing && moved) seek(args.time);
           if (started) seek(args.time);
           const drew =
-            moved || started || args.draw !== before?.draw
+            moved ||
+            started ||
+            args.draw !== before?.draw ||
+            args.duration !== before?.duration
               ? draw(args.draw, args.time)
               : true;
           if (started && drew) play();
@@ -355,12 +400,17 @@ export const Motion = Html.component({
 }).make({
   init: ({ props }) => {
     const kept = Option.getOrUndefined(decodeClock(props.kept?.clock));
+    const initialTime = kept?.time ?? 0;
     return {
-      time: clamp(kept?.time ?? 0, props.duration),
+      time:
+        props.duration === null
+          ? Math.max(0, initialTime)
+          : clamp(initialTime, props.duration),
       rate: kept?.rate ?? 1,
       playing: false,
       reduced: false,
       videos: false,
+      inferredDuration: 0,
       failure: null,
       broken: null,
     };
@@ -370,40 +420,65 @@ export const Motion = Html.component({
       const { model, props } = $;
       if (!playable(model, props)) return $;
       if (model.playing) return $.evolve({ playing: false });
-      if (model.reduced) return $.evolve({ time: props.duration, failure: null });
+      const duration = durationOf(props, model);
+      if (model.reduced) return $.evolve({ time: duration, failure: null });
       return $.evolve({
         playing: true,
         failure: null,
-        time: model.time >= props.duration ? 0 : model.time,
+        time: duration > 0 && model.time >= duration ? 0 : model.time,
       });
     },
-    Sought: ($, { time }) =>
-      $.evolve({ time: clamp(time, $.props.duration), playing: false, failure: null }),
+    Sought: ($, { time }) => {
+      const duration = durationOf($.props, $.model);
+      return $.evolve({
+        time: duration > 0 ? clamp(time, duration) : Math.max(0, time),
+        playing: false,
+        failure: null,
+      });
+    },
     ChoseRate: ($, { rate }) => $.evolve({ rate }),
     Interrupted: ($) => $.evolve({ playing: false }),
     // The illustrations' clock, while no recording keeps the time.
     TickedFrame: ($, { delta }) => {
       const { model, props } = $;
       if (!model.playing || model.videos) return $;
-      const time = Math.min(props.duration, model.time + delta * model.rate);
-      return $.evolve({ time, playing: time < props.duration });
+      const duration = durationOf(props, model);
+      const time = Math.min(duration, model.time + delta * model.rate);
+      return $.evolve({ time, playing: time < duration });
     },
     ReadVideos: ($, { time, ended }) => {
-      const { duration } = $.props;
+      const duration = durationOf($.props, $.model);
+      if (duration <= 0)
+        return $.evolve({
+          time: Math.max(0, time),
+          playing: $.model.playing && !ended,
+        });
       const at = ended ? duration : Math.min(duration, time);
       return $.evolve({ time: at, playing: $.model.playing && at < duration });
     },
-    FoundVideos: ($, { any }) => $.evolve({ videos: any }),
+    FoundVideos: ($, { any, duration = 0, complete = true }) => {
+      const effective = $.props.duration ?? duration;
+      const shouldClamp = $.props.duration !== null || complete;
+      return $.evolve({
+        videos: any,
+        inferredDuration: duration,
+        ...(shouldClamp && effective > 0 && $.model.time > effective
+          ? { time: effective }
+          : {}),
+      });
+    },
     FailedPlayback: ($) => $.evolve({ failure: "Failed", playing: false }),
     FailedDraw: ($, { message: why }) => $.evolve({ broken: why, playing: false }),
     Drew: ($) => $.evolve({ broken: null }),
     ChangedMotion: ($, { reduced }) =>
       reduced && $.model.playing
-        ? $.evolve({ reduced, time: $.props.duration, playing: false })
+        ? $.evolve({ reduced, time: durationOf($.props, $.model), playing: false })
         : $.evolve({ reduced }),
   },
   view: (h, model) => {
-    const { duration, label } = h.props;
+    const { label } = h.props;
+    const duration = durationOf(h.props, model);
+    const shownTime = duration > 0 ? Math.min(model.time, duration) : 0;
     const word = model.playing ? "Pause" : model.reduced ? "Show end" : "Play";
     return h.div
       .class("lf-motion-study")
@@ -418,6 +493,7 @@ export const Motion = Html.component({
           .onMount(
             DriveStudy({
               time: model.time,
+              duration,
               rate: model.rate,
               playing: model.playing,
               draw: h.props.renderFrame,
@@ -442,7 +518,7 @@ export const Motion = Html.component({
               .attr("step", "1")
               .attr("aria-label", "Time")
               .attr("aria-valuetext", `${Math.round(model.time)} milliseconds`)
-              .value(String(model.time))
+              .value(String(shownTime))
               .on("input", ({ value }) =>
                 MotionMessage.Sought({ time: Number(value) }),
               ),
@@ -510,8 +586,11 @@ defineWidget("lf-motion", Motion, {
     },
     clock: { kept: true },
   },
-  inputs: (element) => ({
-    duration: Number(element.getAttribute("duration")),
-    label: element.getAttribute("aria-label") ?? "",
-  }),
+  inputs: (element) => {
+    const raw = element.getAttribute("duration");
+    return {
+      duration: raw === null ? null : Number(raw),
+      label: element.getAttribute("aria-label") ?? "",
+    };
+  },
 });

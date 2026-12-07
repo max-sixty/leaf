@@ -505,3 +505,229 @@ test("a member asked to fit before its recording arrives reports the fit", async
     restore();
   }
 });
+
+test("group bookmarks resolve to the last successful action's phase, explicit target overrides, idOf avoids duplicate sha prefix, and missing viewerUrl hides the link", async () => {
+  const prefixedRecording = {
+    archive: { sha256: sha, format: 10 },
+    streams: [
+      {
+        id: `trace-${sha}-stream-s1`,
+        origin: "library",
+        playwrightVersion: null,
+        wallTime: null,
+        monotonicTime: 1000,
+      },
+    ],
+    pages: [
+      {
+        id: `trace-${sha}-stream-s1-page-p1`,
+        stream: `trace-${sha}-stream-s1`,
+        pageId: "p1",
+      },
+    ],
+    actions: [
+      {
+        id: `trace-${sha}-stream-s1-call-g1`,
+        stream: `trace-${sha}-stream-s1`,
+        callId: "g1",
+        pageId: `trace-${sha}-stream-s1-page-p1`,
+        title: "enter-ask",
+        groups: ["enter-ask"],
+        method: "tracingGroup",
+        input: null,
+        startTime: 1050,
+        endTime: 1400,
+        error: null,
+        phases: {},
+      },
+      {
+        id: `trace-${sha}-stream-s1-call-c1`,
+        stream: `trace-${sha}-stream-s1`,
+        callId: "c1",
+        pageId: `trace-${sha}-stream-s1-page-p1`,
+        title: "enter-ask · Click",
+        groups: ["enter-ask"],
+        method: "click",
+        input: null,
+        startTime: 1100,
+        endTime: 1300,
+        error: null,
+        phases: {
+          before: {
+            pageId: `trace-${sha}-stream-s1-page-p1`,
+            timestamp: 1100,
+            imageId: `trace-${sha}-stream-s1-image-1`,
+            tree: null,
+          },
+          action: {
+            pageId: `trace-${sha}-stream-s1-page-p1`,
+            timestamp: 1200,
+            imageId: `trace-${sha}-stream-s1-image-2`,
+            tree: null,
+          },
+          after: {
+            pageId: `trace-${sha}-stream-s1-page-p1`,
+            timestamp: 1300,
+            imageId: `trace-${sha}-stream-s1-image-3`,
+            tree: null,
+          },
+        },
+      },
+      {
+        id: `trace-${sha}-stream-s1-call-c2`,
+        stream: `trace-${sha}-stream-s1`,
+        callId: "c2",
+        pageId: `trace-${sha}-stream-s1-page-p1`,
+        title: "enter-ask · Failed check",
+        groups: ["enter-ask"],
+        method: "expect",
+        input: null,
+        startTime: 1310,
+        endTime: 1350,
+        error: "timeout",
+        phases: {
+          after: {
+            pageId: `trace-${sha}-stream-s1-page-p1`,
+            timestamp: 1350,
+            imageId: null,
+            tree: null,
+          },
+        },
+      },
+    ],
+    images: [
+      {
+        id: `trace-${sha}-stream-s1-image-1`,
+        pageId: `trace-${sha}-stream-s1-page-p1`,
+        stream: `trace-${sha}-stream-s1`,
+        timestamp: 1110,
+        kind: "checkpoint",
+        url: "/media/i1.png",
+        width: 100,
+        height: 50,
+        callId: "c1",
+        phase: "before",
+      },
+      {
+        id: `trace-${sha}-stream-s1-image-2`,
+        pageId: `trace-${sha}-stream-s1-page-p1`,
+        stream: `trace-${sha}-stream-s1`,
+        timestamp: 1210,
+        kind: "checkpoint",
+        url: "/media/i2.png",
+        width: 100,
+        height: 50,
+        callId: "c1",
+        phase: "action",
+      },
+      {
+        id: `trace-${sha}-stream-s1-image-3`,
+        pageId: `trace-${sha}-stream-s1-page-p1`,
+        stream: `trace-${sha}-stream-s1`,
+        timestamp: 1310,
+        kind: "checkpoint",
+        url: "/media/i3.png",
+        width: 100,
+        height: 50,
+        callId: "c1",
+        phase: "after",
+      },
+    ],
+  };
+
+  // Explicit target without duplicate sha prefix, plus group defaults and explicit phase.
+  const explicitBefore = `trace-${sha}-phase-stream-s1-call-c1-before`;
+  story(
+    (s) => {
+      // Opens at earliest moment: explicit target override (`before` at 1110ms) beats group (`after` at 1310ms).
+      assert.equal(here(s.model).selected, explicitBefore);
+      assert.ok(!here(s.model).selected.includes(`phase-trace-${sha}-`));
+      // Pairing by defaulted key `enter-ask` jumps to the group's last successful action's `after` phase.
+      s.send({ _tag: "Paired", key: "enter-ask" });
+      assert.equal(
+        here(s.model).selected,
+        `trace-${sha}-phase-stream-s1-call-c1-after`,
+      );
+      // Explicit `phase="action"` resolves to the action checkpoint.
+      s.send({ _tag: "Paired", key: "click-action" });
+      assert.equal(
+        here(s.model).selected,
+        `trace-${sha}-phase-stream-s1-call-c1-action`,
+      );
+    },
+    {
+      value: prefixedRecording,
+      bookmarks: [
+        {
+          index: 0,
+          target: null,
+          group: "enter-ask",
+          phase: null,
+          label: "Ask entered",
+          key: "enter-ask",
+        },
+        {
+          index: 1,
+          target: explicitBefore,
+          group: "enter-ask",
+          phase: null,
+          label: "Explicit wins",
+          key: "explicit",
+        },
+        {
+          index: 2,
+          target: null,
+          group: "enter-ask",
+          phase: "action",
+          label: "Click dispatched",
+          key: "click-action",
+        },
+      ],
+    },
+  );
+
+  // Element check: absent viewerUrl hides `.lf-trace-viewer`, group bookmark defaults `key` to `group`.
+  // Off a Leaf page no media resolves, so clear images for the element draw.
+  const noImagesRecording = {
+    ...prefixedRecording,
+    images: [],
+    actions: prefixedRecording.actions.map((action) => ({
+      ...action,
+      phases: Object.fromEntries(
+        Object.entries(action.phases).map(([name, at]) => [
+          name,
+          { ...at, imageId: null },
+        ]),
+      ),
+    })),
+  };
+  const el = /** @type {HTMLElement & { value: unknown }} */ (
+    document.createElement("lf-trace")
+  );
+  el.id = "group-bookmark-trace";
+  el.innerHTML =
+    '<lf-trace-bookmark label="Ask entered" group="enter-ask"></lf-trace-bookmark>';
+  const restore = formInternals();
+  el.value = noImagesRecording;
+  document.body.append(el);
+  try {
+    await settled();
+    const viewer = el.querySelector(".lf-trace-viewer");
+    assert.ok(viewer?.hasAttribute("hidden"));
+    const momentButton = el.querySelector(".lf-trace-bookmark");
+    assert.ok(momentButton && !momentButton.hasAttribute("disabled"));
+    assert.equal(momentButton.getAttribute("aria-current"), "true");
+    // Providing viewerUrl shows the link again.
+    el.value = { ...noImagesRecording, viewerUrl: "https://trace.example/" };
+    await settled();
+    assert.equal(el.querySelector(".lf-trace-viewer")?.hasAttribute("hidden"), false);
+    assert.equal(
+      el.querySelector(".lf-trace-viewer")?.getAttribute("href"),
+      "https://trace.example/",
+    );
+  } finally {
+    el.remove();
+    keep(el, null);
+    restore();
+  }
+});

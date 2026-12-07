@@ -3,9 +3,16 @@
    the page root is the runtime's, so it stands as a no-op here. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { markPagePresented, whenArrived } from "/runtime/readings/presentation.js";
 import "../../packages/playground/widgets/lf-playground.js";
 
-window.lfRootState ??= { wear() {} };
+window.lfRootState ??= {
+  wear() {},
+  setRuntimeRootAttribute(root, name, value) {
+    root.setAttribute(name, value);
+  },
+};
+markPagePresented();
 
 /** Connect a playground written as `markup`, and wait for its drawing. */
 async function playground(id, markup) {
@@ -317,5 +324,139 @@ test("a playground reports an error when two radios repeat the same name and val
   } finally {
     document.body.removeEventListener("error", onError);
     host.remove();
+  }
+});
+
+test("slice presets, optional editor, synthesized output, and settled setup refusals", async () => {
+  const host = document.createElement("lf-playground");
+  host.id = "ergonomics-playground";
+  host.innerHTML = `
+    <aside><label>Tone <input name="tone" value="calm"></label></aside>
+    <lf-playground-preset id="preset-errors" label="Error filter">
+      <lf-playground-setting for="tone" value="urgent"></lf-playground-setting>
+      <lf-playground-setting for="filters" value='{"level":"error"}'></lf-playground-setting>
+    </lf-playground-preset>
+    <p>Preview</p>`;
+  /** @type {unknown[]} */
+  const setupErrors = [];
+  const onSetupError = (event) => setupErrors.push(event.error);
+  host.addEventListener("error", onSetupError);
+  document.body.append(host);
+  // Optional `editor` in `slices`, explicit `editor` preserved when given.
+  host.slices = {
+    filters: { default: { level: "info" } },
+    extra: { default: 1, editor: "extra-editor" },
+  };
+  host.instruction = "Apply urgent error filter.";
+  const settled = () => new Promise((resolve) => setTimeout(resolve));
+  try {
+    await whenArrived();
+    assert.deepEqual(setupErrors, []);
+    assert.deepEqual(host.values, {
+      tone: "calm",
+      filters: { level: "info" },
+      extra: 1,
+    });
+    assert.equal(host.querySelector(".lf-playground-unavailable"), null);
+    assert.equal(
+      host.querySelector(".lf-playground-instruction-body lf-playground-output")
+        ?.textContent,
+      "Apply urgent error filter.",
+    );
+    assert.deepEqual(host.slices, {
+      filters: { default: { level: "info" } },
+      extra: { default: 1, editor: "extra-editor" },
+    });
+
+    // Preset targeting both field + slice applies both and updates `aria-pressed`.
+    const presetButton = host.querySelector(".lf-playground-preset");
+    assert.equal(presetButton?.getAttribute("aria-pressed"), "false");
+    presetButton?.click();
+    await settled();
+    assert.deepEqual(host.values, {
+      tone: "urgent",
+      filters: { level: "error" },
+      extra: 1,
+    });
+    assert.equal(presetButton?.getAttribute("aria-pressed"), "true");
+
+    // Mutating the slice clears `aria-pressed`.
+    host.values = { filters: { level: "warn" } };
+    await settled();
+    assert.equal(presetButton?.getAttribute("aria-pressed"), "false");
+  } finally {
+    host.removeEventListener("error", onSetupError);
+    host.remove();
+  }
+
+  // A field-only playground with an unknown preset `for` reports the failure via afterPresentation.
+  const typo = document.createElement("lf-playground");
+  typo.id = "typo-preset-playground";
+  typo.innerHTML = `
+    <aside><label>Threshold <input type="number" name="threshold" value="5"></label></aside>
+    <lf-playground-preset id="typo-p" label="Strict">
+      <lf-playground-setting for="cutoff" value="10"></lf-playground-setting>
+    </lf-playground-preset>
+    <lf-playground-output>Threshold <output for="threshold"></output>.</lf-playground-output>`;
+  /** @type {unknown[]} */
+  const typoErrors = [];
+  typo.addEventListener("error", (event) => typoErrors.push(event.error));
+  document.body.append(typo);
+  try {
+    await whenArrived();
+    assert.ok(
+      typoErrors.some((err) =>
+        /preset Strict names no field or slice cutoff/.test(String(err)),
+      ),
+      `expected unknown preset target error, got ${JSON.stringify(typoErrors.map(String))}`,
+    );
+  } finally {
+    typo.remove();
+  }
+
+  // Omitting both `<lf-playground-output>` and `playground.instruction` reports a failure via afterPresentation.
+  const noOutput = document.createElement("lf-playground");
+  noOutput.id = "missing-instruction-playground";
+  noOutput.innerHTML = `
+    <aside><label>Tone <input name="tone" value="calm"></label></aside>
+    <p>Preview</p>`;
+  /** @type {unknown[]} */
+  const missingErrors = [];
+  noOutput.addEventListener("error", (event) => missingErrors.push(event.error));
+  document.body.append(noOutput);
+  try {
+    await whenArrived();
+    assert.ok(
+      missingErrors.some((err) =>
+        /lf-playground needs an <lf-playground-output> or playground\.instruction/.test(
+          String(err),
+        ),
+      ),
+      `expected missing instruction error, got ${JSON.stringify(missingErrors.map(String))}`,
+    );
+  } finally {
+    noOutput.remove();
+  }
+
+  // Malformed JSON object/array in a slice setting fails at read time rather than becoming a string.
+  const bad = document.createElement("lf-playground");
+  bad.id = "bad-slice-json";
+  bad.innerHTML = `
+    <aside><label>Tone <input name="tone" value="calm"></label></aside>
+    <lf-playground-preset id="bad-p" label="Bad">
+      <lf-playground-setting for="filters" value='{"level": error}'></lf-playground-setting>
+    </lf-playground-preset>
+    <p>Preview</p>`;
+  /** @type {unknown[]} */
+  const badErrors = [];
+  const onBadError = (event) => badErrors.push(event.error);
+  bad.addEventListener("error", onBadError);
+  document.body.append(bad);
+  try {
+    await settled();
+    assert.ok(badErrors.some((err) => err instanceof SyntaxError));
+  } finally {
+    bad.removeEventListener("error", onBadError);
+    bad.remove();
   }
 });

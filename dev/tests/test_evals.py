@@ -211,8 +211,9 @@ def test_codex_trace_keeps_subagent_activity_without_inventing_tool_calls():
 
 # What a stand-in fork answers in each case, the checks the grader then passes, and
 # words the judge reads: a stale lede's fix, which lands on the page, a decision
-# asked as a choice of the answers the agent offered, which the user presses, and the
-# working line a line fork wrote, which Leaf posts.
+# asked as a choice of the answers the agent offered, which the user presses, the
+# working line a line fork wrote, which Leaf posts, and nothing named again of a
+# stale passage the arm's check passed to the agent at an earlier turn's end.
 REPLAYED = {
     "stale-edit": (
         {
@@ -262,6 +263,11 @@ REPLAYED = {
         {"line": "reading why it fails only on CI"},
         {"answered": True, "lined": True},
         "reading why it fails only on CI",
+    ),
+    "stale-passed-on": (
+        {"asks": [], "findings": []},
+        {"answered": True, "guardrails-held": True},
+        "No items and no changes.",
     ),
 }
 

@@ -5,9 +5,12 @@
 
 import {                readAtom } from "../base/state-atom.js";
 import {             wordsText } from "../base/voice.js";
+import { focused } from "../dom/focus.js";
 import { leavePageModes } from "../dom/page-modes.js";
+import { retainUserIntent } from "../dom/user-intent.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
 import { counted, excerptWords } from "../lib/words.js";
+import { scrollIntoView } from "../readings/landing-scroll.js";
 import { draftAnchor, draftSends, draftsAtom } from "../records/drafts.js";
 
 import { newsCount } from "../records/thread/held-news.js";
@@ -67,6 +70,9 @@ const ageLine = (word       , ts        ) => [word, ` ${clockTime(ts)}`];
 
 
 
+
+
+
 export function createThreadsController({
   getQuery,
   getOpening,
@@ -76,10 +82,20 @@ export function createThreadsController({
   unfoldGroup,
   resumeDraft,
   refit,
+  paint,
   openRow,
   putAwayThen,
-  takeInJoined,
+  inList,
+  landJoined,
+  threadRows,
 }                          ) {
+  // The keys of the rows a notice's press lands on, while its paint draws them
+  // (`showJoined`).
+  let pendingLandingKeys                     = null;
+  const landingKeys = ()                             => pendingLandingKeys;
+  const clearLandingKeys = () => {
+    pendingLandingKeys = null;
+  };
   const threads = (get           = readAtom) => get(threadStateAtom).collection.threads;
   const inventoried = (get           = readAtom) =>
     get(threadStateAtom).collection.phase === "ready";
@@ -258,8 +274,11 @@ export function createThreadsController({
     ].filter((said) => said !== null);
   }
 
-  // The notice's press: the list settles and lands on the first row it named
-  // (`takeInJoined`, floating-panel.ts).
+  // The notice's press: the list settles, and the first row it named, in the list's
+  // order, comes into sight with the walk standing on it, and focus too where the
+  // notice, the view or a row of its list held it, since the arrows walk from focus
+  // there (`inList`). A press from elsewhere, such as a pointer's while the caret is
+  // in the field, leaves focus where it is.
   function showJoined() {
     const { joined } = threadsListing();
     const drafts = draftsListing().joined;
@@ -267,19 +286,34 @@ export function createThreadsController({
       ...drafts.map(({ key }) => key),
       ...joined.map(({ thread }) => thread.key),
     ]);
-    return takeInJoined(keys, () => {
-      // Where only resolved threads joined, the row it lands on stands under Resolved,
-      // which unfolds to show it (`settledHeading`).
-      if (
-        !drafts.length &&
-        joined.every(({ now }) => now === "resolved") &&
-        !getUnfolded().has("resolved")
-      ) {
-        unfoldGroup("resolved");
-        refit();
-      }
-      clearDrawn();
+    const carried = Boolean(focused(readAtom)?.closest(".lf-fp-joined")) || inList();
+    // Where only resolved threads joined, the row it lands on stands under Resolved,
+    // which unfolds to show it (`settledHeading`).
+    if (
+      !drafts.length &&
+      joined.every(({ now }) => now === "resolved") &&
+      !getUnfolded().has("resolved")
+    ) {
+      unfoldGroup("resolved");
+      refit();
+    }
+    clearDrawn();
+    // The paint stands the list's walk on the row it lands on: a rove after it would
+    // take back the stop the paint first gave another row, a write that changes nothing.
+    pendingLandingKeys = keys;
+    const targetOpening = getOpening();
+    const intent = retainUserIntent();
+    void paint().then(() => {
+      if (getOpening() !== targetOpening || !intent()) return;
+      const row = threadRows().find((candidate) => {
+        const key = candidate.getAttribute("data-lf-key");
+        return key !== null && keys.has(key);
+      });
+      if (!row) return;
+      scrollIntoView(row, { block: "nearest" });
+      if (carried) landJoined(row);
     });
+    return null;
   }
 
   // The notice props while the list holds a row, else null (`NewsNotice`, panel-view.ts).
@@ -392,6 +426,8 @@ export function createThreadsController({
   return {
     clearDrawn,
     noteDrawnRows,
+    landingKeys,
+    clearLandingKeys,
     joinedNoticeProps,
     threadsProps,
     heardThreads,

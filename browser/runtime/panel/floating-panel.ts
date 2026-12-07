@@ -607,9 +607,7 @@ export function createFloatingPanel({
               (threadState && threadOf(top, threadState)?.resolved)),
           ),
         head: top ? headProps(top, closeAtFoot, search, state, get) : null,
-        joinedNotice: initial
-          ? null
-          : (joinedNoticeProps(get) ?? stage?.queueReading?.joined ?? null),
+        joinedNotice: initial ? null : joinedNoticeProps(get),
         stage: stage?.props ?? null,
         controls: top && closeAtFoot ? controlsProps(top, search, state, get) : null,
         expanded: initial ? false : expandedNow(top, words, state),
@@ -1657,56 +1655,36 @@ export function createFloatingPanel({
     store.dispatch({ _tag: "ToggleFoldGroup", key });
     refit();
   }
-  // A list that holds rows joining it behind the notice in its head, as Threads and On
-  // Me do, takes them in on the notice's press: `settle` lets the list draw them, and
-  // the first row the notice named, in the list's order, comes into sight with the walk
-  // standing on it, and focus too where the notice, the view or a row of its list held
-  // it, since the arrows walk from focus there (`inList`). A press from elsewhere, such
-  // as a pointer's while the caret is in the field, leaves focus where it is.
-  let pendingLandingKeys: ReadonlySet<string> | null = null;
-  const landingKeys = (): ReadonlySet<string> | null => pendingLandingKeys;
-  const clearLandingKeys = () => {
-    pendingLandingKeys = null;
-  };
-  function takeInJoined(keys: ReadonlySet<string>, settle: () => void) {
-    const carried =
-      Boolean(focused(readAtom)?.closest(".lf-fp-joined")) ||
-      (!isListSearch() && isInPanelList(readAtom, host, () => listRows().length > 0));
-    settle();
-    // The paint stands the list's walk on the row it lands on: a rove after it would
-    // take back the stop the paint first gave another row, a write that changes nothing.
-    pendingLandingKeys = keys;
-    const targetOpening = opening;
-    const intent = retainUserIntent();
-    void paint().then(() => {
-      if (opening !== targetOpening || !intent()) return;
-      const row = listRows().find((candidate) => {
-        const key = candidate.getAttribute("data-lf-key");
-        return key !== null && keys.has(key);
-      });
-      if (!row) return;
-      scrollIntoView(row, { block: "nearest" });
+  const {
+    clearDrawn,
+    noteDrawnRows,
+    landingKeys,
+    clearLandingKeys,
+    joinedNoticeProps,
+    threadsProps,
+    heardThreads,
+  } = createThreadsController({
+    getQuery: () => store.peek().query,
+    getOpening: () => opening,
+    showingThreads: () => showing({ view: "threads" }),
+    getUnfolded: () => store.peek().unfolded,
+    toggleFoldGroup,
+    unfoldGroup: (key) => {
+      store.dispatch({ _tag: "UnfoldGroup", key });
+    },
+    resumeDraft,
+    refit,
+    paint,
+    openRow,
+    putAwayThen,
+    inList: () =>
+      !isListSearch() && isInPanelList(readAtom, host, () => listRows().length > 0),
+    landJoined: (row) => {
       const target = isListSearch() ? comboboxLanding() : row;
-      if (carried && target) focusDestination(target, "move");
-    });
-    return null;
-  }
-  const { clearDrawn, noteDrawnRows, joinedNoticeProps, threadsProps, heardThreads } =
-    createThreadsController({
-      getQuery: () => store.peek().query,
-      getOpening: () => opening,
-      showingThreads: () => showing({ view: "threads" }),
-      getUnfolded: () => store.peek().unfolded,
-      toggleFoldGroup,
-      unfoldGroup: (key) => {
-        store.dispatch({ _tag: "UnfoldGroup", key });
-      },
-      resumeDraft,
-      refit,
-      openRow,
-      putAwayThen,
-      takeInJoined,
-    });
+      if (target) focusDestination(target, "move");
+    },
+    threadRows: () => threadRows(),
+  });
 
   // The view standing open.
   const shownView = (): HTMLElement | null =>
@@ -1723,6 +1701,7 @@ export function createFloatingPanel({
         ]
       : [];
   };
+  const threadRows = () => (showing({ view: "threads" }) ? listRows() : []);
   // What names a list's row: its item's key, or the route a menu row opens. A row that
   // is one part of a keyed item, as an On line is, takes the item's.
   const rowKey = (row: HTMLElement) =>
@@ -1812,7 +1791,6 @@ export function createFloatingPanel({
     extendViewMotion,
     paint,
     whenCommitted,
-    takeInJoined,
   });
 
   // ---------- All pages: the pages live on this machine ----------

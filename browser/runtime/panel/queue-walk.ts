@@ -120,7 +120,6 @@ import { partOver, resolveThreadPlace } from "../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
 import { userChoice } from "../state/storage.js";
-import { objectIds } from "../base/ids.js";
 import {
   obligationPlaceNames,
   type ObligationPlaceNames,
@@ -273,8 +272,6 @@ export function createQueueWalk({
     Atom.make((get) => seatFor(get, item)),
   );
   const seatsWith = (get: AtomRead) => (item: QueueItem) => get(seatAtom(item));
-  // A string for each heading that names a group, for the group's key.
-  const headingId = objectIds();
 
   // Items of any list in the walk's order: by where each is arrived at on the page, and
   // those with no place there after, in the list's own order.
@@ -343,60 +340,44 @@ export function createQueueWalk({
       held: { rank: number; items: QueueItem[] }[];
     };
     const groups = new Map<string, Group>();
-    function group(
-      identity: string,
-      key: string,
-      title: string,
-      named: string[] | null = null,
-    ) {
-      const previous = groups.get(identity);
+    function group(key: string, title: string, named: string[] | null = null) {
+      const previous = groups.get(key);
       if (previous) return previous;
       const created: Group = { key, title, order: groups.size, named, held: [] };
-      groups.set(identity, created);
+      groups.set(key, created);
       return created;
     }
     const goals = by === "plan" ? (get(planAtom)?.steps ?? []) : [];
     const planGroups = goals.map((goal, at) =>
-      group(`goal:${at}`, `goal:${at}`, goal.title ?? `Goal ${at + 1}`, namedIn(goal)),
+      group(`goal:${at}`, goal.title ?? `Goal ${at + 1}`, namedIn(goal)),
     );
     const unplanned =
-      by === "plan"
-        ? group(`goal:${goals.length}`, `goal:${goals.length}`, "Not in the plan")
-        : null;
+      by === "plan" ? group(`goal:${goals.length}`, "Not in the plan") : null;
     const groupOf = (item: QueueItem) => {
       if (unplanned)
         return planGroups.find((held) => held.named?.includes(item.id)) ?? unplanned;
       if (by === "kind") {
         const noun = seatOf(item).stop.noun;
-        return group(noun, `kind:${noun}`, noun);
+        return group(`kind:${noun}`, noun);
       }
       const { heading } = seatOf(item);
-      const run = placeRuns.get(item.id) ?? "place";
       return group(
-        run,
-        run,
+        placeRuns.get(item.id)!,
         heading ? addressableLabelWith(get, heading) : "The whole page",
       );
     };
     // By place, a group is a run of items standing under one heading in page order, so
     // a part the page returns to after another heads a second group, and the groups
-    // never take a row back up the page. A run's key names its heading and how many
-    // runs under that heading come before it, so a group arriving above another keeps
-    // the other's key.
+    // never take a row back up the page.
     const placeRuns = new Map<string, string>();
     if (by === "place") {
-      const runsUnder = new Map<Element | null, number>();
       let previous: Element | null | undefined;
-      let run = "";
+      let runs = 0;
       for (const item of basis) {
         const { heading } = seatOf(item);
-        if (heading !== previous) {
-          const before = runsUnder.get(heading) ?? 0;
-          runsUnder.set(heading, before + 1);
-          run = `place:${heading ? headingId(heading) : "page"}:${before}`;
-          previous = heading;
-        }
-        placeRuns.set(item.id, run);
+        if (heading !== previous) runs += 1;
+        previous = heading;
+        placeRuns.set(item.id, `place:${runs}`);
       }
     }
     // The basis establishes group order before the visible items select their seats.

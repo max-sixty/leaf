@@ -595,15 +595,12 @@ html[data-lf-draw-mode] {
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  /* The results run the dialog's width, so its sections' bands (controls.css,
-     `.lf-rows-group`) do, and a scroller starts the sticky-header slot and its landing
-     band again at its own top. They keep 10px of the dialog's padding, which with a
-     row's own inset (controls.css, `.lf-row`) makes the dialog's 18px, so the rows'
-     words start where the title and the search do. Every row stays under this one
-     parent (command-reference.js, `rankCatalog`), so a section's box holds
-     only its band and takes no box of its own: each row takes its section's band in
-     the slot here, and the band keeps the gap below it that a band keeps over its
-     first row (controls.css). */
+  /* The results are a list of groups (controls.css, `.lf-rows-group`) that run the
+     dialog's width, so its sections' bands do, and a scroller starts the sticky-header
+     slot and its landing band again at its own top. They keep 10px of the dialog's
+     padding, which with a row's own inset (controls.css, `.lf-row`) makes the dialog's
+     18px, so the rows' words start where the title and the search do. Every row and
+     band stands under this one parent (command-reference.js, `rankCatalog`). */
   .lf-command-reference-results {
     --lf-top: 0px;
     --lf-top-covered: 0px;
@@ -613,18 +610,6 @@ html[data-lf-draw-mode] {
     overflow-y: auto;
     margin-inline: -18px;
     padding-inline: var(--lf-rows-bleed);
-  }
-  .lf-command-reference-results > .lf-rows-group {
-    display: contents;
-  }
-  .lf-command-reference-results > .lf-rows-group > .lf-rows-head {
-    margin-block-end: 4px;
-  }
-  .lf-command-reference-results > .lf-rows-group:not(:first-child) > .lf-rows-head {
-    margin-block-start: 10px;
-  }
-  .lf-command-reference-results > [role="group"] {
-    --lf-top: var(--lf-rows-band);
   }
   /* The reference is a list a reader scans for a command and then reads its keys, so
      each key leads the words it runs, as Gmail's `?` sets it: its keys, set against
@@ -889,6 +874,11 @@ html[data-lf-draw-mode] {
     margin-top: 10px;
     overflow: auto;
     min-height: 0;
+  }
+  /* Each group is a box of its own, its band over its list, and the space between
+     groups hangs below each but the last. */
+  .lf-page-map-group:not(:last-child) {
+    margin-block-end: 10px;
   }
   /* The box each dialog's view draws in lends its parts to the sheet's column
      (panel/page-map-dialog.js, panel/page-inspection.js,

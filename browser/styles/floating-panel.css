@@ -1270,7 +1270,8 @@
     outline: none;
     box-shadow: none;
   }
-  .lf-fp-stage > .lf-fp-view:not([data-lf-route="thread"], :has(.lf-rows-group)) {
+  .lf-fp-stage
+    > .lf-fp-view:not([data-lf-route="thread"], :has(.lf-rows-group > .lf-rows-head)) {
     --lf-focus-box: .lf-fp-stage;
   }
   .lf-fp-stage[data-lf-control-focus-visible]::after {
@@ -1614,6 +1615,15 @@
   .lf-fp-list > .lf-rows:not(:last-child):not(:empty) {
     margin-block-end: 10px;
   }
+  /* A list of groups that opens the view stands its bands over the whole view, so the
+     view states the band in its landing band (`--lf-top-covered`, tokens.css) and its
+     `scroll-padding`. That padding also bounds where the browser's scroll anchoring
+     picks the box it keeps still, so a card ending under the stuck band is no anchor,
+     and a card arriving between it and the card read moves nothing in sight. */
+  .lf-fp-view:has(> .lf-fp-queue > .lf-fp-on-list:first-child) {
+    --lf-top-covered: var(--lf-rows-band);
+    scroll-padding-top: var(--lf-top-covered);
+  }
   .lf-fp-on-item:not([data-lf-card]),
   .lf-fp-on-item > .lf-row {
     display: grid;
@@ -1671,14 +1681,15 @@
   }
   /* On Me's card reads as the thread it belongs to, its words in a thread's face, and
      the answers it takes, answered here. What it is and its question's heading set
-     cards apart, with the space between them, so no rule runs between them. */
+     cards apart, with the space between them, so no rule runs between them. Every
+     card takes the same padding wherever it stands, so a card arriving above another
+     changes no style of the card it pushes down: a padding changed on the box holding
+     the browser's scroll anchor suppresses the anchoring that keeps the card being
+     read in place. */
   .lf-fp-on-item[data-lf-card] {
     display: flex;
     flex-direction: column;
     padding: 8px 8px 10px;
-  }
-  .lf-rows-head + .lf-fp-on-item[data-lf-card] {
-    padding-top: 6px;
   }
   /* The message a card quotes from its thread stands as a quote, a stripe in the
      ring's ink down its start edge, so its author's line reads as part of the card

@@ -306,7 +306,7 @@ export const threadsListView =      (
         );
   const optionsBox = h.div
     .key("options")
-    .class("lf-rows")
+    .class("lf-rows lf-rows-group")
     .attr("role", combobox ? "listbox" : undefined)
     .attr("aria-label", combobox ? "Threads" : undefined)
     .children(
@@ -329,7 +329,7 @@ export const threadsListView =      (
     resolvedGroups.length
       ? h.div
           .key("resolved")
-          .class("lf-rows")
+          .class("lf-rows lf-rows-group")
           .children(
             BandedGroups(
               h,

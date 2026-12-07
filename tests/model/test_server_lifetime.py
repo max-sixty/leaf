@@ -395,89 +395,41 @@ COPIES = {
     "pi": (".pi", "agent", "git", "github.com", "max-sixty", "leaf"),
     "codex, once the session ended": CODEX_COPY,
     "claude-code": CLAUDE_CODE_COPY,
-    "claude-code, once the session loads an update": CLAUDE_CODE_COPY,
-    "claude-code, once the session moves on again": CLAUDE_CODE_COPY,
-    "preview, when the session's hooks run another copy": CLAUDE_CODE_COPY,
-    "checkout, when the session's hooks run another copy": ("checkout",),
-}
-# The copy the session's hooks record from the server's first pass on, where it
-# changes.
-HOOKS_MOVE_TO = {
-    "claude-code, once the session loads an update": (
-        *CLAUDE_CODE_COPY[:-1],
-        "1b1b1b1b1b1b",
-    ),
-    "claude-code, once the session moves on again": (
-        *CLAUDE_CODE_COPY[:-1],
-        "1b1b1b1b1b1b",
-    ),
-    "preview, when the session's hooks run another copy": (
-        *CLAUDE_CODE_COPY[:-1],
-        "1b1b1b1b1b1b",
-    ),
-    "checkout, when the session's hooks run another copy": (
-        *CLAUDE_CODE_COPY[:-1],
-        "1b1b1b1b1b1b",
-    ),
-}
-# The copy the session's hooks record from the server's second pass on, where the
-# first copy it asked kept the server running.
-HOOKS_MOVE_AGAIN = {
-    "claude-code, once the session moves on again": (
-        *CLAUDE_CODE_COPY[:-1],
-        "2c2c2c2c2c2c",
-    ),
 }
 
 
 @pytest.mark.parametrize("copy", COPIES)
-def test_a_server_has_the_copy_its_session_runs_restart_it(
+def test_a_server_has_the_copy_put_in_its_place_restart_it(
     claimed, tmp_path, monkeypatch, installed_copy, copy
 ):
-    """A server follows the copy the session holding its page runs. Claude Code
-    installs an update at a new path without `.git`, which the session's hooks
-    record once the session loads it. Codex and Antigravity replace their copy by
-    moving it aside and renaming another into its path, and Pi resets its git clone
-    in place and then removes its `.venv`. A server the old copy started has the
-    new copy restart it once a pass finds it: it starts `server _follow` once,
-    through the new copy's launcher, naming itself, tries again when that launch
-    fails, and goes on serving until that restart stops it. Where that copy left it
-    running, it asks again only once the session's hooks run yet another copy. The
-    child's environment names no harness; it reads the session from the page's claim.
-    A server whose session has ended retires after its grace instead, as does one
-    from Claude Code's copy whose `.venv` Claude Code deleted during GC, one
-    serving a preview, and one a git checkout started."""
-    follows = copy in (
-        "codex",
-        "antigravity",
-        "pi",
-        "claude-code, once the session loads an update",
-        "claude-code, once the session moves on again",
-    )
+    """Codex and Antigravity replace their copy by moving it aside and renaming
+    another into its path, and Pi resets its git clone in place and then removes its
+    `.venv`. A server the old copy started has the new copy restart it once a pass
+    finds it: it starts `server _follow` once, through the new copy's launcher,
+    naming itself, tries again when that launch fails, as it can't build the new
+    copy's environment or find its launcher between two renames, and goes on serving
+    until that restart stops it. The child's environment names no harness; it reads
+    the session from the page's claim. A server whose session has ended retires after
+    its grace instead, and one from Claude Code's copy whose `.venv` Claude Code
+    deleted during GC goes on as it is."""
+    follows = copy in ("codex", "antigravity", "pi")
     dir_swap = COPIES[copy] in (CODEX_COPY, ANTIGRAVITY_COPY)
     root = tmp_path.joinpath(*COPIES[copy])
-    hooks = tmp_path.joinpath(*HOOKS_MOVE_TO.get(copy, COPIES[copy]))
     clone = COPIES[copy] not in (CLAUDE_CODE_COPY, ANTIGRAVITY_COPY)
     for directory in (".venv", ".git") if clone else (".venv",):
         (root / directory).mkdir(parents=True)
-    if copy.startswith("preview,"):
-        service_model.PREVIEW.write(
-            claimed / "preview.json",
-            {
-                "example": "triage-board",
-                "checkout": "arm",
-                "interaction": "user",
-                "started": "2026-11-29T12:00:00Z",
-                "input": {"source": "a" * 64, "authored": "b" * 64},
-            },
-        )
     serving(claimed, available_loopback_port(), "session")
-    sessions_model.record_hook_seen("s1", root)
     if copy == "codex, once the session ended":
         sessions_model.end_harness_instance("s1")
     installed_copy(root)
     attempts, replaced = [], []
-    refusals = iter([StartRefused("the new copy could not build its environment")])
+    refusals = iter(
+        [
+            FileNotFoundError(root / "bin" / "leaf")
+            if copy == "antigravity"
+            else StartRefused("the new copy could not build its environment")
+        ]
+    )
     passes = itertools.count()
 
     @contextlib.contextmanager
@@ -502,11 +454,6 @@ def test_a_server_has_the_copy_its_session_runs_restart_it(
         number = next(passes)
         if number == 0 and dir_swap:
             root.rename(tmp_path / "replaced")
-        elif number == 0 and copy in HOOKS_MOVE_TO:
-            (hooks / "bin").mkdir(parents=True)
-            (hooks / "bin" / "leaf").touch(mode=0o755)
-            sessions_model.record_hook_seen("s1", hooks)
-            replaced.append(copy)
         elif number == 0:
             (root / ".venv").rmdir()
             replaced.append(copy)
@@ -514,11 +461,6 @@ def test_a_server_has_the_copy_its_session_runs_restart_it(
             assert attempts == [], "the server followed while no copy stood there"
             (root / (".git" if clone else ".antigravity-plugin")).mkdir(parents=True)
             replaced.append(copy)
-        elif number == 1 and copy in HOOKS_MOVE_AGAIN:
-            again = tmp_path.joinpath(*HOOKS_MOVE_AGAIN[copy])
-            (again / "bin").mkdir(parents=True)
-            (again / "bin" / "leaf").touch(mode=0o755)
-            sessions_model.record_hook_seen("s1", again)
         elif number == 3:
             service = server_model.read_service(claimed)
             assert service is not None
@@ -544,44 +486,7 @@ def test_a_server_has_the_copy_its_session_runs_restart_it(
         assert attempts == []
         return
     arguments = ["server", "_follow", str(claimed), "--server-id", "fixture-server"]
-    launch = (arguments, None, (hooks / "bin" / "leaf").resolve())
-    if copy in HOOKS_MOVE_AGAIN:
-        again = tmp_path.joinpath(*HOOKS_MOVE_AGAIN[copy])
-        assert attempts == [launch] * 2 + [
-            (arguments, None, (again / "bin" / "leaf").resolve())
-        ]
-    else:
-        assert attempts == [launch] * 2
-
-
-@pytest.mark.parametrize("in_place", [True, False], ids=["in-place", "foreign"])
-def test_follow_copy_retries_in_place_rename_gap_and_abandons_vanished_foreign_copy(
-    claimed, tmp_path, monkeypatch, in_place
-):
-    """During an in-place rename swap (`root == PLUGIN_ROOT`), `root` can briefly
-    vanish between the two renames; `_follow_copy` keeps retrying until the new
-    copy lands. A foreign path (`root != PLUGIN_ROOT`, as a GC'd Claude Code cache
-    entry) that vanished stops retrying instead of spinning forever."""
-    target = tmp_path / ("same" if in_place else "foreign")
-    monkeypatch.setattr(
-        lifetime_model, "PLUGIN_ROOT", target if in_place else tmp_path / "mine"
-    )
-    monkeypatch.setattr(lifetime_model, "retry_delay", lambda _failures: 0)
-    monkeypatch.setattr(lifetime_model.time, "sleep", lambda _seconds: None)
-    calls = 0
-
-    @contextlib.contextmanager
-    def starting(*_args, **_kwargs):
-        nonlocal calls
-        calls += 1
-        if calls == 1:
-            raise FileNotFoundError(str(target / "bin" / "leaf"))
-        yield {}
-
-    serving(claimed, available_loopback_port(), "session")
-    monkeypatch.setattr(lifetime_model, "starting_detached", starting)
-    lifetime_model.follow_server(claimed, "fixture-server", target)
-    assert calls == (2 if in_place else 1)
+    assert attempts == [(arguments, None, (root / "bin" / "leaf").resolve())] * 2
 
 
 def test_a_new_copy_restarts_only_the_server_that_asked(claimed, monkeypatch):
@@ -623,8 +528,7 @@ def test_follow_copy_hands_over_when_replaced_in_place_and_revives_stopped_servi
     server is already down."""
     root = tmp_path / "leaf-copy"
     (root / ".antigravity-plugin").mkdir(parents=True)
-    resolved = installed_copy(root)
-    monkeypatch.setattr(lifetime_model, "PLUGIN_ROOT", resolved)
+    installed_copy(root)
     monkeypatch.setattr(lifetime_model, "retry_delay", lambda _failures: 0)
     monkeypatch.setattr(lifetime_model.time, "sleep", lambda _seconds: None)
     serving(claimed, available_loopback_port(), "session")

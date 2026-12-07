@@ -252,8 +252,6 @@ def test_reply_command_guides_selection_and_followup(claimed, server, regtest):
             ids[0],
             "--text",
             "Answer",
-            "--title",
-            "Thread title",
         ],
         0,
     )
@@ -635,22 +633,11 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     assert (unnamed.code, unnamed.values["kind"]) == ("invalid-event", "comment")
     assert events_model.read_events(page_dir) == before
 
-    for command, rejected_kind in (
-        (
-            ["thread", "reply", str(page_dir), root, "--text", "x", "--title", "\n"],
-            "reply",
-        ),
-        (
-            ["thread", "edit", str(page_dir), root, "--text", "y", "--title", " "],
-            "thread_title",
-        ),
-    ):
-        [refused] = command_findings(*command)
-        assert (refused.code, refused.values["kind"]) == (
-            "invalid-event",
-            rejected_kind,
-        )
-        assert events_model.read_events(page_dir) == before
+    [refused] = command_findings(
+        "thread", "edit", str(page_dir), root, "--text", "y", "--title", " "
+    )
+    assert (refused.code, refused.values["kind"]) == ("invalid-event", "thread_title")
+    assert events_model.read_events(page_dir) == before
 
     # A title too long or broken over lines breaks nothing, so it is fitted rather
     # than refused, and the command says what the thread is named.
@@ -675,9 +662,6 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     assert (cut["code"], cut["severity"]) == ("title-fitted", "advice")
     assert repr(fitted["title"]) in cut["text"]
 
-    # A reply's --title names only a thread nothing has named, so a name the harness
-    # gave the thread while the agent worked stands, and the reply says which name
-    # stands and that edit renames it.
     followed = runner.invoke(
         cli_model.cli,
         [
@@ -687,15 +671,11 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
             root,
             "--text",
             "and wal mode",
-            "--title",
-            "WAL",
         ],
     )
     assert followed.exit_code == 0, followed.output
     [followed] = [json.loads(line) for line in followed.stdout.splitlines()]
-    [kept] = followed.pop("findings")
-    assert (kept["code"], kept["severity"]) == ("title-kept", "advice")
-    assert "'Storage'" in kept["text"] and "leaf thread edit" in kept["text"]
+    assert "findings" not in followed
     assert followed == logged(followed)
     assert followed["parent"] == root
     assert [

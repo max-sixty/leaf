@@ -893,8 +893,6 @@ def test_a_bounded_log_in_an_agent_reply_follows_its_end_as_a_reading_region(
             "reply",
             "--done",
             response_reference(serve.page_dir, root),
-            "--title",
-            "Deploy log",
             "--text",
             "Here is its log." + "\n\n" + (markup),
         ],

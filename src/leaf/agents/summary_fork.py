@@ -6,8 +6,8 @@ where the line fork does.
 Leaf suggests a range of a long thread to summarize (`thread_context.summary_hint`).
 The user chose to have a fork write it, rather than leave it to the turn that answers
 the user, which often skips it, and to make it at the line fork's moment rather than
-at the turn's end with the clerk (`clerk.py`): the user has just written in the
-thread, which is changing anyway, and the summary usually lands before the session's
+at the turn's end with the turn-end check (`turn_end_check.py`): the user has just
+written in the thread, which is changing anyway, and the summary usually lands before the session's
 answer does, whereas at the turn's end it would land while the user reads that
 answer, and drop once they reply. They also chose that summarizing comes second to
 answering. So the summary is a fork of its own, started
@@ -47,23 +47,24 @@ in full the question a kept answer replies to.
 
 The fork writes the prose from the whole thread (`forks._thread_data`): the original
 messages under any summary the range takes in, which the new summary replaces. It
-follows the agent's guidance for what a summary holds (`GUIDANCE`), as the clerk
-follows the agent's guidance for what it writes, so a change to either is made once,
-in the reference.
+follows the agent's guidance for what a summary holds (`GUIDANCE`), as the turn-end
+check follows the agent's guidance for what it writes, so a change to either is made
+once, in the reference.
 
 Leaf writes the summary as the agent's (`thread.cmd_summarize`), and the user never
 meets the fork. It writes nothing once the page is no longer the session's, or where
 the summary, had it been written as the fork was asked, would no longer be in force
 (`_fence`), as when a summary written in the thread since replaced it
-(`events.active_summaries`). The agent hears what Leaf wrote at its next step,
-with its id, range and words, as its own (`clerk.queue`), and replaces it as it would
-a summary it wrote. The page's diagnostics note each outcome (`summary_fork`), with
-the fork's usage, time and what it resent, as `forks` notes the line fork's.
+(`events.active_summaries`). The agent hears what Leaf wrote, with its id, range and
+words, as `agent_queue.py` says. The page's diagnostics note each outcome
+(`summary_fork`), with the fork's usage, time and what it resent, as `forks` notes the
+line fork's.
 """
 
 from pathlib import Path
 
-from leaf.agents.clerk import queue, read_answer, reference_paragraph
+from leaf.agents.agent_queue import queue
+from leaf.agents.carrier import WORDS, read_answer, reference_paragraph
 from leaf.agents.thread import cmd_summarize
 from leaf.base.refusals import Refused
 from leaf.log.events import active_summaries, build_threads, spoken_turns
@@ -88,7 +89,7 @@ ANSWER = {
             "properties": {
                 "from": {"type": "string", "minLength": 1},
                 "through": {"type": "string", "minLength": 1},
-                "text": {"type": "string", "minLength": 1, "pattern": r"\S"},
+                "text": WORDS,
             },
             "required": ["from", "through", "text"],
             "additionalProperties": False,

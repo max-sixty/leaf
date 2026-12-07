@@ -12,7 +12,6 @@ from __future__ import annotations
 import contextlib
 import errno
 import functools
-import ipaddress
 import json
 import logging
 import os
@@ -97,60 +96,31 @@ STOP_GRACE_SECONDS = 30
 # client.
 KEEP_ALIVE_SECONDS = 60
 
-# Linux refuses a SO_REUSEADDR bind beside any listener on an overlapping address
-# (socket(7)). BSD kernels, macOS among them, admit one at a specific address beside
-# a wildcard listener.
-REUSE_EXCLUDES_LISTENERS = sys.platform == "linux"
-
 
 def listening_socket(bind: str, port: int) -> socket.socket:
-    """Open an exclusive listener, rebinding a fixed address over its own TIME_WAIT.
+    """Open a listening socket, rebinding a fixed address over TIME_WAIT/FIN_WAIT_2.
 
-    A new service asks the OS for a port with zero; a recorded address binds its
-    port again. The kernel's bind checks keep two Leaf listeners, in any processes,
-    off overlapping addresses; no port lease or record stands beside them. Every
-    fixed-port bind sets SO_REUSEADDR so it passes TIME_WAIT and FIN_WAIT_2 left
-    by connections a stopped server closed. EADDRINUSE therefore means another
-    socket holds an overlapping address, which outside a concurrent start's
-    probes is a live listener, and it raises at once: a previous Leaf server
-    closes its listener before it releases the lease a restart waits on
-    (`cmd_stop`), so waiting would not move the holder. Other failures keep their
-    original error.
+    A new service asks the OS for an ephemeral port with zero; a restart binds
+    its recorded port again. Setting SO_REUSEADDR lets a fixed-port restart
+    pass TIME_WAIT and FIN_WAIT_2 left by connections the previous server
+    closed (on Linux every bind sets it, because Linux passes TIME_WAIT only
+    when the accepting listener also set it; on BSD/macOS leaving it off for
+    port 0 keeps fresh ephemeral picks off any existing listener).
 
-    On Linux every bind sets SO_REUSEADDR, the first one included, because Linux
-    passes a TIME_WAIT connection only when the listener that accepted it set the
-    option too, and Linux already refuses a reusing bind beside any overlapping
-    listener. On BSD kernels only a fixed-port bind sets it, because there the
-    new socket's option alone decides. Each such bind binds first and then probes
-    the other side, so of two overlapping binds at least one sees the other: a
-    specific bind probes each wildcard that covers it
-    (`_refuse_wildcard_listener`), and a wildcard bind probes each local
-    interface address (`_refuse_specific_listeners`).
-
-    Resetting connections, so that the server never holds TIME_WAIT, was rejected:
-    the server exits with its keep-alive connections open (`stop_when_service_ends`),
-    so every close would have to be abortive, and an abortive close can discard a
-    response the client has not yet read.
-
-    A stated host binds both IP families. Only `::` falls back to IPv4 when IPv6
-    is unavailable; a literal IPv6 address never widens to every interface.
+    A stated host binds both IP families. Only `::` falls back to IPv4 when
+    IPv6 is unavailable; a literal IPv6 address never widens to every
+    interface.
     """
-    reuse = REUSE_EXCLUDES_LISTENERS or bool(port)
 
     def bound(family: int, host: str) -> socket.socket:
         sock = socket.socket(family, socket.SOCK_STREAM)
         try:
-            if reuse:
+            if sys.platform == "linux" or port:
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             if family == socket.AF_INET6:
                 sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
             sock.bind((host, port))
             sock.listen(socket.SOMAXCONN)
-            if reuse and not REUSE_EXCLUDES_LISTENERS:
-                if ipaddress.ip_address(host).is_unspecified:
-                    _refuse_specific_listeners(family, port)
-                else:
-                    _refuse_wildcard_listener(family, port)
         except BaseException:
             sock.close()
             raise
@@ -164,102 +134,6 @@ def listening_socket(bind: str, port: int) -> socket.socket:
         if error.errno != errno.EAFNOSUPPORT or bind != "::":
             raise
         return bound(socket.AF_INET, "0.0.0.0")
-
-
-def _probe_reuse_bind(
-    family: int,
-    sockaddr: tuple,
-    *,
-    v6only: bool = False,
-) -> None:
-    """Bind a temporary SO_REUSEADDR socket without listening, raising EADDRINUSE
-    while another listener holds `sockaddr`."""
-    try:
-        probe = socket.socket(family, socket.SOCK_STREAM)
-    except OSError as error:
-        if error.errno == errno.EAFNOSUPPORT:
-            return
-        raise
-    with probe:
-        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        if v6only and family == socket.AF_INET6:
-            probe.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
-        try:
-            probe.bind(sockaddr)
-        except OSError as error:
-            if error.errno in (
-                errno.EADDRNOTAVAIL,
-                errno.EAFNOSUPPORT,
-                errno.ENODEV,
-            ):
-                return
-            raise
-
-
-def _refuse_specific_listeners(family: int, port: int) -> None:
-    """Raise EADDRINUSE while a specific-address listener covered by a BSD
-    wildcard holds `port`.
-
-    A BSD kernel matches a SO_REUSEADDR bind only against sockets at the same
-    address. After the wildcard listener is bound, a reusing bind of each local
-    specific address in the covered families (with IPV6_V6ONLY set for IPv6)
-    passes our own wildcard listener and every TIME_WAIT or FIN_WAIT_2
-    connection, and fails with EADDRINUSE only while another listener holds that
-    specific address.
-    """
-    import psutil
-
-    families = (
-        {socket.AF_INET, socket.AF_INET6}
-        if family == socket.AF_INET6
-        else {socket.AF_INET}
-    )
-    targets: list[tuple[int, str]] = [(socket.AF_INET, "127.0.0.1")]
-    if socket.AF_INET6 in families:
-        targets.append((socket.AF_INET6, "::1"))
-    seen = set(targets)
-    for addresses in psutil.net_if_addrs().values():
-        for entry in addresses:
-            if entry.family not in families:
-                continue
-            key = (int(entry.family), entry.address)
-            if (
-                key in seen
-                or ipaddress.ip_address(entry.address.split("%", 1)[0]).is_unspecified
-            ):
-                continue
-            seen.add(key)
-            targets.append(key)
-    for addr_family, address in targets:
-        try:
-            infos = socket.getaddrinfo(
-                address,
-                port,
-                addr_family,
-                socket.SOCK_STREAM,
-                0,
-                socket.AI_NUMERICHOST,
-            )
-        except socket.gaierror:
-            continue
-        for fam, _, _, _, sockaddr in infos:
-            _probe_reuse_bind(fam, sockaddr, v6only=True)
-
-
-def _refuse_wildcard_listener(family: int, port: int) -> None:
-    """Raise EADDRINUSE while a wildcard listener covering `family` holds `port`.
-
-    A BSD kernel matches a SO_REUSEADDR bind only against sockets at the same
-    address. A reusing bind of each wildcard that covers the listener's family
-    therefore fails exactly while a listener holds that wildcard, and passes both
-    the specific listener just bound and every TIME_WAIT connection, whose addresses
-    are specific. The probe binds without listening and closes at once.
-    """
-    wildcards = [(socket.AF_INET6, "::")]
-    if family == socket.AF_INET:
-        wildcards.append((socket.AF_INET, "0.0.0.0"))
-    for wildcard_family, host in wildcards:
-        _probe_reuse_bind(wildcard_family, (host, port))
 
 
 class LeafHTTPServer:

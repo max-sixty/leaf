@@ -216,7 +216,7 @@ DRAFT_BLOCKS = """# Workshop
 
 The morning starts at nine. Read the [setup guide](https://example.com/setup) first.
 
-Two paragraphs stand a gap apart.
+Two paragraphs stand a ` gap ` apart.
 
 - one **bold** item
 - a second with `inline`
@@ -320,6 +320,7 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
             "guide",
             "first",  # The word after the link also catches room taken by its mark.
             "Two",
+            "apart",  # After a code span its padding spaces stand in, one each side.
             "bold",
             "inline",
             "leaf",

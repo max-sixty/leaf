@@ -128,11 +128,7 @@ export { replaceEntry } from "./records/history.js";
 export { walkOrigin, heldObligation, placeOf } from "./records/current-target.js";
 export { beginWalk, walkPosition } from "./records/walk-position.js";
 export { threadCounts } from "./state/thread/model.js";
-export {
-  closeNativeLayer,
-  nativeLayers,
-  showNativeLayer,
-} from "./dom/keyboard/layer-stack.js";
+export { closeNativeLayer, nativeLayers, showNativeLayer } from "./dom/layer-stack.js";
 export { elementFrame } from "./dom/element-frame.js";
 export {
   carriedBox,

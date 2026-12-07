@@ -425,7 +425,7 @@ def _scroll_mark(v: dict) -> str:
             " its package's CSS, since the page's markup can't reach a box the module"
             " builds"
         )
-    return 'with overflow-x: auto and class="lf-scroll"'
+    return 'with class="lf-scroll"'
 
 
 def _clipped_content(at: str, v: dict) -> str:
@@ -1225,7 +1225,30 @@ _TEXT = {
             "{sheet}:{line}: key `@scope ({selector})` by a class, id, or attribute"
             " rather than a type alone"
         ),
+        "root-has": (
+            "{sheet}:{line}: avoid `:has()` on `:root`, `html`, `body`, or `.lf-chrome`"
+            " in `{selector}` (except a direct-child `:root:has(> .keyed)`); carry the"
+            " state on the styled container or `.lf-chrome` instead"
+        ),
+        "unguarded-child-has": (
+            "{sheet}:{line}: `:has(> …)` before a later compound on an unkeyed container"
+            " in `{selector}` needs a keyed container or an earlier descendant `:has()`"
+            " guard"
+        ),
     }[v["kind"]].format(**v),
+    "css-highlight-keyed": lambda at, v: (
+        f"{v['sheet']}:{v['line']}: key `::highlight()` by an element or filtered"
+        f" ancestor in `{v['selector']}`"
+    ),
+    "css-focus-ancestor-type": lambda at, v: (
+        f"{v['sheet']}:{v['line']}: focus state in an ancestor compound before a"
+        f" type-only subject in `{v['selector']}` restyles every matching element on"
+        " focus moves; key the subject with a class, id, attribute, or custom tag"
+    ),
+    "css-from-end-position": lambda at, v: (
+        f"{v['sheet']}:{v['line']}: from-end positional pseudo in `{v['selector']}`"
+        " needs a keyed or custom subject or a filtered ancestor"
+    ),
     "css-no-has-focus": lambda at, v: (
         f"{v['sheet']}:{v['line']}: `:has()` must not read focus state"
         f" (`{v['selector']}`); name the box with `--lf-focus-box` and read its"
@@ -1318,6 +1341,11 @@ _TEXT = {
     "js-children-spread": lambda at, v: (
         f"{v['file']}:{v['line']}: pass the array directly to `.children(rows)` rather"
         " than spreading `...rows`; Effect UI flattens array arguments"
+    ),
+    "js-no-title-attr": lambda at, v: (
+        f"{v['file']}:{v['line']}: avoid writing a native `title` attribute outside"
+        " `<iframe>` or `document.title`; customize previews via `lfPreview` (or name"
+        " elements for assistive tech with `aria-label`)"
     ),
     "js-layout-isolation": lambda at, v: (
         f"{v['file']}:{v['line']}: widget reads Layout class `{v['name']}`; adapt via"
@@ -1898,11 +1926,6 @@ _TEXT = {
             " never compared with its source's latest run"
         ),
         keeps=None,
-    ),
-    "visual-id": _declared(
-        lambda v: (
-            "has addressable visual parts but does not require an `id` for their anchor"
-        )
     ),
     # Its conditions, read against its own attributes.
     "predicate-attribute": _declared(
@@ -2615,8 +2638,7 @@ _TEXT = {
             else ""
         )
         + ", not this one, so the user's tab may not draw what this Leaf checked;"
-        f" restart it with `leaf server stop {v['page']}` then"
-        f" `leaf server start {v['page']}`"
+        f" restart it with `leaf server start {v['page']}`"
     ),
     # `page check`'s advice on a page holding drafts a Leaf of another version kept,
     # which this one never reads (`validation.command.other_version_drafts`).

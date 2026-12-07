@@ -7,7 +7,7 @@
 /* `.lf-chrome` scopes runtime surfaces: the floating panel, composer, floating comment
    control, live region, help, inspection paint, legend and Go-to hints. Its permanent
    home stands after the document and takes no room there; a modal opened from an
-   authored popover carries this scope with it (dom/keyboard/layer-stack.js).
+   authored popover carries this scope with it (dom/layer-stack.js).
    The page keeps no room for the chrome, which stands over it. The page and panel
    scroll separately.
 
@@ -553,7 +553,7 @@ html[data-lf-draw-mode] {
     align-self: center;
     margin: 0;
   }
-  .lf-command-reference-preference small {
+  .lf-command-reference-help {
     overflow: hidden;
     color: var(--lf-muted);
     font: var(--lf-font-small);
@@ -561,11 +561,12 @@ html[data-lf-draw-mode] {
     text-overflow: ellipsis;
     opacity: 0;
   }
-  .lf-command-reference-preference:is(:hover, :focus-within) small {
+  .lf-command-reference-preference:is(:hover, :focus-within)
+    .lf-command-reference-help {
     opacity: 1;
   }
   @media (hover: none) {
-    .lf-command-reference-preference small {
+    .lf-command-reference-help {
       grid-column: 2 / -1;
       white-space: normal;
       opacity: 1;
@@ -1215,7 +1216,7 @@ html[data-lf-draw-mode] {
      ground and ink (`--lf-tip-*`, tokens.css), its name on the first line at the face's
      weight with the key chips that press it, then each line of detail in the same type,
      a step dimmer. Its rules are the chrome's, so they go wherever it stands, a modal
-     dialog in a shadow tree included (dom/keyboard/layer-stack.js, `carryChromeStyles`).
+     dialog in a shadow tree included (dom/layer-stack.js, `carryChromeStyles`).
 
      The owner decides where it stands and how tall, from the box the browser will
      draw, and the browser draws exactly that, with no fallback of its own: below its

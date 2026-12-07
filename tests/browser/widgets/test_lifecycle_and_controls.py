@@ -4,7 +4,7 @@ reconnecting, and the controls it offers."""
 import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import CHIP_PAGE
-from render_harness import holding, leaf_page, open_page
+from render_harness import hold_routes, holding, leaf_page, open_page
 
 from leaf.source.render_checks import wait_until_ready
 from leaf_dev.rings import rings_drawn
@@ -88,12 +88,7 @@ export default defineWidget('lf-source-stage', SourceStage);
         line: style.lineHeight, color: style.color, overflow: style.overflowX};
     }"""
     page = browser.new_page()
-    held = []
-    page.route(
-        "**/widgets/lf-{code,diagram,diff,source-view}.js",
-        lambda route: held.append(route),
-    )
-    try:
+    with hold_routes(page, "**/widgets/lf-{code,diagram,diff,source-view}.js") as held:
         page.goto(url, wait_until="commit")
         holding(page, held, 4, "the data widget modules")
         expect(page.locator("#document pre")).to_be_visible()
@@ -122,10 +117,6 @@ export default defineWidget('lf-source-stage', SourceStage);
             assert before["font"] != reference["font"], before
             assert before["color"] != reference["color"], before
             assert before["overflow"] == "auto", before
-    finally:
-        for route in held:
-            route.continue_()
-        page.unroute_all(behavior="wait")
     wait_until_ready(page)
     expect(page.locator("#diff")).to_have_attribute("data-lf-rendered", "")
     expect(page.locator("#diff")).to_have_css("font-family", fallback["font"])

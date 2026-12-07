@@ -2457,7 +2457,7 @@ def test_primary_reading_holds_remote_changes_before_package_layout(
       window.heldEditor = workspace.querySelector('leaf-text');
     }""")
     before = editor.bounding_box()
-    page.wait_for_function("() => !lfInputRenderingOpen()")
+    rendered(page)
     append_carried_log_record(
         serve.page_dir,
         {

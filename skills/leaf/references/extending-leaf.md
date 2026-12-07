@@ -59,9 +59,9 @@ Non-`$` keys in `registry.json` declare `lf-*` tags with `description`, a valid
 strings), `owners`, `content` (`"markup"`, `"members"`, `"data"`, `"markdown"`,
 `"empty"`), `verbs`, `awaits`, `inputs`, `outputs`, `views`, `bound`, `visual`,
 `refers`, or `instructions`. Leaf supplies `"type": "object"`,
-`"additionalProperties": false`, standard global attributes, and `id` as a string. Put
-`"id"` in `attributes.required` on any tag that records `verbs` (or asks unconditionally),
-since instances without an `id` receive no `state` and cannot record actions.
+`"additionalProperties": false`, standard global attributes, and `id` as a string, and
+auto-requires `id` on any tag declaring `verbs`, `awaits`, `views`, `reading-role`, or
+`visual`.
 
 - **CSS-only widgets** need only `registry.json` and CSS — omit `widgets/<tag>.js` and
   omit `verbatim` (comments already quote across un-upgraded markup).
@@ -215,10 +215,11 @@ close.
 ## Scrolling, sizing, and motion
 
 - **Bounded logs and feeds**: declare `"bound": "end"` or `"start"` in `registry.json`
-  and size with `max-block-size` or `--lf-bound` (`--lf-holds-height: 1` on an inner
-  scroller; `--lf-bound-box` takes a selector naming the inner box, and your host rule
-  clears `[data-lf-bound]`'s `max-block-size` and `overflow`). With `"bound": "end"`,
-  Leaf opens at the bottom and follows new entries automatically.
+  and size with `--lf-bound` (or `max-block-size` when the host itself scrolls). To
+  scroll an inner element instead of the host, keeping a header or toggle outside the
+  scroller, put `data-lf-bound-box` on that element; Leaf moves the bound and
+  `--lf-holds-height: 1` onto it. With `"bound": "end"`, Leaf opens at the bottom and
+  follows new entries automatically.
 - **Definite height**: gate filling and internal column scroll on
   `@container style(--lf-full-height: 1)` rather than `100vh`, `innerHeight`, or
   `getBoundingClientRect()` (`--lf-full-height` does not inherit, so forward it through

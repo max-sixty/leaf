@@ -46,6 +46,9 @@ _SHADOW_PSEUDO_RE = re.compile(
     r"::(?:details-content|placeholder|file-selector-button)\b"
 )
 _READS_FOCUS_RE = re.compile(r"data-lf-[\w-]*focus|:focus")
+_FROM_END_PSEUDO_RE = re.compile(
+    r":(?:nth-last-child|nth-last-of-type)\(|:last-of-type\b"
+)
 _NAMED_WIDGET_RE = re.compile(r"(?<![\w-])lf-|:host\b")
 _SCOPE_RE = re.compile(r":scope\b")
 _JOIN_RE = re.compile(r"\s*([>+~])\s*|\s+")
@@ -331,6 +334,142 @@ def _has_untyped_after_has(selector: str) -> bool:
                 if any(_has_untyped_after_has(each) for each in _split_top(inner, ",")):
                     return True
     return False
+
+
+def _is_direct_root_child_has(part: str) -> bool:
+    """`:root:has(> .keyed)` inspects only direct children of `<html>` (head, body,
+    .lf-chrome) without putting an attribute on `<html>` that forces Firefox to walk
+    every descendant (#6245)."""
+    args = _split_top(part[5:-1], ",")
+    return bool(args) and all(
+        arg.lstrip().startswith(">")
+        and len(cs := _split_top(arg.lstrip()[1:], " >+~")) == 1
+        and _is_rare_compound(cs[0])
+        for arg in args
+    )
+
+
+def _compound_root_kind(compound: str) -> str | None:
+    kind = None
+    for part in _simple_selectors(compound.split("::", 1)[0]):
+        if part in ("body", ".lf-chrome"):
+            return "wide"
+        if part in (":root", "html"):
+            kind = "doc"
+        elif part.startswith((":is(", ":where(")):
+            for branch in _pseudo_args(part):
+                if branch:
+                    sub = _compound_root_kind(branch[-1])
+                    if sub == "wide":
+                        return "wide"
+                    kind = kind or sub
+    return kind
+
+
+def _compound_bad_root_has(compound: str, root_kind: str) -> bool:
+    for part in _simple_selectors(compound.split("::", 1)[0]):
+        if part.startswith(":has("):
+            if root_kind == "wide" or not _is_direct_root_child_has(part):
+                return True
+        elif part.startswith((":is(", ":where(", ":not(")):
+            if any(
+                branch and _compound_bad_root_has(branch[-1], root_kind)
+                for branch in _pseudo_args(part)
+            ):
+                return True
+    return False
+
+
+def _has_on_root(selector: str) -> bool:
+    for compound in _split_top(selector, " >+~"):
+        if (rk := _compound_root_kind(compound)) and _compound_bad_root_has(
+            compound, rk
+        ):
+            return True
+        for part in _simple_selectors(compound):
+            if part.startswith((":is(", ":where(", ":not(")):
+                inner = part[part.index("(") + 1 : -1]
+                if any(_has_on_root(each) for each in _split_top(inner, ",")):
+                    return True
+    return False
+
+
+def _has_unguarded_child_has(selector: str) -> bool:
+    compounds = _split_top(selector, " >+~")
+    for compound in compounds[:-1]:
+        if not _is_rare_compound(compound):
+            seen_descendant = False
+            for part in _simple_selectors(compound.split("::", 1)[0]):
+                if not part.startswith(":has("):
+                    continue
+                args = _split_top(part[5:-1], ",")
+                if (
+                    any(a.lstrip().startswith(">") for a in args)
+                    and not seen_descendant
+                ):
+                    return True
+                if args and all(
+                    not a.lstrip().startswith((">", "+", "~")) for a in args
+                ):
+                    seen_descendant = True
+    for compound in compounds:
+        for part in _simple_selectors(compound):
+            if part.startswith((":is(", ":where(", ":not(")):
+                inner = part[part.index("(") + 1 : -1]
+                if any(
+                    _has_unguarded_child_has(each) for each in _split_top(inner, ",")
+                ):
+                    return True
+    return False
+
+
+def _has_from_end_pseudo(compound: str) -> bool:
+    for part in _simple_selectors(compound.split("::", 1)[0]):
+        if part.startswith(":has("):
+            continue
+        if _FROM_END_PSEUDO_RE.match(part):
+            return True
+        if part.startswith((":is(", ":where(", ":not(")) and any(
+            branch and _has_from_end_pseudo(branch[-1]) for branch in _pseudo_args(part)
+        ):
+            return True
+    return False
+
+
+def _is_filtered_ancestor_any(compound: str) -> bool:
+    return _is_filtered_ancestor(compound) or any(
+        part.startswith((":is(", ":where("))
+        and (args := _pseudo_args(part))
+        and all(any(_is_filtered_ancestor_any(c) for c in branch) for branch in args)
+        for part in _simple_selectors(compound.split("::", 1)[0])
+    )
+
+
+def _unkeyed_highlight(selector: str) -> bool:
+    compounds = _split_top(selector, " >+~")
+    if not compounds or "::highlight(" not in compounds[-1]:
+        return False
+    return not _is_filtered_ancestor(compounds[-1]) and not any(
+        _is_filtered_ancestor_any(c) for c in _ancestor_compounds(selector)
+    )
+
+
+def _focus_ancestor_type_subject(selector: str) -> bool:
+    compounds = _split_top(selector, " >+~")
+    return (
+        len(compounds) >= 2
+        and any(_READS_FOCUS_RE.search(c) for c in _ancestor_compounds(selector))
+        and not _is_rare_compound(compounds[-1].split("::", 1)[0])
+    )
+
+
+def _unkeyed_from_end_position(selector: str) -> bool:
+    compounds = _split_top(selector, " >+~")
+    if not compounds or not _has_from_end_pseudo(compounds[-1]):
+        return False
+    return not _is_rare_compound(compounds[-1]) and not any(
+        _is_filtered_ancestor_any(c) for c in _ancestor_compounds(selector)
+    )
 
 
 def _has_unkeyed_sibling_walk(selector: str) -> bool:
@@ -637,9 +776,10 @@ def lint_css(
         # margin row's selection are such writes. A pseudo-element Chromium draws in the
         # element's own shadow tree, such as `::details-content`, `::placeholder` or
         # `::file-selector-button`, names no element either; `::before`, `::after` and
-        # `::marker` stand for their element. A condition on the chrome root, `body` or
-        # `html` is re-evaluated on writes below it whatever the subject, which this rule
-        # doesn't catch.
+        # `::marker` stand for their element. A `:has()` on the chrome root, `body`, or
+        # `html` (other than a direct-child `:root:has(> .keyed)`, which inspects only
+        # the root's direct children without adding a root attribute, #6245) is
+        # re-evaluated on writes below it whatever the subject (`root-has`).
         #
         # An `@scope` root is held to the same: `@scope (:has(> lf-toc))`, even under a
         # container query that a page without a sidebar never meets, can make each style
@@ -657,6 +797,50 @@ def lint_css(
                         kind="after-has",
                         selector=sel,
                     )
+                if _has_on_root(sel):
+                    add(
+                        "css-has-typed-subject",
+                        line,
+                        kind="root-has",
+                        selector=sel,
+                    )
+                if _has_unguarded_child_has(sel):
+                    add(
+                        "css-has-typed-subject",
+                        line,
+                        kind="unguarded-child-has",
+                        selector=sel,
+                    )
+
+        # --- css-highlight-keyed ---
+        # A `::highlight()` rule naming no element (or only `:root`/`html`/`body`/`main`)
+        # forces the engine to match the highlight pseudo against every element in the
+        # document. Key the subject (e.g. `[data-lf-marked-words]::highlight(...)`) or
+        # scope it under a filtered ancestor (`browser/runtime/marks.css`).
+        if want("css-highlight-keyed"):
+            for sel in selectors:
+                if _unkeyed_highlight(sel):
+                    add("css-highlight-keyed", line, selector=sel)
+
+        # --- css-focus-ancestor-type ---
+        # Reading a focus state or focus mark in an ancestor compound before a type-only
+        # subject (`td`, `a`, `small`, `*`) makes Chromium restyle every matching element
+        # under the changed ancestor whenever focus moves. Key the subject by class, id,
+        # attribute, or custom tag instead.
+        if want("css-focus-ancestor-type"):
+            for sel in selectors:
+                if _focus_ancestor_type_subject(sel):
+                    add("css-focus-ancestor-type", line, selector=sel)
+
+        # --- css-from-end-position ---
+        # A from-end positional pseudo (`:nth-last-child()`, `:nth-last-of-type()`,
+        # `:last-of-type`) on an unkeyed subject without a filtered ancestor forces style
+        # invalidation to count siblings from the end of every container as children
+        # arrive or leave (`browser/styles/components/rendered.css`).
+        if want("css-from-end-position"):
+            for sel in selectors:
+                if _unkeyed_from_end_position(sel):
+                    add("css-from-end-position", line, selector=sel)
 
         # --- css-no-has-focus ---
         # No `:has()` reads where focus is, by `:focus`, `:focus-visible` or a mark
@@ -1006,6 +1190,13 @@ def lint_css(
                                     "css-has-typed-subject",
                                     node.source_line,
                                     kind="scope-unkeyed-has",
+                                    selector=sel,
+                                )
+                            if _has_on_root(sel):
+                                add(
+                                    "css-has-typed-subject",
+                                    node.source_line,
+                                    kind="root-has",
                                     selector=sel,
                                 )
                     if want("css-no-has-focus"):

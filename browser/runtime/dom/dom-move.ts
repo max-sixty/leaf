@@ -19,12 +19,13 @@
 import { isElement } from "../lib/shadow-tree.js";
 import type { holdFocus } from "./focus-holds.js";
 import type { watchCurrentLocationIn } from "./focus.js";
-import type { holdSelection as nativeHoldSelection } from "./native-selection.js";
 
 type MoveFocus = {
   hold: typeof holdFocus;
   watch: typeof watchCurrentLocationIn;
 };
+
+type SelectionHolder = (placed: Iterable<Node>) => (() => void) | null;
 
 // Leaf installs its focus accounting; native placement also works without a runtime.
 let focusOwner: MoveFocus | null = null;
@@ -33,8 +34,8 @@ export const installMoveFocus = (owner: MoveFocus) => {
 };
 // Leaf installs its selection writer (native-selection.js) at boot (leaf.js); off
 // Leaf a move leaves a selection inside a moved node reset, as the browser does.
-let selectionOwner: typeof nativeHoldSelection | null = null;
-export const installMoveSelection = (owner: typeof nativeHoldSelection) => {
+let selectionOwner: SelectionHolder | null = null;
+export const installMoveSelection = (owner: SelectionHolder) => {
   selectionOwner = owner;
 };
 // The page selection where moving `placed` would reset it, and what puts it back.

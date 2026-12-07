@@ -2012,7 +2012,7 @@ export const TextDocument = Html.component({
           .attrs({
             tabindex: "0",
             "data-lf-copy": "code",
-            ...(preview ? marks("source", file) : {}),
+            ...(preview ? marks("source", file) : { "data-lf-bound-box": "" }),
           })
           .prop("lfCopy", () => source)
           .children(h.code.ref(ListingCodeRef)),

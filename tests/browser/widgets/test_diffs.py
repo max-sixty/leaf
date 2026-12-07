@@ -27,6 +27,7 @@ from render_harness import (
     consume_browser_errors,
     displayed,
     expect_preview_words,
+    hold_routes,
     leaf_page,
     long_press,
     open_page,
@@ -239,9 +240,7 @@ def test_an_inline_patch_stays_readable_until_its_drawing_arrives(
         is_mobile=touch,
     )
     page = context.new_page()
-    boot = []
-    page.route("**/widgets/lf-diff.js", lambda route: boot.append(route))
-    try:
+    with hold_routes(page, "**/widgets/lf-diff.js") as boot:
         with page.expect_request("**/widgets/lf-diff.js"):
             page.goto(serve(FIRST_PAINT_PAGE), wait_until="commit")
         displayed(page)
@@ -257,42 +256,37 @@ def test_an_inline_patch_stays_readable_until_its_drawing_arrives(
         note_width = page.locator("#single lf-diff-note").evaluate(
             "note => note.getBoundingClientRect().width"
         )
-        boot.pop().continue_()
-        wait_until_ready(page)
-        page.wait_for_function(
-            "() => [...document.querySelectorAll('lf-diff')].every(d => d.matches('[data-lf-rendered]'))"
-        )
-        expect(page.locator("#code [data-line]").last).to_contain_text("z = 3")
-        expect(page.locator("#single lf-diff-note")).to_be_visible()
-        assert page.locator("#single lf-diff-note").evaluate(
-            "note => note.getBoundingClientRect().width"
-        ) == pytest.approx(note_width)
-        expect(page.locator("#folded details[open]")).to_have_count(0)
-        expect(page.locator("#file-view [data-line]").last).to_contain_text(
-            "The first file remains readable."
-        )
-        expect(page.locator("#file-view .lf-diff-fold:visible")).to_have_count(1)
-        expect(page.locator("#relative-font [data-line]").last).to_contain_text(
-            "A wrapped row uses its inherited code font."
-        )
-        # A code size the page sets on one diff sizes that diff's source, here the
-        # 1em of the text it stands in, while a diff that sets none keeps the theme's.
-        sizes = page.evaluate("""() => {
-          const size = (el) => getComputedStyle(el).fontSize;
-          const code = (id) => document.getElementById(id)
-            .querySelector('code[data-code]');
-          const relative = document.getElementById('relative-font');
-          return {
-            text: size(relative.parentElement),
-            relative: size(code('relative-font')),
-            theme: size(code('code')),
-          };
-        }""")
-        assert sizes["relative"] == sizes["text"] != sizes["theme"], sizes
-    finally:
-        for route in boot:
-            route.continue_()
-        page.unroute_all(behavior="wait")
+    wait_until_ready(page)
+    page.wait_for_function(
+        "() => [...document.querySelectorAll('lf-diff')].every(d => d.matches('[data-lf-rendered]'))"
+    )
+    expect(page.locator("#code [data-line]").last).to_contain_text("z = 3")
+    expect(page.locator("#single lf-diff-note")).to_be_visible()
+    assert page.locator("#single lf-diff-note").evaluate(
+        "note => note.getBoundingClientRect().width"
+    ) == pytest.approx(note_width)
+    expect(page.locator("#folded details[open]")).to_have_count(0)
+    expect(page.locator("#file-view [data-line]").last).to_contain_text(
+        "The first file remains readable."
+    )
+    expect(page.locator("#file-view .lf-diff-fold:visible")).to_have_count(1)
+    expect(page.locator("#relative-font [data-line]").last).to_contain_text(
+        "A wrapped row uses its inherited code font."
+    )
+    # A code size the page sets on one diff sizes that diff's source, here the
+    # 1em of the text it stands in, while a diff that sets none keeps the theme's.
+    sizes = page.evaluate("""() => {
+      const size = (el) => getComputedStyle(el).fontSize;
+      const code = (id) => document.getElementById(id)
+        .querySelector('code[data-code]');
+      const relative = document.getElementById('relative-font');
+      return {
+        text: size(relative.parentElement),
+        relative: size(code('relative-font')),
+        theme: size(code('code')),
+      };
+    }""")
+    assert sizes["relative"] == sizes["text"] != sizes["theme"], sizes
 
 
 def test_diff_draws_long_lines_whole_and_wraps_prose_unless_told(browser, serve):

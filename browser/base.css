@@ -196,12 +196,6 @@
   inherits: false;
   initial-value: 0;
 }
-/* A bounded widget names its inner scroller on its host. Nested bounds choose their
- * own scroller, so the selector does not inherit (extending-leaf.md). */
-@property --lf-bound-box {
-  syntax: "*";
-  inherits: false;
-}
 /* A box that wears the focus ring for a control inside it, as its face, says so in the
  * rule that rings it: a playground's choice rings its radio and words together, a
  * joined option group's row rings its pick. A landing then shows that box with the
@@ -440,7 +434,7 @@ body {
 }
 /* Declared Markdown is the readable first paint, with its exact authored pre
    retained for semantic capture until the formatter adopts these same nodes. */
-:has(> .lf-markdown-body[data-lf-prepaint]) > pre {
+.lf-markdown-body[data-lf-prepaint] + pre {
   display: none;
 }
 /* Suppress startup transitions while keeping the document readable. Native hidden
@@ -705,8 +699,11 @@ main {
     max-inline-size: var(--lf-measure);
   }
   /* A bounded block scrolls within its stated height. A widget can assign that bound to
-   * an inner reader instead, keeping its own caption outside the scroller. */
-  [data-lf-bound] {
+   * an inner box by marking it `data-lf-bound-box`, keeping its own caption or toggle
+   * outside the scroller; `readings/bounds.js` marks the host `data-lf-bound-inner` so
+   * the host stops scrolling. */
+  [data-lf-bound]:where(:not([data-lf-bound-inner])),
+  [data-lf-bound] [data-lf-bound-box] {
     max-block-size: var(--lf-bound, 28rem);
     overflow: auto;
     --lf-top: 0px;

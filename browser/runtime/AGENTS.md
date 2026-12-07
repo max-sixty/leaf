@@ -52,9 +52,6 @@ code; it stays in its owner behind `widget-api.js`, which gains a name only as
   loads in a document Leaf didn't compose; a stateless runtime helper it needs moves
   into the library. The runtime imports a library module by relative path and never
   re-exports one (lint, `../../eslint.config.mjs`).
-- A package, a page or a render check imports a library module by its served path,
-  `/runtime/lib/<module>.js`, which `$public-modules` in `kernel-registry.json` admits
-  for every module of the directory (`../../tests/runtime/widget-api.test.mjs`).
 - A prepared installation compiles the library into the chunk every page loads
   (`portableHomes` in `../../build/runtime-bundle.mjs`), so a library module imports
   lazily any `/vendor/` bundle the page's boot doesn't already load.
@@ -153,8 +150,8 @@ view draws and passes their answers as props, so the view draws again only when 
 answer changes; a Mount that runs a writer which reads state runs it again from a
 subscription to what the writer reads.
 
-A runtime or bundled widget module is TypeScript, or JavaScript with JSDoc types until
-it is rewritten (`../../build/AGENTS.md` says how one is compiled and served). Checks:
+A runtime or bundled widget module is TypeScript (`../../build/AGENTS.md` says how one
+is compiled and served). Checks:
 `pnpm run test:runtime` for what one module decides on its own (`tests/runtime/`), and
 `pnpm run check:browser`, which strictly type-checks every maintained module with no
 file pragma. Declare a new global, event detail or runtime element tag in

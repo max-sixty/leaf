@@ -9,7 +9,7 @@ import {
 
 } from "../dom/keyboard/bindings.js";
 import { pageCommand } from "../dom/keyboard/register.js";
-import { nativeModalAdmits } from "../dom/keyboard/layer-stack.js";
+import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { sampleNotice } from "../host/sample-child.js";
 import { scrollBehavior } from "../dom/motion.js";
 import {

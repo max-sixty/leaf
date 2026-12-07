@@ -308,7 +308,7 @@ import { moveScrollerBy } from "../dom/scrolling.js";
 import { overlaps } from "../lib/rect.js";
 import { agentAtom } from "../state/semantic-state.js";
 import { renderedUnder, closestAcross } from "../lib/shadow-tree.js";
-import { nativeModalAdmits } from "../dom/keyboard/layer-stack.js";
+import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { commandBindingsNow, commandSteps } from "../dom/keyboard/control-keys.js";
 import { innermostStance } from "../dom/keyboard/dispatch.js";
 import { chromeRest } from "../state/storage.js";

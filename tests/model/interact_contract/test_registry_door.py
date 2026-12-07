@@ -887,3 +887,39 @@ def test_uri_format_checks_absolute_urls_with_browser_syntax():
         "http://exa%mple.org/",
     ):
         assert not validator.is_valid(value), value
+
+
+@pytest.mark.parametrize(
+    ("key", "extra"),
+    [
+        ("verbs", {"verbs": {"act": {"detail": {}}}}),
+        (
+            "awaits",
+            {"awaits": {"value": "act"}, "verbs": {"act": {"detail": {}}}},
+        ),
+        ("views", {"views": {"members": "section"}}),
+        (
+            "reading-role",
+            {
+                "reading-role": "pane",
+                "attributes": {
+                    "properties": {"label": {"type": "string"}},
+                    "required": ["label"],
+                },
+            },
+        ),
+        ("visual", {"visual": {"prefixes": ["part:"]}}),
+    ],
+)
+def test_complete_declarations_auto_requires_id(key, extra):
+    """Any element declaring `verbs`, `awaits`, `views`, `reading-role`, or `visual`
+    automatically gets `id` in `attributes.required`."""
+    registry = {
+        "lf-sample-tag": {
+            "description": f"Tag with {key}",
+            "example": '<lf-sample-tag id="one" label="One"></lf-sample-tag>',
+            **extra,
+        }
+    }
+    completed = registry_contract.complete_declarations(registry)
+    assert "id" in completed["lf-sample-tag"]["attributes"]["required"]

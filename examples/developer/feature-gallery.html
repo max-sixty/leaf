@@ -23,15 +23,6 @@
         margin-bottom: 4px;
       }
 
-      /* The page owns this box's overflow; lf-scroll asks Leaf for its keys and fades. */
-      #bg-own-scroll-box {
-        overflow-x: auto;
-      }
-      /* Leaf fits an SVG to its container; this timeline keeps its drawn width. */
-      #bg-own-scroll-box > svg {
-        max-width: none;
-      }
-
       /* Cells side by side while each keeps 14rem, and one above the other below that:
          the thread pair and the charts wrap a column at a time. */
       #bg-thread-title-pair,
@@ -1616,10 +1607,10 @@ Write a **different invitation** here. Try a few lines to see the editor grow.</
               <h2><strong>A box the page scrolls</strong></h2>
             </hgroup>
             <p id="bg-own-scroll-guide">
-              This timeline is wider than the page, and the page's own style scrolls it
-              sideways. Its <code>lf-scroll</code> class gives it Leaf's edge fades and
-              a keyboard stop: press <kbd>Tab</kbd> until it is focused, then the arrow
-              keys move it.
+              This timeline is wider than the page, and its <code>lf-scroll</code> class
+              scrolls it sideways, lets the SVG keep its drawn width, and gives it
+              Leaf's edge fades and a keyboard stop: press <kbd>Tab</kbd> until it is
+              focused, then the arrow keys move it.
             </p>
             <div id="bg-own-scroll-box" class="lf-scroll">
               <svg

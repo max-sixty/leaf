@@ -23,6 +23,7 @@ from render_harness import (
     consume_browser_errors,
     expect_obligations_answered,
     expect_panel_offers,
+    hold_routes,
     holding,
     leaf_page,
     open_page,
@@ -1203,15 +1204,13 @@ def test_a_page_hidden_after_its_own_prompt_kept_it_hands_on_the_newer_value(
           event.returnValue = "";
         })"""
     )
-    answer_as_another_runtime(page)
-    with page.expect_event("dialog"):
-        append_carried_log_record(
-            serve.page_dir,
-            {"kind": "comment", "author": "user", "revision": 1, "text": "Again."},
-        )
-    # An answer still in flight here would outlast the test, and teardown, cutting it
-    # off, would fail its handler.
-    page.unroute_all(behavior="wait")
+    with hold_routes(page):
+        answer_as_another_runtime(page)
+        with page.expect_event("dialog"):
+            append_carried_log_record(
+                serve.page_dir,
+                {"kind": "comment", "author": "user", "revision": 1, "text": "Again."},
+            )
     page.evaluate(SHOW_AS, "hidden")
     assert carried_values(page).get("who") == "Grace"
 

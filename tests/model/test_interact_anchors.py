@@ -2643,3 +2643,77 @@ def test_data_widget_prose_members_are_quotable_without_admitting_source():
         "</lf-source></div>"
     )
     assert passages_model.page_passages(hidden, registry).text == ""
+
+
+def test_every_example_seed_anchor_resolves_against_its_page():
+    """Every standing anchored thread in `examples/**/*.jsonl` names a section that
+    exists in its `<stem>.html` and, where it quotes text, resolves unambiguously
+    against that page's passages (`passages.page_passages`)."""
+    from leaf.base.schema import PLUGIN_ROOT
+    from leaf.log import events as events_model
+    from leaf.source import anchor_capture as anchor_capture_model
+    from leaf.source.layer import compose_layer, layer_inputs
+    from leaf_dev.page_fixtures import read_event_lines, source_packages
+
+    examples = PLUGIN_ROOT / "examples"
+    jsonl_files = sorted(examples.rglob("*.jsonl"))
+    assert jsonl_files
+    for jsonl in jsonl_files:
+        html = jsonl.with_suffix(".html")
+        assert html.is_file(), f"missing HTML companion for {jsonl}"
+        registry = compose_layer(
+            layer_inputs(tuple(source_packages(html)))
+        ).vocabulary.registry
+        page_overlay = jsonl.with_suffix(".page") / "registry.json"
+        if page_overlay.is_file():
+            registry = {
+                **registry,
+                **json.loads(page_overlay.read_text(encoding="utf-8")),
+            }
+        document = structure_model.SourceDocument(html.read_text(encoding="utf-8"))
+        reading = passages_model.page_passages(document, registry)
+        events = [e for e in read_event_lines(jsonl) if e.get("kind") != "action"]
+        threads = events_model.build_threads(events, {})
+
+        for thread_id, thread in threads.items():
+            anchor = thread.get("anchor")
+            if not isinstance(anchor, dict):
+                continue
+            section = anchor.get("section")
+            if section is not None:
+                assert section in document.ids, (
+                    f"{jsonl.relative_to(PLUGIN_ROOT)} thread {thread_id}: "
+                    f"missing section {section!r}"
+                )
+            quote = anchor.get("quote")
+            if not quote:
+                continue
+            hits = anchor_capture_model.copies(reading, quote, section)
+            assert hits, (
+                f"{jsonl.relative_to(PLUGIN_ROOT)} thread {thread_id}: "
+                f"quote {quote!r} not found in section {section!r}"
+            )
+            if len(hits) > 1:
+                prefix = passages_model.collapse(anchor.get("prefix") or "")
+                suffix = passages_model.collapse(anchor.get("suffix") or "")
+                text, fences = reading.text, reading.fences
+                narrowed = [
+                    (lo, hi)
+                    for lo, hi in hits
+                    if (
+                        not prefix
+                        or text[max([0, *[f for f in fences if f <= lo]]) : lo]
+                        .strip(" ")
+                        .endswith(prefix)
+                    )
+                    and (
+                        not suffix
+                        or text[hi : min([len(text), *[f for f in fences if f >= hi]])]
+                        .strip(" ")
+                        .startswith(suffix)
+                    )
+                ]
+                assert len(narrowed) == 1, (
+                    f"{jsonl.relative_to(PLUGIN_ROOT)} thread {thread_id}: "
+                    f"ambiguous quote {quote!r} ({len(hits)} hits, {len(narrowed)} narrowed)"
+                )

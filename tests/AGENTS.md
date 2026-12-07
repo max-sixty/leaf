@@ -206,10 +206,7 @@ there is no allowance list.
 - `write_watch.js`: a write that changes nothing, a scroll write that moves nothing.
 - `shift_watch.js`: a box moving without input, typing moving its field, a gesture's
   scroll carrying its control ("The page holds still under the user's aim"); in a
-  module marked `shifts_unsurveyed`, only a test marked `watch_shifts` runs it. An input
-  owns its rendering's moves until a frame reads that rendering settled, which can
-  follow `rendered`, so a test that delivers news after an input, or moves the page, to
-  see the move judged first waits for `lfInputRenderingOpen()` to read false.
+  module marked `shifts_unsurveyed`, only a test marked `watch_shifts` runs it.
 - `words_watch.js`: typed words leaving the screen without a key or press ("Typed words
   survive"); close a box as a user does.
 - `swap_watch.js`: a row resizing as one occupant gives way to another ("Shared
@@ -278,15 +275,13 @@ observe a comment, reply or reaction by its paint.
 
 ## Races
 
-Order a race that appears only under load with `page.route`, registered before the
-gesture it catches (`primed` or `held_events` for the first navigation), rather than
-repeating the test, and assert the order the route created. Name an event by what its
-append returned, since the log's last event may be a `read` an open page appended. A
-route that lets the server answer (`route.fetch()`) and withholds the response attaches
-its listeners before the fetch, since freshness reads still name the append, and
-releases held routes with `page.unroute_all(behavior="wait")` (`"ignoreErrors"` in
-failure cleanup). Where Playwright loses the Page for a tab Chromium opened, use
-`opened_tab`.
+Order a race that appears only under load with `hold_routes` (or `page.route` inside
+one), registered before the gesture it catches (`primed` or `held_events` for the first
+navigation), rather than repeating the test, and assert the order the route created. Name
+an event by what its append returned, since the log's last event may be a `read` an open
+page appended. A route that lets the server answer (`route.fetch()`) and withholds the
+response attaches its listeners before the fetch, since freshness reads still name the
+append. Where Playwright loses the Page for a tab Chromium opened, use `opened_tab`.
 
 `leaf-dev suite flake` reproduces a failure under load and then confirms the route
 holds; run the merge base the same way to learn whether the change caused it. A watch

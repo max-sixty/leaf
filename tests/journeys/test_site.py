@@ -14,6 +14,7 @@ Every page is reached over HTTP through its page-scoped vendored layer and the c
 server.
 """
 
+import contextlib
 import functools
 import html as html_module
 import json
@@ -45,6 +46,7 @@ from render_harness import (
     consume_browser_errors,
     expect_obligations_answered,
     expect_open_threads,
+    hold_routes,
     holding,
     http_error_console,
     is_problem,
@@ -1039,7 +1041,7 @@ def test_session_activation_reaches_other_tabs(served_example, browser):
           }
         };"""
     )
-    try:
+    with contextlib.ExitStack() as stack:
         different_release = "f" * 64
 
         def passive_session(route):
@@ -1059,6 +1061,8 @@ def test_session_activation_reaches_other_tabs(served_example, browser):
             assert body != response.text(), "the release control changed no declaration"
             route.fulfill(response=response, body=body)
 
+        for page in pages:
+            stack.enter_context(hold_routes(page))
         other_release.route(f"{url}?other-release", different_document)
         revision = files_model.latest_revision(page_dir)
         assert revision is not None
@@ -1066,9 +1070,8 @@ def test_session_activation_reaches_other_tabs(served_example, browser):
         for page, address in zip(
             pages, (url, version_url, other_url, f"{url}?other-release"), strict=True
         ):
-            page.route("**/api/state*", passive_session)
-            page.route("**/registry.json", passive_session)
-            page.route("**/api/news", passive_session)
+            for pattern in ("**/api/state*", "**/registry.json", "**/api/news"):
+                page.route(pattern, passive_session)
             page.goto(address, wait_until="load")
             wait_until_ready(page)
             page.evaluate(
@@ -1109,9 +1112,6 @@ def test_session_activation_reaches_other_tabs(served_example, browser):
             )
             for page in pages
         ] == [True, True, False, False]
-    finally:
-        for page in pages:
-            page.unroute_all(behavior="ignoreErrors")
 
 
 def test_freshness_checks_preserve_session_activation_without_rebroadcasting(
@@ -1429,12 +1429,9 @@ def test_an_example_paints_while_site_state_is_held(served_example, browser):
     not paint, the data-bound diff waits for the backend's canonical projection, and
     presentation keeps the mounted shell in place.
     """
-    state = []
     _, url = served_example("pr-walkthrough")
     page = browser.new_page(viewport={"width": 1724, "height": 900})
-    page.route("**/api/state*", lambda route: state.append(route))
-
-    try:
+    with hold_routes(page, "**/api/state*") as state:
         with page.expect_request("**/api/state*"):
             page.goto(url, wait_until="commit")
         expect(page.locator("h1")).to_have_text(example_title("pr-walkthrough"))
@@ -1455,31 +1452,20 @@ def test_an_example_paints_while_site_state_is_held(served_example, browser):
             "data-lf-rendered", ""
         )
         expect(page.locator("#pr-exact-patch details")).to_have_count(0)
-
-        for route in state:
-            route.continue_()
-        state.clear()
-        page.wait_for_load_state("load")
-        expect(page.locator("#pr-exact-patch")).to_have_attribute(
-            "data-lf-rendered", ""
-        )
-        expect(page.locator("#pr-exact-patch details").first).to_be_visible()
-        wait_until_ready(page)
-        expect(page.locator("#pr-reviewed-request .pr-brief")).to_have_attribute(
-            "data-lf-projection", "pr-reviewed-request"
-        )
-        presented_shell = {
-            key: page.locator("body > main").bounding_box()[key]
-            for key in mounted_shell
-        }
-        assert presented_shell == pytest.approx(mounted_shell, abs=1), (
-            f"presenting Leaf moved the mounted shell from {mounted_shell} to "
-            f"{presented_shell}"
-        )
-    finally:
-        for route in state:
-            route.continue_()
-        page.unroute_all(behavior="wait")
+    page.wait_for_load_state("load")
+    expect(page.locator("#pr-exact-patch")).to_have_attribute("data-lf-rendered", "")
+    expect(page.locator("#pr-exact-patch details").first).to_be_visible()
+    wait_until_ready(page)
+    expect(page.locator("#pr-reviewed-request .pr-brief")).to_have_attribute(
+        "data-lf-projection", "pr-reviewed-request"
+    )
+    presented_shell = {
+        key: page.locator("body > main").bounding_box()[key] for key in mounted_shell
+    }
+    assert presented_shell == pytest.approx(mounted_shell, abs=1), (
+        f"presenting Leaf moved the mounted shell from {mounted_shell} to "
+        f"{presented_shell}"
+    )
 
 
 def test_a_published_example_has_no_agent_claim(served_example, browser):

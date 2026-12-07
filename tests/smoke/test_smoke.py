@@ -8,6 +8,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, panel_comment
 from render_harness import (
     expect_obligations_answered,
+    hold_routes,
     holding,
     open_page,
     resized,
@@ -199,53 +200,50 @@ def test_reading_keys_follow_a_submitted_comment_s_viewport(browser, serve):
         f"Line {line:02d}: A long comment stays readable after submission."
         for line in range(30)
     )
-    pending = []
-
-    def hold_comment(route):
-        if route.request.post_data_json["kind"] == "comment":
-            pending.append(route)
-        else:
-            route.continue_()
-
-    page.route("**/api/event", hold_comment)
-    for _ in range(2):
-        page.locator("#topic").click(modifiers=["Alt"], position={"x": 40, "y": 10})
-        expect(page.locator(".lf-fab-input")).to_be_focused()
-        page.keyboard.insert_text(words)
-        page.keyboard.press("ControlOrMeta+Enter")
-        holding(page, pending, 1, "the submitted comment")
-        message = page.locator(".lf-margin-preview .lf-msg").first
-        body = page.locator(".lf-margin-preview .lf-thread-transcript")
-        expect(message).to_contain_text("Line 29:")
-        expect(message).to_have_attribute("data-lf-event", re.compile("pending:.*"))
-        rendered(page)
-        before = body.evaluate("body => body.scrollTop")
-        assert before > 0, "The submitted comment must start at its last lines"
-        for _ in range(15):
-            page.keyboard.press("Tab")
-            if body.evaluate("body => document.activeElement === body"):
-                break
-        expect(body).to_be_focused()
-        page.keyboard.press("u")
-        page.wait_for_function(
-            "before => document.querySelector('.lf-margin-preview .lf-thread-transcript').scrollTop < before",
-            arg=before,
-        )
-        scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
-        after = body.evaluate("body => body.scrollTop")
-        assert after < before
-        pending.pop().continue_()
-        expect(message).not_to_have_attribute("data-lf-event", re.compile("pending:.*"))
-        rendered(page)
-        assert abs(body.evaluate("body => body.scrollTop") - after) <= 1
-        page.keyboard.press("d")
-        page.wait_for_function(
-            "after => document.querySelector('.lf-margin-preview .lf-thread-transcript').scrollTop > after",
-            arg=after,
-        )
-        scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
-        page.locator(".lf-margin-preview").get_by_role(
-            "button", name="Dismiss thread view"
-        ).click()
-        expect(page.locator(".lf-margin-preview")).to_be_hidden()
-    page.unroute_all(behavior="wait")
+    with hold_routes(
+        page,
+        "**/api/event",
+        when=lambda route: route.request.post_data_json["kind"] == "comment",
+    ) as pending:
+        for _ in range(2):
+            page.locator("#topic").click(modifiers=["Alt"], position={"x": 40, "y": 10})
+            expect(page.locator(".lf-fab-input")).to_be_focused()
+            page.keyboard.insert_text(words)
+            page.keyboard.press("ControlOrMeta+Enter")
+            holding(page, pending, 1, "the submitted comment")
+            message = page.locator(".lf-margin-preview .lf-msg").first
+            body = page.locator(".lf-margin-preview .lf-thread-transcript")
+            expect(message).to_contain_text("Line 29:")
+            expect(message).to_have_attribute("data-lf-event", re.compile("pending:.*"))
+            rendered(page)
+            before = body.evaluate("body => body.scrollTop")
+            assert before > 0, "The submitted comment must start at its last lines"
+            for _ in range(15):
+                page.keyboard.press("Tab")
+                if body.evaluate("body => document.activeElement === body"):
+                    break
+            expect(body).to_be_focused()
+            page.keyboard.press("u")
+            page.wait_for_function(
+                "before => document.querySelector('.lf-margin-preview .lf-thread-transcript').scrollTop < before",
+                arg=before,
+            )
+            scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+            after = body.evaluate("body => body.scrollTop")
+            assert after < before
+            pending.pop().continue_()
+            expect(message).not_to_have_attribute(
+                "data-lf-event", re.compile("pending:.*")
+            )
+            rendered(page)
+            assert abs(body.evaluate("body => body.scrollTop") - after) <= 1
+            page.keyboard.press("d")
+            page.wait_for_function(
+                "after => document.querySelector('.lf-margin-preview .lf-thread-transcript').scrollTop > after",
+                arg=after,
+            )
+            scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+            page.locator(".lf-margin-preview").get_by_role(
+                "button", name="Dismiss thread view"
+            ).click()
+            expect(page.locator(".lf-margin-preview")).to_be_hidden()

@@ -4,7 +4,7 @@
  * document-positioned chrome. */
 import { excludedByInert, renderedParent, skipped, under } from "../lib/shadow-tree.js";
 import { uiInside } from "../base/ui-marks.js";
-import { nativeModalAdmits, watchLayerChanges } from "./keyboard/layer-stack.js";
+import { nativeModalAdmits, watchLayerChanges } from "./layer-stack.js";
 import { isNativeLayer, nativeLayerHolding } from "../lib/shadow-tree.js";
 import {
   clippingAxes,

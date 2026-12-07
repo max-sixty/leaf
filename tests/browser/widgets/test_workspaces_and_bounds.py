@@ -12,6 +12,7 @@ from render_harness import (
     expect_obligations_answered,
     fills_the_window,
     held_frames,
+    hold_routes,
     leaf_page,
     open_page,
     pane_scroll_behavior,
@@ -634,10 +635,8 @@ def test_a_package_pane_is_held_where_an_lf_pane_is(browser, serve):
     body, and one written inside that pane's body is content there and scrolls with it,
     exactly as lf-panes nested the same way do. The role arrives with the document, so
     the workspace holds the same panes while the runtime has not started."""
-    boot = []
     context = browser.new_context(viewport={"width": 1280, "height": 720})
     page = context.new_page()
-    page.route("**/api/state*", lambda route: boot.append(route))
     url = serve(NESTED_PANES_PAGE, layer_registry=ZONE_PACKAGE)
 
     def scroll_behaviors():
@@ -645,20 +644,15 @@ def test_a_package_pane_is_held_where_an_lf_pane_is(browser, serve):
             pane_scroll_behavior(page, page.locator(f"#outer-{tag}"), "bounded")
             pane_scroll_behavior(page, page.locator(f"#inner-{tag}"), "flow")
 
-    try:
+    with hold_routes(page, "**/api/state*") as boot:
         with page.expect_request("**/api/state*"):
             page.goto(url, wait_until="commit")
         page.locator("#outer-zone").wait_for(state="visible")
         displayed(page)
         assert boot, "the initial state read was not held"
         scroll_behaviors()
-        boot.pop().continue_()
-        wait_until_ready(page)
-        scroll_behaviors()
-    finally:
-        for route in boot:
-            route.continue_()
-        page.unroute_all(behavior="wait")
+    wait_until_ready(page)
+    scroll_behaviors()
 
 
 def test_a_question_section_gives_its_answer_what_its_context_leaves(browser, serve):
@@ -1164,24 +1158,27 @@ def test_a_log_follows_text_it_gains_and_opens_at_its_end_once_drawn(
 def test_a_declared_inner_scroller_can_be_rebuilt_without_taking_a_nested_bound(
     browser, serve
 ):
-    """The host names its scrolling box even when a nested bound has a match first.
-    Replacing that box registers its successor and resumes following its end."""
+    """A `[data-lf-bound-box]` descendant moves the bound off its host and onto itself
+    while skipping matches inside nested bounds. Replacing that box registers its
+    successor and resumes following its end."""
     page = open_page(
         browser,
         serve(
             leaf_page(
                 "Nested bounded listings",
                 '<h1>Logs</h1><div id="outer" data-bound="end">'
-                '<div id="inner" data-bound="start"><div class="listing">'
+                '<div id="inner" data-bound="start"><div id="nested-listing">'
                 + "<p>Nested entry</p>" * 30
-                + '</div></div><div id="listing" class="listing"></div></div>',
-                head="""<style>
-                  #outer { --lf-bound-box: .listing; max-block-size: none;
-                    overflow: visible; }
-                  #inner, #outer > .listing { max-block-size: 120px; overflow: auto; }
-                </style>""",
+                + '</div></div><div id="listing"></div></div>',
+                head="<style>#outer, #inner { --lf-bound: 120px; }</style>",
             )
         ),
+    )
+    page.evaluate(
+        """() => {
+          document.getElementById('nested-listing').setAttribute('data-lf-bound-box', '');
+          document.getElementById('listing').setAttribute('data-lf-bound-box', '');
+        }"""
     )
     regions = """async () => {
       const { readingRegions } = await window.__lfCheckApi();
@@ -1189,11 +1186,41 @@ def test_a_declared_inner_scroller_can_be_rebuilt_without_taking_a_nested_bound(
         .filter(({host}) => ['outer', 'inner'].includes(host.id))
         .map(({host, body}) => [host.id, body.id]));
     }"""
-    assert page.evaluate(regions) == {"outer": "listing", "inner": "inner"}
+    assert page.evaluate(regions) == {"outer": "listing", "inner": "nested-listing"}
+    styles = page.evaluate(
+        """() => {
+          const read = (id) => {
+            const el = document.getElementById(id);
+            const cs = getComputedStyle(el);
+            return {
+              inner: el.hasAttribute('data-lf-bound-inner'),
+              overflowY: cs.overflowY,
+              maxBlockSize: cs.maxBlockSize,
+              holds: cs.getPropertyValue('--lf-holds-height').trim(),
+            };
+          };
+          return { outer: read('outer'), listing: read('listing') };
+        }"""
+    )
+    assert styles == {
+        "outer": {
+            "inner": True,
+            "overflowY": "visible",
+            "maxBlockSize": "none",
+            "holds": "0",
+        },
+        "listing": {
+            "inner": False,
+            "overflowY": "auto",
+            "maxBlockSize": "120px",
+            "holds": "1",
+        },
+    }, styles
     page.evaluate(
         """() => {
           const box = document.createElement('div');
-          box.id = 'replacement'; box.className = 'listing';
+          box.id = 'replacement';
+          box.setAttribute('data-lf-bound-box', '');
           box.innerHTML = '<p>Arrived entry</p>'.repeat(60);
           document.getElementById('listing').replaceWith(box);
         }"""
@@ -1203,7 +1230,7 @@ def test_a_declared_inner_scroller_can_be_rebuilt_without_taking_a_nested_bound(
           return box.scrollHeight > box.clientHeight &&
             box.scrollHeight - box.scrollTop - box.clientHeight <= 2; }"""
     )
-    assert page.evaluate(regions) == {"outer": "replacement", "inner": "inner"}
+    assert page.evaluate(regions) == {"outer": "replacement", "inner": "nested-listing"}
 
 
 def test_logs_in_a_hidden_tab_open_on_their_newest_entries(browser, serve):

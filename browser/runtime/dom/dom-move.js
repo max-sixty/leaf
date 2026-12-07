@@ -26,6 +26,7 @@ import { isElement } from "../lib/shadow-tree.js";
 
 
 
+
 // Leaf installs its focus accounting; native placement also works without a runtime.
 let focusOwner                   = null;
 export const installMoveFocus = (owner           ) => {
@@ -33,8 +34,8 @@ export const installMoveFocus = (owner           ) => {
 };
 // Leaf installs its selection writer (native-selection.js) at boot (leaf.js); off
 // Leaf a move leaves a selection inside a moved node reset, as the browser does.
-let selectionOwner                                    = null;
-export const installMoveSelection = (owner                            ) => {
+let selectionOwner                         = null;
+export const installMoveSelection = (owner                 ) => {
   selectionOwner = owner;
 };
 // The page selection where moving `placed` would reset it, and what puts it back.

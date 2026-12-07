@@ -23,10 +23,11 @@
    revision that restores places leaves it following rather than on the line that was
    at its top.
 
-   The box that scrolls is the bounded element, unless its widget's theme moves the
-   bound to a box inside it and names that box with a `--lf-bound-box` selector on
-   the bounded element — a captured document scrolls its listing under a caption
-   that stays put. The first matching box outside nested bounds is the region's body.
+   The box that scrolls is the bounded element, unless a descendant wears
+   `data-lf-bound-box` — a captured document scrolls its listing under a caption that
+   stays put, and a feed scrolls its list under its toggle. The first matching box outside
+   nested bounds is the region's body, and the bounded host is marked `data-lf-bound-inner`
+   so `base.css` moves the bound off the host onto that box.
 
    A block is held while it stands in the page, whoever painted its bound: delivery
    paints a page's, and a revision patched in arrives painted the same way, while
@@ -38,20 +39,21 @@
    and its own hidden state. What is registered is what stands in the page.
 
    A block in content the browser skips, a hidden tab's panel or a shut disclosure, is
-   left as it stands until it is drawn (lib/shadow-tree.js, `skipped`). Finding its scroller
-   reads the bounded element's style, and finding its end reads layout, and either
-   question makes the browser style and lay out the hidden subtree first; Chromium has
-   left style elsewhere on the page stale after that forced pass. A block first seen
-   hidden stands as its own scroller meanwhile. Each skipped sync renews the block's
-   size observation, whose first delivery comes once the block is drawn and asks again.
-   A bound panel can keep the same box while its hidden attribute changes, so that
-   change also asks again. A log that grew while hidden then opens on its newest entry.
+   left without layout reads until it is drawn (lib/shadow-tree.js, `skipped`). Finding
+   its end reads layout, which makes the browser style and lay out the hidden subtree
+   first; Chromium has left style elsewhere on the page stale after that forced pass.
+   Each skipped sync renews the block's size observation, whose first delivery comes once
+   the block is drawn and asks again. A bound panel can keep the same box while its hidden
+   attribute changes, so that change also asks again. A log that grew while hidden then
+   opens on its newest entry.
 
    The watch starts before presentation because the first read it takes is the one the
    user sees: an `end` log opens at its end, and a pin taken after the page presents
    would show it at its top and then jump. */
 import { skipped } from "../lib/shadow-tree.js";
 import { sizeObserver } from "../lib/frame-pass.js";
+import { keeps } from "../lib/keeps.js";
+import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { followEnd, scrollToEnd } from "../dom/scrolling.js";
 import { watchArrivals } from "../dom/arrivals.js";
 import { regionId, registerReadingRegion } from "./reading-regions.js";
@@ -62,6 +64,8 @@ import type { EndKeeper } from "../dom/scrolling.js";
 // since the watch starts at boot, before any registry has loaded.
 const BOUND = marks.bound.attribute;
 const BOUNDED = `[${BOUND}]`;
+const BOUND_BOX = "data-lf-bound-box";
+const BOUND_INNER = RUNTIME_PAINT_ATTRIBUTE.boundInner;
 const FOLLOWING = `[${BOUND}="end"]`;
 type BoundHold = {
   bounded: Element;
@@ -78,10 +82,8 @@ const registered = new Set<BoundHold>();
 const byBox = new WeakMap<Element, BoundHold>();
 
 function scrollerOf(bounded: Element) {
-  const selector = getComputedStyle(bounded).getPropertyValue("--lf-bound-box").trim();
-  if (!selector) return bounded;
   // A bound nested inside this one owns its own scroller, so the search stops at it.
-  for (const box of bounded.querySelectorAll(selector))
+  for (const box of bounded.querySelectorAll(`[${BOUND_BOX}]`))
     if (box.closest(BOUNDED) === bounded) return box;
   return bounded;
 }
@@ -123,6 +125,7 @@ function holdBlock(bounded: Element) {
   const adopt = (box: Element) => {
     if (box === hold.box) return;
     letGo();
+    keeps(bounded, BOUND_INNER, box !== bounded ? "" : null);
     resize.observe(box);
     byBox.set(box, hold);
     hold.box = box;
@@ -133,17 +136,19 @@ function holdBlock(bounded: Element) {
   // observation of the block: the same delivery would never reach it (dom/reach.js).
   const sync = (observed: boolean) => {
     hold.bound = bounded.getAttribute(BOUND);
-    if (!bounded.isConnected || hold.bound === null) return letGo();
+    if (!bounded.isConnected || hold.bound === null) {
+      keeps(bounded, BOUND_INNER, null);
+      return letGo();
+    }
+    const box = scrollerOf(bounded);
+    adopt(box);
     if (bounded.hasAttribute("hidden") || skipped(bounded)) {
-      if (!hold.box) adopt(bounded);
       if (!observed) {
         resize.unobserve(bounded);
         resize.observe(bounded);
       }
       return;
     }
-    const box = scrollerOf(bounded);
-    adopt(box);
     if (!bounded.matches(FOLLOWING)) return stopFollowing();
     // What the log holds changed, or its size: the keeper reads it at once.
     if (hold.follow) return hold.follow.check();
@@ -158,13 +163,16 @@ function holdBlock(bounded: Element) {
   new MutationObserver((records) => {
     if (
       records.some(
-        (record) => record.type !== "attributes" || record.target === bounded,
+        (record) =>
+          record.type !== "attributes" ||
+          record.target === bounded ||
+          record.attributeName === BOUND_BOX,
       )
     )
       hold.sync();
   }).observe(bounded, {
     attributes: true,
-    attributeFilter: ["hidden"],
+    attributeFilter: ["hidden", BOUND_BOX],
     childList: true,
     characterData: true,
     subtree: true,

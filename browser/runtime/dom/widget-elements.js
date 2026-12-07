@@ -37,7 +37,7 @@ import { overCharacter } from "./geometry.js";
 import { CONTROLS, PRESSES, WORKS } from "./control-selectors.js";
 import { bodyIsData, registry, tagsDeclaring } from "../state/registry.js";
 import { HOLD } from "../lib/widget-events.js";
-import { showNativeLayer } from "./keyboard/layer-stack.js";
+import { showNativeLayer } from "./layer-stack.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { inputCount } from "./focus-targets.js";
 import { committedFor, revealView } from "../base/view-reveals.js";

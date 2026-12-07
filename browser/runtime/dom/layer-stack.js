@@ -83,25 +83,25 @@
    layers the browser is holding, because that is the one fact about the scene that its
    own DOM cannot be asked for in order. */
 
-import { releaseFocus, closeLayer, handBack } from "../focus-layers.js";
-import { focused, focusDestination } from "../focus.js";
+import { releaseFocus, closeLayer, handBack } from "./focus-layers.js";
+import { focused, focusDestination } from "./focus.js";
 import {
   invalidate,
   invalidation,
   readAtom,
 
-} from "../../base/state-atom.js";
-import { canPlaceFocus } from "../focus-targets.js";
-import { move } from "../dom-move.js";
-import { renderedUnder } from "../../lib/shadow-tree.js";
+} from "../base/state-atom.js";
+import { canPlaceFocus } from "./focus-targets.js";
+import { move } from "./dom-move.js";
+import { renderedUnder } from "../lib/shadow-tree.js";
 import {
   isHTML,
   isNativeLayer,
   nativeLayerHolding,
   nativeLayerKind,
-} from "../../lib/shadow-tree.js";
-import { watchOwner } from "../arrivals.js";
-import { keeps } from "../../lib/keeps.js";
+} from "../lib/shadow-tree.js";
+import { watchOwner } from "./arrivals.js";
+import { keeps } from "../lib/keeps.js";
 
 // A host styles its own chrome when a modal carries it into another shadow tree.
 // Layer ordering and native opening need no stylesheet from the page.

@@ -321,24 +321,27 @@ export const threadsListView = <Msg>(
         listbox: combobox,
       }),
     );
-  return h.div.class("lf-fp-list").children(
-    combobox
-      ? optionsBox.ref(ListboxRef).on("mousedown", () => undefined, keepsFocus)
-      : optionsBox,
-    emptyEl,
-    resolvedGroups.length
-      ? h.div
-          .key("resolved")
-          .class("lf-rows")
-          .children(
-            BandedGroups(
-              h,
-              resolvedGroups,
-              (row) => renderThread(row, false),
-              (key) => onEvent(ThreadsListEvents.ToggledGroup({ key })),
-            ),
-          )
-      : null,
-    phaseEl,
-  );
+  return h.div
+    .class("lf-fp-list")
+    .attr("aria-busy", phase === "loading" ? "true" : undefined)
+    .children(
+      combobox
+        ? optionsBox.ref(ListboxRef).on("mousedown", () => undefined, keepsFocus)
+        : optionsBox,
+      emptyEl,
+      resolvedGroups.length
+        ? h.div
+            .key("resolved")
+            .class("lf-rows")
+            .children(
+              BandedGroups(
+                h,
+                resolvedGroups,
+                (row) => renderThread(row, false),
+                (key) => onEvent(ThreadsListEvents.ToggledGroup({ key })),
+              ),
+            )
+        : null,
+      phaseEl,
+    );
 };

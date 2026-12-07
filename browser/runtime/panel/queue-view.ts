@@ -244,6 +244,9 @@ export const QueueViewProps = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("list"),
     plans: Schema.Array(PlanCardProps),
+    // Whether the list's reading is still on its way, which the list says to the
+    // view's fit and to a listener (`aria-busy`).
+    loading: Schema.Boolean,
     empty: Schema.NullOr(Schema.String),
     groups: Schema.Array(QueueGroupProps),
   }),
@@ -714,10 +717,11 @@ export const queueView = <Msg>(
   onEvent: Emit<Msg>,
 ) => {
   if (props.kind === "summary") return workSummaryView(h, props.summary);
-  const { plans, empty, groups } = props;
+  const { plans, loading, empty, groups } = props;
   return h.div
     .key("queue")
     .class("lf-fp-queue")
+    .attr("aria-busy", loading ? "true" : undefined)
     .children(
       plans.map((goal) => planCardView(h, goal, onEvent)),
       empty ? h.p.key("empty").class("lf-rows-empty").children(empty) : null,

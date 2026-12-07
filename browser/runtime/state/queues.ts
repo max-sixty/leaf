@@ -21,10 +21,14 @@ export const onList = (whom: string) => (whom === "me" ? "On Me" : `On ${whom}`)
 // On Me's words are its empty view's, `m` pressed over it, and the notice of a reading
 // that empties it (host/semantic-news.js).
 /** @param whom `me`, or the agent's name */
+// Whether an On list's reading is still on its way: neither served nor known to be
+// unavailable.
+export const onListLoading = (phase: string) =>
+  phase !== "ready" && phase !== "offline";
 export const emptyOnList = (phase: string, whom: string) =>
   phase === "ready"
     ? `Nothing waiting on ${whom}`
-    : phase === "offline"
+    : !onListLoading(phase)
       ? `${onList(whom)} is unavailable while the server is offline`
       : `Loading ${onList(whom)}…`;
 export const NOTHING_ON_ME = emptyOnList("ready", "me");

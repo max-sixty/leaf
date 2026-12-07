@@ -684,7 +684,7 @@ lf-options:has(
    * one key per selector (`leaf-css/has-typed-subject`). Options come
    * first, so the first option is the first cell, though not always the first child:
    * a word for a screen reader, such as "my change", stands before it
-   * (records/declared-words.js). The cells the view draws follow every option, so
+   * (records/native-content.js). The cells the view draws follow every option, so
    * which cell ends the group is read from what the module draws: Done in a group
    * taking several, else Add where the group offers one (neither `closed` nor in the
    * chrome), else the last option. */

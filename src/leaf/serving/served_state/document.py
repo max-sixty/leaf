@@ -39,15 +39,13 @@ def browser_undo_candidates(
     projection or the thread
     markup's, and a page action only while that projection holds it in force, which a
     later revision restating what it rests on can end (`events.InForce`). A decision
-    carried from an earlier revision is otherwise as
-    undoable as one made on this one; where this revision's markup places its unit,
-    the door refuses it (`absorbed`).
+    carried from an earlier revision is otherwise as undoable as one made on this one.
 
     ⌘Z takes back the user's newest gesture or nothing, so the head carries
     `newest` only when it is that gesture: the newest of the user's events that
     is neither bookkeeping, an undo, nor already withdrawn. A gesture the door
-    refuses or this document no longer paints, such as a move a later revision's
-    markup places, ends the walk rather than letting ⌘Z reach past it. Every entry
+    refuses or this document no longer paints, such as a pick a later revision
+    restated, ends the walk rather than letting ⌘Z reach past it. Every entry
     stays on the list for the exact control that names it, as a reaction's chip or
     mark does, but a message with words, which no exact control names, is listed only
     while it is the newest gesture: an older one is deleted by rewriting it to no

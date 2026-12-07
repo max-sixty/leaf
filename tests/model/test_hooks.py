@@ -498,7 +498,6 @@ def test_a_stop_leaves_input_arriving_at_the_end_to_a_turn_of_its_own(
     place of the answer the turn had written. The turn ends on its answer, and the
     watch, which wakes once the turn closes, gives the input a turn whose prompt
     hook hands it over."""
-    session_model.cmd_waiting(claimed)
     claim_record_21 = service_model.page_claim(claimed)
     assert claim_record_21 is not None
     turn = claim_record_21["turn"]
@@ -534,7 +533,6 @@ def test_a_stop_that_hands_over_input_keeps_the_turn_open(claimed, printing, cap
     and the turn it hands the input to is the one still running, not closed, and
     not closed and reopened as another. The repeated Stop that follows with
     nothing new is the turn really ending."""
-    session_model.cmd_waiting(claimed)
     session = service_model.page_claim(claimed)
     assert session is not None
     lease_path_2 = leases_model.waiter_lease_path(claimed, session["id"])
@@ -705,20 +703,19 @@ def test_input_too_large_for_the_turn_goes_as_a_pointer_its_reader_confirms(
     assert acknowledged_through(claimed) == 0
     assert all(e["kind"] != "pickup" for e in events_model.read_events(claimed))
 
-    # Confirmed by a command the model runs anyway, and which only confirms: the
-    # session's watch is the background Stop hook's, which a wait the model ran
-    # would only take the lease from.
+    # Confirmed by reading the pointer: the session's watch is the background Stop
+    # hook's, which a wait the model ran would only take the lease from.
+    monkeypatch.setattr("leaf.log.interaction_log.launched", time.time)
     read = CliRunner().invoke(cli_model.cli, ["delivery", "read", delivery_id])
     assert read.exit_code == 0, read.output
-    pointer = json.loads(read.output)
-    assert f"leaf delivery ack {delivery_id}" in pointer["acknowledge"]
-    monkeypatch.setattr("leaf.log.interaction_log.launched", time.time)
-    confirmed = CliRunner().invoke(cli_model.cli, ["delivery", "ack", delivery_id])
-    assert confirmed.exit_code == 0, confirmed.output
+    confirmed = json.loads(read.output)
+    assert confirmed["receipt"] == "confirmed"
+    assert confirmed["acknowledge"] is None
+    assert [f["code"] for f in confirmed["findings"]] == ["delivery-acknowledged"]
     command = read_interactions(claimed, types=("leaf_command",))[-1]
-    assert command["command"] == "delivery ack"
-    assert command["stdoutBytes"] == len(confirmed.stdout_bytes) == 0
-    [batch] = pointer["batches"]
+    assert command["command"] == "delivery read"
+    assert command["stdoutBytes"] == len(read.stdout_bytes) > 0
+    [batch] = confirmed["batches"]
     assert [event["id"] for event in batch["events"]] == [comment["id"]]
     assert acknowledged_through(claimed) == last_deliverable_seq(claimed)
 
@@ -987,7 +984,6 @@ def test_a_prompt_escape_dropped_is_handed_its_input_again_after_one_wake(
         claimed, {"kind": "resolve", "author": "user", "parent": withdrawn["id"]}
     )
     serving(claimed, 1)
-    session_model.cmd_waiting(claimed)
     sessions_model.record_hook_seen("s1")
     live = {
         "state": "busy",
@@ -1083,7 +1079,6 @@ def test_the_server_nudges_a_first_claiming_turn_escape_left_unwatched(
     comment that arrived meanwhile. While a watch holds the lease it sends nothing,
     since that watch wakes the session itself."""
     serving(claimed, 1)
-    session_model.cmd_waiting(claimed)
     live = {
         "state": "busy",
         "since": datetime.now().astimezone().isoformat(),
@@ -1479,7 +1474,6 @@ def test_a_boundary_handover_escape_kept_is_never_handed_over_twice(
     the transcript shows first, so it names the comment as owed rather than handing
     the delivery over again."""
     serving(claimed, 1)
-    session_model.cmd_waiting(claimed)
     sessions_model.record_hook_seen("s1")
     live = {
         "state": "busy",
@@ -1539,7 +1533,6 @@ def test_a_turn_ends_on_its_answer_and_a_turn_of_its_own_names_what_it_owes(
     owed answer. That prompt is the reminder on record, so a turn that ends owing
     the same answer again wakes nothing more."""
     serving(claimed, 1)
-    session_model.cmd_waiting(claimed)
     asked = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "which ships first?"}
     )
@@ -1586,7 +1579,6 @@ def test_a_start_holds_its_message_while_background_work_runs(
     the background work ends with the message still owed, the page reads it stalled
     and the watch wakes a turn that names it, once."""
     serving(claimed, 1)
-    session_model.cmd_waiting(claimed)
     live = {
         "state": "busy",
         "since": datetime.now().astimezone().isoformat(),
@@ -1676,7 +1668,6 @@ def test_a_start_holds_its_message_while_a_background_command_runs(
     names it. A command that later turn leaves running carries no start of the
     earlier one."""
     serving(claimed, 1)
-    session_model.cmd_waiting(claimed)
     registry = claude_code_model.claude_code_sessions()
     registry.mkdir(parents=True, exist_ok=True)
 
@@ -1766,7 +1757,6 @@ def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
     new work wakes once again, and an active to-do that isn't running wakes once via
     `left_owed` until resumed, deferred (`later`), held (`on-hold`), or ended."""
     serving(claimed, 1)
-    session_model.cmd_waiting(claimed)
     live = {
         "state": "busy",
         "since": datetime.now().astimezone().isoformat(),
@@ -2032,7 +2022,6 @@ def test_agent_sees_the_complete_interaction_recovery(claimed, capsys, snapshot)
     source = PAGE.replace(PAGE_GROUP, '<lf-options id="choice">')
     (page / "index.html").write_text(source)
     publish(page)
-    session_model.cmd_waiting(page)
     observations = {}
 
     def hook(name):
@@ -2906,15 +2895,22 @@ def test_a_hook_too_slow_to_confirm_hands_over_a_pointer(
 
     sessions_model.close_session_turn("s1")
     closed = sessions_model.session_record("s1")
-    read = CliRunner().invoke(cli_model.cli, ["delivery", "read", delivery_id])
+    read = CliRunner().invoke(
+        cli_model.cli, ["delivery", "read", delivery_id, "--no-ack"]
+    )
     assert read.exit_code == 0, read.output
-    assert json.loads(read.output)["id"] == delivery_id
+    read_body = json.loads(read.output)
+    assert read_body["id"] == delivery_id
+    assert read_body["receipt"] == "required"
     assert sessions_model.session_record("s1") == closed
     assert acknowledged_through(claimed) < event["seq"]
     assert not any(e["kind"] == "pickup" for e in events_model.read_events(claimed))
 
-    confirmed = CliRunner().invoke(cli_model.cli, ["delivery", "ack", delivery_id])
+    confirmed = CliRunner().invoke(cli_model.cli, ["delivery", "read", delivery_id])
     assert confirmed.exit_code == 0, confirmed.output
+    confirmed_body = json.loads(confirmed.output)
+    assert confirmed_body["receipt"] == "confirmed"
+    assert [f["code"] for f in confirmed_body["findings"]] == ["delivery-acknowledged"]
     current = sessions_model.session_record("s1")
     assert current is not None
     assert closed is not None

@@ -77,7 +77,7 @@ repos:
         files: '^(src/leaf/|dev/leaf_dev/commands/generate/record_types\.py$|pyproject\.toml$|uv\.lock$)'
       # Claude Code re-attaches only a skill's first 20,000 characters after a
       # compaction, so past that a session loses the skill's tail without knowing.
-      # These are the skills long interactive sessions load.
+      # These are the skills long sessions load.
       - id: skill-size
         name: skills a compaction keeps whole
         language: system
@@ -86,7 +86,7 @@ repos:
           if [ "$n" -gt 19500 ]; then echo "$f: $n bytes, past what a compaction keeps;
           move an occasion'"'"'s procedure into references/"; status=1; fi; done;
           exit $status' --
-        files: ^(\.claude/skills/developing-leaf|skills/leaf)/SKILL\.md$
+        files: ^(\.claude/skills/(developing-leaf|running-tend)|skills/leaf)/SKILL\.md$
       - id: ty
         name: ty
         language: system

@@ -151,6 +151,7 @@ SUGGESTED = (
 )
 
 
+# A comment the user rewrote twice.
 REWRITTEN_TWICE = (
     {"kind": "comment", "text": "Chart 2024."},
     {"kind": "edit", "message": "e1", "text": "Chart 2025."},
@@ -261,84 +262,9 @@ def build() -> dict:
                     },
                 )
             ),
-            # The user rewrote their comment twice, then took the second rewrite back.
-            **{
-                name: _served(REWRITTEN_TWICE + tail)
-                for name, tail in (
-                    ("rewritten twice", ()),
-                    (
-                        "rewritten twice, the last taken back",
-                        ({"kind": "undo", "undoes": "e3"},),
-                    ),
-                )
-            },
-            # The user took an answered reply back, which keeps its place.
-            **{
-                name: _served(ANSWERED_REPLY + tail)
-                for name, tail in (
-                    ("a reply answered", ()),
-                    (
-                        "a reply answered, taken back",
-                        ({"kind": "undo", "undoes": "e3"},),
-                    ),
-                )
-            },
-            # The user took both reactions back: the answered one keeps its place.
-            **{
-                name: _served(ANSWERED_REACTION + tail)
-                for name, tail in (
-                    ("a reaction answered", ()),
-                    (
-                        "a reaction answered, both reactions taken back",
-                        (
-                            {"kind": "undo", "undoes": "e3"},
-                            {"kind": "undo", "undoes": "e1"},
-                        ),
-                    ),
-                )
-            },
-            # A reaction the agent attached a to-do to, then taken back.
-            **{
-                name: _served(
-                    (
-                        {"kind": "comment", "emoji": "❌"},
-                        {
-                            "kind": "todo",
-                            "author": "agent",
-                            "agent": "Agent",
-                            "session": "served-records",
-                            "subject": {"kind": "thread", "id": "e1"},
-                            "title": "Rework the passage",
-                        },
-                        *tail,
-                    )
-                )
-                for name, tail in (
-                    ("a reaction holding a to-do", ()),
-                    (
-                        "a reaction holding a to-do taken back",
-                        ({"kind": "undo", "undoes": "e1"},),
-                    ),
-                )
-            },
-            # A reaction the user marked with another, the first taken back, then both.
-            **{
-                name: _served(
-                    (
-                        {"kind": "comment", "emoji": "❌"},
-                        {"kind": "reply", "parent": "e1", "emoji": "👍"},
-                        {"kind": "undo", "undoes": "e1"},
-                        *tail,
-                    )
-                )
-                for name, tail in (
-                    ("a reaction on a reaction taken back", ()),
-                    (
-                        "a reaction on a reaction, both taken back",
-                        ({"kind": "undo", "undoes": "e2"},),
-                    ),
-                )
-            },
+            "rewritten twice": _served(REWRITTEN_TWICE),
+            "a reply answered": _served(ANSWERED_REPLY),
+            "a reaction answered": _served(ANSWERED_REACTION),
             # The agent asked the user a question, the only thing On Me holds.
             "question": served_answer(PAGE, (QUESTION,)),
             "queues on both sides": served_reading(

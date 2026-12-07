@@ -379,9 +379,11 @@ lf-text-document iframe.lf-text-document-preview {
       }
     }
   }
+  /* The frame clips at its edge (above), so the foot keeps room for its press's reach,
+     which stands past the press's face (surfaces.css). */
   lf-text-document .lf-text-document-foot {
     display: none;
-    padding: var(--lf-sp-2) var(--lf-sp-4);
+    padding: max(var(--lf-sp-2), (var(--lf-aim-floor) - 1lh) / 2) var(--lf-sp-4);
     border-top: 1px solid var(--lf-rule);
     text-align: center;
   }

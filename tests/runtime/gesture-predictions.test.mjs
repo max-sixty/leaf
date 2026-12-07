@@ -15,8 +15,8 @@
    served before the gesture, or null, and the reading something else, so the change
    that ends a difference also removes it from the table.
 
-   On what the gesture drew, the log's `seq` and the browser's `pending` mark are never
-   compared, since neither side can have the other's. The browser's clock reads the
+   On what the gesture drew, the log's `seq` and the browser's `pending` and
+   `withdrawing` marks are never compared, since neither side can have the other's. The browser's clock reads the
    server's `now`, so a time the gesture predicts is compared. A thread's attention and
    unread versions are left out: apart from a thread the gesture opens, the browser
    keeps the server's reading of both until the log answers. */
@@ -131,9 +131,9 @@ const published = (/** @type {any} */ { effective }) =>
 // The fields that hold the user's or the agent's words rather than ids.
 const WORDS = new Set(["text", "was"]);
 /** `value` with each id `local` names, alone or ending a compound id such as
- * `update:<id>`, named `logged`, and without the `pending` mark on what the gesture
- * drew: its own record, which `local` names, and the marks a resolve or a withdrawal
- * draws, which carry no id. */
+ * `update:<id>`, named `logged`, and without the marks the browser puts on what the
+ * gesture drew: `pending` on its own record, which `local` names, and `withdrawing` on
+ * a message it takes back. */
 function renamed(
   /** @type {any} */ value,
   /** @type {string} */ local,
@@ -146,7 +146,7 @@ function renamed(
       : value;
   return Object.fromEntries(
     Object.entries(value).flatMap(([key, field]) =>
-      key === "pending" && (value.id === local || !("id" in value))
+      (key === "pending" && value.id === local) || key === "withdrawing"
         ? []
         : [
             [
@@ -212,10 +212,9 @@ for (const { id, gesture, before, after, differs, fails } of cases)
     const app = createSemanticApplication();
     app.captureDocument({ ...app.peek().document, ...(await captured(before)) });
     assert.ok(app.adopt(before));
-    // The page sends a gesture, then asks the widget it acts on for its word.
+    // The page sends a gesture with the word the widget it acts on says.
     const { answered, ...command } = gesture;
-    const { localId } = app.enqueue(command, after.now);
-    if (answered !== undefined) app.answer(command.attempt, () => answered);
+    const { localId } = app.enqueue(command, after.now, { answered: () => answered });
     const receipt = after.events.find(
       (/** @type {{attempt?: string}} */ event) => event.attempt === command.attempt,
     );

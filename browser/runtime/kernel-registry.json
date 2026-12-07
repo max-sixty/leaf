@@ -330,7 +330,7 @@
     "why-closing-and-opening": "Outside a text block, where two elements' words meet with nothing between them, the words a reading shows put a space (`shownApart` in readings/segment-text.js, `_write` in passages.py), since a page most often draws such words apart, as a chip beside its title or a title above its description. No space goes before a mark that closes what precedes it or after one that opens what follows, so `<strong>Leave it</strong>; the send` reads \"Leave it; the send\" and `(<code>beta</code>)` reads \"(beta)\". A straight `'` only closes, as a possessive after code does (`<code>Foo</code>'s`), and a straight `\"` only opens, so a chip before a quoted title (`<small class=\"lf-tag\">recommended</small><strong>\"Update\" …`) still reads apart. A capture logs the words beside an anchor's quote with these spaces."
   },
   "$events": {
-    "protocol": 74,
+    "protocol": 75,
     "draft": {
       "description": "The selection composer's submission payload, kept beside its words in the shared draft generation (`runtime/records/drafts.js`): the anchor and the revision it was captured on, whether it is a suggestion or about design, its drawing, and when it was last touched. A draft's drawing adds `at`, the matrix that stands it in its anchor's section, which the comment leaves out: here `properties` beside a `leaf:` reference add to the object it names, as the build writes it in for the protocol baseline (`build/browser/contract-types.mjs`). Its `format`, `leaf-draft/<since>`, names the protocol at which this payload's shape last changed; the composer reads only its current format.",
       "since": 52,
@@ -960,7 +960,7 @@
               "pattern": "^r[1-9][0-9]*-[a-f0-9]{16}$"
             },
             "replaced": {
-              "description": "What the version this revision replaces held that this one doesn't (`replaced_versions.py`): `asked`, the widgets that asked the user there and don't here; `ids`, the ids it authored that this one doesn't; and `bindings`, each data source it bound and this one doesn't, with the contract it bound the source under.",
+              "description": "What the version this revision replaces held that this one doesn't (`replaced_versions.py`): `asked`, the widgets that asked the user there and don't here; `ids`, the ids it authored that this one doesn't; and `bindings`, each data source it bound and this one doesn't, with the contract it bound the source under; and `ranks`, by move id, the rank each standing position move takes in this revision where it authors the move's container in another order (`projection.translated_ranks`).",
               "type": "object",
               "properties": {
                 "asked": {
@@ -976,9 +976,16 @@
                 "bindings": {
                   "type": "object",
                   "additionalProperties": { "type": "string", "minLength": 1 }
+                },
+                "ranks": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string",
+                    "pattern": "^[0-9a-z]*[1-9a-z]$"
+                  }
                 }
               },
-              "required": ["asked", "ids", "bindings"],
+              "required": ["asked", "ids", "bindings", "ranks"],
               "additionalProperties": false
             },
             "text": { "type": "string", "minLength": 1 },
@@ -1698,7 +1705,7 @@
               "pattern": "^r[1-9][0-9]*-[a-f0-9]{16}$"
             },
             "replaced": {
-              "description": "What the version this revision replaces held that this one doesn't (`replaced_versions.py`): `asked`, the widgets that asked the user there and don't here; `ids`, the ids it authored that this one doesn't; and `bindings`, each data source it bound and this one doesn't, with the contract it bound the source under.",
+              "description": "What the version this revision replaces held that this one doesn't (`replaced_versions.py`): `asked`, the widgets that asked the user there and don't here; `ids`, the ids it authored that this one doesn't; and `bindings`, each data source it bound and this one doesn't, with the contract it bound the source under; and `ranks`, by move id, the rank each standing position move takes in this revision where it authors the move's container in another order (`projection.translated_ranks`).",
               "type": "object",
               "properties": {
                 "asked": {
@@ -1714,9 +1721,16 @@
                 "bindings": {
                   "type": "object",
                   "additionalProperties": { "type": "string", "minLength": 1 }
+                },
+                "ranks": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string",
+                    "pattern": "^[0-9a-z]*[1-9a-z]$"
+                  }
                 }
               },
-              "required": ["asked", "ids", "bindings"],
+              "required": ["asked", "ids", "bindings", "ranks"],
               "additionalProperties": false
             }
           },
@@ -1865,12 +1879,6 @@
                 "creates": {
                   "type": "string",
                   "minLength": 1
-                },
-                "among": {
-                  "description": "A page move's container's units, in the order the document it was made on authors them (`event_meaning.state_meaning`), which a later version is judged against (`projection.move_absorbed`).",
-                  "type": "array",
-                  "items": { "type": "string", "minLength": 1 },
-                  "uniqueItems": true
                 },
                 "state": {
                   "type": "object",
@@ -2095,7 +2103,7 @@
               "pattern": "^r[1-9][0-9]*-[a-f0-9]{16}$"
             },
             "replaced": {
-              "description": "What the version this revision replaces held that this one doesn't (`replaced_versions.py`): `asked`, the widgets that asked the user there and don't here; `ids`, the ids it authored that this one doesn't; and `bindings`, each data source it bound and this one doesn't, with the contract it bound the source under.",
+              "description": "What the version this revision replaces held that this one doesn't (`replaced_versions.py`): `asked`, the widgets that asked the user there and don't here; `ids`, the ids it authored that this one doesn't; and `bindings`, each data source it bound and this one doesn't, with the contract it bound the source under; and `ranks`, by move id, the rank each standing position move takes in this revision where it authors the move's container in another order (`projection.translated_ranks`).",
               "type": "object",
               "properties": {
                 "asked": {
@@ -2111,9 +2119,16 @@
                 "bindings": {
                   "type": "object",
                   "additionalProperties": { "type": "string", "minLength": 1 }
+                },
+                "ranks": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string",
+                    "pattern": "^[0-9a-z]*[1-9a-z]$"
+                  }
                 }
               },
-              "required": ["asked", "ids", "bindings"],
+              "required": ["asked", "ids", "bindings", "ranks"],
               "additionalProperties": false
             },
             "text": { "type": "string", "minLength": 1 },

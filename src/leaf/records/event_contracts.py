@@ -416,7 +416,9 @@ def record_contract_error(view, event, spec, readings, page_owned=True):
     registry = readings.registry
     if page_owned:
         reading = readings.page(event["revision"])
-        if record_kind == "position" and (stale := stale_move_error(view, event, spec)):
+        if record_kind == "position" and (
+            stale := stale_move_error(view, event, spec, readings.events)
+        ):
             return stale
         projection, byid = (
             reading.projection,
@@ -449,14 +451,15 @@ def record_contract_error(view, event, spec, readings, page_owned=True):
     return None
 
 
-def stale_move_error(view, event: dict, spec: dict):
+def stale_move_error(view, event: dict, spec: dict, events: list):
     """Why a move made on an older revision cannot land where the user dropped it.
 
-    A rank lies among the authored units of its container on the revision the move
-    was made on. Where the newest revision authors that container the same way, the
-    rank lands in the same gap there and the move stands; where it does not, the
-    newest revision would take the unit's place from its own markup, so the move is
-    refused and made again on the page as it now stands."""
+    A rank lies among the ranks the container's units stood at on the revision the
+    move was made on: its authored units' and the ranks moves into it stood at. Where
+    the newest revision authors that container the same way and no revision since
+    translated a move into it (`projection.translated_ranks`), the rank lands in the
+    same gap there and the move stands; otherwise it may land in another gap, so the
+    move is refused and made again on the page as it now stands."""
     revision, newest = event["revision"], view.revisions[-1]
     if revision == newest:
         return None
@@ -468,7 +471,20 @@ def stale_move_error(view, event: dict, spec: dict):
         AuthoredOrders.read(view.reading(made, view.registry(made))).of(owner, record)
         for made in (revision, newest)
     )
-    if made_on.get(container) == now.get(container):
+    into = {
+        logged["id"]
+        for logged in events
+        if logged["kind"] == "action"
+        and (logged["widget"], logged["action"]) == (owner, event["action"])
+        and logged["detail"].get("value") == container
+    }
+    translated = any(
+        identity in into
+        for logged in events
+        if "replaced" in logged and logged["revision"] > revision
+        for identity in logged["replaced"]["ranks"]
+    )
+    if made_on.get(container) == now.get(container) and not translated:
         return None
     return Finding(
         "stale-move",
@@ -709,13 +725,11 @@ def _thread_presentation_error(view, event: dict, events: list) -> Finding | Non
 
 
 def _withdrawal_error(
-    view, event: dict, events: list, readings: AdmissionReadings
+    event: dict, events: list, readings: AdmissionReadings
 ) -> Finding | None:
     if event["kind"] != "undo":
         return None
-    newest = view.revisions[-1]
-    absorbed = readings.page(newest).projection.absorbed
-    if error := undo_error(event, events, absorbed):
+    if error := undo_error(event, events):
         return error
     # The gesture taken back is a widget's action, whose meaning names its tag, or
     # another kind, which no widget's word speaks for.
@@ -767,7 +781,7 @@ def admission_error(
         or _thread_presentation_error(view, event, events)
         or _reanchor_error(view, event, events)
         or read_contract_error(event, events)
-        or _withdrawal_error(view, event, events, readings)
+        or _withdrawal_error(event, events, readings)
         or _todo_error(view, event, readings)
         or _plan_error(event, readings)
     )
@@ -1028,3 +1042,15 @@ def append_all_admitted(
         seq = trial[-1]["seq"] + 1 if trial else 1
         trial.append({**record, "ts": now_iso(), "seq": seq})
     return [append_admitted(page, event, view=view)[0] for event in events]
+
+
+def set_status(page: OpenTransaction, state: str) -> dict:
+    """Append the page's `open` or `closed` declaration, a `status` event in the
+    posting session's voice that `activity.declaration` reads, and return the record.
+
+    The work the agent has in hand is no status: it is the log's `start` events, and
+    a declaration puts every start before it down (`todos.item_starts`)."""
+    record, _ = append_admitted(
+        page, {"kind": "status", "author": "agent", "state": state}
+    )
+    return record

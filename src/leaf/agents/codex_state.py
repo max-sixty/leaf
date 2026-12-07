@@ -13,12 +13,13 @@ once, or renews only the provider turn already observed running, and offers one
 immutable envelope between steps (`codex.offer_hook_delivery`).
 The observation's revision advances on a prompt, an ending or a tool step, and the
 queue rechecks it under the delivery lock before reserving its transport, so even a
-renewed step in the same turn invalidates an idle reading taken before it. Completing
-a hook does not prove the model read its output: `leaf delivery ack` in the owning task
-confirms complete receipt and records the opened pickup (`codex.confirm_codex_pointer`),
-through `codex.accept_codex_delivery` as every transport's acceptance does. Stop or
-Interrupt closes the observed turn, including for a page acquired before its first tool
-hook.
+renewed step in the same turn invalidates an idle reading taken before it.
+Completing a hook does not prove the model read its output: `leaf delivery read`
+(for a pointer) or `leaf delivery ack` in the owning task confirms complete receipt
+and records the opened pickup (`codex.confirm_codex_pointer`), through
+`codex.accept_codex_delivery` as every transport's acceptance does. Stop or
+Interrupt closes the observed turn, including for a page acquired before its first
+tool hook.
 Stale provider callbacks are refused before planning or printing context, and a newer
 prompt protects its generation and turn.
 """

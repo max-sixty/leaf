@@ -4,6 +4,7 @@ confirms only once it has read it."""
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 
@@ -59,7 +60,7 @@ def test_receipt_uses_an_immutable_delivery_and_advances_monotonically(page_dir)
     assert "unknown delivery" in missing.output
     assert acknowledged_through(page_dir) == 0
     for payload in (newer, newer, older):
-        assert delivery_ack_model.receive_delivery(payload["id"]) == [page_dir]
+        assert delivery_ack_model.receive_delivery(payload) == [page_dir]
         assert acknowledged_through(page_dir) == 2
     pickups = [
         event
@@ -89,10 +90,10 @@ def test_interrupted_pickup_leaves_the_delivery_unreceived(page_dir, monkeypatch
     with monkeypatch.context() as patch:
         patch.setattr(delivery_model, "record_pickup", failed_pickup)
         with pytest.raises(OSError, match="pickup write interrupted"):
-            delivery_ack_model.receive_delivery(payload["id"])
+            delivery_ack_model.receive_delivery(payload)
     assert acknowledged_through(page_dir) == 0
     assert page_state(page_dir)["pending"] == 1
-    delivery_ack_model.receive_delivery(payload["id"])
+    delivery_ack_model.receive_delivery(payload)
     assert acknowledged_through(page_dir) == 1
     [pickup] = [
         event
@@ -118,7 +119,7 @@ def test_receipt_refuses_a_delivery_from_a_replaced_log(page_dir):
     [replacement] = events_model.read_events(page_dir)
     assert replacement["seq"] == payload["batches"][0]["through_seq"]
     with pytest.raises(delivery_model.ReceiptRefused):
-        delivery_ack_model.receive_delivery(payload["id"])
+        delivery_ack_model.receive_delivery(payload)
     assert acknowledged_through(page_dir) == 0
     assert events_model.read_events(page_dir) == [replacement]
 
@@ -140,7 +141,7 @@ def test_receiving_a_delivery_keeps_each_pages_response_obligation(page_dir, tmp
     later = append_carried_log_record(
         other, {"kind": "comment", "author": "user", "text": "Later"}
     )
-    assert delivery_ack_model.receive_delivery(payload["id"]) == [page_dir, other]
+    assert delivery_ack_model.receive_delivery(payload) == [page_dir, other]
     for page in (page_dir, other):
         assert acknowledged_through(page) == 1
         obligations = owed_answers(page)
@@ -166,6 +167,7 @@ def test_receipt_checks_the_owner_after_acquiring_the_page_lock(
             spawn,
             page_dir,
             """
+from leaf.agents import delivery
 from leaf.commands import delivery_ack
 from leaf.records import transaction
 original_enter = transaction.PageTransaction.__enter__
@@ -173,7 +175,7 @@ def entered(transaction):
     print("locking", flush=True)
     return original_enter(transaction)
 transaction.PageTransaction.__enter__ = entered
-delivery_ack.receive_delivery(os.environ["DELIVERY"])
+delivery_ack.receive_delivery(delivery.read_delivery(os.environ["DELIVERY"]))
 """,
             DELIVERY=payload["id"],
         )
@@ -187,14 +189,13 @@ delivery_ack.receive_delivery(os.environ["DELIVERY"])
         item["kind"] == "pickup" for item in events_model.read_events(page_dir)
     )
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "successor")
-    assert delivery_ack_model.receive_delivery(payload["id"]) == [page_dir]
+    assert delivery_ack_model.receive_delivery(payload) == [page_dir]
     assert acknowledged_through(page_dir) == 1
 
 
 def test_the_wait_after_an_ack_delivers_only_later_input(page_dir, spawn, codex_loop):
     serving(page_dir, 1)
     codex_loop(page_dir)
-    session_model.cmd_waiting(page_dir)
     first = append_carried_log_record(
         page_dir, {"kind": "comment", "id": "c1", "author": "user", "text": "one"}
     )
@@ -211,9 +212,13 @@ def test_the_wait_after_an_ack_delivers_only_later_input(page_dir, spawn, codex_
     lease_path = leases_model.waiter_lease_path(page_dir, harness.session)
     assert lease_path is not None
     wait_for(
-        lambda: (leases_model.lock_is_held(lease_path), waiting.poll()),
+        lambda: (
+            leases_model.lock_is_held(lease_path)
+            and page_state(page_dir)["status"].get("ts") is not None,
+            waiting.poll(),
+        ),
         lambda reading: reading[0] or reading[1] is not None,
-        failure="the wait neither took its lease nor exited",
+        failure="the wait neither took its lease and declared open nor exited",
     )
 
     assert acknowledged_through(page_dir) == first["seq"]
@@ -315,7 +320,6 @@ def test_ack_rearm_reports_when_its_only_page_transfers_after_selection(
     """
     serving(page_dir, 1)
     transaction_model.claim_page(page_dir)
-    session_model.cmd_waiting(page_dir)
     first = append_carried_log_record(
         page_dir,
         {"kind": "comment", "id": "first", "author": "user", "text": "one"},
@@ -384,8 +388,10 @@ def test_an_explicit_acknowledgement_cannot_reopen_a_known_provider_turn(
     assert page_state(claimed)["pending"] == 1
 
 
-def test_reading_a_pointer_never_confirms_unread_input(claimed):
-    """A read leaves receipt to the reader."""
+def test_reading_a_pointer_auto_confirms_unless_no_ack_is_given(claimed):
+    """`leaf delivery read` confirms receipt on the single/final part and emits a
+    `delivery-acknowledged` note; `--no-ack` leaves receipt required and unconfirmed
+    until `leaf delivery ack` confirms it."""
     event = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "Please answer"}
     )
@@ -393,14 +399,29 @@ def test_reading_a_pointer_never_confirms_unread_input(claimed):
         payload = delivery_model.freeze_delivery(
             [delivery_model.batch_data(claimed, page, [event])]
         )
-    output = delivery_model.cmd_delivery_read(payload["id"])
+    inspected = CliRunner().invoke(
+        cli_model.cli, ["delivery", "read", payload["id"], "--no-ack"]
+    )
+    assert inspected.exit_code == 0, inspected.output
+    inspect_body = json.loads(inspected.stdout)
+    assert inspect_body["receipt"] == "required"
+    assert f"leaf delivery ack {payload['id']}" in inspect_body["acknowledge"]
+    assert "findings" not in inspect_body
     assert acknowledged_through(claimed) < event["seq"]
     assert not delivery_model.pickup_receipts(
         events_model.read_events(claimed), phase="opened"
     )
-    assert f"leaf delivery ack {payload['id']}" in output["acknowledge"]
-    delivery_ack_model.cmd_delivery_ack(payload["id"])
-    delivery_ack_model.cmd_delivery_ack(payload["id"])
+
+    confirmed = CliRunner().invoke(cli_model.cli, ["delivery", "read", payload["id"]])
+    assert confirmed.exit_code == 0, confirmed.output
+    read_body = json.loads(confirmed.stdout)
+    assert read_body["receipt"] == "confirmed"
+    assert read_body["acknowledge"] is None
+    assert [f["code"] for f in read_body["findings"]] == ["delivery-acknowledged"]
+    assert (
+        read_body["findings"][0]["text"]
+        == f"delivery {payload['id']} acknowledged; no need to run `leaf delivery ack`"
+    )
     assert acknowledged_through(claimed) == event["seq"]
     assert (
         len(
@@ -411,19 +432,38 @@ def test_reading_a_pointer_never_confirms_unread_input(claimed):
         == 1
     )
 
-
-def read_part(delivery_id: str, part: int = 1) -> str:
-    """What `leaf delivery read` prints for one part."""
-    read = CliRunner().invoke(
-        cli_model.cli, ["delivery", "read", delivery_id, "--part", str(part)]
+    # Explicit `delivery ack` is idempotent and confirms with its own note.
+    acked = CliRunner().invoke(cli_model.cli, ["delivery", "ack", payload["id"]])
+    assert acked.exit_code == 0, acked.output
+    ack_body = json.loads(acked.stdout)
+    assert [f["code"] for f in ack_body["findings"]] == ["delivery-acknowledged"]
+    assert ack_body["findings"][0]["text"] == f"delivery {payload['id']} acknowledged"
+    assert (
+        len(
+            delivery_model.pickup_receipts(
+                events_model.read_events(claimed), phase="opened"
+            )
+        )
+        == 1
     )
+
+
+def read_part(delivery_id: str, part: int = 1, *, no_ack: bool = False) -> str:
+    """What `leaf delivery read` prints for one part."""
+    args = ["delivery", "read", delivery_id, "--part", str(part)]
+    if no_ack:
+        args.append("--no-ack")
+    read = CliRunner().invoke(cli_model.cli, args)
     assert read.exit_code == 0, read.output
     return read.stdout
 
 
-@pytest.mark.parametrize("transport", ["pointer", "wait"])
+@pytest.mark.parametrize("transport", ["pointer", "pointer-no-ack", "wait"])
 def test_a_large_pointer_read_is_bounded_and_losslessly_paged(claimed, transport):
-    """One huge message and escaped Unicode still fit the reader's output budget."""
+    """One huge message and escaped Unicode still fit the reader's output budget.
+    Pointer paging confirms receipt on the final part; `--no-ack` preserves
+    `--no-ack` across `next`; `leaf wait` paging keeps its re-wait `acknowledge`
+    instruction without needing `--no-ack`."""
     event = append_carried_log_record(
         claimed,
         {"kind": "comment", "author": "user", "text": ("A\\B\n🪴" * 9000)},
@@ -432,8 +472,8 @@ def test_a_large_pointer_read_is_bounded_and_losslessly_paged(claimed, transport
         payload = delivery_model.freeze_delivery(
             [delivery_model.batch_data(claimed, page, [event])]
         )
-    if transport == "pointer":
-        output = read_part(payload["id"])
+    if transport in ("pointer", "pointer-no-ack"):
+        output = read_part(payload["id"], no_ack=transport == "pointer-no-ack")
     else:
         with transaction_model.PageTransaction(claimed) as page:
             reading = session_model.PageTick(
@@ -447,32 +487,57 @@ def test_a_large_pointer_read_is_bounded_and_losslessly_paged(claimed, transport
     first = json.loads(output)
     parts = [first["text"]]
     assert first["part"] == 1 and first["parts"] > 1
+    assert first["receipt"] == "pending_parts"
     assert first["acknowledge"] is None
+    assert "findings" not in first
+    assert '"receipt"' not in first["text"]
+    assert acknowledged_through(claimed) == 0
     reading = first
-    for part in range(2, first["parts"] + 1):
-        output = read_part(payload["id"], part)
+    while reading["next"] is not None:
+        cmd = shlex.split(reading["next"])
+        assert cmd[0] == "leaf"
+        assert ("--no-ack" in cmd) == (transport == "pointer-no-ack")
+        step = CliRunner().invoke(cli_model.cli, cmd[1:])
+        assert step.exit_code == 0, step.output
+        output = step.stdout
         assert len(output.encode("utf-8")) <= 24000
         reading = json.loads(output)
         parts.append(reading["text"])
+        if reading["next"] is not None:
+            assert reading["receipt"] == "pending_parts"
+            assert reading["acknowledge"] is None
+            assert "findings" not in reading
+            assert acknowledged_through(claimed) == 0
     reconstructed = json.loads("".join(parts))
     assert reconstructed["batches"] == payload["batches"]
-    assert reading is not None
+    assert "receipt" not in reconstructed
     assert reading["next"] is None
-    # A reader with no harness session names the page its wait watched again.
-    assert (
-        f"leaf delivery ack {payload['id']}"
-        if transport == "pointer"
-        else f"leaf delivery ack {payload['id']} && leaf wait {claimed}"
-    ) in reading["acknowledge"]
-    assert acknowledged_through(claimed) == 0
-    delivery_ack_model.cmd_delivery_ack(payload["id"])
-    assert acknowledged_through(claimed) == event["seq"]
+    if transport == "pointer":
+        assert reading["receipt"] == "confirmed"
+        assert reading["acknowledge"] is None
+        assert [f["code"] for f in reading["findings"]] == ["delivery-acknowledged"]
+        assert acknowledged_through(claimed) == event["seq"]
+    else:
+        assert reading["receipt"] == "required"
+        assert "findings" not in reading
+        # A reader with no harness session names the page its wait watched again.
+        assert f"leaf delivery ack {payload['id']}" in reading["acknowledge"]
+        if transport != "pointer-no-ack":
+            assert f"`leaf wait {claimed}`" in reading["acknowledge"]
+        assert acknowledged_through(claimed) == 0
+        acked = CliRunner().invoke(cli_model.cli, ["delivery", "ack", payload["id"]])
+        assert acked.exit_code == 0, acked.output
+        assert [f["code"] for f in json.loads(acked.stdout)["findings"]] == [
+            "delivery-acknowledged"
+        ]
+        assert acknowledged_through(claimed) == event["seq"]
 
 
 def test_a_standalone_wait_names_a_page_path_with_spaces_as_one_argument(tmp_path):
     page_dir = tmp_path / "leaf page"
     acknowledge = session_model.wait_acknowledgement(None, page_dir)("d1")
-    assert f"leaf delivery ack d1 && leaf wait '{page_dir}'" in acknowledge
+    assert "leaf delivery ack d1" in acknowledge
+    assert f"`leaf wait '{page_dir}'`" in acknowledge
 
 
 @pytest.mark.parametrize("harness_name", ["claude-code", "codex"])
@@ -507,11 +572,33 @@ def test_explicit_pointer_confirmation_refuses_a_transferred_page(
         "codex": "LEAF_SESSION_ID",
     }[harness_name]
     monkeypatch.setenv(variable, "reader")
+    # Default `delivery read` auto-confirms, so it refuses a transferred page
+    # without reporting `confirmed` or emitting `delivery-acknowledged`.
+    auto_read = CliRunner().invoke(
+        cli_model.cli, ["delivery", "read", prepared.payload["id"]]
+    )
+    assert auto_read.exit_code == 1, auto_read.output
+    assert "no longer owns" in auto_read.output
+    assert "--no-ack" in auto_read.output
+    assert "delivery-acknowledged" not in auto_read.output
+    assert acknowledged_through(page_dir) == cursor
+    assert events_model.read_events(page_dir) == before
+
+    # `--no-ack` remains read-only and reports `receipt: "required"`.
+    inspect = CliRunner().invoke(
+        cli_model.cli, ["delivery", "read", prepared.payload["id"], "--no-ack"]
+    )
+    assert inspect.exit_code == 0, inspect.output
+    assert json.loads(inspect.stdout)["receipt"] == "required"
+    assert acknowledged_through(page_dir) == cursor
+    assert events_model.read_events(page_dir) == before
+
     result = CliRunner().invoke(
         cli_model.cli, ["delivery", "ack", prepared.payload["id"]]
     )
     assert result.exit_code == 1, result.output
     assert "no longer owns" in result.output
+    assert "delivery-acknowledged" not in result.output
     assert acknowledged_through(page_dir) == cursor
     assert events_model.read_events(page_dir) == before
     claim_record_6 = service_model.page_claim(page_dir)

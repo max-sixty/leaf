@@ -35,7 +35,6 @@ from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.commands import cli as cli_model
-from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
 from leaf.records import transaction as transaction_model
@@ -80,7 +79,7 @@ def test_page_init_restarts_a_served_page_under_the_sessions_wait(
     layer = layer_record(page_dir)
     assert layer is not None
     generation = layer["generation"]
-    session_model.cmd_waiting(page_dir)
+    hosting_model.handoff_page(page_dir)
     waited = tmp_path / "wait.log"
     with waited.open("w", encoding="utf-8") as output:
         waiter = spawn(
@@ -506,7 +505,7 @@ def test_a_persistent_server_outlives_a_session_that_picks_the_page_up(
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "later")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
     assert transaction_model.claim_page(page_dir)
-    session_model.cmd_waiting(page_dir)
+    hosting_model.handoff_page(page_dir)
     # Without this the hook would skip the page for the wrong reason and the test
     # would pass with the bug in: the persistent check has to be what spares it.
     assert page_dir in transaction_model.owned_pages("later")

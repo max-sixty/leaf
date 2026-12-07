@@ -11,6 +11,7 @@ import {
   createPresentationPipeline,
 } from "../base/presentation.js";
 import { createSemanticApplication } from "./semantic-application.js";
+export { widgetReadingIn } from "./semantic-application.js";
 import { version } from "./kept.js";
 
 import { bindQueuedWork } from "../lib/queued-work.js";
@@ -24,9 +25,9 @@ const presentation = createPresentationCoordinator({
 // it changed (`presentDocument`), projection decorates widget output, threads resolve
 // passages over that decoration, obligations locate controls in threads, and
 // annotations measure those targets. Leaf's root draws the page as one Effect UI tree
-// (records/leaf-root.js), each widget a seat in it (effect-widget.js): a seat draws a
-// `state` Leaf sets in Effect UI's flush, which the set announces as it is made
-// (host/element-integration.js), so the pass that follows the publication waits for
+// (records/leaf-root.js), each widget a seat in it (host/widget-seat.js): a seat stages its
+// presentation as the state it reads moves, before Effect UI's flush draws that state,
+// so the pass that follows the publication waits for
 // those nodes. A draw a widget makes on its own schedule is ordered against no pass. A
 // revision presents as one region, whose ticket resolves once the tree's flush has
 // committed, and then presents the document again (`presentDocument`).
@@ -125,8 +126,8 @@ const documentPresenters: Array<() => Promise<void>> = [];
 // batch drains, after the seal, so a synchronous reader of the coordinator would see the
 // page presented while the region still owes its paint, and `whenDocumentPresented()`
 // would resolve before the paint. Outside one, it hears the publication before the
-// publication's other subscribers, such as a widget's element drawing the state it
-// moved (host/element-integration.js), have queued their work, so the region would
+// publication's other subscribers, such as a widget's seat drawing the state it
+// moved (host/widget-seat.js), have queued their work, so the region would
 // paint ahead of it. Inside such a batch the reading's node still holds what it built
 // before the root moved, so the read rebuilds it first (`refresh`), and the selections
 // it reads rebuild as it reads them. That reaches one level: a reading must `get`

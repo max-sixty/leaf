@@ -22,7 +22,14 @@ from pathlib import Path
 from leaf_dev import ROOT
 from leaf_dev.arms import arm_python, environment
 from leaf_dev.eval_cases import definition
-from leaf_dev.sandbox import codex_home, codex_program, install_codex_plugin, scratch
+from leaf_dev.sandbox import (
+    child_home,
+    child_state,
+    codex_home,
+    codex_program,
+    install_codex_plugin,
+    scratch,
+)
 from leaf_dev.serving import build_source, serving, terminated
 from leaf_dev.sessions import TURN_LIMIT
 
@@ -46,11 +53,9 @@ def execute_scenario(
     condition: str = "leaf",
 ) -> dict:
     """Run the arm's hosted adapter against the local login and a seeded page."""
-    with scratch(payload) as cwd:
-        state, page = cwd / "state", cwd / "page"
+    with scratch() as cwd:
+        home, state, page = child_home(cwd), child_state(cwd), cwd / "page"
         build_source(payload, state, ROOT / "evals/website-replies/page.html", page)
-        home = cwd.parent / "home"
-        home.mkdir()
         config = codex_home(
             home / ".codex", (payload / "worker/codex-config.toml").read_text()
         )

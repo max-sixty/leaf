@@ -21,7 +21,6 @@ from interact_support import (
     check,
     fetch,
     install_payload,
-    page_packages,
     publish,
     vendored_at_another_protocol,
 )
@@ -66,7 +65,7 @@ def test_an_installed_payload_is_complete_and_launches_outside_the_checkout(tmp_
     elsewhere.mkdir()
     work = elsewhere / "work"
     shutil.copytree(COMMAND_HUB_PACKAGE, work)
-    selected = ("./work", *page_packages()[1:])
+    selected = ("./work", "diagram", "diff")
     launcher = installed / "bin" / "leaf"
     page = tmp_path / "state" / "page"
 

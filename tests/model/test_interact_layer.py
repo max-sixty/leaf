@@ -30,6 +30,7 @@ from interact_support import (
     declare_on_page,
     element_declaration,
     fetch,
+    fixture_service,
     install_payload,
     js_facts,
     lock_contention,
@@ -56,12 +57,14 @@ from leaf.base import machine as machine_model
 from leaf.base import page_memory
 from leaf.base import schema as schema_model
 from leaf.base import state as cleanup_model
+from leaf.base.detached import StartRefused
 from leaf.base.findings import Finding
 from leaf.base.leases import page_locked
 from leaf.base.refusals import Refused
 from leaf.commands import cli as cli_model
 from leaf.commands import hooks as hooks_model
 from leaf.log import event_log as events_model
+from leaf.pages import hosting as hosting_model
 from leaf.pages import packages as packages_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.pages.page import page_instructions
@@ -3493,6 +3496,34 @@ def test_a_reinit_names_what_its_own_write_dropped(tmp_path, monkeypatch):
         if f["code"] == "dropped-packages"
     ]
     assert [finding.values["packages"] for finding in dropped] == [["diff"]]
+
+
+def test_a_reinit_whose_server_fails_to_restart_names_what_it_dropped(
+    tmp_path, monkeypatch
+):
+    """A re-init writes the page's new selection before it restarts the page's
+    server, so a restart that then fails still says, beside its error, which packages
+    the written selection dropped: the agent's next init finds them gone already."""
+    page = tmp_path / "page"
+    command_notes("page", "init", "--package", "reading", "--package", "diagram", page)
+    fixture_service(page, available_loopback_port())
+
+    def refused_start(_page, **_kwargs):
+        raise StartRefused("bind failed")
+
+    monkeypatch.setattr(hosting_model, "start_server", refused_start)
+    result = CliRunner().invoke(
+        cli_model.cli, ["page", "init", "--package", "diagram", str(page)]
+    )
+    assert result.exit_code != 0
+    record = json.loads(result.stdout)
+    assert "did not start again" in record["error"], record
+    assert registry_storage.layer_packages(page) == ["diagram"]
+    assert [
+        finding["values"]["packages"]
+        for finding in record["findings"]
+        if finding["code"] == "dropped-packages"
+    ] == [["reading"]]
 
 
 def test_init_refuses_non_utf8_package_instructions_before_revendoring(

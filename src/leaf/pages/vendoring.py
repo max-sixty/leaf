@@ -143,8 +143,7 @@ def cmd_init(
                 raise
     # A plan is missing only where a `still` turned false, and this init passes none.
     assert plan is not None
-    # What the selected packages advise their authors, who chose them here, and what
-    # the selection the plan replaced held that this one leaves out.
+    # What the selected packages advise their authors, who chose them here.
     note(*plan.advice)
     return {"page": str(page_dir), "packages": plan.record["packages"]}
 
@@ -460,14 +459,15 @@ def _init_page(
 class _PagePlan(NamedTuple):
     """An admitted init, decided before anything is written: the record it writes,
     the package directories it copies into the page, by the name of each copy,
-    whether either differs from the page's, and what `page init` says beside the
-    page: what the selected packages advise their authors of their own declarations
-    (`authored_checks.declarations.layer_advice`), and which packages the selection
-    the record replaces held and the record leaves out."""
+    whether either differs from the page's, the packages the selection it replaces
+    holds and the record leaves out, and what the selected packages advise their
+    authors of their own declarations (`authored_checks.declarations.layer_advice`),
+    which `page init` says beside the page."""
 
     record: dict
     copies: dict[str, Path]
     changed: bool
+    dropped: list[str]
     advice: tuple[Finding, ...]
 
 
@@ -516,10 +516,7 @@ def _plan_page(
         ),
         previous,
     )
-    # A selection replaces the page's, theme included, and a page that drops its theme
-    # draws in the browser's defaults with no check reporting it.
-    if dropped := [package for package in held if package not in record["packages"]]:
-        advice = (*advice, Finding("dropped-packages", values={"packages": dropped}))
+    dropped = [package for package in held if package not in record["packages"]]
     copied = {root.name: root for root in copies.values()}
     if record == previous and any(
         package_files(root) != package_files(page_dir / PACKAGES_DIR / name)
@@ -527,7 +524,7 @@ def _plan_page(
     ):
         # A copy's new bytes change what an open document runs under.
         record = {**record, "generation": secrets.token_hex(16)}
-    return _PagePlan(record, copied, record != previous, advice)
+    return _PagePlan(record, copied, record != previous, dropped, advice)
 
 
 def _copies(selected: tuple[str, ...]) -> dict[str, Path]:
@@ -560,8 +557,13 @@ def _record(selected: tuple[str, ...], previous: dict | None) -> dict:
 
 
 def _write_record(page_dir: Path, plan: _PagePlan) -> None:
-    """Write `plan`'s copies into the page, then its record. A copy the new selection
-    drops stays, since a stored revision's manifest may still name it."""
+    """Write `plan`'s copies into the page, then its record, and say which packages
+    the record dropped from the selection it replaced. A selection replaces the
+    page's, theme included, and a page that drops its theme draws in the browser's
+    defaults with no check reporting it. The note is said as the record is written,
+    so a restart of the page's server that then fails still carries it. A copy the
+    new selection drops stays, since a stored revision's manifest may still name
+    it."""
     held = page_dir / PACKAGES_DIR
     for name, root in plan.copies.items():
         target = held / name
@@ -576,6 +578,8 @@ def _write_record(page_dir: Path, plan: _PagePlan) -> None:
         shutil.rmtree(target, ignore_errors=True)
         staged.rename(target)
     write_layer(page_dir, plan.record)
+    if plan.dropped:
+        note(Finding("dropped-packages", values={"packages": plan.dropped}))
 
 
 def _refuse_input_destination_overlap(roots: list[Path], page_target: Path) -> None:

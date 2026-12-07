@@ -637,7 +637,8 @@ def test_opening_the_reference_inside_a_scope_promotes_it_above_on_this_page(
 
     # Focused on an option group: `In the options` promotes to section #1 without splitting
     # into `While answering`, and toggling Quick shortcuts keeps it first while hiding 1–9
-    # and preserving keyless gesture chips (`⇥`, `⌥ click`).
+    # and preserving keyless gesture chips (`⇥`, `⌥ click`). The group opens with its
+    # heading, so it is that heading's address and `On a section heading` is active too.
     page.keyboard.press("m")
     page.keyboard.press("?")
     reference = page.locator(".lf-command-reference")
@@ -645,7 +646,11 @@ def test_opening_the_reference_inside_a_scope_promotes_it_above_on_this_page(
     headings = page.evaluate(
         "() => [...document.querySelectorAll('.lf-command-reference h3')].map(h => h.textContent)"
     )
-    assert headings[:2] == ["In the options", "Current location"], headings
+    assert headings[:3] == [
+        "In the options",
+        "On a section heading",
+        "Current location",
+    ], headings
     assert headings.index("Current location") < headings.index("On this page"), headings
     assert "While answering" not in headings
     choose = reference.locator('[role=option][data-lf-command="option.choose"]')

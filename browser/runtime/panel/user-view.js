@@ -154,8 +154,6 @@ export function observeUserView() {
     // server; the next observation replaces it rather than queuing old geometry.
     void fetch(pageUrl("api/user-view"), {
       method: "POST",
-      // The runtime it names keeps a tab from before an update from describing the
-      // page a newer runtime draws (`http_routes.runtime_gate`).
       headers: layerHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ ...view, checks }),
       keepalive,

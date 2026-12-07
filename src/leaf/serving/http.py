@@ -14,8 +14,8 @@ for the harness.
 
 A document runs this process's browser runtime (`runtime_selection`), whose identity
 is part of the address of the resources a document loads (`http_assets.assets_path`)
-and is named on every answer (`Leaf-Runtime`) and on every write a tab sends, so a
-tab running another runtime reads and writes nothing here. A website release already
+and is named on every answer (`Leaf-Runtime`), so a tab running another runtime
+refuses the answer and reloads. A website release already
 names its runtime, so its answers name none, and the edge in front of it names the
 release (`worker/src/index.ts`).
 """

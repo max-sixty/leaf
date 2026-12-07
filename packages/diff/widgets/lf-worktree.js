@@ -202,7 +202,8 @@ export const Worktree = Html.component({
     const status = attrs.status ?? "";
     const expectedDiffs = countChildDiffs(h.props.children);
     const counts = resolveWorktreeCounts(attrs, expectedDiffs, model.diffs);
-    const missingCounts = status === "changed" && counts === null && expectedDiffs === 0;
+    const missingCounts =
+      status === "changed" && counts === null && expectedDiffs === 0;
     const known = counts !== null;
     const files = counts?.files ?? 0;
     const binary = counts?.binaryFiles ?? 0;

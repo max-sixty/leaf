@@ -11,8 +11,6 @@ import { Tally, TallyReading } from "../../packages/default/widgets/lf-tally.js"
 const reading = {
   ready: true,
   region: null,
-  generic: "",
-  named: "",
   words: "1 waits on you",
   onUser: 1,
   onAgent: 0,

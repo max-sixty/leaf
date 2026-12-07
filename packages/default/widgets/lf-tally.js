@@ -20,10 +20,9 @@
  * on the user, the button hides so a finished tally leaves only the count chip.
  *
  * An Effect UI component (runtime/effect-widget.js) draws the server's reading from props, in
- * the same nodes each time. With `next`, its room holds the widest words, both sides two
- * digits wide and the agent called "the agent", so the words change without moving the
- * Next On Me control beside them; a longer count or agent name widens the room once.
- * Without `next`, the chip sizes to its own words. */
+ * the same nodes each time. Next On Me stands before the count, so the count's words change
+ * width after it rather than moving it from under the pointer, and the chip sizes to its
+ * words. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import { agentName, readObligations, sourceById } from "/runtime/widget-api.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
@@ -34,8 +33,6 @@ import {
 
 } from "/runtime/effect-widget.js";
 import { tally, tallyWords } from "/runtime/lib/obligation-tally.js";
-
-
 
 
 
@@ -57,27 +54,11 @@ export const TallyReading = UiAtom.family(
         : undefined;
       const ready = page.phase === "ready" && (!address || Boolean(target));
       const regional = ready ? (target ? readObligations(get, target) : page) : null;
-      const held = regional?.all ?? [];
-      const user = regional?.user ?? [];
-      const count = tally(held, user);
-      // The drawing's two rooms hold the widest words, one calling the agent "the
-      // agent" and one by its name; a longer count widens them once.
-      const digits = "0".repeat(
-        Math.max(2, String(Math.max(held.length, user.length)).length),
-      );
-      const widest = {
-        onUser: digits,
-        onAgent: digits,
-        open: digits,
-        total: digits,
-      };
-      const agent = agentName(get);
+      const count = tally(regional?.all ?? [], regional?.user ?? []);
       return {
         region: target ? address : null,
         ready,
-        generic: tallyWords(widest, "the agent"),
-        named: tallyWords(widest, agent),
-        words: ready ? tallyWords(count, agent) : "",
+        words: ready ? tallyWords(count, agentName(get)) : "",
         onUser: count.onUser,
         onAgent: count.onAgent,
       };
@@ -112,22 +93,13 @@ export const Tally = Html.component({
   },
   view: (h) => {
     const next = Object.hasOwn(h.props.attrs ?? {}, "next");
-    const { ready, generic, named, words, onUser, onAgent } = h.reads.reading;
+    const { ready, words, onUser, onAgent } = h.reads.reading;
     const tone = onUser ? "ok" : onAgent ? "accent" : undefined;
-    const room = (label        ) =>
-      h.span.class("lf-tally-room").attr("aria-hidden", "true").children(label);
     return h.span
       .class("lf-tally-face")
       .attr("data-lf-gen", "1")
       .attr("data-lf-ready", ready ? "" : undefined)
       .children(
-        h.span
-          .class("lf-tally-count lf-chip")
-          .attr("data-lf-tone", tone)
-          .children(
-            next ? [room(generic), room(named)] : null,
-            h.span.class("lf-tally-words").children(words),
-          ),
         next && (!ready || onUser > 0)
           ? h.button
               .attrs(pressAttributes("word", "lf-tally-next"))
@@ -136,6 +108,10 @@ export const Tally = Html.component({
               .on("click", TallyMessage.ClickedNext())
               .children("Next On Me")
           : null,
+        h.span
+          .class("lf-tally-count lf-chip")
+          .attr("data-lf-tone", tone)
+          .children(words),
       );
   },
 });

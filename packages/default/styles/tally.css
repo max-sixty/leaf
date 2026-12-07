@@ -1,14 +1,10 @@
 /* lf-tally: a region's obligations still to answer, in a chip (chip.css) as a header's are,
- * with an optional Next On Me button beside it while any obligation waits on the user. When
- * `next` is set, the count's room stacks the widest labels the count can take in one cell
- * with the words, giving the chip its width, so a changing count moves neither Next On Me
- * nor what follows while Next On Me stays shown; once nothing waits on the user, Next On Me
- * hides and releases its room. Without `next`, no room is reserved and the chip sizes to
- * its words. Until the page's first reading is in, the tally shows nothing (keeping its
- * room when `next` is set); the chip wears the user's ok tone while
- * any obligation waits on the user, the agent's accent tone while only the agent owes
- * an answer, and neutral ink once settled or with none waiting (tokens.css, "Leaf's own
- * marks"). */
+ * after an optional Next On Me button while any obligation waits on the user. Next On Me
+ * leads, so a changing count never moves it; the chip sizes to its words, and once nothing
+ * waits on the user Next On Me hides. Until the page's first reading is in, the tally
+ * shows nothing. The chip wears the user's ok tone while any obligation waits on the user,
+ * the agent's accent tone while only the agent owes an answer, and neutral ink once
+ * settled or with none waiting (tokens.css, "Leaf's own marks"). */
 lf-tally {
   display: inline-flex;
   align-items: center;
@@ -27,24 +23,13 @@ lf-tally .lf-tally-face:not([data-lf-ready]) {
   visibility: hidden;
 }
 lf-tally .lf-tally-count {
-  display: inline-grid;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-lf-tally .lf-tally-count > * {
-  grid-area: 1 / 1;
-  justify-self: center;
-}
-lf-tally .lf-tally-room {
-  visibility: hidden;
-}
 /* Next On Me stands in a header row beside the chips at their type size, as tall as
- * the layer's aim floor, so the row keeps the height its title gives it. A chip after
- * it paints over whatever of its focus ring reaches the chip, and a space between the
- * two is narrower than the ring, so it keeps the ring's room after it. */
+ * the layer's aim floor, so the row keeps the height its title gives it. */
 lf-tally .lf-tally-next {
   font: var(--lf-font-small);
   padding-block: 0;
   min-height: var(--lf-aim-floor);
-  margin-inline-end: var(--lf-focus-ring-room);
 }

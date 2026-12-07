@@ -843,8 +843,8 @@ def test_a_tally_s_widening_count_leaves_next_on_me_in_place(browser, serve):
             leaf_page(
                 "A tallied queue",
                 '<header><h1>Queue</h1><p><lf-tally id="left" for="queue" next>'
-                '</lf-tally> <span class="lf-tag">after</span></p>'
-                '<p><lf-tally id="plain" for="queue"></lf-tally></p></header>'
+                '</lf-tally></p><p><lf-tally id="plain" for="queue"></lf-tally></p>'
+                "</header>"
                 '<section id="queue">'
                 + "".join(
                     f'<lf-group id="{key}-decision" label="Pick the {key}">'

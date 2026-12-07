@@ -715,9 +715,8 @@ def test_a_tally_counts_its_regions_obligations_and_walks_them(browser, serve):
     and the walk announces its place among the region's obligations. Reached by Shift+Tab from
     an obligation, through the queue's own rows, Enter counts from that obligation, so the keyboard
     steps on too. An answer leaves the count once the log admits it; with none left the
-    tally says so and hides Next On Me, which an undo brings back where it stood. One the
-    user commented on is the agent's turn, which the tally names instead of calling it the
-    user's to answer."""
+    tally says so and hides Next On Me. One the user commented on is the agent's
+    turn, which the tally names instead of calling it the user's to answer."""
 
     def item(key, label):
         return (
@@ -752,12 +751,6 @@ def test_a_tally_counts_its_regions_obligations_and_walks_them(browser, serve):
     agent_color = token_colour(page, "--lf-accent")
     settled_color = token_colour(page, "--lf-ink-2")
     expect(count).to_have_css("color", user_color)
-    # Where Next On Me stands on the page, which changing counts leave alone.
-    where = (
-        "node => { const r = node.getBoundingClientRect();"
-        " return [r.x, r.y + scrollY, r.width, r.height]; }"
-    )
-    spot = button.evaluate(where)
 
     # The row opens the obligation the user reads. Enter its obligation before deciding: the
     # strip itself precedes every panel in DOM order, but is not the walk's origin.
@@ -830,7 +823,6 @@ def test_a_tally_counts_its_regions_obligations_and_walks_them(browser, serve):
     expect(count).to_have_text("1 left to answer")
     expect(count).to_have_css("color", user_color)
     expect(button).to_be_enabled()
-    assert button.evaluate(where) == spot
     # A comment on the open obligation hands it to the agent until a reply: the tally and
     # the item's row say so rather than calling it the user's to answer, and Next On Me
     # hides while nothing waits on the user.
@@ -839,6 +831,42 @@ def test_a_tally_counts_its_regions_obligations_and_walks_them(browser, serve):
     expect(count).to_have_css("color", agent_color)
     expect(page.locator("#queue .lf-tab-answer").first).to_have_text("On Claude")
     expect(button).to_have_count(0)
+
+
+def test_a_tally_s_widening_count_leaves_next_on_me_in_place(browser, serve):
+    """Next On Me leads its tally, so a count whose words widen while it shows, as when a
+    comment passes one obligation to the agent, leaves it under the pointer. A tally
+    without `next` shows the count alone."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "A tallied queue",
+                '<header><h1>Queue</h1><p><lf-tally id="left" for="queue" next>'
+                '</lf-tally> <span class="lf-tag">after</span></p>'
+                '<p><lf-tally id="plain" for="queue"></lf-tally></p></header>'
+                '<section id="queue">'
+                + "".join(
+                    f'<lf-group id="{key}-decision" label="Pick the {key}">'
+                    f'<h2 id="{key}-decision-h">Pick the {key}</h2><lf-options id="{key}">'
+                    f'<lf-option id="{key}-a">Alpha</lf-option></lf-options></lf-group>'
+                    for key in ("first", "second")
+                )
+                + "</section>",
+            )
+        ),
+    )
+    count = page.locator("#left .lf-tally-count")
+    button = page.locator("#left").get_by_role("button", name="Next On Me")
+    expect(count).to_have_text("2 left to answer")
+    expect(page.locator("#plain .lf-tally-count")).to_have_text("2 left to answer")
+    expect(page.locator("#plain").get_by_role("button")).to_have_count(0)
+    before, width = button.bounding_box(), count.bounding_box()["width"]
+
+    panel_comment(serve.page_dir, "Why Alpha?", {"section": "first-decision"})
+    expect(count).to_have_text("1 left to answer · 1 on Claude")
+    assert count.bounding_box()["width"] > width
+    assert button.bounding_box() == before
 
 
 @pytest.mark.parametrize("idle_setup", ["at_rest", "layout_clamp"])

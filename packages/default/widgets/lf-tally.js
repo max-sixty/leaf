@@ -20,8 +20,9 @@
  * on the user, the button hides so a finished tally leaves only the count chip.
  *
  * An Effect UI component (runtime/effect-widget.js) draws the server's reading from props, in
- * the same nodes each time. Next On Me stands before the count, so the count's words change
- * width after it rather than moving it from under the pointer, and the chip sizes to its
+ * the same nodes each time. Next On Me stands before the count, so a count whose words
+ * widen or narrow leaves it under the pointer while the tally's own start holds still; a
+ * row that rewraps as the count widens moves the whole tally. The chip sizes to its
  * words. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import { agentName, readObligations, sourceById } from "/runtime/widget-api.js";
@@ -58,7 +59,7 @@ export const TallyReading = UiAtom.family(
       return {
         region: target ? address : null,
         ready,
-        words: ready ? tallyWords(count, agentName(get)) : "",
+        words: tallyWords(count, agentName(get)),
         onUser: count.onUser,
         onAgent: count.onAgent,
       };
@@ -98,20 +99,22 @@ export const Tally = Html.component({
     return h.span
       .class("lf-tally-face")
       .attr("data-lf-gen", "1")
-      .attr("data-lf-ready", ready ? "" : undefined)
       .children(
-        next && (!ready || onUser > 0)
-          ? h.button
-              .attrs(pressAttributes("word", "lf-tally-next"))
-              .attr("disabled", !ready ? "" : undefined)
-              .on("mousedown", () => undefined, { preventDefault: "always" })
-              .on("click", TallyMessage.ClickedNext())
-              .children("Next On Me")
+        ready
+          ? [
+              next && onUser > 0
+                ? h.button
+                    .attrs(pressAttributes("word", "lf-tally-next"))
+                    .on("mousedown", () => undefined, { preventDefault: "always" })
+                    .on("click", TallyMessage.ClickedNext())
+                    .children("Next On Me")
+                : null,
+              h.span
+                .class("lf-tally-count lf-chip")
+                .attr("data-lf-tone", tone)
+                .children(words),
+            ]
           : null,
-        h.span
-          .class("lf-tally-count lf-chip")
-          .attr("data-lf-tone", tone)
-          .children(words),
       );
   },
 });

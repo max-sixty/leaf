@@ -1,14 +1,10 @@
 /* lf-tally: a region's obligations still to answer, in a chip (chip.css) as a header's are,
- * after an optional Next On Me button while any obligation waits on the user. Next On Me
- * leads, so a changing count never moves it; the chip sizes to its words, and once nothing
- * waits on the user Next On Me hides. Until the page's first reading is in, the tally
- * shows nothing. The chip wears the user's ok tone while any obligation waits on the user,
- * the agent's accent tone while only the agent owes an answer, and neutral ink once
+ * after an optional Next On Me button while any obligation waits on the user (lf-tally.ts
+ * says why it leads). The chip wears the user's ok tone while any obligation waits on the
+ * user, the agent's accent tone while only the agent owes an answer, and neutral ink once
  * settled or with none waiting (tokens.css, "Leaf's own marks"). */
 lf-tally {
   display: inline-flex;
-  align-items: center;
-  gap: var(--lf-sp-2);
   max-width: 100%;
   vertical-align: middle;
 }
@@ -19,11 +15,7 @@ lf-tally .lf-tally-face {
   gap: var(--lf-sp-1) var(--lf-sp-2);
   max-width: 100%;
 }
-lf-tally .lf-tally-face:not([data-lf-ready]) {
-  visibility: hidden;
-}
 lf-tally .lf-tally-count {
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 /* Next On Me stands in a header row beside the chips at their type size, as tall as

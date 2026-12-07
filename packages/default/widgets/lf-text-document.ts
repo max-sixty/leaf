@@ -2,9 +2,8 @@
  * which Leaf sets from a bound source or widget output, or from the `<pre>` the page
  * wrote when the markup binds neither (host/widget-seat.js). A value
  * may name its file beside the text, which the caption shows and the readings' identity
- * carries (`marks`). Optional
- * previews compose the ordinary lf-tabs switcher, so keyboard, reveal, and tab
- * memory have the same owner as authored views. A document takes its text's height,
+ * carries (`marks`). Optional previews switch between Preview and Source tabs with
+ * keyboard, reveal, and tab memory. A document takes its text's height,
  * up to `--lf-bound`, and scrolls inside that box past it. A preview's Source tab
  * takes the preview's height (`holdSource`), so switching tabs keeps the page still.
  * A document drawn on its Source tab, as after a reload, has not drawn its preview, so
@@ -99,6 +98,7 @@ import {
   declare,
   defineWidget,
   drawSource,
+  HoldPresentation,
   Navigate,
   viewsOf,
   widgetProps,
@@ -133,7 +133,6 @@ import {
 } from "/runtime/lib/markdown.js";
 import { MAX_EDIT_LENGTH } from "/runtime/lib/text-alignment.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
-import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { syntaxLanguageNames } from "/runtime/lib/syntax-languages.js";
 import { ensureSyntaxLanguage, syntax } from "/runtime/lib/syntax-tokens.js";
 import { textWidth } from "/runtime/lib/text-width.js";
@@ -1058,6 +1057,7 @@ function sourceCodeLanguage(
 
 export const TextDocumentMessage = UiSchema.TaggedEnum({
   Drew: { value: Schema.NullOr(Value) },
+  Settled: { value: Schema.NullOr(Value) },
   PressedMore: {},
   HeldSource: { block: Schema.String },
   Overflowed: { overflows: Schema.Boolean },
@@ -1555,8 +1555,7 @@ class Readings {
       this.followFrame(drawn);
       if (!first) queueMicrotask(() => this.settle(drawn));
     }
-    if (first || value !== this.seen?.value)
-      this.host.dispatchEvent(new PendingTaskEvent(this.show(args)));
+    if (first || value !== this.seen?.value) void this.show(args);
     this.seen = args;
   }
   seen: ReadingArgs | null = null;
@@ -1668,6 +1667,9 @@ class Readings {
     } catch (error) {
       if (rendering !== this.rendering) return;
       failSoft(host, error, source);
+    } finally {
+      if (rendering === this.rendering)
+        this.send(TextDocumentMessage.Settled({ value }));
     }
   }
 
@@ -1760,8 +1762,8 @@ const SourceTab = Renderer.ref<unknown>("TextDocument.source");
 const TabBtnRef = Html.ref("TextDocument.tabBtn", "span");
 
 // The drawing on the figure (`Readings`), which draws each change of its args and tells
-// `update` what it measured and what the reader asked of the preview. Each draw it
-// starts is said with a `pending-task`, which settles once that drawing stands.
+// `update` what it measured and what the reader asked of the preview while
+// `HoldPresentation` holds readiness until that drawing stands.
 export const ReadingsMount = Mount.makeStream(
   "Readings",
   { args: ReadingArgs.fields },
@@ -1934,6 +1936,7 @@ export const TextDocument = Html.component({
   }),
   model: Schema.Struct({
     drawn: Drawn,
+    settled: Drawn,
     all: Schema.Boolean,
     overflows: Schema.Boolean,
     previewBlock: Schema.NullOr(Schema.String),
@@ -1944,14 +1947,19 @@ export const TextDocument = Html.component({
 }).make({
   init: () => ({
     drawn: undefined,
+    settled: undefined,
     all: false,
     overflows: false,
     previewBlock: null,
     activeTab: "preview",
     focusedTab: null,
   }),
+  subscriptions: ({ props, model }) =>
+    model.settled === (props.value ?? null) ? [] : [HoldPresentation("document")],
   update: {
     Drew: ($, { value }) => (value === $.model.drawn ? $ : $.evolve({ drawn: value })),
+    Settled: ($, { value }) =>
+      value === $.model.settled ? $ : $.evolve({ settled: value }),
     PressedMore: ($) => $.evolve({ all: true }).run(ShowWhole.make()),
     HeldSource: ($, { block }) =>
       block === $.model.previewBlock ? $ : $.evolve({ previewBlock: block }),

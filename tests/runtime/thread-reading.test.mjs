@@ -995,8 +995,9 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
   const { Command, Html, Mount, Schema, UiAtom, UiSchema } =
     await import("/vendor/effect-ui.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
-  const { defineWidget, HoldReading, ShowHeld, widgetProps } =
+  const { HoldReading, ShowHeld, widgetProps } =
     await import("/runtime/effect-widget.js");
+  const { defineTestWidget } = await import("./test-widgets.mjs");
   await import("/runtime/host/widget-seat.js");
   const { mountTree, walkSource } = await import("/runtime/readings/authored-tree.js");
   const { adoptRegistry } = await import("/runtime/state/registry.js");
@@ -1047,7 +1048,7 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
     ShowThenReply: { text: Schema.String },
     ReplyThenShow: { text: Schema.String },
   });
-  defineWidget(
+  defineTestWidget(
     Tag,
     Html.component({
       name: "TestHoldReadingHost",
@@ -1100,7 +1101,7 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
   template.innerHTML = `<${Tag} id="hold-host"></${Tag}>`;
   const tree = mountTree(container, walkSource(template.content));
   try {
-    await flushMicrotasks();
+    await afterTask();
     const host = container.querySelector(Tag);
     assert.ok(host);
     const box = host.querySelector("[data-shown]");

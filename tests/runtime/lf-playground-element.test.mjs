@@ -13,7 +13,8 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { widgetProps } from "/runtime/effect-widget.js";
+import { defineTestWidget } from "./test-widgets.mjs";
 import "/runtime/host/widget-seat.js";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "/runtime/readings/effect-root.js";
@@ -100,7 +101,7 @@ const PlaygroundProbe = Html.component({
   },
 });
 
-defineWidget("lf-pg-probe", PlaygroundProbe);
+defineTestWidget("lf-pg-probe", PlaygroundProbe);
 
 const settled = async () => {
   await afterDraw(() => {});

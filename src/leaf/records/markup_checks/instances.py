@@ -40,6 +40,7 @@ from leaf.source.structure import (
     is_parts_holder,
     layout_boxes,
     layout_names,
+    page_layout_names,
     shown_children,
     shown_in,
 )
@@ -307,7 +308,7 @@ def parts_errors(document: SourceDocument, registry: dict) -> list[Finding]:
     if main is None:
         return []
     findings: list[Finding] = []
-    layouts = layout_names(main)
+    layouts = page_layout_names(main)
     for holder in shown_children(main):
         if not is_parts_holder(holder.tag, registry):
             continue

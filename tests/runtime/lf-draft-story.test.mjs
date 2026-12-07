@@ -17,6 +17,7 @@ const rest = {
   failed: false,
   typing: false,
   pointed: false,
+  dressed: null,
 };
 const saving = RecordAction.make({
   draft: "edit:plan",

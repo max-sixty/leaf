@@ -48,10 +48,10 @@ reads the page's state, the registry or anything else Leaf composes is not libra
 code; it stays in its owner behind `widget-api.js`, which gains a name only as
 `../../packages/AGENTS.md`, "A widget's need of Leaf", says.
 
-- A library module imports only `/vendor/` bundles and the modules beside it, so it
-  loads in a document Leaf didn't compose; a stateless runtime helper it needs moves
-  into the library. The runtime imports a library module by relative path and never
-  re-exports one (lint, `../../eslint.config.mjs`).
+- A library module imports only `/vendor/` bundles and the modules beside it, so a
+  page without Leaf that imports it fetches none of Leaf's runtime; a stateless runtime
+  helper it needs moves into the library. The runtime imports a library module by
+  relative path and never re-exports one (lint, `../../eslint.config.mjs`).
 - A prepared installation compiles the library into the chunk every page loads
   (`portableHomes` in `../../build/runtime-bundle.mjs`), so a library module imports
   lazily any `/vendor/` bundle the page's boot doesn't already load.
@@ -133,9 +133,10 @@ the last resort; in review, ask why the fact isn't generated.
 
 Delivery wraps authored body markup and executable scripts inside `<template id="lf-source">`,
 and `boot()` in `../leaf.js` mounts one Effect UI tree directly into `<body>` while the
-floating panel mounts over it without moving the page. Declared widget modules load via
-`Component.lazy` inside `Seat` (showing authored children as fallback until ready), then
-authored `<script>` tags run in document order inside `<head>`. Comments and drawing work
+floating panel mounts over it without moving the page. Declared widget modules warm in
+parallel and load via `Component.lazy` inside `Seat` (showing `inert` authored children
+while the module or initial page data loads), then authored `<script>` tags run in
+document order inside `<head>`. Comments and drawing work
 from `data-lf-upgraded`, and `../../skills/leaf/references/extending-leaf.md`,
 "Connection and Effect lifetimes", says how a module keeps work off the presentation
 path. Code outside the page waits on `pageReadiness`, through `wait_until_ready` in

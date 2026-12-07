@@ -215,7 +215,7 @@ test("held news a page seat shows waits for no widget the primary reader holds",
     yielded: () => null,
   });
   // The widget is prepared, then prepared again later.
-  const preparing = attachWidgetPresentation(SLOW, "preparation");
+  const preparing = attachWidgetPresentation(SLOW);
   preparing.present().resolve();
   t.after(() => {
     preparing.disconnect();

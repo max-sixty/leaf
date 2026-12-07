@@ -3,14 +3,13 @@
    follows a fact it reads where it stands.
 
    A reader follows a state atom through `get`, or reads it once with `readAtom`; the
-   code that writes it reads it with `peek`. A write commits inside Leaf's batch
-   (batched.js), and an unchanged write (`equals`, default `Object.is`) notifies no one.
+   code that writes it reads it with `peek`. A write commits inside `Atom.batch`, and an
+   unchanged write (`equals`, default `Object.is`) notifies no one.
    The exposed `atom` is read-only (`Atom.isWritable(atom) === false`), enforcing one
    writer per fact at runtime as well as in types. Custom `equals` predicates must be
    reflexive (`equals(x, x) === true`), matching `Atom.make`'s `Object.is` check. */
 import { Atom,                   } from "/vendor/effect-ui.js";
 import { documentRuntime } from "./effect-runtime.js";
-import { batched } from "./batched.js";
 
 /** Reader accepted by Effect-native derived helpers, satisfied by both `Atom.make`'s
  *  `get` context and `readAtom` for one-shot reads. */
@@ -46,7 +45,7 @@ export function createStateAtom   (
     peek: ()    => registry.get(writable),
     set: (next   )          => {
       if (equals(registry.get(writable), next)) return false;
-      batched(() => registry.set(writable, next));
+      Atom.batch(() => registry.set(writable, next));
       return true;
     },
     dispose: release,
@@ -66,7 +65,7 @@ export function createStateAtom   (
 
    An invalidation is an atom whose value means nothing. `invalidate` moves it only while
    the registry holds its node, which it does while some reading follows it, and then in
-   one batch (batched.js). So a move that no reading follows builds no registry node and
+   `Atom.batch`. So a move that no reading follows builds no registry node and
    schedules no eviction, however often its event fires, as `input` does on each
    keystroke in a field nobody reads; a reading that starts later asks for the fact
    anyway. An invalidation that an event moves (`eventInvalidation`) listens for the
@@ -86,7 +85,7 @@ export const invalidation = ()               => Atom.make(0);
 export function invalidate(moved              ) {
   const { registry } = documentRuntime;
   if (registry.getNodes().has(moved))
-    batched(() => registry.update(moved, (n) => n + 1));
+    Atom.batch(() => registry.update(moved, (n) => n + 1));
 }
 
 /** An invalidation that moves at each `type` event on `target`, listening while the
@@ -102,7 +101,7 @@ export const eventInvalidation = (
 )                    =>
   Atom.make((get) => {
     let moves = 0;
-    const moved = () => batched(() => get.setSelf(++moves));
+    const moved = () => Atom.batch(() => get.setSelf(++moves));
     target.addEventListener(type, moved);
     get.addFinalizer(() => target.removeEventListener(type, moved));
     return moves;

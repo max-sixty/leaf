@@ -206,14 +206,16 @@ def test_a_section_that_carries_a_layout_keeps_its_blocks_in_its_arrangement(
 def test_a_block_in_a_workspace_question_fills_its_region(browser, serve):
     """A workspace caps prose and stacked options at the reading measure while ignoring
     `data-width` so wide blocks and across options fill their region; text in its header
-    keeps no measure."""
+    keeps no measure, and `lf-toc` stays inline rather than taking a column gutter
+    spine."""
     source = leaf_page(
         "Question in a workspace",
         """<header><h1>Question in a workspace</h1>
           <p id="head-bar" style="white-space: nowrap">"""
         + ("status-token " * 14)
         + """</p></header>
-        <div id="region"><lf-group id="asked" label="Ship it?"><h2 id="asked-h">Ship it?</h2>
+        <div id="region"><lf-toc id="ws-toc"></lf-toc>
+          <lf-group id="asked" label="Ship it?"><h2 id="asked-h">Ship it?</h2>
           <p id="prose">Prose inside a wide workspace region stays within the reading measure.</p>
           <div id="wide-evidence" data-width="wide">Evidence.</div>
           <lf-options id="choice"><lf-option id="yes">Yes</lf-option></lf-options>
@@ -226,12 +228,15 @@ def test_a_block_in_a_workspace_question_fills_its_region(browser, serve):
     )
     page = open_page(browser, serve(source))
     resized(page, 1728, 900)
-    width, measure = page.evaluate(
-        """() => [
-          document.getElementById("region").getBoundingClientRect().width,
-          parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--lf-col")),
-        ]"""
+    readings = page.evaluate(
+        """() => ({
+          width: document.getElementById("region").getBoundingClientRect().width,
+          measure: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--lf-col")),
+          tocPosition: getComputedStyle(document.getElementById("ws-toc")).position,
+        })"""
     )
+    width, measure = readings["width"], readings["measure"]
+    assert readings["tocPosition"] != "fixed", readings
     for block in ("asked", "wide-evidence", "choice-across"):
         box = page.locator(f"#{block}").bounding_box()
         assert box["width"] == pytest.approx(width, abs=1), block

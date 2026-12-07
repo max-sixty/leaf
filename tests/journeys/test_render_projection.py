@@ -316,10 +316,10 @@ def test_the_render_gate_applies_every_action_in_force_a_second_time(
     )
     in_force = page.evaluate(
         """async ids => {
-          const {controllerOf, readAtom} = await window.__lfCheckApi();
+          const {readWidget, readAtom} = await window.__lfCheckApi();
           return ids.flatMap(id => {
             const widget = document.getElementById(id);
-            const state = controllerOf(widget).readWith(readAtom).state;
+            const state = readWidget(widget, readAtom).state;
             return Object.entries(state).flatMap(([verb, value]) =>
               (value.units ? Object.values(value.units) : [value])
                 .filter(({action}) => action)

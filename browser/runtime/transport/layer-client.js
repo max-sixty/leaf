@@ -622,6 +622,10 @@ export const uploadMedia = async (file      ) => {
 // this path through window.error, and a widget that wants to say so itself has
 // failSoft, which puts the message where the user is looking and dispatches the
 // `error` event that window.error reports here.
+// A document Leaf did not compose has no prepaint to keep its lifetime, and its own
+// errors are its host's: there a report only logs, and the window listeners below hear
+// nothing.
+const lifetime = window.lfDocumentLifetime                                            ;
 const reportedReasons = new WeakSet();
 const reportedPrimitives = new Set();
 const reportedErrors = new Set();
@@ -629,7 +633,11 @@ export function reportPageError(reason         , context         = "") {
   if (typeof reason === "object" && reason !== null) reportedReasons.add(reason);
   else reportedPrimitives.add(String(reason));
   const text = exceptionText(reason, context);
-  window.lfDocumentLifetime.whenActive(`report ${text}`, () => {
+  if (!lifetime) {
+    console.error(`leaf: ${text}`);
+    return;
+  }
+  lifetime.whenActive(`report ${text}`, () => {
     console.error(`leaf: ${text}`);
     if (offlineInteractive) return;
     if (reportedErrors.has(text) || reportedErrors.size >= 20) return;
@@ -660,6 +668,7 @@ export function reportCarried(reason         , context         = "") {
 
 // Any `error` event that reaches the window, a package's plain `Event` among them.
 window.addEventListener("error", (e                             ) => {
+  if (!lifetime) return;
   // A widget's own failure, which it shows where it stands and dispatches
   // (`reportFailure`, lib/failure.js), named for the widget it happened in.
   const failure = failureOf(e);
@@ -681,5 +690,6 @@ window.addEventListener("error", (e                             ) => {
   );
 });
 window.addEventListener("unhandledrejection", (e) => {
+  if (!lifetime) return;
   reportPageError(e.reason);
 });

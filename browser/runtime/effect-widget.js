@@ -43,7 +43,7 @@ import {
   invalidateMetaVersion,
   PresentationHost,
   wrapSeatedBox,
-} from "./host/widget-primitives.js";
+} from "./readings/widget-primitives.js";
 import { afterCommit, listenEvents, strictRef } from "./lib/effect-helpers.js";
 import { reportFailure } from "./lib/failure.js";
 import { keeps } from "./lib/keeps.js";
@@ -58,7 +58,6 @@ import { mountRoot } from "./readings/effect-root.js";
 import { registry } from "./state/registry.js";
 import {
   PAGE_OUTPUT_SCOPE,
-  registerWidgetComponent,
   registerWidgetMeta,
 
 } from "./state/widget-output.js";
@@ -76,7 +75,7 @@ export {
   TakeBack,
 
 } from "./host/leaf-services.js";
-export { WidgetOutput } from "./host/widget-primitives.js";
+export { WidgetOutput } from "./readings/widget-primitives.js";
 export { PageSearch,                      } from "./state/page-search.js";
 export { Clock } from "./state/presence.js";
 export { Kept } from "./state/tab-store.js";
@@ -654,7 +653,6 @@ export function defineWidget                                   (
   options                = {},
 )    {
   registerWidgetMeta(tag, options);
-  registerWidgetComponent(tag, component);
   invalidateMetaVersion(tag);
 
   if (isLeafDocument()) {

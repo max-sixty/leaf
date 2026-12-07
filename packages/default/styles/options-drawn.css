@@ -87,8 +87,10 @@
   :scope [data-lf-form="row"] > .lf-pick {
     position: absolute;
     inset-inline-start: var(--lf-key-badge-col, 0px);
-    top: calc(var(--lf-option-pad-block) + (var(--lf-option-line) - 11px) / 2);
-    height: 11px;
+    top: calc(
+      var(--lf-option-pad-block) + (var(--lf-option-line) - var(--lf-option-mark)) / 2
+    );
+    height: var(--lf-option-mark);
   }
   :scope [data-lf-form="row"] > .lf-key-badge {
     top: calc(
@@ -129,7 +131,7 @@
     height: auto;
     align-items: flex-start;
     padding-block-start: calc(
-      var(--lf-option-pad-block) + (var(--lf-option-line) - 11px) / 2
+      var(--lf-option-pad-block) + (var(--lf-option-line) - var(--lf-option-mark)) / 2
     );
   }
 }

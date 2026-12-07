@@ -693,6 +693,8 @@ def claim_for_harness(
     page_dir: Path, harness: Harness, *, manual_delivery: bool = False
 ) -> None:
     """Prepare `harness`'s delivery and publish its claim on `page_dir`."""
+    from leaf.agents.thread_titles import title_untitled_threads
+
     claim = prepare_claim(harness, page_dir)
     preparation = (
         contextlib.nullcontext() if manual_delivery else preparing_delivery(harness)
@@ -703,6 +705,7 @@ def claim_for_harness(
         page.publishing_claim(claim),
     ):
         pass
+    title_untitled_threads(page_dir)
 
 
 def cmd_claim(page_dir: Path, *, manual_delivery: bool = False) -> dict:
@@ -844,8 +847,16 @@ def cmd_serve(
                 commit()
                 write(with_held(started_server(page_dir, url, harness=harness)))
                 announced = True
+        if announced and claimed and httpd is None:
+            from leaf.agents.thread_titles import title_untitled_threads
+
+            title_untitled_threads(page_dir)
         if httpd is None or not announced:
             return
+        if claimed:
+            from leaf.agents.thread_titles import title_untitled_threads
+
+            title_untitled_threads(page_dir, allow_async=True)
         threading.Thread(target=rows.run, daemon=True).start()
         threading.Thread(target=HandoverPass(page_dir).run, daemon=True).start()
         threading.Thread(target=retire_gone_deliveries, daemon=True).start()

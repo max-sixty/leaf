@@ -237,8 +237,8 @@ def undrawn_threads(threads: dict, visuals: dict[str, dict]) -> list[Finding]:
     """A finding for each open thread in `threads` (`events.build_threads`) that
     stands on a part the page shows it nowhere on, as a drawing read the page's
     `visuals` (`Drawing`): a part its visual didn't draw, where the visual doesn't put
-    such a thread on the whole visual. `thread create --part` refuses such a part
-    (`drawn_part`), but a reply's move and a revision that stops drawing a part can
+    such a thread on the whole visual. `thread create --part` and `thread reply --part`
+    refuse such a part (`drawn_part`), while a revision that stops drawing a part can
     leave a thread there, and this tells the agent of each, however it came there. A
     visual the drawing didn't read says nothing of its threads."""
     found = []

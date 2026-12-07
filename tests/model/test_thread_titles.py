@@ -26,7 +26,7 @@ from leaf.agents import completions, thread_titles
 from leaf.agents.inference import base as inference_base
 from leaf.agents.inference import claude_code as claude_code_inference
 from leaf.agents.inference import codex as codex_inference
-from leaf.agents.thread import fit_title
+from leaf.agents.thread_titles import fit_title
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import base as harness_base_model
@@ -215,9 +215,10 @@ def test_a_title_is_drawn_from_the_opening_message_not_the_latest(page_dir, app_
     assert "thanks" not in text["text"]
 
 
-def test_a_title_the_model_refuses_leaves_the_thread_to_the_agent(page_dir, app_server):
-    """An account without the title model fails the title's turn: the thread stays
-    untitled, so the agent's answer is asked to name it, and the record says why."""
+def test_a_title_the_model_refuses_falls_back_deterministically(page_dir, app_server):
+    """An account without the title model fails the title's turn: Leaf records why
+    inference failed and falls back cleanly to a deterministic title from the opening
+    comment so the thread is never left untitled."""
     comment = append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "text": "Why is the export slow?"},
@@ -240,8 +241,13 @@ def test_a_title_the_model_refuses_leaves_the_thread_to_the_agent(page_dir, app_
     [(event, fields)] = records
     assert (event, fields["error"]) == ("thread_title_failed", "RuntimeError")
     assert UNAVAILABLE_MODEL["message"] in fields["detail"]
-    kinds = [e["kind"] for e in events_model.read_events(page_dir)]
-    assert "thread_title" not in kinds
+    [title] = [
+        e for e in events_model.read_events(page_dir) if e["kind"] == "thread_title"
+    ]
+    assert (title["thread"], title["title"]) == (
+        comment["id"],
+        "Why is the export slow?",
+    )
 
 
 def test_a_title_refused_for_rate_limits_is_asked_again_until_its_cap(
@@ -295,11 +301,11 @@ def test_a_title_refused_for_rate_limits_is_asked_again_until_its_cap(
     event, fields = name(capped, endpoint)
     assert (event, fields["error"]) == ("thread_title_failed", "RateLimited")
     titled = {
-        e["thread"]
+        e["thread"]: e["title"]
         for e in events_model.read_events(page_dir)
         if e["kind"] == "thread_title"
     }
-    assert titled == {answered["id"]}
+    assert titled == {answered["id"]: "Export speed", capped["id"]: "And the import?"}
 
 
 def test_a_generated_title_yields_to_one_the_agent_wrote_first(page_dir):
@@ -734,3 +740,105 @@ def test_shared_inference_checks_structured_results(page_dir, app_server):
     assert start["params"]["baseInstructions"] == "Choose one item"
     assert start["params"]["config"]["features"]["shell_tool"] is False
     assert start["params"]["config"]["mcp_servers"] == {"docs": {"enabled": False}}
+
+
+def test_lazy_titling_on_claim_and_delivery_capture(page_dir):
+    """Open untitled threads are named lazily on claim (falling back deterministically
+    when no inference carrier is up, without spawning a doomed daemon thread from a
+    short-lived CLI when one is up), on long-lived server start (`allow_async=True`),
+    and on long-lived delivery capture (`start_title_inference`) without mutating the
+    log during batch projection."""
+    from leaf.agents import delivery as delivery_model
+    from leaf.base.harnesses import claude_code as claude_code_harness
+    from leaf.pages import hosting as hosting_model
+    from leaf.records import transaction as transaction_model
+
+    # 1. Claim without a live completion lane falls back deterministically from opening
+    # words and anchored quote (fitted to title_limit()).
+    spoken = append_carried_log_record(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "text": "Why does the nightly export take more than a minute on large pages? "
+            * 3,
+        },
+    )
+    quoted = append_carried_log_record(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "emoji": "🤔",
+            "anchor": {"section": None, "quote": "Export runs nightly"},
+        },
+    )
+    hosting_model.claim_for_harness(
+        page_dir, claude_code_harness.ClaudeCodeHarness("s1", "Claude")
+    )
+    titles = {
+        e["thread"]: e["title"]
+        for e in events_model.read_events(page_dir)
+        if e["kind"] == "thread_title"
+    }
+    assert titles == {
+        spoken["id"]: fit_title(spoken["text"]),
+        quoted["id"]: "Export runs nightly",
+    }
+
+    # 2. Short-lived `claim_for_harness` does NOT spawn a doomed daemon thread when a
+    # completion carrier is up; long-lived server startup (`allow_async=True`) does.
+    live_claim = append_carried_log_record(
+        page_dir,
+        {"kind": "comment", "author": "user", "text": "Can we cache the manifest?"},
+    )
+    with claude_code_module("s1", '{"title": "Manifest cache"}') as asked:
+        hosting_model.claim_for_harness(
+            page_dir, claude_code_harness.ClaudeCodeHarness("s1", "Claude")
+        )
+        assert asked == []
+        thread_titles.title_untitled_threads(page_dir, allow_async=True)
+        wait_for(
+            lambda: [
+                e["title"]
+                for e in events_model.read_events(page_dir)
+                if e["kind"] == "thread_title" and e["thread"] == live_claim["id"]
+            ],
+            bool,
+            failure="long-lived server claim never inferred the title",
+        )
+    assert [
+        e["title"]
+        for e in events_model.read_events(page_dir)
+        if e["kind"] == "thread_title" and e["thread"] == live_claim["id"]
+    ] == ["Manifest cache"]
+
+    # 3. `batch_data` / `freeze_delivery` stays pure and never spawns a doomed thread;
+    # long-lived delivery capture (`start_title_inference`, as in `codex.offer_delivery`)
+    # infers titles asynchronously.
+    delivered = append_carried_log_record(
+        page_dir,
+        {"kind": "comment", "author": "user", "text": "Should we drop old snapshots?"},
+    )
+    with claude_code_module("s1", '{"title": "Snapshot retention"}') as asked:
+        before_batch = events_model.read_events(page_dir)
+        with transaction_model.PageTransaction(page_dir) as tx:
+            batch = delivery_model.batch_data(page_dir, tx, [delivered])
+        assert events_model.read_events(page_dir) == before_batch
+        delivery_model.freeze_delivery([batch])
+        assert asked == []
+        thread_titles.start_title_inference(page_dir, [delivered["id"]])
+        wait_for(
+            lambda: [
+                e["title"]
+                for e in events_model.read_events(page_dir)
+                if e["kind"] == "thread_title" and e["thread"] == delivered["id"]
+            ],
+            bool,
+            failure="delivery capture never inferred the title",
+        )
+    assert [
+        e["title"]
+        for e in events_model.read_events(page_dir)
+        if e["kind"] == "thread_title" and e["thread"] == delivered["id"]
+    ] == ["Snapshot retention"]

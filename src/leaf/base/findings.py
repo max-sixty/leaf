@@ -303,7 +303,6 @@ _SELECTED = "the page draws with the packages it selected"
 _RETRIED = "a retried write returns the event it first made, never a second"
 _OWED = "what an answer leaves owed stays on the user's or agent's list"
 _SHOWN = "an answer settles only the input the agent was shown"
-_TITLED = "every thread the agent writes in has a title naming its subject"
 _PLACED = (
     "a thread the agent answers in words after a revision moved it to its section"
     " stands where the agent placed it"
@@ -2710,6 +2709,10 @@ _TEXT = {
             f"cannot {v['operation']} while index.html is invalid: {v['error']}"
         ),
     ),
+    "source-not-activated": lambda at, v: (
+        f"saved index.html failed activation ({v['error']}); showing the last active"
+        " revision (run `leaf page check` to inspect)"
+    ),
     "unanchorable": _refuses(
         _PASSAGE,
         lambda at, v: (
@@ -2841,11 +2844,12 @@ _TEXT = {
             )
         ),
     ),
-    "obligation-beside-widget": lambda at, v: (
-        f"the <{v['tag']} id={v['id']!r}> in the text also waits on the user, so"
-        " this message asks twice: their pick answers the widget, and --obligation"
-        " keeps the message on their On Me list until they reply in words or the"
-        " thread is resolved"
+    "resolve-with-open-work": _refuses(
+        _OWED,
+        lambda at, v: (
+            "--resolve closes the thread and cannot be combined with --obligation,"
+            " --todo, --ephemeral, or a widget that asks"
+        ),
     ),
     "detail-field": _refuses(
         _PLAIN, lambda at, v: f"detail fields are name=value, got {v['field']!r}"
@@ -2880,13 +2884,6 @@ _TEXT = {
         f"{v['decisions']} returned to On Me; if waiting on to-do {v['todo']!r},"
         f" `{v['command']}` gates the decision(s) off On Me until the to-do ends"
     ),
-    "untitled-thread": _refuses(
-        _TITLED,
-        lambda at, v: (
-            f"thread {v['thread']!r} has no title yet; name its subject with"
-            ' --title "<a few words>" on this reply'
-        ),
-    ),
     "rewritten-anchor": _refuses(
         _PLACED,
         lambda at, v: (
@@ -2894,10 +2891,6 @@ _TEXT = {
             f" section {v['section']!r}; say where it stands now on this reply:"
             f" {_PLACEMENTS}"
         ),
-    ),
-    "title-kept": lambda at, v: (
-        f"the thread is already titled {v['title']!r}, so the reply's title went"
-        " unused; `leaf thread edit` with --title renames the thread"
     ),
 }
 

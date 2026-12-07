@@ -2231,8 +2231,6 @@ def test_a_reply_carrying_a_suggestion_posts_and_says_what_deciding_it_changes(
             response_reference(page_dir, "c1"),
             "--text",
             'Fixed: read <lf-suggestion id="sug-x"><lf-old>daily</lf-old><lf-new>weekly</lf-new></lf-suggestion>.',
-            "--title",
-            "Thread title",
         ],
     )
     assert result.exit_code == 0, result.output
@@ -2281,8 +2279,6 @@ def test_reply_refuses_an_invalid_current_source(page_dir, invalid):
             reference,
             "--text",
             "Updated.",
-            "--title",
-            "Thread title",
         ],
     )
 
@@ -2338,8 +2334,6 @@ def test_response_reference_selects_one_of_several_obligations(page_dir):
             response_reference(page_dir, "c2"),
             "--text",
             "Updated.",
-            "--title",
-            "Thread title",
         ],
     )
 
@@ -2375,8 +2369,6 @@ def test_response_address_survives_its_delivery_turn_closing(page_dir):
             response_reference(page_dir, "c1"),
             "--text",
             "Updated.",
-            "--title",
-            "Thread title",
         ],
     )
 

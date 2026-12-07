@@ -1338,7 +1338,8 @@ def _ask(page_dir: Path, page, asks: list[dict], identity: dict):
     the line, which the agent owes, says to give it. Where Leaf can't otherwise ask
     the question again, as where the id names no question, the ask is taken as one
     naming none."""
-    from leaf.agents.thread import OwedAnswer, fit_title
+    from leaf.agents.thread import OwedAnswer
+    from leaf.agents.thread_titles import fit_title
     from leaf.base.findings import Rejected
     from leaf.records.authored_checks.admission import checked_text
     from leaf.source.vocabulary import require_registry

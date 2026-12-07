@@ -78,8 +78,7 @@ on a new page, open and start it before authoring; skip to-dos for housekeeping 
 packages, restarts, or merges):
 
 ```bash
-leaf task create <page> page --title "Add a glossary"
-leaf task status <page> <todo> running --text "drafting the glossary entries"
+leaf task create <page> page --title "Add a glossary" --status running --text "drafting the glossary entries"
 # After authoring and passing leaf page check:
 leaf task status <page> <todo> done --text "<where the result is>"
 ```
@@ -146,22 +145,24 @@ background worker is answering it (where your harness tracks background agents/c
 the start holds while they run and Leaf reminds you once they finish).
 
 For work outlasting the turn (builds, CI waits, changes for a later version, or work
-handed to another session/job), reply with `--todo` and start it with `--ephemeral`
-rather than `--done`:
+handed to another session/job), reply with `--todo` (with `--running "<what is running>"`
+to start it in the same step) rather than `--done`:
 
 ```bash
-leaf thread reply <answer.ref> --todo "<what you owe>" --text "<your answer>"
-leaf thread reply <page> <todo> --ephemeral --text "<what is running>"
+leaf thread reply <answer.ref> --todo "<what you owe>" --running "<what is running>" --text "<your answer>"
 ```
 
 The to-do persists under the reply's id even if the user resolves the thread or the
 session ends. Add `--gates widget:<id>` (repeatable, on `--todo`, `task create`, or
-`task status`) to hold dependent decisions off On Me until the to-do ends; use
-`--on-hold "<what>"` (`threads.md`) for external waits or `--later` for deferred items,
-and move existing to-dos between `active`, `later`, and `on-hold` with `leaf task status`
-(clearing active starts; `later` and `on-hold` suppress idle wakes). Put the page and
-to-do id in a worker's or handoff session's brief so it updates progress and ends the
-to-do (`done`, `failed`, or `dropped`). Work finishing inside the turn needs no to-do.
+`task status`) to hold dependent decisions off On Me until the to-do ends. On
+`leaf thread reply --todo`, use `--running "<line>"`, `--later`, or `--on-hold "<what>"`
+(`threads.md`). On `leaf task create`, use `--status active|running|later|on-hold`
+(with `--text "<detail>"` required for `running` and `on-hold`), mirroring
+`leaf task status`. Move existing to-dos between `active`, `later`, and `on-hold` with
+`leaf task status` (clearing active starts; `later` and `on-hold` suppress idle wakes).
+Put the page and to-do id in a worker's or handoff session's brief so it updates progress
+and ends the to-do (`done`, `failed`, or `dropped`). Work finishing inside the turn needs
+no to-do.
 
 ## The On lists
 
@@ -214,8 +215,9 @@ given rather than rebuilding from events. Each row names its `id` and any co-loc
 `stopped`, `terminal`), and `outcome` (pass `--all` to include `omitted` finished items).
 `activity.obligations` lists owed answers with usable `ref` or markup `holds`
 (`authoring-revisions.md`, "Honor user state") for recovery when no delivery is at hand;
-unsent drafts and tabs on older revisions are omitted. Check `source` for invalid/missing
-`index.html` before treating an empty queue as clean.
+unsent drafts and tabs on older revisions are omitted. `leaf page state` emits an
+`invalid-source` finding beside `source.error` whenever `index.html` is invalid or
+missing; check `source` before treating an empty queue as clean.
 
 Before handing over a review, verify each proposal has its own scope choice
 (`authoring-on-me.md`, "Asking and retiring") rather than only a priority pick; assessing,
@@ -229,7 +231,8 @@ or once you verify a user step's effect or a question stops applying, reply with
 outcome if helpful and resolve its thread to clear On Me:
 
 ```bash
-leaf thread reply <page> <message> --text "<how it ended>"
+leaf thread reply <page> <message> --resolve --text "<how it ended>"
+# Or without a closing message:
 leaf thread resolve <page> <message>
 ```
 

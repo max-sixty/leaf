@@ -17,7 +17,6 @@ from interact_support import (
     acknowledged_through,
     append_carried_log_record,
     append_command,
-    command_findings,
     command_notes,
     delivered_ref,
     delivery_through,
@@ -104,8 +103,6 @@ def test_reply_is_fenced_to_the_exact_current_obligation(page_dir):
             response_reference(page_dir, second["id"]),
             "--text",
             "Used B.",
-            "--title",
-            "Thread title",
         ],
     )
     assert current.exit_code == 0, current.output
@@ -113,11 +110,12 @@ def test_reply_is_fenced_to_the_exact_current_obligation(page_dir):
 
 
 def test_the_agents_reply_names_a_thread_nobody_titled(page_dir):
-    """Every thread has a title. Where nothing titled a user's thread as they posted,
-    as on a page no session claims, an `--ephemeral` progress reply succeeds without
-    `--title` and leaves the thread untitled, while the answer is refused without
-    `--title`; passing `--title` on either names the thread so a later reply needs
-    none. Leaf's own writes, such as a failure receipt, owe no title."""
+    """Every thread gets a title without asking the agent for `--title` on `thread
+    reply`. Where nothing titled a user's thread earlier (as on an unclaimed page),
+    an `--ephemeral` progress reply leaves it untitled, while a substantive answer
+    stamps a deterministic fallback title from the opening comment or anchored quote
+    fitted to `title_limit()`. Passing `--title` on `thread reply` is rejected, and
+    failure receipts leave an untitled thread untitled."""
 
     def titles() -> dict:
         events = events_model.read_events(page_dir)
@@ -128,6 +126,22 @@ def test_the_agents_reply_names_a_thread_nobody_titled(page_dir):
         page_dir, {"kind": "comment", "author": "user", "text": "Which store?"}
     )
     reference = response_reference(page_dir, asked)
+    rejected = CliRunner().invoke(
+        cli_model.cli,
+        [
+            "thread",
+            "reply",
+            reference,
+            "--done",
+            "--text",
+            "SQLite",
+            "--title",
+            "Store",
+        ],
+    )
+    assert rejected.exit_code == 2
+    assert "No such option '--title'" in rejected.output
+
     assert (
         command_notes(
             "thread", "reply", reference, "--ephemeral", "--text", "Checking."
@@ -136,37 +150,72 @@ def test_the_agents_reply_names_a_thread_nobody_titled(page_dir):
     )
     assert titles() == {asked["id"]: None}
 
-    after_progress = events_model.read_events(page_dir)
-    [refused] = command_findings(
-        "thread", "reply", reference, "--done", "--text", "SQLite"
-    )
-    assert (refused.code, refused.severity) == ("untitled-thread", "error")
-    assert refused.values == {"thread": asked["id"]}
-    assert events_model.read_events(page_dir) == after_progress
-
-    progress = ["--ephemeral", "--text", "Narrowing.", "--title", "Choosing a store"]
-    assert command_notes("thread", "reply", reference, *progress) == []
-    assert titles() == {asked["id"]: "Choosing a store"}
     assert (
         command_notes("thread", "reply", reference, "--done", "--text", "SQLite") == []
     )
+    assert titles() == {asked["id"]: "Which store?"}
+
+    # A reaction on a quoted passage falls back to the quote when answered.
+    quoted = append_carried_log_record(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "emoji": "🤔",
+            "anchor": {"section": None, "quote": "Export runs nightly"},
+        },
+    )
+    assert (
+        command_notes(
+            "thread",
+            "reply",
+            response_reference(page_dir, quoted),
+            "--done",
+            "--text",
+            "Moved to hourly.",
+        )
+        == []
+    )
+    assert titles()[quoted["id"]] == "Export runs nightly"
+
+    # Reopening a resolved untitled thread via `--obligation` stamps its fallback title.
+    reopened = append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "Retry backoff?"}
+    )
+    append_carried_log_record(
+        page_dir, {"kind": "resolve", "author": "user", "parent": reopened["id"]}
+    )
+    assert (
+        command_notes(
+            "thread",
+            "reply",
+            response_reference(page_dir, reopened),
+            "--obligation",
+            "--text",
+            "Should we cap at 30s?",
+        )
+        == []
+    )
+    assert titles()[reopened["id"]] == "Retry backoff?"
 
     other = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "And the cache?"}
     )
     thread_model.post_reply(
-        page_dir, {"responds": other["id"]}, "Could not reach harness."
+        page_dir,
+        {"responds": other["id"]},
+        "Could not reach harness.",
+        failure="unavailable",
     )
     assert titles()[other["id"]] is None
 
 
-def test_a_message_that_asks_by_its_widget_and_its_words_is_told_it_asks_twice(
+def test_bare_obligation_beside_asking_widget_yields_to_the_widget(
     page_dir,
 ):
-    """Only the user's words answer `--obligation`, so beside a widget that asks it
-    keeps the message on On Me after the user picks. Both writers post the message,
-    which may ask in words what the widget doesn't, and say beside it that it asks
-    twice."""
+    """When a message carries an asking widget, bare `--obligation` yields to the
+    widget rather than duplicating On Me with a lingering `message:<id>` obligation.
+    Re-asking explicit prior question IDs (`--obligation message:<id>`) is kept."""
     revisioning_model.activate_source(page_dir)
     asked = append_command(
         page_dir,
@@ -174,13 +223,7 @@ def test_a_message_that_asks_by_its_widget_and_its_words_is_told_it_asks_twice(
     )
     for command, question in (
         (
-            [
-                "thread",
-                "reply",
-                response_reference(page_dir, asked),
-                "--title",
-                "Thread title",
-            ],
+            ["thread", "reply", response_reference(page_dir, asked)],
             QUESTION,
         ),
         (
@@ -188,11 +231,52 @@ def test_a_message_that_asks_by_its_widget_and_its_words_is_told_it_asks_twice(
             QUESTION.replace("question", "again"),
         ),
     ):
-        noted = command_notes(
-            *command, "--obligation", "--text", f"Which?\n\n{question}"
+        assert (
+            command_notes(*command, "--obligation", "--text", f"Which?\n\n{question}")
+            == []
         )
-        assert [f.code for f in noted] == ["obligation-beside-widget"]
-        assert events_model.read_events(page_dir)[-1].get("obligation") is True
+        posted = events_model.read_events(page_dir)[-1]
+        assert "obligation" not in posted
+        on_user_ids = [item["id"] for item in state_json(page_dir)["queues"]["on_user"]]
+        assert f"message:{posted['id']}" not in on_user_ids
+
+    # Explicit prior-question re-ask alongside a new asking widget is preserved.
+    prior = append_command(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "agent",
+            "revision": 1,
+            "title": "Budget",
+            "text": "What is the budget cap?",
+            "obligation": True,
+        },
+    )
+    user_reply = append_command(
+        page_dir,
+        {
+            "kind": "reply",
+            "author": "user",
+            "parent": prior["id"],
+            "text": "Still deciding on region.",
+        },
+    )
+    reask_widget = QUESTION.replace("question", "region")
+    assert (
+        command_notes(
+            "thread",
+            "reply",
+            response_reference(page_dir, user_reply),
+            "--obligation",
+            f"message:{prior['id']}",
+            "--text",
+            f"Still need the budget cap; also pick a region:\n\n{reask_widget}",
+        )
+        == []
+    )
+    assert events_model.read_events(page_dir)[-1].get("obligation") == [
+        f"message:{prior['id']}"
+    ]
 
 
 def test_a_message_beside_an_owed_answer_names_a_ref_only_while_its_owner_holds_the_page(
@@ -210,7 +294,6 @@ def test_a_message_beside_an_owed_answer_names_a_ref_only_while_its_owner_holds_
     delivery_ack_model.receive_delivery(earlier)
     ref = delivered_ref(claimed, asked["id"])
     reply = ["thread", "reply", str(claimed), asked["id"], "--text", "B"]
-    reply += ["--title", "Why B"]
 
     def owed_note() -> str:
         posted = CliRunner().invoke(cli_model.cli, reply)
@@ -265,10 +348,9 @@ def test_the_first_reply_on_a_revision_notes_what_page_check_advises(page_dir, e
                 "reply",
                 response_reference(page_dir, asked),
                 "--done",
-                "--title",
-                "Thread title",
-            ]
-            + ["--text", "Tidied."],
+                "--text",
+                "Tidied.",
+            ],
         )
         assert posted.exit_code == 0, posted.output
         return json.loads(posted.stdout).get("findings", [])
@@ -326,9 +408,9 @@ def test_response_reference_preserves_page_identity_and_retries(page_dir, tmp_pa
     assert refs[0] != refs[1]
     for page, reference in zip((page_dir, other), refs, strict=True):
         answer = ["thread", "reply", "--done", reference, "--text", str(page)]
-        posted = CliRunner().invoke(cli_model.cli, [*answer, "--title", "Why"])
+        posted = CliRunner().invoke(cli_model.cli, answer)
         assert posted.exit_code == 0, posted.output
-        retry = CliRunner().invoke(cli_model.cli, [*answer, "--title", "Why"])
+        retry = CliRunner().invoke(cli_model.cli, answer)
         assert retry.exit_code == 0, retry.output
         assert json.loads(posted.output) == json.loads(retry.output)
         # Reworded, it is another reply at the thread's newest input, which goes in
@@ -360,7 +442,7 @@ def test_a_done_answer_after_a_todo_answer_on_one_ref_names_the_open_todo(page_d
     def reply(*flags):
         posted = CliRunner().invoke(
             cli_model.cli,
-            ["thread", "reply", reference, *flags, "--title", "Thread title"],
+            ["thread", "reply", reference, *flags],
         )
         assert posted.exit_code == 0, posted.output
         return json.loads(posted.stdout)
@@ -407,8 +489,6 @@ def test_response_author_api_covers_markup_question_title_progress_and_anchor(pa
             "--ephemeral",
             "--text",
             "Checking the options.",
-            "--title",
-            "Options",
         ],
     )
     assert progress.exit_code == 0, progress.output
@@ -427,8 +507,6 @@ def test_response_author_api_covers_markup_question_title_progress_and_anchor(pa
             reference,
             "--text",
             'Choose\n\n<lf-unknown id="bad"></lf-unknown>',
-            "--title",
-            "Options",
         ],
     )
     assert invalid.exit_code != 0
@@ -457,7 +535,7 @@ def test_response_author_api_covers_markup_question_title_progress_and_anchor(pa
     threads = build_threads(
         events_model.read_events(page_dir), active_enclosing(page_dir)
     )
-    assert threads[asked["id"]]["title"] == "Options"
+    assert threads[asked["id"]]["title"] == "Which option?"
     selected = append_command(
         page_dir,
         {
@@ -624,8 +702,6 @@ def test_delegated_response_survives_its_coordinators_end_without_a_competing_cl
             reference,
             "--text",
             "The queue survives reconnect.",
-            "--title",
-            "Thread title",
         ],
     )
     assert result.exit_code == 0, result.output
@@ -720,8 +796,6 @@ def test_response_api_records_failure_without_reopening_thread(page_dir):
             "--ephemeral",
             "--text",
             "Looking into it.",
-            "--title",
-            "Thread title",
         ],
     )
     assert progress.exit_code == 0, progress.output
@@ -870,7 +944,7 @@ def test_codex_ignores_obsolete_addressed_envelopes_and_recaptures_input(
     assert file.read_bytes() == held
 
 
-@pytest.mark.parametrize("invalid", ["source", "html", "title"])
+@pytest.mark.parametrize("invalid", ["source", "html", "resolve"])
 def test_explicit_reply_refusal_reaches_its_author_before_commit(page_dir, invalid):
     revisioning_model.activate_source(page_dir)
     comment = append_command(
@@ -891,8 +965,10 @@ def test_explicit_reply_refusal_reaches_its_author_before_commit(page_dir, inval
             reference,
             'Invalid\n\n<lf-unknown id="bad"></lf-unknown>'
             if invalid == "html"
+            else f"Choose?\n\n{QUESTION}"
+            if invalid == "resolve"
             else "Invalid",
-            title="" if invalid == "title" else None,
+            resolve=invalid == "resolve",
         )
     assert events_model.read_events(page_dir) == before
     assert files_model.latest_revision(page_dir) == before_revision
@@ -986,3 +1062,103 @@ def test_markup_obligation_cannot_be_discharged_by_reply_or_reply_failure(page_d
     assert not any(
         event["kind"] == "reply" for event in events_model.read_events(page_dir)
     )
+
+
+def test_thread_reply_resolve_closes_thread_atomically(page_dir):
+    """`leaf thread reply --resolve` appends `reply` + `resolve` atomically with
+    `--done`, `--no-reply`, or `PAGE MESSAGE`, suppresses `stays-closed`, stays
+    idempotent on retry, and refuses open work (`--obligation`, `--todo`,
+    `--ephemeral`, bare `<ref>`, or an asking widget) before mutating the log."""
+    revisioning_model.activate_source(page_dir)
+
+    # 1. `--done --resolve` atomically answers and closes, idempotent on retry.
+    first = append_command(
+        page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "Fix typo."},
+    )
+    first_ref = response_reference(page_dir, first)
+    done_cmd = [
+        "thread",
+        "reply",
+        first_ref,
+        "--done",
+        "--resolve",
+        "--text",
+        "Fixed.",
+    ]
+    posted = CliRunner().invoke(cli_model.cli, done_cmd)
+    assert posted.exit_code == 0, posted.output
+    reply_record = json.loads(posted.output)
+    assert "findings" not in reply_record
+    after_done = events_model.read_events(page_dir)
+    assert [e["kind"] for e in after_done[-2:]] == ["reply", "resolve"]
+    assert after_done[-1]["parent"] == first["id"]
+    [thread] = [
+        t for t in state_json(page_dir, "--all")["threads"] if t["id"] == first["id"]
+    ]
+    assert thread["resolved"] == "agent"
+    retry = CliRunner().invoke(cli_model.cli, done_cmd)
+    assert retry.exit_code == 0, retry.output
+    assert events_model.read_events(page_dir) == after_done
+
+    # 2. `--no-reply --resolve` settles quietly and closes using the existing parent.
+    second = append_command(
+        page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "Thanks!"},
+    )
+    second_ref = response_reference(page_dir, second)
+    quiet = CliRunner().invoke(
+        cli_model.cli,
+        ["thread", "reply", second_ref, "--no-reply", "--resolve"],
+    )
+    assert quiet.exit_code == 0, quiet.output
+    after_quiet = events_model.read_events(page_dir)
+    assert [e["kind"] for e in after_quiet[-2:]] == ["reply", "resolve"]
+    assert after_quiet[-2]["no_reply"] is True
+    assert after_quiet[-1]["parent"] == second["id"]
+
+    # 3. `PAGE MESSAGE --resolve` posts a follow-up and closes the thread atomically.
+    third = append_command(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "agent",
+            "revision": 1,
+            "title": "Status",
+            "text": "Watching.",
+        },
+    )
+    proactive = CliRunner().invoke(
+        cli_model.cli,
+        [
+            "thread",
+            "reply",
+            str(page_dir),
+            third["id"],
+            "--resolve",
+            "--text",
+            "All clear.",
+        ],
+    )
+    assert proactive.exit_code == 0, proactive.output
+    after_proactive = events_model.read_events(page_dir)
+    assert [e["kind"] for e in after_proactive[-2:]] == ["reply", "resolve"]
+    assert after_proactive[-1]["parent"] == third["id"]
+
+    # 4. Refusals: open work, bare `<ref>`, or asking widget leaves the log untouched.
+    fourth = append_command(
+        page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "Which store?"},
+    )
+    fourth_ref = response_reference(page_dir, fourth)
+    before_refusals = events_model.read_events(page_dir)
+    for bad_args in (
+        [fourth_ref, "--obligation", "--resolve", "--text", "A or B?"],
+        [fourth_ref, "--todo", "Investigate", "--resolve", "--text", "On it."],
+        [fourth_ref, "--ephemeral", "--resolve", "--text", "Checking."],
+        [fourth_ref, "--resolve", "--text", "Missing declaration."],
+        [fourth_ref, "--done", "--resolve", "--text", f"Pick:\n\n{QUESTION}"],
+    ):
+        refused = CliRunner().invoke(cli_model.cli, ["thread", "reply", *bad_args])
+        assert refused.exit_code != 0, bad_args
+    assert events_model.read_events(page_dir) == before_refusals

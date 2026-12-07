@@ -567,6 +567,17 @@ def offer_delivery(
                 break
             except DeliveryIdConflict:
                 path = _readdress_record(path)
+        if hook_turn is None:
+            from leaf.agents.thread_titles import start_title_inference
+
+            for batch in payload["batches"]:
+                untitled = [
+                    digest["id"]
+                    for digest in batch["threads"]
+                    if digest["title"] is None and digest["resolved"] is None
+                ]
+                if untitled:
+                    start_title_inference(Path(batch["page"]), untitled)
         batches = tuple(
             {
                 "page": batch["page"],

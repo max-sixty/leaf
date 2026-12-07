@@ -1315,8 +1315,9 @@ def start(page_dir: Path, host: str | None, lifetime: str) -> dict:
     itself keeps running in a session of its own. `leaf server stop` takes one
     down, and a session server goes down with the session that claimed it
     besides. A page already served reconnects delivery and prints that server's
-    URL, after restarting it at that URL where another Leaf started it. A
-    persistent server claims no page and prepares no agent delivery. Beside the URL
+    URL, restarting it in place where another Leaf started it or `--host` or
+    `--lifetime persistent` changes how it serves. A persistent server claims
+    no page and prepares no agent delivery. Beside the URL
     it prints the server's lifetime, the page's layer and the Leaf serving it.
     """
     from leaf.base.findings import note
@@ -1340,7 +1341,8 @@ def run(page_dir: Path, host: str | None, lifetime: str) -> None:
 
     Run this in a terminal of your own to hold a page up where you can watch it.
     Browser harnesses use `--lifetime temporary`; a user page in an agent session
-    uses `server start`. A page already served prints that server's URL and exits.
+    uses `server start`. A page already served with matching flags prints that server's
+    URL and exits; differing `--host` or `--lifetime persistent` replaces it.
     """
     from leaf.base.findings import note
     from leaf.base.harness import session_harness

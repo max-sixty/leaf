@@ -2980,11 +2980,17 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
                         .class("lf-trace-input-badge")
                         .attrs({
                           hidden: action && imageReady ? undefined : "",
-                          title:
-                            action && relation
-                              ? `This image was captured ${relation === "next" ? "at the Action checkpoint, just before the input is sent" : `${relation} the input call`}. ${inputLabel(action)}${action.input?.selector ? ` · ${action.input.selector}` : ""} · call ${callSpan}. Key-down and hold times are not recorded.`
-                              : undefined,
                         })
+                        .prop(
+                          "lfPreview",
+                          action && relation
+                            ? () => ({
+                                detail: [
+                                  `This image was captured ${relation === "next" ? "at the Action checkpoint, just before the input is sent" : `${relation} the input call`}. ${inputLabel(action)}${action.input?.selector ? ` · ${action.input.selector}` : ""} · call ${callSpan}. Key-down and hold times are not recorded.`,
+                                ],
+                              })
+                            : undefined,
+                        )
                         .children(
                           // At rest the badge says whether the input was next, under way
                           // or done; the toolbar says when (the header's labels at rest).
@@ -3000,18 +3006,25 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
                       // The point marks where the input lands in the shown capture's
                       // viewport, which the stylesheet places on the capture as the
                       // reader pans and zooms it.
-                      h.span.class("lf-trace-input-point").attrs({
-                        hidden: pointShown ? undefined : "",
-                        "data-lf-x":
-                          pointShown && coordinate && inputViewport
-                            ? String(coordinate.x / inputViewport.width)
+                      h.span
+                        .class("lf-trace-input-point")
+                        .attrs({
+                          hidden: pointShown ? undefined : "",
+                          "data-lf-x":
+                            pointShown && coordinate && inputViewport
+                              ? String(coordinate.x / inputViewport.width)
+                              : undefined,
+                          "data-lf-y":
+                            pointShown && coordinate && inputViewport
+                              ? String(coordinate.y / inputViewport.width)
+                              : undefined,
+                        })
+                        .prop(
+                          "lfPreview",
+                          pointShown && action
+                            ? () => ({ name: inputLabel(action) })
                             : undefined,
-                        "data-lf-y":
-                          pointShown && coordinate && inputViewport
-                            ? String(coordinate.y / inputViewport.width)
-                            : undefined,
-                        title: pointShown && action ? inputLabel(action) : undefined,
-                      }),
+                        ),
                     ),
                 ),
               h.div

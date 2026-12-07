@@ -29,7 +29,7 @@ import {
 import { setQuickShortcuts } from "/runtime/dom/keyboard/bindings.js";
 import { dispatchKey } from "/runtime/dom/keyboard/dispatch.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
-import { nativeLayers } from "/runtime/dom/keyboard/layer-stack.js";
+import { nativeLayers } from "/runtime/dom/layer-stack.js";
 import { selectionCollapsed } from "/runtime/dom/native-selection.js";
 import { selectsPageWords } from "/runtime/annotations/composing/capture.js";
 import { caretAtKey, fieldCaret, fieldMoved } from "/runtime/dom/focus-targets.js";

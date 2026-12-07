@@ -7,8 +7,7 @@
           "type": "string",
           "pattern": "^[a-z0-9]+$"
         }
-      },
-      "required": ["id"]
+      }
     },
     "content": "members",
     "inline": true,
@@ -135,7 +134,7 @@
     "instructions": "Instructions for an author using this element, read after choosing it and before writing markup. One non-empty string, separate from the short `description` and the attribute schema."
   },
   "$attributes": {
-    "description": "The attributes that mean the same on every widget, as HTML's global attributes do. Leaf supplies each one's meaning, so no key maps a widget's own name for it. A declaration lists `label`, `tone` and `resolves` (`verbs`) among its `properties` when its element takes them, like any other attribute. Composing the vocabulary writes in the other three, so a declaration doesn't list them: `id` on every element, where a declaration says only whether `required` names it; `restated` ($restated) on a widget with a user verb that keeps one state for the whole widget ($verbs.unit); and `overruled` ($report) on a widget with an agent verb. An element that another widget's verb names by id, as a board's `move` names a card, lists `restated` itself.",
+    "description": "The attributes that mean the same on every widget, as HTML's global attributes do. Leaf supplies each one's meaning, so no key maps a widget's own name for it. A declaration lists `label`, `tone` and `resolves` (`verbs`) among its `properties` when its element takes them, like any other attribute. Composing the vocabulary writes in the other three, so a declaration doesn't list them: `id` on every element (and automatically in `required` on any element declaring `verbs`, `awaits`, `views`, `reading-role`, or `visual`); `restated` ($restated) on a widget with a user verb that keeps one state for the whole widget ($verbs.unit); and `overruled` ($report) on a widget with an agent verb. An element that another widget's verb names by id, as a board's `move` names a card, lists `restated` itself.",
     "label": "The element's name, which the page uses to name the element elsewhere, as On Me and the activity feed do. An option card, a board card, a group, a column and a tab take it; a section is already named by its heading and a disclosure by its summary. Whether the element shows its name is the element's own: a column and a tab draw theirs, and a card or a group shows whatever title its author writes in it. An attribute the element merely shows first, such as a metric's value, is not its name.",
     "tone": "One of the layer's semantic tints. Composing the vocabulary gives the attribute `$tones.names`, which the theme has a rule for, as its `enum`."
   },
@@ -191,8 +190,8 @@
     "names": ["ok", "warn", "danger"]
   },
   ".lf-scroll": {
-    "description": "A box the page's CSS scrolls, such as a wide trace given `overflow-x: auto`. Leaf contains its positioned descendants and adds keyboard access and continuation cues when its content exceeds it, measuring this box rather than every descendant. The page's CSS owns its overflow, including at breakpoints. Leaf fits an image, SVG or video to its container, so give media inside the box `max-width: none` to keep its drawn width.",
-    "example": "<div id=\"timeline\" class=\"lf-scroll\" style=\"overflow-x: auto\"><svg width=\"1600\" style=\"max-width: none\" height=\"120\" role=\"img\" aria-label=\"Every request across the hour\"></svg></div>"
+    "description": "A horizontal scroll container (`overflow-x: auto; min-width: 0`), letting images, SVGs and video inside keep their drawn width (`max-width: none`) over Leaf's default fit. Leaf contains its positioned descendants and adds keyboard access and continuation cues when its content exceeds it, measuring this box rather than every descendant. Because the default lives in `@layer lf-idioms`, page CSS can override `overflow-x` (including at breakpoints).",
+    "example": "<div id=\"timeline\" class=\"lf-scroll\"><svg width=\"1600\" height=\"120\" role=\"img\" aria-label=\"Every request across the hour\"></svg></div>"
   },
   "svg.lf-drawing": {
     "description": "A schematic the page draws itself as inline SVG, such as a layout or a mechanism, inside a `<figure>`, with `role=\"img\"` and an `aria-label` stating its point for a reader who can't see it. Use no `<title>`: the browser shows it as a tooltip over the whole drawing. Paint its marks with these classes, whose colors follow the theme: `.frame` and `.frame-head` for a window or pane and its header; `.box`, with `.hot` for the one that matters; `.line` (`.soft`) for a line of text; `.highlight`; `.ghost` for where something would go; `.guide` and `.dim` for alignment and dimension lines; `.arrow`, with `.tip` (`.hot`) on its marker; `.mark` for an accent dot and `.glyph` for the character on it; and `.ok`, `.warn` and `.danger` fills. Text is muted; `.strong`, `.small` and `.mono` restyle it. Without a `width`, the drawing fills its figure; give a thumbnail one. For a mark particular to the subject, add a page-local class that uses the same tokens.",

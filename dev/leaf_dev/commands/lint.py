@@ -24,7 +24,7 @@ from leaf.source.package_lint import (
     package_js_options,
     package_lint_context,
 )
-from leaf_dev import ROOT
+from leaf_dev import ROOT, ensure_typescript
 
 _STYLE_TAG_RE = re.compile(r"<style[^>]*>([\s\S]*?)</style>", re.IGNORECASE)
 
@@ -135,6 +135,7 @@ def lint_repo_files(root: Path, paths: list[Path] | None = None) -> list[Finding
     the targeted files.
     """
     root = root.resolve()
+    ensure_typescript(root)
     browser_page_side = _browser_page_side_sheets(root)
     motion_vars = shipped_motion_vars()
     pkg_contexts: dict[str, PackageLintContext] = {}
@@ -257,6 +258,7 @@ def lint_repo_files(root: Path, paths: list[Path] | None = None) -> list[Finding
                             allow_history=rel in _ALLOW_HISTORY,
                             allow_rendering_globals=rel in _ALLOW_RENDERING_GLOBALS,
                             allow_layout_classes=rel in _ALLOW_LAYOUT_CLASSES,
+                            allow_title_attr=rel == "browser/runtime/lib/controls.js",
                             is_control_faces=rel
                             == "browser/runtime/lib/control-faces.js",
                             allowed_focus_events=_ALLOW_FOCUS_EVENTS.get(
@@ -303,7 +305,10 @@ def lint_repo_files(root: Path, paths: list[Path] | None = None) -> list[Finding
 @click.argument("paths", nargs=-1, type=click.Path(path_type=Path))
 def lint(paths: tuple[Path, ...]) -> None:
     """Check repository CSS, JS, TS (via compiled JS), and authored HTML style blocks."""
-    findings = lint_repo_files(ROOT, list(paths) if paths else None)
+    try:
+        findings = lint_repo_files(ROOT, list(paths) if paths else None)
+    except RuntimeError as error:
+        raise click.ClickException(str(error)) from error
     if findings:
         for finding in findings:
             click.echo(f"[{finding.code}] {finding}", err=True)

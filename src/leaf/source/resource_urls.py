@@ -18,7 +18,7 @@ from urllib.parse import quote, unquote
 from pywhatwgurl import URL
 
 from leaf.base.findings import Finding
-from leaf.base.schema import JAVASCRIPT_SUFFIXES, kernel_registry
+from leaf.base.schema import ASSETS, JAVASCRIPT_SUFFIXES, kernel_registry
 from leaf.source.capture_refusals import ArtifactError, artifact_error, capture_finding
 
 
@@ -100,7 +100,22 @@ def resource_reference(
     return resolved, url.search + url.hash
 
 
-PUBLIC_MODULES = tuple(kernel_registry()["$public-modules"]["paths"])
+def _public_modules() -> tuple[str, ...]:
+    spec = kernel_registry()["$public-modules"]
+    return tuple(
+        [
+            *spec["paths"],
+            *(
+                f"{prefix}{path.name}"
+                for prefix in spec["prefixes"]
+                for path in sorted((ASSETS / prefix.lstrip("/")).iterdir())
+                if path.is_file() and path.suffix == ".js"
+            ),
+        ]
+    )
+
+
+PUBLIC_MODULES = _public_modules()
 
 
 def dependency_reference(

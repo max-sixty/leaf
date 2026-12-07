@@ -230,8 +230,7 @@
         "settled": {
           "type": "boolean"
         }
-      },
-      "required": ["id"]
+      }
     },
     "content": "members",
     "awaits": {
@@ -348,7 +347,6 @@
   },
   "lf-chart": {
     "description": "An Observable Plot chart authored with Plot\u2019s API and sized to its place in the page.",
-    "attributes": { "required": ["id"] },
     "content": "data",
     "visual": { "prefixes": ["point:", "axis:", "legend:", "text:"] },
     "height": 400,
@@ -394,7 +392,7 @@
           "pattern": "^(0\\.[0-9]*[1-9][0-9]*|[1-9][0-9]*(\\.[0-9]+)?)$"
         }
       },
-      "required": ["id", "before", "after", "alt"],
+      "required": ["before", "after", "alt"],
       "dependentRequired": {
         "focus-x": ["focus-y", "focus-width", "focus-height"],
         "focus-y": ["focus-x", "focus-width", "focus-height"],
@@ -410,7 +408,6 @@
   },
   "lf-board": {
     "description": "Cards grouped into columns for scanning work and status, with movement and reordering available.",
-    "attributes": { "required": ["id"] },
     "content": "members",
     "space": "available",
     "verbs": {
@@ -482,8 +479,7 @@
           "type": "string",
           "enum": ["page"]
         }
-      },
-      "required": ["id"]
+      }
     },
     "content": "members",
     "views": { "members": "lf-tab" },
@@ -532,7 +528,6 @@
   },
   "lf-parts": {
     "description": "A page made of parts, each laid out by a Layout of its own and shown one at a time, listed down the window's left edge under the page's title.",
-    "attributes": { "required": ["id"] },
     "content": "members",
     "views": { "members": "lf-part", "parts": true },
     "instructions": "Place it as `page-layout.md`, \"A page of parts\", says, giving each `lf-part` one child carrying that part's Layout, such as `<article class=\"layout-column\">`. Put the main current part first. History, threads and versions belong to the whole page. When current work no longer needs a part, remove it, moving any passage an open thread or an unretracted decision is anchored to into a `details` in the relevant part.",
@@ -561,8 +556,7 @@
         "required": {
           "type": "boolean"
         }
-      },
-      "required": ["id"]
+      }
     },
     "content": "markdown",
     "verbatim": true,
@@ -612,7 +606,7 @@
           "minLength": 1
         }
       },
-      "required": ["id", "label"]
+      "required": ["label"]
     },
     "reading-role": "pane",
     "instructions": "For independent scrolling, place the pane as a full-height workspace\u2019s body or a direct cell; elsewhere the page scrolls. Wrap multiple body blocks in one div or section. Use label to name the region accessibly and its header for the visible heading. Put action widgets in the direct footer when they should remain reachable as the body scrolls.",

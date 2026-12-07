@@ -201,7 +201,7 @@ interface HTMLScriptElement {
   lfRenderingState?: typeof import("../runtime/base/rendering.js").renderingState;
   lfObserveQueuedWork?: typeof import("../runtime/lib/queued-work.js").observeQueuedWork;
   lfObserveWidgetPreparations?: typeof import("../runtime/base/rendering.js").observePreparations;
-  lfNativeLayers?: typeof import("../runtime/dom/keyboard/layer-stack.js").nativeLayers;
+  lfNativeLayers?: typeof import("../runtime/dom/layer-stack.js").nativeLayers;
   lfFloatingSelections?: typeof import("../runtime/annotations/annotation-overlay/floating.js").floatingSelections;
 }
 

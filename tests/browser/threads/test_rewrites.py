@@ -18,6 +18,7 @@ from render_harness import (
     consume_browser_errors,
     example_media,
     expect_panel_says,
+    hold_routes,
     holding,
     http_error_console,
     leaf_page,
@@ -1357,36 +1358,36 @@ def test_a_second_rewrite_lands_over_a_first_still_sending(browser, serve):
     resized(page, 1200, 900)
     thread = open_panel_thread(page, mine["id"])
     message = thread.locator(f'.lf-msg[data-lf-event="{mine["id"]}"]')
-    held = []
-    page.route(
-        "**/api/event",
-        lambda route: (
-            held.append(route)
-            if route.request.method == "POST" and not held
-            else route.continue_()
-        ),
-    )
-    editor = message.locator(".lf-msg-editor leaf-text")
-    message.locator(".lf-msg-text").dblclick()
-    page.keyboard.press("ControlOrMeta+a")
-    page.keyboard.type("First.")
-    page.keyboard.press("Enter")
-    holding(page, held, 1, "the first rewrite")
-    expect(message.locator(".lf-msg-text")).to_have_text("First.")
-    message.locator(".lf-msg-text").dblclick()
-    expect(editor).to_be_focused()
-    page.keyboard.press("ControlOrMeta+a")
-    page.keyboard.type("Second.")
-    page.keyboard.press("Enter")
-    held[0].continue_()
-    round_trip(page)
-    edits = [e for e in events_model.read_events(d) if e["kind"] == "edit"]
-    assert [(e["text"], e["base"]) for e in edits] == [
-        ("First.", mine["id"]),
-        ("Second.", edits[0]["id"]),
-    ]
-    expect(message.locator(".lf-msg-kept")).to_have_count(0)
-    page.unroute_all(behavior="wait")
+    seen = False
+
+    def hold_first(route):
+        nonlocal seen
+        if route.request.method == "POST" and not seen:
+            seen = True
+            return True
+        return False
+
+    with hold_routes(page, "**/api/event", when=hold_first) as held:
+        editor = message.locator(".lf-msg-editor leaf-text")
+        message.locator(".lf-msg-text").dblclick()
+        page.keyboard.press("ControlOrMeta+a")
+        page.keyboard.type("First.")
+        page.keyboard.press("Enter")
+        holding(page, held, 1, "the first rewrite")
+        expect(message.locator(".lf-msg-text")).to_have_text("First.")
+        message.locator(".lf-msg-text").dblclick()
+        expect(editor).to_be_focused()
+        page.keyboard.press("ControlOrMeta+a")
+        page.keyboard.type("Second.")
+        page.keyboard.press("Enter")
+        held.pop(0).continue_()
+        round_trip(page)
+        edits = [e for e in events_model.read_events(d) if e["kind"] == "edit"]
+        assert [(e["text"], e["base"]) for e in edits] == [
+            ("First.", mine["id"]),
+            ("Second.", edits[0]["id"]),
+        ]
+        expect(message.locator(".lf-msg-kept")).to_have_count(0)
 
 
 def test_a_second_rewrite_over_a_refused_first_goes_with_it(browser, serve):
@@ -1422,43 +1423,43 @@ def test_a_second_rewrite_over_a_refused_first_goes_with_it(browser, serve):
             later.append(route.request.post_data_json)
             route.continue_()
 
-    page.route("**/api/event", route)
-    editor = message.locator(".lf-msg-editor leaf-text")
-    message.locator(".lf-msg-text").dblclick()
-    page.keyboard.press("ControlOrMeta+a")
-    page.keyboard.type("First.")
-    page.keyboard.press("Enter")
-    holding(page, held, 1, "the first rewrite")
-    message.locator(".lf-msg-text").dblclick()
-    expect(editor).to_be_focused()
-    page.keyboard.press("ControlOrMeta+a")
-    page.keyboard.type("Second.")
-    page.keyboard.press("Enter")
-    # A third over the second names only the second, so it goes by way of it.
-    message.locator(".lf-msg-text").dblclick()
-    expect(editor).to_be_focused()
-    page.keyboard.press("ControlOrMeta+a")
-    page.keyboard.type("Third.")
-    page.keyboard.press("Enter")
+    with hold_routes(page):
+        page.route("**/api/event", route)
+        editor = message.locator(".lf-msg-editor leaf-text")
+        message.locator(".lf-msg-text").dblclick()
+        page.keyboard.press("ControlOrMeta+a")
+        page.keyboard.type("First.")
+        page.keyboard.press("Enter")
+        holding(page, held, 1, "the first rewrite")
+        message.locator(".lf-msg-text").dblclick()
+        expect(editor).to_be_focused()
+        page.keyboard.press("ControlOrMeta+a")
+        page.keyboard.type("Second.")
+        page.keyboard.press("Enter")
+        # A third over the second names only the second, so it goes by way of it.
+        message.locator(".lf-msg-text").dblclick()
+        expect(editor).to_be_focused()
+        page.keyboard.press("ControlOrMeta+a")
+        page.keyboard.type("Third.")
+        page.keyboard.press("Enter")
 
-    attempt = held[0].request.post_data_json["attempt"]
-    with page.expect_response(lambda response: "/api/event" in response.url):
-        held.pop(0).fulfill(
-            status=400,
-            json={
-                "ok": False,
-                "attempt": attempt,
-                "error": "refused before append",
-                "final": True,
-            },
-        )
-    round_trip(page)
-    assert [event for event in later if event.get("kind") == "edit"] == []
-    assert not [e for e in events_model.read_events(d) if e["kind"] == "edit"]
-    expect(message.locator(".lf-msg-text")).to_have_text("Fit the north bracket.")
-    assert stored_draft_text(page, f"rewrite:{mine['id']}") == "Third."
-    consume_browser_errors(page, http_error_console(400))
-    page.unroute_all(behavior="wait")
+        attempt = held[0].request.post_data_json["attempt"]
+        with page.expect_response(lambda response: "/api/event" in response.url):
+            held.pop(0).fulfill(
+                status=400,
+                json={
+                    "ok": False,
+                    "attempt": attempt,
+                    "error": "refused before append",
+                    "final": True,
+                },
+            )
+        round_trip(page)
+        assert [event for event in later if event.get("kind") == "edit"] == []
+        assert not [e for e in events_model.read_events(d) if e["kind"] == "edit"]
+        expect(message.locator(".lf-msg-text")).to_have_text("Fit the north bracket.")
+        assert stored_draft_text(page, f"rewrite:{mine['id']}") == "Third."
+        consume_browser_errors(page, http_error_console(400))
 
 
 def test_a_card_at_the_windows_foot_grows_back_to_how_it_stood(
@@ -1688,26 +1689,23 @@ def test_a_rewrite_saved_in_a_resolved_thread_goes_with_its_thread(browser, serv
     settle = page.locator(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)")
     expect(settle).to_have_accessible_name("Reopen")
     reply = page.locator(PANEL_REPLY)
-    held = []
-    page.route(
-        "**/api/event",
-        lambda route: (
-            held.append(route) if route.request.method == "POST" else route.continue_()
-        ),
-    )
-    message.locator(".lf-msg-text").dblclick()
-    page.keyboard.press("End")
-    page.keyboard.type(" Now.")
-    page.keyboard.press("Enter")
-    holding(page, held, 1, "the rewrite")
-    expect(settle).to_have_accessible_name("Resolve thread")
-    expect(view).to_be_focused()
-    held.pop().continue_()
-    round_trip(page)
-    expect(message.locator(".lf-msg-text")).to_have_text("Fit the north bracket. Now.")
-    expect(view).to_be_focused()
-    expect(reply).to_be_visible()
-    page.unroute_all(behavior="wait")
+    with hold_routes(
+        page, "**/api/event", when=lambda route: route.request.method == "POST"
+    ) as held:
+        message.locator(".lf-msg-text").dblclick()
+        page.keyboard.press("End")
+        page.keyboard.type(" Now.")
+        page.keyboard.press("Enter")
+        holding(page, held, 1, "the rewrite")
+        expect(settle).to_have_accessible_name("Resolve thread")
+        expect(view).to_be_focused()
+        held.pop().continue_()
+        round_trip(page)
+        expect(message.locator(".lf-msg-text")).to_have_text(
+            "Fit the north bracket. Now."
+        )
+        expect(view).to_be_focused()
+        expect(reply).to_be_visible()
 
 
 @pytest.mark.watch_shifts
@@ -1717,31 +1715,26 @@ def test_a_refused_rewrite_puts_the_resolved_thread_back(browser, serve):
     after the input window, so nothing it puts back may move."""
     page, thread, message = _rewrite_surface(browser, serve, "panel", resolved=True)
     settle = page.locator(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)")
-    held = []
-    page.route(
-        "**/api/event",
-        lambda route: (
-            held.append(route) if route.request.method == "POST" else route.continue_()
-        ),
-    )
-    message.locator(".lf-msg-text").dblclick()
-    page.keyboard.press("End")
-    page.keyboard.type(" Now.")
-    page.keyboard.press("Enter")
-    holding(page, held, 1, "the refused rewrite")
-    expect(settle).to_have_accessible_name("Resolve thread")
-    rendered(page)
-    # Chrome reports no shift within 500ms of input, so the refusal lands after it.
-    page.wait_for_function(
-        "at => performance.now() - at > 500", arg=page.evaluate("performance.now()")
-    )
-    held.pop().fulfill(json={"ok": False, "final": True, "error": "Please retry."})
-    round_trip(page)
-    expect(settle).to_have_accessible_name("Reopen")
-    expect(thread).to_be_visible()
-    expect(message.locator(".lf-msg-kept")).to_have_text("unsaved edit")
-    expect_panel_says(page, "Couldn't save the edit — Please retry.")
-    page.unroute_all(behavior="wait")
+    with hold_routes(
+        page, "**/api/event", when=lambda route: route.request.method == "POST"
+    ) as held:
+        message.locator(".lf-msg-text").dblclick()
+        page.keyboard.press("End")
+        page.keyboard.type(" Now.")
+        page.keyboard.press("Enter")
+        holding(page, held, 1, "the refused rewrite")
+        expect(settle).to_have_accessible_name("Resolve thread")
+        rendered(page)
+        # Chrome reports no shift within 500ms of input, so the refusal lands after it.
+        page.wait_for_function(
+            "at => performance.now() - at > 500", arg=page.evaluate("performance.now()")
+        )
+        held.pop().fulfill(json={"ok": False, "final": True, "error": "Please retry."})
+        round_trip(page)
+        expect(settle).to_have_accessible_name("Reopen")
+        expect(thread).to_be_visible()
+        expect(message.locator(".lf-msg-kept")).to_have_text("unsaved edit")
+        expect_panel_says(page, "Couldn't save the edit — Please retry.")
 
 
 def test_a_rewrite_s_late_picture_leaves_a_transcript_the_user_scrolled_away(

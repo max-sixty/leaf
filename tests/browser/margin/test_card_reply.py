@@ -18,6 +18,7 @@ from render_cases_interaction import (
 from render_cases_layout import solid_png
 from render_harness import (
     example_media,
+    hold_routes,
     holding,
     leaf_page,
     margins_laid_out,
@@ -2505,38 +2506,35 @@ def test_a_send_keeps_the_edge_its_card_holds(browser, serve, size, how):
 
     before = observe()
     send = preview.locator(".lf-thread-reply .lf-compose-submit")
-    held = []
-
-    def hold_reply(route):
-        if route.request.post_data_json["kind"] == "reply":
-            held.append(route)
+    with hold_routes(
+        page,
+        "**/api/event",
+        when=lambda route: route.request.post_data_json["kind"] == "reply",
+    ) as held:
+        begin()
+        if how == "key":
+            editor.press("Enter")
         else:
-            route.continue_()
+            send.click()
+        holding(page, held, 1, "the reply")
+        expect(preview.locator(".lf-msg").last).to_contain_text("Third point.")
+        expect(preview.locator(".lf-msg").last).to_have_attribute("aria-busy", "true")
+        rendered(page)
+        expect(preview.locator(".lf-page-thread")).to_be_focused()
+        page.wait_for_function("replyMotion.frames.some(frame => frame.pending)")
+        below = before["side"] == "below"
+        pending = finish(before, "top" if below else "editorFoot")
+        assert pending["editorTop"] > before["editorTop"] + 20, (before, pending)
 
-    page.route("**/api/event", hold_reply)
-    begin()
-    if how == "key":
-        editor.press("Enter")
-    else:
-        send.click()
-    holding(page, held, 1, "the reply")
-    expect(preview.locator(".lf-msg").last).to_contain_text("Third point.")
-    expect(preview.locator(".lf-msg").last).to_have_attribute("aria-busy", "true")
-    rendered(page)
-    expect(preview.locator(".lf-page-thread")).to_be_focused()
-    page.wait_for_function("replyMotion.frames.some(frame => frame.pending)")
-    below = before["side"] == "below"
-    pending = finish(before, "top" if below else "editorFoot")
-    assert pending["editorTop"] > before["editorTop"] + 20, (before, pending)
-
-    # Admission names the same turn; its later sizing passes keep the same edge.
-    begin()
-    held.pop().continue_()
-    round_trip(page)
-    expect(preview.locator(".lf-msg").last).not_to_have_attribute("aria-busy", "true")
-    page.wait_for_function("replyMotion.frames.some(frame => !frame.pending)")
-    accepted = finish(pending, "top", "foot", "editorTop", "editorFoot")
-    page.unroute_all(behavior="wait")
+        # Admission names the same turn; its later sizing passes keep the same edge.
+        begin()
+        held.pop().continue_()
+        round_trip(page)
+        expect(preview.locator(".lf-msg").last).not_to_have_attribute(
+            "aria-busy", "true"
+        )
+        page.wait_for_function("replyMotion.frames.some(frame => !frame.pending)")
+        accepted = finish(pending, "top", "foot", "editorTop", "editorFoot")
 
     # A later answer shows at once, growing the card at the edge it doesn't hold: up
     # over the words, the reply staying where it stands, and down past the reply under

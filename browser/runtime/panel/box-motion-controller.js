@@ -18,7 +18,7 @@ import { setScroll } from "../dom/arrivals.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
 import { onCurrentLocation } from "../dom/focus.js";
 import { announceRoom, declareCover, declareRestClip } from "../dom/geometry.js";
-import { nativeModalAdmits } from "../dom/keyboard/layer-stack.js";
+import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { createHeightTransition, playMotion, tweenMotion } from "../dom/motion.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { atLayoutPrecision, layoutPx } from "../lib/keeps.js";

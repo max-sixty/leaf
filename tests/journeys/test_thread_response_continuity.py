@@ -5,6 +5,7 @@ from playwright.sync_api import expect
 from render_cases_navigation import source_revision
 from render_harness import (
     consume_browser_errors,
+    hold_routes,
     leaf_page,
     open_page,
     round_trip,
@@ -501,151 +502,148 @@ def test_refused_reply_retains_its_live_foot(browser, serve, place):
         page.locator("#continuity-scroll").evaluate(
             "body => body.setAttribute('data-lf-scroll', 'continuity')"
         )
-    held = []
-
-    def hold(route):
-        if route.request.post_data_json["kind"] == "reply":
-            held.append(route)
-        else:
-            route.continue_()
-
-    page.route("**/api/event", hold)
-    words = "  Preserve this newer thought.\nIts spaces matter.  "
-    write(draft, words)
-    page.keyboard.press("Enter")
-    holding(page, held, 1, "the reply that will be refused")
-    rendered(page)
-    if place == "nested-end":
-        page.locator("#continuity-scroll").evaluate(
-            "node => {node.scrollTop = node.scrollHeight}"
-        )
-        scroll_settled(page, "#continuity-scroll")
-    attempt = held[0].request.post_data_json["attempt"]
-    assert held[0].request.post_data_json["parent"] == parent
-
-    def pose():
-        return owner.evaluate("""node => {
-          const rect = subject => {
-            const {left, top, bottom} = subject.getBoundingClientRect();
-            return {left, top, bottom, centerY: (top + bottom) / 2};
-          };
-          // An empty diff reply rests as the Reply field, without a visible button, and
-          // so does the panel's once its send has landed the user on the thread's view.
-          const press = [...node.querySelectorAll('.lf-compose-submit, .lf-compose-dictate')]
-            .find(button => button.checkVisibility());
-          const action = press ?? node.querySelector('leaf-text');
-          const pose = {action: {...rect(action), press: Boolean(press)},
-            tail: rect(document.querySelector('#continuity-tail'))};
-          const close = document.querySelector('.lf-margin-preview-close');
-          if (close?.checkVisibility()) pose.close = rect(close);
-          const popup = node.closest('.lf-margin-preview');
-          if (popup) {
-            const bounds = popup.getBoundingClientRect();
-            const fits = rect => rect.left >= bounds.left && rect.right <= bounds.right
-              && rect.top >= bounds.top && rect.bottom <= bounds.bottom;
-            const field = node.querySelector('leaf-text').getBoundingClientRect();
-            if (!fits(field) || !fits(action.getBoundingClientRect()))
-              throw new Error('the floating reply exceeds its allocated card');
-          }
-          return pose;
-        }""")
-
-    pending = pose()
-    assert 0 < pending["action"]["top"] < pending["action"]["bottom"] < 900
-    # The refusal arrives as news, past the browser's window for the user's last
-    # input, so the shift watch reads whatever it moves as moved without input.
-    page.wait_for_timeout(600)
-    held.pop().fulfill(
-        status=400,
-        json={
-            "ok": False,
-            "attempt": attempt,
-            "error": "refused before append",
-            "final": True,
-        },
-    )
-    round_trip(page)
-    rendered(page)
-    if place == "panel":
-        # The panel's view gives the refused turn's room back, and its field grows to
-        # show the words handed back whole, as typing grows it: the view's head and the
-        # row over the field move, and nothing outside the panel does (browser/AGENTS.md,
-        # "The page holds still under the user's aim").
-        def carried_in_panel(problem):
-            return problem.code == "moved-without-input" and any(
-                path and "lf-fp-" in path[-1] for path in problem.values["beside"]
+    with hold_routes(
+        page,
+        "**/api/event",
+        when=lambda route: route.request.post_data_json["kind"] == "reply",
+    ) as held:
+        words = "  Preserve this newer thought.\nIts spaces matter.  "
+        write(draft, words)
+        page.keyboard.press("Enter")
+        holding(page, held, 1, "the reply that will be refused")
+        rendered(page)
+        if place == "nested-end":
+            page.locator("#continuity-scroll").evaluate(
+                "node => {node.scrollTop = node.scrollHeight}"
             )
+            scroll_settled(page, "#continuity-scroll")
+        attempt = held[0].request.post_data_json["attempt"]
+        assert held[0].request.post_data_json["parent"] == parent
 
-        consume_browser_errors(page, http_error_console(400), carried_in_panel)
-        assert draft.evaluate("node => node.scrollHeight <= node.clientHeight + 0.5")
-        restored = pose()
-        for node in pending:
-            if node == "action" and not pending[node]["press"]:
-                # The send landed the user on the view, so nothing stood in the
-                # reply's corner, and the words handed back bring no Send until the
-                # user is back in the reply.
-                continue
-            # Dictate and Send share an aim, but Send is shorter under a mouse.
-            edges = ("left", "centerY") if node == "action" else pending[node]
-            for edge in edges:
-                assert abs(restored[node][edge] - pending[node][edge]) < 0.5, (
+        def pose():
+            return owner.evaluate("""node => {
+              const rect = subject => {
+                const {left, top, bottom} = subject.getBoundingClientRect();
+                return {left, top, bottom, centerY: (top + bottom) / 2};
+              };
+              // An empty diff reply rests as the Reply field, without a visible button, and
+              // so does the panel's once its send has landed the user on the thread's view.
+              const press = [...node.querySelectorAll('.lf-compose-submit, .lf-compose-dictate')]
+                .find(button => button.checkVisibility());
+              const action = press ?? node.querySelector('leaf-text');
+              const pose = {action: {...rect(action), press: Boolean(press)},
+                tail: rect(document.querySelector('#continuity-tail'))};
+              const close = document.querySelector('.lf-margin-preview-close');
+              if (close?.checkVisibility()) pose.close = rect(close);
+              const popup = node.closest('.lf-margin-preview');
+              if (popup) {
+                const bounds = popup.getBoundingClientRect();
+                const fits = rect => rect.left >= bounds.left && rect.right <= bounds.right
+                  && rect.top >= bounds.top && rect.bottom <= bounds.bottom;
+                const field = node.querySelector('leaf-text').getBoundingClientRect();
+                if (!fits(field) || !fits(action.getBoundingClientRect()))
+                  throw new Error('the floating reply exceeds its allocated card');
+              }
+              return pose;
+            }""")
+
+        pending = pose()
+        assert 0 < pending["action"]["top"] < pending["action"]["bottom"] < 900
+        # The refusal arrives as news, past the browser's window for the user's last
+        # input, so the shift watch reads whatever it moves as moved without input.
+        page.wait_for_timeout(600)
+        held.pop().fulfill(
+            status=400,
+            json={
+                "ok": False,
+                "attempt": attempt,
+                "error": "refused before append",
+                "final": True,
+            },
+        )
+        round_trip(page)
+        rendered(page)
+        if place == "panel":
+            # The panel's view gives the refused turn's room back, and its field grows to
+            # show the words handed back whole, as typing grows it: the view's head and the
+            # row over the field move, and nothing outside the panel does (browser/AGENTS.md,
+            # "The page holds still under the user's aim").
+            def carried_in_panel(problem):
+                return problem.code == "moved-without-input" and any(
+                    path and "lf-fp-" in path[-1] for path in problem.values["beside"]
+                )
+
+            consume_browser_errors(page, http_error_console(400), carried_in_panel)
+            assert draft.evaluate(
+                "node => node.scrollHeight <= node.clientHeight + 0.5"
+            )
+            restored = pose()
+            for node in pending:
+                if node == "action" and not pending[node]["press"]:
+                    # The send landed the user on the view, so nothing stood in the
+                    # reply's corner, and the words handed back bring no Send until the
+                    # user is back in the reply.
+                    continue
+                # Dictate and Send share an aim, but Send is shorter under a mouse.
+                edges = ("left", "centerY") if node == "action" else pending[node]
+                for edge in edges:
+                    assert abs(restored[node][edge] - pending[node][edge]) < 0.5, (
+                        pending,
+                        restored,
+                    )
+        else:
+            # A card gives the refused turn's room back too, and its field grows to show
+            # the words whole: the reply box, and the page after it, move. A margin card
+            # holds its top through a send (`keptLine`, thread-preview.js), so its reply
+            # box rises into that room while its head row stands still.
+            def carried_by_card(problem):
+                return problem.code == "moved-without-input" and any(
+                    path
+                    and path[-1].startswith(
+                        ("div.lf-thread-reply", "lf-diff#patch", "p#continuity-tail")
+                    )
+                    for path in [problem.values["node"], *problem.values["beside"]]
+                )
+
+            consume_browser_errors(page, http_error_console(400), carried_by_card)
+            assert shows_whole(draft)
+            restored = pose()
+            if "close" in pending:
+                assert abs(restored["close"]["top"] - pending["close"]["top"]) < 0.5, (
                     pending,
                     restored,
                 )
-    else:
-        # A card gives the refused turn's room back too, and its field grows to show
-        # the words whole: the reply box, and the page after it, move. A margin card
-        # holds its top through a send (`keptLine`, thread-preview.js), so its reply
-        # box rises into that room while its head row stands still.
-        def carried_by_card(problem):
-            return problem.code == "moved-without-input" and any(
-                path
-                and path[-1].startswith(
-                    ("div.lf-thread-reply", "lf-diff#patch", "p#continuity-tail")
-                )
-                for path in [problem.values["node"], *problem.values["beside"]]
-            )
-
-        consume_browser_errors(page, http_error_console(400), carried_by_card)
-        assert shows_whole(draft)
-        restored = pose()
-        if "close" in pending:
-            assert abs(restored["close"]["top"] - pending["close"]["top"]) < 0.5, (
-                pending,
-                restored,
-            )
-    assert draft.evaluate("node => node.value") == words
-    assert stored_draft_text(page, f"reply:{parent}") == words
-    assert not [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "reply"
-    ]
-    # The refusal covers the words it gave back in their box, wherever it stands. The
-    # first Enter there only uncovers them, so nothing is sent unseen; the next sends.
-    cover = draft.locator("xpath=following-sibling::p[@class='lf-compose-error']")
-    expect(cover).to_contain_text("refused before append")
-    draft.focus()
-    expect(draft).to_be_focused()
-    page.keyboard.press("Enter")
-    expect(cover).to_be_hidden()
-    page.keyboard.press("Enter")
-    holding(page, held, 1, "the refused reply's retry")
-    assert held[0].request.post_data_json["attempt"] == attempt
-    held.pop().continue_()
-    round_trip(page)
-    rendered(page)
-    replies = [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "reply"
-    ]
-    assert len(replies) == 1
-    assert (replies[0]["parent"], replies[0]["text"], replies[0]["attempt"]) == (
-        parent,
-        words,
-        attempt,
-    )
-    assert draft.evaluate("node => node.value") == ""
-    pose()
-    page.unroute_all(behavior="wait")
+        assert draft.evaluate("node => node.value") == words
+        assert stored_draft_text(page, f"reply:{parent}") == words
+        assert not [
+            event
+            for event in events_model.read_events(serve.page_dir)
+            if event["kind"] == "reply"
+        ]
+        # The refusal covers the words it gave back in their box, wherever it stands. The
+        # first Enter there only uncovers them, so nothing is sent unseen; the next sends.
+        cover = draft.locator("xpath=following-sibling::p[@class='lf-compose-error']")
+        expect(cover).to_contain_text("refused before append")
+        draft.focus()
+        expect(draft).to_be_focused()
+        page.keyboard.press("Enter")
+        expect(cover).to_be_hidden()
+        page.keyboard.press("Enter")
+        holding(page, held, 1, "the refused reply's retry")
+        assert held[0].request.post_data_json["attempt"] == attempt
+        held.pop().continue_()
+        round_trip(page)
+        rendered(page)
+        replies = [
+            event
+            for event in events_model.read_events(serve.page_dir)
+            if event["kind"] == "reply"
+        ]
+        assert len(replies) == 1
+        assert (replies[0]["parent"], replies[0]["text"], replies[0]["attempt"]) == (
+            parent,
+            words,
+            attempt,
+        )
+        assert draft.evaluate("node => node.value") == ""
+        pose()

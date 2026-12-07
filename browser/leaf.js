@@ -76,7 +76,7 @@ import "./runtime/panel/page-about.js";
 // import.
 import "./runtime/age.js";
 
-import { nativeLayers } from "./runtime/dom/keyboard/layer-stack.js";
+import { nativeLayers } from "./runtime/dom/layer-stack.js";
 import { mountPreviews } from "./runtime/annotations/preview.js";
 
 import { goToHintLayer, goToJumps } from "./runtime/panel/page-keys/go-to-sequence.js";

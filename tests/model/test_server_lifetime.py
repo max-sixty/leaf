@@ -28,6 +28,7 @@ from interact_support import (
     fixture_service,
     neighbour_page,
     read_record,
+    record_claim,
     serving,
     vendored_at_another_protocol,
     wait_for,
@@ -924,15 +925,21 @@ PROCESS_LISTING_REFUSED = (
 )
 
 
-def test_server_run_persistent_refuses_to_adopt_a_session_server(page_dir):
-    """A stated lifetime contradicted by the running server is refused with the
-    way out named, exactly as a stated `--host` is — not silently ignored."""
+@pytest.mark.parametrize("subcommand", ["start", "run"])
+def test_server_persistent_refuses_held_page_before_stopping(
+    page_dir, monkeypatch, subcommand
+):
+    """`--lifetime persistent` on a page held by another live session refuses before
+    stopping the running server, on both `server start` and `server run`."""
     serving(page_dir, 1, "session")
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "other-session")
+    record_claim(page_dir, id="live-owner", pid=os.getpid())
     result = CliRunner().invoke(
-        cli_model.cli, ["server", "run", "--lifetime", "persistent", str(page_dir)]
+        cli_model.cli, ["server", subcommand, "--lifetime", "persistent", str(page_dir)]
     )
     assert result.exit_code != 0
-    assert "server stop" in result.output
+    assert "leaf page claim" in result.output
+    assert read_record(page_dir / "service.json")["enabled"] is True
 
 
 # A server a Leaf of another `SERVICE` shape started: it holds the serving lease

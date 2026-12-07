@@ -67,7 +67,8 @@ _REQUEST_FRAME = "() => globalThis.__leafRenderDriver?.requestFrame() ?? null"
 _FRAME_PRESENTED = "asked => globalThis.__leafRenderDriver.framePresented(asked)"
 _RENDERING_SETTLED = """facts => {
   const state = globalThis.__leafRenderDriver.renderingState();
-  return (facts ?? Object.keys(state)).every(fact => state[fact]);
+  return (facts ?? Object.keys(state)).every(fact => state[fact])
+    && (!window.lfInputRenderingOpen || !window.lfInputRenderingOpen());
 }"""
 
 
@@ -323,7 +324,9 @@ def rendered(page, *, facts: tuple[str, ...] | None = None) -> None:
     deliberately holding a preparation. A read after a coalesced repaint, however many
     updates that repaint chains through, waits here instead of guessing a count. One
     whole update passes first, so a change no Leaf callback took part in — a wheel, a
-    resize — has had its turn to unsettle the reading.
+    resize — has had its turn to unsettle the reading. When `shift_watch.js` is loaded,
+    it also waits until any open input rendering (`window.lfInputRenderingOpen()`) has
+    closed so a subsequent passive move is attributed on its own frame.
 
     Work that re-queues itself on every update never settles: a fold held
     mid-animation keeps its place hold correcting each frame. Wait `one_frame` there.

@@ -69,7 +69,7 @@ import {
   closeNativeLayer,
   dismissPopoversOutside,
   nativeLayers,
-} from "../../dom/keyboard/layer-stack.js";
+} from "../../dom/layer-stack.js";
 import {
   bindings,
   declaredBindings,
@@ -1082,6 +1082,7 @@ export const CommandReference = Html.component({
           .attr("id", "lf-quick-keyboard-label")
           .children("Quick keyboard shortcuts"),
         h.small
+          .class("lf-command-reference-help")
           .attr("id", "lf-quick-keyboard-help")
           .children("Use letters, numbers and symbols for Leaf actions."),
       ),
@@ -1229,7 +1230,7 @@ function showCommandReference(
     // stands on `body`, which is not a place to be given back — focusing it resets the
     // browser's sequential focus navigation starting point to the top of the document,
     // and the user who opened the reference four screens down would Tab from there.
-    // A popover opened while nothing held focus lets go as it closes (dom/keyboard/layer-stack.js),
+    // A popover opened while nothing held focus lets go as it closes (dom/layer-stack.js),
     // so that user reads as standing on `body` here too.
     openLayer(commandReferenceDialog);
     commandReferenceReturn = returnTo ?? openerOf(commandReferenceDialog);

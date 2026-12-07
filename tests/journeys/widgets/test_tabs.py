@@ -5,6 +5,7 @@ from browser.widgets.test_tabs import ROOT_PARTS_PAGE, ROOT_TABS_PAGE
 from playwright.sync_api import expect
 from render_harness import (
     displayed,
+    hold_routes,
     leaf_page,
     open_page,
     resized,
@@ -558,22 +559,15 @@ def test_wide_evidence_in_a_part_takes_the_room_it_would_on_a_page_of_its_own(
         page.close()
         assert alone_at == at, (state, alone_at, at)
 
-    boot = []
     context = browser.new_context(viewport={"width": 1600, "height": 900})
     page = context.new_page()
-    page.route("**/leaf.js", lambda route: boot.append(route))
-    try:
+    with hold_routes(page, "**/leaf.js") as boot:
         with page.expect_request("**/leaf.js"):
             page.goto(serve(parts), wait_until="commit")
         displayed(page)
         assert boot, "the runtime was not held"
         first = page.evaluate(measure)
-        boot.pop().continue_()
-        wait_until_ready(page)
-    finally:
-        for route in boot:
-            route.continue_()
-        page.unroute_all(behavior="wait")
+    wait_until_ready(page)
     desktop = page.evaluate(measure)
     assert desktop == first
     boxed("desktop", desktop)

@@ -36,6 +36,8 @@
       "--lf-code-chrome",
       "--lf-code-indent",
       "--lf-code-ink",
+      "--lf-code-inline-bg",
+      "--lf-code-inline-pad",
       "--lf-code-inline-size",
       "--lf-code-line",
       "--lf-code-muted",

@@ -505,7 +505,7 @@ a {
 code,
 samp,
 kbd {
-  background: var(--lf-chip);
+  background: var(--lf-code-inline-bg);
   border-radius: var(--lf-r-s);
   padding: var(--lf-code-inline-pad);
   font-size: var(--lf-code-inline-size);
@@ -519,6 +519,7 @@ kbd {
 kbd {
   border: 1px solid var(--lf-border);
   background: var(--lf-chip);
+  padding: 1px 5px;
 }
 
 /* A page of parts' header shares the sidebar's width and height with its list of parts.

@@ -302,7 +302,7 @@ lf-text-document .lf-text-document-listing::after {
    (lf-text-document.js, `holdSource`), so switching keeps the strip and following page
    still. */
 lf-text-document[preview] .lf-text-document-view {
-  background: var(--lf-paper);
+  background: var(--lf-ground);
 }
 lf-text-document[preview] .lf-text-document-view > lf-tabs {
   margin: 0;

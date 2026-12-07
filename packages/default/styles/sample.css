@@ -196,7 +196,7 @@ lf-sample:has(
   inset: 0 0 auto;
   z-index: 1;
   white-space: normal;
-  background: var(--lf-paper);
+  background: var(--lf-ground);
   border-bottom: 1px solid var(--lf-border);
 }
 .lf-sample-frame {

@@ -772,7 +772,7 @@ lf-options:has(
     }
   }
   /* `across` sets an lf-options' options in one row where each gets at least its minimum
-   * width (14rem for titled cards, 9.5rem for compact bare-label options), and stacks
+   * width (14rem for titled cards, 11rem for compact bare-label options), and stacks
    * them all where they don't, so no option is left alone on a second row; seven or more
    * always stack. It takes the holder's width rather than the reading column's.
    *
@@ -802,7 +802,7 @@ lf-options:has(
   @scope (lf-options) to ([data-lf-authored]) {
     :scope[across]:not([settled]):not(:where([data-lf-exhibit]) *) {
       --lf-option-count: 99;
-      --lf-options-cell-min: 9.5rem;
+      --lf-options-cell-min: 11rem;
       &:has(
         > lf-option:where([label]),
         > :where([data-lf-gen]) > :where([data-lf-form="card"])

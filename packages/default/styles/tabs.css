@@ -242,7 +242,7 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
   @scope (html[data-lf-interactive]) {
     /* :where keeps the frame face below the generic edge trim's specificity. */
     :where(lf-tabs[data-lf-views]) {
-      margin: var(--lf-sp-4) 0 32px;
+      margin: var(--lf-sp-4) 0 var(--lf-sp-5);
       border: 1px solid var(--lf-border);
       border-radius: var(--lf-r);
       --lf-ground: var(--lf-card);
@@ -1093,7 +1093,7 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
             padding: calc(var(--lf-sp-4) - var(--lf-focus-ring-room)) 8px var(--lf-sp-4);
             border-bottom: 0;
             border-radius: 0;
-            --lf-tabstrip-bg: var(--lf-paper);
+            --lf-tabstrip-bg: var(--lf-ground);
           }
         }
         @container lf-shell (width < 44rem) {
@@ -1167,7 +1167,7 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
       }
       :where(:scope:is(lf-tabs)) {
         --lf-tab-end: 0px;
-        margin-block: 0 32px;
+        margin-block: 0 var(--lf-sp-5);
         border: 0;
         border-radius: 0;
         background: transparent;
@@ -1177,7 +1177,7 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
       :scope:is(lf-tabs) > [data-lf-gen] > .lf-tabs-view > .lf-tabstrip {
         border-radius: 0;
         --lf-tabstrip-pad: 0px;
-        --lf-tabstrip-bg: var(--lf-paper);
+        --lf-tabstrip-bg: var(--lf-ground);
       }
       :scope:is(lf-tabs) > lf-tab:not([hidden]),
       :scope:is(lf-tabs) > [data-lf-authored] > lf-tab:not([hidden]),

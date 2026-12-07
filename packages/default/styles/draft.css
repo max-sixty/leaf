@@ -30,23 +30,20 @@ lf-draft > .lf-markdown-body {
   white-space: normal;
 }
 /* A draft's body stands its blocks as its field draws their lines
-   (annotations/composing/text-field.js): one line of its words for each blank line the
-   source leaves before a block, as the renderer counts them (lib/markdown.js,
-   `data-lf-gap`), and touching where it leaves none, the space standing once on the
-   outermost block that opens there. A quote and a table keep no room above or below
+   (annotations/composing/text-field.js): one gap (`--lf-file-gap`, the room the field
+   gives a blank line) for each blank line the source leaves before a block, as the
+   renderer counts them (lib/markdown.js, `data-lf-gap`), and touching where it leaves
+   none, the space standing once on the outermost block that opens there. A quote and a table keep no room above or below
    their rows, as their rows have none in the field, and a code block keeps a code
    line above and below its code, where the field draws its fences. So the field has
    no gap to imitate and opening it moves no word. A page's own rules never reach the
    field, so these are important: none of them spaces the body otherwise. The body
    of the server's first paint (`lf-draft > .lf-markdown-body`) carries the same
    counts, so the body stands as it will once the module draws it. */
-@property --lf-draft-line {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
+lf-draft {
+  --lf-file-gap: 13px;
 }
 lf-draft .lf-markdown-body {
-  --lf-draft-line: 1lh;
   & :is(p, h1, h2, h3, h4, h5, h6, ul, ol, li, blockquote, pre, table, hr) {
     margin-block: 0 !important;
   }
@@ -59,7 +56,7 @@ lf-draft .lf-markdown-body {
   }
   & [data-lf-gap] {
     margin-block-start: calc(
-      attr(data-lf-gap type(<integer>), 0) * var(--lf-draft-line)
+      attr(data-lf-gap type(<integer>), 0) * var(--lf-file-gap)
     ) !important;
   }
 }

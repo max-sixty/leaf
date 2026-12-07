@@ -37,8 +37,8 @@
  * table in the table's type, as the body's reading face does (prose-face.css), and a
  * quote and a code block at the theme's insets, as the body does (rendered.css).
  *
- * Every line of the source is a row, and every blank line a row of the words' height,
- * so each Return shows a line, and Return on a blank line or before a paragraph's
+ * Every line of the source is a row, and every blank line a row as tall as the gap its
+ * owner sets for one (`--lf-file-gap`), or the words' line, so each Return shows a row, and Return on a blank line or before a paragraph's
  * first words leaves the caret with a blank line on each side, where the words typed
  * next stand as a paragraph of their own (`newLine`). The user chose this for how
  * dependable it is: a line's height follows from the words alone, so no caret move,
@@ -286,6 +286,7 @@ sheet.replaceSync(`
     & .lf-md-h5 { font-size: 0.83em; }
     & .lf-md-h6 { font-size: 0.67em; }
     & .lf-md-table { font-size: var(--lf-t-5); }
+    & .cm-line.lf-md-gap { line-height: var(--lf-file-gap); }
   }
   .lf-md-link { color: var(--lf-accent); text-decoration: underline var(--lf-link-underline);
     text-underline-offset: var(--lf-link-underline-offset); }

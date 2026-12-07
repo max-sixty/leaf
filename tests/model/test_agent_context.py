@@ -576,13 +576,16 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
     embedded = harness_base_model.EmbeddedHarness("s1", "Codex", pid=1)
     delivery_framing = {
         "inline_opening": delivery_model.INLINE_OPENING,
-        "pointer_opening_one": hook_transport.pointer_opening(
-            {"id": "<delivery>", "batches": [{"page": str(page), "events": [{}]}]}
+        "pointer_context_one": delivery_model.pointer_context(
+            {"id": "1111111122222222", "batches": [{"page": str(page), "events": [{}]}]}
         ),
-        "pointer_opening_many": hook_transport.pointer_opening(
-            {"id": "<delivery>", "batches": [{"page": str(page), "events": [{}, {}]}]}
+        "pointer_context_many": delivery_model.pointer_context(
+            {
+                "id": "1111111122222222",
+                "batches": [{"page": str(page), "events": [{}, {}]}],
+            }
         ),
-        "pointer_xml": delivery_model.delivery_pointer_prompt("1111111122222222"),
+        "pointer_xml": delivery_model.delivery_pointer_xml("1111111122222222"),
         "pointer_acknowledgement": delivery_model.pointer_acknowledgement(
             "1111111122222222"
         ),

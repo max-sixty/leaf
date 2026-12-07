@@ -59,9 +59,7 @@ the final chat reply; a host starting the task on the page has already handed it
 `leaf server start` connects delivery even when already running and restarts a stopped
 adapter; follow any refusal before handing over.
 
-Hooks offer JSON or a pointer mid-turn; while idle, the adapter queues a `leaf-delivery`
-pointer or starts a turn with `leaf_delivery` tool output in an open desktop/hosted chat. A
-retried delivery's `leaf delivery ack` says if an earlier turn picked it up and what it still
+A retried delivery's `leaf delivery ack` says if an earlier turn picked it up and what it still
 owes — do not redo that work. Codex without `codex queue` refuses queue connections.
 
 In Codex's `workspace-write` sandbox, run `leaf` through the `leaf` MCP server's `run` tool

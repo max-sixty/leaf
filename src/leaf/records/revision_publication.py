@@ -40,6 +40,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, NamedTuple
 
 from leaf.base.files import latest_revision, list_revisions
+from leaf.base.state import now_iso
 from leaf.log.projection import page_reading
 from leaf.log.replaced_versions import replaced
 from leaf.records.authored_checks.source_history import (
@@ -51,9 +52,11 @@ from leaf.records.event_contracts import (
     OpenTransaction,
     append_admitted,
     append_all_admitted,
+    new_event_id,
 )
 from leaf.records.page_view import CandidatePageView
 from leaf.source.revision_artifact import (
+    artifact_name,
     publish_artifact,
     read_revision,
     stage_artifact,
@@ -131,6 +134,37 @@ def finish_publications(page: OpenTransaction, publications: list[dict]) -> None
         publish_artifact(page.page_dir, event["publication"], reading)
 
 
+def replacement(events: list, checked: SourceCheck) -> dict:
+    """What the event naming `checked`'s revision records of the live revision it
+    replaces (`replaced_versions`), read on `events`; nothing where none is live."""
+    if not checked.revision.active:
+        return {}
+    previous = page_reading(checked.revision.previous, events, checked.revision.active)
+    return {"replaced": replaced(previous, checked.reading)}
+
+
+def prospective_activation(events: list, checked: SourceCheck) -> dict | None:
+    """The `activation` that putting `checked`'s new revision live would append to
+    `events`, stamped as admission would stamp it, for a reading that shows the
+    candidate as live; None where it is the live revision or replaces none."""
+    history = replacement(events, checked)
+    if checked.revision.unchanged or not history:
+        return None
+    revision = checked.revision.candidate
+    assert checked.artifact is not None
+    return {
+        "id": new_event_id(events),
+        "seq": (events[-1]["seq"] if events else 0) + 1,
+        "ts": now_iso(),
+        "author": "page",
+        "kind": "activation",
+        "attention": False,
+        "revision": revision,
+        "publication": artifact_name(revision, checked.artifact),
+        **history,
+    }
+
+
 def _publish_checked_source(page, checked, event=None, *, follow: Sequence[dict] = ()):
     activation = planned_activation(page.page_dir, checked)
     if activation.error:
@@ -149,18 +183,7 @@ def _publish_checked_source(page, checked, event=None, *, follow: Sequence[dict]
         if publication
         else None
     )
-    history = (
-        {
-            "replaced": replaced(
-                page_reading(
-                    checked.revision.previous, page.events, checked.revision.active
-                ),
-                checked.reading,
-            )
-        }
-        if publication and checked.revision.active
-        else {}
-    )
+    history = replacement(page.events, checked) if publication else {}
     if event is not None:
         event = {
             **event,

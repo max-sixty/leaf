@@ -1218,6 +1218,39 @@ def test_a_drop_made_before_its_column_was_translated_is_refused(page_dir):
     assert refused_on(refused.value).code == "stale-move"
 
 
+def test_a_render_check_shows_the_board_as_publishing_will(page_dir, monkeypatch):
+    """The user dropped x right after a. `page check --render` on a source that
+    adds n above shows x right after a, as publishing that source then does: the
+    check serves the candidate with the ranks putting it live translates."""
+    from leaf.pages.render_gate import command as render_command
+    from leaf.pages.validation.command import check_page
+
+    class Served(Exception):
+        pass
+
+    snapshots = []
+
+    def served(_page_dir, snapshot, **_):
+        snapshots.append(snapshot)
+        raise Served
+
+    _drop_x_between_a_and_b(page_dir)
+    _write_board(page_dir, "naxbc")
+    monkeypatch.setattr(render_command, "browser_check", served)
+    with pytest.raises(Served):
+        check_page(page_dir, render=True)
+    page = snapshots[0].context.work.durable.page
+    shown = projection_model.folded_positions(
+        "b1",
+        "move",
+        {"within": "lf-column"},
+        projection_model.AuthoredOrders.read(page.reading),
+        page.projection,
+    )["c-todo"]
+    publish(page_dir)
+    assert shown == _todo_order(page_dir) == ["n", "a", "x", "b", "c"]
+
+
 def test_a_version_that_copies_the_board_shows_it_unchanged(page_dir):
     """The user moved a between b and c, then b to the end, so the board reads
     a c b. A version that writes exactly that shows it unchanged."""

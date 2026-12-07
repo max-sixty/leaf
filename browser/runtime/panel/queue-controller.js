@@ -1154,12 +1154,15 @@ export function createQueueController({
       }
     }
     // The drawing grows the card after it was fitted, so it is fitted again once the
-    // drawing lands (`fitOpened`).
-    if (draw)
+    // drawing lands (`fitOpened`), while nothing the user did since, such as scrolling
+    // to another card, has superseded the opening (dom/user-intent.js).
+    if (draw) {
+      const intent = retainUserIntent();
       void presentQueue().then(() => {
-        fitting = true;
+        if (intent()) fitting = true;
         void paint();
       });
+    }
   }
 
   function afterCommit() {

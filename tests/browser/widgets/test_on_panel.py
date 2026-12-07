@@ -1066,6 +1066,81 @@ def test_a_choice_in_a_thread_the_page_shows_stays_there_with_on_me_open(
     expect(thread.locator("#ship-friday")).to_have_attribute("selected", "")
 
 
+KIT_PAGE = leaf_page(
+    "a long kit list",
+    '<h1 id="title">Kit</h1><p id="lead">Preparation.</p>'
+    + "".join(_ask(f"part-{n}", "h2") for n in range(1, 21)),
+)
+
+
+def test_a_done_card_drawn_late_leaves_the_card_the_reader_scrolled_to(browser, serve):
+    """A card opened under Done is fitted into the list's view again once its message
+    draws, while opening it is still the reader's latest act. A message that finishes
+    drawing after the reader has scrolled to another card, as one whose diff waits on
+    its syntax grammar does, leaves that card where it stood rather than scrolling the
+    list back to the Done card."""
+    url = serve(KIT_PAGE)
+    page = open_page(browser, url)
+    resized(page, 1000, 560)
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "text": "Ship this change?\n\n"
+            '<lf-options id="ship"><lf-option id="ship-yes">Yes</lf-option>'
+            '<lf-option id="ship-no">No</lf-option></lf-options>\n\n'
+            '<lf-diff id="review" source="review-patch"></lf-diff>',
+        },
+    )
+    # The message binds the diff's source, so its data is set after it.
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "review-patch",
+        "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n"
+        "@@ -1 +1 @@\n-old\n+new\n",
+    )
+    told(page)
+    open_on_me(page)
+    done = on_card(page, "widget:ship")
+    with sending(page, "the pick"):
+        done.locator("#ship-yes").click()
+    expect(done.locator(".lf-fp-said")).to_contain_text("Answered")
+    page.keyboard.press("Escape")
+    panel_settled(page, open=False)
+
+    # A fresh document loads the diff's syntax grammar again, held until the reader
+    # has moved on, so the message draws late wherever it stands.
+    grammar = []
+    page.route("**/vendor/syntax/markdown.js", lambda route: grammar.append(route))
+    page.reload(wait_until="load")
+    holding(page, grammar, 1, "the markdown grammar")
+    view = open_on_me(page)
+    show_done(page)
+    done.locator(".lf-fp-on-line").click()
+    expect(done).to_have_attribute("data-lf-open", "")
+
+    read = on_card(page, "widget:part-10-q")
+    box = view.bounding_box()
+    page.mouse.move(box["x"] + 100, box["y"] + 110)
+    distance = round(read.bounding_box()["y"] - box["y"] - 115)
+    target = view.evaluate("view => view.scrollTop") + distance
+    page.mouse.wheel(0, distance)
+    page.wait_for_function(
+        """target => Math.abs(document.querySelector(
+          '.lf-fp-view[data-lf-route="queue"]').scrollTop - target) < 2""",
+        arg=target,
+    )
+    before = read.bounding_box()
+    grammar[0].continue_()
+    wait_until_ready(page)
+    rendered(page)
+    after = read.bounding_box()
+    assert after["y"] == pytest.approx(before["y"], abs=1), (before, after)
+
+
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_thread_choice_s_card_shows_the_choice_once_as_its_thread_opens_and_closes(
     request, serve, engine

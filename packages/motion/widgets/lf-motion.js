@@ -203,7 +203,9 @@ export const MotionMessage = UiSchema.TaggedEnum({
 
 const explicitDurationOf = (props             )                => {
   if (props.duration !== undefined) {
-    return props.duration !== null && Number.isFinite(props.duration) && props.duration > 0
+    return props.duration !== null &&
+      Number.isFinite(props.duration) &&
+      props.duration > 0
       ? props.duration
       : null;
   }
@@ -491,8 +493,7 @@ export const Motion = Html.component({
     const kept = Option.getOrUndefined(decodeClock(props.kept?.clock));
     const initialTime = kept?.time ?? 0;
     return {
-      time:
-        explicit === null ? Math.max(0, initialTime) : clamp(initialTime, explicit),
+      time: explicit === null ? Math.max(0, initialTime) : clamp(initialTime, explicit),
       rate: kept?.rate ?? 1,
       playing: false,
       reduced: false,

@@ -4,18 +4,23 @@
  * state: the view writes `open` from the markup and never again while the markup says
  * the same, so the user's toggle stands. The author's evidence stands in the
  * disclosure's body inside `.lf-worktree-body`, drawn via `drawAuthored`. */
-import { Component, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import {
+  Component,
+  Effect,
+  Html,
+  Mount,
+  Schema,
+  Stream,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import {
   defineWidget,
   drawAuthored,
   widgetProps,
 
 } from "/runtime/effect-widget.js";
-import {
-  DiffSummaryReport,
-  DiffSummaryShare,
-
-} from "./lf-diff.js";
+import { reportFailure } from "/runtime/lib/failure.js";
+import { DiffSummaryReport, DiffSummaryShare,                  } from "./lf-diff.js";
 
 const COUNT_ATTRS = ["files", "additions", "deletions", "binary-files"]         ;
 
@@ -44,7 +49,8 @@ function countChildDiffs(children                                   )         {
       total += 1;
       continue;
     }
-    if (child.tag === "lf-worktree" || child.tag === "template" || child.opaque) continue;
+    if (child.tag === "lf-worktree" || child.tag === "template" || child.opaque)
+      continue;
     total += countChildDiffs(child.children);
   }
   return total;
@@ -142,6 +148,31 @@ function worktreeSummaryOf(
     : { known: false, files: 0, additions: 0, deletions: 0, binaryFiles: 0 };
 }
 
+const ReportMissingCounts = Mount.make(
+  "WorktreeMissingCounts",
+  { args: { missing: Schema.Boolean } },
+  (node             , initial, changes) =>
+    Effect.gen(function* () {
+      const host = node.closest             ("lf-worktree");
+      let reported = false;
+      const sync = (missing         ) => {
+        if (!missing || reported || !host) return;
+        reported = true;
+        reportFailure(
+          host,
+          new Error(
+            "A changed worktree without an <lf-diff> needs explicit count attributes",
+          ),
+        );
+      };
+      sync(initial.missing);
+      yield* Stream.runForEach(Stream.drop(changes, 1), ({ missing }) =>
+        Effect.sync(() => sync(missing)),
+      );
+      return Component.noop;
+    }),
+);
+
 export const Worktree = Html.component({
   name: "Worktree",
   props: WorktreeProps,
@@ -171,10 +202,7 @@ export const Worktree = Html.component({
     const status = attrs.status ?? "";
     const expectedDiffs = countChildDiffs(h.props.children);
     const counts = resolveWorktreeCounts(attrs, expectedDiffs, model.diffs);
-    if (status === "changed" && counts === null && expectedDiffs === 0)
-      throw new Error(
-        "A changed worktree without an <lf-diff> needs explicit count attributes",
-      );
+    const missingCounts = status === "changed" && counts === null && expectedDiffs === 0;
     const known = counts !== null;
     const files = counts?.files ?? 0;
     const binary = counts?.binaryFiles ?? 0;
@@ -188,6 +216,7 @@ export const Worktree = Html.component({
       .class("lf-worktree-disclosure")
       .attr("open", open ? "" : undefined)
       .attr("data-lf-open-key", "fold")
+      .onMount(ReportMissingCounts({ missing: missingCounts }))
       .children(
         h.summary
           .class("lf-worktree-summary lf-disclosure-marker")

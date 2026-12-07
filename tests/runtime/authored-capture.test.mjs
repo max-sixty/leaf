@@ -247,9 +247,8 @@ test("worktree presentation keeps native disclosure and authored evidence while 
 });
 
 test("worktree derives omitted counts from child lf-diff, defaults clean to 0, ignores unavailable, and honors explicit overrides", async () => {
-  const { resolveWorktreeCounts } = await import(
-    "../../packages/diff/widgets/lf-worktree.js"
-  );
+  const { resolveWorktreeCounts } =
+    await import("../../packages/diff/widgets/lf-worktree.js");
   createDataProjection({ invalidateDom: () => {} });
   adoptRegistry({
     $layer: { generation: "worktree-derived-counts" },
@@ -375,9 +374,8 @@ test("worktree derives omitted counts from child lf-diff, defaults clean to 0, i
 });
 
 test("worktree stays unavailable while a child lf-diff is pending or refused rather than reporting zero", async () => {
-  const { resolveWorktreeCounts } = await import(
-    "../../packages/diff/widgets/lf-worktree.js"
-  );
+  const { resolveWorktreeCounts } =
+    await import("../../packages/diff/widgets/lf-worktree.js");
   createDataProjection({ invalidateDom: () => {} });
   adoptRegistry({
     $layer: { generation: "worktree-pending-refused" },

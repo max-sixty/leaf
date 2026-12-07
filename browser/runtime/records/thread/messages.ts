@@ -24,7 +24,6 @@ import {
   renderedWords,
 } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
-import { handlePendingTask } from "../../host/widget-controller.js";
 import { PENDING_TASK, type PendingTaskEvent } from "../../lib/pending-task.js";
 import { reportPageError } from "../../transport/layer-client.js";
 import {
@@ -599,6 +598,15 @@ export function islandChange(
   };
 }
 
+let onMessagePendingTask: ((event: PendingTaskEvent) => void) | null = null;
+/** Register the host pending-task handler so adopted message islands forward
+ *  `PendingTaskEvent` before connecting to `document`. */
+export function setMessagePendingTaskHandler(
+  handler: (event: PendingTaskEvent) => void,
+) {
+  onMessagePendingTask = handler;
+}
+
 export async function prepareAuthoredMessage(
   message: { id: string; attempt?: string; text?: string },
   thread: string,
@@ -638,7 +646,7 @@ export async function prepareAuthoredMessage(
     const container = document.createElement("div");
     container.className = "lf-msg-text";
     container.addEventListener(PENDING_TASK, (event) =>
-      handlePendingTask(event as PendingTaskEvent),
+      onMessagePendingTask?.(event as PendingTaskEvent),
     );
     const scope: OutputScope = { kind: "message", thread, message: message.id };
     const sourceNodes = walkSource(sourceBox, {

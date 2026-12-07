@@ -24,6 +24,7 @@ import {
   descriptorStillMatches,
   widgetDescriptor,
 } from "../records/widget-descriptors.js";
+import { setMessagePendingTaskHandler } from "../records/thread/messages.js";
 import { PENDING_TASK, type PendingTaskEvent } from "../lib/pending-task.js";
 import { showFailure } from "../lib/failure.js";
 import { watchOwner } from "../dom/arrivals.js";
@@ -222,7 +223,7 @@ const handledTasks = new WeakSet<Event>();
 // page still reads as presented only once the drawing is in. Also wired onto detached
 // message-island containers (`messages.ts`) so adopted thread widgets register
 // preparation before their island connects to `document`.
-export function handlePendingTask(event: PendingTaskEvent) {
+function handlePendingTask(event: PendingTaskEvent) {
   if (handledTasks.has(event)) return;
   handledTasks.add(event);
   const owner = widgetOn(event);
@@ -234,6 +235,7 @@ export function handlePendingTask(event: PendingTaskEvent) {
 }
 
 document.addEventListener(PENDING_TASK, handlePendingTask);
+setMessagePendingTaskHandler(handlePendingTask);
 
 // An element's own region, attached while it stands and announces drawing.
 const ownRegions: WeakMap<Element, { handle: PreparationHandle | null }> =

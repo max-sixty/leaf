@@ -206,8 +206,6 @@ function parseFocus(raw               ) {
     : undefined;
 }
 
-export const watchedAttributes = ["alt", "before", "after", "density", "focus"];
-
 export function readAttributes(
   source                                                            ,
 )                             {

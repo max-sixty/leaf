@@ -1054,7 +1054,9 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
     assert replaced["mask"] == ""
     # A focus arriving while that pair's mask encodes asks for a pair of its own,
     # which is refused, and the shot draws no frames beside the refusal.
-    source = restate(serve.page_dir, page, source, {"focus": "900 200 200 200"}, wait=False)
+    source = restate(
+        serve.page_dir, page, source, {"focus": "900 200 200 200"}, wait=False
+    )
     error = "focus 900,200 200×200 CSS px falls outside its captured images"
     expect(shot.locator(".lf-error")).to_contain_text(error)
     reported_browser_errors(page, error)

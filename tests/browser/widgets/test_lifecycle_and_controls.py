@@ -271,6 +271,8 @@ def test_a_control_a_widget_built_is_told_from_a_label_it_wrote(browser, serve):
     assert any(ring["here"] and ring["sample"] and ring["rule"] for ring in drawn), (
         f"no ring rule draws a focus ring at the current keyboard location: {drawn}"
     )
+
+
 def test_diagram_unifies_edge_tone_node_vars_and_dispatches_node_click(browser, serve):
     """Setting `color` on `.pele-edge` / `.pele-edge-label` recolors path stroke,
     filled arrowhead fill, and label text fill together (leaving hollow class

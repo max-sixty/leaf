@@ -474,9 +474,7 @@ test("slice presets, optional editor, synthesized output, and settled setup refu
         },
       }),
     );
-    pg.probe().send(
-      ProbeMsg.SetInstruction({ text: "Apply urgent error filter." }),
-    );
+    pg.probe().send(ProbeMsg.SetInstruction({ text: "Apply urgent error filter." }));
     await settled();
     await whenArrived();
     assert.deepEqual(pg.probe().values, {

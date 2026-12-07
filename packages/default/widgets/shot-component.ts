@@ -206,8 +206,6 @@ function parseFocus(raw: string | null) {
     : undefined;
 }
 
-export const watchedAttributes = ["alt", "before", "after", "density", "focus"];
-
 export function readAttributes(
   source: HTMLElement | Readonly<Record<string, string>> | undefined,
 ): typeof ShotAttributes.Type {

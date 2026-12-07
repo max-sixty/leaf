@@ -18,9 +18,10 @@ from interact_support import STATED_TIMEOUT
 from playwright.sync_api import BrowserContext
 from playwright.sync_api import Page as BrowserPage
 
-from leaf.agents.delivery import inline_context
+from leaf.agents.delivery import inline_context, pointer_context
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.harnesses.base import NUDGE_WORDS
+from leaf.commands.hook_transport import ATTENTION_OPENING
 from leaf.log.interaction_log import read_interactions
 from leaf.records.reply_phases import (
     LEAF_WAKE,
@@ -612,6 +613,39 @@ def test_the_journey_reads_claude_codes_status_as_it_is_now(tmp_path, monkeypatc
     assert live_turn_result_2 is not None
     assert live_turn_result_2["state"] == "idle"
     assert cc.state() == "busy"
+
+
+@pytest.mark.parametrize("hand_over", [inline_context, pointer_context])
+def test_a_stop_hook_that_hands_a_delivery_over_fails_the_step(hand_over):
+    """A Stop hook whose context hands a delivery over, inline or by pointer,
+    continued a turn with input, and the step between turns fails on it from the
+    transcript alone: the hook's `hook_delivery` note on the page is dropped while
+    another writer holds the page's diagnostics. A Stop hook's reminder of input
+    the turn already holds, and a prompt hook's delivery, continue nothing."""
+    delivery = {
+        "id": "0123456789abcdef",
+        "format": "leaf-delivery/15",
+        "batches": [{"page": "p", "events": [{"kind": "resolve", "id": "f4a21046"}]}],
+    }
+
+    def hook(event: str, context: str) -> dict:
+        return {
+            "type": "attachment",
+            "attachment": {
+                "type": "hook_additional_context",
+                "hookEvent": event,
+                "content": [context],
+            },
+        }
+
+    quiet = [
+        hook("Stop", f"{ATTENTION_OPENING}\n- reply to f4a21046"),
+        hook("UserPromptSubmit", hand_over(delivery)),
+    ]
+    assert not journey_claude_code.stop_continued(quiet)
+    assert journey_claude_code.stop_continued(
+        [*quiet, hook("Stop", hand_over(delivery))]
+    )
 
 
 def test_a_delivered_update_waits_for_the_turn_it_opened_to_end():

@@ -120,6 +120,7 @@ the host's Claude Code login, or on the one `CLAUDE_CODE_OAUTH_TOKEN` holds.
 
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -135,6 +136,8 @@ import psutil
 
 from leaf.agents.delivery import (
     DELIVERY,
+    DELIVERY_ID,
+    delivery_pointer_xml,
     inline_delivery,
 )
 from leaf.base.harnesses.base import NUDGE_WORDS
@@ -148,7 +151,6 @@ from leaf.base.service import page_claim
 from leaf.base.sessions import turn_open
 from leaf.commands.hook_transport import ATTENTION_OPENING
 from leaf.log.event_log import read_events
-from leaf.log.interaction_log import read_interactions
 from leaf.records.reply_phases import (
     LEAF_WAKE,
     claude_code_debug_records,
@@ -386,12 +388,7 @@ class ClaudeCode(Terminal):
         lines = super().between(page, name, comments)
         records = native_records(self.home, self.session)
         require(
-            not any(
-                note["hook"] == "Stop"
-                for note in read_interactions(
-                    page, types=("hook_delivery",), gaps=False
-                )
-            ),
+            not stop_continued(records),
             f"{name}: a Stop hook continued a turn with input",
         )
         require(
@@ -1101,6 +1098,29 @@ def deliveries(records: list[dict], update: str) -> list[int]:
             for event in batch["events"]
         )
     ]
+
+
+def hands_over(context: str) -> bool:
+    """Whether a hook's `context` hands a delivery over, inline
+    (`inline_delivery`) or by its pointer block (`delivery_pointer_xml`), rather
+    than reminding the turn of input it already holds."""
+    if inline_delivery(context) is not None:
+        return True
+    pointer = re.search(f'<leaf-delivery id="({DELIVERY_ID.pattern})"', context)
+    return pointer is not None and delivery_pointer_xml(pointer[1]) in context
+
+
+def stop_continued(records: list[dict]) -> bool:
+    """Whether a Stop hook continued a turn with input: whether the transcript
+    (`records`) holds a Stop hook's context that hands a delivery over. The
+    transcript keeps every context Claude Code read; the hook's `hook_delivery`
+    note on the page is dropped while another writer holds the page's
+    diagnostics."""
+    return any(
+        (attachment := record.get("attachment", {})).get("hookEvent") == "Stop"
+        and any(hands_over(context) for context in attachment.get("content") or [])
+        for record in records
+    )
 
 
 def delivery_ended(records: list[dict], update: str) -> bool:

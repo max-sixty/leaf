@@ -18,9 +18,9 @@
 
    A rank lies among the container's authored units on the revision the user moved on,
    so it holds while a revision authors them the same way. A revision that authors them
-   differently absorbs the move: it writes the unit where the move left it, and its
-   markup places the unit. The server marks such an entry `absorbed` for the document
-   it reads, and it no longer places its unit. */
+   differently translates it (`projection.translated_ranks`), and the server serves the
+   translated rank on the move's entry (`rank`), which places the unit in place of the
+   rank the move names. */
 
 const DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz";
 

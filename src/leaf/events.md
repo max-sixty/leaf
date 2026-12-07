@@ -137,7 +137,7 @@ author's side. A widget's `render()` paints a withdrawal like any other change,
 keeping the widget and its independent children.
 
 The page's undo key takes back the user's newest gesture or nothing: a newer gesture it
-cannot take back, such as a move a later revision's markup now places, ends the walk,
+cannot take back, such as a pick a later version restated, ends the walk,
 while bookkeeping and gestures already withdrawn do not. It says what it would take back
 and how long ago, in every tab and after a reload. A press withdraws the gesture at
 once, unless a message or settlement of the user's is still being sent, which it waits
@@ -252,16 +252,19 @@ name page widgets; user actions may also name widgets in thread markup.
 
 A position record places its unit by a rank key rather than an index, so undoing or
 superseding one unit's move never moves another. The key lies among the container's
-authored units on the move's revision, which admission records on a page move as
-`meaning.among`.
+authored units on the move's revision. A revision that authors the container in
+another order translates every standing move into it: the event naming the revision
+records the rank each takes there (`replaced.ranks`, `projection.translated_ranks`),
+and both folds place a move at its latest translated rank. A moved unit keeps its
+place right after the nearest unit before it that the new revision still authors in
+the container and that no move in force places, or at the start where none does, and
+units that move after the same unit keep their order. A move a newer move of its unit
+hides is translated too, so an undo that reveals it finds it where the user left it.
 
-A revision absorbs the move once it writes the unit into the move's container
-(`projection.move_absorbed`): it authors the unit there, and the units the move's
-revision listed in that container stand in another order beside it. A revision that
-only adds or removes other units leaves the move placing its unit by its rank. An
-absorbed move still stands, as a written-back pick does, but the markup now decides
-the order an undo would have restored, so it can no longer be undone. The door refuses a move made on an older
-revision whose container the newest one authors differently.
+Undo takes back any move, one the new markup already shows included, which can leave
+the screen as it was. The door refuses a move made on an older revision whose
+container the newest one authors differently, or into which a revision since
+translated a move, since its rank lies among the ranks that older revision showed.
 
 ### Widget answers
 

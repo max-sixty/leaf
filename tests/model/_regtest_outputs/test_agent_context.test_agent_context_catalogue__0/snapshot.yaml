@@ -3,22 +3,22 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 3312
+      total_bytes: 3337
       handling_bytes: 1831
       threads_bytes: 454
       events_bytes: 520
     reply_with_dead_progress_and_summary:
-      total_bytes: 4060
+      total_bytes: 4085
       handling_bytes: 1950
       threads_bytes: 1033
       events_bytes: 489
     resolve_only:
-      total_bytes: 1704
+      total_bytes: 1729
       handling_bytes: 489
       threads_bytes: 456
       events_bytes: 287
     action_page_obligation:
-      total_bytes: 1499
+      total_bytes: 1524
       handling_bytes: 339
       threads_bytes: 2
       events_bytes: 668
@@ -34,13 +34,13 @@ budget_summary:
     edit_rewrite: 2187
   delivery_framing_chars:
     inline_opening: 79
-    pointer_context_one: 284
-    pointer_context_many: 285
+    pointer_context_one: 235
+    pointer_context_many: 236
     pointer_xml: 76
     pointer_acknowledgement: 204
-    wait_ack_claude: 377
-    wait_ack_codex: 394
-    wait_ack_bare: 384
+    wait_ack_claude: 275
+    wait_ack_codex: 292
+    wait_ack_bare: 282
   lifecycle_notices_chars:
     session_start_compact: 217
     turn_end_check_found_fixed: 256
@@ -276,13 +276,13 @@ delivery_framing:
   inline_opening: >-
     Leaf has new input for your turn. Read this complete delivery before answering.
   pointer_context_one: |-
-    Leaf has 1 update from the user on <page> for your turn. Read them with `leaf delivery read 1111111122222222`, follow any `next` command, and confirm receipt with its `acknowledge` command before answering.
+    Leaf has 1 update from the user on <page> for your turn. Read them with `leaf delivery read 1111111122222222` and follow any `next` command before answering.
 
     ```xml
     <leaf-delivery id="1111111122222222" operation="delivery read" />
     ```
   pointer_context_many: |-
-    Leaf has 2 updates from the user on <page> for your turn. Read them with `leaf delivery read 1111111122222222`, follow any `next` command, and confirm receipt with its `acknowledge` command before answering.
+    Leaf has 2 updates from the user on <page> for your turn. Read them with `leaf delivery read 1111111122222222` and follow any `next` command before answering.
 
     ```xml
     <leaf-delivery id="1111111122222222" operation="delivery read" />
@@ -297,22 +297,19 @@ delivery_framing:
     is missing, reread that part before confirming.
   wait_ack_claude: >-
     If the output was cut off, reread it with `leaf delivery read 1111111122222222`
-    and follow any `next` commands. Then, before any other work, start `leaf delivery
-    ack 1111111122222222 && leaf wait` as the next background task, which confirms
-    this delivery and waits for the next. If you forward the delivery instead of
-    handling it, acknowledge once it arrives where you sent it.
+    and follow any `next` commands. Then, before any other work, run `leaf delivery
+    ack 1111111122222222` to confirm receipt. Once the batch is handled, start `leaf
+    wait` as the next background task.
   wait_ack_codex: >-
     If the output was cut off, reread it with `leaf delivery read 1111111122222222`
     and follow any `next` commands. Then, before any other work, run `leaf delivery
-    ack 1111111122222222 && leaf wait` in unified exec and poll it with `write_stdin`,
-    which confirms this delivery and waits for the next. If you forward the delivery
-    instead of handling it, acknowledge once it arrives where you sent it.
+    ack 1111111122222222` to confirm receipt. Once the batch is handled, run `leaf
+    wait` in unified exec and poll it with `write_stdin`.
   wait_ack_bare: >-
     If the output was cut off, reread it with `leaf delivery read 1111111122222222`
-    and follow any `next` commands. Then, before any other work, start `leaf delivery
-    ack 1111111122222222 && leaf wait <page>` as the next background task, which
-    confirms this delivery and waits for the next. If you forward the delivery instead
-    of handling it, acknowledge once it arrives where you sent it.
+    and follow any `next` commands. Then, before any other work, run `leaf delivery
+    ack 1111111122222222` to confirm receipt. Once the batch is handled, start `leaf
+    wait <page>` as the next background task.
 
 lifecycle_notices:
   session_start_compact: >-

@@ -151,7 +151,7 @@ def test_product_previews_prepare_the_authored_layer_and_media(
     source = named_source(name)
     page = tmp_path / "preview"
     monkeypatch.chdir(ROOT)
-    prepare_page(page, read_fixture(source), leaf_in_process, final_status=None)
+    prepare_page(page, read_fixture(source), leaf_in_process)
     served = SourceDocument((page / "index.html").read_text())
     assert served.tree.select("nav.sitenav a[aria-current=page]")
     assert all(
@@ -224,9 +224,7 @@ def test_fixture_media_follows_versions_draft_assets_and_live_edits(
     (versions / "index.v1.html").write_text(markup(previous))
     source.write_text(markup(current))
     page = tmp_path / "page"
-    prepare_page(
-        page, read_fixture(source), leaf_in_process, assets=assets, final_status=None
-    )
+    prepare_page(page, read_fixture(source), leaf_in_process, assets=assets)
     expected = {
         media_name(path.read_bytes(), path.suffix) for path in (previous, current)
     }
@@ -654,7 +652,7 @@ def test_a_page_directory_source_builds_with_the_package_copy_it_holds(
     which a build reaches from the checkout's root, where it runs `page init`."""
     source, page = held_copy_source, held_copy_source.parent
     built = tmp_path / "built"
-    prepare_page(built, read_fixture(source), leaf_in_process, final_status=None)
+    prepare_page(built, read_fixture(source), leaf_in_process)
 
     assert layer_packages(built) == ["./packages/shortlist"]
     assert load_registry(built)["lf-shortlist"] == load_registry(page)["lf-shortlist"]
@@ -841,7 +839,6 @@ def test_a_fixture_acknowledges_its_seed_with_the_runtime_it_was_read_for(tmp_pa
             env=arms.environment(XDG_STATE_HOME=str(state)),
         ),
         partial(arms.run_leaf, runtime, state, check=True),
-        final_status=None,
     )
     events = [
         json.loads(line) for line in (page / "events.jsonl").read_text().splitlines()

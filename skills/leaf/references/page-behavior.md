@@ -64,7 +64,7 @@ Leaf asks four things of page code:
   under `@media (prefers-reduced-motion: reduce)`.
 
 Do not drive declared Leaf widgets through imperative JS properties (such as `.values`,
-`.instruction`, `.threadTarget`, or `.renderFrame`), synthetic widget `change` events,
+`.instruction`, or `.renderFrame`), synthetic widget `change` events,
 or `customElements.whenDefined`. Use ancestor Effect UI shares, declared `inputs` and
 `outputs`, or HTML attributes instead.
 

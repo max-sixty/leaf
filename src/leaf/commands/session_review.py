@@ -652,10 +652,10 @@ def review_sessions(
     preview_pages = 0
     surveyed_pages: set[str] = set()
     outside_window = 0
-    page_entries, unreadable_pages = known_pages()
+    unreadable_pages = 0
     kept: list[dict[str, Any]] = []
 
-    for page_dir in page_entries:
+    for page_dir in known_pages():
         if is_preview(page_dir):
             preview_pages += 1
             continue

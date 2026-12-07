@@ -485,11 +485,13 @@ The session's `component=leaf-container`, `event=http_error` records identify
 forwarded HTTP 5xx responses by status, method, `source` and `retried`:
 `adapter` means the response carried Python's `Leaf-Session` stamp; `start` means
 the container failed to start or never answered its health route; `disconnected`
-means the connection to a started container failed; `unclassified` means a 5xx
-answer without Python's stamp. A `start` or `disconnected` record's `detail` is
-the runtime's error message, such as `Network connection lost.` for a connection
-lost mid-request. A `disconnected` `GET`, `HEAD` or `POST` to `api/user-view` is
-sent once more (`retried: true`), and the visitor sees the second answer; no other
+means the connection to a started container failed; `corrupted` means the response
+body failed its `Leaf-Body-SHA256` digest check across the container TCP relay;
+`unclassified` means a 5xx answer without Python's stamp. A `start`, `disconnected`
+or `corrupted` record's `detail` is the runtime's error message or digest mismatch
+summary, such as `Network connection lost.` for a connection lost mid-request. A
+`disconnected` or `corrupted` `GET`, `HEAD` or `POST` to `api/user-view` is sent
+once more (`retried: true`), and the visitor sees the second answer; no other
 write is resent. Apart from `detail`, these records retain no URL or response
 body. A `component=leaf-container`, `event=container_stopped` record notes each
 container's exit, with the runtime's reason, such as an exit code, as `detail` where

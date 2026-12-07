@@ -732,7 +732,6 @@ def test_codex_receipt_leaves_input_for_the_new_page_owner(page_dir):
         {"kind": "comment", "id": "accepted", "author": "user", "text": "hi"},
     )
     delivered = events_model.read_events(page_dir)[-1]
-    session_model.cmd_waiting(page_dir)
     successor = record_claim(page_dir, id="successor", harness="codex", agent="Codex")
     with transaction_model.PageTransaction(page_dir) as page:
         assert codex_adapter_model.capture_batch("original", page, [delivered])
@@ -1080,16 +1079,19 @@ def test_codex_tool_hook_delivers_into_the_running_turn_once(
         assert "no delivery adapter" in after
     else:
         assert after == ""
-    assert envelope == delivery_model.cmd_delivery_read(path.stem)
+    assert envelope == delivery_ack_model.cmd_delivery_read(path.stem, no_ack=True)
+    assert envelope["receipt"] == "required"
     assert envelope["acknowledge"] == delivery_model.pointer_acknowledgement(path.stem)
     assert envelope["batches"][0]["events"][0]["id"] == comment["id"]
     assert (record["state"], record["turn"]) == ("hook", "user-turn")
     assert not any(
         event["kind"] == "pickup" for event in events_model.read_events(page_dir)
     )
-    # Reading outside the owning task doesn't claim the user's input.
+    # Outside the owning task, default read refuses while `--no-ack` leaves the offer.
     monkeypatch.delenv("CODEX_THREAD_ID")
-    delivery_model.cmd_delivery_read(path.stem)
+    with pytest.raises(Refused, match="no longer owns"):
+        delivery_ack_model.cmd_delivery_read(path.stem)
+    delivery_ack_model.cmd_delivery_read(path.stem, no_ack=True)
     assert codex_records("codex-thread")[0][1]["state"] == "hook"
     monkeypatch.setenv("CODEX_THREAD_ID", "codex-thread")
     hooks_model.cmd_hook(
@@ -1214,9 +1216,9 @@ def test_codex_hook_keeps_oversized_input_whole_for_its_reader(
             delivery_model.read_delivery(path.stem)
         )
         assert acknowledged_through(page_dir) == 0
-        reading = delivery_model.cmd_delivery_read(path.stem)
+        reading = delivery_ack_model.cmd_delivery_read(path.stem)
+        assert reading["receipt"] == "confirmed"
         assert reading["batches"][0]["events"][0]["text"] == text
-        delivery_ack_model.cmd_delivery_ack(path.stem)
         assert not codex_records("codex-thread")
     finally:
         adapter.close()
@@ -1267,7 +1269,9 @@ def test_codex_hook_pointer_read_cannot_move_its_offer_to_a_newer_turn(
     capsys.readouterr()
     [(path, _)] = codex_records("codex-thread")
     sessions_model.prompt_turn("codex-thread", "newer")
-    delivery_model.cmd_delivery_read(path.stem)
+    delivery_ack_model.cmd_delivery_read(path.stem, no_ack=True)
+    with pytest.raises(Refused, match="receiving turn"):
+        delivery_ack_model.cmd_delivery_read(path.stem)
     with pytest.raises(delivery_model.ReceiptRefused, match="receiving turn"):
         delivery_ack_model.cmd_delivery_ack(path.stem)
     assert codex_records("codex-thread")[0][1]["state"] == "hook"
@@ -1384,7 +1388,9 @@ def test_codex_resume_without_input_delivers_in_its_first_hook(
         leases_model.release_lease(waiter)
     offer = json.loads(capsys.readouterr().out)
     [(path, _)] = codex_records("codex-thread")
-    context = delivery_model.inline_context(delivery_model.cmd_delivery_read(path.stem))
+    context = delivery_model.inline_context(
+        delivery_ack_model.cmd_delivery_read(path.stem, no_ack=True)
+    )
     if delivery_hook == "Stop":
         assert offer == {"decision": "block", "reason": context}
     else:
@@ -1393,8 +1399,7 @@ def test_codex_resume_without_input_delivers_in_its_first_hook(
     assert turn_record_5 is not None
     assert turn_record_5["turn_closed"] is None
     assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    delivery_model.cmd_delivery_read(path.stem)
-    delivery_ack_model.cmd_delivery_ack(path.stem)
+    delivery_ack_model.cmd_delivery_read(path.stem)
     [pickup] = [e for e in events_model.read_events(page_dir) if e["kind"] == "pickup"]
     assert (pickup["phase"], pickup["turn"], pickup["events"]) == (
         "opened",
@@ -1581,10 +1586,9 @@ def test_a_page_claimed_mid_turn_keeps_its_first_comment_for_the_tool_hook(
     [(path, record)] = codex_records("codex-thread")
     assert inlined(
         json.loads(capsys.readouterr().out)["hookSpecificOutput"]["additionalContext"]
-    ) == delivery_model.cmd_delivery_read(path.stem)
+    ) == delivery_ack_model.cmd_delivery_read(path.stem, no_ack=True)
     assert (record["state"], record["turn"]) == ("hook", "user-turn")
-    delivery_model.cmd_delivery_read(path.stem)
-    delivery_ack_model.cmd_delivery_ack(path.stem)
+    delivery_ack_model.cmd_delivery_read(path.stem)
     [pickup] = [
         event
         for event in events_model.read_events(page_dir)
@@ -1841,8 +1845,7 @@ def test_a_codex_tool_step_wins_a_queue_offer_based_on_stale_activity(
     assert not queued
     [(path, record)] = codex_records("codex-thread")
     assert record["state"] == "hook"
-    delivery_model.cmd_delivery_read(path.stem)
-    delivery_ack_model.cmd_delivery_ack(path.stem)
+    delivery_ack_model.cmd_delivery_read(path.stem)
     assert not codex_records("codex-thread")
     [pickup] = [
         event
@@ -1885,7 +1888,7 @@ def test_a_codex_hook_read_survives_page_loss_after_offer(
         record_claim(page_dir, id="successor", harness="codex", agent="Codex")
     else:
         shutil.rmtree(page_dir)
-    envelope = delivery_model.cmd_delivery_read(path.stem)
+    envelope = delivery_ack_model.cmd_delivery_read(path.stem, no_ack=True)
     with pytest.raises(delivery_model.ReceiptRefused, match="no longer owns"):
         delivery_ack_model.cmd_delivery_ack(path.stem)
     assert {
@@ -1958,7 +1961,7 @@ def test_an_unread_codex_hook_pointer_falls_back_to_the_idle_queue(
         assert offered is not None
         assert delivery_model.reader_envelope(
             offered.payload
-        ) == delivery_model.cmd_delivery_read(path.stem)
+        ) == delivery_ack_model.cmd_delivery_read(path.stem, no_ack=True)
         assert [args[2] for args in queued] == [
             delivery_model.pointer_context(offered.payload)
         ]
@@ -2473,12 +2476,12 @@ def _queued_with_lost_acceptance(page_dir, monkeypatch) -> tuple[Path, dict, lis
     return path, comment, queued
 
 
-def _ack_in(turn: str, delivery_id: str, capsys) -> list[dict]:
-    """Acknowledge a delivery in a turn of its own, as a queued turn opening on its
-    pointer does, and return the notes the ack printed."""
+def _read_in(turn: str, delivery_id: str, capsys) -> list[dict]:
+    """Read and auto-confirm a delivery in a turn of its own, as a queued turn
+    opening on its pointer does, and return the notes confirmation printed."""
     sessions_model.prompt_turn("codex-thread", turn)
     capsys.readouterr()
-    delivery_ack_model.cmd_delivery_ack(delivery_id)
+    delivery_ack_model.cmd_delivery_read(delivery_id)
     notes = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
     sessions_model.close_session_turn("codex-thread", turn)
     return notes
@@ -2489,7 +2492,7 @@ def test_a_codex_delivery_queued_twice_tells_its_second_turn_it_repeats(
     page_dir, codex_loop, monkeypatch, capsys, answered
 ):
     """`codex queue` takes no message id, so the adapter's retry queues the same
-    pointer again and Codex runs a turn for each. The second turn's ack says an
+    pointer again and Codex runs a turn for each. The second turn's read says an
     earlier turn already picked the delivery up, and names what its updates still
     owe, so that turn repeats no work."""
     codex_loop(page_dir)
@@ -2498,13 +2501,16 @@ def test_a_codex_delivery_queued_twice_tells_its_second_turn_it_repeats(
     pointer = delivery_model.pointer_context(delivery_model.read_delivery(path.stem))
     assert [args[2] for args in queued] == [pointer, pointer]
 
-    assert _ack_in("first-queued-turn", path.stem, capsys) == []
+    [first_ack] = _read_in("first-queued-turn", path.stem, capsys)
+    assert first_ack["code"] == "delivery-acknowledged"
+    assert first_ack["values"] == {"delivery": path.stem, "auto": True}
     owed = f"`leaf thread reply {delivered_ref(page_dir, comment['id'])}`"
     if answered:
         thread_model.post_reply(
             page_dir, {"parent": comment["id"], "responds": comment["id"]}, "Named it."
         )
-    [repeat] = _ack_in("second-queued-turn", path.stem, capsys)
+    [second_ack, repeat] = _read_in("second-queued-turn", path.stem, capsys)
+    assert second_ack["code"] == "delivery-acknowledged"
     assert repeat["code"] == "delivery-repeated"
     assert repeat["values"]["turns"] == ["first-queued-turn"]
     assert repeat["values"]["answers"] == ([] if answered else [owed])
@@ -2513,13 +2519,14 @@ def test_a_codex_delivery_queued_twice_tells_its_second_turn_it_repeats(
 def test_a_queued_turn_that_acks_before_the_retry_takes_the_delivery_once(
     page_dir, codex_loop, monkeypatch, capsys
 ):
-    """A turn that opens on the first pointer and acknowledges it before the
-    adapter retries proves the queue took it, so the ack accepts the delivery and
-    the adapter queues nothing more."""
+    """A turn that opens on the first pointer and reads it before the adapter
+    retries proves the queue took it, so confirmation accepts the delivery and the
+    adapter queues nothing more."""
     codex_loop(page_dir)
     path, comment, queued = _queued_with_lost_acceptance(page_dir, monkeypatch)
 
-    assert _ack_in("queued-turn", path.stem, capsys) == []
+    [first_ack] = _read_in("queued-turn", path.stem, capsys)
+    assert first_ack["code"] == "delivery-acknowledged"
     assert not codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     assert len(queued) == 1
     pickups = [
@@ -2563,8 +2570,7 @@ def test_codex_acceptance_survives_interruption_before_page_receipt(
         interrupted.setattr(codex_model, "record_pickup", failed_pickup)
         with pytest.raises(OSError, match="receipt storage unavailable"):
             if transport == "hook":
-                delivery_model.cmd_delivery_read(path.stem)
-                delivery_ack_model.cmd_delivery_ack(path.stem)
+                delivery_ack_model.cmd_delivery_read(path.stem)
             else:
                 codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
     accepted = files_model.read_json(codex_model.RECORD.file(path))
@@ -2854,7 +2860,9 @@ def _near_codex_limit_text(page_dir: Path, headroom: int = 40) -> str:
         ],
         acknowledge=delivery_model.pointer_acknowledgement("0" * 16),
     )
-    base = len(delivery_model.inline_context(delivery).encode())
+    base = len(
+        delivery_model.inline_context(delivery_model.reader_envelope(delivery)).encode()
+    )
     return "x" * (limit - base - headroom)
 
 
@@ -2906,7 +2914,7 @@ def test_codex_stop_keeps_owed_reminders_alongside_offered_input(
             # the owed reminder pushes it past Codex's spill limit.
             assert codex_harness_model.CodexHarness.fits_hook_context(
                 delivery_model.inline_context(
-                    delivery_model.cmd_delivery_read(path.stem)
+                    delivery_ack_model.cmd_delivery_read(path.stem, no_ack=True)
                 )
             )
             assert (
@@ -2957,7 +2965,9 @@ def test_codex_tool_hook_falls_back_to_pointer_when_renewal_pushes_inline_past_l
     ]
     [(path, _)] = codex_records("codex-thread")
     assert codex_harness_model.CodexHarness.fits_hook_context(
-        delivery_model.inline_context(delivery_model.cmd_delivery_read(path.stem))
+        delivery_model.inline_context(
+            delivery_ack_model.cmd_delivery_read(path.stem, no_ack=True)
+        )
     )
     assert codex_harness_model.CodexHarness.fits_hook_context(context)
     assert (

@@ -31,6 +31,22 @@
       }
     },
     {
+      "id": "a reply while the agent owes an answer",
+      "log": [{ "kind": "comment", "text": "Is the second step right?" }],
+      "gesture": {
+        "kind": "reply",
+        "revision": 1,
+        "parent": "e1",
+        "text": "And the third?"
+      },
+      "differs": [
+        {
+          "reason": "The reply to the newest message answers every one before it, so the reading drops the record the first one published (`workflows.handed_over`). The browser keeps that record until the reading, since the thread's attention, which the log decides, names it, and takes its row off On <agent> at once (`localQueues`).",
+          "paths": ["obligations.update:e1"]
+        }
+      ]
+    },
+    {
       "id": "a reply to the agent's question",
       "log": [
         { "kind": "comment", "text": "Lay the steps out." },
@@ -108,13 +124,10 @@
         }
       ],
       "gesture": { "kind": "undo", "undoes": "e1" },
-      "fails": [
+      "differs": [
         {
-          "reason": "The browser marks the message taken back with its words alone, so the Deleted mark's time arrives only with the reading.",
-          "paths": [
-            "threads.e1.messages.0.withdrawn.id",
-            "threads.e1.messages.0.withdrawn.ts"
-          ]
+          "reason": "Whether a message taken back keeps its place, Deleted, or leaves with its thread depends on what else the log holds on it (`events.standing_withdrawn`), so the browser draws it dimmed in place, as it stood, until the reading decides (`foldThreads`).",
+          "paths": ["threads.e1.messages.0.text", "threads.e1.messages.0.withdrawn"]
         }
       ]
     },
@@ -132,18 +145,6 @@
         }
       ],
       "gesture": { "kind": "resolve", "parent": "e1" },
-      "fails": [
-        {
-          "reason": "The browser marks the thread resolved by the user without the resolve's own fields, so the Threads row's resolved age (`resolved.ts`) arrives only with the reading.",
-          "paths": [
-            "threads.e1.resolved.id",
-            "threads.e1.resolved.kind",
-            "threads.e1.resolved.parent",
-            "threads.e1.resolved.attempt",
-            "threads.e1.resolved.ts"
-          ]
-        }
-      ],
       "differs": [
         {
           "reason": "Whether an event changes what the user owes is admission's reading (`attention_reading`).",
@@ -191,6 +192,44 @@
         {
           "reason": "Whether a widget action owes the agent an answer is the server's reading of its obligation (`workflows.py`), so the browser publishes none for a move in flight (`localWorkflow`).",
           "paths": ["obligations.update:e1", "queues.on_agent.update:e1"]
+        }
+      ]
+    },
+    {
+      "id": "a pick answers a widget a to-do gates",
+      "log": [
+        {
+          "kind": "todo",
+          "author": "agent",
+          "agent": "Agent",
+          "session": "gesture-cases",
+          "subject": { "kind": "widget", "id": "pick" },
+          "title": "Weigh the two steps",
+          "gates": ["widget:pick"]
+        }
+      ],
+      "gesture": {
+        "kind": "action",
+        "revision": 1,
+        "widget": "pick",
+        "action": "choose",
+        "detail": { "value": ["one"] },
+        "answered": true
+      },
+      "fails": [
+        {
+          "reason": "A widget a to-do gates is the agent's move, which no list shows (`row_list`), so the server serves it no row, and the browser has none to move to Done when the widget answers it (`localQueues`).",
+          "paths": ["queues.done.widget:pick"]
+        }
+      ],
+      "differs": [
+        {
+          "reason": "The answer names the logged pick, which has no event until the log admits it, so the browser draws null (`widgetObligation`).",
+          "paths": ["obligations.widget:pick.answer.event"]
+        },
+        {
+          "reason": "Whether a widget action owes the agent an answer is the server's reading of its obligation (`workflows.py`), so the browser publishes none for a move in flight (`localWorkflow`).",
+          "paths": ["obligations.update:e2", "queues.on_agent.update:e2"]
         }
       ]
     },

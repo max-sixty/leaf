@@ -63,15 +63,17 @@
   // brings it out from under the panel.
   let rootFoot = 0;
   let carriersOf;
+  let stuckBox;
+  let renderingState;
   const readPage = async () => {
     const { landingInsets } = await window.__lfWidgetApi();
-    ({ carriersOf } = await window.__lfCheckApi());
+    ({ carriersOf, stuckBox, renderingState } = await window.__lfCheckApi());
     rootFoot = landingInsets(document.scrollingElement).bottom;
   };
+  const up = (at) => at.assignedSlot || at.parentNode || at.host;
   function viewOf(el) {
     const root = document.scrollingElement;
     let [left, top, right, bottom] = [0, 0, innerWidth, innerHeight];
-    const up = (at) => at.assignedSlot || at.parentNode || at.host;
     for (let at = el; at; at = up(at)) {
       if (at.nodeType !== 1) continue;
       const style = getComputedStyle(at);
@@ -167,8 +169,9 @@
   // standing over it, cuts it short, which its computed size would not show. So where
   // the control is in view (`viewOf`), each end of its reach is pressed, and a reach
   // either end of which lands elsewhere counts for nothing; a control out of view keeps
-  // its computed reach, unpressed. With a finite floor, only a central box of that
-  // size must be clear; without one, the whole face is checked.
+  // its computed reach, unpressed, so a sweep brings each control into view first
+  // (`inView`). With a finite floor, only a central box of that size must be clear;
+  // without one, the whole face is checked.
   function aim(control, floor = Infinity) {
     const el = actionable(control);
     const box = el.getBoundingClientRect();
@@ -255,49 +258,198 @@
     return { box, w, h };
   }
 
+  // Calls `read` on each control once it stands wholly in view, as a user scrolls to a
+  // control before pressing it, since `aim` presses only what is in view.
+  //
+  // In view means the control's aim, its box grown to its floor on each axis the box is
+  // shorter, stands inside the view of every scroller holding it (`viewOf`), no box that
+  // stays put as its scroller moves (`stuckBox`), such as a sticky tab strip, stands
+  // over the aim, and the aim's middle lies in the control's own layer rather than under
+  // the panel, a dialog or a box that clips it. The walk reads what stands in view, has
+  // the browser's own reveal centre the highest unread control in every scroller holding
+  // it, and reads again. A control the reveal can't move, such as a margin entry
+  // anchored to the page, is centred by scrolling the page. One that no scroll brings
+  // wholly into view is read where it stands if its middle is in view, as a tab wider
+  // than its strip's view is, and skipped otherwise, as a control under an open dialog
+  // is. After each scroll the walk waits for the runtime to settle what the scroll set
+  // going, and at the end every scroller it moved goes back to where it stood.
+  async function inView(controls, floorOf, deadline, read) {
+    const root = document.scrollingElement;
+    const moved = new Map();
+    const keep = (el) => {
+      for (let at = el; at; at = up(at)) {
+        if (at.nodeType !== 1 || moved.has(at)) continue;
+        if (at.scrollWidth > at.clientWidth || at.scrollHeight > at.clientHeight)
+          moved.set(at, [at.scrollLeft, at.scrollTop]);
+      }
+    };
+    const frame = () => new Promise((done) => requestAnimationFrame(done));
+    // A box CSS anchor positioning places moves only at the rendering update after a
+    // scroll, and a widget the scroll brings near may draw after that.
+    const settled = async () => {
+      await frame();
+      await frame();
+      const since = performance.now();
+      while (!Object.values(renderingState()).every(Boolean)) {
+        if (performance.now() - since > deadline)
+          throw new Error(
+            "the page's rendering never settled after the aim sweep scrolled",
+          );
+        await frame();
+      }
+    };
+    const aimBox = (el) => {
+      const box = actionable(el).getBoundingClientRect();
+      const floor = floorOf(el);
+      const [x, y] = [
+        Math.max(0, floor - box.width) / 2,
+        Math.max(0, floor - box.height) / 2,
+      ];
+      return {
+        left: box.left - x,
+        top: box.top - y,
+        right: box.right + x,
+        bottom: box.bottom + y,
+      };
+    };
+    const within = (box, node) => {
+      for (let at = node; at; at = at.parentNode || at.host)
+        if (at === box) return true;
+      return false;
+    };
+    const stuckOver = (el, x, y) => {
+      const hit = pressed(x, y);
+      if (!hit || within(el, hit)) return false;
+      const stuck = stuckBox(hit);
+      return !!stuck && !within(stuck, el);
+    };
+    const middle = (el) => {
+      const { left, top, right, bottom } = aimBox(el);
+      return [(left + right) / 2, (top + bottom) / 2];
+    };
+    // Whether the aim's middle is the control's to show: in the window, and not under a
+    // stuck box or a surface of another layer.
+    const shows = (el) => {
+      const [x, y] = middle(el);
+      const hit =
+        x >= 0 && y >= 0 && x < innerWidth && y < innerHeight && pressed(x, y);
+      return !!hit && !stuckOver(actionable(el), x, y) && !overlay(actionable(el), hit);
+    };
+    const wholly = (el) => {
+      const at = aimBox(el);
+      const view = viewOf(actionable(el));
+      if (
+        at.top < Math.max(0, view.top) ||
+        at.left < Math.max(0, view.left) ||
+        at.bottom > Math.min(innerHeight, view.bottom) ||
+        at.right > Math.min(innerWidth, view.right) ||
+        !shows(el)
+      )
+        return false;
+      const [x, y] = middle(el);
+      return ![
+        [x, at.top + 1],
+        [x, at.bottom - 1],
+        [at.left + 1, y],
+        [at.right - 1, y],
+      ].some(([px, py]) => stuckOver(actionable(el), px, py));
+    };
+    let left = controls;
+    while (left.length) {
+      left = left.filter((el) => {
+        if (!wholly(el)) return true;
+        read(el);
+        return false;
+      });
+      if (!left.length) break;
+      const tops = left.map((el) => aimBox(el).top);
+      const next = left[tops.indexOf(Math.min(...tops))];
+      left = left.filter((el) => el !== next);
+      keep(actionable(next));
+      actionable(next).scrollIntoView({
+        block: "center",
+        inline: "center",
+        behavior: "instant",
+      });
+      await settled();
+      if (!wholly(next)) {
+        const [, y] = middle(next);
+        const top = Math.min(
+          Math.max(0, root.scrollTop + y - innerHeight / 2),
+          root.scrollHeight - root.clientHeight,
+        );
+        if (Math.abs(top - root.scrollTop) >= 1) {
+          keep(root);
+          root.scrollTo({ top, behavior: "instant" });
+          await settled();
+        }
+      }
+      if (wholly(next) || shows(next)) read(next);
+    }
+    let restored = false;
+    for (const [box, [x, y]] of moved)
+      if (Math.abs(box.scrollLeft - x) >= 1 || Math.abs(box.scrollTop - y) >= 1) {
+        box.scrollTo({ left: x, top: y, behavior: "instant" });
+        restored = true;
+      }
+    if (restored) await settled();
+  }
+
   // Every control the layer's floor rule names in `roots`, in each and every shadow tree
-  // within, measured under whatever pointer the page is shown to. A box and not
-  // checkVisibility(): the corpus renders much of itself inside content-visibility
-  // sections, which this browser answers no for, and a control laid out inside one is a
-  // control a user reaches by scrolling to it. Each control is held to the floor it
+  // within, measured under whatever pointer the page is shown to. checkVisibility() is
+  // asked without `contentVisibilityAuto`, so a control in a content-visibility section
+  // the window has yet to reach counts, as one a user reaches by scrolling to it, and
+  // one a shut fold or an inactive tab skips does not. Each control is held to the floor it
   // computes, as the floor rule holds it: a press that is one row of a stack of lines,
   // as a diff line's number is, has no room for a reach or a floor-tall face, and says
   // so by setting its own `--lf-aim-floor` to 0px. Only the control's own declaration
   // lowers its floor; one it inherits from a container holds it to the document's, and
-  // an aim another box covers to nothing is short under any floor.
-  async function flooredAims(roots, selectors) {
+  // an aim another box covers to nothing is short under any floor. `deadline` bounds each
+  // wait for the page to settle after a scroll (`inView`).
+  async function flooredAims(roots, { selectors, deadline }) {
     await readPage();
     const floor = parseFloat(
       getComputedStyle(document.documentElement).getPropertyValue("--lf-aim-floor"),
     );
-    const short = [];
-    let seen = 0;
-    const sweep = (root) => {
+    const floors = new Map();
+    const gather = (root) => {
       for (const el of root.querySelectorAll(selectors)) {
-        // An inactive tab's panel is `hidden`, its content skipped rather than laid
+        // An inactive tab's panel and a shut fold skip their content rather than lay it
         // out, so the boxes it leaves are stale and press nothing.
-        if (closestAcross(el.parentNode || el.host, "[hidden]")) continue;
+        if (!el.checkVisibility()) continue;
         const shown = getComputedStyle(el);
         if (shown.visibility === "hidden" || shown.pointerEvents === "none") continue;
-        const { box, w, h, by } = aim(el);
+        const box = actionable(el).getBoundingClientRect();
         if (!box.width || !box.height) continue;
-        seen += 1;
         const own = parseFloat(shown.getPropertyValue("--lf-aim-floor"));
         const parent = el.parentElement ?? el.getRootNode().host;
         const inherited =
           parent &&
           parseFloat(getComputedStyle(parent).getPropertyValue("--lf-aim-floor")) ===
             own;
-        if (Math.min(w, h) < Math.max(inherited ? floor : own, 1) - 0.5)
+        floors.set(el, Math.max(inherited ? floor : own, 1));
+      }
+      for (const el of [root, ...root.querySelectorAll("*")])
+        if (el.shadowRoot) gather(el.shadowRoot);
+    };
+    for (const root of roots) gather(root);
+    const short = [];
+    let seen = 0;
+    await inView(
+      [...floors.keys()],
+      (el) => floors.get(el),
+      deadline,
+      (el) => {
+        const { box, w, h, by } = aim(el);
+        if (!box.width || !box.height) return;
+        seen += 1;
+        if (Math.min(w, h) < floors.get(el) - 0.5)
           short.push(
             `${Math.round(w)}x${Math.round(h)} ${el.className || el.localName}${by ? ` under ${by}` : ""}` +
               ` in ${el.closest("[id]")?.id ?? el.getRootNode().host?.closest?.("[id]")?.id ?? "?"}`,
           );
-      }
-      for (const el of [root, ...root.querySelectorAll("*")])
-        if (el.shadowRoot) sweep(el.shadowRoot);
-    };
-    for (const root of roots) sweep(root);
+      },
+    );
     return { floor, seen, short };
   }
 
@@ -309,16 +461,13 @@
   // Inline boxes are out, and that is the target-size exception rather than an excuse: a
   // link inside a sentence is sized by the words around it, and nothing can be done
   // about that which does not damage the sentence.
-  async function offeredAims(floor) {
+  async function offeredAims({ floor, deadline }) {
     await readPage();
-    const found = [];
-    const seen = new Set();
+    const controls = [];
     for (const el of document.querySelectorAll(
       '[data-lf-offer], .lf-chrome button, .lf-chrome [role="button"],' +
         ' .lf-chrome [role="checkbox"], .lf-chrome [role="tab"], .lf-chrome .lf-btn',
     )) {
-      if (seen.has(el)) continue;
-      seen.add(el);
       const style = getComputedStyle(el);
       if (!["pointer", "grab"].includes(getComputedStyle(actionable(el)).cursor))
         continue;
@@ -331,16 +480,26 @@
       // exemption: its box is being rewritten alongside the group's pressable rule, and
       // this line goes with that change. It stands at 11x11 today.
       if (el.classList.contains("lf-pick")) continue;
-      const { box, w, h, by } = aim(el, floor);
-      if (!box.width || !box.height) continue;
-      const name =
-        (el.className || el.tagName).toString().trim().split(/\s+/)[0] +
-        ` ${JSON.stringify((el.textContent || "").trim().slice(0, 32))}`;
-      if (Math.min(w, h) < floor - 0.5)
-        found.push(
-          `${name} at ${w.toFixed(1)}x${h.toFixed(1)}${by ? ` under ${by}` : ""}`,
-        );
+      const box = actionable(el).getBoundingClientRect();
+      if (box.width && box.height) controls.push(el);
     }
+    const found = [];
+    await inView(
+      controls,
+      () => floor,
+      deadline,
+      (el) => {
+        const { box, w, h, by } = aim(el, floor);
+        if (!box.width || !box.height) return;
+        const name =
+          (el.className || el.tagName).toString().trim().split(/\s+/)[0] +
+          ` ${JSON.stringify((el.textContent || "").trim().slice(0, 32))}`;
+        if (Math.min(w, h) < floor - 0.5)
+          found.push(
+            `${name} at ${w.toFixed(1)}x${h.toFixed(1)}${by ? ` under ${by}` : ""}`,
+          );
+      },
+    );
     return found;
   }
 

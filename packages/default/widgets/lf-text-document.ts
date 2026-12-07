@@ -1,6 +1,6 @@
 /* A document owns one text and its source/preview readings. The text is its `value`,
  * which Leaf sets from a bound source or widget output, or from the `<pre>` the page
- * wrote when the markup binds neither (host/element-data.js, "Bound values"). A value
+ * wrote when the markup binds neither (host/widget-seat.js). A value
  * may name its file beside the text, which the caption shows and the readings' identity
  * carries (`marks`). Optional
  * previews compose the ordinary lf-tabs switcher, so keyboard, reveal, and tab

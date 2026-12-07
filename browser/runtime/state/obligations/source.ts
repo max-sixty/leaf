@@ -1,7 +1,39 @@
-/* Source-kind selection over canonical obligation records, and the indexes of where a
-   list's records stand by the ids their sources name. The source owns the answer's
-   shape, so selection preserves that relationship for every reader. */
-import type { ServedObligation } from "../../../types/contract.js";
+/* Source-kind selection over canonical obligation records, the indexes of where a
+   list's records stand by the ids their sources name, and the server's own spellings of
+   a record this tab writes before the server reads its gesture. The source owns the
+   answer's shape, so selection preserves that relationship for every reader. */
+import type { ServedObligation, ServedWorkflow } from "../../../types/contract.js";
+
+/** The standing of something open on `actor`, before anyone is seen at work on it
+ * (`standing.on`). */
+export const on = (actor: "user" | "agent") =>
+  ({ next_actor: actor, state: "waiting", reason: null, outcome: null }) as const;
+
+/** The standing of something that ended with `outcome` (`standing.ended`). */
+export const ended = (outcome: "done") =>
+  ({ next_actor: null, state: "done", reason: null, outcome }) as const;
+
+/** The record an update the user handed over publishes while someone owes it a move
+ * (`obligations.update_obligation`): `source` is the input's id, `subject` the thread or
+ * widget it stands on. */
+export const updateObligation = (
+  source: string,
+  subject: ServedWorkflow["subject"],
+  thread: string | null,
+  message: string | null,
+  nextActor: "user" | "agent",
+) => ({
+  id: `update:${source}`,
+  source: { kind: "update" as const, id: source, subject },
+  thread,
+  message,
+  prompt: { text: null, target: subject.id },
+  answer: null,
+  end: null,
+  ...on(nextActor),
+  seen: false,
+  workflow: null,
+});
 
 /** An obligation the user answers through its source, a widget or a message: every
  * one but an update handed over and a to-do. */

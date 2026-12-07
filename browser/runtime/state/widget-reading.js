@@ -1,10 +1,11 @@
 /* Compiled from widget-reading.ts by build/typescript.mjs; edit that file. */ /* A widget's reading as Leaf hands it to the widget: the immutable `state` Leaf sets on
    its element (`widgetState`), the Undo each of its units offers (`undoCandidates`), and
-   that `state` as the application's current reading holds it (`widgetStateWith`),
-   which the class's statics read beside the answer they word or judge. */
+   that `state` as the application's current reading holds it (`widgetStateWith`), or a
+   root not yet published (`widgetStateIn`), which the class's statics read beside the
+   answer they word or judge. */
 
 
-import { applicationState, selectPart } from "./semantic-state.js";
+import { applicationState, selectPart, widgetReadingIn } from "./semantic-state.js";
 
 
 
@@ -35,8 +36,8 @@ export const undoCandidates = (
   return units;
 };
 
-// A widget's reading as the immutable `state` property Leaf sets on an element it
-// drives from outside (host/element-integration.js): each declared verb's folded state,
+// A widget's reading as the immutable `state` prop Leaf hands a widget through its
+// seat (host/widget-seat.js): each declared verb's folded state,
 // with whether the user may act on it now (`available`), the reason they may not where
 // Leaf has one to give (`unavailable`), and whether `lf-undo` would take back the action
 // in force (`undoable`), which a verb holding a state for each unit says on each unit. A
@@ -95,4 +96,12 @@ export const widgetStateWith = (get          , id        )              => {
   if (!selection)
     selections.set(descriptor, (selection = applicationState.selectWidget(descriptor)));
   return widgetState(get(selection.atom));
+};
+
+// The same `state` as `root` holds it, read once: a root a gesture's transition is
+// still computing, which nothing can read through `get` yet (`WidgetWord`).
+export const widgetStateIn = (root              , id        )              => {
+  const descriptor = root.document.descriptors.get(id);
+  if (!descriptor) return (root.effective.widgets.get(id)?.state ?? {})               ;
+  return widgetState(widgetReadingIn(root, descriptor));
 };

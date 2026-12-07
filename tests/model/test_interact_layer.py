@@ -183,8 +183,8 @@ def test_agent_interaction_command_help(regtest):
         "delivery ack",
         "page state",
         "page claim",
+        "server start",
         "thread summarize",
-        "page open",
         "page close",
         "thread create",
         "thread reply",
@@ -262,7 +262,8 @@ def test_reply_command_guides_selection_and_followup(claimed, server, regtest):
     woke = runner.invoke(cli_model.cli, ["wait", str(page)])
     assert woke.exit_code == 0, woke.output
     envelope = json.loads(woke.output)
-    assert f"leaf delivery ack {envelope['id']} && leaf wait" in envelope["acknowledge"]
+    assert f"leaf delivery ack {envelope['id']}" in envelope["acknowledge"]
+    assert "`leaf wait`" in envelope["acknowledge"]
     delivery_model.receive(envelope, "s1")
     [batch] = envelope["batches"]
     assert len(batch["events"]) == 2
@@ -604,14 +605,21 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     assert again.exit_code != 0  # nothing changed, so there is no second version
     assert "already stamped as v1" in again.output
 
-    waiting = written(["page", "open", str(page_dir)])
-    assert waiting == {
-        **logged(waiting),
-        "on_user": 0,
-        "on_agent": 0,
-        "source_error": None,
-    }
-    assert waiting["state"] == "open"
+    claimed = written(["page", "claim", str(page_dir)])
+    assert set(claimed) == {"session", "on_user", "on_agent", "source_error"}
+    assert (claimed["on_user"], claimed["on_agent"], claimed["source_error"]) == (
+        0,
+        0,
+        None,
+    )
+    # Retired `page open` and `page claim --manual-delivery` are no longer accepted.
+    assert runner.invoke(cli_model.cli, ["page", "open", str(page_dir)]).exit_code == 2
+    assert (
+        runner.invoke(
+            cli_model.cli, ["page", "claim", str(page_dir), "--manual-delivery"]
+        ).exit_code
+        == 2
+    )
 
     # The comment's id is the thread's; --title names it in the same command.
     opened = written(
@@ -897,7 +905,6 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         "skills/leaf/references/authoring-on-me.md",
         "skills/leaf/references/authoring-evidence.md",
         "skills/leaf/references/authoring-revisions.md",
-        "skills/leaf/references/codex-watcher.md",
         "skills/leaf/references/conversation-loop.md",
         "skills/leaf/references/threads.md",
         "skills/leaf/references/harnesses.md",

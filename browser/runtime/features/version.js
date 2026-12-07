@@ -11,8 +11,8 @@
  * controller keeps travel and activation, which do. `features/version-picker.js` owns
  * the picker commands and immutable presentation model, `features/version-comparison.js`
  * owns the pure block-level diffing, painted-source construction, and redline engine,
- * `features/version-patch.js` owns authored baselines and the authored share of the
- * document's roots and head, `records/leaf-root.js` draws each revision's body, and
+ * this module captures authored baselines (`captureInitialDocument`) and replaces the
+ * authored share of the document's roots and head (`activateHead`), `records/leaf-root.js` draws each revision's body, and
  * `features/version-continuity.js` owns reading/editing continuity and reload handoff.
  *
  * `changeCard` / `toggleChangeCard` open what a change replaced on request.

@@ -67,9 +67,7 @@ def claude_code_session(stopping: bool) -> None:
     prepare(ROOT, place.state, place.page)
     cc = ClaudeCode(place, env, model=MODELS["journey-session"])
     RECORD.parent.mkdir(exist_ok=True)
-    RECORD.write_text(
-        json.dumps({"pane": cc.pane, "root": str(root), "state": str(place.state)})
-    )
+    RECORD.write_text(json.dumps({"pane": cc.pane, "root": str(root)}))
     cc.setup(place.page)
     server = running_server(place.page)
     assert server is not None

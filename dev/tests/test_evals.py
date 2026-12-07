@@ -93,9 +93,8 @@ def test_workflow_archives_distinct_pages_with_the_same_name(
         work / "tmp" / "inspection" / "page": "earlier inspection copy",
         work / "page" / "nested" / "page": "nested page",
         child_home(work) / ".local" / "state" / "leaf" / "pages" / "page": (
-            "page in child home"
+            "page in state home"
         ),
-        run.state / "leaf" / "pages" / "page": "page in state home",
     }
 
     def author(*args):
@@ -188,26 +187,21 @@ print("isolated")
         assert host_skill.read_text() == "other installed instructions"
 
 
-def test_scratch_stops_detached_writers_before_removing_workspace(tmp_path, capsys):
-    # A detached process running under an agent-overridden XDG_STATE_HOME inside
-    # the workspace (or tied only to the sample's external state home) must exit
-    # before TemporaryDirectory deletes the directory, while an unrelated process
-    # whose cwd/PWD sits there is left alone.
-    external_state = tmp_path / "sample-state"
-    external_state.mkdir()
-    procs: list[subprocess.Popen[str]] = []
+def test_scratch_stops_detached_writers_before_removing_workspace():
+    # A detached writer whose HOME sits in the scratch root must exit before
+    # TemporaryDirectory deletes it, while an unrelated process whose cwd/PWD
+    # sits there is left alone.
     writer = (
         "import pathlib, sys, time\n"
-        "sessions = pathlib.Path(sys.argv[1])\n"
-        "sessions.mkdir(parents=True, exist_ok=True)\n"
-        "(sessions / 'sample.delivery.lock').touch()\n"
+        "d = pathlib.Path(sys.argv[1])\n"
+        "d.mkdir(parents=True, exist_ok=True)\n"
         "print('ready', flush=True)\n"
         "while True:\n"
-        "    sessions.mkdir(parents=True, exist_ok=True)\n"
-        "    (sessions / 'sample.delivery.lock').touch()\n"
+        "    (d / 'lock').touch()\n"
         "    time.sleep(0.005)\n"
     )
     sleeper = "import time; print('ready', flush=True); time.sleep(60)\n"
+    procs: list[subprocess.Popen[str]] = []
 
     def spawn(
         script: str, *args: str, env: dict[str, str], cwd: Path | None = None
@@ -228,31 +222,17 @@ def test_scratch_stops_detached_writers_before_removing_workspace(tmp_path, caps
         return proc
 
     try:
-        with scratch(state=external_state) as work:
-            scratch_root = work.parent
-            override_state = work / "tmp" / "state"
-            stopped = [
-                spawn(
-                    writer,
-                    str(override_state / "leaf" / "sessions"),
-                    env={"XDG_STATE_HOME": str(override_state)},
-                ),
-                spawn(
-                    sleeper,
-                    env={
-                        "HOME": str(tmp_path / "unrelated-home"),
-                        "XDG_STATE_HOME": str(external_state),
-                    },
-                ),
-            ]
+        with scratch() as work:
+            root = work.parent
+            detached = spawn(
+                writer,
+                str(work / "tmp" / "state"),
+                env={"HOME": str(child_home(work))},
+            )
             bystander = spawn(sleeper, cwd=work, env={"PWD": str(work)})
-        err = capsys.readouterr().err
-        assert not scratch_root.exists()
-        assert not any(psutil.pid_exists(proc.pid) for proc in stopped)
+        assert not root.exists()
+        assert not psutil.pid_exists(detached.pid)
         assert bystander.poll() is None
-        assert "Stopped what the session left running:" in err
-        assert all(str(proc.pid) in err for proc in stopped)
-        assert str(bystander.pid) not in err
     finally:
         for proc in procs:
             if proc.poll() is None:
@@ -1160,9 +1140,10 @@ def test_arrangement_retains_linked_pages_per_phase(tmp_path, monkeypatch, brows
     workflow.author(cleanup, cleanup_work)
     retained = json.loads((cleanup.directory / "page-phase1-pages.json").read_text())
     assert len(retained) == 3
-    for page in serving.pages(cleanup_work):
+    for page in serving.pages(cleanup_work, child_home(cleanup_work)):
         assert serving.read_page_state(ROOT, cleanup.state, page)["server"] is None
     shutil.rmtree(cleanup_work)
+    shutil.rmtree(child_home(cleanup_work))
 
 
 def test_a_finished_page_reads_its_data_with_its_own_runtime_and_state(tmp_path):

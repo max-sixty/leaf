@@ -108,7 +108,6 @@ def test_a_message_taken_back_keeps_no_rewrite_of_it():
     taken = next(message for message in thread["msgs"] if message["id"] == "e3")
     assert (taken["text"], taken["withdrawn"]["was"]) == ("", "The beta.")
     assert "edited" not in taken
-    assert thread["revisions"] == []
     assert state["workflows"] == []
 
 

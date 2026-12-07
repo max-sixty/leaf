@@ -905,8 +905,13 @@
     }
   }
   @media screen and (height >= 30rem) {
+    /* Listing every workspace box, as the flowing rule above does, keeps this rule at
+     * least as specific, so a held workspace's padding wins over that rule's
+     * `padding-block-start: 0`. A part holds at a wider `main` (below). */
     @container (width >= 44rem) {
-      :is(main, main > *).layout-workspace {
+      :is(main, main > *, main > [data-lf-views="parts"] > *).layout-workspace:not(
+          [data-lf-views="parts"] > *
+        ) {
         --lf-full-height: 1;
         display: flex;
         flex-direction: column;

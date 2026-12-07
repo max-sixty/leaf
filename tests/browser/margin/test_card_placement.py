@@ -299,12 +299,13 @@ def test_a_card_s_head_line_cuts_its_title_beside_a_whole_notice(browser, serve)
             "anchor": {"section": "h-how"},
         },
     )["id"]
-    thread_model.post_reply(
+    append_carried_log_record(
         serve.page_dir,
-        {"parent": root},
-        "Quieter how?",
-        title="The banner's weight against the status line and the logo",
+        thread_model.title_event(
+            root, "The banner's weight against the status line and the logo"
+        ),
     )
+    thread_model.post_reply(serve.page_dir, {"parent": root}, "Quieter how?")
     panel_comment(serve.page_dir, "Keep the logo where it is", {"section": "h-how"})
     page = open_page(browser, url)
     resized(page, 1200, 900)

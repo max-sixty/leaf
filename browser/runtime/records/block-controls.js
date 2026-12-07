@@ -39,7 +39,6 @@ import { keepsHidden, layoutPx } from "../lib/keeps.js";
 import { nextRender } from "../lib/frame-pass.js";
 import { skipped } from "../lib/shadow-tree.js";
 
-
 const home = document.createElement("div");
 home.className = "lf-block-controls";
 // The frames each document control stands in, under its block's sticky headers.
@@ -80,17 +79,6 @@ export function blockControlBoxes() {
     .map(([control, block]) => ({ control, insets: readInsets(block) }));
   for (const { control, insets } of read) writeInsets(control, insets);
   return read.map(({ control }) => control.getBoundingClientRect());
-}
-
-// Standing margin rows that transient block controls (heading-links.js) keep clear of,
-// registered by the overlay (margin-layout.js) so core stays independent of it.
-
-let readMarginBoxes                           = null;
-export function registerMarginBoxes(reader                   ) {
-  readMarginBoxes = reader;
-}
-export function marginBoxesInBand(top        , bottom        ) {
-  return readMarginBoxes ? readMarginBoxes(top, bottom) : [];
 }
 
 /** What a document control's place in chrome reads off its block: the frames its

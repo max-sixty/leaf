@@ -18,11 +18,11 @@
    moves. Rejected: showing the mark while the user is on the address, which put one
    beside every decision `m` landed on, where the user had come to answer. The control
    stands in the gutter before the heading's first line; where the gutter has no room
-   for it, as on a phone or narrow window, it stands at the heading's far end instead,
-   shifted inward past any standing margin pin in that corner so neither hides the other.
+   for it, as on a phone or narrow window, it stands right after the heading's last line
+   of words instead, leaving the top-right corner free for standing margin pins.
    It takes no room, since room made for it would move the page's content. Its height is
-   the first line's, which the script reads (`measureHeading`), since an anchor offers
-   only the heading's box.
+   that line's, which the script reads (`headingLine`), since an anchor offers only the
+   heading's box.
 
    A control is made when its heading first shows it and released when the heading
    leaves, so a long page pays nothing for the headings nobody reaches.
@@ -42,7 +42,6 @@ import { fragmentUrl } from "../base/anchor-coordinate.js";
 import { isAddressable } from "../readings/anchor-resolution.js";
 import { watchOwner } from "../dom/arrivals.js";
 import {
-  marginBoxesInBand,
   pressedElsewhere,
   readInsets,
   readStand,
@@ -58,6 +57,8 @@ import { anchorReading, nameAnchor } from "../dom/css-anchors.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { inlineStyle, keeps, keepsHidden, layoutPx } from "../lib/keeps.js";
+import { nextRender } from "../lib/frame-pass.js";
+import { hasArea, union } from "../lib/rect.js";
 import { pageScope } from "../dom/keyboard/register.js";
 import { documentChangesAtom } from "../state/semantic-state.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
@@ -154,7 +155,7 @@ function makeLink(heading         )              {
   const near = watchNear(control, heading);
   const stand = readStand(heading);
   const insets = readInsets(heading);
-  const line = measureHeading(heading);
+  const line = headingLine(heading);
   keepsHidden(control, !near);
   writeInsets(control, insets);
   standInChrome(control, heading, stand, false);
@@ -162,55 +163,45 @@ function makeLink(heading         )              {
   return link;
 }
 
-// Where the heading's first line of words stands in its box, so the control centers on
-// it, plus how far inward from the heading's far end the control must stand to clear any
-// standing margin pin when the left gutter has no room for it. An anchor offers the box's
-// edges and no line in it, and a heading that wraps would otherwise center the control
-// between its lines.
-function measureHeading(heading         ) {
+// Where the link's line of words stands in `heading`'s box: its first line when the left
+// gutter has room for the control, or its last line with its trailing room when narrow so
+// the link stands right after the heading's words instead of sharing the corner pins use.
+function headingLine(heading         ) {
   const box = heading.getBoundingClientRect();
-  const [line] = contentsRects(heading);
-  const top = line ? line.top - box.top : 0;
-  const height = line ? line.height : box.height;
-  let endOffset = 0;
-  const root = getComputedStyle(document.documentElement);
-  const size = parseFloat(root.getPropertyValue("--lf-heading-link-size"));
-  if (box.left < size + 1) {
-    const floor = parseFloat(root.getPropertyValue("--lf-aim-floor"));
-    const marginGap = parseFloat(root.getPropertyValue("--lf-margin-gap"));
-    // Under a coarse pointer both boxes already pad their faces out to the 44px touch
-    // target, so flush touch targets keep the icons clear without pushing into heading text.
-    const gap = floor > size ? 0 : marginGap;
-    const linkSize = Math.max(size, floor);
-    const midY = box.top + top + height / 2;
-    const pins = marginBoxesInBand(midY - linkSize / 2, midY + linkSize / 2);
-    if (pins.length) {
-      let right = box.right;
-      let moved = true;
-      while (moved) {
-        moved = false;
-        const left = right - linkSize;
-        for (const pin of pins) {
-          if (pin.left - gap < right && pin.right + gap > left) {
-            right = pin.left - gap;
-            moved = true;
-          }
-        }
-      }
-      const minRight = Math.max(0, box.left) + linkSize;
-      endOffset = Math.max(0, box.right - Math.max(right, minRight));
-    }
-  }
-  return { top, height, endOffset };
+  const rects = contentsRects(heading).filter(hasArea);
+  const size = parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue(
+      "--lf-heading-link-size",
+    ),
+  );
+  const end = box.left < size;
+  const anchor = end ? rects.at(-1) : rects[0];
+  if (!anchor) return { top: 0, height: box.height, end, endGap: 0 };
+  // Inline elements on the last line (`<code>`, `<a>`) can split it into several rects.
+  const line = end
+    ? (union(
+        rects.filter((rect) => {
+          const middle = (rect.top + rect.bottom) / 2;
+          return middle > anchor.top && middle < anchor.bottom;
+        }),
+      ) ?? anchor)
+    : anchor;
+  return {
+    top: line.top - box.top,
+    height: line.height,
+    end,
+    endGap: box.right - line.right,
+  };
 }
 function writeLine(
   control             ,
-  { top, height, endOffset }                                                    ,
+  { top, height, end, endGap }                                ,
 ) {
+  control.classList.toggle("lf-heading-link-end", end);
   for (const [property, length] of Object.entries({
     "--lf-heading-link-top": top,
     "--lf-heading-link-line": height,
-    "--lf-heading-link-end-offset": endOffset,
+    "--lf-heading-link-end-gap": endGap,
   }))
     control.style.setProperty(property, layoutPx(length));
 }
@@ -271,7 +262,7 @@ function show(heading         , reason        , force         ) {
   }
   if (force && !link) link = makeLink(heading);
   else if (force && link) {
-    const line = measureHeading(heading);
+    const line = headingLine(heading);
     revealControl(link.control, heading);
     writeLine(link.control, line);
   }
@@ -339,17 +330,15 @@ export function watchHeadingLinks() {
       );
     }),
   );
-  let resized = false;
+  let resizing = 0;
   addEventListener("resize", () => {
-    resized = true;
-  });
-  document.addEventListener("lf-margin-layout", () => {
-    if (!resized) return;
-    resized = false;
-    const measured = [...links.values()]
-      .filter((link) => link.shown.size > 0)
-      .map((link) => ({ link, line: measureHeading(link.heading) }));
-    for (const { link, line } of measured) writeLine(link.control, line);
+    resizing ||= nextRender(() => {
+      resizing = 0;
+      const measured = [...links.values()]
+        .filter((link) => link.shown.size > 0)
+        .map((link) => ({ link, line: headingLine(link.heading) }));
+      for (const { link, line } of measured) writeLine(link.control, line);
+    });
   });
   pageScope("heading", {
     title: "On a section heading",

@@ -451,25 +451,6 @@ def invoker_errors(parser: SourceDocument, ids: set) -> list[Finding]:
     return errors
 
 
-def addressable_instance_errors(lf_elements: list, registry: dict) -> list[Finding]:
-    """A conditional obligation needs an id when it is live.
-
-    A widget whose schema leaves `id` optional may stand without one while its
-    predicate fails; checking the declared predicate here gives the runtime exactly
-    the addressability it consumes.
-    """
-    errors = []
-    for rec in lf_elements:
-        declaration = registry.get(rec["tag"], {}).get("awaits")
-        if (
-            declaration is not None
-            and matches_when(rec["attrs"], declaration.get("when"))
-            and not rec["attrs"].get("id")
-        ):
-            errors.append(found_at("needs-id", rec, role="awaits"))
-    return errors
-
-
 def suggestion_errors(lf_elements: list, registry: dict) -> list[Finding]:
     """What the registry's schema can't say about a suggestion: it holds at most
     one of each slot and at least one of them, and it doesn't nest. A family lint, named
@@ -730,7 +711,6 @@ def instance_errors(document: SourceDocument, registry: dict) -> list[Finding]:
     return (
         widget_errors(lf_elements, registry)
         + parts_errors(document, registry)
-        + addressable_instance_errors(lf_elements, registry)
         + declared_data_bindings(lf_elements, registry)[1]
         + pane_advice(document, registry)
         + group_advice(document, registry)

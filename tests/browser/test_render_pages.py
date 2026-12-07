@@ -1373,12 +1373,12 @@ def test_a_widget_that_failed_soft_claims_no_room(browser, serve, source, tag):
     )
 
 
-def test_a_tab_set_whose_runtime_could_not_start_shows_every_panel(browser, serve):
+def test_a_tab_set_whose_module_could_not_load_shows_every_panel(browser, serve):
     """A live page draws a tab set's first panel alone before its module upgrades it,
-    and the strip the module builds is the only way to the rest. Where the runtime could
-    not start, no strip will come, so every panel stands under its label. Without the
-    startup failure guard the second panel computes to `display: none` and the page
-    keeps a word the user cannot reach."""
+    and the strip the module builds is the only way to the rest. Where the module
+    cannot load, no strip will come, so every panel stands under its label beside the
+    widget's failure notice. Without the failure fallback the second panel stays
+    hidden and the page keeps a word the user cannot reach."""
     url = serve(
         leaf_page(
             "tabs",
@@ -1390,36 +1390,35 @@ def test_a_tab_set_whose_runtime_could_not_start_shows_every_panel(browser, serv
     page = browser.new_page()
     page.route("**/widgets/lf-tabs.js", lambda route: route.abort())
     page.goto(asked_again(url), wait_until="load")
-    expect(
-        page.get_by_text("Leaf couldn't start. Waiting for Leaf to update.")
-    ).to_be_visible()
+    expect(page.locator("#views")).to_have_attribute("data-lf-failed", "")
+    expect(page.locator("#views [role=alert]")).to_contain_text("<lf-tabs> failed")
     expect(page.locator("#views [role=tablist]")).to_have_count(0)
     expect(page.locator("#first")).to_be_visible()
     expect(page.locator("#second")).to_be_visible()
-    assert (
-        page.evaluate(
-            "getComputedStyle(document.getElementById('two'), '::before').content"
-        )
-        == '"Two"'
+    labels = page.evaluate(
+        """() => ({
+            panel: getComputedStyle(document.getElementById('two'), '::before').content,
+            strip: getComputedStyle(document.getElementById('views'), '::before').content,
+        })"""
     )
-    consume_browser_errors(page, "lf-tabs.js", "net::ERR_FAILED")
+    assert labels["panel"] == '"Two"', "the second panel stands without its name"
+    assert labels["strip"] == "none", "the set keeps room for a strip that never comes"
+    consume_browser_errors(page, "lf-tabs.js", "net::ERR_FAILED", "Failed to fetch")
 
 
 def test_a_drawing_that_will_never_draw_claims_no_room(browser, serve):
     """The room is for the drawing. While the renderer loads, a live page gives the box
     that room from first paint so the drawing lands without moving anything; once the
-    renderer cannot arrive, the page did not start, and the source is the whole of what
-    the user sees. It is evidence, which reads at the column's width from the column's
+    renderer cannot arrive, each diagram fails, and its source is the whole of what the
+    user sees there. It is evidence, which reads at the column's width from the column's
     own edge. Held to the room, three sources came out centred at three indents, none of
     them the column's."""
     url = serve(DIAGRAM_AND_RAIL_PAGE)
     page = browser.new_page(viewport={"width": 1600, "height": 900})
     page.route("**/widgets/lf-diagram.js", lambda route: route.abort())
     page.goto(asked_again(url), wait_until="load")
-    expect(
-        page.get_by_text("Leaf couldn't start. Waiting for Leaf to update.")
-    ).to_be_visible()
-    expect(page.locator("body")).not_to_have_attribute("data-lf-upgraded", "1")
+    for id in ("small", "flow"):
+        expect(page.locator(f"#{id}")).to_have_attribute("data-lf-failed", "")
     at = page.evaluate("""() => {
         const main = document.querySelector('main'), ms = getComputedStyle(main);
         const mb = main.getBoundingClientRect();
@@ -1447,7 +1446,7 @@ def test_a_drawing_that_will_never_draw_claims_no_room(browser, serve):
         )
     # The blocked module is the state under test, and what the page says about it is
     # the refusal itself.
-    consume_browser_errors(page, "lf-diagram.js", "net::ERR_FAILED")
+    consume_browser_errors(page, "lf-diagram.js", "net::ERR_FAILED", "Failed to fetch")
 
 
 def test_a_drawing_stands_on_the_columns_axis_until_it_needs_the_free_margin(

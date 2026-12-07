@@ -18,52 +18,41 @@ import {
 
 
 const ChromeAppPropsSchema = Schema.Struct({
-  panel: Schema.NullOr(FloatingPanelProps),
+  panel: FloatingPanelProps,
 });
 
-const ChromeAppEvents = UiSchema.TaggedEnum({
+const ChromeAppEvent = UiSchema.TaggedEnum({
   PanelEvent: { event: FloatingPanelEvents },
 });
 
-
-const ChromeAppMessage = UiSchema.TaggedEnum({
-  PanelEvent: { event: FloatingPanelEvents },
-});
 
 const ChromeApp = Html.component({
   name: "ChromeApp",
   props: ChromeAppPropsSchema,
   model: Schema.Null,
-  message: ChromeAppMessage,
-  events: ChromeAppEvents,
+  message: ChromeAppEvent,
+  events: ChromeAppEvent,
 }).make({
   init: () => null,
   update: {
-    PanelEvent: ($, { event }) => $.emit(ChromeAppEvents.PanelEvent({ event })),
+    PanelEvent: ($, { event }) => $.emit(ChromeAppEvent.PanelEvent({ event })),
   },
   view: (h) =>
-    h.div
-      .class("lf-chrome-app")
-      .style({ display: "contents" })
+    h
+      .el("leaf-floating-panel")
+      .key("floating-panel")
+      .attrs({
+        class: "lf-ui lf-floating-panel",
+        part: "panel",
+        role: "region",
+        "aria-label": "Leaf",
+      })
       .children(
-        h.props.panel
-          ? h
-              .el("leaf-floating-panel")
-              .key("floating-panel")
-              .attrs({
-                class: "lf-ui lf-floating-panel",
-                part: "panel",
-                role: "region",
-                "aria-label": "Leaf",
-              })
-              .children(
-                FloatingPanelView(h, {
-                  key: "panel",
-                  props: h.props.panel,
-                  onEmit: (event) => ChromeAppMessage.PanelEvent({ event }),
-                }),
-              )
-          : null,
+        FloatingPanelView(h, {
+          key: "panel",
+          props: h.props.panel,
+          onEmit: (event) => ChromeAppEvent.PanelEvent({ event }),
+        }),
       ),
 });
 
@@ -89,7 +78,7 @@ export function mountChromeApp(
   beforeMount?.(container);
   const view = mountChrome(ChromeApp, container, {
     ...(onPanelEvent && {
-      onEmit: (event                 ) => {
+      onEmit: (event                ) => {
         if (event._tag === "PanelEvent") onPanelEvent(event.event);
       },
     }),

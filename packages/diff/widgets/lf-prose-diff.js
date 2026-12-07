@@ -33,6 +33,7 @@ import {
 import { dressCode, pageLinks } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { strictRef } from "/runtime/lib/effect-helpers.js";
+import { failSoft } from "/runtime/lib/failure.js";
 import { loadMarkdown, markdownFileFragment } from "/runtime/lib/markdown.js";
 
 import { buildFoldedProseTree, diffProseFragments } from "./prose-diff.js";
@@ -167,42 +168,54 @@ const RenderDiff = Mount.makeStream(
                 return;
               }
               const seq = ++renderSeq;
-              const task = (async () => {
-                await loadMarkdown();
-                if (seq !== renderSeq) return;
-                const [beforeFrag, afterFrag] = await Promise.all([
-                  markdownFileFragment(textOf(beforeText), pageLinks),
-                  markdownFileFragment(textOf(afterText), pageLinks),
-                ]);
-                if (seq !== renderSeq) return;
-                const result = diffProseFragments(beforeFrag, afterFrag, document);
-                const openFoldKeys = new Set        ();
-                for (const fold of readFolds()) {
-                  const key = fold.dataset.lfFoldKey;
-                  if (fold.open && key) openFoldKeys.add(key);
+              void (async () => {
+                try {
+                  await loadMarkdown();
+                  if (seq !== renderSeq) return;
+                  const [beforeFrag, afterFrag] = await Promise.all([
+                    markdownFileFragment(textOf(beforeText), pageLinks),
+                    markdownFileFragment(textOf(afterText), pageLinks),
+                  ]);
+                  if (seq !== renderSeq) return;
+                  const result = diffProseFragments(beforeFrag, afterFrag, document);
+                  const openFoldKeys = new Set        ();
+                  for (const fold of readFolds()) {
+                    const key = fold.dataset.lfFoldKey;
+                    if (fold.open && key) openFoldKeys.add(key);
+                  }
+                  const tree = buildFoldedProseTree(
+                    result.blocks,
+                    document,
+                    1,
+                    3,
+                    openFoldKeys,
+                  );
+                  await dressCode(tree);
+                  if (seq !== renderSeq) return;
+                  node.replaceChildren(tree);
+                  const folds = readFolds();
+                  reportDrawn(element, afterText);
+                  Queue.offerUnsafe(queue, {
+                    kind: "rendered",
+                    beforeText,
+                    afterText,
+                    changedBlocks: result.changedBlocks,
+                    foldCount: folds.length,
+                    expand: folds.some((fold) => !fold.open),
+                  });
+                } catch (error) {
+                  if (seq !== renderSeq) return;
+                  failSoft(element ?? node, error);
+                  Queue.offerUnsafe(queue, {
+                    kind: "rendered",
+                    beforeText,
+                    afterText,
+                    changedBlocks: 0,
+                    foldCount: 0,
+                    expand: false,
+                  });
                 }
-                const tree = buildFoldedProseTree(
-                  result.blocks,
-                  document,
-                  1,
-                  3,
-                  openFoldKeys,
-                );
-                await dressCode(tree);
-                if (seq !== renderSeq) return;
-                node.replaceChildren(tree);
-                const folds = readFolds();
-                reportDrawn(element, afterText);
-                Queue.offerUnsafe(queue, {
-                  kind: "rendered",
-                  beforeText,
-                  afterText,
-                  changedBlocks: result.changedBlocks,
-                  foldCount: folds.length,
-                  expand: folds.some((fold) => !fold.open),
-                });
               })();
-              void task;
             }),
           ),
         );

@@ -142,17 +142,6 @@ export function createCommandDispatch() {
     if (command.says) current().named(entry, command.says);
     return entry.answer;
   };
-  const dispatchWidgetOwner = (owner         , command               ) => {
-    const descriptor = widgetDescriptor(owner);
-    if (!descriptor)
-      throw new Error(
-        `leaf: <${owner.localName}>#${owner.id || "(missing id)"} has no captured widget descriptor`,
-      );
-    if (!descriptorStillMatches(owner, descriptor)) return null;
-    const delivery = dispatchWidget(descriptor, command);
-    if (!delivery) return null;
-    return immutable({ reading: readWidget(owner), delivery });
-  };
   const recordWidgetAction = (
     owner         ,
     action
@@ -164,16 +153,15 @@ export function createCommandDispatch() {
   ) => {
     if (!owner.isConnected) return null;
     const descriptor = widgetDescriptor(owner);
-    if (!descriptor?.declaration.verbs) return null;
-    return (
-      dispatchWidgetOwner(owner, {
-        kind: "action",
-        verb: action.verb,
-        ...(action.detail && { detail: action.detail }),
-        ...(action.says && { says: action.says }),
-        ...(action.attempt && { attempt: action.attempt }),
-      })?.delivery ?? null
-    );
+    if (!descriptor?.declaration.verbs || !descriptorStillMatches(owner, descriptor))
+      return null;
+    return dispatchWidget(descriptor, {
+      kind: "action",
+      verb: action.verb,
+      ...(action.detail && { detail: action.detail }),
+      ...(action.says && { says: action.says }),
+      ...(action.attempt && { attempt: action.attempt }),
+    });
   };
   const takeBackWidgetAction = (
     owner         ,
@@ -181,7 +169,8 @@ export function createCommandDispatch() {
   ) => {
     if (!owner.isConnected) return null;
     const descriptor = widgetDescriptor(owner);
-    if (!descriptor?.declaration.verbs) return null;
+    if (!descriptor?.declaration.verbs || !descriptorStillMatches(owner, descriptor))
+      return null;
     const { state, actions } = readWidget(owner);
     const units = undoCandidates(actions[args.verb]);
     const verbState = state[args.verb];
@@ -190,12 +179,10 @@ export function createCommandDispatch() {
         ? units.get(args.unit ?? "")
         : units.values().next().value;
     if (!candidate) return null;
-    return (
-      dispatchWidgetOwner(owner, {
-        kind: "undo",
-        target: ("attempt" in candidate ? candidate.attempt : null) ?? candidate.id,
-      })?.delivery ?? null
-    );
+    return dispatchWidget(descriptor, {
+      kind: "undo",
+      target: ("attempt" in candidate ? candidate.attempt : null) ?? candidate.id,
+    });
   };
   return Object.freeze({
     ledger,
@@ -204,7 +191,6 @@ export function createCommandDispatch() {
     },
     post,
     dispatchWidget,
-    dispatchWidgetOwner,
     recordWidgetAction,
     takeBackWidgetAction,
   });

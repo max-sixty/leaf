@@ -1762,8 +1762,8 @@ const SourceTab = Renderer.ref         ("TextDocument.source");
 const TabBtnRef = Html.ref("TextDocument.tabBtn", "span");
 
 // The drawing on the figure (`Readings`), which draws each change of its args and tells
-// `update` what it measured and what the reader asked of the preview. Each draw it
-// starts is said with a `pending-task`, which settles once that drawing stands.
+// `update` what it measured and what the reader asked of the preview while
+// `HoldPresentation` holds readiness until that drawing stands.
 export const ReadingsMount = Mount.makeStream(
   "Readings",
   { args: ReadingArgs.fields },

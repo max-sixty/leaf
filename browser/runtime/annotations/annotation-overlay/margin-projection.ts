@@ -1434,8 +1434,8 @@ export function createMarginProjection({
   }
   // A card a window narrowed to phone width gives its thread to where every
   // route now opens it (`showPreview`), the floating panel, and a user in it goes along:
-  // the reply they are writing, the row itself with its caret and undo history
-  // (records/thread/replies.js, `releaseReplies`), or the thread. A widened window gives it back
+  // the reply they are writing, with its saved draft and caret
+  // (records/thread/replies.js, `saveDisplacedReply`), or the thread. A widened window gives it back
   // (records/thread/destination.js, `returnToPage`).
   function yieldPreview() {
     const id = drawnThreadId(card.thread());

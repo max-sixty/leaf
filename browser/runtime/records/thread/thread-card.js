@@ -156,7 +156,6 @@ import {
 } from "./workflow.js";
 import { leafSays, REOPEN_HINT, REPLY_HINT } from "../../base/voice.js";
 import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
-
 import { carried, growthIsSeen, shownRect } from "../../dom/geometry.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { scrollThreadIntoView, pinnedReply } from "./reply-landing.js";
@@ -710,11 +709,7 @@ export class ThreadView {
     reopen: () => this.#settle(true),
   };
 
-  constructor(
-    commands                ,
-    model                 ,
-    { chromeSurface = null }                                           = {},
-  ) {
+  constructor(commands                , model                 ) {
     this.#latest = model;
     this.#quoted = createStateAtom(model.source);
     this.#commands = commands;
@@ -750,7 +745,6 @@ export class ThreadView {
         this.#transcriptProps = props;
         return this.#drawView();
       },
-      chromeSurface,
     });
     this.#transcriptProps = this.#transcript.props;
     this.node.tabIndex = -1;
@@ -779,15 +773,26 @@ export class ThreadView {
 
   // The seat owns placement, including while the card's outgoing pixels still fold
   // outside its Resolved disclosure. Landing and held news read that same placement.
+  #surfaceVisible = true;
   #foldedInto                            = null;
   #retirement                          = null;
+  #syncTranscriptVisibility() {
+    this.#transcript.setVisible(
+      this.#surfaceVisible && !(this.#foldedInto && !this.#foldedInto.open),
+    );
+  }
+  setVisible(visible         ) {
+    if (this.#surfaceVisible === visible) return;
+    this.#surfaceVisible = visible;
+    this.#syncTranscriptVisibility();
+  }
   setFoldedInto(
     group                           ,
     retirement                          = null,
   ) {
     this.#foldedInto = group;
     this.#retirement = retirement;
-    this.#transcript.setFolded(Boolean(group && !group.open));
+    this.#syncTranscriptVisibility();
   }
   get transcript() {
     return this.#transcript.node;

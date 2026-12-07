@@ -14,7 +14,7 @@
    cues nothing it already holds, and admission and later descriptor paints never replay
    the cue. The fragment is captured inertly before its first upgrade; presentation
    waits for preparation before capturing typed authored state. */
-import { Atom, Equal, type Html, UiAtom } from "/vendor/effect-ui.js";
+import { Atom, Equal, type Html } from "/vendor/effect-ui.js";
 import { setRenderedChildren } from "../../dom/dom-children.js";
 import {
   loadMarkdown,
@@ -71,10 +71,6 @@ import {
 } from "../../readings/authored-tree.js";
 import { dressCode } from "../../readings/code-dressing.js";
 import { markdownBody } from "../leaf-root.js";
-import {
-  chromeSurfaceVisibilityAtom,
-  type ChromeSurface,
-} from "../../base/chrome.js";
 import {
   dropSourceIndex,
   scopeKeyOf,
@@ -569,7 +565,7 @@ export async function prepareAuthoredMessage(
           element.setAttribute(name, scopedMediaUrl(value));
     await Promise.all([
       loadWidgetDependencies(sourceBox),
-      importWidgetModules(sourceBox, { isolateErrors: true }),
+      importWidgetModules(sourceBox),
     ]);
     const elsewhere = heldElsewhere(sourceBox);
     const descriptors = stageWidgetDescriptors(sourceBox, {
@@ -642,36 +638,30 @@ export const HOLDS = Object.freeze({ reader: 4, margin: 3, page: 2, aside: 1 });
 
 type AuthoredClaim = Readonly<{
   claimId: string;
-  messageKey: string;
   messageId: string;
   rank: number;
-  chromeSurface: ChromeSurface | null;
   visible: boolean;
+  handle: MessageHandle;
 }>;
 
-const authoredClaims = createStateAtom<ReadonlyMap<string, readonly AuthoredClaim[]>>(
-  new Map(),
-);
-const claimMessageKey = new Map<string, string>();
-const handlesByClaimId = new Map<string, MessageHandle>();
+const claimsByKey = new Map<
+  string,
+  ReturnType<typeof createStateAtom<readonly AuthoredClaim[]>>
+>();
 let nextClaimId = 0;
 
-function upsertAuthoredClaim(claim: AuthoredClaim, handle: MessageHandle) {
-  handlesByClaimId.set(claim.claimId, handle);
-  const priorKey = claimMessageKey.get(claim.claimId);
-  const current = authoredClaims.peek();
-  let next: Map<string, readonly AuthoredClaim[]> | null = null;
-  if (priorKey && priorKey !== claim.messageKey) {
-    const priorList = current.get(priorKey);
-    if (priorList) {
-      next = new Map(current);
-      const filtered = priorList.filter((item) => item.claimId !== claim.claimId);
-      if (filtered.length) next.set(priorKey, filtered);
-      else next.delete(priorKey);
-    }
+function claimsAtomFor(key: string) {
+  let state = claimsByKey.get(key);
+  if (!state) {
+    state = createStateAtom<readonly AuthoredClaim[]>([]);
+    claimsByKey.set(key, state);
   }
-  const base = next ?? current;
-  const list = base.get(claim.messageKey) ?? [];
+  return state;
+}
+
+function upsertAuthoredClaim(key: string, claim: AuthoredClaim) {
+  const state = claimsAtomFor(key);
+  const list = state.peek();
   const index = list.findIndex((item) => item.claimId === claim.claimId);
   if (index >= 0) {
     const existing = list[index];
@@ -679,78 +669,51 @@ function upsertAuthoredClaim(claim: AuthoredClaim, handle: MessageHandle) {
       existing &&
       existing.messageId === claim.messageId &&
       existing.rank === claim.rank &&
-      existing.chromeSurface === claim.chromeSurface &&
       existing.visible === claim.visible &&
-      next === null
-    ) {
-      claimMessageKey.set(claim.claimId, claim.messageKey);
+      existing.handle === claim.handle
+    )
       return;
-    }
     const updated = [...list];
     updated[index] = claim;
-    next ??= new Map(current);
-    next.set(claim.messageKey, updated);
+    state.set(updated);
   } else {
-    next ??= new Map(current);
-    next.set(claim.messageKey, [...list, claim]);
+    state.set([...list, claim]);
   }
-  claimMessageKey.set(claim.claimId, claim.messageKey);
-  authoredClaims.set(next);
 }
 
-function removeAuthoredClaim(claimId: string) {
-  handlesByClaimId.delete(claimId);
-  const key = claimMessageKey.get(claimId);
-  if (!key) return;
-  claimMessageKey.delete(claimId);
-  const current = authoredClaims.peek();
-  const list = current.get(key);
-  if (!list) return;
+function removeAuthoredClaim(key: string, claimId: string) {
+  const state = claimsByKey.get(key);
+  if (!state) return;
+  const list = state.peek();
   const filtered = list.filter((item) => item.claimId !== claimId);
   if (filtered.length === list.length) return;
-  const next = new Map(current);
-  if (filtered.length) next.set(key, filtered);
-  else next.delete(key);
-  authoredClaims.set(next);
+  state.set(filtered);
+  if (filtered.length === 0) claimsByKey.delete(key);
 }
 
-const winningClaim = (
-  claims: readonly AuthoredClaim[] | undefined,
-  chrome: Readonly<Record<ChromeSurface, boolean>>,
-): AuthoredClaim | null => {
-  if (!claims || claims.length === 0) return null;
+const winningClaim = (claims: readonly AuthoredClaim[]): AuthoredClaim | null => {
   let best: AuthoredClaim | null = null;
   for (const claim of claims) {
     if (!claim.visible) continue;
-    if (claim.chromeSurface !== null && !chrome[claim.chromeSurface]) continue;
     if (!best || claim.rank > best.rank) best = claim;
   }
   return best;
 };
 
+/** Per-message winning `claimId` atom (`O(1)` updates per message key), subscribed by
+ *  `ThreadMessages` (`transcript.ts`). */
 export const authoredWinnerAtom = Atom.family((key: string) =>
-  Atom.make(
-    (get): string | null =>
-      winningClaim(get(authoredClaims.atom).get(key), get(chromeSurfaceVisibilityAtom))
-        ?.claimId ?? null,
-  ),
+  Atom.make((get): string | null => winningClaim(get(claimsAtomFor(key).atom))?.claimId ?? null),
 );
-
-/** Reactive winning `claimId` for an authored message's `messageKey`, or `null` when
- *  no visible drawing claims it. Subscribed by `AuthoredMessage` (`transcript.ts`). */
-export const AuthoredWinner = UiAtom.family(authoredWinnerAtom, {
-  name: "leaf/AuthoredWinner",
-});
 
 // The drawn message holding the widgets of the message `id`, if a drawing holds them,
 // where an arrival at the message lands (destination.js). None while a drawing aside
 // holds them, since no thread opens there.
 export function authoredHolder(id: string) {
-  const chrome = readAtom(chromeSurfaceVisibilityAtom);
-  for (const claims of authoredClaims.peek().values()) {
-    const winner = winningClaim(claims, chrome);
+  for (const state of claimsByKey.values()) {
+    const winner = winningClaim(state.peek());
     if (!winner || winner.messageId !== id || winner.rank === HOLDS.aside) continue;
-    const node = handlesByClaimId.get(winner.claimId)?.node;
+    const node = winner.handle.node;
     if (node?.isConnected && showsContents(node)) return node;
   }
   return null;
@@ -854,7 +817,7 @@ export function messageReading(
     // one this tab is still sending isn't.
     linkable: !message.pending,
     // Where this drawing ranks among those that may hold the message's widgets
-    // (`authoredHolders`); 0 for one that never does.
+    // (`authoredWinnerAtom`); 0 for one that never does.
     authoredRank,
     reactions: message.reactions,
   });
@@ -892,13 +855,12 @@ let palettes = 0;
 /** One drawing of one message, which the view of its thread's messages draws
  * (transcript.js) from the row this reads (`present`). It holds what the drawing holds
  * beyond the message's reading: the message's rewrite while one stands open here
- * (message-edit.js), whether a kept rewrite waits, and whether this drawing holds the
- * message's widgets (`authoredHolders`). The rewrite's editor and the widgets are
- * retained nodes the view places in the boxes it draws for them. `node` finds the
- * message's element in what the view last drew, `redraw` asks the drawing's owner
- * to draw it again from the reading it drew last, as a drawing taking the widgets from
- * another does, and `committed` resolves once the draw the owner last started or asked
- * for has committed. */
+ * (message-edit.js), whether a kept rewrite waits, and its authored-message claim
+ * (`authoredWinnerAtom`). The rewrite's editor is a retained node placed via `Adopt`;
+ * authored messages render inline via `drawSource` under the winning claim. `node` finds
+ * the message's element in what the view last drew, `redraw` asks the drawing's owner to
+ * draw it again from the reading it drew last, and `committed` resolves once the draw the
+ * owner last started or asked for has committed. */
 export class MessageHandle {
   // The id of the reply's list of reactions, which its trigger names (reaction-strips.js).
   readonly paletteId = `lf-reactions-${++palettes}`;
@@ -916,7 +878,7 @@ export class MessageHandle {
   #kept = false;
   #stopKept: (() => void) | null = null;
   #visible = true;
-  #chromeSurface: ChromeSurface | null = null;
+  #claimedKey: string | null = null;
 
   constructor(
     commands: Pick<MessageCommands, "reply" | "edit">,
@@ -961,26 +923,22 @@ export class MessageHandle {
   #arrival = false;
 
   /** The row the view draws for `model`; `arrived` where a message new to this drawing
-   *  arrives in a thread already drawn, which tints it as it first draws. `visible` and
-   *  `chromeSurface` update reactive `AuthoredWinner` arbitration synchronously before
-   *  the view draws. */
+   *  arrives in a thread already drawn, which tints it as it first draws. `visible`
+   *  updates reactive `authoredWinnerAtom` arbitration synchronously before the draw. */
   present(
     model: MessageReading,
     {
       arrived = false,
       visible = true,
-      chromeSurface = null,
     }: {
       arrived?: boolean;
       visible?: boolean;
-      chromeSurface?: ChromeSurface | null;
     } = {},
   ) {
     const prior = this.#model;
     if (!prior && (model.pending || arrived)) this.#arrival = true;
     this.#model = model;
     this.#visible = visible;
-    this.#chromeSurface = chromeSurface;
     // The drawing the user opened the rewrite in draws its editor (`message-edit.js`); a
     // closed editor goes with its subscription and keys.
     const editing = model.editable && holdsMessageEdit(model.id, this);
@@ -1017,27 +975,8 @@ export class MessageHandle {
         if (now && keptRewrite(now.id) !== this.#kept && this.node)
           this.#commands.edit.paint(this.node);
       });
-    let sourceNodes: readonly SourceNode[] | null = null;
-    if (model.body.authored) {
-      sourceNodes = authoredMessage(model).sourceNodes;
-      if (model.authoredRank) {
-        upsertAuthoredClaim(
-          {
-            claimId: this.claimId,
-            messageKey: messageKey(model),
-            messageId: model.id,
-            rank: model.authoredRank,
-            chromeSurface,
-            visible,
-          },
-          this,
-        );
-      } else {
-        removeAuthoredClaim(this.claimId);
-      }
-    } else {
-      removeAuthoredClaim(this.claimId);
-    }
+    const sourceNodes = model.body.authored ? authoredMessage(model).sourceNodes : null;
+    this.#publishClaim();
     if (editor && model.body.drawing && !this.#drawing) {
       this.#drawing = document.createElement("span");
       this.#drawing.className = "lf-drawing-reference";
@@ -1061,25 +1000,32 @@ export class MessageHandle {
     );
   }
 
+  #publishClaim() {
+    const model = this.#model;
+    const nextKey =
+      model?.body.authored && model.authoredRank ? messageKey(model) : null;
+    if (this.#claimedKey && this.#claimedKey !== nextKey) {
+      removeAuthoredClaim(this.#claimedKey, this.claimId);
+      this.#claimedKey = null;
+    }
+    if (nextKey && model) {
+      upsertAuthoredClaim(nextKey, {
+        claimId: this.claimId,
+        messageId: model.id,
+        rank: model.authoredRank,
+        visible: this.#visible,
+        handle: this,
+      });
+      this.#claimedKey = nextKey;
+    }
+  }
+
   /** Update whether this drawing's authored message claim is currently visible (for
-   *  example when an enclosing `<details class="lf-resolved-threads">` toggles). */
+   *  example when its enclosing surface hides, fades out, or folds). */
   setClaimVisible(visible: boolean) {
     if (this.#visible === visible) return;
     this.#visible = visible;
-    const model = this.#model;
-    if (model?.body.authored && model.authoredRank) {
-      upsertAuthoredClaim(
-        {
-          claimId: this.claimId,
-          messageKey: messageKey(model),
-          messageId: model.id,
-          rank: model.authoredRank,
-          chromeSurface: this.#chromeSurface,
-          visible,
-        },
-        this,
-      );
-    }
+    this.#publishClaim();
   }
 
   // Act on the message's element, where the view still draws it.
@@ -1133,7 +1079,10 @@ export class MessageHandle {
   // The drawing goes, unless its owner draws it again: it releases its authored-message
   // claim and its rewrite's editor.
   retire() {
-    removeAuthoredClaim(this.claimId);
+    if (this.#claimedKey) {
+      removeAuthoredClaim(this.#claimedKey, this.claimId);
+      this.#claimedKey = null;
+    }
     const model = this.#model;
     if (model) releaseMessageEdit(model.id, this);
     this.#editor?.dispose();

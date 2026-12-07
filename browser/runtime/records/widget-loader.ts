@@ -93,15 +93,13 @@ function warmWidgetModules(scope: Scope) {
     void importWidgetModule(tag).catch(() => {});
 }
 
-/** Pre-load every declared widget module `scope` uses before mounting its tree. */
-export async function importWidgetModules(
-  scope: Scope,
-  options?: { readonly isolateErrors?: boolean },
-) {
+/** Pre-load every declared widget module `scope` uses before mounting its tree.
+ *  Per-module import or export failures are recorded in `failedWidgets` so `Seat`
+ *  isolates each broken widget inside its own failure box while the rest of the page
+ *  stays live. */
+export async function importWidgetModules(scope: Scope) {
   const required = widgetImports(scope, registry);
-  const loads = required.modules.map((tag) => importWidgetModule(tag));
-  if (options?.isolateErrors) await Promise.allSettled(loads);
-  else await Promise.all(loads);
+  await Promise.allSettled(required.modules.map((tag) => importWidgetModule(tag)));
 }
 
 export type InitialSource = {

@@ -8,10 +8,9 @@
    thread-card.js, `CardOutlets`), the jumps to the messages' start and end where a box
    scrolls them, the words the thread is about (`quoteView`), the thread's messages
    (`ThreadMessages`, transcript.js) as a child, and, where no head line stands, the
-   notice of held news and the settlement after them; then the reply box. The head line
-   and the reply box are nodes their owners keep, the container's and the composer's
-   (replies.js), so each stands in a box drawn for it alone (readings/effect-root.js,
-   `Adopt`).
+   notice of held news and the settlement after them; then the reply box (`ReplyComposer`,
+   replies.js). The head line is a node its container keeps, placed via `Adopt`
+   (readings/effect-root.js).
 
    The settlement (`settlementView`), the notice (`newsNoticeView`, held-news.js) and
    Next unread (`nextUnreadView`) are plain view functions drawn inline wherever the

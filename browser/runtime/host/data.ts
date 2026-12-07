@@ -36,7 +36,7 @@ export type DataSnapshot =
   | (OutputReading & { source?: never; revision?: never; origin: DataOrigin });
 
 export type InputReading =
-  | { readonly ok: true; readonly snapshot: DataSnapshot | null; readonly cloned?: boolean }
+  | { readonly ok: true; readonly snapshot: DataSnapshot | null }
   | { readonly ok: false; readonly error: unknown };
 
 type Supplied = Extract<InputReading, { ok: true }>;
@@ -127,11 +127,10 @@ function deliveredSource(
       { immediate: false },
     );
   });
-  const sourceSnapshot = Atom.make((get) =>
-    Object.hasOwn(get(deliveredData.atom).sources, source)
-      ? (get(deliveredData.atom).sources[source] ?? null)
-      : null,
-  ).pipe(
+  const sourceSnapshot = Atom.make((get) => {
+    const sources = get(deliveredData.atom).sources;
+    return Object.hasOwn(sources, source) ? (sources[source] ?? null) : null;
+  }).pipe(
     Atom.map((reading) =>
       reading ? snapshotForSource({ [source]: reading }, source, declaration, input) : null,
     ),
@@ -139,6 +138,7 @@ function deliveredSource(
   type Delivered = Supplied & { readonly claims: number };
   return Atom.make((get): Delivered => {
     get(watchAccepted);
+    // Re-check `claims` on each data delivery even when this source returned to its prior value.
     get(deliveredData.atom);
     return {
       ok: true,
@@ -193,7 +193,7 @@ function producerOutput(
         value: copy,
         origin: { derived: [{ widget }] },
       });
-      if (snapshot !== held.snapshot) held = { ok: true, snapshot, cloned: true };
+      if (snapshot !== held.snapshot) held = { ok: true, snapshot };
       return held;
     } catch (error) {
       return { ok: false, error };
@@ -272,7 +272,7 @@ export function seatInputReader(
     }
     if (incompatible || !store || !Object.hasOwn(store, "value")) return NOTHING;
     if (store !== copied?.store) {
-      const snapshot = reading.cloned ? store : structuredClone(store);
+      const snapshot = structuredClone(store);
       copied = { store, reading: { ok: true, snapshot } };
       const { value } = snapshot;
       if (value !== null && typeof value === "object") supplied.set(value, snapshot);

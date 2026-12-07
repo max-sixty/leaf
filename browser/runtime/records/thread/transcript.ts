@@ -86,6 +86,7 @@
    (`Transcript.committed`), as the thread's readings of its first header and its foot
    do (thread-card.js). */
 import {
+  Atom,
   Command,
   Component,
   Effect,
@@ -97,13 +98,14 @@ import {
   Renderer,
   Schema,
   Stream,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { counted } from "../../lib/words.js";
 import { keeps } from "../../lib/keeps.js";
 import { focusDestination, focused } from "../../dom/focus.js";
 import { readAtom } from "../../base/state-atom.js";
-import type { ChromeSurface } from "../../base/chrome.js";
+import { sameFields } from "../../base/snapshot.js";
 import { worksInside } from "../../dom/widget-elements.js";
 import { Adopt, adoptNodes, mountChrome } from "../../readings/effect-root.js";
 import { drawSource, SourceNodes } from "../../readings/authored-tree.js";
@@ -133,10 +135,10 @@ import { THREAD } from "./selectors.js";
 import { NOT_ANSWERED } from "./workflow.js";
 import { newsNoticeView, type NewsNotice } from "./held-news.js";
 import {
-  AuthoredWinner,
   DELETED,
   MessageHandle,
   arrivalTint,
+  authoredWinnerAtom,
   drawWords,
   editedWords,
 } from "./messages.js";
@@ -683,7 +685,7 @@ function wordsView(h: H, row: MessageRow) {
 
 /** A message as every surface draws it, in its `place` in a transcript, with a part's
  *  notice of news at its head's end where it stands alone (primary-reader.js). `holds`
- *  says whether this drawing is the reactive `AuthoredWinner` rendering the message's
+ *  says whether this drawing is the reactive `authoredWinnerAtom` rendering the message's
  *  authored `Source` nodes inline. */
 function messageView(
   h: H,
@@ -692,7 +694,6 @@ function messageView(
   commands: ViewCommands,
   news: NewsNotice | null = null,
   holds = false,
-  keyed = true,
 ) {
   const meta = h.span.class("lf-msg-meta").children(
     saidTime(h, row.timestamp, row.key),
@@ -794,8 +795,8 @@ function messageView(
             ],
     );
   const named = !place.leaving;
-  const root = keyed ? h.div.key(`message:${row.key}`) : h.div;
-  return root
+  return h.div
+    .key(`message:${row.key}`)
     .class("lf-msg lf-ui", row.unread && "lf-unread")
     .attrs({
       "data-lf-gen": "1",
@@ -967,103 +968,49 @@ function summaryView(h: H, summary: SummaryRow, commands: ViewCommands) {
     );
 }
 
-const AuthoredMessageProps = Schema.Struct({
-  row: Schema.declare((value): value is MessageRow => isObject(value)),
-  place: Schema.declare((value): value is Place => isObject(value)),
-  commands: CommandsSchema,
-  news: Schema.NullOr(Schema.declare((value): value is NewsNotice => isObject(value))),
-  hidden: Schema.Boolean,
-});
-
-const AuthoredMessage = Html.component({
-  name: "AuthoredMessage",
-  props: AuthoredMessageProps,
-  model: Schema.Null,
-  message: ThreadMessagesMessage,
-  events: ThreadMessagesEvent,
-  reads: {
-    winner: {
-      owner: AuthoredWinner,
-      select: (_model: null, props: (typeof AuthoredMessageProps)["Type"]) =>
-        props.row.key,
-    },
-  },
-}).make({
-  init: () => null,
-  update: {
-    ClickedEdit: ($, { key }) => $.emit(ThreadMessagesEvent.RequestedEdit({ key })),
-    ClickedTodo: ($, { todo }) => $.emit(ThreadMessagesEvent.RequestedTodo({ todo })),
-    ClickedReaction: ($, { key, emoji }) =>
-      $.emit(ThreadMessagesEvent.PickedReaction({ key, emoji })),
-    ClickedFoldToggle: ($, { id, open }) =>
-      $.emit(ThreadMessagesEvent.ToggledFold({ id, open })),
-    ClickedNewReply: ($) => $.emit(ThreadMessagesEvent.PressedNewReply()),
-    MatchedFold: ($, { id }) => $.emit(ThreadMessagesEvent.MatchedFold({ id })),
-    FoldedAway: ($, { key }) => $.emit(ThreadMessagesEvent.Folded({ key })),
-  },
-  view: (h) => {
-    const { row, place, commands, news, hidden } = h.props;
-    const holds = h.reads.winner === row.claimId;
-    return messageView(h, row, place, commands, news, holds, false).attr(
-      "hidden",
-      hidden ? "until-found" : undefined,
-    );
-  },
-});
-
-const forwardAuthoredEvent = (event: ThreadMessagesEventType): Msg => {
-  switch (event._tag) {
-    case "RequestedEdit":
-      return ThreadMessagesMessage.ClickedEdit({ key: event.key });
-    case "RequestedTodo":
-      return ThreadMessagesMessage.ClickedTodo({ todo: event.todo });
-    case "PickedReaction":
-      return ThreadMessagesMessage.ClickedReaction({
-        key: event.key,
-        emoji: event.emoji,
-      });
-    case "PressedNewReply":
-      return ThreadMessagesMessage.ClickedNewReply();
-    case "Folded":
-      return ThreadMessagesMessage.FoldedAway({ key: event.key });
-    case "ToggledFold":
-      return ThreadMessagesMessage.ClickedFoldToggle({ id: event.id, open: event.open });
-    case "MatchedFold":
-      return ThreadMessagesMessage.MatchedFold({ id: event.id });
+const NO_WINNERS: Readonly<Record<string, string | null>> = Object.freeze({});
+const EMPTY_WINNERS = Atom.make<Readonly<Record<string, string | null>>>(NO_WINNERS);
+const authoredKeysOf = (drawing: Drawing): string => {
+  if (drawing.kind === "message")
+    return drawing.row.body.authored ? drawing.row.key : "";
+  let keys = "";
+  for (const row of drawing.rows) {
+    if (row.kind === "message" && row.row.body.authored)
+      keys = keys ? `${keys}\0${row.row.key}` : row.row.key;
   }
+  return keys;
 };
-
-function renderMessage(
-  h: H,
-  row: MessageRow,
-  place: Place,
-  commands: ViewCommands,
-  news: NewsNotice | null,
-  hidden: boolean,
-) {
-  if (row.body.authored) {
-    return AuthoredMessage(h, {
-      key: `message:${row.key}`,
-      props: { row, place, commands, news, hidden },
-      onEmit: forwardAuthoredEvent,
-    });
-  }
-  return messageView(h, row, place, commands, news, false, true).attr(
-    "hidden",
-    hidden ? "until-found" : undefined,
-  );
-}
+const AuthoredWinners = UiAtom.family(
+  (keys: string) =>
+    keys
+      ? Atom.make((get) => {
+          const winners: Record<string, string | null> = {};
+          for (const key of keys.split("\0"))
+            winners[key] = get(authoredWinnerAtom(key));
+          return winners;
+        }).pipe(Atom.withEquality(sameFields))
+      : EMPTY_WINNERS,
+  { name: "leaf/AuthoredWinners" },
+);
 
 function transcriptView(
   h: H,
   drawing: Extract<Drawing, { kind: "transcript" }>,
   commands: ViewCommands,
+  winners: Readonly<Record<string, string | null>>,
 ) {
   return h.div.class("lf-thread-transcript").children(
     drawing.rows.map((row) => {
       if (row.kind === "face") return faceView(h, row, commands, drawing.surface);
       if (row.kind === "summary") return summaryView(h, row, commands);
-      return renderMessage(h, row.row, row.place, commands, null, row.place.folded);
+      return messageView(
+        h,
+        row.row,
+        row.place,
+        commands,
+        null,
+        row.row.body.authored && winners[row.row.key] === row.row.claimId,
+      ).attr("hidden", row.place.folded ? "until-found" : undefined);
     }),
     // New reply, at the transcript's end, which sticks at the foot of the box scrolling
     // it (thread-card.js).
@@ -1088,6 +1035,12 @@ export const ThreadMessages = Html.component({
   model: Schema.Struct({}),
   message: ThreadMessagesMessage,
   events: ThreadMessagesEvent,
+  reads: {
+    winners: {
+      owner: AuthoredWinners,
+      select: (_model, props: TranscriptProps) => authoredKeysOf(props.drawing),
+    },
+  },
 }).make({
   init: () => ({}),
   update: {
@@ -1105,9 +1058,17 @@ export const ThreadMessages = Html.component({
   },
   view: (h) => {
     const { drawing, commands } = h.props;
+    const winners = h.reads.winners;
     return drawing.kind === "message"
-      ? renderMessage(h, drawing.row, ALONE, commands, drawing.news, false)
-      : transcriptView(h, drawing, commands);
+      ? messageView(
+          h,
+          drawing.row,
+          ALONE,
+          commands,
+          drawing.news,
+          drawing.row.body.authored && winners[drawing.row.key] === drawing.row.claimId,
+        )
+      : transcriptView(h, drawing, commands, winners);
   },
 });
 
@@ -1204,8 +1165,7 @@ export class Transcript {
   // The folds the user, the browser's find or the transcript itself opened, by
   // summary id.
   #expanded: Set<string> = new Set();
-  #folded = false;
-  #chromeSurface: ChromeSurface | null;
+  #visible = true;
   #id = ++nextTranscript;
 
   constructor({
@@ -1213,7 +1173,6 @@ export class Transcript {
     messageCommands,
     pressedNewReply,
     drew,
-    chromeSurface = null,
   }: {
     /** The reader's commands; `read` observes what the transcript draws. */
     commands: Pick<ThreadCommands, "read">;
@@ -1224,11 +1183,9 @@ export class Transcript {
     /** What the thread's view draws the transcript from, which it draws again, and
      *  that draw's promise (readings/effect-root.js, `ChromeView`). */
     drew: (props: TranscriptProps) => Promise<void>;
-    chromeSurface?: ChromeSurface | null;
   }) {
     this.#messageCommands = messageCommands;
     this.#pressedNewReply = pressedNewReply;
-    this.#chromeSurface = chromeSurface;
     // What the messages it draws report to and register with, which a press on a
     // reaction shows the thread's held news through (thread-card.js).
     this.#viewCommands = Equal.byReferenceUnsafe({
@@ -1243,11 +1200,11 @@ export class Transcript {
     return this.#props(this.#rows);
   }
 
-  /** Track whether an enclosing Resolved disclosure currently hides this transcript,
+  /** Track whether this transcript's enclosing surface or disclosure is visible,
    *  updating authored-message claims synchronously without forcing a full repaint. */
-  setFolded(folded: boolean) {
-    if (this.#folded === folded) return;
-    this.#folded = folded;
+  setVisible(visible: boolean) {
+    if (this.#visible === visible) return;
+    this.#visible = visible;
     const rowByKey = new Map(
       this.#rows.flatMap((row) =>
         row.kind === "message" ? [[row.row.key, row.place]] : [],
@@ -1255,7 +1212,7 @@ export class Transcript {
     );
     for (const [key, handle] of this.#handles) {
       const place = rowByKey.get(key);
-      handle.setClaimVisible(!folded && !(place?.folded ?? false));
+      handle.setClaimVisible(visible && !(place?.folded ?? false));
     }
   }
 
@@ -1510,14 +1467,11 @@ export class Transcript {
     const facing = new Map<string, string>();
     const messageRow = (message: DrawnMessage, place: Partial<Place> = {}): Row => {
       const resolvedPlace = { ...ALONE, ...place };
-      const chromeSurface =
-        this.#chromeSurface ?? (model.surface === "margin" ? "margin" : null);
       return {
         kind: "message",
         row: message.handle.present(message, {
           arrived: this.#arrived,
-          visible: !this.#folded && !resolvedPlace.folded,
-          chromeSurface,
+          visible: this.#visible && !resolvedPlace.folded,
         }),
         place: resolvedPlace,
       };
@@ -1726,7 +1680,7 @@ export class MessageAlone {
 
   #box;
   #commands;
-  #chromeSurface: ChromeSurface | null;
+  #visible = true;
   #view: ReturnType<typeof mountMessages> | null = null;
   #reading: MessageReading | null = null;
   #news: NewsNotice | null = null;
@@ -1736,18 +1690,20 @@ export class MessageAlone {
     () => this.#view?.committed() ?? Promise.resolve(),
   );
 
-  constructor(
-    box: HTMLElement,
-    commands: MessageCommands,
-    { chromeSurface = null }: { chromeSurface?: ChromeSurface | null } = {},
-  ) {
+  constructor(box: HTMLElement, commands: MessageCommands) {
     this.#box = box;
     this.#commands = Equal.byReferenceUnsafe({ ...commands });
-    this.#chromeSurface = chromeSurface;
     this.handle = new MessageHandle(commands, {
       redraw: () => this.#soon.ask(),
       committed: () => this.#soon.committed(),
     });
+  }
+
+  /** Track whether this message's enclosing surface is visible. */
+  setVisible(visible: boolean) {
+    if (this.#visible === visible) return;
+    this.#visible = visible;
+    this.handle.setClaimVisible(visible);
   }
 
   /** Draws `reading`, with `news`, the thread's notice of what its reader holds back,
@@ -1765,7 +1721,7 @@ export class MessageAlone {
     const props = {
       drawing: drawn({
         kind: "message" as const,
-        row: this.handle.present(reading, { chromeSurface: this.#chromeSurface }),
+        row: this.handle.present(reading, { visible: this.#visible }),
         news: this.#news,
       }),
       commands: this.#commands,

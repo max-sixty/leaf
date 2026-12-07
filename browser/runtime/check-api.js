@@ -183,6 +183,22 @@ export { leavesOffered } from "./host/live-leaves.js";
 export { mounted } from "./host/mounted.js";
 export { leafServices } from "./host/leaf-services.js";
 import { requireMounted } from "./host/mounted.js";
+import {
+  readWidget as readCapturedWidget,
 
-export const dispatchWidget = (owner         , command               ) =>
-  requireMounted().dispatchWidgetOwner(owner, command);
+} from "./records/pending/dispatch.js";
+import {
+  descriptorStillMatches,
+  widgetDescriptor,
+} from "./records/widget-descriptors.js";
+import { immutable } from "./state/widget-reading.js";
+export const dispatchWidget = (owner         , command               ) => {
+  const descriptor = widgetDescriptor(owner);
+  if (!descriptor)
+    throw new Error(
+      `leaf: <${owner.localName}>#${owner.id || "(missing id)"} has no captured widget descriptor`,
+    );
+  if (!descriptorStillMatches(owner, descriptor)) return null;
+  const delivery = requireMounted().dispatchWidget(descriptor, command);
+  return delivery ? immutable({ reading: readCapturedWidget(owner), delivery }) : null;
+};

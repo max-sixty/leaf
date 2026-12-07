@@ -1689,7 +1689,6 @@ test("AuthoredWinner reactively arbitrates inline widget ownership by rank and s
   const { loadMarkdown } = await import("/runtime/lib/markdown.js");
   const { authoredWinnerAtom, HOLDS, MessageHandle } =
     await import("/runtime/records/thread/messages.js");
-  const { setChromeSurfaceVisible } = await import("/runtime/base/chrome.js");
   adoptRegistry({ $layer: { generation: "authored-winner-arbitration" } });
   assert.equal(await loadMarkdown(), true);
   const text = "<p>The authored answer.</p>";
@@ -1719,28 +1718,24 @@ test("AuthoredWinner reactively arbitrates inline widget ownership by rank and s
   const reader = makeHandle();
   const aside = makeHandle();
   const winner = () => readAtom(authoredWinnerAtom(thread.root.key));
-  setChromeSurfaceVisible("margin", true);
-  setChromeSurfaceVisible("panel", true);
   try {
-    margin.present(reading(HOLDS.margin), { chromeSurface: "margin" });
+    margin.present(reading(HOLDS.margin), { visible: true });
     assert.equal(winner(), margin.claimId);
     // Higher-rank reader takes ownership synchronously before draw.
-    reader.present(reading(HOLDS.reader), { chromeSurface: "panel" });
+    reader.present(reading(HOLDS.reader), { visible: true });
     assert.equal(winner(), reader.claimId);
     // Hiding the panel hands ownership back to margin reactively.
-    setChromeSurfaceVisible("panel", false);
+    reader.setClaimVisible(false);
     assert.equal(winner(), margin.claimId);
     // Aside yields to margin, then takes over when margin starts closing/fading.
     aside.present(reading(HOLDS.aside));
     assert.equal(winner(), margin.claimId);
-    setChromeSurfaceVisible("margin", false);
+    margin.setClaimVisible(false);
     assert.equal(winner(), aside.claimId);
   } finally {
     margin.retire();
     reader.retire();
     aside.retire();
-    setChromeSurfaceVisible("margin", true);
-    setChromeSurfaceVisible("panel", true);
   }
 });
 

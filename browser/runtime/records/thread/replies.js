@@ -149,7 +149,6 @@ import { closestAcross } from "../../lib/shadow-tree.js";
 
 
 
-
 /** Maps every reply row and its controls (input, send button) to its `Composition`,
  *  including after unmount so displaced focus recovery still resolves the thread. */
 const compositionByNode = new WeakMap                      ();
@@ -205,7 +204,6 @@ function adopt(context        , composition             ) {
   if (switching) session?.owner?.sync.cancelDictation();
   const caret = switching
     ? (readCaret(session?.owner?.controls.input ?? null) ??
-      session?.displaced?.caret ??
       savedCarets.get(context) ??
       null)
     : null;
@@ -359,7 +357,7 @@ export function saveDisplacedReply(surface         ) {
   for (const [context, session] of compositions) {
     const owner = session.owner;
     if (!owner || !surface.contains(owner.row)) continue;
-    const caret = saveCaret(context, owner.controls.input);
+    saveCaret(context, owner.controls.input);
     const editing = captureDraftEditing(owner.controls.input) ?? session.editing;
     if (editing) session.editing = editing;
     const sendBtn = owner.controls.send;
@@ -373,7 +371,6 @@ export function saveDisplacedReply(surface         ) {
       key: owner.key,
       part,
       source,
-      caret,
       editing,
       endTransfer: markTransferring(source),
     };
@@ -390,7 +387,6 @@ export function replyControlDestination(node                ) {
   if (!part) return null;
   const caret =
     readCaret(composition.controls.input) ??
-    compositions.get(composition.context)?.displaced?.caret ??
     savedCarets.get(composition.context) ??
     null;
   if (caret) savedCarets.set(composition.context, caret);

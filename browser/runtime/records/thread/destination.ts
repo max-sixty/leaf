@@ -20,7 +20,7 @@
    returning false: Leaf's own chrome, the floating panel, declines a thread about a
    passage under the cards choice, which opens beside its passage, and takes it under
    the panel's (panel/panel-thread-controller.ts, `reveal`). A message whose widgets the primary holds
-   goes there even where it declines (messages.js, `authoredHolders`). A part the
+   goes there even where it declines (messages.js, `authoredWinnerAtom`). A part the
    primary declined uses the page's nearest drawing of its thread: the outlet a widget
    seats it in (surfaces.js, `surfaceFocusTarget`), whose Resolved disclosure opens for
    a resolved thread; then a page preview. A message
@@ -842,9 +842,7 @@ export function createThreadDestinations({
       travel: false,
       intent,
     });
-    const live = () =>
-      (targetId ? messageHolding(targetId)?.element : null) ??
-      (held.element.isConnected ? held.element : null);
+    const live = () => (targetId ? messageHolding(targetId)?.element : null) ?? null;
     const element = live();
     if (!shown || !element || !element.isConnected) return null;
     const arrived = await arrive(

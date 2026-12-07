@@ -684,8 +684,9 @@ export function createPanelThreadController({
       // so a last-resort fallback transitions directly or stays put on the same thread.
       // Once the page commits to showing a thread, Leaf calls again with `request.page`
       // set; the panel then closes its thread view so only one thread stands open, and
-      // where the page took the thread shown here, hands on the live reply row
-      // (records/thread/replies.js, `releaseReplies`) so the user goes on writing there.
+      // where the page took the thread shown here, records its active reply caret and
+      // transfer mark (records/thread/replies.js, `saveDisplacedReply`) so the page
+      // mounts the reply fresh from `drafts.ts`.
       // Where the user lands in it is the route's (`request.part`), which Leaf's
       // destinations take them to once it is drawn: the reply, a message, or the thread
       // itself, the view, where the `t` walk goes on from.
@@ -717,6 +718,13 @@ export function createPanelThreadController({
         return present({ release: true });
       }) satisfies OpenPrimary,
     });
+    presentation.setVisible?.(surfaceVisible);
+  }
+
+  let surfaceVisible = true;
+  function setVisible(visible: boolean) {
+    surfaceVisible = visible;
+    presentation?.setVisible?.(visible);
   }
 
   return {
@@ -726,6 +734,7 @@ export function createPanelThreadController({
     nominateAsked,
     nominateThread,
     present,
+    setVisible,
     supersede,
     hasPrimaryReader: () => presentation?.primary !== false,
     isPackageReader: () => Boolean(presentation && !presentation.primary),

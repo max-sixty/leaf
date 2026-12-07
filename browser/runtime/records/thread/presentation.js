@@ -89,6 +89,11 @@ import { readAtom,               } from "../../base/state-atom.js";
 
 
 
+
+
+
+
+
 export function createThreadPresentation({
   surfaceView,
   anchorPaint,
@@ -351,15 +356,15 @@ export function createThreadPresentation({
       messagesAside = false,
     }                                                ,
     onFailure                           = undefined,
-    chromeSurface                 = null,
+    visible = true,
   ) => {
     if (primary) throw new Error("The page already has a primary Thread presentation");
     const reader = createPrimaryReader(owner, render, surfaceView, () => present(), {
       answersAtOnce,
       messagesAside,
-      chromeSurface,
       ...(onFailure ? { onFailure } : {}),
     });
+    reader.setVisible(visible);
     const registration                      = { owner, open: reveal, reader };
     primary = registration;
     void present();
@@ -382,7 +387,7 @@ export function createThreadPresentation({
         yielding.owner,
         yielding.spec,
         undefined,
-        "panel",
+        yielding.visible,
       );
   };
   // A package's reader takes the place from the chrome's.
@@ -425,13 +430,17 @@ export function createThreadPresentation({
     owner         ,
     spec   ,
     install                                       ,
-  )                           => {
-    const entry                       = { owner, spec, attached: null };
+  )                                 => {
+    const entry                       = { owner, spec, visible: true, attached: null };
     install(entry);
     let active = true;
     return Object.freeze({
       get primary() {
         return Boolean(entry.attached);
+      },
+      setVisible(visible         ) {
+        entry.visible = visible;
+        entry.attached?.reader.setVisible(visible);
       },
       update: ({ release = false } = {}) => {
         if (active && authored === entry && !entry.attached) takePlace(entry);
@@ -456,17 +465,29 @@ export function createThreadPresentation({
   return {
     present,
     primaryPresentation: () => primary,
-    registerThreadPresentation: (owner         , spec                  ) =>
-      presentThreads(owner, spec, takePlace),
+    registerThreadPresentation: (
+      owner         ,
+      spec                  ,
+    )                           => {
+      const handle = presentThreads(owner, spec, takePlace);
+      return Object.freeze({
+        get primary() {
+          return handle.primary;
+        },
+        update: handle.update,
+        unregister: handle.unregister,
+      });
+    },
     registerChromeThreadPresentation: (
       owner         ,
       spec                          ,
-    ) =>
+    )                                 =>
       presentThreads(owner, spec, (entry) => {
         if (yielding)
           throw new Error("The page already has a yielding Thread presentation");
         yielding = entry;
-        if (!authored) entry.attached = attachPresentation(owner, spec);
+        if (!authored)
+          entry.attached = attachPresentation(owner, spec, undefined, entry.visible);
       }),
   };
 }

@@ -156,7 +156,6 @@ import {
 } from "./workflow.js";
 import { leafSays, REOPEN_HINT, REPLY_HINT } from "../../base/voice.js";
 import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
-import type { ChromeSurface } from "../../base/chrome.js";
 import { carried, growthIsSeen, shownRect } from "../../dom/geometry.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { scrollThreadIntoView, pinnedReply } from "./reply-landing.js";
@@ -710,11 +709,7 @@ export class ThreadView {
     reopen: () => this.#settle(true),
   };
 
-  constructor(
-    commands: ThreadCommands,
-    model: ThreadViewModel,
-    { chromeSurface = null }: { chromeSurface?: ChromeSurface | null } = {},
-  ) {
+  constructor(commands: ThreadCommands, model: ThreadViewModel) {
     this.#latest = model;
     this.#quoted = createStateAtom(model.source);
     this.#commands = commands;
@@ -750,7 +745,6 @@ export class ThreadView {
         this.#transcriptProps = props;
         return this.#drawView();
       },
-      chromeSurface,
     });
     this.#transcriptProps = this.#transcript.props;
     this.node.tabIndex = -1;
@@ -779,15 +773,26 @@ export class ThreadView {
 
   // The seat owns placement, including while the card's outgoing pixels still fold
   // outside its Resolved disclosure. Landing and held news read that same placement.
+  #surfaceVisible = true;
   #foldedInto: HTMLDetailsElement | null = null;
   #retirement: Promise<unknown> | null = null;
+  #syncTranscriptVisibility() {
+    this.#transcript.setVisible(
+      this.#surfaceVisible && !(this.#foldedInto && !this.#foldedInto.open),
+    );
+  }
+  setVisible(visible: boolean) {
+    if (this.#surfaceVisible === visible) return;
+    this.#surfaceVisible = visible;
+    this.#syncTranscriptVisibility();
+  }
   setFoldedInto(
     group: HTMLDetailsElement | null,
     retirement: Promise<unknown> | null = null,
   ) {
     this.#foldedInto = group;
     this.#retirement = retirement;
-    this.#transcript.setFolded(Boolean(group && !group.open));
+    this.#syncTranscriptVisibility();
   }
   get transcript() {
     return this.#transcript.node;

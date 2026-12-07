@@ -214,11 +214,7 @@ import { move } from "../../dom/dom-move.js";
 import { registerReadingRegion } from "../../readings/reading-regions.js";
 import { enclosingScroller } from "../../readings/scroll-containers.js";
 import { declareOffFlowSurface } from "../../readings/off-flow.js";
-import {
-  chromeRoot,
-  chromeForeground,
-  setChromeSurfaceVisible,
-} from "../../base/chrome.js";
+import { chromeRoot, chromeForeground } from "../../base/chrome.js";
 import { drawnThreadsWithId } from "../../records/thread/selectors.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
@@ -256,7 +252,7 @@ import {
 import { keys } from "../../dom/keyboard/scopes.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { threadFocusDestination } from "../../records/thread/focus.js";
-import { pruneThreadSeat } from "../../records/thread/inline.js";
+import { pruneThreadSeat, setThreadSeatVisible } from "../../records/thread/inline.js";
 import {
   dismissReply,
   replyIsEditing,
@@ -1540,6 +1536,7 @@ export function createThreadPreview({
       dismiss();
       openInPanel(shownThread.id);
     };
+    setThreadSeatVisible(body, true);
     const rendered = renderMarginThread(body, shownThread, {
       // The card's head line, which the thread draws with its notice, Next unread and
       // settlement among the card's own controls (thread-view.js, `HeadLine`). Its title
@@ -1594,12 +1591,9 @@ export function createThreadPreview({
     return view;
   }
 
-  // The card's threads the margin no longer holds give up the reply being written in
-  // them, whether the card is open or closed (records/thread/replies.js, `releaseReplies`). A
-  // thread still in the margin keeps it while the card stands. Once a closed card has
-  // faded, its row leaves the document with its seat (`close`), dictation into it
-  // stopped, and the card that opens on the thread again claims it, with its words,
-  // caret and history.
+  // The card's threads the margin no longer holds record any active reply caret and
+  // transfer mark (records/thread/replies.js, `saveDisplacedReply`) so the next surface
+  // mounts fresh from `drafts.ts`. A thread still in the margin keeps its box while open.
   function releaseLeft(items             ) {
     for (const node of previewList.children)
       if (!items.has(node.getAttribute("data-lf-margin-entry") ?? ""))
@@ -1657,7 +1651,6 @@ export function createThreadPreview({
       close();
       return null;
     }
-    setChromeSurfaceVisible("margin", true);
     keepsHidden(preview, false);
     keeps(preview, "inert", null);
     openLayer(preview);
@@ -1690,6 +1683,9 @@ export function createThreadPreview({
     delete preview.dataset.lfThreadPlacement;
     // The card this close fades, which a later close of another card takes over.
     const fading = shownBody;
+    // Immediately yield authored message widget ownership to any other open surface
+    // even while this card fades out inertly.
+    if (fading) setThreadSeatVisible(fading, false);
     const hide = () => {
       if (current() || shownBody !== fading) return;
       placementDriver.stop();
@@ -1719,9 +1715,6 @@ export function createThreadPreview({
       invalidate(cardDrawn);
       fade.finished.then(hide, hide);
     } else hide();
-    // Reactive chrome visibility immediately transfers authored message widget ownership
-    // to any other open surface even while this card fades out inertly.
-    setChromeSurfaceVisible("margin", false);
     onClose(closed);
   }
 

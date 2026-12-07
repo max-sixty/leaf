@@ -5834,7 +5834,7 @@ def test_margin_and_panel_handoff_preserves_reply_draft_and_authored_widget(
     page = floating(browser, url)
     assert page.evaluate(
         "() => customElements.get('leaf-floating-panel') === undefined"
-        " && document.querySelector('.lf-chrome-app > leaf-floating-panel') !== null"
+        " && document.querySelector('.lf-chrome-app-root > leaf-floating-panel') !== null"
     )
     page.locator("body").focus()
     page.keyboard.press("t")

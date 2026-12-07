@@ -6,7 +6,6 @@ import { randomId } from "../../base/ids.js";
 import { under, renderedUnder, shadowHost } from "../../lib/shadow-tree.js";
 import { ThreadView, threadReading } from "./thread-card.js";
 import { HOLDS, messageReading } from "./messages.js";
-
 import { threadAttention } from "./workflow.js";
 import { MessageAlone } from "./transcript.js";
 import { createReplyView } from "./replies.js";
@@ -39,7 +38,7 @@ import { turns } from "../../state/thread/model.js";
    complete conversations or retained fragments; core owns their generated roots,
    editors, exact-version read observation and the single authored widget instances,
    which stand here before any other drawing of their message (messages.js,
-   `authoredHolders`). A thread part is the whole thread, drawn as every surface draws
+   `authoredWinnerAtom`). A thread part is the whole thread, drawn as every surface draws
    one (thread-card.js, `ThreadView`). The floating panel draws that thread's controls
    on its own head line and places its reply box in the row's field (`ThreadOutlets`). Its optional `drawn()` runs once its DOM is
    placed and drawn, a microtask after the paint that places it, before asynchronous
@@ -68,6 +67,7 @@ import { turns } from "../../state/thread/model.js";
    thread part as a card's does, or where its nomination stands it; among message parts
    it stands at the end of the first part's head, in room every such head keeps for it,
    so news arriving moves none of the head's words. */
+
 
 
 
@@ -138,16 +138,15 @@ export function createPrimaryReader(
   {
     answersAtOnce = false,
     messagesAside = false,
-    chromeSurface = null,
     onFailure = () => {},
   }
-
 
 
 
     = {},
 ) {
   let active = true;
+  let visible = true;
   // Whether the presentation's own part of the current pass failed: its render, the
   // outlets it named, or their paint. The pass that fails cancels the reader, which
   // then says so (`onFailure`), and reads as `failed` until a later pass paints.
@@ -492,10 +491,10 @@ export function createPrimaryReader(
       let view = views.get(item.identity);
       if (!view) {
         if (item.kind === "thread") {
-          const whole            = Object.assign(
-            new ThreadView(commands, reading, { chromeSurface }),
-            { kind: "thread" }                             ,
-          );
+          const whole            = Object.assign(new ThreadView(commands, reading), {
+            kind: "thread",
+          }                             );
+          whole.setVisible(visible);
           view = whole;
         } else {
           const node = document.createElement("div");
@@ -509,18 +508,15 @@ export function createPrimaryReader(
             // A press on a reply's reactions is the user acting in this thread, so
             // what the reader holds of it shows with it, as in a card (thread-card.js).
             // The part's box holds the message alone, its notice in its head.
-            const alone = new MessageAlone(
-              node,
-              {
-                ...commands,
-                reaction: {
-                  ...commands.reaction,
-                  pressed: () => shown.get(item.key)?.news?.open(),
-                },
-                edit: rewritesOf(item.key).edit,
+            const alone = new MessageAlone(node, {
+              ...commands,
+              reaction: {
+                ...commands.reaction,
+                pressed: () => shown.get(item.key)?.news?.open(),
               },
-              { chromeSurface },
-            );
+              edit: rewritesOf(item.key).edit,
+            });
+            alone.setVisible(visible);
             declareThreadParts(node, {
               reply: () => replyOf(item.key),
               settlement: () => null,
@@ -535,6 +531,7 @@ export function createPrimaryReader(
               messageKey: item.message,
               reading: null,
               news: null,
+              setVisible: (next) => alone.setVisible(next),
               // Draws the message again, as its rewrite opens or closes, the thread's
               // notice in its head.
               draw() {
@@ -694,6 +691,12 @@ export function createPrimaryReader(
     update,
     release: () => held.release(),
     prepare,
+    setVisible(next         ) {
+      if (visible === next) return;
+      visible = next;
+      for (const view of views.values())
+        if (view.kind === "thread" || view.kind === "message") view.setVisible(next);
+    },
     destination,
     ownsMessage: (message                ) =>
       owner.isConnected && nativeMessages.has(message.id),

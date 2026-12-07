@@ -196,7 +196,6 @@
 import { Atom,           } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import {                readAtom } from "../base/state-atom.js";
-import { setChromeSurfaceVisible } from "../base/chrome.js";
 import { mountChromeApp } from "./chrome-app.js";
 import {
 
@@ -346,9 +345,6 @@ const SEARCH_PROMPTS = Object.freeze({
 });
 // A thread's row in Threads, which names the thread by its key.
 const THREAD_ROW = ".lf-fp-thread[data-lf-key]";
-
-/** For its generated tag. */
-
 
 
 
@@ -1547,6 +1543,7 @@ export function createFloatingPanel({
     nominateAsked,
     nominateThread,
     present,
+    setVisible: setThreadPresentationVisible,
     supersede: supersedePresentation,
     hasPrimaryReader,
     isPackageReader,
@@ -2023,7 +2020,7 @@ export function createFloatingPanel({
     keeps(host, "data-lf-search", search || null);
     keeps(host, "data-lf-rest", folded ? "mark" : "row");
     keeps(host, "data-lf-open", top ? top.view : null);
-    setChromeSurfaceVisible("panel", top !== null);
+    setThreadPresentationVisible(top !== null);
     // Capture native focus on the first paint of a batch before Effect UI commits the
     // next view and editor.
     if (!pendingHold) {

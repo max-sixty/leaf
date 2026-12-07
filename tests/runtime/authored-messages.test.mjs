@@ -6,7 +6,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { registerHooks } from "node:module";
 import { loadMarkdown } from "/runtime/lib/markdown.js";
-import { setChromeSurfaceVisible } from "/runtime/base/chrome.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { sourceNodeById } from "/runtime/state/widget-output.js";
@@ -276,10 +275,10 @@ test("AuthoredWinner moves inline authored markup between margin and panel surfa
   const marginBox = document.createElement("div");
   const panelBox = document.createElement("div");
   document.body.append(marginBox, panelBox);
-  const margin = new MessageAlone(marginBox, commands, { chromeSurface: "margin" });
-  const panel = new MessageAlone(panelBox, commands, { chromeSurface: "panel" });
-  setChromeSurfaceVisible("margin", true);
-  setChromeSurfaceVisible("panel", false);
+  const margin = new MessageAlone(marginBox, commands);
+  const panel = new MessageAlone(panelBox, commands);
+  margin.setVisible(true);
+  panel.setVisible(false);
   try {
     await margin.present(
       messageReading(record, { agent: "Agent", authoredRank: HOLDS.margin, workflows: [] }),
@@ -294,14 +293,14 @@ test("AuthoredWinner moves inline authored markup between margin and panel surfa
     assert.equal(panelBox.querySelector("#winner-opt"), null);
 
     // Panel opens: higher-rank panel claim wins reactively without explicit settle pass.
-    setChromeSurfaceVisible("panel", true);
+    panel.setVisible(true);
     await Promise.resolve();
     assert.ok(panelBox.querySelector(".lf-msg[data-lf-holds] #winner-opt"));
     assert.equal(marginBox.querySelector(".lf-msg[data-lf-holds]"), null);
     assert.equal(marginBox.querySelector("#winner-opt"), null);
 
     // Panel closes: margin claim wins back reactively.
-    setChromeSurfaceVisible("panel", false);
+    panel.setVisible(false);
     await Promise.resolve();
     assert.ok(marginBox.querySelector(".lf-msg[data-lf-holds] #winner-opt"));
     assert.equal(panelBox.querySelector("#winner-opt"), null);
@@ -310,8 +309,6 @@ test("AuthoredWinner moves inline authored markup between margin and panel surfa
     panel.retire();
     marginBox.remove();
     panelBox.remove();
-    setChromeSurfaceVisible("margin", true);
-    setChromeSurfaceVisible("panel", true);
     islandChange([{ message, prepared: null }]).commit();
   }
 });

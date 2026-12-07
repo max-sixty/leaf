@@ -160,6 +160,9 @@ class ThreadSeat {
   // places it (`claim`). A seat that stood there and left is pruned at the next commit;
   // one drawn but not yet placed is kept for its owner.
   #connected = false;
+  // Whether this seat's enclosing surface is visible (for example, a fading margin card
+  // yields authored message widgets before its DOM is pruned).
+  #visible = true;
   // Where the margin's floating card stands its thread's parts (thread-card.js,
   // `ViewOutlets`); a seat in the page's flow gives none.
   #outlets              = {};
@@ -179,6 +182,12 @@ class ThreadSeat {
     this.#response = response;
     this.#outlets = outlets;
     this.#repaint = repaint;
+  }
+
+  setVisible(visible         ) {
+    if (this.#visible === visible) return;
+    this.#visible = visible;
+    for (const view of this.#views.values()) view.setVisible(visible);
   }
 
   // What the seat draws: its threads' readings, and the news it holds of them.
@@ -272,11 +281,11 @@ class ThreadSeat {
     const priorSize = departing.length ? this.node.getBoundingClientRect().height : 0;
     const drawn = shown.threads.map((descriptor) => {
       let view = this.#views.get(descriptor.key);
-      if (!view)
-        this.#views.set(
-          descriptor.key,
-          (view = new ThreadView(this.#commands, descriptor)),
-        );
+      if (!view) {
+        view = new ThreadView(this.#commands, descriptor);
+        view.setVisible(this.#visible);
+        this.#views.set(descriptor.key, view);
+      }
       const resolved = settled.includes(descriptor);
       view.setOutlets(this.#outlets);
       view.present(descriptor);
@@ -510,7 +519,10 @@ export function commitThreadSeats(batch           ) {
 // card draws another, goes at once rather than at the next draw's prune
 // (`commitThreadSeats`), so its drawings let go of what they held, a message's widgets
 // among them, which the drawing standing in its place takes (messages.js,
-// `authoredHolders`).
+// `authoredWinnerAtom`).
+export function setThreadSeatVisible(host         , visible         ) {
+  seats.get(host)?.setVisible(visible);
+}
 export function pruneThreadSeat(host         ) {
   const seat = seats.get(host);
   if (!seat?.prune()) return;

@@ -311,8 +311,6 @@ function createSeatController(initialNode: SourceElement): SeatController {
 
   let currentNode = initialNode;
   let host: Element | null = null;
-  let hostConnected = true;
-  let stopOwnerWatch: (() => void) | null = null;
   let disposed = false;
   let renderRegion: ReturnType<typeof attachWidgetPresentation> | null = null;
   let activeTicket: ReturnType<
@@ -397,7 +395,7 @@ function createSeatController(initialNode: SourceElement): SeatController {
   // presentation region ticket whenever it has not yet committed its latest external
   // state or a child `HoldPresentation()` / `PendingTaskEvent` hold is still open.
   const syncReadiness = () => {
-    if (!host || !hostConnected) return;
+    if (!host || disposed) return;
     if (!committed || openHolds.size > 0) {
       readyHold ??= holdRendering();
       stageRenderTicket();
@@ -417,29 +415,6 @@ function createSeatController(initialNode: SourceElement): SeatController {
     release?.("settle");
   };
 
-  const ensureOwnerWatch = () => {
-    if (stopOwnerWatch || !host) return;
-    const activeHost = host;
-    stopOwnerWatch = watchOwner(activeHost, {
-      connect() {
-        if (host !== activeHost || !activeHost.isConnected || hostConnected) return;
-        hostConnected = true;
-        attachRegion();
-        if (!committed || openHolds.size > 0) syncReadiness();
-        else renderRegion?.present().resolve(undefined);
-      },
-      disconnect() {
-        if (host !== activeHost || !hostConnected) return;
-        hostConnected = false;
-        activeTicket = null;
-        renderRegion?.disconnect();
-        renderRegion = null;
-        readyHold?.("cancel");
-        readyHold = null;
-      },
-    });
-  };
-
   const holdPresentation = (complete: PromiseLike<unknown>) => {
     openHolds.add(complete);
     syncReadiness();
@@ -451,7 +426,6 @@ function createSeatController(initialNode: SourceElement): SeatController {
   };
 
   const holdPendingTask = (complete: PromiseLike<unknown>) => {
-    ensureOwnerWatch();
     const seq = commitSeq;
     openHolds.add(complete);
     syncReadiness();
@@ -462,7 +436,7 @@ function createSeatController(initialNode: SourceElement): SeatController {
       },
       (reason) => {
         if (!openHolds.delete(complete)) return;
-        if (host && hostConnected) {
+        if (host && !disposed) {
           if (seq === commitSeq) showFailure(host, reason);
           reportPresentationError(reason);
         }
@@ -702,7 +676,6 @@ function createSeatController(initialNode: SourceElement): SeatController {
   const mountHost = (activeHost: Element): (() => void) => {
     disposed = false;
     host = activeHost;
-    hostConnected = true;
     seatControllers.set(activeHost, controller);
     placesFailure(activeHost, (box) => {
       activeHost.append(box);
@@ -787,9 +760,6 @@ function createSeatController(initialNode: SourceElement): SeatController {
 
     return () => {
       disposed = true;
-      hostConnected = false;
-      stopOwnerWatch?.();
-      stopOwnerWatch = null;
       pendingSeatCommits.delete(activeHost);
       setSoftFailure(null);
       seatControllers.delete(activeHost);

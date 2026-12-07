@@ -84,7 +84,6 @@ export type MountedApplication = {
   postComment: ThreadActions["create"];
   threadActions: ThreadActions;
   dispatchWidget: ReturnType<typeof createCommandDispatch>["dispatchWidget"];
-  dispatchWidgetOwner: ReturnType<typeof createCommandDispatch>["dispatchWidgetOwner"];
   recordWidgetAction: ReturnType<typeof createCommandDispatch>["recordWidgetAction"];
   takeBackWidgetAction: ReturnType<typeof createCommandDispatch>["takeBackWidgetAction"];
   invalidateDom: () => Promise<void>;

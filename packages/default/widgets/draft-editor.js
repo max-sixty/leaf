@@ -549,8 +549,14 @@ function draftKit(pm           , markdown                                 ) {
     dispatch?.(state.tr.replaceSelectionWith(nodes.hard_break .create()).scrollIntoView());
     return true;
   };
-  // Leaf's keys stay Leaf's: Mod+Enter saves the draft rather than leaving code.
-  const { "Mod-Enter": _save, ...editing } = baseKeymap;
+  // Mod+Home and Mod+End go to the draft's ends, as in Leaf's other fields.
+  const end =
+    (atEnd         ) => (state             , dispatch                            ) => {
+      const { Selection } = pm;
+      const to = atEnd ? Selection.atEnd(state.doc) : Selection.atStart(state.doc);
+      dispatch?.(state.tr.setSelection(to).scrollIntoView());
+      return true;
+    };
   const keys = keymap({
     "Mod-z": pm.undo,
     "Mod-Shift-z": pm.redo,
@@ -563,6 +569,8 @@ function draftKit(pm           , markdown                                 ) {
     "Mod-b": toggleMark(marks.strong ),
     "Mod-i": toggleMark(marks.em ),
     "Mod-e": toggleMark(marks.code ),
+    "Mod-Home": end(false),
+    "Mod-End": end(true),
   });
 
   function open({ source, links: drawn, label, readOnly, onEdit }         ) {
@@ -573,7 +581,7 @@ function draftKit(pm           , markdown                                 ) {
     const state = (doc           ) =>
       pm.EditorState.create({
         doc,
-        plugins: [rules, keys, keymap(editing), pm.history(), tightness],
+        plugins: [rules, keys, keymap(baseKeymap), pm.history(), tightness],
       });
     const view             = new pm.EditorView(
       { mount: element },
@@ -610,10 +618,14 @@ function draftKit(pm           , markdown                                 ) {
             ignoreMutation: (mutation) => mutation.type === "attributes",
           }),
         },
-        // Escape stays Leaf's, which discards the edit: ProseMirror otherwise takes it
-        // whole, preventing it, and Leaf leaves a key prevented in a page's content to
-        // the page.
-        handleDOMEvents: { keydown: (_view, event) => event.key === "Escape" },
+        // Escape and Mod+Enter stay Leaf's, which discard and save the edit:
+        // ProseMirror otherwise takes both whole, preventing them, and Leaf leaves a key
+        // prevented in a page's content to the page.
+        handleDOMEvents: {
+          keydown: (_view, event) =>
+            event.key === "Escape" ||
+            (event.key === "Enter" && (event.metaKey || event.ctrlKey)),
+        },
         // The page scrolls, not the draft: ProseMirror's own walk writes to every box
         // around the editor, the draft's boxes that draw nothing among them.
         handleScrollToSelection(view) {

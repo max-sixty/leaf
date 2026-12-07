@@ -1,5 +1,5 @@
 export { Schema, Slice } from "prosemirror-model";
-export { EditorState, Plugin, TextSelection } from "prosemirror-state";
+export { EditorState, Plugin, Selection, TextSelection } from "prosemirror-state";
 export { EditorView } from "prosemirror-view";
 export { baseKeymap, toggleMark } from "prosemirror-commands";
 export { keymap } from "prosemirror-keymap";

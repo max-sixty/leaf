@@ -21,6 +21,7 @@ from browser.margin import (
 from click.testing import CliRunner
 from interact_support import (
     append_carried_log_record,
+    declare_open,
 )
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -275,28 +276,31 @@ def test_agent_status_leaves_the_margin_transcript_where_the_user_scrolled_it(
         "requestAnimationFrame(() => requestAnimationFrame(resolve)))"
     )
 
+    def measure(step) -> list[float]:
+        step()
+        told(page)
+        page.evaluate(settled)
+        ticked(page)
+        return transcript.evaluate(place)
+
+    def start_reading() -> None:
+        result = CliRunner().invoke(
+            cli_model.cli,
+            [
+                "task",
+                "status",
+                str(serve.page_dir),
+                "c" * 32,
+                "running",
+                "--text",
+                "Reading",
+            ],
+        )
+        assert result.exit_code == 0, result.output
+
     def statuses():
-        for name, command in (
-            (
-                "working",
-                [
-                    "task",
-                    "status",
-                    str(serve.page_dir),
-                    "c" * 32,
-                    "running",
-                    "--text",
-                    "Reading",
-                ],
-            ),
-            ("waiting", ["page", "open", str(serve.page_dir)]),
-        ):
-            result = CliRunner().invoke(cli_model.cli, command)
-            assert result.exit_code == 0, result.output
-            told(page)
-            page.evaluate(settled)
-            ticked(page)
-            yield name, transcript.evaluate(place)
+        yield "working", measure(start_reading)
+        yield "waiting", measure(lambda: declare_open(serve.page_dir))
 
     partway = transcript.evaluate(place)
     assert 0 < partway[0] < partway[1] - 20, partway

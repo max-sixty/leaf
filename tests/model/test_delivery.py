@@ -38,10 +38,10 @@ from leaf.base import schema as schema_model
 from leaf.commands import cli as cli_model
 from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import session as session_model
-from leaf.commands.session import set_status
 from leaf.log import event_log as events_model
 from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
+from leaf.records.event_contracts import set_status
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.registry import contract as registry_contract
 from model.interact_contract import _stateful_page_declaration
@@ -51,7 +51,7 @@ def test_each_delivered_event_says_only_what_its_own_case_asks(page_dir, capsys)
     """Shared clauses travel once, and each event names only its applicable rules:
     its kind's, then the answer it owes, and no answer's where it owes none."""
     serving(page_dir, 1)
-    session_model.cmd_waiting(page_dir)
+    revisioning_model.activate_source(page_dir)
     page_pick = {
         "kind": "action",
         "author": "user",
@@ -110,7 +110,9 @@ def test_each_delivered_event_says_only_what_its_own_case_asks(page_dir, capsys)
     replying = [c["text"] for c in declared["answering"]["reply"] if "when" not in c]
     # The envelope says once how this explicit wait is acknowledged; individual
     # events carry only their own handling and reply clauses.
-    assert f"leaf delivery ack {envelope['id']} && leaf wait" in envelope["acknowledge"]
+    assert envelope["receipt"] == "required"
+    assert f"leaf delivery ack {envelope['id']}" in envelope["acknowledge"]
+    assert "`leaf wait`" in envelope["acknowledge"]
     assert not any("delivery ack" in text for text in handling.values())
     assert plain[-len(replying) :] == replying
     # A drawn comment is told everything a plain one is, and how to read its drawing.
@@ -151,7 +153,6 @@ def test_active_handling_survives_a_broken_page_declaration(page_dir, capsys):
     (page_dir / "page" / "registry.json").write_text('{"$events": {"handling": ')
 
     serving(page_dir, 1)
-    session_model.cmd_waiting(page_dir)
     append_carried_log_record(page_dir, comment)
 
     assert transaction_model.claim_page(page_dir)
@@ -348,7 +349,6 @@ def test_recordless_requests_wake_without_user_obligations(
     (page_dir / "index.html").write_text(source)
     serving(page_dir, 1)
     publish(page_dir)
-    session_model.cmd_waiting(page_dir)
 
     def action(verb, widget="row"):
         return append_command(
@@ -377,7 +377,7 @@ def test_recordless_requests_wake_without_user_obligations(
     payload, _, events = printed(capsys.readouterr().out)
     assert [event["id"] for event in events] == [first["id"]]
     assert "answer" not in events[0]
-    delivery_ack_model.receive_delivery(payload["id"])
+    delivery_ack_model.receive_delivery(delivery_model.read_delivery(payload["id"]))
     assert page_state(page_dir)["pending"] == 0
 
     repeated = action("archive")
@@ -1243,7 +1243,6 @@ def test_a_reaction_wakes_the_agent_and_owes_a_settlement(
 
     serving(page_dir, 1)
     publish(page_dir)
-    session_model.cmd_waiting(page_dir)
     question = thread_model.cmd_comment(page_dir, "", "", "", "Forty?", obligation=True)
     cut = append_command(
         page_dir,

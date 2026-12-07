@@ -29,7 +29,6 @@ import { readObligations } from "./records/obligations/place.js";
 import { createObligationView } from "./records/obligations/view.js";
 import { watchPendingTraffic } from "./transport/traffic.js";
 import { createCommandDispatch } from "./records/pending/dispatch.js";
-import { widgetAnswered } from "./host/widget-state.js";
 import { recordWidgetAction, takeBackWidgetAction } from "./host/widget-controller.js";
 import { setMounted } from "./host/mounted.js";
 import { deferredArrival } from "./readings/presentation.js";
@@ -449,7 +448,6 @@ function createApplication({
       });
     },
     withdraw: (candidate) => undo.withdraw(candidate),
-    answered: widgetAnswered,
   });
 
   const undo = createUndo({

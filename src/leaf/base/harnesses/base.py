@@ -23,7 +23,8 @@ from leaf.base.sessions import hooks_ran
 #   before hooks finish), so the hook records an opened pickup and later hooks
 #   confirm receipt from the harness's transcript (`entered_context`).
 # - `record`: hooks offer from the detached adapter's shared delivery record and
-#   the agent confirms deliveries explicitly with `leaf delivery ack`.
+#   the agent confirms deliveries via `leaf delivery read` (for pointers) or
+#   `leaf delivery ack`.
 DeliveryReceipt = Literal["none", "on_return", "transcript", "record"]
 
 # The time every harness gives the prompt and Stop hooks: each registration's
@@ -187,8 +188,8 @@ class Harness:
 
     @classmethod
     def run_ack(cls, command: str) -> str:
-        """How the reader of this session's printed delivery runs `command`, which
-        confirms it and goes on waiting: the verb phrase the delivery's
+        """How the reader of this session's printed delivery runs `command`, the
+        next wait after handling a batch: the verb phrase the delivery's
         `acknowledge` ends with. A wait held in a background task is the
         default."""
         return f"start `{command}` as the next background task"

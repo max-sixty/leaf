@@ -102,6 +102,7 @@ import {
 } from "../records/thread/placement.js";
 import type { focusDestination } from "../dom/focus.js";
 import type {
+  ThreadCardOpen,
   ThreadPart,
   createThreadDestinations,
 } from "../records/thread/destination.js";
@@ -321,7 +322,7 @@ export function createAnchorTravel({
     if (replacedView) place();
     await Promise.all(disclosures.map((disclosure) => disclosure.ready));
     if (!intent()) return false;
-    if (present) await present();
+    if (present && (await present()) === false) return false;
     if (!intent()) return false;
     return place(true);
   }
@@ -649,6 +650,7 @@ export function createAnchorTravel({
       part?: ThreadPart;
       focus?: boolean;
       presented?: PromiseLike<unknown> | null;
+      open?: ThreadCardOpen | null;
       intent?: UserIntent | undefined;
       departure: NavigationStep | null;
       block?: "center" | "nearest";
@@ -666,6 +668,7 @@ export function createAnchorTravel({
       part = null,
       focus = true,
       presented = null,
+      open = null,
       departure,
       block = "center",
       drawn = false,
@@ -673,6 +676,7 @@ export function createAnchorTravel({
       part?: ThreadPart;
       focus?: boolean;
       presented?: PromiseLike<unknown> | null;
+      open?: ThreadCardOpen | null;
       departure: NavigationStep | null;
       block?: "center" | "nearest";
       drawn?: boolean;
@@ -729,7 +733,14 @@ export function createAnchorTravel({
         intent: mayArrive,
         departure,
         present: async () => {
-          if (presented) await presented;
+          if (open) {
+            const invocation: { opened: ReturnType<typeof open> } = { opened: null };
+            mayArrive.handoff(() => {
+              invocation.opened = open();
+            });
+            if (!invocation.opened) return false;
+            await invocation.opened.presented;
+          } else if (presented) await presented;
           if (mayArrive()) await refreshThread();
         },
       },

@@ -66,8 +66,8 @@ from leaf.base import sessions as sessions_model
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.service import PREVIEW
 from leaf.commands import cli as cli_model
+from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import hooks as hooks_model
-from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
 from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
@@ -78,7 +78,6 @@ from leaf.source.registry import storage as registry_storage
 
 def test_stop_hook_does_not_borrow_a_foreign_bare_waiter_lease(page_dir, monkeypatch):
     """A page-local lease proves only an unclaimed bare-shell watch."""
-    session_model.cmd_waiting(page_dir)
     bare = leases_model.take_wait_lease(page_dir / "waiter.lock")
     assert bare
     try:
@@ -106,7 +105,6 @@ def test_stop_hook_holds_a_turn_only_where_nothing_will_watch_its_page(claimed, 
     turn ends over a page nothing watches yet. A watcher that is a process of its
     own, as a Codex task's adapter is, has to be running before the turn may end:
     without it the page keeps saying "Codex is working" over nobody."""
-    session_model.cmd_waiting(claimed)
     hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
     assert capsys.readouterr().out == ""
 
@@ -139,7 +137,6 @@ def test_stop_hook_holds_a_turn_only_where_nothing_will_watch_its_page(claimed, 
 
     # A page a second session has since picked up is that session's to watch, so
     # s1 is no longer held to it.
-    session_model.cmd_waiting(claimed)
     record_claim(claimed, harness="codex", id="s2")
     hooks_model.cmd_hook("codex", {"hook_event_name": "Stop", "session_id": "s1"})
     assert capsys.readouterr().out == ""
@@ -171,7 +168,6 @@ def test_pages_owing_the_same_thing_carry_one_copy_of_the_protocol(
         deliveries[delivered_ref(page, comment).partition(":")[0]] = (
             f"<{label}-delivery>"
         )
-        session_model.cmd_waiting(page)
 
     hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
     reason = continued(capsys.readouterr().out)
@@ -216,7 +212,6 @@ def test_a_preview_owes_no_watcher_but_still_carries_its_user(
     """
     # A Codex task owes its pages an adapter; a Claude Code session's watch is
     # its own Stop hook, and owes nothing here.
-    session_model.cmd_waiting(claimed)
     record_claim(claimed, harness="codex")
     hooks_model.cmd_hook("codex", {"hook_event_name": "Stop", "session_id": "s1"})
     assert "no delivery adapter" in json.loads(capsys.readouterr().out)["reason"]
@@ -287,7 +282,6 @@ def test_the_turn_holds_again_when_a_version_takes_the_answer_back(
     every acknowledged comment would pass the other arm."""
     (claimed / "index.html").write_text(PICKS_PAGE)
     let_a_pick_settle_a_thread(claimed, "which")
-    session_model.cmd_waiting(claimed)
     # Watched, so the guard's other clause is clear and what fires below can only
     # be this one.
     claim_record = service_model.page_claim(claimed)
@@ -360,7 +354,6 @@ def test_an_acknowledged_comment_nobody_answered_holds_the_turn(
     agent was mid-turn on something else, the agent acknowledged it, answered
     the person in the terminal instead of on the page, and the user was left
     with a question that nothing would ever deliver again."""
-    session_model.cmd_waiting(claimed)
     # Watched, which is the whole of what clears the guard's other case and
     # clears nothing here.
     session = service_model.page_claim(claimed)
@@ -489,7 +482,7 @@ def test_the_guard_survives_a_page_whose_layer_cannot_be_composed(
     guard down, watch clause included, on a page whose project package moved, and
     says nothing about it. Found by running the guard against a real page, where
     reading the published version to settle threads loaded that page's registry."""
-    session_model.cmd_waiting(claimed)
+    revisioning_model.activate_source(claimed)
     session = service_model.page_claim(claimed)
     assert session is not None
     lease_path_6 = leases_model.waiter_lease_path(claimed, session["id"])
@@ -658,7 +651,6 @@ def test_idle_cannot_race_past_an_event_arriving_after_its_pending_check(
     keep the page open. Otherwise Stop sees an idle page, permits the turn to
     end, and leaves the newly appended event with no watcher to deliver it.
     """
-    session_model.cmd_waiting(page_dir)
     marker = page_dir / "status-lock-requested"
     events = open(page_dir / "events.jsonl", "a+b")
     fcntl.flock(events, fcntl.LOCK_EX)
@@ -731,7 +723,6 @@ def test_a_reaction_owes_a_settlement_and_no_reply_settles_it_quietly(
     """A 👍 the user puts on the agent's answer is tracked like any other turn, so Stop
     holds the turn until settled; `--no-reply` settles it without adding a visible
     message or unread state."""
-    session_model.cmd_waiting(claimed)
     session = service_model.page_claim(claimed)
     assert session is not None
     lease_path_7 = leases_model.waiter_lease_path(claimed, session["id"])
@@ -1056,7 +1047,9 @@ def test_a_stop_reminder_recovers_the_exact_reply_address(
         else:
             # The new owner is offered the update as Codex offers new input.
             envelope = inlined(reason)
-            assert envelope == delivery_model.cmd_delivery_read(envelope["id"])
+            assert envelope == delivery_ack_model.cmd_delivery_read(
+                envelope["id"], no_ack=True
+            )
             assert envelope["id"] != original["id"]
             [(offered, _)] = codex_records("codex-thread")
             assert offered.stem == envelope["id"]

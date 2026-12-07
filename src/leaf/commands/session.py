@@ -4,6 +4,7 @@ A watch discovers its pages before loading delivery or page projections, and
 loads the HTTP server only to revive a dead one. Status writes use those same
 projections without importing a server. Receipt remains `delivery`'s."""
 
+import contextlib
 import shlex
 import time
 from collections.abc import Callable, Sequence
@@ -38,7 +39,8 @@ from leaf.base.state import session_file, still_named
 from leaf.log.event_log import write_json_line
 from leaf.log.file_changes import FileChanges, target_paths
 from leaf.log.interaction_log import record_command, record_watch
-from leaf.records.activity import answer_command, blocking_obligations, unanswered
+from leaf.records.activity import blocking_obligations, unanswered
+from leaf.records.event_contracts import set_status, write_refusal
 from leaf.records.transaction import PageTransaction, owned_pages, unacknowledged
 from leaf.source.page_inputs import outside_inputs, page_input, page_reading, page_roots
 
@@ -49,54 +51,6 @@ if TYPE_CHECKING:
 # without a pass on a page whose files have not moved: nothing else a pass reads
 # changes on the clock alone.
 REVIVAL_CHECK_S = 5
-
-
-def set_status(page: PageTransaction, state: str) -> dict:
-    """Append the page's `open` or `closed` declaration, a `status` event in the
-    posting session's voice that `activity.declaration` reads, and return the record.
-
-    The work the agent has in hand is no status: it is the log's `start` events, and
-    a declaration puts every start before it down (`todos.item_starts`)."""
-    from leaf.records.event_contracts import append_admitted
-
-    record, _ = append_admitted(
-        page, {"kind": "status", "author": "agent", "state": state}
-    )
-    return record
-
-
-def cmd_waiting(page_dir: Path) -> dict:
-    """Keep the page open for feedback, which puts down every start that stands
-    (`todos.item_starts`), and return the declaration's record with a compact
-    summary of where the page stands (`on_user`, `on_agent`, `source_error`). The
-    updates still owed an answer, which the page goes on showing over it, are
-    noted with the command that answers each."""
-    from leaf.records.revisioning import activate_source
-    from leaf.serving.served_state.context import read_page
-    from leaf.serving.served_state.page import read_served_page
-
-    with PageTransaction(page_dir) as page:
-        activation = activate_source(page_dir, transaction=page)
-        status = set_status(page, "open")
-        context = read_page(page_dir, page.events)
-        served = read_served_page(context).state
-        owed = context.work.obligations
-    if owed:
-        answers = [answer_command(item["answer"], page_dir) for item in owed]
-        note(Finding("page-open-owes", values={"answers": answers}))
-    active = served["active"]
-    view = (
-        served["browser"]["views"][str(active["revision"])]
-        if active is not None and served["browser"] is not None
-        else None
-    )
-    queues = view["queues"] if view is not None else {"on_user": [], "on_agent": []}
-    return {
-        **status,
-        "on_user": len(queues["on_user"]),
-        "on_agent": len(queues["on_agent"]),
-        "source_error": activation.error,
-    }
 
 
 def cmd_idle(page_dir: Path) -> dict:
@@ -539,26 +493,25 @@ def wait_acknowledgement(
     harness: Harness | None, page_dir: Path
 ) -> Callable[[str], str]:
     """What a `leaf wait` delivery of `page_dir` tells its reader about
-    acknowledging it.
+    acknowledging it and starting the next wait.
 
-    Printing is not receipt, so the reader of the wait confirms it and starts the
-    next wait in one command, in the way its harness runs a wait; `&&` starts no
-    wait after a refused acknowledgement. A reader with no harness session names
-    the page again, since it has no ownership set for an unnamed wait to watch,
-    and its wait named one page, so the delivery carries that page alone. It is
-    stated once for the delivery, ahead of the batches, where output cut off
-    partway still shows it."""
+    Printing is not receipt, so the reader confirms receipt with `leaf delivery
+    ack` before handling the batch, then starts the next `leaf wait` once the
+    batch is handled (so `cmd_wait`'s `status: open` declaration follows the
+    batch's last save and clears lingering starts). A reader with no harness
+    session names the page again, since it has no ownership set for an unnamed
+    wait to watch, and its wait named one page, so the delivery carries that
+    page alone. It is stated once for the delivery, ahead of the batches, where
+    output cut off partway still shows it."""
     rearm = "leaf wait" if harness else shlex.join(["leaf", "wait", str(page_dir)])
     run_ack = (harness or Harness).run_ack
 
     def acknowledge(delivery_id: str) -> str:
-        command = f"leaf delivery ack {delivery_id} && {rearm}"
         return (
             "If the output was cut off, reread it with "
             f"`leaf delivery read {delivery_id}` and follow any `next` commands. "
-            f"Then, before any other work, {run_ack(command)}, which confirms "
-            "this delivery and waits for the next. If you forward the delivery "
-            "instead of handling it, acknowledge once it arrives where you sent it."
+            f"Then, before any other work, run `leaf delivery ack {delivery_id}` "
+            f"to confirm receipt. Once the batch is handled, {run_ack(rearm)}."
         )
 
     return acknowledge
@@ -702,6 +655,21 @@ def wake_line(
     )
 
 
+def _declare_open(readings: Sequence[PageTick], harness: Harness) -> None:
+    """Declare each held non-closed page open before blocking in `leaf wait`,
+    handing over prior saves (`activity.source_handed_over`) and putting down
+    lingering starts (`todos.item_starts`)."""
+    for reading in readings:
+        if write_refusal(reading.page_dir) is not None:
+            continue
+        with (
+            contextlib.suppress(FileNotFoundError),
+            PageTransaction(reading.page_dir) as page,
+        ):
+            if page.watch_state(harness) == "watching":
+                set_status(page, "open")
+
+
 def cmd_wait(page_dir: Path | None = None) -> int:
     """Watch for the next batch.
 
@@ -734,6 +702,7 @@ def cmd_wait(page_dir: Path | None = None) -> int:
         write_json_line(with_held(delivery_record(reading, harness)))
         return True
 
+    opened = False
     try:
         while watch.holds():
             mark = watch.mark()
@@ -744,6 +713,9 @@ def cmd_wait(page_dir: Path | None = None) -> int:
                 return reading.outcome
             if not reading.live:
                 return _ended_watch(reading.readings, page_dir, harness)
+            if harness is not None and not opened:
+                _declare_open(reading.live, harness)
+                opened = True
             watch.await_news(mark)
         note(Finding("watch-taken-over"))
         return 2

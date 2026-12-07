@@ -476,7 +476,7 @@ def prepare_page(
     *,
     initialize: bool = True,
     seed_log: bool = True,
-    final_status: str | None = "open",
+    close: bool = False,
     current_note: str = "Draft as authored",
     earlier_note: str = "Earlier draft",
     each_version: Callable[[Path], None] | None = None,
@@ -544,8 +544,8 @@ def prepare_page(
             del pending[:admitted]
         if each_version is not None:
             each_version(version)
-    if final_status is not None:
-        run_leaf("page", "close" if final_status == "closed" else "open", str(page))
+    if close:
+        run_leaf("page", "close", str(page))
     return PreparedPage(
         data_sources=len({operation["source"] for operation in fixture.data}),
         versions=len(fixture.versions),

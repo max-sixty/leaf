@@ -211,7 +211,7 @@ def _measure_envelope(
             event["ts"] = "2026-11-30T12:00:00.000Z"
         if isinstance(event.get("answer"), dict) and "ref" in event["answer"]:
             event["answer"]["ref"] = event["answer"]["ref"].replace(str(page), "<page>")
-    inline = delivery_model.inline_context(env)
+    inline = delivery_model.inline_context(delivery_model.confirmed_envelope(env))
 
     def section_bytes(value: object) -> int:
         return len(json.dumps(value, ensure_ascii=False, indent=1).encode())

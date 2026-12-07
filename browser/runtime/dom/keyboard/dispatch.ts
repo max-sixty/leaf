@@ -257,12 +257,13 @@ const escapeOrder = (scopes: Scope[], active: Element | null, rootOf: Roots) => 
 };
 
 // The scopes the user is in, innermost first: as `STACK` places them for a press
-// (`press`), and ordered for Escape's unwind (`escape`, ordered when first asked).
+// (`press`, evaluated lazily so keys matched before outer scopes like `RUNGS` never read
+// them), and ordered for Escape's unwind (`escape`, ordered when first asked).
 // Assembled where it is read, since the walk reads the document around where the user
 // is, the native layers standing and the claims of the focused control, which no atom
 // holds; each scope's `at` and `when` are read through `get` from their answers
 // (bindings.js, `holds`), so a reading made through an atom's `get` follows them.
-type Stacks = { press: Scope[]; escape: () => Scope[] };
+type Stacks = { press: Iterable<Scope>; escape: () => Scope[] };
 function stacks(get: AtomRead): Stacks {
   const active = focused(get);
   const rootOf = rootsOf(get);
@@ -329,15 +330,42 @@ function stacks(get: AtomRead): Stacks {
     parts.push(layer.kind === "modal" ? MODAL_BOUNDARY : POPOVER_BOUNDARY);
   }
   if (!modal) parts.push(...pool);
-  const press = parts.filter((scope) => currentLocation(get, scope, rootOf));
+  const kept: Scope[] = [];
+  let next = 0;
+  const pull = () => {
+    while (next < parts.length) {
+      const scope = parts[next++]!;
+      if (currentLocation(get, scope, rootOf)) {
+        kept.push(scope);
+        return scope;
+      }
+    }
+    return null;
+  };
+  const press: Iterable<Scope> = {
+    *[Symbol.iterator]() {
+      for (let i = 0; ; i++) {
+        if (i < kept.length) yield kept[i]!;
+        else {
+          const scope = pull();
+          if (!scope) return;
+          yield scope;
+        }
+      }
+    },
+  };
   let escape: Scope[] | null = null;
-  return { press, escape: () => (escape ??= escapeOrder(press, active, rootOf)) };
+  return {
+    press,
+    escape: () => (escape ??= escapeOrder([...press], active, rootOf)),
+  };
 }
-const stackFor = (all: Stacks, binding: string | null) =>
+const stackFor = (all: Stacks, binding: string | null): Iterable<Scope> =>
   binding === "Escape" ? all.escape() : all.press;
 /** The scopes a press of `binding` walks from where the user is, innermost first. */
-export const stack = (get: AtomRead, binding: string | null = null): Scope[] =>
-  stackFor(stacks(get), binding);
+export const stack = (get: AtomRead, binding: string | null = null): Scope[] => [
+  ...stackFor(stacks(get), binding),
+];
 // The ownership of every scope nearer the user than this one, accumulated as either
 // walk steps outward. An element scope owns both its broad native claims and every exact
 // binding for which it implements a Leaf invocation: a `run`, a routed command, or a

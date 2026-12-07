@@ -27,14 +27,14 @@ page, is retired without writing (`delivery.receive_batch`).
 While Codex's tool hook can reach the running turn, `offer_hook_delivery` reserves
 the turn in a `HookOffer` and returns the `PreparedDelivery` for `hook_transport`
 to format inline or by pointer against the whole hook output's size budget.
-`leaf delivery ack` in that turn accepts it (`confirm_codex_pointer`). A hook never
-re-offers input or takes one another transport holds. Stop offers the input into the
-turn it continues, even a resumed turn that ran no tool, since a queued turn would
-open on a pointer Codex shows as the user's own message. Once Stop or Interrupt
-closes the turn, or the turn no longer reads as running, the adapter's
-`offer_queued_delivery` hands the pending input, or the unread pointer, to
-`codex queue`, retrying the same pointer while the session owns a page. Every
-delivery asks the agent to reply with `leaf thread reply`.
+`leaf delivery read` (on a pointer) or `leaf delivery ack` in that turn accepts it
+(`confirm_codex_pointer`). A hook never re-offers input or takes one another
+transport holds. Stop offers the input into the turn it continues, even a resumed
+turn that ran no tool, since a queued turn would open on a pointer Codex shows as
+the user's own message. Once Stop or Interrupt closes the turn, or the turn no
+longer reads as running, the adapter's `offer_queued_delivery` hands the pending
+input, or the unread pointer, to `codex queue`, retrying the same pointer while the
+session owns a page. Every delivery asks the agent to reply with `leaf thread reply`.
 
 When a session loses its last page, its `Collecting` or `Offering` record waits until
 the same session claims a page again. The adapter finishes an accepted record's
@@ -74,6 +74,7 @@ from leaf.agents.delivery import (
     ReceiptRefused,
     batch_data,
     batch_refs,
+    confirmed_envelope,
     deliverable,
     freeze_delivery,
     inline_context,
@@ -120,7 +121,7 @@ def app_server_turn_start_params(thread_id: str, payload: dict) -> dict:
         "input": [],
         "toolOutput": {
             "name": "leaf_delivery",
-            "output": inline_context(payload),
+            "output": inline_context(confirmed_envelope(payload)),
         },
         "turnTrigger": "leaf",
     }
@@ -677,9 +678,10 @@ def offer_hook_delivery(
     it for `hook_transport` to format alongside any reminders or renewals.
     `received` is `delivery.deliverable`'s: the tool hook leaves it false.
 
-    The agent's explicit `delivery ack` confirms complete input in its turn. If the
-    hook output arrives after the turn ends, the adapter queues the same frozen
-    pointer instead. An offering already owned by another transport is left alone.
+    The agent's `delivery read` (for a pointer) or `delivery ack` confirms complete
+    input in its turn. If the hook output arrives after the turn ends, the adapter
+    queues the same frozen pointer instead. An offering already owned by another
+    transport is left alone.
 
     The caller's exact lifecycle owns every renewal and reservation. Return the
     supplied lifecycle or this operation's last renewal, even without input,

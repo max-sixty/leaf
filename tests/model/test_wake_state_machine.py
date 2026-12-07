@@ -183,7 +183,6 @@ def test_same_turn_stop_reminder_records_and_suppresses_double_wake(
     monkeypatch.setenv("ANTIGRAVITY_CONVERSATION_ID", sid)
     record_claim(page_dir, id=sid, harness="antigravity", agent="Antigravity")
     serving(page_dir, 1)
-    session_model.cmd_waiting(page_dir)
     sessions_model.close_session_turn(sid)
 
     comment = append_carried_log_record(
@@ -252,7 +251,6 @@ def test_codex_queued_redelivered_and_aborted_stop_do_not_stamp_false_reminders(
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
     record_claim(page_dir, id=sid, harness="codex", agent="Codex")
     serving(page_dir, 1)
-    session_model.cmd_waiting(page_dir)
     sessions_model.prompt_turn(sid, "t-codex-1")
 
     queued_comment = append_carried_log_record(
@@ -357,7 +355,6 @@ def test_turn_ending_distinguishes_open_from_closed_and_moves_on_renewal(
     monkeypatch.setenv("ANTIGRAVITY_CONVERSATION_ID", sid)
     record_claim(page_dir, id=sid, harness="antigravity", agent="Antigravity")
     serving(page_dir, 1)
-    session_model.cmd_waiting(page_dir)
 
     sessions_model.prompt_turn(sid)
     open_claim = service_model.page_claim(page_dir)
@@ -449,7 +446,6 @@ def test_row_publisher_backoff_retries_without_live_turn_and_never_spins(
     monkeypatch.setenv("ANTIGRAVITY_CONVERSATION_ID", sid)
     record_claim(page_dir, id=sid, harness="antigravity", agent="Antigravity")
     serving(page_dir, 1)
-    session_model.cmd_waiting(page_dir)
     sessions_model.prompt_turn(sid)
     sessions_model.close_session_turn(sid)
     comment = append_carried_log_record(
@@ -621,7 +617,6 @@ def test_page_revival_state_machine_and_multipass_watch(
     page_b = initialized_page(tmp_path / "b", ())
     for p in (page_a, page_b):
         serving(p, 1)
-        session_model.cmd_waiting(p)
     starts = []
 
     def fake_running(p):

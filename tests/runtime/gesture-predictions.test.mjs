@@ -212,10 +212,9 @@ for (const { id, gesture, before, after, differs, fails } of cases)
     const app = createSemanticApplication();
     app.captureDocument({ ...app.peek().document, ...(await captured(before)) });
     assert.ok(app.adopt(before));
-    // The page sends a gesture, then asks the widget it acts on for its word.
+    // The page sends a gesture with the word the widget it acts on says.
     const { answered, ...command } = gesture;
-    const { localId } = app.enqueue(command, after.now);
-    if (answered !== undefined) app.answer(command.attempt, () => answered);
+    const { localId } = app.enqueue(command, after.now, { answered: () => answered });
     const receipt = after.events.find(
       (/** @type {{attempt?: string}} */ event) => event.attempt === command.attempt,
     );

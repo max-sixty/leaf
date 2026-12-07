@@ -45,9 +45,8 @@ BACKGROUND_DETAIL = "in the background"
 
 
 def undeclared() -> dict:
-    """The status of a page whose agent has declared nothing, such as one before any
-    `leaf page open` or a copy a host serves: no work under way and nothing ended, so
-    the page is open for feedback and a wait keeps watching it."""
+    """The status of a page whose agent has declared nothing yet: no work under way
+    and nothing ended, so the page is open for feedback and a wait keeps watching it."""
     return {"state": "open"}
 
 
@@ -173,8 +172,9 @@ def blocking_obligations(state: dict) -> list[dict]:
 
     `leaf page close` refuses over exactly these: the acknowledged updates nothing
     else is set to answer. An update the adapter queued is answered by the later turn
-    the queue opens, where the turn's `leaf delivery ack` of the queued pointer
-    records it `opened` (`codex.confirm_codex_pointer`) and it blocks from then on."""
+    the queue opens, where the turn's `leaf delivery read` (or `leaf delivery ack`) of
+    the queued pointer records it `opened` (`codex.confirm_codex_pointer`) and it
+    blocks from then on."""
     return [
         obligation
         for obligation in acknowledged_obligations(state)

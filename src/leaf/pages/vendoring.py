@@ -39,7 +39,6 @@ from pathlib import Path
 from typing import NamedTuple
 
 from leaf.agents.agent_queue import queue
-from leaf.base import state
 from leaf.base.claims import claim_path, remove_claim
 from leaf.base.findings import Finding, note
 from leaf.base.harness import claim_harness, session_harness
@@ -240,18 +239,18 @@ def renew_held(
     """`renew_layer` for a reader acting for `session_id`, the session holding the
     page: a hook that reads the session's pages (`hook_transport.read_plans`), as the
     prompt and Stop hooks do and a tool boundary does with something to carry or a
-    status check due, and the restart of a page server that follows the session's
-    Leaf (`follow_copy`). After an update in place that moves the page
-    protocol, the restart's renewal comes before the session's next hook, so the
-    successors of the session's watch and of Codex's adapter, which only read the
-    page, deliver its input once the renewal lands.
+    status check due, and the restart of a page server under another copy
+    (`follow_copy`). After an update in place that moves the page protocol, the
+    restart's renewal comes before the session's next hook, so the successors of the
+    session's watch and of Codex's adapter, which only read the page, deliver its
+    input once the renewal lands.
 
     A page another session holds is left alone, and so is a developer preview
     (`service.is_preview`), whose preview watcher owns its runtime and protocol,
     and one whose session's hooks last ran another Leaf (`sessions.hooks_run_here`),
-    as a server another harness's copy started can serve a page a session of
-    another harness took since: renewed, the page would be one its session's hooks
-    can no longer read."""
+    as a server another harness's copy started, replaced in place, can serve a page
+    a session of another harness took since: renewed, the page would be one its
+    session's hooks can no longer read."""
     held = page_claim(page_dir)
     if (
         held is None
@@ -265,10 +264,10 @@ def renew_held(
 
 def follow_copy(page_dir: Path, server_id: str) -> None:
     """`server _follow`: restart at its address, under this Leaf, the server
-    `server_id` names, which another copy started and which asked
-    (`server_lifetime.stop_when_service_ends`): the copy this Leaf replaced at the
-    same path, or one the session holding the page ran before its hooks ran this
-    Leaf.
+    `server_id` names, which another copy started: the copy this Leaf replaced at
+    the same path, as that server asks (`server_lifetime.stop_when_service_ends`), or
+    another installed copy, as the hooks of a session running this Leaf ask for a
+    page the session holds (`reconnect`).
 
     A page at an older page protocol, as an update can leave it, is renewed first,
     for the live session holding the page (`renew_held`) or while none does
@@ -279,7 +278,7 @@ def follow_copy(page_dir: Path, server_id: str) -> None:
     hook's renewal of the same page (`_reinit`).
 
     Otherwise the restart (`hosting.restarting_server`) follows, for the session
-    holding the page, unless the page changed since the server asked: a page this
+    holding the page, unless the page changed since the follow was asked: a page this
     Leaf still can't serve, as one whose renewal was refused, stays with the server
     serving it (`hosting.check_servable`); a disabled service stays stopped; and a
     session service whose session has ended retires after its grace, as it would
@@ -298,7 +297,7 @@ def follow_copy(page_dir: Path, server_id: str) -> None:
     `server_id` names, which they compare under the lock that disables the service
     (`hosting.restarting_server`): a server another start put in its place, such as
     a checkout's or a renewal's, keeps running, and the follow ends there."""
-    loaded = LoadedCopy(follow_hooks=False)
+    loaded = LoadedCopy()
 
     def displaced() -> bool:
         return loaded.replaced() or not Path(sys.executable).exists()
@@ -343,7 +342,7 @@ def follow_copy(page_dir: Path, server_id: str) -> None:
             raise
         hand_over = True
     if hand_over:
-        follow_server(page_dir, server_id, state.PLUGIN_ROOT)
+        follow_server(page_dir, server_id)
 
 
 def _reinit(

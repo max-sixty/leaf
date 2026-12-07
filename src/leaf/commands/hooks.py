@@ -2,7 +2,9 @@
 
 Every hook marks that it ran for its session and records the Leaf it runs in
 `sessions.SESSION_RUNTIME` (`sessions.record_hook_seen`), evidence that its harness
-supports hook delivery (`Harness.hooks_carry`). The skill the agent read stays
+supports hook delivery (`Harness.hooks_carry`). The first hook to run another Leaf
+than the session's last hook did moves the session's page servers to it, as each
+prompt does (`reconnect.follow_session_copy`). The skill the agent read stays
 in its conversation as the harness keeps it: when an update or a merge changes
 the skill under a running session, Leaf tells the agent nothing, and the
 harness's own means, such as Claude Code's `/reload-skills`, pick the change up.
@@ -162,10 +164,15 @@ def _cmd_hook(harness: str, payload: dict) -> None:
         return
     # Capability evidence for hook transport and open-turn activity, plus the
     # Leaf root this hook runs (`sessions.SESSION_RUNTIME`).
-    record_hook_seen(sid, PLUGIN_ROOT)
+    moved = record_hook_seen(sid, PLUGIN_ROOT)
     hooked = hook_harness(harness, sid)
     event = payload.get("hook_event_name")
     assert isinstance(event, str)
+    if moved and event != "UserPromptSubmit":
+        # A prompt moves them after serving the session's pages again.
+        from leaf.commands.reconnect import follow_session_copy
+
+        follow_session_copy(hooked, started)
     if event == "PreToolUse":
         if not held_claims(sid):
             # This turn's `--if-claimed` prompt hook skipped opening a turn,

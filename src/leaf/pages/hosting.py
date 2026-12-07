@@ -931,10 +931,10 @@ def start_page(page_dir: Path, host: str | None, persistent: bool) -> PageStart:
     first, before claiming or stopping, so a refusal leaves the page with its owner
     and the running server untouched. The restart is `page init`'s
     (`restarting_server`), preserving the port; one that can't start again leaves
-    the service enabled and down, for a revival to bring back. A server follows
-    updates to its copy or to the session's hooks
-    (`server_lifetime.stop_when_service_ends`); a watch reviving a page restarts
-    nothing."""
+    the service enabled and down, for a revival to bring back. A server follows an
+    update in place to its copy (`server_lifetime.stop_when_service_ends`), and the
+    session's hooks move one another installed copy started (`reconnect`); a
+    watch reviving a page restarts nothing."""
     existing = running_server(page_dir)
     replacing = existing is not None and (
         other_serving_leaf(page_dir) is not None

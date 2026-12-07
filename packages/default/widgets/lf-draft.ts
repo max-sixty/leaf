@@ -2,8 +2,8 @@
  *
  * The body record and edit log hold the complete source. The shared declared-format
  * renderer supplies safe Markdown in the light DOM, where comments and revision
- * comparison can read it. The editor opens that source unchanged and carries a
- * clicked caret through the shared source/visible alignment. Links and selections
+ * comparison can read it. The editor opens that source and, drawn as the same boxes,
+ * puts the caret where a press on the prose landed. Links and selections
  * keep their native gestures. Quoted drafts are read-only exhibits.
  *
  * Editing controls belong to the box, as marks on a small toolbar hovering over its

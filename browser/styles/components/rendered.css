@@ -108,8 +108,7 @@ leaf-text.lf-fab-input,
    does, so a rewrite opens with every word where it stood (response.css,
    `.lf-msg-editor`). An editor can't take the reading face's `pretty` or `balance`
    (prose-face.css, `p`, `h1`): its lines would break anew as the user typed, and as
-   the caret revealed a heading's `#`. A draft's body, which its field edits in place,
-   breaks the same way (draft.css). */
+   the caret revealed a heading's `#`. */
 .lf-msg:where([data-lf-author="user"]) .lf-msg-text :is(p, h1, h2, h3, h4, h5, h6) {
   text-wrap-style: auto;
 }

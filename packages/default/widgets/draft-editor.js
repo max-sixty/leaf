@@ -84,6 +84,18 @@ const TASK_BOX = /^<input class="task-list-item-checkbox"/;
 
 function draftKit(pm           , markdown                                 ) {
   let links                = {};
+  // A link as the prose draws it, through the page's own links (`links.link`); a
+  // destination the reading doesn't admit draws its words and no link.
+  const linkElement = (mark      ) => {
+    const { href, title, admitted } = mark.attrs;
+    if (admitted === null) return document.createElement("span");
+    const link = document.createElement("a");
+    link.setAttribute("href", href);
+    if (title) link.setAttribute("title", title);
+    for (const [name, value] of Object.entries(links.link?.(admitted) ?? {}))
+      link.setAttribute(name, value);
+    return link;
+  };
   const isTask = (item           ) =>
     item.firstChild?.firstChild?.type.name === "task_box";
   const listAttrs = (list           ) => {
@@ -261,19 +273,7 @@ function draftKit(pm           , markdown                                 ) {
             }),
           },
         ],
-        // A destination the reading doesn't admit draws its words and no link.
-        toDOM: (mark) =>
-          mark.attrs.admitted === null
-            ? ["span", 0]
-            : [
-                "a",
-                {
-                  href: mark.attrs.href,
-                  ...(mark.attrs.title ? { title: mark.attrs.title } : {}),
-                  ...links.link?.(mark.attrs.admitted),
-                },
-                0,
-              ],
+        toDOM: (mark) => linkElement(mark),
       },
       em: { parseDOM: [{ tag: "em" }, { tag: "i" }], toDOM: () => ["em", 0] },
       strong: { parseDOM: [{ tag: "strong" }, { tag: "b" }], toDOM: () => ["strong", 0] },
@@ -576,6 +576,15 @@ function draftKit(pm           , markdown                                 ) {
                 : slice.content,
             ),
           ),
+        // Leaf marks a link that leaves the page as it arrives, as it marks the prose's
+        // (`data-lf-external`); ProseMirror would otherwise draw the link again for the
+        // attribute it didn't write, and Leaf mark the new one, without end.
+        markViews: {
+          link: (mark) => ({
+            dom: linkElement(mark),
+            ignoreMutation: (mutation) => mutation.type === "attributes",
+          }),
+        },
         // Escape stays Leaf's, which discards the edit: ProseMirror otherwise takes it
         // whole, preventing it, and Leaf leaves a key prevented in a page's content to
         // the page.

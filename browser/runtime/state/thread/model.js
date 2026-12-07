@@ -42,9 +42,6 @@ import { PENDING } from "./identity.js";
 
 
 export const isReaction = (message                    ) => Boolean(message.emoji);
-// A reaction a press can take back: one the user isn't taking back already.
-const inForce = (message                                                            ) =>
-  isReaction(message) && !message.withdrawing;
 
 // The reactions the user may choose on one of the agent's messages, each with the
 // reaction of theirs in force on it that a press takes back (`inForce`).
@@ -305,7 +302,6 @@ export function foldThreads(
         anchor: gesture.anchor ?? null,
         gone_element: null,
         msgs: [gesture],
-        revisions: [],
         resolved: null,
         seat: seatOf(gesture),
         summaries: [],
@@ -365,6 +361,8 @@ export function foldThreads(
 // `standsOn`).
 export const reactionsAt =
 
+
+
  (
   threads              ,
   standsHere                        ,
@@ -372,7 +370,8 @@ export const reactionsAt =
   threads
     .filter(
       (thread) =>
-        inForce(thread.root) &&
+        isReaction(thread.root) &&
+        !thread.root.withdrawing &&
         thread.root.author === "user" &&
         !thread.resolved &&
         standsHere(thread),
@@ -595,7 +594,7 @@ const threadRecord =
     const reacts = ready && emoji.length > 0;
     const latest = msgs.findLast((message) => message.author === "agent");
     const reactionsOn = grouped(
-      msgs.filter((message) => chip(message, thread) && inForce(message)),
+      msgs.filter((message) => chip(message, thread) && !message.withdrawing),
       (message) => message.parent,
     );
     const published = msgs.map((message) => {

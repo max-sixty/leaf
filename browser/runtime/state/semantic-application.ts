@@ -603,13 +603,14 @@ function localQueues(
     const obligation = record.get(item.id);
     if (!obligation) throw new Error(`Queue item ${item.id} names no obligation`);
     const list = rowList(obligation);
-    // An update open in a thread this tab is sending to is the send's to answer, and
-    // the record the send publishes stands for it.
+    // A served update open in a thread this tab is sending to is the send's to answer,
+    // and the record the send publishes stands for it.
     const sentOver =
       list !== "done" &&
       obligation.source.kind === "update" &&
       obligation.thread !== null &&
-      (sendingIn.get(obligation.thread) ?? obligation.id) !== obligation.id;
+      sendingIn.has(obligation.thread) &&
+      !local.includes(obligation);
     if (list && !sentOver)
       listed[list].push({
         ...item,

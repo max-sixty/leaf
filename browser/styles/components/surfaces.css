@@ -1232,9 +1232,10 @@ button.lf-thread-news {
   color: var(--lf-muted);
 }
 /* A message the user is taking back stands dimmed in its place until the log's answer
-   says what it becomes (state/thread/model.js, `foldThreads`). */
+   says what it becomes (state/thread/model.js, `foldThreads`): as dim as `--lf-quiet`
+   (tokens.css), still legible, and pictures and emoji with its words. */
 .lf-msg[data-lf-withdrawing] > .lf-msg-body {
-  opacity: 0.5;
+  opacity: 0.62;
 }
 /* A thread projected inline uses the same receipt emphasis as the panel. Its words take
    their speaker's face (controls.css), so the colour alone sets them apart. */

@@ -101,8 +101,6 @@ export type LocalEdit = Extract<Command, { kind: "edit" }> & {
   pending: true;
   plainText?: string;
 };
-/** A user's edit as a thread holds it, with the words it replaced. */
-type Revision = (EventMap["edit"] | LocalEdit) & { was: string };
 /** What the ledger hands `foldThreads`: each message or rewrite as the thread draws it,
  * each settlement, and each undo. */
 export type ThreadGesture =
@@ -143,7 +141,6 @@ export interface Thread {
   /** The element the thread is about, where the latest version doesn't hold it, as the
    * version that placed the thread on it read it (`served_state.thread.gone_element`). */
   gone_element: ServedThread["gone_element"];
-  revisions: readonly Revision[];
   resolved: CompleteUnion<
     | NonNullable<
         ServedState["browser"]

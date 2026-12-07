@@ -1782,18 +1782,7 @@ test("a pending edit does not reuse the stale captured body.text, and a pending 
       was: "Original words",
     },
   };
-  const served = {
-    ...servedThread([root]),
-    revisions: [
-      {
-        id: "e1",
-        seq: 2,
-        message: "m1",
-        ts: "2026-01-01T00:01:00Z",
-        was: "Original words",
-      },
-    ],
-  };
+  const served = servedThread([root]);
   const doc = {
     ...NO_DOCUMENT,
     messageBodies: new Map([

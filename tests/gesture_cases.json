@@ -196,6 +196,44 @@
       ]
     },
     {
+      "id": "a pick answers a widget a to-do gates",
+      "log": [
+        {
+          "kind": "todo",
+          "author": "agent",
+          "agent": "Agent",
+          "session": "gesture-cases",
+          "subject": { "kind": "widget", "id": "pick" },
+          "title": "Weigh the two steps",
+          "gates": ["widget:pick"]
+        }
+      ],
+      "gesture": {
+        "kind": "action",
+        "revision": 1,
+        "widget": "pick",
+        "action": "choose",
+        "detail": { "value": ["one"] },
+        "answered": true
+      },
+      "fails": [
+        {
+          "reason": "A widget a to-do gates is the agent's move, which no list shows (`row_list`), so the server serves it no row, and the browser has none to move to Done when the widget answers it (`localQueues`).",
+          "paths": ["queues.done.widget:pick"]
+        }
+      ],
+      "differs": [
+        {
+          "reason": "The answer names the logged pick, which has no event until the log admits it, so the browser draws null (`widgetObligation`).",
+          "paths": ["obligations.widget:pick.answer.event"]
+        },
+        {
+          "reason": "Whether a widget action owes the agent an answer is the server's reading of its obligation (`workflows.py`), so the browser publishes none for a move in flight (`localWorkflow`).",
+          "paths": ["obligations.update:e2", "queues.on_agent.update:e2"]
+        }
+      ]
+    },
+    {
       "id": "taking back the pick asks again",
       "log": [
         {

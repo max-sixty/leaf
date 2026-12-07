@@ -42,9 +42,6 @@ export type CapturedBody =
     : never;
 
 export const isReaction = (message: { emoji?: string }) => Boolean(message.emoji);
-// A reaction a press can take back: one the user isn't taking back already.
-const inForce = (message: { emoji?: string; author?: string; withdrawing?: boolean }) =>
-  isReaction(message) && !message.withdrawing;
 
 // The reactions the user may choose on one of the agent's messages, each with the
 // reaction of theirs in force on it that a press takes back (`inForce`).
@@ -305,7 +302,6 @@ export function foldThreads(
         anchor: gesture.anchor ?? null,
         gone_element: null,
         msgs: [gesture],
-        revisions: [],
         resolved: null,
         seat: seatOf(gesture),
         summaries: [],
@@ -364,7 +360,9 @@ export function foldThreads(
 // taking back. Where a thread stands is the page's to say (annotations/reactions.js,
 // `standsOn`).
 export const reactionsAt = <
-  T extends Pick<Thread, "resolved"> & { root: Parameters<typeof inForce>[0] },
+  T extends Pick<Thread, "resolved"> & {
+    root: { emoji?: string; author?: string; withdrawing?: boolean };
+  },
 >(
   threads: readonly T[],
   standsHere: (thread: T) => boolean,
@@ -372,7 +370,8 @@ export const reactionsAt = <
   threads
     .filter(
       (thread) =>
-        inForce(thread.root) &&
+        isReaction(thread.root) &&
+        !thread.root.withdrawing &&
         thread.root.author === "user" &&
         !thread.resolved &&
         standsHere(thread),
@@ -595,7 +594,7 @@ const threadRecord =
     const reacts = ready && emoji.length > 0;
     const latest = msgs.findLast((message) => message.author === "agent");
     const reactionsOn = grouped(
-      msgs.filter((message) => chip(message, thread) && inForce(message)),
+      msgs.filter((message) => chip(message, thread) && !message.withdrawing),
       (message) => message.parent,
     );
     const published = msgs.map((message) => {

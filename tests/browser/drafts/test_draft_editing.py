@@ -544,6 +544,39 @@ def test_a_new_bullet_moves_the_rows_below_once(browser, serve):
     assert below() == pytest.approx(opened, abs=0.01), (opened, below())
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_press_on_a_wrapping_heading_leaves_its_word_under_the_pointer(
+    engine, request, serve
+):
+    """A press on a heading's words opens the draft with the caret among them, which
+    shows the heading's `#`. Taking room before the words, the mark rewrapped a heading
+    that wraps and carried the pressed word to another row; it hangs before them
+    instead, so the word stays under the pointer."""
+    url = serve(
+        leaf_page(
+            "Heading",
+            '<h1>Heading</h1><lf-draft id="heading"><pre># Choosing words for the '
+            "winter storm\n\nAfter words.</pre></lf-draft>",
+        )
+    )
+    context = request.getfixturevalue(engine).new_context(
+        viewport={"width": 420, "height": 900}
+    )
+    page = open_page(None, url, context=context, init_script=MARGIN_EDITOR_ROOTS)
+    draft = page.locator("#heading")
+    shown = draft.evaluate(DRAFT_AS_DRAWN, ["for"])["for"]
+    box = draft.bounding_box()
+    page.mouse.click(box["x"] + shown[0] + 2, box["y"] + shown[1] + shown[3] / 2)
+    expect(draft.locator("leaf-text")).to_be_focused()
+    rendered(page)
+    assert draft.evaluate(
+        "draft => window.marginEditorRoots.get(draft.querySelector('leaf-text'))"
+        ".querySelector('.lf-md-heading .lf-md-mark')?.textContent"
+    ).startswith("#")
+    editing = draft.evaluate(DRAFT_AS_DRAWN, ["for"])["for"]
+    assert editing == pytest.approx(shown, abs=0.5), (shown, editing)
+
+
 def test_a_draft_shows_each_blank_line_and_saves_one_per_gap(browser, serve):
     """Return between two paragraphs drew nothing until a word was typed, so the user
     pressed it again and wrote blank lines the prose dropped, and the draft then opened

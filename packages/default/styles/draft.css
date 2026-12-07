@@ -37,6 +37,14 @@ lf-draft > .lf-markdown-body > :first-child {
 lf-draft > .lf-markdown-body > :last-child {
   margin-bottom: 0;
 }
+/* A list item's bullet takes no height in its line, as in a message the field
+   rewrites (rendered.css): it can come from another font than the words, and Firefox
+   then grows its line by a fraction of a pixel, which the field, typing the `-` as a
+   word, doesn't, so each item below would move as the draft opened. */
+.lf-draft-body li::marker,
+lf-draft > .lf-markdown-body li::marker {
+  line-height: 0;
+}
 /* The shared source primitive owns fallback presentation, which a draft's source
  * does not wear: it reads as prose lines. */
 /* The component's boxes draw nothing of their own: the editor and toolbar inside them

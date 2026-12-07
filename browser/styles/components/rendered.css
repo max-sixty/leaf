@@ -134,13 +134,11 @@ leaf-text.lf-fab-input,
 .lf-msg-body li {
   margin: 2px 0;
 }
-/* A list item's bullet takes no height in its line, in the prose a field edits in
-   place: a message's, and a Markdown body's, as a draft's. The bullet can come from
-   another font than the words, whose box at the line's height stands off theirs, and
-   Firefox then grows the line by a fraction of a pixel, which the field, typing the
-   item's `-` as a word, doesn't: each item below would move as the field opened. An
-   authored list keeps its markers as drawn. */
-:where(.lf-msg-body, .lf-markdown-body) li::marker {
+/* A list item's bullet takes no height in its line. It can come from another font than
+   the words, whose box at the line's height stands off theirs, and Firefox then grows
+   the line by a fraction of a pixel, which the rewrite's editor, typing the item's `-`
+   as a word, doesn't: each item below would move as the rewrite opened. */
+.lf-msg-body li::marker {
   line-height: 0;
 }
 /* A rule takes a line, its stroke through the middle, and a code block a code line

@@ -504,11 +504,14 @@ def lint_js(
                 if prop in ("scrollTop", "scrollLeft"):
                     add("js-scroll-write", line, kind="assign", name=prop)
             # --- js-no-title-attr (assignments) ---
-            # Native `title` attributes belong to the page author (browser shows it to a
-            # pointer and Leaf's preview to focus and touch, so two tooltips never stand
-            # together); Leaf's runtime and packages expose previews through `lfPreview`
-            # instead, leaving `title` only for `<iframe>` accessible names, `document.title`,
-            # and `lib/controls.ts` when native controls carry one.
+            # Governs Leaf's own runtime and bundled packages (`leaf-dev lint`, which
+            # passes `allow_title_attr=False`); third-party and page-local packages keep
+            # `allow_title_attr=True` in `package_js_options` so Leaf does not warn on
+            # standard HTML `title`. Native `title` attributes belong to the page author
+            # (browser shows it to a pointer and Leaf's preview to focus and touch, so
+            # two tooltips never stand together); Leaf's own controls expose previews
+            # through `lfPreview` instead, leaving `title` only for `<iframe>`
+            # accessible names, `document.title`, and `lib/controls.ts`.
             if (
                 want("js-no-title-attr")
                 and not opts.allow_title_attr

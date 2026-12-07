@@ -274,7 +274,9 @@ def lint_repo_files(root: Path, paths: list[Path] | None = None) -> list[Finding
                     lint_js(
                         data,
                         rel,
-                        package_js_options(pkg_rel, pkg_ctx(pkg_name)),
+                        package_js_options(
+                            pkg_rel, pkg_ctx(pkg_name), allow_title_attr=False
+                        ),
                     )
                 )
             elif ".page/widgets/" in rel and rel.startswith("examples/"):

@@ -323,6 +323,31 @@ def test_js_migrated_runtime_and_package_rules():
     ]
     assert _js('document.title = "Page";') == []
     assert _js("attributes.title = label;", allow_title_attr=True) == []
+    from leaf.source.package_lint import PackageLintContext, package_js_options
+
+    pkg_ctx = PackageLintContext(
+        chrome_sheets=frozenset(),
+        page_side=frozenset(),
+        shadow_sheets=frozenset(),
+        motion_vars=frozenset(),
+        bound_end=frozenset(),
+    )
+    assert (
+        lint_js(
+            b'el.setAttribute("title", "tip");',
+            "widgets/demo.js",
+            package_js_options("widgets/demo.js", pkg_ctx),
+        )
+        == []
+    )
+    assert [
+        f.code
+        for f in lint_js(
+            b'el.setAttribute("title", "tip");',
+            "widgets/demo.js",
+            package_js_options("widgets/demo.js", pkg_ctx, allow_title_attr=False),
+        )
+    ] == ["js-no-title-attr"]
 
 
 def test_js_high_precision_package_widget_rules():

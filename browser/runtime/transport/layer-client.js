@@ -629,7 +629,8 @@ export function reportPageError(reason         , context         = "") {
   if (typeof reason === "object" && reason !== null) reportedReasons.add(reason);
   else reportedPrimitives.add(String(reason));
   const text = exceptionText(reason, context);
-  window.lfDocumentLifetime.whenActive(`report ${text}`, () => {
+  // Off Leaf no prepaint keeps the document's lifetime, so the report runs at once.
+  (window.lfDocumentLifetime?.whenActive ?? ((_, report            ) => report()))(`report ${text}`, () => {
     console.error(`leaf: ${text}`);
     if (offlineInteractive) return;
     if (reportedErrors.has(text) || reportedErrors.size >= 20) return;

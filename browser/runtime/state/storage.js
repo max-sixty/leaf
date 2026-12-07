@@ -37,7 +37,20 @@ export const PAGE_SCOPE = document.documentElement.dataset.lfPageScope;
 //
 // Values are the store's own vocabulary, strings and null, so nothing here has an
 // opinion about encoding: an absent key reads back as null, and writing null removes it.
-const { stored } = window.lfStorage;
+// Off Leaf no prepaint chose a backing, so each store keeps nothing, as tab-store.js's
+// does there: a read answers null and a write is refused.
+const nothingKept            = {
+  read: () => ({ available: false, value: null }),
+  get: () => null,
+  set: () => false,
+  where: (key) => ({ store: "none", key }),
+  keys: () => [],
+};
+const backing = (window.lfStorage                                   ) ?? {
+  stored: () => nothingKept,
+  userStore: nothingKept,
+};
+const { stored } = backing;
 // Two of the three are scoped to the page (PAGE_SCOPE), and the odd one out is the reason
 // there are three backings: what the user arranges is theirs wherever they are reading,
 // while where they were writing here belongs to this page. None is on the helper surface:
@@ -48,7 +61,7 @@ const { stored } = window.lfStorage;
 export const writingStore = stored(() => localStorage, "local", PAGE_SCOPE);
 // The delivery declares a child page's private user scope. Bootstrap reads the
 // same fact before this module loads; neither derives it from the viewed revision.
-export const userStore = window.lfStorage.userStore;
+export const userStore = backing.userStore;
 
 // The floating panel's resting size (`row` or `mark`), kept across pages in `userStore`.
 // A workspace starts folded to the leaf so the panel clears full-viewport panes, while

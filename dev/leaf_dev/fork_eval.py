@@ -304,11 +304,13 @@ def execute_scenario(
                     "running": scenario.get("running", []),
                 }
             )
-            # The line fork, or the one Leaf asks for beside it, scored alone.
+            # The line fork, or the summary fork Leaf asks for beside it, scored
+            # alone, each known by its instruction's id (`fork:` or `summary:` and
+            # the round), which no change to how Leaf routes its report moves.
             [asked] = [
                 instruction
                 for instruction in reported["do"]
-                if (instruction["basis"].get("duty") == "summary")
+                if instruction["id"].startswith("summary:")
                 == (scenario["fork"] == "summary")
             ]
             run = fork(asked, session, turns, work)

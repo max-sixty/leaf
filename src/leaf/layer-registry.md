@@ -70,11 +70,12 @@ the generation, so open tabs don't reload.
 
 ## Page protocol
 
-The page protocol, `$events.protocol` in `kernel-registry.json`, is Leaf's only version:
-a Leaf serves and writes only pages at its own number. Bump it for any logged event
-change the build refuses below, or wherever a Leaf at the current number would misread
-an event or persisted record that another Leaf at that number wrote, such as a logged
-value given a new meaning. A change to what the serving Leaf supplies keeps the number,
+The page protocol, `$events.protocol` in `kernel-registry.json`, is a page's only
+version: a Leaf serves and writes only pages at its own number. Bump it for any logged
+event change the build refuses below, or wherever a Leaf at the current number would
+misread an event that another Leaf at that number logged, such as a logged value given
+a new meaning. A record Leaf keeps beside a page's log numbers its own shape instead
+(below). A change to what the serving Leaf supplies keeps the number,
 even where it alters how a logged message draws or how a comment's quote resolves.
 Once Leaf is released, only a bump may break an existing page. While Leaf is in alpha,
 a page's own code and installed packages' modules may face public package API changes
@@ -114,8 +115,8 @@ until the number moves.
 Each record Leaf keeps outside a page's log and document, every `state.Record` in a
 page directory or the state home and the composer's draft (`$events.draft`), carries
 `leaf-<kind>/<since>` in its `format`, where `since` numbers that record's shapes
-apart from the page protocol: a shape change moves it up by one, and a bump leaves it
-where it was. A new kind starts at 1. The build refuses a shape change that leaves
+apart from the page protocol: a shape change, or a value given a new meaning, moves it
+up by one, and a bump leaves it where it was. A new kind starts at 1. The build refuses a shape change that leaves
 `since` where it was, or a `since` moved down.
 
 Each shape of a record has a file of its own, named with its `since`

@@ -1323,7 +1323,7 @@ def serve_flags(*lifetimes: str):
 
 
 @server.command(short_help="Start a page's server and print its URL.")
-# Renewing needs the command's flags and takeover ownership (`vendoring.renew_for_serve`).
+# Renewing refuses an older page another session holds (`vendoring.renew_for_serve`).
 @page_argument(renew=False)
 @serve_flags("session", "persistent")
 def start(page_dir: Path, host: str | None, lifetime: str) -> dict:
@@ -1346,7 +1346,7 @@ def start(page_dir: Path, host: str | None, lifetime: str) -> dict:
     from leaf.pages.vendoring import renew_for_serve
 
     harness = session_harness()
-    if unready := renew_for_serve(page_dir, harness, host=host, lifetime=lifetime):
+    if unready := renew_for_serve(page_dir, harness):
         note(unready)
     started = start_page(page_dir, host, lifetime == "persistent")
     result = started_server(page_dir, started.url, harness=harness)
@@ -1356,7 +1356,7 @@ def start(page_dir: Path, host: str | None, lifetime: str) -> dict:
 
 
 @server.command(short_help="Serve a page in the foreground until stopped.")
-# Renewing needs the command's flags and takeover ownership (`vendoring.renew_for_serve`).
+# Renewing refuses an older page another session holds (`vendoring.renew_for_serve`).
 @page_argument(renew=False)
 @serve_flags("session", "persistent", "temporary")
 def run(page_dir: Path, host: str | None, lifetime: str) -> None:
@@ -1377,7 +1377,7 @@ def run(page_dir: Path, host: str | None, lifetime: str) -> None:
     # unwinds on every stop.
     release_on_termination()
     harness = session_harness()
-    if unready := renew_for_serve(page_dir, harness, host=host, lifetime=lifetime):
+    if unready := renew_for_serve(page_dir, harness):
         note(unready)
     write = _stdout_records(click.get_current_context().obj)
     if lifetime == "temporary":

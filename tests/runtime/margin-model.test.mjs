@@ -358,14 +358,20 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     " · ",
     { text: "Draft", voice: "leaf" },
   ]);
+  const settled = { ...quiet, resolved: { seq: 2 } };
+  assert.deepEqual(threadMarks(settled, "Claude", true).context, [
+    { text: "Resolved", voice: "leaf" },
+    " · ",
+    { text: "Draft", voice: "leaf" },
+  ]);
   const plainItem = marker("t1", "comment", threadMarks(quiet, "Claude", false));
   const draftedItem = marker("t2", "comment", {
     ...threadMarks(quiet, "Claude", true),
-    drafts: ["reply:t2"],
+    drafted: true,
   });
   const onUserItem = marker("t3", "comment", {
     ...threadMarks(onUser, "Claude", true),
-    drafts: ["reply:t3"],
+    drafted: true,
   });
   assert.equal(hasDrafts([plainItem]), false);
   assert.equal(hasDrafts([plainItem, draftedItem]), true);

@@ -89,10 +89,9 @@ import { anchorPlacement,             } from "./anchor-placement.js";
 // inside one widget keep their order among themselves. A place in no tree at all — an
 // element a version activation has replaced — is no place, which is the same answer an
 // anchor that resolves nowhere gets.
-// Each reader here takes `get` (`threadPlace`, `resolveThreadPlace`), and follows
+// Each reader here takes `get` (`resolveThreadPlace`, `draftPlace`), and follows
 // through it the page as it is presented (`presentDocument`), placement, and what
 // settled away; a reading made once passes `readAtom`.
-
 
 // What settled away is read whether or not a place stands, since words a decision
 // retired stand nowhere (`resolveAnchor`) until the decision is undone.
@@ -102,14 +101,6 @@ const pagePlace = (
 )                 => {
   const away = settledAway(get, place);
   return place?.isConnected && !leafSurface(place) && !away ? place : null;
-};
-
-export const threadPlace = (get          , t           , placedAt          ) => {
-  get(documentChangesAtom);
-  return pagePlace(
-    get,
-    placedAt(t.id)?.place ?? (t.anchor ? sectionOf(t.anchor) : null),
-  );
 };
 
 /** Where anchor placement puts a thread, saved comment draft, or pending composer on the
@@ -184,6 +175,21 @@ export function resolveThreadPlace(
     resolveAnchor(thread.anchor)?.place ?? sectionOf(thread.anchor),
   );
 }
+
+/** Where a saved comment draft stands on the authored page: anchor placement's resolved
+ *  element, falling back to `sectionOf` for detached quotes, excluding Leaf's own
+ *  surfaces and settled-away suggestion slots. */
+export const draftPlace = (
+  get          ,
+  draft                                                                    ,
+)                 => {
+  get(documentChangesAtom);
+  return pagePlace(
+    get,
+    savedDraftPlace(get, draft.context)?.place ??
+      (draft.anchor ? sectionOf(draft.anchor) : null),
+  );
+};
 
 // `items` filed under each node above where each stands (`at`), in their order: each
 // climbs once to the top of the page, shadow trees included.

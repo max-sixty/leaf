@@ -43,12 +43,15 @@
  * next stand as a paragraph of their own (`newLine`). The user chose this for how
  * dependable it is: a line's height follows from the words alone, so no caret move,
  * click or selection lays a run out again. A body the field edits in place draws its
- * blocks by the same rule, a line apart for each blank line the source leaves between
- * them and touching where it leaves none (lib/markdown.js, `data-lf-gap`; draft.css),
- * so the field has no gap to imitate and no word moves as it opens (browser/AGENTS.md,
- * "Editing something keeps it where it stood and as it read"). A setext heading's
- * underline and a link's definition are rows the body doesn't draw, so opening the
- * editor over one moves the words below it down a line; a draft rarely holds one.
+ * blocks by the same rule: a line of space for each source line before a block that
+ * it draws nothing for, such as a blank line, a link's definition or a setext
+ * heading's underline, which the field draws as a row of the words' height, and
+ * touching where there is none (lib/markdown.js, `data-lf-gap`; draft.css). So the
+ * field has no gap to imitate and no word moves as it opens (browser/AGENTS.md,
+ * "Editing something keeps it where it stood and as it read"). The body's own rules
+ * hold its spacing against the page's; a page rule on its blocks' type, such as
+ * `h2 { font-size: 2rem }`, reaches the body and not the field, so the words move by
+ * the difference as the field opens.
  *
  * Focus is the field's own, as a textarea's is. `focus()` puts the user in the words
  * with the caret where it stood, `blur()` takes them out, and a press anywhere in the

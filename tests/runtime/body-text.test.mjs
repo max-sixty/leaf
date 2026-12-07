@@ -207,7 +207,7 @@ test("Markdown body readings share file dialect, safe destinations and native st
   const cases = JSON.parse(
     readFileSync(new URL("../markdown_body_cases.json", import.meta.url)),
   );
-  for (const { source, words, blocks, links } of cases) {
+  for (const { source, words, blocks, links, gaps } of cases) {
     const body = document.createElement("div");
     body.innerHTML = renderMarkdown(source, {}, false);
     assert.deepEqual(
@@ -226,6 +226,13 @@ test("Markdown body readings share file dialect, safe destinations and native st
     assert.equal(
       renderedWords(body.innerHTML).replace(/\s+/g, " ").trim(),
       words,
+      source,
+    );
+    assert.equal(
+      [...body.querySelectorAll("[data-lf-gap]")]
+        .map((block) => `${block.localName}:${block.getAttribute("data-lf-gap")}`)
+        .join(" "),
+      gaps,
       source,
     );
   }

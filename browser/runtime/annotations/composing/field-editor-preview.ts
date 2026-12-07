@@ -388,9 +388,13 @@ export function createFieldPreview(
         eachLine(state.doc, from, to, (each) => leads.push([each.from, token.level]));
       } else if (isBlockPlacement(placement, "heading_open")) {
         // Each heading's line names its level, whose size a field that edits a
-        // body in place draws it at (text-field.js).
+        // body in place draws it at (text-field.js). A setext heading's underline is
+        // a row of the words' height, which the body stands as a line of space below
+        // the heading (lib/markdown.js, `blank_lines`).
+        const underline = /^[=-]$/.test(token.markup);
         eachLine(state.doc, from, to, (each) => {
-          out.push(line(`lf-md-heading lf-md-${token.tag}`).range(each.from));
+          if (!underline || each.to + 1 < to)
+            out.push(line(`lf-md-heading lf-md-${token.tag}`).range(each.from));
           leads.push([each.from, token.level]);
         });
         for (const [a, b] of placement.markers) add(a, b, syntax);

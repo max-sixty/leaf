@@ -121,11 +121,7 @@ def unchecked(saved, engine):
     """The construct in `saved`, as the draft's prose reads it, that the field draws
     elsewhere than the prose, so opening the draft may move its words; None where it
     holds none. The word check leaves such a draft out."""
-    env = {}
-    tokens = markdown_dialect(False).parse(saved, env)
-    if env.get("references"):
-        # A link's definition is source the field draws as typed.
-        return "a link definition"
+    tokens = markdown_dialect(False).parse(saved)
     # Firefox counts a heading's glyphs that reach below its line as overflow, and
     # scrolls the field about 2px to show the caret where it opens, at the end of a
     # heading on the last line: an engine's difference, left as it is (browser/AGENTS.md,
@@ -137,11 +133,6 @@ def unchecked(saved, engine):
         and tokens[-3].map[1] == saved.count("\n") + 1
     ):
         return "a heading on the last line, in Firefox"
-    for token in tokens:
-        # A heading's `===` or `---` underline is a line the prose doesn't draw. Rare
-        # beside a `#` heading, and it would need a face of its own.
-        if token.type == "heading_open" and token.markup in ("=", "-"):
-            return "a heading underlined"
     return None
 
 

@@ -119,26 +119,49 @@ def _fence_words(state) -> None:
         token.info = ""
 
 
+_LEAVES = frozenset(
+    {"fence", "code_block", "hr", "html_block", "paragraph_open", "heading_open"}
+    | {"table_open"}
+)
 _BLOCK_LEAVES = frozenset({"fence", "code_block", "hr", "html_block"})
 
 
 def _blank_lines(state) -> None:
-    """Each block's count of the blank lines before it, on the outermost block opening
-    on a line, so a draft's first paint spaces its blocks as its module will
-    (lib/markdown.js, `blank_lines`). A fence's count stands on its `pre`
-    (`gap_fence`)."""
-    lines = state.src.split("\n")
+    """Each block's count of the source lines before it the body draws nothing for,
+    on the outermost block opening on a line, so a draft's first paint spaces its
+    blocks as its module will (lib/markdown.js, `blank_lines`). A fence's count stands
+    on its `pre` (`gap_fence`)."""
+    tokens = state.tokens
+    drawn = set()
+    for at, token in enumerate(tokens):
+        if not token.map:
+            continue
+        if (
+            token.type == "list_item_open"
+            and at + 1 < len(tokens)
+            and tokens[at + 1].type == "list_item_close"
+        ):
+            drawn.add(token.map[0])
+        if token.type not in _LEAVES:
+            continue
+        underline = token.type == "heading_open" and token.markup in ("=", "-")
+        drawn.update(range(token.map[0], token.map[1] - underline))
     counted = -1
-    for token in state.tokens:
+    for at, token in enumerate(tokens):
         if not token.map or not (token.nesting == 1 or token.type in _BLOCK_LEAVES):
             continue
         gap = 0
-        for at in range(token.map[0] - 1, -1, -1):
-            if re.sub(r"^[\s>]*", "", lines[at]):
-                break
+        while token.map[0] - gap - 1 >= 0 and token.map[0] - gap - 1 not in drawn:
             gap += 1
-        token.attrSet("data-lf-gap", str(0 if token.map[0] == counted else gap))
+        if token.map[0] == counted:
+            gap = 0
+        token.attrSet("data-lf-gap", str(gap))
         counted = token.map[0]
+        # A tight item's paragraph that opens below the item's marker shows, so its
+        # space has a box to stand on.
+        if gap and token.hidden:
+            for shown in tokens[at : at + 3 : 2]:
+                shown.hidden = False
 
 
 def _file_formulas(state) -> None:

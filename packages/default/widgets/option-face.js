@@ -226,9 +226,19 @@ const optionChrome =      (
    ,
 ) => {
   const pressable = face.mark === "press";
+  // The drawn box stands between the option's frame and the author's words without
+  // drawing anything, so it passes on the frame and the edges it stands at
+  // (`--lf-block-frame`, base.css): a generated child is no edge of its own, and
+  // without them the trim stops here and leaves the first and last blocks their margins.
   return h.div
     .attr("data-lf-gen", "1")
-    .style({ display: "contents" })
+    .style({
+      display: "contents",
+      "--lf-block-frame": "inherit",
+      "--lf-frame-start": "inherit",
+      "--lf-frame-end": "inherit",
+      "--lf-holds-edge": "inherit",
+    })
     .children(
       h.span
         .style({ display: "contents" })

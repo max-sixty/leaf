@@ -1251,6 +1251,30 @@ def test_a_render_check_shows_the_board_as_publishing_will(page_dir, monkeypatch
     assert shown == _todo_order(page_dir) == ["n", "a", "x", "b", "c"]
 
 
+def test_an_export_reads_the_board_as_the_live_page_does(page_dir):
+    """The user dropped x right after a, and a page read puts live a source that adds
+    n above. The log an export folds keeps what that activation recorded, so the
+    export shows x right after a, as the live page does."""
+    from leaf.pages import exporting as exporting_model
+
+    _drop_x_between_a_and_b(page_dir)
+    _write_board(page_dir, "naxbc")
+    assert revisioning_model.activate_source(page_dir).error is None
+    exported = projection_model.page_reading(
+        artifact_model.read_revision(page_dir, 2),
+        exporting_model._page_log(events_model.read_events(page_dir)),
+        2,
+    )
+    shown = projection_model.folded_positions(
+        "b1",
+        "move",
+        {"within": "lf-column"},
+        projection_model.AuthoredOrders.read(exported.reading),
+        exported.projection,
+    )["c-todo"]
+    assert shown == _todo_order(page_dir) == ["n", "a", "x", "b", "c"]
+
+
 def test_a_version_that_copies_the_board_shows_it_unchanged(page_dir):
     """The user moved a between b and c, then b to the end, so the board reads
     a c b. A version that writes exactly that shows it unchanged."""

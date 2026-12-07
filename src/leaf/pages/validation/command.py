@@ -107,17 +107,15 @@ def check_page(page_dir: Path, render: bool = False, *, screens: bool = True):
 
         # The candidate shows as putting it live would leave the page: with the
         # record of what it replaces, such as the ranks it translates moves to.
-        log = events
-        if activation := prospective_activation(events, result):
-            log = [*events, activation]
+        activation = prospective_activation(page_dir, events, result)
         snapshot = capture_page_snapshot(
             page_dir,
             result.document,
             result.revision.candidate,
             url="/",
             artifact=result.artifact,
-            log=log,
-        ).through(log[-1]["seq"] if log else 0)
+            log=[*events, activation] if activation else events,
+        )
 
     from leaf.pages.render_gate.command import browser_check
 

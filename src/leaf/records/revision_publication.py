@@ -50,9 +50,9 @@ from leaf.records.authored_checks.source_history import (
 )
 from leaf.records.event_contracts import (
     OpenTransaction,
+    admitted_event,
     append_admitted,
     append_all_admitted,
-    new_event_id,
 )
 from leaf.records.page_view import CandidatePageView
 from leaf.source.revision_artifact import (
@@ -143,25 +143,34 @@ def replacement(events: list, checked: SourceCheck) -> dict:
     return {"replaced": replaced(previous, checked.reading)}
 
 
-def prospective_activation(events: list, checked: SourceCheck) -> dict | None:
+def _activation(revision: int, publication: str, history: dict) -> dict:
+    """The `activation` naming a revision a page read puts live."""
+    return {
+        "kind": "activation",
+        "author": "page",
+        "revision": revision,
+        "publication": publication,
+        **history,
+    }
+
+
+def prospective_activation(
+    page_dir: Path, events: list, checked: SourceCheck
+) -> dict | None:
     """The `activation` that putting `checked`'s new revision live would append to
-    `events`, stamped as admission would stamp it, for a reading that shows the
+    `events`, admitted as that append admits it, for a reading that shows the
     candidate as live; None where it is the live revision or replaces none."""
-    history = replacement(events, checked)
-    if checked.revision.unchanged or not history:
+    if checked.revision.unchanged or not checked.revision.active:
         return None
     revision = checked.revision.candidate
     assert checked.artifact is not None
+    publication = artifact_name(revision, checked.artifact)
+    view = CandidatePageView(page_dir, revision, checked.reading, publication)
+    activation = _activation(revision, publication, replacement(events, checked))
     return {
-        "id": new_event_id(events),
         "seq": (events[-1]["seq"] if events else 0) + 1,
         "ts": now_iso(),
-        "author": "page",
-        "kind": "activation",
-        "attention": False,
-        "revision": revision,
-        "publication": artifact_name(revision, checked.artifact),
-        **history,
+        **admitted_event(view, events, activation),
     }
 
 
@@ -215,13 +224,7 @@ def _publish_checked_source(page, checked, event=None, *, follow: Sequence[dict]
     elif publication and checked.revision.active:
         append_admitted(
             page,
-            {
-                "kind": "activation",
-                "author": "page",
-                "revision": revision,
-                "publication": publication,
-                **history,
-            },
+            _activation(revision, publication, history),
             view=view,
         )
     _append_reanchors(page, revision, moves, view=view)

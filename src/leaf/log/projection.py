@@ -575,7 +575,8 @@ def translated_ranks(previous: PageReading, current: SourceReading) -> dict[str,
     projection = previous.projection
     then, now = AuthoredOrders.read(previous.reading), AuthoredOrders.read(current)
     # (widget, verb) → the units a move in force places, as `folded_positions` places
-    # them (into a container the markup authors), and → its standing moves.
+    # them (into a container the markup authors), and → its record and its standing
+    # moves by container.
     placed, standing = {}, {}
     for (owner, unit, verb), (event, spec) in projection.actions.items():
         record = spec.get("record") or {}
@@ -586,16 +587,18 @@ def translated_ranks(previous: PageReading, current: SourceReading) -> dict[str,
     for identity in projection.in_force:
         _coordinate, (event, spec) = projection.classified[identity]
         if (spec.get("record") or {}).get("kind") == "position":
-            standing.setdefault((event["widget"], event["action"]), (spec, []))[
-                1
-            ].append(event)
+            _record, into = standing.setdefault(
+                (event["widget"], event["action"]), (spec["record"], {})
+            )
+            into.setdefault(event["detail"]["value"], []).append(event)
 
     ranks = {}
-    for (owner, verb), (spec, events) in standing.items():
-        before, after = then.of(owner, spec["record"]), now.of(owner, spec["record"])
+    for (owner, verb), (record, into) in standing.items():
+        before, after = then.of(owner, record), now.of(owner, record)
         moved = placed.get((owner, verb), set())
-        for container, units in after.items():
-            if before.get(container, units) == units:
+        for container, events in into.items():
+            units = after.get(container)
+            if units is None or before.get(container, units) == units:
                 continue
             kept = {
                 unit: index for index, unit in enumerate(units) if unit not in moved
@@ -618,7 +621,6 @@ def translated_ranks(previous: PageReading, current: SourceReading) -> dict[str,
                     event["id"],
                 )
                 for event in events
-                if event["detail"]["value"] == container
             ):
                 while at < len(anchors) and anchors[at] < key:
                     behind, count, at = anchors[at][1], 0, at + 1

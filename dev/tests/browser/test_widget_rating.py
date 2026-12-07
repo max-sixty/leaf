@@ -64,7 +64,7 @@ const Rating = Html.component({
   },
 });
 
-defineWidget("lf-rating", Rating);
+export default defineWidget("lf-rating", Rating);
 """
 
 

@@ -59,6 +59,7 @@ from leaf.source.structure import (
     data_body_text,
     delivered_elements,
     element_attrs,
+    has_page_layout,
     is_plain_text_script_attrs,
     layout_names,
     page_layout,
@@ -442,6 +443,7 @@ def mark_declared(
             marks[element]["data-lf-reach"] = reach
         if panes := _panes(element, marks):
             marks[element]["data-lf-panes"] = panes
+    _mark_layout_boxes(tree, marks)
     edits: list[tuple[int, int, str]] = []
     for element, location in located:
         if marks[element]:
@@ -651,6 +653,36 @@ def _panes(element, marks: Mapping) -> str | None:
     if not panes:
         return None
     return "only" if len(panes) == len(children) else "some"
+
+
+def _mark_layout_boxes(tree, marks: Mapping) -> None:
+    """Paint `data-lf-layout-box` (`""` on `main` or a direct child of a `main` carrying
+    no page Layout; `"part"` on a part under such a `main`'s `data-lf-views="parts"`
+    holder) and `data-lf-layout-shell` (`""` for direct Layout children, `"parts"` for a
+    parts holder). Mirrored in `browser/runtime/readings/declared-marks.ts`."""
+    main = tree.select_one("body > main")
+    if main is None:
+        return
+    if has_page_layout(main):
+        marks[main]["data-lf-layout-box"] = ""
+        return
+    has_direct_layout = False
+    has_parts = False
+    for child in main.children:
+        if child not in marks:
+            continue
+        if has_page_layout(child):
+            marks[child]["data-lf-layout-box"] = ""
+            has_direct_layout = True
+        if marks[child].get("data-lf-views") == "parts":
+            has_parts = True
+            for part in child.children:
+                if part in marks and has_page_layout(part):
+                    marks[part]["data-lf-layout-box"] = "part"
+    if has_parts:
+        marks[main]["data-lf-layout-shell"] = "parts"
+    elif has_direct_layout:
+        marks[main]["data-lf-layout-shell"] = ""
 
 
 @dataclass(frozen=True)

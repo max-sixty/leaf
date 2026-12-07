@@ -260,16 +260,24 @@ test("reviseSource tracks inExhibit, shadow changes, literal percent values, mul
     .map((n) => heldKeys.indexOf(n.key))
     .filter((at) => at >= 0);
   assert.ok(keptAt.length > 0, "the revision keeps a held node");
-  assert.deepEqual(keptAt, [...keptAt].sort((x, y) => x - y));
+  assert.deepEqual(
+    keptAt,
+    [...keptAt].sort((x, y) => x - y),
+  );
 
   // 7. Editing the first of several identical unnamed controls leaves each later one on
   // its own node, and so on the words typed into it.
-  const keysOf = (nodes) => nodes.filter((n) => typeof n !== "string").map((n) => n.key);
+  const keysOf = (nodes) =>
+    nodes.filter((n) => typeof n !== "string").map((n) => n.key);
   const eBefore = parseNodes("<input><input><input>");
-  const eRev = reviseSource(eBefore, parseNodes('<input placeholder="x"><input><input>'), {
-    held: "/r1",
-    arriving: "/r2",
-  });
+  const eRev = reviseSource(
+    eBefore,
+    parseNodes('<input placeholder="x"><input><input>'),
+    {
+      held: "/r1",
+      arriving: "/r2",
+    },
+  );
   assert.deepEqual(keysOf(eRev), keysOf(eBefore));
 });
 

@@ -11,9 +11,10 @@ boundary the served state uses to surface a failing save's `source_error`), no
 file its version is built from has been written for `QUIET_S`
 (`version_written`), and its live version is not the one the latest reading read.
 A handover is the turn's end, as the activity fold reads it
-(`presence.claimant_reading`), an explicit `leaf wait` lease
-(`leases.explicit_wait_is_live`, as in Codex watcher or manual wait loops, not a
-harness's mid-turn hook watch), or an open `status` declaration after its last
+(`presence.claimant_reading`), an explicit `leaf wait` started at or after the
+save (`leases.explicit_wait_started`, as in manual wait loops or initial Codex
+watcher handoff, leaving later saves while a watcher already waits and mid-turn
+hook watches suppressed), or an open `status` declaration after its last
 save (such as reopening a closed page or the website harness ending a turn),
 whichever its harness records first: a turn record can close only as the session
 ends, if at all. The declaration keeps its time to

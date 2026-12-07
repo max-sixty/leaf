@@ -234,7 +234,7 @@ class Watch:
     def acquire(self, *, supersede: bool = False, explicit: bool = False) -> bool:
         """Hold the session lease, or every explicitly watched standalone page,
         taking it from a live holder where `supersede` says to. `explicit` marks an
-        explicit `leaf wait` lease (`leases.explicit_wait_is_live`)."""
+        explicit `leaf wait` lease (`leases.explicit_wait_started`)."""
         if self.leases:
             return True
         for path in self.lease_paths:

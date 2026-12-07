@@ -244,8 +244,8 @@ def take_wait_lease(path: Path, *, supersede: bool = False, explicit: bool = Fal
     `lease_speaks_here` reads: a watch's wait lease, or a session's forks lane
     (`take_lane`). `take_lease`, or `supersede_lease` from a live holder where
     `supersede` says to. An explicit `leaf wait` (`session.cmd_wait`) marks the
-    lease `explicit` so `explicit_wait_is_live` distinguishes it from a harness's
-    mid-turn hook watch."""
+    lease `explicit` so `explicit_wait_started` distinguishes it from a harness's
+    mid-turn hook watch and dates when the wait began."""
     speaks = (
         f"{kernel_protocol()} explicit" if explicit else str(kernel_protocol())
     ).encode()
@@ -270,16 +270,23 @@ def wait_is_live(page_dir: Path | None, session_id: str | None) -> bool:
     return lease_speaks_here(waiter_lease_path(page_dir, session_id))
 
 
-def explicit_wait_is_live(page_dir: Path | None, session_id: str | None) -> bool:
-    """Whether this ownership scope's wait lease is held now by an explicit
-    `leaf wait` (`session.cmd_wait`) that speaks this Leaf's protocol or a later
-    one, rather than a harness's background hook watch."""
-    tokens = _lease_tokens(waiter_lease_path(page_dir, session_id))
+def explicit_wait_started(page_dir: Path | None, session_id: str | None) -> int | None:
+    """When an explicit `leaf wait` (`session.cmd_wait`) that speaks this Leaf's
+    protocol or a later one took this ownership scope's wait lease, in
+    nanoseconds since the epoch, or None when no such lease is held."""
+    lease_path = waiter_lease_path(page_dir, session_id)
+    if not (lease_path and lock_is_held(lease_path)):
+        return None
+    try:
+        with open(lease_path, "rb") as record:
+            tokens = record.read().split()
+            mtime_ns = os.fstat(record.fileno()).st_mtime_ns
+    except OSError:
+        return None
     return (
-        tokens is not None
-        and len(tokens) >= 2
-        and tokens[1] == b"explicit"
-        and _speaks_here(tokens)
+        mtime_ns
+        if len(tokens) >= 2 and tokens[1] == b"explicit" and _speaks_here(tokens)
+        else None
     )
 
 

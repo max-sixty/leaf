@@ -1494,14 +1494,19 @@ def test_a_mid_turn_watch_lease_keeps_a_failing_save_suppressed_until_turn_end(
         leases_model.release_lease(lease)
 
 
-def test_an_explicit_wait_hands_over_a_failing_save_mid_turn(server, claimed):
-    """An explicit `leaf wait` lease (Codex watcher or manual wait loop) hands a
-    failing save over immediately while the watcher's turn stays open, moving
-    `/api/news` and surfacing `source_error` without waiting out `WORKING_GRACE`."""
+def test_an_explicit_wait_hands_over_prior_failing_saves_but_suppresses_later_ones(
+    server, claimed
+):
+    """An explicit `leaf wait` lease hands over a failing save written at or before
+    the wait started, moving `/api/news` and surfacing `source_error` without
+    waiting out `WORKING_GRACE`. A later failing save written while that wait is
+    already held (as when a page task edits while a Codex watcher sits in `leaf
+    wait`) stays suppressed until the turn ends."""
     sessions_model.prompt_turn("s1")
     assert json.loads(fetch(f"{server}/api/state")[1])["active"]["revision"] == 1
 
-    (claimed / "index.html").write_text(PAGE.replace("</section>", ""))
+    index = claimed / "index.html"
+    index.write_text(PAGE.replace("</section>", ""))
     suppressed = json.loads(fetch(f"{server}/api/state")[1])
     assert suppressed["source_error"] is None
     before_news = json.loads(fetch(f"{server}/api/news")[1])["reading"]
@@ -1516,6 +1521,19 @@ def test_an_explicit_wait_hands_over_a_failing_save_mid_turn(server, claimed):
         handed_over = json.loads(fetch(f"{server}/api/state")[1])
         assert handed_over["active"]["revision"] == 1
         assert handed_over["source_error"]
+
+        wait_started = leases_model.explicit_wait_started(claimed, "s1")
+        assert wait_started is not None
+        index.write_text(PAGE.replace("</section>", "<p>torn"))
+        later = wait_started + 10_000_000
+        os.utime(index, ns=(later, later))
+        mid_edit = json.loads(fetch(f"{server}/api/state")[1])
+        assert mid_edit["active"]["revision"] == 1
+        assert mid_edit["source_error"] is None
+
+        sessions_model.close_session_turn("s1")
+        ended = json.loads(fetch(f"{server}/api/state")[1])
+        assert ended["source_error"]
     finally:
         leases_model.release_lease(lease)
 

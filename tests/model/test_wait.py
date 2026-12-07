@@ -1016,7 +1016,7 @@ def test_a_watch_an_older_leaf_runs_takes_no_input(tmp_path, monkeypatch):
     try:
         monkeypatch.setattr(leases_model, "waiter_lease_path", lambda *_: path)
         assert leases_model.wait_is_live(None, "s1")
-        assert not leases_model.explicit_wait_is_live(None, "s1")
+        assert leases_model.explicit_wait_started(None, "s1") is None
         with monkeypatch.context() as scoped:
             scoped.setattr(leases_model, "kernel_protocol", lambda: speaks + 1)
             assert not leases_model.wait_is_live(None, "s1")
@@ -1028,11 +1028,11 @@ def test_a_watch_an_older_leaf_runs_takes_no_input(tmp_path, monkeypatch):
     explicit = leases_model.take_wait_lease(path, explicit=True)
     try:
         assert leases_model.wait_is_live(None, "s1")
-        assert leases_model.explicit_wait_is_live(None, "s1")
+        assert leases_model.explicit_wait_started(None, "s1") == path.stat().st_mtime_ns
         with monkeypatch.context() as scoped:
             scoped.setattr(leases_model, "kernel_protocol", lambda: speaks + 1)
             assert not leases_model.wait_is_live(None, "s1")
-            assert not leases_model.explicit_wait_is_live(None, "s1")
+            assert leases_model.explicit_wait_started(None, "s1") is None
     finally:
         leases_model.release_lease(explicit)
 

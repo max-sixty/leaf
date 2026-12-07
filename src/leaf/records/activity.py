@@ -487,14 +487,15 @@ def turn_runs(written: dict, present: dict, turn: Turn) -> bool:
 
 
 def source_handed_over(
-    present: dict, turn: Turn, saved: int, *, explicit_wait: bool = False
+    present: dict, turn: Turn, saved: int, *, wait_started: int | None = None
 ) -> bool:
     """Whether the claimant has handed over a source saved at `saved`, in nanoseconds
     since the epoch: its turn is not running (closed, interrupted, quiet, dead, or no
-    claimant), an explicit `leaf wait` lease is live (`explicit_wait`, as in Codex
-    watcher or manual wait loops, not a harness's mid-turn hook watch), or it
-    declared the page open (`present["status"]["ts"]`) in that save's millisecond or
-    later, since the declaration keeps its time only to the millisecond.
+    claimant), an explicit `leaf wait` started at or after `saved` (`wait_started`,
+    as in manual wait loops or initial Codex watcher handoff — a wait started before
+    a later save keeps that save suppressed while edits continue), or it declared
+    the page open (`present["status"]["ts"]`) in that save's millisecond or later,
+    since the declaration keeps its time only to the millisecond.
 
     Both post-change tasks on a served page read this one decision via
     `presence.page_handed_over`: the served state surfaces a failing save's
@@ -502,7 +503,9 @@ def source_handed_over(
     and the server's render check waits for handover before reading
     (`handover_pass.HandoverPass`, which also waits `QUIET_S` to coalesce
     post-handover writes before starting Chrome)."""
-    if not turn.running or explicit_wait:
+    if not turn.running:
+        return True
+    if wait_started is not None and wait_started >= saved:
         return True
     declared = _moment(present["status"].get("ts"))
     return (

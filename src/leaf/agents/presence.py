@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 from leaf.base.files import file_stamp, latest_revision
 from leaf.base.harness import claim_harness
 from leaf.base.leases import (
-    explicit_wait_is_live,
+    explicit_wait_started,
     lock_is_held,
     wait_is_live,
     waiter_lease_path,
@@ -473,16 +473,17 @@ def claimant_reading(page_dir: Path, events: list) -> tuple[dict, Turn]:
 def page_handed_over(page_dir: Path, present: dict, turn: Turn, saved: int) -> bool:
     """Whether `page_dir`'s claimant has handed over a source saved at `saved`
     (`activity.source_handed_over`), including when an explicit `leaf wait` lease
-    is held (Codex watcher or manual wait loops, not a harness's mid-turn hook
-    watch)."""
-    explicit_wait = (
-        turn.running
-        and present["listening"]
-        and explicit_wait_is_live(
+    started at or after `saved` (manual wait loops and initial Codex watcher
+    handoff, without handing over later mid-edit saves or a harness's mid-turn
+    hook watch)."""
+    wait_started = (
+        explicit_wait_started(
             page_dir, present["claim_session"] if present["session_alive"] else None
         )
+        if turn.running and present["listening"]
+        else None
     )
-    return source_handed_over(present, turn, saved, explicit_wait=explicit_wait)
+    return source_handed_over(present, turn, saved, wait_started=wait_started)
 
 
 def read_work(page_dir: Path, events: list) -> "WorkState":

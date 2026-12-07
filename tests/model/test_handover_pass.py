@@ -181,11 +181,13 @@ def test_a_turn_reads_once_however_often_it_saved(pass_page):
     assert len(pass_page.reads) == 2
 
 
-def test_an_explicit_wait_hands_over_mid_turn_while_a_hook_watch_does_not(pass_page):
+def test_an_explicit_wait_hands_over_prior_saves_only_while_a_hook_watch_does_not(
+    pass_page,
+):
     """A harness's mid-turn hook watch holds the session wait lease without handing
-    saves over, whereas an explicit `leaf wait` (Codex watcher or manual wait loop)
-    marks its lease explicit and hands over after `QUIET_S` while the watcher's turn
-    remains open and with no log write."""
+    saves over. An explicit `leaf wait` hands over saves written at or before the
+    wait began (with no log write), while later saves made while a watcher already
+    waits stay suppressed until the turn ends."""
     save(pass_page.dir, "mid-turn edit")
     harness = harness_model.session_harness()
     assert harness is not None
@@ -194,7 +196,9 @@ def test_an_explicit_wait_hands_over_mid_turn_while_a_hook_watch_does_not(pass_p
     assert hook_watch.acquire(supersede=True)
     try:
         assert leases_model.wait_is_live(pass_page.dir, harness.session)
-        assert not leases_model.explicit_wait_is_live(pass_page.dir, harness.session)
+        assert (
+            leases_model.explicit_wait_started(pass_page.dir, harness.session) is None
+        )
         pass_page.passes.look()
         assert pass_page.reads == []
     finally:
@@ -205,22 +209,38 @@ def test_an_explicit_wait_hands_over_mid_turn_while_a_hook_watch_does_not(pass_p
     assert explicit_wait.acquire(explicit=True)
     try:
         assert leases_model.wait_is_live(pass_page.dir, harness.session)
-        assert leases_model.explicit_wait_is_live(pass_page.dir, harness.session)
+        wait_started = leases_model.explicit_wait_started(
+            pass_page.dir, harness.session
+        )
+        assert wait_started is not None
         pass_page.passes.look()
         assert len(pass_page.reads) == 1
         assert read_events(pass_page.dir) == events_before
+
+        # A save written after the explicit wait already began (such as a page task
+        # editing while a Codex watcher sits in `leaf wait`) stays suppressed.
+        save(pass_page.dir, "later edit while watcher waits")
+        later = wait_started + 10_000_000
+        os.utime(pass_page.dir / "index.html", ns=(later, later))
+        pass_page.passes.look()
+        assert len(pass_page.reads) == 1
 
         # A hook watch superseding the explicit wait clears the explicit marker.
         superseded = session_model.Watch(harness)
         assert superseded.acquire(supersede=True)
         try:
-            assert not leases_model.explicit_wait_is_live(
-                pass_page.dir, harness.session
+            assert (
+                leases_model.explicit_wait_started(pass_page.dir, harness.session)
+                is None
             )
         finally:
             superseded.release()
     finally:
         explicit_wait.release()
+
+    sessions_model.close_session_turn("s1")
+    pass_page.passes.look()
+    assert len(pass_page.reads) == 2
 
 
 def test_work_in_hand_waits_and_a_page_declared_open_is_read_in_its_turn(pass_page):

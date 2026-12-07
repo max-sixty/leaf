@@ -4,17 +4,16 @@
    folding. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "effect/ui/testing";
-import { Effect } from "/vendor/effect-ui.js";
+import { Effect, Exit, Scope } from "/vendor/effect-ui.js";
+import { leafServices } from "/runtime/host/leaf-services.js";
+import { afterDraw, mountRoot } from "/runtime/readings/effect-root.js";
+import { PresentationHost } from "/runtime/readings/widget-primitives.js";
 import temml from "/vendor/temml.esm.js";
 import {
   buildFoldedProseTree,
   diffProseFragments,
 } from "../../packages/diff/widgets/prose-diff.js";
-import {
-  ProseDiff,
-  ProseDiffMessage,
-} from "../../packages/diff/widgets/lf-prose-diff.js";
+import { ProseDiff } from "../../packages/diff/widgets/lf-prose-diff.js";
 
 /** @param {string} html */
 function frag(html) {
@@ -497,32 +496,58 @@ test("diffs inline images by src, marks alt-only changes, and preserves media bu
   assert.equal(li?.textContent?.trim(), "list caption onetwo");
 });
 
-test("ProseDiff reacquires HoldPresentation when cleared and given the same texts again", () =>
-  Effect.gen(function* () {
-    const before = "Before text";
-    const after = "After text";
-    const s = yield* Story.make(ProseDiff, {
-      id: "pd",
-      beforeText: before,
-      afterText: after,
-    });
-    assert.deepEqual(s.subscriptions, ['HoldPresentation:"prose-diff"']);
-    s.send(
-      ProseDiffMessage.Rendered({
-        beforeText: before,
-        afterText: after,
-        changedBlocks: 1,
-        foldCount: 0,
-        expand: false,
-      }),
+test("ProseDiff RenderDiff emits Cleared on null input so re-selecting the same texts reacquires HoldPresentation", async () => {
+  const before = "Before text";
+  const after = "After text";
+  /** @type {PromiseLike<unknown>[]} */
+  const holds = [];
+  const host = document.createElement("lf-prose-diff");
+  host.id = "pd";
+  document.body.append(host);
+  const scope = Scope.makeUnsafe();
+  const root = Effect.runSync(
+    mountRoot(
+      /** @type {any} */ (ProseDiff),
+      { id: "pd", beforeText: before, afterText: after },
+      host,
+    ).pipe(
+      Effect.provideService(PresentationHost, ({ complete }) =>
+        Effect.sync(() => {
+          holds.push(complete);
+        }),
+      ),
+      Scope.provide(scope),
+      leafServices(host),
+    ),
+  );
+  try {
+    assert.equal(holds.length, 1, "initial pair acquires HoldPresentation");
+    await holds[0];
+    await afterDraw(() => {});
+    assert.equal(
+      host.querySelector(".lf-prose-diff-summary")?.textContent,
+      "1 changed block",
     );
-    assert.deepEqual(s.subscriptions, []);
 
-    s.props({ id: "pd", beforeText: before, afterText: null });
-    s.send(ProseDiffMessage.Cleared());
-    assert.equal(s.model.ready, false);
-    assert.deepEqual(s.subscriptions, []);
+    root.setProps({ id: "pd", beforeText: before, afterText: null });
+    await afterDraw(() => {});
+    assert.equal(host.querySelector(".lf-prose-diff-body")?.childNodes.length, 0);
 
-    s.props({ id: "pd", beforeText: before, afterText: after });
-    assert.deepEqual(s.subscriptions, ['HoldPresentation:"prose-diff"']);
-  }).pipe(Effect.scoped, Effect.runSync));
+    root.setProps({ id: "pd", beforeText: before, afterText: after });
+    await afterDraw(() => {});
+    assert.equal(
+      holds.length,
+      2,
+      "re-selecting the same pair after clearing must reacquire HoldPresentation",
+    );
+    await holds[1];
+    await afterDraw(() => {});
+    assert.equal(
+      host.querySelector(".lf-prose-diff-summary")?.textContent,
+      "1 changed block",
+    );
+  } finally {
+    await Effect.runPromise(Scope.close(scope, Exit.void));
+    host.remove();
+  }
+});

@@ -558,12 +558,11 @@ def _record(selected: tuple[str, ...], previous: dict | None) -> dict:
 
 def _write_record(page_dir: Path, plan: _PagePlan) -> None:
     """Write `plan`'s copies into the page, then its record, and say which packages
-    the record dropped from the selection it replaced. A selection replaces the
-    page's, theme included, and a page that drops its theme draws in the browser's
-    defaults with no check reporting it. The note is said as the record is written,
-    so a restart of the page's server that then fails still carries it. A copy the
-    new selection drops stays, since a stored revision's manifest may still name
-    it."""
+    the record dropped from the selection it replaced, since no check reports a page
+    that dropped its look (module header). The note is said as the record is
+    written, so a step after the write that fails, such as the restart of the page's
+    server, still carries it. A copy the new selection drops stays, since a stored
+    revision's manifest may still name it."""
     held = page_dir / PACKAGES_DIR
     for name, root in plan.copies.items():
         target = held / name

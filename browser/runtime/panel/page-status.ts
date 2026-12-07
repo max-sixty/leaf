@@ -16,7 +16,7 @@ import { documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import { share } from "../base/snapshot.js";
 import { announce, gesture } from "../transport/notifications.js";
-import { agentAtom, selectPart } from "../state/semantic-state.js";
+import { agentAtom, reachAtom } from "../state/semantic-state.js";
 import { UPGRADE } from "../readings/presentation.js";
 import { onUserCountAtom, queuesAtom } from "../state/queue-api.js";
 import { paintTabTitle } from "../base/tab-title.js";
@@ -36,14 +36,13 @@ const LOADING = Object.freeze({
 
 // Before any answer the status says nothing until upgrade has opened the page, and then
 // that saved state is loading.
-const reachPart = selectPart((root) => root.reach);
 const upgraded = createStateAtom(false);
 // The status with its words (`statusModel`), or null before there is one to say. It is
 // derived where it is read, so a presentation of it says the same words in the same tone
 // and follows the same inputs, including `upgraded` when the page opens, and the clock
 // only as far as the ages it says.
 function computeStatus(get: AtomRead) {
-  const answer = get(reachPart.atom);
+  const answer = get(reachAtom);
   if (answer.reach === "waiting" && !get(upgraded.atom)) return null;
   const status =
     answer.reach === "waiting"

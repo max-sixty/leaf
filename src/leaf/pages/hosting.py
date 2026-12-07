@@ -182,18 +182,22 @@ class LeafHTTPServer:
             logger = logging.getLogger(name)
             logger.handlers = [logging.NullHandler()]
             logger.propagate = False
-        self._uvicorn = _page_uvicorn()(
-            uvicorn.Config(
-                page_app(endpoint, self),
-                log_config=None,
-                access_log=False,
-                timeout_keep_alive=KEEP_ALIVE_SECONDS,
-                lifespan="off",
-                # A page speaks HTTP. Left on, an upgrade would arrive as a scope the
-                # page's own gate never sees, ahead of the key and the page's routes.
-                ws="none",
-            )
+        # Preload uvicorn's HTTP protocol, lifespan, and event-loop modules before
+        # `commit()` advertises the server, so an in-place update replacing `.venv`
+        # right after startup cannot crash `serve_forever()` on a lazy import.
+        config = uvicorn.Config(
+            page_app(endpoint, self),
+            log_config=None,
+            access_log=False,
+            timeout_keep_alive=KEEP_ALIVE_SECONDS,
+            lifespan="off",
+            # A page speaks HTTP. Left on, an upgrade would arrive as a scope the
+            # page's own gate never sees, ahead of the key and the page's routes.
+            ws="none",
         )
+        config.load()
+        config.get_loop_factory()
+        self._uvicorn = _page_uvicorn()(config)
         self.socket = listening_socket(*address)
         self.server_address: tuple[str, int] = self.socket.getsockname()[:2]
 

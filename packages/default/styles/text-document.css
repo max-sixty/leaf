@@ -191,7 +191,10 @@ lf-text-document.lf-rendered > pre {
   display: none;
 }
 @media screen {
-  lf-text-document[data-lf-bound] {
+  /* Before upgrade, the host sizes its placeholder frame and caption above the bound;
+     with a preview, each tab owns its own bound (`lf-text-document.ts`). Without one,
+     `bounds.js` moves the bound off the host onto the listing's `data-lf-bound-box`. */
+  lf-text-document:is([preview], :not(.lf-rendered))[data-lf-bound] {
     max-block-size: none;
     overflow: visible;
     --lf-top: inherit;
@@ -202,15 +205,10 @@ lf-text-document.lf-rendered > pre {
      skips too (notes/browser-support.md, "Styling content Firefox skips"), so a mark
      that changed the values would restyle every row of a long listing. */
   lf-text-document:not([preview])[data-lf-bound] pre {
-    overflow: auto;
-    --lf-holds-height: 1;
     --lf-top: var(--lf-top-start);
     --lf-top-covered: var(--lf-top-start);
     --lf-landing-room: 0px;
     --lf-track-scroll-behavior: flow;
-  }
-  lf-text-document:not([preview])[data-lf-bound] {
-    --lf-bound-box: .lf-text-document-listing > pre;
   }
   html[data-lf-interactive] lf-text-document:not(.lf-rendered, :has(> .lf-error)) {
     border: 1px solid var(--lf-code-border);
@@ -314,8 +312,8 @@ lf-text-document iframe.lf-text-document-preview {
   lf-text-document[preview] .lf-text-document-view > lf-tabs > lf-tab:not([hidden]) {
     overscroll-behavior: auto;
   }
-  /* Each reading scrolls inside the bound (`[data-lf-bound]`, base.css), at its text's
-     height up to it. The preview sets the height both tabs take, which the module
+  /* Each reading scrolls inside the bound (`[data-lf-bound]` or `[data-lf-bound-box]`,
+     base.css), at its text's height up to it. The preview sets the height both tabs take,
      gives the Source tab (lf-text-document.js, `holdSource`). While the reading shown
      scrolls, a press under it shows the whole document (`more`), after which each
      reading takes its own height in the page. Told it has a definite height to fill

@@ -1157,24 +1157,27 @@ def test_a_log_follows_text_it_gains_and_opens_at_its_end_once_drawn(
 def test_a_declared_inner_scroller_can_be_rebuilt_without_taking_a_nested_bound(
     browser, serve
 ):
-    """The host names its scrolling box even when a nested bound has a match first.
-    Replacing that box registers its successor and resumes following its end."""
+    """A `[data-lf-bound-box]` descendant moves the bound off its host and onto itself
+    while skipping matches inside nested bounds. Replacing that box registers its
+    successor and resumes following its end."""
     page = open_page(
         browser,
         serve(
             leaf_page(
                 "Nested bounded listings",
                 '<h1>Logs</h1><div id="outer" data-bound="end">'
-                '<div id="inner" data-bound="start"><div class="listing">'
+                '<div id="inner" data-bound="start"><div id="nested-listing">'
                 + "<p>Nested entry</p>" * 30
-                + '</div></div><div id="listing" class="listing"></div></div>',
-                head="""<style>
-                  #outer { --lf-bound-box: .listing; max-block-size: none;
-                    overflow: visible; }
-                  #inner, #outer > .listing { max-block-size: 120px; overflow: auto; }
-                </style>""",
+                + '</div></div><div id="listing"></div></div>',
+                head="<style>#outer, #inner { --lf-bound: 120px; }</style>",
             )
         ),
+    )
+    page.evaluate(
+        """() => {
+          document.getElementById('nested-listing').setAttribute('data-lf-bound-box', '');
+          document.getElementById('listing').setAttribute('data-lf-bound-box', '');
+        }"""
     )
     regions = """async () => {
       const { readingRegions } = await window.__lfCheckApi();
@@ -1182,11 +1185,41 @@ def test_a_declared_inner_scroller_can_be_rebuilt_without_taking_a_nested_bound(
         .filter(({host}) => ['outer', 'inner'].includes(host.id))
         .map(({host, body}) => [host.id, body.id]));
     }"""
-    assert page.evaluate(regions) == {"outer": "listing", "inner": "inner"}
+    assert page.evaluate(regions) == {"outer": "listing", "inner": "nested-listing"}
+    styles = page.evaluate(
+        """() => {
+          const read = (id) => {
+            const el = document.getElementById(id);
+            const cs = getComputedStyle(el);
+            return {
+              inner: el.hasAttribute('data-lf-bound-inner'),
+              overflowY: cs.overflowY,
+              maxBlockSize: cs.maxBlockSize,
+              holds: cs.getPropertyValue('--lf-holds-height').trim(),
+            };
+          };
+          return { outer: read('outer'), listing: read('listing') };
+        }"""
+    )
+    assert styles == {
+        "outer": {
+            "inner": True,
+            "overflowY": "visible",
+            "maxBlockSize": "none",
+            "holds": "0",
+        },
+        "listing": {
+            "inner": False,
+            "overflowY": "auto",
+            "maxBlockSize": "120px",
+            "holds": "1",
+        },
+    }, styles
     page.evaluate(
         """() => {
           const box = document.createElement('div');
-          box.id = 'replacement'; box.className = 'listing';
+          box.id = 'replacement';
+          box.setAttribute('data-lf-bound-box', '');
           box.innerHTML = '<p>Arrived entry</p>'.repeat(60);
           document.getElementById('listing').replaceWith(box);
         }"""
@@ -1196,7 +1229,7 @@ def test_a_declared_inner_scroller_can_be_rebuilt_without_taking_a_nested_bound(
           return box.scrollHeight > box.clientHeight &&
             box.scrollHeight - box.scrollTop - box.clientHeight <= 2; }"""
     )
-    assert page.evaluate(regions) == {"outer": "replacement", "inner": "inner"}
+    assert page.evaluate(regions) == {"outer": "replacement", "inner": "nested-listing"}
 
 
 def test_logs_in_a_hidden_tab_open_on_their_newest_entries(browser, serve):

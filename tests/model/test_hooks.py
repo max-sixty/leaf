@@ -2523,17 +2523,39 @@ def replaced_logged_without_its_ranks(page_dir: Path) -> None:
     vendored_at_another_protocol(page_dir)
 
 
+def logged_under_a_renamed_type(page_dir: Path) -> None:
+    """Leave `page_dir` as protocol 76's bump left a page an earlier Leaf wrote, at
+    the older protocol: its log holding a `todo_status`, the type 76 renamed
+    `task_status`. Every reading skips a type it doesn't know, so the to-do that
+    status finished would read as open again."""
+    events_model.append_event(
+        page_dir,
+        {
+            "kind": "todo_status",
+            "author": "agent",
+            "todo": "462fa574",
+            "state": "done",
+            "attention": False,
+        },
+    )
+    vendored_at_another_protocol(page_dir)
+
+
 @pytest.mark.parametrize(
-    ("broken", "error"),
+    ("broken", "reason"),
     [
         (logged_under_an_older_protocol, "TypeError"),
         (replaced_logged_without_its_ranks, "KeyError"),
         (status_logged_without_its_state, "KeyError"),
         (receipt_logged_without_its_through, "KeyError"),
+        (
+            logged_under_a_renamed_type,
+            "its log holds events of types this Leaf doesn't know: todo_status",
+        ),
     ],
 )
 def test_a_hook_names_a_page_it_cant_read_and_carries_on_with_the_rest(
-    claimed, tmp_path, capsys, broken, error
+    claimed, tmp_path, capsys, broken, reason
 ):
     """A page whose log this Leaf can't read, as one an update renewed over a log of
     an older shape, failed every hook that read it, and so paused every Leaf launch
@@ -2550,7 +2572,7 @@ def test_a_hook_names_a_page_it_cant_read_and_carries_on_with_the_rest(
     context = json.loads(capsys.readouterr().out)["hookSpecificOutput"][
         "additionalContext"
     ]
-    assert f"{claimed}: Leaf can't read the page: {error}" in context
+    assert f"{claimed}: Leaf can't read the page: {reason}" in context
     assert handed(sibling, waiting["id"])
     hook_transport_model.new_input("s1")
     for event in ("PostToolBatch", "Stop"):

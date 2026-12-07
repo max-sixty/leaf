@@ -92,7 +92,8 @@ session holding a page at a lower number renews it at its first command that wri
 the page or hook that reads its pages (`vendoring.renew_layer` says which do); a
 command that only reads the page leaves it and its server alone. Renewal keeps the
 page's log, so after a bump that changed how a kind is logged, this Leaf may fail to
-read it. Renewal then refuses the page as unreadable (`refusals.PageUnreadable`), the
+read it, or find a kind the bump renamed or dropped, which every reading would skip.
+Renewal then refuses the page as unreadable (`refusals.PageUnreadable`), the
 session's hooks, watch and pages follower skip it and name it to the agent, and the
 agent moves the page to a new directory. A session's hooks and watch run the copy of
 Leaf its harness loaded; `session-lifetime.md`, "Which Leaf runs a session", says what

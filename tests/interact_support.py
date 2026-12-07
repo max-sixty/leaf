@@ -7,7 +7,6 @@ Run from the repo root:
 
 import difflib
 import fcntl
-import http.client
 import http.cookiejar
 import json
 import os
@@ -115,6 +114,12 @@ SHIPPED_PACKAGES = [
             (ROOT / "examples" / "layer.json").read_text(encoding="utf-8")
         )
     ),
+]
+# The base layer (`browser/`) and every bundled package directory, each answering for
+# its own widgets as a package author's `package check --render` would.
+BUNDLED_PACKAGE_ROOTS = [
+    schema_model.ASSETS,
+    *sorted(path for path in schema_model.BUNDLED_PACKAGES.iterdir() if path.is_dir()),
 ]
 COMMAND_SUBJECTS = (
     '<lf-test-worker id="worker" state="waiting" on="goal"><strong>Worker</strong>'
@@ -1640,38 +1645,6 @@ def fetch(url, data=None, token=TOKEN, layer=None, headers=None):
     if error := route_answer_error(url, body):
         raise AssertionError(f"{url} answered {status} outside its schema: {error}")
     return status, body
-
-
-def fetch_hanging_up(url, data=None):
-    """`fetch(url, data, token=None)` that closes the connection from the client.
-
-    Whichever side closes a TCP connection first holds its address in TIME_WAIT, and
-    a server rebinding its recorded port waits that out (`hosting.listening_socket`):
-    a minute on Linux. urllib asks the server to close, so a test that fetches and
-    then restarts the server at the same URL waits that minute at every restart. This
-    keeps the connection alive and hangs up itself, leaving the cooldown on its own
-    ephemeral port. The URL carries the page's key, as an announced URL does.
-    """
-    parts = urllib.parse.urlsplit(url)
-    connection = http.client.HTTPConnection(
-        parts.hostname, parts.port, timeout=STATED_TIMEOUT
-    )
-
-    def request(method, path, body=None, headers=None):
-        connection.request(
-            method, f"{path}?{parts.query}", body=body, headers=headers or {}
-        )
-        response = connection.getresponse()
-        return response.status, response.read()
-
-    try:
-        if data is None:
-            return request("GET", parts.path or "/")
-        _, state = request("GET", "/api/state")
-        layer = json.loads(state)["layer"]["generation"]
-        return request("POST", parts.path, data, {"Leaf-Layer": layer})
-    finally:
-        connection.close()
 
 
 HELD_LEASES = []

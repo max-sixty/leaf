@@ -3370,6 +3370,18 @@ def test_the_empty_field_says_the_agent_s_status_until_the_caret_is_in(browser, 
     sheen(False)
     page.emulate_media(forced_colors="none")
     sheen(True)
+    # The running sheen takes the new scheme's ink as the scheme changes: Chromium
+    # resolved a keyframe's `light-dark()` ink once, leaving dark words on the dark panel.
+    handle = words.element_handle()
+    for scheme, pale in (("dark", True), ("light", False)):
+        page.emulate_media(color_scheme=scheme)
+        page.wait_for_function(
+            """([node, pale]) =>
+              (Number(getComputedStyle(node).color.match(/\\d+/)[0]) > 128) === pale""",
+            arg=[handle, pale],
+        )
+        sheen(True)
+    handle.dispose()
 
     field(page).click()
     expect(field(page)).to_have_attribute("placeholder", re.compile("^Comment… ⏎"))
@@ -4541,7 +4553,8 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
         "page",
         "--title",
         "Polish the docs",
-        "--later",
+        "--status",
+        "later",
     )
     task(
         "create",
@@ -4549,7 +4562,9 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
         "page",
         "--title",
         "Merge the release",
-        "--on-hold",
+        "--status",
+        "on-hold",
+        "--text",
         "its review",
     )
     tidied = task("create", str(page_dir), "page", "--title", "Tidy the wording")

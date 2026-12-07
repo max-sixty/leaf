@@ -20,15 +20,21 @@ import {
 import { liveEl } from "../../browser/runtime/transport/notifications.js";
 import {
   activeRows,
+  checked,
   commandAvailable,
   commandEntries,
   commandReady,
+  commandRun,
   answers as bindingAnswers,
   canonicalBinding,
   decisionControls,
   savedReadingSettled,
   setQuickShortcuts,
 } from "../../browser/runtime/dom/keyboard/bindings.js";
+import {
+  bindDrawnScope,
+  drawnControls,
+} from "../../browser/runtime/base/command-declaration.js";
 import {
   activeCommandBinding,
   availableCommandRoutes,
@@ -2904,5 +2910,113 @@ test("nested Escape scopes advertise Escape only on the winning button", () => {
     assert.equal(outerBtn.getAttribute("aria-keyshortcuts"), "Escape");
   } finally {
     outer.remove();
+  }
+});
+
+test("routed decision commands allow keyless controls, run route messages, and keep route-only descriptions", () => {
+  const host = document.createElement("section");
+  const liveBtn = document.createElement("button");
+  liveBtn.className = "live";
+  const keylessBtn = document.createElement("button");
+  keylessBtn.className = "keyless";
+  host.append(liveBtn, keylessBtn);
+  document.body.append(host);
+  const sent = [];
+  const controls = drawnControls(host);
+  try {
+    const scope = bindDrawnScope(
+      {
+        title: "In the choices",
+        rows: [
+          {
+            id: "choice.pick",
+            label: "1–9",
+            title: "Choose an option",
+            description: "Family description for the reference",
+            runFromCommandReference: false,
+            routes: [
+              {
+                id: "choice.pick-1",
+                contextKeys: ["1"],
+                control: ".live",
+                decision: true,
+                title: "First",
+                message: { _tag: "Picked", id: "1" },
+              },
+              {
+                id: "choice.pick-10",
+                contextKeys: [],
+                control: ".keyless",
+                decision: true,
+                title: "Tenth",
+                message: { _tag: "Picked", id: "10" },
+              },
+            ],
+          },
+        ],
+      },
+      host,
+      () => controls,
+      (message) => sent.push(message),
+    );
+    const [row] = checked(scope.rows, "In the choices");
+    const decisions = decisionControls(
+      readAtom,
+      [{ source: host, scope, row }],
+      "the test obligation",
+    );
+    assert.deepEqual(
+      decisions.map(({ id, label, description }) => ({ id, label, description })),
+      [
+        { id: "choice.pick-1", label: "First", description: "" },
+        { id: "choice.pick-10", label: "Tenth", description: "" },
+      ],
+    );
+    commandRun(
+      decisions[1].command.row,
+      decisions[1].command.binding,
+      decisions[1].control,
+      decisions[1].command.route,
+    )?.();
+    assert.deepEqual(sent, [{ _tag: "Picked", id: "10" }]);
+    // Keyless routes without a control and routes naming undeclared bindings are still refused.
+    assert.throws(
+      () =>
+        checked(
+          [
+            {
+              id: "choice.bad",
+              title: "Bad",
+              routes: [{ id: "choice.orphan", title: "Orphan" }],
+            },
+          ],
+          "bad",
+        ),
+      /does not bind/,
+    );
+    assert.throws(
+      () =>
+        checked(
+          [
+            {
+              id: "choice.bad-binding",
+              title: "Bad binding",
+              routes: [
+                {
+                  id: "choice.wrong-key",
+                  binding: "z",
+                  control: liveBtn,
+                  title: "Wrong",
+                },
+              ],
+            },
+          ],
+          "bad",
+        ),
+      /does not bind/,
+    );
+  } finally {
+    controls.stop();
+    host.remove();
   }
 });

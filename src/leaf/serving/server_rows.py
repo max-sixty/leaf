@@ -19,7 +19,11 @@ log or document. Only changed row content is replaced. Neighbor consumers read
 this small output and server liveness, without folding any neighboring page.
 A change in those facts is also how the server learns that the claimant's turn was
 interrupted, which runs no hook, so the producer then messages a claimant whose
-interrupted turn left input nothing will carry (`wake.wake_interrupted`).
+interrupted turn left input nothing will carry (`wake.wake_interrupted`). Each refresh
+also dispatches model title inference (`thread_titles.title_untitled_threads`) for open
+untitled threads once the claimant's inference carrier is ready, so a session's first
+page whose follower starts after `leaf server start` or `leaf page claim` still gets
+model titles.
 The lifetime supervisor runs independently: a page writer holding the transaction
 must never prevent a stop. A failed producer ends the serving process, so its
 lease withdraws the row. The enabled service remains eligible for the existing
@@ -35,6 +39,7 @@ from leaf.agents.presence import (
     PRESENCE_CACHE_S,
     live_facts,
 )
+from leaf.agents.thread_titles import title_untitled_threads
 from leaf.agents.wake import wake_interrupted, wake_retry_at
 from leaf.base.page_memory import memory_of
 from leaf.base.rows import ROW, row_path
@@ -58,6 +63,7 @@ class RowPublisher:
         self.live_until = 0.0
         self.transition = None
         self.row = None
+        self._titled_for: tuple[str, str] | None = None
         self.path = row_path(page_dir)
         self.path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -81,10 +87,18 @@ class RowPublisher:
     def refresh(self) -> None:
         """Publish changed own inputs, including activity aging without a tab."""
         reading = page_reading(self.page_dir)
+        claim = page_claim(self.page_dir)
+        claim_id = claim["id"] if claim is not None else None
+        if (
+            claim_id is not None
+            and self._titled_for != (reading, claim_id)
+            and title_untitled_threads(self.page_dir)
+        ):
+            self._titled_for = (reading, claim_id)
         clock = time.monotonic()
         live = self.live
         if reading != self.reading or clock >= self.live_until:
-            live = live_facts(self.page_dir, page_claim(self.page_dir))
+            live = live_facts(self.page_dir, claim)
             self.live_until = clock + PRESENCE_CACHE_S
         due = self.transition is not None and time.time() >= self.transition
         if (

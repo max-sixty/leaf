@@ -42,47 +42,53 @@ export const addressableSays = (addressable: Element | null | undefined) =>
 // (`skills/leaf/references/extending-leaf.md`, "Reading the page and content helpers"): the name its author
 // declares, else the caption HTML gives it. A widget the registry registers declares
 // its name in its `label` attribute (the registry's `$attributes`), as an option, a
-// card, a tab or a column does, and takes none from its markup. Plain markup is named
-// by its caption: a disclosure by its <summary>, an <hgroup> by its heading, and a
-// `section` or `article` by the heading it opens with, alone or in an <hgroup>. That
-// last is a reading of position the maintainer agreed to (root AGENTS.md, "Read what
-// the page states"): HTML calls h1–h6 "headings for their sections" without saying
-// which element is the section, and an element that opens with its heading is the case
-// where the two agree. No other element is named by a heading inside it, and a <strong>
-// names nothing. The words are the ones the author wrote less a popover's (the `named`
-// reading), so a gloss's explanation is no part of a heading's name, and generated
-// chrome names nothing: chrome inside the element, asked about the element's
-// own insides, since a section an agent sent in a reply stands inside the floating
-// panel's chrome and its heading is still its name. An element the contract gives no
-// name answers "". The server names an obligation's element by the same rule off the
-// document (`passages.element_name`), and `tests/name_cases.json` holds both to
-// the same cases.
+// card, a tab or a column does; only a `reading-role: group` widget falls back to its
+// opening heading (alone or in an `<hgroup>`), and other widgets take no name from
+// their markup. Plain markup is named by its caption: a disclosure by its <summary>,
+// an <hgroup> by its heading, and a `section` or `article` by the heading it opens
+// with, alone or in an <hgroup>. That last is a reading of position the maintainer
+// agreed to (root AGENTS.md, "Read what the page states"): HTML calls h1–h6 "headings
+// for their sections" without saying which element is the section, and an element that
+// opens with its heading is the case where the two agree. No other element is named by
+// a heading inside it, and a <strong> names nothing. The words are the ones the author
+// wrote less a popover's (the `named` reading), so a gloss's explanation is no part of
+// a heading's name, and generated chrome names nothing: chrome inside the element,
+// asked about the element's own insides, since a section an agent sent in a reply
+// stands inside the floating panel's chrome and its heading is still its name. An
+// element the contract gives no name answers "". The server names an obligation's
+// element by the same rule off the document (`passages.element_name`), and
+// `tests/name_cases.json` holds both to the same cases.
 //
 // Rejected: naming any element by a leading heading, looked for inside a <header> or
 // past an eyebrow, which names a `div` by where a heading happens to stand; and titling
-// a widget by its leading heading, summary or <strong>, which names an option by how its
-// first words look.
+// a non-group widget by its leading heading, summary or <strong>, which names an option
+// by how its first words look.
 const SECTIONS = "section, article";
-/** The caption that names plain markup by that rule, or null: a disclosure's first
- * <summary>, an hgroup's heading, or the heading a section or article opens with, alone
- * or in an <hgroup>. Finding it reads the element's children, so the answer is kept as
- * long as the piece of the page reading the element stands in (passages.js,
- * `readsElement`), as an element's words are: a label asked again on every pass, or a
- * preview climbing past a long run of paragraphs, reads them once. */
-export const leadingTitle = (container: Element): Element | null =>
-  registered(container) ? null : openingTitleKept(container);
-const openingTitleKept = keptEach((container: Element) => {
+const isGroup = (element: Element) =>
+  registered(element) && registry[element.localName]?.["reading-role"] === "group";
+/** The caption that names plain markup or a `reading-role: group` element by that
+ * rule, or null: a disclosure's first <summary>, an hgroup's heading, or the heading a
+ * section, article, or group opens with, alone or in an <hgroup>. Finding it reads the
+ * element's children, so the answer is kept as long as the piece of the page reading
+ * the element stands in (passages.js, `readsElement`), as an element's words are: a
+ * label asked again on every pass, or a preview climbing past a long run of paragraphs,
+ * reads them once. */
+export const leadingTitle = (container: Element): Element | null => {
+  const group = isGroup(container);
+  return registered(container) && !group ? null : openingTitleKept(container, group);
+};
+const openingTitleKept = keptEach((container: Element, group: boolean) => {
   readsElement(container);
-  return openingTitle(container);
+  return openingTitle(container, group);
 });
-function openingTitle(element: Element): Element | null {
+function openingTitle(element: Element, group: boolean = false): Element | null {
   const child = (selector: string) =>
     [...element.children].find(
       (node) => node.matches(selector) && !uiInside(node, element),
     ) ?? null;
   if (element.localName === "details") return child(SUMMARY);
   if (element.localName === "hgroup") return child(HEADING);
-  if (!element.matches(SECTIONS)) return null;
+  if (!group && !element.matches(SECTIONS)) return null;
   for (const node of element.childNodes) {
     if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) return null;
     if (!(node instanceof Element) || uiInside(node, element)) continue;

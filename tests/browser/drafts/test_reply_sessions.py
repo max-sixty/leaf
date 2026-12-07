@@ -554,11 +554,15 @@ def test_a_resolved_reply_composition_stays_open_until_deliberately_dismissed(
         page.keyboard.press("Tab")
         rendered(page)
         expect(field).to_be_visible()
+        margin = page.locator('[data-lf-margin-for="p3"]')
+        # While the resolved thread's reply stays open, its draft marks that entry.
+        expect(margin.locator('[data-lf-kinds="comment"]')).to_have_count(1)
+        expect(margin.locator('[data-lf-kinds="draft"]')).to_have_count(0)
+        expect(margin.locator(".lf-unread-dot")).to_have_attribute("data-lf-drafts", "")
         page.locator("#p3").click(position={"x": 10, "y": 10})
         expect(field).not_to_be_visible()
-        # The resolved thread leaves the margin, and its unsent reply stands there as
-        # a draft.
-        margin = page.locator('[data-lf-margin-for="p3"]')
+        # Once dismissed, the resolved thread leaves the margin and its unsent reply
+        # stands there as a standalone draft entry.
         expect(margin.locator('[data-lf-kinds~="comment"]')).to_have_count(0)
         expect(margin.locator('[data-lf-kinds="draft"]')).to_have_count(1)
         assert stored_draft_text(page, f"reply:{root}") == words

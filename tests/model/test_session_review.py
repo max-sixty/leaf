@@ -465,7 +465,7 @@ def test_review_counts_model_calls_across_pages(tmp_path):
     since = datetime(2026, 12, 1, tzinfo=UTC)
     until = datetime(2026, 12, 2, tzinfo=UTC)
     cli = {"source": "cli", "ts": since.isoformat(), "session": "s1"}
-    clerk = {
+    check = {
         **cli,
         "type": "turn_end_check",
         "run": "check:one",
@@ -481,7 +481,7 @@ def test_review_counts_model_calls_across_pages(tmp_path):
         tmp_path / "pages/a",
         [],
         [
-            clerk,
+            check,
             {**cli, "type": "turn_end_check"},
             {**cli, "type": "fork_asked", "inputs": ["m1"]},
             {**cli, "type": "fork_asked", "inputs": ["m2"]},
@@ -507,7 +507,7 @@ def test_review_counts_model_calls_across_pages(tmp_path):
             },
         ],
     )
-    _touch_page(tmp_path / "pages/b", [], [{**clerk, "wrote": ["m1"]}])
+    _touch_page(tmp_path / "pages/b", [], [{**check, "wrote": ["m1"]}])
     report = review_sessions(since=since, until=until, state_dir=tmp_path)["automation"]
     check = report["turn_end_check"]
     assert check["counts"] == {"runs": 1, "acted": 1}

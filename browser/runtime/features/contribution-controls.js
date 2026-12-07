@@ -505,6 +505,7 @@ function paintFace(
   record       ,
   unread         ,
   unreadOnUser         ,
+  draft         ,
 ) {
   let face = faces.get(control);
   if (!face) {
@@ -543,16 +544,19 @@ function paintFace(
   const counted = record.count > 1;
   if (counted) keepsText(face.count, record.count);
   const { badges, dot, count } = face;
-  keeps(dot, "data-lf-turn", unreadOnUser ? "user" : null);
-  setChildren(badges, [...(unread ? [dot] : []), ...(counted ? [count] : [])]);
-  if (unread || counted) move(control, badges, mark.nextSibling);
+  // Unread news outranks an unsent draft on the dot, matching the leaf (controls.css).
+  const dotted = unread || draft;
+  keeps(dot, "data-lf-turn", unread && unreadOnUser ? "user" : null);
+  keeps(dot, "data-lf-drafts", !unread && draft ? "" : null);
+  setChildren(badges, [...(dotted ? [dot] : []), ...(counted ? [count] : [])]);
+  if (dotted || counted) move(control, badges, mark.nextSibling);
   else badges.remove();
 }
 
 // An entry's face is its icon, or its glyph where it has none, and its badges in one
-// row on its top edge (`.lf-badges`, controls.css): the unread dot, for agent content
-// the user has not taken in (the same Thread `unread` the panel paints), and its count
-// where it stands for more than one. The face is written by hand in the control
+// row on its top edge (`.lf-badges`, controls.css): the dot, for unread agent content
+// (the same Thread `unread` the panel paints) or an unsent draft when nothing is unread,
+// and its count where it stands for more than one. The face is written by hand in the control
 // (`paintFace`), since the control is a retained node that each of the margin's owners
 // keeps and retires in its own way, and moves to Effect UI with the margin's controls,
 // as a view function of the view that draws them. Each pass presents every entry, so a
@@ -565,6 +569,7 @@ function presentFace(
   control             ,
   offered                             ,
   options
+
 
 
 
@@ -589,6 +594,7 @@ function presentFace(
     record,
     Boolean(options.unread),
     options.unreadOnUser ?? control.getAttribute("data-lf-turn") === "user",
+    Boolean(options.draft),
   );
   paintAgentDescription(control);
   return control;
@@ -607,13 +613,15 @@ export function presentContributionEntry(
   return presentFace(control, offered, options);
 }
 
-// Runtime-internal reading presenter: lets a multi-thread margin entry state whether
-// its unread dot represents an On Me thread independently of whether another, already-read
-// thread on the same target waits on the user.
+// Runtime-internal reading presenter: lets a thread margin entry state whether its
+// unread dot represents an On Me thread independently of whether another, already-read
+// thread on the same target waits on the user, and whether any of its threads holds an
+// unsent draft.
 export function presentContributionReading(
   control             ,
   offered                             ,
   options
+
 
 
 

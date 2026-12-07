@@ -66,9 +66,9 @@ import {
   NO_OPEN_THREADS,
   THREADS_OFFLINE,
   anyOpenThread,
+  draftThread,
   threadCollectionAtom,
   threadList,
-  threadNamed,
   threadStateAtom,
 } from "../records/thread/state.js";
 import {
@@ -113,10 +113,11 @@ function walkStops()        {
   const places = new Map                        ();
   const drafts                  = new Map();
   const drafted = new Set        ();
+  const state = readAtom(threadStateAtom);
   for (const draft of readAtom(draftsAtom)) {
-    const anchor = draftAnchor(draft);
-    const thread = anchor ? null : threadNamed(draft.name, readAtom(threadStateAtom));
+    const thread = draftThread(draft, state);
     if (thread) drafted.add(thread.id);
+    const anchor = draftAnchor(draft);
     if (anchor) drafts.set(draft.context, anchor);
   }
   for (const thread of threadList(readAtom))

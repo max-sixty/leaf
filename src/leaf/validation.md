@@ -182,12 +182,12 @@ widget preserves those authored member nodes independently of its source renderi
 Runtime anchors were resolved against rendered words, so admission does not recapture
 them.
 
-A visual part an agent names (`thread create --part`) passes where its visual's
-declaration admits the id (`registry.contract.visual_parts`), and is then checked
-against what the page drew of that visual: the page's render reading of the version and
-data it shows (`render_reading.py`), or else a drawing the command makes itself
-(`pages/render_gate/drawn_anchor.py`). `anchor_capture.drawn_part` says which parts each
-drawing admits.
+A visual part an agent names (`thread create --part` or `thread reply --part`) passes
+where its visual's declaration admits the id (`registry.contract.visual_parts`), and is
+then checked against what the page drew of that visual: the page's render reading or
+on-demand visual cache (`render_reading.py`, `drawn-visuals`), or else a drawing the
+command makes itself (`pages/render_gate/drawn_anchor.py`). `anchor_capture.drawn_part`
+says which parts each drawing admits.
 
 ## Parsed source
 

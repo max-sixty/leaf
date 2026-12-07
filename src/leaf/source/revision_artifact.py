@@ -75,7 +75,7 @@ from leaf.source.layer import (
 from leaf.source.page_inputs import page_stamps
 from leaf.source.passages import enclosing_ids
 from leaf.source.reading import SourceReading
-from leaf.source.registry.contract import MODULES
+from leaf.source.registry.contract import MODULES, is_element_name
 from leaf.source.registry.page import compose_page_registry
 from leaf.source.resource_urls import (
     PUBLIC_MODULES,
@@ -88,6 +88,7 @@ from leaf.source.structure import (
     SourceDocument,
     annotation_mode,
     delivered_sheets,
+    is_plain_text_script_attrs,
     links_with_rel,
     script_kind,
     splice,
@@ -623,7 +624,11 @@ def _capture_artifact(
                 # Every script element, whole and in document order: its attributes
                 # and place decide whether and when it runs, a data block's body is
                 # read at boot, and a src no capture holds, such as a CDN library's,
-                # is named only here.
+                # is named only here. A widget's inline `<script type="text/plain">`
+                # body is markup like `<pre>` (normalized to `<pre>` at delivery), so
+                # editing it patches in place without reloading the document; checking
+                # the parent's tag name keeps this independent of the reading Leaf's
+                # registry.
                 "scripts": [
                     {
                         "attrs": script["attrs"],
@@ -636,6 +641,10 @@ def _capture_artifact(
                             *document.authoring.external_scripts,
                         ],
                         key=lambda script: script["position"],
+                    )
+                    if not (
+                        is_plain_text_script_attrs(script["attrs"])
+                        and is_element_name(script["parent"] or "")
                     )
                 ],
             }

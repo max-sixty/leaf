@@ -42,8 +42,13 @@ import turbohtml
 
 from leaf.base.schema import BROWSER_DIRS, LAYER_TOP_FILES, MEDIA_DIR, RENDER_CHECKS_DIR
 from leaf.source.layer import DOCUMENT_LAYER_ORDER
-from leaf.source.passages import markdown_markup
-from leaf.source.registry.contract import authored_inert, holds_for, is_element_name
+from leaf.source.passages import element_name, markdown_markup
+from leaf.source.registry.contract import (
+    authored_inert,
+    body_is_data,
+    holds_for,
+    is_element_name,
+)
 from leaf.source.registry.kernel import kernel_marks
 from leaf.source.resource_urls import authored_imports, dependency_reference
 from leaf.source.revision_artifact import Resource, RevisionArtifact, bind_imports
@@ -51,8 +56,10 @@ from leaf.source.structure import (
     UTF8_BOM,
     SourceDocument,
     annotation_mode,
+    data_body_text,
     delivered_elements,
     element_attrs,
+    is_plain_text_script_attrs,
     layout_names,
     page_layout,
     pre_body,
@@ -343,8 +350,7 @@ def mark_declared(
     registry: Mapping,
 ) -> str:
     """Paint each element's declared marks (`registry.kernel.kernel_marks`), with the
-    ARIA role and name a mark's `role` gives, onto its start tag, the rest
-    byte-for-byte.
+    ARIA role and name a mark's `role` gives, onto its start tag.
 
     A mark painted by the runtime would land a registry fetch after the document first
     draws, so a workspace would draw its panes before knowing they are panes. What a
@@ -355,12 +361,14 @@ def mark_declared(
     `section`, `article` or `details` is a flow unless a Layout class or a width of its
     own makes it a block, and is painted `data-lf-flow` as a widget declaring `flow` is.
     The stylesheet then selects every flow by that one attribute (`browser/layouts.css`).
-    An element whose written `<pre>` is Markdown words (`content: markdown`) is painted
-    with their rendering, so the page first paints the words, at the size, its module
-    will show. A flow holding a block that breaks out of it is painted with its reach
-    (`data-lf-reach`, `_reach`), by which the stylesheet grows its box round the block,
-    and a box holding panes with which of its children are panes (`data-lf-panes`,
-    `_panes`), by which a workspace frames and sizes them.
+    An element whose body is Markdown words (`content: markdown`) is painted with their
+    rendering, so the page first paints the words, at the size, its module will show.
+    A data or Markdown body written as an inline `<script type="text/plain">` is
+    delivered as a `<pre>` holding the same text, escaped, so the browser, its
+    stylesheets and every reader see one form. A flow holding a block that breaks out of
+    it is painted with its reach (`data-lf-reach`, `_reach`), by which the stylesheet
+    grows its box round the block, and a box holding panes with which of its children
+    are panes (`data-lf-panes`, `_panes`), by which a workspace frames and sizes them.
     """
     tree = turbohtml.parse(source, scripting=True, source_locations=True)
     index = source_index(source)
@@ -375,7 +383,7 @@ def mark_declared(
         for element, _ in located
     }
     marks = {
-        element: _declared_marks(element, declaration)
+        element: _declared_marks(element, declaration, registry)
         for element, declaration in declarations.items()
     }
     # A flow's reach reads the reach of the flows standing in it, so they come first.
@@ -384,19 +392,22 @@ def mark_declared(
             marks[element]["data-lf-reach"] = reach
         if panes := _panes(element, marks):
             marks[element]["data-lf-panes"] = panes
-    edits = []
+    edits: list[tuple[int, int, str]] = []
     for element, location in located:
         if marks[element]:
-            edits.append(
-                (attribute_insertion(element, index), _attributes(marks[element]))
-            )
+            at = attribute_insertion(element, index)
+            edits.append((at, at, _attributes(marks[element])))
+        declaration = declarations[element]
         # Declared Markdown words first paint as the rendering their module will draw.
-        markdown = declarations[element].get("content") == "markdown"
-        text = pre_body(element) if markdown else None
-        if text is not None:
+        if (
+            declaration.get("content") == "markdown"
+            and (text := pre_body(element)) is not None
+        ):
+            at = index(location.start_tag.end_line, location.start_tag.end_col)
             edits.append(
                 (
-                    index(location.start_tag.end_line, location.start_tag.end_col),
+                    at,
+                    at,
                     (
                         '<div class="lf-markdown-body" data-lf-prepaint data-lf-gen="1"'
                         f' data-lf-source-words="{html.escape(text, quote=True)}">'
@@ -404,7 +415,32 @@ def mark_declared(
                     ),
                 )
             )
-    return splice(source, [(offset, offset, text) for offset, text in edits])
+        # Deliver an inline `<script type="text/plain">` body as `<pre>` so first paint,
+        # package stylesheets, print, failure fallbacks, and every browser reader see
+        # one canonical `<pre>`. HTML parsing drops the newline right after `<pre>`,
+        # preserving any intentional leading blank lines in `data_body_text`.
+        if body_is_data(declaration):
+            for child in element.children:
+                if (
+                    isinstance(child, turbohtml.Element)
+                    and child.tag == "script"
+                    and is_plain_text_script_attrs(element_attrs(child))
+                    and (child_loc := child.source_location) is not None
+                    and child_loc.end_tag is not None
+                ):
+                    start = index(
+                        child_loc.start_tag.start_line, child_loc.start_tag.start_col
+                    )
+                    end = index(child_loc.end_tag.end_line, child_loc.end_tag.end_col)
+                    edits.append(
+                        (
+                            start,
+                            end,
+                            f"<pre>\n{html.escape(data_body_text(child), quote=False)}</pre>",
+                        )
+                    )
+                    break
+    return splice(source, edits)
 
 
 # The type a body script is served under, so the browser doesn't run it as the page
@@ -442,7 +478,7 @@ def inert_page_scripts(source: str) -> str:
     return splice(source, [(offset, offset, text) for offset, text in edits])
 
 
-def _declared_marks(element, declaration: Mapping) -> dict:
+def _declared_marks(element, declaration: Mapping, registry: Mapping) -> dict:
     """The attributes painting what the element's registry entry declares, and the
     flow mark of a native `section`, `article` or `details` (`mark_declared`)."""
     attrs = element_attrs(element)
@@ -469,7 +505,8 @@ def _declared_marks(element, declaration: Mapping) -> dict:
             value = "parts" if declared.get("parts") else ""
         marks[mark["attribute"]] = value
         if role := mark.get("role", {}).get(value):
-            for name, aria in (("role", role), ("aria-label", attrs.get("label"))):
+            aria_label = element_name(element, registry) or None
+            for name, aria in (("role", role), ("aria-label", aria_label)):
                 if name not in attrs:
                     marks[name] = aria
     if (

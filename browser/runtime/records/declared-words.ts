@@ -41,6 +41,7 @@ import { watchArrivals } from "../dom/arrivals.js";
 import { focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { dressCode } from "../readings/code-dressing.js";
+import { addressableName } from "../readings/addressable-names.js";
 import { keeps } from "../lib/keeps.js";
 import { nextFrame, nextRender } from "../lib/frame-pass.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
@@ -299,7 +300,7 @@ export function markDeclared(root: Scope) {
         const role = mark.role?.[String(value)];
         if (role && !el.hasAttribute("role")) keeps(el, "role", role);
         if (role && !el.hasAttribute("aria-label"))
-          keeps(el, "aria-label", el.getAttribute("label"));
+          keeps(el, "aria-label", addressableName(el) || null);
       }
     }
     // Message markup is all content (`authored_on`, `$marks`), so only a

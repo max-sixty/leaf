@@ -303,7 +303,6 @@ _SELECTED = "the page draws with the packages it selected"
 _RETRIED = "a retried write returns the event it first made, never a second"
 _OWED = "what an answer leaves owed stays on the user's or agent's list"
 _SHOWN = "an answer settles only the input the agent was shown"
-_TITLED = "every thread the agent writes in has a title naming its subject"
 _PLACED = (
     "a thread the agent answers in words after a revision moved it to its section"
     " stands where the agent placed it"
@@ -446,7 +445,7 @@ def _clipped_content(at: str, v: dict) -> str:
 
 def _question_group(v: dict) -> str:
     """The named groups an asking widget may stand in (`values.groups`), as markup."""
-    return " or ".join(f'<{tag} id="…" label="…">' for tag in v["groups"])
+    return " or ".join(f'<{tag} id="…">' for tag in v["groups"])
 
 
 # The places a reply can give a thread a revision moved to its section.
@@ -1100,6 +1099,14 @@ _TEXT = {
             " Markdown fence"
         ),
     ),
+    "message-script-body": _refuses(
+        _SHOWS,
+        lambda at, v: (
+            f'{_line(at, v)}: a thread message can\'t hold a <script type="text/plain">'
+            " body, since Markdown inserts tags into its text at line breaks; write the"
+            " body in a <pre> with & < > escaped"
+        ),
+    ),
     "noscript": lambda at, v: (
         f"{at} at line {v['line']}: a browser running the page's scripts draws none"
         " of its content, so the user never sees it; write it plainly or leave it out"
@@ -1470,9 +1477,9 @@ _TEXT = {
         lambda at, v: (
             f"{_line(at, v)}: "
             + (
-                "its bound input supplies the text, so it holds no <pre>"
+                'its bound input supplies the text, so it holds no <pre> or <script type="text/plain">'
                 if v.get("bound")
-                else "its body is one <pre> holding the text (escape < and >)"
+                else 'its body is one <pre> (escape < and >) or <script type="text/plain"> holding the text'
             )
             + ", found "
             + (", ".join(f"<{c}>" for c in v["children"]) or "nothing")
@@ -1482,7 +1489,7 @@ _TEXT = {
     "text-outside-pre": _refuses(
         _SHOWS,
         lambda at, v: (
-            f"{_line(at, v)}: text outside its <pre> — the whole body goes inside it"
+            f'{_line(at, v)}: text outside its body (<pre> or <script type="text/plain">) — the whole body goes inside it'
         ),
     ),
     "stray-members": _refuses(
@@ -1499,13 +1506,8 @@ _TEXT = {
     "parts-in-layout": lambda at, v: (
         f"{_line(at, v)}: stands in a <main> that carries {v['layout']}, so its"
         " parts draw as a strip of tabs inside that Layout rather than as a page of"
-        " parts; a page of parts needs a <main> with no Layout, since each part's"
-        ' child carries its own (page-layout.md, "A page of parts")'
-    ),
-    "part-carries-layout": lambda at, v: (
-        f"{_line(at, v)}: carries {v['layout']} directly on the part, where Leaf's"
-        f" Layout rules do not apply; move {v['layout']} onto the single child box"
-        ' inside the part (page-layout.md, "A page of parts")'
+        " parts; a page of parts needs a <main> with no Layout, since each part"
+        ' carries its own (page-layout.md, "A page of parts")'
     ),
     "pane-ends": lambda at, v: (
         f"{_line(at, v)}: `reading-role` {v['role']} holds more than one direct"
@@ -1558,21 +1560,28 @@ _TEXT = {
         _DECIDES,
         lambda at, v: f"{_line(at, v)}: a matching {v['role']} instance requires an id",
     ),
+    "unnamed-group": lambda at, v: (
+        f"{_line(at, v)}: has no name; open it with a heading (or <hgroup>) or give"
+        ' its name in label="…"'
+    ),
     "ungrouped-question": lambda at, v: (
         f"{_line(at, v)}: asks the user, but no group holds its question, so On Me"
         " names it by the widget's label alone and selects only the widget; where"
         " its premise stands outside it, write that premise and this widget in"
-        f" {_question_group(v)}, its label asking the question"
+        f" {_question_group(v)}, opening with a heading or carrying a label asking"
+        " the question"
     ),
     "unnamed-question": _refuses(
         _ASKS,
         lambda at, v: (
             f"{_line(at, v)}: asks the user, but "
             + (
-                f"{v['group']} round it has a blank label; give it a label"
+                f"{v['group']} round it has no name; open it with a heading or give it"
+                " a label"
                 if "group" in v
-                else "no label names its question; write its premise and this"
-                f" widget in {_question_group(v)}, its label"
+                else "no heading or label names its question; write its premise and this"
+                f" widget in {_question_group(v)}, opening with a heading or carrying"
+                " a label"
             )
             + " asking the question"
         ),
@@ -1680,6 +1689,11 @@ _TEXT = {
         "unpointable — these blocks have no id, nor does anything enclosing them, so"
         f" element selection has no target: {_blocks(v)}; give the page's sections ids,"
         " or each block a reader may point at alone"
+    ),
+    "unpointable-inline": lambda at, v: (
+        "unpointable — an inline wrapper has only the box of a line of text, so a"
+        f" comment aimed at {_blocks(v)} misses the block; move the id onto the block"
+        " itself"
     ),
     "unpointable-wide": lambda at, v: (
         "unpointable — a comment aimed at a block with no id lands on the whole of"
@@ -1819,13 +1833,13 @@ _TEXT = {
     ),
     "data-input": _declared(
         lambda v: {
-            "inputs": "its <pre> is the text of its `value` input when the markup"
+            "inputs": "its body is the text of its `value` input when the markup"
             " binds none, so content: data takes at most one `value` input",
-            "words": "content: markdown takes no `value` input, since its <pre> is"
+            "words": "content: markdown takes no `value` input, since its body is"
             " its words",
-            "state": "its <pre> is the text of its `value` input when the markup"
+            "state": "its body is the text of its `value` input when the markup"
             " binds none, so content: data takes no `value` input with a body"
-            " record, whose <pre> is its state",
+            " record, whose body is its state",
         }[v["reason"]]
     ),
     "requires": _declared(
@@ -2163,10 +2177,6 @@ _TEXT = {
         _EXAMPLES, lambda at, v: f"widget examples could not be drawn: {v['error']}"
     ),
     "example": lambda at, v: f"{at} example: no worked example shows it",
-    "keeps-first-box": lambda at, v: (
-        f"{at} keeps-first-box: in a {v['layout']} page, {_size(v['first'])}"
-        f" before upgrade, {_size(v['now'])} once presented"
-    ),
     "shows-context-keys": lambda at, v: (
         f"{at} shows-context-keys: in a {v['layout']} page, {v['command']} declares"
         " context keys and no"
@@ -2579,6 +2589,10 @@ _TEXT = {
         f"re-initialized {v['page']}, but index.html will not activate until"
         " `leaf page check` passes:\n" + "\n".join(f"  - {e}" for e in v["errors"])
     ),
+    # A `page init` whose selection left out packages the page selected before.
+    "dropped-packages": lambda at, v: (
+        f"page no longer selects {' or '.join(v['packages'])}"
+    ),
     "renewal-refused": lambda at, v: (
         f"{v['page']} is at an older page protocol, and this Leaf could not take it"
         f" to its own: {v['error']}"
@@ -2701,6 +2715,10 @@ _TEXT = {
             f"cannot {v['operation']} while index.html is invalid: {v['error']}"
         ),
     ),
+    "source-not-activated": lambda at, v: (
+        f"saved index.html failed activation ({v['error']}); showing the last active"
+        " revision (run `leaf page check` to inspect)"
+    ),
     "unanchorable": _refuses(
         _PASSAGE,
         lambda at, v: (
@@ -2736,6 +2754,25 @@ _TEXT = {
         f"§ {v['section']} drew no part {v['part']!r} {v['when']}, so the thread"
         " stands on the whole visual until the visual draws that part; it drew"
         f" {', '.join(v['drew'])}"
+    ),
+    # What the render check says of an open thread on a part the page shows it
+    # nowhere on (`anchor_capture.undrawn_threads`), as a reply's move or a revision
+    # can leave one.
+    "undrawn-part": _fails(
+        _PASSAGE,
+        lambda at, v: (
+            f"open thread {v['thread']} stands on part {v['part']!r} of"
+            f" § {v['section']}, which the visual didn't draw, so the page shows no"
+            " marker for it; "
+            + (
+                f"it drew {', '.join(v['drew'])}. Move the thread with `leaf thread"
+                f" reply --section {v['section']}` and --part naming one of those, or"
+                " without --part for the whole visual"
+                if v["drew"]
+                else "it drew no part at all. Move the thread with `leaf thread reply"
+                f" --section {v['section']}` without --part for the whole visual"
+            )
+        ),
     ),
     "unchecked-part": lambda at, v: (
         f"Leaf couldn't read what § {v['section']} draws, so it didn't check part"
@@ -2813,11 +2850,17 @@ _TEXT = {
             )
         ),
     ),
-    "obligation-beside-widget": lambda at, v: (
-        f"the <{v['tag']} id={v['id']!r}> in the text also waits on the user, so"
-        " this message asks twice: their pick answers the widget, and --obligation"
-        " keeps the message on their On Me list until they reply in words or the"
-        " thread is resolved"
+    "resolve-with-open-work": _refuses(
+        _OWED,
+        lambda at, v: (
+            "--resolve closes the thread and cannot be combined with --obligation,"
+            " --todo, --ephemeral, or a widget that asks"
+        ),
+    ),
+    "obligation-omitted-for-widget": lambda at, v: (
+        "omitted bare `--obligation` because "
+        + (f"<{v['tag']} id={v['id']!r}>" if v.get("id") else f"<{v['tag']}>")
+        + " in the message already puts this ask on On Me"
     ),
     "detail-field": _refuses(
         _PLAIN, lambda at, v: f"detail fields are name=value, got {v['field']!r}"
@@ -2852,13 +2895,6 @@ _TEXT = {
         f"{v['decisions']} returned to On Me; if waiting on to-do {v['todo']!r},"
         f" `{v['command']}` gates the decision(s) off On Me until the to-do ends"
     ),
-    "untitled-thread": _refuses(
-        _TITLED,
-        lambda at, v: (
-            f"thread {v['thread']!r} has no title yet; name its subject with"
-            ' --title "<a few words>" on this reply'
-        ),
-    ),
     "rewritten-anchor": _refuses(
         _PLACED,
         lambda at, v: (
@@ -2866,10 +2902,6 @@ _TEXT = {
             f" section {v['section']!r}; say where it stands now on this reply:"
             f" {_PLACEMENTS}"
         ),
-    ),
-    "title-kept": lambda at, v: (
-        f"the thread is already titled {v['title']!r}, so the reply's title went"
-        " unused; `leaf thread edit` with --title renames the thread"
     ),
 }
 

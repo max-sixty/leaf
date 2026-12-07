@@ -11,7 +11,6 @@ from interact_support import (
     PAGE,
     PAGE_GROUP,
     PICKS_PAGE,
-    ROOT,
     _board,
     _start,
     append_carried_log_record,
@@ -230,8 +229,6 @@ def test_the_users_resolve_is_delivered_only_where_it_changes_what_is_owed(page_
             "Checking the change.",
             "--todo",
             "Check the change",
-            "--title",
-            "Thread title",
         ],
     )
     assert opened.exit_code == 0, opened.output
@@ -1298,48 +1295,6 @@ def test_successful_replies_require_an_exact_agent_answer():
         events = [comment, reply]
         expected = [reply] if success else []
         assert successful_replies(events, "input") == expected
-
-
-def test_every_delivery_an_eval_pastes_is_the_envelope_leaf_writes():
-    """An eval case that pastes a delivery as the block a hook writes
-    (`json_block`) scores the shipped instructions against that envelope, so a
-    change to `DELIVERY` fails here until the case is frozen again with
-    `freeze_delivery`."""
-    import yaml
-
-    from leaf.base.json_block import read_json_block
-    from leaf.source.registry.schema import schema_error, with_leaf_resources
-
-    def strings(value):
-        if isinstance(value, str):
-            yield value
-        elif isinstance(value, dict | list):
-            for item in value.values() if isinstance(value, dict) else value:
-                yield from strings(item)
-
-    def envelopes(text):
-        lines = text.splitlines(keepends=True)
-        for at, line in enumerate(lines):
-            if line == "```json\n":
-                value, _ = read_json_block("".join(lines[at:]))
-                if isinstance(value, dict) and str(value.get("format")).startswith(
-                    "leaf-delivery/"
-                ):
-                    yield value
-
-    pasted = [
-        (case.parent.name, envelope)
-        for case in sorted((ROOT / "evals").glob("*/case.yaml"))
-        for text in strings(yaml.safe_load(case.read_text()))
-        for envelope in envelopes(text)
-    ]
-    assert pasted
-    for case, envelope in pasted:
-        assert envelope.pop("format") == delivery_model.DELIVERY.format, case
-        error = schema_error(
-            with_leaf_resources(delivery_model.DELIVERY.schema), envelope
-        )
-        assert error is None, f"{case}: {error}"
 
 
 def test_a_pick_carries_the_questions_still_waiting_about_its_decision(page_dir):

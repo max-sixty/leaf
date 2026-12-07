@@ -590,6 +590,7 @@ function localQueues(
   serving: ReadonlyMap<string, Workflow>,
 ) {
   const inventoryAt = new Map([...record.keys()].map((id, at) => [id, at]));
+  const ours = new Set(local);
   const listed: Record<
     keyof WireQueues,
     (CurrentQueueItem & { workflow: Workflow | null })[]
@@ -610,7 +611,7 @@ function localQueues(
       obligation.source.kind === "update" &&
       obligation.thread !== null &&
       sendingIn.has(obligation.thread) &&
-      !local.includes(obligation);
+      !ours.has(obligation);
     if (list && !sentOver)
       listed[list].push({
         ...item,

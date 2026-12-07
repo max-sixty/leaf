@@ -18,7 +18,7 @@ export const ended = (outcome        ) =>
  * widget it stands on. */
 export const updateObligation = (
   source        ,
-  subject               ,
+  subject                           ,
   thread               ,
   message               ,
   nextActor                  ,
@@ -27,7 +27,7 @@ export const updateObligation = (
   source: { kind: "update"         , id: source, subject },
   thread,
   message,
-  prompt: { text: null, target: "id" in subject ? subject.id : null },
+  prompt: { text: null, target: subject.id },
   answer: null,
   end: null,
   ...on(nextActor),

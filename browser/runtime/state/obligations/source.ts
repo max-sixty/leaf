@@ -2,7 +2,7 @@
    list's records stand by the ids their sources name, and the server's own spellings of
    a record this tab writes before the server reads its gesture. The source owns the
    answer's shape, so selection preserves that relationship for every reader. */
-import type { ServedObligation, ServedSubject } from "../../../types/contract.js";
+import type { ServedObligation, ServedWorkflow } from "../../../types/contract.js";
 
 /** The standing of something open on `actor`, before anyone is seen at work on it
  * (`standing.on`). */
@@ -18,7 +18,7 @@ export const ended = (outcome: "done") =>
  * widget it stands on. */
 export const updateObligation = (
   source: string,
-  subject: ServedSubject,
+  subject: ServedWorkflow["subject"],
   thread: string | null,
   message: string | null,
   nextActor: "user" | "agent",
@@ -27,7 +27,7 @@ export const updateObligation = (
   source: { kind: "update" as const, id: source, subject },
   thread,
   message,
-  prompt: { text: null, target: "id" in subject ? subject.id : null },
+  prompt: { text: null, target: subject.id },
   answer: null,
   end: null,
   ...on(nextActor),

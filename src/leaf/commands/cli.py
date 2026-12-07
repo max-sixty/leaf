@@ -1123,8 +1123,9 @@ def file() -> None:
 @click.argument("binding", metavar="ID")
 @click.argument("path", type=click.Path(path_type=Path), metavar="PATH")
 def file_bind(page_dir: Path, binding: str, path: Path) -> dict:
-    """Name ID in an <lf-file-editor>'s binding to edit PATH. Prints the binding,
-    the file it grants, the label the page shows for it and its size in bytes."""
+    """Bind PATH as ID so widgets on the page can read it as a live source or edit it.
+    Prints the binding, the file it grants, the label the page shows for it and its
+    size in bytes."""
     from leaf.source.file_bindings import bind_file
 
     return bind_file(page_dir, binding, path)

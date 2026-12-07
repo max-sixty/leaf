@@ -797,7 +797,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         "wake_input_bare": session_model.wake_line(page, "input", ""),
         "wake_owed": session_model.wake_line(page, "owed", ""),
         "wake_due_todo": session_model.wake_line(page, "owed", "", due_todo_only=True),
-        "wake_told": session_model.wake_line(page, "told", ""),
+        "wake_told": session_model.TOLD_LINE,
         **captured_nudges,
     }
 

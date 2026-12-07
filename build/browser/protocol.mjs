@@ -4,10 +4,9 @@
  * `protocol-baseline.json` holds each schema as it last stood (`baselineSchemas`), and
  * `build.mjs` moves it forward after each build `protocolBreaks` finds nothing in. At
  * the same protocol, every event record and `$events.ownership` stays as it was, apart
- * from its annotations, and every kind stays; a new kind may join only where it
- * declares `skippable`, since a Leaf that skips it still reads the rest of the log
- * rightly. A `state.Record` changes its schema, apart from its annotations, only by
- * setting its `since` to the current protocol.
+ * from its annotations, and the kinds stay the same, since a Leaf skips a kind it
+ * doesn't know. A `state.Record` changes its schema, apart from its annotations, only
+ * by moving its `since` up, whatever the protocol.
  *
  * Equality, rather than a field-by-field comparison of what each side accepts, costs
  * a bump or a `since` move for an added optional field; Leaf spends no code on
@@ -64,12 +63,8 @@ export function protocolBreaks(baseline, current) {
     const [kinds, now] = [baseline.events.kinds, current.events.kinds];
     for (const kind of new Set([...Object.keys(kinds), ...Object.keys(now)])) {
       if (!now[kind]) refused.push(`event ${kind}: the kind is gone`);
-      else if (!kinds[kind]) {
-        if (!now[kind].skippable)
-          refused.push(
-            `event ${kind}: an older Leaf skips a kind it doesn't know: declare it skippable if no reading that Leaf computes needs it, or bump`,
-          );
-      } else if (!same(kinds[kind].record, now[kind].record))
+      else if (!kinds[kind]) refused.push(`event ${kind}: the kind is new`);
+      else if (!same(kinds[kind].record, now[kind].record))
         refused.push(`event ${kind}: the record changed`);
     }
     if (!isDeepStrictEqual(baseline.events.ownership, current.events.ownership))
@@ -77,17 +72,12 @@ export function protocolBreaks(baseline, current) {
   }
   for (const [kind, { since, schema }] of Object.entries(current.records)) {
     const before = baseline.records[kind];
-    if (since > current.protocol)
+    if (before && since < before.since)
       refused.push(
-        `record ${kind}: since ${since} is past protocol ${current.protocol}`,
+        `record ${kind}: since ${since} is below its last shape's, ${before.since}`,
       );
-    else if (before?.since === since) {
-      if (!same(before.schema, schema))
-        refused.push(`record ${kind}: the schema changed at since ${since}`);
-    } else if (since !== current.protocol)
-      refused.push(
-        `record ${kind}: since ${since} names neither its last shape's protocol nor this one, ${current.protocol}`,
-      );
+    else if (before?.since === since && !same(before.schema, schema))
+      refused.push(`record ${kind}: the schema changed at since ${since}`);
   }
   return refused;
 }

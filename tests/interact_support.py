@@ -2869,7 +2869,9 @@ def receive_through(page_dir: Path, seq: int) -> None:
         held = harness is not None and page.claim_of(harness.session) is not None
     if not held:
         transaction_model.claim_page(page_dir)
-    delivery_ack_model.receive_delivery(delivery_through(page_dir, seq))
+    delivery_ack_model.receive_delivery(
+        delivery_model.read_delivery(delivery_through(page_dir, seq))
+    )
 
 
 def delivered_ref(page_dir: Path, input_id: str) -> str:

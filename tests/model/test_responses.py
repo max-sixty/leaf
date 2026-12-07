@@ -311,7 +311,9 @@ def test_a_message_beside_an_owed_answer_names_a_ref_only_while_its_owner_holds_
     asked = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "why B?"}
     )
-    earlier = delivery_through(claimed, last_deliverable_seq(claimed))
+    earlier = delivery_model.read_delivery(
+        delivery_through(claimed, last_deliverable_seq(claimed))
+    )
     delivery_ack_model.receive_delivery(earlier)
     ref = delivered_ref(claimed, asked["id"])
     reply = ["thread", "reply", str(claimed), asked["id"], "--text", "B"]

@@ -722,7 +722,9 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
     assert session_model.cmd_wait(page_dir) == 0
     envelope = json.loads(capsys.readouterr().out)
     assert envelope["acknowledge"] is not None
-    assert delivery_ack_model.receive_delivery(envelope["id"]) == [page_dir]
+    assert delivery_ack_model.receive_delivery(
+        delivery_model.read_delivery(envelope["id"])
+    ) == [page_dir]
     record = json.loads(logged)
     [batch] = envelope["batches"]
     [delivered] = batch["events"]
@@ -843,24 +845,25 @@ A route is how new user input reaches the agent's task:
                      with `leaf thread reply <answer.ref>`.
   Codex queue        Leaf's adapter freezes the delivery and runs `codex queue`
                      with a pointer to it as the task's next user message. The
-                     agent reads the delivery with `leaf delivery read <id>`,
-                     follows every `next` command, and confirms complete receipt
-                     with `leaf delivery ack <id>` before answering with
-                     `leaf thread reply <answer.ref>`.
+                     agent reads the delivery with `leaf delivery read <id>` and
+                     follows every `next` command; the single or final part
+                     confirms receipt automatically (`receipt: "confirmed"`, with
+                     a `delivery-acknowledged` finding on CLI stdout), and the
+                     agent answers with `leaf thread reply <answer.ref>`.
   Codex App Server   Leaf starts a turn with `turn/start`, carrying the
                      delivery as a `leaf_delivery` tool output. Leaf
                      acknowledges the delivery once it enters that turn, and
                      the agent answers with `leaf thread reply <answer.ref>`.
                      leaf.page's hosted agent uses this route.
 
-CLI readings print bounded, indented JSON. Large deliveries expose numbered
-parts and a `next` command; read all parts before acknowledging. A CLI reading
-requires explicit receipt even when the original envelope's transport could
-confirm it. This comment fits in one reading on every route.
+CLI readings print bounded JSON, paging large deliveries into numbered parts
+(`receipt: "pending_parts"`) with a `next` command; this comment fits in one
+reading on every route.
 
 Each route freezes a delivery of its own. The envelope's shape is the same on
-all four, and one thing differs: `acknowledge` says how the agent confirms the
-delivery, or is null where the route confirmed it.
+all four, and `receipt` (`confirmed`, `pending_parts`, or `required`) states
+whether Leaf records receipt itself (`acknowledge: null`) or the reader runs
+`acknowledge`.
 The agent's lasting instructions (its harness contract, and on leaf.page the
 developer instructions) are not part of a delivery; test_website_server records
 leaf.page's.
@@ -875,8 +878,9 @@ One top-level key per route, holding exactly what reaches the agent's task:
                      `additionalContext`, split into its instruction line, the
                      delivery's JSON block after it, and what Leaf asks of the
                      turn after that.
-  Codex queue:       the `--message` given to `codex queue`, and the output of
-                     the `leaf delivery read` it points at.
+  Codex queue:       the `--message` given to `codex queue`, and the envelope
+                     `leaf delivery read` prints (the live CLI also attaches its
+                     `delivery-acknowledged` finding beside the envelope).
   Codex App Server:  the `turn/start` params. `toolOutput.output` is the
                      instruction line, a blank line and the delivery as a JSON
                      block; it shows here as that line and the decoded delivery.
@@ -895,8 +899,10 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
     """The snapshot is the page a developer reads to compare what one comment puts
     in front of the agent on each route: `leaf wait`, Claude Code's hooks, the
     Codex queue's pointer and the delivery it names, and the Codex App Server
-    turn. The explicit and Codex captures leave input unconfirmed; the final hook
-    capture confirms it. Each is taken from the code that route runs, after one
+    turn. The explicit and Codex captures leave input unconfirmed on the page
+    (rendering the Codex queue envelope via `delivery_reading(..., confirm=True)`
+    so later routes still see the comment unconfirmed); the final hook capture
+    confirms it. Each is taken from the code that route runs, after one
     real POST, so a change to
     any route's framing or to a delivery's contents shows up as a diff under the
     route it reaches."""
@@ -939,7 +945,8 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
     assert isinstance(record_2, (codex_model.Collecting, codex_model.Offering))
     queued = codex_model.offer_delivery(path, record_2)
     read = json.dumps(
-        delivery_model.cmd_delivery_read(queued.payload["id"]), ensure_ascii=False
+        delivery_model.delivery_reading(queued.payload, confirm=True),
+        ensure_ascii=False,
     )
 
     thread = "codex-thread"
@@ -947,12 +954,13 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
         page_dir, harness_base_model.EmbeddedHarness(thread, "Codex", os.getpid())
     )
     started = codex_model.app_server_turn_start_params(thread, prepared.payload)
-    reader = delivery_model.cmd_delivery_read(prepared.payload["id"])
+    reader = delivery_ack_model.cmd_delivery_read(prepared.payload["id"], no_ack=True)
     assert delivery_model.inline_delivery(started["toolOutput"]["output"]) == (
-        prepared.payload,
+        delivery_model.confirmed_envelope(prepared.payload),
         "",
     )
     assert reader["batches"] == prepared.payload["batches"]
+    assert reader["receipt"] == "required"
     assert f"leaf delivery ack {prepared.payload['id']}" in reader["acknowledge"]
 
     # Claude Code: the native watcher wakes the session after its turn closes,

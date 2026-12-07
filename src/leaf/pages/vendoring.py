@@ -55,7 +55,7 @@ from leaf.base.schema import (
     PAGE_OWNED_FILES,
     SERVER_LOCK,
 )
-from leaf.base.server import page_access, read_service, running_server
+from leaf.base.server import read_service, running_server
 from leaf.base.service import (
     claim_is_active,
     held_elsewhere,
@@ -66,11 +66,7 @@ from leaf.base.service import (
 from leaf.base.sessions import hooks_run_here
 from leaf.base.state import flocked
 from leaf.log.event_log import initialized, start_log
-from leaf.pages.hosting import (
-    check_servable,
-    claim_for_harness,
-    restarting_server,
-)
+from leaf.pages.hosting import check_servable, restarting_server
 from leaf.records.transaction import PageTransaction
 from leaf.serving.server_lifetime import follow_server
 from leaf.source.layer import (
@@ -217,50 +213,19 @@ def renew_layer(
     return _unready(page_dir, errors)
 
 
-def renew_for_serve(
-    page_dir: Path,
-    harness: Harness | None,
-    *,
-    host: str | None = None,
-    lifetime: str = "session",
-) -> Finding | None:
-    """Renew an older-protocol page before `server start` or `server run` serves it.
-
-    A session serve from an agent session takes ownership of the page, including
-    across a `CLAIM` or `SESSION` shape change (`layer-registry.md`, "Page
-    protocol"). A page held elsewhere at an older page protocol can't be renewed
-    before it is claimed, and can't be served before it is renewed. So where an
-    older-protocol page is held elsewhere, this checks the serve's flags and the
-    renewed layer before taking ownership (`hosting.claim_for_harness`), then
-    renews the layer (`_reinit`). A refusal before claiming leaves the previous
-    holder and its server untouched; once claimed for renewal, a later failure
-    keeps the takeover.
-
-    A persistent or sessionless serve never takes a held page: where an
-    older-protocol page is held elsewhere, it refuses with `service.refuse_held`
-    rather than letting the server's layer check name `page init`. A temporary
-    serve renews only where the page isn't held elsewhere (`renew_layer`)."""
-    if lifetime == "temporary":
-        return renew_layer(page_dir, harness)
+def renew_for_serve(page_dir: Path, harness: Harness | None) -> Finding | None:
+    """`renew_layer` before `server start` or `server run` serves the page, refusing
+    a page at an older page protocol that a session other than `harness`'s holds
+    (`service.refuse_held`). Only the holding session renews such a page, so
+    another takes it over first with `leaf page claim`, which renews it, and the
+    refusal names that claim: the serve's own refusal of the old layer would name
+    `leaf page init`, which refuses a held page in turn."""
     from leaf.records.event_contracts import write_refusal
 
     refusal = write_refusal(page_dir)
-    if refusal is None or refusal.code != "foreign-layer":
-        return None
-    persistent = lifetime == "persistent"
-    if host:
-        page_access(page_dir, host)
-    held = held_elsewhere(page_dir, harness)
-    if held is not None and (persistent or harness is None):
+    if refusal is not None and refusal.code == "foreign-layer":
         refuse_held(page_dir, harness)
-        held = None
-    if held is not None:
-        assert harness is not None
-        with page_locked(page_dir):
-            _plan_page(page_dir, None, fresh=False)
-        claim_for_harness(page_dir, harness)
-    errors, _ = _reinit(page_dir, None, harness, lambda: _can_renew(page_dir, harness))
-    return _unready(page_dir, errors)
+    return renew_layer(page_dir, harness)
 
 
 def renew_held(

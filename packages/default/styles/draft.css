@@ -34,13 +34,13 @@ lf-draft > .lf-markdown-body {
    before a block that it draws nothing for, such as a blank line or a link's
    definition, as the renderer counts them (lib/markdown.js, `data-lf-gap`), and
    touching where there is none, the space standing once on the outermost block that
-   opens there. A quote and a table keep no room above or below
-   their rows, as their rows have none in the field, and a code block keeps a code
-   line above and below its code, where the field draws its fences. So the field has
-   no gap to imitate and opening it moves no word. A page's own rules never reach the
-   field, so these are important: none of them spaces the body otherwise. The body
-   of the server's first paint (`lf-draft > .lf-markdown-body`) carries the same
-   counts, so the body stands as it will once the module draws it. */
+   opens there. A quote and a table keep no room above or below their rows, as their
+   rows have none in the field, and a code block keeps a code line above and below its
+   code, where the field draws its fences. So the field has no gap to imitate and
+   opening it moves no word. A page's own rules never reach the field, so these are
+   important: none of them spaces the body otherwise. The body of the server's first
+   paint (`lf-draft > .lf-markdown-body`) carries the same counts, so the body stands
+   as it will once the module draws it. */
 @property --lf-draft-line {
   syntax: "<length>";
   inherits: true;

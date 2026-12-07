@@ -119,11 +119,10 @@ def _fence_words(state) -> None:
         token.info = ""
 
 
-_LEAVES = frozenset(
-    {"fence", "code_block", "hr", "html_block", "paragraph_open", "heading_open"}
-    | {"table_open"}
-)
+# The blocks the parser emits whole, and the openings of the other blocks that hold
+# no block (lib/markdown.js, `BLOCK_LEAVES`, `LEAF_OPENERS`).
 _BLOCK_LEAVES = frozenset({"fence", "code_block", "hr", "html_block"})
+_LEAVES = _BLOCK_LEAVES | {"paragraph_open", "heading_open", "table_open"}
 
 
 def _blank_lines(state) -> None:

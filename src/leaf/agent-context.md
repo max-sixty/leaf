@@ -147,9 +147,9 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   `leaf page events`, `leaf page inspect`, `leaf page interactions`,
   `leaf page list`, `leaf package list`, and `leaf page vocabulary` (scales with
   the page's selected packages and local declarations).
-- **Owners**: `src/leaf/agents/delivery.py`, `src/leaf/commands/session.py`,
-  `src/leaf/commands/agent_state.py`, `src/leaf/commands/cli.py`,
-  `src/leaf/pages/page.py`, `src/leaf/pages/packages.py`,
+- **Owners**: `src/leaf/agents/delivery.py`, `src/leaf/commands/delivery_ack.py`,
+  `src/leaf/commands/session.py`, `src/leaf/commands/agent_state.py`,
+  `src/leaf/commands/cli.py`, `src/leaf/pages/page.py`, `src/leaf/pages/packages.py`,
   `src/leaf/source/vocabulary.py`, `src/leaf/log/event_log.py`,
   `src/leaf/serving/page_inspection.py`, `src/leaf/log/interaction_log.py`,
   `src/leaf/agents/presence.py`.

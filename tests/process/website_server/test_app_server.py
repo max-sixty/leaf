@@ -112,7 +112,11 @@ def test_the_website_task_is_a_scoped_leaf_codex_thread(page_dir, monkeypatch):
         lambda *args: (
             prepared.append(args)
             or SimpleNamespace(
-                payload={"id": "delivery-1", "batches": [{"events": [], "threads": []}]}
+                payload={
+                    "id": "delivery-1",
+                    "acknowledge": None,
+                    "batches": [{"events": [], "threads": []}],
+                }
             )
         ),
     )
@@ -144,7 +148,13 @@ def test_the_website_task_is_a_scoped_leaf_codex_thread(page_dir, monkeypatch):
                 "toolOutput": {
                     "name": "leaf_delivery",
                     "output": delivery_model.inline_context(
-                        {"id": "delivery-1", "batches": [{"events": [], "threads": []}]}
+                        delivery_model.confirmed_envelope(
+                            {
+                                "id": "delivery-1",
+                                "acknowledge": None,
+                                "batches": [{"events": [], "threads": []}],
+                            }
+                        )
                     ),
                 },
                 "turnTrigger": "leaf",

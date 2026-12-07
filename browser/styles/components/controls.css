@@ -2342,18 +2342,26 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-rows-group {
   --lf-rows-slot: var(--lf-top);
 }
-.lf-rows-group > :not(.lf-rows-head) {
+.lf-rows-group > :not(.lf-rows-head, .lf-rows-group) {
   --lf-top: calc(var(--lf-rows-slot) + var(--lf-rows-band));
+}
+/* A listbox's group of options stands in a group of its own inside the list
+   (panel/panel-helpers.js, `BandedGroups`), which takes no layout box, so its band
+   and options lay out and stick as the list's other bands and rows do. */
+.lf-rows-group > .lf-rows-group {
+  display: contents;
 }
 /* In a list of groups, the space between them hangs above each band but the first, so
    a group joining above the one being read changes the style of no box holding the
    row being read: a margin changed there suppresses the anchoring that holds that row
    in place. */
-.lf-rows-group > .lf-rows-head:not(:first-child) {
+.lf-rows-group > .lf-rows-head:not(:first-child),
+.lf-rows-group > .lf-rows-group:not(:first-child) > .lf-rows-head {
   margin-block-start: 10px;
 }
 .lf-rows-group > .lf-rows-head {
   --lf-head-inset: 0px;
+  grid-column: 1 / -1;
   position: sticky;
   top: var(--lf-rows-slot);
   z-index: 2;

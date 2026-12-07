@@ -203,9 +203,10 @@ export interface BandedGroup<T> {
  *  group's, so a row keeps its node as the groups around it change, as when an item
  *  arriving above heads a group of its own or splits the one the row stood in, and the
  *  browser's scroll anchoring keeps the row where the reader had it
- *  (readings/user-place.js). Inside a combobox listbox (`listbox: true`), a band that
- *  is no press stands out of the accessibility tree, so the listbox holds only
- *  options. */
+ *  (readings/user-place.js). A combobox listbox (`listbox: true`) holds only options
+ *  and their groups, so there each group's band and options stand in a group of the
+ *  group's own, named by its title, which takes no layout box (controls.css), and a
+ *  band that is no press stands out of the accessibility tree. */
 export const BandedGroups = <Msg, T>(
   h: Html.H<Msg>,
   groups: readonly BandedGroup<T>[],
@@ -219,30 +220,38 @@ export const BandedGroups = <Msg, T>(
     const folds = Boolean(group.folds);
     const isOpen = Boolean(group.open);
     const folded = folds && !isOpen;
-    return [
-      h.h3
-        .key(`band:${group.key}`)
-        .class("lf-rows-head")
-        .attr("aria-hidden", listbox && !folds ? "true" : undefined)
-        .children(
-          folds
-            ? h.button
-                .ref(PanelRowRef.at(`group:${group.key}`))
-                .attrs(pressAttributes("row", "lf-fp-settled lf-disclosure-marker"))
-                .attr("data-lf-walk-key", `group:${group.key}`)
-                .attr("data-lf-band", "")
-                .attr("aria-expanded", isOpen ? "true" : "false")
-                .on("click", () => onToggle?.(group.key))
-                .children(
-                  h.span.class("lf-row-main").children(group.title),
-                  h.span.class("lf-row-end").children(String(count)),
-                )
-            : [
+    const band = h.h3
+      .key(`band:${group.key}`)
+      .class("lf-rows-head")
+      .attr("aria-hidden", listbox && !folds ? "true" : undefined)
+      .children(
+        folds
+          ? h.button
+              .ref(PanelRowRef.at(`group:${group.key}`))
+              .attrs(pressAttributes("row", "lf-fp-settled lf-disclosure-marker"))
+              .attr("data-lf-walk-key", `group:${group.key}`)
+              .attr("data-lf-band", "")
+              .attr("aria-expanded", isOpen ? "true" : "false")
+              .on("click", () => onToggle?.(group.key))
+              .children(
                 h.span.class("lf-row-main").children(group.title),
                 h.span.class("lf-row-end").children(String(count)),
-              ],
-        ),
-      ...(folded ? [] : group.items.map((item) => renderRow(item, group))),
-    ];
+              )
+          : [
+              h.span.class("lf-row-main").children(group.title),
+              h.span.class("lf-row-end").children(String(count)),
+            ],
+      );
+    const rows = folded ? [] : group.items.map((item) => renderRow(item, group));
+    return listbox
+      ? [
+          h.div
+            .key(group.key)
+            .class("lf-rows-group")
+            .attr("role", "group")
+            .attr("aria-label", group.title)
+            .children(band, rows),
+        ]
+      : [band, ...rows];
   });
 };

@@ -1270,7 +1270,8 @@
     outline: none;
     box-shadow: none;
   }
-  .lf-fp-stage > .lf-fp-view:not([data-lf-route="thread"], :has(.lf-rows-group)) {
+  .lf-fp-stage
+    > .lf-fp-view:not([data-lf-route="thread"], :has(.lf-rows-group > .lf-rows-head)) {
     --lf-focus-box: .lf-fp-stage;
   }
   .lf-fp-stage[data-lf-control-focus-visible]::after {

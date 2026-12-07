@@ -424,8 +424,18 @@ function draftKit(pm: typeof PM, markdown: ReturnType<typeof makeMarkdown>) {
           return `${" ".repeat(width - number.length)}${number}${node.attrs.delimiter} `;
         });
       },
+      // A line of the paragraph's own, which the serializer's inline text then
+      // prefixes with its quotes' and items' marks as it does every line. A hard
+      // break's backslash goes the same way: prosemirror-markdown 1.14.1's own writes
+      // it past the paragraph's inline text, which puts the gap before the paragraph
+      // after its first words (`# Title hereBroken line`).
       soft_break(state) {
-        state.write("\n");
+        state.text("\n", false);
+      },
+      hard_break(state, _node, parent, index) {
+        for (let at = index + 1; at < parent.childCount; at++)
+          if (parent.child(at).type !== nodes.hard_break)
+            return state.text("\\\n", false);
       },
       task_box(state, node) {
         state.write(node.attrs.checked ? "[x]" : "[ ]");

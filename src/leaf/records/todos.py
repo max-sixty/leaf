@@ -119,7 +119,7 @@ TodoLogState = Literal["waiting", "later", "on_hold", "started", "closed"]
 TodoAction = Literal["start", "waiting", "later", "on_hold", "status", "end"]
 
 _OPEN_LOG_STATES: tuple[TodoLogState, ...] = ("waiting", "later", "on_hold", "started")
-_TERMINAL_STATES = frozenset({"done", "failed", "dropped"})
+TERMINAL_STATES = frozenset({"done", "failed", "dropped"})
 
 # Canonical durable transition table for a to-do's log state. `closed` is terminal;
 # a `status` declaration puts down only active starts (`started -> waiting`),
@@ -325,7 +325,7 @@ def _reduce_todos(
                 progress_seqs[identity] = max(progress_seqs[identity], start["seq"])
         elif kind == "todo_status" and (identity := event["todo"]) in todos:
             target = event["state"]
-            if target in _TERMINAL_STATES:
+            if target in TERMINAL_STATES:
                 if next_state := TODO_TRANSITIONS.get((states[identity], "end")):
                     states[identity] = next_state
                     todo = todos[identity]
@@ -428,7 +428,7 @@ def todo_error(
     identity = event["todo"]
     named = {"todo": identity}
     target = event["state"]
-    action: TodoAction = "end" if target in _TERMINAL_STATES else target
+    action: TodoAction = "end" if target in TERMINAL_STATES else target
     todo = next((todo for todo in log.todos if todo["id"] == identity), None)
     if todo is None:
         raw_update = identity.removeprefix("update:")

@@ -30,6 +30,7 @@ from leaf.records.activity import (
     claimant_turn,
     declaration,
     declared_at,
+    explicit_handover_at,
     source_handed_over,
     undeclared,
 )
@@ -470,12 +471,15 @@ def claimant_reading(page_dir: Path, events: list) -> tuple[dict, Turn]:
     return present, turn
 
 
-def page_handed_over(page_dir: Path, present: dict, turn: Turn, saved: int) -> bool:
+def page_handed_over(
+    page_dir: Path, present: dict, turn: Turn, saved: int, events: list
+) -> bool:
     """Whether `page_dir`'s claimant has handed over a source saved at `saved`
     (`activity.source_handed_over`), including when an explicit `leaf wait` lease
     started at or after `saved` (manual wait loops and initial Codex watcher
-    handoff, without handing over later mid-edit saves or a harness's mid-turn
-    hook watch)."""
+    handoff) or an agent settled work (`activity.explicit_handover_at`) at or after
+    `saved` while that explicit wait holds (subsequent Codex watcher batches,
+    without handing over mid-edit saves or a harness's mid-turn hook watch)."""
     wait_started = (
         explicit_wait_started(
             page_dir, present["claim_session"] if present["session_alive"] else None
@@ -483,7 +487,10 @@ def page_handed_over(page_dir: Path, present: dict, turn: Turn, saved: int) -> b
         if turn.running and present["listening"]
         else None
     )
-    return source_handed_over(present, turn, saved, wait_started=wait_started)
+    answered_at = explicit_handover_at(events) if wait_started is not None else None
+    return source_handed_over(
+        present, turn, saved, wait_started=wait_started, answered_at=answered_at
+    )
 
 
 def read_work(page_dir: Path, events: list) -> "WorkState":

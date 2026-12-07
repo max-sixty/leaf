@@ -33,7 +33,7 @@ from typing import NamedTuple
 from leaf.base.sessions import turn_closed, turn_open
 from leaf.base.standing import STRANDED, strength
 from leaf.log.obligations import response_address
-from leaf.records.todos import TodoReading, last_start, start_reading
+from leaf.records.todos import TERMINAL_STATES, TodoReading, last_start, start_reading
 
 WORKING_GRACE = timedelta(minutes=15)
 PICKUP_GRACE = timedelta(minutes=2)
@@ -486,16 +486,38 @@ def turn_runs(written: dict, present: dict, turn: Turn) -> bool:
     return turn.busy or turn.ended is None
 
 
+def explicit_handover_at(events: list) -> datetime | None:
+    """When an agent last settled work on the page (`reply`, `note`, or a terminal
+    `todo_status`), used while an explicit `leaf wait` holds the lease
+    (`source_handed_over`) so revisions written by a separate page task hand over
+    once answered without exposing mid-edit saves."""
+    for event in reversed(events):
+        if event["author"] != "agent":
+            continue
+        if event["kind"] in {"reply", "note"} or (
+            event["kind"] == "todo_status" and event.get("state") in TERMINAL_STATES
+        ):
+            return _moment(event.get("ts"))
+    return None
+
+
 def source_handed_over(
-    present: dict, turn: Turn, saved: int, *, wait_started: int | None = None
+    present: dict,
+    turn: Turn,
+    saved: int,
+    *,
+    wait_started: int | None = None,
+    answered_at: datetime | None = None,
 ) -> bool:
     """Whether the claimant has handed over a source saved at `saved`, in nanoseconds
     since the epoch: its turn is not running (closed, interrupted, quiet, dead, or no
     claimant), an explicit `leaf wait` started at or after `saved` (`wait_started`,
-    as in manual wait loops or initial Codex watcher handoff — a wait started before
-    a later save keeps that save suppressed while edits continue), or it declared
-    the page open (`present["status"]["ts"]`) in that save's millisecond or later,
-    since the declaration keeps its time only to the millisecond.
+    as in manual wait loops or initial Codex watcher handoff), an agent settled work
+    at or after `saved` while that explicit wait holds (`answered_at`, as when a
+    Codex watcher page task finishes a subsequent batch with a reply, stamp, or
+    terminal to-do status — mid-edit saves after that point stay suppressed), or it
+    declared the page open (`present["status"]["ts"]`) in that save's millisecond or
+    later, since log timestamps keep millisecond precision.
 
     Both post-change tasks on a served page read this one decision via
     `presence.page_handed_over`: the served state surfaces a failing save's
@@ -507,10 +529,14 @@ def source_handed_over(
         return True
     if wait_started is not None and wait_started >= saved:
         return True
-    declared = _moment(present["status"].get("ts"))
-    return (
-        declared is not None
-        and round(declared.timestamp() * 1000) >= saved // 1_000_000
+    saved_ms = saved // 1_000_000
+    moments = (
+        _moment(present["status"].get("ts")),
+        answered_at if wait_started is not None else None,
+    )
+    return any(
+        moment is not None and round(moment.timestamp() * 1000) >= saved_ms
+        for moment in moments
     )
 
 

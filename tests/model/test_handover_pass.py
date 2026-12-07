@@ -6,7 +6,7 @@ import json
 import os
 import signal
 import subprocess
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -23,6 +23,7 @@ from interact_support import (
     delivered,
     inlined,
     last_deliverable_seq,
+    stamp,
     state_json,
     working,
 )
@@ -38,6 +39,7 @@ from leaf.base.findings import Finding
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
+from leaf.log import event_log as event_log_model
 from leaf.log.event_log import read_events
 from leaf.log.interaction_log import read_interactions
 from leaf.records import page_data as page_data_model
@@ -241,6 +243,119 @@ def test_an_explicit_wait_hands_over_prior_saves_only_while_a_hook_watch_does_no
     sessions_model.close_session_turn("s1")
     pass_page.passes.look()
     assert len(pass_page.reads) == 2
+
+
+def test_explicit_wait_hands_over_subsequent_batches_on_settlement_only(
+    pass_page, monkeypatch
+):
+    """While an explicit `leaf wait` lease is held across batches (as in Codex
+    watcher mode where the watcher re-waits before the page task edits), mid-edit
+    saves and progress starts stay suppressed; an agent reply, stamp (`note`), or
+    terminal `todo_status` hands the preceding save over, and later edits suppress
+    again. Without an explicit wait lease, a mid-turn agent reply does not hand
+    the turn's edits over early."""
+    harness = harness_model.session_harness()
+    assert harness is not None
+    base = datetime.now().astimezone().replace(microsecond=0) + timedelta(seconds=2)
+    clock = [base]
+    monkeypatch.setattr(
+        event_log_model,
+        "now_iso",
+        lambda: clock[0].isoformat(timespec="milliseconds"),
+    )
+    monkeypatch.setattr(handover_pass_model.time, "time", lambda: clock[0].timestamp())
+
+    def at(seconds: int) -> int:
+        clock[0] = base + timedelta(seconds=seconds)
+        return int(clock[0].timestamp() * 1_000_000_000)
+
+    def save_at(words: str, seconds: int) -> None:
+        save(pass_page.dir, words)
+        ns = at(seconds)
+        os.utime(pass_page.dir / "index.html", ns=(ns, ns))
+
+    # Control: without an explicit wait lease (normal running turn), an agent reply
+    # mid-turn keeps turn-scoped coalescing intact until the turn closes.
+    save_at("normal turn edit", 1)
+    comment = append_command(
+        pass_page.dir,
+        {"kind": "comment", "author": "user", "text": "revise this", "revision": 1},
+    )
+    at(2)
+    thread_model.post_reply(
+        pass_page.dir, {"parent": comment["id"], "responds": comment["id"]}, "Replied."
+    )
+    pass_page.passes.look()
+    assert pass_page.reads == []
+
+    # Start an explicit wait lease dated ahead of subsequent page-task saves.
+    explicit_wait = session_model.Watch(harness)
+    assert explicit_wait.acquire(explicit=True)
+    try:
+        lease_path = leases_model.waiter_lease_path(pass_page.dir, harness.session)
+        assert lease_path is not None
+        wait_ns = at(3)
+        os.utime(lease_path, ns=(wait_ns, wait_ns))
+
+        # Batch 2: mid-edit save and progress `start` after `wait_started` stay suppressed.
+        at(4)
+        followup = append_command(
+            pass_page.dir,
+            {
+                "kind": "reply",
+                "author": "user",
+                "parent": comment["id"],
+                "text": "also update copy",
+                "revision": latest_revision(pass_page.dir),
+            },
+        )
+        save_at("batch 2 mid-edit", 5)
+        at(6)
+        start = working(pass_page.dir, "editing batch 2")
+        pass_page.passes.look()
+        assert pass_page.reads == []
+
+        # Answering the thread hands batch 2's save over immediately.
+        at(7)
+        thread_model.post_reply(
+            pass_page.dir,
+            {"parent": comment["id"], "responds": followup["id"]},
+            "Updated copy.",
+        )
+        pass_page.passes.look()
+        assert len(pass_page.reads) == 1
+
+        # Batch 3: a newer save after that reply is suppressed again until settled.
+        save_at("batch 3 mid-edit", 8)
+        pass_page.passes.look()
+        assert len(pass_page.reads) == 1
+
+        # Stamping (`note`) hands batch 3 over.
+        at(9)
+        stamp(pass_page.dir, "batch 3 stamped")
+        pass_page.passes.look()
+        assert len(pass_page.reads) == 2
+
+        # Batch 4: a newer save after the stamp stays suppressed until the to-do ends.
+        save_at("batch 4 mid-edit", 10)
+        pass_page.passes.look()
+        assert len(pass_page.reads) == 2
+
+        at(11)
+        append_command(
+            pass_page.dir,
+            {
+                "kind": "todo_status",
+                "author": "agent",
+                "todo": start["item"],
+                "state": "done",
+                "detail": "finished",
+            },
+        )
+        pass_page.passes.look()
+        assert len(pass_page.reads) == 3
+    finally:
+        explicit_wait.release()
 
 
 def test_work_in_hand_waits_and_a_page_declared_open_is_read_in_its_turn(pass_page):

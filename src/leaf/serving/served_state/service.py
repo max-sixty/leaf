@@ -192,6 +192,7 @@ class LivePage:
                     context.presence,
                     context.work.turn,
                     version_written(self.page_dir),
+                    page.events,
                 )
                 else None
             )

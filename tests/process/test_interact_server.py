@@ -67,6 +67,7 @@ from interact_support import (
     state_json,
     stored_file,
     wait_for,
+    working,
     write_record,
     write_row,
 )
@@ -1524,12 +1525,46 @@ def test_an_explicit_wait_hands_over_prior_failing_saves_but_suppresses_later_on
 
         wait_started = leases_model.explicit_wait_started(claimed, "s1")
         assert wait_started is not None
+        earlier = wait_started - 5_000_000_000
+        os.utime(lease_path, ns=(earlier, earlier))
+        start = working(claimed, "editing second batch")
         index.write_text(PAGE.replace("</section>", "<p>torn"))
-        later = wait_started + 10_000_000
-        os.utime(index, ns=(later, later))
         mid_edit = json.loads(fetch(f"{server}/api/state")[1])
         assert mid_edit["active"]["revision"] == 1
         assert mid_edit["source_error"] is None
+
+        # Finishing the to-do hands the later broken save over without closing the turn.
+        before_done_news = json.loads(fetch(f"{server}/api/news")[1])["reading"]
+        append_command(
+            claimed,
+            {
+                "kind": "todo_status",
+                "author": "agent",
+                "todo": start["item"],
+                "state": "done",
+                "detail": "done",
+            },
+        )
+        after_done_news = json.loads(fetch(f"{server}/api/news")[1])["reading"]
+        assert after_done_news != before_done_news
+        settled = json.loads(fetch(f"{server}/api/state")[1])
+        assert settled["source_error"]
+
+        # A still-newer broken save after settlement stays suppressed until turn close.
+        index.write_text(PAGE.replace("</section>", "<p>torn again"))
+        after_done = (
+            round(
+                datetime.fromisoformat(
+                    event_model.read_events(claimed)[-1]["ts"]
+                ).timestamp()
+                * 1000
+            )
+            * 1_000_000
+            + 5_000_000_000
+        )
+        os.utime(index, ns=(after_done, after_done))
+        resuppressed = json.loads(fetch(f"{server}/api/state")[1])
+        assert resuppressed["source_error"] is None
 
         sessions_model.close_session_turn("s1")
         ended = json.loads(fetch(f"{server}/api/state")[1])

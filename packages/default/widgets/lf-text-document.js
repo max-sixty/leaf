@@ -1568,13 +1568,10 @@ class Readings {
   settle(value            ) {
     if (value === undefined || this.signal.aborted) return;
     this.host.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
-    const measuredFirstBox = this.firstBox !== null && this.panels?.preview.hidden;
     this.measure();
     if (this.#waiting?.value === value) {
-      const waiting = this.#waiting;
+      this.#waiting.done();
       this.#waiting = null;
-      if (measuredFirstBox) setTimeout(() => waiting.done(), 0);
-      else waiting.done();
     }
   }
 

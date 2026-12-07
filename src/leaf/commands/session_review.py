@@ -1,6 +1,6 @@
 """Survey local Leaf state over a time window for session review.
 
-Reads only Leaf's own state home (`pages/` and `deliveries/`) through Leaf's
+Reads Leaf's state home and every page under `pages/` or named by a claim, through Leaf's
 canonical readers (`page_timings`, `read_interactions`, `is_preview`, `DELIVERY`,
 `HARNESSES`), plus pure path lookup via `Harness.transcript_path`. Parses no
 external harness transcripts, scrubs no prose with regexes, and applies no
@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from leaf.agents.delivery import DELIVERY, READ_BYTES, reader_envelope
+from leaf.base.claims import known_pages
 from leaf.base.harness import HARNESSES
 from leaf.base.refusals import Refused
 from leaf.base.service import is_preview
@@ -444,10 +445,9 @@ def _hook_offers(pages: list[dict]) -> dict:
 def _scan_deliveries(
     deliveries_dir: Path,
     *,
-    pages_root: Path,
     since: datetime,
     until: datetime,
-    preview_paths: set[str],
+    surveyed_pages: set[str],
     included_sessions: set[str] | None,
 ) -> tuple[dict, int, int]:
     sizes: list[float] = []
@@ -482,11 +482,7 @@ def _scan_deliveries(
         if stamp < since or stamp >= until:
             continue
         batches = record["batches"]
-        if batches and all(
-            batch["page"] in preview_paths
-            or not Path(batch["page"]).is_relative_to(pages_root)
-            for batch in batches
-        ):
+        if batches and all(batch["page"] not in surveyed_pages for batch in batches):
             excluded += 1
             continue
         if included_sessions is not None and not any(
@@ -641,7 +637,6 @@ def review_sessions(
     since: datetime,
     until: datetime,
     harness: str | None = None,
-    state_dir: Path | None = None,
 ) -> dict:
     """Summarize Leaf's local state over `[since, until)` with links to sessions."""
     if harness is not None and harness not in HARNESSES:
@@ -650,38 +645,29 @@ def review_sessions(
     if since >= until:
         raise Refused("--since must precede --until")
 
-    root = (state_dir or state_home()).resolve()
-    pages_dir = root / "pages"
+    root = state_home().resolve()
     message_kinds = kinds_declaring("message")
     since_ts = since.timestamp()
 
-    preview_paths: set[str] = set()
+    preview_pages = 0
+    surveyed_pages: set[str] = set()
     outside_window = 0
-    unreadable_pages = 0
+    page_entries, unreadable_pages = known_pages()
     kept: list[dict[str, Any]] = []
 
-    if pages_dir.is_dir():
-        try:
-            page_entries = sorted(p for p in pages_dir.iterdir() if p.is_dir())
-        except OSError:
-            page_entries = []
-            unreadable_pages += 1
-    else:
-        page_entries = []
-
     for page_dir in page_entries:
-        resolved = page_dir.resolve()
-        if is_preview(resolved):
-            preview_paths.add(str(resolved))
+        if is_preview(page_dir):
+            preview_pages += 1
             continue
-        if not initialized(resolved):
+        surveyed_pages.add(str(page_dir))
+        if not initialized(page_dir):
             continue
-        if not _touched_since(resolved, since_ts):
+        if not _touched_since(page_dir, since_ts):
             outside_window += 1
             continue
         try:
             reading = _read_page(
-                resolved,
+                page_dir,
                 since=since,
                 until=until,
                 message_kinds=message_kinds,
@@ -699,10 +685,9 @@ def review_sessions(
 
     deliveries, excluded_deliveries, unreadable_deliveries = _scan_deliveries(
         root / "deliveries",
-        pages_root=pages_dir.resolve(),
         since=since,
         until=until,
-        preview_paths=preview_paths,
+        surveyed_pages=surveyed_pages,
         included_sessions={
             sid
             for page in kept
@@ -844,7 +829,7 @@ def review_sessions(
             "harness_filter": harness,
         },
         "exclusions": {
-            "preview_pages": len(preview_paths),
+            "preview_pages": preview_pages,
             "outside_window_pages": outside_window,
             "headless_browser_sessions": sum(item["headless"] for item in kept),
             "excluded_deliveries": excluded_deliveries,

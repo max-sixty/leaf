@@ -26,7 +26,7 @@ leaf session-review --days 14
 - Pass `--since YYYY-MM-DD` (or another `--days N`) for a specific window, and
   `--harness <name>` to narrow to one harness. For busy windows, redirect stdout to a
   file or pipe through `jq` so long output is not truncated.
-- The command reads only Leaf's own state home (`pages/` and `deliveries/`) and returns
+- The command reads Leaf's state home and every page under `pages/` or named by a claim, returning
   one JSON summary: per-page engagement and event counts (`pages.list`), response
   timings (`timings`), command exit statuses, findings and measured stdout bytes (`cli.by_command`),
   background automation yield and token cost (`automation`), actual inline or pointer offers by harness

@@ -86,7 +86,6 @@ export function createFieldPreview(
 ) {
   const hide = Decoration.replace({});
   const dim = Decoration.mark({ class: "lf-md-mark" });
-  const hung = Decoration.mark({ class: "lf-md-marker lf-md-mark" });
   const link = Decoration.mark({ class: "lf-md-link" });
   const unseen = Decoration.mark({
     class: "lf-md-unseen",
@@ -393,15 +392,7 @@ export function createFieldPreview(
           out.push(line("lf-md-heading").range(each.from));
           leads.push([each.from, token.level]);
         });
-        // In a field that edits a body in place, a `#` heading's opening marks hang
-        // before its words, taking no room, as a container's marker does, so revealing
-        // them moves no word from where the body drew it.
-        placement.markers.forEach(([a, b], at) => {
-          const hangs =
-            at === 0 && !state.facet(message) && token.markup.startsWith("#");
-          if (hangs) runs.push(markerRun.range(a, b));
-          add(a, b, hangs && syntax === dim ? hung : syntax);
-        });
+        for (const [a, b] of placement.markers) add(a, b, syntax);
       } else if (token.type === "hr") {
         // A rule is the line the message draws, its source on it, unseen while the
         // caret is away from it, and the spaces leading it hidden, as below.

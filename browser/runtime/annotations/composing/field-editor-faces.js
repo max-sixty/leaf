@@ -100,13 +100,9 @@ export function readFaces(field             , display             ) {
   }
   probe.append(document.createElement("div"));
   field.after(probe);
-  // Type the field already inherits stays inherited. How a block wraps its rows is part
-  // of its type, as a heading balances its rows.
+  // Type the field already inherits stays inherited.
   const own = getComputedStyle(field);
-  const TYPE = [
-    ...["font-size", "line-height", "font-weight", "letter-spacing"],
-    "text-wrap-style",
-  ];
+  const TYPE = ["font-size", "line-height", "font-weight", "letter-spacing"];
   const readFace = (node             )            => {
     const style = getComputedStyle(node);
     const px = (value        ) => Number.parseFloat(value) || 0;

@@ -45,6 +45,12 @@ lf-draft > .lf-markdown-body > :last-child {
 lf-draft > .lf-markdown-body li::marker {
   line-height: 0;
 }
+/* Its paragraphs and headings break their lines where its field does, as the user's
+   own message does (rendered.css, `text-wrap-style`). */
+.lf-draft-body :is(p, h1, h2, h3, h4, h5, h6),
+lf-draft > .lf-markdown-body :is(p, h1, h2, h3, h4, h5, h6) {
+  text-wrap-style: auto;
+}
 /* The shared source primitive owns fallback presentation, which a draft's source
  * does not wear: it reads as prose lines. */
 /* The component's boxes draw nothing of their own: the editor and toolbar inside them

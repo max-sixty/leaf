@@ -3136,9 +3136,10 @@ def test_a_reader_arriving_later_leaves_focus_the_user_moved_elsewhere(browser, 
     """The reader taking the panel's thread takes the user's place in it only where they
     stood in the panel: focus they moved to the page stays there."""
     base = LONG_PAGE.replace(
-        "<main>",
-        '<main><input id="elsewhere" style="position: fixed; top: 8px; left: 8px">',
+        '<main class="layout-column">',
+        '<main class="layout-column"><input id="elsewhere" style="position: fixed; top: 8px; left: 8px">',
     )
+    assert '<input id="elsewhere"' in base
     url = live_url(
         serve(
             base,

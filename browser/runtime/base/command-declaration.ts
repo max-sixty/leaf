@@ -85,6 +85,7 @@ export type ScopeOptions = {
 export type ScopeDeclaration = ScopeOptions & {
   title: string | null;
   rows: readonly DeclaredCommand[];
+  identity?: object;
 };
 export type ScopeCapability = { scope: DeclaredScope };
 
@@ -351,6 +352,7 @@ export function bindDrawnScope<Msg>(
   send: (message: Msg) => void,
 ): ScopeOptions & {
   at?: Element;
+  identity?: object;
   title: string | null;
   rows: readonly DeclaredCommand[];
 } {
@@ -358,6 +360,7 @@ export function bindDrawnScope<Msg>(
   const boundScopeWhen = bindWhen(scopeWhen);
   return {
     ...rest,
+    identity: scope,
     ...(boundScopeWhen !== undefined && { when: boundScopeWhen }),
     rows: rows.map((written) => {
       const { message, control, bindingBadge, when, routes, ...row } = written;

@@ -51,7 +51,7 @@
  * (panel/floating-panel.js, margin-projection.js, `captureCurrentLocation`).
  */
 import { setScroll } from "../dom/arrivals.js";
-import { focusDestination, focused } from "../dom/focus.js";
+import { focusDestination, focused, getLastLocation } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { likeSelector, readCaret } from "../dom/focus-targets.js";
 import { inputs } from "../base/inputs.js";
@@ -489,7 +489,9 @@ export function beginScopedCarry(anchor         ) {
     radioAbort.abort();
     if (restored || !host || !host.isConnected || !entries.length) return;
     restored = true;
-    const active = focused(readAtom);
+    const standing = focused(readAtom);
+    const active =
+      !standing || standing === document.body ? getLastLocation() : standing;
     const pending
 
 

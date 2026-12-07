@@ -664,20 +664,20 @@ def test_the_render_gate_holds_a_settled_slot_to_the_logs_decision(
     module.parent.mkdir(parents=True, exist_ok=True)
     module.write_text(
         """\
-import { Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
+import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
 import { keeps } from "/runtime/lib/keeps.js";
 
 const MarkSettled = Mount.make("MarkSettled", {}, (node) =>
   Effect.gen(function* () {
     const host = node.closest("lf-trial");
-    if (!host) return;
+    if (!host) return Component.noop;
     const mark = () => {
       if (host.isConnected) keeps(host, "data-lf-state", "shelve");
     };
     if (document.body.dataset.lfPresented === "1") {
       mark();
-      return;
+      return Component.noop;
     }
     const observer = new MutationObserver(() => {
       if (document.body.dataset.lfPresented !== "1") return;
@@ -691,6 +691,7 @@ const MarkSettled = Mount.make("MarkSettled", {}, (node) =>
     yield* Effect.never.pipe(
       Effect.ensuring(Effect.sync(() => observer.disconnect())),
     );
+    return Component.noop;
   }),
 );
 

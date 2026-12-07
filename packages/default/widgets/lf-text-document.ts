@@ -1083,7 +1083,6 @@ class Readings {
   // Whether the rows stand: a document the page doesn't show draws them later
   // (`drawLater`).
   built = false;
-  stood = false;
   /** The text the listing draws. */
   lines: Lines = { text: [], endings: [] };
   // The line each run starts on, counted as the runs are made or regrouped (`fill`,
@@ -1567,18 +1566,11 @@ class Readings {
   settle(value: DrawnValue) {
     if (value === undefined || this.signal.aborted) return;
     this.host.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
-    this.stand();
     this.measure();
     if (this.#waiting?.value === value) {
       this.#waiting.done();
       this.#waiting = null;
     }
-  }
-
-  // Marks the first built drawing as standing; `Seat` owns `data-lf-rendered` on the host.
-  stand() {
-    if (!this.built || this.stood) return;
-    this.stood = true;
   }
 
   // Measured once drawn, since until then the host wears the source face
@@ -1659,7 +1651,6 @@ class Readings {
       };
       if (value === this.named) {
         write();
-        this.stand();
         this.measure();
       } else {
         const named = new Promise<void>((done) => {
@@ -2147,6 +2138,7 @@ export const TextDocument = Html.component({
       : [listing];
     return h.figure
       .class("lf-text-document-view")
+      .attr("hidden", drawn === undefined ? "" : undefined)
       .attr("data-lf-all", all ? "" : undefined)
       .attrs(preview ? {} : marks("document", file))
       .onMount(

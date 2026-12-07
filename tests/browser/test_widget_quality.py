@@ -68,10 +68,9 @@ def test_package_render_check_names_the_import_a_module_fails_to_link(
     tmp_path, browser, monkeypatch
 ):
     """A widget module that imports a name the imported module doesn't export fails to
-    link, so the page of worked examples says it cannot start. The check ends when the
-    page says so and reports the page's reason, which quotes the browser's message
-    naming the module and the name. A wait that ran to its deadline would instead
-    name the stage the page never reached."""
+    link, so its seat reports the browser's link error. The check ends promptly without
+    waiting for a timeout and reports the failure naming the widget, module, and
+    missing export."""
     package = tmp_path / "package"
     made = CliRunner().invoke(
         cli_model.cli, ["package", "init", str(package), "--widget", "lf-unlinked"]
@@ -101,7 +100,7 @@ export default defineWidget("lf-unlinked", Unlinked);
     [finding] = render_command_model.widget_quality(package).findings
     assert finding.code == "unreadable-examples"
     error = finding.values["error"]
-    assert error.startswith("the runtime could not start: "), error
+    assert "<lf-unlinked" in error and "no progress in" not in error, error
     assert "/runtime/portable-api.js" in error and "notExported" in error, error
 
 

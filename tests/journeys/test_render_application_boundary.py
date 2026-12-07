@@ -353,7 +353,7 @@ def test_thread_presentation_waits_for_its_own_widgets_only(browser, serve):
           // Said from inside the widget, the work is its preparation.
           const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
           const pageLocal = document.querySelector('#page-local');
-          (pageLocal.shadowRoot ?? pageLocal)
+          (pageLocal.shadowRoot ?? pageLocal.querySelector('button') ?? pageLocal)
             .dispatchEvent(new PendingTaskEvent(pagePreparation.promise));
           window.whenLeafPresented = presentation.whenApplicationPresented;
           window.whenLeafRegionsPresented =

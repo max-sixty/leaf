@@ -240,21 +240,21 @@ def test_an_inline_patch_stays_readable_until_its_drawing_arrives(
     )
     page = context.new_page()
     boot = []
-    page.route("**/leaf.js", lambda route: boot.append(route))
+    page.route("**/widgets/lf-diff.js", lambda route: boot.append(route))
     try:
-        with page.expect_request("**/leaf.js"):
+        with page.expect_request("**/widgets/lf-diff.js"):
             page.goto(serve(FIRST_PAINT_PAGE), wait_until="commit")
         displayed(page)
-        assert boot, "the runtime was not held"
+        assert boot, "the diff widget module was not held"
         # First paint can precede later patches; measure their complete authored input.
         page.wait_for_function("document.readyState !== 'loading'")
-        sources = page.locator("lf-diff > pre")
+        sources = page.locator("lf-diff pre")
         expect(sources).to_have_count(6)
         for source in sources.all():
             expect(source).to_be_visible()
             expect(source).to_contain_text("diff --git")
-        expect(page.locator("#single > lf-diff-note")).to_be_visible()
-        note_width = page.locator("#single > lf-diff-note").evaluate(
+        expect(page.locator("#single lf-diff-note")).to_be_visible()
+        note_width = page.locator("#single lf-diff-note").evaluate(
             "note => note.getBoundingClientRect().width"
         )
         boot.pop().continue_()

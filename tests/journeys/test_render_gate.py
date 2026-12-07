@@ -989,13 +989,16 @@ def test_the_render_gate_requires_a_defined_element(
     )
 
     failures = render_gate_model.render_version(
-        browser, serve(page, packages=(*EXAMPLE_PACKAGES, "./.leaf"))
+        browser.unwatched, serve(page, packages=(*EXAMPLE_PACKAGES, "./.leaf"))
     ).failures
 
     assert not [f for f in failures if "custom-note" in f.at], failures
-    assert any(f.code == "page-error" and "lf-undefined" in str(f) for f in failures), (
-        failures
-    )
+    assert any(
+        f.code == "console-error"
+        and "lf-undefined" in str(f)
+        and "defineWidget" in str(f)
+        for f in failures
+    ), failures
 
 
 def test_the_render_gate_reads_widgets_in_the_page_and_in_replies_alike(

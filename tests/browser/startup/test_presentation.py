@@ -177,23 +177,24 @@ def test_a_projected_external_link_wears_the_mark_its_href_earns(browser, serve)
     module = serve.page_dir / "page" / "widgets" / "lf-feed.js"
     module.parent.mkdir(parents=True, exist_ok=True)
     module.write_text("""
-import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
+import { Component, Effect, Equal, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
 import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
 
+const RefSchema = Schema.declare((value) => true);
 const ReportDrawn = Mount.make(
   'test/FeedLinkDrawn',
-  { args: { value: Schema.String } },
+  { args: { token: RefSchema } },
   (node, initial, changes) =>
     Effect.sync(() => {
       node.closest('lf-feed')?.dispatchEvent(
-        new CustomEvent('drawn', { detail: { value: initial.value } }),
+        new CustomEvent('drawn', { detail: { value: initial.token.value } }),
       );
     }).pipe(
       Effect.andThen(
-        Stream.runForEach(Stream.drop(changes, 1), ({ value }) =>
+        Stream.runForEach(Stream.drop(changes, 1), ({ token }) =>
           Effect.sync(() => {
             node.closest('lf-feed')?.dispatchEvent(
-              new CustomEvent('drawn', { detail: { value } }),
+              new CustomEvent('drawn', { detail: { value: token.value } }),
             );
           }),
         ),
@@ -214,11 +215,12 @@ const FeedLinks = Html.component({
   init: () => null,
   update: {},
   view: (h) => {
-    const list = Array.isArray(h.props.value) ? h.props.value : [];
-    const seen = list.map(({ key, value }) => `${key}:${value}`).join('|');
+    const raw = h.props.value ?? null;
+    const list = Array.isArray(raw) ? raw : [];
+    const token = Equal.byReferenceUnsafe({ value: raw });
     return h.div
       .style({ display: 'contents' })
-      .onMount(ReportDrawn({ value: seen }))
+      .onMount(ReportDrawn({ token }))
       .children(
         list.map(({ key, value }) =>
           h.p

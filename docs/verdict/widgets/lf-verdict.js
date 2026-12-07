@@ -19,15 +19,13 @@ const Verdict = Html.component({
   init: () => ({}),
   update: {
     Chose: ($, { value, label }) =>
-      $.props.state?.decide?.available
-        ? $.run(
-            RecordAction.make({
-              verb: "decide",
-              detail: { value },
-              says: `Chose “${label}”`,
-            }).pipe(Command.asNoop),
-          )
-        : $.model,
+      $.run(
+        RecordAction.make({
+          verb: "decide",
+          detail: { value },
+          says: `Chose “${label}”`,
+        }).pipe(Command.asNoop),
+      ),
   },
   view: (h) => {
     const decide = h.props.state?.decide;

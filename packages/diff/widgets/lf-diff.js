@@ -151,7 +151,7 @@ import { layoutPx } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { ensureSyntaxLanguage } from "/runtime/lib/syntax-tokens.js";
 import { describeFailure } from "/runtime/lib/exception.js";
-import { reportFailure } from "/runtime/lib/failure.js";
+import { failSoft, reportFailure } from "/runtime/lib/failure.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   applyPatch,
@@ -2131,10 +2131,16 @@ const Itself = strictRef((_value)                    => true);
 // once every wanted file is drawn from its current parse (`marked`), so Leaf stamps the
 // marks with the value they show. `Seat` owns `data-lf-rendered` and `data-lf-failed`
 // on `<lf-diff>`.
+const Refusal = Schema.Struct({
+  key: Schema.String,
+  message: Schema.String,
+  text: Schema.NullOr(Schema.String),
+});
 const Present = Mount.makeStream(
   "PresentDiff",
   {
     args: {
+      refusal: Schema.NullOr(Refusal),
       failures: Schema.Array(Failure),
       marked: Schema.NullOr(Schema.String),
       value: Itself,
@@ -2147,6 +2153,12 @@ const Present = Mount.makeStream(
         const host = foot.closest("lf-diff") ;
         let previous                     = null;
         const show = (next             ) => {
+          if (next.refusal && previous?.refusal?.key !== next.refusal.key)
+            failSoft(
+              host,
+              new Error(next.refusal.message),
+              next.refusal.text ?? undefined,
+            );
           const reported = new Set(previous?.failures.map(({ key }) => key));
           for (const { key, message } of next.failures)
             if (!reported.has(key)) reportFailure(host, new Error(message));
@@ -3001,19 +3013,9 @@ function view(h   , props           , model           ) {
       }),
     );
   const drawn = failed
-    ? // The box quotes a patch text; a manifest or two compared texts have none to
-      // quote. It lasts until another source draws.
-      body.children(
-        h.div
-          .key("failed")
-          .class("lf-error")
-          .attr("data-lf-gen", "1")
-          .children(
-            `<lf-diff> failed: ${failed.message}`,
-            failed.text ? h.pre.children(failed.text) : null,
-          ),
-        files(h, props, model, derived, places),
-      )
+    ? // Whole-diff refusals report through `failSoft` in `PresentDiff`, so `Seat`
+      // owns the `.lf-error` box and `data-lf-failed` / `data-lf-rendered` marks.
+      body.children(files(h, props, model, derived, places))
     : !ready
       ? // Until the files stand drawn, the author's children stand where they wrote
         // them, after the body, while `HoldPresentation` holds Leaf's presentation on
@@ -3045,7 +3047,14 @@ function view(h   , props           , model           ) {
             .key("foot")
             .onMount(
               Present({
-                failures: failuresOf(props, derived),
+                refusal: failed
+                  ? {
+                      key: `\n${failed.message}`,
+                      message: failed.message,
+                      text: failed.text,
+                    }
+                  : null,
+                failures: failed ? [] : failuresOf(props, derived),
                 marked: derived.settled
                   ? joined(
                       derived.entries.map(

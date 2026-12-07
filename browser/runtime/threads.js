@@ -152,7 +152,6 @@ export const ThreadCards = Html.component({
       }),
     );
     if (h.props.class) el = el.class(h.props.class);
-    else el = el.style({ display: "contents" });
     return el;
   },
 });

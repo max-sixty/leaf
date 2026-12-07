@@ -127,7 +127,7 @@ export function drawAuthored     (
 
    ,
 ) {
-  let box = h.div.attr("data-lf-authored", "");
+  let box = h.span.attr("data-lf-authored", "");
   if (options?.key !== undefined) box = box.key(options.key);
   if (options?.class) box = box.class(options.class);
   box = box.style(options?.style ?? FRAME_CLAIMS);

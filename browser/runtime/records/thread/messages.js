@@ -743,9 +743,9 @@ function releaseAuthored(key        , view                  ) {
   const winner = authoredHolders.get(key);
   const island = adoptedIslands.get(key);
   if (nextDraws.length && winner && winner !== view && island?.container.isConnected) {
-    const body = winner.node?.querySelector(":scope > .lf-msg-body");
-    if (body?.isConnected && island.container.parentNode !== body) {
-      leadChildren(body, [island.container]);
+    const slot = winner.node?.querySelector(":scope > .lf-msg-body > [data-lf-island]");
+    if (slot?.isConnected && island.container.parentNode !== slot) {
+      leadChildren(slot, [island.container]);
     }
   }
   queueMicrotask(retireDisconnectedIslands);
@@ -1010,8 +1010,8 @@ export class MessageHandle                             {
       });
     const holds = this.#hold(model);
     const container = holds ? authoredMessage(model).container : null;
-    const body = this.node?.querySelector(":scope > .lf-msg-body");
-    if (container && container.parentNode !== body) this.#authoredTake++;
+    const slot = this.node?.querySelector(":scope > .lf-msg-body > [data-lf-island]");
+    if (container && container.parentNode !== slot) this.#authoredTake++;
     if (editor && model.body.drawing && !this.#drawing) {
       this.#drawing = document.createElement("span");
       this.#drawing.className = "lf-drawing-reference";

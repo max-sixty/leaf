@@ -88,6 +88,7 @@ import { createStateAtom,               } from "./state-atom.js";
 
 
 
+
 /** Any Effect UI element `Renderer.Ref` (`Renderer.Ref` is invariant in its node type). */
 
 
@@ -353,11 +354,13 @@ export function bindDrawnScope     (
 
 
 
+
   {
   const { when: scopeWhen, rows, ...rest } = scope;
   const boundScopeWhen = bindWhen(scopeWhen);
   return {
     ...rest,
+    identity: scope,
     ...(boundScopeWhen !== undefined && { when: boundScopeWhen }),
     rows: rows.map((written) => {
       const { message, control, bindingBadge, when, routes, ...row } = written;

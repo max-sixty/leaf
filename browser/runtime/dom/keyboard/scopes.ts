@@ -725,9 +725,9 @@ function detachScope(element: Element, scope: Scope | null | undefined) {
 function declaredScope(
   title: string | null,
   rows: readonly Command[],
-  options: ScopeOptions | ((get: AtomRead) => boolean) | undefined,
+  options: (ScopeOptions & { identity?: object }) | ((get: AtomRead) => boolean) | undefined,
 ) {
-  const { when, escape, ready, claims } =
+  const { when, escape, ready, claims, identity } =
     typeof options === "function" ? { when: options } : (options ?? {});
   if (escape !== undefined && escape !== "inner")
     throw new TypeError(
@@ -742,6 +742,7 @@ function declaredScope(
     escape,
     ready,
     claims,
+    ...(identity !== undefined && { identity }),
   };
 }
 
@@ -980,7 +981,7 @@ function hearCommands(element: Element) {
 // shares its identity, so the scopes around a place count its commands once.
 function capabilityOf(declaration: Scope): CommandCapability {
   const capability = Object.freeze({
-    scope: { ...declaration, identity: Object.freeze({}) },
+    scope: { ...declaration, identity: declaration.identity ?? Object.freeze({}) },
   });
   commandScopeCapabilities.add(capability);
   return capability;

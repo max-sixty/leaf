@@ -1335,13 +1335,15 @@ const Probe = Html.component({
 
 export default defineWidget('lf-held-probe', Probe);
 """
+    held_page = SUGGESTION_PAGE.replace(
+        '<main class="layout-column">',
+        '<main class="layout-column"><lf-held-probe id="held-probe"></lf-held-probe>',
+    )
+    assert 'id="held-probe"' in held_page
     page = open_page(
         browser,
         serve(
-            SUGGESTION_PAGE.replace(
-                "<main>",
-                '<main><lf-held-probe id="held-probe"></lf-held-probe>',
-            ),
+            held_page,
             layer_registry={"lf-held-probe": entry},
             layer_widgets={"lf-held-probe.js": module},
         ),

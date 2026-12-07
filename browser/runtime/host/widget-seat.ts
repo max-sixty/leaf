@@ -39,6 +39,7 @@ import { sameFields, share } from "../base/snapshot.js";
 import { drawingWidget } from "../base/widget-roots.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { failSoft, placesFailure, reportFailure } from "../lib/failure.js";
+import { controllerOf, takeDrawing } from "./widget-controller.js";
 import { PENDING_TASK, type PendingTaskEvent } from "../lib/pending-task.js";
 import { layoutChanged } from "../lib/widget-events.js";
 import {
@@ -576,8 +577,8 @@ function createSeatController(initialNode: SourceElement): SeatController {
   });
 
   const hostStateAtom = Atom.make((get): SeatHostState => {
-    const status = get(statusAtom);
     const softFailure = get(softFailureAtom);
+    const status: SeatStatus = softFailure ? "failed" : get(statusAtom);
     const node = get(sourceAtom);
     const id = node.attrs.id ?? "";
     const decl = registry[node.tag];
@@ -679,16 +680,16 @@ function createSeatController(initialNode: SourceElement): SeatController {
     registerCommitted(activeHost, () => nextKeeper.committed());
 
     // Every mounted Seat attaches a presentation region so `whenApplicationPresented()`
-    // waits for lazy widget imports and any `HoldPresentation()` holds, using the widget's
-    // canonical `widget:${id}:render` region for page-level id'd widgets.
-    const regionName =
-      scope.kind === "page" && id
-        ? `widget:${id}:render`
-        : `seat:${currentNode.tag}:${++seatRegions}`;
-    renderRegion =
-      scope.kind === "page" && id
-        ? attachWidgetPresentation(id, "render")
-        : attachApplicationPresentation(regionName);
+    // and thread-scoped `whenWidgetsPresented()` wait for lazy widget imports and any
+    // `HoldPresentation()` holds, using the canonical `widget:${id}:render` region for
+    // every named non-exhibit widget (page and message scopes alike).
+    const namedWidget = !currentNode.inExhibit && Boolean(id);
+    const regionName = namedWidget
+      ? `widget:${id}:render`
+      : `seat:${currentNode.tag}:${++seatRegions}`;
+    renderRegion = namedWidget
+      ? attachWidgetPresentation(id, "render")
+      : attachApplicationPresentation(regionName);
     syncReadiness();
     if (hasInputs) {
       leaveData = joinDataDelivery(regionName);
@@ -701,14 +702,16 @@ function createSeatController(initialNode: SourceElement): SeatController {
     activeHost.addEventListener(
       PENDING_TASK,
       (event) => {
-        const origin = event.composedPath()[0];
-        if (
-          origin === activeHost ||
-          (origin instanceof Node &&
-            !(origin instanceof Element && seatControllers.has(origin)) &&
-            drawingWidget(origin) === activeHost)
-        ) {
+        // Direct host drawings (`origin === activeHost`) belong to this Seat's render
+        // region; descendant pending tasks belong to `widget-controller.ts`
+        // (`widget:${id}:preparation`). Forward detached descendant events here since
+        // they cannot bubble out to `document` until the island connects.
+        if (event.composedPath()[0] === activeHost) {
+          takeDrawing(event);
           holdPresentation((event as PendingTaskEvent).complete);
+        } else if (!activeHost.isConnected) {
+          takeDrawing(event);
+          controllerOf(activeHost).prepare((event as PendingTaskEvent).complete);
         }
       },
       { signal: drawnAbort.signal },
@@ -914,7 +917,7 @@ const drawFallbackCarry = (
   settledWaiting: boolean,
   commitSeq: number,
 ) =>
-  h.div
+  h.span
     .attr("data-lf-authored", "")
     .attr("data-lf-flow", isFlowNode(node) ? "" : undefined)
     .style({ display: "contents" })
@@ -1050,7 +1053,7 @@ const drawSeatHost = (
       props: { controller, node },
     }),
     hostState.softFailure
-      ? h.div
+      ? h.span
           .key("soft-failure")
           .attr("data-lf-gen", "1")
           .style({ display: "contents" })

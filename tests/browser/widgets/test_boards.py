@@ -242,11 +242,12 @@ def test_a_keyboard_move_keeps_the_card_in_view(
     page.emulate_media(reduced_motion=reduced_motion)
     resized(page, width, 500)
     board = page.locator("#crowd")
+    board_scroll = board.locator(".lf-board-scroll")
     card = page.locator("#sq-card-0")
     grip = card.locator(".lf-grip")
 
     if axis == "column":
-        assert board.evaluate("el => el.scrollWidth > el.clientWidth"), (
+        assert board_scroll.evaluate("el => el.scrollWidth > el.clientWidth"), (
             "the board fits, so the keyboard move has no hidden column to reveal"
         )
     elif axis == "row":
@@ -282,7 +283,7 @@ def test_a_keyboard_move_keeps_the_card_in_view(
         # A move along side-by-side columns travels the board's own scrollport; a move
         # down a column, or along stacked columns, travels the document.
         if axis == "column":
-            scroll_settled(page, scroller="#crowd", axis="x")
+            scroll_settled(page, scroller="#crowd .lf-board-scroll", axis="x")
         else:
             scroll_settled(page)
         page.wait_for_function(placement, arg=where)
@@ -349,8 +350,9 @@ def test_a_sideways_board_keeps_a_card_s_words_whole(browser, serve, subtests):
             const measure = box.width - parseFloat(style.paddingLeft)
                 - parseFloat(style.paddingRight) - parseFloat(style.borderLeftWidth)
                 - parseFloat(style.borderRightWidth);
+            const scroller = board.querySelector('.lf-board-scroll') ?? board;
             return { broken,
-                     scrolls: board.scrollWidth - board.clientWidth,
+                     scrolls: scroller.scrollWidth - scroller.clientWidth,
                      widths: columns.map((c) => c.getBoundingClientRect().width),
                      measure,
                      titleMeasure: measure - parseFloat(getComputedStyle(card, '::before').width) };
@@ -376,13 +378,13 @@ def test_a_sideways_board_keeps_a_card_s_words_whole(browser, serve, subtests):
         # The browser scrolls a sideways board only far enough to show the focused 30px
         # grip, which at a narrow width left the card's words cut off at the board's edge.
         resized(page, SIDEWAYS, 500)
-        assert page.locator("#crowd").evaluate(
+        assert page.locator("#crowd .lf-board-scroll").evaluate(
             "el => el.scrollWidth > el.clientWidth"
         ), "the board fits, so Tab has no hidden card to reveal"
         # A restored focus is not an arrival: it leaves the board where the user put it.
         assert page.evaluate(
             """() => {
-              const board = document.querySelector('#crowd');
+              const board = document.querySelector('#crowd .lf-board-scroll');
               const before = board.scrollLeft;
               document.querySelector('#sq-card-5 .lf-grip').focus({preventScroll: true});
               return board.scrollLeft === before;
@@ -414,7 +416,7 @@ def test_a_sideways_board_keeps_a_card_s_words_whole(browser, serve, subtests):
         page.keyboard.press("Escape")
 
     with subtests.test("dragging a card to the edge auto-scrolls the sideways board"):
-        board = page.locator("#crowd")
+        board = page.locator("#crowd .lf-board-scroll")
         board.evaluate("el => { el.scrollLeft = 0; }")
         box = board.bounding_box()
         grip = page.locator("#sq-card-0 .lf-grip").bounding_box()
@@ -423,7 +425,9 @@ def test_a_sideways_board_keeps_a_card_s_words_whole(browser, serve, subtests):
         page.mouse.move(
             box["x"] + box["width"] - 8, grip["y"] + grip["height"] / 2, steps=5
         )
-        page.wait_for_function("() => document.querySelector('#crowd').scrollLeft > 0")
+        page.wait_for_function(
+            "() => document.querySelector('#crowd .lf-board-scroll').scrollLeft > 0"
+        )
         page.keyboard.press("Escape")
         page.mouse.up()
 
@@ -768,8 +772,9 @@ def test_a_phone_board_stacks_its_columns_and_moves_a_card_by_its_destination_bu
         const box = board.getBoundingClientRect();
         const columns = [...board.querySelectorAll('lf-column')]
           .map(column => column.getBoundingClientRect());
+        const scroller = board.querySelector('.lf-board-scroll') ?? board;
         return {board: box, columns,
-                scrolls: board.scrollWidth > board.clientWidth};
+                scrolls: scroller.scrollWidth > scroller.clientWidth};
     }"""
     measured = page.locator("#crowd").evaluate(columns_of)
     board = measured["board"]

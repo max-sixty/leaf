@@ -187,9 +187,16 @@ export const bindsInputAttrs = (
 ): boolean =>
   bindingAttributes(declaration).some((attribute) => Boolean(attrs[attribute]));
 
-const dataRead = applicationState.select(
-  (root) => root.data.version !== null || root.phase === "offline",
-);
+const pageOffline = applicationState.select((root) => root.phase === "offline");
+const dataVersion = applicationState.select((root) => root.data.version);
+// Gate `waitingData` on the exact `deliveries` boundary `deliveredSource` uses so a
+// data-bound widget never exits waitingData before `notifyDataSubscribers()` delivers
+// the accepted snapshot.
+const deliveredDataRead = Atom.make((get) => {
+  if (get(pageOffline.atom)) return true;
+  get(deliveries);
+  return get.once(dataVersion.atom) !== null;
+});
 
 /** Whether a widget with `tag` and `attrs` binds a page data source while the page has
  *  not yet read initial data. */
@@ -201,7 +208,7 @@ export function awaitsDataAttrs(
   return (
     Object.values<InputDeclaration>(registry[tag]?.inputs ?? {}).some(
       (declaration) => declaration.source && Boolean(attrs[declaration.source]),
-    ) && !get(dataRead.atom)
+    ) && !get(deliveredDataRead)
   );
 }
 

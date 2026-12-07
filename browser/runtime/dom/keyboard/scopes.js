@@ -725,9 +725,9 @@ function detachScope(element         , scope                          ) {
 function declaredScope(
   title               ,
   rows                    ,
-  options                                                         ,
+  options                                                                                   ,
 ) {
-  const { when, escape, ready, claims } =
+  const { when, escape, ready, claims, identity } =
     typeof options === "function" ? { when: options } : (options ?? {});
   if (escape !== undefined && escape !== "inner")
     throw new TypeError(
@@ -742,6 +742,7 @@ function declaredScope(
     escape,
     ready,
     claims,
+    ...(identity !== undefined && { identity }),
   };
 }
 
@@ -980,7 +981,7 @@ function hearCommands(element         ) {
 // shares its identity, so the scopes around a place count its commands once.
 function capabilityOf(declaration       )                    {
   const capability = Object.freeze({
-    scope: { ...declaration, identity: Object.freeze({}) },
+    scope: { ...declaration, identity: declaration.identity ?? Object.freeze({}) },
   });
   commandScopeCapabilities.add(capability);
   return capability;

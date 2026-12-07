@@ -532,7 +532,7 @@ class MapFit {
     const markers = this.#markers;
     const [first] = this.#destinations;
     if (!first || getComputedStyle(markers).display === "none") {
-      this.#nav.removeAttribute("data-lf-compact");
+      keeps(this.#nav, "data-lf-compact", null);
       this.#measured = [];
       this.#write();
       this.#standLens();

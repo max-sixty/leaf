@@ -194,7 +194,7 @@ export function wrapSeatedBox(tag        , Inner                         ) {
           h.props.authoredChildren ?? [],
         );
       }
-      return h.div
+      return h.span
         .attr("data-lf-gen", "1")
         .attr("data-lf-seat", "")
         .attr("data-lf-flow", h.props.flow ? "" : undefined)

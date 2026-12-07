@@ -570,7 +570,7 @@ export const Suggestion = Html.component({
     const available = Boolean(decide?.available);
     const undoable = Boolean(decide && "undoable" in decide && decide.undoable);
     const children = h.props.children ?? [];
-    return h.div
+    return h.span
       .attr("data-lf-authored", "")
       .style({ display: "contents" })
       .onMount(

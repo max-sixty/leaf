@@ -407,6 +407,32 @@ const MessageNode = Mount.makeStream(
     ),
 );
 
+// Dedicated slot for an authored message's adopted island container so Effect UI never
+// mixes `.children()` and `adoptNodes` on the same `.lf-msg-body` element.
+const IslandHost = Mount.make(
+  "ThreadMessages.island",
+  {
+    args: {
+      holds: Schema.NullOr(NodesSchema),
+      take: Schema.Number,
+    },
+  },
+  (slot: HTMLElement, _args, changes) =>
+    adoptNodes(
+      slot,
+      Stream.map(changes, ({ holds }) => {
+        queueMicrotask(retireDisconnectedIslands);
+        return { nodes: holds ?? [] };
+      }),
+    ).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          queueMicrotask(retireDisconnectedIslands);
+        }),
+      ),
+    ),
+);
+
 // A message's body reports its exposure to read tracking (read.js) as the version it
 // draws, and holds an open rewrite's editor, a retained node, in the room the message's
 // words take (message-edit.js), placed as every retained node is (`adoptNodes`). The
@@ -738,6 +764,7 @@ function messageView(
         : null,
       h.span.class("lf-msg-control-room").children(controlsView(h, row)),
     );
+  const authoredSlot = !row.editor && row.body.authored;
   const body = h.div
     .key(row.editor ? "editing" : "body")
     .class("lf-msg-body", row.body.kind === "suggestion" && "lf-suggest-body")
@@ -752,18 +779,28 @@ function messageView(
         },
         holds: row.editor
           ? [row.editor.node, ...(row.editor.drawing ? [row.editor.drawing] : [])]
-          : row.island
-            ? [row.island.container]
-            : null,
-        take: row.island?.take ?? 0,
+          : null,
+        take: 0,
       }),
     )
     .children(
-      row.editor || row.island
+      row.editor
         ? []
         : [
-            ...wordsView(h, row),
-            row.body.drawing
+            authoredSlot
+              ? h.span
+                  .key("island")
+                  .attr("data-lf-island", "")
+                  .style({ display: "contents" })
+                  .onMount(
+                    IslandHost({
+                      holds: row.island ? [row.island.container] : null,
+                      take: row.island?.take ?? 0,
+                    }),
+                  )
+              : null,
+            ...(row.island ? [] : wordsView(h, row)),
+            row.body.drawing && !row.island
               ? h.span
                   .key("drawing")
                   .class("lf-drawing-reference")

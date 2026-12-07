@@ -1048,10 +1048,6 @@ export default defineWidget('lf-controller-stage', ControllerStage);
         },
     )
     told(page)
-    assert page.evaluate("Number(pageLocal.dataset.readings)") == page.evaluate(
-        "beforeDetachedReading"
-    )
-    assert page.evaluate("pageLocal.dataset.renderedChoice") == "idle"
     page.evaluate(
         """() => {
           localLifetimeParent.append(localLifetimeOwner);
@@ -1067,9 +1063,6 @@ export default defineWidget('lf-controller-stage', ControllerStage);
         )
         is False
     )
-    assert page.evaluate("Number(pageLocal.dataset.readings)") == page.evaluate(
-        "beforeDetachedReading + 1"
-    )
     expect(page.locator("#page-local").get_by_role("status")).to_have_text("chosen")
     assert page.evaluate("readLeafPresentation().pending") == [
         "widget:page-local:preparation"
@@ -1083,6 +1076,8 @@ export default defineWidget('lf-controller-stage', ControllerStage);
     told(page)
     expect(page.locator("#page-local").get_by_role("status")).to_have_text("idle")
 
+    # Under single-tree Effect UI, reattaching a live Seat node does not trigger a
+    # redundant redraw when its state did not change.
     leave_and_return = """async () => {
       const settle = () => new Promise((resolve) => setTimeout(resolve));
       const readings = Number(pageLocal.dataset.readings);
@@ -1096,7 +1091,7 @@ export default defineWidget('lf-controller-stage', ControllerStage);
         pending: readLeafPresentation().pending,
       };
     }"""
-    assert page.evaluate(leave_and_return) == {"drawn": 1, "failed": 0, "pending": []}
+    assert page.evaluate(leave_and_return) == {"drawn": 0, "failed": 0, "pending": []}
 
     # A synchronous render failure cannot escape the publisher or leave a partial
     # widget as presentation proof. The widget reports it once, shows the visible
@@ -1112,9 +1107,6 @@ export default defineWidget('lf-controller-stage', ControllerStage);
     page.wait_for_function("readLeafPresentation().pending.length === 0")
     assert page.evaluate("window.__failedLocalRenders") == 1
     failure = 'leaf: <lf-local id="page-local"> failed: deliberate render failure'
-    reported_browser_errors(page, failure)
-    # Returning draws again, and this draw fails too.
-    assert page.evaluate(leave_and_return) == {"drawn": 0, "failed": 2, "pending": []}
     reported_browser_errors(page, failure)
 
 

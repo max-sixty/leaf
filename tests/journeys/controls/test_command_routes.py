@@ -18,7 +18,11 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 
 def _keyboard_hint_module(*, widget_badge: bool) -> str:
-    badge_expr = "'.apply-badge'" if widget_badge else "null"
+    badge_expr = (
+        "() => document.querySelector('#probe .apply-badge')"
+        if widget_badge
+        else "null"
+    )
     badge_node = (
         "h.kbd.class('lf-key-badge apply-badge').attr('aria-hidden', 'true')"
         ".style({ right: 'calc(100% + 4px)', top: '0' }),"
@@ -104,32 +108,8 @@ const KeyboardProbe = Html.component({{
           id: 'probe.apply',
           keys: ['x'],
           contextKeys: ['1'],
-          control: '.apply-btn',
-          bindingBadge: {badge_expr},
-          title: 'Apply the operation',
-          when: model.allowed,
-        }},
-        {{
-          id: 'probe.quiet',
-          keys: ['q'],
-          control: '.quiet-btn',
-          title: 'Activate without an inline hint',
-        }},
-      ],
-    }};
-    const editorScope = {{
-      title: 'In the command probe',
-      rows: [
-        {{
-          id: 'probe.apply',
-          keys: ['x'],
-          contextKeys: ['1'],
           control: () => document.querySelector('#probe .apply-btn'),
-          bindingBadge: {
-        "() => document.querySelector('#probe .apply-badge')"
-        if widget_badge
-        else "null"
-    },
+          bindingBadge: {badge_expr},
           title: 'Apply the operation',
           when: model.allowed,
         }},
@@ -143,9 +123,9 @@ const KeyboardProbe = Html.component({{
     }};
     return h.div
       .style({{ display: 'contents' }})
-      .onMount(OuterScope({{}}))
       .onMount(Contribute({{ keys: scope }}))
       .children(
+        h.span.attr('hidden', '').onMount(OuterScope({{}})),
         h.span
           .key(`seat-${{model.seatKey}}`)
           .attrs(offerAttributes('span', ''))
@@ -162,7 +142,7 @@ const KeyboardProbe = Html.component({{
         h.input
           .attrs(offerAttributes('input', ''))
           .attr('aria-label', 'Practice note')
-          .onMount(Contribute({{ keys: editorScope }})),
+          .onMount(Contribute({{ keys: scope }})),
         h.output.attrs(offerAttributes('output', '')).children(model.output),
         h.button
           .attrs(offerAttributes('button', ''))
@@ -241,7 +221,6 @@ const RouteProbe = Html.component({{
   view: (h, model) =>
     h.div
       .style({{ display: 'contents' }})
-      .onMount(OuterScope({{}}))
       .onMount(
         Contribute({{
           keys: {{
@@ -273,6 +252,7 @@ const RouteProbe = Html.component({{
         }}),
       )
       .children(
+        h.span.attr('hidden', '').onMount(OuterScope({{}})),
         h.span
           .attrs(offerAttributes('span', ''))
           .style({{ display: 'inline-block', position: 'relative', marginLeft: '24px' }})

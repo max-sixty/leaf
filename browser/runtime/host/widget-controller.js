@@ -138,7 +138,7 @@ function createWidgetController(owner         ) {
       batch.completion = completion;
       preparation = { completion };
       holdPreparation(promise);
-      presentPreparation(prepared(), preparation);
+      if (owner.isConnected) presentPreparation(prepared(), preparation);
       const clear = () => {
         if (preparationBatch?.completion === completion) preparationBatch = null;
       };
@@ -214,11 +214,19 @@ function announceDrawing(element         , complete                      ) {
   Promise.resolve(complete).then(done, done);
 }
 
+// Drawing events a `Seat` already claimed directly on its host element (`origin === host`),
+// so document-level preparation never double-claims them.
+const drawingsTaken = new WeakSet       ();
+export const takeDrawing = (event       ) => {
+  drawingsTaken.add(event);
+};
+
 // Drawing announced from a widget Mount or undeclared custom element: the nearest
 // captured widget the event passed through holds its preparation on it (`prepare`).
 // Where it passed through none, the page holds a region of that element's on it, so the
 // page still reads as presented only once the drawing is in.
 document.addEventListener(PENDING_TASK, (event) => {
+  if (drawingsTaken.has(event)) return;
   const owner = widgetOn(event);
   if (owner) return void controllerOf(owner).prepare(event.complete);
   const [origin] = event.composedPath();

@@ -1857,7 +1857,7 @@ def test_another_auto_popover_can_dismiss_a_gloss_before_its_open_is_reported(
     expect(mark).to_have_attribute("aria-expanded", "true")
     card.evaluate("""card => {
       card.hidePopover();
-      card.parentElement.querySelector('button').click();
+      card.closest('lf-gloss').querySelector('button').click();
     }""")
     expect(card).to_be_visible()
     expect(mark).to_have_attribute("aria-expanded", "true")

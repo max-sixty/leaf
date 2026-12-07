@@ -1609,7 +1609,6 @@ export default defineWidget("lf-outer-board", OuterBoard);
             """() => { void window.__lfCheckApi().then(({controllerOf}) => {
               const widget = document.querySelector('#outer');
               const detail = {unit: 'outer-card', value: 'outer-done', rank: '0i'};
-              document.getElementById(detail.value).append(document.getElementById(detail.unit));
               controllerOf(widget).dispatch({kind: 'action', verb: 'move', detail});
             }); }"""
         )
@@ -1618,7 +1617,6 @@ export default defineWidget("lf-outer-board", OuterBoard);
         """() => { void window.__lfCheckApi().then(({controllerOf}) => {
           const widget = document.querySelector('#inner');
           const detail = {unit: 'inner-card', value: 'inner-done', rank: '0i'};
-          document.getElementById(detail.value).append(document.getElementById(detail.unit));
           controllerOf(widget).dispatch({kind: 'action', verb: 'move', detail});
         }); }"""
     )

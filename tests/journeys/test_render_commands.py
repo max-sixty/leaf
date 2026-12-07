@@ -1010,6 +1010,14 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
     )
     expect(shot.locator(".lf-error")).to_have_count(0)
     expect(slider).to_be_focused()
+    # Wait for HoldPresentation and async image decoding after recovery from refusal.
+    render_checks_model.rendered(page)
+    expect(shot.locator(".lf-shotframe img").first).to_have_js_property(
+        "naturalWidth", 1200
+    )
+    expect(shot.locator(".lf-shotframe img").last).to_have_js_property(
+        "naturalWidth", 1200
+    )
     # At 100% the 1200 px captures taken at 2× stand 600 CSS px wide.
     assert shot.locator(".lf-shotframe img").evaluate_all(
         """images => images.map(image =>

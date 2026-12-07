@@ -211,7 +211,7 @@ lf-suggestion:has(
       wbr,
       :where([data-lf-inline])
     ),
-  div
+  [data-lf-authored]
     > :is(lf-old, lf-new)
     > :not(
       a,
@@ -275,7 +275,7 @@ lf-suggestion:has(
 ) {
   display: block;
   & > :is(lf-old, lf-new),
-  & div > :is(lf-old, lf-new) {
+  & [data-lf-authored] > :is(lf-old, lf-new) {
     display: block;
     /* A framed box that starts or ends the slot, such as an options group, stands
        clear of the tint's edge (`--lf-clear`) rather than nearly meeting it. */
@@ -308,7 +308,7 @@ lf-suggestion:has(
  * slot on the page would animate from one palette to the other for a change nobody
  * made. */
 lf-suggestion[data-lf-state] > :is(lf-old, lf-new),
-lf-suggestion[data-lf-state] div > :is(lf-old, lf-new) {
+lf-suggestion[data-lf-state] [data-lf-authored] > :is(lf-old, lf-new) {
   background: none;
   color: inherit;
   text-decoration: none;
@@ -316,7 +316,7 @@ lf-suggestion[data-lf-state] div > :is(lf-old, lf-new) {
 /* The retiring slot keeps its ordinary inset until native fold motion gives it
    back; restyling it first would change the fold's intrinsic starting box. */
 lf-suggestion[data-lf-state] > :is(lf-old, lf-new):not([data-lf-retired]),
-lf-suggestion[data-lf-state] div > :is(lf-old, lf-new):not([data-lf-retired]) {
+lf-suggestion[data-lf-state] [data-lf-authored] > :is(lf-old, lf-new):not([data-lf-retired]) {
   padding: 0;
 }
 

@@ -117,7 +117,7 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
               replacedView = true;
               swapped.set(a, inputCount());
             }
-            settling.add(Promise.resolve().then(() => Promise.resolve()));
+            settling.add(Promise.resolve());
           }
         } else {
           a.dispatchEvent(new Event("beforematch", { bubbles: true }));
@@ -134,12 +134,13 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
       }
     }
   }
+  const pending = settling.size > 0;
   const ready = Promise.all(settling);
   // Most reveal callers need only synchronous native/widget disclosure. A surface that
   // registers asynchronous presentation is already its error owner; observe this joined
   // promise so callers may ignore it without creating a duplicate page rejection.
   void ready.catch(() => {});
-  return { ready, replacedView };
+  return { ready, replacedView, pending };
 }
 
 // The user's hand on a widget, in the layer's own word: a drag, a keyboard grab or a

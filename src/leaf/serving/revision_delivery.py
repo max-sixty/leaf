@@ -479,6 +479,33 @@ def wrap_source_template(source: str, document: SourceDocument | None = None) ->
     return splice(source, edits)
 
 
+def unwrap_source_template(source: str) -> str:
+    """Remove the `<template id="lf-source">...</template>` wrapper added by
+    `wrap_source_template` so HTML parsers (such as `SourceDocument`) index the
+    authored body directly."""
+    tree = SourceDocument(source).tree
+    template = tree.find("template", id="lf-source")
+    if template is None or template.source_location is None:
+        return source
+    location = template.source_location
+    if location.end_tag is None:
+        return source
+    index = source_index(source)
+    edits = [
+        (
+            index(location.start_tag.start_line, location.start_tag.start_col),
+            index(location.start_tag.end_line, location.start_tag.end_col),
+            "",
+        ),
+        (
+            index(location.end_tag.start_line, location.end_tag.start_col),
+            index(location.end_tag.end_line, location.end_tag.end_col),
+            "",
+        ),
+    ]
+    return splice(source, edits)
+
+
 def _declared_marks(element, declaration: Mapping) -> dict:
     """The attributes painting what the element's registry entry declares, and the
     flow mark of a native `section`, `article` or `details` (`mark_declared`)."""

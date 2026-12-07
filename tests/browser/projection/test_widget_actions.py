@@ -224,7 +224,7 @@ const syncOwner = (state) => {
     if (!zone) continue;
     for (const child of order) {
       const member = document.getElementById(child);
-      if (member && member.parentElement !== zone) zone.append(member);
+      if (member && !zone.contains(member)) zone.append(member);
     }
   }
 };
@@ -346,14 +346,23 @@ const SyncZone = Mount.make(
   "test/ZoneSync",
   { args: { state: Schema.Any } },
   (node, initial, changes) =>
-    Effect.sync(() => syncZone(node, initial.state)).pipe(
-      Effect.andThen(
-        Stream.runForEach(Stream.drop(changes, 1), ({ state }) =>
-          Effect.sync(() => syncZone(node, state)),
-        ),
-      ),
-      Effect.as(Component.noop),
-    ),
+    Effect.suspend(() => {
+      let latest = initial.state;
+      const sync = () => syncZone(node, latest);
+      sync();
+      const host = node.closest("lf-zone");
+      const observer = new MutationObserver(sync);
+      if (host) observer.observe(host, { childList: true });
+      return Stream.runForEach(Stream.drop(changes, 1), ({ state }) =>
+        Effect.sync(() => {
+          latest = state;
+          sync();
+        }),
+      ).pipe(
+        Effect.ensuring(Effect.sync(() => observer.disconnect())),
+        Effect.as(Component.noop),
+      );
+    }),
 );
 
 const Zone = Html.component({

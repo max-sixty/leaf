@@ -66,6 +66,7 @@ const ReviewSummary = Html.component({
           ),
     );
     const root = h.div
+      .class("review-summary")
       .style({ display: "contents" })
       .children(drawAuthored(h, h.props.children ?? []), controls);
     return exhibit

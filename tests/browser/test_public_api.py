@@ -459,28 +459,71 @@ def test_a_widget_s_pending_task_holds_the_page_until_its_drawing_is_in(
     assert not page.evaluate(pending)
 
 
+# A widget that moves its authored children into its declared shadow tree as it mounts.
+SHADOW_STAGE = {
+    "lf-shadow-stage": {
+        "description": "A widget that stages its authored children in a shadow tree.",
+        "attributes": {"properties": {}, "required": ["id"]},
+        "content": "markup",
+        "shadow": True,
+        "example": '<lf-shadow-stage id="example"><p>Words.</p></lf-shadow-stage>',
+    }
+}
+SHADOW_STAGE_MODULE = """
+import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { shadowStage } from '/runtime/widget-api.js';
+
+const StageNow = Mount.make(
+  'test/ShadowStage',
+  { args: {} },
+  (node) =>
+    Effect.sync(() => {
+      const host = node.closest('lf-shadow-stage');
+      if (!host) return Component.noop;
+      const authored = node.querySelector('[data-lf-authored]') ?? node;
+      shadowStage(host, [...authored.childNodes]);
+      return Component.noop;
+    }),
+);
+
+const ShadowStage = Html.component({
+  name: 'ShadowStage',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .style({ display: 'contents' })
+      .onMount(StageNow({}))
+      .children(drawAuthored(h, h.props.children ?? [])),
+});
+
+export default defineWidget('lf-shadow-stage', ShadowStage);
+"""
+
+
 def test_shadow_root_tabs_reveal_switches_panel_and_tab(browser, serve):
-    """Revealing a hidden tab panel inside an open shadow root hides the previous panel
-    and selects the revealed tab."""
+    """Revealing a hidden tab panel inside a widget's shadow tree hides the previous
+    panel and selects the revealed tab."""
     url = serve(
         leaf_page(
             "Shadow tabs",
             "<h1>Shadow</h1>"
-            '<lf-tabs id="outer"><lf-tab id="outer-a" label="Outer"><p>Outer</p></lf-tab></lf-tabs>'
-            '<div id="host"></div>',
+            '<lf-shadow-stage id="host"><lf-tabs id="inner-tabs">'
+            '<lf-tab id="shadow-a" label="Alpha"><p>Alpha body</p></lf-tab>'
+            '<lf-tab id="shadow-b" label="Beta"><p id="shadow-target">Beta body</p>'
+            "</lf-tab></lf-tabs></lf-shadow-stage>",
         ),
+        layer_registry=SHADOW_STAGE,
+        layer_widgets={"lf-shadow-stage.js": SHADOW_STAGE_MODULE},
     )
     page = open_page(browser, url)
-    page.evaluate(
-        """() => {
-          const shadow = document.querySelector("#host").attachShadow({ mode: "open" });
-          shadow.innerHTML = `
-            <style>lf-tab:not([hidden]) { display: block; }</style>
-            <lf-tabs id="inner-tabs">
-              <lf-tab id="shadow-a" label="Alpha"><p>Alpha body</p></lf-tab>
-              <lf-tab id="shadow-b" label="Beta"><p id="shadow-target">Beta body</p></lf-tab>
-            </lf-tabs>`;
-        }"""
+    page.wait_for_function(
+        "() => document.querySelector('#host').shadowRoot?.querySelector('#shadow-b')"
     )
     shadow_a = page.locator("#shadow-a")
     shadow_b = page.locator("#shadow-b")

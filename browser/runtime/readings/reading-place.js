@@ -12,9 +12,8 @@
  * quote (anchor-resolution.js, `anchorForPassage`), and that line's distance below the
  * edge. A projected passage retains that anchor's datum identity and source, so repeated
  * words on another row cannot take its place. The lines above it in its paragraph can
- * rewrap or be rewritten without moving the line the reader sees. A heading is read
- * whole, from its first word, wherever any
- * of it shows below the edge. A run of fewer than `QUOTABLE` characters, a nav's label
+ * rewrap or be rewritten without moving the line the reader sees. A heading is read as
+ * any block is. A run of fewer than `QUOTABLE` characters, a nav's label
  * or a list of names, is apparatus beside the reading and names no place, nor do words
  * in a stuck box, which ride with every scroll, or in a box scrolling on its own. Where
  * blocks stand side by side at that line, as columns do, the line is taken from the one
@@ -99,7 +98,6 @@ import { inUi, inChrome } from "../base/ui-marks.js";
 import {
   blockAt,
   layoutBox,
-  HEADING,
   pageDocument,
   readsDocument,
   pageRuns,
@@ -960,22 +958,19 @@ const spans = (block         , rect     , column        ) => {
 };
 
 // The run's segments from the first character of its first line whose middle stands at
-// or below `edge`; null where the whole run stands above the edge. A run's lines follow one another down the page, so that character is
-// found by halving. A heading is read `whole`: any of it below the edge names it from
-// its first word, since a heading identifies the place as a whole, and a coordinate
-// that hides its opening words is no heading landmark.
-function lineAt(run           , edge        , range       , whole         ) {
+// or below `edge`; null where the whole run stands above the edge. A run's lines follow
+// one another down the page, so that character is found by halving.
+function lineAt(run           , edge        , range       ) {
   const boxes = (node      , start        , end        ) => {
     range.setStart(node, start);
     range.setEnd(node, end);
     return [...range.getClientRects()].filter((rect) => rect.width && rect.height);
   };
   const reaches = (rect                     ) =>
-    rect !== undefined && (whole ? rect.bottom : (rect.top + rect.bottom) / 2) >= edge;
+    rect !== undefined && (rect.top + rect.bottom) / 2 >= edge;
   for (const [at, segment] of run.entries()) {
     const { node, start, end } = segment;
     if (!reaches(boxes(node, start, end).at(-1))) continue;
-    if (whole) return run;
     let low = start;
     let high = end - 1;
     while (low < high) {
@@ -1010,7 +1005,7 @@ function lineAnchor(segments           ) {
   const range = rangeOf(quoted);
   const anchor = anchorForPassage(quoted, range.commonAncestorContainer);
   return anchor?.quote && !anchor.detached
-    ? { anchor: { ...anchor, quote: anchor.quote }, range }
+    ? { anchor: { ...anchor, quote: anchor.quote }, range, segments: quoted }
     : null;
 }
 // The box that scrolls `node`'s words on its own, outermost first, between it and `box`,
@@ -1082,8 +1077,6 @@ export function capturePlace(region                       = null)               
   const band = landingBand(box);
   if (!band) return null;
   const boxTop = band.top + aimedTop(box) - box.scrollTop;
-  const landmarkTop = (top        , block         , blockTop         = top) =>
-    block.matches(HEADING) ? top + Math.max(0, -blockTop) : top;
   // The raw offset, with the width that wrapped the box's contents and the revision
   // that drew the document when it was read.
   let view               = {
@@ -1134,7 +1127,7 @@ export function capturePlace(region                       = null)               
       // A run shorter than a quotable line, a nav's label or a list of names, is
       // apparatus beside the reading rather than a place in it.
       if (quoteFrom(run).length < QUOTABLE) continue;
-      const segments = lineAt(run, boxTop, range, block.matches(HEADING));
+      const segments = lineAt(run, boxTop, range);
       if (!segments) continue;
       const landmark = lineAnchor(segments);
       if (!landmark) return null;
@@ -1143,12 +1136,12 @@ export function capturePlace(region                       = null)               
     }
     return null;
   };
-  let sectioned                                                             = null;
+  let sectioned                                              = null;
   let line                            = null;
   for (const [block, rect, runs] of blocksOnScreen(region)) {
     if (stuckBox(block, box) || scrollsAlone(block, box)) continue;
     const section = closestAcross(block, ADDRESSABLE);
-    sectioned ??= section && { block, rect, section };
+    sectioned ??= section && { block, section };
     line = lineOf(block, rect, runs);
     if (line) break;
   }
@@ -1172,16 +1165,16 @@ export function capturePlace(region                       = null)               
   // The section the first block stands in, kept only until a line supplies its own: a
   // page with nothing quotable on screen still has somewhere to land.
   if (sectioned) {
-    const { block, rect, section } = sectioned;
+    const { block, section } = sectioned;
     named = block;
     view = {
       ...view,
       section: section.id,
-      sectionTop: landmarkTop(shownBox(section).top - boxTop, block, rect.top - boxTop),
+      sectionTop: shownBox(section).top - boxTop,
     };
   }
   if (line) {
-    const { block, rect, landmark } = line;
+    const { block, landmark } = line;
     named = block;
     // The complete canonical anchor keeps a projected passage's identity as well as
     // its words. Its section replaces the fallback even when null, so restoration
@@ -1190,13 +1183,13 @@ export function capturePlace(region                       = null)               
     view = {
       ...view,
       ...landmark.anchor,
-      quoteTop: landmarkTop(landmark.range.getBoundingClientRect().top - boxTop, block),
+      // Measured as `restorePlace` measures the words it finds, so an inline box's padding
+      // around them can't move a place taken back unchanged.
+      quoteTop: segmentsBox(landmark.segments).top - boxTop,
       ...(landmark.anchor.section
         ? {
             section: landmark.anchor.section,
-            sectionTop:
-              section &&
-              landmarkTop(shownBox(section).top - boxTop, block, rect.top - boxTop),
+            sectionTop: section && shownBox(section).top - boxTop,
           }
         : { section: null, sectionTop: null }),
     };

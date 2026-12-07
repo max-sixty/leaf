@@ -458,10 +458,9 @@ computed layout, composed trees, module writes, focus and replay idempotence.
 
 Leaf draws every view with Effect UI, so every view is written, tested and maintained
 one way, and the work under way makes that code idiomatic: written as Effect's and
-Effect UI's own guidance writes it (`node_modules/effect/AGENTS.md`), with the runtime's
-state in Effect Atoms. Where code a change touches is awkward
-to work with, move it toward that form rather than working around it; root `AGENTS.md`,
-"Responsiveness", says how the move weighs against speed.
+Effect UI's own guidance writes it (`node_modules/effect/AGENTS.md`). Where code a change
+touches is awkward to work with, move it toward that form rather than working around it;
+root `AGENTS.md`, "Responsiveness", says how the move weighs against speed.
 
 Every widget with a module, bundled, packaged, or page-local, is its declaration plus an
 Effect UI component exported as `default` from `defineWidget(tag, component, options)`

@@ -11,6 +11,7 @@ from render_cases_interaction import SHORT_SUGGESTION, live_url
 from render_cases_navigation import DATA_PROJECTION_MODULE, data_projection_page
 from render_harness import (
     PANEL,
+    hold_routes,
     holding,
     leaf_page,
     open_page,
@@ -35,14 +36,12 @@ def test_the_document_is_readable_before_runtime_at_its_authored_position(
 ):
     """The page is readable from the first paint, before the runtime loads, and
     mounting the runtime moves none of its authored layout."""
-    boot = []
     context = browser.new_context(
         viewport={"width": width, "height": 900}, has_touch=has_touch
     )
     page = context.new_page()
     watched(page)
-    page.route("**/leaf.js", lambda route: boot.append(route))
-    try:
+    with hold_routes(page, "**/leaf.js") as boot:
         with page.expect_request("**/leaf.js"):
             page.goto(
                 serve(leaf_page("Startup", "<h1>Startup</h1>")), wait_until="commit"
@@ -50,24 +49,15 @@ def test_the_document_is_readable_before_runtime_at_its_authored_position(
         expect(page.locator("h1")).to_be_visible()
         initial = page.locator("body > main").bounding_box()
         assert boot, "the positive control did not hold the boot module"
-        boot.pop().continue_()
-        wait_until_ready(page)
-        presented = page.locator("body > main").bounding_box()
-        assert {key: presented[key] for key in ("x", "y", "width")} == pytest.approx(
-            {key: initial[key] for key in ("x", "y", "width")}, abs=1
-        ), "runtime startup moved the shell"
-        expect(page.locator(PANEL)).to_have_count(1)
-        expect(page.locator("h1")).to_be_visible()
-        assert page.locator("body > main").bounding_box()["y"] == pytest.approx(
-            0, abs=1
-        )
-        assert page.locator("body").bounding_box()["height"] == pytest.approx(
-            900, abs=1
-        )
-    finally:
-        for route in boot:
-            route.continue_()
-        page.unroute_all(behavior="wait")
+    wait_until_ready(page)
+    presented = page.locator("body > main").bounding_box()
+    assert {key: presented[key] for key in ("x", "y", "width")} == pytest.approx(
+        {key: initial[key] for key in ("x", "y", "width")}, abs=1
+    ), "runtime startup moved the shell"
+    expect(page.locator(PANEL)).to_have_count(1)
+    expect(page.locator("h1")).to_be_visible()
+    assert page.locator("body > main").bounding_box()["y"] == pytest.approx(0, abs=1)
+    assert page.locator("body").bounding_box()["height"] == pytest.approx(900, abs=1)
 
 
 @pytest.mark.parametrize("kind", ["popover", "modal"])
@@ -88,30 +78,27 @@ def test_a_native_surface_opened_before_modules_stays_above_leaf(browser, serve,
     context = browser.new_context(viewport={"width": 1440, "height": 900})
     page = context.new_page()
     watched(page)
-    held, release = _hold_startup(page, "module")
-    try:
+    with hold_routes(page):
+        held, release = _hold_startup(page, "module")
         page.goto(serve(source), wait_until="commit")
         holding(page, held, 1, "the runtime module")
         page.locator("#open").click()
         expect(page.locator("#early")).to_be_visible()
         release()
         held.clear()
-        wait_until_ready(page)
-        assert page.evaluate("""async () => {
-          const {stackLevel} = await window.__lfCheckApi();
-          const surface = document.querySelector('#early');
-          const panel = document.querySelector('.lf-floating-panel');
-          const rect = panel.getBoundingClientRect();
-          return stackLevel(surface) > stackLevel(panel) && surface.contains(
-            document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
-        }""")
-        # Its authored control stays reachable after runtime activation.
-        page.get_by_role("button", name="Close surface").click()
-        expect(page.locator("#early")).not_to_be_visible()
-        expect(page.locator(PANEL)).to_be_visible()
-    finally:
-        release()
-        page.unroute_all(behavior="wait")
+    wait_until_ready(page)
+    assert page.evaluate("""async () => {
+      const {stackLevel} = await window.__lfCheckApi();
+      const surface = document.querySelector('#early');
+      const panel = document.querySelector('.lf-floating-panel');
+      const rect = panel.getBoundingClientRect();
+      return stackLevel(surface) > stackLevel(panel) && surface.contains(
+        document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+    }""")
+    # Its authored control stays reachable after runtime activation.
+    page.get_by_role("button", name="Close surface").click()
+    expect(page.locator("#early")).not_to_be_visible()
+    expect(page.locator(PANEL)).to_be_visible()
 
 
 def test_a_sample_starts_without_its_host_s_saved_chrome(browser, serve):

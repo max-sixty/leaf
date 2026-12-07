@@ -376,7 +376,7 @@ def test_server_start_renews_an_older_page_with_another_service_shape_running(
         ("sessionless", [], "leaf page claim"),
         ("broken-layer", [], "missing-pkg"),
         ("newer-layer", [], "Use a newer Leaf"),
-        ("host-conflict", ["--host", "other.example"], "already serving at"),
+        ("bad-host", ["--host", "http://bad"], "not a hostname"),
     ],
 )
 def test_server_start_refusals_leave_an_older_protocol_held_page_untouched(
@@ -396,7 +396,7 @@ def test_server_start_refusals_leave_an_older_protocol_held_page_untouched(
     vendored_at_another_protocol(page_dir, newer=reason == "newer-layer")
     held_layer = layer_path.read_bytes()
 
-    if reason == "host-conflict":
+    if reason == "bad-host":
         serving(page_dir, 1)
 
     if reason == "sessionless":

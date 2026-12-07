@@ -21,6 +21,7 @@ from render_harness import (
     heard_draft,
     heard_draft_settled,
     held_stale,
+    hold_routes,
     holding,
     open_page,
     open_threads,
@@ -383,11 +384,10 @@ def test_a_late_refusal_cannot_restore_an_attempt_another_tab_settled(
     write(first_say.locator("leaf-text"), raw)
     expect(second_say.locator("leaf-text")).to_have_js_property("value", raw)
 
-    held_event = []
-    held_state = []
-    first.route("**/api/event", lambda route: held_event.append(route))
-    first.route("**/api/state*", lambda route: held_state.append(route))
-    try:
+    with (
+        hold_routes(first, "**/api/event") as held_event,
+        hold_routes(first, "**/api/state*") as held_state,
+    ):
         first_say.get_by_role("button", name="Send", exact=True).click()
         holding(first, held_event, 1, "the first tab's answer")
         attempt = held_event[0].request.post_data_json["attempt"]
@@ -430,10 +430,6 @@ def test_a_late_refusal_cannot_restore_an_attempt_another_tab_settled(
         first.unroute("**/api/state*")
         round_trip(first)
         expect(first_say.locator("leaf-text")).to_have_js_property("value", newer or "")
-    finally:
-        for route in held_event + held_state:
-            refuse(route)
-        first.unroute_all(behavior="wait")
 
 
 def test_a_question_can_send_when_the_server_refuses_draft_writes(browser, serve):

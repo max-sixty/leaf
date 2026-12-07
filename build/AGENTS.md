@@ -6,10 +6,12 @@ the JavaScript each TypeScript module of the runtime and the bundled packages co
 to (`typescript.mjs`). It also holds the kernel compiler (`runtime-bundle.mjs`), which
 only a prepared installation runs.
 
-A TypeScript module's edit reaches pages, Python tests and the kernel once
-`node build/typescript.mjs`, which pre-commit also runs, writes its `.js`; the `.js` is
-never edited by hand, and `pnpm run test:runtime` reads the `.ts` directly.
-`browser/build.mjs` is the one builder, and its header lists every output and the
+Pytest, `leaf-dev lint`, and `leaf-dev` arms auto-compile changed TypeScript modules to
+their sibling `.js` (`node build/typescript.mjs --ensure`), refusing if a `.js` was
+hand-edited or lacks the compiled banner; pre-commit runs `node build/typescript.mjs`,
+`pnpm run test:runtime` reads the `.ts` directly, and `node build/typescript.mjs` writes
+them on demand.
+`build/browser/build.mjs` is the one builder, and its header lists every output and the
 script that writes it. `pnpm run build:browser` type-checks and writes them all, and
 `pnpm run check:browser`, part of `pnpm run check`, compares a fresh build with the
 committed bytes. After `pnpm install --frozen-lockfile` a build reproduces those bytes,

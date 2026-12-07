@@ -14,6 +14,7 @@ Every page is reached over HTTP through its page-scoped vendored layer and the c
 server.
 """
 
+import contextlib
 import functools
 import html as html_module
 import json
@@ -46,6 +47,7 @@ from render_harness import (
     displayed,
     expect_obligations_answered,
     expect_open_threads,
+    hold_routes,
     holding,
     http_error_console,
     is_problem,
@@ -1040,7 +1042,7 @@ def test_session_activation_reaches_other_tabs(served_example, browser):
           }
         };"""
     )
-    try:
+    with contextlib.ExitStack() as stack:
         different_release = "f" * 64
 
         def passive_session(route):
@@ -1060,6 +1062,8 @@ def test_session_activation_reaches_other_tabs(served_example, browser):
             assert body != response.text(), "the release control changed no declaration"
             route.fulfill(response=response, body=body)
 
+        for page in pages:
+            stack.enter_context(hold_routes(page))
         other_release.route(f"{url}?other-release", different_document)
         revision = files_model.latest_revision(page_dir)
         assert revision is not None
@@ -1067,9 +1071,8 @@ def test_session_activation_reaches_other_tabs(served_example, browser):
         for page, address in zip(
             pages, (url, version_url, other_url, f"{url}?other-release"), strict=True
         ):
-            page.route("**/api/state*", passive_session)
-            page.route("**/registry.json", passive_session)
-            page.route("**/api/news", passive_session)
+            for pattern in ("**/api/state*", "**/registry.json", "**/api/news"):
+                page.route(pattern, passive_session)
             page.goto(address, wait_until="load")
             wait_until_ready(page)
             page.evaluate(
@@ -1110,9 +1113,6 @@ def test_session_activation_reaches_other_tabs(served_example, browser):
             )
             for page in pages
         ] == [True, True, False, False]
-    finally:
-        for page in pages:
-            page.unroute_all(behavior="ignoreErrors")
 
 
 def test_freshness_checks_preserve_session_activation_without_rebroadcasting(
@@ -1270,10 +1270,8 @@ def test_the_public_catalog_paints_in_its_final_position_before_leaf_loads(
     The map-only sidebar has no vertical room before or after the runtime moves
     its contents into the margin, so mounting Leaf does not move the cards.
     """
-    boot = []
     page = browser.new_page(viewport={"width": 1724, "height": 1036})
-    page.route("**/examples/revisions/*/leaf.js", lambda route: boot.append(route))
-    try:
+    with hold_routes(page, "**/examples/revisions/*/leaf.js") as boot:
         with page.expect_request("**/examples/revisions/*/leaf.js"):
             page.goto(f"{hosted}/examples/", wait_until="commit")
         displayed(page)
@@ -1282,27 +1280,19 @@ def test_the_public_catalog_paints_in_its_final_position_before_leaf_loads(
         catalog = page.locator(".example-catalog").first
         initial = page.locator("main").bounding_box()
         initial_catalog = catalog.bounding_box()
-
-        boot.pop().continue_()
-        wait_until_ready(page)
-        final = page.locator("main").bounding_box()
-        assert {key: final[key] for key in ("x", "y", "width")} == pytest.approx(
-            {key: initial[key] for key in ("x", "y", "width")}, abs=1
-        )
-        final_catalog = catalog.bounding_box()
-        assert {
-            key: final_catalog[key] for key in ("x", "y", "width")
-        } == pytest.approx(
-            {key: initial_catalog[key] for key in ("x", "y", "width")}, abs=1
-        )
-        assert initial_catalog["width"] > page.evaluate(
-            "() => parseFloat(getComputedStyle(document.documentElement)"
-            ".getPropertyValue('--lf-col'))"
-        ), "the catalog painted at the prose measure and widened once leaf.js resolved"
-    finally:
-        for route in boot:
-            route.continue_()
-        page.unroute_all(behavior="wait")
+    wait_until_ready(page)
+    final = page.locator("main").bounding_box()
+    assert {key: final[key] for key in ("x", "y", "width")} == pytest.approx(
+        {key: initial[key] for key in ("x", "y", "width")}, abs=1
+    )
+    final_catalog = catalog.bounding_box()
+    assert {key: final_catalog[key] for key in ("x", "y", "width")} == pytest.approx(
+        {key: initial_catalog[key] for key in ("x", "y", "width")}, abs=1
+    )
+    assert initial_catalog["width"] > page.evaluate(
+        "() => parseFloat(getComputedStyle(document.documentElement)"
+        ".getPropertyValue('--lf-col'))"
+    ), "the catalog painted at the prose measure and widened once leaf.js resolved"
 
 
 def test_the_public_catalog_is_a_visual_index_of_full_page_routes(
@@ -1473,14 +1463,12 @@ def test_an_example_paints_while_every_stage_of_site_startup_is_held(
     starts, holding /api/state proves the data-bound diff waits for the backend's
     canonical projection and that presentation keeps the initial shell in place.
     """
-    boot = []
-    state = []
     _, url = served_example("pr-walkthrough")
     page = browser.new_page(viewport={"width": 1724, "height": 900})
-    page.route("**/leaf.js", lambda route: boot.append(route))
-    page.route("**/api/state*", lambda route: state.append(route))
-
-    try:
+    with (
+        hold_routes(page, "**/leaf.js") as boot,
+        hold_routes(page, "**/api/state*") as state,
+    ):
         with page.expect_request("**/leaf.js"):
             page.goto(url, wait_until="commit")
         displayed(page)
@@ -1515,33 +1503,22 @@ def test_an_example_paints_while_every_stage_of_site_startup_is_held(
             re.compile(r"\blf-rendered\b")
         )
         expect(page.locator("#pr-exact-patch details")).to_have_count(0)
-
-        for route in state:
-            route.continue_()
-        state.clear()
-        page.wait_for_load_state("load")
-        expect(page.locator("#pr-exact-patch")).to_have_class(
-            re.compile(r"\blf-rendered\b")
-        )
-        expect(page.locator("#pr-exact-patch details").first).to_be_visible()
-        wait_until_ready(page)
-        expect(page.locator("#pr-reviewed-request .pr-brief")).to_have_attribute(
-            "data-lf-projection", "pr-reviewed-request"
-        )
-        presented_shell = {
-            key: page.locator("body > main").bounding_box()[key]
-            for key in initial_shell
-        }
-        assert presented_shell == pytest.approx(initial_shell, abs=1), (
-            f"presenting Leaf moved the initial shell from {initial_shell} to "
-            f"{presented_shell}"
-        )
-    finally:
-        for route in boot:
-            route.continue_()
-        for route in state:
-            route.continue_()
-        page.unroute_all(behavior="wait")
+    page.wait_for_load_state("load")
+    expect(page.locator("#pr-exact-patch")).to_have_class(
+        re.compile(r"\blf-rendered\b")
+    )
+    expect(page.locator("#pr-exact-patch details").first).to_be_visible()
+    wait_until_ready(page)
+    expect(page.locator("#pr-reviewed-request .pr-brief")).to_have_attribute(
+        "data-lf-projection", "pr-reviewed-request"
+    )
+    presented_shell = {
+        key: page.locator("body > main").bounding_box()[key] for key in initial_shell
+    }
+    assert presented_shell == pytest.approx(initial_shell, abs=1), (
+        f"presenting Leaf moved the initial shell from {initial_shell} to "
+        f"{presented_shell}"
+    )
 
 
 def test_a_published_example_has_no_agent_claim(served_example, browser):

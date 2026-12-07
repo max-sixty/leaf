@@ -173,6 +173,73 @@ def test_css_has_and_selector_cost_rules():
         == []
     )
 
+    # 1. `:has()` on `:root`, `html`, `body`, or `.lf-chrome`
+    # Direct-child `:root:has(> .keyed)` is allowed (#6245: avoids a root attribute
+    # that forces Firefox to walk the whole document); descendant/wide forms fail.
+    assert (
+        _css(
+            ":root:has(> .lf-chrome[data-lf-annotations-hidden]) lf-toc { color: inherit; }"
+        )
+        == []
+    )
+    assert [f.code for f in _css(":root:has(.lf-chrome) .x { color: inherit; }")] == [
+        "css-has-typed-subject"
+    ]
+    assert [
+        f.code for f in _css(":root:has(> .lf-chrome .pin) .x { color: inherit; }")
+    ] == ["css-has-typed-subject"]
+    assert [f.code for f in _css(":root:has(> div) .x { color: inherit; }")] == [
+        "css-has-typed-subject"
+    ]
+    assert [f.code for f in _css("body:has(> .modal) .x { color: inherit; }")] == [
+        "css-has-typed-subject"
+    ]
+    assert [f.code for f in _css(".lf-chrome:has(> .bar) .x { color: inherit; }")] == [
+        "css-has-typed-subject"
+    ]
+    # 2. `:has(> ...)` before a later compound on an unkeyed container without descendant guard
+    assert [
+        f.code
+        for f in _css("table:has(> * > tr > th) > * > tr > td { color: inherit; }")
+    ] == ["css-has-typed-subject"]
+    assert (
+        _css(
+            "table:has(th):has(> thead > tr > th) > tbody > tr > td { color: inherit; }"
+        )
+        == []
+    )
+    assert _css(".card:has(> .head) > .body { color: inherit; }") == []
+    # 3. Unkeyed `::highlight(...)`
+    assert [f.code for f in _css("::highlight(lf-search) { background: yellow; }")] == [
+        "css-highlight-keyed"
+    ]
+    assert [
+        f.code for f in _css(":root::highlight(lf-search) { background: yellow; }")
+    ] == ["css-highlight-keyed"]
+    assert (
+        _css("[data-lf-marked-words]::highlight(lf-search) { background: yellow; }")
+        == []
+    )
+    assert _css("lf-old *::highlight(lf-search) { background: yellow; }") == []
+    # 4. Focus mark in ancestor compound before type-only subject
+    assert [f.code for f in _css(".box:focus-within small { opacity: 1; }")] == [
+        "css-focus-ancestor-type"
+    ]
+    assert [f.code for f in _css("[data-lf-focus-within] td { color: inherit; }")] == [
+        "css-focus-ancestor-type"
+    ]
+    assert _css(".box:focus-within .help { opacity: 1; }") == []
+    # 5. From-end positional pseudo without keyed/custom subject or filtered ancestor
+    assert [f.code for f in _css("p:last-of-type { margin: 0; }")] == [
+        "css-from-end-position"
+    ]
+    assert [f.code for f in _css("main li:nth-last-child(2) { margin: 0; }")] == [
+        "css-from-end-position"
+    ]
+    assert _css("[data-lf-authored]:last-of-type { margin: 0; }") == []
+    assert _css("lf-option:last-of-type { margin: 0; }") == []
+    assert _css(".card > p:last-of-type { margin: 0; }") == []
+
 
 def test_js_migrated_runtime_and_package_rules():
     # Placements and focus
@@ -239,6 +306,48 @@ def test_js_migrated_runtime_and_package_rules():
         "js-focus-listener"
     ]
     assert _js('el.addEventListener("focus", fn);') == []
+
+    # Native `title` attributes outside `<iframe>` and `document.title`
+    assert [f.code for f in _js('h.span.attr("title", "tip");')] == ["js-no-title-attr"]
+    assert [f.code for f in _js('h.span.attrs({ title: "tip" });')] == [
+        "js-no-title-attr"
+    ]
+    assert [f.code for f in _js('el.setAttribute("title", "tip");')] == [
+        "js-no-title-attr"
+    ]
+    assert [f.code for f in _js('el.title = "tip";')] == ["js-no-title-attr"]
+    assert _js('h.iframe.class("f").attr("title", "Preview");') == []
+    assert _js('iframe.setAttribute("title", "Preview");') == []
+    assert [f.code for f in _js('keyframe.setAttribute("title", "Tip");')] == [
+        "js-no-title-attr"
+    ]
+    assert _js('document.title = "Page";') == []
+    assert _js("attributes.title = label;", allow_title_attr=True) == []
+    from leaf.source.package_lint import PackageLintContext, package_js_options
+
+    pkg_ctx = PackageLintContext(
+        chrome_sheets=frozenset(),
+        page_side=frozenset(),
+        shadow_sheets=frozenset(),
+        motion_vars=frozenset(),
+        bound_end=frozenset(),
+    )
+    assert (
+        lint_js(
+            b'el.setAttribute("title", "tip");',
+            "widgets/demo.js",
+            package_js_options("widgets/demo.js", pkg_ctx),
+        )
+        == []
+    )
+    assert [
+        f.code
+        for f in lint_js(
+            b'el.setAttribute("title", "tip");',
+            "widgets/demo.js",
+            package_js_options("widgets/demo.js", pkg_ctx, allow_title_attr=False),
+        )
+    ] == ["js-no-title-attr"]
 
 
 def test_js_high_precision_package_widget_rules():

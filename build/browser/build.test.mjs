@@ -90,8 +90,8 @@ test("unimported browser and package modules are strict without a pragma", async
     JSON.stringify({ compilerOptions: { types: [] } }),
   );
   const files = [
-    "browser/runtime/unimported.js",
-    "packages/example/widgets/unimported.js",
+    "browser/runtime/unimported.ts",
+    "packages/example/widgets/unimported.ts",
     "build/entries/example/unimported.mjs",
   ];
   for (const file of files) {
@@ -120,7 +120,9 @@ test("unimported browser and package modules are strict without a pragma", async
   for (const file of files)
     await writeFile(
       path.join(scratch, file),
-      "/** @param {string} value */\nexport const read = (value) => value;\n",
+      file.endsWith(".ts")
+        ? "export const read = (value: string) => value;\n"
+        : "/** @param {string} value */\nexport const read = (value) => value;\n",
     );
   const typed = check();
   assert.equal(typed.status, 0, typed.stdout + typed.stderr);

@@ -228,9 +228,7 @@ pressing it opens, or the fact it stands for, so the user can judge before going
   such as a walk or an arrow key, reads nothing, since that place is what the user asked
   for, and `K` reads it on demand
   (`test_a_walk_s_landing_previews_nothing_and_tab_reads_it`). A preview the user put
-  away stays away until they aim again. A `title` is its writer's: the browser shows it
-  to a pointer and Leaf's preview to focus and a finger, so two tooltips never stand
-  together, and Leaf's own controls write none.
+  away stays away until they aim again.
 - **A preview says what its target doesn't**: where a link or mark leads, the fact
   behind a compact face, a symbol's name and keys, and words a box cut short. It never
   repeats what the target or its neighbours show whole, and a figure or drawing previews
@@ -341,16 +339,11 @@ a local write, such as a hover or a focus move, into a restyle of the whole page
 chrome. Prefer a class that names the targets, or a condition its owner sets on the
 styled element or its parent, such as a property a style query reads. The lints that
 catch these traps each say why in their comment: `css-selector-subject-key`,
-`css-has-typed-subject`, `css-has-sibling-subject`,
-`css-no-has-focus`, `css-has-named-anchor` (`src/leaf/source/css_lint.py`).
-No lint catches a `:has(> …)` asked again for each element a later compound tests, a
-focus mark read in a compound before a subject that names only a type, a `:has()` on the
-chrome root, `body` or `html`, an explicit `inherit` of a property that doesn't inherit,
-a `::highlight()` rule that names no element, or a position counted from the end of
-every box's children; the sheets and comments that avoid them say why
-(`styles/components/prose-face.css`, the sticky row names; the `css-no-has-focus`
-and `css-has-typed-subject` comments; `layouts.css`, `--lf-prose-measure`;
-`runtime/marks.css`; `styles/components/rendered.css`). Count what each write restyles
+`css-has-typed-subject`, `css-has-sibling-subject`, `css-no-has-focus`,
+`css-has-named-anchor`, `css-highlight-keyed`, `css-focus-ancestor-type`, and
+`css-from-end-position` (`src/leaf/source/css_lint.py`). No lint catches an explicit
+`inherit` of a property that doesn't inherit (`layouts.css`, `--lf-prose-measure`).
+Count what each write restyles
 with `leaf-dev bench --read count` (`styles`, Chromium's count), and measure Firefox with
 `--browser firefox`.
 

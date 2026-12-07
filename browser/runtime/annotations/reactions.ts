@@ -36,7 +36,7 @@
    register their template-owned trigger and palette.
    mount installs the mode teardown listeners after composition. */
 
-import { showNativeLayer, closeNativeLayer } from "../dom/keyboard/layer-stack.js";
+import { showNativeLayer, closeNativeLayer } from "../dom/layer-stack.js";
 import { shownRect, whenNone } from "../dom/geometry.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { registerContribution } from "../features/contributions.js";

@@ -51,9 +51,7 @@ An example's markup is its current version. Beside it may sit:
   edits its own copy.
 
 `page_fixtures.prepare_page` builds the page directory, and a running plain preview's
-slot (`.tmp/previews/<slot>`) is the one to give `leaf page check`. Seed an anchor with
-`leaf thread create --quote` against the file, since a hand-written
-`{section, quote, suffix}` detaches silently when its sentence changes. A widget that
+slot (`.tmp/previews/<slot>`) is the one to give `leaf page check`. A widget that
 shows live time, such as an `lf-activity` row, needs a seed so the corpus sweeps see
 it, and a fixture with its own timestamps to pin what it says.
 

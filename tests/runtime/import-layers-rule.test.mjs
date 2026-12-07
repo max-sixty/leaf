@@ -1,6 +1,6 @@
 /* What `architecture/import-layers` refuses (eslint.config.mjs): a runtime module that
-   names a module of a layer above its own, by an import or by a type its JSDoc names,
-   and a module that stands in no layer. */
+   names a module of a layer above its own, by an import or TypeScript type import, and
+   a module that stands in no layer. */
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -26,19 +26,6 @@ test("a module that names a layer above its own is refused, however it names it"
     // runtime and back in.
     'import { mountPreviews } from "/runtime/annotations/preview.js";',
     'export { mountPreviews } from "../../runtime/annotations/preview.js";',
-    '/** @param {import("../annotations/preview.js").Target} target */\nexport const f = (target) => target;',
-    '/** @import { Target } from "../annotations/preview.js" */',
-    '/** @import {\n *   Target,\n *   Reading,\n * } from "../annotations/preview.js" */',
-    // A property of an object typedef, and a template's constraint.
-    '/** @typedef {Object} Options\n * @property {import("../annotations/preview.js").Target} target */',
-    '/** @template {import("../annotations/preview.js").Target} T @param {T} target */\nexport const f = (target) => target;',
-    // Whitespace between the tokens, a line's break among them.
-    '/** @param {import ("../annotations/preview.js").Target} target */\nexport const f = (target) => target;',
-    '/** @param {import(\n *   "../annotations/preview.js"\n * ).Target} target */\nexport const f = (target) => target;',
-    // A type's specifier that names no file, which TypeScript tries with `.js`.
-    '/** @param {import("../widget-api").readHistory} read */\nexport const f = (read) => read;',
-    // A tag after an example names its type again.
-    '/** @example f(target)\n * @param {import("../annotations/preview.js").Target} target */\nexport const f = (target) => target;',
   ])
     assert.equal(reports(code), 1, code);
 });
@@ -52,14 +39,10 @@ test("a module names its own layer, the layers below it and what stands outside 
     'import { Html } from "/vendor/effect-ui.js";',
     'import { probe } from "/checks/probe.js";',
     'import { parse } from "acorn";',
-    '/** @typedef {import("../../types/domain.js").Thread} Thread */',
     'import kernel from "../state/kernel-registry.json" with { type: "json" };',
-    '/** @import { Command } from "../dom/keyboard/bindings.js" */',
-    // A comment that is no JSDoc names no type, whatever it says.
+    // A comment names no module, whatever it says.
     "// Never import('../annotations/preview.js') here: the margin owns it.",
     '/* import("../annotations/preview.js") would load the overlay. */',
-    // An example holds code rather than types.
-    "/** Opens the preview.\n * @example\n * await import('../annotations/preview.js');\n */\nexport const f = () => {};",
     // A specifier that doesn't parse names no module; the browser and the type check refuse it.
     'export * from "//[";',
     // A specifier the code computes is the loaders' (eslint.config.mjs, `ownerBoundary`).
@@ -74,6 +57,29 @@ test("a module names its own layer, the layers below it and what stands outside 
   );
   assert.equal(reports('import { x } from "../base/voice.js";', "lib/keeps.js"), 0);
   assert.equal(reports('import { x } from "../dom/focus.js";', "lib/keeps.js"), 1);
+  // DOM owners > dom/keyboard/ > DOM primitives (including layer-stack.js).
+  assert.equal(
+    reports(
+      'import { nativeLayers } from "../layer-stack.js";',
+      "dom/keyboard/dispatch.js",
+    ),
+    0,
+  );
+  assert.equal(
+    reports('import { geometry } from "../geometry.js";', "dom/keyboard/dispatch.js"),
+    1,
+  );
+  assert.equal(
+    reports(
+      'import { nativeModes } from "./keyboard/dispatch.js";',
+      "dom/layer-stack.js",
+    ),
+    1,
+  );
+  assert.equal(
+    reports('import { nativeLayers } from "./layer-stack.js";', "dom/geometry.js"),
+    0,
+  );
 });
 
 test("a module that stands in no layer is refused", () => {

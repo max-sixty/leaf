@@ -137,6 +137,9 @@ def leaf_idioms() -> Mapping[str, dict]:
 MODULES = "$modules"
 
 
+_ID_REQUIRING_KEYS = ("verbs", "awaits", "views", "reading-role", "visual")
+
+
 def complete_declarations(registry: dict) -> dict:
     """Write into a merged vocabulary's element declarations the default each may
     leave unsaid, so every reader reads a complete entry: an element's content is its
@@ -144,7 +147,9 @@ def complete_declarations(registry: dict) -> dict:
     (`attributes`) and each verb's `detail` schema admit only what they name unless
     they say otherwise (`_closed_by_default`); validation refuses a `detail` that
     does. An element that declares no `attributes` takes none of its own, so its
-    schema starts as the one that names nothing. An input (`inputs`) declares the
+    schema starts as the one that names nothing. An element that declares `verbs`,
+    `awaits`, `views`, `reading-role`, or `visual` automatically requires `id` in
+    `attributes.required`. An input (`inputs`) declares the
     attributes it binds by (`schema.INPUT_BINDINGS`): each is a string attribute of
     the element unless `attributes` gives it a schema, and the one its `reference`
     names is one naming an element (`refers`), whether or not the entry lists it there.
@@ -163,6 +168,12 @@ def complete_declarations(registry: dict) -> dict:
         if not isinstance(entry, dict):
             continue
         if isinstance(attributes := entry.setdefault("attributes", {}), dict):
+            if any(entry.get(key) for key in _ID_REQUIRING_KEYS):
+                required = attributes.get("required")
+                if required is None:
+                    attributes = {**attributes, "required": ["id"]}
+                elif isinstance(required, list) and "id" not in required:
+                    attributes = {**attributes, "required": ["id", *required]}
             entry["attributes"] = _closed_by_default(attributes)
         entry.setdefault("content", "markup")
         verbs = entry.get("verbs")

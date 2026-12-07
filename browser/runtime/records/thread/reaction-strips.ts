@@ -148,7 +148,7 @@ export const reactionStrip = <Msg>(
     );
 
 /** The strip's trigger, among its message's head controls. Its `aria-expanded` is the
- * layer stack's to keep as the list opens and closes (dom/keyboard/layer-stack.js), so
+ * layer stack's to keep as the list opens and closes (dom/layer-stack.js), so
  * the view writes it once, as the trigger arrives. */
 export const reactionTrigger = <Msg>(h: Html.H<Msg>, palette: string) =>
   actionPress(h, "symbol", "lf-msg-control lf-react-trigger", undefined, {

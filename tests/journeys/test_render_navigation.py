@@ -340,6 +340,7 @@ def test_a_box_that_starts_scrolling_after_it_arrives_takes_a_stop(browser, serv
                 '<details id="more"><summary>More</summary><table id="drawn"><tbody>'
                 "<tr><td>Cell</td></tr></tbody></table></details>",
                 head="<style>.wide { width: 900px; }"
+                "#by-window, #by-container, #by-script { overflow-x: visible; }"
                 "@media (height < 860px) { #by-window { overflow-x: auto; } }"
                 "#holder { container-type: inline-size; width: 800px; }"
                 "@container (width < 600px) { #by-container { overflow-x: auto; } }"

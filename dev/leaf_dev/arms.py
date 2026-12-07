@@ -45,7 +45,7 @@ from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 from leaf.base.harnesses.codex import CodexHarness
 from leaf.pages.render_gate import browser as browser_model
 from leaf.pages.render_gate import command as render_command_model
-from leaf_dev import LEAF_COMMAND, ROOT, check_typescript
+from leaf_dev import LEAF_COMMAND, ROOT, ensure_typescript
 from leaf_dev.browser import shell_executable
 from leaf_dev.page_fixtures import refresh_composition
 
@@ -398,8 +398,9 @@ def choose_arms(
     """The arms a command runs, keyed `base` and `head`, base first, each a whole
     tree built under `scratch` (`new_arm`). `head` is the working tree as it stands
     now, copied before the base is built, so an edit made after the copy doesn't
-    reach the Leaf the run serves. The copy's compiled TypeScript is checked, by this
-    checkout's build. Unless `base` is None, `base` is the tree at `base`, or at the
+    reach the Leaf the run serves. The copy's compiled TypeScript is brought up to
+    date by this checkout's build (`ensure_typescript`), refusing hand-edited `.js`
+    outputs. Unless `base` is None, `base` is the tree at `base`, or at the
     merge base when `base` is empty.
 
     With `payload`, as for a command that installs each arm for child agents, each
@@ -411,7 +412,7 @@ def choose_arms(
     ref = None if base is None else arm_commit(base or merge_base())
     head = new_arm(None, scratch, paths)
     try:
-        check_typescript(head.directory)
+        ensure_typescript(head.directory)
     except RuntimeError as error:
         raise click.ClickException(str(error)) from error
     if ref is None:

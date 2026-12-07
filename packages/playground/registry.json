@@ -14,8 +14,7 @@
           "type": "string",
           "minLength": 1
         }
-      },
-      "required": ["id"]
+      }
     },
     "awaits": {
       "value": "choose"

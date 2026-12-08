@@ -59,13 +59,15 @@ def test_the_band_follows_the_pages_the_session_holds(
     comment = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "why?"}
     )
+    # Named before the agent replies, which would otherwise name the thread from
+    # its opening words (`thread_titles.fallback_title`).
+    assert thread_titles_model.write_title(
+        page_dir, comment["id"], "Why it polls", claude_code.session
+    )
     thread_model.post_reply(
         page_dir, {"parent": comment["id"], "responds": comment["id"]}, "Because."
     )
     band([(f"Leaf {title} · 1 unread", url)])
-    thread_titles_model.write_title(
-        page_dir, comment["id"], "Why it polls", claude_code.session
-    )
     append_carried_log_record(
         page_dir,
         {

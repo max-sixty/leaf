@@ -401,21 +401,22 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     rendered(user)
     assert body.evaluate("node => node.scrollHeight <= node.clientHeight + 1")
     expect(body).to_have_js_property("scrollTop", 0)
-    # Wheeling leaves the remembered walk position: rather than stepping on from the
-    # frame's thread, the walk returns to it, as the thread the user left at the
-    # trace (thread/destination.js, `threadAtCurrentLocation`). Each step to the
-    # other thread restores the evidence it was written on. Each commented part has
-    # its own margin entry, so the walk crosses entries rather than stepping inside
-    # one card.
+    # Wheeling leaves the remembered walk position. The walk enters the trace's
+    # first thread; each step to the other thread restores the evidence it was
+    # written on. Each commented part has its own margin entry, so the walk
+    # crosses entries rather than stepping inside one card.
     card = user.locator(".lf-margin-preview")
-    user.keyboard.press("t")
-    expect(card).to_contain_text("This exact captured frame.")
-    expect(widget.locator(f'[data-lf-datum="{captured}"]')).to_be_visible()
     user.keyboard.press("t")
     expect(card).to_contain_text("The API review button needs explanation.")
     expect(widget.locator(f'[data-lf-datum="{target}"]')).to_be_visible()
-    expect(widget.locator(".lf-trace-phase")).to_have_text("After checkpoint")
+    user.keyboard.press("t")
+    expect(card).to_contain_text("This exact captured frame.")
+    expect(widget.locator(f'[data-lf-datum="{captured}"]')).to_be_visible()
     user.keyboard.press("Shift+t")
+    expect(card).to_contain_text("The API review button needs explanation.")
+    expect(widget.locator(f'[data-lf-datum="{target}"]')).to_be_visible()
+    expect(widget.locator(".lf-trace-phase")).to_have_text("After checkpoint")
+    user.keyboard.press("t")
     expect(card).to_contain_text("This exact captured frame.")
     expect(widget.locator(f'[data-lf-datum="{captured}"]')).to_be_visible()
 

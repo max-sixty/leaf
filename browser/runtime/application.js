@@ -1133,9 +1133,7 @@ function createApplication({
       const region = elementNamed(readAtom, within, from);
       return region ? queueWalk.nextWithin({ within: region }) : Promise.resolve(false);
     },
-    openThread: threadActions.open,
     startThread,
-    postComment: threadActions.create,
     threadActions,
     readThreads: readThreadsWithComposing,
     composeThread,

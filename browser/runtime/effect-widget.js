@@ -29,6 +29,7 @@ import {
 
 } from "./base/command-declaration.js";
 import { isWidgetHost } from "./base/ui-marks.js";
+import { subscribeViewReveal } from "./base/view-reveals.js";
 import { drawingWidget } from "./base/widget-roots.js";
 
 import {
@@ -46,7 +47,7 @@ import { reportFailure } from "./lib/failure.js";
 import { layoutChanged } from "./lib/widget-events.js";
 import { deferredArrival } from "./readings/presentation.js";
 import { createHeldReading } from "./records/thread/held-news.js";
-import { viewsHost } from "./records/views.js";
+import { openingView, showView, viewMembers } from "./records/views.js";
 import { reportPageError } from "./transport/layer-client.js";
 import { drawNodes, SourceNodes,                 } from "./readings/authored-tree.js";
 import { registry } from "./state/registry.js";
@@ -472,17 +473,17 @@ export const HoldPresentation = (
 
 export function viewsOf(holder         )              {
   const opening = (fallback                 )                 =>
-    viewsHost.opening(holder, fallback);
+    openingView(holder, fallback);
   return {
     get members() {
-      return viewsHost.members(holder);
+      return viewMembers(holder);
     },
     opening,
     show(member                , leaving                 = null) {
-      return viewsHost.show(holder, member, leaving);
+      return showView(holder, member, leaving);
     },
     get reveals() {
-      return listenEvents         ((send) => viewsHost.onReveal(holder, send)).pipe(
+      return listenEvents         ((send) => subscribeViewReveal(holder, send)).pipe(
         Stream.filter((member) => opening(null) === member),
       );
     },

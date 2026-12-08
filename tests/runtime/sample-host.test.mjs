@@ -14,8 +14,11 @@ entry.setAttribute("data-lf-entry", "");
 document.head.append(canonical, entry);
 
 const { mountSample } = await import("/runtime/host/sample.js");
-const { arrivalsOutstanding, startNearWork } =
+const { mountSample: publicMountSample } = await import("/runtime/widget-api.js");
+const { arrivalsOutstanding, markPagePresented, startNearWork, whenArrived } =
   await import("/runtime/readings/presentation.js");
+markPagePresented();
+await whenArrived();
 
 let fetchHandler = () => new Response(JSON.stringify({}), { status: 200 });
 globalThis.fetch = async (input, init) => {
@@ -411,10 +414,6 @@ test("DocumentState ignores duplicate ready, withholds near-work until ready, an
 });
 
 test("mountSample honors AbortSignal before dispatch, during import, and after allocation starts", async (t) => {
-  const { mountSample: publicMountSample } = await import("/runtime/widget-api.js");
-  // The arrivals the facade's own modules declare as they load, which the page's
-  // presenting answers; a sample's own come on top of them.
-  const loaded = arrivalsOutstanding();
   const { frame } = setupFrame(t);
   frame.getBoundingClientRect = () => new DOMRect(0, 10, 300, 100);
 
@@ -483,11 +482,10 @@ test("mountSample honors AbortSignal before dispatch, during import, and after a
   await assert.rejects(host.ready, { name: "AbortError" });
   await host.destroy();
   assert.equal(releaseRequests, 1);
-  assert.equal(arrivalsOutstanding(), loaded);
+  assert.equal(arrivalsOutstanding(), 0);
 });
 
 test("late canceled sample allocation releases once without blanking a replacement on the same frame", async (t) => {
-  const { mountSample: publicMountSample } = await import("/runtime/widget-api.js");
   const { frame, fakeWindow, posted, waitForSrc } = setupFrame(t);
 
   const firstGate = Promise.withResolvers();
@@ -546,10 +544,6 @@ test("late canceled sample allocation releases once without blanking a replaceme
 });
 
 test("mountSample leaks no abort listeners across repeated shared-signal mount/destroy cycles", async (t) => {
-  const { mountSample: publicMountSample } = await import("/runtime/widget-api.js");
-  // The arrivals the facade's own modules declare as they load, which the page's
-  // presenting answers; a sample's own come on top of them.
-  const loaded = arrivalsOutstanding();
   const { frame } = setupFrame(t);
 
   const shared = new AbortController();
@@ -581,5 +575,5 @@ test("mountSample leaks no abort listeners across repeated shared-signal mount/d
     await host.destroy();
   }
   assert.equal(added, removed);
-  assert.equal(arrivalsOutstanding(), loaded);
+  assert.equal(arrivalsOutstanding(), 0);
 });

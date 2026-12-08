@@ -5,10 +5,7 @@
    widget root so calls reach the Leaf hosting that element. Stories substitute fake
    implementations (`X.toLayer(fn)`) without constructing the host layer themselves.
 
-   A service either speaks the widget protocol, or calls the function of the module that
-   owns its act, or calls a route the application builds over its state, which
-   `mounted()` gives as `mountApplication` sets it. Each runs in the task of the input
-   that asked. */
+   Each service runs in the task of the input that asked. */
 import { Command, Effect, Layer, Schema, Scope } from "/vendor/effect-ui.js";
 import { mounted, type MountedApplication } from "./mounted.js";
 import { readFile, saveFile } from "./file-api.js";
@@ -218,7 +215,7 @@ const staticServices = Effect.runSync(
       ),
       OpenThread.toLayer(({ thread, part, message }) =>
         Effect.sync(() => {
-          void mounted().openThread(
+          void mounted().threadActions.open(
             thread,
             message !== undefined ? { message } : { part: part ?? "thread" },
           );

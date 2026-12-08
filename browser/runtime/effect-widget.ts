@@ -29,6 +29,7 @@ import {
   type WidgetCommandFields,
 } from "./base/command-declaration.js";
 import { isWidgetHost } from "./base/ui-marks.js";
+import { subscribeViewReveal } from "./base/view-reveals.js";
 import { drawingWidget } from "./base/widget-roots.js";
 import type { EntryInput, ReadingOptions } from "./features/contribution-controls.js";
 import {
@@ -46,7 +47,7 @@ import { reportFailure } from "./lib/failure.js";
 import { layoutChanged } from "./lib/widget-events.js";
 import { deferredArrival } from "./readings/presentation.js";
 import { createHeldReading } from "./records/thread/held-news.js";
-import { viewsHost } from "./records/views.js";
+import { openingView, showView, viewMembers } from "./records/views.js";
 import { reportPageError } from "./transport/layer-client.js";
 import { drawNodes, SourceNodes, type SourceNode } from "./readings/authored-tree.js";
 import { registry } from "./state/registry.js";
@@ -472,17 +473,17 @@ export type HolderViews = {
 
 export function viewsOf(holder: Element): HolderViews {
   const opening = (fallback?: Element | null): Element | null =>
-    viewsHost.opening(holder, fallback);
+    openingView(holder, fallback);
   return {
     get members() {
-      return viewsHost.members(holder);
+      return viewMembers(holder);
     },
     opening,
     show(member: Element | null, leaving: Element | null = null) {
-      return viewsHost.show(holder, member, leaving);
+      return showView(holder, member, leaving);
     },
     get reveals() {
-      return listenEvents<Element>((send) => viewsHost.onReveal(holder, send)).pipe(
+      return listenEvents<Element>((send) => subscribeViewReveal(holder, send)).pipe(
         Stream.filter((member) => opening(null) === member),
       );
     },

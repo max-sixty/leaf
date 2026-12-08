@@ -59,8 +59,6 @@ const withMounted = async (application, run) => {
   }
 };
 
-// An interactive export answers every one "unrecorded" before it reaches these
-// routes (test_an_interactive_export_gates_thread_actions_and_comment_affordances).
 test("ThreadAction routes each mutation with its exact arguments and delivery", async () => {
   const calls = [];
   const host = document.createElement("div");
@@ -158,9 +156,11 @@ test("OpenThread and ComposeThread forward exact arguments to the mounted host",
 
   await withMounted(
     {
-      openThread: (thread, opts) => {
-        opened.push([thread, opts]);
-        return Promise.resolve(null);
+      threadActions: {
+        open: (thread, opts) => {
+          opened.push([thread, opts]);
+          return Promise.resolve(null);
+        },
       },
       composeThread: (owner, datum) => {
         composed.push([owner, datum]);

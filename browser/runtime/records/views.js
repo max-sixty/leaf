@@ -13,7 +13,6 @@ import {
   emitViewReveal,
   finishViewExit,
   registerViewReveal,
-  subscribeViewReveal,
 } from "../base/view-reveals.js";
 import { setScroll } from "../dom/arrivals.js";
 import { visibleBand } from "../dom/geometry.js";
@@ -67,7 +66,10 @@ const memberSelector = (holder         ) =>
   holder.getAttribute(PAGE_PAINT_ATTRIBUTE.viewMembers) ??
   undefined;
 
-const viewMembers = (holder         , selector = memberSelector(holder))            => {
+export const viewMembers = (
+  holder         ,
+  selector = memberSelector(holder),
+)            => {
   if (!selector) return [];
   return [...authoredHolder(holder).children].filter(
     (child) => !child.hasAttribute("data-lf-gen") && child.matches(selector),
@@ -118,7 +120,7 @@ const viewState = (holder         , members           ) => {
   return state;
 };
 
-const openingView = (
+export const openingView = (
   holder         ,
   fallback                             = undefined,
   selector         ,
@@ -176,28 +178,15 @@ function markViews(holder         ) {
   keeps(holder, PAGE_PAINT_ATTRIBUTE.viewMembers, declaration.members);
 }
 
-
-
-
-
-
-
-
-/** Runtime host backing `viewsOf(holder)` and `Seat` views props. */
-export const viewsHost            = {
-  members(holder) {
-    return viewMembers(holder);
-  },
-  opening(holder, fallback = undefined) {
-    return openingView(holder, fallback);
-  },
-  show(holder, member, leaving = null) {
-    markViews(holder);
-    return show(holder, member, leaving, false);
-  },
-  onReveal(holder, listener) {
-    return subscribeViewReveal(holder, listener);
-  },
+/** Show `member` of `holder` as a widget's `viewsOf(holder).show` asks, marking the
+ *  holder's declared views first (effect-widget.js). */
+export const showView = (
+  holder         ,
+  member                ,
+  leaving                 = null,
+) => {
+  markViews(holder);
+  return show(holder, member, leaving, false);
 };
 
 const matchesSimpleSelector = (child               , raw        )          => {

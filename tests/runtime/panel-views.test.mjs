@@ -19,6 +19,7 @@ import {
 import { PagesListProps, pagesListView } from "/runtime/panel/pages-list.js";
 import { ObserveFeedback } from "/runtime/panel/panel-helpers.js";
 import {
+  HoldCardSeat,
   QueueViewEvents,
   QueueViewProps,
   queueView,
@@ -642,6 +643,8 @@ test("QueueView draws On Me cards with choices, answered undo/reply, outlets, an
       ],
     },
     (s) => {
+      s.expectMount(Locator.attr("data-lf-key", "ob-1"), HoldCardSeat());
+      s.expectMount(Locator.attr("data-lf-key", "ob-2"), HoldCardSeat());
       const card1 = s.get(Locator.attr("data-lf-key", "ob-1"));
       assert.equal(card1.attrs["data-lf-card"], "");
       assert.equal(card1.attrs["data-lf-walked"], "");
@@ -754,6 +757,7 @@ test("QueueView draws On <agent> plans, expandable work lines, and WorkSummary",
       ],
     },
     (s) => {
+      s.expectMount(HoldCardSeat());
       s.expect(Locator.text("Ship migration")).toExist();
       s.expect(Locator.text("1 of 2")).toExist();
       s.expect(Locator.text("Running runtime tests")).toExist();

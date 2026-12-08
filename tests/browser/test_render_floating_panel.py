@@ -1036,8 +1036,12 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     told(page)
     expect(page.locator(".lf-fp-head .lf-fp-on-page")).to_have_count(0)
     settled(page)
-    seats = page.evaluate(SEATS)
-    assert seats["on"] is None
+    after = page.evaluate(SEATS)
+    assert after["on"] is None
+    assert {k: v for k, v in after.items() if k != "on"} == {
+        k: v for k, v in seats.items() if k != "on"
+    }
+    seats = after
 
     # Resolved by the agent while the user reads it, the thread holds the news behind
     # its notice, its Resolve and the field's words saying the thread as it stood, as a

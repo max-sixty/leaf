@@ -410,47 +410,42 @@ export function createFieldController({
   // about to press another (browser/AGENTS.md, "The page holds still under the user's
   // aim"). A notice's press needs no such hold: it comes and goes with its words, which
   // say why the end changed (transport/notifications.js, `showNotice`).
-  const pageOffer = (get           = readAtom)                    =>
+  const pageOfferAtom = Atom.make((get)                    =>
     isLatestVersionOffered(get(versionsAtom))
       ? OPEN_LATEST
       : get(onUserCountAtom)
         ? NEXT_ON_ME
-        : null;
-  const heldOfferAtom = Atom.make(
-    (get)                                               => {
-      if (!get(hasPointerAtom)) return null;
-      let gen = 0;
-      const snapshot = () => ({ offer: pageOffer((atom) => get.once(atom)) });
-      let settle                      = null;
-      const clearSettle = () => {
-        if (!settle) return;
-        window.removeEventListener("pointerup", settle, true);
-        window.removeEventListener("pointercancel", settle, true);
-        settle = null;
-      };
-      const stop = onUserInput((event) => {
-        clearSettle();
-        const at = ++gen;
-        Atom.batch(() => get.setSelf(null));
-        const rearm = () =>
-          gen === at &&
-          get.once(hasPointerAtom) &&
-          Atom.batch(() => get.setSelf(snapshot()));
-        if (event.type !== "pointerdown") return queueMicrotask(rearm);
-        settle = () => {
-          clearSettle();
-          setTimeout(rearm);
-        };
-        window.addEventListener("pointerup", settle, true);
-        window.addEventListener("pointercancel", settle, true);
-      });
-      get.addFinalizer(() => {
-        stop();
-        clearSettle();
-      });
-      return snapshot();
-    },
+        : null,
   );
+  const heldOfferAtom = Atom.make((get)                    => {
+    if (!get(hasPointerAtom)) return get(pageOfferAtom);
+    let shown                    = get.once(pageOfferAtom);
+    let open = false;
+    const accept = (next                   ) => {
+      if (next === shown) return;
+      shown = next;
+      Atom.batch(() => get.setSelf(next));
+    };
+    const yieldHold = () => {
+      open = true;
+      accept(get.once(pageOfferAtom));
+      queueMicrotask(() => {
+        open = false;
+      });
+    };
+    const stopInput = onUserInput((event) => {
+      if (event.type !== "pointerdown") yieldHold();
+    });
+    get.subscribe(pageOfferAtom, (next) => {
+      if (open) accept(next);
+    });
+    window.addEventListener("click", yieldHold, { capture: true, passive: true });
+    get.addFinalizer(() => {
+      stopInput();
+      window.removeEventListener("click", yieldHold, { capture: true });
+    });
+    return shown;
+  });
 
   // Reopen (`R`) at a resolved thread's field end, offered only while focus stands in
   // the panel so a resolved margin card open elsewhere on the page cannot lend its key
@@ -486,7 +481,7 @@ export function createFieldController({
     const { notice, goTo, step } = passingFacts(page ? STANDING : NO_STANDING, get);
     const error = fieldError(get);
     const picked = page ? get(selectedWords.atom) : null;
-    const heldOffer = page ? get(heldOfferAtom) : null;
+    const pageOffer = page ? get(heldOfferAtom) : null;
     return readField({
       thread: !page,
       keys: advertisesKeys(get),
@@ -509,10 +504,7 @@ export function createFieldController({
       status: () => getStatus(get).summaryParts,
       close: () => stanceClose(get),
       walkPress: () => walkPress(get),
-      pagePress: () => {
-        const offer = heldOffer ? heldOffer.offer : pageOffer(get);
-        return offer ? pressReading(offer) : null;
-      },
+      pagePress: () => (pageOffer ? pressReading(pageOffer) : null),
       threadPress: () => ((drawn ?? thread)?.resolved ? reopenPress() : null),
     });
   }

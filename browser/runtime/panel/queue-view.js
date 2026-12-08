@@ -39,8 +39,9 @@
      to browse) and over showing the newest three resolved items with the rest behind a
      row. */
 
-import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Component, Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { agentSays, leafSays, voicedNodes } from "../base/voice.js";
+import { elementBorderFrame } from "../dom/element-axes.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
 import { iconSvg } from "../lib/icon-paths.js";
 import { capitalized } from "../lib/words.js";
@@ -525,6 +526,54 @@ const answersNodes =      (
   ];
 };
 
+// Each open card holds the height it first stood at once its `.lf-fp-asked` outlets
+// (if any) have drawn, so answering an option keeps everything below it still without
+// feeding heights back into panel props. Queued cards are measured together before any
+// write so seating N cards forces one layout pass instead of N, still in the frame that
+// first draws them so scroll anchoring above the viewport stays undisturbed.
+const pendingSeats = new Set             ();
+const flushCardSeats = () => {
+  const ready = [...pendingSeats]
+    .filter((card) => card.isConnected && !card.querySelector(".lf-fp-asked:empty"))
+    .map((card) => [card, elementBorderFrame(card).height]         );
+  pendingSeats.clear();
+  for (const [card, height] of ready) card.style.minHeight = `${height}px`;
+};
+const queueCardSeat = (card             ) => {
+  if (!pendingSeats.size) queueMicrotask(flushCardSeats);
+  pendingSeats.add(card);
+};
+
+export const HoldCardSeat = Mount.make(
+  "FloatingPanel.holdCardSeat",
+  {},
+  (card             )                                       =>
+    Effect.suspend(() => {
+      let observer                          = null;
+      const check = () => {
+        const empty = card.querySelectorAll(".lf-fp-asked:empty");
+        if (!empty.length) {
+          observer?.disconnect();
+          return queueCardSeat(card);
+        }
+        if (observer) return;
+        observer = new MutationObserver(check);
+        for (const outlet of empty) observer.observe(outlet, { childList: true });
+      };
+      check();
+      return Effect.never.pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            observer?.disconnect();
+            pendingSeats.delete(card);
+            if (card.style.minHeight) card.style.minHeight = "";
+          }),
+        ),
+        Effect.as(Component.noop),
+      );
+    }),
+);
+
 const queueItemView =      (
   h             ,
   item                ,
@@ -573,6 +622,7 @@ const queueItemView =      (
     return h.section
       .key(item.key)
       .ref(PanelRowSectionRef.at(`card:${item.key}`))
+      .onMount(HoldCardSeat())
       .class("lf-fp-on-item")
       .attr("data-lf-walk-key", `card:${item.key}`)
       .attr("data-lf-card", "")
@@ -636,7 +686,7 @@ const queueItemView =      (
           detail: [[...previewWords, ` ${previewAt}`]],
         })
       : null;
-  return h.section
+  const section = h.section
     .key(item.key)
     .class("lf-fp-on-item")
     .attr("data-lf-list", item.list)
@@ -690,6 +740,7 @@ const queueItemView =      (
             )
         : null,
     );
+  return item.opened ? section.onMount(HoldCardSeat()) : section;
 };
 
 export const queueWalkStops = (props                )           => {

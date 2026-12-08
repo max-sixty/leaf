@@ -7,7 +7,7 @@ import type { ServedPlanStep } from "../../types/contract.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { agentSays, runOf } from "../base/voice.js";
-import { elementBorderFrame, elementMatrix } from "../dom/element-axes.js";
+import { elementMatrix } from "../dom/element-axes.js";
 import { focusDestination, focused, pressLed } from "../dom/focus.js";
 import { seenRect } from "../dom/geometry.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
@@ -316,9 +316,9 @@ export function createQueueController({
   // rule that a layout is not picked from a menu.
   //
   // The panel store keeps the item standing open, by its key (`openItem`, `panel-state.ts`),
-  // and `seatOnItems` holds each card's initial `min-height` directly on its DOM node
-  // while it stands, so an answer that shortens it moves nothing below without feeding
-  // back into the panel's props. The items On Me seats, and what each card carries, stay
+  // and `HoldCardSeat` (`queue-view.ts`) holds each open card's initial `min-height` on
+  // its own node while it stands, so an answer that shortens it moves nothing below
+  // without feeding back into the panel's props. The items On Me seats, and what each card carries, stay
   // out of it: a view opened over On Me seats again what still waits on the user
   // (`computeOnMeSeat`), so going back to On keeps those in their seats, one answered in
   // that view included.
@@ -1143,47 +1143,20 @@ export function createQueueController({
     );
   }
 
-  // A card's seat is the height it first stands at once its message is drawn; a card
-  // whose message Leaf's reader has not drawn yet asks it to (`nominate`), once, and
-  // releases what the reader holds back, since a thread it holds as news would leave the
-  // card standing without its question (records/thread/held-news.js). A seat is drawn
-  // in the frame that measures it. The browser's scroll anchoring keeps the first card
-  // in view still as news arrives above it (controls.css, `.lf-rows-group`), and a
-  // change to that card's `min-height` in the same layout suppresses the anchoring. So
-  // a seat left for the next paint, where that paint draws news, would move every card
-  // in sight down by what the news added.
+  // Each `.lf-fp-asked` outlet whose message Leaf's reader has not drawn yet asks it to
+  // (`presentQueue`), once, releasing held news so the card stands with its question
+  // (records/thread/held-news.js). `HoldCardSeat` (`queue-view.ts`) measures and holds
+  // each open card's `min-height` once its outlets have drawn.
   const asked = new WeakSet<Element>();
-  const seatedCard = new WeakSet<HTMLElement>();
   function seatOnItems() {
     if (!showingQueue()) return;
     let draw = false;
     let refit = false;
-    const toClear: HTMLElement[] = [];
-    const toSeat: [HTMLElement, number][] = [];
-    // Measure every card before writing any `min-height` so seating N cards forces one
-    // layout pass instead of N.
-    for (const card of stage.querySelectorAll<HTMLElement>(".lf-fp-on-item")) {
-      const open =
-        card.hasAttribute("data-lf-card") || card.hasAttribute("data-lf-open");
-      if (!open) {
-        if (card.style.minHeight) toClear.push(card);
-        seatedCard.delete(card);
-        continue;
-      }
-      const outlet = card.querySelector(".lf-fp-asked:empty");
-      if (outlet) {
-        const fresh = !asked.has(outlet);
-        draw ||= fresh;
-        refit ||= fresh && card.hasAttribute("data-lf-open");
-        asked.add(outlet);
-      } else if (!seatedCard.has(card)) {
-        toSeat.push([card, elementBorderFrame(card).height]);
-      }
-    }
-    for (const card of toClear) card.style.minHeight = "";
-    for (const [card, height] of toSeat) {
-      card.style.minHeight = `${height}px`;
-      seatedCard.add(card);
+    for (const outlet of stage.querySelectorAll(".lf-fp-asked:empty")) {
+      if (asked.has(outlet)) continue;
+      asked.add(outlet);
+      draw = true;
+      refit ||= Boolean(outlet.closest(".lf-fp-on-item[data-lf-open]"));
     }
     // The drawing grows an open card after it was fitted, so that card is fitted again
     // once its drawing lands (`fitOpened`). Another card's drawing leaves the list where
@@ -1191,7 +1164,6 @@ export function createQueueController({
     if (draw)
       void presentQueue().then(() => {
         fitting ||= refit;
-        seatOnItems();
         fitOpened();
       });
   }

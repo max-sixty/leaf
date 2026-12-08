@@ -443,7 +443,15 @@ function createSeatController(
       if (!openHolds.delete(complete)) return;
       syncReadiness();
     };
-    Promise.resolve(complete).then(release, release);
+    // Works around Effect: a failed widget's holds end before its box hears the failure.
+    // A widget whose draw throws must read `failed` without first passing through
+    // `rendered`. Effect UI's `fail` closes the instance, ending its `HoldPresentation`
+    // and so resolving `complete`, before it queues the box's `onFailure`, so a release
+    // in that reaction would mark the box rendered. Releasing one microtask later lets
+    // the failure land first. Removed by Effect telling the box before closing the child,
+    // or by the Seat reading a box's failure and its holds together.
+    const later = () => queueMicrotask(release);
+    Promise.resolve(complete).then(later, later);
   };
 
   // Each `PendingTaskEvent` producer also holds rendering readiness of its own

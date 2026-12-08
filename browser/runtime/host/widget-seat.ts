@@ -654,7 +654,7 @@ const SeatHostMount = Mount.makeStream(
           ReturnType<typeof attachWidgetPresentation>["present"]
         > | null = null;
         let readyHold: ReturnType<typeof holdRendering> | null = null;
-        const taskHolds: HoldMap = new Map();
+        const producerHolds: HoldMap = new Map();
         const sentPrimitives: PrimitiveHistory = new Map();
 
         const initialNode = initial.ext.node;
@@ -697,15 +697,28 @@ const SeatHostMount = Mount.makeStream(
 
         const syncReadiness = () => {
           if (disposed) return;
-          if (
-            (!boxSettled && !currentExt.waitingData && !hasError) ||
-            bridge.openHolds.size > 0
-          ) {
+          // Each open hold, a `PendingTaskEvent`'s or a `HoldPresentation`'s, holds
+          // rendering readiness of its own (`base/rendering.js`), so only the input that
+          // began it owns its landing; `readyHold` holds the box's own drawing alone.
+          for (const [complete, release] of producerHolds) {
+            if (bridge.openHolds.has(complete)) continue;
+            producerHolds.delete(complete);
+            release?.(activeHost.isConnected ? "settle" : "cancel");
+          }
+          for (const complete of bridge.openHolds)
+            if (!producerHolds.has(complete))
+              producerHolds.set(complete, ownerConnected ? holdRendering() : null);
+          const drawing = !boxSettled && !currentExt.waitingData && !hasError;
+          if (drawing || bridge.openHolds.size > 0) {
             if (ownerConnected) {
-              readyHold ??= holdRendering();
+              if (drawing) readyHold ??= holdRendering();
               stageRenderTicket();
             }
             publishStatus();
+            if (drawing) return;
+            const release = readyHold;
+            readyHold = null;
+            release?.(activeHost.isConnected ? "settle" : "cancel");
             return;
           }
           if (boxSettled && !hasError && !currentExt.waitingData) rendered = true;
@@ -770,13 +783,10 @@ const SeatHostMount = Mount.makeStream(
           syncReadiness();
         };
 
-        // Each `PendingTaskEvent` producer holds rendering readiness of its own
-        // (`base/rendering.js`), so the input that began it owns its landing.
         const holdPendingTask = (complete: PromiseLike<unknown>) => {
           if (disposed || bridge.openHolds.has(complete)) return;
           const startedExt = currentExt;
           bridge.openHolds.add(complete);
-          taskHolds.set(complete, ownerConnected ? holdRendering() : null);
           syncReadiness();
           const finish = (failed?: { readonly reason: unknown }) => {
             if (!bridge.openHolds.delete(complete)) return;
@@ -785,8 +795,6 @@ const SeatHostMount = Mount.makeStream(
               reportPresentationError(failed.reason);
             }
             syncReadiness();
-            taskHolds.get(complete)?.(activeHost.isConnected ? "settle" : "cancel");
-            taskHolds.delete(complete);
           };
           Promise.resolve(complete).then(
             () => finish(),
@@ -843,8 +851,8 @@ const SeatHostMount = Mount.makeStream(
             const stopOwner = watchOwner(activeHost, {
               connect() {
                 ownerConnected = true;
-                for (const [task, release] of taskHolds)
-                  if (!release) taskHolds.set(task, holdRendering());
+                for (const [task, release] of producerHolds)
+                  if (!release) producerHolds.set(task, holdRendering());
                 renderRegion ??= namedWidget
                   ? attachWidgetPresentation(initialId, drawing)
                   : attachApplicationPresentation(regionName);
@@ -860,9 +868,9 @@ const SeatHostMount = Mount.makeStream(
                 renderRegion = null;
                 readyHold?.("cancel");
                 readyHold = null;
-                for (const [task, release] of taskHolds) {
+                for (const [task, release] of producerHolds) {
                   release?.("cancel");
-                  taskHolds.set(task, null);
+                  producerHolds.set(task, null);
                 }
               },
             });
@@ -916,8 +924,8 @@ const SeatHostMount = Mount.makeStream(
               unregisterWidgetHost(activeHost);
               drawnAbort?.abort();
               bridge.openHolds.clear();
-              for (const release of taskHolds.values()) release?.("cancel");
-              taskHolds.clear();
+              for (const release of producerHolds.values()) release?.("cancel");
+              producerHolds.clear();
               leaveData?.();
               producer?.release();
               producer = null;

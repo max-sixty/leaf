@@ -57,9 +57,9 @@ from leaf.source.structure import VOID_TAGS, SourceDocument, element_attrs, pre_
 #
 # A module writes between the children of the element it upgrades — a column's heading, a
 # milestone's chips, a diff's gutters — so an opaque element and each of its children is
-# fenced, as the browser fences them (`fencePassageParts`). A copy across a fence is no
-# copy (`anchor_capture.occurrences`), since the page has words there the file doesn't,
-# so a quote across one draws the note that the file doesn't find it. A native editing
+# fenced, as the browser fences them (readings/passages.js, `opaque`). A copy across a
+# fence is no copy (`anchor_capture.occurrences`), since the page has words there the
+# file doesn't, so a quote across one draws the note that the file doesn't find it. A native editing
 # value is fenced too, since the user may change it.
 #
 # A textarea's child text initializes its native value rather than showing as the

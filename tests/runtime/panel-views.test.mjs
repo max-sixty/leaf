@@ -642,7 +642,6 @@ test("QueueView draws On Me cards with choices, answered undo/reply, outlets, an
       assert.equal(card1.attrs["data-lf-card"], "");
       assert.equal(card1.attrs["data-lf-walked"], "");
       assert.equal(card1.attrs.style, "min-height: 140px");
-      s.expect(Locator.attr("data-lf-carried", "")).toExist();
       s.expect(Locator.attr("data-lf-message", "m-1")).toExist();
 
       s.click(Locator.attr("data-lf-told", ""));

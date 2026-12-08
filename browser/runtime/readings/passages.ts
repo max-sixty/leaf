@@ -160,7 +160,7 @@ import {
   refuseShadowRoot,
   queryAllUnder,
 } from "../dom/shadow.js";
-import { decisionFor, registry, upgrades } from "../state/registry.js";
+import { registry, upgrades } from "../state/registry.js";
 import {
   PAGE_PAINT_ATTRIBUTE,
   pagePresented,
@@ -339,27 +339,6 @@ function retiredSlot(el: Element, holders?: Settlements) {
   return (
     settlement?.tag === holder.localName && settlement.retires.includes(el.localName)
   );
-}
-
-// The rendering of a settlement's retired slots, which `paintSettlements` paints with
-// the owner's mark. The semantic outcome is passed in from the application reading;
-// the owner's data-lf-state is only corresponding paint and is never read back. The shared state.css tier hides marked
-// slots in the document and declared shadow stages, above package display defaults.
-export function renderRetired(el: Element, outcome: string | null) {
-  const outcomes = decisionFor(el.localName)?.retires;
-  if (!outcomes) return;
-  const container = authoredHolder(el);
-  const roots = [
-    ...(container !== el ? [container] : []),
-    el,
-    ...(el.shadowRoot ? [el.shadowRoot] : []),
-  ];
-  for (const [candidate, tags] of Object.entries(outcomes))
-    for (const tag of tags)
-      for (const root of roots)
-        for (const slot of root.children)
-          if (slot.localName === tag)
-            slot.toggleAttribute(PAGE_PAINT_ATTRIBUTE.retired, candidate === outcome);
 }
 
 // An element the user's decision took off the page, asked of an element rather

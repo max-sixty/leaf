@@ -272,14 +272,9 @@ import { BESIDE_PASSAGES, wouldChoose } from "../records/thread/threads-in-panel
 import { landSent } from "../records/thread/landing.js";
 
 
-import { draftsAtom } from "../records/drafts.js";
+import { putAwayDraftsAtom } from "../records/draft-editors.js";
 
-import {
-  draftOf,
-  syncInput,
-  writesIn,
-  writesInWith,
-} from "../annotations/composing/input.js";
+import { draftOf, syncInput, writesIn } from "../annotations/composing/input.js";
 import { retainUserIntent,                 } from "../dom/user-intent.js";
 import { onUserCountAtom, queuesAtom } from "../state/queue-api.js";
 import { placedThread } from "../records/thread/placement.js";
@@ -557,7 +552,7 @@ export function createFloatingPanel({
     const statusModel = initial ? CONNECTING : status(get);
     const { onUser, news, newsOnUser, kept } = initial
       ? { onUser: 0, news: 0, newsOnUser: false, kept: 0 }
-      : leafCounts(folded, words, get);
+      : leafCounts(get);
     const unseen = !initial && errorsWaiting(reading, get);
     const exit = initial ? null : fieldExit(search, top, get);
     // A view's Close ends the line its presses stand on: a list's tabs at its foot, or
@@ -965,10 +960,6 @@ export function createFloatingPanel({
     get(threadStateAtom).collection.phase === "ready";
   const newCount = (get           = readAtom) =>
     inventoried(get) ? threadCounts(threads(get)).unread : 0;
-  // Where nothing has news, the leaf wears the unread dot grey for these, and opens
-  // Threads on them (`leafOpens`). The user asked for it, so a draft put away stays in
-  // sight without opening Threads.
-  const keptDrafts = (get           = readAtom) => get(draftsAtom).length;
   const openCount = (get           = readAtom) =>
     inventoried(get) ? threadCounts(threads(get)).open : null;
 
@@ -2164,10 +2155,12 @@ export function createFloatingPanel({
     }
   }
   // What the leaf's marks count: what waits on the user, the threads with news, and the
-  // drafts put away. Drafts are marked only where nothing has news, so the dot stays
-  // news's mark, and only while the user isn't writing in the field, or the panel is
-  // folded, so writing never reads them.
-  function leafCounts(folded         , words = drafted, get           = readAtom) {
+  // drafts put away. Where no thread has news, the leaf's unread dot turns grey for
+  // drafts the user put away (records/draft-editors.js, `putAwayDraftsAtom`), and
+  // pressing the leaf opens Threads, which lists them (`leafOpens`). The user asked for
+  // both, so a put-away draft stays in sight without opening Threads. A draft whose box
+  // is open doesn't count, so typing in a box doesn't dot the leaf.
+  function leafCounts(get           = readAtom) {
     const news = newCount(get);
     const agent = news > 0 ? get(agentAtom) : "";
     return {
@@ -2178,10 +2171,7 @@ export function createFloatingPanel({
         threads(get).some(
           (thread) => isNews(thread) && threadAttention(thread, agent)?.turn === "user",
         ),
-      kept:
-        news || (!folded && (writesInWith(get, fieldInput(get)) || words))
-          ? 0
-          : keptDrafts(get),
+      kept: news ? 0 : get(putAwayDraftsAtom),
     };
   }
   // The tab a press on the leaf opens the On view on, read from what its marks say: the
@@ -2196,7 +2186,7 @@ export function createFloatingPanel({
   )                            {
     if (stanceHolds(get) || errorsWaiting(reading, get)) return "menu";
     if (get(onUserCountAtom)) return "you";
-    return newCount(get) || keptDrafts(get) ? "threads" : "menu";
+    return newCount(get) || get(putAwayDraftsAtom) ? "threads" : "menu";
   }
   // Folded, the leaf's peek carries passing notices, since there is no field to show
   // them. The leaf's preview names what pressing it does (annotations/preview.js), and folded, says
@@ -2215,7 +2205,7 @@ export function createFloatingPanel({
   function leafPreview() {
     const top = getTrail().at(-1) ?? null;
     const folded = host.dataset.lfRest === "mark";
-    const { onUser, news, kept } = leafCounts(folded);
+    const { onUser, news, kept } = leafCounts();
     const counts = leafMarks(onUser, news, kept);
     if (!folded)
       return {

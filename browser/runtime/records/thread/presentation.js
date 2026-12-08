@@ -88,7 +88,6 @@ import { readAtom,               } from "../../base/state-atom.js";
 
 
 
-
 export function createThreadPresentation({
   surfaceView,
   anchorPaint,
@@ -344,18 +343,12 @@ export function createThreadPresentation({
   // itself says so (`answersAtOnce`), and its reader draws that answer at once.
   const attachPresentation = (
     owner         ,
-    {
-      render,
-      reveal,
-      answersAtOnce = false,
-      messagesAside = false,
-    }                                                ,
+    { render, reveal, answersAtOnce = false }                  ,
     onFailure                           = undefined,
   ) => {
     if (primary) throw new Error("The page already has a primary Thread presentation");
     const reader = createPrimaryReader(owner, render, surfaceView, () => present(), {
       answersAtOnce,
-      messagesAside,
       ...(onFailure ? { onFailure } : {}),
     });
     const registration                      = { owner, open: reveal, reader };

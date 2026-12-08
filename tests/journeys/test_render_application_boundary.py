@@ -273,9 +273,6 @@ def test_primary_package_reader_retains_native_widgets_drafts_and_creation(
         # shift watcher; move the short reader with a user scroll first.
         workspace.locator(".reader").hover()
         page.mouse.wheel(0, 100)
-    page.evaluate(
-        "window.originalOption = document.querySelector('#workspace').querySelector('#email')"
-    )
     with sending(page, "answer the package's native obligation"):
         email.get_by_role("checkbox").click()
     expect(workspace.locator(".counts")).to_contain_text("Email")
@@ -285,9 +282,9 @@ def test_primary_package_reader_retains_native_widgets_drafts_and_creation(
     workspace.get_by_role("button", name="Feed", exact=True).click()
     expect(editor).to_have_js_property("value", "A shared draft")
     workspace.get_by_role("button", name="Shelf", exact=True).click()
-    assert page.evaluate(
-        "document.querySelector('#workspace').querySelector('#email') === window.originalOption"
-    )
+    expect(email).to_be_visible()
+    expect(email.get_by_role("checkbox")).to_be_checked()
+    assert email.evaluate("node => node.getRootNode() === document")
     expect(text_field(workspace, name="Reply", exact=True).last).to_have_js_property(
         "value", "A shared draft"
     )
@@ -392,7 +389,7 @@ def test_thread_presentation_waits_for_its_own_widgets_only(browser, serve):
           const pending = readLeafPresentation().pending;
           return document.querySelector('.lf-floating-panel #thread-local') &&
             pending.includes('thread') &&
-            pending.includes('widget:thread-local:render') &&
+            pending.some(name => name === 'widget:thread-local:render' || name.startsWith('widget:thread-local:render:')) &&
             pending.includes('widget:page-local:render');
         }""",
     )
@@ -446,8 +443,8 @@ def test_thread_presentation_waits_for_its_own_widgets_only(browser, serve):
     page.wait_for_function(
         """() => document.querySelector('.lf-floating-panel #thread-failing') &&
           readLeafPresentation().pending.includes('thread') &&
-          readLeafPresentation().pending.includes(
-            'widget:thread-failing:render'
+          readLeafPresentation().pending.some(
+            name => name === 'widget:thread-failing:render' || name.startsWith('widget:thread-failing:render:')
           )""",
     )
     expect_open_threads(page, 2)

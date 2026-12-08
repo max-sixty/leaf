@@ -54,13 +54,16 @@ export function createPresentationCoordinator({
     regions.delete(region);
     incomplete.delete(region);
   };
-  const pending = (wanted?: Iterable<string>) =>
-    wanted
-      ? [...wanted].filter((key) => {
-          const record = regions.get(key);
-          return record && !record.complete;
-        })
-      : [...regions.keys()].filter((key) => incomplete.has(key));
+  // A caller naming a region prefix (such as `widget:id:render`) waits for both an exact
+  // region and any per-drawing child regions (`widget:id:render:<drawing>`).
+  const matchesWanted = (key: string, wanted: readonly string[]) =>
+    wanted.some((target) => key === target || key.startsWith(`${target}:`));
+  const pending = (wanted?: Iterable<string>) => {
+    if (!wanted) return [...regions.keys()].filter((key) => incomplete.has(key));
+    if (!incomplete.size) return [];
+    const list = Array.isArray(wanted) ? wanted : [...wanted];
+    return [...incomplete].filter((key) => matchesWanted(key, list));
+  };
   function notify(callback: () => void) {
     try {
       callback();

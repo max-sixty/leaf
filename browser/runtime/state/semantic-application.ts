@@ -257,7 +257,6 @@ export type SemanticDocument = {
       {
         text: string;
         version?: string;
-        heldElsewhere?: string;
         document?: { thread: string; message: string };
       }
     >

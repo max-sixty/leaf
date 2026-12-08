@@ -5,7 +5,7 @@ import { aborted } from "../../base/abort.js";
 import { randomId } from "../../base/ids.js";
 import { under, renderedUnder, shadowHost } from "../../lib/shadow-tree.js";
 import { ThreadView, threadReading } from "./thread-card.js";
-import { HOLDS, authoredSettled, messageReading } from "./messages.js";
+import { messageReading } from "./messages.js";
 import { threadAttention } from "./workflow.js";
 import { MessageAlone } from "./transcript.js";
 import { createReplyView } from "./replies.js";
@@ -37,18 +37,15 @@ import { turns } from "../../state/thread/model.js";
 
 /* A selected primary reader joins the required thread presentation. Packages nominate
    complete conversations or retained fragments; core owns their generated roots,
-   editors, exact-version read observation and the single authored widget instances,
-   which stand here before any other drawing of their message (messages.js,
-   `authoredHolders`). A thread part is the whole thread, drawn as every surface draws
+   editors, exact-version read observation and message widgets (each surface mounts its
+   own `Seat` backed by shared `WidgetState`). A thread part is the whole thread, drawn as every surface draws
    one (thread-card.js, `ThreadView`). The floating panel draws that thread's controls
    on its own head line and places its reply box in the row's field (`ThreadOutlets`). Its optional `drawn()` runs once its DOM is
    placed and drawn, a microtask after the paint that places it, before asynchronous
    widget preparation completes, and the thread then reads
    the box its nomination says scrolls it (`ThreadView.settled`). A message part is one
    of its thread's turns (state/thread/model.js, `turns`), the messages a card draws: its root, even
-   a reaction, and its spoken messages. A reader whose message parts stand aside from
-   the conversation (`messagesAside`), as Leaf's panel draws On Me's cards, holds a
-   message's widgets there only while no other drawing shows it (messages.js, `HOLDS`).
+   a reaction, and its spoken messages.
    A later reaction stands as the pressed chip on the message it answers, so naming one
    as a part of its own is refused, as naming a message the thread lacks is. A message
    part offers the user's rewrite of it, and a reply part ↑ to the latest, as a thread
@@ -137,9 +134,8 @@ export function createPrimaryReader(
   update                        ,
   {
     answersAtOnce = false,
-    messagesAside = false,
     onFailure = () => {},
-  }                                                                               = {},
+  }                                                      = {},
 ) {
   let active = true;
   // Whether the presentation's own part of the current pass failed: its render, the
@@ -318,12 +314,7 @@ export function createPrimaryReader(
       });
     const candidate = held.prepare({
       threads: collection.threads.map((thread) =>
-        threadReading(
-          thread,
-          "outlet",
-          { ...commands, authoredRank: HOLDS.reader },
-          context.agent,
-        ),
+        threadReading(thread, "outlet", commands, context.agent),
       ),
       ready: context.ready,
       gestured: context.gestured,
@@ -448,7 +439,6 @@ export function createPrimaryReader(
     const message = messageSource(thread, key);
     return messageReading(message, {
       agent,
-      authoredRank: messagesAside ? HOLDS.aside : HOLDS.reader,
       workflows: message.workflows,
       userTurn: threadAttention(thread, agent)?.turn === "user",
     });
@@ -663,14 +653,13 @@ export function createPrimaryReader(
     // presentation waits for once every surface has drawn, so it postpones neither
     // these words nor what the page's seats draw.
     await Promise.all(draws);
-    // The widgets of the messages it drew stand in it, or in the drawing that holds them.
-    await authoredSettled();
     drawn();
     passDrawn();
     // Which widgets the presentation waits for is read once: a widget arriving is no
-    // change to what the reader drew.
+    // change to what the reader drew. Look up inside `owner` so a second copy mounted
+    // earlier on the page never hides this reader's own copy.
     return threadWidgets(descriptors).filter((id) =>
-      renderedUnder(elementById(id), owner),
+      renderedUnder(elementById(id, owner), owner),
     );
   }
   // A message drawn as no row of its own, as a later reaction or a step of the agent's

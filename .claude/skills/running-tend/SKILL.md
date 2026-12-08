@@ -29,30 +29,26 @@ Tend runs in `merge: yolo`, so most pull requests land on Tend's own review and 
 
 ## Reviewing pull requests
 
-Most of Tend's own pull requests land on this review alone, so judge architectural fit
-and ongoing cost alongside correctness, applying root `AGENTS.md`'s **Weigh what a
-change adds**, **Stage**, **The maintainer decides**, and **Fix the underlying issue**.
+Most of Tend's own pull requests land on this review alone, and on them each finding
+becomes the next push. The review is done when the change does what it claims for
+every input that reaches the code it changes, not only the case that prompted it;
+breaks nothing it reaches; and earns what it adds, by root `AGENTS.md`'s **Weigh what
+a change adds**, **Fix the underlying issue**, **Stage** and **The maintainer
+decides**. Ask for nothing beyond that.
 
-### Weighing and review bar
-
-Weigh the change before searching for defects, checking the recent history of the
-touched files for repeated patches to the same mechanism, and revisit that weighing
-when a defect exposes a cost you missed. On Tend's own pull requests, reporting a bug
-in an unwanted addition causes the next push to patch the bug and land the addition;
-when the weighing rejects an addition, report the rejection itself as the finding. When
-a change adds core complexity whose code cost the maintainer has not approved, leave
-the decision with the maintainer (`COMMENT`) instead of approving — an earlier pick of
-a look or design made before seeing the code cost does not approve that cost.
-
-Once a change moves Leaf toward a coherent architecture, its claimed path works, and
-what it adds justifies its ongoing cost, the review is done. Reserve findings for
-architectural seams (including symptom fixes that fail **Fix the underlying issue**'s
-deferral condition), cross-runtime invariants, regressions anywhere the change reaches,
-misleading public interfaces, instruction or shipped-text defects (`AGENTS.md`, **Where
-instructions live**), additions that cost more than they buy, and false or unverified
-central claims or tests. Omit bounded edge cases, exhaustive same-pattern cleanup,
-minor simplification, and prose or test polish unless they expose one of those
-problems.
+- **Other inputs.** Check the change against the rule the reported case breaks, not
+  only the reproduction. An input it leaves failing holds the change however rare it
+  looks: the user meets the same fault, and the follow-up reopens the same code.
+- **Scope.** A defect the change neither causes nor reaches, the same pattern
+  elsewhere, and polish stay out, since each would grow the change.
+- **Weighing first.** Weigh the change, with the recent history of the files it
+  touches, before searching it for defects. When the weighing rejects an addition,
+  report that: a bug reported in it gets patched and the addition lands.
+- **Unapproved cost.** Leave core complexity whose code cost the maintainer hasn't
+  approved to them with a `COMMENT`. A look they picked before seeing that cost
+  doesn't approve it.
+- **Shipped text.** Instructions and shipped text are also held to the defects root
+  `AGENTS.md`'s **Where instructions live** lists.
 
 ### Package-interface growth
 

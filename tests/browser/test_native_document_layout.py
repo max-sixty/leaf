@@ -33,28 +33,38 @@ DOCUMENT = """
 
 
 def test_native_sidebar_is_placed_before_widget_activation(browser, serve):
+    """The sidebar Layout places the route, the column and a wide block before any
+    widget module loads, and activation moves none of them. A widget's drawn height is
+    its own and may differ from its fallback's, so only the Layout's placement is
+    compared: each box's edges across, and the tops above the widget."""
     source = leaf_page("native startup", DOCUMENT, layout="sidebar")
     url = serve(source)
+    # Every widget module is held, `lf-worktree.js` as well as the collection's, so
+    # the first reading is of the authored fallback and never of a member drawn early.
+    modules = "**/widgets/*.js"
     for width in (1600, 720):
         page = browser.new_page(viewport={"width": width, "height": 900})
         held = []
-        page.route(
-            "**/widgets/lf-worktree-diffs.js",
-            lambda route, _request, held=held: held.append(route),
-        )
+        page.route(modules, lambda route, _request, held=held: held.append(route))
         page.goto(url, wait_until="commit")
         page.locator("#prose").wait_for(state="visible")
         page.locator("#after").wait_for(state="attached")
         displayed(page)
         read = """() => Object.fromEntries(['route','body','prose','wide','after']
-          .map(id => [id,document.getElementById(id).getBoundingClientRect().toJSON()]))"""
+          .map(id => {
+            const box = document.getElementById(id).getBoundingClientRect();
+            return [id, {left: box.left, width: box.width,
+              ...(id === 'after' ? {} : {top: box.top})}];
+          }))"""
         before = page.evaluate(read)
+        assert page.locator("#tree > p").count() == 1, "the worktree drew early"
         assert before["prose"]["width"] == min(720, width - 48)
         assert (before["route"]["top"] < before["body"]["top"]) == (width == 720)
         for route in held:
             route.continue_()
-        page.unroute("**/widgets/lf-worktree-diffs.js")
+        page.unroute(modules)
         wait_until_ready(page)
+        assert page.locator("#tree > p").count() == 0, "the worktree never drew"
         assert page.evaluate(read) == before
 
 

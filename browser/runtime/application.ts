@@ -17,7 +17,6 @@ import {
   applicationState,
   setPresentationFailureReporter,
   whenApplicationRegionsPresented,
-  whenWidgetsPresented,
   presentDocument,
   pageClaimedAtom,
   regionPresenter,
@@ -188,44 +187,6 @@ function createApplication({
   const openPageThread: ReturnType<
     typeof createThreadDestinations
   >["openPageThread"] = (...args) => threadDestinations.openPageThread(...args);
-
-  // Retire the entries the ledger's lifecycle says wait only for release, once every
-  // region that draws them has committed the reading that no longer does.
-  const releasePending = async () => {
-    const candidates = ledger.releasable();
-    if (!candidates.length) return false;
-    const attempts = new Set(candidates.map((entry) => entry.event.attempt));
-    const stillCurrent = () =>
-      ledger.releasable().some((entry) => attempts.has(entry.event.attempt));
-    await Promise.all([
-      whenWidgetsPresented([
-        ...new Set(
-          candidates.flatMap((entry) =>
-            entry.event.kind === "action" ? [entry.event.widget] : [],
-          ),
-        ),
-      ]),
-      whenApplicationRegionsPresented(
-        ["projection:chrome", "thread", "obligations"],
-        stillCurrent,
-      ),
-    ]);
-    // Waiting can cross a newer publication. Retire only the candidates selected
-    // before the wait and only if their semantic settlement still permits release.
-    const released = ledger
-      .releasable()
-      .filter((entry) => attempts.has(entry.event.attempt));
-    // Widget updates and the thread, projection, and obligation owners have now committed
-    // this surviving semantic reading; removing an accounted record is a semantic no-op,
-    // and a key whose liveness read the record hears it leave through its own reading.
-    if (!released.length) return false;
-    ledger.release(released);
-    return true;
-  };
-
-  const releasePendingSafely = (context: string) => {
-    void releasePending().catch((error) => reportCarried(error, context));
-  };
 
   // The document-wide pass. Every presenter claims its region now and paints the current
   // semantic root on the pass that follows, in the order state/semantic-state.js declares, so
@@ -685,14 +646,9 @@ function createApplication({
     read,
     onPrimaryChange: threadDestinations.cancelOpen,
   });
-  const accountPending = (events: Parameters<typeof ledger.present>[0]) => {
-    ledger.present(events);
-    releasePendingSafely("receipt presentation");
-  };
-
   const installedState = createStateApplication({
     prepareActivation: (state) => version.prepareActivation(state),
-    accountPending,
+    accountPending: ledger.present,
   });
 
   stateApplication = installedState;
@@ -721,22 +677,24 @@ function createApplication({
       await installedState.runSerialized(async () => {
         dependents = ledger.refuse(entry);
         const prepared = invalidateDom();
-        releasePendingSafely("rejected event presentation");
+        // The refused entry leaves once the regions that draw a refusal have committed
+        // the reading that restores the page.
+        void whenApplicationRegionsPresented([
+          "projection:chrome",
+          "thread",
+          "obligations",
+        ])
+          .then(() => ledger.release(entry))
+          .catch((error) => reportCarried(error, "rejected event presentation"));
         await prepared;
       });
       return dependents;
     },
     settlementChanged: (entry, accepted) => {
-      if (accepted) {
-        // A poll can present the attempt before its POST answers. Retry after
-        // ledger.accept; release itself waits for every owning presentation region
-        // before undo and other semantic readers may observe the entry leave.
-        releasePendingSafely("accepted event reconciliation");
-        // In that ordering a gesture that is not an action leaves on accept rather
-        // than with the reading that logged it, so this edge claims the document pass
-        // that draws the page without it.
-        if (!applicationState.entry(entry.event.attempt)) invalidateDom();
-      }
+      // A reading can log the attempt before its POST answers. In that ordering the
+      // gesture leaves on accept rather than with the reading that logged it, so this
+      // edge claims the document pass that draws the page without it.
+      if (accepted && !applicationState.entry(entry.event.attempt)) invalidateDom();
     },
   });
 

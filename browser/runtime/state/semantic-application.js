@@ -16,7 +16,6 @@ import {
 } from "./obligations/source.js";
 import { VERB_WRITERS } from "./kernel-facts.js";
 import { Atom, AtomRegistry, Equal } from "/vendor/effect-ui.js";
-
 import { createApplicationPublisher, share } from "../base/snapshot.js";
 import {
   coordinateOf,
@@ -75,72 +74,34 @@ import { PENDING } from "./thread/identity.js";
 
 
 
-
-
-
-
-
-
-
 /* The lifecycle of one unresolved gesture, from the turn that makes it to the
  * publication that retires it.
  *
  * Two things happen to a gesture independently, and either can come first: its POST
- * answers, accepting or refusing it, and readings of the log come to hold its receipt,
- * first adopted and then presented. A state therefore names both: `sending` or
- * `accepted`, then `:logged` once an adopted reading holds the receipt and
- * `:presented` once the document pass carrying one has run. A refusal ends the log's
- * part, since a refused attempt has no receipt to read.
+ * answers, accepting or refusing it, and an adopted reading of the log comes to hold its
+ * receipt. A state therefore names both: `sending` or `accepted`, and `:logged` once an
+ * adopted reading holds the receipt. A refusal ends the log's part, since a refused
+ * attempt has no receipt to read.
  *
  * `sending` and `accepted` are drawn from the gesture; from `:logged` on, the log's
- * own event draws it. An entry leaves in one of three ways. A refused one waits for
- * `release`, once the reading it restores is on the page. An accepted one other than
- * an action leaves on reaching `accepted:logged`, in the same publication as the
- * reading that logs it, or as the acceptance where the reading came first. The log
- * draws it from then on, so the page draws that reading in one pass, and `settled`
- * keeps its thread gestured until that pass has run. An accepted action waits for that pass,
- * since its widget can hold a reading past it (a deferred widget): it goes on to
- * `accepted:presented` and waits there for `release`, which its owner calls once
- * those regions have committed. A signal a state has no edge for leaves it where it
- * is, and `present` moves only actions. */
-const LIFECYCLE                                                              = {
-  sending: {
-    accept: "accepted",
-    refuse: "refused",
-    log: "sending:logged",
-    present: "sending:presented",
-  },
-  "sending:logged": {
-    accept: "accepted:logged",
-    refuse: "refused",
-    present: "sending:presented",
-  },
-  "sending:presented": { accept: "accepted:presented", refuse: "refused" },
-  accepted: { log: "accepted:logged", present: "accepted:presented" },
-  "accepted:logged": { present: "accepted:presented" },
-  "accepted:presented": {},
+ * own event draws it. An accepted gesture leaves the ledger (`null` below) once a
+ * reading logs it, in the same publication as that reading, or with its acceptance
+ * where the reading came first. The log draws it from then on, so the page draws that
+ * reading in one pass, and `settled` keeps its thread gestured until that pass has run.
+ * A refused one waits for `release`, once the reading it restores is on the page. A
+ * signal a state has no edge for leaves it where it is. */
+const LIFECYCLE                                                                     = {
+  sending: { accept: "accepted", refuse: "refused", log: "sending:logged" },
+  "sending:logged": { accept: null, refuse: "refused" },
+  accepted: { log: null },
   refused: {},
 };
 
 // Still waiting for its POST's answer: the delivery queue's and the traffic ledger's
 // reading of the ledger.
-const SENDING                    = new Set([
-  "sending",
-  "sending:logged",
-  "sending:presented",
-]);
+const SENDING                    = new Set(["sending", "sending:logged"]);
 // Drawn from the gesture, because no adopted reading holds its receipt.
 const DRAWN_LOCALLY                    = new Set(["sending", "accepted"]);
-// The states `release` retires.
-const RELEASABLE                    = new Set(["accepted:presented", "refused"]);
-// Gestures still waiting for a document pass: either locally drawn before their
-// receipt is logged, or logged in an adopted reading the page has not presented.
-const UNPRESENTED                    = new Set([
-  "sending",
-  "accepted",
-  "sending:logged",
-  "accepted:logged",
-]);
 
 /** One unresolved gesture. `admitted` is the log's event for it, known from the
  * POST's answer or from a reading, whichever came first. */
@@ -166,7 +127,7 @@ const UNPRESENTED                    = new Set([
 
 
 // The log's id for a gesture this tab sent: its ledger entry's while it stands, its
-// receipt's, the logged event carrying its attempt, once released.
+// receipt's, the logged event carrying its attempt, once it has left.
 function admittedId(
   attempt                           ,
   unresolved                                   ,
@@ -186,11 +147,9 @@ function advance(
   signal        ,
   admitted               = null,
 )                     {
-  const action = entry.event.kind === "action";
-  if (signal === "present" && !action) return entry;
   const state = LIFECYCLE[entry.state][signal];
-  if (!state) return entry;
-  if (state === "accepted:logged" && !action) return null;
+  if (state === undefined) return entry;
+  if (state === null) return null;
   return { ...entry, state, admitted: entry.admitted ?? admitted };
 }
 
@@ -1343,20 +1302,18 @@ export function createSemanticApplication({
         ),
     });
   // The ledger after `signal` reaches each attempt `admitted` names, with the log's
-  // event for it (or null), the entries that left, with that event, and whether any
-  // entry moved. The caller publishes it.
+  // event for it (or null), and the entries that left, with that event. The caller
+  // publishes it.
   const transition = (signal        , admitted                           ) => {
     const left                = [];
-    let moved = false;
     const unresolved = publisher.peek().unresolved.flatMap((item) => {
       if (!admitted.has(item.event.attempt)) return [item];
       const event = admitted.get(item.event.attempt) ?? null;
       const next = advance(item, signal, event);
-      if (next !== item) moved = true;
       if (!next) left.push({ ...item, admitted: item.admitted ?? event });
       return next ? [next] : [];
     });
-    return { unresolved, left, moved };
+    return { unresolved, left };
   };
   // Each receipt among `events`, by the attempt it carries.
   const byAttempt = (events                  )                            =>
@@ -1477,7 +1434,7 @@ export function createSemanticApplication({
       const authoritative = state;
       // The reading and what it logs are one publication: the entries whose receipts
       // it holds stop drawing from the gesture as the log starts drawing them, and an
-      // accepted one other than an action leaves with it.
+      // accepted one leaves with it.
       const { unresolved, left } = transition("log", byAttempt(authoritative.events));
       const settled = [
         ...prior.settled.filter((item) => !drawn.has(item.event.attempt)),
@@ -1664,29 +1621,24 @@ export function createSemanticApplication({
       });
       return dependents;
     },
-    // A document pass drawing these logged events has run, which moves only the actions
-    // whose receipts are among them, and publishes only where one moved.
+    // A document pass drawing these logged events has run. It moves no entry and
+    // publishes nothing: it marks the receipts drawn, so the next adoption lets their
+    // settled entries go (`settled`).
     present(events                  ) {
       const { unresolved, settled } = publisher.peek();
       const attempts = byAttempt(events);
       for (const item of [...settled, ...unresolved])
         if (attempts.has(item.event.attempt)) drawn.add(item.event.attempt);
-      const { unresolved: next, moved } = transition("present", attempts);
-      if (moved) publish({ unresolved: next });
     },
-    // The entries no document pass has presented yet, read through `get`.
-    unpresented: (get          ) =>
-      get(unresolvedPart.atom).filter((item) => UNPRESENTED.has(item.state)),
-    // The entries `release` would retire now, in ledger order.
-    releasable: () =>
-      registry.get(unresolvedPart.atom).filter((item) => RELEASABLE.has(item.state)),
-    // Retire those of `attempts` still in a releasable state.
-    release(attempts             ) {
+    // Whether the page draws `entry` from the gesture, since no adopted reading logs it.
+    drawnLocally: (entry                            ) => DRAWN_LOCALLY.has(entry.state),
+    // Retire `attempt` once it was refused.
+    release(attempt        ) {
       return publish({
         unresolved: publisher
           .peek()
           .unresolved.filter(
-            (item) => !(attempts.has(item.event.attempt) && RELEASABLE.has(item.state)),
+            (item) => !(item.event.attempt === attempt && item.state === "refused"),
           ),
       });
     },

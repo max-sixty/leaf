@@ -6299,21 +6299,20 @@ flowchart TD
               accepted.
             </p>
             <figure id="runtime-delivery-flow" class="diagram-figure">
-              <lf-diagram id="runtime-delivery-flow-diagram" data-height="512">
+              <lf-diagram id="runtime-delivery-flow-diagram" data-height="434">
                 <pre>
 flowchart TD
   accTitle: A gesture reaches the shared record
-  accDescr: Draw a gesture's local result immediately, send it in order, receive the accepted record and state, then release the pending entry only after that state is presented.
+  accDescr: Draw a gesture's local result immediately, send it in order, receive the accepted record and state, then draw the server's record in place of the local result in the update that takes in that state.
   Gesture["Gesture&lt;br/&gt;Draw its local result"] --&gt; Send["Send in order&lt;br/&gt;POST /api/event"]
   Send --&gt; Accepted["Server accepts&lt;br/&gt;Record + current state"]
-  Accepted --&gt; Presented["Present server state"]
-  Presented --&gt; Release["Release pending entry"]
+  Accepted --&gt; Drawn["Draw the server’s record&lt;br/&gt;in place of the local result"]
 </pre>
               </lf-diagram>
               <figcaption>
-                The local result stays visible until every renderer showing it has drawn
-                the server’s version. The table below covers connection failures and
-                refusals.
+                The update that takes in the server’s state replaces the local result
+                with the server’s record, so no frame shows the page as it was before
+                the gesture. The table below covers connection failures and refusals.
               </figcaption>
             </figure>
             <table class="runtime-table site-compact" id="runtime-delivery-outcomes">
@@ -6340,8 +6339,8 @@ flowchart TD
                 <tr id="browser-updates-answer">
                   <th scope="row">Accepted</th>
                   <td>
-                    Releases the pending entry only after every renderer showing it has
-                    drawn the server’s version.
+                    Replaces the local result with the server’s record in the update
+                    that takes in the server’s state.
                   </td>
                 </tr>
                 <tr id="browser-updates-refused">
@@ -6357,10 +6356,11 @@ flowchart TD
               <summary>Which obligation changes appear immediately?</summary>
               <p id="browser-updates-obligations">
                 The server computes obligation completion from the whole log. A user’s
-                answer changes the widget and its answer in the On view immediately; the
-                obligation leaves the list when server state arrives. Replies to thread
-                questions take effect locally at once. Thread turns also come from the
-                server, with local adjustments for a comment being sent or refused.
+                answer changes the widget and its answer in the On view immediately, and
+                an obligation whose widget declares <code>awaits</code> leaves the list
+                in the same press; server state confirms it. Replies to thread questions
+                take effect locally at once. Thread turns also come from the server,
+                with local adjustments for a comment being sent or refused.
               </p>
             </details>
           </section>
@@ -6477,14 +6477,6 @@ flowchart TD
                     Count it as applied and announce changes after every part has drawn
                     it. A paint failure is reported; accepted state stays, and the next
                     state triggers another attempt.
-                  </td>
-                </tr>
-                <tr id="browser-wait-release">
-                  <th scope="row">Release pending entry</th>
-                  <td>
-                    Every part drawing the update must show the server’s version first,
-                    so old state never flashes between the local result and server
-                    state.
                   </td>
                 </tr>
                 <tr id="browser-wait-checks">

@@ -31,7 +31,11 @@ export function createPendingLedger({
   return {
     enqueue(event                ) {
       const attempted = { ...event, attempt: event.attempt || newAttempt() };
-      if (applicationState.entry(attempted.attempt)) return null;
+      // An attempt names one gesture while the application's ledger holds it or its
+      // sender still waits for its answer, which can outlast the ledger's hold once a
+      // reading logs the gesture.
+      if (handles.has(attempted.attempt) || applicationState.entry(attempted.attempt))
+        return null;
       const { promise: answer, resolve }                                     =
         Promise.withResolvers();
       const { promise: read, resolve: resolveRead }                              =
@@ -60,9 +64,8 @@ export function createPendingLedger({
       const [attempt] = sending();
       return attempt ? handles.get(attempt) : null;
     },
-    releasable: () => applicationState.releasable(),
-    release: (entries                                 ) =>
-      applicationState.release(new Set(entries.map((entry) => entry.event.attempt))),
+    release: (entry                      ) =>
+      applicationState.release(entry.event.attempt),
     /** The gestures refused with `entry`, each answered null here. */
     refuse(
       entry                ,

@@ -82,8 +82,8 @@
    widget's own Undo does, and travels to it as to any other gesture: the ledger sends
    the undo once the log has the action (`travelling`). A message or a settlement still
    being sent can't be named before the log answers, so ⌘Z waits for it, as it waits
-   for a reading being applied, for an older action still being presented, and for a
-   held drag.
+   for a reading being applied, for an older action no reading has logged yet, and for
+   a held drag.
 
    A settlement takes the user's view of its thread away, so this page notes that it
    made one (`retainGesture`, `settled`, records/thread/folding.js), and taking it back returns
@@ -488,17 +488,19 @@ export function createUndo({
   function undoable(get: AtomRead) {
     return stateApplying(get) ? null : head(get);
   }
-  // The user's newest gesture while it is an action still in the ledger, which the list
-  // doesn't hold yet. It goes by its pending id, the name the page draws it under until
-  // a reading logs it and the ledger renames once the log answers
-  // (state/pending/model.js, `nameAdmitted`), as the widget's own Undo names it. None while
-  // a drag is held, since the widget draws nothing until the drag ends.
+  // The user's newest gesture while it is an action no reading has logged, which the
+  // list therefore doesn't hold yet. Once a reading logs it, the list's head is the
+  // newest gesture, which may be one another tab made since. It goes by its pending id,
+  // the name the page draws it under until a reading logs it and the ledger renames
+  // once the log answers (state/pending/model.js, `nameAdmitted`), as the widget's own
+  // Undo names it. None while a drag is held, since the widget draws nothing until the
+  // drag ends.
   const travelling = (get: AtomRead) => {
     if (dragHeld(get)) return null;
     const entry = get(runtimeAtoms.unresolved).findLast(
       ({ state }) => state !== "refused",
     );
-    return entry?.event.kind === "action"
+    return entry?.event.kind === "action" && applicationState.drawnLocally(entry)
       ? { ...entry.event, id: entry.localId, ts: entry.timestamp }
       : null;
   };
@@ -525,20 +527,19 @@ export function createUndo({
   // Whether taking back this exact gesture now takes back what the user sees. The
   // ordered ledger sends the undo behind everything already queued, the target's own
   // unanswered send included, and the server remains final admission. Two things it
-  // cannot order: another action awaiting presentation may change which gestures
+  // cannot order: another action no reading has logged yet may change which gestures
   // the page can honestly offer, whether or not its own POST has answered, and only
   // an action's withdrawal can name its target before the log does, so a message
   // the log has not taken waits for its answer.
   function withdrawable(get: AtomRead, event: UndoEvent) {
     if (event.kind !== "action" && String(event.id).startsWith(PENDING)) return false;
-    return !applicationState
-      .unpresented(get)
-      .some(
-        (entry) =>
-          entry.event.kind === "action" &&
-          entry.localId !== event.id &&
-          entry.admitted?.id !== event.id,
-      );
+    return !get(runtimeAtoms.unresolved).some(
+      (entry) =>
+        applicationState.drawnLocally(entry) &&
+        entry.event.kind === "action" &&
+        entry.localId !== event.id &&
+        entry.admitted?.id !== event.id,
+    );
   }
 
   // The one withdrawal door. Returns null when the page refuses the withdrawal now,

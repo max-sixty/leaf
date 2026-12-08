@@ -925,7 +925,7 @@ test("a refused local message publishes one failed workflow before retirement", 
     .effective.obligations.all.find((item) => item.id === failed.obligation);
   assert.equal(resend.next_actor, "user");
   assert.equal(app.peek().effective.thread.collection.threads.length, 0);
-  app.release(new Set(["refused"]));
+  app.release("refused");
   assert.equal(app.peek().effective.workflows.length, 0);
 });
 
@@ -952,12 +952,12 @@ test("a local send's workflow takes the served workflow's shape", () => {
     [move.subject, move.thread, move.obligation, move.coordinate],
     [{ kind: "widget", id: "choice" }, null, "update:rejected:move", coordinate],
   );
-  app.release(new Set(["move"]));
+  app.release("move");
   for (const event of [{ kind: "resolve", parent: "root" }]) {
     app.enqueue({ ...event, attempt: "other" }, "now");
     app.refuse("other");
     assert.deepEqual(app.peek().effective.workflows, []);
-    app.release(new Set(["other"]));
+    app.release("other");
   }
   // Every field the server sends, and what only the tab knows: that the send is its
   // own and whether it had to launch the agent.
@@ -1143,7 +1143,7 @@ test("admitted edits, a raced undo refusal, and revisions share one sequence", (
     );
     assert.equal(value(), "Second edit.");
     assert.equal(app.entry(undo.attempt).state, "refused");
-    app.release(new Set([undo.attempt]));
+    app.release(undo.attempt);
     assert.ok(!app.entry(undo.attempt));
 
     adopt(5);
@@ -1177,7 +1177,7 @@ test("admitted edits, a raced undo refusal, and revisions share one sequence", (
     assert.ok(refusedPublications.length > 1);
     assert.ok(refusedPublications.every((value) => value === "Rewritten words."));
     assert.equal(value(), "Rewritten words.", "refusal restores state before release");
-    app.release(new Set(["sequence-new-edit"]));
+    app.release("sequence-new-edit");
     assert.equal(value(), "Rewritten words.");
     adopt(6);
     assert.equal(
@@ -1188,7 +1188,7 @@ test("admitted edits, a raced undo refusal, and revisions share one sequence", (
   }
 });
 
-test("receipt adoption keeps attempts until presentation proof and preserves dependent undo", () => {
+test("an undo of an action that has left the ledger names it by the log's id", () => {
   const app = setup();
   const first = app.enqueue(action("first"), "now");
   app.enqueue({ kind: "undo", undoes: first.localId, attempt: "undo" }, "now");
@@ -1198,12 +1198,12 @@ test("receipt adoption keeps attempts until presentation proof and preserves dep
   const accepted = { ...action("first"), id: "e1", seq: 1 };
   app.adopt(state(2, [accepted]));
   app.accept("first", accepted);
-  assert.equal(app.peek().unresolved.length, 2);
+  assert.deepEqual(
+    app.peek().unresolved.map((entry) => entry.event.attempt),
+    ["undo"],
+  );
   assert.equal(decision(app), null);
-  app.present([accepted]);
-  app.release(new Set(["first"]));
-  assert.equal(decision(app), null);
-  // The undo goes naming the action by the id the log gave it, as the ledger now does.
+  // The undo goes naming the action by the id the log gave it, read from the log.
   assert.equal(app.nameEvents(app.entry("undo").event)?.undoes, "e1");
   assert.equal(app.entry("undo").event.undoes, "e1");
 });
@@ -1220,27 +1220,24 @@ test("an undo of an action the log has answered but no reading holds withdraws i
 
 // Each step is a signal and the entry's state after it: `null` once it has left. What
 // the page draws follows the state: the gesture until a reading logs it, the log's
-// event after, and neither once refused.
+// event after, and neither once refused. An action and a comment go through the same
+// steps, and a pass drawing the reading moves neither.
 const lifecycle = [
   {
     name: "an action accepted before any reading holds it",
     event: action("gesture"),
     steps: [
       ["accept", "accepted", "gesture"],
-      ["log", "accepted:logged", "log"],
-      ["present", "accepted:presented", "log"],
-      ["release", null, "log"],
+      ["log", null, "log"],
     ],
   },
   {
-    name: "an action a reading presents before its POST answers",
+    name: "an action logged before its POST answers",
     event: action("gesture"),
     steps: [
       ["log", "sending:logged", "log"],
-      ["present", "sending:presented", "log"],
-      ["release", "sending:presented", "log"],
-      ["accept", "accepted:presented", "log"],
-      ["release", null, "log"],
+      ["present", "sending:logged", "log"],
+      ["accept", null, "log"],
     ],
   },
   {
@@ -1294,7 +1291,7 @@ for (const { name, event, steps } of lifecycle)
       refuse: () => app.refuse("gesture"),
       log: () => app.adopt(reading),
       present: () => app.present([logged]),
-      release: () => app.release(new Set(["gesture"])),
+      release: () => app.release("gesture"),
     };
     app.enqueue(event, "now");
     assert.equal(app.entry("gesture").state, "sending");
@@ -1338,10 +1335,6 @@ test("refusal takes the gestures that depend on the refused one with it", () => 
       ["first", "refused"],
       ["comment", "refused"],
     ],
-  );
-  assert.deepEqual(
-    app.releasable().map((entry) => entry.event.attempt),
-    ["first", "comment"],
   );
 });
 

@@ -65,7 +65,7 @@ test("a reading arriving while a gesture's frame is owed is adopted after that f
   await settle();
   assert.equal(adopted(), true);
   applicationState.refuse("sent");
-  applicationState.release(new Set(["sent"]));
+  applicationState.release("sent");
   while (asked.length) await frame();
 });
 

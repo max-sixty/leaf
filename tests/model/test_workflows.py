@@ -592,6 +592,55 @@ def test_an_owed_pick_in_a_thread_outlives_the_users_resolve(page_dir):
     assert owed_answers(page_dir) == []
 
 
+def test_reopening_a_thread_asks_again_what_its_resolve_ended(page_dir):
+    """A resolve ends the question a widget in its thread asks, and reopening the
+    thread asks it again, on On Me: the agent's reopen takes back its own resolve,
+    and the user's Reopen either side's. The agent's reopen leaves ended a question
+    the user's resolve ended."""
+    activated = revisioning_model.activate_source(page_dir)
+    assert activated.error is None and activated.revision == 1
+    asked = append_carried_log_record(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "agent",
+            "revision": 1,
+            "text": "Which region?\n\n" + '<lf-options id="thread-region">'
+            '<lf-option id="thread-east" label="East"><strong>East</strong></lf-option>'
+            "</lf-options>",
+        },
+    )
+
+    def on_me() -> tuple[list[str], str | None]:
+        state = state_json(page_dir, "--all")
+        [record] = [
+            item
+            for item in state["obligations"]
+            if item["id"] == "widget:thread-region"
+        ]
+        assert record["state"] == "waiting"
+        return [row["id"] for row in state["queues"]["on_user"]], record["next_actor"]
+
+    def users(kind: str) -> None:
+        append_carried_log_record(
+            page_dir, {"kind": kind, "author": "user", "parent": asked["id"]}
+        )
+
+    waiting, ended = (["widget:thread-region"], "user"), ([], None)
+    assert on_me() == waiting
+    thread_model.cmd_resolve(page_dir, asked["id"])
+    assert on_me() == ended
+    thread_model.cmd_reopen(page_dir, asked["id"])
+    assert on_me() == waiting
+    users("resolve")
+    assert on_me() == ended
+    users("unresolve")
+    assert on_me() == waiting
+    users("resolve")
+    thread_model.cmd_reopen(page_dir, asked["id"])
+    assert on_me() == ended
+
+
 def test_a_thread_move_that_answers_no_obligation_keeps_a_receipt_and_owes_nothing(
     page_dir,
 ):

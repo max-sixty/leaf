@@ -235,8 +235,8 @@ pressing it opens, or the fact it stands for, so the user can judge before going
   behind a compact face, a symbol's name and keys, and words a box cut short. It never
   repeats what the target or its neighbours show whole, and a figure or drawing previews
   no name of its own; a drawing names itself to a reader who can't see it with
-  `aria-label`, not a `title` (check: the `lf-diagram` case in
-  `tests/smoke/test_plain_page.py`).
+  `aria-label`, not a `title` (check: the `lf-diagram` in
+  `test_plain_text_script_bodies_render_unescaped_across_widgets`).
 - **One owner shows every preview**: `runtime/annotations/preview.js`, one at a time on
   every route, from what an element adds (`lfPreview`), a control's name and keys, a
   link's place and a range's owner. While one stands, it is Escape's first step and

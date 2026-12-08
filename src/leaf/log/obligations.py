@@ -47,7 +47,11 @@ actor. A `done` one ended one of two ways: answered, its typed answer in the rec
 question asked in a thread message, in words or by a widget in it, also ends when either
 side resolves its thread after the message now asking it: it stays `waiting` with
 nobody's move, even where a later reply reopens the thread, until a message asks it again
-under its id (`question_ids`) or the resolve is taken back. That is how the agent ends
+under its id (`question_ids`), the resolve is taken back, or the thread is reopened
+(`unresolve`, the user's Reopen or `leaf thread reopen`) while the resolve still closes
+it. A reopened thread shows its questions again, so each still unanswered waits on the
+user again, except that the agent's reopen leaves ended those the user's resolve ended,
+which the user chose not to answer (`events._ClosureHistory.closings`). That is how the agent ends
 one the user answered on another surface, or that no longer applies, so the thread reads
 as settled wherever it shows. The user asked for this over an agent end of its own
 (`task_status` on the question's id, read as answered elsewhere or dropped with the agent's
@@ -567,8 +571,8 @@ def thread_obligation_readings(
         in_words = answered_in_words(record)
         asked = answers.seq(record["message"])
         # The first closing in force after the message now asking ends the question,
-        # however the thread reopened since: a later message neither answers it nor
-        # brings it back.
+        # however a reply reopened the thread since: a later message neither answers
+        # it nor brings it back.
         closed = min(
             (
                 place

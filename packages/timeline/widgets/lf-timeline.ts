@@ -15,9 +15,8 @@
  * Each event is a visual part `event:<id>`, so a comment names the event however the
  * layout changes. Following a comment to an event steps to it.
  *
- * It imports only what loads in any document, so a plain HTML page that maps
- * `/runtime/` and `/vendor/` draws it too, and steps it by its buttons, rows and marks,
- * which are the widget's own presses, by pointer or by Enter and Space. What Leaf adds
+ * It steps by its buttons, rows and marks, which are the widget's own presses, by
+ * pointer or by Enter and Space. What Leaf adds
  * it reads from outside: the keys via `Contribute`, which the view draws with the step
  * they read (`timelineKeys`), the step a key reached as words for a listener, and the
  * events as visual parts (`lfParts`), which the chart declares once it is in the

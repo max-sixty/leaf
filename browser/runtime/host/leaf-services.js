@@ -5,14 +5,10 @@
    widget root so calls reach the Leaf hosting that element. Stories substitute fake
    implementations (`X.toLayer(fn)`) without constructing the host layer themselves.
 
-   This module loads in any document (portable-api.js), so a portable widget draws on a
-   page without Leaf: it imports statically only what portable-api.js re-exports, the
-   library (`lib/`) and `host/mounted.js`, which imports nothing, and imports nothing
-   dynamically. A service either speaks the widget protocol, which a page without Leaf
-   hears nothing of, or calls what portable-api.js exports, or reads the application
-   `mounted()` gives, as `mountApplication` sets it, and where that is null does
-   nothing, or fails where it asks for an answer. Each runs in the task of the input
-   that asked. */
+   A service either speaks the widget protocol, or calls a helper the widget API
+   exports, or reads the application `mounted()` gives, as `mountApplication` sets it.
+   Where that is null, as in a widget's unit test, the service does nothing, or fails
+   where it asks for an answer. Each runs in the task of the input that asked. */
 import { Command, Effect, Layer, Schema, Scope } from "/vendor/effect-ui.js";
 import { mounted,                         } from "./mounted.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
@@ -199,8 +195,8 @@ const delivered = (sent                                           ) =>
     return (await answer) ? ("admitted"         ) : ("refused"         );
   });
 
-/** What `asked` answers of the mounted application, or why it gave no answer. Off Leaf,
- *  nothing can answer. */
+/** What `asked` answers of the mounted application, or why it gave no answer. With no
+ *  application mounted, nothing can answer. */
 const requested =    (asked                                                 ) =>
   Effect.tryPromise({
     try: () => {

@@ -23,7 +23,9 @@ template.innerHTML =
 const props = {
   id: "race",
   attrs: { "aria-label": "The race" },
-  children: walkSource(template.content, { allowHyphenated: true }),
+  children: walkSource(template.content, {
+    declarations: { "lf-lane": undefined, "lf-event": undefined },
+  }),
 };
 
 /** @param {number} time */

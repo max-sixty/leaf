@@ -15,7 +15,13 @@ import {
 const parseChildren = (html) => {
   const tpl = document.createElement("template");
   tpl.innerHTML = html;
-  return walkSource(tpl.content, { allowHyphenated: true });
+  return walkSource(tpl.content, {
+    declarations: {
+      "lf-playground-output": undefined,
+      "lf-playground-preset": undefined,
+      "lf-playground-setting": undefined,
+    },
+  });
 };
 
 const verbs = ({

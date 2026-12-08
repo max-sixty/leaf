@@ -1,16 +1,11 @@
 /* Compiled from effect-widget.ts by build/typescript.mjs; edit that file. */ /* Public widget runtime API (`defineWidget`, `WidgetOutput`, `widgetProps`,
    `Contribute`, `declare`, `HoldReading`, `HoldPresentation`, `viewsOf`, `drawSource`,
-   `Kept`, `Clock`, `PageSearch`, and Leaf Command services).
-
-   100% portable: imports nothing that assumes Leaf's prepaint, storage, or page runtime,
-   so widget modules work both inside Leaf's single-tree `Seat` (`host/widget-seat.ts`)
-   and on plain non-Leaf HTML pages (via `defineWidget`'s custom-element fallback). */
+   `Kept`, `Clock`, `PageSearch`, and Leaf Command services). Leaf's `Seat`
+   (`host/widget-seat.ts`) mounts each widget component on a Leaf page. */
 import {
-  Cause,
   Command as UiCommand,
   Component,
   Effect,
-  Exit,
   Html,
   Mount,
   Option,
@@ -35,26 +30,17 @@ import {
 } from "./base/command-declaration.js";
 import { drawingWidget } from "./base/widget-roots.js";
 
-import { leafServices,                   } from "./host/leaf-services.js";
-import { mounted } from "./host/mounted.js";
+import { mounted, requireMounted } from "./host/mounted.js";
 import {
   committedFor,
   FRAME_CLAIMS,
   invalidateMetaVersion,
   PresentationHost,
-  wrapSeatedBox,
 } from "./readings/widget-primitives.js";
 import { afterCommit, listenEvents, strictRef } from "./lib/effect-helpers.js";
 import { reportFailure } from "./lib/failure.js";
-import { keeps } from "./lib/keeps.js";
-import { emitAt, layoutChanged } from "./lib/widget-events.js";
-import {
-  drawSource,
-  SourceNodes,
-  walkSource,
-
-} from "./readings/authored-tree.js";
-import { mountRoot } from "./readings/effect-root.js";
+import { layoutChanged } from "./lib/widget-events.js";
+import { drawSource, SourceNodes,                 } from "./readings/authored-tree.js";
 import { registry } from "./state/registry.js";
 import { registerWidgetMeta,                 } from "./state/widget-output.js";
 
@@ -98,7 +84,7 @@ const isStringRecord = (value         )                                         
 const isWidgetState = (value         )                       =>
   value !== null && typeof value === "object";
 
-/** Base props every `defineWidget` component receives from `Seat` (or portable wrapper). */
+/** Base props every `defineWidget` component receives from `Seat`. */
 export const widgetProps = {
   id: Schema.optional(Schema.String),
   attrs: Schema.optional(strictRef                                  (isStringRecord)),
@@ -478,22 +464,19 @@ export const HoldPresentation = (
 
 
 export function viewsOf(holder         )              {
-  const leafViews = () => mounted()?.views;
-  const opening = (fallback                 )                 => {
-    const host = leafViews();
-    return host ? host.opening(holder, fallback) : (fallback ?? null);
-  };
+  const views = () => requireMounted().views;
+  const opening = (fallback                 )                 =>
+    views().opening(holder, fallback);
   return {
     get members() {
-      return leafViews()?.members(holder) ?? [];
+      return views().members(holder);
     },
     opening,
     show(member                , leaving                 = null) {
-      return leafViews()?.show(holder, member, leaving) ?? (() => {});
+      return views().show(holder, member, leaving);
     },
     get reveals() {
-      const host = leafViews();
-      if (!host) return Stream.empty;
+      const host = views();
       return listenEvents         ((send) => host.onReveal(holder, send)).pipe(
         Stream.filter((member) => opening(null) === member),
       );
@@ -535,6 +518,8 @@ export function HoldReading                                         (
     (node         , initial      , changes                     ) =>
       Stream.callback                     ((queue) =>
         Effect.gen(function* () {
+          // With no application mounted, as in a widget's unit test, the reading
+          // follows its input with nothing held.
           const create = mounted()?.createHeldReading;
           if (!create) {
             yield* Stream.runForEach(changes, (next) =>
@@ -630,19 +615,11 @@ export function HoldReading                                         (
   );
 }
 
-// ---------- Unified `defineWidget` (Leaf page + portable plain-page fallback) ----------
+// ---------- `defineWidget` ----------
 
-const isLeafDocument = () =>
-  mounted() !== null || document.documentElement.hasAttribute("data-lf-interactive");
-
-/** Define a Leaf widget component for `tag`.
- *
- *  - On a Leaf page: registers `options` (`answerWords`, `answered`, `kept`) in Leaf's
- *    descriptor table, checks that `tag` is declared in the composed registry, and
- *    returns `component` (export the return value as `default`).
- *  - On a plain non-Leaf HTML page: registers a thin custom element `<tag>` that parses
- *    its authored children into `Source` and mounts `component` directly inside `<tag>`
- *    with no-op Leaf services. */
+/** Define a Leaf widget component for `tag`: registers `options` (`answerWords`,
+ *  `answered`, `kept`) in Leaf's descriptor table, checks that `tag` is declared in the
+ *  composed registry, and returns `component` (export the return value as `default`). */
 export function defineWidget                                   (
   tag        ,
   component   ,
@@ -650,131 +627,11 @@ export function defineWidget                                   (
 )    {
   registerWidgetMeta(tag, options);
   invalidateMetaVersion(tag);
-
-  if (isLeafDocument()) {
-    if (Object.keys(registry).length > 0 && !Object.hasOwn(registry, tag)) {
-      const error = new Error(
-        `leaf: defineWidget("${tag}") called for a tag absent from registry.json`,
-      );
-      mounted()?.reportPageError(error, `undeclared widget <${tag}>`);
-    }
-    return component;
+  if (Object.keys(registry).length > 0 && !Object.hasOwn(registry, tag)) {
+    const error = new Error(
+      `leaf: defineWidget("${tag}") called for a tag absent from registry.json`,
+    );
+    mounted()?.reportPageError(error, `undeclared widget <${tag}>`);
   }
-
-  // Portable plain-page mode: custom element host IS `<tag>`, mounting `component`
-  // inner contents directly without recursive self-mounting.
-  if (typeof customElements !== "undefined" && !customElements.get(tag)) {
-    const PortableBox = wrapSeatedBox(tag, component);
-
-    class PortableWidgetElement extends HTMLElement {
-      #scope                         = null;
-      #root                                      = null;
-      #authored                               = null;
-      #value          = undefined;
-      #hasValue = false;
-
-      get value()          {
-        return this.#value;
-      }
-
-      set value(next         ) {
-        this.#value = next;
-        this.#hasValue = true;
-        this.#root?.setProps(this.#boxProps());
-      }
-
-      #boxProps() {
-        const attrs                         = {};
-        for (const { name, value } of this.attributes) attrs[name] = value;
-        const innerProps                          = {
-          id: this.id,
-          attrs: Object.freeze(attrs),
-          children: this.#authored ?? [],
-          exhibit: false,
-          surface: "page"         ,
-          scope: "page",
-        };
-        if (this.#hasValue) innerProps.value = this.#value;
-        return {
-          innerProps,
-          quietWords: "",
-          flow: this.hasAttribute("data-lf-flow"),
-          authoredChildren: this.#authored ?? [],
-          onSettled: () => {
-            keeps(this, "data-lf-failed", null);
-            keeps(this, "data-lf-rendered", "");
-          },
-          onFailure: (cause         ) => {
-            keeps(this, "data-lf-rendered", null);
-            keeps(this, "data-lf-failed", "");
-            reportFailure(this, Cause.isCause(cause) ? Cause.squash(cause) : cause);
-          },
-          onEmit: (event                           ) => emitAt(this, event),
-        };
-      }
-
-      connectedCallback() {
-        if (this.#scope) return;
-        if (Object.hasOwn(this, "value")) {
-          const preUpgrade = (this                                 ).value;
-          delete (this                                  ).value;
-          this.#value = preUpgrade;
-          this.#hasValue = true;
-        }
-        if (!this.#authored) {
-          this.#authored = walkSource(this, {
-            declarations: {},
-            allowHyphenated: true,
-          });
-        }
-        if (!this.#hasValue) {
-          const pre = this.querySelector(":scope > pre");
-          if (pre) {
-            this.#value = pre.textContent ?? "";
-            this.#hasValue = true;
-          }
-        }
-        const scope = Scope.makeUnsafe();
-        this.#scope = scope;
-        this.replaceChildren();
-        const mountedRoot = mountRoot(
-          PortableBox         ,
-          this.#boxProps()         ,
-          this,
-          {
-            key: `portable:${tag}:${this.id || Math.random().toString(36).slice(2)}`,
-          },
-        )
-
-
-
-         ;
-        this.#root = Effect.runSync(
-          mountedRoot.pipe(
-            Effect.provideService(PresentationHost, () => Effect.void),
-            Scope.provide(scope),
-            leafServices(this),
-          ),
-        );
-      }
-
-      disconnectedCallback() {
-        const scope = this.#scope;
-        if (!scope) return;
-        // Defer disposal one microtask so reparenting (`parent.append(el)`) keeps local
-        // Effect UI state and never re-runs `init`.
-        queueMicrotask(() => {
-          if (this.isConnected || this.#scope !== scope) return;
-          this.#scope = null;
-          this.#root = null;
-          this.removeAttribute("data-lf-rendered");
-          this.removeAttribute("data-lf-failed");
-          void Effect.runFork(Scope.close(scope, Exit.void));
-        });
-      }
-    }
-    customElements.define(tag, PortableWidgetElement);
-  }
-
   return component;
 }

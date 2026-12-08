@@ -21,7 +21,7 @@
 
    A package widget's walk says each step's place with an `lf-walk` event (`WALK`,
    lib/widget-events.js) on the stop the step landed on, so a widget calls nothing of
-   Leaf's and a page without Leaf hears nothing. The event carries a place and no
+   Leaf's. The event carries a place and no
    reader, so Leaf can't tell when a list that changed has made the place wrong. The
    place therefore stands for its step's moment alone (transport/notifications.js, `answerStep`),
    which is as long as the page's field says any step. So a widget's place before an

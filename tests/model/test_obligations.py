@@ -644,6 +644,38 @@ def test_a_question_asked_again_after_a_resolve_stands_until_the_next():
         assert (item["state"], item["next_actor"]) == ("waiting", actor)
 
 
+def test_reopening_a_thread_asks_again_only_what_its_newest_resolve_ended():
+    """An unresolve takes back the closings since the thread last stood open. A
+    question an earlier resolve ended, before a reply reopened the thread, stays
+    ended, and so does one the user's resolve ended when the agent reopens it."""
+    close = {"kind": "resolve", "id": "close", "author": "user", "parent": "t"}
+    reopen = {"kind": "unresolve", "id": "reopen", "author": "user", "parent": "t"}
+    size = {
+        "kind": "reply",
+        "id": "size",
+        "author": "agent",
+        "parent": "t",
+        "text": "Which size?",
+        "obligation": True,
+    }
+
+    def standing(*events) -> dict:
+        state = model.reading(page("settled"), answered_in_words(*events))
+        return {
+            item["id"]: (item["state"], item["next_actor"])
+            for item in served_obligations(state)["all"]
+        }
+
+    waiting, ended = ("waiting", "user"), ("waiting", None)
+    assert standing(close, reopen) == {"message:asking": waiting}
+    for events in (
+        (close, size, {**close, "id": "again"}, reopen),
+        (close, size, reopen),
+    ):
+        assert standing(*events) == {"message:asking": ended, "message:size": waiting}
+    assert standing(close, {**reopen, "author": "agent"}) == {"message:asking": ended}
+
+
 def test_a_served_record_says_whether_its_own_answer_stands():
     """Every reader takes `answered` from the record: the user's words answer a
     question, and a resolve that ends it is no answer of theirs."""

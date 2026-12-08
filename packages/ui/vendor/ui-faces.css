@@ -816,8 +816,8 @@ figcaption {
  *
  * Consumed at build time (`build/styles.mjs`) by the bundled `ui` and `reading` theme
  * packages, and composed directly by `layer.py` into `DRAWN_TEXT` (thread transcripts,
- * rendered Markdown, and `lf-text-document` Markdown previews) in `lf-base`, `lf-shadow`,
- * and `portable.css`. Each consumer wraps these rules in `@layer lf-reading-face` and
+ * rendered Markdown, and `lf-text-document` Markdown previews) in `lf-base` and
+ * `lf-shadow`. Each consumer wraps these rules in `@layer lf-reading-face` and
  * its own `@scope` boundary; `ui` projects bare `pre` onto `pre:has(> code)` so plain
  * ASCII `<pre>` blocks keep their columns outside `reading-prose`.
  *

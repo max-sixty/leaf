@@ -1,5 +1,5 @@
 /* An Effect UI component on the single-tree Seat and widget runtime (runtime/effect-widget.js,
-   runtime/host/widget-seat.js): portable and Leaf-seated mounts, WidgetState and data
+   runtime/host/widget-seat.js): seated mounts, WidgetState and data
    updates, focus preservation across redraws (`keepAcross`), `RecordAction`, `WidgetOutput`,
    `drawAuthored` / `drawSource`, `Contribute` (keys and margin entries), `HtmlCommand`,
    `HoldPresentation`, `declare()`, `Kept` tab storage, and `widgetProps.exhibit`. */
@@ -32,7 +32,6 @@ import {
   RecordAction,
   WidgetOutput,
   declare,
-  defineWidget,
   drawAuthored,
   drawSource,
   widgetProps,
@@ -289,47 +288,6 @@ function keptOutputs(/** @type {HTMLElement} */ el) {
   };
   return kept(() => registeredVisualParts(el).map((part) => part.id));
 }
-
-test("portable defineWidget mounts on a plain non-Leaf page, stamps data-lf-rendered, and cleans up on disconnect", async () => {
-  const tag = `lf-portable-${++tags}`;
-  const hadInteractive = document.documentElement.hasAttribute("data-lf-interactive");
-  const prevApp = mounted();
-  const Portable = Html.component({
-    name: "PortableProbe",
-    props: Schema.Struct({
-      ...widgetProps,
-      value: Schema.optional(Schema.String),
-    }),
-    model: Schema.Struct({}),
-    message: Schema.Never,
-  }).make({
-    init: () => ({}),
-    update: {},
-    view: (h) => h.output.children(h.props.value ?? "empty"),
-  });
-  setMounted(null);
-  document.documentElement.removeAttribute("data-lf-interactive");
-  try {
-    defineWidget(tag, Portable);
-    const el = document.createElement(tag);
-    el.innerHTML = "<pre>plain-data</pre>";
-    document.body.append(el);
-    try {
-      await settled();
-      assert.equal(shown(el), "plain-data");
-      assert.equal(el.hasAttribute("data-lf-rendered"), true);
-      el.remove();
-      await settled();
-      assert.equal(el.hasAttribute("data-lf-rendered"), false);
-    } finally {
-      el.remove();
-    }
-  } finally {
-    if (hadInteractive)
-      document.documentElement.setAttribute("data-lf-interactive", "");
-    setMounted(prevApp);
-  }
-});
 
 test("a seated widget draws with data-lf-rendered, updates on WidgetState by whenApplicationPresented, and notifies kept visual parts", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Verdict, {
@@ -2553,18 +2511,6 @@ test("RecordAction supports draft delivery, strips draft from recordWidgetAction
         attempt: "a1",
       }),
       /either draft or attempt/,
-    );
-    assert.equal(actions.length, 0);
-
-    // Off Leaf (no mounted app), draft mode returns unrecorded without recording.
-    setMounted(null);
-    assert.equal(
-      await runRecord({
-        verb: "edit",
-        detail: { value: "x" },
-        draft: "edit:plan",
-      }),
-      "unrecorded",
     );
     assert.equal(actions.length, 0);
 

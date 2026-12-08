@@ -384,21 +384,6 @@ test("early input ignores inaccessible foreign events but counts keys before int
     );
     assert.equal(inputs.count, 2);
     assert.deepEqual(heard, ["wheel", "keydown"]);
-    // The module graph evaluates the same input source after early delivery. It
-    // must retain both the clock and its subscriptions, without counting twice.
-    page.eval(
-      compile(
-        readFileSync(
-          new URL("../../browser/runtime/base/document-inputs.ts", import.meta.url),
-          "utf8",
-        ),
-        "browser/runtime/base/document-inputs.ts",
-      ),
-    );
-    assert.equal(page.eval('Reflect.get(window, Symbol.for("leaf.inputs"))'), inputs);
-    page.dispatchEvent(new page.WheelEvent("wheel"));
-    assert.equal(inputs.count, 3);
-    assert.deepEqual(heard, ["wheel", "keydown", "wheel"]);
   } finally {
     await page.happyDOM.close();
   }

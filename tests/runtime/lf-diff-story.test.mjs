@@ -282,21 +282,6 @@ const mountDiff = (id, diffText) => {
   };
 };
 
-test("a diff draws no thread outlets off Leaf, where no threads or composer stand", async () => {
-  // One file, so the diff draws no filter field, whose form internals happy-dom lacks.
-  const mounted = mountDiff("patch", patch("b.py"));
-  try {
-    await settled();
-    const el = mounted.element();
-    const head = el.querySelector('[data-lf-datum=\'["b.py","file"]\']');
-    assert.ok(head);
-    assert.deepEqual([...el.querySelectorAll("[data-lf-thread-datum]")], []);
-  } finally {
-    mounted.tree.close();
-    mounted.host.remove();
-  }
-});
-
 test("a diff taken out and put back in a later task keeps its filter and folds", async () => {
   const diffText = patch("a.py") + patch("b.py");
   let mounted = mountDiff("kept-view", diffText);

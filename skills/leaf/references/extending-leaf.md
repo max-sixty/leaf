@@ -7,8 +7,8 @@ Exact signatures, tokens, schemas, and worked widgets live under `leaf --root`:
 
 - **Widget SDK (`defineWidget`, Commands, Mounts, Atoms)**: `browser/runtime/effect-widget.ts` (`/runtime/effect-widget.js`)
 - **Threads (`ThreadCards`, `ComposeThread`, `readThreads`)**: `browser/runtime/threads.ts` (`/runtime/threads.js`)
-- **Runtime helpers**: `browser/runtime/widget-api.ts` (`/runtime/widget-api.js`) and portable `portable-api.ts` (`/runtime/portable-api.js`)
-- **Shared off-Leaf utilities**: `browser/runtime/lib/` (`controls.js`, `icon-paths.js`, `shadow-tree.js`, `frame-pass.js`, `keeps.js`, `roving.js`, `rank.js`, `data-body.js`, `markdown.js`, `failure.js`, `widget-events.js`)
+- **Runtime helpers**: `browser/runtime/widget-api.ts` (`/runtime/widget-api.js`)
+- **Shared web code**: `browser/runtime/lib/` (`controls.js`, `icon-paths.js`, `shadow-tree.js`, `frame-pass.js`, `keeps.js`, `roving.js`, `rank.js`, `data-body.js`, `markdown.js`, `failure.js`, `widget-events.js`)
 - **Contracts & tokens**: `browser/runtime/kernel-registry.json` (`$public-modules`, `$public-styling`, `$marks`, `$events`), `browser/registry.json` (`$keys`, `$verbs`, `$awaits`), `browser/styles/tokens.css`
 - **Worked examples**: `leaf package init PACKAGE --widget TAG` and `packages/` (`lf-options.ts`, `lf-tally.ts`, `lf-board.ts`, `lf-diff.ts`, `timeline.ts`)
 
@@ -285,21 +285,9 @@ beside `--lf-paper`, `--lf-focus-ring` beside `--lf-ok`). Put non-token rules in
 selectors such as `html.dark & [part~="panel"]`). `ThreadCards` threads stand outside
 chrome.
 
-## Widgets that also run off Leaf
+## Pages without Leaf
 
-A widget module loads on a plain HTML host whichever of Leaf's public modules it
-imports. The host serves `/runtime/` and `/vendor/` from `leaf --root` and links
-`portable.css`. Outside a Leaf document, `defineWidget` registers a custom-element
-wrapper whose host is `<tag>` and mounts the component's inner view into it. There
-`state` is `undefined`, Commands no-op and Leaf's stores keep nothing, so a widget that
-needs what only Leaf keeps, such as the user's recorded pick, shows its failure box.
-Its `outputs` reach no host there. Each event it sends with `$.emit` arrives on its
-element as a DOM event named for the event's tag in lower case, with the event as
-`detail`.
-
-A widget meant for such hosts reads authored words from `h.props.attrs`,
-`h.props.children`, or `h.props.value`, wires buttons with `click` + `aria-disabled`,
-and animates in CSS under `@media (prefers-reduced-motion: no-preference)`. It imports
-only `/runtime/portable-api.js`, `/runtime/effect-widget.js`, `/runtime/threads.js`,
-`/runtime/lib/*`, and `/vendor/*`, since `/runtime/widget-api.js` brings most of Leaf's
-runtime with it.
+A widget's module runs only with Leaf's runtime: on a page Leaf serves, or in a copy
+exported with the runtime. For a copy of a page that opens without Leaf, such as a file
+to attach or put on another site, export it without the runtime (`leaf page export`;
+`serving-pages.md`, "Exported files"); it keeps what each widget drew.

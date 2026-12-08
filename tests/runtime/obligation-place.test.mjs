@@ -1063,3 +1063,41 @@ test("Source-region readObligations and readThreads file once in O(1) and preser
   };
   assert.equal(sourceLookups(64), sourceLookups(8));
 });
+
+test("multi-copy message obligations resolve by scope, focus, and visibility", () => {
+  document.body.innerHTML =
+    '<div id="surface-a"><div class="lf-msg" data-lf-event="m1"><div class="lf-msg-body">' +
+    '<div id="reply-pick"><button id="btn-a">Pick</button></div>' +
+    "</div></div></div>" +
+    '<div id="surface-b"><div class="lf-msg" data-lf-event="m1"><div class="lf-msg-body">' +
+    '<div id="reply-pick"><button id="btn-b">Pick</button></div>' +
+    "</div></div></div>";
+  const record = {
+    id: "widget:reply-pick",
+    thread: "t1",
+    message: "m1",
+    source: { kind: "widget", id: "reply-pick" },
+    prompt: { target: "reply-pick" },
+  };
+  const items = indexed([record]);
+  const surfaceA = document.getElementById("surface-a");
+  const surfaceB = document.getElementById("surface-b");
+  const copyA = surfaceA.querySelector("#reply-pick");
+  const copyB = surfaceB.querySelector("#reply-pick");
+  const btnB = surfaceB.querySelector("#btn-b");
+  try {
+    assert.equal(obligationHolding(items, btnB), record);
+    const byRegion = obligationsByRegion([surfaceA, surfaceB], [record]);
+    assert.deepEqual(byRegion.get(surfaceA), [record]);
+    assert.deepEqual(byRegion.get(surfaceB), [record]);
+    assert.equal(obligationPlace(record, items, surfaceB).source, copyB);
+    btnB.focus();
+    assert.equal(obligationPlace(record, items).source, copyB);
+    btnB.blur();
+    copyA.checkVisibility = () => false;
+    copyB.checkVisibility = () => true;
+    assert.equal(obligationPlace(record, items).source, copyB);
+  } finally {
+    document.body.replaceChildren();
+  }
+});

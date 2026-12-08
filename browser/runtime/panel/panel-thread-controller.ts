@@ -278,9 +278,8 @@ export function createPanelThreadController({
     };
   }
 
-  // On draws each message its cards ask in, in the card's outlet, aside from the
-  // conversation: a thread the page shows keeps the message's widgets (messages.js,
-  // `HOLDS`).
+  // On draws each message its cards ask in, in the card's outlet, with its live widgets
+  // backed by the shared `WidgetState` atom.
   function nominateAsked(collection: PrimaryCollection, parts: NominationParts) {
     const expected = getNomination();
     const view = stage.querySelector<HTMLElement>(".lf-fp-view");
@@ -652,9 +651,6 @@ export function createPanelThreadController({
       // The view makes room for the agent's answer to the user's last turn itself
       // (the growth under **Opened**), so the reader hands it over at once.
       answersAtOnce: true,
-      // The view's only message parts are On Me's cards, which stand aside from
-      // the conversation (messages.js, `HOLDS`).
-      messagesAside: true,
       // A reader the page's package registers later takes the thread open here, and
       // the user's place in it where they were in the panel, read before the panel's
       // reader, and the message they were on, goes. The thread moves where the user

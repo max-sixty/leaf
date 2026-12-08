@@ -64,11 +64,14 @@
    Which obligation holds a node the user is in is the converse question, current location rather
    than membership (`obligationHolding`, records/current-target.js). It reads every placed
    obligation, and also falls back to an obligation's unique context. */
+import { MESSAGE_BODY } from "../../base/ui-marks.js";
+import { focused } from "../../dom/focus.js";
+import { closestAcross } from "../../lib/shadow-tree.js";
 import { elementById, leafSurface } from "../../readings/passages.js";
 import { sourceParentsOf, type SourceElement } from "../../readings/authored-tree.js";
 import { queuesAtom, type CurrentQueueItem } from "../../state/queue-api.js";
 import { documentChangesAtom, selectPart } from "../../state/semantic-state.js";
-import type { AtomRead } from "../../base/state-atom.js";
+import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { Atom } from "/vendor/effect-ui.js";
 import { keptEach } from "../../state/kept.js";
 import { readPageSourceIndex } from "../../state/widget-output.js";
@@ -82,6 +85,7 @@ import {
   resolveThreadPlace,
   type ThreadRegion,
 } from "../thread/placement.js";
+import { messageWithId } from "../thread/selectors.js";
 import { threadNamed, threadStateAtom } from "../thread/state.js";
 import type { ObligationRecord } from "../../state/semantic-application.js";
 import type { ObligationContexts } from "../../state/obligations/source.js";
@@ -132,7 +136,10 @@ export function readObligations(
       }
       for (const item of all) {
         if (scoped.has(item.id)) continue;
-        const at = obligationSource(item);
+        const at =
+          item.thread !== null
+            ? messageElementIn(item.source.id, region)
+            : obligationSource(item);
         if (at) scoped.set(item.id, at);
       }
       return (places = scoped);
@@ -147,10 +154,45 @@ export function readObligations(
 
 const NOWHERE = Object.freeze({ source: null, context: null, node: null });
 
+// One authored element inside a message: when `scope` names the surface or message body
+// being queried, look inside it; otherwise prefer the copy holding focus, else the first
+// visible copy when multiple surfaces draw the same message, else DOM order.
+const messageElement = (
+  id: string | null | undefined,
+  messageId: string | null,
+  scope?: Element | null,
+): Element | null => {
+  if (!id) return null;
+  if (scope) return elementById(id, scope);
+  const first = elementById(id);
+  if (!first || !messageId) return first;
+  const selector = messageWithId(messageId);
+  const activeMessage = closestAcross(focused(readAtom), selector);
+  if (activeMessage) {
+    const inActive = elementById(id, activeMessage);
+    if (inActive) return inActive;
+  }
+  const copies = document.querySelectorAll(selector);
+  if (copies.length < 2) return first;
+  if (first.checkVisibility()) return first;
+  for (const copy of copies) {
+    const found = elementById(id, copy);
+    if (found && found.checkVisibility()) return found;
+  }
+  return first;
+};
+
 // The element a widget's obligation answers at, whose commands answer it, and nothing
 // for any other kind's.
-export const obligationSource = (item: ObligationRecord | null | undefined) =>
-  item?.source.kind === "widget" ? elementById(item.source.id) : null;
+export const obligationSource = (
+  item: ObligationRecord | null | undefined,
+  scope?: Element | null,
+) => {
+  if (item?.source.kind !== "widget") return null;
+  return item.thread !== null
+    ? messageElement(item.source.id, item.message, scope)
+    : elementById(item.source.id);
+};
 
 // Where a widget's obligation stands: its source, the context its prompt names, and the
 // node that stands for it, which is the context unless another obligation of the
@@ -159,10 +201,14 @@ export const obligationSource = (item: ObligationRecord | null | undefined) =>
 export function obligationPlace(
   item: ObligationRecord | null | undefined,
   { contexts }: { contexts: ObligationContexts },
+  scope?: Element | null,
 ) {
   if (item?.source.kind !== "widget") return NOWHERE;
-  const source = obligationSource(item);
-  const context = elementById(item.prompt.target);
+  const source = obligationSource(item, scope);
+  const context =
+    item.thread !== null
+      ? messageElement(item.prompt.target, item.message, scope)
+      : elementById(item.prompt.target);
   const sharing = contexts.get(item.prompt.target);
   const shared = Boolean(
     sharing && (sharing.size > 1 || (sharing.size === 1 && !sharing.has(item.id))),
@@ -184,8 +230,24 @@ export function obligationsByRegion(
   regions: readonly Node[],
   items: readonly ObligationRecord[],
 ) {
-  const filed = filedAbove(items.filter(live), obligationSource);
-  return new Map(regions.map((region) => [region, filed.get(region) ?? []]));
+  const liveItems = items.filter(live);
+  const filed = filedAbove(
+    liveItems.filter((item) => item.thread === null),
+    obligationSource,
+  );
+  const inMessages = liveItems.filter((item) => item.thread !== null);
+  return new Map(
+    regions.map((region) => {
+      const onPage = filed.get(region) ?? [];
+      if (!inMessages.length) return [region, onPage];
+      const msgs = inMessages.filter((item) =>
+        Boolean(messageElementIn(item.source.id, region)),
+      );
+      if (!msgs.length) return [region, onPage];
+      const held = new Set([...onPage, ...msgs]);
+      return [region, liveItems.filter((item) => held.has(item))];
+    }),
+  );
 }
 
 // The inventory's live widget obligations, those of the page's markup and those of a
@@ -276,6 +338,23 @@ const filedOnUser = pageFiling((get) => {
   return { regions, places };
 });
 
+const messageElementIn = (id: string, region: ThreadRegion) => {
+  const first = elementById(id);
+  if (!first) return null;
+  if (nodeInRegion(first, region)) return first;
+  if (!region) return null;
+  for (const body of document.getElementsByClassName(MESSAGE_BODY.slice(1))) {
+    if (
+      !nodeInRegion(body, region) &&
+      !(region instanceof Node && body.contains(region))
+    )
+      continue;
+    const found = body.querySelector(`[id="${CSS.escape(id)}"]`);
+    if (found && nodeInRegion(found, region)) return found;
+  }
+  return null;
+};
+
 // Actionable On Me obligations held by `region` in the queue's `on_user` order, with
 // page-wide authored places plus any live mounted message widgets inside `region`,
 // deduplicated by obligation identity (preferring the authored-page anchor where both sit
@@ -294,9 +373,8 @@ function userBy(
   const inMessages: { obligation: ObligationRecord; place: Element }[] = [];
   for (const item of queue) {
     if (item.kind !== "widget" || item.thread === null) continue;
-    const mounted = obligationSource(item.obligation);
-    if (mounted && nodeInRegion(mounted, region))
-      inMessages.push({ obligation: item.obligation, place: mounted });
+    const mounted = messageElementIn(item.obligation.source.id, region);
+    if (mounted) inMessages.push({ obligation: item.obligation, place: mounted });
   }
   if (!inMessages.length) return { items: onPage, pagePlaces, livePlaces: null };
   const held = new Set<ObligationRecord>(onPage);
@@ -319,7 +397,7 @@ function heldBy(get: AtomRead, region: ThreadRegion, page: PageObligations) {
   const { all } = page;
   const onPage = lookupRegion(filedOnPage(all, readPageSourceIndex(get)), region, NONE);
   const inMessages = placed(all).inMessages.filter((item) =>
-    nodeInRegion(obligationSource(item), region),
+    Boolean(messageElementIn(item.source.id, region)),
   );
   if (!inMessages.length) return onPage;
   const held = new Set([...onPage, ...inMessages]);
@@ -343,4 +421,4 @@ const askingOnPage = pageFiling((get) => {
 // Whether `region`'s markup holds a widget that asks the user something.
 const asks = (get: AtomRead, region: ThreadRegion) =>
   hasRegion(get(askingOnPage), region) ||
-  get(askingAtom).inMessages.some((id) => nodeInRegion(elementById(id), region));
+  get(askingAtom).inMessages.some((id) => Boolean(messageElementIn(id, region)));

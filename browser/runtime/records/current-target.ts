@@ -104,7 +104,7 @@ import {
 } from "../lib/shadow-tree.js";
 import { eventSource } from "../base/pointer.js";
 import { pageReadingBlock, seenWhereRead } from "../readings/reading-place.js";
-import { inChrome } from "../base/ui-marks.js";
+import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 import type { ObligationRecord } from "../state/semantic-application.js";
 import type {
   ObligationContexts,
@@ -146,10 +146,11 @@ export function obligationHolding(
   node: Node | null,
 ) {
   if (!node) return null;
+  const scope = closestAcross(node, MESSAGE_BODY);
   const holds = (element: Element | null) => element && under(node, element);
   let held: { item: ObligationRecord; at: Element } | null = null;
   for (const item of obligationsAround(candidates, node)) {
-    const { source, node: target } = obligationPlace(item, candidates);
+    const { source, node: target } = obligationPlace(item, candidates, scope);
     const at = holds(source) ? source : holds(target) ? target : null;
     if (at && (!held || (at !== held.at && under(at, held.at)))) held = { item, at };
   }
@@ -214,14 +215,14 @@ export function questionAsked(get: AtomRead, node: Node | null | undefined) {
   const whole = wholeThread(view);
   const inventory = readObligations(get);
   const held = obligationHolding(inventory, node ?? null);
-  if (held && under(obligationPlace(held, inventory).source, whole)) return null;
+  if (held && under(obligationPlace(held, inventory, whole).source, whole)) return null;
   const thread = threadNamed(drawnThreadId(view) ?? "", get(threadStateAtom));
   const latest = thread?.msgs.findLast((message) => message.author === "agent");
   const asked =
     (latest && thread?.obligations.filter((item) => item.message === latest.id)) || [];
   const drawn = byRenderedOrder(
     obligationsByRegion([whole], asked).get(whole) ?? [],
-    (item) => obligationPlace(item, inventory).source,
+    (item) => obligationPlace(item, inventory, whole).source,
   );
   return drawn.find((item) => item.state !== "done") ?? null;
 }
@@ -599,6 +600,7 @@ export function stepFrom<T>(
 // the extent of what `c` counts as the element they are at.
 export function heldObligation(get: AtomRead, node = focused(get)) {
   const inventory = readObligations(get);
-  return obligationPlace(obligationHolding(inventory, placeOf(get, node)), inventory)
-    .node;
+  const place = placeOf(get, node);
+  const scope = closestAcross(place, MESSAGE_BODY);
+  return obligationPlace(obligationHolding(inventory, place), inventory, scope).node;
 }

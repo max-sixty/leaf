@@ -68,7 +68,6 @@ export type PresentationSpec = {
 };
 type YieldingPresentationSpec = PresentationSpec & {
   yielded: () => (() => void) | null;
-  messagesAside?: boolean;
 };
 export type ThreadPresentationHandle = Readonly<{
   primary: boolean;
@@ -344,18 +343,12 @@ export function createThreadPresentation({
   // itself says so (`answersAtOnce`), and its reader draws that answer at once.
   const attachPresentation = (
     owner: Element,
-    {
-      render,
-      reveal,
-      answersAtOnce = false,
-      messagesAside = false,
-    }: PresentationSpec & { messagesAside?: boolean },
+    { render, reveal, answersAtOnce = false }: PresentationSpec,
     onFailure: (() => void) | undefined = undefined,
   ) => {
     if (primary) throw new Error("The page already has a primary Thread presentation");
     const reader = createPrimaryReader(owner, render, surfaceView, () => present(), {
       answersAtOnce,
-      messagesAside,
       ...(onFailure ? { onFailure } : {}),
     });
     const registration: PrimaryPresentation = { owner, open: reveal, reader };

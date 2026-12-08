@@ -594,12 +594,9 @@ export function createQueueController({
     const reader = hasPrimaryReader();
     // A question asked in words reads as its whole thread message (`nominateAsked`),
     // images and all, when Leaf's reader owns conversations; otherwise its plain text
-    // stands under the thread's name. A widget asked in a thread lives in the document
-    // only while a drawing of its message holds it (`records/thread/messages.js`,
-    // `HOLDS`), so its card draws the message too (once per message across the view via
-    // `drawing`), and also draws its choices (`choicesOf`) which yield via CSS
-    // (`floating-panel.css`, `data-lf-holds`) while the card's own drawing holds the
-    // widget.
+    // stands under the thread's name. A widget asked in a thread draws its message's
+    // live widgets directly in the card (once per message across the view via `drawing`),
+    // so only a second card sharing that message falls back to `choicesOf`.
     const message =
       asking && thread && reader
         ? { thread, reading: asking }
@@ -644,7 +641,7 @@ export function createQueueController({
         : { kind: "text", text: title };
     const answered = Boolean(record && record.state === "done");
     const choices =
-      record && !answered && record.source.kind === "widget"
+      record && !answered && record.source.kind === "widget" && !(holding && message)
         ? obligationView.choicesOf(get, record)
         : null;
     const gesture = answered && record ? answerGesture(record, get) : null;

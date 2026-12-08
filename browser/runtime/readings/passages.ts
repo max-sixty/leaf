@@ -270,8 +270,9 @@ type Settlements = ReadonlyMap<string, { tag: string; retires: readonly string[]
 // stamps that relation, owner by owner, into `$decisions` (Python's
 // `registry.contract.stamp_decisions`). Which outcome stands is the application's
 // reading of the log and this tab's own gestures, so the readings take it from the
-// publisher, as `paintSettlements` does, and never back from the mark that paint
-// leaves: a mark a module wrote where the log decided nothing silences no words.
+// publisher, as each widget's `Seat` does (host/widget-seat.js,
+// `applyRetiredChildren`), and never back from the mark that paint leaves: a mark a
+// module wrote where the log decided nothing silences no words.
 //
 // `settlements` is that reading per holder id: its tag, and the tags its outcome
 // in force retires.

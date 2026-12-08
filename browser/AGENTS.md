@@ -481,9 +481,21 @@ an ordinary Effect UI app stays visible. Each such place opens its comment with
 Effect does instead, and what would remove the workaround: a filed upstream issue, an
 Effect release that carries the fix, or a change to Leaf's design.
 `git grep -n 'Works around Effect:' -- ':!*.js' ':!*.md'` lists the ledger, Leaf's edits
-to Effect in `build/vendor.mjs` included. An entry is code that would go if Effect changed. Code that
-keeps one of Leaf's guarantees, such as the state that holds rows still while news
-arrives, would be written the same way in any framework, so it gets no entry.
+to Effect in `build/vendor.mjs` included. An entry is code that departs from Effect's own
+form, whether a change to Effect or to Leaf removes it. Code that keeps one of Leaf's
+guarantees, such as the state that holds rows still while news arrives, would be
+written the same way in any framework, so it gets no entry.
+
+A request to Effect, an issue or a pull request, goes out under the maintainer's name
+and costs Effect's maintainers attention, so Leaf sends one only when it is confident
+the fault is Effect's. Leaf is often the first to meet a behavior because it uses Effect
+in a form Effect's guides don't give, and then the change is Leaf's. So an entry names
+an Effect change as what removes it only once the behavior reproduces with no Leaf code,
+in an app written as the guides say, on Effect's latest release and on its main branch.
+Effect's maintainers work from the request alone, so the request carries that
+reproduction, and it joins an existing report where Effect's issues hold one. The
+entries that name an Effect change are what Leaf may ask Effect for, and each goes out
+once the maintainer agrees.
 
 Before a port is repeated across views, or a layer of Effect, such as its renderer, its
 state primitive or its root, is spread across more of Leaf's jobs, carry one interaction

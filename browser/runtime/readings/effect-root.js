@@ -134,13 +134,14 @@ function documentContextFor(doc          )                  {
 
 const DEVTOOLS_KEY = Symbol.for("effect/ui/devtools");
 
-// Works around Effect: a production build attaches no DevTools to a root.
+// Works around Effect: the developer preview reaches DevTools through an internal hook.
 // Reads the `MessageLog` installed on `doc.defaultView` by `@effect/ui-devtools`'s
-// `DevTools.attach()`, when a developer preview injects it. Shipped pages carry no
-// DevTools code, so this stays `undefined` outside opt-in developer previews. Leaf
-// builds with the `production` condition, where Effect UI's `hot.devTools` returns
-// nothing. Removed by Effect UI attaching DevTools to a `Renderer.mount` root in a
-// production build when a preview asks (not filed).
+// `DevTools.attach()`, which Effect marks internal, when a developer preview injects
+// it. Shipped pages carry no DevTools code, so this stays `undefined` outside opt-in
+// developer previews. Effect means DevTools for development builds, and the
+// `production` condition Leaf builds with strips the hook (`hot.devTools` returns
+// nothing). Removed by the preview providing the `MessageLog` of `DevTools.layer()`,
+// the route Effect's DevTools README gives for an entry shared with production.
 function attachedDevToolsLog(doc          )                         {
   const view = doc.defaultView;
   if (!view) return undefined;
@@ -188,9 +189,10 @@ export const mountRoot =                               (
     const mounted = Renderer.mount                                                     (
       component,
       // Works around Effect: a generic `Props` doesn't satisfy `PropsInput`.
-      // Leaf's props are plain values, never an Effect that produces them, which
-      // `PropsInput` can't tell from a generic `Props`. Removed by a `PropsInput` that
-      // accepts an unconstrained type parameter (not filed).
+      // `PropsInput` is a conditional type, which TypeScript leaves unevaluated for a
+      // type parameter, so no generic `Props` is assignable to it. Removed by typing
+      // `props` as `Component.PropsInput<Props>`, as Effect's own `BrowserHost.mount`
+      // does, with `mountChrome` passing its first props as `Effect.succeed`.
       props                               ,
       container,
       {
@@ -203,8 +205,10 @@ export const mountRoot =                               (
 
 /** Works around Effect: a root's owner hears no commit of its draws.
  *  Runs `then` once the draw a `setProps` or `send` just started has committed, where
- *  no view transition holds the commit back (above). Removed when `afterCommit` is
- *  (lib/effect-helpers.js). */
+ *  no view transition holds the commit back (above): Effect UI flushes a draw on a
+ *  microtask, as `BrowserHost.mount` documents. Effect UI's guides do such work inside
+ *  the component that draws, with an `HtmlCommand`, a Mount or `Renderer.onFlush`, so
+ *  this goes once each caller's work has moved there. */
 export const afterDraw =    (then                          )             =>
   Promise.resolve().then(then);
 

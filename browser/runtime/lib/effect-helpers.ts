@@ -31,7 +31,9 @@ export const strictRef = <T>(guard: (value: unknown) => value is T) =>
  *  flush (`internal/refs.js`), so neither needs a wait.
  *  `Renderer.onFlush` (Effect-TS/effect#11577) reports each flush's commit,
  *  but a hook added during a flush joins the next one and a flush that writes nothing
- *  calls none, so a wait for the draw under way still needs this (not filed). */
+ *  calls none, as its docs say, so a wait for the draw under way still needs this.
+ *  Removed by the Seat carrying its draw in a Mount's args, which Effect UI hands over
+ *  once the draw commits, and by `HoldReading` deciding its release in `update`. */
 export const afterCommit: Effect.Effect<void> = Effect.callback<void>((resume) => {
   queueMicrotask(() => resume(Effect.void));
 });

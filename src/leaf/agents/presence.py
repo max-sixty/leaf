@@ -12,11 +12,10 @@ from typing import TYPE_CHECKING
 from leaf.base.files import file_stamp, latest_revision
 from leaf.base.harness import claim_harness
 from leaf.base.leases import lock_is_held, wait_is_live, waiter_lease_path
-from leaf.base.machine import pid_alive
 from leaf.base.page_memory import memo
 from leaf.base.refusals import PageUnreadable, reading_page
 from leaf.base.rows import ROW, read_row, row_path
-from leaf.base.schema import SERVER_LOCK, UNNAMED_AGENT
+from leaf.base.schema import SERVER_LOCK, SERVING_LOCK, UNNAMED_AGENT
 from leaf.base.server import host_key, page_url, read_service, running_server
 from leaf.base.service import claim_is_active, claim_records, page_claim
 from leaf.base.state import now_iso, state_home
@@ -172,34 +171,12 @@ def other_leaves(page_dir: Path) -> list:
     return [entry for candidate, entry in live_leaves() if candidate != own]
 
 
-def _restart_mark_live(page_dir: Path, mark: str) -> bool:
-    """Whether a `hosting.restarting_server` mark (`<pid>:<token>`) still has a
-    live owner: either a replacement process holding `SERVER_LOCK` (e.g. during
-    bind wait) or the restarter pid recorded in the mark."""
-    if lock_is_held(page_dir / SERVER_LOCK):
-        return True
-    head, sep, _ = mark.partition(":")
-    return bool(
-        sep
-        and head.isascii()
-        and head.isdigit()
-        and int(head) > 0
-        and pid_alive(int(head))
-    )
-
-
 def _restarting_service(page_dir: Path):
-    """The page's service record while a live `hosting.restarting_server` holds a
-    restart mark on it, or None."""
+    """The page's service record while a change to which server runs it, such as a
+    restart, holds the page's serving lock (`leases.serving_locked`), or None. A stop
+    holds it too, until the old server has exited."""
     service = read_service(page_dir)
-    if not service:
-        return None
-    mark = service.get("restart")
-    return (
-        service
-        if isinstance(mark, str) and _restart_mark_live(page_dir, mark)
-        else None
-    )
+    return service if service and lock_is_held(page_dir / SERVING_LOCK) else None
 
 
 def _page_restarting(page_dir: Path) -> tuple[bool, str | None]:
@@ -224,7 +201,8 @@ def live_servers(among: set[Path] | None = None):
     `among` resolved page directories, where given, whose leases alone it then
     checks. Every such server serves with this state home's key
     (`server.host_key`). The row of a page whose lease no process holds is deleted
-    here (`other_leaves`), except while a restart holds the page down."""
+    here (`other_leaves`), except while a change to its server holds the page's
+    serving lock (`_restarting_service`)."""
     for candidate, record in neighbor_candidates():
         if among is not None and candidate not in among:
             continue

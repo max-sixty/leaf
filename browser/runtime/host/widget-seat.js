@@ -707,7 +707,7 @@ function createSeatController(
       if (reason !== reportedError) {
         reportedError = reason;
         if (host) {
-          mounted()?.releaseThreadSeats(host);
+          mounted().releaseThreadSeats(host);
           reportFailure(host, reason);
         }
       }
@@ -1277,17 +1277,13 @@ const Seat = Html.component({
     }),
 });
 
-/** Install `Seat` as `AuthoredTree`'s widget seat renderer. */
-export function installWidgetSeats() {
-  setSeatRenderer((h, node, overrides) =>
-    Seat(h         , {
-      key: overrides?.key ?? node.key,
-      props: { node, overrides },
-    }),
-  );
-}
-
-installWidgetSeats();
+// `AuthoredTree` draws each widget it seats through `Seat`.
+setSeatRenderer((h, node, overrides) =>
+  Seat(h         , {
+    key: overrides?.key ?? node.key,
+    props: { node, overrides },
+  }),
+);
 
 // Document-level adapter for the Web Components `pending-task` protocol: routes events
 // bubbling from inside a mounted `Seat` into that Seat's single `widget:${id}:render`

@@ -31,7 +31,7 @@
 // The submit binding owns the shortcut spelling used by the placeholder and tooltip.
 //
 // The user writes in a box while focus is in it, on its editor or a press in its
-// corner such as Dictate, or while a dictation runs in it (`writesIn`). The box's press
+// corner such as Dictate, or while a dictation runs in it (`writesInWith`). The box's press
 // at rest (`enters`) stands only while they don't, so it never stands beside the press
 // in the corner, nor while the box holds a draft, an attachment alone included. A box
 // whose corner stays empty at rest (`cornerAtRest` false), as the floating panel's
@@ -174,15 +174,23 @@ export const syncInput = (
   ta                                                              ,
 ) => ta?.[INPUT_DRAFT]?.();
 // Whether the user writes in a wired box (the module header).
-export const writesIn = (
-  ta                                                              ,
-) => Boolean(ta?.[INPUT_DRAFT]?.writing());
 export const writesInWith = (
   get          ,
   ta                                                              ,
 ) => {
   const atom = ta?.[INPUT_DRAFT]?.writingAtom;
   return atom ? get(atom) : false;
+};
+// Whether a box holds unsent words or media, following `wireInput`'s reactive emptiness.
+export const holdsDraftWith = (
+  get          ,
+  ta
+
+
+               ,
+) => {
+  const sync = ta?.[INPUT_DRAFT];
+  return sync ? !sync.empty(get) : Boolean(ta?.value);
 };
 // Whether a wired box takes no words now (`closed`), as the panel's field while a
 // stance stands. It asks `closed` rather than `readOnly`, which an upload in flight
@@ -369,10 +377,6 @@ export function wireInput(
   const writingAtom                     = Atom.make(
     (get) => get(focusedHereAtom) || get(focusInBoxAtom) || boxPhase(get) !== "idle",
   );
-  const writing = () =>
-    focused(readAtom) === ta ||
-    currentLocationIn(readAtom, seat) ||
-    dictationPhase() !== "idle";
   const dictationStatus = () =>
     loadingDictation
       ? "Starting microphone…"
@@ -849,7 +853,6 @@ export function wireInput(
   sync.cancelDictation = cancelDictation;
   sync.value = draftValue;
   sync.closed = closed;
-  sync.writing = writing;
   sync.writingAtom = writingAtom;
   sync.empty = boxEmpty;
   sync.hasMedia = () => attachedMedia.length > 0;

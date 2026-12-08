@@ -16,6 +16,11 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** @param {object} [overrides] */
 const baseProps = (overrides = {}) => ({
+  rest: "row",
+  long: false,
+  offers: false,
+  asks: false,
+  corner: false,
   resolved: false,
   head: null,
   joinedNotice: null,
@@ -86,13 +91,13 @@ async function panel(props) {
   await settled();
   reflectFirstScopes();
   reflectKeys();
-  // The keys an element of the view says it takes, the host itself where `selector` is
+  // The keys an element of the view says it takes, `<leaf-floating-panel>` where `selector` is
   // null.
   const keysOf = (selector) =>
     (
-      (selector ? host.querySelector(selector) : host)?.getAttribute(
-        "aria-keyshortcuts",
-      ) ?? ""
+      host
+        .querySelector(selector ?? "leaf-floating-panel")
+        ?.getAttribute("aria-keyshortcuts") ?? ""
     )
       .split(" ")
       .filter(Boolean);

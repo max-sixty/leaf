@@ -63,7 +63,6 @@ export {
   readingRegions,
   shownRegionBounds,
   userReadingRegion,
-  scrollersOf,
   readingRegionFor,
   effectiveScroller,
   readingRegion,
@@ -72,7 +71,7 @@ export {
   preserveReadingRegions,
   watchReadingRegionTransitions,
 } from "./readings/reading-regions.js";
-export { carriersOf } from "./readings/scroll-containers.js";
+export { carriersOf, scrollersOf } from "./readings/scroll-containers.js";
 export {
   layoutBox,
   pageDocument,
@@ -182,7 +181,7 @@ export { leavesOffered } from "./host/live-leaves.js";
 // the page (`openThread`).
 export { mounted } from "./host/mounted.js";
 export { leafServices } from "./host/leaf-services.js";
-import { requireMounted } from "./host/mounted.js";
+import { mounted } from "./host/mounted.js";
 import {
   readWidget as readCapturedWidget,
   type WidgetCommand,
@@ -199,6 +198,6 @@ export const dispatchWidget = (owner: Element, command: WidgetCommand) => {
       `leaf: <${owner.localName}>#${owner.id || "(missing id)"} has no captured widget descriptor`,
     );
   if (!descriptorStillMatches(owner, descriptor)) return null;
-  const delivery = requireMounted().dispatchWidget(descriptor, command);
+  const delivery = mounted().dispatchWidget(descriptor, command);
   return delivery ? immutable({ reading: readCapturedWidget(owner), delivery }) : null;
 };

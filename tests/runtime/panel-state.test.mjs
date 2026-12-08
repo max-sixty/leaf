@@ -147,7 +147,7 @@ test("Back, Close, ClearRow, and SetRest enforce searching, expand, unfolded, an
     _tag: "Open",
     route: { view: "queue" },
   });
-  openState = reducePanel(openState, { _tag: "UnfoldGroup", key: "done:you" });
+  openState = reducePanel(openState, { _tag: "ToggleFoldGroup", key: "done:you" });
   const cleared = reducePanel(openState, { _tag: "ClearRow" });
   assert.equal(cleared.trail.length, 0);
   assert.equal(cleared.unfolded.has("done:you"), true);
@@ -194,11 +194,22 @@ test("Back, Close, ClearRow, and SetRest enforce searching, expand, unfolded, an
   assert.equal(reducePanel(clearedField, { _tag: "ClearFieldExpanded" }), clearedField);
 });
 
-test("unfolded allocates a fresh Set on change and UnfoldGroup / SelectQueueTab / OpenThreadsSearch are idempotent", () => {
-  const s1 = reducePanel(INITIAL_PANEL_STATE, { _tag: "UnfoldGroup", key: "resolved" });
+test("unfolded allocates a fresh Set on change and SettleThreads / SelectQueueTab / OpenThreadsSearch behave cleanly", () => {
+  const s1 = reducePanel(INITIAL_PANEL_STATE, {
+    _tag: "SettleThreads",
+    keys: ["t1"],
+    unfoldResolved: true,
+  });
   assert.notEqual(s1.unfolded, INITIAL_PANEL_STATE.unfolded);
   assert.equal(s1.unfolded.has("resolved"), true);
-  assert.equal(reducePanel(s1, { _tag: "UnfoldGroup", key: "resolved" }), s1);
+  assert.deepEqual(s1.threadsSettle, { gen: 1, keys: ["t1"] });
+  const s1b = reducePanel(s1, {
+    _tag: "SettleThreads",
+    keys: ["t2"],
+    unfoldResolved: true,
+  });
+  assert.equal(s1b.unfolded, s1.unfolded);
+  assert.deepEqual(s1b.threadsSettle, { gen: 2, keys: ["t2"] });
 
   const s2 = reducePanel(s1, { _tag: "ToggleFoldGroup", key: "resolved" });
   assert.notEqual(s2.unfolded, s1.unfolded);
@@ -315,7 +326,7 @@ test("createPanelStore backs state in documentRuntime.registry and keeps trailAt
     assert.equal(store.dispatch({ _tag: "SetQuery", query: "find" }).changed, false);
     store.dispatch({ _tag: "ToggleExpand" });
     store.dispatch({ _tag: "SelectQueueTab", tab: "agent" });
-    store.dispatch({ _tag: "UnfoldGroup", key: "resolved" });
+    store.dispatch({ _tag: "ToggleFoldGroup", key: "resolved" });
     assert.equal(trailAtomRuns, 0);
     assert.equal(atomRuns, 4);
     assert.equal(runtime.registry.get(store.atom).query, "find");
@@ -589,6 +600,11 @@ test("FloatingPanelView stamps data-lf-nomination on .lf-fp-view matching panelN
 
   const stamp = "7:thread:tA";
   await view.draw({
+    rest: "row",
+    long: false,
+    offers: false,
+    asks: false,
+    corner: false,
     resolved: false,
     head: null,
     joinedNotice: null,
@@ -661,7 +677,6 @@ test("box-motion-controller syncRoom clears held height on refit and re-locks th
     shownView: () => view,
     readCorner: () => {},
     onNewsPress: () => {},
-    onRefit: () => {},
     onRoomHeld: () => {
       roomHeldCalls += 1;
     },

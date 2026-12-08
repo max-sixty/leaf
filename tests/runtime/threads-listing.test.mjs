@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { INITIAL_PANEL_STATE } from "/runtime/panel/panel-state.js";
 import { createThreadsController } from "/runtime/panel/threads-controller.js";
 import { clearDraft, commentContext, saveDraft } from "/runtime/records/drafts.js";
 import { applicationState, presentDocument } from "/runtime/state/semantic-state.js";
@@ -24,10 +25,8 @@ const comment = (/** @type {string} */ id) => ({
 /** Threads' view of the list, as the panel reads it, searching for `query`. */
 function threadsView(/** @type {string} */ query) {
   const controller = createThreadsController({
-    getQuery: () => query,
-    getOpening: () => ({ drawnRows: null, drawnDrafts: null }),
+    getState: () => ({ ...INITIAL_PANEL_STATE, query }),
     showingThreads: () => true,
-    getUnfolded: () => new Set(),
   });
   const view = Atom.make((get) => controller.threadsProps(get));
   let latest;

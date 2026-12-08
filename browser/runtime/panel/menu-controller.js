@@ -35,7 +35,6 @@ import {
   HELD_ELSEWHERE,
 
 
-
 } from "./panel-routes.js";
 
 
@@ -86,7 +85,7 @@ const groupOf = (entry                  )         =>
 
 export function createMenuController({
   getQuery,
-  getOpening,
+  getOpeningId,
   copyRefused,
   refuseCopy,
   getStatus,
@@ -103,6 +102,8 @@ export function createMenuController({
   getTop,
   replaceErrorsRoute,
 }                       ) {
+  let menuSeats                                                    = null;
+
   // The menu offers a copy shortcut only where a copy can work
   // (transport/copy-control.js, `canCopy`). A clipboard may still refuse a write, after
   // which the menu drops its copy shortcuts (`copyRefused`).
@@ -148,7 +149,7 @@ export function createMenuController({
   }
 
   // A seated row whose item left offer while the menu stayed open stays disabled in its
-  // seat (`opening.menuSeats`).
+  // seat (`menuSeats`).
   function disableMenuRow(row             )              {
     if (row.kind === "errors") return { ...row, unseen: false, disabled: true };
     if (row.kind === "group" || row.kind === "copy") return { ...row, disabled: true };
@@ -296,7 +297,8 @@ export function createMenuController({
     // offers joins at the next opening. Its head holds its own lines while it is drawn
     // (`MenuStatus`, panel/menu-view.ts).
     const now = new Map(offered.map((row) => [row.key, row]));
-    const held = getOpening().menuSeats;
+    const openingId = getOpeningId(get);
+    const held = menuSeats?.openingId === openingId ? menuSeats.rows : null;
     const seats = held ?? offered;
     return {
       props: {
@@ -313,9 +315,8 @@ export function createMenuController({
     };
   }
 
-  function noteMenuSeats(rows                        ) {
-    const opening = getOpening();
-    if (!opening.menuSeats) opening.menuSeats = [...rows];
+  function noteMenuSeats(openingId        , rows                        ) {
+    if (menuSeats?.openingId !== openingId) menuSeats = { openingId, rows: [...rows] };
   }
 
   function groupProps(group        , get           = readAtom)                {

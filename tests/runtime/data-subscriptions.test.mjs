@@ -6,7 +6,7 @@ import { Html, Mount, Schema, Stream, Effect, Component } from "/vendor/effect-u
 import { WidgetOutput, widgetProps } from "/runtime/effect-widget.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
-import "/runtime/host/widget-seat.js";
+import "./boot.mjs";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";

@@ -1271,10 +1271,13 @@ def test_failed_row_preparation_preserves_the_previous_desired_service(
 @pytest.mark.parametrize(
     "owned,same_session", [(False, False), (True, False), (True, True)]
 )
-def test_stop_does_not_wait_forever_on_a_server_started_after_its_transition(
+def test_a_start_during_a_stop_waits_for_it_and_then_serves(
     page_dir, monkeypatch, owned, same_session
 ):
-    """Explicit stops retire a later start; owner cleanup yields to a successor."""
+    """A start made while a stop waits for its server to exit waits for the stop,
+    which holds the page's serving lock, and then serves; the stop returns once its
+    own server has exited, and owner cleanup yields to a successor's claim, which
+    changes hands without that lock."""
     assert transaction_model.claim_page(page_dir)
     owner = service_model.page_claim(page_dir) if owned else None
     assert hosting_model.start_server(
@@ -1282,8 +1285,12 @@ def test_stop_does_not_wait_forever_on_a_server_started_after_its_transition(
     )
     transitioned = threading.Event()
     resume = threading.Event()
+    waiting = threading.Event()
+    # Whether the stop held the serving lock when the start reached it.
+    found_held = []
     original_page_locked = hosting_model.page_locked
-    stopping = None
+    acquire = cleanup_model.acquire
+    stopping = starting = None
 
     @contextmanager
     def pause_after_transition(locked):
@@ -1293,8 +1300,18 @@ def test_stop_does_not_wait_forever_on_a_server_started_after_its_transition(
             transitioned.set()
             assert resume.wait(STATED_TIMEOUT)
 
+    def start_waits(held, path, deadline):
+        if (
+            path.name == schema_model.SERVING_LOCK
+            and threading.current_thread() is starting
+        ):
+            found_held.append(leases_model.lock_is_held(path))
+            waiting.set()
+        return acquire(held, path, deadline)
+
     monkeypatch.setattr(hosting_model, "page_locked", pause_after_transition)
-    stopped = []
+    monkeypatch.setattr(cleanup_model, "acquire", start_waits)
+    stopped, started = [], []
     stopping = threading.Thread(
         target=lambda: stopped.append(
             hosting_model.cmd_stop(page_dir, owner=owner)
@@ -1320,14 +1337,27 @@ def test_stop_does_not_wait_forever_on_a_server_started_after_its_transition(
                 )
         holder = service_model.page_claim(page_dir)
         assert holder is not None
-        assert hosting_model.start_server(
-            page_dir, persistent=True, harness=harness_model.claim_harness(holder)
+        starting = threading.Thread(
+            target=lambda: started.append(
+                hosting_model.start_server(
+                    page_dir,
+                    persistent=True,
+                    harness=harness_model.claim_harness(holder),
+                )
+            ),
+            daemon=True,
         )
+        starting.start()
+        assert waiting.wait(STATED_TIMEOUT), "the start never reached the lock"
+        assert found_held == [True], "the stop didn't hold the serving lock"
         resume.set()
         stopping.join(timeout=STATED_TIMEOUT)
         assert not stopping.is_alive(), "the stop never returned once resumed"
         assert stopped == [True]
-        assert bool(server_model.running_server(page_dir)) == owned
+        starting.join(timeout=STATED_TIMEOUT)
+        assert not starting.is_alive(), "the start never returned after the stop"
+        assert len(started) == 1 and started[0].fresh
+        assert server_model.running_server(page_dir) is not None
     finally:
         resume.set()
         write_record(
@@ -1335,6 +1365,8 @@ def test_stop_does_not_wait_forever_on_a_server_started_after_its_transition(
             {**read_record(page_dir / "service.json"), "enabled": False},
         )
         stopping.join(timeout=STATED_TIMEOUT)
+        if starting is not None:
+            starting.join(timeout=STATED_TIMEOUT)
 
 
 def test_test_teardown_ends_detached_delivery_before_removing_state(

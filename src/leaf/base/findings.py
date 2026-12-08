@@ -2640,10 +2640,6 @@ _TEXT = {
         f"{v['page']}'s server has no live session owner, so it stays stopped;"
         f" `leaf server start {v['page']}` serves it for this one."
     ),
-    "stopped-during-init": lambda at, v: (
-        f"{v['page']}'s server was stopped while `page init` held it down, so it"
-        " stays stopped."
-    ),
     # `page check`'s advice on a page whose live server runs another Leaf
     # (`layer.other_serving_leaf`), named by the path and commit or install timestamp.
     "another-leaf-serving": lambda at, v: (

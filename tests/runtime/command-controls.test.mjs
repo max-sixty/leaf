@@ -2274,16 +2274,9 @@ const contributedModules = {};
 const mountSeatedWidget = async (tag, Component) => {
   const { defineTestWidget } = await import("./test-widgets.mjs");
   const { warmWidgetModules } = await import("/runtime/records/widget-loader.js");
-  await import("/runtime/host/widget-seat.js");
+  await import("./boot.mjs");
   const { mountTree, walkSource } = await import("/runtime/readings/authored-tree.js");
   const { adoptRegistry } = await import("/runtime/state/registry.js");
-  const { mounted, setMounted } = await import("/runtime/host/mounted.js");
-  const previousApp = mounted();
-  setMounted({
-    ...(previousApp ?? {}),
-    setContributedCommands,
-    refreshContributedCommands,
-  });
   contributedModules[tag] = `widgets/${tag}.js`;
   adoptRegistry({
     $layer: { generation: `command-controls-${tag}` },
@@ -2305,7 +2298,6 @@ const mountSeatedWidget = async (tag, Component) => {
     close() {
       tree.close();
       container.remove();
-      setMounted(previousApp);
     },
   };
 };

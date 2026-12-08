@@ -78,7 +78,6 @@ export type InputSync = {
   button: () => HTMLButtonElement | null;
   composition: () => { field: HTMLElement | null; frame: HTMLElement };
   addMedia: (images: readonly Blob[]) => Promise<boolean>;
-  writing: () => boolean;
   writingAtom: Atom.Atom<boolean>;
   // Whether the box holds no words, read through `get`.
   empty: (get: AtomRead) => boolean;

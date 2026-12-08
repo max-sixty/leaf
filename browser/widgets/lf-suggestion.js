@@ -381,7 +381,7 @@ const SuggestionMount = Mount.makeStream(
           margin = null;
           if (commands) {
             commands = null;
-            mounted()?.setContributedCommands(host, null);
+            mounted().setContributedCommands(host, null);
           }
         };
 
@@ -412,9 +412,9 @@ const SuggestionMount = Mount.makeStream(
                 run: () => margin?.activate(key),
               })),
             };
-            mounted()?.setContributedCommands(host, commands);
+            mounted().setContributedCommands(host, commands);
           }
-          if (!margin && mounted()) {
+          if (!margin) {
             margin = registerContribution({
               key: `suggestion:${current.id}`,
               // An accepted deletion (or rejected insertion) has no surviving slot and
@@ -518,7 +518,7 @@ const SuggestionMount = Mount.makeStream(
             }
             if (margin) {
               margin.update({ focus: held ? focusKey() : null });
-              mounted()?.refreshContributedCommands(host);
+              mounted().refreshContributedCommands(host);
             }
           }),
         );

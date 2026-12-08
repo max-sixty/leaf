@@ -420,6 +420,7 @@ class Watch:
                     reading, _ = self._read(page)
                     if (
                         started
+                        and started.fresh
                         and reading.watch_state == "watching"
                         and reading.live
                         and not reading.lost

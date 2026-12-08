@@ -22,7 +22,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import "/runtime/host/widget-seat.js";
+import "./boot.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import {
@@ -61,10 +61,7 @@ import { contents } from "/runtime/lib/effect-helpers.js";
 import { authorWrote } from "/runtime/base/ui-marks.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
 import { authored, elementReading, pageText } from "/runtime/readings/passages.js";
-import {
-  contributionEntries,
-  registerContribution,
-} from "/runtime/features/contributions.js";
+import { contributionEntries } from "/runtime/features/contributions.js";
 import {
   DeclareKeys,
   declarationOf,
@@ -72,9 +69,7 @@ import {
   paintKeys,
   reflectFirstScopes,
   reflectKeys,
-  refreshContributedCommands,
   scopesAt,
-  setContributedCommands,
 } from "/runtime/dom/keyboard/scopes.js";
 import { dispatchKey } from "/runtime/dom/keyboard/dispatch.js";
 import {
@@ -323,7 +318,7 @@ test("a RecordAction Command calls mounted().recordWidgetAction on the widget ho
   const actions = [];
   setMounted(
     /** @type {any} */ ({
-      ...(prevApp ?? {}),
+      ...prevApp,
       recordWidgetAction: (el, detail) => {
         actions.push({ el, detail });
         return Promise.resolve({ id: "e1" });
@@ -358,7 +353,7 @@ test("a press inside a nested widget records one action from the widget that dre
   const senders = [];
   setMounted(
     /** @type {any} */ ({
-      ...(prevApp ?? {}),
+      ...prevApp,
       recordWidgetAction: (el) => {
         senders.push(el);
         return Promise.resolve({ id: "e1" });
@@ -1102,12 +1097,6 @@ test("bare text drawn directly into a mounted widget host reads as generated whi
 });
 
 test("Contribute on a top-level root beside authored siblings scopes to the host while data-lf-offer controls stay local", async () => {
-  const prevApp = mounted();
-  setMounted({
-    ...prevApp,
-    setContributedCommands,
-    refreshContributedCommands,
-  });
   const SplitKeys = Html.component({
     name: "SplitKeys",
     props: Schema.Struct({ ...widgetProps }),
@@ -1155,7 +1144,6 @@ test("Contribute on a top-level root beside authored siblings scopes to the host
     assert.equal(declarationOf(ctrl)?.title, "Control only");
   } finally {
     mountedTree.close();
-    setMounted(prevApp);
   }
 });
 
@@ -1751,14 +1739,6 @@ const Stepping = Html.component({
 });
 
 test("a view's keys stand on its element, stated again when a draw changes them, until its root closes", async () => {
-  const prevApp = mounted();
-  setMounted(
-    /** @type {any} */ ({
-      ...(prevApp ?? {}),
-      setContributedCommands,
-      refreshContributedCommands,
-    }),
-  );
   const tag = registerWidget(`lf-effect-${++tags}`, Stepping);
   const mountedTree = mountMarkup(`<${tag} id="step-${tags}"></${tag}>`);
   try {
@@ -1785,7 +1765,6 @@ test("a view's keys stand on its element, stated again when a draw changes them,
     assert.equal(declarationOf(el), null);
   } finally {
     mountedTree.close();
-    setMounted(prevApp);
   }
 });
 
@@ -1823,13 +1802,6 @@ const Noting = Html.component({
 });
 
 test("a view's margin entries stand beside its element, a press sends their message, and they leave with its root", async () => {
-  const prevApp = mounted();
-  setMounted(
-    /** @type {any} */ ({
-      ...(prevApp ?? {}),
-      registerContribution,
-    }),
-  );
   const tag = registerWidget(`lf-effect-${++tags}`, Noting);
   const mountedTree = mountMarkup(`<${tag} id="noted-${tags}"></${tag}>`);
   try {
@@ -1852,7 +1824,6 @@ test("a view's margin entries stand beside its element, a press sends their mess
     assert.deepEqual(offered(), []);
   } finally {
     mountedTree.close();
-    setMounted(prevApp);
   }
 });
 
@@ -1882,13 +1853,6 @@ const Twice = Html.component({
 });
 
 test("a widget's second margin contribution and an entry that sends nothing are refused on its element, and its first contribution stands", async () => {
-  const prevApp = mounted();
-  setMounted(
-    /** @type {any} */ ({
-      ...(prevApp ?? {}),
-      registerContribution,
-    }),
-  );
   const tag = registerWidget(`lf-effect-${++tags}`, Twice);
   /** @type {string[]} */
   const refused = [];
@@ -1914,7 +1878,6 @@ test("a widget's second margin contribution and an entry that sends nothing are 
     assert.equal(offered()[0]?.reading.entries[0]?.key, "show");
   } finally {
     mountedTree.close();
-    setMounted(prevApp);
   }
 });
 
@@ -1954,15 +1917,6 @@ const Both = Html.component({
 });
 
 test("one node states a widget's keys and margin entries, and a draw that leaves one out withdraws only it", async () => {
-  const prevApp = mounted();
-  setMounted(
-    /** @type {any} */ ({
-      ...(prevApp ?? {}),
-      registerContribution,
-      setContributedCommands,
-      refreshContributedCommands,
-    }),
-  );
   const tag = registerWidget(`lf-effect-${++tags}`, Both);
   const mountedTree = mountMarkup(`<${tag} id="both-${tags}"></${tag}>`);
   try {
@@ -1983,7 +1937,6 @@ test("one node states a widget's keys and margin entries, and a draw that leaves
     assert.equal(offered().length, 1);
   } finally {
     mountedTree.close();
-    setMounted(prevApp);
   }
 });
 
@@ -2694,7 +2647,7 @@ test("RecordAction supports draft delivery, strips draft from recordWidgetAction
     let retained = { text: "New words" };
     setMounted(
       /** @type {any} */ ({
-        ...(previousApp ?? {}),
+        ...previousApp,
         recordWidgetAction: (_target, detail) => {
           actions.push(detail);
           return Promise.resolve(nextOutcome ? { id: "e1" } : null);
@@ -2793,7 +2746,7 @@ test("HoldPresentation supports until: 'arrived' alongside 'presented' under the
     assert.deepEqual(story.subscriptions, ["HoldPresentation", "HoldArrival"]);
   }).pipe(Effect.scoped, Effect.runSync);
 
-  setMounted(/** @type {any} */ ({ ...(previousApp ?? {}), deferredArrival }));
+  setMounted(/** @type {any} */ ({ ...previousApp, deferredArrival }));
   const tag = registerWidget(`lf-effect-${++tags}`, DualHoldWidget, {
     decl: {
       inputs: {
@@ -2841,14 +2794,6 @@ test("HoldPresentation supports until: 'arrived' alongside 'presented' under the
 
 test("Contribute translates scope when, route controls/badges/when, Html.Ref targets, earlier-sibling insertions, and rejects chrome-only fields", async () => {
   const { sameDrawn } = await import("/runtime/base/command-declaration.js");
-  const prevApp = mounted();
-  setMounted(
-    /** @type {any} */ ({
-      ...(prevApp ?? {}),
-      setContributedCommands,
-      refreshContributedCommands,
-    }),
-  );
 
   const ActionBtn = Html.ref("Probe.action", "button");
   const BadgeSeat = Html.ref("Probe.badge", "span");
@@ -2995,20 +2940,10 @@ test("Contribute translates scope when, route controls/badges/when, Html.Ref tar
   } finally {
     mountedTree.host.removeEventListener("error", onFail);
     mountedTree.close();
-    setMounted(prevApp);
   }
 });
 
 test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects route handlers, and respects Escape and custom disabled controls", async () => {
-  const prevApp = mounted();
-  setMounted(
-    /** @type {any} */ ({
-      ...(prevApp ?? {}),
-      setContributedCommands,
-      refreshContributedCommands,
-    }),
-  );
-
   const nextPaint = () =>
     new Promise((resolve) =>
       window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)),
@@ -3349,7 +3284,6 @@ test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects
     mountRepaint([]);
     mountedTree.host.removeEventListener("error", onFail);
     mountedTree.close();
-    setMounted(prevApp);
   }
 });
 

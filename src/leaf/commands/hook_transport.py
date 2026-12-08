@@ -277,11 +277,15 @@ def new_input(session_id: str) -> bool:
     return False
 
 
-def read_plans(session_id: str) -> tuple[list[PagePlan], list[str]]:
+def read_plans(
+    session_id: str, deadline: float | None = None
+) -> tuple[list[PagePlan], list[str]]:
     """Each page the session holds, read once (`PagePlan`), and a line for each it
     holds that this Leaf can't read (`refusals.PageUnreadable`), which the prompt
     hook names to the agent in its place: the page's protocol refusal where it has
-    one, which names the repair, and otherwise the error the reading met."""
+    one, which names the repair, and otherwise the error the reading met. A page's
+    renewal waits for another change to its server only until a hook's `deadline`
+    (`vendoring.renew_held`)."""
     from leaf.agents.presence import read_work
     from leaf.pages.vendoring import renew_held
     from leaf.records.activity import (
@@ -295,7 +299,7 @@ def read_plans(session_id: str) -> tuple[list[PagePlan], list[str]]:
     unreadable = []
     for page_dir in owned_pages(session_id):
         try:
-            unready = renew_held(page_dir, session_id)
+            unready = renew_held(page_dir, session_id, deadline=deadline)
         except FileNotFoundError:
             continue
         except PageUnreadable as refused:
@@ -688,7 +692,7 @@ def carry_turn(
 
         offered, expected = offer_hook_delivery(sid, expected, received=False)
         renewals = (
-            status_reminders(read_plans(sid)[0])
+            status_reminders(read_plans(sid, deadline)[0])
             if take_status_check(sid, deadline=deadline)
             else []
         )
@@ -714,7 +718,7 @@ def carry_turn(
     due = event == "PostToolBatch" and take_status_check(sid, deadline=deadline)
     if event == "PostToolBatch" and not told and not due and not new_input(sid):
         return False, expected
-    plans, unreadable = read_plans(sid)
+    plans, unreadable = read_plans(sid, deadline)
     if session_record(sid) != expected or any(
         plan.lifecycle != expected for plan in plans
     ):

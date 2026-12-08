@@ -54,13 +54,12 @@ test("the Summary's last finished item follows its widget's words once the page 
     getQueueTab: () => "agent",
     getOpenItem: () => null,
     getUnfolded: () => new Set(),
-    getOpening: () => ({ seatHeights: new Map() }),
+    getOpening: () => ({ id: 1 }),
     hasPrimaryReader: () => false,
-    paint: () => Promise.resolve(),
     whenCommitted: () => Promise.resolve(),
     refit: none,
   });
-  const summary = Atom.make((get) => controller.queueProps(get).props.summary);
+  const summary = Atom.make((get) => controller.queueProps(get).summary);
   let latest;
   const stop = documentRuntime.registry.subscribe(
     summary,
@@ -78,5 +77,103 @@ test("the Summary's last finished item follows its widget's words once the page 
     stop();
     applicationState.adopt(servedState());
     document.body.replaceChildren();
+  }
+});
+
+test("folding Done on On <agent> closes an open Done card but leaves an open Running card open", async (t) => {
+  userStore.set("lf-on-agent-layout", "list");
+  t.after(() => userStore.set("lf-on-agent-layout", null));
+  const { createQueueController } = await import("/runtime/panel/queue-controller.js");
+  const { createPanelStore } = await import("/runtime/panel/panel-state.js");
+  const running = {
+    id: "run-1",
+    source: { kind: "todo", id: "run-1", subject: { kind: "page" } },
+    thread: null,
+    message: null,
+    prompt: { text: "Running task", target: null },
+    answer: null,
+    end: null,
+    next_actor: "agent",
+    state: "running",
+    reason: null,
+    outcome: null,
+    seen: true,
+    workflow: null,
+    answered: false,
+    start: null,
+    ts: "2026-12-02T12:00:00Z",
+  };
+  const finished = {
+    id: "done-1",
+    source: { kind: "todo", id: "done-1", subject: { kind: "page" } },
+    thread: null,
+    message: null,
+    prompt: { text: "Finished task", target: null },
+    answer: null,
+    end: {
+      detail: null,
+      event: { id: "e2", seq: 2, ts: "2026-12-02T11:00:00+00:00", author: "agent" },
+    },
+    next_actor: null,
+    state: "done",
+    reason: null,
+    outcome: "done",
+    seen: true,
+    workflow: null,
+    answered: false,
+    start: null,
+    ts: "2026-12-02T11:00:00Z",
+  };
+  const state = servedState();
+  state.browser.views[1].obligations = [running, finished];
+  state.browser.views[1].queues.on_agent = [
+    servedObligationRow(running, { kind: "todo", owner: "agent" }),
+  ];
+  state.browser.views[1].queues.done = [
+    servedObligationRow(finished, { kind: "todo", owner: "agent" }),
+  ];
+  applicationState.identify(1);
+  applicationState.adopt(state);
+  const store = createPanelStore(document);
+  store.dispatch({ _tag: "Open", route: { view: "queue" } });
+  store.dispatch({ _tag: "SelectQueueTab", tab: "agent" });
+  store.dispatch({ _tag: "ToggleFoldGroup", key: "done:agent" });
+  const none = () => {};
+  const controller = createQueueController({
+    stage: document.createElement("div"),
+    obligationView: { choicesOf: () => null },
+    onMe: {
+      groupingWith: () => "type",
+      arrivesAtWith: () => null,
+      placeWith: () => "",
+    },
+    getQueueTab: (get = (a) => documentRuntime.registry.get(a)) =>
+      get(store.atom).queueTab,
+    getOpenItem: (get = (a) => documentRuntime.registry.get(a)) =>
+      get(store.atom).openItem,
+    setOpenItem: (key) => store.dispatch({ _tag: "SetOpenItem", key }),
+    getUnfolded: (get = (a) => documentRuntime.registry.get(a)) =>
+      get(store.atom).unfolded,
+    toggleFoldGroup: (key) => store.dispatch({ _tag: "ToggleFoldGroup", key }),
+    getOpening: () => ({ id: store.peek().openingId }),
+    hasPrimaryReader: () => false,
+    whenCommitted: () => Promise.resolve(),
+    refit: none,
+  });
+  try {
+    // Open a Running item, then fold Done: the Running item stays open.
+    store.dispatch({ _tag: "SetOpenItem", key: "run-1" });
+    controller.heardQueue({ _tag: "ToggledGroup", key: "done:agent" });
+    assert.equal(store.peek().unfolded.has("done:agent"), false);
+    assert.equal(store.peek().openItem, "run-1");
+
+    // Unfold Done, open a Done item, then fold Done: the Done item clears.
+    controller.heardQueue({ _tag: "ToggledGroup", key: "done:agent" });
+    store.dispatch({ _tag: "SetOpenItem", key: "done-1" });
+    controller.heardQueue({ _tag: "ToggledGroup", key: "done:agent" });
+    assert.equal(store.peek().unfolded.has("done:agent"), false);
+    assert.equal(store.peek().openItem, null);
+  } finally {
+    applicationState.adopt(servedState());
   }
 });

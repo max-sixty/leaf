@@ -1,11 +1,10 @@
 /* Compiled from effect-root.ts by build/typescript.mjs; edit that file. */ /* The mount every Effect UI view Leaf draws stands on: a widget's, which its element
    mounts (effect-widget.ts), and a surface of the runtime's own chrome, which mounts
    into a node the runtime made, as the Page Map mounts into its dialog
-   (panel/page-map-dialog.ts). A view of the chrome is `mountChrome`'s, either fed by a
-   props atom (`props`, via `UiAtom.share`) or drawn imperatively with `draw`: it runs
-   `mountRoot` for a view that asks only for the document's shared `AtomRegistry`, under
-   a scope of its own, and reports a root that fails, or an owner's
-   handling of its events that throws.
+   (panel/page-map-dialog.ts). A view of the chrome is `mountChrome`'s, driven by a props
+   atom (`Atom.Atom<Props>`): it runs `mountRoot` for a view that asks only for the
+   document's shared `AtomRegistry`, under a scope of its own, and reports a root that
+   fails, or an owner's handling of its events that throws.
    Every draw holds the user's place in the view (`keepAcross`), and so does every draw
    a widget's element starts (effect-widget.ts), so the user stays on a control a
    redraw keeps, whichever view it is, and one that takes their control away hands them
@@ -49,10 +48,10 @@
    Mount counts on another having started. A message a Mount sends as it starts can
    start another draw, which may commit before or after a microtask the first draw's
    work queued, so work that must follow the latest draw takes what it needs from the
-   args its `changes` last gave rather than from the document one microtask later. An owner that draws a chrome view and then reads
-   what the draw leaves, as a measure of what it drew, waits on the promise its `draw`
-   gives, or on `committed`, the promise of its latest draw, where other code started
-   that draw, as the hold on where the user is does. A root gives its owner no hook on
+   args its `changes` last gave rather than from the document one microtask later. An
+   owner that updates a chrome view's props atom and then reads what the draw leaves, as
+   a measure of what it drew, waits on `committed`, the promise of its latest draw, as
+   the hold on where the user is does. A root gives its owner no hook on
    a flush (`Renderer.Root`'s `send` and `setProps` return nothing), and a microtask
    queued after the call that queued the flush runs once that flush has committed,
    unless an update asked for a view transition (`$.viewTransition`), whose commit
@@ -79,8 +78,6 @@ import {
   Schema,
   Scope,
   Stream,
-  UiAtom,
-  UiSchema,
 } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import { focusDestination, focused } from "../dom/focus.js";
@@ -297,16 +294,7 @@ export function keepAcross(
 
 let chromeMounts = 0;
 
-/** A view of the runtime's own chrome (`mountChrome`), drawn with `Props` and given
- *  messages of `Msg`. */
-
-
-
-
-
-
-
-/** A reactive view of the runtime's own chrome (`mountChrome` with a props atom). */
+/** A view of the runtime's own chrome (`mountChrome`), given messages of `Msg`. */
 
 
 
@@ -329,132 +317,64 @@ let chromeMounts = 0;
 
 
 
-/** A view of the runtime's own chrome that asks only for `AtomRegistry`, drawn into
- *  `container`, an empty node the caller owns.
- *
- *  Pass `props` (an `Atom.Atom<Props>`) to mount a reactive chrome root whose view
- *  follows `props` via `UiAtom.share`: it mounts synchronously from the atom's current
- *  value, keeps focus across every reactive flush (`keepAcross`, with `keep`), calls
- *  `beforeDraw` synchronously when `props` updates before the flush and `latest` once
- *  the latest draw commits, and exposes `committed()` and `close()`.
- *
- *  Without `props`, `draw(props)` mounts `component` on its first call and pushes props
- *  on each later one (`ChromeView`). Both paths share one `onEmit` error boundary,
- *  one failure fallback, `markInputNodes`, `keepAcross`, and a root `Scope`. */
 
 
 
 
-
-
-
-
-
-
-
-
-
+/** Mounts a chrome view that asks only for `AtomRegistry` into `container`, an empty
+ *  node the caller owns, driven by `props` (`Atom.Atom<Props>`): it mounts synchronously
+ *  from the atom's current value, keeps focus across every update (`keepAcross`, with
+ *  `keep`), runs `latest` once the latest draw commits, and exposes `send`, `committed`,
+ *  and `close`. */
 export function mountChrome                           (
   component                                            ,
   container         ,
-  {
-    props: propsAtom,
-    beforeDraw,
-    onFailure,
-    keep,
-    latest,
-    onEmit,
-  }
-
-
-    = {},
-)                                              {
+  props                  ,
+  { onFailure, keep, latest, onEmit }                             = {},
+)                  {
   const scope = Scope.makeUnsafe();
   const keeper = keepAcross(container, keep, latest);
-  const mountOptions = (
-
-
-  ) => ({
-    onEmit:
-      onEmit &&
-      ((event) => {
-        try {
-          onEmit(event);
-        } catch (error) {
-          reportError(error);
-        }
-      }),
-    key: `chrome-${++chromeMounts}`,
-    fallback: (failure, h) => {
-      onFailure?.();
-      queueMicrotask(() => reportError(Cause.squash(failure.cause)));
-      return h.span;
-    },
-  });
-  if (propsAtom) {
-    const { registry } = documentRuntimeFor(container.ownerDocument);
-    const share = UiAtom.share(propsAtom, {
-      name: `${component.definition.name}Props`,
-    });
-    const Message = UiSchema.TaggedEnum({ Emit: { event: component.events } });
-    const emit = (event        ) => Message.Emit({ event });
-    const ReactiveChrome = Html.component({
-      name: `${component.definition.name}Root`,
-      props: Schema.Struct({}),
-      model: Schema.Null,
-      message: Message,
-      events: component.events,
-      reads: { props: share },
-    }).make({
-      init: () => null,
-      update: { Emit: ($, { event }) => $.emit(event) },
-      view: (h) => component(h, { key: "chrome", props: h.reads.props, onEmit: emit }),
-    });
-    markInputNodes(registry.get(propsAtom));
-    Effect.runSync(
-      mountRoot(ReactiveChrome, {}, container, mountOptions()).pipe(
-        Scope.provide(scope),
-      ),
-    );
-    const stop = registry.subscribe(propsAtom, (next) => {
-      markInputNodes(next);
-      beforeDraw?.(next);
-      void keeper.drawn();
-    });
-    return {
-      committed: () => afterDraw(keeper.committed),
-      close: () => {
-        stop();
-        keeper.cancel();
-        void Effect.runFork(Scope.close(scope, Exit.void));
+  const { registry } = documentRuntimeFor(container.ownerDocument);
+  const initial = registry.get(props);
+  markInputNodes(initial);
+  const root = Effect.runSync(
+    mountRoot(component, initial, container, {
+      onEmit:
+        onEmit &&
+        ((event) => {
+          try {
+            onEmit(event);
+          } catch (error) {
+            reportError(error);
+          }
+        }),
+      key: `chrome-${++chromeMounts}`,
+      fallback: (failure, h) => {
+        onFailure?.();
+        queueMicrotask(() => reportError(Cause.squash(failure.cause)));
+        return h.span;
       },
-    };
-  }
-  let root                                          = null;
+    }).pipe(Scope.provide(scope)),
+  );
+  const syncProps = (next       ) => {
+    markInputNodes(next);
+    root.setProps(next);
+    void keeper.drawn();
+  };
+  const stop = registry.subscribe(props, syncProps);
+  const current = registry.get(props);
+  if (!Object.is(current, initial)) syncProps(current);
   return {
-    draw(props       )                {
-      markInputNodes(props);
-      if (root) {
-        root.setProps(props);
-        return keeper.drawn();
-      }
-      root = Effect.runSync(
-        mountRoot(component, props, container, mountOptions()).pipe(
-          Scope.provide(scope),
-        ),
-      );
-      return Promise.resolve();
-    },
     send(message     )                {
-      if (!root) return Promise.resolve();
       root.send(message);
       return keeper.drawn();
     },
-    committed: keeper.committed,
+    committed: () => afterDraw(keeper.committed),
     // Closing takes the view's nodes away at once and lets each of its Mounts finish
     // letting go after, as one holding a library's element may take a while to. A draw
     // it overtakes never commits, so its hold goes too.
     close: () => {
+      stop();
       keeper.cancel();
       void Effect.runFork(Scope.close(scope, Exit.void));
     },
@@ -468,9 +388,6 @@ export function mountChrome                           (
  *  the document and throwing on getters such as an SVG length's. `mountChrome` calls this
  *  before handing props to Effect UI, since chrome adopts nodes its owner keeps, such as
  *  an editor holding the user's words; a widget's props hold data. */
-/** Mark each DOM node `value` holds, through its arrays and plain objects, to compare
- *  as itself: Effect UI compares props that differ by reference structurally, and
- *  a node compared so is walked through everything it holds. */
 export function markInputNodes(value         )       {
   const seen = new WeakSet        ();
   function visit(current         )       {

@@ -4,6 +4,7 @@
    presentation superseding. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
 import { createBoxMotionController } from "/runtime/panel/box-motion-controller.js";
 import { createOpening } from "/runtime/panel/panel-routes.js";
@@ -592,46 +593,48 @@ test("leaving a nominating route or queue tab synchronously supersedes suspended
 test("FloatingPanelView stamps data-lf-nomination on .lf-fp-view matching panelNominationStamp", async (t) => {
   const host = document.createElement("div");
   document.body.append(host);
-  const view = mountChrome(FloatingPanelView, host);
+  const stamp = "7:thread:tA";
+  const view = mountChrome(
+    FloatingPanelView,
+    host,
+    Atom.make({
+      rest: "row",
+      long: false,
+      offers: false,
+      asks: false,
+      corner: false,
+      resolved: false,
+      head: null,
+      joinedNotice: null,
+      stage: {
+        openingKey: "7",
+        nomination: stamp,
+        route: "thread",
+        threadId: "id-A",
+        rises: true,
+        body: { kind: "thread", threadKey: "tA" },
+      },
+      controls: null,
+      expanded: false,
+      activeEditor: null,
+      searchMode: "",
+      searchPrompt: "",
+      query: "",
+      queryEdit: 0,
+      pageSearchInput: null,
+      searchControls: [],
+      mode: null,
+      modePreview: null,
+      exit: null,
+      leaf: { name: "Leaf", tone: "", expanded: null },
+      badges: { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 },
+      peek: null,
+      callbacks: null,
+    }),
+  );
   t.after(() => {
     view.close();
     host.remove();
-  });
-
-  const stamp = "7:thread:tA";
-  await view.draw({
-    rest: "row",
-    long: false,
-    offers: false,
-    asks: false,
-    corner: false,
-    resolved: false,
-    head: null,
-    joinedNotice: null,
-    stage: {
-      openingKey: "7",
-      nomination: stamp,
-      route: "thread",
-      threadId: "id-A",
-      rises: true,
-      body: { kind: "thread", threadKey: "tA" },
-    },
-    controls: null,
-    expanded: false,
-    activeEditor: null,
-    searchMode: "",
-    searchPrompt: "",
-    query: "",
-    queryEdit: 0,
-    pageSearchInput: null,
-    searchControls: [],
-    mode: null,
-    modePreview: null,
-    exit: null,
-    leaf: { name: "Leaf", tone: "", expanded: null },
-    badges: { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 },
-    peek: null,
-    callbacks: null,
   });
 
   const stageView = host.querySelector(".lf-fp-view");

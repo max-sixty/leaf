@@ -2,7 +2,7 @@
  * (transport/copy-control.ts). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Html, Schema } from "/vendor/effect-ui.js";
+import { Atom, Html, Schema } from "/vendor/effect-ui.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import {
@@ -53,13 +53,11 @@ test("PresentCopy reads beforeCopy at click time and swaps its symbol on copy", 
 
   const host = document.createElement("div");
   document.body.append(host);
-  const root = mountChrome(CopyHarness, host);
+  const root = mountChrome(CopyHarness, host, Atom.make({}));
   t.after(() => {
     root.close();
     host.remove();
   });
-
-  await root.draw({});
 
   const button = /** @type {HTMLButtonElement | null} */ (host.querySelector("button"));
   assert.ok(button);
@@ -137,13 +135,12 @@ test("unmounting while clipboard write is in-flight skips feedback and outcome e
 
   const host = document.createElement("div");
   document.body.append(host);
-  const root = mountChrome(Harness, host);
+  const root = mountChrome(Harness, host, Atom.make({}));
   t.after(() => {
     root.close();
     host.remove();
   });
 
-  await root.draw({});
   const button = /** @type {HTMLButtonElement | null} */ (host.querySelector("button"));
   assert.ok(button);
   let copyEvents = 0;
@@ -290,14 +287,13 @@ test("PresentCopy resolves `from` inside the button's shadow root before documen
       ),
   });
 
-  const root = mountChrome(Harness, mountTarget);
+  const root = mountChrome(Harness, mountTarget, Atom.make({}));
   t.after(() => {
     root.close();
     shadowHost.remove();
     docSource.remove();
   });
 
-  await root.draw({});
   const button = /** @type {HTMLButtonElement | null} */ (
     mountTarget.querySelector("button")
   );

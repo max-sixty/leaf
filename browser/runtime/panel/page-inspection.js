@@ -32,6 +32,7 @@ import {
   AsyncResult,
   Command,
   Component,
+  Atom,
   Effect,
   Html,
   HtmlCommand,
@@ -61,6 +62,7 @@ import { reveal } from "../dom/widget-elements.js";
 import { el } from "../lib/elements.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
 import { indentColumns } from "../readings/code-lines.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { mountChrome,                 } from "../readings/effect-root.js";
 
 /** Source diagnostics as `page_inspection.inspect_artifact` serves them. */
@@ -631,8 +633,8 @@ const dialog = el("dialog", "lf-ui lf-inspection-dialog");
 dialog.setAttribute("aria-label", "About this page");
 chromeForeground.append(dialog);
 
-let shown                                                                = null;
-let props                             = null;
+let shown                                           = null;
+let shownProps                                            = null;
 // Where each located observation was found as About opened. The captured node itself,
 // so a later redraw can't retarget an old observation.
 let destinations = new WeakMap                               ();
@@ -644,15 +646,14 @@ function heard(event                      ) {
 
 async function showOnPage(observation             ) {
   const target = destinations.get(observation)?.deref();
-  const captured = props;
-  if (!captured) return;
+  const captured = shownProps ? documentRuntime.registry.get(shownProps) : null;
+  if (!captured || !shownProps) return;
   // Whether the place still stands in the version the report read, before the reveal
   // and after it.
   const stands = (place         ) =>
     place.isConnected && runtime.currentRevision === captured.view.revision;
   if (!target || !stands(target)) {
-    props = { ...captured, moved: true };
-    void shown?.draw(props);
+    documentRuntime.registry.set(shownProps, { ...captured, moved: true });
     return;
   }
   const intent = retainUserIntent();
@@ -695,22 +696,22 @@ export async function openPageInspection(intent                                 
       copies: entry.copies,
       title: entry.title ?? "",
     }));
-  props = {
+  shown?.close();
+  openLayer(dialog);
+  shownProps = Atom.make                     ({
     identity,
     view,
     revision: available ? view.revision : null,
     located,
     moved: false,
-  };
-  shown?.close();
-  openLayer(dialog);
-  const opening = mountChrome(PageInspection, dialog, { onEmit: heard });
+  });
+  const opening = mountChrome(PageInspection, dialog, shownProps, { onEmit: heard });
   shown = opening;
   // The view's query asks the page's server for the source as the view mounts, a
   // microtask on, and the modal opens after it: making the page behind a modal inert
   // can hold a large page's main thread for a while, which the request then spends
   // in flight rather than waiting for.
-  void opening.draw(props).then(() => {
+  void opening.committed().then(() => {
     if (shown !== opening) return;
     showNativeLayer(dialog);
     void opening.send(PageInspectionMessage.Opened());
@@ -736,5 +737,5 @@ dialog.addEventListener("close", () => {
   if (dialog.open) return;
   shown?.close();
   shown = null;
-  props = null;
+  shownProps = null;
 });

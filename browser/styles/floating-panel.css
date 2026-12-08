@@ -1209,7 +1209,7 @@
   .lf-fp-chooser[data-lf-control-focus-visible] {
     outline: var(--lf-focus-ring);
   }
-  :is(.lf-fp-on-page, .lf-fp-close)[data-lf-unoffered] {
+  .lf-fp-close[data-lf-unoffered] {
     visibility: hidden;
   }
   /* Next unread stands in the row at a panel press's height and padding. */

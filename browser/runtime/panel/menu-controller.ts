@@ -1,6 +1,7 @@
 /* Menu, group, Versions, and Errors view controllers for the floating panel
    (`floating-panel.js`): builds declarative props for `menu-view.ts`,
    `versions-list.ts`, and `errors-list.ts`, and handles their emitted events. */
+import { Atom } from "/vendor/effect-ui.js";
 import { pageControls, readPageControls } from "../base/page-controls.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { coarsePointer } from "../base/pointer.js";
@@ -36,16 +37,12 @@ import {
   type PanelRoute,
   type RouteFor,
 } from "./panel-routes.js";
+import type { PanelUiState } from "./panel-state.js";
 import type { VersionsListEvents, VersionsListProps } from "./versions-list.js";
 
 type PageControlEntry = ReturnType<typeof pageControls>[number];
 type VersionRowEntry = VersionsReading["rows"][number];
 type VersionActivation = Parameters<typeof versionPicker.activate>[0];
-
-export interface MenuReading {
-  readonly props: MenuViewProps;
-  readonly seats: readonly MenuRowItem[] | null;
-}
 
 export interface MenuStatusModel {
   summaryParts: readonly StatusWord[];
@@ -54,9 +51,7 @@ export interface MenuStatusModel {
 }
 
 export interface MenuControllerOptions {
-  getQuery: () => string;
-  getOpeningId: (get?: AtomRead) => number;
-  copyRefused: () => boolean;
+  stateAtom: Atom.Atom<PanelUiState>;
   refuseCopy: () => void;
   getStatus: (get?: AtomRead) => MenuStatusModel;
   observeFeedback: ObserveFeedbackFn;
@@ -69,7 +64,6 @@ export interface MenuControllerOptions {
   getHeldCurrentLocation: () => ReturnType<typeof readPlace> | null;
   getLeaf: () => HTMLElement;
   runPress: (press: Omit<NoticePress, "stands">) => void;
-  getTop: () => PanelRoute | undefined;
   replaceErrorsRoute: (id: number | null) => void;
 }
 
@@ -84,9 +78,7 @@ const groupOf = (entry: PageControlEntry): string =>
   entry.group === "keys" && coarsePointer.matches ? "navigate" : (entry.group ?? "");
 
 export function createMenuController({
-  getQuery,
-  getOpeningId,
-  copyRefused,
+  stateAtom,
   refuseCopy,
   getStatus,
   observeFeedback,
@@ -99,10 +91,12 @@ export function createMenuController({
   getHeldCurrentLocation,
   getLeaf,
   runPress,
-  getTop,
   replaceErrorsRoute,
 }: MenuControllerOptions) {
-  let menuSeats: { openingId: number; rows: MenuRowItem[] } | null = null;
+  const menuOpeningAtom = Atom.make((get) => {
+    const state = get(stateAtom);
+    return state.trail.at(-1)?.view === "menu" ? state.openingId : null;
+  });
 
   // The menu offers a copy shortcut only where a copy can work
   // (transport/copy-control.js, `canCopy`). A clipboard may still refuse a write, after
@@ -110,10 +104,10 @@ export function createMenuController({
 
   // A row the menu or a group lists: neither held elsewhere nor a stance's way out, at
   // the row's end.
-  const listed = (entry: PageControlEntry): boolean =>
+  const listed = (entry: PageControlEntry, get: AtomRead = readAtom): boolean =>
     !entry.exit &&
     !HELD_ELSEWHERE.includes(entry.key) &&
-    (!entry.copies || (!copyRefused() && canCopy()));
+    (!entry.copies || (!get(stateAtom).copyRefused && canCopy()));
 
   // A page control as a menuView row (`panel/menu-view.ts`): a copy shortcut becomes a
   // declarative `CopyMenuRow`; any other control carries its value, its advertised keys
@@ -170,11 +164,70 @@ export function createMenuController({
         : ""
       : "";
 
+  function offeredMenuRows(
+    all: readonly PageControlEntry[],
+    get: AtomRead,
+  ): MenuRowItem[] {
+    // The panel's own views lead, in the order the user reaches for them; the rest of
+    // the page's rows follow in their rank's order.
+    const lead: readonly string[] = ownViews.map((route) => route.view);
+    const page = all
+      .filter((entry) => groupOf(entry) === "page" && listed(entry, get))
+      .sort(
+        (a, b) =>
+          (lead.includes(a.key) ? lead.indexOf(a.key) : lead.length) -
+          (lead.includes(b.key) ? lead.indexOf(b.key) : lead.length),
+      );
+    const keyboard = all.find((entry) => entry.key === "keyboard");
+    const fold = all.find((entry) => entry.key === `command:${FOLD}`);
+    const groups = GROUPS.filter((group) =>
+      all.some((entry) => groupOf(entry) === group.name && listed(entry, get)),
+    );
+    const errors = get(errorsAtom);
+    return [
+      ...(errors.length
+        ? [
+            {
+              kind: "errors" as const,
+              key: "errors",
+              count: errors.length,
+              unseen: unseenErrors(get),
+              disabled: false,
+            },
+          ]
+        : []),
+      ...page.map(menuControlRow),
+      ...groups.map((group) => ({
+        kind: "group" as const,
+        key: `group:${group.name}`,
+        name: group.name,
+        label: group.label,
+        value: groupValue(group.name, all),
+        disabled: false,
+      })),
+      { kind: "rule", key: "rule" },
+      ...(keyboard ? [menuControlRow(keyboard)] : []),
+      ...(fold ? [menuControlRow(fold)] : []),
+    ];
+  }
+
+  // Snapshot menu row seats once per menu opening (`menuOpeningAtom`), reading controls
+  // with `get.once` so live updates while the menu stands never shift rows.
+  const menuSeatsAtom = Atom.make((get): readonly MenuRowItem[] | null => {
+    if (get(menuOpeningAtom) === null) return null;
+    const readOnce: AtomRead = (atom) => get.once(atom);
+    return offeredMenuRows(
+      readPageControls(readOnce, { includeGroup: true }),
+      readOnce,
+    );
+  });
+
   // The menu: the On view's first tab, either its state over seated rows or what its
   // search finds while the field holds words (`panel/menu-view.ts`).
-  function menuProps(get: AtomRead = readAtom): MenuReading {
+  function menuProps(get: AtomRead = readAtom): MenuViewProps {
     get(documentHoldsKeysAtom);
-    const words = getQuery().trim();
+    const seated = get(menuSeatsAtom);
+    const words = get(stateAtom).query.trim();
     const all = readPageControls(get, { includeGroup: true });
     if (words) {
       const holds = (text: unknown) =>
@@ -184,7 +237,7 @@ export function createMenuController({
       const reached = all.filter(
         (entry) =>
           !entry.exit &&
-          (listed(entry) || HELD_ELSEWHERE.includes(entry.key)) &&
+          (listed(entry, get) || HELD_ELSEWHERE.includes(entry.key)) &&
           (groupOf(entry) === "page" ||
             GROUPS.some((group) => group.name === groupOf(entry))) &&
           holds(entry.copies ? `Copy ${entry.label}` : entry.label),
@@ -192,7 +245,7 @@ export function createMenuController({
       const lists = GROUPS.filter(
         (group) =>
           holds(group.label) &&
-          all.some((entry) => groupOf(entry) === group.name && listed(entry)),
+          all.some((entry) => groupOf(entry) === group.name && listed(entry, get)),
       );
       const errors = holds("Errors") ? get(errorsAtom) : [];
       const named = get(threadStateAtom).collection.threads.filter((thread) =>
@@ -239,57 +292,14 @@ export function createMenuController({
         })),
       ];
       return {
-        props: {
-          status: null,
-          rows: found,
-          searchQuery: words,
-          observeFeedback,
-        },
-        seats: null,
+        status: null,
+        rows: found,
+        searchQuery: words,
+        observeFeedback,
       };
     }
-    // The panel's own views lead, in the order the user reaches for them; the rest of
-    // the page's rows follow in their rank's order.
-    const lead: readonly string[] = ownViews.map((route) => route.view);
-    const page = all
-      .filter((entry) => groupOf(entry) === "page" && listed(entry))
-      .sort(
-        (a, b) =>
-          (lead.includes(a.key) ? lead.indexOf(a.key) : lead.length) -
-          (lead.includes(b.key) ? lead.indexOf(b.key) : lead.length),
-      );
-    const keyboard = all.find((entry) => entry.key === "keyboard");
-    const fold = all.find((entry) => entry.key === `command:${FOLD}`);
-    const groups = GROUPS.filter((group) =>
-      all.some((entry) => groupOf(entry) === group.name && listed(entry)),
-    );
     const { summaryParts, adds, addsParts } = getStatus(get);
-    const errors = get(errorsAtom);
-    const offered: MenuRowItem[] = [
-      ...(errors.length
-        ? [
-            {
-              kind: "errors" as const,
-              key: "errors",
-              count: errors.length,
-              unseen: unseenErrors(get),
-              disabled: false,
-            },
-          ]
-        : []),
-      ...page.map(menuControlRow),
-      ...groups.map((group) => ({
-        kind: "group" as const,
-        key: `group:${group.name}`,
-        name: group.name,
-        label: group.label,
-        value: groupValue(group.name, all),
-        disabled: false,
-      })),
-      { kind: "rule", key: "rule" },
-      ...(keyboard ? [menuControlRow(keyboard)] : []),
-      ...(fold ? [menuControlRow(fold)] : []),
-    ];
+    const offered = offeredMenuRows(all, get);
     // The menu grows upward from the row, so a row news adds or takes away, such as the
     // newer version a revision offers, would carry every row above it up or down under
     // the reader. So while one opening of the menu stands, its rows keep the seats they
@@ -297,26 +307,17 @@ export function createMenuController({
     // offers joins at the next opening. Its head holds its own lines while it is drawn
     // (`MenuStatus`, panel/menu-view.ts).
     const now = new Map(offered.map((row) => [row.key, row]));
-    const openingId = getOpeningId(get);
-    const held = menuSeats?.openingId === openingId ? menuSeats.rows : null;
-    const seats = held ?? offered;
+    const seats = seated ?? offered;
     return {
-      props: {
-        status: {
-          summary: summaryParts,
-          explain: adds ? addsParts : [],
-          ready: Boolean(get(statusEntryAtom)?.model),
-        },
-        rows: seats.map((seat) => now.get(seat.key) ?? disableMenuRow(seat)),
-        searchQuery: null,
-        observeFeedback,
+      status: {
+        summary: summaryParts,
+        explain: adds ? addsParts : [],
+        ready: Boolean(get(statusEntryAtom)?.model),
       },
-      seats: held ? null : offered,
+      rows: seats.map((seat) => now.get(seat.key) ?? disableMenuRow(seat)),
+      searchQuery: null,
+      observeFeedback,
     };
-  }
-
-  function noteMenuSeats(openingId: number, rows: readonly MenuRowItem[]) {
-    if (menuSeats?.openingId !== openingId) menuSeats = { openingId, rows: [...rows] };
   }
 
   function groupProps(group: string, get: AtomRead = readAtom): MenuViewProps {
@@ -324,7 +325,7 @@ export function createMenuController({
     return {
       status: null,
       rows: readPageControls(get, { includeGroup: true })
-        .filter((entry) => groupOf(entry) === group && listed(entry))
+        .filter((entry) => groupOf(entry) === group && listed(entry, get))
         .map(menuControlRow),
       searchQuery: null,
       observeFeedback,
@@ -444,7 +445,7 @@ export function createMenuController({
   // What the Errors list tells: an error's press, which puts the list away and runs it,
   // and a dismissal, which the list stands without from then on.
   function heardErrors(event: ErrorsListEvents) {
-    const route = getTop();
+    const route = readAtom(stateAtom).trail.at(-1);
     if (route?.view !== "errors") return;
     if (event._tag === "Pressed") {
       const press = route.errors.find((error) => error.id === event.id)?.press;
@@ -459,7 +460,6 @@ export function createMenuController({
 
   return {
     menuProps,
-    noteMenuSeats,
     groupProps,
     heardMenu,
     showVersion,

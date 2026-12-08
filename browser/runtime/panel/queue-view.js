@@ -207,7 +207,6 @@ const QueueItemProps = Schema.Struct({
   opened: Schema.Boolean,
   obligationId: Schema.NullOr(Schema.String),
   walked: Schema.Boolean,
-  seatHeight: Schema.NullOr(Schema.Number),
   where: Schema.String,
   kind: Schema.String,
   heading: ItemHeadingProps,
@@ -581,10 +580,6 @@ const queueItemView =      (
       .attr("data-lf-key", item.key)
       .attr("data-lf-obligation-id", item.obligationId ?? undefined)
       .attr("data-lf-walked", item.walked ? "" : undefined)
-      .attr(
-        "style",
-        item.seatHeight !== null ? `min-height: ${item.seatHeight}px` : undefined,
-      )
       .children(
         // A card that names its place, as every grouping but By place has it do, leads
         // its head with the place, so a regroup that adds or drops the place draws the
@@ -649,12 +644,6 @@ const queueItemView =      (
     .attr("data-lf-obligation-id", item.obligationId ?? undefined)
     .attr("data-lf-open", item.opened ? "" : undefined)
     .attr("data-lf-walked", item.walked ? "" : undefined)
-    .attr(
-      "style",
-      item.opened && item.seatHeight !== null
-        ? `min-height: ${item.seatHeight}px`
-        : undefined,
-    )
     .children(
       h.button
         .key("line")

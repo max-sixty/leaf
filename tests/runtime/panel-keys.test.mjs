@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { createStateAtom } from "/runtime/base/state-atom.js";
 import { word } from "/runtime/dom/keyboard/bindings.js";
 import { reflectFirstScopes, reflectKeys } from "/runtime/dom/keyboard/scopes.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
@@ -86,8 +87,8 @@ const menu = (keys, query = "", searching = true) =>
 async function panel(props) {
   const host = document.createElement("div");
   document.body.append(host);
-  const root = mountChrome(FloatingPanelView, host);
-  await root.draw(props);
+  const state = createStateAtom(props);
+  const root = mountChrome(FloatingPanelView, host, state.atom);
   await settled();
   reflectFirstScopes();
   reflectKeys();
@@ -106,12 +107,14 @@ async function panel(props) {
     keysOf,
     // Draw `next` and let its Mounts hear it, then read the keys with no paint of them.
     async draw(next) {
-      await root.draw(next);
+      state.set(next);
+      await root.committed();
       await settled();
       reflectKeys();
     },
     close() {
       root.close();
+      state.dispose();
       host.remove();
     },
   };

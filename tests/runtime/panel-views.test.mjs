@@ -8,6 +8,7 @@ import test from "node:test";
 import { Locator } from "effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Effect, Html, Schema } from "/vendor/effect-ui.js";
+import { createStateAtom } from "/runtime/base/state-atom.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import {
   MenuStatus,
@@ -323,13 +324,6 @@ test("The menu's head keeps the lines its first real status took while it stands
   const box = document.createElement("div");
   document.body.append(box);
   const events = [];
-  const view = mountChrome(MenuView, box, {
-    onEmit: (event) => events.push(event),
-  });
-  t.after(() => {
-    view.close();
-    box.remove();
-  });
   // Each part of the head stands at the height `heights` gives, in 20px lines.
   const heights = { summary: 40, explain: 20 };
   const part = (node) =>
@@ -363,13 +357,22 @@ test("The menu's head keeps the lines its first real status took while it stands
   });
 
   // Connecting… is not yet a status, so the head holds nothing.
-  await view.draw(menu({ ready: false, summary: "Connecting…" }));
+  const props = createStateAtom(menu({ ready: false, summary: "Connecting…" }));
+  const view = mountChrome(MenuView, box, props.atom, {
+    onEmit: (event) => events.push(event),
+  });
+  t.after(() => {
+    view.close();
+    props.dispose();
+    box.remove();
+  });
   const head = box.querySelector(".lf-fp-menu > .lf-fp-state");
   assert.equal(head?.hasAttribute("data-lf-held-lines"), false);
   assert.deepEqual(lines(), ["", ""]);
 
   // The first real status sets the lines each part keeps.
-  await view.draw(menu());
+  props.set(menu());
+  await view.committed();
   await view.committed();
   assert.equal(
     box.querySelector(".lf-fp-state")?.getAttribute("data-lf-held-lines"),
@@ -379,20 +382,23 @@ test("The menu's head keeps the lines its first real status took while it stands
 
   // A longer status re-wraps inside them.
   heights.summary = 60;
-  await view.draw(menu({ summary: "A much longer later status line" }));
+  props.set(menu({ summary: "A much longer later status line" }));
+  await view.committed();
   await view.committed();
   assert.deepEqual(lines(), ["2", "1"]);
 
   // The menu's search draws no head, so the head back from it takes the lines its
   // status needs then.
-  await view.draw({
+  props.set({
     status: null,
     rows: [],
     searchQuery: "foo",
     observeFeedback: null,
   });
+  await view.committed();
   assert.equal(box.querySelector(".lf-fp-state"), null);
-  await view.draw(menu({ summary: "A much longer later status line" }));
+  props.set(menu({ summary: "A much longer later status line" }));
+  await view.committed();
   await view.committed();
   assert.deepEqual(lines(), ["3", "1"]);
   // The menu tells its owner nothing of its head.
@@ -546,7 +552,6 @@ test("QueueView draws On Me cards with choices, answered undo/reply, outlets, an
     opened: false,
     obligationId: "ob-1",
     walked: true,
-    seatHeight: 140,
     where: "Design",
     kind: "",
     heading: { kind: "text", text: "Pick a caching strategy" },
@@ -590,7 +595,6 @@ test("QueueView draws On Me cards with choices, answered undo/reply, outlets, an
     opened: false,
     obligationId: "ob-2",
     walked: false,
-    seatHeight: null,
     where: "",
     kind: "",
     heading: { kind: "thread", pending: false, name: "API shape" },
@@ -641,7 +645,6 @@ test("QueueView draws On Me cards with choices, answered undo/reply, outlets, an
       const card1 = s.get(Locator.attr("data-lf-key", "ob-1"));
       assert.equal(card1.attrs["data-lf-card"], "");
       assert.equal(card1.attrs["data-lf-walked"], "");
-      assert.equal(card1.attrs.style, "min-height: 140px");
       s.expect(Locator.attr("data-lf-message", "m-1")).toExist();
 
       s.click(Locator.attr("data-lf-told", ""));
@@ -726,7 +729,6 @@ test("QueueView draws On <agent> plans, expandable work lines, and WorkSummary",
               opened: true,
               obligationId: "todo-1",
               walked: false,
-              seatHeight: null,
               where: "Intro",
               kind: "To-do",
               heading: { kind: "text", text: "Check benchmarks" },
@@ -794,11 +796,6 @@ test("QueueView draws On <agent> plans, expandable work lines, and WorkSummary",
 test("QueueView preserves choice button identity by choice id and keeps Done connected when items arrive", async (t) => {
   const host = document.createElement("div");
   document.body.append(host);
-  const root = mountChrome(QueueView, host);
-  t.after(() => {
-    root.close();
-    host.remove();
-  });
 
   // Start with empty notice + folded Done, then let an open question arrive:
   // the Done disclosure button stays the exact same connected DOM node.
@@ -810,11 +807,17 @@ test("QueueView preserves choice button identity by choice id and keeps Done con
     open: false,
     items: [],
   };
-  await root.draw({
+  const props = createStateAtom({
     kind: "list",
     plans: [],
     empty: "Nothing waiting on you.",
     groups: [doneGroup],
+  });
+  const root = mountChrome(QueueView, host, props.atom);
+  t.after(() => {
+    root.close();
+    props.dispose();
+    host.remove();
   });
   const doneBefore = host.querySelector(".lf-fp-settled");
   const listBefore = host.querySelector(".lf-fp-on-list");
@@ -823,20 +826,22 @@ test("QueueView preserves choice button identity by choice id and keeps Done con
 
   // Switching to another empty list keeps the .lf-fp-on-list container in place
   // instead of replacing an empty wrapper with an identical one.
-  await root.draw({
+  props.set({
     kind: "list",
     plans: [],
     empty: "Nothing waiting on Agent.",
     groups: [],
   });
+  await root.committed();
   assert.equal(host.querySelector(".lf-fp-on-list"), listBefore);
 
-  await root.draw({
+  props.set({
     kind: "list",
     plans: [],
     empty: "Nothing waiting on you.",
     groups: [doneGroup],
   });
+  await root.committed();
   const doneRestored = host.querySelector(".lf-fp-settled");
   assert.ok(doneRestored);
 
@@ -847,7 +852,6 @@ test("QueueView preserves choice button identity by choice id and keeps Done con
     opened: false,
     obligationId: "ob-1",
     walked: false,
-    seatHeight: null,
     where: "",
     kind: "",
     heading: { kind: "text", text: "Pick options" },
@@ -865,7 +869,7 @@ test("QueueView preserves choice button identity by choice id and keeps Done con
     previewAt: null,
   });
 
-  await root.draw({
+  props.set({
     kind: "list",
     plans: [],
     empty: null,
@@ -908,6 +912,7 @@ test("QueueView preserves choice button identity by choice id and keeps Done con
       doneGroup,
     ],
   });
+  await root.committed();
   assert.equal(host.querySelector(".lf-fp-settled"), doneRestored);
 
   const bButton = [...host.querySelectorAll(".lf-fp-answer")].find(
@@ -918,7 +923,7 @@ test("QueueView preserves choice button identity by choice id and keeps Done con
   assert.ok(doneButtonBefore);
 
   // Removing option B must not reuse B's DOM button for Done.
-  await root.draw({
+  props.set({
     kind: "list",
     plans: [],
     empty: null,
@@ -953,6 +958,7 @@ test("QueueView preserves choice button identity by choice id and keeps Done con
       doneGroup,
     ],
   });
+  await root.committed();
   const doneButtonAfter = host.querySelector(".lf-fp-commit");
   assert.equal(doneButtonAfter, doneButtonBefore);
   assert.notEqual(doneButtonAfter, bButton);

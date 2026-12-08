@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { BrowserHost, Component, Effect, Html, Layer } from "/vendor/effect-ui.js";
+import { createStateAtom } from "/runtime/base/state-atom.js";
 import { Adopt, mountChrome } from "/runtime/readings/effect-root.js";
 import { DeclareKeys } from "/runtime/dom/keyboard/scopes.js";
 import {
@@ -185,15 +186,21 @@ test("a picture attached to a sent message comes into view in the draw that hold
   const box = document.createElement("div");
   document.body.append(box);
   const sent = { ...props, sentMedia: true };
-  const view = mountChrome(Component.provide(CompositionFrame, host), box, {
-    onEmit: () => {},
-  });
-  view.draw(sent);
+  const frameProps = createStateAtom(sent);
+  const view = mountChrome(
+    Component.provide(CompositionFrame, host),
+    box,
+    frameProps.atom,
+    {
+      onEmit: () => {},
+    },
+  );
   t.after(() => {
     view.close();
+    frameProps.dispose();
     box.remove();
   });
-  view.draw({ ...sent, media: ["/media/first.png", "/media/second.png"] });
+  frameProps.set({ ...sent, media: ["/media/first.png", "/media/second.png"] });
   view.send(attachedPicture(1));
   await new Promise((resolve) => setTimeout(resolve));
   const pictures = box.querySelectorAll(".lf-composer-media-item");
@@ -211,7 +218,7 @@ test("a picture attached to a sent message comes into view in the draw that hold
     ],
   );
   // A single attachment omits any ordinal from both its accessible name and its preview.
-  view.draw({ ...props, media: ["/media/first.png"] });
+  frameProps.set({ ...props, media: ["/media/first.png"] });
   await new Promise((resolve) => setTimeout(resolve));
   assert.deepEqual(
     [".lf-media-open", ".lf-composer-media-remove"].map((cls) => {

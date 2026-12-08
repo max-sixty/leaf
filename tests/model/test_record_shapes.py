@@ -192,49 +192,46 @@ def test_a_rolled_back_takeover_leaves_the_other_shapes_holder_in_place(
     assert service_model.held_elsewhere(page_dir, None)
 
 
-@pytest.mark.parametrize("holder", ["claim", "lifecycle", "session"])
-def test_server_start_takes_over_and_renews_an_older_protocol_held_page(
-    page_dir, monkeypatch, holder
+@pytest.mark.parametrize("command", ["start", "run"])
+def test_a_serve_refuses_an_older_page_another_session_holds_until_claimed(
+    page_dir, monkeypatch, command
 ):
-    """Taking over an older-protocol page held by another claim shape, another
-    lifecycle shape or another live session breaks the refusal loop: `page init`
-    names `leaf page claim`, and `server start` claims and renews in one step."""
+    """Only the session holding a page renews it to this Leaf's page protocol, so a
+    serve from another session refuses an older page that session holds, naming
+    `leaf page claim`, and leaves the holder's claim and the page's layer as they
+    were. The claim takes the page over and renews it, and the serve then serves
+    it."""
     (page_dir / "index.html").write_text(leaf_page("Notes", "<p>Ship Tuesday.</p>"))
     activate_source(page_dir)
-    if holder == "claim":
-        payload = claims_model.claim_path(page_dir)
-        another_shapes(claims_model.CLAIM, payload, {"page": str(page_dir)})
-    else:
-        record_claim(page_dir, id="other")
-        if holder == "lifecycle":
-            lifecycle = state_model.session_file("other", sessions_model.SESSION_SUFFIX)
-            sessions_model.SESSION.file(lifecycle).rename(
-                lifecycle.with_name(f"{lifecycle.stem}@999{lifecycle.suffix}")
-            )
+    record_claim(page_dir, id="other")
     vendored_at_another_protocol(page_dir)
-
+    layer = (page_dir / schema_model.LAYER_FILE).read_bytes()
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "taker")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-    runner = CliRunner()
 
-    init_before = runner.invoke(cli, ["page", "init", str(page_dir)])
-    assert init_before.exit_code != 0
-    assert f"leaf page claim {page_dir}" in init_before.output
-
-    def checked_start(directory, host, persistent):
+    def serve(directory, *_args, **_kwargs):
         hosting_model.check_servable(directory)
         return hosting_model.PageStart(
             "http://127.0.0.1:1/", service_model.page_claim(directory), directory, True
         )
 
-    monkeypatch.setattr(hosting_model, "start_page", checked_start)
-    started = runner.invoke(cli, ["server", "start", str(page_dir)])
-    assert started.exit_code == 0, started.output
+    monkeypatch.setattr(hosting_model, "start_page", serve)
+    monkeypatch.setattr(hosting_model, "cmd_serve", serve)
+    runner = CliRunner()
+
+    refused = runner.invoke(cli, ["server", command, str(page_dir)])
+    assert refused.exit_code != 0, refused.output
+    assert f"leaf page claim {page_dir}" in refused.output
+    held = service_model.page_claim(page_dir)
+    assert held is not None and held["id"] == "other"
+    assert (page_dir / schema_model.LAYER_FILE).read_bytes() == layer
+
+    claimed = runner.invoke(cli, ["page", "claim", str(page_dir)])
+    assert claimed.exit_code == 0, claimed.output
     assert event_contracts_model.write_refusal(page_dir) is None
-    assert claims_model.CLAIM.others(claims_model.claim_path(page_dir)) == []
-    taken = service_model.page_claim(page_dir)
-    assert taken is not None and taken["id"] == "taker"
-    assert service_model.claim_is_active(taken)
+
+    served = runner.invoke(cli, ["server", command, str(page_dir)])
+    assert served.exit_code == 0, served.output
 
 
 def test_page_claim_renews_an_older_protocol_page_held_at_another_shape(
@@ -259,20 +256,17 @@ def test_page_claim_renews_an_older_protocol_page_held_at_another_shape(
     assert event_contracts_model.write_refusal(page_dir) is None
 
 
-@pytest.mark.parametrize("protocol", ["older", "current"])
 def test_following_refusals_repairs_an_uncomposable_held_page_without_looping(
-    page_dir, monkeypatch, protocol
+    page_dir, monkeypatch
 ):
     """A held page whose packages no longer compose refuses `server start` naming
     `page init`, which refuses naming `page claim`; following that chain claims,
-    re-initializes and serves the page without looping at either protocol."""
+    re-initializes and serves the page without looping."""
     layer_path = page_dir / schema_model.LAYER_FILE
     record = json.loads(layer_path.read_text(encoding="utf-8"))
     layer_path.write_text(
         json.dumps({**record, "packages": ["missing-pkg"]}), encoding="utf-8"
     )
-    if protocol == "older":
-        vendored_at_another_protocol(page_dir)
     payload = claims_model.claim_path(page_dir)
     another_shapes(claims_model.CLAIM, payload, {"page": str(page_dir)})
 
@@ -309,24 +303,16 @@ def test_following_refusals_repairs_an_uncomposable_held_page_without_looping(
     assert started.exit_code == 0, started.output
 
 
-@pytest.mark.parametrize("held", [False, True])
 def test_server_start_renews_an_older_page_with_another_service_shape_running(
-    page_dir, monkeypatch, held
+    page_dir, monkeypatch
 ):
     """When an older-protocol page has a running server of another `SERVICE` shape,
-    renewal stops that unreadable server so `server start` finishes in one step
-    whether or not another claim shape held the page."""
+    renewal stops that unreadable server so `server start` finishes in one step."""
     other_service = another_shapes(
         server_model.SERVICE,
         page_dir / schema_model.SERVICE_FILE,
         {"enabled": True},
     )
-    if held:
-        another_shapes(
-            claims_model.CLAIM,
-            claims_model.claim_path(page_dir),
-            {"page": str(page_dir)},
-        )
     vendored_at_another_protocol(page_dir)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "taker")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
@@ -367,48 +353,3 @@ def test_server_start_renews_an_older_page_with_another_service_shape_running(
     assert started.exit_code == 0, started.output
     assert not other_service.exists()
     assert event_contracts_model.write_refusal(page_dir) is None
-
-
-@pytest.mark.parametrize(
-    ("reason", "extra_args", "expected"),
-    [
-        ("persistent", ["--lifetime", "persistent"], "leaf page claim"),
-        ("sessionless", [], "leaf page claim"),
-        ("broken-layer", [], "missing-pkg"),
-        ("newer-layer", [], "Use a newer Leaf"),
-        ("bad-host", ["--host", "http://bad"], "not a hostname"),
-    ],
-)
-def test_server_start_refusals_leave_an_older_protocol_held_page_untouched(
-    page_dir, monkeypatch, reason, extra_args, expected
-):
-    """A `server start` that cannot take over or renew a held page refuses before
-    displacing the other shape's claim or rewriting the layer record."""
-    payload = claims_model.claim_path(page_dir)
-    other = another_shapes(claims_model.CLAIM, payload, {"page": str(page_dir)})
-    held_claim = other.read_bytes()
-    layer_path = page_dir / schema_model.LAYER_FILE
-    if reason == "broken-layer":
-        record = json.loads(layer_path.read_text(encoding="utf-8"))
-        layer_path.write_text(
-            json.dumps({**record, "packages": ["missing-pkg"]}), encoding="utf-8"
-        )
-    vendored_at_another_protocol(page_dir, newer=reason == "newer-layer")
-    held_layer = layer_path.read_bytes()
-
-    if reason == "bad-host":
-        serving(page_dir, 1)
-
-    if reason == "sessionless":
-        monkeypatch.delenv("CLAUDE_CODE_SESSION_ID")
-    else:
-        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "taker")
-        monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-
-    refused = CliRunner().invoke(cli, ["server", "start", *extra_args, str(page_dir)])
-
-    assert refused.exit_code != 0, refused.output
-    assert expected in refused.output
-    assert other.read_bytes() == held_claim
-    assert service_model.page_claim(page_dir) is None
-    assert layer_path.read_bytes() == held_layer

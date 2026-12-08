@@ -876,9 +876,10 @@ def put_on_me_row(page, built):
     page.mouse.move(*ASIDE)
 
 
-def put_on_me(back_from=None, answer=None, finger=False):
+def put_on_me(back_from=None, answer=None, finger=False, words=False):
     """On Me open in the panel and scrolled with the wheel past its first cards, the
-    pointer resting on Ask 6's card, or on its `answer` where one is named. No card
+    pointer resting on Ask 6's card, on its `answer` where one is named, or on its
+    question's words with `words`, which a press there wouldn't act on. No card
     holds a message for Leaf's reader to draw, and nothing the user does after the
     opening or tab press repaints the panel. With `finger`, a finger touches the page
     beside the panel before the mouse comes to rest, and the browser cancels it once
@@ -910,7 +911,13 @@ def put_on_me(back_from=None, answer=None, finger=False):
         expect(view).not_to_have_js_property("scrollTop", 0)
         scroll_settled(page, ".lf-floating-panel .lf-fp-view")
         card = cards.filter(has_text="Ask 6:")
-        target = card.get_by_role("button", name=answer) if answer else card
+        target = (
+            card.get_by_role("button", name=answer)
+            if answer
+            else card.locator(".lf-fp-prompt")
+            if words
+            else card
+        )
         expect(target).to_be_in_viewport()
         touch = page.context.new_cdp_session(page) if finger else None
         if touch:
@@ -1371,6 +1378,14 @@ PLACES = [
         "decisions",
         put_on_me(answer="North"),
         on_me_north(6),
+        {"ask above": "p-16"},
+        engines=BOTH_ENGINES,
+    ),
+    Place(
+        "on-me-words",
+        "decisions",
+        put_on_me(words=True),
+        Found(".lf-fp-on-item", "Ask 6:"),
         {"ask above": "p-16"},
         engines=BOTH_ENGINES,
     ),

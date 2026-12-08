@@ -39,9 +39,14 @@ parts (`extending-leaf.md`, "Threads, visual parts, and margin contributions").
 ## Source files and media
 
 Show commentable text files or quoted passages in a text document widget (previewing
-Markdown with its source a tab away). When a claim or decision turns on an edit, show the
-exact patch beside its explanation (`wt step diff` often covers a branch; follow the patch
-widget's instructions).
+Markdown with its source a tab away). When you and the user are iterating on a local text
+file, bind it with `leaf file bind <page> <id> <path>` and pass `<id>` as the widget's
+`source` instead of copying its text into `index.html` or `leaf data set`. That keeps one
+file on disk that updates the open page on every write and stays directly readable with
+your file tools; for a standalone draft outside a repository, keep the file under
+`<page>/files/` so its grant moves with the page. When a claim or decision turns on an
+edit, show the exact patch beside its explanation (`wt step diff` often covers a branch;
+follow the patch widget's instructions).
 
 Choose whether bound evidence tracks live edits or stays frozen for review: a bound widget
 always displays its source's current value across revisions and threads, so use embedded

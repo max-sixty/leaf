@@ -195,18 +195,13 @@ def session_runtime(session_id: str) -> dict | None:
     return SESSION_RUNTIME.read(session_file(session_id, RUNTIME_SUFFIX))
 
 
-def hooks_root(session_id: str) -> Path | None:
-    """The root of the Leaf the session's hooks last ran (`record_hook_seen`), or
-    None where no hook of the session has run."""
+def hooks_run_here(session_id: str) -> bool:
+    """Whether the session's hooks last ran this Leaf (`record_hook_seen`); no hook
+    having run, or one of a Leaf that keeps this record at another shape, reads as
+    no."""
     record = session_runtime(session_id)
     root = record.get("root") if record else None
-    return Path(root) if root else None
-
-
-def hooks_run_here(session_id: str) -> bool:
-    """Whether the session's hooks last ran this Leaf (`hooks_root`); no hook having
-    run reads as no."""
-    return hooks_root(session_id) == state.PLUGIN_ROOT
+    return root is not None and Path(root) == state.PLUGIN_ROOT
 
 
 def _update_runtime(
@@ -233,10 +228,11 @@ def _update_runtime(
 
 
 def _retire_runtime_locked(session_id: str) -> None:
-    """Drop per-instance runtime observations while keeping `root` so a resumed
-    process's page servers still find the Leaf this session ran; removes the
-    runtime record altogether when `root` is absent. The caller holds
-    `session_lock_path`."""
+    """Drop per-instance runtime observations while keeping `root`: a session whose
+    generation outlives its instance, as a desktop Codex chat's or a background
+    job's does, still has its pages renewed by the copy that replaces its own in
+    place (`vendoring.renew_held`). Removes the runtime record altogether when
+    `root` is absent. The caller holds `session_lock_path`."""
     record = session_runtime(session_id)
     if record is None:
         return
@@ -247,21 +243,22 @@ def _retire_runtime_locked(session_id: str) -> None:
         SESSION_RUNTIME.write(session_file(session_id, RUNTIME_SUFFIX), {"root": root})
 
 
-def record_hook_seen(session_id: str, root: Path | None = None) -> None:
+def record_hook_seen(session_id: str, root: Path | None = None) -> bool:
     """Record in one check (and at most one write) that a Leaf hook ran for this
-    session from `root`.
+    session from `root`, and return whether the session's hooks last ran another
+    root, or none this Leaf's record names, as at the first hook of a process that
+    loaded another copy.
 
     An unchanged observation costs a single read and takes no lock. Updating
     replaces the runtime record atomically under the session lock."""
     resolved = str((state.PLUGIN_ROOT if root is None else root).resolve())
-    existing = session_runtime(session_id)
-    if (
-        existing is not None
-        and existing.get("hooks") is True
-        and existing.get("root") == resolved
-    ):
-        return
-    _update_runtime(session_id, lambda cur: {**cur, "hooks": True, "root": resolved})
+    existing = session_runtime(session_id) or {}
+    moved = existing.get("root") != resolved
+    if moved or existing.get("hooks") is not True:
+        _update_runtime(
+            session_id, lambda cur: {**cur, "hooks": True, "root": resolved}
+        )
+    return moved
 
 
 def hooks_ran(session_id: str) -> bool:

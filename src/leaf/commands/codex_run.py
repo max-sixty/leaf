@@ -16,14 +16,13 @@ An adapter outlives the hooks that start it, and Codex replaces its one copy in
 place (`session-lifetime.md`, "Which Leaf runs a session"), deleting the old one,
 environment included, so an adapter left running would load each module it imports
 later from the new copy, beside the old modules it already holds. So the adapter
-asks each pass which copy should run it now (`loaded_copy.LoadedCopy.successor`), as a
-page server does (`server_lifetime.stop_when_service_ends`), and once that names
-one, hands its task to an adapter from that copy (`_hand_over`). One running
-Codex's copy moves to the copy Codex puts at its path. An update that moves the
-page protocol leaves the task's pages at the old one, which the restart of each
-page's server renews (`vendoring.follow_copy`), and the successor delivers their
-input once it does. An adapter running a git checkout follows no `hooks_root`, and
-restarts only if its directory or `.venv` is replaced in place.
+asks each pass whether another copy stands at its path
+(`loaded_copy.LoadedCopy.replaced`), as a page server does
+(`server_lifetime.stop_when_service_ends`), and once one does, hands its task to an
+adapter from that copy (`_hand_over`). An update that moves the page protocol
+leaves the task's pages at the old one, which the restart of each page's server
+renews (`vendoring.follow_copy`), and the successor delivers their input once it
+does.
 
 Restarting the adapter from the task's prompt hook would leave it on its deleted
 copy until the task's next prompt, which can come hours later. Replacing the process
@@ -36,7 +35,6 @@ release it.
 import sys
 import time
 from contextlib import ExitStack
-from pathlib import Path
 
 from leaf.agents import codex
 from leaf.agents.codex import retire_gone_task_records
@@ -61,14 +59,14 @@ from leaf.base.leases import (
 )
 from leaf.base.loaded_copy import LoadedCopy
 from leaf.base.refusals import Refused
-from leaf.base.state import flocked
+from leaf.base.state import flocked, launcher
 from leaf.commands.session import PageTick, Watch, read_watch_pass
 from leaf.records.transaction import owned_pages
 
 
 def run_adapter(codex_path: str, handshake: Handshake | None = None) -> int:
     """Own the session watch until every claimed page ends or transfers, or another
-    copy should run the adapter (`LoadedCopy.successor`), in which case the adapter
+    copy stands at this one's path (`LoadedCopy.replaced`), in which case the adapter
     first starts its successor from that copy.
 
     A detached adapter announces its readiness through `handshake` once it holds
@@ -114,8 +112,8 @@ def run_adapter(codex_path: str, handshake: Handshake | None = None) -> int:
             return 1
         failures = 0
         while True:
-            if (root := copy.successor(harness.session)) is not None:
-                return _hand_over(harness, codex_path, resources, root)
+            if copy.replaced():
+                return _hand_over(harness, codex_path, resources)
             try:
                 recovered = codex.recover_codex_receipt(harness.session)
                 if not recovered:
@@ -162,11 +160,10 @@ def run_adapter(codex_path: str, handshake: Handshake | None = None) -> int:
             watch.await_news(mark, timeout=1)
 
 
-def _hand_over(
-    harness: Harness, codex_path: str, resources: ExitStack, root: Path
-) -> int:
-    """Hand this adapter's task to an adapter from the copy at `root`, and return
-    once one holds the task, a `leaf wait` does, or the task owns no page.
+def _hand_over(harness: Harness, codex_path: str, resources: ExitStack) -> int:
+    """Hand this adapter's task to an adapter from the copy now at this one's path,
+    and return once one holds the task, a `leaf wait` does, or the task owns no
+    page.
 
     Under the start lock, this adapter lets `resources`, its leases, go before the
     successor takes them, so a claim meanwhile waits and then joins the successor.
@@ -181,7 +178,7 @@ def _hand_over(
             if adapter_is_live(harness.session) or wait_is_live(None, harness.session):
                 return 0
             try:
-                start_adapter(harness, codex_path, (root / "bin" / "leaf").resolve())
+                start_adapter(harness, codex_path, launcher().resolve())
                 return 0
             except (Refused, OSError) as error:
                 failures += 1

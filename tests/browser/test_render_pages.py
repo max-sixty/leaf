@@ -2753,14 +2753,14 @@ def test_a_box_that_shows_less_than_it_holds_says_so(browser, serve):
     page = open_page(browser, url)
     resized(page, 900, 900)
     marks = page.evaluate("""() => {
-        const read = (id) => {
-            const el = document.getElementById(id);
+        const read = (selector) => {
+            const el = document.querySelector(selector);
             return { short: el.scrollWidth - el.clientWidth,
                      before: el.hasAttribute('data-lf-more-before'),
                      after: el.hasAttribute('data-lf-more-after'),
                      paints: getComputedStyle(el).maskImage !== 'none' };
         };
-        return { flow: read('flow'), fits: read('short') };
+        return { flow: read('#flow .lf-diagram-drawing'), fits: read('#short') };
     }""")
     assert marks["flow"]["short"] > 1, (
         f"the graph fits its box here, so nothing is being cut: {marks}"
@@ -2773,7 +2773,7 @@ def test_a_box_that_shows_less_than_it_holds_says_so(browser, serve):
     assert not marks["fits"]["before"] and not marks["fits"]["after"], marks
     assert not marks["fits"]["paints"], marks
 
-    flow = page.locator("#flow")
+    flow = page.locator("#flow .lf-diagram-drawing")
     flow.evaluate("el => { el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2; }")
     expect(flow).to_have_attribute("data-lf-more-before", "")
     expect(flow).to_have_attribute("data-lf-more-after", "")
@@ -2843,7 +2843,8 @@ def test_a_drawing_wider_than_its_column_is_laid_out_for_it_or_fades_where_cut(
     rendered(page)
     sizes = page.evaluate("""() => Object.fromEntries(
         ['chain', 'stack', 'calls'].map((id) => {
-        const el = document.getElementById(id), svg = el.querySelector('svg');
+        const el = document.querySelector(`#${id} .lf-diagram-drawing`);
+        const svg = el.querySelector('svg');
         return [id, { short: el.scrollWidth - el.clientWidth,
                       box: el.clientWidth,
                       drawn: svg.getBoundingClientRect().width,
@@ -2874,7 +2875,7 @@ def test_a_drawing_wider_than_its_column_is_laid_out_for_it_or_fades_where_cut(
             nodes."""
             box = page.evaluate(
                 """(side) => {
-                const el = document.getElementById('calls');
+                const el = document.querySelector('#calls .lf-diagram-drawing');
                 const r = el.getBoundingClientRect();
                 const x = side === 'end' ? r.right - 1 : r.left + 1;
                 const node = [...el.querySelectorAll('g.pele-node')]
@@ -2906,7 +2907,7 @@ def test_a_drawing_wider_than_its_column_is_laid_out_for_it_or_fades_where_cut(
 
         # Each edge is read with a node centred across it, so the node's fill reaches
         # past the fade's 32px wherever the platform's fonts put the nodes.
-        calls = page.locator("#calls")
+        calls = page.locator("#calls .lf-diagram-drawing")
         calls.evaluate("""(el) => {
             const r = el.getBoundingClientRect();
             const [node] = [...el.querySelectorAll('g.pele-node')]
@@ -2947,7 +2948,8 @@ def test_a_drawing_wider_than_its_column_is_laid_out_for_it_or_fades_where_cut(
         rendered(page)
         phone = page.evaluate("""() => Object.fromEntries(
             ['branches', 'chain', 'stack'].map((id) => {
-            const el = document.getElementById(id), svg = el.querySelector('svg');
+            const el = document.querySelector(`#${id} .lf-diagram-drawing`);
+            const svg = el.querySelector('svg');
             return [id, { short: el.scrollWidth - el.clientWidth,
                           drawn: svg.getBoundingClientRect().width,
                           laidOut: svg.viewBox.baseVal.width }];

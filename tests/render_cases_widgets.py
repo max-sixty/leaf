@@ -446,7 +446,7 @@ SCROLLING_DIAGRAM_PAGE = leaf_page(
 # page is doing with the width it was given: the drawing's own size, the box around it,
 # and whether that box had to scroll. Whether the page did is `root_overflow`'s.
 DIAGRAM_ROOM = """() => {
-    const holder = document.getElementById('flow');
+    const holder = document.querySelector('#flow .lf-diagram-drawing');
     const svg = holder.querySelector('svg');
     const board = document.getElementById('plan');
     const main = document.querySelector('main'), ms = getComputedStyle(main);
@@ -682,7 +682,7 @@ DRAWING_PLACEMENT = """() => {
     // over the margin is the box's edge and what is lost off the scroll's start edge is
     // the drawing's left against the box's.
     const at = (id) => {
-        const holder = document.getElementById(id);
+        const holder = document.querySelector(`#${id} .lf-diagram-drawing`);
         const b = holder.querySelector('svg').getBoundingClientRect();
         const h = holder.getBoundingClientRect();
         return { left: b.left, right: b.right, width: b.width,

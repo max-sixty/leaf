@@ -26,7 +26,6 @@ from model_folds import leaf_page
 from leaf.base import server, service
 from leaf.commands import cli as cli_model
 from leaf.log.interaction_log import read_interactions
-from leaf.records import transaction
 from leaf.serving.media import media_name
 from leaf.source.layer import selected_layer, stylesheet
 from leaf.source.registry.storage import layer_packages, layer_record
@@ -693,9 +692,8 @@ def test_an_unrelated_ancestor_layer_does_not_change_an_external_source(tmp_path
     assert preview.media_source(source) == source.parent / "media"
 
 
-@pytest.mark.parametrize("transferred", [False, True])
 def test_a_preview_captures_acquisition_before_an_accepted_commit_is_interrupted(
-    page_dir, monkeypatch, transferred
+    page_dir, monkeypatch
 ):
     from leaf.base import detached
     from leaf.base.service import page_claim
@@ -713,11 +711,6 @@ def test_a_preview_captures_acquisition_before_an_accepted_commit_is_interrupted
                 lambda claim: claim is not None,
                 failure="accepted start did not publish its claim",
             )
-            if transferred:
-                from leaf.base.harnesses.claude_code import ClaudeCodeHarness
-
-                with transaction.PageTransaction(page_dir) as page:
-                    page.take_claim(ClaudeCodeHarness("successor", "Claude"))
             raise KeyboardInterrupt
         return sent(speaker, data)
 
@@ -728,11 +721,9 @@ def test_a_preview_captures_acquisition_before_an_accepted_commit_is_interrupted
         assert owner.claim is not None
         claim_record = page_claim(page_dir)
         assert claim_record is not None
-        assert (
-            claim_record["acquisition"] != owner.claim["acquisition"]
-        ) == transferred
+        assert claim_record["acquisition"] == owner.claim["acquisition"]
         owner.stop()
-        assert bool(server.running_server(page_dir)) == transferred
+        assert not server.running_server(page_dir)
     finally:
         cmd_stop(page_dir)
 

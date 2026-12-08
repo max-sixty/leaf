@@ -27,6 +27,7 @@ from interact_support import (
     append_carried_log_record,
     available_loopback_port,
     fixture_service,
+    lock_contention,
     neighbour_page,
     read_record,
     record_claim,
@@ -222,6 +223,46 @@ def test_a_claim_during_a_restart_waits_for_it(page_dir, monkeypatch):
     assert not claiming.is_alive(), "the claim never landed after the restart"
     assert started_for == ["s1"]
     assert holder() == "s2"
+    assert read_record(page_dir / "service.json")["enabled"]
+
+
+def test_a_restart_decides_after_a_commit_whose_starter_is_gone(page_dir, monkeypatch):
+    """An accepted start commits its claim under the page lock after its starter
+    accepted it, and a starter killed in between has let the serving lock go. A
+    restart reads the page's service and holder under the page lock, so it decides
+    from what that commit left: here a page another session now holds, which it
+    refuses before stopping anything."""
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
+    monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
+    transaction_model.claim_page(page_dir)
+    fixture_service(page_dir, available_loopback_port(), lifetime="session")
+    restarting_for = harness_model.session_harness()
+    orphaned = service_model.prepare_claim(
+        claude_code_model.ClaudeCodeHarness("s2", "Claude"), page_dir
+    )
+    committing = threading.Event()
+    contended = lock_contention(monkeypatch, page_dir)
+
+    def orphaned_commit():
+        with leases_model.page_locked(page_dir):
+            committing.set()
+            if contended.wait(STATED_TIMEOUT):
+                with (
+                    transaction_model.PageTransaction(page_dir) as page,
+                    page.publishing_claim(orphaned),
+                ):
+                    pass
+
+    commit = threading.Thread(target=orphaned_commit, daemon=True)
+    commit.start()
+    assert committing.wait(STATED_TIMEOUT), "the commit never took the page lock"
+    with (
+        leases_model.serving_locked(page_dir),
+        pytest.raises(Refused, match="is held by session s2"),
+        hosting_model.restarting_server(page_dir, restarting_for),
+    ):
+        pytest.fail("the restart ran over the page the commit gave another session")
+    commit.join(STATED_TIMEOUT)
     assert read_record(page_dir / "service.json")["enabled"]
 
 

@@ -763,15 +763,20 @@ def discard_preview(page: Path) -> None:
 
     Called with the slot's lease held, so no preview is serving it. A durable
     service a `--user` preview left behind when it was killed outright is stopped
-    first, since its record goes with the page.
+    first, since its record goes with the page. The claim goes under the page's
+    serving lock, as every claim change does, and before the directory, so a page
+    made again at the path keeps its own; `page init` clears one left on a page
+    that is gone.
     """
     from leaf.base.claims import CLAIM, claim_path
+    from leaf.base.leases import serving_locked
     from leaf.pages.hosting import cmd_stop
 
     if page.exists():
         cmd_stop(page)
-        shutil.rmtree(page)
-    CLAIM.remove(claim_path(page))
+        with serving_locked(page):
+            CLAIM.remove(claim_path(page))
+            shutil.rmtree(page)
 
 
 def preview_lease(page: Path) -> Path:

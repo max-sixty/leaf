@@ -1108,12 +1108,17 @@ def restarting_server(
     refuses leaves the service enabled and down, as a dead server is, for a
     watching `leaf wait` to revive or report.
     """
-    service = read_service(page_dir)
-    # A server runs over a record this version cannot read, as one an older Leaf
-    # started does.
-    unread = service is None and lock_is_held(page_dir / SERVER_LOCK)
-    if unread or (service and service["enabled"]):
-        refuse_held(page_dir, harness)
+    # Read under the page lock, which an accepted start holds until it has
+    # committed, so a start whose starter died after accepting it, letting the
+    # serving lock go, lands before this decides.
+    with page_locked(page_dir):
+        service = read_service(page_dir)
+        # A server runs over a record this version cannot read, as one an older
+        # Leaf started does.
+        unread = service is None and lock_is_held(page_dir / SERVER_LOCK)
+        if unread or (service and service["enabled"]):
+            refuse_held(page_dir, harness)
+        held = page_claim(page_dir)
     if unread:
         # It has no lifetime this version could bring back, so it stops and stays
         # stopped.
@@ -1125,7 +1130,6 @@ def restarting_server(
         yield []
         return
     effective_persistent = persistent or service["lifetime"] == "persistent"
-    held = page_claim(page_dir)
     comes_back = effective_persistent or claim_is_active(held)
     _stop(page_dir)
     if not comes_back:

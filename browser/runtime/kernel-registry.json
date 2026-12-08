@@ -4,7 +4,6 @@
     "paths": [
       "/vendor/effect-ui.js",
       "/runtime/widget-api.js",
-      "/runtime/portable-api.js",
       "/vendor/floating-ui.esm.js",
       "/runtime/effect-widget.js",
       "/runtime/threads.js"

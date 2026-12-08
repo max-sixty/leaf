@@ -159,7 +159,7 @@ UNLINKED = {
 UNLINKED_MODULE = """
 import { Html, Schema } from '/vendor/effect-ui.js';
 import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
-import { notExported } from '/runtime/portable-api.js';
+import { notExported } from '/runtime/widget-api.js';
 const Unlinked = Html.component({
   name: 'Unlinked',
   props: Schema.Struct(widgetProps),
@@ -222,7 +222,7 @@ def test_a_render_check_names_the_import_a_package_module_fails_to_link(
     assert report["browser"]["asked"] == ["render check"]
     [failure] = [f for f in report["findings"] if f["severity"] == "error"]
     assert "<lf-unlinked" in failure["text"], failure
-    assert "/runtime/portable-api.js" in failure["text"], failure
+    assert "/runtime/widget-api.js" in failure["text"], failure
     assert "notExported" in failure["text"], failure
 
 

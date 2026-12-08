@@ -17,8 +17,7 @@
      restoration, `lf-layout` (for `decl.visual`), and presentation acknowledgement
      strictly after DOM commit (`SettledMount`).
 
-   Loaded only by Leaf's browser entry (`browser/leaf.ts`), keeping
-   `browser/runtime/effect-widget.ts` lightweight and 100% portable on plain HTML pages. */
+   Loaded only by Leaf's browser entry (`browser/leaf.ts`). */
 import {
   Atom,
   Cause,

@@ -32,8 +32,8 @@ let focusOwner: MoveFocus | null = null;
 export const installMoveFocus = (owner: MoveFocus) => {
   focusOwner = owner;
 };
-// Leaf installs its selection writer (native-selection.js) at boot (leaf.js); off
-// Leaf a move leaves a selection inside a moved node reset, as the browser does.
+// Leaf installs its selection writer (native-selection.js) at boot (leaf.js); until
+// then a move leaves a selection inside a moved node reset, as the browser does.
 let selectionOwner: SelectionHolder | null = null;
 export const installMoveSelection = (owner: SelectionHolder) => {
   selectionOwner = owner;

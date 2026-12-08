@@ -7114,8 +7114,8 @@ export default defineWidget("lf-verdict", Verdict);
                   <lf-note at="31"
                     >The view draws from the props each time they change.
                     <code>state</code> holds each declared verb’s state by name, here
-                    <code>decide</code>. On a page without Leaf it stays unset, so the
-                    view reads it with <code>?.</code> and draws no answer.</lf-note
+                    <code>decide</code>. It can be unset, so the view reads it with
+                    <code>?.</code> and draws no answer.</lf-note
                   >
                   <lf-note at="32"
                     ><code>defineWidget</code> puts what the view draws in a box of its
@@ -7316,14 +7316,14 @@ lf-verdict .choices {
                   <tr id="principle-outside">
                     <th scope="row">Leaf drives widgets from outside</th>
                     <td>
-                      Components test without a page, degrade gracefully without Leaf,
-                      and can wrap third-party custom elements
+                      Components test without a page and can wrap third-party custom
+                      elements
                       <lf-gloss class="note-cue"
                         >How<span popover
-                          ><code>defineWidget</code> maps element properties to props
-                          and Commands to events. Third-party elements render inside
-                          <code>Html.customElement</code> so pages still write only the
-                          widget’s tag.</span
+                          >Leaf's seat passes the element's attributes, children and
+                          state to the component as props. Third-party elements render
+                          inside <code>Html.customElement</code> so pages still write
+                          only the widget’s tag.</span
                         ></lf-gloss
                       >
                     </td>

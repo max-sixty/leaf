@@ -15,7 +15,6 @@ const traced = new Set([
   "runtime/transport/layer-client.js",
   "runtime/records/media.js",
   "runtime/widget-api.js",
-  "runtime/portable-api.js",
   "runtime/check-api.js",
 ]);
 // Every other entry of the kernel's, such as the library's modules. A stub stands for
@@ -46,8 +45,7 @@ test("the kernel preserves native packages and shared state", async () => {
       'export { state } from "./runtime/state.js"; export const annotations = () => import("./runtime/annotations/annotation-overlay/index.js"); export const widget = () => import("./widgets/custom.js");',
     "runtime/state.js": "export const state = { clicks: 0, annotations: false };",
     "runtime/vendor-bridge.js": 'export { state } from "./state.js";',
-    "runtime/widget-api.js": 'export { state } from "./state.js";',
-    "runtime/portable-api.js":
+    "runtime/widget-api.js":
       'export const clock = () => import("./base/document-inputs.js"); export { state } from "./state.js";',
     "runtime/base/document-inputs.js": "(() => {})();",
     "runtime/check-api.js": 'export { state } from "./state.js";',
@@ -91,16 +89,12 @@ test("the kernel preserves native packages and shared state", async () => {
     const checks = await import(
       pathToFileURL(join(output, "runtime/check-api.js")).href
     );
-    const portable = await import(
-      pathToFileURL(join(output, "runtime/portable-api.js")).href
-    );
     const overlayChecks = await import(
       pathToFileURL(join(output, "runtime/annotations/annotation-overlay/check-api.js"))
         .href
     );
     assert.equal(leaf.state.annotations, false);
     assert.equal(checks.state, leaf.state);
-    assert.equal(portable.state, leaf.state);
     assert.equal(overlayChecks.state, leaf.state);
     const annotations = await leaf.annotations();
     assert.equal(leaf.state.annotations, true);
@@ -113,20 +107,20 @@ test("the kernel preserves native packages and shared state", async () => {
     api.state.clicks += 1;
     assert.equal(annotations.state.clicks, 1);
 
-    // The kernel is runtime modules and chunks named after their modules, but for
-    // the one holding what the portable helpers reach, the shared state here; it
-    // absorbs the framework and leaves widgets, vendor modules, and the classic
-    // scripts nothing imports native. Each library module
-    // keeps its own path, for the package that imports it there.
+    // The kernel is runtime modules and chunks named after their modules, such as the
+    // shared state here, and one chunk holding the library; it absorbs the framework
+    // and leaves widgets, vendor modules, and the classic scripts nothing imports
+    // native. Each library module keeps its own path, for the package that imports it
+    // there.
     for (const path of library) assert(kernel.has(path), path);
     assert.deepEqual(besideLibrary([...kernel.keys()].sort()), [
       "kernel.json",
       "leaf.js",
       "runtime/annotations/annotation-overlay/check-api.js",
       "runtime/bundle-annotation-overlay.js",
-      "runtime/bundle-portable.js",
+      "runtime/bundle-lib.js",
+      "runtime/bundle-state.js",
       "runtime/check-api.js",
-      "runtime/portable-api.js",
       "runtime/records/media.js",
       "runtime/transport/layer-client.js",
       "runtime/vendor-bridge.js",
@@ -138,7 +132,6 @@ test("the kernel preserves native packages and shared state", async () => {
       "runtime/annotations/annotation-overlay/check-api.js",
       "runtime/annotations/annotation-overlay/index.js",
       "runtime/check-api.js",
-      "runtime/portable-api.js",
       "runtime/records/framework.js",
       "runtime/records/framework/render.js",
       "runtime/records/media.js",

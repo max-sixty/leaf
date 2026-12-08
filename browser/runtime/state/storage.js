@@ -2,7 +2,6 @@
  * by bootstrap and the runtime. Isolated samples keep stores inside their disposable realm; ordinary
  * documents use native scoped storage, whose refusal never prevents reading. */
 import {                createStateAtom } from "../base/state-atom.js";
-import { nothingKept } from "./tab-store.js";
 
 // ---------- which page the stores are scoped to ----------
 // Prepaint declares the page scope once; widget state and chrome use that same prefix.
@@ -38,8 +37,7 @@ export const PAGE_SCOPE = document.documentElement.dataset.lfPageScope;
 //
 // Values are the store's own vocabulary, strings and null, so nothing here has an
 // opinion about encoding: an absent key reads back as null, and writing null removes it.
-// A document Leaf did not compose has no prepaint, so each store keeps nothing there.
-const backing = window.lfStorage                                   ;
+const { stored } = window.lfStorage;
 // Two of the three are scoped to the page (PAGE_SCOPE), and the odd one out is the reason
 // there are three backings: what the user arranges is theirs wherever they are reading,
 // while where they were writing here belongs to this page. None is on the helper surface:
@@ -47,11 +45,10 @@ const backing = window.lfStorage                                   ;
 // owns, a module reaches its drafts through `draft`, the chrome the user arranges is
 // the runtime's own, and an export nothing imports is a promise nobody asked for.
 // records/views.js keeps which member a widget shows.
-export const writingStore =
-  backing?.stored(() => localStorage, "local", PAGE_SCOPE) ?? nothingKept;
+export const writingStore = stored(() => localStorage, "local", PAGE_SCOPE);
 // The delivery declares a child page's private user scope. Bootstrap reads the
 // same fact before this module loads; neither derives it from the viewed revision.
-export const userStore = backing?.userStore ?? nothingKept;
+export const userStore = window.lfStorage.userStore;
 
 // The floating panel's resting size (`row` or `mark`), kept across pages in `userStore`.
 // A workspace starts folded to the leaf so the panel clears full-viewport panes, while

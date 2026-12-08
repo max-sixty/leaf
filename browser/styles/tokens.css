@@ -1,8 +1,6 @@
 /* The theme's tokens: the custom properties Leaf's interface, its widgets and its
  * packages read for colour, type, spacing, size and motion. base.css imports them for
- * every Leaf page, and portable.css carries them to a page without Leaf, so a widget
- * reading `var(--lf-ink)` resolves the same on either; each page or theme restates
- * what it wants changed.
+ * every Leaf page; each page or theme restates what it wants changed.
  *
  * Every name starts with `--lf-`, so none meets a name a page or its framework coins
  * (`leaf-css/property-prefix`). The ones a page, theme or package may rely on

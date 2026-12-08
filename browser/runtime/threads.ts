@@ -1,9 +1,8 @@
 /* The Thread widget API: reading conversations, acting on them, and seating Leaf's own
-   thread UI inside a widget, all in one portable-safe module (`/runtime/threads.js`).
+   thread UI inside a widget, all in one module (`/runtime/threads.js`).
 
-   This module loads in any document (portable-api.js), so a portable widget such as
-   `lf-diff` runs on a plain HTML page without Leaf: reads return an empty offline
-   reading, Commands return `"unrecorded"` or no-op, and Mounts no-op cleanly.
+   With no application mounted, as in a widget's unit test, reads return an empty
+   offline reading, Commands return `"unrecorded"` or no-op, and Mounts no-op cleanly.
 
    - `readThreads(get, scope?)`: reader of the page's (or `scope`'s) threads through
      `get`, with lazy `composing` (active open comment editor + whether it is seated
@@ -80,7 +79,7 @@ const OFFLINE_REGION: RegionThreadsReading = Object.freeze({
  *  `composing`, `commentable`, `places` and `outdated` are lazy getters that read
  *  through the same `get` as they are read, so a widget's `inputs` follows only what it
  *  reads of them there, and moving the comment box does not invalidate thread-only
- *  readers. Off a Leaf page, returns an empty offline reading. */
+ *  readers. With no application mounted, returns an empty offline reading. */
 export function readThreads(get: AtomRead): PageThreadsReading;
 export function readThreads(get: AtomRead, region: ThreadRegion): RegionThreadsReading;
 export function readThreads(

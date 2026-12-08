@@ -1,9 +1,5 @@
-/* Compiled from widget-primitives.ts by build/typescript.mjs; edit that file. */ /* Portable widget primitives shared by `effect-widget.ts` (public API + plain-page
-   wrapper) and `host/widget-seat.ts` (Leaf page `Seat`).
-
-   Stays 100% portable (imports nothing that reads `window.lfStorage` or Leaf-only
-   delivery/records state) so plain HTML pages importing `/runtime/effect-widget.js`
-   never pull in Leaf's page runtime. */
+/* Compiled from widget-primitives.ts by build/typescript.mjs; edit that file. */ /* Widget primitives shared by `effect-widget.ts` (the public widget API) and
+   `host/widget-seat.ts` (Leaf's `Seat`). */
 import {
   Atom,
   Cause,

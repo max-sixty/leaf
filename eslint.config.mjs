@@ -399,7 +399,6 @@ const runtimeLayers = [
       "widget-api.js",
       "effect-widget.js",
       "threads.js",
-      "portable-api.js",
       "stage-integration.js",
       "age.js",
     ],
@@ -1762,9 +1761,8 @@ export default [
     // of Leaf's (browser/runtime/AGENTS.md, "The library of shared web code"), so a module of
     // it names only a /vendor/ bundle and the modules beside it, whether it imports
     // statically or lazily. That keeps out the runtime, and with it the kernel registry,
-    // which is not in the graph the import graph's check reads. So each module loads in a document
-    // Leaf did not compose. A module holds one concern, so none gathers the others'
-    // exports. Type-only imports erase at compile time and load nothing in the browser.
+    // which is not in the graph the import graph's check reads. A module holds one
+    // concern, so none gathers the others' exports. Type-only imports erase at compile time and load nothing in the browser.
     files: ["browser/runtime/lib/**/*.ts", "browser/runtime/lib/syntax-languages.js"],
     rules: {
       "no-restricted-syntax": [

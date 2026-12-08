@@ -1,7 +1,7 @@
 /* Document-local input vocabulary and intent clock, shared by early delivery and
-   portable widgets. This source is both inlined before prepaint and imported by
-   modules. One per-document slot keeps the first clock and its listeners when the
-   module graph arrives; a plain host starts it with its first portable import. */
+   the runtime. This source is both inlined before prepaint and imported by modules.
+   One per-document slot keeps the first clock and its listeners when the module graph
+   arrives. */
 (() => {
   const key = Symbol.for("leaf.inputs");
   if (Reflect.has(window, key)) return;

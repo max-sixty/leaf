@@ -1,5 +1,5 @@
-/* Leaf's focus accounting around the portable DOM mover. Install before any runtime
-   render; off Leaf the browser owns focus and native state-preserving moves. */
+/* Leaf's focus accounting around the DOM mover (dom-move.js). Install before any
+   runtime render. */
 import { installMoveFocus } from "./dom-move.js";
 import { holdFocus } from "./focus-holds.js";
 import { watchCurrentLocationIn } from "./focus.js";

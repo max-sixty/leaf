@@ -1209,8 +1209,7 @@ test("an implicit HeldReading treats null as a real accepted baseline", async ()
 
 test("HoldReading passes current through with pending false when no Leaf app is mounted", async () => {
   const { Html, Mount, Schema, UiSchema } = await import("/vendor/effect-ui.js");
-  const { defineWidget, HoldReading, widgetProps } =
-    await import("/runtime/effect-widget.js");
+  const { HoldReading, widgetProps } = await import("/runtime/effect-widget.js");
   const Msg = UiSchema.TaggedEnum({
     Read: { value: Schema.String, pending: Schema.Boolean },
     Advance: {},
@@ -1247,24 +1246,27 @@ test("HoldReading passes current through with pending false when no Leaf app is 
         h.button.attr("data-advance", "").on("click", Msg.Advance()),
       ),
   });
-  const tag = "lf-off-leaf-hold-probe";
-  const interactive = document.documentElement.hasAttribute("data-lf-interactive");
-  document.documentElement.removeAttribute("data-lf-interactive");
+  const { Effect, Exit, Scope } = await import("/vendor/effect-ui.js");
+  const { mountRoot } = await import("/runtime/readings/effect-root.js");
+  const { PresentationHost } = await import("/runtime/readings/widget-primitives.js");
+  const el = document.createElement("div");
+  document.body.append(el);
+  const scope = Scope.makeUnsafe();
   try {
-    if (!customElements.get(tag)) defineWidget(tag, Probe);
-    const el = document.createElement(tag);
-    document.body.append(el);
-    try {
-      await afterTask();
-      el.querySelector("[data-advance]").click();
-      await afterTask();
-      assert.equal(el.querySelector("p")?.textContent, "second");
-      assert.deepEqual(seen.at(-1), { value: "second", pending: false });
-    } finally {
-      el.remove();
-    }
+    Effect.runSync(
+      mountRoot(Probe, {}, el, { key: "off-leaf-hold-probe" }).pipe(
+        Effect.provideService(PresentationHost, () => Effect.void),
+        Scope.provide(scope),
+      ),
+    );
+    await afterTask();
+    el.querySelector("[data-advance]").click();
+    await afterTask();
+    assert.equal(el.querySelector("p")?.textContent, "second");
+    assert.deepEqual(seen.at(-1), { value: "second", pending: false });
   } finally {
-    document.documentElement.toggleAttribute("data-lf-interactive", interactive);
+    await Effect.runPromise(Scope.close(scope, Exit.void));
+    el.remove();
   }
 });
 

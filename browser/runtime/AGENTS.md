@@ -14,6 +14,10 @@ for the routes through the import graph, eslint for the import layers (`runtimeL
 in `../../eslint.config.mjs`) and literal import paths, and knip
 (`../../.config/knip.js`) for import cycles.
 
+The runtime runs only on a page Leaf serves, after its prepaint, so no module carries a
+fallback for a document Leaf didn't compose. A widget runs on a Leaf page, and a page
+that has to open without Leaf is exported (`leaf page export`).
+
 Every rendering callback runs in the one pass per frame that `lib/frame-pass.js` holds,
 which the settled reading counts (`base/rendering.js`). A callback does its layout reads
 before its writes. A forced style or layout read costs where it lays out again, lays out
@@ -48,13 +52,12 @@ reads the page's state, the registry or anything else Leaf composes is not libra
 code; it stays in its owner behind `widget-api.js`, which gains a name only as
 `../../packages/AGENTS.md`, "A widget's need of Leaf", says.
 
-- A library module imports only `/vendor/` bundles and the modules beside it, so a
-  page without Leaf that imports it fetches none of Leaf's runtime; a stateless runtime
-  helper it needs moves into the library. The runtime imports a library module by
-  relative path and never re-exports one (lint, `../../eslint.config.mjs`).
-- A prepared installation compiles the library into the chunk every page loads
-  (`portableHomes` in `../../build/runtime-bundle.mjs`), so a library module imports
-  lazily any `/vendor/` bundle the page's boot doesn't already load.
+- A library module imports only `/vendor/` bundles and the modules beside it; a
+  stateless runtime helper it needs moves into the library. The runtime imports a
+  library module by relative path and never re-exports one (lint,
+  `../../eslint.config.mjs`).
+- A library module the page's boot reaches loads with it, so a library module imports
+  lazily any `/vendor/` bundle the boot doesn't already load.
 - A library module's header and doc comments are its whole documentation; the package
   references describe none of its functions.
 

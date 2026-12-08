@@ -1,5 +1,6 @@
-/* Compiled from stage-integration.ts by build/typescript.mjs; edit that file. */ /* Leaf's augmentation of portable shadow stages. The widget owns its root and
-   rendering; this owner adds the page's theme, shared marks and cross-root watches.
+/* Compiled from stage-integration.ts by build/typescript.mjs; edit that file. */ /* Leaf's augmentation of widgets' shadow stages (dom/shadow-stage.js). The widget owns
+   its root and rendering; this owner adds the page's theme, shared marks and cross-root
+   watches.
    The theme is a `<style data-lf-gen="1">` sibling rather than a shared adopted
    `CSSStyleSheet`: in Chromium, an adopted sheet's contents keep `HasOneClient()`, so
    active-style updates re-merge the whole shadow sheet once per shadow root

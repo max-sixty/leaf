@@ -90,7 +90,6 @@ it("bundles each document's static graph without fetching optional modules or ch
         "runtime/records/media.js": "export const media = 1;",
         "runtime/transport/layer-client.js": "export const client = 1;",
         "runtime/widget-api.js": "export const api = 1;",
-        "runtime/portable-api.js": "export const portable = 1;",
         "runtime/check-api.js": "export const checks = 1;",
         // The bundler's other entries, such as the library's modules, and no
         // document's static graph reaches one.
@@ -103,7 +102,6 @@ it("bundles each document's static graph without fetching optional modules or ch
                   "records/media.js",
                   "transport/layer-client.js",
                   "widget-api.js",
-                  "portable-api.js",
                   "check-api.js",
                 ].includes(path.slice("runtime/".length)),
             )

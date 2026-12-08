@@ -540,8 +540,8 @@ function declared(declaration) {
 
 /** A dependency's whole sheet, bundled, with only its custom properties: the tokens its
  * components read. Its rules for the document, such as Web Awesome's root colour,
- * colour scheme and sans and its page frame, stay out, so a page without Leaf can
- * take the tokens at its root (`leaf.source.layer.portable_sheet`) and keep its own look.
+ * colour scheme and sans and its page frame, stay out: a page takes those from its
+ * theme.
  * @param {string} source */
 async function sheet(source) {
   const { build } = await import("./esbuild.mjs");

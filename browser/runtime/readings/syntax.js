@@ -1,5 +1,5 @@
 /* Compiled from syntax.ts by build/typescript.mjs; edit that file. */ /* The page's own code blocks, coloured by syntax-tokens.js, with failures reported
-   to the page. Portable base/language-paths.js owns a filename's language reading. */
+   to the page. base/language-paths.js owns a filename's language reading. */
 import { reportPageError } from "../transport/layer-client.js";
 import { elementsIn } from "../base/elements-in.js";
 import { marks } from "../state/kernel-facts.js";

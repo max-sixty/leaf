@@ -10,10 +10,15 @@
    references/extending-leaf.md files document each one. Kernel widgets import private
    capabilities from their owners rather than lending them through this surface.
 
-   The helpers that work in any document are portable-api.js's, re-exported here whole.
-   This file loads in any document too, but brings most of Leaf's runtime with it, so a
-   widget meant for pages without Leaf imports from there and every other widget keeps
-   importing from here.
+   Besides calling these, a widget gets Leaf's features through what Leaf reads from
+   outside it: the events it dispatches (lib/widget-events.js), the keys it declares as
+   `lfCommands`, what pointing at an element reads (`lfPreview`, annotations/preview.js,
+   `lf-preview` as that changes, and `lf-preview-ended` as the preview goes), the words it
+   asks a listener to hear (`lf-announce`), where a step of its own walk landed
+   (`lf-walk`, records/walk-position.js), the inventory of Comment targets it states
+   (`data-lf-part` marks or `lfParts`, state/visual-parts.js), and the parts it marks for
+   Leaf to dress, a block's Copy control (`data-lf-copy`, records/code-copy.js) and a
+   quiet word (`data-lf-quiet`, records/native-content.js).
 
    Shared web code that reaches none of Leaf's is no part of this surface: it is the
    library's (lib/; browser/runtime/AGENTS.md, "The library of shared web code").
@@ -32,7 +37,20 @@ import { mounted, requireMounted,                         } from "./host/mounted
 import { holdPlace as holdReadingPlace } from "./readings/user-place.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { PresentCopy as presentCopy } from "./transport/copy-control.js";
-export * from "./portable-api.js";
+export { whileConnected, frameFor } from "./dom/arrivals.js";
+// What code outside a widget's `inputs` passes in `get`'s place: it reads once and follows
+// nothing (the header).
+export { readAtom } from "./base/state-atom.js";
+export { shadowStage } from "./dom/shadow-stage.js";
+export { asSearchField } from "./dom/control-labels.js";
+export { focusDestination } from "./dom/focus.js";
+export { onUserInput } from "./dom/focus-targets.js";
+export { retainUserIntent } from "./dom/user-intent.js";
+export { scrollIntoView } from "./readings/landing-scroll.js";
+export { scrollersOf } from "./readings/scroll-containers.js";
+export { move } from "./dom/dom-move.js";
+export { setChildLists, setRenderedChildren } from "./dom/dom-children.js";
+export { langForPath } from "./base/language-paths.js";
 
 // `elementById(get, address, from)`: legacy element lookup; new single-tree widgets use
 // `sourceById(get, id, scope)` and `readPageSource(get)` instead.

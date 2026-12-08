@@ -1,5 +1,5 @@
-/* File-language declarations. A plain host uses the shipped vocabulary; a Leaf
-   page installs its composed table, including extension overrides and removals. */
+/* File-language declarations: the shipped vocabulary until a Leaf page installs its
+   composed table, including extension overrides and removals. */
 import { syntaxLanguagePaths } from "../lib/syntax-languages.js";
 
 let paths = syntaxLanguagePaths;

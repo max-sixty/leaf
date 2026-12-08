@@ -1,15 +1,19 @@
 /* An agent's message holding HTML prepares once for each wording, from its rendered
-   Markdown, before joining any thread surface, and adoption owns the live AuthoredTree
-   and its scope's Source index (`records/thread/messages.ts`). */
+   Markdown, into immutable `SourceNode`s and an inert `sourceBox`, and adoption owns
+   its scope's Source index and closed-thread element metadata (`records/thread/messages.ts`). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { registerHooks } from "node:module";
 import { loadMarkdown } from "/runtime/lib/markdown.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import { sourceNodeById } from "/runtime/state/widget-output.js";
 import {
-  islandChange,
+  mountOutputProducer,
+  readWidgetOutput,
+  sourceNodeById,
+} from "/runtime/state/widget-output.js";
+import {
+  authoredChange,
   prepareAuthoredMessage,
 } from "/runtime/records/thread/messages.js";
 import { messageHolding } from "/runtime/records/thread/selectors.js";
@@ -38,22 +42,22 @@ test("overlapping message reads share parsed preparation and keep identity check
   const overlap = await prepareAuthoredMessage(message, "prepared-thread");
   assert.equal(overlap, first);
   assert.equal(first.body.text.trim(), "Original words");
-  assert.equal(first.tree, null);
-  islandChange([{ message, prepared: first }]).commit();
-  assert.notEqual(first.tree, null);
+  assert.equal(first.indexToken, null);
+  authoredChange([{ message, prepared: first }]).commit();
+  assert.notEqual(first.indexToken, null);
   assert.equal(
-    first.container.querySelector("#prepared-widget")?.textContent,
+    first.sourceBox.querySelector("#prepared-widget")?.textContent,
     "Original words",
   );
   await assert.rejects(
     () => prepareAuthoredMessage(message, "another-thread"),
     /changed its document identity/,
   );
-  islandChange([{ message, prepared: null }]).commit();
-  assert.equal(first.tree, null);
+  authoredChange([{ message, prepared: null }]).commit();
+  assert.equal(first.indexToken, null);
 });
 
-test("adopting an edit's island retires old widgets, keeps new index, and handles A -> B -> A and overtaken preparations", async () => {
+test("adopting an edit's wording retires old widgets, keeps new index, and handles A -> B -> A and overtaken preparations", async () => {
   adoptRegistry({
     $layer: { generation: "edited-message" },
     "lf-options": {},
@@ -68,11 +72,11 @@ test("adopting an edit's island retires old widgets, keeps new index, and handle
     { ...message, text: sentText },
     "edited-thread",
   );
-  islandChange([{ message, prepared: sent }]).commit();
+  authoredChange([{ message, prepared: sent }]).commit();
   assert.equal(messageHolding("edited-first-a")?.message, "edited-message");
   assert.ok(sourceNodeById(readAtom, "edited-first", sent.scope));
 
-  // Overtaken preparation: never adopted, leaks no live tree and does not clobber A's index.
+  // Overtaken preparation: never adopted and does not clobber A's index.
   const overtaken = await prepareAuthoredMessage(
     {
       ...message,
@@ -80,7 +84,7 @@ test("adopting an edit's island retires old widgets, keeps new index, and handle
     },
     "edited-thread",
   );
-  assert.equal(overtaken.tree, null);
+  assert.equal(overtaken.indexToken, null);
   assert.ok(sourceNodeById(readAtom, "edited-first", sent.scope));
   assert.equal(sourceNodeById(readAtom, "edited-overtaken", sent.scope), undefined);
 
@@ -96,7 +100,7 @@ test("adopting an edit's island retires old widgets, keeps new index, and handle
     await prepareAuthoredMessage({ ...message, text: sentText }, "edited-thread"),
     sent,
   );
-  const edit = islandChange([{ message, prepared: rewritten }]);
+  const edit = authoredChange([{ message, prepared: rewritten }]);
   assert.deepEqual(edit.retired, ["edited-first", "edited-first-a"]);
   assert.equal(messageHolding("edited-first-a")?.message, "edited-message");
   edit.commit();
@@ -105,23 +109,23 @@ test("adopting an edit's island retires old widgets, keeps new index, and handle
   // B's source index survives A's retirement under the same message scope.
   assert.ok(sourceNodeById(readAtom, "edited-second", rewritten.scope));
   assert.equal(sourceNodeById(readAtom, "edited-first", rewritten.scope), undefined);
-  assert.deepEqual(islandChange([{ message, prepared: rewritten }]).retired, []);
+  assert.deepEqual(authoredChange([{ message, prepared: rewritten }]).retired, []);
 
-  // Reverting B -> A remounts A's AuthoredTree fresh (never blank).
+  // Reverting B -> A reactivates A's source index cleanly.
   const reverted = await prepareAuthoredMessage(
     { ...message, text: sentText },
     "edited-thread",
   );
   assert.equal(reverted, sent);
-  islandChange([{ message, prepared: reverted }]).commit();
-  assert.notEqual(reverted.tree, null);
+  authoredChange([{ message, prepared: reverted }]).commit();
+  assert.notEqual(reverted.indexToken, null);
   assert.equal(
-    reverted.container.querySelector("#edited-first-a")?.textContent,
+    reverted.sourceBox.querySelector("#edited-first-a")?.textContent,
     "First",
   );
   assert.ok(sourceNodeById(readAtom, "edited-first", reverted.scope));
 
-  const withdrawn = islandChange([{ message, prepared: null }]);
+  const withdrawn = authoredChange([{ message, prepared: null }]);
   assert.deepEqual(withdrawn.retired, ["edited-first", "edited-first-a"]);
   withdrawn.commit();
   assert.equal(messageHolding("edited-first-a"), null);
@@ -149,58 +153,30 @@ test("a message's words part its blocks, as the page reading does", async () => 
   assert.equal(prepared.body.text, "Pick one: Open it now Hold it");
 });
 
-test("a drawing that doesn't hold a message's widgets drops only a question's group", async () => {
-  adoptRegistry({
-    $layer: { generation: "message-held-elsewhere" },
-    "lf-options": { awaits: { value: "choose" } },
-    "lf-option": {},
-    "lf-chart": {},
-    "lf-group": { "reading-role": "group" },
+test("distinct drawings of a message producer own independent outputs without clobbering each other", () => {
+  const firstScope = { kind: "message", thread: "t1", message: "m1", drawing: "1" };
+  const secondScope = { kind: "message", thread: "t1", message: "m1", drawing: "2" };
+  const first = mountOutputProducer(firstScope, "shared-producer", "lf-producer");
+  const second = mountOutputProducer(secondScope, "shared-producer", "lf-producer");
+  first.publish({ rows: [1, 2] });
+  second.publish({ rows: [1, 2, 3] });
+  assert.deepEqual(readWidgetOutput(readAtom, firstScope, "shared-producer")?.outputs, {
+    rows: [1, 2],
   });
-  assert.equal(await loadMarkdown(), true);
-  const prepared = await prepareAuthoredMessage(
-    {
-      id: "held-message",
-      text:
-        '<figure id="held-latency">' +
-        '<lf-chart id="held-chart"></lf-chart>' +
-        '<figcaption id="held-latency-caption">Latency by day</figcaption></figure>\n\n' +
-        '<lf-group id="held-ask" label="Roll back now?">' +
-        '<h3 id="held-ask-h">Roll back now?</h3>' +
-        '<lf-options id="held-choice"><lf-option id="held-yes">Yes</lf-option>' +
-        "</lf-options></lf-group>",
-    },
-    "held-thread",
-  );
-  const drawn = document.createElement("div");
-  drawn.innerHTML = prepared.body.heldElsewhere;
-  assert.equal(drawn.querySelector("figure figcaption")?.textContent, "Latency by day");
-  assert.equal(drawn.querySelector("lf-chart, lf-options, [id]"), null);
-  assert.equal(drawn.textContent.includes("Roll back now?"), false);
-});
-
-test("a drawing that doesn't hold a message's widgets keeps a group that asks nothing", async () => {
-  adoptRegistry({
-    $layer: { generation: "message-group-kept" },
-    "lf-group": { "reading-role": "group" },
-  });
-  assert.equal(await loadMarkdown(), true);
-  const prepared = await prepareAuthoredMessage(
-    {
-      id: "kept-message",
-      text: 'Intro.\n\n<lf-group id="kept-evidence" label="Evidence">\n<h3>Evidence</h3>\n<p>Two runs agree.</p>\n</lf-group>',
-    },
-    "kept-thread",
-  );
-  const drawn = document.createElement("div");
-  drawn.innerHTML = prepared.body.heldElsewhere;
   assert.deepEqual(
-    [...drawn.querySelectorAll("h3")].map((h) => h.textContent),
-    ["Evidence"],
+    readWidgetOutput(readAtom, secondScope, "shared-producer")?.outputs,
+    {
+      rows: [1, 2, 3],
+    },
   );
-  assert.equal(drawn.querySelector("p:last-child")?.textContent, "Two runs agree.");
-  assert.equal(drawn.querySelector("lf-group, [id]"), null);
-  assert.equal(prepared.body.text, "Intro. Evidence Two runs agree.");
+  // Unmounting the second drawing clears only its own output; the first stays live.
+  second.release();
+  assert.equal(readWidgetOutput(readAtom, secondScope, "shared-producer"), null);
+  assert.deepEqual(readWidgetOutput(readAtom, firstScope, "shared-producer")?.outputs, {
+    rows: [1, 2],
+  });
+  first.release();
+  assert.equal(readWidgetOutput(readAtom, firstScope, "shared-producer"), null);
 });
 
 test("one failing widget module does not reject message preparation; Seat isolates the failure", async (t) => {

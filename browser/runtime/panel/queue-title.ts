@@ -1,7 +1,9 @@
 /* An obligation's subject, shared by On Me and package lists.
    Membership remains with the publisher. A title reads the current conversation
    or the rendered obligation or widget it names, without interpreting events. */
+import { MESSAGE_BODY } from "../base/ui-marks.js";
 import type { AtomRead } from "../base/state-atom.js";
+import { closestAcross } from "../lib/shadow-tree.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
 import { elementById } from "../readings/passages.js";
 import { obligationHolding } from "../records/current-target.js";
@@ -37,7 +39,11 @@ function titleOf(get: AtomRead, record: ObligationRecord) {
     const inventory = get(obligationsAtom);
     const held = own && obligationHolding(inventory, own);
     return (
-      (held && addressableLabelWith(get, obligationPlace(held, inventory).context)) ||
+      (held &&
+        addressableLabelWith(
+          get,
+          obligationPlace(held, inventory, closestAcross(own, MESSAGE_BODY)).context,
+        )) ||
       addressableLabelWith(get, own) ||
       topic ||
       record.id

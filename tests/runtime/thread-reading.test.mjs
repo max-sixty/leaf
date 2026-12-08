@@ -9,14 +9,8 @@ const { foldThreads, moved, readThreadRecords } =
 // keeps an unchanged record the object a reader already holds.
 const { share } = await import("/runtime/base/snapshot.js");
 const { threadAttention } = await import("/runtime/records/thread/workflow.js");
-const {
-  authoredSettled,
-  threadName,
-  prepareAuthoredMessage,
-  messageReading,
-  threadPassage,
-  movedOff,
-} = await import("/runtime/records/thread/messages.js");
+const { threadName, prepareAuthoredMessage, messageReading, threadPassage, movedOff } =
+  await import("/runtime/records/thread/messages.js");
 const { loadMarkdown } = await import("/runtime/lib/markdown.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { createThreadDestinations } =
@@ -1590,10 +1584,8 @@ test("a thread commits when drawn, and abandoned renders call nothing", async (t
       never,
     );
     const painted = accepted.paint();
-    // The callback follows the thread's draw, and the draws that move the widgets of
-    // its messages, before asynchronous preparation.
+    // The callback follows the thread's draw before asynchronous preparation.
     await afterTask();
-    await authoredSettled();
     assert.equal(drawn.at(-1).captured, "later navigation");
     assert.match(drawn.at(-1).text, /Drawn answer/);
     await painted;
@@ -1688,82 +1680,34 @@ test("Copy gives an authored message's Markdown, its HTML included, after the pu
   assert.equal(message.markdown, text);
 });
 
-test("the widgets of every drawing's messages stand before settling resolves", async () => {
+test("every surface drawing an authored message receives its shared SourceNodes", async () => {
   const { adoptRegistry } = await import("/runtime/state/registry.js");
   const { loadMarkdown } = await import("/runtime/lib/markdown.js");
-  const { MessageHandle, HOLDS, settleDrawn } =
-    await import("/runtime/records/thread/messages.js");
-  adoptRegistry({ $layer: { generation: "authored-settling" } });
+  const { MessageHandle } = await import("/runtime/records/thread/messages.js");
+  adoptRegistry({ $layer: { generation: "authored-multi-copy" } });
   assert.equal(await loadMarkdown(), true);
-  // Two agent messages holding HTML, each prepared as the page prepares them.
-  const read = async (id) => {
-    const text = `<p>The ${id} answer.</p>`;
-    const source = agent(id, { kind: "comment", text, html: true });
-    const prepared = await prepareAuthoredMessage(source, source.id);
-    const [thread] = readThreadRecords(
-      [servedThread([source])],
-      {
-        ...NO_DOCUMENT,
-        messageBodies: new Map([[source.id, new Map([[source.id, prepared.body]])]]),
-      },
-      new Map(),
-      [],
-    );
-    return (authoredRank) =>
-      messageReading(thread.root, {
-        agent: "the agent",
-        authoredRank,
-        workflows: [],
-      });
-  };
-  const first = await read("settling-first");
-  const second = await read("settling-second");
-  // A drawing of a message whose owner draws it again as a later task's work, as a
-  // view's draw lands; `redrawn` lists the draws that have landed.
-  const redrawn = [];
-  const drawing = (name) => {
-    const node = document.createElement("div");
-    const handle = new MessageHandle(
-      { reply: {}, edit: { drawn: () => {} } },
-      {
-        redraw: () =>
-          new Promise((landed) =>
-            setTimeout(() => {
-              redrawn.push(name);
-              landed();
-            }),
-          ),
-        committed: () => Promise.resolve(),
-      },
-    );
-    return { node, handle };
-  };
-  // The margin's drawing of the first message holds its widgets.
-  const margin = drawing("margin");
-  document.body.append(margin.node);
-  margin.handle.drew(margin.node);
-  margin.handle.present(first(HOLDS.margin));
-  settleDrawn(Promise.resolve());
-  await authoredSettled();
-  // The reader draws the first message too; it outranks the margin once its draw shows
-  // it, so settling moves the widgets there, which draws both again.
-  const reader = drawing("reader");
-  reader.handle.present(first(HOLDS.reader));
-  settleDrawn(
-    Promise.resolve().then(() => {
-      document.body.append(reader.node);
-      reader.handle.drew(reader.node);
-    }),
+  const text = "<p>The multi-copy answer.</p>";
+  const source = agent("multi-copy", { kind: "comment", text, html: true });
+  const prepared = await prepareAuthoredMessage(source, source.id);
+  const [thread] = readThreadRecords(
+    [servedThread([source])],
+    {
+      ...NO_DOCUMENT,
+      messageBodies: new Map([[source.id, new Map([[source.id, prepared.body]])]]),
+    },
+    new Map(),
+    [],
   );
-  // Another part draws the second message, whose widgets need no move.
-  const part = drawing("part");
-  document.body.append(part.node);
-  part.handle.drew(part.node);
-  part.handle.present(second(HOLDS.reader));
-  settleDrawn(Promise.resolve());
-  await authoredSettled();
-  assert.deepEqual(redrawn.toSorted(), ["margin", "reader"]);
-  for (const { node } of [margin, reader, part]) node.remove();
+  const model = messageReading(thread.root, { agent: "the agent", workflows: [] });
+  const makeHandle = () =>
+    new MessageHandle(
+      { reply: {}, edit: { drawn: () => {} } },
+      { committed: () => Promise.resolve() },
+    );
+  const margin = makeHandle().present(model);
+  const reader = makeHandle().present(model);
+  assert.equal(margin.authoredNodes, prepared.sourceNodes);
+  assert.equal(reader.authoredNodes, prepared.sourceNodes);
 });
 
 test("a pending edit does not reuse the stale captured body.text, and a pending undo of one keeps it", () => {

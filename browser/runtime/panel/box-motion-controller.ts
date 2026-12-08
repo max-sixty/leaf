@@ -158,7 +158,6 @@ export interface BoxMotionControllerOptions {
   shownView: () => HTMLElement | null;
   readCorner: () => void;
   onNewsPress: (route: RouteFor<"thread">, view: HTMLElement) => void;
-  onRefit: () => void;
   onRoomHeld: () => void;
 }
 
@@ -175,7 +174,6 @@ export function createBoxMotionController({
   shownView,
   readCorner,
   onNewsPress,
-  onRefit,
   onRoomHeld,
 }: BoxMotionControllerOptions) {
   const fadeMs = () => motionTime("--lf-motion-view-in", host);
@@ -270,9 +268,19 @@ export function createBoxMotionController({
     heightMotion.cancel();
   };
 
+  // When a command closed the panel synchronously (e.g. `putAwayThen` before Effect UI's
+  // microtask commit removes `data-lf-open`), report the resting row box rather than the
+  // outgoing open view so commands like Align measure the cleared page immediately.
+  const closedRowRect = () =>
+    !getTop() && host.hasAttribute("data-lf-open")
+      ? (host.querySelector(".lf-fp-row")?.getBoundingClientRect() ?? null)
+      : null;
+
   // The fixed rest box follows the destination of the CSS width and left rules.
   // The height transition supplies its destination in the card's own layout pixels.
   const restRect = (): DOMRect => {
+    const closed = closedRowRect();
+    if (closed) return closed;
     const { left, width } = restBox.getBoundingClientRect();
     const rect = card.getBoundingClientRect();
     const target = heightMotion.targetHeight();
@@ -408,7 +416,7 @@ export function createBoxMotionController({
   // The box stands over the window's foot, the row and any view open above it: what it
   // covers reads as unseen (dom/geometry.js, `declareCover`), and a landing stands clear
   // of where it comes to rest (`footCover` there).
-  declareCover(host, () => card.getBoundingClientRect(), restRect);
+  declareCover(host, () => closedRowRect() ?? card.getBoundingClientRect(), restRect);
   // Union live and resting rects so opening animations still unveil `seenRect` up to
   // `restRect` while wide->narrow collapses never mark live edges clipped for `key-badges`.
   declareRestClip(card, () => {
@@ -674,7 +682,6 @@ export function createBoxMotionController({
   // again in the next frame, once it stands at what it now fits.
   function refit({ instant = false } = {}) {
     getOpening().room = null;
-    onRefit();
     if (instant) {
       cancelMotion();
     } else {
@@ -704,8 +711,7 @@ export function createBoxMotionController({
     };
   }
 
-  function mount(parent: Element) {
-    parent.append(host);
+  function mount() {
     follow.observe(card);
     addEventListener("resize", announceReach);
   }

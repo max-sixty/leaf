@@ -27,6 +27,11 @@ import { settleHtmlCommands } from "./story-commands.mjs";
 
 /** @param {Partial<import("/runtime/panel/panel-view.js").FloatingPanelProps>} [overrides] */
 const baseProps = (overrides = {}) => ({
+  rest: "row",
+  long: false,
+  offers: false,
+  asks: false,
+  corner: false,
   resolved: false,
   head: null,
   joinedNotice: null,
@@ -104,14 +109,44 @@ const story = (props, steps) =>
     return steps(yield* Story.make(FloatingPanelView, props));
   }).pipe(Effect.scoped, Effect.runSync);
 
-test("initial drawing renders the shell, empty editor seat, and dock row", () =>
+test("initial drawing renders the panel host, empty editor seat, and dock row", () =>
   scene(baseProps(), (s) => {
-    s.expect(Locator.attr("class", "lf-fp-shell")).toExist();
+    const panel = s.get(Locator.tag("leaf-floating-panel"));
+    assert.equal(panel.attrs.class, "lf-ui lf-floating-panel");
+    assert.equal(panel.attrs.part, "panel");
+    assert.equal(panel.attrs.role, "region");
+    assert.equal(panel.attrs["aria-label"], "Leaf");
+    assert.equal(panel.attrs["data-lf-rest"], "row");
     s.expect(Locator.attr("class", "lf-fp-editors")).toExist();
     s.expect(Locator.attr("class", "lf-fp-response")).toExist();
     const leaf = s.get(HtmlLocator.role("button", { name: "Page menu · Idle" }));
     assert.equal(leaf.attrs["aria-expanded"], "false");
   }));
+
+test("panel host declaratively reflects rest, open, search, expanded, long, offers, tone, asks, and corner", () =>
+  scene(
+    baseProps({
+      rest: "mark",
+      long: true,
+      offers: true,
+      asks: true,
+      corner: true,
+      expanded: true,
+      searchMode: "threads",
+      leaf: { name: "Unfold Leaf", tone: "working", expanded: null },
+    }),
+    (s) => {
+      const panel = s.get(Locator.tag("leaf-floating-panel"));
+      assert.equal(panel.attrs["data-lf-rest"], "mark");
+      assert.equal(panel.attrs["data-lf-search"], "threads");
+      assert.equal(panel.attrs["data-lf-expanded"], "");
+      assert.equal(panel.attrs["data-lf-long"], "");
+      assert.equal(panel.attrs["data-lf-offers"], "");
+      assert.equal(panel.attrs["data-lf-tone"], "working");
+      assert.equal(panel.attrs["data-lf-asks"], "");
+      assert.equal(panel.attrs["data-lf-corner"], "");
+    },
+  ));
 
 test("live drawing adopts the editor, draws page search, and renders newsNoticeView and resolved mark", () => {
   const editor = Equal.byReferenceUnsafe(document.createElement("div"));
@@ -356,6 +391,9 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       s.expectMount(PresentView({ mountView: null }));
       s.click(HtmlLocator.role("button", { name: "On Me" }));
       s.emitted({ _tag: "QueueEvent", event: { _tag: "PressedPlanOnMe" } });
+      assert.deepEqual(settleHtmlCommands(s), [
+        ["HtmlCommand.focus", "FloatingPanel.tab[you]"],
+      ]);
       s.click(Locator.attr("data-lf-band", ""));
       s.emitted({
         _tag: "QueueEvent",
@@ -1151,8 +1189,12 @@ test("story: tab turning cycles the tab strip in both directions, reports strip 
     (s) => {
       s.send({ _tag: "SteppedTab", direction: 1, fromTab: null });
       s.emitted({ _tag: "TurnedTab", tab: "agent", fromStrip: false });
+      assert.deepEqual(settleHtmlCommands(s), []);
       s.send({ _tag: "SteppedTab", direction: -1, fromTab: "menu" });
       s.emitted({ _tag: "TurnedTab", tab: "threads", fromStrip: true });
+      assert.deepEqual(settleHtmlCommands(s), [
+        ["HtmlCommand.focus", "FloatingPanel.tab[threads]"],
+      ]);
     },
   );
   story(baseProps({ controls: null }), (s) => {

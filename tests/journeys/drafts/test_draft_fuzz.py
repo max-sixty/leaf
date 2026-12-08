@@ -8,8 +8,9 @@ control and played a few random gestures. After each gesture that changes the wo
 one Undo gives back the words before it exactly, and Redo brings the gesture back.
 Saving then records the words as typed, which open again unchanged, every word the
 saved draft draws standing where it drew it, and saving again records nothing. The
-words checked are all of them, but those on the caret's line, which shows its markup;
-the one move left to an engine is `heading_scroll`'s.
+words checked are all of them, each found by where it stands in the source, but those
+on the caret's line, which shows its markup; the one move left to an engine is
+`heading_scroll`'s.
 
 The budget is fixed (`DRAFTS` per engine), and the seed changes each day, so each
 nightly run explores new drafts. A failure names its seed, draft and gestures;
@@ -54,14 +55,30 @@ GESTURES = [
 ]
 PASTES = ["a\nb", "p\n\nq", "word\n---", "one two"]
 
-# Each word the draft's box draws, in reading order, as its spelling, the left and top
-# of its first letter from the draft's corner, and whether it stands on the line the
-# caret is on, which shows its markup as typed: the saved draft's words, or the open
-# field's past the markup it hides. The field's scroll is its own, read beside them.
-DRAWN_WORDS = """(draft) => {
+# Each word the draft's box draws, as its spelling, where its first letter ends in the
+# draft's source, the left and top of that letter from the draft's corner, and whether
+# it stands on the line the caret is on, which shows its markup as typed: the saved
+# draft's words, placed in the source as a click on them is (`markdownSourceOffset`),
+# or the open field's past the markup it hides, placed by its editor. Its first
+# letter's end, inside the word, has one place in the source, where its start can
+# stand before or after the markup that opens it. The field's scroll is its own, read
+# beside them.
+DRAWN_WORDS = """async (draft) => {
+  const { markdownSourceOffset } = await import('/runtime/lib/markdown.js');
+  const { textUnits } = await import('/runtime/lib/text-alignment.js');
   const box = draft.getBoundingClientRect();
   const editor = draft.querySelector('leaf-text');
-  const root = editor ? window.marginEditorRoots.get(editor) : draft.querySelector('.lf-draft-body');
+  let root, source;
+  if (editor) {
+    root = window.marginEditorRoots.get(editor);
+    const { EditorView } = await import('/vendor/codemirror.esm.js');
+    const view = EditorView.findFromDOM(root.querySelector('.cm-editor'));
+    source = (node, at) => view.posAtDOM(node, at);
+  } else {
+    root = draft.querySelector('.lf-draft-body');
+    source = (node, at) =>
+      markdownSourceOffset(root, root.dataset.lfSourceWords, node, at, false);
+  }
   const selection = editor && (root.getSelection?.() ?? document.getSelection());
   const focus = selection?.focusNode;
   const caretLine = focus && (focus.nodeType === 1 ? focus : focus.parentElement).closest('.cm-line');
@@ -70,13 +87,15 @@ DRAWN_WORDS = """(draft) => {
   for (let node; (node = walker.nextNode()); ) {
     if (node.parentElement.closest('.lf-md-unseen, .lf-md-mark, style')) continue;
     const onCaret = Boolean(caretLine?.contains(node));
-    for (const match of node.data.matchAll(/\\p{L}[\\p{L}\\p{N}]{2,}/gu)) {
+    for (const { segment, index, isWordLike } of textUnits.segment(node.data)) {
+      if (!isWordLike) continue;
       const range = document.createRange();
-      range.setStart(node, match.index);
-      range.setEnd(node, match.index + 1);
+      range.setStart(node, index);
+      range.setEnd(node, index + 1);
       const r = range.getBoundingClientRect();
       if (!r.width) continue;
-      words.push([match[0], Math.round(r.left - box.left), Math.round(r.top - box.top), onCaret]);
+      words.push([segment, source(node, index + 1), Math.round(r.left - box.left),
+        Math.round(r.top - box.top), onCaret]);
     }
   }
   return {words, scroll: editor?.scrollTop ?? 0};
@@ -136,20 +155,24 @@ def heading_scroll(saved, engine):
 
 def moved_words(drawn, reopened):
     """Each word the saved draft drew that the open field moves more than a pixel, or
-    draws nowhere: matched in reading order, past words the field draws and the draft
-    doesn't, such as a link definition's, and less the field's own scroll. A word on
-    the caret's line, which shows its markup as typed, only has to be there."""
+    draws nowhere: matched by where it stands in the source, so a word the field draws
+    and the draft doesn't, such as one in a link's definition, matches none, and less
+    the field's own scroll. A word on the caret's line, which shows its markup as typed,
+    only has to be there."""
+    shown = {
+        at: (word, left, top, on_caret)
+        for word, at, left, top, on_caret in reopened["words"]
+    }
     moved = []
-    shown = iter(reopened["words"])
-    for word, x, y, _ in drawn["words"]:
-        match = next((at for at in shown if at[0] == word), None)
-        if match is None:
-            moved.append((word, [x, y], "missing"))
-            break
+    for word, at, x, y, _ in drawn["words"]:
+        match = shown.get(at)
+        if match is None or match[0] != word:
+            moved.append((word, at, [x, y], "missing"))
+            continue
         _, left, top, on_caret = match
         top += reopened["scroll"]
         if not on_caret and (abs(left - x) > 1 or abs(top - y) > 1):
-            moved.append((word, [x, y], [left, top]))
+            moved.append((word, at, [x, y], [left, top]))
     return moved
 
 

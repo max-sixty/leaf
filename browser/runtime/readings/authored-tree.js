@@ -357,7 +357,8 @@ export function walkSource(
     const marks                         = {
       ...(declaredMarks.get(node                   ) ?? {}),
     };
-    if (node.tag === "a" && Object.hasOwn(node.attrs, "href")) {
+    // An HTML link only, as `markExternalLink`: an SVG `<a>` draws no `::after` mark.
+    if (node.tag === "a" && !node.ns && Object.hasOwn(node.attrs, "href")) {
       if (opensElsewhere(node.attrs.href )) marks[PAGE_PAINT_ATTRIBUTE.external] = "";
     }
     const isPane = marks["data-lf-reading-role"] === "pane";

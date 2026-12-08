@@ -8,9 +8,8 @@
  * ends in marks; and closing only as the caret leaves the line, which shows nothing at
  * the closing backtick.
  */
-import { placedMarkdownTokens } from "../../lib/markdown.js";
+import { LEAF, placedMarkdownTokens } from "../../lib/markdown.js";
 import {
-  LEAF,
   carriedLine,
   firstMark,
   isCode,

@@ -119,6 +119,57 @@ def _fence_words(state) -> None:
         token.info = ""
 
 
+# The blocks that hold no block, by the token that opens or is each (lib/markdown.js,
+# `LEAF`).
+_LEAVES = frozenset(
+    "paragraph_open heading_open fence code_block hr table_open html_block".split()
+)
+
+
+def _blank_lines(state) -> None:
+    """Each block's count of the source lines before it the body draws nothing for,
+    on the outermost block opening on a line, and the count after the last block, so a
+    draft's first paint spaces its blocks as its module will (lib/markdown.js,
+    `blank_lines`). A fence's counts stand on its `pre` (`fence_counts`)."""
+    tokens = state.tokens
+    lines = state.src.split("\n")
+    drawn = 0
+    paragraph_end = -1
+    last = None
+    for at, token in enumerate(tokens):
+        if not token.map or not (token.nesting == 1 or token.type in _LEAVES):
+            continue
+        start, end = token.map
+        gap = max(0, start - drawn)
+        token.attrSet("data-lf-gap", str(gap))
+        drawn = max(drawn, start)
+        if token.level == 0:
+            last = token
+        # A tight item's paragraph that opens below the item's marker shows, so its
+        # space has a box to stand on.
+        if gap and token.hidden:
+            for shown in tokens[at : at + 3 : 2]:
+                shown.hidden = False
+        if (
+            token.type == "list_item_open"
+            and at + 1 < len(tokens)
+            and tokens[at + 1].type == "list_item_close"
+        ):
+            drawn = max(drawn, start + 1)
+        if token.type not in _LEAVES:
+            continue
+        underline = token.type == "heading_open" and token.markup in ("=", "-")
+        drawn = max(drawn, end - underline)
+        if token.type == "paragraph_open":
+            paragraph_end = end
+    trail = len(lines) - drawn
+    bare = not re.sub(r"^[\s>]*", "", lines[-1])
+    if trail and bare and paragraph_end == len(lines) - 1:
+        trail -= 1
+    if trail and last is not None:
+        last.attrSet("data-lf-trail", str(trail))
+
+
 def _file_formulas(state) -> None:
     """A file's inline formula, a code span with a `$` against each backtick, as a code
     span in the math language without the dollars (lib/markdown.js, `file_formulas`)."""
@@ -170,12 +221,25 @@ def markdown_dialect(message: bool, html: bool = False):
             parser.core.ruler.before("github-tasklists", "raw_html", _raw_html)
     else:
         parser.core.ruler.before("text_join", "file_formulas", _file_formulas)
+        parser.core.ruler.after("block", "blank_lines", _blank_lines)
     assert parser.linkify is not None
     parser.linkify.set({"fuzzy_link": False})
     # The browser accepts syntax first, then removes unsafe link destinations while
     # retaining their label. Parse those links here too, where only visible text is read.
     renderer = parser.renderer
     assert isinstance(renderer, RendererHTML)
+    fence = renderer.rules["fence"]
+
+    def fence_counts(_renderer, tokens, idx, options, env):
+        attrs = tokens[idx].attrs
+        counts = {
+            name: attrs.pop(name) for name in list(attrs) if name.startswith("data-lf-")
+        }
+        markup = fence(tokens, idx, options, env)
+        shown = "".join(f' {name}="{value}"' for name, value in counts.items())
+        return markup.replace("<pre>", f"<pre{shown}>", 1)
+
+    parser.add_render_rule("fence", fence_counts)
     # Nested image labels may retain entity/escape tokens after text joining.
     renderer.rules["text_special"] = renderer.rules["text"]
 

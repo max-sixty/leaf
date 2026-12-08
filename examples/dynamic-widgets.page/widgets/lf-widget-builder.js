@@ -594,23 +594,28 @@ export const WidgetBuilder = Html.component({
                 drawBuilderNode(h, child, display, initialRequest, exhibit, null),
               ),
             ),
+          // The previews' mount anchors are generated, so a frame's end trim skips
+          // them and reaches the author's last block (rendered.css).
           exhibit
             ? null
-            : h.div.attr("hidden", "").children(
-                names.map((name) => {
-                  const { phase, output } = model.lanes[name];
-                  return output && (phase === "rendering" || phase === "ready")
-                    ? h.span.key(`${name}:${model.start}`).onMount(
-                        Preview({
-                          name,
-                          output,
-                          start: model.start,
-                          ready: phase === "ready",
-                        }),
-                      )
-                    : null;
-                }),
-              ),
+            : h.div
+                .attr("hidden", "")
+                .attr("data-lf-gen", "1")
+                .children(
+                  names.map((name) => {
+                    const { phase, output } = model.lanes[name];
+                    return output && (phase === "rendering" || phase === "ready")
+                      ? h.span.key(`${name}:${model.start}`).onMount(
+                          Preview({
+                            name,
+                            output,
+                            start: model.start,
+                            ready: phase === "ready",
+                          }),
+                        )
+                      : null;
+                  }),
+                ),
         ),
     });
   },

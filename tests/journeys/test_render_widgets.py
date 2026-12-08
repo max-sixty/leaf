@@ -7,6 +7,7 @@ from itertools import pairwise
 import pytest
 import turbohtml
 from browser.widgets.test_playgrounds import _field_values
+from click.testing import CliRunner
 from interact_support import (
     _start,
 )
@@ -45,6 +46,7 @@ from browser.widgets import PLAYGROUND_PAGE, expect_accept_all
 from journeys import first_thread_head
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
+from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.records import transaction as transaction_model
@@ -1474,6 +1476,16 @@ body { font-family: system-ui, sans-serif; }
         "Created deployment-notification.html",
     )
     wait_for_revision(page, first_result["revision"])
+    # A revision alone leaves the configuration owed; the agent settles it by name.
+    expect(
+        page.locator('[data-lf-margin-for="notification-playground"]')
+    ).to_have_count(1)
+    settled = CliRunner().invoke(
+        cli_model.cli,
+        ["task", "status", str(serve.page_dir), logged_action["id"], "done"],
+    )
+    assert settled.exit_code == 0, settled.output
+    told(page)
 
     source_widget = page.locator("#notification-artifact-source")
     expect(source_widget).to_be_visible()

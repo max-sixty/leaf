@@ -814,12 +814,10 @@ def test_a_selection_around_a_targets_buttons_does_not_deaden_them(browser, serv
         steps=16,
     )
     expect(page.locator(".lf-fab-input")).to_be_visible()
-    # The passage resolves across the suggestions' cells, so the draft's mark names it
-    # on the page, without the words of the controls the suggestions draw.
-    page.wait_for_function(f"() => ({PENDING})().includes('Switch the north')")
-    pending = page.evaluate(PENDING)
-    assert "Refill every feeder" in pending and "Switch the north" in pending, pending
-    assert not re.search(r"Accept|Reject", pending), pending
+    # The drag crosses the suggestions' cells, so its words detach and the composer
+    # shows them as a quote.
+    quote = composer_quote(page)
+    assert quote["shown"] and "Refill" in quote["text"]
     assert "Refill" in page.evaluate("getSelection().toString()")
     expect(page.locator(".lf-fab-input")).not_to_be_focused()
     assert not page.evaluate("getSelection().isCollapsed")

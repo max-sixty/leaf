@@ -973,6 +973,7 @@ function createApplication({
     presentedControl,
     arrive: anchorTravel.arrive,
     openPageThread,
+    primaryPresentation: threadPresenter.primaryPresentation,
   });
   queueWalk = createQueueWalk({
     arriveAtRecord: items.arriveAtRecord,

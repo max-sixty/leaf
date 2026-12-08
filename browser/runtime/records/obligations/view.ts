@@ -52,7 +52,7 @@ import {
 } from "../../dom/keyboard/scopes.js";
 import { paintLocation } from "../../readings/target-paint.js";
 import { scrollBehavior } from "../../dom/motion.js";
-import { OBLIGATION_CONTROL } from "./view-elements.js";
+import { OBLIGATION_CONTROL, ON_CARD } from "./view-elements.js";
 import { ownedObligationControl } from "./answer.js";
 import { obligationIn } from "../current-target.js";
 import { PRESENTATION } from "../../readings/presentation.js";
@@ -63,6 +63,7 @@ import { regionPresenter, documentChangesAtom } from "../../state/semantic-state
 import { renderedUnder, under, upFrom, closestAcross } from "../../lib/shadow-tree.js";
 import { prepareNavigationStep } from "../history.js";
 import { showHeld } from "../thread/held-news.js";
+import { THREAD, wholeThread } from "../thread/selectors.js";
 import { threadLanding } from "../thread/placement.js";
 import {
   obligationPlace,
@@ -70,7 +71,7 @@ import {
   obligationSource,
   readObligations,
 } from "./place.js";
-import { inChrome } from "../../base/ui-marks.js";
+import { inChrome, MESSAGE_BODY } from "../../base/ui-marks.js";
 import type { ObligationRecord } from "../../state/semantic-application.js";
 import type { Arrive } from "../../dom/arrival-plan.js";
 import type { createThreadDestinations } from "../thread/destination.js";
@@ -78,20 +79,31 @@ import type { focusDestination } from "../../dom/focus.js";
 
 type Obligation = ObligationRecord;
 
+const scopeFor = (node: Element | null | undefined): Element | null => {
+  if (!node) return null;
+  const body = closestAcross(node, MESSAGE_BODY);
+  if (body) return body;
+  const thread = closestAcross(node, THREAD);
+  if (thread) return wholeThread(thread);
+  return closestAcross(node, ON_CARD);
+};
+
 // The obligation view owns contextual action routes and navigation; the keyboard presenter owns their hints.
 export function createObligationView({
   arrive,
   openPageThread,
+  primaryPresentation = () => null,
   focusForNavigation,
   presentedControl,
 }: {
   arrive: Arrive;
   openPageThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
+  primaryPresentation?: () => { owner: Element } | null;
   focusForNavigation: typeof focusDestination;
   presentedControl: (control: Element) => Element;
 }) {
-  const obligationNode = (item: Obligation | null) =>
-    item ? obligationPlace(item, readAtom(obligationsAtom)).node : null;
+  const obligationNode = (item: Obligation | null, scope?: Element | null) =>
+    item ? obligationPlace(item, readAtom(obligationsAtom), scope).node : null;
   const hasObligation = (items: readonly Obligation[], candidate: Obligation | null) =>
     Boolean(candidate && items.some((item) => item.id === candidate.id));
   const unansweredIds = () =>
@@ -102,39 +114,24 @@ export function createObligationView({
   // that node, so materialize the existing thread projection there rather than
   // narrowing the semantic inventory to what happens to be in the DOM.
   //
-  // Bulk answers reuse existing nodes and materialize only those not built yet.
-  // Explicit arrivals reveal the addressed message, then use the canonical
-  // destination policy to select and present its current reader.
+  // Explicit arrivals reveal the addressed message through the canonical destination
+  // policy and receive the exact drawn surface back as the lookup scope.
   //
   // An obligation a held turn carries has no node until its thread shows what it holds
-  // (held-news.js), which draws in the presentation after `showHeld` returns, so a
-  // widget's obligation still finding no node is materialized: the route to its message
-  // waits for that presentation (`materializeObligation`, records/thread/destination.js).
-  const obligationNodes = (item: Obligation) => ({
-    target: obligationNode(item),
-    source: obligationSource(item),
-  });
-  const reachObligation = (item: Obligation) => {
-    if (item.thread && !obligationNode(item)) showHeld(item.thread);
-    return obligationNodes(item);
-  };
-  const unbuiltMessage = (
-    item: Obligation,
-    { target, source }: ReturnType<typeof obligationNodes>,
-  ) => (!target || !source ? item.message : null);
+  // (held-news.js), so materializing releases held news before opening the message.
   async function materializeObligation(
     item: Obligation,
     message: string,
     intent: ReturnType<typeof retainUserIntent> | null = null,
-  ) {
-    reachObligation(item);
-    await openPageThread(message, {
+  ): Promise<Element | null> {
+    if (item.thread) showHeld(item.thread);
+    const shown = await openPageThread(message, {
       part: "message",
       focus: false,
       travel: false,
       ...(intent && { intent }),
     });
-    return obligationNodes(item);
+    return scopeFor(shown) ?? shown;
   }
   const answeringAll = createStateAtom<ReadonlySet<string>>(new Set());
   const bulkAnswers = new Map<string, string>();
@@ -151,9 +148,10 @@ export function createObligationView({
           obligationEntry(item)?.all !== outcome
         )
           continue;
-        const nodes = reachObligation(item);
-        const message = unbuiltMessage(item, nodes);
-        const { source } = message ? await materializeObligation(item, message) : nodes;
+        const scope = item.message
+          ? await materializeObligation(item, item.message)
+          : null;
+        const source = obligationSource(item, scope);
         // An obligation answered for all at once is a widget's, which names its tag.
         const decision = decisionFor(item.source.tag);
         if (!source || !decision) continue;
@@ -256,13 +254,15 @@ export function createObligationView({
     // obligation itself; treating that as an arrival would make an ordinary click on a chosen
     // option steal the option's own semantics.
     const answered = record;
-    const item = obligationNode(answered);
+    const item = obligationNode(answered, scopeFor(held));
     return held === item || (inChrome(held) && !under(held, item)) || hasReviewedFocus()
       ? answered
       : null;
   }
-  const currentLocationIn = (get: AtomRead) =>
-    obligationNode(currentLocationObligation(get));
+  const currentLocationIn = (get: AtomRead) => {
+    const held = focused(get);
+    return obligationNode(currentLocationObligation(get, held), scopeFor(held));
+  };
 
   // Widgets own context aliases. The obligation view selects declarations through the same current location
   // relation that maps a margin entry or thread back to its source; the generic
@@ -277,8 +277,8 @@ export function createObligationView({
         ownedObligationControl(owner, commandSource) &&
         control.getAttribute("aria-busy") !== "true",
     );
-  const actionsOf = (item: Obligation | null) => {
-    const owner = obligationSource(item);
+  const actionsOf = (item: Obligation | null, scope?: Element | null) => {
+    const owner = obligationSource(item, scope);
     return owner ? actionsFor(owner) : [];
   };
   // The answers an obligation offers, for a surface that answers it away from where it stands,
@@ -288,9 +288,13 @@ export function createObligationView({
   // Null while the obligation's source has no node, as in a thread turn not yet drawn; the
   // caller then offers the arrival instead. They are read from the page, so a view
   // reading them through `get` follows the page as it is presented (`presentDocument`).
-  function choicesOf(get: AtomRead, item: Obligation) {
+  function choicesOf(get: AtomRead, item: Obligation, scope?: Element | null) {
     get(documentChangesAtom);
-    const owner = obligationSource(item);
+    const owner =
+      obligationSource(item, scope) ??
+      (item.thread !== null
+        ? obligationSource(item, primaryPresentation()?.owner ?? null)
+        : null);
     if (!owner) return null;
     const seen = new Map<string, number>();
     return actionsFor(owner).map(
@@ -335,10 +339,11 @@ export function createObligationView({
       if (node.hasAttribute("data-lf-thread-surface")) break;
     }
     if (!root) return null;
+    const scope = scopeFor(origin);
     return {
       root,
       declarations: () => {
-        const owner = obligationSource(record);
+        const owner = obligationSource(record, scope);
         return owner
           ? commandDeclarationsWithin(owner).filter(({ source: commandSource }) =>
               ownedObligationControl(owner, commandSource),
@@ -363,7 +368,10 @@ export function createObligationView({
   // captureView writes down and the place the queue walk measures from, while a landing
   // keeps the ring's room at a scroller's edge round each box it lands on (chrome.css).
   function markHere() {
-    paintLocation(obligationNode(currentLocationObligation(readAtom)));
+    const held = focused(readAtom);
+    paintLocation(
+      obligationNode(currentLocationObligation(readAtom, held), scopeFor(held)),
+    );
   }
   // Where an arrival lands: on the obligation, which is what the scroll has just brought to
   // the top of the window and what the ring is about to name. Its controls are then the
@@ -373,9 +381,13 @@ export function createObligationView({
   // nearer widget scopes still own their local mechanics.
   // The shared arrival owns focus and its temporary tab stop. The obligation view owns which node
   // means being here, including the visible answering control of a boxless obligation.
-  function arrivalFocus(record: Obligation, review: boolean = false) {
-    const item = obligationNode(record);
-    const source = obligationSource(record);
+  function arrivalFocus(
+    record: Obligation,
+    review: boolean = false,
+    scope?: Element | null,
+  ) {
+    const item = obligationNode(record, scope);
+    const source = obligationSource(record, scope);
     if (!item) return null;
     // A boxless decided obligation can retain a zero-height layout rect after its
     // content retires. It has no visible surface to receive the return focus.
@@ -383,7 +395,7 @@ export function createObligationView({
       !source || [...item.getClientRects()].some((rect) => rect.width && rect.height)
         ? item
         : (source.querySelector(OBLIGATION_CONTROL) ??
-          actionsOf(record).map(({ control }) => presentedControl(control))[0] ??
+          actionsOf(record, scope).map(({ control }) => presentedControl(control))[0] ??
           source);
     reviewedThrough = review ? target : null;
     return target;
@@ -397,9 +409,9 @@ export function createObligationView({
   function arrivalFocusIn(container: Element) {
     const { unanswered, all, places } = readObligations(readAtom, container);
     const landingFor = (record: Obligation): Element | null => {
-      const target = arrivalFocus(record, !unansweredIds().has(record.id));
+      const target = arrivalFocus(record, !unansweredIds().has(record.id), container);
       if (target && drawn(target) && renderedUnder(target, container)) return target;
-      const inRegion = places.get(record.id) ?? obligationSource(record);
+      const inRegion = places.get(record.id) ?? obligationSource(record, container);
       return inRegion && drawn(inRegion) && renderedUnder(inRegion, container)
         ? inRegion
         : null;
@@ -514,6 +526,7 @@ export function createObligationView({
     box: Element,
     readable: (node: Element) => boolean,
     within = false,
+    scope?: Element | null,
   ) {
     return (
       whereGlidesLand(scrollersOf(region), () => {
@@ -525,7 +538,7 @@ export function createObligationView({
       (within ||
         (readable(item) &&
           readable(source) &&
-          actionsOf(record).every(({ control }) =>
+          actionsOf(record, scope).every(({ control }) =>
             readable(presentedControl(control)),
           )))
     );
@@ -552,12 +565,12 @@ export function createObligationView({
     // which renames the entry they are on (records/thread/address.js); only a successful
     // arrival commits the departure.
     const departure = prepareNavigationStep();
-    // A thread source must exist before the walk can arrive at it.
-    if (next.thread) await materializeObligation(next, next.message, mayArrive);
-    // A thread obligation uses the same retained destination as every other thread
-    // arrival. The selected reader may need to disclose a different conversation.
-    const { target } = reachObligation(next);
-    if (!mayArrive() || !target) return false;
+    // A thread source must exist before the walk can arrive at it; materializing through
+    // the thread destination returns the exact drawn surface to resolve against.
+    const scope = next.thread
+      ? await materializeObligation(next, next.message, mayArrive)
+      : null;
+    if (!mayArrive()) return false;
     // A page obligation starts at the window's head so its context comes before its control, and
     // what counts as its context is arrivalRegion's answer: the group holding it, or the
     // block holding a change set among words. Whether this
@@ -578,7 +591,7 @@ export function createObligationView({
         node: target,
         source,
         context,
-      } = obligationPlace(next, readAtom(obligationsAtom));
+      } = obligationPlace(next, readAtom(obligationsAtom), scope);
       // A widget is arrived at once its source is drawn.
       if (!target || !source) return null;
       if (inChrome(target)) {
@@ -618,6 +631,7 @@ export function createObligationView({
                     initialBox,
                     readable,
                     within,
+                    scope,
                   ),
               }
             : {},
@@ -628,9 +642,9 @@ export function createObligationView({
         if (!here) return null;
         const { target, source, box, region, landing } = here;
         const reveal = inGroup
-          ? [obligationSource(next)].filter((node) => node !== null)
+          ? [obligationSource(next, scope)].filter((node) => node !== null)
           : [];
-        const focus = arrivalFocus(next, !unansweredIds().has(next.id));
+        const focus = arrivalFocus(next, !unansweredIds().has(next.id), scope);
         // The thread's place is where a card's arrival lands, so a fold in the card
         // holding the obligation opens as one around the place would.
         if (landing) return { ...landing, reveal: [target, ...reveal], focus };

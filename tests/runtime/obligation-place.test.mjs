@@ -1064,7 +1064,7 @@ test("Source-region readObligations and readThreads file once in O(1) and preser
   assert.equal(sourceLookups(64), sourceLookups(8));
 });
 
-test("multi-copy message obligations resolve by scope, focus, and visibility", () => {
+test("multi-copy message obligations require an explicit scope and resolve per region", () => {
   document.body.innerHTML =
     '<div id="surface-a"><div class="lf-msg" data-lf-event="m1"><div class="lf-msg-body">' +
     '<div id="reply-pick"><button id="btn-a">Pick</button></div>' +
@@ -1086,17 +1086,13 @@ test("multi-copy message obligations resolve by scope, focus, and visibility", (
   const copyB = surfaceB.querySelector("#reply-pick");
   const btnB = surfaceB.querySelector("#btn-b");
   try {
+    assert.equal(obligationPlace(record, items).source, null);
+    assert.equal(obligationPlace(record, items, surfaceA).source, copyA);
+    assert.equal(obligationPlace(record, items, surfaceB).source, copyB);
     assert.equal(obligationHolding(items, btnB), record);
     const byRegion = obligationsByRegion([surfaceA, surfaceB], [record]);
     assert.deepEqual(byRegion.get(surfaceA), [record]);
     assert.deepEqual(byRegion.get(surfaceB), [record]);
-    assert.equal(obligationPlace(record, items, surfaceB).source, copyB);
-    btnB.focus();
-    assert.equal(obligationPlace(record, items).source, copyB);
-    btnB.blur();
-    copyA.checkVisibility = () => false;
-    copyB.checkVisibility = () => true;
-    assert.equal(obligationPlace(record, items).source, copyB);
   } finally {
     document.body.replaceChildren();
   }

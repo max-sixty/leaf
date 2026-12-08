@@ -29,6 +29,10 @@ import { documentRuntimeFor } from "../base/effect-runtime.js";
 
 
 
+// Works around Effect: `Equal.equals` walks a DOM node through all its getters.
+// Each match list compares as itself (above), since in Effect 4.2.0 comparing two
+// lists by value throws on the nodes their ranges hold. Removed by upgrading to
+// Effect 4.2.1, which compares ranges and nodes as themselves (Effect-TS/effect#11445).
 export const EMPTY_SEARCH_MATCHES                         = Equal.byReferenceUnsafe(
   Object.freeze([]),
 );

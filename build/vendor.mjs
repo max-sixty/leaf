@@ -261,47 +261,71 @@ const bundles = {
   // checks and hot reload, which read session storage and scan every root at each
   // mount.
   //
-  // Effect UI writes a text node's new words as its whole `data`, which collapses every
-  // Range in the node to its start: the user's selection in words a live revision kept
-  // goes, when the revision rewrites other words of the same text node
-  // (runtime/records/leaf-root.js). The adaptation writes only the run between the
-  // words the two share at either end, so a selection on either side stays put.
-  //
   // TODO(2026-12-06): Upstream each validated local Effect 4.2.0 adaptation below to
   // `Effect-TS/effect` (`dom.js`, `sharedRun.js`, `kernel.js`, `lazy.js`, and the
-  // `#11585` `Atom.batch` backport) and delete each local seam once released:
+  // `#11585` `Atom.batch` backport) and delete each local seam once released. Only the
+  // backport's gap has an upstream issue.
   //
-  // 1. `dom.js`: Effect UI creates SVG elements in the SVG namespace but omits MathML
-  //    (creating `<math>` and its descendants as XHTML), and writes attributes whenever
-  //    virtual old and new values differ even when the live DOM already holds the target
-  //    value (costing a style pass, reloading frames/media, and triggering `tests/write_watch.js`
-  //    on browser-owned attributes such as `<details open>` or `style`). Add HTML5 MathML
-  //    namespace creation, `fits`, case-preserving MathML attribute normalization (`definitionURL`),
-  //    minimal `replaceData` text writes, and a live-DOM equality guard in `setAttr` after
-  //    popover bookkeeping and URL checks (covering `style` as well as ordinary attributes).
-  // 2. `sharedRun.js` & `kernel.js`: Effect UI finds what stands above an instance by
-  //    scanning every shared owner (`above`) and every dirty instance (`renderAbove`), and
-  //    `tree.drawn` scans every reader in the tree whenever a bound child (`Component.child` /
-  //    `Component.childMany`) is placed or unplaced. Indexing owners and dirty instances by
-  //    `inst.path` (scanning all `/` prefixes including empty root paths, and preferring the
-  //    newest live owner on replacement-before-release overlap) keeps lookups `O(depth)`, and
-  //    indexing readers by their bound ancestors (`byBound` WeakMap) keeps `tree.drawn`
-  //    `O(readers inside kept)` instead of `O(total readers)`. Count guards on
-  //    `owners.add`/`delete`, `readers.add`/`delete`, `made.readers`, and `dirty.push`
-  //    fail the build if an upgrade adds one outside these seams.
-  // 3. `effect-ui-atom-batch.patch`: verbatim backport of Effect-TS/effect#11585 so
-  //    `Atom.batch` leaves unobserved lazy atoms stale until read while still rebuilding
-  //    observed atoms and atoms written during the batch (`Atom.fn` / `Atom.fnSync`).
-  // 4. `lazy.js`: call `Kernel.wake(owner.tree)` before `Kernel.settle(owner, rec, at)`.
-  //    In Effect 4.2.0, `Kernel.settle` runs `mountChild` while `tree.scheduled` is false,
-  //    causing `mountRun.schedule()` to fire every `onMount` synchronously on detached
-  //    DOM nodes before `place()` connects them. Waking first queues mounts into the
-  //    post-`place` flush so `Component.lazy` mounts always run on connected nodes.
-  // 5. `kernel.js` `settle`: `Kernel.settle` mounts a settled child outside any draw, so
-  //    the entry it pushes on the module-wide stack of children born in a draw (`born`,
-  //    which `paint` and `render` truncate) stayed for the session and kept settled
-  //    nodes alive after a revision removed them. `settle` truncates `born` as `paint`
-  //    does.
+  // Works around Effect: Effect UI creates MathML elements as XHTML.
+  //   `dom.js`: Effect UI creates SVG elements in the SVG namespace but omits MathML
+  //   (creating `<math>` and its descendants as XHTML). The seam adds HTML5 MathML
+  //   namespace creation, `fits`, and case-preserving MathML attribute normalization
+  //   (`definitionURL`). Removed by Effect UI creating MathML in its namespace (not
+  //   filed).
+  //
+  // Works around Effect: Effect UI rewrites attributes the live DOM already holds.
+  //   `dom.js`: Effect UI writes attributes whenever virtual old and new values differ,
+  //   even when the live DOM already holds the target value (costing a style pass,
+  //   reloading frames/media, and triggering `tests/write_watch.js` on browser-owned
+  //   attributes such as `<details open>` or `style`). The seam adds a live-DOM
+  //   equality guard in `setAttr` after popover bookkeeping and URL checks (covering
+  //   `style` as well as ordinary attributes). Removed by Effect UI comparing with the
+  //   live value before it writes (not filed).
+  //
+  // Works around Effect: a text write collapses every selection in the node.
+  //   `dom.js`: Effect UI writes a text node's new words as its whole `data`, which
+  //   collapses every Range in the node to its start: the user's selection in words a
+  //   live revision kept goes, when the revision rewrites other words of the same text
+  //   node (runtime/records/leaf-root.js). The seam writes only the run between the
+  //   words the two share at either end (`replaceData`), so a selection on either side
+  //   stays put. Removed by Effect UI writing only the changed run (not filed).
+  //
+  // Works around Effect: owner, dirty and reader lookups scan the whole tree.
+  //   `sharedRun.js` & `kernel.js`: Effect UI finds what stands above an instance by
+  //   scanning every shared owner (`above`) and every dirty instance (`renderAbove`),
+  //   and `tree.drawn` scans every reader in the tree whenever a bound child
+  //   (`Component.child` / `Component.childMany`) is placed or unplaced. Indexing owners
+  //   and dirty instances by `inst.path` (scanning all `/` prefixes including empty root
+  //   paths, and preferring the newest live owner on replacement-before-release overlap)
+  //   keeps lookups `O(depth)`, and indexing readers by their bound ancestors (`byBound`
+  //   WeakMap) keeps `tree.drawn` `O(readers inside kept)` instead of `O(total readers)`.
+  //   Count guards on `owners.add`/`delete`, `readers.add`/`delete`, `made.readers`, and
+  //   `dirty.push` fail the build if an upgrade adds one outside these seams. Effect
+  //   4.2.1 indexes owners by path (Effect-TS/effect#11433), so upgrading drops the
+  //   owner seams; the dirty and reader scans stay (not filed).
+  //
+  // Works around Effect: Atom.batch rebuilds kept-alive atoms nothing reads.
+  //   `effect-ui-atom-batch.patch`: verbatim backport of Effect-TS/effect#11585, the
+  //   draft fix for Effect-TS/effect#11584, so `Atom.batch` leaves unobserved lazy atoms
+  //   stale until read while still rebuilding observed atoms and atoms written during
+  //   the batch (`Atom.fn` / `Atom.fnSync`). Removed by an Effect release that carries
+  //   Effect-TS/effect#11585.
+  //
+  // Works around Effect: Component.lazy starts Mounts on detached nodes.
+  //   `lazy.js`: call `Kernel.wake(owner.tree)` before `Kernel.settle(owner, rec, at)`.
+  //   In Effect 4.2.0, `Kernel.settle` runs `mountChild` while `tree.scheduled` is
+  //   false, causing `mountRun.schedule()` to fire every `onMount` synchronously on
+  //   detached DOM nodes before `place()` connects them. Waking first queues mounts into
+  //   the post-`place` flush so `Component.lazy` mounts always run on connected nodes.
+  //   Removed by upgrading to Effect 4.2.1, whose `settle` wakes the tree first
+  //   (Effect-TS/effect#11485).
+  //
+  // Works around Effect: a settled lazy child keeps removed nodes alive.
+  //   `kernel.js` `settle`: `Kernel.settle` mounts a settled child outside any draw, so
+  //   the entry it pushes on the module-wide stack of children born in a draw (`born`,
+  //   which `paint` and `render` truncate) stays for the session and keeps settled nodes
+  //   alive after a revision removes them. `settle` truncates `born` as `paint` does.
+  //   Removed by Effect's `settle` truncating `born` (not filed).
   "effect-ui": () => ({
     out: `${assets}/vendor/effect-ui.js`,
     entryPoints: [input("entries/effect-ui/entry.mjs")],

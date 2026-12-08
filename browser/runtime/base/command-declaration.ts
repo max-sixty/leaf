@@ -102,9 +102,12 @@ const isPlainObject = (value: object) => {
   return proto === Object.prototype || proto === null;
 };
 
-/** Whether two drawn key or contribution values are equal: data by value, `Renderer.Ref`
- *  by `.key` (so `Row.at(id)` stays equal across renders), and functions or DOM nodes by
- *  identity. */
+/** Works around Effect: `Html.ref(...).at(k)` makes a new, unequal ref on each call.
+ *  Whether two drawn key or contribution values are equal: data by value, `Renderer.Ref`
+ *  by `.key` (so `Row.at(id)` stays equal across renders, though each render's call
+ *  returns a fresh object that `Equal.equals` finds unequal to the last), and functions
+ *  or DOM nodes by identity. Removed by an `at` whose refs for one key are equal, as
+ *  one on a shared prototype implementing `Equal` would be (not filed). */
 export function sameDrawn(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (isElementRef(a) && isElementRef(b)) return a.key === b.key;

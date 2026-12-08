@@ -1029,9 +1029,11 @@ export const ThreadMessages = Html.component({
 // The owners
 // ---------------------------------------------------------------------------
 
+// Works around Effect: `Equal.equals` walks a DOM node through all its getters.
 // A drawing the owner gives the component, which is new each time it presents one and
 // compares as itself: Effect UI compares props that differ by reference with
-// `Equal.equals`, which would walk the nodes and drawings its rows hold.
+// `Equal.equals`, which would walk the nodes and drawings its rows hold. Removed by
+// upgrading to Effect 4.2.1 (Effect-TS/effect#11445).
 const drawn = <D extends Drawing>(drawing: D) => Equal.byReferenceUnsafe(drawing);
 
 let nextTranscript = 0;

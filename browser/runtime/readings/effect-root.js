@@ -135,9 +135,13 @@ function documentContextFor(doc          )                  {
 
 const DEVTOOLS_KEY = Symbol.for("effect/ui/devtools");
 
+// Works around Effect: a production build attaches no DevTools to a root.
 // Reads the `MessageLog` installed on `doc.defaultView` by `@effect/ui-devtools`'s
 // `DevTools.attach()`, when a developer preview injects it. Shipped pages carry no
-// DevTools code, so this stays `undefined` outside opt-in developer previews.
+// DevTools code, so this stays `undefined` outside opt-in developer previews. Leaf
+// builds with the `production` condition, where Effect UI's `hot.devTools` returns
+// nothing. Removed by Effect UI attaching DevTools to a `Renderer.mount` root in a
+// production build when a preview asks (not filed).
 function attachedDevToolsLog(doc          )                         {
   const view = doc.defaultView;
   if (!view) return undefined;
@@ -184,8 +188,10 @@ export const mountRoot =                               (
     const devLog = attachedDevToolsLog(container.ownerDocument);
     const mounted = Renderer.mount                                                     (
       component,
+      // Works around Effect: a generic `Props` doesn't satisfy `PropsInput`.
       // Leaf's props are plain values, never an Effect that produces them, which
-      // `PropsInput` can't tell from a generic `Props`.
+      // `PropsInput` can't tell from a generic `Props`. Removed by a `PropsInput` that
+      // accepts an unconstrained type parameter (not filed).
       props                               ,
       container,
       {
@@ -196,8 +202,10 @@ export const mountRoot =                               (
     return devLog ? Effect.provideService(mounted, MessageLog, devLog) : mounted;
   });
 
-/** Runs `then` once the draw a `setProps` or `send` just started has committed, where
- *  no view transition holds the commit back (above). */
+/** Works around Effect: a root's owner hears no commit of its draws.
+ *  Runs `then` once the draw a `setProps` or `send` just started has committed, where
+ *  no view transition holds the commit back (above). Removed when `afterCommit` is
+ *  (lib/effect-helpers.js). */
 export const afterDraw =    (then                          )             =>
   Promise.resolve().then(then);
 
@@ -381,13 +389,15 @@ export function mountChrome                           (
   };
 }
 
-/** Marks every DOM node reachable through `value` (or its arrays and plain records) for
+/** Works around Effect: `Equal.equals` walks a DOM node through all its getters.
+ *  Marks every DOM node reachable through `value` (or its arrays and plain records) for
  *  reference equality with `Equal.byReferenceUnsafe`. Effect UI compares props and Mount
  *  args that differ by reference with `Equal.equals`, which walks arrays and records into
  *  what they hold and would compare two DOM nodes by every property they reach — covering
  *  the document and throwing on getters such as an SVG length's. `mountChrome` calls this
  *  before handing props to Effect UI, since chrome adopts nodes its owner keeps, such as
- *  an editor holding the user's words; a widget's props hold data. */
+ *  an editor holding the user's words; a widget's props hold data. Removed by
+ *  upgrading to Effect 4.2.1 (Effect-TS/effect#11445). */
 export function markInputNodes(value         )       {
   const seen = new WeakSet        ();
   function visit(current         )       {
@@ -479,9 +489,13 @@ export const adoptNodes = (
  *  issuing it. It places them before the draw commits, so focus the draw places finds
  *  them standing. A node that can't stand there is reported, and the view draws on.
  *
+ *
+ *  Works around Effect: a host empties an element by `textContent`, adopted nodes too.
  *  The element draws no children of its own, or always draws at least one: Effect UI
  *  empties an element whose drawn children all go (its host sets `textContent`), which
- *  would take the adopted nodes with them. */
+ *  would take the adopted nodes with them. Removed by upgrading to Effect 4.2.1, which
+ *  removes node by node where it placed only some of an element's children
+ *  (Effect-TS/effect#11444). */
 export const Adopt = Mount.make(
   "Adopt",
   { args: { nodes: Nodes }, beforeCommit: true },

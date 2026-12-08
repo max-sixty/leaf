@@ -608,14 +608,9 @@ def test_render_reads_widget_chrome_where_it_stands(
     add_test_widget(package, "lf-badge", upgrade=True)
     module = package / "widgets" / "lf-badge.js"
     source = module.read_text()
-    starter = "setup() {}"
+    starter = "  view: (h) => drawAuthored(h, h.props.children ?? []),"
     assert source.count(starter) == 1
-    module.write_text(
-        source.replace(
-            starter,
-            "setup() {\n" + BADGE_CHROME + "\n    }",
-        )
-    )
+    module.write_text(source.replace(starter, BADGE_CHROME))
     narrow = solid_png(400, 300, (235, 215, 205))
     narrow_src = f"/media/{hashlib.sha256(narrow).hexdigest()[:16]}.png"
     pair = (

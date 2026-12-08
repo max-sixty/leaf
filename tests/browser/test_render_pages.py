@@ -1273,8 +1273,10 @@ def test_a_diagram_taken_out_while_its_renderer_loads_draws_when_put_back(
 
 
 def test_a_marked_scrolling_visual_keeps_its_keyboard_focus_ring(browser, serve):
-    """A focused visual draws one ring, its own mark; entering its thread keeps the
-    mark on the same target, one outline, rather than adding a second."""
+    """A focused visual draws one whole ring. Its drawing takes focus, and the host
+    holding the section's comment stands on the same perimeter, so the comment's trace
+    there must not clip the drawing's ring to its sides. Entering its thread marks the
+    host, one outline, rather than adding a second."""
     url = serve(SCROLLING_DIAGRAM_PAGE)
     append_carried_log_record(
         serve.page_dir,
@@ -1290,13 +1292,14 @@ def test_a_marked_scrolling_visual_keeps_its_keyboard_focus_ring(browser, serve)
     page = open_page(browser, url)
     resized(page, 760, 900)
     diagram = page.locator("#flow")
-    expect(diagram).to_have_attribute("tabindex", "0")
-    diagram.focus()
-    assert diagram.evaluate("element => element.matches(':focus-visible')")
+    drawing = diagram.locator(".lf-diagram-drawing")
+    expect(drawing).to_have_attribute("tabindex", "0")
+    drawing.focus()
+    assert drawing.evaluate("element => element.matches(':focus-visible')")
     rendered(page)
     ring = current_location_ring(page)
     assert ring and ring["cuts"] == ring["covers"] == [], ring
-    expect(diagram).to_have_attribute("data-lf-mark", re.compile(r"\bfocus\b"))
+    expect(drawing).to_have_attribute("data-lf-mark", re.compile(r"\bfocus\b"))
     expect(page.locator("[data-lf-mark]")).to_have_count(1)
 
     resized(page, 1200, 900)

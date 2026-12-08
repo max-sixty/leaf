@@ -85,7 +85,12 @@ import {
 } from "../records/views.js";
 import { widgetDescriptor } from "../records/widget-descriptors.js";
 import { lazyWidgetFor } from "../records/widget-loader.js";
-import { decisionFor, registry,                       } from "../state/registry.js";
+import {
+  bindingAttributes,
+  decisionFor,
+  registry,
+
+} from "../state/registry.js";
 import {
   attachApplicationPresentation,
   attachWidgetPresentation,
@@ -269,10 +274,12 @@ const boundInputsFor = (
     if (!decl.property) continue;
     const bound = bindsInputAttrs(node.attrs, decl);
     const attrs                         = {};
-    if (bound && decl.source && node.attrs[decl.source])
-      attrs[decl.source] = node.attrs[decl.source] ;
-    if (bound && decl.reference && node.attrs[decl.reference])
-      attrs[decl.reference] = node.attrs[decl.reference] ;
+    if (bound) {
+      for (const attr of bindingAttributes(decl)) {
+        const value = node.attrs[attr];
+        if (value) attrs[attr] = value;
+      }
+    }
     entries.push({
       property: decl.property,
       bound,
@@ -443,6 +450,11 @@ function createSeatFocusHook()                {
           if (!stays || deepFocus() !== stays) restore(host);
         }
       }
+    },
+    dispose() {
+      activeOutputCaptures.delete(captureOutputs);
+      held = [];
+      captured.clear();
     },
   };
 }

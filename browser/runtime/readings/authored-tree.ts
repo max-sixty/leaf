@@ -481,6 +481,7 @@ export const setSeatRenderer = (renderer: SeatRenderer | null) => {
 export type SeatFlushHook = Readonly<{
   before: (revising: boolean) => void;
   after: () => void;
+  dispose?: () => void;
 }>;
 
 let seatFlushFactory: (() => SeatFlushHook) | null = null;
@@ -500,13 +501,14 @@ export const seatFocusSubscription = (
       if (!hook) return Stream.empty;
       return Stream.fromEffect(
         Effect.scoped(
-          Effect.andThen(
-            Renderer.onFlush({
+          Effect.gen(function* () {
+            yield* Effect.addFinalizer(() => Effect.sync(() => hook.dispose?.()));
+            yield* Renderer.onFlush({
               before: () => hook.before(consumeRevising?.() ?? false),
               after: hook.after,
-            }),
-            Effect.never,
-          ),
+            });
+            return yield* Effect.never;
+          }),
         ),
       );
     }),

@@ -22,7 +22,6 @@ import {
 import { setRuntimeRootAttribute } from "../state/root-state.js";
 import {
   applicationState,
-  attachApplicationPresentation,
   whenApplicationRegionsPresented,
 } from "../state/semantic-state.js";
 import { readWidgetOutput, type OutputScope } from "../state/widget-output.js";
@@ -47,23 +46,12 @@ const joined = new Set<string>();
 // Single writer-owned atom for the last delivered data snapshot; both `deliveredSource`
 // and `deliveredDataRead` derive from it through `get`.
 const deliveredData = createStateAtom<typeof runtime.data>(runtime.data);
-// Single presentation hold spanning `acceptData()` -> `notifyDataSubscribers()` so
-// `applicationPresented()` stays false while an accepted snapshot awaits delivery.
-let deliveryRegion: ReturnType<typeof attachApplicationPresentation> | null = null;
-let deliveryTicket: ReturnType<
-  ReturnType<typeof attachApplicationPresentation>["present"]
-> | null = null;
 
 export function acceptData(
   candidate: { version: string | null; sources: Record<string, SourceReading> },
   taken: number,
 ) {
-  const accepted = applicationState.acceptData(candidate, taken);
-  if (accepted && joined.size > 0) {
-    deliveryRegion ??= attachApplicationPresentation("data:delivery");
-    deliveryTicket ??= deliveryRegion.present();
-  }
-  return accepted;
+  return applicationState.acceptData(candidate, taken);
 }
 
 export function joinDataDelivery(...regions: string[]) {
@@ -77,9 +65,6 @@ export async function notifyDataSubscribers() {
   const snapshot = runtime.data;
   const version = snapshot.version;
   deliveredData.set(snapshot);
-  const ticket = deliveryTicket;
-  deliveryTicket = null;
-  ticket?.resolve(undefined);
   await whenApplicationRegionsPresented(
     [...joined],
     () => runtime.data.version === version,

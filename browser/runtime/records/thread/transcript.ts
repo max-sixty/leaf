@@ -1019,9 +1019,6 @@ export const ThreadMessages = Html.component({
     MatchedFold: ($, { id }) => $.emit(ThreadMessagesEvent.MatchedFold({ id })),
     FoldedAway: ($, { key }) => $.emit(ThreadMessagesEvent.Folded({ key })),
   },
-  // External updates on message-embedded widgets keep datum focus via `SeatFocus`.
-  // In-place message rewrites that replace a focused widget datum skip `revising`
-  // tracking (accepted rare path: focus inside a message widget during an agent edit).
   subscriptions: () => [seatFocusSubscription()],
   view: (h) => {
     const { drawing, commands } = h.props;

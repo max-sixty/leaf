@@ -140,6 +140,9 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
           swapped.set(a, inputCount());
         }
         for (const owner of chain.slice(0, at + 1)) {
+          // Effect UI widget hosts flush view changes from `beforematch` / `revealView`
+          // on the next microtask; reporting `pending` makes callers such as
+          // `scrollToElement` defer until `afterDraw` instead of scrolling synchronously.
           const wait =
             owner.updateComplete ??
             (isWidgetHost(owner) ? Promise.resolve() : undefined);

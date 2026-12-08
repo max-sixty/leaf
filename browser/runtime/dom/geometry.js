@@ -633,86 +633,6 @@ function sticks(
   if (Math.abs(box.bottom - footLine) <= 1) return true;
   return box.bottom > footLine && holder.bottom > box.bottom + 1;
 }
-// How far vertical sticking moves `sticky` from its own place in its holder, in client
-// pixels, zero for a box that is not sticky or stands in its own place. Its own place
-// is the one reading of a sticky box that holds at every scroll. Layout answers
-// nothing else from where the box is drawn: its client rect and `offsetTop` both
-// include the offset, and a box that stuck has lost the place it stuck from. A view
-// timeline on the box knows that place, since the timeline's range runs from it. With
-// the scrollport's end inset by all of its length, a box that sticks at its top starts
-// its range at its own top, and one that sticks at its foot ends it at its own foot,
-// counted in its scroller's scrolled content, at any scroll. Chromium and WebKit agree
-// on that reading. Where a view timeline can't say where its range starts, the shift
-// reads zero, which leaves a sticky box read where it is drawn (notes/browser-support.md,
-// "Sticky boxes' own place").
-//
-// That place leaves out the offset of every sticky box in the scroller, so for a sticky
-// box inside another in the same scroller the outer box's offset is taken off and the
-// answer is the inner box's own: a walk down the boxes adds each one's shift to those
-// around it.
-let timelineOffsets                 = null;
-// Firefox 157 lacks `ViewTimeline`; Firefox 159 builds one and throws NotSupportedError
-// on reading its `startOffset` and `endOffset`.
-function readsTimelineOffsets() {
-  if (timelineOffsets !== null) return timelineOffsets;
-  if (!("ViewTimeline" in globalThis)) return (timelineOffsets = false);
-  try {
-    void new globalThis.ViewTimeline({ subject: document.documentElement }).startOffset;
-    timelineOffsets = true;
-  } catch (error) {
-    if (!(error instanceof DOMException && error.name === "NotSupportedError"))
-      throw error;
-    timelineOffsets = false;
-  }
-  return timelineOffsets;
-}
-export function stuckShift(
-  sticky         ,
-  style                      = getComputedStyle(sticky),
-) {
-  if (style.position !== "sticky" || !readsTimelineOffsets()) return 0;
-  const own = displaced(sticky, style);
-  if (!own) return 0;
-  let outer = renderedParent(sticky);
-  for (
-    ;
-    outer?.nodeType === 1 && outer !== own.scroller;
-    outer = renderedParent(outer)
-  ) {
-    const around = getComputedStyle(outer);
-    if (around.position !== "sticky") continue;
-    own.by -= displaced(outer, around)?.by ?? 0;
-    break;
-  }
-  return Math.abs(own.by) >= 0.5 ? own.by : 0;
-}
-// How far a sticky box is drawn from its own vertical place, and the scroller that
-// place is counted in, or null where the box is not vertically stuck.
-function displaced(sticky         , style                     ) {
-  const fromStart = style.top !== "auto";
-  if (!fromStart && style.bottom === "auto") return null;
-  // In Chromium, every `ViewTimeline` stays registered on the document as a
-  // `ScrollSnapshotClient` until a full GC sweeps it; skip boxes that are not stuck
-  // before creating a timeline.
-  if (!sticks(sticky, style)) return null;
-  const timeline = new globalThis.ViewTimeline({
-    subject: sticky,
-    axis: "y",
-    inset: "0px 100%",
-  });
-  const scroller = timeline.source;
-  const range = fromStart ? timeline.startOffset : timeline.endOffset;
-  if (!scroller || !range) return null;
-  const box = sticky.getBoundingClientRect();
-  // Where the scrolled content's origin stands in the window.
-  const frame =
-    scroller === scroller.ownerDocument.scrollingElement
-      ? { top: 0 }
-      : scroller.getBoundingClientRect();
-  const origin = frame.top + scroller.clientTop - scroller.scrollTop;
-  const own = origin + range.to("px").value - (fromStart ? 0 : box.height);
-  return { by: own - box.top, scroller };
-}
 // A scroller's landing band: its shown band less the room its landings keep at each
 // edge (`landingInsets`). The chrome at the window's foot takes no room from the page,
 // so a scroller inside the page can reach under it. Where a cover stands across the
@@ -785,7 +705,7 @@ function footCover(
 // (readings/landing-scroll.js, `readingBandMoves`), and a stop is read exactly from where the
 // box is drawn, in Chromium and Firefox alike. Where a scroll goes on past it, a box's
 // own place coming back to its line or its holder's end reaching it carries the box on,
-// which only a view timeline would let a reading compute (`stuckShift`) and Firefox
+// which only a view timeline would let a reading compute and Firefox
 // can't read one; where a glide leaves a node is read there instead (scrolling.js,
 // `whereGlidesLand`). A box on its line reads as stuck there, as `stuckBox` reads it,
 // though it may stand there in its own place and leave the line when the scroll goes

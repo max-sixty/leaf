@@ -15,7 +15,10 @@
  * publishes its `text` output via `WidgetOutput`, declares its keyboard commands via
  * `Contribute` (with `escape: "inner"` while editing — zero `lfCommands` writes), draws
  * the Markdown body inside `<div data-lf-authored class="lf-draft-body lf-markdown-body">`
- * via `PaintBody`, and owns the live CodeMirror editor (`leaf-text`) inside `EditDraft`. */
+ * via `PaintBody`, and draws the open CodeMirror editor (`leaf-text`), one per opening,
+ * which `EditDraft` fills in and focuses. Save and Discard stand on the editor itself
+ * through its own `Contribute`, since keys declared on the draft come after the keys a
+ * focused text box takes (Mod+Enter among them). */
 import {
   Command,
   Component,
@@ -54,7 +57,7 @@ import {
 
 } from "/runtime/effect-widget.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
-import { actionPress, offerAttributes, offer } from "/runtime/lib/controls.js";
+import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { restArming } from "/runtime/lib/rest-arming.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
@@ -76,6 +79,9 @@ const PAUSE = 500;
 const DraftProps = Schema.Struct(widgetProps);
 const DraftModel = Schema.Struct({
   editing: Schema.Boolean,
+  // Which opening the drawn editor belongs to: each opening draws a new editor, with
+  // its own undo history.
+  opening: Schema.Number,
   // The open editor's words as of its opening and its typing's last rest, which the
   // `text` output holds while it stands.
   held: Schema.NullOr(Schema.String),
@@ -186,9 +192,14 @@ class DraftEditing {
            #send                             ;
   #args          ;
   #editor                = null;
+  // An opening waiting for the view to draw its editor.
+  #opening                                                                         =
+    null;
   #cancelSize                = null;
   #rests = 0;
   #returnMotion                                   = null;
+  // Sets where a closing fold ends, once the body it ends at stands again.
+  #foldTo                                    = null;
   #stopPressAway                      = null;
            #stops                 = [];
   #stopWatch = () => {};
@@ -332,6 +343,12 @@ class DraftEditing {
       openSaves.set(args.instanceKey, () => this.#save());
     }
     if (this.#editor) this.#editor.readOnly = !args.available;
+    if (!args.editing) this.#foldBack();
+    const editor = this.#opening && args.editing ? this.#drawnEditor() : null;
+    if (editor && this.#opening) {
+      const { text, at, arrive } = this.#opening;
+      this.#adopt(editor, text, at, arrive);
+    }
   }
 
   close() {
@@ -360,16 +377,31 @@ class DraftEditing {
     return true;
   }
 
+  // The editor the view draws while the draft is open.
+  #drawnEditor() {
+    return this.#room.querySelector        (":scope > leaf-text");
+  }
+
+  // Open the editor: the view draws it as it hears the opening, within the gesture
+  // that opens it, and this fills it in and focuses it. A recovered edit is already
+  // open as the draft first draws.
   #open(seed         , at               , arrive = true) {
     this.#returnMotion?.cancel();
     this.#returnMotion = null;
-    if (this.#editor) return;
-    const editor = offer("leaf-text", "lf-draft-edit");
-    editor.dataset.lfRuntime = "";
-    // It stands where the body did, and reads its words as the body does.
-    editor.toggleAttribute("file", true);
+    if (this.#editor || this.#opening) return;
+    const text = seed ?? this.#edit.read()?.text ?? this.#args.saved;
+    const editor = this.#args.editing ? this.#drawnEditor() : null;
+    if (editor) return this.#adopt(editor, text, at, arrive);
+    // The view draws the editor once it has heard the opening, in the microtask after
+    // the press that opened it, still within the gesture; `show` then fills it in.
+    this.#opening = { text, at, arrive };
+    if (!this.#args.editing) this.#send(DraftMessage.OpenedEditor({ text }));
+  }
+
+  #adopt(editor        , text        , at                          , arrive         ) {
+    this.#opening = null;
     const saved = this.#args.saved;
-    editor.value = seed ?? this.#edit.read()?.text ?? saved;
+    editor.value = text;
     editor.readOnly = !this.#args.available;
     editor.setAttribute("aria-label", `Edit ${this.#named()}`);
     editor.addEventListener("input", () => {
@@ -381,8 +413,6 @@ class DraftEditing {
     this.#editor = editor;
     openSaves.set(this.#args.instanceKey, () => this.#save());
     this.#watch();
-    this.#room.append(editor);
-    this.#send(DraftMessage.OpenedEditor({ text: editor.value }));
     // Its toolbar stands inside the draft, so Discard and Copy are no press away.
     this.#stopPressAway = onPressAway(
       (path) => !path.includes(this.#host),
@@ -451,32 +481,43 @@ class DraftEditing {
     this.#stopPressAway?.();
     this.#stopPressAway = null;
     const focused = this.#host.contains(document.activeElement);
-    editor.remove();
     this.#editor = null;
-    if (before !== null && this.#returnMotion && !native) {
-      const style = getComputedStyle(this.#host);
-      const bodyStyle = getComputedStyle(this.#body);
-      const chrome =
-        style.boxSizing === "border-box"
-          ? parseFloat(style.paddingBlockStart) +
-            parseFloat(style.paddingBlockEnd) +
-            parseFloat(style.borderBlockStartWidth) +
-            parseFloat(style.borderBlockEndWidth)
-          : 0;
-      const bodyHeight =
-        this.#body.getBoundingClientRect().height +
-        parseFloat(bodyStyle.marginBlockStart) +
-        parseFloat(bodyStyle.marginBlockEnd);
-      const min = parseFloat(style.minBlockSize);
-      const after = Math.max(bodyHeight + chrome, Number.isFinite(min) ? min : 0);
-      const effect = this.#returnMotion.effect;
-      if (effect instanceof KeyframeEffect) effect.setKeyframes(frames(`${after}px`));
-    }
+    // Without `calc-size`, the fold ends at the body's height, which it has once the
+    // view has taken the editor away (`show`).
+    const returning = this.#returnMotion;
+    if (before !== null && returning && !native)
+      this.#foldTo = (bodyHeight) => {
+        const effect = returning.effect;
+        if (effect instanceof KeyframeEffect) effect.setKeyframes(frames(bodyHeight));
+      };
+    // The view takes the editor away as it hears the close.
+    this.#send(DraftMessage.ClosedEditor({ focused }));
     this.#watch();
     clearTimeout(this.#rests);
     this.#rests = 0;
     this.#arming.reset();
-    this.#send(DraftMessage.ClosedEditor({ focused }));
+  }
+
+  // The height the draft folds back to once its editor has gone.
+  #foldBack() {
+    const fold = this.#foldTo;
+    this.#foldTo = null;
+    if (!fold) return;
+    const style = getComputedStyle(this.#host);
+    const bodyStyle = getComputedStyle(this.#body);
+    const chrome =
+      style.boxSizing === "border-box"
+        ? parseFloat(style.paddingBlockStart) +
+          parseFloat(style.paddingBlockEnd) +
+          parseFloat(style.borderBlockStartWidth) +
+          parseFloat(style.borderBlockEndWidth)
+        : 0;
+    const bodyHeight =
+      this.#body.getBoundingClientRect().height +
+      parseFloat(bodyStyle.marginBlockStart) +
+      parseFloat(bodyStyle.marginBlockEnd);
+    const min = parseFloat(style.minBlockSize);
+    fold(`${Math.max(bodyHeight + chrome, Number.isFinite(min) ? min : 0)}px`);
   }
 
   #save() {
@@ -532,11 +573,19 @@ const EditDraft = Mount.makeStream(
     ),
 );
 
-const draftKeys = (
-  instanceKey        ,
-  editing         ,
-  failed         ,
-)                      => ({
+// Discard, from the open editor or from the draft's toolbar.
+const discardRow = (instanceKey        ) => ({
+  id: "draft.cancel",
+  reach: "in an open draft editor",
+  keys: ["Escape"],
+  control: Mark.at("cancel"),
+  decision: true,
+  title: "Discard",
+  keep: keepFor(instanceKey),
+});
+
+// The draft's own keys, which stand on the draft wherever the user is in it.
+const draftKeys = (instanceKey        , editing         )                      => ({
   title: "On a draft",
   ...(editing ? { escape: "inner"          } : {}),
   rows: [
@@ -547,6 +596,15 @@ const draftKeys = (
       decision: true,
       title: "Edit",
     },
+    ...(editing ? [discardRow(instanceKey)] : []),
+  ],
+});
+
+// The open editor's keys, on the editor itself, so they come before the keys a text
+// box takes.
+const editorKeys = (instanceKey        , failed         )                      => ({
+  title: "In a draft editor",
+  rows: [
     {
       id: "draft.save",
       reach: "in an open draft editor",
@@ -555,15 +613,7 @@ const draftKeys = (
       decision: true,
       title: failed ? "Retry" : "Save",
     },
-    {
-      id: "draft.cancel",
-      reach: "in an open draft editor",
-      keys: ["Escape"],
-      control: Mark.at("cancel"),
-      decision: true,
-      title: "Discard",
-      keep: keepFor(instanceKey),
-    },
+    discardRow(instanceKey),
   ],
 });
 
@@ -609,21 +659,26 @@ export const Draft = Html.component({
 }).make({
   // Words the draft store holds open an editor on them as the draft first draws, so
   // the first `text` the draft holds is already theirs.
-  init: ($) => ({
-    editing: false,
-    held: draft(draftKeyOf($.props.id)).read()?.text ?? null,
-    submitted: null,
-    failed: false,
-    typing: false,
-    pointed: false,
-    dressed: null,
-  }),
+  init: ($) => {
+    const held = draft(draftKeyOf($.props.id)).read()?.text ?? null;
+    return {
+      editing: held !== null,
+      opening: 0,
+      held,
+      submitted: null,
+      failed: false,
+      typing: false,
+      pointed: false,
+      dressed: null,
+    };
+  },
   subscriptions: ({ props, model }) =>
     readingOf(props.state).saved === model.dressed ? [] : [HoldPresentation("body")],
   update: {
     Dressed: ($, { text }) =>
       $.model.dressed === text ? $ : $.evolve({ dressed: text }),
-    OpenedEditor: ($, { text }) => $.evolve({ editing: true, held: text }),
+    OpenedEditor: ($, { text }) =>
+      $.evolve({ editing: true, opening: $.model.opening + 1, held: text }),
     ClosedEditor: ($, { focused }) => {
       const closed = $.evolve({
         editing: false,
@@ -682,21 +737,42 @@ export const Draft = Html.component({
       .attr("data-lf-gen", "1")
       .attr("data-lf-copy", "Markdown")
       .attr("aria-busy", submitted !== null ? "true" : undefined)
-      .onMount(Contribute({ keys: draftKeys(instanceKey, editing, failed) }))
+      .onMount(Contribute({ keys: draftKeys(instanceKey, editing) }))
       .children(
         body,
-        h.div.class("lf-draft-room").onMount(
-          EditDraft({
-            saved,
-            available,
-            draft: draftKey,
-            instanceKey,
-            editing,
-            submitted,
-            failed,
-            typing,
-          }),
-        ),
+        h.div
+          .class("lf-draft-room")
+          .onMount(
+            EditDraft({
+              saved,
+              available,
+              draft: draftKey,
+              instanceKey,
+              editing,
+              submitted,
+              failed,
+              typing,
+            }),
+          )
+          .children(
+            // The open editor, which stands where the body did and reads its words as
+            // the body does (`file`). Its keys stand on it, so they come before the
+            // keys a text box takes (`EditDraft` fills it in and focuses it).
+            editing
+              ? h
+                  .el("leaf-text")
+                  .key(`edit-${model.opening}`)
+                  .attrs(offerAttributes("leaf-text", "lf-draft-edit"))
+                  .attr("data-lf-runtime", "")
+                  .attr("file", "")
+                  .onMount(
+                    // `h.el` types its node as unknown; the keys stand on an element.
+                    Contribute({
+                      keys: editorKeys(instanceKey, failed),
+                    })                                          ,
+                  )
+              : null,
+          ),
         // A refused save's status stands in the toolbar, before its marks, so saying it
         // moves no words either.
         h.div

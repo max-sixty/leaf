@@ -82,18 +82,10 @@ const EmitFnRef = strictRef                                                     
     v === undefined || typeof v === "function",
 );
 
-const RenderAuthoredFnRef = strictRef
-
- (
-  (v)                                                            =>
-    v === undefined || typeof v === "function",
-);
-
 const SeatedBoxProps = Schema.Struct({
   innerProps: Schema.Any,
   quietWords: Schema.String,
   authoredChildren: Schema.optional(SourceNodes),
-  renderAuthored: Schema.optional(RenderAuthoredFnRef),
   commitSeq: Schema.optional(Schema.Number),
   onSettled: Schema.optional(FnRef),
   onFailure: Schema.optional(FailureFnRef),
@@ -118,7 +110,6 @@ export const renderFailureWithAuthored =      (
   cause         ,
   authoredChildren                        = [],
   mount                                    ,
-  renderAuthored                                         ,
 )        => {
   const reason = Cause.isCause(cause) ? Cause.squash(cause) : cause;
   const baseBox = h.div
@@ -127,9 +118,7 @@ export const renderFailureWithAuthored =      (
     .attr("role", "alert");
   const errorBox = mount ? baseBox.onMount(mount) : baseBox;
   return contents(h, [
-    ...(renderAuthored
-      ? renderAuthored(h)
-      : (drawSource(h, authoredChildren)             )),
+    ...(drawSource(h, authoredChildren)             ),
     errorBox.children(`<${tag}> failed: ${describeFailure(reason)}`),
   ]);
 };
@@ -142,7 +131,6 @@ const callMountedComponent = (
   tag        ,
   authoredChildren                       ,
   onEmit                                             ,
-  renderAuthored                                                        ,
 )        => {
   const invoke
 
@@ -165,14 +153,7 @@ const callMountedComponent = (
     }),
     onFailure: (failure) => BoxMsg.Failed({ cause: failure.cause }),
     fallback: (result) =>
-      renderFailureWithAuthored(
-        h,
-        tag,
-        result.cause,
-        authoredChildren,
-        undefined,
-        renderAuthored,
-      ),
+      renderFailureWithAuthored(h, tag, result.cause, authoredChildren),
   });
 };
 
@@ -219,7 +200,6 @@ export function wrapSeatedBox(tag        , Inner                         ) {
           tag,
           h.props.authoredChildren ?? [],
           h.props.onEmit,
-          h.props.renderAuthored,
         ),
       ]);
     },

@@ -972,12 +972,13 @@ const SeatHostMount = Mount.make(
     }),
 );
 
+// While a widget loads, its authored children stand inert, with every view but the
+// open one hidden as the loaded widget will hide them.
 const drawSeatAuthored = <Msg>(
   h: Html.H<Msg>,
   node: SourceElement,
   authoredChildren: readonly SourceNode[],
   activeView: string | null | undefined,
-  inert: boolean,
 ): readonly unknown[] => {
   const memberSelector = registry[node.tag]?.views?.members;
   return authoredChildren.map((child) => {
@@ -986,17 +987,10 @@ const drawSeatAuthored = <Msg>(
       memberSelector &&
       activeView !== undefined &&
       matchesSourceSelector(child, memberSelector);
-    if (!isMember)
-      return inert
-        ? drawSource(h, child, { attrs: { inert: "" } })
-        : drawSource(h, child);
+    if (!isMember) return drawSource(h, child, { attrs: { inert: "" } });
     const isOpen = activeView !== null && sourceViewMemberId(child) === activeView;
     return drawSource(h, child, {
-      attrs: {
-        "data-lf-view": "",
-        hidden: isOpen ? undefined : "",
-        ...(inert ? { inert: "" } : {}),
-      },
+      attrs: { "data-lf-view": "", hidden: isOpen ? undefined : "", inert: "" },
     });
   });
 };
@@ -1030,13 +1024,7 @@ const SeatWaiting = Html.component({
   view: (h) =>
     contents(
       h,
-      drawSeatAuthored(
-        h,
-        h.props.node,
-        h.props.authoredChildren,
-        h.props.activeView,
-        true,
-      ),
+      drawSeatAuthored(h, h.props.node, h.props.authoredChildren, h.props.activeView),
     ),
 });
 
@@ -1045,14 +1033,15 @@ const drawInertAuthored = (
   node: SourceElement,
   authoredChildren: readonly SourceNode[],
   activeView: string | null | undefined,
-) => contents(h, drawSeatAuthored(h, node, authoredChildren, activeView, true));
+) => contents(h, drawSeatAuthored(h, node, authoredChildren, activeView));
 
+// A failed widget will draw no strip or control to reach a hidden view, so its fallback
+// draws every authored child as written, with no view hidden.
 const drawSeatFailure = (
   h: Html.H<typeof SeatMsg.Type>,
   controller: SeatController,
   node: SourceElement,
   authoredChildren: readonly SourceNode[],
-  activeView: string | null | undefined,
   cause: unknown,
   commitSeq: number,
 ) =>
@@ -1062,7 +1051,6 @@ const drawSeatFailure = (
     cause,
     authoredChildren,
     SeatStatusMount({ controller, error: cause, commitSeq }) as never,
-    (innerH) => drawSeatAuthored(innerH, node, authoredChildren, activeView, false),
   );
 
 const SeatInner = Html.component({
@@ -1096,7 +1084,6 @@ const SeatInner = Html.component({
         controller,
         node,
         derived.authoredChildren,
-        derived.activeView,
         derived.inputError,
         derived.commitSeq,
       );
@@ -1122,14 +1109,6 @@ const SeatInner = Html.component({
           innerProps: derived.props,
           quietWords: derived.quietWords,
           authoredChildren: derived.authoredChildren,
-          renderAuthored: (innerH) =>
-            drawSeatAuthored(
-              innerH,
-              node,
-              derived.authoredChildren,
-              derived.activeView,
-              false,
-            ),
           commitSeq: derived.commitSeq,
           onSettled: controller.onCommitted,
           onFailure: controller.onWaitingOrFailed,
@@ -1142,7 +1121,6 @@ const SeatInner = Html.component({
                 controller,
                 node,
                 derived.authoredChildren,
-                derived.activeView,
                 result.cause,
                 derived.commitSeq,
               )

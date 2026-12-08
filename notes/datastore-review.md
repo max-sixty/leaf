@@ -14,10 +14,11 @@ children to file readers, while `lf-options-addition.js` materializes option nod
 the browser. The registry limits a creating action to the child's id and words; it
 cannot yet create a record with several fields.
 
-Position records preserve both the container and the gap between units. The
-`recorded_state` reading compares the container and nearest preceding unit shared by
-both documents, so `page check` detects a same-container reorder that contradicts the
-user's move. `tests/*/test_interact_document.py` exercises both that case and later
+Position records preserve both the container and the gap between units. When a
+revision reorders a container the user moved units in, `projection.translated_ranks`
+places each standing move right after the nearest unit before it that the revision
+still authors, and the revision records those ranks (`StateProjection.ranks`).
+`tests/model/test_interact_document.py` exercises that translation and later
 revisions that must retain the recorded order.
 
 No bundled widget's state unit now names an external record, such as a file path,

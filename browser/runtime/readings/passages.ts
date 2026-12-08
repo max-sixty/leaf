@@ -176,7 +176,14 @@ import {
   presentDocument,
   presentDocumentReaders,
 } from "../state/semantic-state.js";
-import { CONTEXT, PHRASING, TEXT_BLOCK, marks } from "../state/kernel-facts.js";
+import {
+  CLOSING,
+  CONTEXT,
+  OPENING,
+  PHRASING,
+  TEXT_BLOCK,
+  marks,
+} from "../state/kernel-facts.js";
 import { DATA_BODY } from "./syntax.js";
 import {
   EDGE,
@@ -270,8 +277,9 @@ type Settlements = ReadonlyMap<string, { tag: string; retires: readonly string[]
 // stamps that relation, owner by owner, into `$decisions` (Python's
 // `registry.contract.stamp_decisions`). Which outcome stands is the application's
 // reading of the log and this tab's own gestures, so the readings take it from the
-// publisher, as `paintSettlements` does, and never back from the mark that paint
-// leaves: a mark a module wrote where the log decided nothing silences no words.
+// publisher, as each widget's `Seat` does (host/widget-seat.js,
+// `applyRetiredChildren`), and never back from the mark that paint leaves: a mark a
+// module wrote where the log decided nothing silences no words.
 //
 // `settlements` is that reading per holder id: its tag, and the tags its outcome
 // in force retires.
@@ -1331,9 +1339,19 @@ export function drawsWithin(element: Element, visibility: boolean = true) {
 const SKIP_NAMED_TAGS = new Set(["template", "script", "style", "noscript"]);
 const CHROME_CLASS = /\b(?:lf-ui|lf-chrome)\b/;
 
+// An element's edge outside any text block, where the page reading reads a space unless
+// a closing or opening mark stands beside it (segment-text.js, `shownApart`), as a chip
+// meets the title after it.
+const EDGE_MARK = "\u0000";
+const EDGES = new RegExp(`${EDGE_MARK}+`, "g");
+
 function sourceNamedText(node: SourceElement, settled: Settlements): string {
   const parts: string[] = [];
-  const visit = (child: SourceNode, activeRetired: readonly string[] | null) => {
+  const visit = (
+    child: SourceNode,
+    activeRetired: readonly string[] | null,
+    inTextBlock: boolean,
+  ) => {
     if (typeof child === "string") {
       parts.push(child);
       return;
@@ -1351,7 +1369,8 @@ function sourceNamedText(node: SourceElement, settled: Settlements): string {
       return;
     }
     const block = !PHRASING.has(child.tag) && !registry[child.tag]?.inline;
-    if (block) parts.push(" ");
+    const edge = block ? " " : inTextBlock ? "" : EDGE_MARK;
+    parts.push(edge);
     if (child.markup !== undefined) {
       const scratch = document.createElement(child.tag);
       scratch.innerHTML = child.markup;
@@ -1360,14 +1379,25 @@ function sourceNamedText(node: SourceElement, settled: Settlements): string {
     } else {
       const own = child.attrs.id ? settled.get(child.attrs.id) : undefined;
       const nextRetired = own && own.tag === child.tag ? own.retires : activeRetired;
-      for (const grand of child.children) visit(grand, nextRetired);
+      const within = inTextBlock || BLOCK_TAGS.has(child.tag);
+      for (const grand of child.children) visit(grand, nextRetired, within);
     }
-    if (block) parts.push(" ");
+    parts.push(edge);
   };
   const own = node.attrs.id ? settled.get(node.attrs.id) : undefined;
   const startRetired = own && own.tag === node.tag ? own.retires : null;
-  for (const child of node.children) visit(child, startRetired);
-  return parts.join("").replace(/\s+/g, " ").trim();
+  const inTextBlock = BLOCK_TAGS.has(node.tag);
+  for (const child of node.children) visit(child, startRetired, inTextBlock);
+  return parts
+    .join("")
+    .replace(/\s+/g, " ")
+    .replace(EDGES, (run, at: number, text: string) =>
+      CLOSING.has(text[at + run.length] ?? "") || OPENING.has(text[at - 1] ?? "")
+        ? ""
+        : " ",
+    )
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 // The words that name an element: what the author wrote there, less a popover's, such

@@ -54,7 +54,6 @@ export type LazySeatedBox = ((
       innerProps: Readonly<Record<string, unknown>>;
       quietWords: string;
       authoredChildren: readonly SourceNode[];
-      renderAuthored?: (h: Html.H<any>) => readonly unknown[];
       commitSeq: number;
       onSettled: () => void;
       onFailure: (cause: unknown) => void;

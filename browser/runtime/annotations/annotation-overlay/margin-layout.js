@@ -36,18 +36,20 @@
 
    Rows follow scrolled content through CSS-anchor carriers, lanes and cut frames
    (`margin-carriers.js`). A row that quotes a passage follows its words, which a box
-   inside the target can scroll, and is withheld as they leave its view (`wordsShown`).
+   inside the target can scroll, and is withheld once they leave its view (`wordsShown`).
    Layout owners announce same-size view rearrangements with `lf-layout`; resize
    observation covers the target's layout siblings and ancestors, including a bounded
    region whose outer height stayed fixed.
-   Rows whose targets scroll with
-   the document stand in the root lane; each
-   bounded reading region (one whose body scrolls on its own) gets a lane of its own,
-   cut to what that region shows, and across to the rail for a bounded block in the
-   column's flow. A target or its rendered part leaving
-   withholds the row before the next paint; layout withholds it when its region or a
-   closed box (`closedOver`, such as a closed disclosure, unchosen tab, or hidden deck
-   card) hides it, or the top layer holds it (`unshown`).
+   Rows whose targets scroll with the document stand in the root lane; each bounded
+   reading region and plain vertical scroll box (`verticalScroller`) gets a lane of its
+   own, cut to what that box shows (and across to the rail for a bounded block in the
+   column's flow), so CSS clips rows scrolled out of its view with no per-scroll layout
+   pass while `standsWithheld` answers visibility on demand. Non-lane scrollers
+   (horizontal scroll boxes and scrollers inside a target) and scaled boxes where engines
+   misplace anchors (`scrollMisplacesAnchors`) lay out again at `scrollend`. A target or
+   its rendered part leaving withholds the row before the next paint; layout withholds it
+   when a closed box (`closedOver`, such as a closed disclosure, unchosen tab, or hidden
+   deck card) hides it, or the top layer holds it (`unshown`).
 
    A control carries its label as a native descendant. This owner chooses its place
    before CSS reveals it and clears that readiness while the label is inactive, so a
@@ -65,13 +67,14 @@ import {
   clippedRect,
   scrollsContent,
   shellRight,
+  shownBand,
   shownExtent,
+  verticalScroller,
 } from "../../dom/geometry.js";
 import {
   closedOver,
   nativeLayerHolding,
   openRoot,
-  skipped,
   skipper,
   composedParentNode,
   renderedParent,
@@ -90,7 +93,7 @@ import {
   rowPlacement,
   shiftedPin,
 } from "./margin-placement.js";
-import { clamp, overlaps, shifted, union } from "../../lib/rect.js";
+import { clamp, shifted, union } from "../../lib/rect.js";
 import {
   passageBoxes,
   rangeContext,
@@ -103,10 +106,9 @@ import { offerActionElement } from "../../lib/controls.js";
 import { LAYOUT } from "../../lib/widget-events.js";
 import { registry } from "../../state/registry.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
-import { anchorBox, anchorHolder } from "../../dom/css-anchors.js";
+import { scrollMisplacesAnchors } from "../../dom/css-anchors.js";
 import { inChrome } from "../../base/ui-marks.js";
 import {
-  EVERYWHERE,
   SURFACES,
   clearFolded,
   pinSeating,
@@ -119,10 +121,10 @@ import {
   isCarrier,
   laneOf,
   paintCarrier,
-  placeCarriedRows,
   readCarriersAndRegions,
   targetBox,
 } from "./margin-carriers.js";
+
 
 
 
@@ -236,15 +238,8 @@ const rows = new Map                         ();
 // A contents target's first shown part can leave while its declaration remains.
 // Withhold its row at the mutation checkpoint, before another frame can paint it.
 const anchors = new WeakMap                      ();
-// The rows withheld now that a scroll can bring back, kept where they are withheld, so
-// a scroll of the document, which carries every other row, reads only these again
-// (`scheduleStirReading`). A row withheld because its target is gone, skipped, or inside
-// a closed box comes back only with a pass, so a scroll reads none of those.
-const withheldRows = new Set             ();
-function withhold(row             , on         , scrollReturns = on) {
+function withhold(row             , on         ) {
   row.classList.toggle("lf-withheld", on);
-  if (scrollReturns) withheldRows.add(row);
-  else withheldRows.delete(row);
 }
 // The boxes whose size can move a row, which the layer's one observer (`layer.sizes`)
 // watches: each target's ancestors and their siblings, each lane's scroller, and,
@@ -322,55 +317,6 @@ let layer               = null;
 
 // The page's sideways scroll as the last pass placed rows.
 let laidOutScrollX = 0;
-// Where the last pass stood each row it placed, as offsets from what carries it: its
-// carrier's anchor, as the pass measured it (`anchorBox`), on the axes the carrier
-// follows it (`across` where both, the window's left edge otherwise), or, for a row in
-// the root lane, the document's origin, and whether the pass kept it `level` with its
-// passage's lines (`targetShown`); and where the box it stands by stood (`subject`),
-// from the same origin on both axes (`subjectMoved`).
-const standsBy = new WeakMap
-
-
-
-
-
-
-
-
-
-
-
- ();
-// Where `row` stands now, by those offsets from where what carries it stands now: the
-// place the browser moved it to in the frame that scrolled it, which reading the row's own
-// box finds a frame late (`scheduleStirReading`). Null where the pass placed it nowhere,
-// or its anchor has left.
-function standsNow(row             ) {
-  const by = standsBy.get(row);
-  if (!by || (by.anchor && !anchorHolder(by.anchor).isConnected)) return null;
-  const at = by.anchor && anchorBox(by.anchor);
-  const top = at ? at.top : -scrollY;
-  const left = at ? (by.across ? at.left : 0) : -scrollX;
-  return {
-    top: top + by.top,
-    bottom: top + by.bottom,
-    right: left + by.right,
-    level: by.level,
-  };
-}
-
-// Whether the box `row` stands by, `subject` now, has moved from where the pass stood the
-// row by it, measured from what carries the row: a transform moves words without
-// layout, and carries the row with them only where it stands in a carrier anchored to
-// them, in an engine whose anchors follow transforms (Chromium and WebKit).
-function subjectMoved(row             , subject         ) {
-  const by = standsBy.get(row);
-  if (!by || (by.anchor && !anchorHolder(by.anchor).isConnected)) return false;
-  const at = by.anchor && anchorBox(by.anchor);
-  const top = subject.top - (at ? at.top : -scrollY);
-  const left = subject.left - (at ? at.left : -scrollX);
-  return Math.abs(top - by.subject.top) > 1 || Math.abs(left - by.subject.left) > 1;
-}
 
 // The margin follows `main` or, on a page without one, the body.
 export const marginColumn = () => layoutBox() || document.body;
@@ -567,9 +513,8 @@ export function syncMarginContentLayout(changed         ) {
 }
 
 // The layer's root lane, where rows whose targets scroll with the document stand, and one
-// lane per bounded reading region, keyed by the box that scrolls it. A scroll anywhere
-// but the document's may take a target out of view or bring it back, so it is heard once,
-// here, rather than per lane: a table or a board scrolled sideways is no lane of its own.
+// lane per bounded reading region or plain vertical scroll box, keyed by the box that
+// scrolls it.
 export function mountMarginLayer(root             , projection             ) {
   layer = { root, projection, lanes: new Map(), sizes: sizeObserver(layoutMovedPage) };
   seatings.clear();
@@ -586,17 +531,27 @@ export function mountMarginLayer(root             , projection             ) {
   });
   onCurrentLocation((node) => {
     const row = node && closestAcross(node, ROW);
-    if (row instanceof HTMLElement && standsBy.get(row)?.carried) layoutMarginRows();
+    if (row instanceof HTMLElement && seatings.get(row)?.moved) layoutMarginRows();
   });
   hearTargetChanges(document);
   watchScrolls((source) => {
     if (!source) return;
     if (source === pageScroller) afterScript(refreshWindow);
     else if (!inChrome(source)) pageMoved = pass;
-    stirred.add(source);
-    scheduleStirReading();
   });
-  watchScrollEnds((box) => placeCarriedRows(box, scheduleMarginLayout));
+  watchScrollEnds((box) => {
+    if (inChrome(box)) return;
+    if (box === pageScroller) {
+      if (scrollX !== laidOutScrollX && hasVerticalCarriers()) scheduleMarginLayout();
+      return;
+    }
+    // A vertical scroller with a lane of its own carries and clips its rows in CSS.
+    // Re-lay out only when anchors misplace on scroll (scaled slides in Firefox) or
+    // when a non-lane scroller (horizontal scroll box, or scroller inside a target)
+    // scrolled a row's subject.
+    if (layer?.lanes.has(box) ? scrollMisplacesAnchors(box) : hasRowIn(box))
+      scheduleMarginLayout();
+  });
 }
 
 // A row's face redrawn. The projection draws a row whenever what it shows changes, and a
@@ -756,14 +711,13 @@ function hearTargetChanges(root                       ) {
   // no resize and no mutation after the one that started it, which was read at the old
   // value: a reveal.js fragment, whose `visibility` turns visible only after the
   // transition's first frame, or a slide moved out of the box that clips it. So the rows
-  // under a box whose transition or animation ends are read again as a scroll's are, and,
+  // under a box whose transition or animation ends are laid out again, and,
   // as the motion may have carried words or controls past a pin beside it whose record
   // read them where they started, earlier readings are stale (`seatings`).
   const settled = ({ target }       ) => {
     if (!(target instanceof Element) || inChrome(target)) return;
     pageMoved = pass;
-    stirred.add(target);
-    scheduleStirReading();
+    if (hasRowIn(target)) scheduleMarginLayout();
   };
   root.addEventListener("transitionend", settled);
   root.addEventListener("animationend", settled);
@@ -805,29 +759,39 @@ function reach(
   return right;
 }
 
-// Whether the row holding `node` is withheld because its target doesn't show: a scroll
-// carried it out of view, or the document hides it. The row is not gone, so what hangs
-// from it, its card or its keyboard stop, waits for it to come back.
-export const standsWithheld = (node         ) => Boolean(node.closest(".lf-withheld"));
+// Whether the row holding `node` is withheld because its target is hidden or clipped
+// outside its scroller's lane. The row is not gone, so what hangs from it, its card or
+// its keyboard stop, waits for it to come back.
+export function standsWithheld(node         , clips            = new Map()) {
+  const row = node.closest             (ROW);
+  if (!row) return false;
+  if (row.classList.contains("lf-withheld")) return true;
+  if (!layer) return false;
+  const lane = laneOf(row, layer);
+  if (lane === layer.root) return false;
+  for (const [scroller, owned] of layer.lanes) {
+    if (owned !== lane) continue;
+    const band = shownBand(scroller);
+    const clip = band && clippedRect(band, scroller, clips, pageScroller);
+    if (!clip) return true;
+    const box = row.getBoundingClientRect();
+    return (
+      box.top < clip.top - 1 ||
+      box.top >= clip.bottom ||
+      (row.dataset.lfPlace === "pin" &&
+        (box.right <= clip.left || box.right > clip.right + 1))
+    );
+  }
+  return false;
+}
 
-// Where `part` of `row`, or the row itself, is painted. A carried row's own box reads a
-// frame late after a scroll (`scheduleStirReading`), so it is read where the row stands
-// now (`standsNow`). Any other row's box is where it is painted.
-export function paintedBox(part             , row                    ) {
-  const box = part.getBoundingClientRect();
-  const options = row && isCarrier(row.parentElement) ? rows.get(row) : null;
-  const target = options?.anchor() ?? null;
-  if (!row || !target?.isConnected || skipped(target)) return box;
-  const stands = standsNow(row);
-  if (!stands) return box;
-  const own = part === row ? box : row.getBoundingClientRect();
-  const across = row.dataset.lfPlace === "pin" ? stands.right - own.right : 0;
-  return new DOMRect(
-    box.x + across,
-    box.y + stands.top - own.top,
-    box.width,
-    box.height,
-  );
+// Whether any registered row's subject sits inside `box`.
+function hasRowIn(box         ) {
+  for (const options of rows.values()) {
+    const from = (options.point() ? null : wordsStart(options)) ?? options.anchor();
+    if (from?.isConnected && renderedUnder(from, box)) return true;
+  }
+  return false;
 }
 
 // A pass for a change that may have moved the page.
@@ -951,9 +915,7 @@ export function unregisterMarginRow(row             ) {
   registered.delete(row);
   restyled.delete(row);
   seatings.delete(row);
-  standsBy.delete(row);
   anchors.delete(row);
-  withheldRows.delete(row);
   pushes.delete(row);
   clearFolded(row);
   scheduleRowLayout();
@@ -966,84 +928,12 @@ function setStyle(row         , property        , value               ) {
   else inlineStyle(row).setProperty(property, value);
 }
 
-// Whether a row has somewhere to stand: its target is drawn (`visibleTargetParts`), its
-// scrollers leave some of it in view — the pane that scrolls it, a table or board it has
-// been scrolled sideways out of, or a scroller inside the shadow tree it anchors through,
-// which can take the target away while the host it anchors through still shows — and
-// the row itself stands inside what those scrollers show. `stands` is where the row
-// stands: a rail row's top is its target's, and a pin's is its seat, which may lie above
-// or beside its target. Its top line counts, since a row standing above a pane's top
-// would be clipped by its lane and still take the keyboard, and for a pin its right edge
-// too: a card half past a board's edge would stand its pin outside the board, beside
-// nothing and past the page. A pin not yet seated passes `stands` null, and is asked
-// again once it is. `extent` is what shows of the target, or of the passage a row
-// quotes (`wordsShown`), and none where its scrollers show none. A pin kept `level`
-// with its passage's lines stands somewhere only while its middle stands beside what
-// shows of them: a scroll that carries it past them answers no here, and the pass that
-// answer brings seats it by the first line that still shows.
-const targetShown = (
-  target         ,
-  scroller         ,
-  extent            ,
-  stands
-
-
-
-
-          ,
-  bands           ,
-) => shownWithin(targetView(target, scroller, bands), extent, stands);
-// What the target's scrollers leave of the window across it, or null where no part of it
-// is drawn there (`targetShown`), read once for a row and asked again of its seat.
-// When the row's subject is scrolled by a reading region inside `target` (such as a
-// captured document's listing), clip to that region's band as `pinSeating` does, without
-// tightening against non-region clips inside `target`.
-function targetView(target         , scroller         , bands           ) {
-  const shown = (part         ) =>
-    clippedRect(part.getBoundingClientRect(), part, bands, pageScroller);
-  if (!visibleTargetParts(target).some(shown)) return null;
-  if (scroller !== pageScroller && renderedUnder(scroller, target))
-    return clippedContents(EVERYWHERE, scroller, bands, pageScroller);
-  return clippedRect(EVERYWHERE, target, bands, pageScroller);
-}
-function shownWithin(
-  view            ,
-  extent            ,
-  stands
-
-
-
-
-          ,
-) {
-  if (!extent || !view || !overlaps(extent, view)) return false;
-  if (!stands) return true;
-  if (stands.level) {
-    const middle = (Number(stands.top) + Number(stands.bottom)) / 2;
-    return middle >= extent.top - 1 && middle <= extent.bottom + 1;
-  }
-  return (
-    Number(stands.top) >= view.top - 1 &&
-    (stands.right === undefined || stands.right <= view.right + 1)
-  );
-}
-
 const pushes = new Map                     ();
 // The layout pass each row came at (`arrivals`). One shared order seats held rows
 // first, then earlier arrivals, across both postures. Each row takes the room left
 // by final rectangles already seated: news moves nothing already seated.
 let pass = 0;
 let came = new Map              ();
-// A scroll inside anything but the document moves its rows in the frame that scrolls
-// them. What it can change is which of them still have somewhere to stand, and whether
-// each still stands by its subject where the engine carries an anchor another distance
-// than the words move, as Firefox does inside a scaled box (dom/css-anchors.js). So only
-// rows under a box that scrolled are read again, once a frame, and a row that changes
-// answer, or whose subject has left it (`subjectMoved`), brings the whole pass, which
-// places it, scrollers inside shadow trees included. A transition or animation ending is
-// read the same way (`hearTargetChanges`).
-const stirred = new Set         ();
-let stirReading = 0;
 
 // Read a stale band when `watchScrolls` hears a scroll into it. Leaf hears instant
 // scroll writes in their task. The browser can paint before delivering a scroll event
@@ -1056,73 +946,6 @@ function refreshWindow() {
     top > readWindow.bottom
   )
     layoutMarginRows();
-}
-
-function scheduleStirReading() {
-  if (stirReading) return;
-  stirReading = nextRender(() => {
-    stirReading = 0;
-    const boxes = [...stirred];
-    stirred.clear();
-    if (
-      boxes.includes(pageScroller) &&
-      scrollX !== laidOutScrollX &&
-      hasVerticalCarriers()
-    ) {
-      scheduleMarginLayout();
-      return;
-    }
-    const bands            = new Map();
-    // The document carries ordinary rows and their lanes together, and scrolls every
-    // target, so its scroll alone reads again only the rows it may bring back.
-    const documentOnly = boxes.every((box) => box === pageScroller);
-    for (const row of documentOnly ? [...withheldRows] : [...rows.keys()]) {
-      const options = rows.get(row);
-      const target = options?.anchor();
-      if (!options || !target?.isConnected) continue;
-      const withheld = row.classList.contains("lf-withheld");
-      // A box inside the target that scrolls a passage's words moves them too.
-      const from = (options.point() ? null : wordsStart(options)) ?? target;
-      const moving =
-        documentOnly ||
-        boxes.some((box) => {
-          for (let at              = from; at; at = renderedParent(at))
-            if (at === box) return true;
-          return false;
-        });
-      if (!moving) continue;
-      if (!withheld && documentOnly) continue;
-      if (withheld && unshown(target, options)) continue;
-      const words = quotedBoxes(options);
-      const start = words.length ? wordsStart(options) : null;
-      // A transform that moved the row's subject brings the pass, which stands the row
-      // by it again.
-      const point = options.point();
-      const subject =
-        point?.getBoundingClientRect() ??
-        words[0] ??
-        targetBox(target).getBoundingClientRect();
-      const moved = subjectMoved(row, subject);
-      if (!withheld && moved) {
-        scheduleMarginLayout();
-        return;
-      }
-      // The row's own box is not read: a carried row's box is read a frame late
-      // after a scroll, which is not where it is painted. A row withheld because its
-      // seat scrolled out while its target still overlaps the view keeps its `standsBy`
-      // reading, so scrolls past a tall target stay quiet until the seat returns.
-      const now = moved ? null : standsNow(row);
-      const stands = now && (row.dataset.lfPlace === "pin" ? now : { top: now.top });
-      const scroller = enclosingScroller(point ?? start ?? target);
-      const extent = start
-        ? union(wordsShown(words, start, bands, pageScroller))
-        : shownExtent(target);
-      if (targetShown(target, scroller, extent, stands, bands) === withheld) {
-        scheduleMarginLayout();
-        return;
-      }
-    }
-  });
 }
 
 export function layoutMarginRows() {
@@ -1211,19 +1034,13 @@ function keptSeating(row             , options            , context             
   if (!now) return null;
   const y = now.top + windowY - (read.subject.top + frame.y);
   const bandShift = frame.y + y - windowY;
-  const stands = standsBy.get(row);
-  const seatShift = y - (seating.moved?.y ?? 0) - windowY;
   if (
     !outsideWindow(
-      Math.min(
-        now.top,
-        seating.band.top + bandShift,
-        (stands?.top ?? Infinity) + seatShift,
-      ),
+      Math.min(now.top, seating.band.top + bandShift, seating.seatTop + bandShift),
       Math.max(
         now.bottom,
         seating.band.bottom + bandShift,
-        (stands?.bottom ?? -Infinity) + seatShift,
+        seating.seatBottom + bandShift,
       ),
     )
   )
@@ -1351,7 +1168,10 @@ function readRows(layer       , context             ) {
       row,
       at,
     });
-    const scroller = enclosingScroller(at);
+    const region = enclosingScroller(at);
+    const scroller =
+      (renderedUnder(target, region) && verticalScroller(target, bands, region)) ||
+      region;
     const rootLane = scroller === pageScroller;
     const box = anchor.getBoundingClientRect();
     const whole = shownExtent(target);
@@ -1375,7 +1195,7 @@ function readRows(layer       , context             ) {
     const line = point?.getBoundingClientRect() ?? words[0];
     const top =
       extent && line ? clamp(line.top, extent.top, extent.bottom) : extent?.top;
-    const besideRail = railBeside(scroller);
+    const besideRail = railBeside(region);
     const size = stands && besideRail ? railEntrySize() : 0;
     const place = rowPlacement({
       railStands: stands,
@@ -1384,8 +1204,7 @@ function readRows(layer       , context             ) {
       railInner,
       half: size / 2,
     });
-    const view = targetView(target, scroller, bands);
-    const shown = shownWithin(view, extent, place === "pin" ? null : { top });
+    const shown = Boolean(extent && visibleTargetParts(target).length);
     reads.push({
       row,
       options,
@@ -1404,7 +1223,6 @@ function readRows(layer       , context             ) {
       box,
       subject: line ?? box,
       extent,
-      view,
       top,
       carrier: null,
       cuts: [],
@@ -1425,8 +1243,7 @@ function writePostures(
 ) {
   for (const { row, target, shown, place } of reads) {
     if (keeping.has(row)) continue;
-    if (!shown) standsBy.delete(row);
-    withhold(row, !shown, !shown && Boolean(target));
+    withhold(row, !shown);
     if (!target) continue;
     if (row.dataset.lfPlace !== place) {
       // A push in one posture says nothing of where the row stands in the other.
@@ -1474,6 +1291,10 @@ function solveSeating(
     }
     const box = read.row.getBoundingClientRect();
     seatedFaces.set(read.row, { width: box.width, height: box.height });
+    // Keep a seat the user is holding. Focus moving into a carried row could hold
+    // its stale seat before the pass has checked it.
+    const held =
+      pushes.has(read.row) && holding.has(read.row) && !seatings.get(read.row)?.moved;
     return {
       key: read.row,
       rect: {
@@ -1484,32 +1305,13 @@ function solveSeating(
         top: read.top,
         bottom: read.top + box.height,
       },
-      // Keep a seat the user is holding. Focus moving into a carried row could hold
-      // its stale seat before the pass has checked it.
-      held:
-        pushes.has(read.row) &&
-        holding.has(read.row) &&
-        !standsBy.get(read.row)?.carried,
+      held,
+      ...(read.place === "pin" && held ? { holding: box } : {}),
       came: came.get(read.row),
       pushed: pushes.get(read.row),
       read,
     };
   });
-  // Read retained pin footprints once for their posture solver. The shared seating
-  // order retains held rows before either posture takes any remaining room.
-  for (const entry of placed) {
-    const stands =
-      entry.read.place === "pin" && entry.held && standsNow(entry.read.row);
-    if (!stands) continue;
-    const width = entry.rect.right - entry.rect.left;
-    const height = entry.rect.bottom - entry.rect.top;
-    entry.holding = {
-      left: stands.right - width,
-      right: stands.right,
-      top: stands.top,
-      bottom: stands.top + height,
-    };
-  }
   pinSeating(placed, { bands, shell, pinInset, documentScrolls });
   // A record no row of this pass seats is dropped with its row's seat.
   const taken = new Set(placed.map(({ key }) => key));
@@ -1550,12 +1352,11 @@ function writeLayout(
   for (const row of pushes.keys()) if (!taken.has(row)) pushes.delete(row);
   // What the next pass may seat this row from without reading it (`seatings`), where the
   // row is one that keeps a record: a record read afresh this pass, or the one it kept.
-  const recordSeating = (entry           , withheld         ) => {
+  const recordSeating = (entry           , seatTop        , seatBottom        ) => {
     const { key: row, read } = entry;
     const keeps =
       documentScrolls &&
       !holding.has(row) &&
-      !withheld &&
       read.scroller === pageScroller &&
       !read.carrier &&
       !read.cuts.length;
@@ -1565,6 +1366,8 @@ function writeLayout(
         frame: { x: windowX, y: windowY },
         read,
         home: entry.home ?? entry.rect,
+        seatTop,
+        seatBottom,
         pin: entry.pin ?? null,
         fold: entry.fold ?? null,
         band: entry.band ,
@@ -1572,25 +1375,9 @@ function writeLayout(
         moved: null,
       });
   };
-  // A pin seated beside its target can stand outside what its pane shows though the
-  // target is inside it, so a seated pin is withheld by where it stands. Every pin is
-  // read before any row is written: a read after a write lays the page out again, once
-  // per row. A row seated from its record reads what the record read, where the scroll
-  // since has carried it.
   const seated = placed.map((entry) => {
     const { key: row, rect, read, visualLeft, step = 0, push = 0 } = entry;
-    const { dx = 0, dy = 0 } = entry;
-    const now = (box     ) => (dx || dy ? shifted(box, dx, dy) : box);
     const top = rect.top + push;
-    const level = read.place === "pin" && Boolean(read.preformatted && read.words);
-    const withheld =
-      read.place === "pin" &&
-      !shownWithin(read.view && now(read.view), now(read.extent), {
-        top,
-        bottom: rect.bottom + push,
-        right: rect.right,
-        level,
-      });
     return {
       entry,
       row,
@@ -1599,45 +1386,14 @@ function writeLayout(
       push,
       left: (visualLeft ?? rect.left) + step,
       top,
-      level,
-      withheld,
-      subject: now(read.subject),
     };
   });
-  for (const {
-    entry,
-    row,
-    rect,
-    read,
-    push,
-    left,
-    top,
-    level,
-    withheld,
-    subject,
-  } of seated) {
+  for (const { entry, row, rect, read, push, left, top } of seated) {
     const carried = Boolean(entry.kept?.moved);
     if (carried && !outsideWindow(top, rect.bottom + push))
       afterScript(layoutMarginRows);
     pushes.set(row, push);
-    if (read.place === "pin") withhold(row, withheld);
-    const across = read.axes === "xy";
-    const at = read.carrierPaint?.box;
-    const fromTop = at ? at.top : -windowY;
-    standsBy.set(row, {
-      anchor: at ? read.carrier : null,
-      across,
-      top: top - fromTop,
-      bottom: rect.bottom + push - fromTop,
-      right: rect.right - (at ? (across ? at.left : 0) : -windowX),
-      level,
-      carried,
-      subject: {
-        top: subject.top - fromTop,
-        left: subject.left - (at ? at.left : -windowX),
-      },
-    });
-    recordSeating(entry, withheld);
+    recordSeating(entry, top, rect.bottom + push);
     if (read.carrierPaint) {
       paintCarrier(read.carrierPaint);
       setStyle(row, "margin-left", layoutPx(left));
@@ -1667,7 +1423,6 @@ function layoutMountedRows(layer       ) {
     bands: context.bands,
     shell: context.shell,
     stands: context.stands,
-    railBeside,
   });
   arrangeLanesAndCarriers(layer, reads, regions);
   if (rows.size) geometry.add(document.body).add(context.main);

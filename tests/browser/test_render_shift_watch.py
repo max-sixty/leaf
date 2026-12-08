@@ -4342,6 +4342,21 @@ CARRIED_ROW_BESIDE_PRIVATE = CARRIED_ROW.replace(
 <div id="carrier"''',
     1,
 )
+# The same row carried through an inner scroll box, whose wheel scroll moves its
+# anchor one frame ahead of Chrome's anchor-positioned carrier.
+CARRIED_ROW_IN_SCROLLER = """<!doctype html><body style="margin:0">
+<div id="scroller" style="height:160px;width:300px;overflow:auto">
+<div style="height:600px"><p id="anchor" style="margin-top:40px;anchor-name:--words">Words</p></div></div>
+<div id="carrier" style="position:fixed;position-anchor:--words;left:0;top:0;width:0;height:0;display:grid;grid-template:0px/0px;position-visibility:always">
+<button id="row" style="grid-area:1/1;align-self:start;justify-self:start;margin-left:320px">Row</button></div>
+<div id="pulse" style="position:fixed;left:0;top:220px;width:10px;height:10px;transition:transform 0.2s linear"></div>
+<script>function place(by = 0) {
+  const at = anchor.getBoundingClientRect().top;
+  carrier.style.top = `calc(anchor(top) - ${at}px)`;
+  row.style.marginTop = `${at + by}px`;
+}
+place();
+scroller.scrollTop = 200;</script>"""
 
 
 @pytest.mark.parametrize(
@@ -4353,6 +4368,8 @@ CARRIED_ROW_BESIDE_PRIVATE = CARRIED_ROW.replace(
         ("twice", "row", "document"),
         ("smooth", "", "document"),
         ("smooth", "row", "document"),
+        ("long_run", "", "scroller"),
+        ("long_run", "row", "scroller"),
         ("step", "", "part"),
         ("step", "row", "part"),
         ("twice", "", "part"),
@@ -4365,13 +4382,15 @@ def test_a_carried_row_keeps_its_anchor_s_lagging_scroll(browser, scroll, fault,
     """Chrome carries a box anchored to scrolled words a frame after the scroll, so a
     frame callback can read the words moved and the row not yet. A row its script places
     again in that frame, by the same offset from the words, a row whose words scroll
-    again before it catches up, and a row through a smooth scroll no input makes, are
-    credited, whether the words stand in the document or in a shadow tree the document
-    names through `::part()`, and beside a shadow tree's private anchor of the same name;
-    a row placed elsewhere still fails."""
+    again before it catches up, a row through a smooth scroll no input makes, and a
+    carried row whose inner-scroller catch-up stays inside a multi-frame run past paint
+    checkpoints are credited, whether the words stand in the document or in a shadow tree
+    the document names through `::part()`, and beside a shadow tree's private anchor of
+    the same name; a row placed elsewhere still fails."""
     page = browser.new_page()
     fixture = {
         "document": CARRIED_ROW,
+        "scroller": CARRIED_ROW_IN_SCROLLER,
         "part": CARRIED_ROW_IN_PART,
         "private": CARRIED_ROW_BESIDE_PRIVATE,
     }[tree]
@@ -4399,6 +4418,26 @@ def test_a_carried_row_keeps_its_anchor_s_lagging_scroll(browser, scroll, fault,
             })""",
             int(moved),
         )
+    elif scroll == "long_run":
+        # A wheel scroll in an inner scroller leaves the carried row behind its anchor
+        # on the input-owned frame (`run.from`), while a wheel-owned transition keeps
+        # the subsequent non-input `run` open past paint checkpoints (`retire`);
+        # retaining the frame before `run.from` preserves the one-frame lag credit.
+        page.evaluate(
+            """by => {
+              window.__done = new Promise((done) => {
+                scroller.addEventListener('wheel', () => {
+                  pulse.style.transform = 'translateX(40px)';
+                  if (by) setTimeout(() => place(by), 80);
+                  pulse.addEventListener('transitionend', () => done(), {once: true});
+                }, {once: true});
+              });
+            }""",
+            int(moved),
+        )
+        page.mouse.move(50, 50)
+        page.mouse.wheel(0, -200)
+        page.evaluate("() => window.__done")
     else:
         page.evaluate(
             """by => new Promise((done) => {

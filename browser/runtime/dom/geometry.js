@@ -1580,6 +1580,19 @@ export const clippedContents = (
   clips           ,
   stop          ,
 ) => clipped(box, holder, clips, true, true, stop);
+// The innermost ancestor short of `stop` whose vertical user scrollport overflows and
+// carries `item`, skipping ancestors an out-of-flow box escapes (`clipWalk`).
+export function verticalScroller(item         , clips           , stop          ) {
+  return (
+    clipWalk(item, clips, false, stop).cuts.find(
+      ({ box, scrolls }) =>
+        scrolls &&
+        box.scrollHeight > box.clientHeight &&
+        box.namespaceURI !== "http://www.w3.org/2000/svg" &&
+        userScrollport(getComputedStyle(box).overflowY),
+    )?.box ?? null
+  );
+}
 function clipped(
   box     ,
   item         ,

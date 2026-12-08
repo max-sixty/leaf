@@ -103,6 +103,7 @@ where a package answers with the browser's own call instead.
 | What the page shows where the glides under way land, each box put back within the task                | `dom/scrolling.js` `whereGlidesLand`                                                   |
 | How far a scroll of a box carries a node, which a sticky box around it rides only to its line         | `dom/geometry.js` `carried`                                                            |
 | Whether a box scrolls, for a script or for the user                                                   | `dom/geometry.js` `scrollContainer`, `userScrollport`                                  |
+| The innermost box scrolling a node vertically, past out-of-flow escapes                               | `dom/geometry.js` `verticalScroller`                                                   |
 | The box an input scrolls, along the chain native scrolling follows                                    | `readings/scroll-containers.js` `inputScroller`, `scrollChainOf`                       |
 | Which axes a box clips                                                                                | `lib/rect.js` `clippingAxes`                                                           |
 | How far a box translated along an axis, excluding in-place growth or shrink                           | `lib/rect.js` `carriedBy`                                                              |

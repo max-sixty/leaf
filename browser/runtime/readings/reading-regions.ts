@@ -60,10 +60,8 @@
 
    A region can show one subject of several in turn, as a trace's saved tree shows one
    checkpoint's elements at a time. Its owner calls `showReadingSubject(body, subject)`
-   before it replaces the body's contents, which tells watchers the subject shown is
-   `leaving`, and calls the step it returns once the new contents stand, which tells
-   them the new one is `showing`, so a continuity owner keeps the reader's place in each
-   subject and returns them to it.
+   once the new subject's contents stand, so a continuity owner keeps the reader's
+   recorded place in the leaving subject and returns them to theirs in the new one.
 
    `onReadingInput` tells a reader where the user explicitly clicked. It includes
    unfocusable words, which update the reading region without a focus arrival, and a
@@ -115,9 +113,6 @@ type RegionRegistration = ReadingRegion & {
   scroller: Element | null;
   width: number | null | undefined;
   away: boolean;
-  // The latest move to another subject whose showing is still to be said
-  // (`showReadingSubject`).
-  move: object | null;
 };
 type RegionTarget = string | ReadingRegion | Element | null | undefined;
 export type RegionShift =
@@ -125,7 +120,7 @@ export type RegionShift =
   | { region: null; band: number };
 type CompositionTransition = { owner: Element; regions: ReadingRegion[] };
 export type ReadingTransition =
-  | { phase: "leaving" | "showing"; region: ReadingRegion }
+  | { phase: "subject"; region: ReadingRegion; previous: string | null | undefined }
   | { phase: "shift"; shifted: RegionShift[] }
   | (CompositionTransition &
       (
@@ -228,7 +223,6 @@ export function registerReadingRegion({
     scroller: null,
     width: null,
     away: false,
-    move: null,
   };
   const stopReaching = reachReadingScroller(body, onReach);
   regions.set(id, region);
@@ -296,25 +290,15 @@ export function syncLayoutRegion() {
       });
 }
 
-// Move a region to another subject (see the header): the subject it shows is leaving
-// now, and the returned step says the new one is showing, once its contents stand. A
-// box that is no region's body, or a region already on `subject`, has no place to
-// move, so its step does nothing. Only the region's latest move says its showing, once
-// and while the region stands: an earlier step would return the reader to a place in
-// contents that no longer show.
+// Announce that a region now shows `subject` (see the header). A box that is no
+// region's body, or a region already on `subject`, does nothing.
 export function showReadingSubject(body: Element, subject: string | null) {
   readMarks();
   const region = byBody.get(body)?.find(current);
-  if (!region || region.subject === subject) return () => {};
-  notify({ phase: "leaving", region: regionRecord(region) });
+  if (!region || region.subject === subject) return;
+  const previous = region.subject;
   region.subject = subject;
-  const move = (region.move = {});
-  return () => {
-    readMarks();
-    if (region.move !== move || !current(region)) return;
-    region.move = null;
-    notify({ phase: "showing", region: regionRecord(region) });
-  };
+  notify({ phase: "subject", region: regionRecord(region), previous });
 }
 
 export const readingRegion = (id: string | null | undefined) => {

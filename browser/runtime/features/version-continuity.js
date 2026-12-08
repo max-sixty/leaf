@@ -816,24 +816,19 @@ export function createVersionContinuity({
     return region;
   }
 
-  // A subject leaving keeps the reader's place in it, read now where the region's own
-  // box scrolls it, on screen or not; the one showing returns them to theirs. Neither
+  // When a region switches subject, keep the reader's last recorded place for the
+  // subject leaving and restore the place saved for the subject showing. Neither
   // waits on a composition around it, which restores where the reader is in what shows
   // rather than which subject shows.
-  function showSubject(phase                       , region               ) {
-    const box = region.body;
-    const own = regionForBox(box) && box.checkVisibility();
-    if (phase === "leaving") {
-      if (own) recordPlaces([box]);
-      const place = places.get(region.id);
-      if (!place) return;
+  function showSubject(region               , previous                           ) {
+    const place = places.get(region.id);
+    if (place) {
       let subjects = subjectPlaces.get(region.id);
       if (!subjects) {
         subjects = new Map();
         subjectPlaces.set(region.id, subjects);
       }
-      subjects.set(region.subject, place.reading);
-      return;
+      subjects.set(previous, place.reading);
     }
     holds.delete(region.id);
     const reading = subjectPlaces.get(region.id)?.get(region.subject);
@@ -849,12 +844,14 @@ export function createVersionContinuity({
       choices: scrollChoices(),
       inputs: inputCount(),
     });
-    if (own) restorePlace(reading, regionForBox(box));
+    const box = region.body;
+    const owner = regionForBox(box);
+    if (owner && box.checkVisibility()) restorePlace(reading, owner);
   }
 
   function readingRegionTransition(transition                   ) {
-    if ("region" in transition) {
-      showSubject(transition.phase, transition.region);
+    if (transition.phase === "subject") {
+      showSubject(transition.region, transition.previous);
       return;
     }
     // Announced from a resize observer's delivery; restoring there could reveal a

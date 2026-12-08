@@ -22,7 +22,6 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { focusDestination } from "/runtime/widget-api.js";
-import { afterCommit } from "/runtime/lib/effect-helpers.js";
 import { rankAt } from "/runtime/lib/rank.js";
 
 const ENTRY = "lf-test-entry";
@@ -99,7 +98,6 @@ const FocusEntry = Command.make(
       const refs = yield* Renderer.Refs;
       const box = Option.getOrNull(yield* refs.lookup(ListRef));
       const host = box?.closest("lf-test-list");
-      yield* afterCommit;
       const entry = host?.querySelector(`#${CSS.escape(unit)}`);
       if (entry instanceof HTMLElement) focusDestination(entry, "move");
       return Component.noop;

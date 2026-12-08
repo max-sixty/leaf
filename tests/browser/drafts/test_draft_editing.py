@@ -219,7 +219,7 @@ The morning starts at nine. Read the [setup guide](https://example.com/setup) fi
 
 Two paragraphs stand a ` gap ` apart.
 
-- one **bold** item
+- one  **bold** item
 - a second with `inline`
 
 ```
@@ -360,7 +360,11 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
     stands its blocks as the field draws its rows, a line apart for each source line
     it draws nothing for, against the page's own spacing rules, which this page sets.
     A link's definition, a setext heading's underline and a bare item marker above
-    its words are rows in the field, which the prose stands as lines of space."""
+    its words are rows in the field, which the prose stands as lines of space.
+
+    The prose draws a run of spaces between words as one space, where the field drew
+    each, moving the words after it right on opening. While the caret is away from
+    the run, the field hides all but one of its spaces."""
     url = serve(
         leaf_page(
             "Draft faces",
@@ -390,7 +394,7 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
             "first",  # The word after the link also catches room taken by its mark.
             "Two",
             "apart",  # After a code span its padding spaces stand in, one each side.
-            "bold",
+            "bold",  # After a run of spaces, which the prose draws as one.
             "inline",
             "leaf",
             "pnpm",

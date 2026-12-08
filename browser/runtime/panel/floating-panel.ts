@@ -235,13 +235,9 @@ import {
   type PanelUiState,
 } from "./panel-state.js";
 import { contentTop, createBoxMotionController } from "./box-motion-controller.js";
-import { createMenuController, type MenuReading } from "./menu-controller.js";
+import { createMenuController } from "./menu-controller.js";
 import { createThreadsController } from "./threads-controller.js";
-import {
-  createQueueController,
-  tabLabel,
-  type QueueReading,
-} from "./queue-controller.js";
+import { createQueueController, tabLabel } from "./queue-controller.js";
 import { createFieldController, passing, pressReading } from "./field-controller.js";
 import { createPanelThreadController } from "./panel-thread-controller.js";
 import {
@@ -289,12 +285,11 @@ import {
   pressLed,
   currentLocationIn,
 } from "../dom/focus.js";
-import { holdFocus } from "../dom/focus-holds.js";
 import { letGo, openLayer } from "../dom/focus-layers.js";
 import { onPressAway, pressRecords } from "../dom/press.js";
 import { counted } from "../lib/words.js";
 import { coarsePointer } from "../base/pointer.js";
-import { afterSettling, holdRendering } from "../base/rendering.js";
+import { afterSettling } from "../base/rendering.js";
 import { sizeObserver } from "../lib/frame-pass.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
@@ -411,25 +406,33 @@ export function createFloatingPanel({
   mountPoint.style.display = "contents";
   const { registry } = documentRuntimeFor(mountPoint.ownerDocument);
   const store = createPanelStore(mountPoint.ownerDocument);
-  // Follows trail and nomination transitions to keep On Me's seated items across views
-  // opened over it (`onQueueTransition`, which only updates `seated` when leaving `queue`
-  // so no draw of `queue` reads a stale seat) and to synchronously supersede an in-flight
-  // primary-reader nomination pass.
+  // Follows panel store transitions to sync On Me seating, track reply exits, and
+  // supersede stale thread nominations.
   let observedState = store.peek();
   registry.subscribe(store.atom, (next) => {
     const prev = observedState;
     observedState = next;
-    if (next.trail !== prev.trail)
-      onQueueTransition(prev.trail.at(-1), next.trail.at(-1), next.trail);
+    if (next.trail !== prev.trail) {
+      onQueueTransition(prev.trail.at(-1), next.trail.at(-1), prev.trail, next.trail);
+      if (
+        prev.trail.at(-1)?.thread &&
+        !next.trail.at(-1)?.thread &&
+        editorSeat.contains(replyOutlet) &&
+        currentLocationIn(readAtom, editorSeat) &&
+        !activeSearch(next)
+      )
+        pendingLeaveReply = true;
+    }
     const prevNom = panelNominationKey(prev);
     if (prevNom !== null && panelNominationKey(next) !== prevNom)
       supersedePresentation();
   });
   const mountedAtom = createStateAtom(false, { registry });
   const pointerState = createStateAtom<"out" | "in" | "corner">("out", { registry });
+  const hasPointerAtom = Atom.make((get) => get(pointerState.atom) !== "out");
   const longDraftAtom = createStateAtom(false, { registry });
   const getTrail = () => store.peek().trail;
-  const getQueueTab = () => store.peek().queueTab;
+  const getQueueTab = (get: AtomRead = readAtom) => get(store.atom).queueTab;
   const shownThreadAtom: Atom.Atom<string | null> = Atom.make((get) => {
     const key = get(store.trailAtom).at(-1)?.thread;
     return key ? (threadNamed(key, get(threadStateAtom))?.id ?? null) : null;
@@ -494,11 +497,8 @@ export function createFloatingPanel({
         return;
       case "PressedTab":
         refit();
-        Atom.batch(() => {
-          if (event.tab === "threads")
-            store.dispatch({ _tag: "SettleThreads", keys: [] });
-          onTab(event.tab);
-        });
+        store.dispatch({ _tag: "SettleThreads", keys: [] });
+        onTab(event.tab);
         return;
       case "TurnedTab": {
         onTab(event.tab);
@@ -550,14 +550,7 @@ export function createFloatingPanel({
   // The leaf's count keeps its room even when empty; a count arriving moves nothing
   // beside it. The corner mark presses the fold command's row, as the menu does, so
   // its press is announced and logged like the key's.
-  type PanelFrame = {
-    openingId: number;
-    props: FloatingPanelProps;
-    menuSeats: MenuReading["seats"];
-    queueReading: QueueReading | null;
-  };
-  let onPageSeatOpening = 0;
-  function panelProps(get: AtomRead): PanelFrame {
+  function panelProps(get: AtomRead): FloatingPanelProps {
     get(panelFocusedAtom);
     const state = get(store.atom);
     const top = state.trail.at(-1) ?? null;
@@ -589,78 +582,65 @@ export function createFloatingPanel({
           ? { kind: "text", text: "Selection" }
           : null;
     const expanded = expandedNow(top, words, state, get);
-    const stage = top ? stageProps(top, state, get) : null;
     const threadState = top?.thread ? get(threadStateAtom) : null;
     return {
-      openingId: state.openingId,
-      props: {
-        rest: folded ? "mark" : "row",
-        // The row's More room mark stands while the draft runs long or while the non-thread
-        // field is wide; search takes no draft and a thread view carries Expand in its head.
-        long:
-          (get(longDraftAtom.atom) || expanded) && !search && top?.view !== "thread",
-        // Only the page field competes with the seated annotation composer. An open
-        // view already keeps that seat out, regardless of what its reply field says.
-        offers: !top && !search && reading.offers,
-        asks: statusModel.asks,
-        corner: get(pointerState.atom) === "corner",
-        resolved: Boolean(
-          top?.thread &&
-          (state.threadHead?.resolved ??
-            (threadState && threadOf(top, threadState)?.resolved)),
-        ),
-        head: top ? headProps(top, closeAtFoot, search, state, get) : null,
-        joinedNotice: joinedNoticeProps(get),
-        stage: stage?.props ?? null,
-        controls: top && closeAtFoot ? controlsProps(top, search, state, get) : null,
-        expanded,
-        activeEditor: top?.thread ? replyOutlet : pageEditor().box,
-        searchMode: search,
-        searchPrompt: SEARCH_PROMPTS[search || "threads"],
-        query: state.query,
-        queryEdit: state.queryEdit,
-        mode,
-        modePreview: search
-          ? searchLabel
-          : selection && !stanceName
-            ? wordsText(reading.words)
-            : null,
-        exit: exit ? { label: exit.label, disabled: Boolean(exit.disabled) } : null,
-        leaf: {
-          name: [
-            folded ? "Unfold Leaf" : LEAF_PRESSES[leafOpens(reading, get)],
-            leafMarks(onUser, news, kept),
-            statusModel.summary,
-          ]
-            .filter(Boolean)
-            .join(" · "),
-          tone: statusModel.tone || "",
-          expanded: folded ? null : onViewStands(state),
-        },
-        badges: {
-          unseen: errorsWaiting(reading, get),
-          news,
-          newsOnUser,
-          kept,
-          onUser,
-        },
-        peek: peekProps(folded, get),
-        callbacks: panelCallbacks,
+      rest: folded ? "mark" : "row",
+      // The row's More room mark stands while the draft runs long or while the non-thread
+      // field is wide; search takes no draft and a thread view carries Expand in its head.
+      long: (get(longDraftAtom.atom) || expanded) && !search && top?.view !== "thread",
+      // Only the page field competes with the seated annotation composer. An open
+      // view already keeps that seat out, regardless of what its reply field says.
+      offers: !top && !search && reading.offers,
+      asks: statusModel.asks,
+      corner: get(pointerState.atom) === "corner",
+      resolved: Boolean(
+        top?.thread &&
+        (state.threadHead?.resolved ??
+          (threadState && threadOf(top, threadState)?.resolved)),
+      ),
+      head: top ? headProps(top, closeAtFoot, search, state, get) : null,
+      joinedNotice: joinedNoticeProps(get),
+      stage: top ? stageProps(top, state, get) : null,
+      controls: top && closeAtFoot ? controlsProps(top, search, state, get) : null,
+      expanded,
+      activeEditor: top?.thread ? replyOutlet : pageEditor().box,
+      searchMode: search,
+      searchPrompt: SEARCH_PROMPTS[search || "threads"],
+      query: state.query,
+      queryEdit: state.queryEdit,
+      mode,
+      modePreview: search
+        ? searchLabel
+        : selection && !stanceName
+          ? wordsText(reading.words)
+          : null,
+      exit: exit ? { label: exit.label, disabled: Boolean(exit.disabled) } : null,
+      leaf: {
+        name: [
+          folded ? "Unfold Leaf" : LEAF_PRESSES[leafOpens(reading, get)],
+          leafMarks(onUser, news, kept),
+          statusModel.summary,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        tone: statusModel.tone || "",
+        expanded: folded ? null : onViewStands(state),
       },
-      menuSeats: stage?.menuSeats ?? null,
-      queueReading: stage?.queueReading ?? null,
+      badges: {
+        unseen: errorsWaiting(reading, get),
+        news,
+        newsOnUser,
+        kept,
+        onUser,
+      },
+      peek: peekProps(folded, get),
+      callbacks: panelCallbacks,
     };
   }
-  const initialFrame: PanelFrame = {
-    openingId: 0,
-    props: initialPanelProps(panelCallbacks),
-    menuSeats: null,
-    queueReading: null,
-  };
-  const panelFrameAtom = Atom.make((get) =>
-    get(mountedAtom.atom) ? panelProps(get) : initialFrame,
+  const initialProps = initialPanelProps(panelCallbacks);
+  const panelPropsAtom = Atom.make((get) =>
+    get(mountedAtom.atom) ? panelProps(get) : initialProps,
   );
-  const panelPropsAtom = Atom.make((get) => get(panelFrameAtom).props);
   // A press that changes the view brings other controls under a pointer that hasn't
   // moved: the ‹ back to the menu, at the head of a shorter list, stands where the
   // menu's Undo comes. No control in the panel means anything by a second click, so a
@@ -708,69 +688,17 @@ export function createFloatingPanel({
   // and listeners on one node run in the order they were added, so the judge of a run
   // of clicks listens before `mountChrome` mounts: a press it refuses reaches no
   // view's handler.
-  let releaseRender: (() => void) | null = null;
-  let latestFrame: PanelFrame | null = null;
-  let pendingHold: {
-    view: HTMLElement;
-    restore: ReturnType<typeof holdFocus>;
-  } | null = null;
+  let committedOpeningId = 0;
   let pendingLeaveReply = false;
-  const chrome = mountChrome(FloatingPanelView, mountPoint, {
-    props: panelPropsAtom,
+  const chrome = mountChrome(FloatingPanelView, mountPoint, panelPropsAtom, {
     onEmit: heardPanel,
-    beforeDraw: (props) => {
-      if (!mountedAtom.peek()) return;
-      const frame = registry.get(panelFrameAtom);
-      const top = getTrail().at(-1) ?? null;
-      const folded = props.rest === "mark";
-      const prior = latestFrame?.props ?? null;
-      latestFrame = frame;
-      const wasFolded = prior?.rest === "mark";
-      const priorView = prior?.stage?.route ?? null;
-      if (prior !== null && folded !== wasFolded)
-        captureHeight(folded ? "fold" : "resize");
-      if (prior !== null && props.expanded !== prior.expanded && !folded)
-        captureHeight(
-          !priorView && !top && !wasFolded
-            ? "expand"
-            : priorView && priorView === top?.view && !wasFolded
-              ? "open-expand"
-              : "resize",
-        );
-      // Capture native focus on the first update of a batch before Effect UI commits the
-      // next view and editor.
-      if (!pendingHold) {
-        const heldView = shownView();
-        const restore = heldView ? holdFocus(heldView, { key: "data-lf-key" }) : null;
-        if (heldView && restore) pendingHold = { view: heldView, restore };
-      }
-      if (
-        !top?.thread &&
-        editorSeat.contains(replyOutlet) &&
-        currentLocationIn(readAtom, editorSeat) &&
-        !props.searchMode
-      )
-        pendingLeaveReply = true;
-      const heading = threadOf(top, readAtom(threadStateAtom))?.id ?? null;
-      keeps(replyOutlet, "data-lf-thread", heading);
-      keeps(replyOutlet, "data-lf-thread-view", heading === null ? null : "");
-      // The editor standing in the row paints what its words read whenever the panel
-      // updates, a search's included, since the page's field still shows them then.
-      syncInput(standingInput());
-      draws += 1;
-      releaseRender ??= holdRendering();
+    keep: {
+      key: "data-lf-key",
+      standIns: [
+        () => (store.peek().openingId === committedOpeningId ? shownView() : null),
+      ],
     },
-    latest: () => {
-      const before = draws;
-      try {
-        if (latestFrame) afterCommit(latestFrame);
-      } finally {
-        if (draws === before) {
-          releaseRender?.();
-          releaseRender = null;
-        }
-      }
-    },
+    latest: afterCommit,
   });
   const whenCommitted = chrome.committed;
   const rawHost = mountPoint.firstElementChild;
@@ -941,7 +869,6 @@ export function createFloatingPanel({
     fieldReading,
     stanceHolds,
     errorsWaiting,
-    notePageOffer,
     hasFieldDraft,
     pageEditor,
     replyOutlet,
@@ -959,7 +886,7 @@ export function createFloatingPanel({
     getTop: (get = readAtom) => get(store.trailAtom).at(-1),
     getTrailLength: () => getTrail().length,
     isFolded: (get = readAtom) => isFolded(get(store.atom), get),
-    hasPointer: (get = readAtom) => get(pointerState.atom) !== "out",
+    hasPointerAtom,
     hasActiveSearch: (get = readAtom) => Boolean(activeSearch(get(store.atom), get)),
     streamSend: () => streamSend(),
     open,
@@ -1133,69 +1060,26 @@ export function createFloatingPanel({
     if (opening.id !== id) opening = createOpening(id);
     return opening;
   };
-  function stageBody(
-    route: PanelRoute,
-    get: AtomRead,
-  ): {
-    body: PanelStageProps["body"];
-    menuSeats: MenuReading["seats"];
-    queueReading: QueueReading | null;
-  } {
+  function stageBody(route: PanelRoute, get: AtomRead): PanelStageProps["body"] {
     switch (route.view) {
       case "errors":
-        return {
-          body: { kind: "errors", props: errorsProps(route, get) },
-          menuSeats: null,
-          queueReading: null,
-        };
+        return { kind: "errors", props: errorsProps(route, get) };
       case "versions":
-        return {
-          body: { kind: "versions", props: versionsProps(get) },
-          menuSeats: null,
-          queueReading: null,
-        };
+        return { kind: "versions", props: versionsProps(get) };
       case "leaves":
-        return {
-          body: { kind: "leaves", props: pagesProps(get) },
-          menuSeats: null,
-          queueReading: null,
-        };
-      case "menu": {
-        const menu = menuProps(get);
-        return {
-          body: { kind: "menu", props: menu.props },
-          menuSeats: menu.seats,
-          queueReading: null,
-        };
-      }
+        return { kind: "leaves", props: pagesProps(get) };
+      case "menu":
+        return { kind: "menu", props: menuProps(get) };
       case "group":
-        return {
-          body: { kind: "menu", props: groupProps(route.group.name, get) },
-          menuSeats: null,
-          queueReading: null,
-        };
+        return { kind: "menu", props: groupProps(route.group.name, get) };
       case "threads":
-        return {
-          body: { kind: "threads", props: threadsProps(get) },
-          menuSeats: null,
-          queueReading: null,
-        };
-      case "queue": {
-        const queue = queueProps(get);
-        return {
-          body: { kind: "queue", props: queue.props },
-          menuSeats: null,
-          queueReading: queue,
-        };
-      }
+        return { kind: "threads", props: threadsProps(get) };
+      case "queue":
+        return { kind: "queue", props: queueProps(get) };
       case "thread":
         return {
-          body: {
-            kind: "thread",
-            threadKey: threadOf(route, get(threadStateAtom))?.key ?? route.thread,
-          },
-          menuSeats: null,
-          queueReading: null,
+          kind: "thread",
+          threadKey: threadOf(route, get(threadStateAtom))?.key ?? route.thread,
         };
     }
   }
@@ -1203,29 +1087,20 @@ export function createFloatingPanel({
     route: PanelRoute,
     state: PanelUiState,
     get: AtomRead,
-  ): {
-    props: PanelStageProps;
-    menuSeats: MenuReading["seats"];
-    queueReading: QueueReading | null;
-  } {
+  ): PanelStageProps {
     const thread = route.thread ? threadOf(route, get(threadStateAtom)) : null;
     const nomination = panelNominationStamp(state);
-    const { body, menuSeats, queueReading } = stageBody(route, get);
     const { gen, keys } = state.threadsSettle;
     return {
-      props: {
-        openingKey: String(state.openingId),
-        ...(nomination !== null ? { nomination } : {}),
-        route: route.view,
-        threadId: thread?.id ?? null,
-        rises: Boolean(route.thread),
-        ...(route.view === "threads" && keys.length
-          ? { landingGen: gen, landingKeys: keys }
-          : {}),
-        body,
-      },
-      menuSeats,
-      queueReading,
+      openingKey: String(state.openingId),
+      ...(nomination !== null ? { nomination } : {}),
+      route: route.view,
+      threadId: thread?.id ?? null,
+      rises: Boolean(route.thread),
+      ...(route.view === "threads" && keys.length
+        ? { landingGen: gen, landingKeys: keys }
+        : {}),
+      body: stageBody(route, get),
     };
   }
 
@@ -1637,7 +1512,6 @@ export function createFloatingPanel({
   // ---------- the leaf's menu ----------
   const {
     menuProps,
-    noteMenuSeats,
     groupProps,
     heardMenu,
     showVersion,
@@ -1646,9 +1520,7 @@ export function createFloatingPanel({
     errorsProps,
     heardErrors,
   } = createMenuController({
-    getQuery: () => store.peek().query,
-    getOpeningId: (get = readAtom) => get(store.atom).openingId,
-    copyRefused: () => store.peek().copyRefused,
+    stateAtom: store.atom,
     refuseCopy: () => {
       store.dispatch({ _tag: "RefuseCopy" });
     },
@@ -1666,7 +1538,6 @@ export function createFloatingPanel({
     runPress: (press) => {
       pressReading(press).run();
     },
-    getTop: () => getTrail().at(-1),
     replaceErrorsRoute: (id) => {
       store.dispatch({ _tag: "ReplaceErrors", id });
     },
@@ -1676,27 +1547,25 @@ export function createFloatingPanel({
     refit();
     store.dispatch({ _tag: "ToggleFoldGroup", key });
   }
-  const { noteDrawnRows, joinedNoticeProps, threadsProps, heardThreads } =
-    createThreadsController({
-      getState: (get = readAtom) => get(store.atom),
-      showingThreads: () => showing({ view: "threads" }),
-      toggleFoldGroup,
-      settleThreads: (keys, unfoldResolved) => {
-        store.dispatch({ _tag: "SettleThreads", keys, unfoldResolved });
-      },
-      resumeDraft,
-      refit,
-      whenCommitted,
-      openRow,
-      putAwayThen,
-      inList: () =>
-        !isListSearch() && isInPanelList(readAtom, host, () => listRows().length > 0),
-      landJoined: (row) => {
-        const target = isListSearch() ? comboboxLanding() : row;
-        if (target) focusDestination(target, "move");
-      },
-      threadRows: () => threadRows(),
-    });
+  const { joinedNoticeProps, threadsProps, heardThreads } = createThreadsController({
+    stateAtom: store.atom,
+    toggleFoldGroup,
+    settleThreads: (keys, unfoldResolved) => {
+      store.dispatch({ _tag: "SettleThreads", keys, unfoldResolved });
+    },
+    resumeDraft,
+    refit,
+    whenCommitted,
+    openRow,
+    putAwayThen,
+    inList: () =>
+      !isListSearch() && isInPanelList(readAtom, host, () => listRows().length > 0),
+    landJoined: (row) => {
+      const target = isListSearch() ? comboboxLanding() : row;
+      if (target) focusDestination(target, "move");
+    },
+    threadRows: () => threadRows(),
+  });
 
   // The view standing open.
   const shownView = (): HTMLElement | null =>
@@ -1761,6 +1630,7 @@ export function createFloatingPanel({
     chooseQueueTab,
     openOnList,
     queueLists,
+    visibleOpenItem,
     afterCommit: afterQueueCommit,
     fitOpened,
     foldItem,
@@ -1768,7 +1638,6 @@ export function createFloatingPanel({
     selectArrangement,
     queueControlsAux,
     onTransition: onQueueTransition,
-    noteQueueState,
     queueProps,
     heardQueue,
   } = createQueueController({
@@ -1779,14 +1648,14 @@ export function createFloatingPanel({
     onMe,
     getQueueTab,
     selectQueueTab: (tab) => store.dispatch({ _tag: "SelectQueueTab", tab }).changed,
-    getOpenItem: () => store.peek().openItem,
+    getOpenItem: (get = readAtom) => get(store.atom).openItem,
     toggleOpenItem: (key) => {
       store.dispatch({ _tag: "ToggleOpenItem", key });
     },
     setOpenItem: (key) => {
       store.dispatch({ _tag: "SetOpenItem", key });
     },
-    getUnfolded: () => store.peek().unfolded,
+    getUnfolded: (get = readAtom) => get(store.atom).unfolded,
     toggleFoldGroup,
     getTop: () => getTrail().at(-1),
     getOpening,
@@ -1838,12 +1707,9 @@ export function createFloatingPanel({
     const parent = state.trail.at(-2);
     const thread = top.view === "thread" ? threadOf(top, get(threadStateAtom)) : null;
     let onPage = null;
-    if (thread) {
+    if (thread?.anchor) {
       const inMessage = Boolean(placedThread(get, thread.id)?.message);
-      const hasSeat =
-        onPageSeatOpening === state.openingId ||
-        (Boolean(thread.anchor) && (inMessage || showsOnPage(get, thread.key)));
-      if (hasSeat) onPage = { inMessage, disabled: !thread.anchor };
+      if (inMessage || showsOnPage(get, thread.key)) onPage = { inMessage };
     }
     return {
       threadId: thread?.id ?? null,
@@ -1942,16 +1808,9 @@ export function createFloatingPanel({
     if (inside) focusDestination(leaf, "return");
   }
 
-  function afterCommit(frame: PanelFrame) {
-    notePageOffer();
-    if (frame.props.head?.onPage) onPageSeatOpening = frame.openingId;
-    if (frame.menuSeats) noteMenuSeats(frame.openingId, frame.menuSeats);
-    if (frame.queueReading) noteQueueState(frame.queueReading);
-    noteDrawnRows();
-    // Geometry, native focus and reading regions consume the committed tree.
-    const hold = pendingHold;
-    pendingHold = null;
-    if (hold && hold.view === shownView()) hold.restore?.(hold.view);
+  function afterCommit() {
+    draws += 1;
+    committedOpeningId = store.peek().openingId;
     const leaveReply = pendingLeaveReply;
     pendingLeaveReply = false;
     if (leaveReply && !getTrail().at(-1)?.thread && !activeSearch())
@@ -2111,7 +1970,7 @@ export function createFloatingPanel({
     views: VIEWS,
     viewOf,
     getTrail: (get) => get(store.trailAtom),
-    getOpenItem: (get) => get(store.atom).openItem,
+    getOpenItem: visibleOpenItem,
     getQuery: (get) => get(store.atom).query,
     clearQuery: () => {
       refit();
@@ -2174,6 +2033,44 @@ export function createFloatingPanel({
       },
       { immediate: true },
     );
+    registry.subscribe(
+      shownThreadAtom,
+      (heading) => {
+        keeps(replyOutlet, "data-lf-thread", heading);
+        keeps(replyOutlet, "data-lf-thread-view", heading === null ? null : "");
+      },
+      { immediate: true },
+    );
+    const panelSizeStateAtom = Atom.make((get) => {
+      const state = get(store.atom);
+      const top = state.trail.at(-1) ?? null;
+      return `${isFolded(state, get) ? 1 : 0}:${expandedNow(top, hasFieldDraft(get), state, get) ? 1 : 0}:${top?.view ?? ""}`;
+    });
+    const readSize = () => ({
+      folded: isFolded(),
+      expanded: expandedNow(),
+      view: getTrail().at(-1)?.view ?? null,
+    });
+    let prevSize = readSize();
+    registry.subscribe(panelSizeStateAtom, () => {
+      const next = readSize();
+      if (next.folded !== prevSize.folded)
+        captureHeight(next.folded ? "fold" : "resize");
+      if (next.expanded !== prevSize.expanded && !next.folded)
+        captureHeight(
+          !prevSize.view && !next.view && !prevSize.folded
+            ? "expand"
+            : prevSize.view && prevSize.view === next.view && !prevSize.folded
+              ? "open-expand"
+              : "resize",
+        );
+      prevSize = next;
+    });
+    // The editor standing in the row paints what its words read whenever the panel
+    // updates, a search's included, since the page's field still shows them then.
+    registry.subscribe(panelPropsAtom, () => {
+      syncInput(standingInput());
+    });
     mountedAtom.set(true);
   }
 

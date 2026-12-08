@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Html, Schema } from "/vendor/effect-ui.js";
+import { Atom, Html, Schema } from "/vendor/effect-ui.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import {
   agentSays,
@@ -31,9 +31,8 @@ test("words draw in their speakers' faces, and a run wears one voice only when a
     view: (h) => h.div.children(voicedNodes(h, run)),
   });
   const host = document.createElement("div");
-  const root = mountChrome(Seat, host);
+  const root = mountChrome(Seat, host, Atom.make({}));
   t.after(() => root.close());
-  await root.draw({});
   const box = host.firstElementChild;
   assert.ok(box);
   assert.deepEqual(
@@ -71,9 +70,8 @@ test("inline key sequences draw as standard keycaps in panel status seats withou
     view: (h) => h.div.children(statusNodes(h, run, null)),
   });
   const host = document.createElement("div");
-  const root = mountChrome(Seat, host);
+  const root = mountChrome(Seat, host, Atom.make({}));
   t.after(() => root.close());
-  await root.draw({});
   const group = host.querySelector(".lf-binding-sequence");
   assert.ok(group);
   assert.deepEqual(

@@ -2141,37 +2141,6 @@ test("unmounting a widget cancels a pending focus hold so focus placed elsewhere
   }
 });
 
-test("mountChrome.send before the first draw resolves without arming a focus hold", async () => {
-  const host = document.createElement("div");
-  const elsewhere = document.createElement("button");
-  elsewhere.type = "button";
-  document.body.append(host, elsewhere);
-  const Ping = UiSchema.TaggedEnum({ Ping: {} });
-  const View = Html.component({
-    name: "IdleChrome",
-    props: Schema.Struct({ label: Schema.String }),
-    model: Schema.Struct({ pings: Schema.Number }),
-    message: Ping,
-  }).make({
-    init: () => ({ pings: 0 }),
-    update: { Ping: ($) => $.evolve({ pings: $.model.pings + 1 }) },
-    view: (h, model) => h.span.children(`${h.props.label}:${model.pings}`),
-  });
-  const view = mountChrome(View, host);
-  try {
-    elsewhere.focus();
-    await view.send(Ping.Ping());
-    assert.equal(host.childNodes.length, 0);
-    assert.equal(document.activeElement, elsewhere);
-    await view.draw({ label: "ok" });
-    assert.equal(host.textContent, "ok:0");
-  } finally {
-    view.close();
-    host.remove();
-    elsewhere.remove();
-  }
-});
-
 test("HoldPresentation holds presentation per key and releases when its key disappears or the root closes", async () => {
   const HoldWidget = Html.component({
     name: "HoldWidget",
@@ -3116,15 +3085,16 @@ test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects
     });
     const chromeHost = document.createElement("div");
     document.body.append(chromeHost);
-    const chromeRoot = mountChrome(ChromeSwap, chromeHost);
+    const chromeProps = createStateAtom({ swapped: false });
+    const chromeRoot = mountChrome(ChromeSwap, chromeHost, chromeProps.atom);
     try {
-      await chromeRoot.draw({ swapped: false });
       const [cBtnA, cBtnB] = [...chromeHost.querySelectorAll("button")];
       cBtnA.focus();
       await nextPaint();
       assert.equal(cBtnA.getAttribute("aria-keyshortcuts"), "q");
       assert.equal(cBtnB.getAttribute("aria-keyshortcuts"), null);
-      await chromeRoot.draw({ swapped: true });
+      chromeProps.set({ swapped: true });
+      await chromeRoot.committed();
       await nextPaint();
       assert.equal(cBtnA.getAttribute("aria-keyshortcuts"), null);
       assert.equal(cBtnB.getAttribute("aria-keyshortcuts"), "q");
@@ -3135,6 +3105,7 @@ test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects
       assert.deepEqual(chromeClicked, ["cb"]);
     } finally {
       chromeRoot.close();
+      chromeProps.dispose();
       chromeHost.remove();
     }
     btnA.focus();

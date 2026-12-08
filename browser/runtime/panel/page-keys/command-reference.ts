@@ -50,6 +50,7 @@
    opens it from where the user was before pressing it, and Escape returns to the row's
    door. */
 import {
+  Atom,
   Command as UiCommand,
   Component,
   Effect,
@@ -1155,17 +1156,18 @@ export const CommandReference = Html.component({
 // The owner
 // ---------------------------------------------------------------------------
 
-let reference: ChromeView<Props, Msg> | null = null;
+let reference: ChromeView<Msg> | null = null;
 // Whether the reference stands among the browser's layers, which its scope's `at` and
 // rows read through `get`.
 const standing = (get: AtomRead) =>
   nativeLayers(get).some(({ root }) => root === commandReferenceDialog);
 // The catalog an opening captured, which the reference's keys read through `get`.
 const catalog = createStateAtom<ReferenceCatalog>(EMPTY_CATALOG);
+const referenceProps = Atom.make<Props>((get) => ({
+  catalog: get(catalog.atom),
+  quick: quickShortcuts(get),
+}));
 let commandReferenceReturn: Element | null = null;
-
-const present = () =>
-  reference?.draw({ catalog: catalog.peek(), quick: quickShortcuts() });
 
 // What the component tells: a command picked, quick shortcuts toggled, or Close.
 function heard(event: Heard) {
@@ -1174,7 +1176,6 @@ function heard(event: Heard) {
   else {
     setQuickShortcuts(event.checked);
     catalog.set(catalogsAtOpen[event.checked ? "on" : "off"]);
-    void present();
     repaint();
   }
 }
@@ -1254,7 +1255,6 @@ function showCommandReference(
       ),
     };
     catalog.set(catalogsAtOpen[quickShortcuts() ? "on" : "off"]);
-    void present();
     const results = commandReferenceDialog.querySelector(
       ".lf-command-reference-results",
     );
@@ -1414,10 +1414,9 @@ export function mountCommandReference({
   beforeOpening: () => unknown;
 }) {
   closeInteractions = beforeOpening;
-  reference ??= mountChrome(CommandReference, commandReferenceDialog, {
+  reference ??= mountChrome(CommandReference, commandReferenceDialog, referenceProps, {
     onEmit: heard,
   });
-  void present();
 }
 const openReference = (returnTo: Element | null = null, query = "") => {
   closeInteractions();

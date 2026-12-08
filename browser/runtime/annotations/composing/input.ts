@@ -156,6 +156,9 @@ type Drawing = DraftDrawing;
 type WiredInput = InputField & { [INPUT_DRAFT]?: InputSync };
 
 const INPUT_DRAFT = Symbol("composition draft");
+// Moves whenever a box is wired, so reactive readers that checked an unwired box
+// re-evaluate once `INPUT_DRAFT` is installed and subscribe to its per-box atoms.
+const inputWired = invalidation();
 
 let thumbnailVersion = 0;
 
@@ -179,7 +182,9 @@ export const writesInWith = (
   ta: (Element & { [INPUT_DRAFT]?: InputSync }) | null | undefined,
 ) => {
   const atom = ta?.[INPUT_DRAFT]?.writingAtom;
-  return atom ? get(atom) : false;
+  if (atom) return get(atom);
+  if (ta) get(inputWired);
+  return false;
 };
 // Whether a box holds unsent words or media, following `wireInput`'s reactive emptiness.
 export const holdsDraftWith = (
@@ -190,7 +195,9 @@ export const holdsDraftWith = (
     | undefined,
 ) => {
   const sync = ta?.[INPUT_DRAFT];
-  return sync ? !sync.empty(get) : Boolean(ta?.value);
+  if (sync) return !sync.empty(get);
+  if (ta) get(inputWired);
+  return Boolean(ta?.value);
 };
 // Whether a wired box takes no words now (`closed`), as the panel's field while a
 // stance stands. It asks `closed` rather than `readOnly`, which an upload in flight
@@ -473,10 +480,6 @@ export function wireInput(
   const label = () => (typeof hint === "function" ? hint(readAtom) : hint);
   const name = () =>
     typeof accessibleName === "function" ? accessibleName(readAtom) : accessibleName;
-  // The field can become visible before its first scheduled paint. Give a static
-  // name to the native control in the task that constructs it.
-  const initialName = name();
-  if (initialName) keeps(ta, "aria-label", initialName);
   const sendWord = () => (typeof sends === "function" ? sends(readAtom) : sends);
   const sendLabel = () => capitalized(sendWord());
   let sending = false;
@@ -528,7 +531,9 @@ export function wireInput(
   // The frame and placeholder view, plus plain-DOM nodes for a rewrite's seated Send
   // button and the press at rest in the editor's `end` slot.
   let frame: ReturnType<typeof mountFrame> | null = null;
+  let frameProps: Atom.Writable<FrameProps> | null = null;
   let hintRoot: ReturnType<typeof mountHint> | null = null;
+  let hintPropsAtom: Atom.Writable<HintProps> | null = null;
   let shownPress: BoxPress | null = null;
   let restPressNode: {
     root: HTMLSpanElement;
@@ -536,7 +541,7 @@ export function wireInput(
     keys: HTMLSpanElement | null;
   } | null = null;
   let seatedSend: { button: HTMLButtonElement; latest: SendProps } | null = null;
-  const mountHint = () => mountChrome(BoxHint, ta);
+  const mountHint = (props: Atom.Atom<HintProps>) => mountChrome(BoxHint, ta, props);
   const paintRestPress = (press: { word: string; keys: readonly string[] } | null) => {
     if (!press) {
       restPressNode?.root.remove();
@@ -617,8 +622,8 @@ export function wireInput(
     const parent = seat.parentNode;
     if (parent) for (const node of fieldHolds) move(parent, node, seat);
   };
-  const mountFrame = () =>
-    mountChrome(CompositionFrame, seat, {
+  const mountFrame = (props: Atom.Atom<FrameProps>) =>
+    mountChrome(CompositionFrame, seat, props, {
       onEmit: heard,
       onFailure: holdOut,
       keep: { standIns: [ta] },
@@ -737,7 +742,11 @@ export function wireInput(
       line: lineHint,
     };
     // Each mounts once it has something to draw, and stays while the box does.
-    if (hintRoot || hintProps.rich) void (hintRoot ??= mountHint()).draw(hintProps);
+    if (hintPropsAtom) documentRuntime.registry.set(hintPropsAtom, hintProps);
+    else if (hintProps.rich) {
+      hintPropsAtom = Atom.make(hintProps);
+      hintRoot = mountHint(hintPropsAtom);
+    }
     shownPress = shown && !status ? shown : null;
     paintRestPress(shownPress && { word: shownPress.word, keys: pressKeys });
     let error = inputs.inputError;
@@ -790,10 +799,15 @@ export function wireInput(
     };
     // A drawing taken off lets its thumbnail go.
     if (!props.drawing) thumbnail = null;
-    void (frame ??= mountFrame()).draw(props);
+    if (frameProps) documentRuntime.registry.set(frameProps, props);
+    else {
+      frameProps = Atom.make(props);
+      frame = mountFrame(frameProps);
+    }
     // A picture attached since the last paint comes into view, once these props draw
     // it, unless the user has moved on since they attached it.
-    if (revealing?.mayReveal()) void frame.send(attachedPicture(revealing.index));
+    if (revealing?.mayReveal() && frame)
+      void frame.send(attachedPicture(revealing.index));
     revealing = null;
     if (submitIn) paintSeatedSend(submitIn, sendProps);
   };
@@ -895,6 +909,11 @@ export function wireInput(
     drawnField()?.querySelector<HTMLButtonElement>("button.lf-compose-submit") ??
     null;
   ta[INPUT_DRAFT] = sync;
+  invalidate(inputWired);
+  // The field can become visible before its first scheduled paint. Give a static
+  // name to the native control in the task that constructs it.
+  const initialName = name();
+  if (initialName) keeps(ta, "aria-label", initialName);
   // The keys the frame answers while the user stands on it rather than in its words, as
   // a walk's stop at a kept comment leaves them (features/anchor-travel.js, `onFrame`):
   // `c` or Enter into its words, with the caret after them. It keeps its resting edge
@@ -1213,7 +1232,7 @@ export function wireInput(
       if (!lasting) {
         holdOut();
         for (const mounted of [frame, hintRoot]) mounted?.close();
-        frame = hintRoot = null;
+        frame = hintRoot = frameProps = hintPropsAtom = null;
         seatedSend?.button.remove();
         seatedSend = null;
         restPressNode?.root.remove();

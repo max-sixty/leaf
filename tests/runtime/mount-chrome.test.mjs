@@ -1,9 +1,9 @@
 /* How the runtime draws a view of its own chrome (`mountChrome`, readings/effect-root.js):
-   drawn at once into the node the runtime gives it on its first draw, and in the flush
-   on each later one, each view its own root whose events reach only its owner, keeping
+   drawn at once into the node the runtime gives it from its props atom, and in the flush
+   on each atom update, each view its own root whose events reach only its owner, keeping
    the user's place across each draw, put away by `close`, and, where the view fails, an
    empty box in its place with the failure reported, so the page goes on without it;
-   and that a presentation region whose paint draws a view commits with that draw. */
+   and that a presentation region whose paint updates a view commits with that draw. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -54,30 +54,34 @@ test("each chrome view draws as it mounts, updates and emits to its own owner, a
   const mount = (count) => {
     const box = document.createElement("div");
     const heard = [];
-    const view = mountChrome(Count, box, { onEmit: (event) => heard.push(event) });
-    view.draw({ count });
-    t.after(view.close);
-    return { box, heard, view };
+    const props = createStateAtom({ count });
+    const view = mountChrome(Count, box, props.atom, {
+      onEmit: (event) => heard.push(event),
+    });
+    t.after(() => {
+      view.close();
+      props.dispose();
+    });
+    return { box, heard, props, view };
   };
   const one = mount(3);
   const two = mount(5);
   assert.equal(one.box.querySelector(".count")?.textContent, "3");
 
-  const drawn = one.view.draw({ count: 4 });
+  one.props.set({ count: 4 });
   assert.equal(one.box.querySelector(".count")?.textContent, "3");
-  // Code that reads the view after a draw another owner started waits on the same
-  // promise, and on a settled one once no draw is pending.
-  assert.equal(one.view.committed(), drawn);
-  await drawn;
+  await one.view.committed();
   assert.equal(one.box.querySelector(".count")?.textContent, "4");
   await one.view.committed();
   await one.view.send(CountMessage.Pressed());
   assert.deepEqual(one.heard, [{ _tag: "Pressed", count: 4 }]);
   assert.deepEqual(two.heard, []);
 
-  // Two draws in one task commit as one, the later one's props.
-  const earlier = one.view.draw({ count: 6 });
-  await one.view.draw({ count: 7 });
+  // Two updates in one task commit as one, the later one's props.
+  one.props.set({ count: 6 });
+  const earlier = one.view.committed();
+  one.props.set({ count: 7 });
+  await one.view.committed();
   await earlier;
   assert.equal(one.box.querySelector(".count")?.textContent, "7");
 
@@ -114,17 +118,22 @@ const Written = Html.component({
 
 test("a draw's promise settles once its Mounts have written what it gave them", async (t) => {
   const box = document.createElement("div");
-  const view = mountChrome(Written, box);
-  view.draw({ words: ["first"] });
-  t.after(view.close);
+  const props = createStateAtom({ words: ["first"] });
+  const view = mountChrome(Written, box, props.atom);
+  t.after(() => {
+    view.close();
+    props.dispose();
+  });
   await view.committed();
   const words = () => [...box.querySelectorAll("p")].map((p) => p.textContent);
   // A Mount given new args, and one a new row starts, as a thread's message words are
   // written (records/thread/transcript.ts, `Words`), have written by then, so what
   // reads the draw reads their words.
-  await view.draw({ words: ["second"] });
+  props.set({ words: ["second"] });
+  await view.committed();
   assert.deepEqual(words(), ["second"]);
-  await view.draw({ words: ["third", "fourth"] });
+  props.set({ words: ["third", "fourth"] });
+  await view.committed();
   assert.deepEqual(words(), ["third", "fourth"]);
 });
 
@@ -148,25 +157,29 @@ test("a draw keeps the user on their control, or hands them to the stand-in wher
   const box = document.createElement("div");
   const after = document.createElement("button");
   document.body.append(box, after);
-  const view = mountChrome(Rows, box, { keep: { standIns: [after] } });
-  view.draw({ names: ["a", "b"] });
+  const props = createStateAtom({ names: ["a", "b"] });
+  const view = mountChrome(Rows, box, props.atom, { keep: { standIns: [after] } });
   t.after(() => {
     view.close();
+    props.dispose();
     box.remove();
     after.remove();
   });
   const row = (name) => box.querySelector(`[data-name="${name}"]`);
   focusDestination(row("b"), "move");
 
-  await view.draw({ names: ["a", "b", "c"] });
+  props.set({ names: ["a", "b", "c"] });
+  await view.committed();
   assert.equal(document.activeElement, row("b"));
 
-  await view.draw({ names: ["a"] });
+  props.set({ names: ["a"] });
+  await view.committed();
   assert.equal(document.activeElement, after);
 
   // A view closed before its draw commits holds nothing: the draw never comes.
   focusDestination(row("a"), "move");
-  const closed = view.draw({ names: [] });
+  props.set({ names: [] });
+  const closed = view.committed();
   view.close();
   await closed;
   assert.notEqual(document.activeElement, after);
@@ -177,15 +190,17 @@ test("a draw that takes the user's control away hands them on, though a closing 
   box.tabIndex = 0;
   const after = document.createElement("button");
   document.body.append(box, after);
-  const view = mountChrome(Rows, box, { keep: { standIns: [after] } });
-  view.draw({ names: ["a", "b"] });
+  const props = createStateAtom({ names: ["a", "b"] });
+  const view = mountChrome(Rows, box, props.atom, { keep: { standIns: [after] } });
   t.after(() => {
     view.close();
+    props.dispose();
     box.remove();
     after.remove();
   });
   focusDestination(box.querySelector('[data-name="b"]'), "move");
-  const drawn = view.draw({ names: ["a"] });
+  props.set({ names: ["a"] });
+  const drawn = view.committed();
   // A dialog closing hands focus back to the box that opened it, which is the dialog's
   // own move and no newer word than the hold's.
   closeLayer(() => box.focus());
@@ -199,10 +214,11 @@ test("a draw inside the control the user is on keeps them there without asking w
   const field = document.createElement("div");
   field.tabIndex = 0;
   document.body.append(field);
-  const view = mountChrome(Count, field);
-  view.draw({ count: 1 });
+  const props = createStateAtom({ count: 1 });
+  const view = mountChrome(Count, field, props.atom);
   t.after(() => {
     view.close();
+    props.dispose();
     field.remove();
   });
   focusDestination(field, "move");
@@ -214,7 +230,8 @@ test("a draw inside the control the user is on keeps them there without asking w
     return Element.prototype.checkVisibility.apply(this, options);
   };
 
-  await view.draw({ count: 2 });
+  props.set({ count: 2 });
+  await view.committed();
   assert.equal(field.querySelector(".count")?.textContent, "2");
   assert.equal(document.activeElement, field);
   assert.equal(checked, 0);
@@ -223,7 +240,8 @@ test("a draw inside the control the user is on keeps them there without asking w
   const elsewhere = document.createElement("section");
   document.body.append(elsewhere);
   t.after(() => elsewhere.remove());
-  const moved = view.draw({ count: 3 });
+  props.set({ count: 3 });
+  const moved = view.committed();
   elsewhere.append(field);
   assert.notEqual(document.activeElement, field);
   await moved;
@@ -250,13 +268,11 @@ const Held = Html.component({
 
 test("closing a view whose cleanup waits frees its box for the next view at once", async () => {
   const box = document.createElement("div");
-  const held = mountChrome(Held, box);
-  await held.draw({});
+  const held = mountChrome(Held, box, Atom.make({}));
   // Its Mount has started.
   await Promise.resolve();
   held.close();
-  const next = mountChrome(Count, box);
-  next.draw({ count: 1 });
+  const next = mountChrome(Count, box, Atom.make({ count: 1 }));
   assert.equal(box.querySelector(".held"), null);
   assert.equal(box.querySelector(".count")?.textContent, "1");
   next.close();
@@ -271,8 +287,9 @@ test("a chrome view that fails stands as an empty box and is reported once", asy
   // The owner hears of the failure in the draw that failed, as the preview does to put
   // itself away and mount its face afresh for the next reading.
   let failures = 0;
-  const view = mountChrome(Count, box, { onFailure: () => (failures += 1) });
-  view.draw({ count: -1 });
+  const view = mountChrome(Count, box, Atom.make({ count: -1 }), {
+    onFailure: () => (failures += 1),
+  });
   t.after(view.close);
   assert.equal(failures, 1);
   // An element stands where the view would, as a caller that measures it reads one.
@@ -295,20 +312,23 @@ test("an owner whose handling of an event throws is reported, and its view stays
   t.after(() => (globalThis.reportError = report));
   const box = document.createElement("div");
   const heard = [];
-  const view = mountChrome(Count, box, {
+  const props = createStateAtom({ count: 1 });
+  const view = mountChrome(Count, box, props.atom, {
     onEmit: (event) => {
       heard.push(event);
       if (heard.length === 1) throw new Error("the owner's own defect");
     },
   });
-  view.draw({ count: 1 });
-  t.after(view.close);
+  t.after(() => {
+    view.close();
+    props.dispose();
+  });
   void view.send(CountMessage.Pressed());
   assert.deepEqual(
     reported.map((error) => error.message),
     ["the owner's own defect"],
   );
-  void view.draw({ count: 2 });
+  props.set({ count: 2 });
   await view.send(CountMessage.Pressed());
   assert.equal(box.querySelector(".count")?.textContent, "2");
   assert.deepEqual(heard, [
@@ -370,7 +390,7 @@ test("HtmlCommand.focus on a chrome root routes through Leaf's Html.Host", async
   });
   const box = document.createElement("div");
   document.body.append(box);
-  const view = mountChrome(Focusable, box);
+  const view = mountChrome(Focusable, box, Atom.make({}));
   t.after(() => {
     view.close();
     box.remove();
@@ -378,7 +398,6 @@ test("HtmlCommand.focus on a chrome root routes through Leaf's Html.Host", async
   const seen = [];
   const stop = onCurrentLocation((node, cause) => seen.push([node, cause]));
   t.after(stop);
-  view.draw({});
   await view.send(FocusMsg.Go());
   const target = box.querySelector(".target");
   assert.equal(document.activeElement, target);
@@ -419,12 +438,16 @@ test("mountChrome marks DOM nodes in props for reference equality so redrawing n
     });
   }
   const box = document.createElement("div");
-  const view = mountChrome(NodeView, box);
-  t.after(view.close);
   // Keep `label` constant so Effect UI must compare `items` structurally.
-  view.draw({ label: "same", items: [{ node: first }] });
+  const props = createStateAtom({ label: "same", items: [{ node: first }] });
+  const view = mountChrome(NodeView, box, props.atom);
+  t.after(() => {
+    view.close();
+    props.dispose();
+  });
   assert.equal(box.querySelector(".node-view")?.textContent, "same:one");
-  await view.draw({ label: "same", items: [{ node: second }] });
+  props.set({ label: "same", items: [{ node: second }] });
+  await view.committed();
   assert.equal(box.querySelector(".node-view")?.textContent, "same:two");
 });
 
@@ -432,27 +455,29 @@ test("mountChrome chains a follow-up draw triggered during focus restoration", a
   const box = document.createElement("div");
   const after = document.createElement("button");
   document.body.append(box, after);
-  const view = mountChrome(Rows, box, {
+  const props = createStateAtom({ names: ["a", "b"] });
+  const view = mountChrome(Rows, box, props.atom, {
     keep: { standIns: [after] },
   });
   let triggered = false;
   const stop = onCurrentLocation((node) => {
     if (node === after && !triggered) {
       triggered = true;
-      void view.draw({ names: ["a", "final"] });
+      props.set({ names: ["a", "final"] });
     }
   });
   t.after(() => {
     stop();
     view.close();
+    props.dispose();
     box.remove();
     after.remove();
   });
 
-  view.draw({ names: ["a", "b"] });
   focusDestination(box.querySelector('[data-name="b"]'), "move");
 
-  await view.draw({ names: ["a"] });
+  props.set({ names: ["a"] });
+  await view.committed();
   assert.equal(triggered, true);
   assert.deepEqual(
     [...box.querySelectorAll("button")].map((node) => node.textContent),
@@ -468,13 +493,16 @@ test("a region's commit follows the chrome draws its paint started", async (t) =
   const publication = coordinator.begin();
   const pipeline = createPresentationPipeline({ stages: ["margin"] });
   const box = document.createElement("div");
-  const view = mountChrome(Count, box);
-  view.draw({ count: 0 });
-  t.after(view.close);
+  const props = createStateAtom({ count: 0 });
+  const view = mountChrome(Count, box, props.atom);
+  t.after(() => {
+    view.close();
+    props.dispose();
+  });
   const margin = pipeline.presenter({
     stage: "margin",
     attach: () => coordinator.attach("margin"),
-    paint: (count) => void view.draw({ count }),
+    paint: (count) => void props.set({ count }),
   });
   void margin.sync(1);
   const waited = margin.committed().then(() => box.textContent);
@@ -512,18 +540,15 @@ test("mountRoot records a root's entries in an attached devtools hook", (t) => {
   assert.ok(devTags.includes("Update"), "devtools hook records updates");
 });
 
-test("reactive mountChrome mounts from a props atom, runs hooks, and waits across Atom.batch", async (t) => {
+test("mountChrome follows a derived props atom, runs latest, and waits across Atom.batch", async (t) => {
   const box = document.createElement("div");
   document.body.append(box);
   const count = createStateAtom(1);
-  const seenBefore = [];
   let commits = 0;
   const heard = [];
   const propsAtom = Atom.make((get) => ({ count: get(count.atom) }));
-  const view = mountChrome(Count, box, {
-    props: propsAtom,
+  const view = mountChrome(Count, box, propsAtom, {
     onEmit: (event) => heard.push(event),
-    beforeDraw: (next) => seenBefore.push(next.count),
     latest: () => {
       commits += 1;
     },
@@ -536,11 +561,10 @@ test("reactive mountChrome mounts from a props atom, runs hooks, and waits acros
 
   // Initial mount draws synchronously from the atom's starting value.
   assert.equal(box.querySelector(".count")?.textContent, "1");
-  assert.deepEqual(seenBefore, []);
+  assert.equal(commits, 0);
 
-  // Reactive updates trigger beforeDraw synchronously and commit on the flush.
+  // Reactive updates commit on the flush and invoke latest once.
   count.set(2);
-  assert.deepEqual(seenBefore, [2]);
   await view.committed();
   assert.equal(box.querySelector(".count")?.textContent, "2");
   assert.equal(commits, 1);
@@ -554,7 +578,6 @@ test("reactive mountChrome mounts from a props atom, runs hooks, and waits acros
   });
   await batchCommitted;
   assert.equal(box.querySelector(".count")?.textContent, "4");
-  assert.deepEqual(seenBefore, [2, 4]);
   assert.equal(commits, 2);
 
   // Closing removes the view and unsubscribes from the props atom.
@@ -562,6 +585,6 @@ test("reactive mountChrome mounts from a props atom, runs hooks, and waits acros
   assert.equal(box.querySelector(".count"), null);
   count.set(5);
   await Promise.resolve();
-  assert.deepEqual(seenBefore, [2, 4]);
+  assert.equal(commits, 2);
   assert.deepEqual(heard, []);
 });

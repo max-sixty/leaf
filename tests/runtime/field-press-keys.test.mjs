@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { createStateAtom } from "/runtime/base/state-atom.js";
 import { pageCommand } from "/runtime/dom/keyboard/register.js";
 import { createFieldController } from "/runtime/panel/field-controller.js";
 import {
@@ -45,14 +46,12 @@ test("the field offers a notice's press once the page it reads lets the command 
     getTop: () => undefined,
     getTrailLength: () => 0,
     isFolded: () => false,
-    hasPointer: () => false,
-    isDrafted: () => false,
+    hasPointerAtom: Atom.make(false),
     hasActiveSearch: () => false,
     streamSend: none,
     open: none,
     openPageField: none,
     writeOnPage: none,
-    paint: () => Promise.resolve(),
     whenCommitted: () => Promise.resolve(),
     focusPageField: none,
     onReplySent: none,
@@ -76,6 +75,60 @@ test("the field offers a notice's press once the page it reads lets the command 
   } finally {
     stop();
     gate.remove();
+    host.remove();
+  }
+});
+
+test("inputs with a resting pointer do not rebuild the page reading when its offer is unchanged", async () => {
+  const host = document.createElement("div");
+  const field = document.createElement("div");
+  host.append(field);
+  document.body.append(host);
+  const pointer = createStateAtom(true);
+  const none = () => {};
+  const fields = createFieldController({
+    host,
+    field,
+    threadActions: {},
+    observeFeedback: () => () => {},
+    getStatus: () => ({ summaryParts: [] }),
+    getTop: () => undefined,
+    getTrailLength: () => 0,
+    isFolded: () => false,
+    hasPointerAtom: pointer.atom,
+    hasActiveSearch: () => false,
+    streamSend: none,
+    open: none,
+    openPageField: none,
+    writeOnPage: none,
+    whenCommitted: () => Promise.resolve(),
+    focusPageField: none,
+    onReplySent: none,
+  });
+  let builds = 0;
+  const reading = Atom.make((get) => {
+    builds += 1;
+    return fields.fieldReading(null, null, null, get).end?.word ?? null;
+  });
+  const stop = documentRuntime.registry.subscribe(reading, none, { immediate: true });
+  try {
+    assert.equal(builds, 1);
+    field.dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true, isPrimary: true }),
+    );
+    field.dispatchEvent(
+      new PointerEvent("pointerup", { bubbles: true, isPrimary: true }),
+    );
+    field.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    field.dispatchEvent(
+      new KeyboardEvent("keydown", { bubbles: true, key: "ArrowDown" }),
+    );
+    field.dispatchEvent(new Event("wheel", { bubbles: true }));
+    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(builds, 1);
+  } finally {
+    stop();
     host.remove();
   }
 });

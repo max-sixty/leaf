@@ -334,6 +334,13 @@ export function createFieldPreview(
       const { token, from, to, content, spelled, words: said } = placement;
       const item = items.get(placement);
       if (!DRAWN.has(token.type)) continue;
+      // The message draws a run of spaces between words as one space, so the spaces
+      // before the last are hidden while the caret is away from the run.
+      if (token.type === "text")
+        for (const run of state.doc.sliceString(from, to).matchAll(/ {2,}/g)) {
+          const [a, b] = [from + run.index, from + run.index + run[0].length];
+          if (!touches(state, a, b)) add(a, b - 1, hide);
+        }
       // A block's range runs on to the next line's start, where a caret stands on
       // the line below it, so its syntax shows while the selection touches its own
       // lines.

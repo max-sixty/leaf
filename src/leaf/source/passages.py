@@ -301,6 +301,15 @@ def markdown_markup(source: str) -> str:
     return markdown_dialect(False).render(source)
 
 
+@lru_cache(maxsize=16)
+def file_words(text: str) -> str:
+    """The words a Markdown file's preview shows, collapsed: the file read as Markdown
+    with the HTML its author wrote (lib/markdown.js, `markdownFileFragment`). The
+    preview's sanitizer takes out script, whose words this keeps. Cached, since each
+    thread on a bound file asks of the same text."""
+    return collapse(_rendered_words(markdown_dialect(False, html=True).render(text)))
+
+
 def message_markup(text: str) -> str:
     """The markup an agent's message draws: its Markdown read as a message, with the
     raw HTML in it kept, as the browser renders

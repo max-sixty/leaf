@@ -26,6 +26,7 @@ from leaf.log.event_log import read_events
 from leaf.log.events import build_threads
 from leaf.records.authored_checks.source import (
     check_source,
+    dropped_quotes,
     moved_threads,
     source_advice,
 )
@@ -93,6 +94,7 @@ def check_page(page_dir: Path, render: bool = False, *, screens: bool = True):
         found = [
             *result.errors,
             *moved_threads(page_dir, events, active - 1, result),
+            *dropped_quotes(page_dir, events, result),
             *source_advice(page_dir, result),
             *(lint_page_packages(page_dir) if result.registry is not None else ()),
             *other_version_drafts(page_dir),

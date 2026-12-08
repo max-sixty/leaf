@@ -28,6 +28,7 @@ from interact_support import (
     page_state,
     publish,
     published,
+    read_page_data,
     refused_on,
     response_reference,
     served_thread,
@@ -54,6 +55,7 @@ from leaf.source import revision_artifact as artifact_model
 from leaf.source import structure as structure_model
 from leaf.source.anchor_capture import Drawing, drawn_part
 from leaf.source.data import read_data
+from leaf.source.file_bindings import bind_file
 from leaf.source.revision_artifact import read_artifact, read_revision
 
 
@@ -1172,6 +1174,108 @@ def test_the_agents_reply_places_a_thread_a_revision_moved(page_dir):
     assert command_findings(*back) == []
     thread = build_threads(events_model.read_events(page_dir), {})[roots[0]["id"]]
     assert thread["anchor"]["quote"] == "Alpha"
+
+
+def test_leaf_names_each_thread_whose_words_a_bound_file_dropped(page_dir, tmp_path):
+    """A write to a bound file makes no revision, so nothing moves a thread on words
+    its preview drew, and the page shows the thread off them once the file drops them.
+    Leaf reads the file instead: `page check` and each reply name the thread, where it
+    stands now, until a reply places it on words the file holds. A quote the agent
+    gives from the file gets no note that the files don't hold it, whether it names
+    the document or a section around it."""
+    target = tmp_path / "essay.md"
+    target.write_text(
+        "Finished tasks *compact early*, while deep debugging can be cheaper to keep.\n"
+    )
+    bind_file(page_dir, "essay", target)
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</main>",
+            '<section id="essay"><h2>Essay</h2>'
+            '<lf-text-document id="essay-doc" source="essay" preview="markdown">'
+            "</lf-text-document></section>\n</main>",
+        )
+    )
+    publish(page_dir)
+    drawn = read_page_data(page_dir)["sources"]["essay"]["revision"]
+
+    def selected(quote, prefix, suffix):
+        return append_command(
+            page_dir,
+            {
+                "kind": "comment",
+                "author": "user",
+                "revision": 1,
+                "anchor": {
+                    "section": "essay-doc",
+                    "datum": "preview",
+                    "source": "essay",
+                    "source_revision": drawn,
+                    "identity": "preview:essay",
+                    "quote": quote,
+                    "prefix": prefix,
+                    "suffix": suffix,
+                },
+                "text": "Is this right?",
+            },
+        )
+
+    cheaper = selected("can be cheaper", "while deep debugging", "to keep.")
+    # Words the preview draws across the file's Markdown.
+    early = selected("tasks compact early", "Finished", ", while deep")
+    # A selection whose context told no copy apart names none to lose.
+    append_command(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "anchor": {"section": "essay", "quote": "no such words", "detached": True},
+            "text": "And this?",
+        },
+    )
+    assert check_findings(page_dir)[1] == []
+
+    target.write_text(
+        "Finished tasks *compact early*, while deep debugging gets more done per "
+        "dollar.\n"
+    )
+
+    def named(findings):
+        return [
+            (f.code, f.values.get("thread"), f.values["section"])
+            for f in findings
+            if f.code
+            in (
+                "dropped-quote",
+                "relocated-anchor",
+                "rewritten-anchor",
+                "unplaced-quote",
+            )
+        ]
+
+    dropped = [("dropped-quote", cheaper["id"], "essay-doc")]
+    assert named(check_findings(page_dir)[1]) == dropped
+
+    def reply(root, *options):
+        return ["thread", "reply", page_dir, root["id"], *options]
+
+    # A data write publishes no revision, so every reply names the thread, a reply in
+    # it that leaves it where it stands among them.
+    assert named(command_notes(*reply(early, "--text", "Kept."))) == dropped
+    assert named(command_notes(*reply(cheaper, "--text", "Reworded."))) == dropped
+    placed = reply(cheaper, "--section", "essay", "--quote", "more done per dollar")
+    assert named(command_notes(*placed, "--text", "Moved it.")) == []
+    assert named(check_findings(page_dir)[1]) == []
+
+    # Where the thread stands now is what a later write is judged against.
+    target.write_text("Finished tasks *compact early*, and deep debugging keeps.\n")
+    dropped = [("dropped-quote", cheaper["id"], "essay")]
+    assert named(check_findings(page_dir)[1]) == dropped
+    # A reply that resolves the thread settles where it stands.
+    resolving = reply(cheaper, "--text", "Dropped the clause.", "--resolve")
+    assert named(command_notes(*resolving)) == []
+    assert named(check_findings(page_dir)[1]) == []
 
 
 def test_page_check_names_no_move_of_a_withdrawn_reaction(page_dir):

@@ -5,6 +5,7 @@ from typing import NamedTuple
 
 from leaf.base.findings import Finding
 from leaf.log.events import build_threads
+from leaf.log.projection import page_reading
 from leaf.log.thread_context import placed_thread, thread_ids, thread_names
 from leaf.records.authored_checks.documents import (
     authored_document_checks,
@@ -18,8 +19,19 @@ from leaf.records.authored_checks.source_history import (
     revision_reanchors,
 )
 from leaf.records.markup_checks.markup import unpointable_blocks
+from leaf.source.anchor_capture import (
+    copies,
+    data_copies,
+    shown_inside,
+    value_copies,
+)
 from leaf.source.capture_refusals import ArtifactError
-from leaf.source.data import bound_file_conflicts, read_contracts, read_data
+from leaf.source.data import (
+    bound_file_conflicts,
+    drawn_readings,
+    read_contracts,
+    read_data,
+)
 from leaf.source.data_contracts import measurement_lag
 from leaf.source.layer import PAGE_BASE_LAYER, PAGE_RESET_LAYER, other_serving_leaf
 from leaf.source.reading import SourceReading
@@ -135,6 +147,79 @@ def moved_threads(
         and not threads[thread]["resolved"]
     ]
     return [*recorded, *pending.values()]
+
+
+def dropped_quotes(page_dir: Path, events: list, checked: SourceCheck) -> list[Finding]:
+    """Each open thread that quotes words its section draws from data, as a bound
+    file's preview does, which the data no longer holds by the file's reading of it.
+
+    A change to data makes no revision, so nothing moves such a thread and no move
+    names it (`moved_threads`). Its anchor where it stands now decides which data to
+    read. A user's selection in data names its source, and follows its subject into a
+    later value only where it names an `identity` (`resolveAnchor`); any other stays
+    on the data the user saw, which the page shows as earlier data, and an unchanged
+    value still holds what the user selected in it. A quote the agent gave stands in
+    the data drawn inside its section where the section's own words, as the user
+    left them, don't hold it (`quoteInData`), so it is judged against both. A quote
+    with neighbours is one the file's reading of a version found once, which
+    revisions move (`source_history.revision_reanchors`), and a detached selection
+    names no copy to lose.
+
+    The file's reading stands in for the drawn words, as it does for a version's, so
+    this is evidence for the agent to weigh, never a refusal: where the readings
+    differ, a thread the page still places may be named."""
+    registry = checked.registry
+    threads = build_threads(events, active_enclosing(page_dir))
+    standing = {
+        thread: anchor
+        for thread, record in threads.items()
+        if not record["resolved"]
+        and (anchor := record["anchor"] or {}).get("quote")
+        and anchor.get("section")
+        and not anchor.get("detached")
+        and (
+            bool(anchor.get("source") and anchor.get("identity"))
+            if "datum" in anchor
+            else not ("prefix" in anchor or "suffix" in anchor)
+        )
+    }
+    if registry is None or not standing:
+        return []
+    page = page_reading(checked.reading, events, checked.revision.candidate)
+    passages = page.reading.decided_passages(**page.logged_words)
+    found = []
+    for thread, anchor in standing.items():
+        quote, section = anchor["quote"], anchor["section"]
+        # A move the candidate makes names the thread more exactly.
+        if thread in (checked.reanchors or {}):
+            continue
+        if "datum" in anchor:
+            reading = (
+                drawn_readings(page_dir, checked.document, registry, {section})
+                .get(section, {})
+                .get(anchor["source"])
+            )
+            if (
+                reading is None
+                or reading["revision"] == anchor.get("source_revision")
+                or value_copies(reading["value"], quote)
+            ):
+                continue
+        elif copies(passages, quote, section):
+            continue
+        else:
+            drawn = drawn_readings(
+                page_dir, checked.document, registry, shown_inside(passages, section)
+            )
+            if not drawn or data_copies(drawn, quote):
+                continue
+        found.append(
+            Finding(
+                "dropped-quote",
+                values={"thread": thread, "section": section, "quote": quote},
+            )
+        )
+    return found
 
 
 def source_advice(page_dir: Path, checked: SourceCheck) -> list[Finding]:

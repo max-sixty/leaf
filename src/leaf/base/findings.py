@@ -1752,6 +1752,12 @@ _TEXT = {
             " places it again"
         )
     ),
+    "dropped-quote": lambda at, v: (
+        f"Leaf's reading of the data section {v['section']!r} draws doesn't find"
+        f" {v['quote']!r}, which open thread {v['thread']} quotes; if a change"
+        f" rewrote or cut those words, place the thread with a reply in it:"
+        f" {_PLACEMENTS}"
+    ),
     # A registry, the vocabulary a page or package declares: `registry` is the file it
     # was read from, and `at` the element declaration a finding concerns. The file:
     "registry-not-file": _declared(lambda v: "registry.json must be a file"),

@@ -27,11 +27,13 @@
  * document's resizes where they saw the frame as its host mounted it, as when the page
  * arrives with it in view or a tab, a link or a jump brings it there, where they reset
  * it, and from their first click, key or typed character inside it, though not a wheel
- * or touch that scrolls past it. A document that reloads itself is again one they did
- * not ask for. The resize as a window becomes a block again is theirs too. The user
- * chose to fit a frame they bring into view to its page as soon as the page draws, over
- * keeping its placeholder height until they look away or click into it, which left a
- * short page standing in a blank frame. Where the reader saw the frame as it
+ * or touch that scrolls past it. A reader who looks away before the document measures
+ * a height, as when they leave the tab holding it, no longer asks for it, and a
+ * document laid out at no width, as in a shut tab, measures none. A document that
+ * reloads itself is again one they did not ask for. The resize as a window becomes a
+ * block again is theirs too. The user chose to fit a frame they bring into view to its
+ * page as soon as the page draws, over keeping its placeholder height until they look
+ * away or click into it, which left a short page standing in a blank frame. Where the reader saw the frame as it
  * mounted, something showed it to them: the page's presentation, or a gesture whose
  * rendering brought it into view. That showing waits (`landed`) until the first
  * document is usable or has failed, or until the reader looks away. Once they look
@@ -393,9 +395,11 @@ export function mountSample(
   };
   // Take `reading` as the frame's height: at the page's next rendering, or now where
   // `immediate`. A resize the reader `asked` for applies whoever asked for the
-  // document. A window's frame keeps its height, and its readings go unrecorded.
-  function resize(reading: number, { immediate = false, asked = false } = {}) {
-    if (asWindow) return;
+  // document. A window's frame keeps its height, and its readings go unrecorded, as
+  // does a `null` reading from a document with no width to lay out at
+  // (sample-child.js): the frame keeps its height until the document measures one.
+  function resize(reading: number | null, { immediate = false, asked = false } = {}) {
+    if (asWindow || reading === null) return;
     height = reading;
     dropHeld?.();
     dropHeld = null;
@@ -419,7 +423,14 @@ export function mountSample(
     stopLooking?.();
     stopLooking = null;
   }
-  if (landed) stopLooking = whenNone([frame], growthIsSeen, land);
+  // A reader who looks away before the document has measured a height no longer sees
+  // the frame as it mounted, so the height it measures later is not theirs to see at
+  // once.
+  if (landed)
+    stopLooking = whenNone([frame], growthIsSeen, () => {
+      if (height === undefined) theirs = false;
+      land();
+    });
 
   // Whether this page shows, and so renders what it holds.
   function pageShows() {

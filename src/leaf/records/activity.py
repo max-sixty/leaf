@@ -494,16 +494,20 @@ def _start_age(
     coordinator's workers do. Without that word the page stops reading as working
     once the turn is seen to end, rather than holding the agent's last line under a
     grace in case a later turn takes it up. With it, the start stands however long
-    that work runs (`_work_carries`): the work's word, not the line's age, says
-    whether the work goes on, and a line aged out under it would remind the agent of
-    work still running every time a report of that work opens a turn."""
+    that work runs (`_work_carries`), a start a worker wrote after the turn's end
+    included: the work's word, not the line's age, says whether the work goes on,
+    and a line aged out under it would remind the agent of work still running every
+    time a report of that work opens a turn."""
     same_session = bool(
         start.get("session") and start["session"] == present.get("claim_session")
     )
-    if not same_session or _own_turn_holds(start, present, turn.ended):
+    if not same_session:
         return _quiet(start["ts"], now, WORKING_GRACE), False
-    dropped = not _work_carries(start, present, turn.ended)
-    return dropped, dropped
+    in_turn = start.get("turn") in (None, present["turn"]) and turn.ended is None
+    if not in_turn and _work_carries(start, present, turn.ended):
+        return False, False
+    held = _own_turn_holds(start, present, turn.ended)
+    return (_quiet(start["ts"], now, WORKING_GRACE) if held else True), not held
 
 
 def _stand_workflows(

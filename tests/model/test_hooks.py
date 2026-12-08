@@ -1763,11 +1763,11 @@ def test_a_start_holds_its_message_while_a_background_command_runs(
 def test_a_start_holds_across_turns_while_background_work_reports(
     claimed, interactive, capsys
 ):
-    """A turn starts a to-do and hands it to a background agent, which runs commands
-    of its own, stops while they run and resumes as each reports, each report
-    opening a turn of the session's. However long that runs, and through each turn a
-    report opens, the to-do reads running, and neither a turn's prompt nor the watch
-    names it. Once a turn closes with nothing left running, the watch wakes a turn
+    """A turn starts a to-do and hands it to a background agent, which starts one of
+    its own, runs commands, stops while they run and resumes as each reports, each
+    report opening a turn of the session's. However long that runs, and through each
+    turn a report opens, the to-dos read running, and neither a turn's prompt nor the
+    watch names them. Once a turn closes with nothing left running, the watch wakes a turn
     that names it, once. Claude Code's record re-dates its status at each of those
     moves, and its Stop hook lists what runs on (measured at 2.1.339)."""
     serving(claimed, 1)
@@ -1804,35 +1804,43 @@ def test_a_start_holds_across_turns_while_background_work_reports(
         with transaction_model.PageTransaction(claimed) as page:
             return [event["id"] for event in session_model.left_owed(page)]
 
-    def standing(minutes: int = 0) -> str:
+    def standing(minutes: int = 0) -> set[str]:
         now = datetime.now().astimezone() + timedelta(minutes=minutes)
-        [todo] = activity_reading(claimed, now.isoformat())["todos"]
-        return todo["state"]
+        return {
+            item["state"]
+            for item in activity_reading(claimed, now.isoformat())["todos"]
+        }
+
+    def started(title: str) -> str:
+        created = CliRunner().invoke(
+            cli_model.cli,
+            [
+                *("task", "create", str(claimed), "page", "--title", title),
+                *("--status", "running", "--text", title),
+            ],
+        )
+        assert created.exit_code == 0, created.output
+        return json.loads(created.output.strip().splitlines()[-1])["id"]
 
     def turn_names_it() -> bool:
         hooks_model.cmd_hook("claude-code", prompt)
         out = capsys.readouterr().out
-        return bool(out) and todo["id"] in out
+        return bool(out) and todo in out
 
     hooks_model.cmd_hook("claude-code", prompt)
     capsys.readouterr()
-    created = CliRunner().invoke(
-        cli_model.cli,
-        [
-            *("task", "create", str(claimed), "page", "--title", "Run the evals"),
-            *("--status", "running", "--text", "Evals"),
-        ],
-    )
-    assert created.exit_code == 0, created.output
-    todo = json.loads(created.output.strip().splitlines()[-1])
+    todo = started("Run the evals")
     hooks_model.cmd_hook("claude-code", stop("subagent"))
     capsys.readouterr()
+    # The agent starts an item of its own once the turn has closed.
+    harness_says("busy")
+    started("Grade the runs")
 
     # The agent stops while its commands run, and resumes when one reports.
     for status in ("busy", "shell", "busy", "shell"):
         harness_says(status)
         assert left_owed() == []
-        assert standing(minutes=20) == "running"
+        assert standing(minutes=20) == {"running"}
 
     # The agent's report opens a turn while its commands run, and another report a
     # turn as the last of them ends.
@@ -1843,12 +1851,12 @@ def test_a_start_holds_across_turns_while_background_work_reports(
     assert left_owed() == []
     harness_says("busy")
     assert not turn_names_it()
-    assert standing(minutes=20) == "running"
+    assert standing(minutes=20) == {"running"}
 
-    # That turn closes with nothing running and the to-do still open.
+    # That turn closes with nothing running and the to-dos still open.
     hooks_model.cmd_hook("claude-code", stop())
     harness_says("idle")
-    assert standing() == "stalled"
+    assert standing() == {"stalled"}
     woke = hooks_model.cmd_watch("claude-code", stop())
     assert woke is not None
     assert woke.startswith(f"{claimed} has an active to-do")

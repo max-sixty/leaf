@@ -127,12 +127,13 @@ def test_a_stop_during_a_restart_waits_and_stops_what_it_started(
             waiting.set()
         return acquire(held, path, deadline)
 
+    @contextlib.contextmanager
     def recorded_start(page, **kwargs):
         starts.append((kwargs, list(stops)))
-        return hosting_model.PageStart("http://127.0.0.1:1/", None, page, True)
+        yield hosting_model.PageStart("http://127.0.0.1:1/", None, page, True)
 
     monkeypatch.setattr(cleanup_model, "acquire", stop_waits)
-    monkeypatch.setattr(hosting_model, "_start_server", recorded_start)
+    monkeypatch.setattr(hosting_model, "_starting_server", recorded_start)
     with (
         leases_model.serving_locked(page_dir),
         hosting_model.restarting_server(page_dir, harness_model.session_harness()),
@@ -235,11 +236,12 @@ def test_page_list_tracks_restarting_while_the_serving_lock_is_held(
 
     observed = {}
 
+    @contextlib.contextmanager
     def fake_start(page, **_kwargs):
         observed["during_start"] = by_page()[claimed_key]
-        return hosting_model.PageStart(expected_url, None, page, True)
+        yield hosting_model.PageStart(expected_url, None, page, True)
 
-    monkeypatch.setattr(hosting_model, "_start_server", fake_start)
+    monkeypatch.setattr(hosting_model, "_starting_server", fake_start)
     with (
         leases_model.serving_locked(claimed),
         hosting_model.restarting_server(claimed, harness_model.session_harness()),
@@ -305,7 +307,7 @@ def test_page_list_tracks_restarting_while_the_serving_lock_is_held(
         observed["persistent_during_start"] = by_page()[p_key]
         raise StartRefused("bind failed")
 
-    monkeypatch.setattr(hosting_model, "_start_server", failing_start)
+    monkeypatch.setattr(hosting_model, "_starting_server", failing_start)
     with (
         pytest.raises(Refused, match="did not start again"),
         leases_model.serving_locked(persistent),
@@ -629,10 +631,14 @@ def test_a_new_copy_renews_a_page_left_at_an_older_protocol_first(
         return held_back
 
     starts = []
+
+    @contextlib.contextmanager
+    def recorded_start(page, **_kwargs):
+        starts.append(page)
+        yield hosting_model.PageStart("http://127.0.0.1:1/", None, page, True)
+
     monkeypatch.setattr(vendoring_model, "renew_layer", renew)
-    monkeypatch.setattr(
-        hosting_model, "_start_server", lambda page, **_kwargs: starts.append(page)
-    )
+    monkeypatch.setattr(hosting_model, "_starting_server", recorded_start)
     assert follow(claimed, "fixture-server", {}).exit_code == 0
     if hooks_run == "another Leaf":
         assert renewals == []
@@ -661,7 +667,7 @@ def test_a_follow_leaves_the_server_another_start_put_in_place(claimed, monkeypa
     )
     monkeypatch.setattr(
         hosting_model,
-        "_start_server",
+        "_starting_server",
         lambda *_args, **_kwargs: pytest.fail("the follow restarted the page"),
     )
 

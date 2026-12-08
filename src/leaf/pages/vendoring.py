@@ -124,7 +124,22 @@ def cmd_init(
         _refuse_package_target(page_dir, layer_inputs(selected or ()))
         page_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     harness = session_harness()
-    if initialized(page_dir):
+    plan = None
+    if not initialized(page_dir):
+        if dry_run:
+            raise Refused(f"{page_dir} is not initialized")
+        # A page with no log has no server to hold down, and a refused init leaves
+        # the directory as it found it. Another init may make the page first, and
+        # serve it, so this one then rewrites that page as an existing one, below.
+        with page_locked(page_dir):
+            if not initialized(page_dir):
+                try:
+                    _, plan = _init_page(page_dir, selected)
+                except BaseException:
+                    if made and not any(page_dir.iterdir()):
+                        page_dir.rmdir()
+                    raise
+    if plan is None:
         refuse_held(page_dir, harness)
         if dry_run:
             with page_locked(page_dir):
@@ -133,18 +148,6 @@ def cmd_init(
         errors, plan = _reinit(page_dir, selected, harness)
         if unready := _unready(page_dir, errors):
             note(unready)
-    else:
-        if dry_run:
-            raise Refused(f"{page_dir} is not initialized")
-        # A page with no log has no server to hold down, and a refused init leaves
-        # the directory as it found it.
-        with page_locked(page_dir):
-            try:
-                _, plan = _init_page(page_dir, selected)
-            except BaseException:
-                if made and not any(page_dir.iterdir()):
-                    page_dir.rmdir()
-                raise
     # A plan is missing only where a `still` turned false, and this init passes none.
     assert plan is not None
     # What the selected packages advise their authors, who chose them here.

@@ -97,7 +97,7 @@ def serve_again(harness: Harness, started: float) -> list[Finding]:
                     raise Refused("the prompt had no time left to start it")
                 prepared = prepare_claim(harness, page_dir)
                 with (
-                    preparing_delivery(harness),
+                    preparing_delivery(harness, deadline),
                     claim_and_start(
                         page_dir, prepared_claim=prepared, deadline=deadline
                     ),

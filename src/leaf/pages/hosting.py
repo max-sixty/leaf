@@ -570,17 +570,21 @@ def _service_record(
     }
 
 
-def preparing_delivery(harness: Harness) -> contextlib.AbstractContextManager:
+def preparing_delivery(
+    harness: Harness, deadline: float | None = None
+) -> contextlib.AbstractContextManager:
     """Prepare `harness`'s watcher before the caller publishes its page, and retain
     it until then. A harness whose delivery travels through the detached adapter's
     record (`Harness.delivery_receipt == "record"`) starts or joins it
-    (`codex_adapter.preparing_adapter`); hooks, push wakes, or a host own every
-    other harness's delivery, which needs no process of its own."""
+    (`codex_adapter.preparing_adapter`, which a hook's `deadline` bounds); hooks,
+    push wakes, or a host own every other harness's delivery, which needs no
+    process of its own. It comes before the page's serving lock
+    (`leases.serving_locked`), since the adapter takes that lock under its own."""
     if harness.delivery_receipt != "record":
         return contextlib.nullcontext()
     from leaf.agents.codex_adapter import preparing_adapter
 
-    return preparing_adapter(harness)
+    return preparing_adapter(harness, deadline)
 
 
 def claim_for_harness(page_dir: Path, harness: Harness) -> None:
@@ -858,11 +862,9 @@ def start_server(
     revive: bool = False,
     *,
     harness: Harness | None,
-    deadline: float | None = None,
 ) -> PageStart:
     """Start or reuse a server for `harness` without acquiring page ownership,
-    under the page's serving lock (`leases.serving_locked`), refusing a start not
-    ready and confirmed by `deadline`, a `time.monotonic()` reading.
+    under the page's serving lock (`leases.serving_locked`).
 
     A revival commits only while the desired service remains enabled and
     `harness`'s session still owns it. The detached producer checks those facts
@@ -870,25 +872,12 @@ def start_server(
     address. One that waited for another change to the page's server finds what
     that change left, and reuses a server it started (`PageStart.fresh`).
     """
-    with serving_locked(page_dir, deadline=deadline):
-        return _start_server(
-            page_dir, host, persistent, revive, harness=harness, deadline=deadline
-        )
-
-
-def _start_server(
-    page_dir: Path,
-    host: str | None = None,
-    persistent: bool = False,
-    revive: bool = False,
-    *,
-    harness: Harness | None,
-    deadline: float | None = None,
-) -> PageStart:
-    """`start_server` for a caller that holds the page's serving lock."""
-    with _starting_server(
-        page_dir, host, persistent, revive, harness=harness, deadline=deadline
-    ) as started:
+    with (
+        serving_locked(page_dir),
+        _starting_server(
+            page_dir, host, persistent, revive, harness=harness
+        ) as started,
+    ):
         pass
     return started
 
@@ -1047,9 +1036,7 @@ def _stop(
 
     The barrier is taking the lease under the page lock, without waiting. The wait
     between attempts is outside the page lock, since a serving process may need it
-    to withdraw an uncommitted start. Each pass disables a service enabled
-    meanwhile, as a start whose starter gave up waiting for its confirmation can
-    commit late (`detached.StartUnconfirmed`).
+    to withdraw an uncommitted start.
 
     `owner` limits the stop to the service of the claim it names: an owner's cleanup
     can't disable its successor's service, since a claim changes hands without the
@@ -1182,14 +1169,14 @@ def restarting_server(
         raise
     write_service(page_dir, service)
     try:
-        restarted.append(
-            _start_server(
-                page_dir,
-                host=host,
-                persistent=effective_persistent,
-                revive=True,
-                harness=harness,
-            )
-        )
+        with _starting_server(
+            page_dir,
+            host=host,
+            persistent=effective_persistent,
+            revive=True,
+            harness=harness,
+        ) as started:
+            pass
     except StartRefused as error:
         raise Refused(f"the page's server did not start again: {error}") from error
+    restarted.append(started)

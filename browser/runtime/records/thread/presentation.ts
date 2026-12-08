@@ -334,7 +334,7 @@ export function createThreadPresentation({
       ),
       Effect.ensuring(
         Effect.sync(() => {
-          if (!repliesContinued) replyHold?.clearHold(current());
+          if (!repliesContinued) replyHold?.clearHold();
         }),
       ),
     );

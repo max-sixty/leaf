@@ -18,6 +18,7 @@ const wireInput = () =>
     button: () => null,
     load() {},
     cancelDictation() {},
+    writingAtom: Atom.make(false),
   });
 
 /** A card's model with no messages, named `name`. */

@@ -37,6 +37,7 @@ const wireInput = () =>
     button: () => null,
     load() {},
     cancelDictation() {},
+    writingAtom: Atom.make(false),
   });
 
 // The threads of `messages` about the element `section` names, as the publisher reads

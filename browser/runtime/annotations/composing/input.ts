@@ -157,160 +157,137 @@ type WiredInput = InputField & {
   [INPUT_DRAFT]?: InputSync;
   [INPUT_MEDIA]?: (media: readonly string[]) => void;
 };
-type RecognitionCtor = NonNullable<
-  Window["SpeechRecognition"] | Window["webkitSpeechRecognition"]
->;
 type DictationPhase = ReturnType<typeof createDictation>["phase"];
 
-// Shared dictation slots keyed by `dictationKey`, so a thread reply keeps listening when
-// its editor remounts on another surface (records/thread/replies.js).
-const sharedDictations = new Map<string, ReturnType<typeof createDictationSlot>>();
+function makeDictationAtom() {
+  return Atom.make((get) => {
+    const fields = new Set<WiredInput>();
+    let target: WiredInput | null = null;
+    let dictation: ReturnType<typeof createDictation> | null = null;
+    let loading = false;
+    let generation = 0;
+    let loadingFailure = "";
+    let stopRevision: (() => void) | null = null;
+    let writingNow = false;
+    let lastWords = "";
 
-function createDictationSlot(
-  Recognition: RecognitionCtor | undefined,
-  sharedKey?: string,
-) {
-  const changed = invalidation();
-  const fields = new Set<WiredInput>();
-  let target: WiredInput | null = null;
-  let dictation: ReturnType<typeof createDictation> | null = null;
-  let loading = false;
-  let generation = 0;
-  let loadingFailure = "";
-  let stopRevision: (() => void) | null = null;
-  let writingNow = false;
-  let lastWords = "";
-
-  const phase = (): DictationPhase =>
-    loading ? "starting" : (dictation?.phase ?? "idle");
-  const status = () =>
-    loading ? "Starting microphone…" : loadingFailure || dictation?.status || "";
-  const failure = () =>
-    loadingFailure ? "start" : (dictation?.failure?.error ?? null);
-  const prune = () => {
-    if (sharedKey && phase() === "idle" && fields.size === 0)
-      sharedDictations.delete(sharedKey);
-  };
-  const activeField = (): WiredInput | null => {
-    if (target?.isConnected) return target;
-    const current = focused(readAtom);
-    for (const field of fields)
-      if (field === current && field.isConnected) return field;
-    for (const field of fields) if (field.isConnected) return field;
-    return null;
-  };
-  const notify = () => {
-    if (phase() === "idle") {
+    const phase = (): DictationPhase =>
+      loading ? "starting" : (dictation?.phase ?? "idle");
+    const activeField = (): WiredInput | null => {
+      if (target?.isConnected) return target;
+      const current = focused(readAtom);
+      for (const field of fields)
+        if (field === current && field.isConnected) return field;
+      for (const field of fields) if (field.isConnected) return field;
+      return null;
+    };
+    const notify = () => {
+      if (phase() === "idle") {
+        stopRevision?.();
+        stopRevision = null;
+      }
+      Atom.batch(() => get.setSelf(snapshot()));
+    };
+    const cancel = () => {
       stopRevision?.();
       stopRevision = null;
-      prune();
-    }
-    invalidate(changed);
-  };
-  const cancel = () => {
-    stopRevision?.();
-    stopRevision = null;
-    generation += 1;
-    const dirty = loading || Boolean(loadingFailure);
-    loading = false;
-    loadingFailure = "";
-    dictation?.cancel();
-    if (dirty) notify();
-    else prune();
-  };
-  const activate = async (field: WiredInput) => {
-    if (!Recognition) return;
-    target = field;
-    lastWords = field.value;
-    if (loading) return cancel();
-    if (dictation && dictation.phase !== "idle") return dictation.stop();
-    focusDestination(field, "return");
-    const revision = applicationState.peek().document.revision;
-    stopRevision ??= applicationState
-      .select((root) => root.document.revision)
-      .subscribe((next) => {
-        if (next !== revision) cancel();
-      });
-    if (!dictation) {
-      const currentGeneration = ++generation;
-      loading = true;
+      generation += 1;
+      const dirty = loading || Boolean(loadingFailure);
+      loading = false;
       loadingFailure = "";
-      notify();
-      let createDictation;
-      try {
-        ({ createDictation } = await import("./dictation.js"));
-      } catch (error) {
+      dictation?.cancel();
+      if (dirty) notify();
+    };
+    const activate = async (field: WiredInput) => {
+      const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
+      if (!Recognition) return;
+      target = field;
+      lastWords = field.value;
+      if (loading) return cancel();
+      if (dictation && dictation.phase !== "idle") return dictation.stop();
+      focusDestination(field, "return");
+      const revision = applicationState.peek().document.revision;
+      stopRevision ??= applicationState
+        .select((root) => root.document.revision)
+        .subscribe((next) => {
+          if (next !== revision) cancel();
+        });
+      if (!dictation) {
+        const currentGeneration = ++generation;
+        loading = true;
+        loadingFailure = "";
+        notify();
+        let createDictation;
+        try {
+          ({ createDictation } = await import("./dictation.js"));
+        } catch (error) {
+          if (currentGeneration !== generation) return;
+          loading = false;
+          loadingFailure = "Dictation couldn’t start";
+          notify();
+          announce(loadingFailure);
+          throw error;
+        }
         if (currentGeneration !== generation) return;
         loading = false;
-        loadingFailure = "Dictation couldn’t start";
-        notify();
-        announce(loadingFailure);
-        throw error;
+        dictation = createDictation({
+          Recognition,
+          language: document.documentElement.lang || navigator.language,
+          read: () => activeField()?.value ?? lastWords,
+          write: (words) => {
+            lastWords = words;
+            const live = activeField();
+            if (!live) return;
+            writingNow = true;
+            try {
+              live.edit(words);
+            } finally {
+              writingNow = false;
+            }
+          },
+          changed: notify,
+          announce,
+        });
       }
-      if (currentGeneration !== generation || (!sharedKey && !field.isConnected))
-        return;
-      loading = false;
-      dictation = createDictation({
-        Recognition,
-        language: document.documentElement.lang || navigator.language,
-        read: () => activeField()?.value ?? lastWords,
-        write: (words) => {
-          lastWords = words;
-          const live = activeField();
-          if (!live) return;
-          writingNow = true;
-          try {
-            live.edit(words);
-          } finally {
-            writingNow = false;
-          }
-        },
-        changed: notify,
-        announce,
-      });
-    }
-    dictation.start();
-  };
-  const edited = () => {
-    if (loadingFailure) {
-      loadingFailure = "";
-      notify();
-    }
-    dictation?.edited();
-    if (loading) cancel();
-  };
-  return {
-    changed,
-    phase,
-    status,
-    failure,
-    writing: () => writingNow,
-    activate,
-    edited,
-    cancel,
-    attach: (field: WiredInput) => fields.add(field),
-    release: (field: WiredInput) => {
-      fields.delete(field);
-      if (target === field) target = null;
-      if (!sharedKey) cancel();
-      else prune();
-    },
-  };
+      dictation.start();
+    };
+    const edited = () => {
+      if (loadingFailure) {
+        loadingFailure = "";
+        notify();
+      }
+      dictation?.edited();
+      if (loading) cancel();
+    };
+    const slot = {
+      writing: () => writingNow,
+      activate,
+      edited,
+      cancel,
+      attach: (field: WiredInput) => fields.add(field),
+      release: (field: WiredInput) => {
+        fields.delete(field);
+        if (target === field) target = null;
+      },
+    };
+    const snapshot = () => ({
+      phase: phase(),
+      status: loading
+        ? "Starting microphone…"
+        : loadingFailure || dictation?.status || "",
+      failure: loadingFailure ? "start" : (dictation?.failure?.error ?? null),
+      slot,
+    });
+    get.addFinalizer(cancel);
+    return snapshot();
+  });
 }
 
-function dictationSlotFor(
-  Recognition: RecognitionCtor | undefined,
-  sharedKey?: string,
-) {
-  if (!sharedKey || !Recognition) return createDictationSlot(Recognition);
-  let slot = sharedDictations.get(sharedKey);
-  if (!slot)
-    sharedDictations.set(
-      sharedKey,
-      (slot = createDictationSlot(Recognition, sharedKey)),
-    );
-  return slot;
-}
+// Shared dictation atoms keyed by `dictationKey`, so a thread reply keeps listening when
+// its editor remounts on another surface (records/thread/replies.js). The atom's
+// finalizer cancels recognition automatically once no surface or presentation pass holds
+// a subscription.
+const sharedDictationAtom = Atom.family((_key: string) => makeDictationAtom());
 
 const INPUT_DRAFT = Symbol("composition draft");
 const INPUT_MEDIA = Symbol("composition media");
@@ -520,14 +497,14 @@ export function wireInput(
   const actionWord = () =>
     typeof submitAction === "function" ? submitAction(readAtom) : submitAction;
   const offersDictation = Boolean(Recognition && actionWord() === "send" && !submitIn);
-  const dictationSlot = dictationSlotFor(
-    offersDictation ? Recognition : undefined,
-    offersDictation ? dictationKey : undefined,
-  );
-  const dictationPhase = () => dictationSlot.phase();
+  const dictationAtom =
+    offersDictation && dictationKey
+      ? sharedDictationAtom(dictationKey)
+      : makeDictationAtom();
+  const dictationPhase = () => readAtom(dictationAtom).phase;
   const boxInputsAtom = Atom.make((get) => {
     get(documentHoldsKeysAtom);
-    get(dictationSlot.changed);
+    get(dictationAtom);
     return {
       focusedHere: get(focusedHereAtom),
       focusInBox: get(focusInBoxAtom),
@@ -537,12 +514,13 @@ export function wireInput(
   });
   // The editor stands beside the seat where the frame failed to draw (`holdOut`).
   // `writingAtom` derives from the boolean focus atoms so unrelated focus moves elsewhere
-  // on the page do not invalidate callers reading `writesInWith`, and follows this box's
-  // dictation through its own moves (`boxMoved`).
+  // on the page do not invalidate callers reading `writesInWith`, and reads `boxPhase`
+  // first so mounting it (as `holdReplyCompositions` does across thread surface handoffs)
+  // keeps the shared dictation atom subscribed through Effect's dependency graph.
   const writingAtom: Atom.Atom<boolean> = Atom.make(
-    (get) => get(focusedHereAtom) || get(focusInBoxAtom) || boxPhase(get) !== "idle",
+    (get) => boxPhase(get) !== "idle" || get(focusedHereAtom) || get(focusInBoxAtom),
   );
-  const dictationStatus = () => dictationSlot.status();
+  const dictationStatus = () => readAtom(dictationAtom).status;
   // A send key on covered words lifts the cover and sends nothing.
   const uncover = () => {
     passErrorsAt(ta);
@@ -621,7 +599,7 @@ export function wireInput(
     shelfSeen = null;
   };
   const hydrate = (value: string) => {
-    if (!dictationSlot.writing()) cancelDictation();
+    if (!readAtom(dictationAtom).slot.writing()) cancelDictation();
     seed(value);
   };
   seed(ta.value);
@@ -830,8 +808,7 @@ export function wireInput(
   };
   const boxPhase = (get: AtomRead) => {
     get(boxMoved);
-    get(dictationSlot.changed);
-    return dictationPhase();
+    return get(dictationAtom).phase;
   };
   const paint = () => {
     const inputs = documentRuntime.registry.get(boxInputsAtom);
@@ -943,7 +920,7 @@ export function wireInput(
       dictation: offersDictation
         ? {
             phase,
-            failure: dictationSlot.failure(),
+            failure: readAtom(dictationAtom).failure,
             status,
             hidden: !micShown,
             disabled: dictationHeld(readAtom),
@@ -1109,7 +1086,7 @@ export function wireInput(
     dictationPhase() === "stopping" || sending || uploading || held(get);
   const activateDictation = () => {
     if (!offersDictation || dictationHeld(readAtom)) return Promise.resolve();
-    return dictationSlot.activate(ta);
+    return readAtom(dictationAtom).slot.activate(ta);
   };
   // The microphone's command, which the frame declares on the microphone it draws
   // (`dictateKeys`): its keys run it, and so does a press the microphone's view hears
@@ -1145,7 +1122,7 @@ export function wireInput(
     }
   };
   ta.addEventListener("input", () => {
-    dictationSlot.edited();
+    readAtom(dictationAtom).slot.edited();
     draftChanged();
     // A box a thread or seat holds keeps its controls in view as it grows
     // (`followBoxGrowth`). On the user's own keystrokes and nothing else: a send settling
@@ -1177,9 +1154,13 @@ export function wireInput(
   ta.addEventListener("lf-caret-move", () => passErrorsAt(ta));
   if (offersDictation) {
     whileConnected(ta, (signal) => {
-      dictationSlot.attach(ta);
+      const unmount = documentRuntime.registry.mount(dictationAtom);
+      readAtom(dictationAtom).slot.attach(ta);
       window.addEventListener("pagehide", cancelDictation, { signal });
-      return () => dictationSlot.release(ta);
+      return () => {
+        readAtom(dictationAtom).slot.release(ta);
+        unmount();
+      };
     });
   }
   // Paste and page capture enter through the same command. It owns delivery and the
@@ -1359,6 +1340,6 @@ export function wireInput(
   return sync;
 
   function cancelDictation() {
-    dictationSlot.cancel();
+    readAtom(dictationAtom).slot.cancel();
   }
 }

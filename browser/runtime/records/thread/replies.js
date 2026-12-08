@@ -55,6 +55,8 @@ import { threadKey } from "../../state/thread/model.js";
 import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
 import { THREAD, SAY_ROW, threadPart } from "./selectors.js";
 import { offer } from "../../lib/controls.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../../base/effect-runtime.js";
 import {                createStateAtom, readAtom } from "../../base/state-atom.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { createHeightTransition } from "../../dom/motion.js";
@@ -113,49 +115,44 @@ import { closestAcross } from "../../lib/shadow-tree.js";
 
 
 
-
 const rowSurfaces = new WeakMap                       ();
 // Tracks focused Send buttons so `replyControlDestination` and `replyThreadKey` still
 // identify a Send button after `CompositionFrame` detaches it on disconnect.
 const sendSurfaces = new WeakMap                       ();
-const states = new Map                    ();
+// Per-context reply state kept alive by `replySessionsAtom` while a session is open and
+// by each mounted reply surface until it disposes.
+const replyStateAtom = Atom.family((_context        ) =>
+  Atom.make            (() => ({
+    owner: null,
+    surfaces: new Set(),
+    editing: undefined,
+  })),
+);
+const sessions = createStateAtom                     (new Set());
 // Contexts with an active editing session, read reactively by paints (`replyIsEditing`).
 // Changes only when a session starts or ends, never on keystrokes or surface remounts.
-const sessions = createStateAtom                     (new Set());
-export const replySessionsAtom = sessions.atom;
-// In-flight thread presentation passes (`holdReplyCompositions`); defers cancelling
-// shared dictation while an old surface disposes ahead of the receiving surface mounting.
-const holdingPasses = new Set        ();
-const orphanedDuringHold = new Set              ();
+export const replySessionsAtom                                 = Atom.make((get) => {
+  const active = get(sessions.atom);
+  for (const context of active) get(replyStateAtom(context));
+  return active;
+}).pipe(Atom.keepAlive);
 
-const stateFor = (context        )             => {
-  let state = states.get(context);
-  if (!state) {
-    state = { session: false, owner: null, surfaces: new Set(), editing: undefined };
-    states.set(context, state);
-  }
-  return state;
-};
-const pruneState = (context        ) => {
-  const state = states.get(context);
-  if (state && !state.session && state.surfaces.size === 0) states.delete(context);
-};
+const isSessionOpen = (context        ) => sessions.peek().has(context);
 const setSessionOpen = (context        , open         ) => {
-  const state = open ? stateFor(context) : states.get(context);
-  if (!state || state.session === open) return;
-  state.session = open;
-  const next = new Set(sessions.peek());
+  const current = sessions.peek();
+  if (current.has(context) === open) return;
+  const next = new Set(current);
   if (open) next.add(context);
   else next.delete(context);
   sessions.set(next);
+  // Rebuild `replySessionsAtom` immediately so its dependency edges mount or release
+  // `replyStateAtom(context)` even when no view is subscribed yet.
+  readAtom(replySessionsAtom);
 };
 const available = (surface                                 ) =>
   Boolean(surface && !surface.disposed && surface.input.isConnected);
-const hasConnectedSurface = (state            , except               ) =>
-  [...state.surfaces].some((surface) => surface !== except && available(surface));
 const liveSurface = (context        ) => {
-  const state = states.get(context);
-  if (!state) return null;
+  const state = readAtom(replyStateAtom(context));
   return available(state.owner)
     ? state.owner
     : ([...state.surfaces].find(available) ?? null);
@@ -167,7 +164,7 @@ function carryState(source                     , target              ) {
 }
 
 function adopt(context        , surface              ) {
-  const state = stateFor(context);
+  const state = readAtom(replyStateAtom(context));
   carryState(state.owner, surface);
   state.owner = surface;
   setSessionOpen(context, true);
@@ -175,8 +172,9 @@ function adopt(context        , surface              ) {
 }
 
 function remember(surface              ) {
-  const state = states.get(surface.context);
-  if (!state?.session || state.owner !== surface) return;
+  if (!isSessionOpen(surface.context)) return;
+  const state = readAtom(replyStateAtom(surface.context));
+  if (state.owner !== surface) return;
   const editing = captureDraftEditing(surface.input);
   if (editing) state.editing = editing;
 }
@@ -199,8 +197,6 @@ export function holdReplyCompositions(
 
                               ,
 ) {
-  const token = Symbol("reply-hold");
-  holdingPasses.add(token);
   const current = new Map(
     threads.map((thread) => [replyContext(threadKey(thread)), thread]),
   );
@@ -212,8 +208,9 @@ export function holdReplyCompositions(
 
       = [];
   const retired                         = [];
-  for (const [context, state] of states) {
-    if (!state.session) continue;
+  const holds                 = [];
+  for (const context of sessions.peek()) {
+    const state = readAtom(replyStateAtom(context));
     const thread = current.get(context);
     if (!thread) {
       retired.push([context, state]);
@@ -227,28 +224,24 @@ export function holdReplyCompositions(
     const editing = captureDraftEditing(owner.input) ?? state.editing;
     if (!editing) continue;
     state.editing = editing;
+    // Mounting `writingAtom` keeps any shared dictation atom subscribed across surface
+    // handoffs through Effect's atom dependency graph.
+    holds.push(documentRuntime.registry.mount(owner.sync.writingAtom));
     const intent = restrictUserIntent(
       retainUserIntent(),
-      () => state.session && state.owner === owner && draftEditingStands(editing),
+      () =>
+        isSessionOpen(context) && state.owner === owner && draftEditingStands(editing),
     );
     retained.push({ context, state, owner, intent, id: thread.id });
   }
-  const clearHold = (drain = false) => {
-    holdingPasses.delete(token);
-    if (!drain || holdingPasses.size !== 0) return;
-    for (const surface of orphanedDuringHold) {
-      const state = states.get(surface.context);
-      if (!state || !hasConnectedSurface(state)) surface.sync.cancelDictation();
-    }
-    orphanedDuringHold.clear();
-    for (const { state, owner } of retained)
-      if (!hasConnectedSurface(state)) owner.sync.cancelDictation();
+  const clearHold = () => {
+    for (const release of holds.splice(0)) release();
   };
   return {
     clearHold,
     finish: async (restore                                    ) => {
       for (const [context, state] of retired)
-        if (states.get(context) === state && state.session)
+        if (isSessionOpen(context) && readAtom(replyStateAtom(context)) === state)
           endSession(context)?.anySurface?.sync.cancelDictation();
       const displaced = retained.filter(
         ({ state, owner, intent }) =>
@@ -271,7 +264,7 @@ export function holdReplyCompositions(
         }
       } finally {
         for (const { state } of displaced) state.continuing = false;
-        clearHold(true);
+        clearHold();
       }
     },
   };
@@ -280,22 +273,22 @@ export function holdReplyCompositions(
 // Revision admission asks the owner about every native editing session, including
 // one the user left by Tab. Persisted words alone do not create a session.
 export const replyDraftsHold = (retains                                         ) =>
-  [...states].some(
-    ([context, state]) =>
-      state.session && loadDraft(context) !== null && !retains(state.owner?.input),
+  [...sessions.peek()].some(
+    (context) =>
+      loadDraft(context) !== null &&
+      !retains(readAtom(replyStateAtom(context)).owner?.input),
   );
 
 // A composition is the reply's editing session, not the saved draft and not focus.
 // Native Tab walks its controls and the surrounding page without dismissing it.
 function endSession(context        ) {
-  const state = states.get(context);
-  if (!state?.session) return null;
+  if (!isSessionOpen(context)) return null;
+  const state = readAtom(replyStateAtom(context));
   const owner = state.owner;
   const anySurface = owner ?? [...state.surfaces][0] ?? null;
   state.owner = null;
   state.editing = undefined;
   setSessionOpen(context, false);
-  pruneState(context);
   return { owner, anySurface };
 }
 
@@ -352,7 +345,7 @@ export function replyControlDestination(node                ) {
   return (thread                ) => {
     const target = surfaceOf(thread?.querySelector(SAY_ROW));
     if (!target) return null;
-    if (states.get(target.context)?.session) adopt(target.context, target);
+    if (isSessionOpen(target.context)) adopt(target.context, target);
     else carryState(surface, target);
     return part === "input" ? target.input : target.sync.button();
   };
@@ -379,7 +372,7 @@ onCurrentLocation((node, cause, left) => {
   if (!surface || surface.disposed) return;
   if (node && node === surface.sync.button()) sendSurfaces.set(node, surface);
   if (
-    states.get(surface.context)?.session ||
+    isSessionOpen(surface.context) ||
     surface.input.value !== "" ||
     (cause === "step" && surfaceOf(left) !== surface)
   )
@@ -399,7 +392,7 @@ export const replyCompositionHasDraft = (node                ) => {
 export const repliesTo = (editing                     , key        ) =>
   editing.has(replyContext(key));
 export const replyIsEditing = (get          , key        ) =>
-  repliesTo(get(sessions.atom), key);
+  repliesTo(get(replySessionsAtom), key);
 
 // Whether a thread stands on the page (margin entry, walk stop, current location): open,
 // being replied to, or holding an unsent reply or rewrite draft.
@@ -420,16 +413,17 @@ export async function restoreReplyEditing(
 ) {
   if (!editing?.mirrored || !draftEditingStands(editing)) return land();
   const context = editing.context;
-  const state = stateFor(context);
-  const openedHere = !state.session;
+  const openedHere = !isSessionOpen(context);
   if (openedHere) setSessionOpen(context, true);
   try {
     return await land();
   } finally {
-    if (openedHere && state.session && !available(state.owner)) {
+    if (
+      openedHere &&
+      isSessionOpen(context) &&
+      !available(readAtom(replyStateAtom(context)).owner)
+    )
       setSessionOpen(context, false);
-      pruneState(context);
-    }
   }
 }
 
@@ -484,7 +478,7 @@ export function createReplyView(
       saveDraft(draftCtx, v);
       tellDraft(draftCtx, v);
       if (!surface || surface.disposed) return;
-      if (!states.get(draftCtx)?.session) {
+      if (!isSessionOpen(draftCtx)) {
         adopt(draftCtx, surface);
         surface.onChange();
       }
@@ -541,7 +535,8 @@ export function createReplyView(
   surface = made;
   rowSurfaces.set(row, made);
 
-  const state = stateFor(draftCtx);
+  const unmountState = documentRuntime.registry.mount(replyStateAtom(draftCtx));
+  const state = readAtom(replyStateAtom(draftCtx));
   state.surfaces.add(made);
   carryState(state.owner, made);
   sync();
@@ -576,11 +571,7 @@ export function createReplyView(
       input.removeEventListener("pointerdown", begin);
       input.removeEventListener("input", shrink.cancel);
       state.surfaces.delete(made);
-      if (!hasConnectedSurface(state, made)) {
-        if (holdingPasses.size > 0) orphanedDuringHold.add(made);
-        else sync.cancelDictation();
-      }
-      pruneState(draftCtx);
+      unmountState();
     },
   };
 }

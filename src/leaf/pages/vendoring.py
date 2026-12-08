@@ -28,7 +28,6 @@ and `page init` returns the selection it recorded.
 
 from __future__ import annotations
 
-import contextlib
 import os
 import re
 import secrets
@@ -43,17 +42,15 @@ from leaf.base.claims import claim_path, remove_claim
 from leaf.base.findings import Finding, hold, note, release
 from leaf.base.harness import claim_harness, session_harness
 from leaf.base.harnesses.base import Harness
-from leaf.base.leases import lock_is_held, page_locked
+from leaf.base.leases import page_locked, serving_locked
 from leaf.base.loaded_copy import LoadedCopy
 from leaf.base.locations import first_overlap, located, path_is_within, paths_same
 from leaf.base.refusals import PageUnreadable, Refused, reading_page
 from leaf.base.schema import (
     HTML_NAME,
-    INIT_LOCK,
     PACKAGES_DIR,
     PAGE_OWNED_DIRS,
     PAGE_OWNED_FILES,
-    SERVER_LOCK,
 )
 from leaf.base.server import read_service
 from leaf.base.service import (
@@ -64,9 +61,12 @@ from leaf.base.service import (
     refuse_held,
 )
 from leaf.base.sessions import hooks_run_here
-from leaf.base.state import flocked
 from leaf.log.event_log import initialized, start_log
-from leaf.pages.hosting import ServerReplaced, check_servable, restarting_server
+from leaf.pages.hosting import (
+    check_servable,
+    restarting_server,
+    serving_incarnation,
+)
 from leaf.records.transaction import PageTransaction
 from leaf.serving.server_lifetime import follow_server
 from leaf.source.layer import (
@@ -107,7 +107,8 @@ def cmd_init(
     Only a changed contract takes the service down (`hosting.restarting_server`)
     for the init itself, which decides again under the page transaction, since the page may
     have moved in between: the restart's stop needs the page lock, so neither step
-    can hold it across the gap.
+    can hold it across the gap. The page's serving lock spans the second decision
+    and the restart (`_reinit`).
 
     The page lock is the directory itself, so a page that does not exist yet is
     made first, owner-only: the directory holds the discussion and service state
@@ -123,7 +124,22 @@ def cmd_init(
         _refuse_package_target(page_dir, layer_inputs(selected or ()))
         page_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     harness = session_harness()
-    if initialized(page_dir):
+    plan = None
+    if not initialized(page_dir):
+        if dry_run:
+            raise Refused(f"{page_dir} is not initialized")
+        # A page with no log has no server to hold down, and a refused init leaves
+        # the directory as it found it. Another init may make the page first, and
+        # serve it, so this one then rewrites that page as an existing one, below.
+        with page_locked(page_dir):
+            if not initialized(page_dir):
+                try:
+                    _, plan = _init_page(page_dir, selected)
+                except BaseException:
+                    if made and not any(page_dir.iterdir()):
+                        page_dir.rmdir()
+                    raise
+    if plan is None:
         refuse_held(page_dir, harness)
         if dry_run:
             with page_locked(page_dir):
@@ -132,16 +148,6 @@ def cmd_init(
         errors, plan = _reinit(page_dir, selected, harness)
         if unready := _unready(page_dir, errors):
             note(unready)
-    else:
-        if dry_run:
-            raise Refused(f"{page_dir} is not initialized")
-        with restarting_server(page_dir, harness), page_locked(page_dir):
-            try:
-                _, plan = _init_page(page_dir, selected)
-            except BaseException:
-                if made and not any(page_dir.iterdir()):
-                    page_dir.rmdir()
-                raise
     # A plan is missing only where a `still` turned false, and this init passes none.
     assert plan is not None
     # What the selected packages advise their authors, who chose them here.
@@ -163,7 +169,11 @@ def _can_renew(page_dir: Path, harness: Harness | None) -> bool:
 
 
 def renew_layer(
-    page_dir: Path, harness: Harness | None, server_id: str | None = None
+    page_dir: Path,
+    harness: Harness | None,
+    server_id: str | None = None,
+    *,
+    deadline: float | None = None,
 ) -> Finding | None:
     """Take a page at an older page protocol, which this Leaf cannot serve
     (`event_contracts.write_refusal`), to this Leaf's, for the session `harness`
@@ -184,8 +194,11 @@ def renew_layer(
     session does: another session may still run the
     Leaf that initialized the page, which renewing would lock out of it, and its own
     first hook under this Leaf renews it. Nor does it renew a page a newer Leaf
-    initialized, which `_plan_page` refuses. `server_id`, where given, names the only
-    server the renewal's restart may stop (`hosting.restarting_server`).
+    initialized, which `_plan_page` refuses. `server_id`, where given, limits the
+    renewal to a page that server still serves (`hosting.serving_incarnation`), read
+    under the serving lock the renewal's restart holds. A hook passes its
+    `deadline`, past which it won't wait for another change to the page's server
+    (`_reinit`).
 
     What it finds is why the renewal was refused, or the `page check` errors that
     keep index.html from activating under the new layer, since a source an older
@@ -193,24 +206,22 @@ def renew_layer(
     `refusals.PageUnreadable` instead: the page is refused rather than the
     renewal, so a command naming the page stops, and a reader of all the
     session's pages skips it. None where the page needed no
-    renewal, took one cleanly, or was left to a server another start put in place
-    of the one its restart was to stop (`hosting.ServerReplaced`), as whoever acts
-    for the page next renews it if it still needs that. Each of these readings is
+    renewal or took one cleanly. Each of these readings is
     taken again under the page lock and transaction the renewal holds, since another
     Leaf, newer or older, may re-initialize the page or another session take it in
     between."""
 
     def renewable() -> bool:
-        return _can_renew(page_dir, harness)
+        return _can_renew(page_dir, harness) and (
+            server_id is None or serving_incarnation(page_dir) == server_id
+        )
 
     if not renewable():
         return None
     try:
-        errors, _ = _reinit(page_dir, None, harness, renewable, server_id)
+        errors, _ = _reinit(page_dir, None, harness, renewable, deadline)
     except PageUnreadable:
         raise
-    except ServerReplaced:
-        return None
     except Refused as error:
         return Finding(
             "renewal-refused", values={"page": str(page_dir), "error": str(error)}
@@ -234,7 +245,11 @@ def renew_for_serve(page_dir: Path, harness: Harness | None) -> Finding | None:
 
 
 def renew_held(
-    page_dir: Path, session_id: str, server_id: str | None = None
+    page_dir: Path,
+    session_id: str,
+    server_id: str | None = None,
+    *,
+    deadline: float | None = None,
 ) -> Finding | None:
     """`renew_layer` for a reader acting for `session_id`, the session holding the
     page: a hook that reads the session's pages (`hook_transport.read_plans`), as the
@@ -250,7 +265,8 @@ def renew_held(
     and one whose session's hooks last ran another Leaf (`sessions.hooks_run_here`),
     as a server another harness's copy started, replaced in place, can serve a page
     a session of another harness took since: renewed, the page would be one its
-    session's hooks can no longer read."""
+    session's hooks can no longer read. `server_id` and a hook's `deadline` are
+    `renew_layer`'s."""
     held = page_claim(page_dir)
     if (
         held is None
@@ -259,7 +275,7 @@ def renew_held(
         or not hooks_run_here(session_id)
     ):
         return None
-    return renew_layer(page_dir, claim_harness(held), server_id)
+    return renew_layer(page_dir, claim_harness(held), server_id, deadline=deadline)
 
 
 def follow_copy(page_dir: Path, server_id: str) -> None:
@@ -270,32 +286,27 @@ def follow_copy(page_dir: Path, server_id: str) -> None:
     page the session holds (`reconnect`).
 
     A page at an older page protocol, as an update can leave it, is renewed first,
-    for the live session holding the page (`renew_held`) or while none does
+    while the server `server_id` names still serves it, for the live session holding the page (`renew_held`) or while none does
     (`renew_layer`). After an update in place, no hook runs before this
     renewal, so the successors of the session's watch and of Codex's adapter read the
     page once it lands. The renewal restarts the server itself, and takes turns with a
     hook's renewal of the same page (`_reinit`).
 
     Otherwise the restart (`hosting.restarting_server`) follows, for the session
-    holding the page, unless the page changed since the follow was asked: a page this
-    Leaf still can't serve, as one whose renewal was refused, stays with the server
-    serving it (`hosting.check_servable`); a disabled service stays stopped; and a
-    session service whose session has ended retires after its grace, as it would
-    have on the old copy. The follow restarts any enabled service whose record still
-    names `server_id`, even when no server is running, so a successor revives a
-    service whose old server a displaced follow stopped before its own restart
-    failed. If another in-place update replaces this copy before or during the
-    restart, the follow hands over to the copy now at `state.PLUGIN_ROOT`
-    (`server_lifetime.follow_server`). These checks run with the restart under the
-    page's init lock, so the restart takes turns with a `page init` of the page as
-    renewals do (`_reinit`): one that ran first leaves another server in place,
-    which the follow keeps, and one that comes second restarts the server the follow
-    put there.
-
-    Both the renewal's restart and the follow's own stop no server but the one
-    `server_id` names, which they compare under the lock that disables the service
-    (`hosting.restarting_server`): a server another start put in its place, such as
-    a checkout's or a renewal's, keeps running, and the follow ends there.
+    holding the page, unless the page changed since the follow was asked: a server
+    another start put in place of the one `server_id` names, such as a checkout's or
+    the renewal's, keeps running; a page this Leaf still can't serve, as one whose
+    renewal was refused, stays with the server serving it
+    (`hosting.check_servable`); a disabled service stays stopped; and a session
+    service whose session has ended retires after its grace, as it would have on the
+    old copy. The follow restarts any enabled service whose record still names
+    `server_id`, even when no server is running, so a successor revives a service
+    whose old server a displaced follow stopped before its own restart failed. If
+    another in-place update replaces this copy before or during the restart, the
+    follow hands over to the copy now at `state.PLUGIN_ROOT`
+    (`server_lifetime.follow_server`). These checks and the restart hold the page's
+    serving lock (`leases.serving_locked`), so any other change to the page's server
+    comes wholly before or after them.
 
     Nothing reads a follow's output, so what it notes, such as what holds a renewal
     back or a restart that leaves the server stopped, and why it refused a page, is
@@ -335,23 +346,18 @@ def _follow_copy(page_dir: Path, server_id: str) -> None:
                     )
                 )
                 return
-            with flocked(page_dir / INIT_LOCK):
+            with serving_locked(page_dir):
                 if displaced():
                     hand_over = True
-                else:
+                elif serving_incarnation(page_dir) == server_id:
                     check_servable(page_dir)
                     service = read_service(page_dir)
                     held = page_claim(page_dir)
                     live = claim_is_active(held)
                     if service and service["lifetime"] == "session" and not live:
                         return
-                    with (
-                        contextlib.suppress(ServerReplaced),
-                        restarting_server(
-                            page_dir,
-                            claim_harness(held) if live else None,
-                            server_id=server_id,
-                        ),
+                    with restarting_server(
+                        page_dir, claim_harness(held) if live else None
                     ):
                         pass
     except Exception:
@@ -367,41 +373,35 @@ def _reinit(
     selected: tuple[str, ...] | None,
     harness: Harness | None,
     still: Callable[[], bool] = lambda: True,
-    server_id: str | None = None,
+    deadline: float | None = None,
 ) -> tuple[list[Finding], _PagePlan | None]:
     """Rewrite an initialized page's layer record inside a restart of its service,
     returning the errors that keep its index.html from activating under the new
     layer, and the plan the page now stands at (`_PagePlan`), or None where `still`
     no longer wanted the rewrite. Everything that can refuse is decided first, with
     the page still served, and an unchanged record restarts nothing (`cmd_init`).
-    `still` says, under each lock, whether the rewrite is still wanted, and
-    `server_id`, where given, names the only server the restart may stop
-    (`hosting.restarting_server`).
+    `still` says, under each lock, whether the rewrite is still wanted.
 
-    A rewrite holds the page's init lock from `still`'s second reading through the
-    restart, so re-initializations of one page take turns: two renewals at once, as
-    a hook reading the session's pages and the restart of a server that follows the
-    session's copy can make, would each pass their first reading, since the page
-    lock can't span the restart whose stop takes it, and the second would then find
-    the old server still exiting from the first's stop, and be refused, or stop the
-    server the first had just started. In turn, the second finds the page renewed
-    and changes nothing. A re-initialization that changes nothing takes no lock and
-    so writes nothing; the plan is taken again only under the transaction
-    (`_init_page`)."""
+    A rewrite holds the page's serving lock (`leases.serving_locked`) from `still`'s
+    second reading through the restart, since the page lock can't span the restart
+    whose stop takes it. So no start lands on the page while its record is
+    rewritten, and two renewals at once, as a hook reading the session's pages and
+    the restart of a server that follows the session's copy can make, take turns:
+    the second finds the page renewed and changes nothing. A hook passes its
+    `deadline`, past which it is refused rather than wait. A re-initialization that
+    changes nothing takes no lock and so writes nothing; the plan is taken again
+    only under the transaction (`_init_page`)."""
     with page_locked(page_dir):
         if not still():
             return [], None
         plan = _plan_page(page_dir, selected, fresh=False)
     if not plan.changed:
         return [], plan
-    with flocked(page_dir / INIT_LOCK):
+    with serving_locked(page_dir, deadline=deadline):
         with page_locked(page_dir):
             if not still():
                 return [], None
-        with (
-            restarting_server(page_dir, harness, server_id=server_id),
-            page_locked(page_dir),
-        ):
+        with restarting_server(page_dir, harness), page_locked(page_dir):
             return _init_page(page_dir, selected, still)
 
 
@@ -453,13 +453,6 @@ def _init_page(
     from leaf.records.authored_checks.source import check_source
     from leaf.records.revision_publication import activate_checked_source
 
-    # The restart around this took the server down, but the page lock came after
-    # it, and a start can land in between.
-    if lock_is_held(page_dir / SERVER_LOCK):
-        raise Refused(
-            f"a server started on {page_dir} while it was being re-initialized; "
-            f"re-run `leaf page init {page_dir}`"
-        )
     # A directory the caller prepared is still a fresh page until it is
     # `initialized`: it keeps the caller's chosen mode, takes no PageTransaction
     # yet, and a failed validation leaves it untouched.

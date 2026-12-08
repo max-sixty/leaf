@@ -3143,8 +3143,9 @@ def test_page_commands_do_not_mint_the_successful_init_marker(tmp_path):
 
 def test_concurrent_page_init_serializes_creation(tmp_path, monkeypatch):
     """One page lock covers creation before the page log exists: a second init
-    that arrives while the first is creating the page waits on that lock, and
-    creates only once the first has finished.
+    that arrives while the first is creating the page waits on that lock, and once
+    the first has finished, finds the page made and takes it as an existing page,
+    which its unchanged selection leaves as it is.
 
     The first creation is held inside the lock until the second is found waiting
     on it. Without the lock the second would begin creating beside the first, which
@@ -3206,7 +3207,7 @@ def test_concurrent_page_init_serializes_creation(tmp_path, monkeypatch):
     assert not first.is_alive(), "the first init never finished"
     assert not second.is_alive(), "the second init never finished"
     assert errors == []
-    assert creations == ["first-init", "second-init"]
+    assert creations == ["first-init"]
     assert (page / cleanup_model.EVENTS_FILE).is_file()
 
 
@@ -3517,7 +3518,7 @@ def test_a_reinit_whose_server_fails_to_restart_names_what_it_dropped(
     def refused_start(_page, **_kwargs):
         raise StartRefused("bind failed")
 
-    monkeypatch.setattr(hosting_model, "start_server", refused_start)
+    monkeypatch.setattr(hosting_model, "_starting_server", refused_start)
     result = CliRunner().invoke(
         cli_model.cli, ["page", "init", "--package", "diagram", str(page)]
     )

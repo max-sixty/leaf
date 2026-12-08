@@ -401,10 +401,14 @@ class PreviewService:
                 yield
                 return
             from leaf.base.harness import claim_harness
+            from leaf.base.leases import serving_locked
             from leaf.pages.hosting import restarting_server
 
-            with restarting_server(
-                self.page, claim_harness(self.claim) if self.claim else None
+            with (
+                serving_locked(self.page),
+                restarting_server(
+                    self.page, claim_harness(self.claim) if self.claim else None
+                ),
             ):
                 yield
             return

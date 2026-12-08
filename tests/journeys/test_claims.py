@@ -118,9 +118,17 @@ def test_a_fresh_init_does_not_delete_a_concurrently_created_pages_claim(
 import fcntl
 native_flock = fcntl.flock
 identity = Path(os.environ["PAGE"]).stat()
+observed = []
 def observed_flock(fd, operation):
     descriptor = fd if isinstance(fd, int) else fd.fileno()
-    if operation == fcntl.LOCK_EX and os.path.samestat(os.fstat(descriptor), identity):
+    # The first take overlaps the first init; a later one, as the existing page's
+    # re-initialization takes, follows it.
+    if (
+        not observed
+        and operation == fcntl.LOCK_EX
+        and os.path.samestat(os.fstat(descriptor), identity)
+    ):
+        observed.append(True)
         try:
             native_flock(fd, operation | fcntl.LOCK_NB)
         except BlockingIOError:

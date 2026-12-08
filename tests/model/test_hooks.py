@@ -1440,7 +1440,9 @@ def test_a_tool_boundary_with_nothing_new_answers_from_the_log(
     monkeypatch.setattr(
         hook_transport_model,
         "read_plans",
-        lambda session: folded.append(session) or read_plans(session),
+        lambda session, deadline: (
+            folded.append(session) or read_plans(session, deadline)
+        ),
     )
 
     def hook(event: str) -> str:
@@ -2809,12 +2811,15 @@ def test_two_renewals_of_a_page_take_turns(claimed, monkeypatch):
     restart = vendoring_model.restarting_server
 
     def taking_turns(held, path, deadline):
-        if path.name == schema_model.INIT_LOCK and threading.current_thread() is second:
+        if (
+            path.name == schema_model.SERVING_LOCK
+            and threading.current_thread() is second
+        ):
             turned.set()
         return acquire(held, path, deadline)
 
     @contextlib.contextmanager
-    def restarting(page_dir, harness, server_id):
+    def restarting(page_dir, harness):
         restarts.append(threading.current_thread() is second)
         if threading.current_thread() is second:
             turned.set()
@@ -2822,7 +2827,7 @@ def test_two_renewals_of_a_page_take_turns(claimed, monkeypatch):
             # The second sets out while the first is stopping the server.
             second.start()
             assert turned.wait(STATED_TIMEOUT)
-        with restart(page_dir, harness, server_id=server_id):
+        with restart(page_dir, harness):
             yield
 
     monkeypatch.setattr(cleanup_model, "acquire", taking_turns)

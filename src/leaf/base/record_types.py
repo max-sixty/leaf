@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal, NotRequired, TypedDict
+from typing import Any, Literal, TypedDict
 
 
 class AccessRecord(TypedDict):
@@ -17,4 +17,3 @@ class ServiceRecord(TypedDict):
     lifetime: Literal["session", "persistent"]
     runtime: dict[str, Any]
     server_id: str
-    restart: NotRequired[str]

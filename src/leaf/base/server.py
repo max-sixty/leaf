@@ -67,16 +67,9 @@ SERVICE: Record[ServiceRecord] = Record(
                     "The serving incarnation the server lease names.", STRING
                 ),
             },
-            {
-                "restart": described(
-                    "The mark `hosting.restarting_server` leaves while it holds a "
-                    "served page down to restart it.",
-                    STRING,
-                )
-            },
         ),
     ),
-    since=13,
+    since=14,
 )
 ACCESS: Record[AccessRecord] = Record(
     "access",

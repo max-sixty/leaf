@@ -90,10 +90,10 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
   and `leaf data clear` removes (`data.py`). The page holds a source exactly while its
   file exists.
 
-- `init.lock` — the lock that holds a re-initialization of the page, a `page init` or
-  a renewal at this Leaf's page protocol, from the reading that decides it through the
-  restart of the page's service, so a second one decides after the first
-  (`vendoring._reinit`).
+- `serving.lock` — the lock every change to which server runs the page holds, a
+  start, a stop, a restart or a revival, from the reading that decides it until the
+  change is complete, so a second one decides after the first
+  (`leases.serving_locked`).
 
 - `waiter.lock` — the bare-shell wait lease; a harness session uses
   `<state-home>/sessions/<session>.wait` instead
@@ -104,8 +104,7 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
   the Stop hook's watcher guard, prompt reconnect and hook-driven protocol renewal.
 
 - `service.json` — the desired server address, enabled state, lifetime, runtime
-  provenance and current serving incarnation (`server_id`), plus a `restart` mark while
-  `page init` holds a served page down to change its layer (`server.SERVICE`). `hosting.py`
+  provenance and current serving incarnation (`server_id`) (`server.SERVICE`). `hosting.py`
   owns start, stop and revival, and [session-lifetime.md](session-lifetime.md#lifetime)
   the lifetime rule. The URL's access key is the machine's, not the page's
   (`server.host_key`).

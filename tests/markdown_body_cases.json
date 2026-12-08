@@ -26,36 +26,33 @@
         "text": "reader@example.com",
         "href": "mailto:reader@example.com"
       }
-    ],
-    "gaps": "p:0"
+    ]
   },
   {
     "source": "<div>\n**bold**\n</div>",
     "words": "<div> bold </div>",
     "blocks": ["p"],
-    "links": [],
-    "gaps": "p:0"
+    "links": []
   },
   {
     "source": "<div>\nHeading\n---",
     "words": "<div> Heading",
     "blocks": ["h2"],
     "links": [],
-    "gaps": "h2:0"
+    "gaps": "h2:0/1"
   },
   {
     "source": "Title\n=====\n\nSection\n---",
     "words": "Title Section",
     "blocks": ["h1", "h2"],
     "links": [],
-    "gaps": "h1:0 h2:2"
+    "gaps": "h1:0 h2:2/1"
   },
   {
     "source": "<span>**bold**</span>",
     "words": "<span>bold</span>",
     "blocks": ["p"],
-    "links": [],
-    "gaps": "p:0"
+    "links": []
   },
   {
     "source": "| Column | Count |\n| --- | --- |\n| **Ready** | 2 |",
@@ -68,22 +65,19 @@
     "source": "~~gone~~ and H~2~O",
     "words": "gone and H~2~O",
     "blocks": ["p"],
-    "links": [],
-    "gaps": "p:0"
+    "links": []
   },
   {
     "source": "[unsafe label](javascript:alert(1)) ![unsafe alt](data:text/html,boom)",
     "words": "unsafe label unsafe alt",
     "blocks": ["p"],
-    "links": [],
-    "gaps": "p:0"
+    "links": []
   },
   {
     "source": "first  \nsecond",
     "words": "first second",
     "blocks": ["p"],
-    "links": [],
-    "gaps": "p:0"
+    "links": []
   },
   {
     "source": "```html\n<div>**literal**</div>\n```",
@@ -115,50 +109,43 @@
         "text": "reader@example.com",
         "href": "mailto:reader@example.com"
       }
-    ],
-    "gaps": "p:0"
+    ]
   },
   {
     "source": "![**alt**](data:text/html,unsafe)",
     "words": "alt",
     "blocks": ["p"],
-    "links": [],
-    "gaps": "p:0"
+    "links": []
   },
   {
     "source": "![`alt`](javascript:boom)",
     "words": "alt",
     "blocks": ["p"],
-    "links": [],
-    "gaps": "p:0"
+    "links": []
   },
   {
     "source": "![alt &amp; more](javascript:boom)",
     "words": "alt & more",
     "blocks": ["p"],
-    "links": [],
-    "gaps": "p:0"
+    "links": []
   },
   {
     "source": "Before ![](https://example.com/a.png) after.",
     "words": "Before after.",
     "blocks": ["p"],
-    "links": [],
-    "gaps": "p:0"
+    "links": []
   },
   {
     "source": "![*alt*](data:x)",
     "words": "alt",
     "blocks": ["p"],
-    "links": [],
-    "gaps": "p:0"
+    "links": []
   },
   {
     "source": "![A ![B &amp; `code`](https://example.com/b.svg) C](data:text/html,unsafe)",
     "words": "A B & code C",
     "blocks": ["p"],
-    "links": [],
-    "gaps": "p:0"
+    "links": []
   },
   {
     "source": "`AGENTS.md` `CLAUDE.md` `main.rs` `config.json` www.example.com https://AGENTS.md reader@example.com [instructions](CLAUDE.md)",
@@ -177,8 +164,7 @@
         "text": "instructions",
         "href": "CLAUDE.md"
       }
-    ],
-    "gaps": "p:0"
+    ]
   },
   {
     "source": "Read //example.com, <https://example.com>, or [AGENTS.md](AGENTS.md).",
@@ -197,22 +183,19 @@
         "text": "AGENTS.md",
         "href": "AGENTS.md"
       }
-    ],
-    "gaps": "p:0"
+    ]
   },
   {
     "source": "Visit example.com, docs.example.org/guide and example.net#start.",
     "words": "Visit example.com, docs.example.org/guide and example.net#start.",
     "blocks": ["p"],
-    "links": [],
-    "gaps": "p:0"
+    "links": []
   },
   {
     "source": "`README.md` `main.rs` `setup.py` `build.sh` github.io example.uk `config.json`",
     "words": "README.md main.rs setup.py build.sh github.io example.uk config.json",
     "blocks": ["p"],
-    "links": [],
-    "gaps": "p:0"
+    "links": []
   },
   {
     "source": "www.readme.md/guide www.github.io https://main.rs //example.uk reader@readme.md [source](main.rs)",
@@ -235,8 +218,7 @@
         "text": "source",
         "href": "main.rs"
       }
-    ],
-    "gaps": "p:0"
+    ]
   },
   {
     "source": "`example.com` and [example.com](https://other.example.org)",
@@ -247,29 +229,25 @@
         "text": "example.com",
         "href": "https://other.example.org"
       }
-    ],
-    "gaps": "p:0"
+    ]
   },
   {
     "source": "AGENTS.md main.rs example.com",
     "words": "AGENTS.md main.rs example.com",
     "blocks": ["p"],
-    "links": [],
-    "gaps": "p:0"
+    "links": []
   },
   {
     "source": "Edit setup.py and notes.md, then run install.sh.",
     "words": "Edit setup.py and notes.md, then run install.sh.",
     "blocks": ["p"],
-    "links": [],
-    "gaps": "p:0"
+    "links": []
   },
   {
     "source": "Cost: $`c(x) = h\\,x`$ a request, and \\$47 in all.",
     "words": "Cost: c(x) = h\\,x a request, and $47 in all.",
     "blocks": ["p"],
-    "links": [],
-    "gaps": "p:0"
+    "links": []
   },
   {
     "source": "Setext\n===\nUnder it.\n\n[ref]: /guide\nAfter its [definition][ref].",
@@ -289,5 +267,26 @@
     "blocks": ["ul"],
     "links": [],
     "gaps": "ul:0 li:0 p:1 li:0 li:0 blockquote:0 p:1"
+  },
+  {
+    "source": "Alpha\n\n\n",
+    "words": "Alpha",
+    "blocks": ["p"],
+    "links": [],
+    "gaps": "p:0/3"
+  },
+  {
+    "source": "# Go\n",
+    "words": "Go",
+    "blocks": ["h1"],
+    "links": [],
+    "gaps": "h1:0/1"
+  },
+  {
+    "source": "Alpha\n",
+    "words": "Alpha",
+    "blocks": ["p"],
+    "links": [],
+    "gaps": "p:0"
   }
 ]

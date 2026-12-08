@@ -367,7 +367,7 @@ class DraftEditing {
     const editor = offer("leaf-text", "lf-draft-edit");
     editor.dataset.lfRuntime = "";
     // It stands where the body did, and reads its words as the body does.
-    editor.file = true;
+    editor.toggleAttribute("file", true);
     const saved = this.#args.saved;
     editor.value = seed ?? this.#edit.read()?.text ?? saved;
     editor.readOnly = !this.#args.available;

@@ -1,7 +1,8 @@
 """A session's lifecycle record: prompts, stops and provider observations opening
 and closing its turn, session end releasing its pages, and the prompt that serves a
-resumed session's pages again."""
+resumed session's pages again and moves their servers to the session's copy."""
 
+import contextlib
 import json
 import os
 import subprocess
@@ -14,6 +15,7 @@ from interact_support import (
     read_record,
     record_claim,
     serving,
+    vendored_at_another_protocol,
 )
 
 from leaf.base import claims as claims_model
@@ -28,6 +30,7 @@ from leaf.commands import hooks as hooks_model
 from leaf.log import event_log as events_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import transaction as transaction_model
+from leaf.serving import server_lifetime as lifetime_model
 
 
 def test_a_restarted_session_cannot_reopen_a_dead_claims_turn(
@@ -91,7 +94,6 @@ def test_a_session_keeps_its_files_only_while_something_can_read_them(page_dir):
     sessions_model.end_harness_instance("rooted")
     assert files("rooted") == ["delivery.lock", "lifecycle", "runtime"]
     assert not sessions_model.hooks_ran("rooted")
-    assert sessions_model.hooks_root("rooted") == PLUGIN_ROOT.resolve()
     assert sessions_model.session_runtime("rooted") == {
         "root": str(PLUGIN_ROOT.resolve())
     }
@@ -178,6 +180,104 @@ def test_a_prompt_takes_back_a_page_whose_server_outlived_its_session(claimed, c
     assert service_model.claim_is_active(service_model.page_claim(claimed))
     assert read_record(claimed / "service.json")["server_id"] == "fixture-server"
     assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize(
+    "served_by",
+    [
+        "another installed copy",
+        "another installed copy, before a resume",
+        "another installed copy, at a compaction first",
+        "this copy",
+        "a checkout",
+        "another installed copy, on a preview",
+        "another installed copy, at an older protocol",
+    ],
+)
+def test_the_sessions_copy_restarts_a_server_another_installed_copy_started(
+    claimed, tmp_path, monkeypatch, served_by
+):
+    """Claude Code installs an update as a new copy at a new path, and a process of
+    the session that loads it leaves the servers the old copy started running. The
+    session's next prompt under the new copy, or an earlier hook such as a
+    compaction's, has that copy's `server _follow` restart each such server at its
+    address, whatever shape either copy keeps its record of the session's hooks in,
+    once the prompt has taken back a resumed session's page. A server this copy or a
+    checkout started stays as it is, as does a preview's, and a page at an older
+    protocol is left to the hook's renewal, which restarts its server under this
+    copy itself."""
+    serving(claimed, 41000, "session")
+    # The session's hooks run an installed copy, one without `.git`.
+    cache = tmp_path / "plugins" / "cache" / "leaf" / "leaf"
+    (cache / "1b1b1b1b1b1b").mkdir(parents=True)
+    monkeypatch.setattr(cleanup_model, "PLUGIN_ROOT", cache / "1b1b1b1b1b1b")
+    monkeypatch.setattr(hooks_model, "PLUGIN_ROOT", cache / "1b1b1b1b1b1b")
+    (tmp_path / "checkout" / ".git").mkdir(parents=True)
+    copy = {
+        "this copy": cache / "1b1b1b1b1b1b",
+        "a checkout": tmp_path / "checkout",
+    }.get(served_by, cache / "0a0a0a0a0a0a")
+    service = server_model.read_service(claimed)
+    assert service is not None
+    server_model.write_service(claimed, {**service, "runtime": {"path": str(copy)}})
+    if served_by.endswith("on a preview"):
+        service_model.PREVIEW.write(
+            claimed / "preview.json",
+            {
+                "example": "triage-board",
+                "checkout": "arm",
+                "interaction": "user",
+                "started": "2026-11-29T12:00:00Z",
+                "input": {"source": "a" * 64, "authored": "b" * 64},
+            },
+        )
+    renewed = []
+    if served_by.endswith("at an older protocol"):
+        vendored_at_another_protocol(claimed)
+        monkeypatch.setattr(
+            vendoring_model,
+            "renew_layer",
+            lambda page_dir, *_args, **_options: renewed.append(page_dir),
+        )
+    if served_by.endswith("before a resume"):
+        sessions_model.end_harness_instance("s1")
+    # The copy that started the server ran the session's hooks, and the copy the
+    # session runs now keeps its record of them at another shape.
+    sessions_model.record_hook_seen("s1", copy)
+    since = sessions_model.SESSION_RUNTIME.since
+    monkeypatch.setattr(sessions_model.SESSION_RUNTIME, "since", since + 1)
+    follows = []
+
+    @contextlib.contextmanager
+    def starting(arguments, *, harness, launcher, deadline, **_options):
+        assert deadline is not None, "the follow could hold the prompt past its hook"
+        follows.append((arguments, harness, launcher))
+        yield {}
+
+    monkeypatch.setattr(lifetime_model, "starting_detached", starting)
+
+    if served_by.endswith("at a compaction first"):
+        hooks_model.cmd_hook(
+            "claude-code",
+            {
+                "hook_event_name": "SessionStart",
+                "session_id": "s1",
+                "source": "compact",
+            },
+        )
+    else:
+        prompt()
+
+    assert service_model.claim_is_active(service_model.page_claim(claimed))
+    arguments = ["server", "_follow", str(claimed), "--server-id", "fixture-server"]
+    moved = served_by in (
+        "another installed copy",
+        "another installed copy, before a resume",
+        "another installed copy, at a compaction first",
+    )
+    assert follows == ([(arguments, None, None)] if moved else [])
+    if served_by.endswith("at an older protocol"):
+        assert renewed, "the prompt left the page's server where it was"
 
 
 def test_session_end_cannot_release_a_page_claimed_by_its_successor(page_dir):

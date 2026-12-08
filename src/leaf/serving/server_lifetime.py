@@ -1,6 +1,7 @@
 """The serving process's lifetime: how it ends (`exit_serving`), the signals that
-end it, and the check inside the server that stops it once its service ends and hands
-its restart to the copy of Leaf its session runs (`stop_when_service_ends`)."""
+end it, the check inside the server that stops it once its service ends and hands
+its restart to the copy now at its path (`stop_when_service_ends`), and the start of
+that restart under another copy (`start_follow`)."""
 
 from __future__ import annotations
 
@@ -12,14 +13,14 @@ import time
 from pathlib import Path
 from typing import NoReturn
 
+from leaf.base import state
 from leaf.base.detached import retry_delay, starting_detached
 from leaf.base.leases import end_if_terminated
 from leaf.base.loaded_copy import LoadedCopy
 from leaf.base.refusals import Refused
 from leaf.base.schema import ORPHAN_GRACE_SECS
 from leaf.base.server import read_service
-from leaf.base.service import is_preview, page_claim, page_holder
-from leaf.base.state import PLUGIN_ROOT
+from leaf.base.service import page_claim, page_holder
 from leaf.records.transaction import PageTransaction
 
 
@@ -57,31 +58,29 @@ def exit_serving_on_signals() -> None:
 
 def stop_when_service_ends(page_dir: Path) -> None:
     """Apply desired state and session ownership from inside the server, exiting
-    as the shutdown operation (`exit_serving`), and follow the copy of Leaf the
-    session holding the page runs, once that is another than the server's.
+    as the shutdown operation (`exit_serving`), and hand the server to the copy of
+    Leaf that replaced its own in place.
 
     A pass reads service and ownership at least every two seconds, since a
     claimant that dies without ending its session writes nothing. Maintenance
     uses this timer alone: retained pages must not each hold a native watcher.
 
-    A server outlives the hooks that start it, while the session holding its page
-    runs the Leaf its hooks run (`session-lifetime.md`, "Which Leaf runs a
-    session"). Where that is another Leaf, the agent checks the page with one Leaf
-    while the user's tab draws it with another. Where Codex, Pi or Antigravity
-    updated the server's copy in place, the server has lost its environment too: it
-    would import each module it loads later from the new copy, beside the old
-    modules it holds, and the browser would load the new copy's runtime from it. So
-    each pass, while the service is persistent or a live session holds the page,
-    asks which copy should run the server now (`loaded_copy.LoadedCopy.successor`), and
-    has the copy it names restart it (`follow_server`). It asks again only once it
-    names another copy, so a copy that declines, as one that can't serve the page
-    does, isn't asked on every pass. A server whose session has ended retires on
-    its copy after its grace, which leaves its service enabled for a resumed
-    session's prompt to serve again; a restart would instead disable it
-    (`hosting.restarting_server`)."""
+    A server outlives the hooks that start it. Where Codex, Pi or Antigravity
+    updated the server's copy in place (`session-lifetime.md`, "Which Leaf runs a
+    session"), the server has lost its environment: it would import each module it
+    loads later from the new copy, beside the old modules it holds, and the browser
+    would load the new copy's runtime from it. So each pass, while the service is
+    persistent or a live session holds the page, asks whether another copy stands
+    at the server's path (`loaded_copy.LoadedCopy.replaced`), and has that copy
+    restart it (`follow_server`), once, so a copy that declines, as one that can't
+    serve the page does, isn't asked on every pass. A server whose session has
+    ended retires on its copy after its grace, which leaves its service enabled for
+    a resumed session's prompt to serve again; a restart would instead disable it
+    (`hosting.restarting_server`). A server another installed copy started is moved
+    by the hooks of the session holding its page (`reconnect`)."""
 
-    copy = LoadedCopy(follow_hooks=not is_preview(page_dir))
-    asked = None
+    copy = LoadedCopy()
+    asked = False
     orphaned_at = None
     while True:
         service = read_service(page_dir)
@@ -91,15 +90,13 @@ def stop_when_service_ends(page_dir: Path) -> None:
         held = page_claim(page_dir)
         holder = page_holder(page_dir, held, None)
         claimed = isinstance(holder, dict)
-        if persistent or claimed:
-            root = copy.successor(held["id"] if held is not None and claimed else None)
-            if root is not None and root != asked:
-                asked = root
-                threading.Thread(
-                    target=follow_server,
-                    args=(page_dir, service["server_id"], root),
-                    daemon=True,
-                ).start()
+        if (persistent or claimed) and not asked and copy.replaced():
+            asked = True
+            threading.Thread(
+                target=follow_server,
+                args=(page_dir, service["server_id"]),
+                daemon=True,
+            ).start()
         if persistent:
             time.sleep(2.0)
             continue
@@ -130,18 +127,16 @@ def stop_when_service_ends(page_dir: Path) -> None:
         time.sleep(min(2.0, ORPHAN_GRACE_SECS))
 
 
-def follow_server(page_dir: Path, server_id: str, root: Path) -> None:
-    """Hand the restart of the server `server_id` names to the copy at `root`
-    (`vendoring.follow_copy`), and return once that copy runs and has taken it on, or
-    once the service is disabled or another server has replaced `server_id`.
+def follow_server(page_dir: Path, server_id: str) -> None:
+    """Hand the restart of the server `server_id` names to the copy now at this
+    one's path (`start_follow`), and return once that copy runs and has taken it on,
+    or once the service is disabled or another server has replaced `server_id`.
 
     It runs through that copy's launcher, since this process's environment may have
     gone with its own copy. A launch that fails, as one that can't build the
-    environment does, is tried again on the retry ladder (`detached.retry_delay`)
-    while the service still names `server_id`.
-
-    The child's environment names no session, as a server a hook starts runs; it
-    reads the session from the page's claim."""
+    environment or one between the two renames that replace a copy does, is tried
+    again on the retry ladder (`detached.retry_delay`) while the service still names
+    `server_id`."""
     failures = 0
     while True:
         service = read_service(page_dir)
@@ -152,26 +147,34 @@ def follow_server(page_dir: Path, server_id: str, root: Path) -> None:
         ):
             return
         try:
-            with starting_detached(
-                [
-                    "server",
-                    "_follow",
-                    str(page_dir),
-                    "--server-id",
-                    server_id,
-                ],
-                harness=None,
-                what=f"the restart of the server for {page_dir} under the new copy",
-                launcher=(root / "bin" / "leaf").resolve(),
-            ):
-                return
+            start_follow(page_dir, server_id, launcher=state.launcher().resolve())
+            return
         except (Refused, OSError) as error:
-            if (
-                isinstance(error, FileNotFoundError)
-                and root != PLUGIN_ROOT
-                and not root.is_dir()
-            ):
-                return
             failures += 1
             print(f"Leaf's new copy did not start: {error}", file=sys.stderr)
         time.sleep(retry_delay(failures))
+
+
+def start_follow(
+    page_dir: Path,
+    server_id: str,
+    *,
+    launcher: Path | None = None,
+    deadline: float | None = None,
+) -> None:
+    """Start `server _follow`, which restarts the server `server_id` names under the
+    copy it runs (`vendoring.follow_copy`), through `launcher` or else this
+    process's interpreter, and return once it has taken the restart on; one not
+    started by `deadline`, a `time.monotonic()` reading, is refused
+    (`detached.starting_detached`).
+
+    The child's environment names no session, as a server a hook starts runs; it
+    reads the session from the page's claim."""
+    with starting_detached(
+        ["server", "_follow", str(page_dir), "--server-id", server_id],
+        harness=None,
+        what=f"the restart of the server for {page_dir} under the new copy",
+        launcher=launcher,
+        deadline=deadline,
+    ):
+        pass

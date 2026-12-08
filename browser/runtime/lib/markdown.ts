@@ -850,10 +850,11 @@ function sourcePositions(markdown: MarkdownIt) {
 const linksOf = (env: unknown): MarkdownLinks | undefined =>
   (env as { links?: MarkdownLinks } | undefined)?.links;
 
-// The blocks the parser emits whole, with no opening and closing pair, and the
-// openings of the other blocks that hold no block.
+// The blocks the parser emits whole, with no opening and closing pair.
 const BLOCK_LEAVES = new Set(["fence", "code_block", "hr", "html_block"]);
-const LEAF_OPENERS = new Set(["paragraph_open", "heading_open", "table_open"]);
+/** The blocks that hold no block, by the token that opens or is each. */
+export const LEAF =
+  /^(?:paragraph_open|heading_open|fence|code_block|hr|table_open|html_block)$/;
 
 // Each code span between a text's closing `$` and the next text's opening one, before
 // text joining, while an escaped `\$` is still a token of its own.
@@ -950,48 +951,56 @@ export function makeMarkdown(
   // message and a draft's body stand a line of space where the field they are edited
   // in draws a row (rendered.css and draft.css, `data-lf-gap`): a blank line, a line
   // holding only a quote's `>`, a link's definition, a setext heading's underline, and
-  // an item's marker line where the item's words start below it. A line is drawn
-  // where a leaf block covers it or an item holding nothing opens on it. The outermost
-  // block opening on a line takes its count, and the blocks it opens with take none,
-  // so the space stands once without collapsing margins. A fence's count stands on its
-  // `pre`, the box that stands the block, where markdown-it writes a fence's
-  // attributes on its `code`.
-  markdown.core.ruler.after("block", "blank_lines", (state) => {
+  // an item's marker line where the item's words start below it. A leaf block draws
+  // its lines, and an item holding nothing its marker's. The blocks come in source
+  // order, so one pass keeps the line after the last one drawn; the outermost block
+  // opening on a line takes the lines since, and the blocks it opens with take none,
+  // so the space stands once without collapsing margins. The last block outside every
+  // other says how many lines stand after it (`data-lf-trail`), but for a bare last
+  // line the field reads into the paragraph before it (annotations/composing/
+  // field-editor-reading.js, `read`). A fence's counts stand on its `pre`, the box
+  // that stands the block, where markdown-it writes a fence's attributes on its
+  // `code`. It runs once the parser has dropped the definitions it reads as blocks.
+  markdown.core.ruler.after("strip_references", "blank_lines", (state) => {
     const { tokens } = state;
-    const drawn = new Set<number>();
+    const lines = state.src.split("\n");
+    let drawn = 0;
+    let paragraphEnd = -1;
+    let last: NativeToken | undefined;
     tokens.forEach((token, at) => {
       if (!token.map) return;
-      if (token.type === "list_item_open" && tokens[at + 1]?.type === "list_item_close")
-        drawn.add(token.map[0]);
-      if (!BLOCK_LEAVES.has(token.type) && !LEAF_OPENERS.has(token.type)) return;
-      const underline = token.type === "heading_open" && /^[=-]$/.test(token.markup);
-      for (let line = token.map[0]; line < token.map[1] - Number(underline); line++)
-        drawn.add(line);
-    });
-    let counted = -1;
-    tokens.forEach((token, at) => {
-      if (!token.map || !(token.nesting === 1 || BLOCK_LEAVES.has(token.type))) return;
-      let gap = 0;
-      for (let line = token.map[0] - 1; line >= 0 && !drawn.has(line); line--) gap++;
-      if (token.map[0] === counted) gap = 0;
+      const whole = BLOCK_LEAVES.has(token.type);
+      if (token.nesting !== 1 && !whole) return;
+      const [start, end] = token.map;
+      const gap = Math.max(0, start - drawn);
       token.attrSet("data-lf-gap", String(gap));
-      counted = token.map[0];
+      drawn = Math.max(drawn, start);
+      if (token.level === 0) last = token;
       // A tight item's paragraph that opens below the item's marker shows, so its
       // space has a box to stand on.
       if (gap && token.hidden)
         for (const shown of [token, tokens[at + 2]]) if (shown) shown.hidden = false;
+      if (token.type === "list_item_open" && tokens[at + 1]?.type === "list_item_close")
+        drawn = Math.max(drawn, start + 1);
+      if (!LEAF.test(token.type)) return;
+      const underline = token.type === "heading_open" && /^[=-]$/.test(token.markup);
+      drawn = Math.max(drawn, end - Number(underline));
+      if (token.type === "paragraph_open") paragraphEnd = end;
     });
+    let trail = lines.length - drawn;
+    const bare = !parserItem(lines, lines.length - 1).replace(/^[\s>]*/, "");
+    if (trail && bare && paragraphEnd === lines.length - 1) trail--;
+    if (trail) last?.attrSet("data-lf-trail", String(trail));
   });
   const fence = markdown.renderer.rules.fence;
   if (!fence) throw new Error("leaf: markdown-it has no fence rule");
   markdown.renderer.rules.fence = (tokens, at, options, env, renderer) => {
     const token = parserItem(tokens, at);
-    const gap = token.attrGet("data-lf-gap");
-    token.attrs = token.attrs?.filter(([name]) => name !== "data-lf-gap") ?? null;
+    const counts = (token.attrs ?? []).filter(([name]) => name.startsWith("data-lf-"));
+    token.attrs = token.attrs?.filter(([name]) => !name.startsWith("data-lf-")) ?? null;
     const markup = fence(tokens, at, options, env, renderer);
-    return gap === null
-      ? markup
-      : markup.replace("<pre>", `<pre data-lf-gap="${gap}">`);
+    const attributes = counts.map(([name, value]) => ` ${name}="${value}"`).join("");
+    return markup.replace("<pre>", `<pre${attributes}>`);
   };
   // Message paragraphs preserve typed spaces. A break has one visible carrier:
   // MarkdownIt's formatting newline after <br> would become a second line there.

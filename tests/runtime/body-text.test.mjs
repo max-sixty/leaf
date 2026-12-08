@@ -228,13 +228,18 @@ test("Markdown body readings share file dialect, safe destinations and native st
       words,
       source,
     );
-    assert.equal(
-      [...body.querySelectorAll("[data-lf-gap]")]
-        .map((block) => `${block.localName}:${block.getAttribute("data-lf-gap")}`)
-        .join(" "),
-      gaps,
-      source,
-    );
+    // The lines each block stands below what it follows, and after the last one.
+    const counts = (block) =>
+      `${block.localName}:${block.getAttribute("data-lf-gap")}` +
+      (block.hasAttribute("data-lf-trail")
+        ? `/${block.getAttribute("data-lf-trail")}`
+        : "");
+    if (gaps !== undefined)
+      assert.equal(
+        [...body.querySelectorAll("[data-lf-gap]")].map(counts).join(" "),
+        gaps,
+        source,
+      );
   }
   const body = document.createElement("div");
   // A message reads a `---` under a line as a rule and a line's leading spaces as

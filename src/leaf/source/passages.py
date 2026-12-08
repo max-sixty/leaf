@@ -119,48 +119,54 @@ def _fence_words(state) -> None:
         token.info = ""
 
 
-# The blocks the parser emits whole, and the openings of the other blocks that hold
-# no block (lib/markdown.js, `BLOCK_LEAVES`, `LEAF_OPENERS`).
+# The blocks the parser emits whole, and those that hold no block (lib/markdown.js,
+# `BLOCK_LEAVES`, `LEAF`).
 _BLOCK_LEAVES = frozenset({"fence", "code_block", "hr", "html_block"})
 _LEAVES = _BLOCK_LEAVES | {"paragraph_open", "heading_open", "table_open"}
 
 
 def _blank_lines(state) -> None:
     """Each block's count of the source lines before it the body draws nothing for,
-    on the outermost block opening on a line, so a draft's first paint spaces its
-    blocks as its module will (lib/markdown.js, `blank_lines`). A fence's count stands
-    on its `pre` (`gap_fence`)."""
+    on the outermost block opening on a line, and the count after the last block, so a
+    draft's first paint spaces its blocks as its module will (lib/markdown.js,
+    `blank_lines`). A fence's counts stand on its `pre` (`fence_counts`)."""
     tokens = state.tokens
-    drawn = set()
-    for at, token in enumerate(tokens):
-        if not token.map:
-            continue
-        if (
-            token.type == "list_item_open"
-            and at + 1 < len(tokens)
-            and tokens[at + 1].type == "list_item_close"
-        ):
-            drawn.add(token.map[0])
-        if token.type not in _LEAVES:
-            continue
-        underline = token.type == "heading_open" and token.markup in ("=", "-")
-        drawn.update(range(token.map[0], token.map[1] - underline))
-    counted = -1
+    lines = state.src.split("\n")
+    drawn = 0
+    paragraph_end = -1
+    last = None
     for at, token in enumerate(tokens):
         if not token.map or not (token.nesting == 1 or token.type in _BLOCK_LEAVES):
             continue
-        gap = 0
-        while token.map[0] - gap - 1 >= 0 and token.map[0] - gap - 1 not in drawn:
-            gap += 1
-        if token.map[0] == counted:
-            gap = 0
+        start, end = token.map
+        gap = max(0, start - drawn)
         token.attrSet("data-lf-gap", str(gap))
-        counted = token.map[0]
+        drawn = max(drawn, start)
+        if token.level == 0:
+            last = token
         # A tight item's paragraph that opens below the item's marker shows, so its
         # space has a box to stand on.
         if gap and token.hidden:
             for shown in tokens[at : at + 3 : 2]:
                 shown.hidden = False
+        if (
+            token.type == "list_item_open"
+            and at + 1 < len(tokens)
+            and tokens[at + 1].type == "list_item_close"
+        ):
+            drawn = max(drawn, start + 1)
+        if token.type not in _LEAVES:
+            continue
+        underline = token.type == "heading_open" and token.markup in ("=", "-")
+        drawn = max(drawn, end - underline)
+        if token.type == "paragraph_open":
+            paragraph_end = end
+    trail = len(lines) - drawn
+    bare = not re.sub(r"^[\s>]*", "", lines[-1])
+    if trail and bare and paragraph_end == len(lines) - 1:
+        trail -= 1
+    if trail and last is not None:
+        last.attrSet("data-lf-trail", str(trail))
 
 
 def _file_formulas(state) -> None:
@@ -223,14 +229,16 @@ def markdown_dialect(message: bool, html: bool = False):
     assert isinstance(renderer, RendererHTML)
     fence = renderer.rules["fence"]
 
-    def gap_fence(_renderer, tokens, idx, options, env):
-        gap = tokens[idx].attrs.pop("data-lf-gap", None)
+    def fence_counts(_renderer, tokens, idx, options, env):
+        attrs = tokens[idx].attrs
+        counts = {
+            name: attrs.pop(name) for name in list(attrs) if name.startswith("data-lf-")
+        }
         markup = fence(tokens, idx, options, env)
-        if gap is None:
-            return markup
-        return markup.replace("<pre>", f'<pre data-lf-gap="{gap}">', 1)
+        shown = "".join(f' {name}="{value}"' for name, value in counts.items())
+        return markup.replace("<pre>", f"<pre{shown}>", 1)
 
-    parser.add_render_rule("fence", gap_fence)
+    parser.add_render_rule("fence", fence_counts)
     # Nested image labels may retain entity/escape tokens after text joining.
     renderer.rules["text_special"] = renderer.rules["text"]
 

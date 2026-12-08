@@ -1,6 +1,7 @@
 """Editing an lf-draft in place: opening it, caret and selection, exact Markdown source,
 saving and its controls, Enter, and comparing versions."""
 
+import html
 import re
 import shutil
 
@@ -541,6 +542,67 @@ delta span` too.
 
 > A quoted passage wrapped across two of its source lines joins as well, the quote's
 > charlie marker hidden with the break before it."""
+
+
+# Drafts whose source holds lines the body draws nothing for at its edges, each with
+# the words that must stay put.
+EDGES = {
+    "trailing blank lines": ("Alpha\n\n\n", ["Alpha"]),
+    "a heading over a last line": ("# Go\n", ["Go"]),
+    "a definition the field wraps": (
+        "Para one.\n\n[ref]: https://example.com/a/long/path/that/wraps/at/a/narrow"
+        "/width/again/and/again\nAfter the [definition][ref].",
+        ["Para", "After"],
+    ),
+    "an item holding a definition": ("- [link]: /x\n\n- second item", ["second"]),
+}
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_opening_a_draft_moves_nothing_after_it(engine, request, serve):
+    """Lines a draft's body drew nothing for stood no room at rest, where the field
+    draws each as a row: blank lines after the last block, a link's definition the
+    field wrapped at a phone's width, an item holding only a definition. Opening the
+    draft grew its box and moved the page's words below it. A heading's `#` showed with
+    the caret on the line below, moving its words aside. Each line now stands the room
+    the field gives it, at rest and open, in the draft and below it."""
+    url = serve(
+        leaf_page(
+            "Draft edges",
+            "<h1>Draft edges</h1>"
+            + "".join(
+                f'<lf-draft id="e{n}"><pre>{html.escape(source)}</pre></lf-draft>'
+                f'<p id="after-e{n}">Below the draft.</p>'
+                for n, (source, _) in enumerate(EDGES.values())
+            ),
+        )
+    )
+    page = open_page(
+        request.getfixturevalue(engine), url, init_script=MARGIN_EDITOR_ROOTS
+    )
+    page.set_viewport_size({"width": 340, "height": 900})
+    below = """(draft, id) => document.getElementById(id).getBoundingClientRect().top
+      - draft.getBoundingClientRect().top"""
+    for n, (name, (_, words)) in enumerate(EDGES.items()):
+        draft = page.locator(f"#e{n}")
+        draft.scroll_into_view_if_needed()
+        rendered(page)
+        shown = draft.evaluate(DRAFT_AS_DRAWN, words)
+        after = draft.evaluate(below, f"after-e{n}")
+        draft_control(page, "edit", f"e{n}").click()
+        expect(draft.locator("leaf-text")).to_be_focused()
+        rendered(page)
+        editing = draft.evaluate(DRAFT_AS_DRAWN, words)
+        for word in words:
+            assert editing[word][:2] == pytest.approx(shown[word][:2], abs=1), (
+                name,
+                word,
+                shown,
+                editing,
+            )
+        assert draft.evaluate(below, f"after-e{n}") == pytest.approx(after, abs=1), name
+        page.keyboard.press("Escape")
+        expect(draft.locator("leaf-text")).to_have_count(0)
 
 
 def test_a_new_bullet_moves_the_rows_below_once(browser, serve):

@@ -173,14 +173,15 @@ widget or thread it stands on, never a Done Leaf adds, so a step is asked in a t
 too. A clarifying reply such as "where do I run it?" answers it, as any reply does,
 until the agent's answer reopens it (`obligations`).
 
-The fork reads each page's words as the user reads them, a block to a line
-(`page_text`, from the passage reading `leaf thread create` quotes against), so it
-sees what a page says now, text written before a compaction included, and can quote
-it exactly. Each check sends that text as uncached input, so a page of megabytes would
-cost about a dollar a check. So Leaf shows the fork at most `PAGE_TEXT_CHARS` of each
-page's text, about 100K tokens, cut at a line, and a line of Leaf's then says how much
-it cut, so the fork reports no work as unshown that the cut text could show. The user
-doesn't like this cap and accepts it as a place to start: the fork finds nothing stale
+The fork reads each page's words as `passages.page_passages` reads them, a block to a
+line (`page_text`), excluding what a widget's module draws (such as a data body,
+external data source, or bound file; `source/passages.py` owns that boundary). It
+therefore sees the rest of what the page says now, text written before a compaction
+included, and can quote it exactly. Each check sends that text as uncached input, so a
+page of megabytes would cost about a dollar a check. So Leaf shows the fork at most
+`PAGE_TEXT_CHARS` of each page's text, about 100K tokens, cut at a line, and a line of
+Leaf's then says how much it cut, so the fork reports no work as unshown that the cut
+text could show. The user doesn't like this cap and accepts it as a place to start: the fork finds nothing stale
 in the text it doesn't see. A design that shows the fork only what it needs, such as
 what changed since its last check or the passages it asks to read, would replace it.
 

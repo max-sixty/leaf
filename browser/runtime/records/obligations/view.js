@@ -33,6 +33,7 @@
 import { capitalized } from "../../lib/words.js";
 import { landingRoom } from "../../readings/landing-scroll.js";
 import { offFlow } from "../../readings/off-flow.js";
+import { elementById } from "../../readings/passages.js";
 import { landingBand, shownBox } from "../../dom/geometry.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
 import {                createStateAtom, readAtom } from "../../base/state-atom.js";
@@ -148,10 +149,19 @@ export function createObligationView({
           obligationEntry(item)?.all !== outcome
         )
           continue;
-        const scope = item.message
-          ? await materializeObligation(item, item.message)
-          : null;
-        const source = obligationSource(item, scope);
+        // Bulk answers reuse any already-drawn copy of a message widget (every copy
+        // dispatches the same action) and materialize only those not built yet, so
+        // "Accept all" never opens or walks threads that are already on screen.
+        const source =
+          item.thread === null
+            ? obligationSource(item)
+            : (elementById(item.source.id) ??
+              (item.message
+                ? obligationSource(
+                    item,
+                    await materializeObligation(item, item.message),
+                  )
+                : null));
         // An obligation answered for all at once is a widget's, which names its tag.
         const decision = decisionFor(item.source.tag);
         if (!source || !decision) continue;

@@ -110,7 +110,7 @@ export type FieldFacts = {
    * (dom/keyboard/bindings.js, `advertisesKeys`) */
   keys: boolean;
   /** whether the user writes in the field: focus in it, or a
-   * dictation running there (annotations/composing/input.js, `writesIn`) */
+   * dictation running there (annotations/composing/input.js, `writesInWith`) */
   writing: boolean;
   /** the newest error the field can say, with the press that recovers from it */
   error: { message: string; press: BoxPress | null } | null;

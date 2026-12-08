@@ -493,8 +493,9 @@ module or initial page data loads), and wraps its inner view. Every
 widget draws in the page's document beside what the author wrote, so a reader that takes
 the author's blocks, headings or words from the document asks `authorWrote`
 (`runtime/base/ui-marks.js`). Leaf's chrome draws with Effect UI a whole surface at a
-time: its owner mounts one root with `mountChrome` (`readings/effect-root.ts`), gives it
-props and hears its events, and the surface composes its parts as child components. Never
+time: its owner mounts one root with `mountChrome` (`readings/effect-root.ts`), either
+passing a props atom (`props`) so the view follows reactive state or pushing props with
+`draw`, hears its events via `onEmit`, and composes its parts as child components. Never
 slice a control or fragment out of an imperative owner into a root of its own: port the
 enclosing surface top-down, or draw the fragment with its owner's plain DOM renderer until
 then. Each component keeps one renderer from first paint through live updates, and

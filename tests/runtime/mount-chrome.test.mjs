@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  Atom,
   Component,
   Effect,
   Exit,
@@ -26,6 +27,7 @@ import {
   createPresentationCoordinator,
   createPresentationPipeline,
 } from "/runtime/base/presentation.js";
+import { createStateAtom } from "/runtime/base/state-atom.js";
 import { mountChrome, mountRoot } from "/runtime/readings/effect-root.js";
 
 const CountMessage = UiSchema.TaggedEnum({ Pressed: {} });
@@ -508,4 +510,58 @@ test("mountRoot records a root's entries in an attached devtools hook", (t) => {
   root.send(CountMessage.Pressed());
   assert.ok(devTags.includes("Mounted"), "devtools hook records mount");
   assert.ok(devTags.includes("Update"), "devtools hook records updates");
+});
+
+test("reactive mountChrome mounts from a props atom, runs hooks, and waits across Atom.batch", async (t) => {
+  const box = document.createElement("div");
+  document.body.append(box);
+  const count = createStateAtom(1);
+  const seenBefore = [];
+  let commits = 0;
+  const heard = [];
+  const propsAtom = Atom.make((get) => ({ count: get(count.atom) }));
+  const view = mountChrome(Count, box, {
+    props: propsAtom,
+    onEmit: (event) => heard.push(event),
+    beforeDraw: (next) => seenBefore.push(next.count),
+    latest: () => {
+      commits += 1;
+    },
+  });
+  t.after(() => {
+    view.close();
+    count.dispose();
+    box.remove();
+  });
+
+  // Initial mount draws synchronously from the atom's starting value.
+  assert.equal(box.querySelector(".count")?.textContent, "1");
+  assert.deepEqual(seenBefore, []);
+
+  // Reactive updates trigger beforeDraw synchronously and commit on the flush.
+  count.set(2);
+  assert.deepEqual(seenBefore, [2]);
+  await view.committed();
+  assert.equal(box.querySelector(".count")?.textContent, "2");
+  assert.equal(commits, 1);
+
+  // committed() called inside Atom.batch waits for the batch-exit flush and latest().
+  let batchCommitted;
+  Atom.batch(() => {
+    count.set(3);
+    count.set(4);
+    batchCommitted = view.committed();
+  });
+  await batchCommitted;
+  assert.equal(box.querySelector(".count")?.textContent, "4");
+  assert.deepEqual(seenBefore, [2, 4]);
+  assert.equal(commits, 2);
+
+  // Closing removes the view and unsubscribes from the props atom.
+  view.close();
+  assert.equal(box.querySelector(".count"), null);
+  count.set(5);
+  await Promise.resolve();
+  assert.deepEqual(seenBefore, [2, 4]);
+  assert.deepEqual(heard, []);
 });

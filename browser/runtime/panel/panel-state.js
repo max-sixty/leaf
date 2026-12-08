@@ -7,9 +7,8 @@
    nomination) read and decide: `trail`, `openingId`, `query` (with `queryEdit`, which
    counts its changes), `searching`, `queueTab`, `threadExpanded`, `fieldExpanded`,
    `unfolded`, and the opening-scoped fields `threadHead` and `openItem` (reset
-   automatically whenever `openingId` advances); and the panel-lived `rowPress`, whether
-   a row's press is running its command (`floating-panel.ts`, `putAwayThen`), and
-   `copyRefused`, whether the clipboard refused a copy (`menu-controller.ts`).
+   automatically whenever `openingId` advances); and `copyRefused`, whether the clipboard
+   refused a copy (`menu-controller.ts`).
 
    - `reducePanel(state, action)` is pure and publishes one coherent state per action:
      preserving parent `PanelRoute` object identity (for `places.get(parent)` and On Me
@@ -73,8 +72,12 @@ import {
 
 
 
+
+
+
 const EMPTY_TRAIL                        = Object.freeze([]);
 const EMPTY_UNFOLDED                      = new Set();
+const EMPTY_KEYS                    = Object.freeze([]);
 
 export const INITIAL_PANEL_STATE               = Object.freeze({
   trail: EMPTY_TRAIL,
@@ -88,8 +91,8 @@ export const INITIAL_PANEL_STATE               = Object.freeze({
   unfolded: EMPTY_UNFOLDED,
   threadHead: null,
   openItem: null,
-  rowPress: false,
   copyRefused: false,
+  threadsSettle: Object.freeze({ gen: 0, keys: EMPTY_KEYS }),
 });
 
 // A list search's highlighted row holds only until the query next changes, even back to
@@ -132,6 +135,10 @@ function withTrail(
   const unfolded = overrides.unfolded ?? state.unfolded;
   const threadHead = keyChanged ? null : state.threadHead;
   const openItem = keyChanged ? null : state.openItem;
+  const threadsSettle =
+    keyChanged && state.threadsSettle.keys.length
+      ? { gen: state.threadsSettle.gen, keys: EMPTY_KEYS }
+      : state.threadsSettle;
 
   if (
     trail === state.trail &&
@@ -141,7 +148,8 @@ function withTrail(
     fieldExpanded === state.fieldExpanded &&
     unfolded === state.unfolded &&
     threadHead === state.threadHead &&
-    openItem === state.openItem
+    openItem === state.openItem &&
+    threadsSettle === state.threadsSettle
   ) {
     return state;
   }
@@ -155,6 +163,7 @@ function withTrail(
     unfolded,
     threadHead,
     openItem,
+    threadsSettle,
   };
 }
 
@@ -234,11 +243,18 @@ export function reducePanel(state              , action             )           
       else next.add(action.key);
       return { ...state, unfolded: next };
     }
-    case "UnfoldGroup": {
-      if (state.unfolded.has(action.key)) return state;
-      const next = new Set(state.unfolded);
-      next.add(action.key);
-      return { ...state, unfolded: next };
+    case "SettleThreads": {
+      let unfolded = state.unfolded;
+      if (action.unfoldResolved && !unfolded.has("resolved")) {
+        const next = new Set(unfolded);
+        next.add("resolved");
+        unfolded = next;
+      }
+      return {
+        ...state,
+        unfolded,
+        threadsSettle: { gen: state.threadsSettle.gen + 1, keys: action.keys },
+      };
     }
     case "SetThreadHead": {
       if (action.openingId !== state.openingId) return state;
@@ -254,10 +270,6 @@ export function reducePanel(state              , action             )           
     case "SetOpenItem":
       if (action.key !== null && state.trail.at(-1)?.view !== "queue") return state;
       return action.key === state.openItem ? state : { ...state, openItem: action.key };
-    case "PressRow":
-      return action.pressing === state.rowPress
-        ? state
-        : { ...state, rowPress: action.pressing };
     case "RefuseCopy":
       return state.copyRefused ? state : { ...state, copyRefused: true };
   }

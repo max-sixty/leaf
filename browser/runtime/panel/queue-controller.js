@@ -2,8 +2,10 @@
    owns the active queue tab, On Me card seating and carried records, agent layout
    choice, plan/summary/item prop builders for `queue-view.ts`, `m`-walk stand-in
    tracking, card open/fold height fitting, and emitted queue events. */
+import { Atom } from "/vendor/effect-ui.js";
 
-import {                readAtom } from "../base/state-atom.js";
+import { documentRuntimeFor } from "../base/effect-runtime.js";
+import {                createStateAtom, readAtom } from "../base/state-atom.js";
 import { agentSays, runOf } from "../base/voice.js";
 import { elementBorderFrame, elementMatrix } from "../dom/element-axes.js";
 import { focusDestination, focused, pressLed } from "../dom/focus.js";
@@ -271,7 +273,6 @@ const walkedStop = (get           = readAtom) => {
 
 
 export function createQueueController({
-  controls,
   stage,
   obligationView,
   queueActions,
@@ -296,7 +297,8 @@ export function createQueueController({
   focusQueueView,
   refit,
   extendViewMotion,
-  paint,
+  syncRoom,
+  playPendingHeight,
   whenCommitted,
 }                        ) {
   // On Me holds a card per item standing open, its answers on it, under the groups the
@@ -324,6 +326,12 @@ export function createQueueController({
   // seats, and what each card carries, stay out of it: a view opened over On Me seats
   // again what still waits on the user (`computeOnMeSeat`), so going back to On keeps
   // those in their seats, one answered in that view included.
+  const { registry } = documentRuntimeFor(stage.ownerDocument);
+  const seatHeights = createStateAtom
+
+
+    ({ key: "", heights: new Map() }, { registry });
+  const seatKey = () => `${getOpening().id}:${getQueueTab()}`;
   let seated                          = null;
   let carrying                                         = new Map();
   const layoutOf = (get           = readAtom) => agentLayout.read(get) ?? "list";
@@ -344,7 +352,6 @@ export function createQueueController({
   const chooseQueueTab = (tab          )          => {
     if (!selectQueueTab(tab)) return false;
     seated = null;
-    getOpening().seatHeights.clear();
     refit();
     fromTop = true;
     return true;
@@ -364,7 +371,7 @@ export function createQueueController({
     const targetOpening = getOpening();
     const byPress = pressLed();
     const intent = retainUserIntent();
-    void paint().then(() => {
+    void whenCommitted().then(() => {
       if (getOpening() === targetOpening && getTop() === route && intent())
         focusQueueView(route, byPress);
     });
@@ -421,8 +428,16 @@ export function createQueueController({
   let fitIntent                    = null;
   function toggleItem(key        ) {
     const prev = getOpenItem();
-    if (prev) getOpening().seatHeights.delete(prev);
-    toggleOpenItem(key);
+    const current = seatHeights.peek();
+    const currentKey = seatKey();
+    Atom.batch(() => {
+      if (prev && current.key === currentKey && current.heights.has(prev)) {
+        const next = new Map(current.heights);
+        next.delete(prev);
+        seatHeights.set({ key: currentKey, heights: next });
+      }
+      toggleOpenItem(key);
+    });
     fitting = true;
     fitIntent = retainUserIntent();
     return fitIntent;
@@ -480,38 +495,20 @@ export function createQueueController({
     if (change) {
       opening.room = Math.max(0, opening.room + change);
       extendViewMotion();
-      const targetOpening = opening;
-      const intent = fitIntent;
-      void paint().then(() => {
-        if (
-          getOpening() === targetOpening &&
-          card?.isConnected &&
-          shownView() === view &&
-          (!intent || intent())
-        )
-          scrollIntoView(card, { block: "nearest", within: view });
-      });
-      return;
+      syncRoom();
+      playPendingHeight();
     }
-    if (card) scrollIntoView(card, { block: "nearest", within: view });
+    if (card?.isConnected && shownView() === view)
+      scrollIntoView(card, { block: "nearest", within: view });
   }
 
   function heardQueue(event                 ) {
     switch (event._tag) {
-      case "PressedPlanOnMe": {
+      case "PressedPlanOnMe":
+        // `FloatingPanelView` moves focus to `TabRef.at("you")` via `HtmlCommand.focus`
+        // once the tab switch commits so focus never falls to the page.
         chooseQueueTab("you");
-        const targetOpening = getOpening();
-        const intent = retainUserIntent();
-        void paint().then(() => {
-          if (getOpening() !== targetOpening || !intent()) return;
-          // The pressed step leaves with the plan, so focus moves to the list it turned
-          // to rather than falling to the page.
-          const tab = controls.querySelector('.lf-fp-filters [aria-pressed="true"]');
-          if (!tab) throw new Error("On Me has no active tab after selecting it");
-          focusDestination(tab, "move");
-        });
         return;
-      }
       case "ToggledGroup":
         toggleFoldGroup(event.key);
         return;
@@ -541,10 +538,7 @@ export function createQueueController({
               .choicesOf(readAtom, record, stage)
               ?.find((candidate) => candidate.key === event.choiceKey)
           : null;
-        if (choice) {
-          choice.press();
-          void paint();
-        }
+        if (choice) choice.press();
         return;
       }
     }
@@ -590,7 +584,6 @@ export function createQueueController({
         ? (thread.msgs.find((candidate) => candidate.id === record.message) ?? null)
         : null;
     const key = item.id;
-    const opening = getOpening();
     const reader = hasPrimaryReader();
     // A question asked in words reads as its whole thread message (`nominateAsked`),
     // images and all, when Leaf's reader owns conversations; otherwise its plain text
@@ -687,7 +680,9 @@ export function createQueueController({
     const kind = item.owner === "user" ? "" : agentNoun(item);
     const where = says === "place" ? "" : onMe.placeWith(get, item);
     const walked = leads && getQueueTab() === "you" && walkedStop(get) === stop.key;
-    const seatHeight = opening.seatHeights.get(key) ?? null;
+    const heldSeats = get(seatHeights.atom);
+    const seatHeight =
+      heldSeats.key === seatKey() ? (heldSeats.heights.get(key) ?? null) : null;
     let end                        = { kind: "none" };
     let previewAt                = null;
     const work = !card && list === "agent" ? workOn(item, get(agentAtom)) : null;
@@ -1084,7 +1079,6 @@ export function createQueueController({
     }
     refit();
     fromTop = true;
-    void paint();
   }
 
   // A promise's word in a message's head hands its to-do here
@@ -1095,14 +1089,16 @@ export function createQueueController({
   // way (`fitOpened`). Only the List layout draws rows, so the press turns a Summary to
   // it, as its chooser would, and the chooser turns it back.
   function showTodo(todo        ) {
-    chooseQueueTab("agent");
-    if (layoutOf() !== "list") {
-      agentLayout.write("list");
-      refit();
-    }
-    if (!showingQueue()) open({ view: "queue" }, { focus: false });
+    Atom.batch(() => {
+      chooseQueueTab("agent");
+      if (layoutOf() !== "list") {
+        agentLayout.write("list");
+        refit();
+      }
+      if (!showingQueue()) open({ view: "queue" }, { focus: false });
+      setOpenItem(todo);
+    });
     const targetOpening = getOpening();
-    setOpenItem(todo);
     fitting = true;
     const byPress = pressLed();
     const intent = retainUserIntent();
@@ -1159,10 +1155,13 @@ export function createQueueController({
   const asked = new WeakSet         ();
   function seatOnItems() {
     if (!showingQueue()) return;
-    const opening = getOpening();
+    const currentKey = seatKey();
+    const current = seatHeights.peek();
+    const base =
+      current.key === currentKey ? current.heights : new Map                ();
+    let next                             = null;
     let draw = false;
     let refit = false;
-    const known = opening.seatHeights.size;
     const cards = stage.querySelectorAll             (
       ".lf-fp-on-item:is([data-lf-card], [data-lf-open])",
     );
@@ -1176,18 +1175,21 @@ export function createQueueController({
       } else {
         const key = card.getAttribute("data-lf-key");
         if (key === null) throw new Error("On Me card has no item key");
-        if (!opening.seatHeights.has(key))
-          opening.seatHeights.set(key, elementBorderFrame(card).height);
+        if (!base.has(key) && !next?.has(key)) {
+          next ??= new Map(base);
+          next.set(key, elementBorderFrame(card).height);
+        }
       }
     }
-    if (opening.seatHeights.size > known) void paint();
+    if (next) seatHeights.set({ key: currentKey, heights: next });
     // The drawing grows an open card after it was fitted, so that card is fitted again
     // once its drawing lands (`fitOpened`). Another card's drawing leaves the list where
     // the reader has it, though a card stands open elsewhere in it.
     if (draw)
       void presentQueue().then(() => {
         fitting ||= refit;
-        void paint();
+        seatOnItems();
+        fitOpened();
       });
   }
 

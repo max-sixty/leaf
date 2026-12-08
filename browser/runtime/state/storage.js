@@ -1,7 +1,7 @@
 /* Compiled from storage.ts by build/typescript.mjs; edit that file. */ /* Browser state has one backing policy, selected by prepaint and shared
  * by bootstrap and the runtime. Isolated samples keep stores inside their disposable realm; ordinary
  * documents use native scoped storage, whose refusal never prevents reading. */
-import {                createStateAtom } from "../base/state-atom.js";
+import {                createStateAtom, readAtom } from "../base/state-atom.js";
 import { nothingKept } from "./tab-store.js";
 
 // ---------- which page the stores are scoped to ----------
@@ -53,38 +53,6 @@ export const writingStore =
 // same fact before this module loads; neither derives it from the viewed revision.
 export const userStore = backing?.userStore ?? nothingKept;
 
-// The floating panel's resting size (`row` or `mark`), kept across pages in `userStore`.
-// A workspace starts folded to the leaf so the panel clears full-viewport panes, while
-// document layouts start as the row.
-const CHROME_REST_KEY = "lf-chrome-rest";
-const CHROME_REST_VALUES = ["row", "mark"]         ;
-let currentChromeRest                = null;
-const readChromeRest = () => {
-  if (currentChromeRest === null) {
-    const storedRest = userStore.get(CHROME_REST_KEY);
-    const layout = (document.documentElement.getAttribute("data-lf-layout") ?? "")
-      .trim()
-      .split(/\s+/);
-    const defaultRest = layout.includes("workspace") ? "mark" : "row";
-    currentChromeRest =
-      CHROME_REST_VALUES.find((value) => value === storedRest) ?? defaultRest;
-  }
-  return currentChromeRest;
-};
-export const chromeRest = {
-  get rest() {
-    return readChromeRest();
-  },
-  setRest(value        ) {
-    if (
-      !CHROME_REST_VALUES.includes(value                                       ) ||
-      readChromeRest() === value
-    )
-      return;
-    currentChromeRest = value;
-    userStore.set(CHROME_REST_KEY, value);
-  },
-};
 // Which of a view's arrangements the user chose, such as On Me's grouping, kept for
 // every page as the chrome they arrange is: the stored value while it is one of
 // `values`, else null, as a store that refuses reads, so the caller's default stands.
@@ -108,6 +76,28 @@ export const userChoice =                   (key        , values              ) 
   });
   return Object.freeze({
     read: (get          ) => get(choice.atom),
-    write: (value          ) => void userStore.set(key, value),
+    write: (value          ) => {
+      if (!userStore.set(key, value)) choice.set(value);
+    },
   });
+};
+
+// The floating panel's resting size (`row` or `mark`), kept across pages in `userStore`.
+// A workspace starts folded to the leaf so the panel clears full-viewport panes, while
+// document layouts start as the row.
+const CHROME_REST_KEY = "lf-chrome-rest";
+const CHROME_REST_VALUES = ["row", "mark"]         ;
+const chromeRestChoice = userChoice(CHROME_REST_KEY, CHROME_REST_VALUES);
+const defaultChromeRest = ()                                      =>
+  (document.documentElement.getAttribute("data-lf-layout") ?? "")
+    .trim()
+    .split(/\s+/)
+    .includes("workspace")
+    ? "mark"
+    : "row";
+export const chromeRest = {
+  read: (get          ) => chromeRestChoice.read(get) ?? defaultChromeRest(),
+  setRest(value                                     ) {
+    if (chromeRest.read(readAtom) !== value) chromeRestChoice.write(value);
+  },
 };

@@ -447,17 +447,38 @@ html[data-lf-draw-mode] {
     z-index: 1;
     background: var(--lf-card);
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 4px 12px;
     padding: max(10px, var(--lf-safe-top)) max(12px, var(--lf-safe-right)) 10px
       max(12px, var(--lf-safe-left));
     border-bottom: 1px solid var(--lf-rule);
   }
+  /* Where the title and the actions don't fit one line, as on a narrow phone with
+     Previous and Next, the actions take a line of their own, still at the end. */
   .lf-media-viewer-actions {
+    flex: none;
+    max-width: 100%;
+    margin-inline-start: auto;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 4px 12px;
+  }
+  /* Previous, the place and Next, as a thread card's head steps through its threads
+     (annotation-chrome.css), in the type of the head's other controls. The place's
+     figures take one width each, so the room its widest count holds (`data-lf-room`,
+     records/media.js) fits every count. */
+  .lf-media-viewer-steps {
     display: flex;
     align-items: center;
-    gap: 12px;
+    color: var(--lf-muted);
+  }
+  .lf-media-viewer-place {
+    font-variant-numeric: tabular-nums;
+    text-align: center;
   }
   .lf-media-viewer-original {
     display: inline-flex;

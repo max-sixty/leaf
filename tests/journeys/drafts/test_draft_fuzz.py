@@ -8,9 +8,9 @@ control and played a few random gestures. After each gesture that changes the wo
 one Undo gives back the words before it exactly, and Redo brings the gesture back.
 Saving then records the words as typed, which open again unchanged, every word the
 saved draft draws standing where it drew it, and saving again records nothing. The
-words checked are all of them, each found by where it stands in the source, but those
-on the caret's line, which shows its markup; the one move left to an engine is
-`heading_scroll`'s.
+letters checked are those of every word, each found by where it ends in the source,
+but those on the caret's line, which shows its markup; the one move left to an engine
+is `heading_scroll`'s.
 
 The budget is fixed (`DRAFTS` per engine), and the seed changes each day, so each
 nightly run explores new drafts. A failure names its seed, draft and gestures;
@@ -55,15 +55,15 @@ GESTURES = [
 ]
 PASTES = ["a\nb", "p\n\nq", "word\n---", "one two"]
 
-# Each word the draft's box draws, as its spelling, where its first letter ends in the
-# draft's source, the left and top of that letter from the draft's corner, and whether
-# it stands on the line the caret is on, which shows its markup as typed: the saved
-# draft's words, placed in the source as a click on them is (`markdownSourceOffset`),
-# or the open field's past the markup it hides, placed by its editor. Its first
-# letter's end, inside the word, has one place in the source, where its start can
-# stand before or after the markup that opens it. The field's scroll is its own, read
-# beside them.
-DRAWN_WORDS = """async (draft) => {
+# Each letter of each word the draft's box draws, as the letter, where it ends in the
+# draft's source, its left and top from the draft's corner, and whether it stands on the
+# line the caret is on, which shows its markup as typed: the saved draft's letters,
+# placed in the source as a click on them is (`markdownSourceOffset`), or the open
+# field's past the markup it hides, placed by its editor. A letter's end has one place
+# in the source, where a word's start can stand before or after the markup that opens
+# it, and the two views may split a word into nodes at different places, as the field
+# does at an escape. The field's scroll is its own, read beside them.
+DRAWN_LETTERS = """async (draft) => {
   const { markdownSourceOffset } = await import('/runtime/lib/markdown.js');
   const { textUnits } = await import('/runtime/lib/text-alignment.js');
   const box = draft.getBoundingClientRect();
@@ -82,23 +82,27 @@ DRAWN_WORDS = """async (draft) => {
   const selection = editor && (root.getSelection?.() ?? document.getSelection());
   const focus = selection?.focusNode;
   const caretLine = focus && (focus.nodeType === 1 ? focus : focus.parentElement).closest('.cm-line');
-  const words = [];
+  const letters = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node; (node = walker.nextNode()); ) {
     if (node.parentElement.closest('.lf-md-unseen, .lf-md-mark, style')) continue;
     const onCaret = Boolean(caretLine?.contains(node));
     for (const { segment, index, isWordLike } of textUnits.segment(node.data)) {
       if (!isWordLike) continue;
-      const range = document.createRange();
-      range.setStart(node, index);
-      range.setEnd(node, index + 1);
-      const r = range.getBoundingClientRect();
-      if (!r.width) continue;
-      words.push([segment, source(node, index + 1), Math.round(r.left - box.left),
-        Math.round(r.top - box.top), onCaret]);
+      let at = index;
+      for (const letter of segment) {
+        const range = document.createRange();
+        range.setStart(node, at);
+        range.setEnd(node, at + letter.length);
+        at += letter.length;
+        const r = range.getBoundingClientRect();
+        if (!r.width) continue;
+        letters.push([letter, source(node, at), Math.round(r.left - box.left),
+          Math.round(r.top - box.top), onCaret]);
+      }
     }
   }
-  return {words, scroll: editor?.scrollTop ?? 0};
+  return {letters, scroll: editor?.scrollTop ?? 0};
 }"""
 
 # A point on a character the open field draws, picked by `pick` in [0, 1), so a press
@@ -153,26 +157,26 @@ def heading_scroll(saved, engine):
     return 2 if engine == "firefox" and last_heading else 0
 
 
-def moved_words(drawn, reopened):
-    """Each word the saved draft drew that the open field moves more than a pixel, or
-    draws nowhere: matched by where it stands in the source, so a word the field draws
+def moved_letters(drawn, reopened):
+    """Each letter the saved draft drew that the open field moves more than a pixel, or
+    draws nowhere: matched by where it ends in the source, so a letter the field draws
     and the draft doesn't, such as one in a link's definition, matches none, and less
-    the field's own scroll. A word on the caret's line, which shows its markup as typed,
-    only has to be there."""
+    the field's own scroll. A letter on the caret's line, which shows its markup as
+    typed, only has to be there."""
     shown = {
-        at: (word, left, top, on_caret)
-        for word, at, left, top, on_caret in reopened["words"]
+        at: (letter, left, top, on_caret)
+        for letter, at, left, top, on_caret in reopened["letters"]
     }
     moved = []
-    for word, at, x, y, _ in drawn["words"]:
+    for letter, at, x, y, _ in drawn["letters"]:
         match = shown.get(at)
-        if match is None or match[0] != word:
-            moved.append((word, at, [x, y], "missing"))
+        if match is None or match[0] != letter:
+            moved.append((letter, at, [x, y], "missing"))
             continue
         _, left, top, on_caret = match
         top += reopened["scroll"]
         if not on_caret and (abs(left - x) > 1 or abs(top - y) > 1):
-            moved.append((word, at, [x, y], [left, top]))
+            moved.append((letter, at, [x, y], [left, top]))
     return moved
 
 
@@ -313,7 +317,7 @@ def play(page, serve, rng, draft_id, source, pasted, label):
         "saving",
         f"typed {json.dumps(saved)}, recorded {json.dumps(saved_edits)}",
     )
-    drawn = draft.evaluate(DRAWN_WORDS)
+    drawn = draft.evaluate(DRAWN_LETTERS)
 
     draft_control(page, "edit", draft_id).click()
     expect(editor).to_be_focused()
@@ -324,14 +328,14 @@ def play(page, serve, rng, draft_id, source, pasted, label):
         "reopening",
         f"saved {json.dumps(saved)}, reopened {json.dumps(reopened_value)}",
     )
-    reopened = draft.evaluate(DRAWN_WORDS)
+    reopened = draft.evaluate(DRAWN_LETTERS)
     allowed = heading_scroll(saved, page.context.browser.browser_type.name)
     check(
         reopened["scroll"] <= allowed,
         "opening scrolled the field",
         f"saved {json.dumps(saved)}, scrolled {reopened['scroll']}px",
     )
-    moved = moved_words(drawn, reopened)
+    moved = moved_letters(drawn, reopened)
     check(
         not moved,
         "opening moved words",

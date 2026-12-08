@@ -996,8 +996,7 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
   const { mountTree, walkSource } = await import("/runtime/readings/authored-tree.js");
   const { adoptRegistry } = await import("/runtime/state/registry.js");
   const { ThreadAction } = await import("/runtime/threads.js");
-  const { createHeldReading, showHeldReadings } =
-    await import("/runtime/records/thread/held-news.js");
+  const { showHeldReadings } = await import("/runtime/records/thread/held-news.js");
   const { mounted, setMounted } = await import("/runtime/host/mounted.js");
   const { markStateApplied } = await import("/runtime/readings/presentation.js");
   const { applicationState, readApplication } =
@@ -1015,8 +1014,6 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
   });
   setMounted({
     ...previousApp,
-    offlineInteractive: false,
-    createHeldReading,
     showHeldReadings,
     threadActions: {
       reply: (_thread, text) => {

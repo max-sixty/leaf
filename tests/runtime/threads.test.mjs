@@ -286,7 +286,6 @@ test("ThreadCards registers, updates, and unregisters synchronously on unmount",
           unregister: () => events.push(["unregister", seat.outlet.isConnected]),
         };
       },
-      releaseThreadSeats: () => {},
     },
     async () => {
       const { el, close } = mountWidget(tag, "seat-widget", Comp);
@@ -376,7 +375,6 @@ test("PrimaryReader declines page reveals synchronously, waits for layout commit
           unregister: () => {},
         };
       },
-      releaseThreadSeats: () => {},
     },
     async () => {
       const { el, close } = mountWidget(tag, "reader-widget", Comp);
@@ -545,7 +543,6 @@ test("PrimaryReader waits for ready token, emits edited threads, and avoids colo
         registeredSpec = spec;
         return { update: () => Promise.resolve(), unregister: () => {} };
       },
-      releaseThreadSeats: () => {},
     },
     async () => {
       const { el, close } = mountWidget(tag, "ready-reader", Comp);

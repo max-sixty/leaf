@@ -24,8 +24,8 @@ import {
 } from "/runtime/readings/user-place.js";
 
 // A scroller whose boxes are stated: each node's viewport top is its content top less
-// the scroller's scrollTop. It is a reading region, as every box Leaf makes scroll is
-// (readings/reading-regions.js).
+// the scroller's scrollTop. It is a reading region (readings/reading-regions.js), so
+// the scroll walk finds it.
 document.body.dataset.lfPresented = "";
 function laidOut() {
   const scroller = document.createElement("div");

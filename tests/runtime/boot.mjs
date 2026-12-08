@@ -3,8 +3,8 @@
    (`mountApplication`). The application here holds what a widget drawn in these tests
    reaches, from the modules the application takes it from: the registers a margin
    entry and a widget's keys join, the hold a reading takes, the release of a failed
-   widget's thread seats, and the page's threads as their placement reads them, with no
-   comment box open and no server to comment through. A test of a route the application
+   widget's thread seats, and the page's threads as their placement reads them. A test
+   of a route the application
    builds, such as recording a widget's action, mounts its own over this one.
 
    `dom.mjs` doesn't mount this for every test, since these modules read the document
@@ -28,12 +28,6 @@ setMounted(
     refreshContributedCommands,
     releaseThreadSeats,
     createHeldReading,
-    readThreads: (get, region) =>
-      Object.freeze({
-        ...readThreads(get, region),
-        outdated: new Set(),
-        composing: null,
-        commentable: false,
-      }),
+    readThreads,
   }),
 );

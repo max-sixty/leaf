@@ -17,8 +17,8 @@ import { glideTo, scrollGoal, stopGlide } from "/runtime/dom/scrolling.js";
 // A scroller 300px wide and 400px tall, with no border or scrollbar, over content
 // 1000px wide and 5000px tall, holding one box at `contentTop` and `contentLeft`, 100px
 // tall and as wide as `width`; the box's viewport place is its content place less the
-// scroller's scroll. It is a reading region, as every box Leaf makes scroll is
-// (readings/reading-regions.js).
+// scroller's scroll. It is a reading region (readings/reading-regions.js), so the
+// scroll walk finds it.
 function laidOut(contentTop, contentLeft = 0, width = 300) {
   const scroller = document.createElement("div");
   scroller.style.overflow = "auto";

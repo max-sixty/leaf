@@ -22,32 +22,15 @@
 import { afterScript } from "../base/rendering.js";
 import { nextRender } from "../lib/frame-pass.js";
 import { keeps } from "../lib/keeps.js";
-import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+import { RUNTIME_PAINT_ATTRIBUTE as paint } from "../base/page-paint.js";
 import { TEXT_BOX } from "./control-selectors.js";
 import { isElement, renderedParent } from "../lib/shadow-tree.js";
 import { deepFocus } from "./focus-targets.js";
 
-const {
-  focus: FOCUS,
-  focusVisible: FOCUS_VISIBLE,
-  focusWithin: FOCUS_WITHIN,
-  focusVisibleWithin: FOCUS_VISIBLE_WITHIN,
-  controlFocus: CONTROL_FOCUS,
-  controlFocusVisible: CONTROL_FOCUS_VISIBLE,
-} = RUNTIME_PAINT_ATTRIBUTE;
 // The paint's own writes on the control are no change to the box it names, nor is its
 // inline style, which an editor such as CodeMirror rewrites on each keystroke and no
 // rule's selector reads.
-const UNNAMING = new Set([
-  FOCUS,
-  FOCUS_VISIBLE,
-  FOCUS_WITHIN,
-  FOCUS_VISIBLE_WITHIN,
-  CONTROL_FOCUS,
-  CONTROL_FOCUS_VISIBLE,
-  "part",
-  "style",
-]);
+const UNNAMING = /^(data-lf-(control-)?focus|part$|style$)/;
 
 // Each mark is also the shadow part its name less `data-` spells, `lf-focus` for
 // `data-lf-focus`.
@@ -93,7 +76,7 @@ export function focusBox(node: Element) {
 // ring must not paint an intermediate focus destination: a return in the same
 // task would otherwise remove and restore the previous focus marks.
 export function ringBox<T extends Element | Range>(node: T): T | Element {
-  if (!isElement(node) || !node.matches(`:focus, [${FOCUS}]`)) return node;
+  if (!isElement(node) || !node.matches(`:focus, [${paint.focus}]`)) return node;
   for (let box = renderedParent(node); isElement(box); box = renderedParent(box))
     if (getComputedStyle(box).getPropertyValue("--lf-wears-ring") === "1") return box;
   return node;
@@ -121,7 +104,8 @@ export function createFocusPainter({
   let paintedBoxVisible = false;
 
   const boxNamed = new MutationObserver((records) => {
-    if (records.every(({ attributeName }) => UNNAMING.has(attributeName ?? ""))) return;
+    if (records.every(({ attributeName }) => UNNAMING.test(attributeName ?? "")))
+      return;
     boxRead = null;
     queueFocusPaint();
   });
@@ -157,8 +141,8 @@ export function createFocusPainter({
     const next =
       node === document.body || node === document.documentElement ? null : node;
     if (next !== paintedFocus) {
-      if (paintedFocus) markFocus(paintedFocus, FOCUS, false);
-      if (next) markFocus(next, FOCUS, true);
+      if (paintedFocus) markFocus(paintedFocus, paint.focus, false);
+      if (next) markFocus(next, paint.focus, true);
       paintedFocus = next;
       boxNamed.disconnect();
       if (next) boxNamed.observe(next, { attributes: true });
@@ -176,39 +160,39 @@ export function createFocusPainter({
     let moved = within.size !== paintedWithin.size;
     for (const owner of paintedWithin) {
       if (within.has(owner)) continue;
-      markFocus(owner, FOCUS_WITHIN, false);
+      markFocus(owner, paint.focusWithin, false);
       moved = true;
     }
     for (const owner of within) {
-      if (!paintedWithin.has(owner)) markFocus(owner, FOCUS_WITHIN, true);
+      if (!paintedWithin.has(owner)) markFocus(owner, paint.focusWithin, true);
     }
     paintedWithin = within;
     const visible = visibleFocus(next);
     const visibilityChanged = visible !== paintedVisible;
     if (visibilityChanged) {
-      if (paintedVisible) markFocus(paintedVisible, FOCUS_VISIBLE, false);
-      if (visible) markFocus(visible, FOCUS_VISIBLE, true);
+      if (paintedVisible) markFocus(paintedVisible, paint.focusVisible, false);
+      if (visible) markFocus(visible, paint.focusVisible, true);
       paintedVisible = visible;
     }
     const visibleWithin = visible ? within : new Set<Element>();
     for (const owner of paintedVisibleWithin) {
-      if (!visibleWithin.has(owner)) markFocus(owner, FOCUS_VISIBLE_WITHIN, false);
+      if (!visibleWithin.has(owner)) markFocus(owner, paint.focusVisibleWithin, false);
     }
     for (const owner of visibleWithin) {
       if (!paintedVisibleWithin.has(owner))
-        markFocus(owner, FOCUS_VISIBLE_WITHIN, true);
+        markFocus(owner, paint.focusVisibleWithin, true);
     }
     paintedVisibleWithin = visibleWithin;
     const box = !next ? null : next === boxRead && !moved ? paintedBox : focusBox(next);
     boxRead = next;
     const boxVisible = Boolean(box && visible);
     if (paintedBox && paintedBox !== box) {
-      markFocus(paintedBox, CONTROL_FOCUS, false);
-      if (paintedBoxVisible) markFocus(paintedBox, CONTROL_FOCUS_VISIBLE, false);
+      markFocus(paintedBox, paint.controlFocus, false);
+      if (paintedBoxVisible) markFocus(paintedBox, paint.controlFocusVisible, false);
     }
-    if (box && box !== paintedBox) markFocus(box, CONTROL_FOCUS, true);
+    if (box && box !== paintedBox) markFocus(box, paint.controlFocus, true);
     if (box && (box !== paintedBox || boxVisible !== paintedBoxVisible))
-      markFocus(box, CONTROL_FOCUS_VISIBLE, boxVisible);
+      markFocus(box, paint.controlFocusVisible, boxVisible);
     paintedBox = box;
     paintedBoxVisible = boxVisible;
     if (visibilityChanged) for (const read of visibilityReaders) read();

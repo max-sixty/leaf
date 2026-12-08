@@ -453,15 +453,29 @@ export function unshownContextKeys(tags) {
   return found;
 }
 
-/** Strip Leaf-owned `--lf-*` anchor-name declarations from an inline `style` value.
- *  @param {string} style */
-const withoutLeafStyle = (style) =>
-  style
-    .split(";")
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .filter((part) => !/^anchor-name\s*:\s*--lf-[\w-]+$/i.test(part))
-    .join("; ");
+/** @param {string} style */
+const parsedStyle = (style) => {
+  const holder = document.createElement("div");
+  holder.setAttribute("style", style);
+  return holder.style;
+};
+
+/** Whether a live inline `style` says what the authored one does, compared as the browser
+ *  parses each, since the runtime writing one property back reserializes the rest
+ *  (`color:red` becomes `color: red`). Once Leaf names a box as an anchor
+ *  (`dom/css-anchors.js`, `anchorReading`), the inline `anchor-name` is Leaf's: the names
+ *  the author's styles gave the box, then Leaf's own `--lf-a…`.
+ *  @param {string} live
+ *  @param {string} authored */
+const sameStyle = (live, authored) => {
+  const got = parsedStyle(live);
+  const want = parsedStyle(authored);
+  if (/--lf-/.test(got.getPropertyValue("anchor-name"))) {
+    got.removeProperty("anchor-name");
+    want.removeProperty("anchor-name");
+  }
+  return got.cssText === want.cssText;
+};
 
 /** Whether an attribute the element's Source lacks is one Leaf's runtime or the browser
  *  may hold on an `AuthoredTree`-owned plain element without violating page-script
@@ -588,7 +602,7 @@ export function authoredDomMutations() {
       for (const { name, value } of got.attributes) {
         if (isIgnoredAuthoredAttr(got, name, value, expectedAttrs)) continue;
         if (!(name in expectedAttrs)) {
-          if (name === "style" && withoutLeafStyle(value) === "") continue;
+          if (name === "style" && sameStyle(value, "")) continue;
           found.push({
             code: "authored-dom-mutation",
             at: locate(got),
@@ -598,9 +612,7 @@ export function authoredDomMutations() {
           continue;
         }
         const wantVal = expectedAttrs[name] ?? "";
-        const actualVal = name === "style" ? withoutLeafStyle(value) : value;
-        const normalizedWant = name === "style" ? withoutLeafStyle(wantVal) : wantVal;
-        if (actualVal !== normalizedWant) {
+        if (name === "style" ? !sameStyle(value, wantVal) : value !== wantVal) {
           found.push({
             code: "authored-dom-mutation",
             at: locate(got),

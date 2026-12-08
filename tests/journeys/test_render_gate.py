@@ -575,9 +575,7 @@ def test_page_fixture_renders(browser, serve, source):
     elements or undeclared text nodes under widget chrome. A widget that upgrades into
     a 1x1 box, or a heading hidden from comment anchoring under widget chrome, is the
     shape of failure a static lint cannot see. No shipped page has a script that
-    changes its authored markup, so the gate's advice that one did would name paint of
-    the runtime's own that its vocabulary (`PAGE_PAINT_ATTRIBUTE`) lacks, which would
-    tell every author of such a page to wrap plain markup in a widget.
+    changes its authored markup, so none draws the gate's advice that one did.
 
     The still_page then goes through each journey that must leave it as it found it:
     left alone (`rest_findings`), read for framing and the runtime's apparatus,
@@ -627,7 +625,11 @@ def test_page_fixture_renders(browser, serve, source):
     # while the scroll pass measures its writes.
     page = still_page(browser, url, width=RESIZE_PATH[0])
     findings = {
-        "render gate": [str(finding) for finding in gate.failures],
+        "render gate": [
+            str(finding)
+            for finding in gate.findings
+            if finding.refuses or finding.unread
+        ],
         "authored markup changed": [
             str(finding)
             for finding in gate.advice

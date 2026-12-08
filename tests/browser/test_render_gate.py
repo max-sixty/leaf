@@ -470,9 +470,10 @@ def test_the_gate_tells_a_page_script_s_change_from_the_runtime_s_own_paint(
     """`page check --render` advises against an attribute a page script adds to
     authored markup, and never against the marks Leaf's runtime paints there: a
     standalone `/media/…` image's zoom mark, the keyboard stop that image and a code
-    block borrow, the keys the register projects onto them, and the focus marks round
-    the image the user is on. Authors follow that advice, so a false one would have
-    them wrap a plain image or code block in a widget."""
+    block borrow, the keys the register projects onto them, the anchor name Leaf
+    writes into the code block's inline style, and the focus marks round the image the
+    user is on. Authors follow that advice, so a false one would have them wrap a
+    plain image or code block in a widget."""
     page = open_page(
         browser,
         serve(
@@ -482,7 +483,7 @@ def test_the_gate_tells_a_page_script_s_change_from_the_runtime_s_own_paint(
                 <section id="plain">
                   <figure id="capture"><img id="shot" src="{SHOT_SRC["before"]}"
                     width="120" height="60" alt="Layout capture"></figure>
-                  <pre id="listing"><code>alpha_function_name</code></pre>
+                  <pre id="listing" style="tab-size:4"><code>alpha_name</code></pre>
                   <p id="drawn">Words a script marks.</p>
                 </section>""",
                 head="<script>document.getElementById('drawn').dataset.drawn = 'yes';"
@@ -497,7 +498,10 @@ def test_the_gate_tells_a_page_script_s_change_from_the_runtime_s_own_paint(
     for painted in ("data-lf-media-zoom", "data-lf-lent-reach-stop", "data-lf-focus"):
         expect(shot).to_have_attribute(painted, "")
     expect(page.locator("#capture")).to_have_attribute("data-lf-focus-within", "")
-    expect(page.locator("#listing")).to_have_attribute("data-lf-lent-reach-stop", "")
+    listing = page.locator("#listing")
+    expect(listing).to_have_attribute("data-lf-lent-reach-stop", "")
+    expect(listing).to_have_attribute("aria-keyshortcuts", "Enter")
+    expect(listing).to_have_attribute("style", re.compile(r"anchor-name: --lf-a"))
     expect(page.locator("#drawn")).to_have_attribute("data-drawn", "yes")
 
     found = render_checks_model.evaluate_probe(page, "authoredDomMutations")

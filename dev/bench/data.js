@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796656503562,
+  "lastUpdate": 1796743191808,
   "repoUrl": "https://github.com/max-sixty/leaf",
   "entries": {
     "Bench at 64 sections": [
@@ -20238,6 +20238,938 @@ window.BENCHMARK_DATA = {
           {
             "name": "documents in Firefox: hover cpu",
             "value": 1.33,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "leaf-agent",
+            "username": "leaf-agent",
+            "email": "l@leaf.page"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "feee77eb5f5962b17ca6b8ed89f46a79f20ff756",
+          "message": "test: hold every widget module before reading the sidebar's pre-activation geometry (#8828)\n\n`test_native_sidebar_is_placed_before_widget_activation` was racy in its\nsetup. It held only `lf-worktree-diffs.js`, but `lf-worktree.js` loads\nseparately and draws the member `<lf-worktree>`. Most runs took the\n\"before\" reading after the member had drawn, so before and after\nmatched. A run that read first measured the authored fallback (`<p>`\nwith its margins, 168 px), which is 16 px taller than the drawn worktree\n(152 px), and failed. Locally the unchanged test failed in roughly one\nrun in four on current `main`.\n\nThe test now holds every widget module (`**/widgets/*.js`). It asserts\nthat the first reading is of the fallback and the second is of the drawn\nworktree. It then compares what the sidebar Layout places: each box's\nleft edge and width, and the tops of the route, column, prose and wide\nblock. A widget's drawn height is its own, so heights below the widget\nare no longer compared. Since #8629 moved the hold from `leaf.js` to the\none collection module, the test has not deterministically compared\nfallback height to drawn height anyway.\n\n**Verification.** The fixed test passed 12 of 12 local runs. With the\nhold narrowed back to `lf-worktree-diffs.js`, the new \"drew early\"\nassertion failed 3 of 3 runs, so it catches the race it guards against.\n\n**Not changed:** the drawn worktree is still 16 px shorter than its\nauthored fallback, so the content below it moves up 16 px when\n`lf-worktree.js` loads. Matching the fallback's height in\n`packages/diff/styles/worktrees.css` would remove that shift. That is a\ndesign question for the diff package, not something this test should\npin.\n\nCloses #8827 — automated triage\n\nCo-authored-by: leaf-agent <318509791+leaf-agent@users.noreply.github.com>",
+          "timestamp": "2026-12-08T09:22:23Z",
+          "url": "https://github.com/max-sixty/leaf/commit/feee77eb5f5962b17ca6b8ed89f46a79f20ff756"
+        },
+        "date": 1796743190774,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "asks: load cpu",
+            "value": 1515.33,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: click cpu",
+            "value": 38.08,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: key cpu",
+            "value": 8.43,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: leave cpu",
+            "value": 21.03,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: tab cpu",
+            "value": 43.39,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: walk cpu",
+            "value": 46.62,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: scroll cpu",
+            "value": 5.8,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: wheel-after-layout cpu",
+            "value": 11.01,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: hover cpu",
+            "value": 1.61,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: aim cpu",
+            "value": 3.5,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: design cpu",
+            "value": 204.87,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: draw cpu",
+            "value": 125.88,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: capture cpu",
+            "value": 197.21,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: revision cpu",
+            "value": 123.13,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: stamp cpu",
+            "value": 114.64,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: select cpu",
+            "value": 65.62,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: map cpu",
+            "value": 216.7,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: reference cpu",
+            "value": 190.36,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: reference-key cpu",
+            "value": 23.33,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: about cpu",
+            "value": 224.91,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: errors cpu",
+            "value": 54.09,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: versions cpu",
+            "value": 59.85,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: draft cpu",
+            "value": 11.69,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: draft-start cpu",
+            "value": 17.21,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: open cpu",
+            "value": 121.67,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: comment cpu",
+            "value": 149.65,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: resolve cpu",
+            "value": 72.72,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: reply cpu",
+            "value": 89.05,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: status cpu",
+            "value": 31.1,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: click shown",
+            "value": 31,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: comment shown",
+            "value": 170.2,
+            "unit": "ms"
+          },
+          {
+            "name": "asks: resolve shown",
+            "value": 58.3,
+            "unit": "ms"
+          },
+          {
+            "name": "document: load cpu",
+            "value": 721.68,
+            "unit": "ms"
+          },
+          {
+            "name": "document: click cpu",
+            "value": 41.67,
+            "unit": "ms"
+          },
+          {
+            "name": "document: key cpu",
+            "value": 11.82,
+            "unit": "ms"
+          },
+          {
+            "name": "document: leave cpu",
+            "value": 22.26,
+            "unit": "ms"
+          },
+          {
+            "name": "document: tab cpu",
+            "value": 37.91,
+            "unit": "ms"
+          },
+          {
+            "name": "document: walk cpu",
+            "value": 41.62,
+            "unit": "ms"
+          },
+          {
+            "name": "document: scroll cpu",
+            "value": 15.35,
+            "unit": "ms"
+          },
+          {
+            "name": "document: wheel-after-layout cpu",
+            "value": 31.38,
+            "unit": "ms"
+          },
+          {
+            "name": "document: hover cpu",
+            "value": 1.24,
+            "unit": "ms"
+          },
+          {
+            "name": "document: aim cpu",
+            "value": 16.52,
+            "unit": "ms"
+          },
+          {
+            "name": "document: design cpu",
+            "value": 41.27,
+            "unit": "ms"
+          },
+          {
+            "name": "document: draw cpu",
+            "value": 72.69,
+            "unit": "ms"
+          },
+          {
+            "name": "document: capture cpu",
+            "value": 80.39,
+            "unit": "ms"
+          },
+          {
+            "name": "document: revision cpu",
+            "value": 75.79,
+            "unit": "ms"
+          },
+          {
+            "name": "document: stamp cpu",
+            "value": 76.67,
+            "unit": "ms"
+          },
+          {
+            "name": "document: select cpu",
+            "value": 94.84,
+            "unit": "ms"
+          },
+          {
+            "name": "document: map cpu",
+            "value": 112.22,
+            "unit": "ms"
+          },
+          {
+            "name": "document: reference cpu",
+            "value": 120.86,
+            "unit": "ms"
+          },
+          {
+            "name": "document: reference-key cpu",
+            "value": 34.1,
+            "unit": "ms"
+          },
+          {
+            "name": "document: about cpu",
+            "value": 136.6,
+            "unit": "ms"
+          },
+          {
+            "name": "document: errors cpu",
+            "value": 71.1,
+            "unit": "ms"
+          },
+          {
+            "name": "document: versions cpu",
+            "value": 48.25,
+            "unit": "ms"
+          },
+          {
+            "name": "document: draft cpu",
+            "value": 16.44,
+            "unit": "ms"
+          },
+          {
+            "name": "document: draft-start cpu",
+            "value": 23.54,
+            "unit": "ms"
+          },
+          {
+            "name": "document: comment cpu",
+            "value": 167.2,
+            "unit": "ms"
+          },
+          {
+            "name": "document: resolve cpu",
+            "value": 97.42,
+            "unit": "ms"
+          },
+          {
+            "name": "document: reply cpu",
+            "value": 114.12,
+            "unit": "ms"
+          },
+          {
+            "name": "document: status cpu",
+            "value": 48.54,
+            "unit": "ms"
+          },
+          {
+            "name": "document: search cpu",
+            "value": 34.06,
+            "unit": "ms"
+          },
+          {
+            "name": "document: matches cpu",
+            "value": 475.63,
+            "unit": "ms"
+          },
+          {
+            "name": "document: click shown",
+            "value": 41.5,
+            "unit": "ms"
+          },
+          {
+            "name": "document: comment shown",
+            "value": 172.4,
+            "unit": "ms"
+          },
+          {
+            "name": "document: resolve shown",
+            "value": 74.7,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: load cpu",
+            "value": 467.5,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: click cpu",
+            "value": 27.34,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: key cpu",
+            "value": 9.15,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: leave cpu",
+            "value": 16.13,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: tab cpu",
+            "value": 30.21,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: walk cpu",
+            "value": 16.67,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: scroll cpu",
+            "value": 4.32,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: wheel-after-layout cpu",
+            "value": 8.39,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: hover cpu",
+            "value": 3.7,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: aim cpu",
+            "value": 8.99,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: design cpu",
+            "value": 48.13,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: draw cpu",
+            "value": 29.55,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: capture cpu",
+            "value": 45.98,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: revision cpu",
+            "value": 41.79,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: stamp cpu",
+            "value": 46.28,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: select cpu",
+            "value": 53.24,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: map cpu",
+            "value": 55.74,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: reference cpu",
+            "value": 85.43,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: reference-key cpu",
+            "value": 20.16,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: about cpu",
+            "value": 88.02,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: errors cpu",
+            "value": 35.68,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: versions cpu",
+            "value": 32.21,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: draft cpu",
+            "value": 11.69,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: draft-start cpu",
+            "value": 16.79,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: comment cpu",
+            "value": 146.61,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: resolve cpu",
+            "value": 68.36,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: reply cpu",
+            "value": 83.12,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: status cpu",
+            "value": 25.33,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: click shown",
+            "value": 33.25,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: comment shown",
+            "value": 154.3,
+            "unit": "ms"
+          },
+          {
+            "name": "prose: resolve shown",
+            "value": 46.6,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: load cpu",
+            "value": 500.66,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: click cpu",
+            "value": 27.67,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: key cpu",
+            "value": 8.29,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: leave cpu",
+            "value": 16.04,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: tab cpu",
+            "value": 38.42,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: walk cpu",
+            "value": 35.06,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: scroll cpu",
+            "value": 4.15,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: wheel-after-layout cpu",
+            "value": 5.81,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: hover cpu",
+            "value": 0.94,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: aim cpu",
+            "value": 9.81,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: design cpu",
+            "value": 30.28,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: draw cpu",
+            "value": 28.46,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: capture cpu",
+            "value": 46.07,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: revision cpu",
+            "value": 52.78,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: stamp cpu",
+            "value": 46.21,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: select cpu",
+            "value": 52.81,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: map cpu",
+            "value": 56.37,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: reference cpu",
+            "value": 89.69,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: reference-key cpu",
+            "value": 19.69,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: about cpu",
+            "value": 74,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: errors cpu",
+            "value": 34.02,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: versions cpu",
+            "value": 30.28,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: draft cpu",
+            "value": 9.01,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: draft-start cpu",
+            "value": 15.88,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: comment cpu",
+            "value": 145.41,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: resolve cpu",
+            "value": 61.85,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: reply cpu",
+            "value": 83.45,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: status cpu",
+            "value": 21.92,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: click shown",
+            "value": 40.95,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: comment shown",
+            "value": 149.4,
+            "unit": "ms"
+          },
+          {
+            "name": "rows: resolve shown",
+            "value": 45.9,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: load cpu",
+            "value": 606.38,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: click cpu",
+            "value": 39.4,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: key cpu",
+            "value": 7.72,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: leave cpu",
+            "value": 17.19,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: tab cpu",
+            "value": 44.99,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: walk cpu",
+            "value": 18.91,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: scroll cpu",
+            "value": 5.11,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: wheel-after-layout cpu",
+            "value": 16.11,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: hover cpu",
+            "value": 2.16,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: aim cpu",
+            "value": 5.92,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: design cpu",
+            "value": 69.44,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: draw cpu",
+            "value": 41.6,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: capture cpu",
+            "value": 66.84,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: revision cpu",
+            "value": 71.37,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: stamp cpu",
+            "value": 75.28,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: select cpu",
+            "value": 75.31,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: map cpu",
+            "value": 107.89,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: reference cpu",
+            "value": 104.27,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: reference-key cpu",
+            "value": 21.26,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: about cpu",
+            "value": 114.42,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: errors cpu",
+            "value": 39.22,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: versions cpu",
+            "value": 35.96,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: draft cpu",
+            "value": 11.59,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: draft-start cpu",
+            "value": 26.76,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: comment cpu",
+            "value": 181.29,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: resolve cpu",
+            "value": 91.48,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: reply cpu",
+            "value": 102.48,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: status cpu",
+            "value": 32.9,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: preview cpu",
+            "value": 49.56,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: click shown",
+            "value": 49.9,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: comment shown",
+            "value": 189.4,
+            "unit": "ms"
+          },
+          {
+            "name": "threads: resolve shown",
+            "value": 83,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: load cpu",
+            "value": 697.71,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: design cpu",
+            "value": 37.87,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: inspect cpu",
+            "value": 9.84,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: pick cpu",
+            "value": 19.29,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: part cpu",
+            "value": 65.24,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: draw cpu",
+            "value": 52.32,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: capture cpu",
+            "value": 87.19,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: data cpu",
+            "value": 89.31,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: reveal cpu",
+            "value": 97.85,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: search cpu",
+            "value": 24.29,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: matches cpu",
+            "value": 1693.98,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: browse cpu",
+            "value": 27.55,
+            "unit": "ms"
+          },
+          {
+            "name": "asks in Firefox: load cpu",
+            "value": 1871.97,
+            "unit": "ms"
+          },
+          {
+            "name": "asks in Firefox: click cpu",
+            "value": 63.21,
+            "unit": "ms"
+          },
+          {
+            "name": "asks in Firefox: scroll cpu",
+            "value": 4.54,
+            "unit": "ms"
+          },
+          {
+            "name": "asks in Firefox: hover cpu",
+            "value": 2.2,
+            "unit": "ms"
+          },
+          {
+            "name": "asktabs in Firefox: load cpu",
+            "value": 1585.26,
+            "unit": "ms"
+          },
+          {
+            "name": "asktabs in Firefox: click cpu",
+            "value": 74.45,
+            "unit": "ms"
+          },
+          {
+            "name": "asktabs in Firefox: scroll cpu",
+            "value": 4.77,
+            "unit": "ms"
+          },
+          {
+            "name": "asktabs in Firefox: hover cpu",
+            "value": 2.53,
+            "unit": "ms"
+          },
+          {
+            "name": "documents in Firefox: load cpu",
+            "value": 1223.64,
+            "unit": "ms"
+          },
+          {
+            "name": "documents in Firefox: scroll cpu",
+            "value": 15.78,
+            "unit": "ms"
+          },
+          {
+            "name": "documents in Firefox: hover cpu",
+            "value": 1.12,
             "unit": "ms"
           }
         ]

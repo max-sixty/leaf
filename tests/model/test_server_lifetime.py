@@ -47,6 +47,7 @@ from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.detached import StartRefused
 from leaf.base.findings import Finding
+from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
 from leaf.commands import cli as cli_model
 from leaf.log.interaction_log import read_interactions
@@ -161,33 +162,66 @@ def test_a_stop_during_a_restart_waits_and_stops_what_it_started(
     assert read_record(page_dir / "service.json")["enabled"] is not stopped
 
 
-def test_a_restart_leaves_the_service_of_a_session_that_took_the_page_meanwhile(
-    page_dir, monkeypatch
-):
-    """A re-vendor decides from the page's claim that its session may bring the
-    service back, and another session can take the page before the service goes
-    down, since a claim changes hands without the serving lock. The stop then
-    belongs to that session's service, not this one's, so it keeps running and the
-    re-vendor is refused rather than run under the new owner."""
+def test_a_claim_during_a_restart_waits_for_it(page_dir, monkeypatch):
+    """`leaf page claim` from another session, made just after a re-vendor's
+    restart has found the page its own session's, waits for the restart, which
+    holds the page's serving lock until its start is done. So the restart stops and
+    brings back the service of the session it checked, rather than stopping the
+    claimant's and then failing to start one for anyone, and the claim then moves
+    the page, served, to the session that asked."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
     transaction_model.claim_page(page_dir)
     fixture_service(page_dir, available_loopback_port(), lifetime="session")
-    restarting_for = harness_model.session_harness()
-    decided = hosting_model.claim_is_active
+    successor = claude_code_model.ClaudeCodeHarness("s2", "Claude")
+    claiming = threading.Thread(
+        target=lambda: hosting_model.claim_for_harness(page_dir, successor),
+        daemon=True,
+    )
+    waiting = threading.Event()
+    acquire = cleanup_model.acquire
+    checked = hosting_model.refuse_held
 
-    def taken_after_the_decision(claim):
-        comes_back = decided(claim)
-        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s2")
-        transaction_model.claim_page(page_dir)
-        return comes_back
+    def claim_waits(held, path, deadline):
+        if (
+            path.name == schema_model.SERVING_LOCK
+            and threading.current_thread() is claiming
+        ):
+            waiting.set()
+        return acquire(held, path, deadline)
 
-    monkeypatch.setattr(hosting_model, "claim_is_active", taken_after_the_decision)
+    def claimed_after_the_check(page, harness):
+        checked(page, harness)
+        claiming.start()
+        wait_for(
+            lambda: waiting.is_set() or not claiming.is_alive(),
+            bool,
+            failure="the claim neither waited nor landed",
+        )
+
+    started_for = []
+
+    def holder() -> str | None:
+        claim = service_model.page_claim(page_dir)
+        return claim["id"] if claim else None
+
+    @contextlib.contextmanager
+    def recorded_start(page, **kwargs):
+        started_for.append(kwargs["harness"].session)
+        yield hosting_model.PageStart("http://127.0.0.1:1/", None, page, True)
+
+    monkeypatch.setattr(cleanup_model, "acquire", claim_waits)
+    monkeypatch.setattr(hosting_model, "refuse_held", claimed_after_the_check)
+    monkeypatch.setattr(hosting_model, "_starting_server", recorded_start)
     with (
-        pytest.raises(Refused, match="another session took"),
-        hosting_model.restarting_server(page_dir, restarting_for),
+        leases_model.serving_locked(page_dir),
+        hosting_model.restarting_server(page_dir, harness_model.session_harness()),
     ):
-        pytest.fail("the re-vendor ran over another session's page")
+        assert holder() == "s1"
+    claiming.join(STATED_TIMEOUT)
+    assert not claiming.is_alive(), "the claim never landed after the restart"
+    assert started_for == ["s1"]
+    assert holder() == "s2"
     assert read_record(page_dir / "service.json")["enabled"]
 
 

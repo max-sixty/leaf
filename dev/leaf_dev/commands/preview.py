@@ -441,13 +441,12 @@ class PreviewService:
     def stop(self) -> None:
         """Stop serving and withdraw this preview's acquisition, keeping successors."""
         from leaf.pages.hosting import cmd_stop
-        from leaf.records.transaction import ClaimTransition, PageTransaction
+        from leaf.records.transaction import ClaimTransition, restore_page_claim
 
         if self.user:
             cmd_stop(self.page, owner=self.claim)
             if self.claim is not None:
-                with PageTransaction(self.page) as page:
-                    page.restore_claim(ClaimTransition(None, self.claim, {}))
+                restore_page_claim(self.page, ClaimTransition(None, self.claim, {}))
         else:
             self._close_temporary()
 

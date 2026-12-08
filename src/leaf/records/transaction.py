@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from leaf.base.claims import CLAIM, claim_path, claims_lock, remove_claim
 from leaf.base.files import unfinished_publications
+from leaf.base.leases import serving_locked
 from leaf.base.refusals import Refused
 from leaf.base.service import (
     claim_is_active,
@@ -149,7 +150,11 @@ class PageTransaction:
         Page then session is the lifecycle lock order. The session cannot end or
         replace its generation between intent validation and claim publication.
         The caller performs only short local publication while this lock stands;
-        ownership is the final mutation, after those resources are ready.
+        ownership is the final mutation, after those resources are ready. The
+        caller also holds the page's serving lock (`leases.serving_locked`), taken
+        before this transaction, so a claim never changes hands inside a change to
+        the page's server (`hosting.restarting_server`); a page server commits its
+        claim under its starter's.
         """
         with flocked(session_lock_path(claim["id"])):
             projected = claim_reading(claim)
@@ -163,7 +168,8 @@ class PageTransaction:
     def restore_claim(self, transition: ClaimTransition) -> None:
         """Roll back one failed claim without erasing a successor's, putting back
         what it replaced: the previous claim at this shape and, unread, each claim
-        of another shape the publication removed."""
+        of another shape the publication removed. The caller holds the page's
+        serving lock, as for `publishing_claim`."""
         if not same_claim(self.claim, transition.claim):
             return
         path = claim_path(self.page_dir)
@@ -255,7 +261,8 @@ class PageTransaction:
 
 
 def take_page_claim(page_dir: Path) -> ClaimTransition | None:
-    """Make the harness session the page's watcher, if a harness supplied one.
+    """Make the harness session the page's watcher, if a harness supplied one,
+    under the page's serving lock (`PageTransaction.publishing_claim`).
 
     `server start` and `page claim` claim; waiting and authoring commands do not.
     A bare-shell serve makes no claim and therefore starts as persistent.
@@ -265,7 +272,7 @@ def take_page_claim(page_dir: Path) -> ClaimTransition | None:
     harness = session_harness()
     if not harness:
         return None
-    with PageTransaction(page_dir) as page:
+    with serving_locked(page_dir), PageTransaction(page_dir) as page:
         return page.take_claim(harness)
 
 
@@ -274,10 +281,11 @@ def claim_page(page_dir: Path) -> bool:
 
 
 def restore_page_claim(page_dir: Path, transition: ClaimTransition | None) -> None:
-    """Undo a failed startup's claim, provided no successor replaced it."""
+    """Undo a failed startup's claim, provided no successor replaced it, under the
+    page's serving lock (`PageTransaction.restore_claim`)."""
     if transition is None:
         return
-    with PageTransaction(page_dir) as page:
+    with serving_locked(page_dir), PageTransaction(page_dir) as page:
         page.restore_claim(transition)
 
 

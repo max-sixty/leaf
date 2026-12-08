@@ -89,6 +89,7 @@ from leaf.agents.delivery import (
 )
 from leaf.base.codex_transcript import reverse_transcript_lines
 from leaf.base.harnesses.base import Harness
+from leaf.base.leases import serving_locked
 from leaf.base.refusals import PageUnreadable, reading_page
 from leaf.base.sessions import renew_turn, session_record, start_session_turn, turn_open
 from leaf.base.state import (
@@ -914,12 +915,13 @@ def prepare_codex_delivery(page_dir: Path, harness: Harness) -> PreparedDelivery
 
     A held record observes ownership; it never reacquires the page. Where the page
     has passed to another session, the records go and the start refuses, and the
-    page's next owner captures the same input afresh.
+    page's next owner captures the same input afresh. The claim is taken under the
+    page's serving lock, as every claim is (`PageTransaction.publishing_claim`).
     """
     session_id = harness.session
     transition = None
     try:
-        with PageTransaction(page_dir) as page:
+        with serving_locked(page_dir), PageTransaction(page_dir) as page:
             lock = delivery_lock_path(session_id)
             with flocked(lock):
                 held = [

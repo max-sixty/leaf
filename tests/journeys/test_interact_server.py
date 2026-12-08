@@ -1268,18 +1268,11 @@ def test_failed_row_preparation_preserves_the_previous_desired_service(
     assert server_model.running_server(page_dir) is None
 
 
-@pytest.mark.parametrize(
-    "owned,same_session", [(False, False), (True, False), (True, True)]
-)
-def test_a_start_during_a_stop_waits_for_it_and_then_serves(
-    page_dir, monkeypatch, owned, same_session
-):
+def test_a_start_during_a_stop_waits_for_it_and_then_serves(page_dir, monkeypatch):
     """A start made while a stop waits for its server to exit waits for the stop,
     which holds the page's serving lock, and then serves; the stop returns once its
-    own server has exited, and owner cleanup yields to a successor's claim, which
-    changes hands without that lock."""
+    own server has exited."""
     assert transaction_model.claim_page(page_dir)
-    owner = service_model.page_claim(page_dir) if owned else None
     assert hosting_model.start_server(
         page_dir, persistent=True, harness=harness_model.session_harness()
     )
@@ -1313,11 +1306,7 @@ def test_a_start_during_a_stop_waits_for_it_and_then_serves(
     monkeypatch.setattr(cleanup_model, "acquire", start_waits)
     stopped, started = [], []
     stopping = threading.Thread(
-        target=lambda: stopped.append(
-            hosting_model.cmd_stop(page_dir, owner=owner)
-            if owned
-            else hosting_model.cmd_stop(page_dir)
-        ),
+        target=lambda: stopped.append(hosting_model.cmd_stop(page_dir)),
         daemon=True,
     )
     try:
@@ -1328,13 +1317,6 @@ def test_a_start_during_a_stop_waits_for_it_and_then_serves(
             bool,
             failure="the first server did not release its lease",
         )
-        if owned:
-            with transaction_model.PageTransaction(page_dir) as transaction:
-                transaction.take_claim(
-                    harness_model.session_harness()
-                    if same_session
-                    else claude_code_model.ClaudeCodeHarness("successor", "Claude")
-                )
         holder = service_model.page_claim(page_dir)
         assert holder is not None
         starting = threading.Thread(

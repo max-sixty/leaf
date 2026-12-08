@@ -588,10 +588,13 @@ def preparing_delivery(
 
 
 def claim_for_harness(page_dir: Path, harness: Harness) -> None:
-    """Prepare `harness`'s delivery and publish its claim on `page_dir`."""
+    """Prepare `harness`'s delivery and publish its claim on `page_dir`, under the
+    page's serving lock (`leases.serving_locked`): a claim made while a change to
+    the page's server runs, such as a restart, waits for it."""
     claim = prepare_claim(harness, page_dir)
     with (
         preparing_delivery(harness),
+        serving_locked(page_dir),
         PageTransaction(page_dir) as page,
         page.publishing_claim(claim),
     ):
@@ -836,7 +839,7 @@ def _starting_server(
     refusing a start that is not ready by `deadline`, a `time.monotonic()` reading,
     for a caller that holds the page's serving lock (`leases.serving_locked`). A
     start that fails or is cancelled after it took `claim` stops that claim's
-    service, and never a successor's (`_stop`)."""
+    service, and only where its server committed that claim (`_stop`)."""
     try:
         with starting_detached(
             [
@@ -1015,21 +1018,17 @@ def _stop(
     between attempts is outside the page lock, since a serving process may need it
     to withdraw an uncommitted start.
 
-    `owner` limits the stop to the service of the claim it names: an owner's cleanup
-    can't disable its successor's service, since a claim changes hands without the
-    serving lock."""
+    `owner` limits the stop to a page whose claim is still the acquisition it names:
+    a start that failed stops its server only where that server committed its claim
+    (`_starting_server`), and a preview leaves a page another session took from it.
+    Every other claim change waits for the serving lock this stop's caller holds."""
     stopped = False
     while True:
-        with (
-            page_locked(page_dir),
-            PageTransaction(page_dir)
-            if owner is not _StopScope.ANY_OWNER
-            else contextlib.nullcontext() as page,
-        ):
-            if owner is not _StopScope.ANY_OWNER:
-                assert page is not None
-                if not same_claim(page.claim, owner):
-                    return stopped
+        with page_locked(page_dir):
+            if owner is not _StopScope.ANY_OWNER and not same_claim(
+                page_claim(page_dir), owner
+            ):
+                return stopped
             # The server may release its lease immediately after we disable it.
             service = read_service(page_dir)
             others = SERVICE.others(page_dir / SERVICE_FILE)
@@ -1080,8 +1079,10 @@ def restarting_server(
 
     The caller holds the page's serving lock (`leases.serving_locked`) from the
     reading that decided the restart, so nothing else starts or stops the page's
-    server between this stop and this start: a stop made meanwhile waits, and then
-    stops the server this started, and a start or revival waits, and then finds it.
+    server, or takes its claim, between this stop and this start: a stop made
+    meanwhile waits, and then stops the server this started, a start or revival
+    waits, and then finds it, and a claim waits, and then takes the page from the
+    session this restarted it for.
 
     `page init` rewrites a page's layer record inside this, since a server reads the
     record once, as it starts, and one an older Leaf started runs that Leaf's code.
@@ -1097,9 +1098,7 @@ def restarting_server(
     holding its claim, and claims nothing to do it: the claim is still that
     session's, and taking it again would reopen a turn the Stop hook closed. One
     whose session has ended has no owner to come back for, so it is stopped and
-    stays stopped for the next `server start` to claim. A claim changes hands
-    without the serving lock, so a session that takes the page before the stop
-    keeps its service, and the restart is refused before its block runs.
+    stays stopped for the next `server start` to claim.
 
     The service comes back only after a block that completed. The caller decides
     whatever can refuse before it enters, while the page is still served; a block
@@ -1128,12 +1127,7 @@ def restarting_server(
     effective_persistent = persistent or service["lifetime"] == "persistent"
     held = page_claim(page_dir)
     comes_back = effective_persistent or claim_is_active(held)
-    _stop(page_dir, owner=held)
-    if not same_claim(page_claim(page_dir), held):
-        raise Refused(
-            f"another session took {page_dir} while it was being re-initialized; "
-            "re-initialize it from there"
-        )
+    _stop(page_dir)
     if not comes_back:
         note(Finding("server-unowned", values={"page": str(page_dir)}))
         yield []

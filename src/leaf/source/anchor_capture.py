@@ -13,16 +13,23 @@ adds, and the section around them where the agent named none, so the thread has 
 element to stand on. Where it finds them zero or several times, the agent gets a note
 (`unplaced-quote`) and the anchor stores no neighbours.
 
+A section can also draw words from a data source's value, as a bound file's preview
+does. No version holds those words, so the reading counts them in the value
+(`value_copies`), toward the note and to find the threads whose words a change to the
+data dropped (`source.dropped_quotes`). An anchor stores no neighbours from them, since
+the page looks for a quote in data only when the quote has none (`quoteInData`).
+
 The file's reading needn't match the browser's. A stored side the page doesn't show
 beside a copy rules that copy out, and a sole copy wins whatever its sides say
 (`findQuote`). So where the two readings differ, a thread on words the page shows
 several times stands on its section, and the agent may get a note about words the page
 places."""
 
+from collections.abc import Callable
 from typing import NamedTuple
 
 from leaf.base.findings import Finding
-from leaf.source.passages import collapse, page_passages
+from leaf.source.passages import collapse, file_words, page_passages
 from leaf.source.registry.contract import visual_parts
 from leaf.source.registry.kernel import kernel_passages
 from leaf.source.structure import SourceDocument
@@ -67,6 +74,42 @@ def copies(passages, quote: str, section: str | None) -> list[tuple[int, int]]:
     return occurrences(passages, quote, *span) if span else []
 
 
+def value_copies(value, quote: str) -> int:
+    """How many times the data `value` holds `quote`: the file's side of the words a
+    widget draws from a source, as `copies` is of a version's. Each text in the value
+    reads as written or as a Markdown file shows it (`passages.file_words`), whichever
+    holds more copies, since a document draws its text as either."""
+    wanted = collapse(quote)
+    if isinstance(value, dict):
+        return sum(value_copies(item, wanted) for item in value.values())
+    if isinstance(value, list):
+        return sum(value_copies(item, wanted) for item in value)
+    if not isinstance(value, str) or not wanted:
+        return 0
+    return max(collapse(value).count(wanted), file_words(value).count(wanted))
+
+
+def shown_inside(passages, section: str) -> set[str]:
+    """The ids of the elements inside `section`, itself included, that the reading
+    shows: none under a slot a decision retired."""
+    return {
+        element
+        for element, around in passages.enclosing.items()
+        if section in around and element not in passages.retired
+    }
+
+
+def data_copies(drawn: dict, quote: str) -> int:
+    """How many times the data `drawn` holds `quote` (`value_copies`): the readings
+    of the sources each element inside a section binds, by element id
+    (`data.drawn_readings`)."""
+    return sum(
+        value_copies(reading["value"], quote)
+        for readings in drawn.values()
+        for reading in readings.values()
+    )
+
+
 def _context(passages, lo: int, hi: int) -> tuple[str, str]:
     """The words before `lo` and after `hi` in the whole reading, each reaching only to
     the nearest fence, trimmed and cut to `CONTEXT`: the file's side of the neighbours
@@ -88,6 +131,7 @@ def capture_anchor(
     rewrites=None,
     part: str | None = None,
     additions: dict | None = None,
+    drawn: Callable[[set[str]], dict] | None = None,
 ) -> tuple[dict, Finding | None]:
     """The anchor a target makes, written the way a selection's is, and the note to
     give beside the thread, or None. Raises ValueError with what to do about a
@@ -101,7 +145,11 @@ def capture_anchor(
     anchor holds that copy's neighbours, and its section where the agent named none:
     the innermost id enclosing it. Where the reading finds them zero or several times,
     the anchor holds the quote and `section`, and the note says where the page shows
-    the thread if the drawn page doesn't show the words once either.
+    the thread if the drawn page doesn't show the words once either. The data drawn
+    inside `section` counts too (`data_copies`), which `drawn` reads for the ids of
+    the elements it is asked about (`data.drawn_readings`): where the data holds the
+    words once and the section's own words don't, the page finds them there
+    (`quoteInData`), so the anchor holds no neighbours and gets no note.
 
     A `part` passes here where its visual's declaration admits the id; whether the page
     draws it is `drawn_part`'s to say, since only a drawing of the page knows.
@@ -162,11 +210,18 @@ def capture_anchor(
             "suffix": suffix,
         }, None
     anchor = {"section": section or None, "quote": wanted}
+    found = len(hits) + (
+        data_copies(drawn(shown_inside(passages, section)), wanted)
+        if drawn and section
+        else 0
+    )
     # No neighbours: the agent named words, not one copy of them, so the page takes
     # the words where it shows them once (`findQuote`, an absent side).
+    if found == 1:
+        return anchor, None
     return anchor, Finding(
         "unplaced-quote",
-        values={"section": section, "quote": wanted, "found": len(hits)},
+        values={"section": section, "quote": wanted, "found": found},
     )
 
 

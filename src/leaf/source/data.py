@@ -312,6 +312,26 @@ def source_reading(page_dir: Path, source: str, registry: dict) -> dict | None:
     return read_source(page_dir, source, registry)
 
 
+def drawn_readings(
+    page_dir: Path, document, registry: dict, elements: Container[str]
+) -> dict[str, dict[str, dict]]:
+    """Element id → source → the reading (`source_reading`) of each source the
+    element binds, for each element of `document` whose id `elements` holds. A source
+    that holds no value or an error is left out, since its widget draws no words from
+    it."""
+    found: dict[str, dict[str, dict]] = {}
+    for _ordinal, rec, _input, _spec, source in data_bindings(
+        document.lf_elements, registry
+    ):
+        element = rec["attrs"].get("id")
+        if element not in elements:
+            continue
+        reading = source_reading(page_dir, source, registry)
+        if reading is not None and "error" not in reading:
+            found.setdefault(element, {})[source] = reading
+    return found
+
+
 def bound_file_conflicts(
     page_dir: Path, lf_elements: list, registry: dict
 ) -> list[Finding]:

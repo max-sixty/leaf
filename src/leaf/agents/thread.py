@@ -50,6 +50,7 @@ from leaf.records.authored_checks.admission import (
 from leaf.records.authored_checks.source import (
     SourceCheck,
     check_source,
+    dropped_quotes,
     moved_threads,
     source_advice,
 )
@@ -58,7 +59,7 @@ from leaf.records.todos import TodoReading, start_event
 from leaf.records.transaction import PageTransaction
 from leaf.records.work import page_subject
 from leaf.source.anchor_capture import Drawing, capture_anchor, drawn_part
-from leaf.source.data import read_data
+from leaf.source.data import drawn_readings, read_data
 from leaf.source.obligation_sources import local_obligation_entry
 from leaf.source.passages import drawn_markup, fitted
 from leaf.source.reading import SourceReading
@@ -215,6 +216,10 @@ def _capture_anchor(
 ) -> tuple[dict, Finding | None]:
     """Capture a target against one exact document reading, with its note."""
     page = page_reading(reading, events, revision)
+
+    def drawn(elements: set[str]) -> dict:
+        return drawn_readings(page_dir, page.document, page.registry, elements)
+
     try:
         return capture_anchor(
             page.document,
@@ -223,6 +228,7 @@ def _capture_anchor(
             section,
             part=part,
             **page.logged_words,
+            drawn=drawn,
         )
     except ValueError as err:
         held = (
@@ -864,24 +870,28 @@ def post_reply(
 
 class _Published(NamedTuple):
     """A successful reply's checked publication: its preceding log, the revision,
-    the source check, and the thread the reply moves itself, if it does."""
+    the source check, and the thread whose place the reply settles itself, by moving
+    or resolving it, if it does."""
 
     events: list
     revision: int
     checked: SourceCheck
-    moving_thread: str | None
+    settled_thread: str | None
 
 
 def _revision_advice(page_dir: Path, published: _Published) -> list[Finding]:
     """What `page check` would advise on the revisions published since the agent's
     last successful reply, which the first successful reply on a revision reports
-    beside its result; nothing for a later reply. Failure reports can name the
-    active revision without checking source, so they neither emit nor consume advice.
-    Progress carries no revision: it cannot include markup or move a thread.
+    beside its result. Failure reports can name the active revision without checking
+    source, so they neither emit nor consume advice. Progress carries no revision: it
+    cannot include markup or move a thread.
 
     A successful reply publishes the source it checked, so a revision that answers a
-    message needs no check before its reply. It names the threads those revisions
-    moved (`authored_checks.source.moved_threads`) other than one it moves itself."""
+    message needs no check before its reply. It names, other than the thread whose
+    place it settles itself, the threads those revisions moved
+    (`authored_checks.source.moved_threads`), and, on every reply, since a change to
+    data publishes no revision, those whose data dropped their words
+    (`source.dropped_quotes`)."""
     events, checked = published.events, published.checked
     last = max(
         (
@@ -893,16 +903,16 @@ def _revision_advice(page_dir: Path, published: _Published) -> list[Finding]:
         ),
         default=0,
     )
-    if published.revision <= last:
-        return []
-    return [
-        *(
-            finding
-            for finding in moved_threads(page_dir, events, last, checked)
-            if finding.values["thread"] != published.moving_thread
-        ),
-        *source_advice(page_dir, checked),
+    fresh = published.revision > last
+    placements = [
+        finding
+        for finding in (
+            *(moved_threads(page_dir, events, last, checked) if fresh else ()),
+            *dropped_quotes(page_dir, events, checked),
+        )
+        if finding.values["thread"] != published.settled_thread
     ]
+    return [*placements, *(source_advice(page_dir, checked) if fresh else ())]
 
 
 def _repeated_reply(
@@ -1334,7 +1344,10 @@ def _compose_and_append(
         record = publish_checked_event(page, checked, event, follow=follow)
         if failure is None:
             published = _Published(
-                events, record["revision"], checked, thread_id if relocating else None
+                events,
+                record["revision"],
+                checked,
+                thread_id if relocating or resolve else None,
             )
     elif follow:
         record, *_ = append_all_admitted(page, [event, *follow])

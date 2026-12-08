@@ -299,7 +299,7 @@ type Session = Selection & {
   positionResult: PromiseWithResolvers<boolean> | null;
   withheldFocus: ReturnType<typeof holdFocus>;
   transcript: HTMLElement | null;
-  settled: (() => void) | null;
+  settled: (() => Promise<void>) | null;
   answering: (() => boolean) | null;
   placesEnd: ((before: BoxExtent) => boolean) | null;
   bar: ((recount?: boolean) => void) | null;
@@ -1321,7 +1321,23 @@ export function createThreadPreview({
         cardAway.set(session.away);
         if (!session.answering?.())
           keepThreadLanding(previewList.querySelector(".lf-page-thread"));
-        session.settled?.();
+        // Once settled, the thread may start unfolding an arriving turn, which draws
+        // the card shorter than this placement stood it. The size observer may not
+        // report that height: it last read the card before the turn arrived, at the
+        // height the unfold starts from. So the card is placed again here, before the
+        // frame is shown, as the size observer would place it (`observeFace`). Otherwise it keeps the edge this placement chose for its full
+        // height: a card the answer lifted onto the window's foot drops to that foot at
+        // its shorter height, away from where it stood, until a later placement.
+        const placedFor = elementBorderFrame(face).height;
+        void session.settled?.().then(() => {
+          if (
+            stillCurrent() &&
+            !preview.hasAttribute("data-lf-carried") &&
+            !cardMotion.active() &&
+            Math.abs(elementBorderFrame(face).height - placedFor) > 0.5
+          )
+            placeNow(session, true);
+        });
         session.positionResult?.resolve(true);
         session.positionResult = null;
       })

@@ -1031,18 +1031,17 @@ export class ThreadView {
 
   // The container has stood the thread where it draws it: its scroller at its size, and
   // a new opening landed where it shows first. What the thread reads of them waits for
-  // this (the header).
-  settled() {
+  // this (the header). The promise it gives resolves once the thread has fitted its
+  // answer and started or dropped an arriving turn's unfold, which changes the
+  // thread's height after the container measured it.
+  settled(): Promise<void> {
     // The transcript stands at its settled height once its latest draw has committed
     // (transcript.js), so `#fitAnswer` and any container fit read true layout before
     // unfolding a single fitting tail turn.
-    const settle = (drawn: Promise<unknown>): void =>
-      void drawn.then(() => {
+    const settle = (drawn: Promise<unknown>): Promise<void> =>
+      drawn.then(() => {
         const latest = this.#transcript.committed();
-        if (drawn !== latest) {
-          settle(latest);
-          return;
-        }
+        if (drawn !== latest) return settle(latest);
         this.#fitAnswer();
         const scroller = this.#outlets.scroller?.(this.#transcript.node);
         if (scroller && !this.#waiting && scrollLimit(scroller) <= 0.5) {
@@ -1053,9 +1052,9 @@ export class ThreadView {
           this.#reply?.cancelShrink();
         }
       });
-    settle(this.#transcript.committed());
+    const fitted = settle(this.#transcript.committed());
     const { [drawThreadHead]: drawHead, line } = this.#outlets;
-    if (this.#unreadAsked || (!drawHead && !line)) return;
+    if (this.#unreadAsked || (!drawHead && !line)) return fitted;
     this.#unreadAsked = true;
     this.#commands.read.afterPass(() => {
       if (!this.#received) return;
@@ -1064,6 +1063,7 @@ export class ThreadView {
         0;
       if (this.#unreadSeat) this.repaint();
     });
+    return fitted;
   }
 
   // The props the view draws from (thread-view.js): what this view last set, and what

@@ -19,6 +19,7 @@ from click.testing import CliRunner
 from interact_support import (
     ROOT,
     fetch,
+    record_claim,
     wait_for,
 )
 from model_folds import leaf_page
@@ -726,6 +727,16 @@ def test_a_preview_captures_acquisition_before_an_accepted_commit_is_interrupted
         assert not server.running_server(page_dir)
     finally:
         cmd_stop(page_dir)
+
+
+def test_discarding_a_slot_retires_the_claim_its_gone_page_left(tmp_path):
+    """A slot whose page is gone can still carry the claim a `--user` preview left
+    on it; the next preview built there must not start out held by that session."""
+    page = tmp_path / "slot"
+    record_claim(page, id="former")
+    assert service.page_claim(page) is not None
+    preview.discard_preview(page)
+    assert service.page_claim(page) is None
 
 
 def test_a_user_preview_claims_for_the_starting_session(page_dir, capsys):

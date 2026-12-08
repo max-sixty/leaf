@@ -161,7 +161,11 @@ import {
   queryAllUnder,
 } from "../dom/shadow.js";
 import { registry, upgrades } from "../state/registry.js";
-import { pagePresented, pageUpgraded } from "../base/page-paint.js";
+import {
+  PAGE_PAINT_ATTRIBUTE,
+  pagePresented,
+  pageUpgraded,
+} from "../base/page-paint.js";
 import { reportPageError } from "../transport/layer-client.js";
 import { drawsUnder } from "../dom/widget-elements.js";
 import {

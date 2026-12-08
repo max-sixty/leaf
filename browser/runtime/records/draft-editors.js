@@ -16,17 +16,25 @@
    writing in it when the revision came; no other hidden editor is opened by this
    mechanical handoff, and a newer edit is never overwritten by it. */
 
+import { Atom } from "/vendor/effect-ui.js";
 import { randomId } from "../base/ids.js";
 import { focusDestination, focused } from "../dom/focus.js";
-import { readAtom,               } from "../base/state-atom.js";
+import {
+  invalidate,
+  invalidation,
+  readAtom,
+
+} from "../base/state-atom.js";
 import { readCaret } from "../dom/focus-targets.js";
 import { nameIn } from "./carry.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
+import { sizeObserver } from "../lib/frame-pass.js";
 import { setScroll } from "../dom/arrivals.js";
 import { CARET_KEYS, selectsAll } from "../dom/control-selectors.js";
 import {
   activeDraftRecord,
   currentWritingPlace,
+  draftsAtom,
   dropWritingPlace,
   keepWritingPlace,
   listenToDraft,
@@ -110,16 +118,33 @@ const takeFrom =    (index                          , key   , editor            
   if (editors && !editors.size) index.delete(key);
 };
 
+// Moves whenever a draft's box may have appeared or disappeared, so a reading that
+// follows it asks `shownIn` again: when an editor registers or unregisters, when an
+// editor's field changes size, as it does when its box opens, closes, is hidden with
+// its view or leaves the document, and when a disclosure opens or closes, which hides
+// or shows what it holds without resizing it.
+const boxesMoved = invalidation();
+const fieldSizes = sizeObserver(() => invalidate(boxesMoved));
+document.addEventListener("toggle", () => invalidate(boxesMoved), true);
+
 function addEditor(editor             ) {
   draftEditors.add(editor);
   addTo(editorsByContext, editor.ctx, editor);
-  if (editor.input) addTo(editorsByField, editor.input, editor);
+  if (editor.input) {
+    if (!editorsByField.has(editor.input)) fieldSizes.observe(editor.input);
+    addTo(editorsByField, editor.input, editor);
+  }
+  invalidate(boxesMoved);
 }
 
 function removeEditor(editor             ) {
   draftEditors.delete(editor);
   takeFrom(editorsByContext, editor.ctx, editor);
-  if (editor.input) takeFrom(editorsByField, editor.input, editor);
+  if (editor.input) {
+    takeFrom(editorsByField, editor.input, editor);
+    if (!editorsByField.has(editor.input)) fieldSizes.unobserve(editor.input);
+  }
+  invalidate(boxesMoved);
 }
 
 export function firstEditorForContext(ctx        )                     {
@@ -150,6 +175,24 @@ export function shownIn(ctx        ) {
   return null;
 }
 
+// How many drafts the user has put away: listed drafts (`draftsAtom`) that no open box
+// shows. A box is open while it is in the document and rendered, even when scrolled
+// out of the window. The leaf's grey dot counts these (panel/floating-panel.js), so
+// typing in a box adds no dot, and closing the box with words in it adds one. The draft
+// the user is typing in counts as open without asking `shownIn`, whose style read would
+// otherwise run in the task of the draft's first key; once focus leaves its field, the
+// count asks again. The atom holds a count rather than the list, so a box that opens or
+// closes without changing the count wakes no reader.
+export const putAwayDraftsAtom = Atom.make((get) => {
+  const drafts = get(draftsAtom);
+  if (!drafts.length) return 0;
+  get(boxesMoved);
+  const writing = writingEditor(get)?.ctx;
+  return drafts.filter(
+    (draft) => draft.context !== writing && !shownIn(draft.context),
+  ).length;
+});
+
 // Reveal capabilities belong to each draft owner's registered `DraftHost`
 // (`registerDraftHost`, or `watchDraft({ resume })`). No editor node is stored as identity.
 const prefixHosts = new Map                   ();
@@ -172,7 +215,7 @@ export function forgetWritingPlace(ctx        ) {
   );
 }
 
-const writingEditor = () => editorForField(focused(readAtom));
+const writingEditor = (get           = readAtom) => editorForField(focused(get));
 const keepWritingCaret = () => {
   const editor = writingEditor();
   const place = currentWritingPlace();

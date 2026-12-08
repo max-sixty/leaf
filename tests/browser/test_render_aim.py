@@ -1522,7 +1522,7 @@ def test_a_reflow_keeps_a_pointed_comment_in_its_row_and_its_reply_going(
     page.keyboard.press("c")
     expect(reply).to_be_focused()
     page.keyboard.type("Still writing")
-    reply.evaluate("el => { window.lfTypedIn = el; }")
+    page.keyboard.press("ArrowLeft")
 
     # A phone's column is narrower than the opening line in any font; at 560px whether
     # it wraps depends on the font's width (Linux's did not).
@@ -1537,8 +1537,8 @@ def test_a_reflow_keeps_a_pointed_comment_in_its_row_and_its_reply_going(
     )
     typed = page.locator(".lf-fp-field leaf-text")
     expect(typed).to_be_focused()
-    assert typed.evaluate("el => el === window.lfTypedIn")
     expect(typed).to_have_js_property("value", "Still writing")
+    assert typed.evaluate("el => el.selectionStart") == len("Still writin")
 
 
 def test_undoing_a_settle_brings_a_pointed_comment_back_to_its_row(browser, serve):

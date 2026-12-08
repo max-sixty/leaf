@@ -138,13 +138,12 @@ const standsOpen = (id        ) => {
 // on with it: a widget rebuilding its tree, a thread leaving a widget for the margin
 // because its anchor no longer lands there, or coming back, which closes its margin card
 // and takes its marker away. The thread still stands somewhere, and the user goes on
-// with it there. From its reply box they go on in that box wherever the thread stands,
-// its margin card or Threads put up for it: the same editor, carried with its caret and
-// undo history (replies.js), or where the view there cannot take it, that view's own box
-// with the draft and the caret. From anywhere else on the thread or its marker, holding
-// no words to put up, they go on with it only to a seat the pass drew it in, on the
-// thread itself, since the node they had focused has no like there; otherwise the surface
-// that closed lands them, as it would any user.
+// with it there. From its reply box they go on in that thread's reply box wherever the
+// thread stands, its margin card or Threads put up for it, with the draft, caret, and
+// undo history restored on mount (replies.js). From anywhere else on the thread or its
+// marker, holding no words to put up, they go on with it only to a seat the pass drew it
+// in, on the thread itself, since the node they had focused has no like there; otherwise
+// the surface that closed lands them, as it would any user.
 //
 // Read before the pass (`holdThreadPlace`): the node the user is on in a drawn thread,
 // or on a node standing for one, as a margin marker does (`threadAt`), or the one a
@@ -179,8 +178,8 @@ export async function replyDestination(
   const shown = await open(id, { part: "reply", scroll, intent: mayReply });
   const thread = shown instanceof Element ? closestAcross(shown, THREAD) : null;
   if (!thread || focused(readAtom) !== shown || !mayReply()) return null;
-  // The destination may put the user's own row in place of the one `open` landed on
-  // (replies.js, `carry`), and they go on in it.
+  // Map the departed reply control (input or Send) to its counterpart on the new view
+  // (replies.js, `replyControlDestination`).
   const control = destination(thread);
   if (!control) return null;
   if (control !== focused(readAtom))
@@ -238,9 +237,9 @@ export function holdThreadPlace(
   const node = held?.node;
   if (!node || carried.has(node)) return null;
   const destination = replyControlDestination(node);
-  // A reply box in any view of its thread, or parked between two (replies.js), names
-  // its thread itself; anything else on a thread the page draws, its margin card or a
-  // seat, or on its margin entry. Threads keeps its own cards' places.
+  // A reply box in any view of its thread names its thread itself; anything else on a
+  // thread the page draws, its margin card or a seat, or on its margin entry. Threads
+  // keeps its own cards' places.
   const key = destination && replyThreadKey(node);
   const thread = !destination && closestAcross(node, ".lf-page-thread");
   const id = key

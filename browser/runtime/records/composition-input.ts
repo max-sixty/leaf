@@ -16,8 +16,12 @@ export type InputField = HTMLElement & {
   placeholder: string;
   readOnly: boolean;
   edit: (text: string) => void;
-  record: (undo: () => void, redo: () => void) => void;
+  record: (
+    undo: (host: HTMLElement) => void,
+    redo: (host: HTMLElement) => void,
+  ) => void;
   restartHistory: () => void;
+  restore?: (from: InputField) => void;
 };
 export type Sender = (
   text: string,
@@ -66,6 +70,9 @@ export type InputOptions = {
   sentMedia?: boolean;
   fieldNodes?: readonly Element[];
   lasting?: boolean;
+  /** Shared dictation session key across surfaces of one logical draft, such as a
+   *  thread reply whose editor remounts as its thread moves between surfaces. */
+  dictationKey?: string;
 };
 export type InputSync = {
   (): void;

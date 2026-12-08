@@ -180,7 +180,6 @@ import { Atom } from "/vendor/effect-ui.js";
 
 import { claimedThreadsAtom } from "../../records/thread/surfaces.js";
 import { scrollThreadIntoView } from "../../records/thread/reply-landing.js";
-import { releaseReplies } from "../../records/thread/replies.js";
 
 import { createMarginClusterViews } from "./margin-cluster-view.js";
 import { createWritingBeacon } from "./writing-beacon.js";
@@ -984,16 +983,6 @@ export function createMarginProjection({
     transferThreadFocus = false;
     if (!nav.isConnected) move(chromeRoot, nav, chromeForeground);
     pageInventory = inventory;
-    // A thread gone from the margin takes the reply being written in it out of the card,
-    // open or closed, to where the thread now stands (records/thread/replies.js): the card can
-    // draw it no more. Before the card closes, so a user writing there goes on in it.
-    card.releaseLeft(
-      new Set(
-        pageInventory.flatMap(
-          (entry) => threadReading(entry)?.items.map((item) => item.id) ?? [],
-        ),
-      ),
-    );
     const liveHosts = new Set(
       pageInventory.filter(entryHasMarginHost).map((entry) => entry.key),
     );
@@ -1434,15 +1423,14 @@ export function createMarginProjection({
   }
   // A card a window narrowed to phone width gives its thread to where every
   // route now opens it (`showPreview`), the floating panel, and a user in it goes along:
-  // the reply they are writing, the row itself with its caret and undo history
-  // (records/thread/replies.js, `releaseReplies`), or the thread. A widened window gives it back
+  // the reply they are writing restores its editor state, caret, and undo history on mount
+  // (records/thread/replies.js), or the thread itself. A widened window gives it back
   // (records/thread/destination.js, `returnToPage`).
   function yieldPreview() {
     const id = drawnThreadId(card.thread());
     const inCard = currentLocationIn(readAtom, preview);
     const replying = card.replying();
     const intent = retainUserIntent();
-    releaseReplies(preview);
     closePreview(() => {});
     if (id)
       void openPageThread(id, {

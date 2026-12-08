@@ -83,7 +83,7 @@ import { readAtom } from "../base/state-atom.js";
 
 
 // Containers currently holding a rescued Leaf editor while it moves between seats or
-// awaits placement (composer bar during `restoreFab`, or the reply park in `replies.ts`).
+// awaits placement (composer bar during `restoreFab`).
 // A widget's `holdFocus(..., { alike: false })` yields only to these explicit handoffs,
 // never to an arbitrary hidden or inert container outside its scope.
 const transferring = new WeakMap                 ();

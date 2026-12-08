@@ -743,9 +743,8 @@ def test_a_reply_box_whose_thread_leaves_the_diff_takes_the_user_to_its_card(
     """A new patch takes each thread off the diff to the margin, since its anchor
     names the patch it was written on, and the reply box the user was typing in goes
     with it, where focus falling to the page would let the next letters run page
-    commands. The
-    user follows the thread to its margin card, typing on in the same editor at the
-    same caret, with its undo history, and no task between the two finds them on
+    commands. The user follows the thread to its margin card, typing on at the same
+    caret with its undo history restored, and no task between the two finds them on
     the page."""
     url, root = seated_thread(serve, "diff", 2, annotations)
     page = open_page(browser, url)
@@ -764,7 +763,6 @@ def test_a_reply_box_whose_thread_leaves_the_diff_takes_the_user_to_its_card(
         )
         told(page)
         expect(box).to_be_focused()
-    watch_blurs(box)
     # Whether the page, at any task after the box leaves, holds the user nowhere: a
     # key arriving then would run as a page command.
     page.evaluate(
@@ -797,12 +795,10 @@ def test_a_reply_box_whose_thread_leaves_the_diff_takes_the_user_to_its_card(
     expect(reply).to_have_js_property("value", "Half a thought")
     assert reply.evaluate("box => [box.selectionStart, box.selectionEnd]") == [4, 4]
     assert page.evaluate("() => window.__strandedAt") == []
-    # The user never left the editor on its way.
-    assert blurs(reply) == 0
     page.keyboard.type(" tr")
     expect(reply).to_have_js_property("value", "Half tr a thought")
     expect(reply).to_be_focused()
-    # The editor came with the thread, so undo walks back through what was typed on
+    # Undo history carried with the thread, so undo walks back through what was typed on
     # the diff line too.
     page.keyboard.press("ControlOrMeta+z")
     expect(reply).to_have_js_property("value", "Half a thought")
@@ -816,8 +812,8 @@ def test_a_reply_box_whose_thread_returns_to_the_diff_takes_the_user_back(
     """The patch a thread was written on comes back while the user types in its
     margin card, and the thread takes its seat on the diff line again. A card closing
     under the user that landed them on the banner would leave the next letters running
-    page commands. They go on in the same editor on the diff line, at the same caret, with
-    its undo history."""
+    page commands. They go on in the diff line's reply box, at the same caret, with
+    its undo history restored."""
     url, root = seated_thread(serve, "diff", 2)
     page = open_page(browser, url)
     resized(page, 1440, 900)
@@ -838,19 +834,16 @@ def test_a_reply_box_whose_thread_returns_to_the_diff_takes_the_user_back(
     expect(reply).to_be_focused()
     page.keyboard.type(" more")
     reply.evaluate("box => box.setSelectionRange(4, 4)")
-    watch_blurs(reply)
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
     told(page)
     expect(card).to_be_hidden()
     expect(box).to_be_focused()
     expect(box).to_have_js_property("value", "Half a thought more")
     assert box.evaluate("box => [box.selectionStart, box.selectionEnd]") == [4, 4]
-    # The user never left the editor on its way back.
-    assert blurs(box) == 0
     page.keyboard.type(" tr")
     expect(box).to_have_js_property("value", "Half tr a thought more")
     expect(box).to_be_focused()
-    # The same editor came back, so undo walks back through the card's typing too.
+    # Undo history carried back with the thread, walking back through the card's typing too.
     page.keyboard.press("ControlOrMeta+z")
     expect(box).to_have_js_property("value", "Half a thought more")
     page.keyboard.press("ControlOrMeta+z")
@@ -861,9 +854,8 @@ def test_a_reply_dictated_on_the_diff_keeps_listening_as_its_thread_moves(
     browser, serve
 ):
     """The user dictates a reply on the diff line, and the patch moves the thread to
-    its margin card and back. Dictation that followed the editor's view would stop on
-    each move. It goes on with the editor, still listening, and writes what it
-    hears into the same box wherever the thread stands."""
+    its margin card and back. Dictation stays active across remounts and writes what
+    it hears into the thread's reply box wherever it stands."""
     url, root = seated_thread(serve, "diff", 2)
     page = open_page(browser, url, init_script=FAKE_RECOGNITION)
     resized(page, 1440, 900)
@@ -905,9 +897,9 @@ def test_a_reply_box_left_by_tab_returns_to_the_diff_with_its_history(
 ):
     """The user leaves the margin card's reply before the patch comes back: by Tab onto
     the margin (`open`), or by Shift+Tab to the card's Close and Enter (`closed`). Its
-    editing session goes on: a diff line drawing a fresh editor would hold only
-    the words, while the hidden card kept the one with the undo history. The diff line
-    takes that editor."""
+    editing session goes on: a fresh diff reply box that ignored the session's owner
+    would hold only the words without the undo history. The diff line restores that
+    history."""
     url, root = seated_thread(serve, "diff", 2)
     page = open_page(browser, url)
     resized(page, 1440, 900)

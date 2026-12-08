@@ -76,6 +76,40 @@ def test_session_phase_transitions_and_end_session_preserves_turn_closed(page_di
     assert ended is not None and ended["turn_closed"] == first_close
 
 
+def test_a_run_of_work_carries_across_a_close_only_on_the_harness_word():
+    """A session's run of work (`working_since`), within which a start from an earlier
+    turn holds (`activity.start_holds`), begins as a turn opens and carries into the
+    next turn only past a close at which the harness said background work runs on. A
+    close with nothing running ends it, and a turn opened over one no close ended, as
+    Escape ends one, starts a run of its own."""
+    sid = "sess-run"
+    sessions_model.write_session(sessions_model.new_session(sid, {"pid": os.getpid()}))
+
+    def opened(turn: str, minute: int) -> str | None:
+        at = f"2026-12-07T18:{minute:02}:00.000-08:00"
+        with sessions_model.flocked(sessions_model.session_lock_path(sid)):
+            record = sessions_model.advance_turn(
+                sid, turn, running=True, observed_at=at
+            )
+        assert record is not None and record["turn_opened"] == at
+        return record["working_since"]
+
+    def closed(background: bool) -> str | None:
+        assert sessions_model.close_session_turn(sid, background=background)
+        record = sessions_model.session_record(sid)
+        assert record is not None
+        return record["working_since"]
+
+    began = "2026-12-07T18:01:00.000-08:00"
+    assert opened("t1", 1) == began
+    assert closed(background=True) == began
+    assert opened("t2", 2) == began
+
+    assert closed(background=False) is None
+    assert opened("t3", 3) == "2026-12-07T18:03:00.000-08:00"
+    assert opened("t4", 4) == "2026-12-07T18:04:00.000-08:00"
+
+
 def test_claimant_turn_and_escape_interrupt_releases_in_hand():
     """`in_hand` uses `WorkState.turn.ended` (`turn_ended`) so Escape interrupts
     release starts consistently with `_start_age` while unstarted sessions,

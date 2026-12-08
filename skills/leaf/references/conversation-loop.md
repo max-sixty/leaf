@@ -137,10 +137,10 @@ verbs like "Remove", and visual/behavioral results per `authoring-on-me.md`, "Wh
 question holds").
 
 Start every active item (including workers') so its line appears in its thread, On
-<your name>, and panel status. Starts go stale after ~15 minutes without updates or once
-your turn ends with no background work running; start an update before ending a turn if a
-background worker is answering it (where your harness tracks background agents/commands,
-the start holds while they run and Leaf reminds you once they finish).
+<your name>, and panel status. Starts go stale after ~15 minutes without updates in your
+turn, or once your turn ends with no background work running; start an update before
+ending a turn if a background worker is answering it (where your harness tracks background
+agents/commands, the start holds while they run and Leaf reminds you once they finish).
 
 For work outlasting the turn (builds, CI waits, changes for a later version, or work
 handed to another session/job), reply with `--todo` (with `--running "<what is running>"`

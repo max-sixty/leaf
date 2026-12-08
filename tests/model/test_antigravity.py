@@ -430,10 +430,11 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
 
 def test_antigravity_live_turn_dates_busy_from_turn_opened(monkeypatch):
     """`state.updateTime` advances on every Antigravity step while `runState` stays
-    `RUN_STATE_RUNNING`. `live_turn()` dates `busy` from `turn_opened` so
-    `activity.start_holds` keeps a closed turn's start across a subagent wait,
-    lapses once `RUN_STATE_IDLE` appears or a later turn opens (even without an
-    intervening idle poll), and keeps `idle` dated from `updateTime`."""
+    `RUN_STATE_RUNNING`. `live_turn()` dates `busy` from `turn_opened`, so it holds
+    still across a subagent wait, keeping a closed turn's start, and keeps `idle`
+    dated from `updateTime`. The start lapses once `RUN_STATE_IDLE` appears, or once
+    a later turn opens, since Antigravity's close says nothing of background work
+    and so ends the session's run of it (`working_since`)."""
     from datetime import datetime
 
     from leaf.records import activity as activity_model
@@ -473,6 +474,7 @@ def test_antigravity_live_turn_dates_busy_from_turn_opened(monkeypatch):
             "turn": "t1",
             "turn_opened": t1_open,
             "turn_closed": t1_end,
+            "working_since": None,
             "revision": 1,
             "provider": False,
             "lifetime": {"pid": os.getpid()},
@@ -492,7 +494,8 @@ def test_antigravity_live_turn_dates_busy_from_turn_opened(monkeypatch):
     assert live2 == live1
 
     # Turn T2 opens without any reader having polled an idle gap in between:
-    # `since` moves to T2's turn_opened, so T1's old start lapses cleanly.
+    # `since` moves to T2's turn_opened, and T1's old start lapses, since T1's close
+    # ended the session's run of work.
     t2_open = "2026-11-29T10:10:00+00:00"
     sessions_model.write_session(
         {
@@ -502,6 +505,7 @@ def test_antigravity_live_turn_dates_busy_from_turn_opened(monkeypatch):
             "turn": "t2",
             "turn_opened": t2_open,
             "turn_closed": None,
+            "working_since": t2_open,
             "revision": 2,
             "provider": False,
             "lifetime": {"pid": os.getpid()},
@@ -509,8 +513,9 @@ def test_antigravity_live_turn_dates_busy_from_turn_opened(monkeypatch):
     )
     live3 = poll("RUN_STATE_RUNNING", "2026-11-29T10:10:05Z")
     assert live3 == {"state": "busy", "since": t2_open, "command": False}
+    present_t2 = {"turn": "t2", "turn_closed": None, "working_since": t2_open}
     assert not activity_model.start_holds(
-        t1_start, {"turn": "t2", "live_turn": live3}, ended=None
+        t1_start, {**present_t2, "live_turn": live3}, ended=None
     )
 
     # Antigravity goes IDLE: `since` is updateTime and starts lapse.
@@ -521,7 +526,7 @@ def test_antigravity_live_turn_dates_busy_from_turn_opened(monkeypatch):
         "command": False,
     }
     assert not activity_model.start_holds(
-        t1_start, {"turn": "t2", "live_turn": live_idle}, ended=None
+        t1_start, {**present_t2, "live_turn": live_idle}, ended=None
     )
 
 
@@ -774,6 +779,7 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
             "turn": "t1",
             "turn_opened": cli_open,
             "turn_closed": "2026-12-03T23:25:35+00:00",
+            "working_since": None,
             "revision": 1,
             "provider": False,
             "lifetime": {"pid": os.getpid()},

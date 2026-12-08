@@ -235,7 +235,12 @@ def _cmd_hook(harness: str, payload: dict) -> None:
         confirm_entered(hooked, payload)
     if not unserved and not owned_pages(sid):
         if event == "Stop":
-            close_session_turn(sid, turn_id, expected=expected)
+            close_session_turn(
+                sid,
+                turn_id,
+                expected=expected,
+                background=hooked.background_runs(payload),
+            )
         return
     # Prompt, tool-boundary, and Stop delivery and debt belong to `hook_transport`.
     from leaf.commands.hook_transport import carry_turn
@@ -244,7 +249,12 @@ def _cmd_hook(harness: str, payload: dict) -> None:
         hooked, event, sid, payload, expected, started=started, unserved=unserved
     )
     if ended:
-        close_session_turn(sid, turn_id, expected=expected)
+        close_session_turn(
+            sid,
+            turn_id,
+            expected=expected,
+            background=hooked.background_runs(payload),
+        )
         if not hooked.watches_between_turns() and hooked.input_wakes():
             from leaf.agents.wake import wake_session
 

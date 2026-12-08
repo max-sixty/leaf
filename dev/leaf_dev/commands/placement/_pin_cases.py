@@ -326,6 +326,11 @@ CASES = (
         + f"{WORDS} " * 6
         + "</div>",
         ({"section": "dense-text-d"},),
+        allow={"words": ("phone",)},
+        why="On a phone the section runs past the window, and the seat below it is more"
+        " than half a window down, so it is not searched. Every other seat by the section"
+        " is on words or past the window's edge, so the pin stands above it at the end of the"
+        " paragraph's short last line. Its top reaches the foot of the line above.",
     ),
     Case(
         "keypad",

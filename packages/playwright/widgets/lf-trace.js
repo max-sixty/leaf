@@ -2880,449 +2880,438 @@ function draw(
     },
   ];
 
-  const body = h.div
-    .class("lf-trace-body")
-    .children(
-      h.div
-        .class("lf-trace-evidence")
-        .onMount(ReviewGestures())
-        .children(
-          h.div
-            .ref(StageRef)
-            .class("lf-trace-stage")
-            .attr("data-lf-ready", trace ? "" : undefined)
-            .onMount(
-              ConnectTrace({
-                value: props.value ?? null,
-                selected: here(model).selected,
-                marked,
-                pending: !!picture.pending,
-                viewer: viewerMarks?.datum ?? null,
-                compare,
-              }),
-            )
-            .children(
-              h.div
-                .class("lf-trace-heading")
-                .attr("hidden", trace ? undefined : "")
-                .children(
-                  h.div
-                    .class("lf-trace-toolbar")
-                    .attr("hidden", trace ? undefined : "")
-                    .children(
-                      h.div.class("lf-trace-transport").children(
-                        symbol(
-                          h,
-                          "lf-trace-transport-button lf-trace-first",
-                          "Start",
-                          "start",
-                          quoted,
-                          items.length > 0 ? Message.PressedFirst() : null,
-                        ),
-                        actionPress(
-                          h,
-                          "symbol",
-                          "lf-trace-transport-button lf-trace-play",
-                          playLabel,
-                          { action: "play" },
+  const body = h.div.class("lf-trace-body").children(
+    h.div
+      .class("lf-trace-evidence")
+      .onMount(ReviewGestures())
+      .children(
+        h.div
+          .ref(StageRef)
+          .class("lf-trace-stage")
+          .attr("data-lf-ready", trace ? "" : undefined)
+          .onMount(
+            ConnectTrace({
+              value: props.value ?? null,
+              selected: here(model).selected,
+              marked,
+              pending: !!picture.pending,
+              viewer: viewerMarks?.datum ?? null,
+              compare,
+            }),
+          )
+          .children(
+            h.div
+              .class("lf-trace-heading")
+              .attr("hidden", trace ? undefined : "")
+              .children(
+                h.div
+                  .class("lf-trace-toolbar")
+                  .attr("hidden", trace ? undefined : "")
+                  .children(
+                    h.div.class("lf-trace-transport").children(
+                      symbol(
+                        h,
+                        "lf-trace-transport-button lf-trace-first",
+                        "Start",
+                        "start",
+                        quoted,
+                        items.length > 0 ? Message.PressedFirst() : null,
+                      ),
+                      actionPress(
+                        h,
+                        "symbol",
+                        "lf-trace-transport-button lf-trace-play",
+                        playLabel,
+                        { action: "play" },
+                      )
+                        .attrs({
+                          "data-lf-playing": model.playing ? "" : undefined,
+                          disabled: quoted ? "" : undefined,
+                          "aria-disabled": items.length > 1 ? undefined : "true",
+                        })
+                        .on("pointerdown", ({ pointerId }) =>
+                          Message.PressedPlay({ pointerId }),
                         )
-                          .attrs({
-                            "data-lf-playing": model.playing ? "" : undefined,
-                            disabled: quoted ? "" : undefined,
-                            "aria-disabled": items.length > 1 ? undefined : "true",
-                          })
-                          .on("pointerdown", ({ pointerId }) =>
-                            Message.PressedPlay({ pointerId }),
-                          )
-                          .on("pointercancel", Message.CancelledPlayPress())
-                          .on("click", ({ pointerId, pointerType }) =>
-                            Message.ClickedPlay({
-                              pointerId,
-                              pointer: pointerType !== "",
-                            }),
-                          )
-                          // Pause stands drawn beside Play, so the clock turning shows
-                          // it at once (defaults.css, .lf-trace-play[data-lf-playing]).
-                          .children(actionSvg(h, "pause", "lf-action-icon")),
+                        .on("pointercancel", Message.CancelledPlayPress())
+                        .on("click", ({ pointerId, pointerType }) =>
+                          Message.ClickedPlay({
+                            pointerId,
+                            pointer: pointerType !== "",
+                          }),
+                        )
+                        // Pause stands drawn beside Play, so the clock turning shows
+                        // it at once (defaults.css, .lf-trace-play[data-lf-playing]).
+                        .children(actionSvg(h, "pause", "lf-action-icon")),
+                      symbol(
+                        h,
+                        "lf-trace-transport-button lf-trace-previous",
+                        "Previous capture",
+                        "previous",
+                        quoted,
+                        position > 0 || view.cursorTime !== null
+                          ? Message.Stepped({ delta: -1 })
+                          : null,
+                      ),
+                      symbol(
+                        h,
+                        "lf-trace-transport-button lf-trace-next",
+                        "Next capture",
+                        "next",
+                        quoted,
+                        position < items.length - 1
+                          ? Message.Stepped({ delta: 1 })
+                          : null,
+                      ),
+                    ),
+                    h.div.class("lf-trace-position-row").children(
+                      h.span
+                        .class("lf-trace-position")
+                        .attr(
+                          "style",
+                          // The readout reserves the recording's longest time, so the
+                          // selection beside it holds still while playback changes
+                          // its digits.
+                          `--lf-trace-position-chars: ${trace && scope ? String(time(scope.bounds.end, scope.stream).length) : ""}`,
+                        )
+                        .children(
+                          playhead === null
+                            ? "No recorded points"
+                            : time(playhead, scope?.stream),
+                        ),
+                      h.span
+                        .class("lf-trace-selection")
+                        // Cut to its line, it says itself whole when pointed at.
+                        .prop("lfPreview", () =>
+                          selection ? { name: selection } : null,
+                        )
+                        .children(selection),
+                    ),
+                    h.div
+                      .class("lf-trace-zoom-controls")
+                      .attrs({ role: "group", "aria-label": "Timeline zoom" })
+                      .children(
                         symbol(
                           h,
-                          "lf-trace-transport-button lf-trace-previous",
-                          "Previous capture",
-                          "previous",
+                          "lf-trace-transport-button lf-trace-zoom-out",
+                          "Zoom out",
+                          "zoom-out",
                           quoted,
-                          position > 0 || view.cursorTime !== null
-                            ? Message.Stepped({ delta: -1 })
+                          view.zoom > 1 ? Message.PressedZoom({ kind: "out" }) : null,
+                        ),
+                        symbol(
+                          h,
+                          "lf-trace-transport-button lf-trace-zoom-in",
+                          "Zoom in",
+                          "zoom-in",
+                          quoted,
+                          marks_ && view.zoom < maxZoom(marks_.duration, model.width)
+                            ? Message.PressedZoom({ kind: "in" })
                             : null,
                         ),
                         symbol(
                           h,
-                          "lf-trace-transport-button lf-trace-next",
-                          "Next capture",
-                          "next",
+                          "lf-trace-transport-button lf-trace-zoom-fit",
+                          "Whole recording",
+                          "fit",
                           quoted,
-                          position < items.length - 1
-                            ? Message.Stepped({ delta: 1 })
-                            : null,
+                          view.zoom > 1 ? Message.PressedZoom({ kind: "fit" }) : null,
                         ),
                       ),
-                      h.div.class("lf-trace-position-row").children(
-                        h.span
-                          .class("lf-trace-position")
-                          .attr(
-                            "style",
-                            // The readout reserves the recording's longest time, so the
-                            // selection beside it holds still while playback changes
-                            // its digits.
-                            `--lf-trace-position-chars: ${trace && scope ? String(time(scope.bounds.end, scope.stream).length) : ""}`,
-                          )
-                          .children(
-                            playhead === null
-                              ? "No recorded points"
-                              : time(playhead, scope?.stream),
-                          ),
-                        h.span
-                          .class("lf-trace-selection")
-                          // Cut to its line, it says itself whole when pointed at.
-                          .prop("lfPreview", () =>
-                            selection ? { name: selection } : null,
-                          )
-                          .children(selection),
-                      ),
-                      h.div
-                        .class("lf-trace-zoom-controls")
-                        .attrs({ role: "group", "aria-label": "Timeline zoom" })
-                        .children(
-                          symbol(
-                            h,
-                            "lf-trace-transport-button lf-trace-zoom-out",
-                            "Zoom out",
-                            "zoom-out",
-                            quoted,
-                            view.zoom > 1 ? Message.PressedZoom({ kind: "out" }) : null,
-                          ),
-                          symbol(
-                            h,
-                            "lf-trace-transport-button lf-trace-zoom-in",
-                            "Zoom in",
-                            "zoom-in",
-                            quoted,
-                            marks_ && view.zoom < maxZoom(marks_.duration, model.width)
-                              ? Message.PressedZoom({ kind: "in" })
-                              : null,
-                          ),
-                          symbol(
-                            h,
-                            "lf-trace-transport-button lf-trace-zoom-fit",
-                            "Whole recording",
-                            "fit",
-                            quoted,
-                            view.zoom > 1 ? Message.PressedZoom({ kind: "fit" }) : null,
-                          ),
-                        ),
-                      h.label.class("lf-trace-pace").children(
-                        "Pace ",
-                        h.select
-                          .attrs(offerAttributes("select", ""))
-                          .attrs({
-                            name: `${id}-pace`,
-                            "aria-description":
-                              "Review pace slows near recorded input and marked results, and speeds quiet intervals.",
-                          })
-                          .disabled(quoted)
-                          .value(model.pace)
-                          .on("change", ({ value }) =>
-                            Message.ChosePace({ pace: value }),
-                          )
-                          .children(
-                            h.option
-                              .attr("value", "recorded")
-                              .children("Recorded (1×)"),
-                            h.option
-                              .attr("value", "review")
-                              .children("Review (0.35–3×)"),
-                          ),
-                      ),
-                    ),
-                ),
-              h.p
-                .class("lf-trace-waiting")
-                .attr("hidden", trace ? "" : undefined)
-                .children("Waiting for a Playwright recording."),
-              (marks_
-                ? timeline.onMount(
-                    FollowTimeline({
-                      duration: marks_.duration,
-                      zoom: view.zoom,
-                      start: view.start,
-                      quoted,
-                    }),
-                  )
-                : timeline
-              ).attrs({
-                tabindex: quoted ? "-1" : "0",
-                role: "group",
-                "aria-label": "Recording timeline",
-                "aria-description":
-                  "Left and Right step through captures, Shift with Left and Right through inputs and moments, Home and End to the first and last capture. Space plays and pauses.",
-                hidden: !trace || !items.length ? "" : undefined,
-              }),
-              h.div
-                .class("lf-trace-images")
-                .attrs({
-                  hidden: trace ? undefined : "",
-                  "aria-busy":
-                    picture.pending && model.viewportWidth !== 0 ? "true" : undefined,
-                })
-                .children(
-                  h.div
-                    .ref(ImageViewportRef)
-                    .class("lf-trace-image-viewport")
-                    .attrs({
-                      style: extent
-                        ? `aspect-ratio: ${extent.width} / ${extent.height}; max-width: ${extent.width}px`
-                        : undefined,
-                      "data-lf-sized": extent ? "" : undefined,
-                    })
-                    .onMount(MeasureViewport({}))
-                    .children(
-                      h.p
-                        .class("lf-trace-missing-image")
-                        .attr("hidden", shown ? "" : undefined)
-                        .children(
-                          !trace
-                            ? "The recording has not arrived."
-                            : picture.pending
-                              ? "Loading captured image…"
-                              : "No captured image is available at or before this timeline point.",
-                        ),
-                      shown ? surface(shown, true) : null,
-                      picture.pending ? surface(picture.pending, false) : null,
-                      h.span
-                        .class("lf-trace-input-badge")
+                    h.label.class("lf-trace-pace").children(
+                      "Pace ",
+                      h.select
+                        .attrs(offerAttributes("select", ""))
                         .attrs({
-                          hidden: action && imageReady ? undefined : "",
+                          name: `${id}-pace`,
+                          "aria-description":
+                            "Review pace slows near recorded input and marked results, and speeds quiet intervals.",
                         })
-                        .prop(
-                          "lfPreview",
-                          action && relation
-                            ? () => ({
-                                detail: [
-                                  `This image was captured ${relation === "next" ? "at the Action checkpoint, just before the input is sent" : `${relation} the input call`}. ${inputLabel(action)}${action.input?.selector ? ` · ${action.input.selector}` : ""} · call ${callSpan}. Key-down and hold times are not recorded.`,
-                                ],
-                              })
-                            : undefined,
-                        )
+                        .disabled(quoted)
+                        .value(model.pace)
+                        .on("change", ({ value }) => Message.ChosePace({ pace: value }))
                         .children(
-                          // At rest the badge says whether the input was next, under way
-                          // or done; the toolbar says when (the header's labels at rest).
-                          // Playing, those words would change within a few hundred
-                          // milliseconds of each input, so the badge names the input
-                          // alone.
-                          !action || !relation
-                            ? ""
-                            : model.playing
-                              ? inputLabel(action)
-                              : `${relation === "next" ? "next:" : relation} ${inputLabel(action)}`,
-                        ),
-                      // The point marks where the input lands in the shown capture's
-                      // viewport, which the stylesheet places on the capture as the
-                      // reader pans and zooms it.
-                      h.span
-                        .class("lf-trace-input-point")
-                        .attrs({
-                          hidden: pointShown ? undefined : "",
-                          "data-lf-x":
-                            pointShown && coordinate && inputViewport
-                              ? String(coordinate.x / inputViewport.width)
-                              : undefined,
-                          "data-lf-y":
-                            pointShown && coordinate && inputViewport
-                              ? String(coordinate.y / inputViewport.width)
-                              : undefined,
-                        })
-                        .prop(
-                          "lfPreview",
-                          pointShown && action
-                            ? () => ({ name: inputLabel(action) })
-                            : undefined,
+                          h.option.attr("value", "recorded").children("Recorded (1×)"),
+                          h.option.attr("value", "review").children("Review (0.35–3×)"),
                         ),
                     ),
-                ),
-              h.div
-                .ref(ImageToolsRef)
-                .class("lf-trace-image-tools")
-                .attr("hidden", extent ? undefined : "")
-                .children(
-                  symbol(h, "", "Zoom image out", "zoom-out", !viewed || quoted).on(
-                    "click",
-                    Message.ZoomedImage({ factor: 1 / 1.25 }),
                   ),
-                  symbol(h, "", "Zoom image in", "zoom-in", !viewed || quoted).on(
-                    "click",
-                    Message.ZoomedImage({ factor: 1.25 }),
-                  ),
-                  h.button
-                    .ref(ScaleRef)
-                    .attrs(pressAttributes("word", "lf-trace-image-scale"))
-                    .attrs({
-                      "aria-controls": scaleOptions,
-                      popovertarget: scaleOptions,
-                      "aria-expanded": "false",
-                      // The press is named by what it opens and the scale it shows, so a
-                      // user who speaks what they see reaches it (WCAG 2.5.3, Label in
-                      // Name), and says beside its name the scale it stands at.
-                      "aria-label": scaleLabel,
-                      "aria-description": fitView ? `Fit · ${percent}` : percent,
-                      disabled: !viewed || quoted ? "" : undefined,
-                    })
-                    .children(
-                      h.span.children(scaleWords),
-                      iconSvg(h, "down", "lf-action-icon"),
-                    ),
-                  h.div
-                    .class("lf-trace-scale-options lf-popover")
-                    .attrs({
-                      id: scaleOptions,
-                      role: "group",
-                      "aria-label": "Image scale",
-                    })
-                    .popover("auto", model.scaleOpen)
-                    .on("toggle", ({ newState }) =>
-                      Message.ToggledScale({ open: newState === "open" }),
-                    )
-                    .children(
-                      (
-                        [
-                          ["fit", "Fit", "Fit image", fitView],
-                          [
-                            "actual",
-                            "100%",
-                            "Actual size",
-                            !fitView && actualSize(model.ratio),
-                          ],
-                        ]
-                      ).map(([scale, text, label, pressed]) =>
-                        h.button
-                          .ref(ScaleOptionRef.at(scale))
-                          .attrs(pressAttributes("word", ""))
-                          .attrs({
-                            "data-lf-scale": scale,
-                            "aria-label": label,
-                            "aria-pressed": pressed ? "true" : "false",
-                          })
-                          .on("click", Message.PressedScale({ scale }))
-                          .children(text),
-                      ),
-                    ),
-                  h.span
-                    .class("lf-trace-tools-status")
-                    .children(
-                      viewed
-                        ? ""
-                        : picture.pending
-                          ? "Loading capture…"
-                          : shown
-                            ? "Image unavailable"
-                            : "No captured image",
-                    ),
-                ),
-            ),
-          h.div
-            .class("lf-trace-capture-footer")
-            .attr("hidden", trace ? undefined : "")
-            .children(
-              h.p
-                .class("lf-trace-caption")
-                .attr("hidden", extent ? undefined : "")
-                .prop("lfPreview", () => (caption ? { name: caption } : null))
-                .children(caption),
-              h.a
-                .attrs(offerAttributes("a", "lf-trace-full-image"))
-                .attrs({
-                  target: "_blank",
-                  rel: "noopener noreferrer",
-                  hidden: extent ? undefined : "",
-                  inert: displayed ? undefined : "",
-                  "aria-hidden": displayed ? undefined : "true",
-                  href: displayed ? scopedMediaUrl(displayed.url) : undefined,
-                })
-                .children("Open full-size image"),
-            ),
-          controls,
-          h.div
-            .ref(MetadataRef)
-            .class(
-              point?.action
-                ? "lf-trace-metadata"
-                : "lf-trace-metadata lf-trace-no-action",
-            )
-            .attrs({
-              hidden: trace ? undefined : "",
-              tabindex: "0",
-              role: "group",
-              "aria-label": "Selected point details",
-              "data-lf-scroll": "point-details",
-            })
-            .children(
-              h.details
-                .ref(TreeRef)
-                .class("lf-trace-tree")
-                .attrs({
-                  "data-lf-scroll": "saved-elements",
-                  "data-lf-open-key": id ? `trace-tree:${id}` : undefined,
-                })
-                .on("toggle", ({ newState }) =>
-                  Message.ToggledTree({ open: newState === "open" }),
+              ),
+            h.p
+              .class("lf-trace-waiting")
+              .attr("hidden", trace ? "" : undefined)
+              .children("Waiting for a Playwright recording."),
+            (marks_
+              ? timeline.onMount(
+                  FollowTimeline({
+                    duration: marks_.duration,
+                    zoom: view.zoom,
+                    start: view.start,
+                    quoted,
+                  }),
                 )
-                .children(
-                  h.summary.class("lf-disclosure-marker").children("Saved elements"),
-                  h.p
-                    .class("lf-trace-tree-clock")
-                    .onMount(ShowSubject({ subject: treeScope }))
-                    .children(
-                      tree && treePoint
-                        ? `${tree.nodes.length} elements · ${PHASES[treePoint.phase]} checkpoint at ${time(tree.timestamp, treePoint.action.stream)}. Saved element boxes may differ from the image.`
-                        : "No accessibility tree was saved at this point.",
+              : timeline
+            ).attrs({
+              tabindex: quoted ? "-1" : "0",
+              role: "group",
+              "aria-label": "Recording timeline",
+              "aria-description":
+                "Left and Right step through captures, Shift with Left and Right through inputs and moments, Home and End to the first and last capture. Space plays and pauses.",
+              hidden: !trace || !items.length ? "" : undefined,
+            }),
+            h.div
+              .class("lf-trace-images")
+              .attrs({
+                hidden: trace ? undefined : "",
+                "aria-busy":
+                  picture.pending && model.viewportWidth !== 0 ? "true" : undefined,
+              })
+              .children(
+                h.div
+                  .ref(ImageViewportRef)
+                  .class("lf-trace-image-viewport")
+                  .attrs({
+                    style: extent
+                      ? `aspect-ratio: ${extent.width} / ${extent.height}; max-width: ${extent.width}px`
+                      : undefined,
+                    "data-lf-sized": extent ? "" : undefined,
+                  })
+                  .onMount(MeasureViewport({}))
+                  .children(
+                    h.p
+                      .class("lf-trace-missing-image")
+                      .attr("hidden", shown ? "" : undefined)
+                      .children(
+                        !trace
+                          ? "The recording has not arrived."
+                          : picture.pending
+                            ? "Loading captured image…"
+                            : "No captured image is available at or before this timeline point.",
+                      ),
+                    shown ? surface(shown, true) : null,
+                    picture.pending ? surface(picture.pending, false) : null,
+                    h.span
+                      .class("lf-trace-input-badge")
+                      .attrs({
+                        hidden: action && imageReady ? undefined : "",
+                      })
+                      .prop(
+                        "lfPreview",
+                        action && relation
+                          ? () => ({
+                              detail: [
+                                `This image was captured ${relation === "next" ? "at the Action checkpoint, just before the input is sent" : `${relation} the input call`}. ${inputLabel(action)}${action.input?.selector ? ` · ${action.input.selector}` : ""} · call ${callSpan}. Key-down and hold times are not recorded.`,
+                              ],
+                            })
+                          : undefined,
+                      )
+                      .children(
+                        // At rest the badge says whether the input was next, under way
+                        // or done; the toolbar says when (the header's labels at rest).
+                        // Playing, those words would change within a few hundred
+                        // milliseconds of each input, so the badge names the input
+                        // alone.
+                        !action || !relation
+                          ? ""
+                          : model.playing
+                            ? inputLabel(action)
+                            : `${relation === "next" ? "next:" : relation} ${inputLabel(action)}`,
+                      ),
+                    // The point marks where the input lands in the shown capture's
+                    // viewport, which the stylesheet places on the capture as the
+                    // reader pans and zooms it.
+                    h.span
+                      .class("lf-trace-input-point")
+                      .attrs({
+                        hidden: pointShown ? undefined : "",
+                        "data-lf-x":
+                          pointShown && coordinate && inputViewport
+                            ? String(coordinate.x / inputViewport.width)
+                            : undefined,
+                        "data-lf-y":
+                          pointShown && coordinate && inputViewport
+                            ? String(coordinate.y / inputViewport.width)
+                            : undefined,
+                      })
+                      .prop(
+                        "lfPreview",
+                        pointShown && action
+                          ? () => ({ name: inputLabel(action) })
+                          : undefined,
+                      ),
+                  ),
+              ),
+            h.div
+              .ref(ImageToolsRef)
+              .class("lf-trace-image-tools")
+              .attr("hidden", extent ? undefined : "")
+              .children(
+                symbol(h, "", "Zoom image out", "zoom-out", !viewed || quoted).on(
+                  "click",
+                  Message.ZoomedImage({ factor: 1 / 1.25 }),
+                ),
+                symbol(h, "", "Zoom image in", "zoom-in", !viewed || quoted).on(
+                  "click",
+                  Message.ZoomedImage({ factor: 1.25 }),
+                ),
+                h.button
+                  .ref(ScaleRef)
+                  .attrs(pressAttributes("word", "lf-trace-image-scale"))
+                  .attrs({
+                    "aria-controls": scaleOptions,
+                    popovertarget: scaleOptions,
+                    "aria-expanded": "false",
+                    // The press is named by what it opens and the scale it shows, so a
+                    // user who speaks what they see reaches it (WCAG 2.5.3, Label in
+                    // Name), and says beside its name the scale it stands at.
+                    "aria-label": scaleLabel,
+                    "aria-description": fitView ? `Fit · ${percent}` : percent,
+                    disabled: !viewed || quoted ? "" : undefined,
+                  })
+                  .children(
+                    h.span.children(scaleWords),
+                    iconSvg(h, "down", "lf-action-icon"),
+                  ),
+                h.div
+                  .class("lf-trace-scale-options lf-popover")
+                  .attrs({
+                    id: scaleOptions,
+                    role: "group",
+                    "aria-label": "Image scale",
+                  })
+                  .popover("auto", model.scaleOpen)
+                  .on("toggle", ({ newState }) =>
+                    Message.ToggledScale({ open: newState === "open" }),
+                  )
+                  .children(
+                    (
+                      [
+                        ["fit", "Fit", "Fit image", fitView],
+                        [
+                          "actual",
+                          "100%",
+                          "Actual size",
+                          !fitView && actualSize(model.ratio),
+                        ],
+                      ]
+                    ).map(([scale, text, label, pressed]) =>
+                      h.button
+                        .ref(ScaleOptionRef.at(scale))
+                        .attrs(pressAttributes("word", ""))
+                        .attrs({
+                          "data-lf-scale": scale,
+                          "aria-label": label,
+                          "aria-pressed": pressed ? "true" : "false",
+                        })
+                        .on("click", Message.PressedScale({ scale }))
+                        .children(text),
                     ),
-                  h.lazy(TreeRows, treePoint, index, model.treeOpen),
-                ),
-              h.p
-                .class("lf-trace-readout")
-                .children(
-                  !trace
-                    ? "Waiting for a Playwright recording."
-                    : !items.length
-                      ? "No recorded checkpoints or frames in this recording scope."
-                      : `Step ${position + 1} of ${items.length}`,
-                ),
-              h.p
-                .class("lf-trace-action")
-                .attrs(actionMarks)
-                .children(metadataAction?.title ?? ""),
-              h.h3
-                .class("lf-trace-phase")
-                .attrs(phaseMarks)
-                .children(
-                  metadataAction && metadataPhase
-                    ? `${PHASES[metadataPhase]}${checkpointOf(metadataAction, metadataPhase) ? " checkpoint" : ""}`
-                    : "",
-                ),
-              h.p
-                .class("lf-trace-error")
-                .attr("hidden", metadataAction?.error ? undefined : "")
-                .children(metadataAction?.error ?? ""),
-              h.p
-                .class("lf-trace-clock")
-                .attr("hidden", !origin || (fromStart && !ownClocks) ? "" : undefined)
-                .children(clockLabel),
-            ),
-        ),
-    );
+                  ),
+                h.span
+                  .class("lf-trace-tools-status")
+                  .children(
+                    viewed
+                      ? ""
+                      : picture.pending
+                        ? "Loading capture…"
+                        : shown
+                          ? "Image unavailable"
+                          : "No captured image",
+                  ),
+              ),
+          ),
+        h.div
+          .class("lf-trace-capture-footer")
+          .attr("hidden", trace ? undefined : "")
+          .children(
+            h.p
+              .class("lf-trace-caption")
+              .attr("hidden", extent ? undefined : "")
+              .prop("lfPreview", () => (caption ? { name: caption } : null))
+              .children(caption),
+            h.a
+              .attrs(offerAttributes("a", "lf-trace-full-image"))
+              .attrs({
+                target: "_blank",
+                rel: "noopener noreferrer",
+                hidden: extent ? undefined : "",
+                inert: displayed ? undefined : "",
+                "aria-hidden": displayed ? undefined : "true",
+                href: displayed ? scopedMediaUrl(displayed.url) : undefined,
+              })
+              .children("Open full-size image"),
+          ),
+        controls,
+        h.div
+          .ref(MetadataRef)
+          .class(
+            point?.action
+              ? "lf-trace-metadata"
+              : "lf-trace-metadata lf-trace-no-action",
+          )
+          .attrs({
+            hidden: trace ? undefined : "",
+            tabindex: "0",
+            role: "group",
+            "aria-label": "Selected point details",
+            "data-lf-scroll": "point-details",
+          })
+          .children(
+            h.details
+              .ref(TreeRef)
+              .class("lf-trace-tree")
+              .attrs({
+                "data-lf-scroll": "saved-elements",
+                "data-lf-open-key": id ? `trace-tree:${id}` : undefined,
+              })
+              .on("toggle", ({ newState }) =>
+                Message.ToggledTree({ open: newState === "open" }),
+              )
+              .children(
+                h.summary.class("lf-disclosure-marker").children("Saved elements"),
+                h.p
+                  .class("lf-trace-tree-clock")
+                  .onMount(ShowSubject({ subject: treeScope }))
+                  .children(
+                    tree && treePoint
+                      ? `${tree.nodes.length} elements · ${PHASES[treePoint.phase]} checkpoint at ${time(tree.timestamp, treePoint.action.stream)}. Saved element boxes may differ from the image.`
+                      : "No accessibility tree was saved at this point.",
+                  ),
+                h.lazy(TreeRows, treePoint, index, model.treeOpen),
+              ),
+            h.p
+              .class("lf-trace-readout")
+              .children(
+                !trace
+                  ? "Waiting for a Playwright recording."
+                  : !items.length
+                    ? "No recorded checkpoints or frames in this recording scope."
+                    : `Step ${position + 1} of ${items.length}`,
+              ),
+            h.p
+              .class("lf-trace-action")
+              .attrs(actionMarks)
+              .children(metadataAction?.title ?? ""),
+            h.h3
+              .class("lf-trace-phase")
+              .attrs(phaseMarks)
+              .children(
+                metadataAction && metadataPhase
+                  ? `${PHASES[metadataPhase]}${checkpointOf(metadataAction, metadataPhase) ? " checkpoint" : ""}`
+                  : "",
+              ),
+            h.p
+              .class("lf-trace-error")
+              .attr("hidden", metadataAction?.error ? undefined : "")
+              .children(metadataAction?.error ?? ""),
+            h.p
+              .class("lf-trace-clock")
+              .attr("hidden", !origin || (fromStart && !ownClocks) ? "" : undefined)
+              .children(clockLabel),
+          ),
+      ),
+  );
   // Element command scopes leave with their element; a quoted recording takes no input.
-  const frame = h.div
-    .class("lf-trace-frame")
-    .attr("data-lf-gen", "1")
-    .children(body);
+  const frame = h.div.class("lf-trace-frame").attr("data-lf-gen", "1").children(body);
   return quoted
     ? frame
     : frame.onMount(

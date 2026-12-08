@@ -282,7 +282,7 @@ def follow_copy(page_dir: Path, server_id: str) -> None:
     """`server _follow`: restart at its address, under this Leaf, the server
     `server_id` names, which another copy started: the copy this Leaf replaced at
     the same path, as that server asks (`server_lifetime.stop_when_service_ends`), or
-    another installed copy, as the hooks of a session running this Leaf ask for a
+    another Leaf, as the hooks of a session running this Leaf ask for a
     page the session holds (`reconnect`).
 
     A page at an older page protocol, as an update can leave it, is renewed first,

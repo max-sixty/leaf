@@ -40,6 +40,7 @@ from interact_support import (
 
 from leaf.agents import agent_queue as agent_queue_model
 from leaf.agents import presence as presence_model
+from leaf.base import claims as claims_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import schema as schema_model
@@ -498,6 +499,83 @@ def test_a_server_has_the_copy_put_in_its_place_restart_it(
     if not follows:
         assert attempts == []
         return
+    arguments = ["server", "_follow", str(claimed), "--server-id", "fixture-server"]
+    assert attempts == [(arguments, None, (root / "bin" / "leaf").resolve())] * 2
+
+
+def test_a_replaced_server_hands_over_again_when_ownership_moves_to_another_shape(
+    claimed, tmp_path, monkeypatch, installed_copy
+):
+    """A replaced server asks its replacement once while held at its own record
+    shapes, asks once more when ownership moves to a shape only another Leaf
+    reads, and does not loop if either follow declines."""
+    root = tmp_path.joinpath(*ANTIGRAVITY_COPY)
+    for directory in (".git", ".venv"):
+        (root / directory).mkdir(parents=True)
+    serving(claimed, available_loopback_port(), "session")
+    installed_copy(root)
+    root.rename(tmp_path / "replaced")
+    (root / ".git").mkdir(parents=True)
+    attempts = []
+    passes = itertools.count()
+
+    @contextlib.contextmanager
+    def starting(arguments, *, harness, launcher, **_options):
+        attempts.append((arguments, harness, launcher))
+        yield {}
+
+    class Inline:
+        def __init__(self, *, target, args, daemon):
+            self.start = lambda: target(*args)
+
+    def next_pass(_seconds):
+        number = next(passes)
+        if number == 0:
+            assert len(attempts) == 1
+        elif number == 1:
+            assert len(attempts) == 1, "repeated follow while still owned at this shape"
+            session_path = cleanup_model.session_file(
+                "s1", sessions_model.SESSION_SUFFIX
+            )
+            newer = session_path.with_name(
+                f"{session_path.stem}@{sessions_model.SESSION.since + 1}{session_path.suffix}"
+            )
+            cleanup_model.write_json(newer, {"generation": "newer-leaf"})
+            claim = service_model.page_claim(claimed)
+            assert claim is not None
+            claims_model.CLAIM.write(
+                claims_model.claim_path(claimed),
+                {**claim, "generation": "newer-leaf"},
+            )
+            assert isinstance(
+                service_model.page_holder(
+                    claimed, service_model.page_claim(claimed), None
+                ),
+                str,
+            )
+        elif number == 2:
+            assert len(attempts) == 2
+        elif number == 3:
+            assert len(attempts) == 2, "repeated follow while held at foreign shape"
+            service = server_model.read_service(claimed)
+            assert service is not None
+            server_model.write_service(claimed, {**service, "enabled": False})
+
+    class Stopped(BaseException):
+        pass
+
+    def stopped(status):
+        assert status == 0
+        raise Stopped
+
+    monkeypatch.setattr(lifetime_model, "starting_detached", starting)
+    monkeypatch.setattr(lifetime_model, "threading", SimpleNamespace(Thread=Inline))
+    monkeypatch.setattr(
+        lifetime_model, "time", SimpleNamespace(sleep=next_pass, monotonic=lambda: 0)
+    )
+    monkeypatch.setattr(lifetime_model, "exit_serving", stopped)
+    with pytest.raises(Stopped):
+        lifetime_model.stop_when_service_ends(claimed)
     arguments = ["server", "_follow", str(claimed), "--server-id", "fixture-server"]
     assert attempts == [(arguments, None, (root / "bin" / "leaf").resolve())] * 2
 

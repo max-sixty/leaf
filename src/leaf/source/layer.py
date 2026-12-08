@@ -23,6 +23,7 @@ from datetime import UTC, datetime
 from functools import cache, cached_property, lru_cache
 from pathlib import Path
 
+from leaf.base import state
 from leaf.base.files import file_stamp
 from leaf.base.locations import first_overlap, located, paths_same
 from leaf.base.machine import package_store
@@ -45,7 +46,6 @@ from leaf.base.schema import (
     RUNTIME_ENTRY,
 )
 from leaf.base.server import running_server
-from leaf.base.state import PLUGIN_ROOT
 from leaf.source.registry.contract import MODULES, is_element_name, registry_error
 from leaf.source.registry.storage import layer_metadata_of
 
@@ -933,7 +933,7 @@ def payload_provenance(*, include_path: bool = False, root: Path | None = None) 
     provenance rules.
     """
     source = Path(__file__) if root is None else root / "src/leaf/source/layer.py"
-    root = PLUGIN_ROOT if root is None else root.resolve()
+    root = state.PLUGIN_ROOT if root is None else root.resolve()
     provenance: dict = {"path": str(root)} if include_path else {}
     distribution = root / "leaf-distribution.json"
     if distribution.is_file():
@@ -1015,12 +1015,12 @@ def other_serving_leaf(page_dir: Path) -> dict | None:
 
     A server keeps the runtime and layer it started with, so what this process checks
     may not be what the user's tab draws until the server restarts. Another Leaf is
-    another install or checkout, this one at another commit, as a checkout is after
-    a commit or a Codex/Pi copy updated in place is, or an Antigravity copy without
-    `.git` at another install timestamp, until its server follows the update
-    (`server_lifetime.stop_when_service_ends`). Uncommitted edits don't count,
-    since the record can't say whether they changed after the server started.
-    `leaf server start` restarts such a server under this Leaf
+    another install or checkout, this one at another commit (as after a commit or an
+    in-place git update under Codex, Pi, or Antigravity), or a non-git copy at
+    another install timestamp, until its server follows the update
+    (`server_lifetime.stop_when_service_ends`, `reconnect.to_follow`). Uncommitted
+    edits don't count, since the record can't say whether they changed after the
+    server started. `leaf server start` restarts such a server under this Leaf
     (`hosting.start_page`), and `page check` notes it
     (`authored_checks.source.source_advice`)."""
     server = running_server(page_dir)
@@ -1028,7 +1028,7 @@ def other_serving_leaf(page_dir: Path) -> dict | None:
         return None
     served = server["runtime"]
     current = running_leaf()
-    here = {"path": str(PLUGIN_ROOT), "commit": current.get("commit")}
+    here = {"path": str(state.PLUGIN_ROOT), "commit": current.get("commit")}
     if current.get("commit") is None and "installed" in current:
         here["installed"] = current["installed"]
     if all(served.get(key) == value for key, value in here.items()):

@@ -950,7 +950,7 @@ def start_page(page_dir: Path, host: str | None, persistent: bool) -> PageStart:
     again leaves the service enabled and down, for a revival to bring back. A
     server follows an update in place to its copy
     (`server_lifetime.stop_when_service_ends`), and the session's hooks move one
-    another installed copy started (`reconnect`); a watch reviving a page restarts
+    another Leaf started (`reconnect`); a watch reviving a page restarts
     nothing."""
     harness = session_harness()
     claim = None

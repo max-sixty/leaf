@@ -1,6 +1,6 @@
 """At the session's next prompt, serve again the pages it still means to serve; then,
-and at the first hook to run a new copy for the session, have that copy of Leaf
-restart each of the session's page servers that another installed copy started.
+and at the first hook to run a new copy for the session, have this copy of Leaf
+restart each of the session's page servers that another Leaf started.
 
 A resumed session holds the claims its earlier process made, which name a lifetime
 that has ended, and the servers of those pages retired with it; a server can also die
@@ -33,25 +33,29 @@ a server until the agent acts, which an agent can put off or never do.
 A page whose server still runs in the grace its earlier session left it keeps that
 server, and the prompt then moves it as it moves any other (`to_follow`).
 
-Claude Code installs an update as a new copy at a new path. A session's process
-loads it as the process starts or reloads its plugins, and leaves the session's
-servers on the copy that started them (`session-lifetime.md`, "Which Leaf runs a
-session"), so the agent checks a page with one Leaf while the user's tab draws it
-with another. So once the pages above are served, the prompt hook has its copy's
-`server _follow` restart at its address (`vendoring.follow_copy`) the server of each
-page the session holds that a copy at another path started, by the path the
-service record names (`server.SERVICE`), unless a git checkout stands at that path
-or the page is a preview. It returns once the follow has taken the restart on,
-which runs beside the turn. The first hook of any kind that runs a new copy for the
-session, such as a compaction's straight after a reload, does the same
-(`hooks._cmd_hook`), since a prompt need not come first. A page at another page
-protocol is left to the hook's renewal, which restarts its server under this Leaf
-(`vendoring.renew_held`), or, at a newer one, is a page this Leaf can't serve. A
-follow that doesn't start is tried again at the next prompt, and meanwhile `page
-check` names the Leaf serving the page (`layer.other_serving_leaf`). The server
-can't follow the session instead: it would learn which copy the session runs from a
-record that copy may keep at a shape the server's Leaf doesn't read
-(`state.Record`).
+Claude Code installs an update as a new copy at a new path, and Antigravity,
+Codex and Pi replace their one copy in place (`session-lifetime.md`, "Which Leaf
+runs a session"). Either way a page's server can go on running the Leaf that
+started it after the session's hooks run another, and the agent then checks a page
+with one Leaf while the user's tab draws it with another. Once the prompt takes
+such a page under a lifecycle of a newer shape, the old server can't read who
+holds it, so it shows the session as gone and wakes it no more.
+
+Once the pages above are served, the prompt hook has this copy's `server _follow`
+restart at its address (`vendoring.follow_copy`) each held page's server that
+another Leaf started (`layer.other_serving_leaf`), whether at another path or at
+this one under another commit or install, unless a git checkout at another path
+started it or the page is a preview. It returns once the follow has taken the
+restart on, which runs beside the turn. The first hook of any kind that runs a
+new copy for the session, such as a compaction's straight after a reload, does
+the same (`hooks._cmd_hook`), since a prompt need not come first. A page at
+another page protocol is left to the hook's renewal, which restarts its server
+under this Leaf (`vendoring.renew_held`), or, at a newer one, is a page this Leaf
+can't serve. A follow that doesn't start is tried again at the next prompt, and
+meanwhile `page check` names the Leaf serving the page
+(`layer.other_serving_leaf`). The server can't follow the session instead: it
+would learn which copy the session runs from a record that copy may keep at a
+shape the server's Leaf doesn't read (`state.Record`).
 """
 
 import contextlib
@@ -74,7 +78,7 @@ from leaf.log.event_log import initialized
 def serve_again(harness: Harness, started: float) -> list[Finding]:
     """Serve each page `harness`'s session still means to serve whose ownership or
     server is down, and say what kept any of them from serving; then have this copy
-    restart each server another installed copy started (`follow_session_copy`).
+    restart each server another Leaf started (`follow_session_copy`).
 
     The starts share the hook's one deadline, `CONFIRM_WITHIN` after `started`, its
     `time.monotonic()` as it began. A start takes about a second, or several on a
@@ -163,9 +167,9 @@ def to_serve(harness: Harness) -> list[Path]:
 
 
 def to_follow(harness: Harness) -> list[tuple[Path, str]]:
-    """Each page `harness`'s session holds whose running server another installed
-    copy of Leaf started, one without `.git`, with that server's id, by the rules the
-    module header gives."""
+    """Each page `harness`'s session holds whose running server another Leaf
+    started (`layer.other_serving_leaf`), excluding a separate git checkout at
+    another path, with that server's id, by the rules the module header gives."""
     from leaf.base.server import running_server
 
     follows = []
@@ -178,12 +182,15 @@ def to_follow(harness: Harness) -> list[tuple[Path, str]]:
             or (server := running_server(page_dir)) is None
         ):
             continue
-        copy = Path(server["runtime"].get("path") or state.PLUGIN_ROOT)
-        if copy == state.PLUGIN_ROOT or (copy / ".git").exists():
-            continue
         # Loaded only here, since the prompt hook of every session runs this.
         from leaf.records.event_contracts import write_refusal
+        from leaf.source.layer import other_serving_leaf
 
+        if (served := other_serving_leaf(page_dir)) is None:
+            continue
+        copy = Path(served.get("path") or state.PLUGIN_ROOT)
+        if copy != state.PLUGIN_ROOT and (copy / ".git").exists():
+            continue
         if write_refusal(page_dir) is None:
             follows.append((page_dir, server["server_id"]))
     return follows

@@ -428,6 +428,9 @@ def test_margin_card_holds_its_top_while_read_and_its_reply_while_written(
     )
     told(page)
     expect(preview).to_contain_text("The two jobs can share a single visit.")
+    # The answer unfolds from the card's earlier height, so the text stands in a card
+    # that hasn't grown yet; read the card once its motion rests.
+    wait_for_probe(page, "restingIn", ".lf-margin-preview")
     reading = preview.evaluate(
         "node => ({top: node.getBoundingClientRect().top, height: node.getBoundingClientRect().height})"
     )

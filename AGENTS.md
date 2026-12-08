@@ -231,7 +231,9 @@ it: `src/`, `browser/`, `browser/runtime/`, `browser/runtime/dom/keyboard/`,
 `worker/README.md` for `leaf.page`).
 
 `docs/` holds the site's Leaf pages (figures there must be reproducible from the tree).
-`notes/` holds research, plans for designs not yet built, and `notes/TODO.md`; work
+`notes/` holds research, plans for designs not yet built, and `notes/TODO.md`, whose
+"Biggest current challenges" names the current focus that new work and new issues
+are weighed against; work
 being built on a branch keeps its contract in its own code, not a note, and once a
 design lands its contract moves beside the code and its note is deleted. Keep tool
 config under `.config/` unless a tool requires a root file. Keep tracked binary or

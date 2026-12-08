@@ -2882,7 +2882,6 @@ function draw(
 
   const body = h.div
     .class("lf-trace-body")
-    .attr("data-lf-scroll", "recording")
     .children(
       h.div
         .class("lf-trace-evidence")
@@ -3323,7 +3322,6 @@ function draw(
   const frame = h.div
     .class("lf-trace-frame")
     .attr("data-lf-gen", "1")
-    .attr("data-lf-scroll-host", "recording")
     .children(body);
   return quoted
     ? frame

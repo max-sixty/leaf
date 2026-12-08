@@ -409,9 +409,7 @@ let home: Element | null = null;
 // The face's view, which stands for the page's life (`mountPreviews`), and what it
 // draws now, which the owner gives it as each reading shows and as each fit holds it to
 // its room. It draws on Effect UI's flush, a microtask later and before the next frame,
-// so what reads the drawn face waits on that draw (`faceDrawn`). Each reading and fit
-// compares as itself, since comparing them by value would walk the elements a reading
-// holds, and a reading is new each time it is read.
+// so what reads the drawn face waits on that draw (`faceDrawn`).
 let face: ChromeView | null = null;
 let faceProps: Atom.Writable<PreviewFaceProps> | null = null;
 // The face's latest draw, which resolves once it has committed.
@@ -422,6 +420,10 @@ let drawn: Reading | null = null;
 function drawFace(reading: Reading, holding: Fit) {
   held = holding;
   if (failed && failed.reading === reading) return;
+  // Works around Effect: `Equal.equals` walks a DOM node through all its getters.
+  // Each reading and fit compares as itself, since comparing them by value would walk
+  // the elements a reading holds. Removed by upgrading to Effect 4.2.1
+  // (Effect-TS/effect#11445).
   const props = {
     reading: Equal.byReferenceUnsafe(reading),
     fit: Equal.byReferenceUnsafe(holding),

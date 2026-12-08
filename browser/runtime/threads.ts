@@ -275,7 +275,8 @@ const PrimaryReaderMount = Mount.makeStream(
           // Effect UI hands this Mount its `changes` as the draw commits, before the child
           // `ThreadPart` Mounts that draw starts have settled, so a waiter resolves a
           // microtask later, once they have (`awaitCommit` waits the same microtask).
-          // Removed by a hook that reports a flush's end (not filed), or by each
+          // Removed by upgrading to Effect 4.2.1, whose `Renderer.onFlush` `after` runs
+          // once the commit has started its Mounts (Effect-TS/effect#11577), or by each
           // `ThreadPart` reporting its own start.
           queueMicrotask(() => {
             for (const waiter of matched) waiter.resolve();

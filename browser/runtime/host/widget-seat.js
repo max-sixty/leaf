@@ -823,9 +823,9 @@ function createSeatController(
     // while `Kept.set` updates never disturb focus. The after half is `commitSeq`: each
     // build of `externalAtom` takes the next one, and its new value restarts
     // `leaf/SeatSettled` and `leaf/SeatWaiting`, which hear the commit (`afterCommit`).
-    // Removed by a hook before and after each flush (not filed). The after half could
-    // also go to a Mount following the Seat's props, which Effect 4.2.0 hands each
-    // change once its draw has committed.
+    // Removed by upgrading to Effect 4.2.1 and registering its `Renderer.onFlush`
+    // (Effect-TS/effect#11577) inside the Seat's root: its `before` runs before the
+    // flush's first write and its `after` once the draw has committed.
     let seenFirst = false;
     const unsubscribeExternal = documentRuntime.registry.subscribe(
       externalAtom,

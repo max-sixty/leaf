@@ -481,9 +481,9 @@ an ordinary Effect UI app stays visible. Each such place opens its comment with
 Effect does instead, and what would remove the workaround: a filed upstream issue, an
 Effect release that carries the fix, or a change to Leaf's design.
 `git grep -n 'Works around Effect:' -- ':!*.js' ':!*.md'` lists the ledger, Leaf's edits
-to Effect in `build/vendor.mjs` included. An entry is code that would go if Effect changed. State that
-one of Leaf's guarantees needs, such as rows held still while news arrives, is written
-the same way in any framework and gets no entry.
+to Effect in `build/vendor.mjs` included. An entry is code that would go if Effect changed. Code that
+keeps one of Leaf's guarantees, such as the state that holds rows still while news
+arrives, would be written the same way in any framework, so it gets no entry.
 
 Before a port is repeated across views, or a layer of Effect, such as its renderer, its
 state primitive or its root, is spread across more of Leaf's jobs, carry one interaction

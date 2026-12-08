@@ -26,8 +26,8 @@ export const strictRef =    (guard                                ) =>
  *  Effect UI compares args that differ by reference by their Schema's equivalence, and
  *  the default one, `Equal.equals`, walks the node as a record, reading every property
  *  on its prototype chain. `mountChrome` marks DOM nodes in props with
- *  `Equal.byReferenceUnsafe` (`markInputNodes`). Removed by an `Equal.equals` that
- *  compares a host object such as a DOM node as itself (not filed). */
+ *  `Equal.byReferenceUnsafe` (`markInputNodes`). Removed by upgrading to Effect 4.2.1,
+ *  whose `Equal.equals` compares a DOM node as itself (Effect-TS/effect#11445). */
 export const SameNode = strictRef(isNode);
 
 /** Works around Effect: nothing tells a waiter when the draw under way commits.
@@ -37,8 +37,10 @@ export const SameNode = strictRef(isNode);
  *  arrive, before the draw they cause commits, and a wake from outside the view, as
  *  `HoldReading`'s, hears no commit; both wait on this Effect first. Effect 4.2.0 hands
  *  a Mount each later draw's args only once that draw has committed
- *  (`internal/mountRun.js`, `schedule`), so a Mount's `changes` need no wait. Removed
- *  by a hook that reports each flush's commit (not filed). */
+ *  (`internal/mountRun.js`, `schedule`), so a Mount's `changes` need no wait. Effect
+ *  4.2.1's `Renderer.onFlush` (Effect-TS/effect#11577) reports each flush's commit,
+ *  but a hook added during a flush joins the next one and a flush that writes nothing
+ *  calls none, so a wait for the draw under way still needs this (not filed). */
 export const afterCommit                      = Effect.callback      ((resume) => {
   queueMicrotask(() => resume(Effect.void));
 });

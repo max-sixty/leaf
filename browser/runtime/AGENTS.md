@@ -57,8 +57,9 @@ code; it stays in its owner behind `widget-api.js`, which gains a name only as
   stateless runtime helper it needs moves into the library. The runtime imports a
   library module by relative path and never re-exports one (lint,
   `../../eslint.config.mjs`).
-- A library module the page's boot reaches loads with it, so a library module imports
-  lazily any `/vendor/` bundle the boot doesn't already load.
+- A prepared installation compiles the library into one chunk that every page's boot
+  loads (the `lib` group in `../../build/runtime-bundle.mjs`), so a library module
+  imports lazily any `/vendor/` bundle the boot doesn't already load.
 - A library module's header and doc comments are its whole documentation; the package
   references describe none of its functions.
 

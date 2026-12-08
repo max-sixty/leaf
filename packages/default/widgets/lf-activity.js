@@ -492,9 +492,13 @@ export const Activity = Html.component({
         return h.span.class("lf-activity-target").children(row.label ?? "");
       const fragment = `#${encodeURIComponent(row.widget)}`;
       const href = live.has(fragment) ? fragment : undefined;
-      // A focused row keeps focus as its widget goes or returns: a link without `href`
-      // takes focus only through `tabindex`, and a link gaining `href` would lose focus
-      // in the draw that drops its `tabindex`, so a linked row holds `tabindex="0"`.
+      // Works around Effect: Effect UI removes dropped attributes before setting others.
+      // A focused row keeps focus as its widget goes or returns, and a link without
+      // `href` takes focus only through `tabindex`. Effect UI's `patchAttrs` removes
+      // each attribute a draw drops before it writes the new ones, whatever order the
+      // `.attr` calls take, and Chromium blurs a focused link once it has neither
+      // `href` nor `tabindex`. So a linked row keeps `tabindex="0"`. Removed by
+      // `patchAttrs` setting new attributes first (Effect-TS/effect#11443, closed).
       return h.a
         .class("lf-activity-target")
         .attr("data-lf-carry", `row-${row.id}`)

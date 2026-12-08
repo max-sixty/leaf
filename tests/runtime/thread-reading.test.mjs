@@ -992,12 +992,11 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
   const { HoldReading, ShowHeld, widgetProps } =
     await import("/runtime/effect-widget.js");
   const { defineTestWidget } = await import("./test-widgets.mjs");
-  await import("/runtime/host/widget-seat.js");
+  await import("./boot.mjs");
   const { mountTree, walkSource } = await import("/runtime/readings/authored-tree.js");
   const { adoptRegistry } = await import("/runtime/state/registry.js");
   const { ThreadAction } = await import("/runtime/threads.js");
-  const { createHeldReading, showHeldReadings } =
-    await import("/runtime/records/thread/held-news.js");
+  const { showHeldReadings } = await import("/runtime/records/thread/held-news.js");
   const { mounted, setMounted } = await import("/runtime/host/mounted.js");
   const { markStateApplied } = await import("/runtime/readings/presentation.js");
   const { applicationState, readApplication } =
@@ -1014,9 +1013,7 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
     schema: Schema.String,
   });
   setMounted({
-    ...(previousApp ?? {}),
-    offlineInteractive: false,
-    createHeldReading,
+    ...previousApp,
     showHeldReadings,
     threadActions: {
       reply: (_thread, text) => {
@@ -1204,67 +1201,6 @@ test("an implicit HeldReading treats null as a real accepted baseline", async ()
     held.dispose();
     region.remove();
     applicationState.setPhase(phase);
-  }
-});
-
-test("HoldReading passes current through with pending false when no Leaf app is mounted", async () => {
-  const { Html, Mount, Schema, UiSchema } = await import("/vendor/effect-ui.js");
-  const { defineWidget, HoldReading, widgetProps } =
-    await import("/runtime/effect-widget.js");
-  const Msg = UiSchema.TaggedEnum({
-    Read: { value: Schema.String, pending: Schema.Boolean },
-    Advance: {},
-  });
-  const Hold = HoldReading({ value: Schema.String }, { current: ({ value }) => value });
-  const seen = [];
-  const Probe = Html.component({
-    name: "OffLeafHoldProbe",
-    props: Schema.Struct(widgetProps),
-    model: Schema.Struct({
-      input: Schema.String,
-      shown: Schema.String,
-      pending: Schema.Boolean,
-    }),
-    message: Msg,
-  }).make({
-    init: () => ({ input: "first", shown: "first", pending: false }),
-    update: {
-      Read: ($, { value, pending }) => {
-        seen.push({ value, pending });
-        return $.evolve({ shown: value, pending });
-      },
-      Advance: ($) => $.evolve({ input: "second" }),
-    },
-    view: (h, model) =>
-      h.div.children(
-        h.p
-          .onMount(
-            Hold({ value: model.input }).pipe(
-              Mount.map(({ shown, pending }) => Msg.Read({ value: shown, pending })),
-            ),
-          )
-          .children(model.shown),
-        h.button.attr("data-advance", "").on("click", Msg.Advance()),
-      ),
-  });
-  const tag = "lf-off-leaf-hold-probe";
-  const interactive = document.documentElement.hasAttribute("data-lf-interactive");
-  document.documentElement.removeAttribute("data-lf-interactive");
-  try {
-    if (!customElements.get(tag)) defineWidget(tag, Probe);
-    const el = document.createElement(tag);
-    document.body.append(el);
-    try {
-      await afterTask();
-      el.querySelector("[data-advance]").click();
-      await afterTask();
-      assert.equal(el.querySelector("p")?.textContent, "second");
-      assert.deepEqual(seen.at(-1), { value: "second", pending: false });
-    } finally {
-      el.remove();
-    }
-  } finally {
-    document.documentElement.toggleAttribute("data-lf-interactive", interactive);
   }
 });
 

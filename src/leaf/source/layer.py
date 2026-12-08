@@ -636,86 +636,6 @@ def composed_sheets(inputs: list[Path]) -> dict[str, bytes]:
     }
 
 
-def portable_sheet(inputs: list[Path], tags: list[str]) -> bytes:
-    """The look a page without Leaf links for the widgets it runs (extending-leaf.md,
-    "Widgets that also run off Leaf"), served as the layer's portable.css.
-
-    It holds the kernel's tokens, Web Awesome's (its theme's custom properties) and
-    Leaf's values for them, since the faces Leaf takes from that library read them,
-    then the default control faces and both halves of the kernel's shared faces
-    (styles/control-face.css, styles/page-control-face.css, styles/markup.css,
-    styles/parts.css) nested under `:where(<the layer's tags>)`,
-    then the sheets of each package that ships
-    widgets (widget-shadow.css and defaults.css), all in lf-base, the tier a widget
-    module's adopted rules take off Leaf too (runtime/base/base-layer.js). The nesting keeps
-    the shared faces' page-wide rules (a native control's font, and the faces a Leaf
-    page's own controls take under its theme) to the widgets' insides, so
-    the host's own markup keeps its look; it adds no
-    specificity and keeps each rule's order, so a widget's insides rank as on a Leaf
-    page. A rule there that reaches the widget element itself, or declares on `:root`,
-    reaches nothing on the host, which is why the tokens stand outside it. These
-    sheets' `@property` and `@keyframes` rules can't nest, so they never reach a host
-    either: a thread's sheen and the registration of custom properties a widget's look
-    there doesn't rest on, as tests/smoke/test_plain_page.py holds.
-    A package
-    that ships no widgets, such as a theme, styles a page rather than its widgets, so
-    it stays out, as do every theme.css, base.css's page shell and elements.css, the
-    Layouts, semantic state and every overrides.css and chrome.css. The host's unlayered rules outrank all of it.
-    """
-    kernel, *packages = inputs
-    parts = []
-
-    def place(sheet):
-        parts.append(f"@layer lf-base {{\n{sheet}}}\n")
-
-    for name in (
-        "styles/vendor/webawesome-theme.css",
-        "styles/tokens.css",
-        "styles/webawesome-tokens.css",
-    ):
-        if (tokens := kernel / name).is_file():
-            place(stylesheet(tokens, kernel))
-    if tags:
-        tag_selector = f":where({', '.join(tags)})"
-        face = stylesheet(kernel / "styles/control-face.css", kernel)
-        markup = "".join(
-            stylesheet(kernel / name, kernel)
-            for name in ("styles/markup.css", "styles/parts.css")
-        )
-        place(f"{tag_selector} {{\n{face}{markup}}}\n")
-        drawn_scope = f"{tag_selector} {DRAWN_TEXT}, {tag_selector} {DRAWN_TEXT} [data-lf-authored]"
-        drawn_faces = "".join(
-            stylesheet(source, kernel)
-            for name in (
-                "styles/components/code-face.css",
-                "styles/components/prose-face.css",
-            )
-            if (source := kernel / name).is_file()
-        )
-        drawn_controls = "".join(
-            stylesheet(source, kernel)
-            for name in (
-                "styles/page-control-face.css",
-                "styles/vendor/page-controls.css",
-            )
-            if (source := kernel / name).is_file()
-        )
-        if drawn_faces:
-            place(
-                f"@layer lf-reading-face {{\n@scope ({drawn_scope}) to ({DRAWN_LIMIT}) {{\n"
-                f"{drawn_faces}}}\n}}\n"
-            )
-        if drawn_controls:
-            place(f"@scope ({drawn_scope}) to ({DRAWN_LIMIT}) {{\n{drawn_controls}}}\n")
-    for root in packages:
-        if not (root / "widgets").is_dir():
-            continue
-        for name in ("widget-shadow.css", "defaults.css"):
-            if (source := root / name).is_file():
-                place(stylesheet(source, root))
-    return "".join(parts).encode()
-
-
 def composed_instructions(inputs: list[Path]) -> dict[str, bytes]:
     """Package instructions joined by audience in layer precedence order.
 
@@ -1233,9 +1153,6 @@ def _composition(
     }
     kernel = roots[0]
     top_files = composed_sheets(roots) | {
-        "portable.css": portable_sheet(
-            roots, sorted(filter(is_element_name, vocabulary.registry))
-        ),
         # Leaf's mark, which the runtime paints with the page's status
         # (`runtime/panel/page-status.js`).
         "icon.svg": (kernel / "icon.svg").read_bytes(),

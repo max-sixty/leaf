@@ -207,7 +207,8 @@ export function seatsBy(
     gap,
     inset,
     bounds,
-  }                                                           ,
+    floor = Infinity,
+  }                                                                           ,
 )          {
   const height = home.bottom - home.top;
   const box = union(parts) ?? home;
@@ -245,7 +246,7 @@ export function seatsBy(
   const below =
     passage && end
       ? { ...under, left: endRight - size, right: endRight }
-      : !cover.some((box) => overlaps(box, under))
+      : box.bottom <= floor && !cover.some((box) => overlaps(box, under))
         ? { ...under, left: home.right - size }
         : null;
   return {
@@ -308,8 +309,8 @@ export function seatsBy(
 // Each pin is `{ held, seats, floor, cover, controls, bounds, folds,
 // folded, level }`: `held` the rect it holds or null, `seats` its candidate rects, null
 // where one is not offered, `home` the nonnull one inside its target's corner, and
-// `floor` its target's bottom,
-// `cover` what it keeps
+// `floor` the lowest bottom the pin searches down to (capped at half the scroller's
+// height by pin-seating.js), `cover` what it keeps
 // off (words, controls, media), `controls` the controls among them, `folds` the same pin
 // folded, `{ seats, open }` with `open` its width opened, where it can fold, and `folded`
 // whether it stands folded now, which a held pin keeps. `occupied` holds the final

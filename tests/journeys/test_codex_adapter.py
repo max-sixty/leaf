@@ -386,10 +386,10 @@ from leaf.agents import codex_adapter
 from leaf.pages.hosting import cmd_claim
 native_flocked = codex_adapter.flocked
 @contextlib.contextmanager
-def observed_flocked(path):
+def observed_flocked(path, **options):
     if Path(path).resolve() == Path(sys.argv[3]).resolve():
         Path(sys.argv[4]).write_text("requested")
-    with native_flocked(path) as held:
+    with native_flocked(path, **options) as held:
         yield held
 codex_adapter.flocked = observed_flocked
 os.environ["PATH"] = str(Path(sys.argv[2]).parent) + os.pathsep + os.environ["PATH"]

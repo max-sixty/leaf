@@ -22,9 +22,8 @@
      the time the author wrote and still finds its passage after the age has ticked,
      where a quote of the age would lose it at the next tick. An age pays what a
      formula pays for that: a thread's mark stands on the words round it and not on
-     it, and Leaf's page search finds the written time and not the age. A page
-     without Leaf draws the words, and so does a served page until the runtime has
-     defined the element. A file that runs no script can't keep an age, so a static
+     it, and Leaf's page search finds the written time and not the age. A served
+     page draws the words until the runtime has defined the element. A file that runs no script can't keep an age, so a static
      export draws the words too, or the clock time where the author wrote none
      (src/leaf/pages/static-export.js).
    - It follows the clock with one subscription of its own and writes one text node. A

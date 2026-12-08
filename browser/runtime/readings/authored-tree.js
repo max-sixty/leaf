@@ -1,7 +1,6 @@
 /* Compiled from authored-tree.ts by build/typescript.mjs; edit that file. */ /* Authored markup represented as immutable `Source` values and drawn as one Effect UI
-   tree (`AuthoredTree`), shared by the page body (`records/leaf-root.ts`), agent thread
-   messages (`records/thread/messages.ts`), and portable plain-page widgets
-   (`effect-widget.ts`).
+   tree (`AuthoredTree`), shared by the page body (`records/leaf-root.ts`) and agent
+   thread messages (`records/thread/messages.ts`).
 
    The source. Authored HTML (`<template id="lf-source">.content` on boot, or detached
    `Element.setHTMLUnsafe` for revisions and messages) is walked into frozen
@@ -38,7 +37,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { opensElsewhere } from "../base/links.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { strictRef } from "../lib/effect-helpers.js";
+import { Contents, strictRef } from "../lib/effect-helpers.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
 import { PAGE_OUTPUT_SCOPE,                  } from "../state/widget-output.js";
 
@@ -244,9 +243,6 @@ const extractShadow = (
 
 
 
-
-
-
 const isOpaqueTag = (
   element         ,
   declarations                                                         ,
@@ -268,7 +264,6 @@ export function walkSource(
   const surface = scope.kind;
   const keyOf = options.keyOf ?? freshKey;
   const transform = options.transformElement;
-  const allowHyphenated = Boolean(options.allowHyphenated);
 
   const walkElement = (element         )                       => {
     const attrs = Object.freeze(elementAttrs(element));
@@ -290,7 +285,7 @@ export function walkSource(
         };
       }
     }
-    if (!allowHyphenated && isOpaqueTag(element, declarations)) {
+    if (isOpaqueTag(element, declarations)) {
       const prefix = element.shadowRoot ? shadowTemplateHtml(element.shadowRoot) : "";
       return {
         tag: element.localName,
@@ -557,8 +552,21 @@ export const mergeSourceAttrs = (
   return merged;
 };
 
+const drawSourceNode =      (h             , node            )          =>
+  typeof node === "string"
+    ? /\S/.test(node)
+      ? h.span
+          .attr("data-lf-authored", "text")
+          .style({ display: "contents" })
+          .children(node)
+      : node
+    : drawElement(h                 , node);
+
 /** Draw one `SourceElement` (with optional attribute/children/key overrides) or a
- *  `readonly SourceNode[]` list inside any Effect UI view. */
+ *  `readonly SourceNode[]` list inside any Effect UI view. Non-whitespace bare strings
+ *  get `<span data-lf-authored="text" style="display: contents">` so direct authored text
+ *  placed beside widget-drawn text inside `<tag>` stays structurally authored and never
+ *  coalesces with adjacent generated strings. */
 
 
 
@@ -575,8 +583,9 @@ export function drawSource     (
   target                                    ,
   overrides                ,
 )          {
-  if (Array.isArray(target)) return drawNodes(h, target                         );
-  if (typeof target === "string") return target;
+  if (Array.isArray(target))
+    return (target                         ).map((node) => drawSourceNode(h, node));
+  if (typeof target === "string") return drawSourceNode(h, target);
   return drawElement(h                 , target                 , overrides);
 }
 
@@ -614,19 +623,6 @@ const drawElement = (
       : drawNodes(h, node.children),
   );
 };
-
-/** Several nodes drawn where a view would draw one, as a tree draws the children of its
- *  container and a seat its element's: `Contents(h, { slots: { content: [...] } })`. */
-export const Contents = Html.component({
-  name: "leaf/Contents",
-  model: Schema.Null,
-  message: Schema.Never,
-  slots: ["content"],
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => h.slots.content,
-});
 
 /** Single-tree authored markup component (no `Seats` registry atom — each widget
  *  `Seat` loads its own module lazily via `Component.lazy`). */

@@ -59,8 +59,6 @@ import { threadStateAtom } from "../records/thread/state.js";
 type QueueWalk = ReturnType<typeof createQueueWalk>;
 type VersionActivation = Parameters<typeof versionPicker.activate>[0];
 
-const prefs = () => chromeRest;
-
 export function isLatestVersionOffered(reading: VersionsReading): boolean {
   const { latest } = reading;
   return latest.shown !== null && !latest.disabled;
@@ -185,7 +183,7 @@ export interface PanelKeyboardControllerOptions {
   openOnList: (tab: "you" | "agent") => void;
   back: () => void;
   close: () => void;
-  setRest: (rest: Parameters<ReturnType<typeof prefs>["setRest"]>[0]) => void;
+  setRest: (rest: Parameters<typeof chromeRest.setRest>[0]) => void;
   foldItem: (key: string) => void;
   closeThreadSearch: () => void;
   leafOpensNow: (get: AtomRead) => keyof typeof LEAF_PRESSES;
@@ -301,15 +299,16 @@ export function createPanelKeyboardController({
   // Folding to the leaf is the page's command, so it has a key and a row in the menu. A
   // listener hears the panel go, or come back, which nothing else says to them.
   const foldPanel = () => {
-    const folding = prefs().rest !== "mark";
+    const folding = chromeRest.read(readAtom) !== "mark";
     setRest(folding ? "mark" : "row");
     announce(folding ? "Folded to the leaf" : "Unfolded");
   };
   pageCommand({
     id: FOLD,
     keys: ["."],
-    title: () => (prefs().rest === "mark" ? "unfold" : "fold"),
-    touch: () => (prefs().rest === "mark" ? "Unfold the panel" : "Fold to the leaf"),
+    title: (get) => (chromeRest.read(get) === "mark" ? "unfold" : "fold"),
+    touch: (get) =>
+      chromeRest.read(get) === "mark" ? "Unfold the panel" : "Fold to the leaf",
     menu: "page",
     run: foldPanel,
   });
@@ -450,7 +449,8 @@ export function createPanelKeyboardController({
   function giveWay() {
     const node = reached;
     reached = null;
-    if (!node || node !== focused(readAtom) || prefs().rest === "mark") return;
+    if (!node || node !== focused(readAtom) || chromeRest.read(readAtom) === "mark")
+      return;
     if (onMeHolds(node) || focusPlace()) return;
     if (!hiddenByCovers(node, landedBox(node))) return;
     setRest("mark");

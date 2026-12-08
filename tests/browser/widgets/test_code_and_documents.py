@@ -2347,6 +2347,11 @@ diff --git a/check.ts b/check.ts
     diagram = page.locator("#raw-diagram svg")
     expect(diagram).to_be_visible()
     expect(diagram).to_contain_text("x < 10 & y > 0")
+    # Its `accTitle` is its name, as `aria-label`, and no `<title>` shows a tooltip
+    # in place of Leaf's preview (browser/AGENTS.md, "A preview says what its target
+    # doesn't").
+    expect(diagram).to_have_attribute("aria-label", "Raw arrows & labels")
+    expect(diagram.locator(":scope > title")).to_have_count(0)
 
     # lf-draft renders Markdown with unescaped code span and no spurious leading newline.
     draft = page.locator("#raw-draft")

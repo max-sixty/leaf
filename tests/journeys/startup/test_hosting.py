@@ -36,9 +36,9 @@ def test_a_sample_counts_each_document_its_frame_loads(browser, serve):
     begins a document the page counts as arriving until it, and the samples inside
     it, have arrived."""
     page, _ = held_sample_page(browser, serve, NESTED, hold_first=False)
-    expect(
-        page.locator("#outer > [data-lf-seat] > .lf-sample-shell")
-    ).to_have_attribute("data-lf-load-state", "ready")
+    expect(page.locator("#outer > .lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     child = page.locator("#outer iframe").content_frame
     expect(child.locator("body")).to_have_attribute("data-lf-presented", "1")
     assert readiness(page) == "arrived"
@@ -300,7 +300,7 @@ def test_a_sample_starts_its_page_as_it_nears_the_window(browser, serve):
     )
     wait_until_ready(page)
     assert allocated == []
-    expect(page.locator("#last > [data-lf-seat] > .lf-sample-shell")).to_have_attribute(
+    expect(page.locator("#last > .lf-sample-shell")).to_have_attribute(
         "data-lf-load-state", "idle"
     )
 
@@ -310,7 +310,7 @@ def test_a_sample_starts_its_page_as_it_nears_the_window(browser, serve):
         """() => scrollBy(0, document.querySelector('#far iframe')
             .getBoundingClientRect().top - 1.5 * innerHeight)"""
     )
-    expect(page.locator("#far > [data-lf-seat] > .lf-sample-shell")).to_have_attribute(
+    expect(page.locator("#far > .lf-sample-shell")).to_have_attribute(
         "data-lf-load-state", "ready"
     )
     assert allocated == ["far-source"]
@@ -322,9 +322,9 @@ def test_a_sample_starts_its_page_as_it_nears_the_window(browser, serve):
     assert far.evaluate("frame => frame.clientHeight") == drawn
 
     page.locator("#fold > summary").click()
-    expect(
-        page.locator("#folded > [data-lf-seat] > .lf-sample-shell")
-    ).to_have_attribute("data-lf-load-state", "ready")
+    expect(page.locator("#folded > .lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     assert allocated == ["far-source", "folded-source"]
 
 
@@ -565,9 +565,9 @@ def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
 
         # A nested `<lf-sample>` inside the embedded page keeps its own isolation.
         sample = child.locator("#nested")
-        expect(
-            sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
-        ).to_have_attribute("data-lf-load-state", "ready")
+        expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
+            "data-lf-load-state", "ready"
+        )
         grandchild = sample.locator("iframe").element_handle().content_frame()
         assert (
             grandchild.evaluate(

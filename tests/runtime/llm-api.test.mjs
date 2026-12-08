@@ -70,7 +70,7 @@ test("a captured document cannot start generation", async (t) => {
   assert.equal(fetch.mock.callCount(), 0);
 });
 
-test("a widget's Generate fails with the sentence its route gives, off Leaf too", async () => {
+test("a widget's Generate fails with the sentence its route gives", async () => {
   const { Effect } = await import("/vendor/effect-ui.js");
   const { Generate } = await import("/runtime/effect-widget.js");
   const { leafServices } = await import("/runtime/host/leaf-services.js");
@@ -81,7 +81,6 @@ test("a widget's Generate fails with the sentence its route gives, off Leaf too"
         leafServices(document.body),
       ),
     );
-  await assert.rejects(issue(), { message: "Leaf isn't serving this page." });
   setMounted(/** @type {any} */ ({ generate }));
   applicationState.identify(1, null, false);
   await assert.rejects(issue(), (error) => {

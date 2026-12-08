@@ -26,7 +26,7 @@ import {
   HoldPresentation,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { frameFor } from "/runtime/portable-api.js";
+import { frameFor } from "/runtime/widget-api.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { labelWords } from "/runtime/lib/words.js";
 
@@ -312,6 +312,7 @@ export const Diagram = Html.component({
     const reserved = Number(h.props.attrs?.["data-height"]);
     return h.div
       .class("lf-diagram-drawing")
+      .attr("data-lf-gen", "1")
       .style(reserved > 0 ? { "--lf-diagram-reserved": `${reserved}px` } : {})
       .onMount(Paint({ source: sourceOf(h.props.value) }));
   },

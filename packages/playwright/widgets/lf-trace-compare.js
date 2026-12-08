@@ -372,6 +372,7 @@ export const TraceComparison = Html.component({
     const exhibit = Boolean(h.props.exhibit);
     const activeId = members[selected]?.id ?? null;
     return h.div
+      .attr("data-lf-gen", "1")
       .style({
         display: "contents",
         ...(headHeight !== null

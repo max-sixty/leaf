@@ -902,6 +902,7 @@ export const Shot = Html.component({
       .ref(ShotView)
       .class("lf-shotview")
       .attrs({
+        ...generated,
         "data-lf-scroll-host": "capture",
         "data-lf-shot-mode": model.view,
         "data-lf-shot-scale": model.scale,

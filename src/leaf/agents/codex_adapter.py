@@ -28,7 +28,7 @@ import os
 import shutil
 import subprocess
 import sys
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -238,7 +238,7 @@ def offer_queued_delivery(codex_path: str, session_id: str) -> bool:
 
 
 @contextmanager
-def preparing_adapter(harness: Harness):
+def preparing_adapter(harness: Harness, deadline: float | None = None):
     """Retain a ready adapter for `harness`'s task until the caller commits page
     ownership (`hosting.preparing_delivery`), unless a model wait this task
     already selected remains its watcher.
@@ -246,7 +246,9 @@ def preparing_adapter(harness: Harness):
     The same task start lock serializes adapter startup and no-page retirement.
     Holding it across the caller's publication lets delivery prepare before any
     claim exists, without an adapter retiring in that gap, and a failed
-    preparation precedes any page ownership transition.
+    preparation precedes any page ownership transition. Its holder may be waiting
+    for a page's serving lock, which comes after it (`leases.serving_locked`), so a
+    hook passes its `deadline`, past which it is refused.
     """
     if wait_is_live(None, harness.session) and not adapter_is_live(harness.session):
         yield
@@ -256,7 +258,13 @@ def preparing_adapter(harness: Harness):
         raise Refused("cannot find the `codex` executable on PATH")
     executable = str(Path(executable).absolute())
     session_id = harness.session
-    with flocked(adapter_start_lock_path(session_id)):
+    with ExitStack() as held:
+        try:
+            held.enter_context(
+                flocked(adapter_start_lock_path(session_id), deadline=deadline)
+            )
+        except TimeoutError:
+            raise Refused("the task's Codex delivery is still being prepared") from None
         if adapter_is_live(session_id):
             yield
             return

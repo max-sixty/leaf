@@ -7,7 +7,7 @@ import "../../packages/diff/widgets/lf-diff.js";
 import "../../packages/diff/widgets/lf-worktree.js";
 import "../../packages/diff/widgets/lf-worktree-diffs.js";
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
-import "/runtime/host/widget-seat.js";
+import "./boot.mjs";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "/runtime/readings/effect-root.js";
 import { createDataProjection } from "/runtime/records/projection/data.js";

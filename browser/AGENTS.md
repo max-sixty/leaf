@@ -235,8 +235,8 @@ pressing it opens, or the fact it stands for, so the user can judge before going
   behind a compact face, a symbol's name and keys, and words a box cut short. It never
   repeats what the target or its neighbours show whole, and a figure or drawing previews
   no name of its own; a drawing names itself to a reader who can't see it with
-  `aria-label`, not a `title` (check: the `lf-diagram` case in
-  `tests/smoke/test_plain_page.py`).
+  `aria-label`, not a `title` (check: the `lf-diagram` in
+  `test_plain_text_script_bodies_render_unescaped_across_widgets`).
 - **One owner shows every preview**: `runtime/annotations/preview.js`, one at a time on
   every route, from what an element adds (`lfPreview`), a control's name and keys, a
   link's place and a range's owner. While one stands, it is Escape's first step and
@@ -493,8 +493,9 @@ module or initial page data loads), and wraps its inner view. Every
 widget draws in the page's document beside what the author wrote, so a reader that takes
 the author's blocks, headings or words from the document asks `authorWrote`
 (`runtime/base/ui-marks.js`). Leaf's chrome draws with Effect UI a whole surface at a
-time: its owner mounts one root with `mountChrome` (`readings/effect-root.ts`), gives it
-props and hears its events, and the surface composes its parts as child components. Never
+time: its owner mounts one root with `mountChrome` (`readings/effect-root.ts`), either
+passing a props atom (`props`) so the view follows reactive state or pushing props with
+`draw`, hears its events via `onEmit`, and composes its parts as child components. Never
 slice a control or fragment out of an imperative owner into a root of its own: port the
 enclosing surface top-down, or draw the fragment with its owner's plain DOM renderer until
 then. Each component keeps one renderer from first paint through live updates, and
@@ -519,12 +520,15 @@ the maintainer:
   `AGENTS.md`, "Responsiveness", says: its `leaf-dev bench` run, base beside head, reads
   a page full of its widget and, where the view's input work grows with what one widget
   holds, a page that grows one widget's content, and drives the input whose work grows.
-- **A widget draws its own view inside `<tag>`** (`data-lf-gen` on generated chrome) and
-  places authored `Source` children with `drawAuthored` or `drawSource`. `Seat` writes
-  `data-lf-rendered` or `data-lf-failed` and declared scalar `value`-record attributes
-  onto `<tag>`; widgets keep all other state inside their own view wrappers (and style
-  host selectors with `:has()` when needed). A shadow root stays only where a
-  third-party library draws into one of its own inside a `Mount` (`shadowStage`).
+- **A widget draws its own view directly inside `<tag>`** (no wrapper element from
+  `Seat`; mark generated chrome `data-lf-gen="1"` where CSS reads it) and places authored
+  `Source` children directly with `drawSource` (returning `contents(h, [...])` from
+  `runtime/lib/effect-helpers.js` when a view draws multiple siblings) or inside an
+  authored outlet (`drawAuthored`) when re-entering the reading face inside a generated
+  box. `Seat` writes `data-lf-rendered` or `data-lf-failed` and declared scalar
+  `value`-record attributes onto `<tag>`; widgets keep all other state on their drawn
+  elements (and style host selectors with `:has()` when needed). A shadow root stays only
+  where a third-party library draws into one of its own inside a `Mount` (`shadowStage`).
 
 A component's effects are values its `init`, `update`, `subscriptions` and view return,
 so a Story or Scene sees each one. `init`, `update` and `view` read no DOM node, renderer

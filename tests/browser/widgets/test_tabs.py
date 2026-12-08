@@ -106,7 +106,7 @@ def test_pointer_tab_underline_moves_without_delaying_the_view(browser, serve):
     )
     page.emulate_media(reduced_motion="no-preference")
     tabs = page.locator("#moving-tabs").get_by_role("tab")
-    mark = page.locator("#moving-tabs > [data-lf-gen] .lf-tabstrip > .lf-tab-selection")
+    mark = page.locator("#moving-tabs > .lf-tabstrip > .lf-tab-selection")
     animating = "node => node.getAnimations().length"
     at = "node => node.getBoundingClientRect().left"
     advance = "(node, time) => node.getAnimations().forEach(a => a.currentTime = time)"
@@ -116,7 +116,7 @@ def test_pointer_tab_underline_moves_without_delaying_the_view(browser, serve):
         page.wait_for_function(
             "s => {const a = document.querySelector(s).getAnimations(); "
             "return a.length > 0 && a.every(a => a.playState === 'paused')}",
-            arg="#moving-tabs > [data-lf-gen] .lf-tabstrip > .lf-tab-selection",
+            arg="#moving-tabs > .lf-tabstrip > .lf-tab-selection",
         )
 
     initial = mark.evaluate(at)
@@ -155,11 +155,9 @@ def test_pointer_tab_underline_moves_without_delaying_the_view(browser, serve):
     page.keyboard.press("Home")
     tabs.nth(1).click()
     travelling()
-    page.locator("#moving-tabs > [data-lf-gen] .lf-tabstrip").evaluate(
-        "node => node.scrollLeft = 30"
-    )
+    page.locator("#moving-tabs > .lf-tabstrip").evaluate("node => node.scrollLeft = 30")
     page.wait_for_function(
-        "document.querySelector('#moving-tabs > [data-lf-gen] .lf-tabstrip > .lf-tab-selection').getAnimations().length === 0"
+        "document.querySelector('#moving-tabs > .lf-tabstrip > .lf-tab-selection').getAnimations().length === 0"
     )
     tabs.first.focus()
     page.keyboard.press("Home")
@@ -169,7 +167,7 @@ def test_pointer_tab_underline_moves_without_delaying_the_view(browser, serve):
     # inside the strip (such as a page-search match badge on an earlier tab) does not
     # start a new underline transition.
     mark.evaluate("node => node.getAnimations().forEach(a => a.finish())")
-    strip = page.locator("#moving-tabs > [data-lf-gen] .lf-tabstrip")
+    strip = page.locator("#moving-tabs > .lf-tabstrip")
     expect(strip).not_to_have_attribute("data-lf-selection-travel", "")
     page.evaluate("""() => {
       window.__laterTabTransitions = [];
@@ -206,7 +204,7 @@ def test_a_stuck_root_tab_strip_hides_what_passes_under_it(browser, serve):
     READ = """async () => {
       const geometry = await window.__lfCheckApi();
       const strip = document
-        .querySelector('#root-tabs > [data-lf-gen] .lf-tabstrip').getBoundingClientRect();
+        .querySelector('#root-tabs > .lf-tabstrip').getBoundingClientRect();
       const behind = document.querySelector('#plan-stages h2');
       return {
         strip: {top: strip.top, bottom: strip.bottom},
@@ -241,9 +239,9 @@ def test_a_stuck_root_tab_strip_hides_what_passes_under_it(browser, serve):
     # A forced transparent border must not make every page tab look selected.
     page.emulate_media(forced_colors="active")
     page.keyboard.press("Tab")
-    page.locator("#root-tabs > [data-lf-gen] .lf-tabstrip .lf-tab-btn").first.focus()
+    page.locator("#root-tabs > .lf-tabstrip .lf-tab-btn").first.focus()
     reading = """() => {
-      const strip = document.querySelector('#root-tabs > [data-lf-gen] .lf-tabstrip');
+      const strip = document.querySelector('#root-tabs > .lf-tabstrip');
       const background = getComputedStyle(strip).backgroundColor;
       const line = strip.querySelector('.lf-tab-selection');
       const mark = getComputedStyle(line);
@@ -338,7 +336,7 @@ def test_sticky_headers_stack_so_a_diff_in_a_tab_pins_under_the_strip(
         """async () => {
         const geometry = await window.__lfCheckApi();
         const box = (el) => el.getBoundingClientRect();
-        const strip = document.querySelector('#tabs > [data-lf-gen] .lf-tabstrip');
+        const strip = document.querySelector('#tabs > .lf-tabstrip');
         const diff = document.querySelector('lf-diff');
         const head = diff.querySelector('.lf-diff-file > details > summary');
         const row = [...diff.querySelectorAll('[data-line]')][150];
@@ -383,7 +381,7 @@ def test_sticky_headers_stack_so_a_diff_in_a_tab_pins_under_the_strip(
         };
         if (id === 'patch')
             controls.tab = document.querySelector(
-                '#tabs > [data-lf-gen] .lf-tabstrip [aria-selected="true"]');
+                '#tabs > .lf-tabstrip [aria-selected="true"]');
         const moved = {};
         for (const [name, control] of Object.entries(controls)) {
             const before = page.scrollTop;
@@ -462,7 +460,7 @@ def test_tab_onto_a_link_in_a_wide_table_under_a_framed_strip_clears_the_strip(
     )
     scroll_settled(page)
     page.evaluate("""() => {
-      const strip = document.querySelector('#views > [data-lf-gen] .lf-tabstrip').getBoundingClientRect();
+      const strip = document.querySelector('#views > .lf-tabstrip').getBoundingClientRect();
       const link = document.getElementById('row-11').getBoundingClientRect();
       scrollBy({top: link.top - strip.top - 20, behavior: 'instant'});
     }""")
@@ -472,7 +470,7 @@ def test_tab_onto_a_link_in_a_wide_table_under_a_framed_strip_clears_the_strip(
     expect(page.locator("#row-11")).to_be_focused()
     scroll_settled(page)
     read = page.evaluate("""() => {
-      const strip = document.querySelector('#views > [data-lf-gen] .lf-tabstrip').getBoundingClientRect();
+      const strip = document.querySelector('#views > .lf-tabstrip').getBoundingClientRect();
       const link = document.getElementById('row-11');
       const style = getComputedStyle(link);
       const ring = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
@@ -587,8 +585,8 @@ def test_page_tabs_take_the_page_width_and_its_one_left_edge(browser, serve):
                 - parseFloat(style.paddingRight)),
             },
             title: box(document.querySelector('main > header h1')),
-            strip: box(document.querySelector('#root-tabs > [data-lf-gen] .lf-tabstrip')),
-            panel: box(document.querySelector('#root-tabs > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-tab:not([hidden])')),
+            strip: box(document.querySelector('#root-tabs > .lf-tabstrip')),
+            panel: box(document.querySelector('#root-tabs > lf-tab:not([hidden])')),
           };
         }"""
     )
@@ -831,7 +829,7 @@ def test_a_scrolling_tab_panel_keeps_nested_headers_on_its_edge(browser, serve, 
     scroll_settled(page)
     geometry = page.evaluate("""() => {
       const panel = document.querySelector('#output');
-      const strip = document.querySelector('#arms > [data-lf-gen] .lf-tabstrip');
+      const strip = document.querySelector('#arms > .lf-tabstrip');
       return {edge: panel.getBoundingClientRect().top + panel.clientTop,
               header: strip.getBoundingClientRect().top};
     }""")
@@ -1083,7 +1081,7 @@ def test_a_queue_stands_its_items_under_their_groups(browser, serve):
     # tabs.
     runs = """() => {
       const box = (el) => el.getBoundingClientRect();
-      return [...document.querySelectorAll('#queue > [data-lf-gen] .lf-tabstrip > .lf-tab-run')]
+      return [...document.querySelectorAll('#queue > .lf-tabstrip > .lf-tab-run')]
         .map((run) => {
           const label = run.querySelector(':scope > .lf-tab-group');
           const first = run.querySelector('[role="tab"]');
@@ -1126,9 +1124,9 @@ def test_a_queue_stands_its_items_under_their_groups(browser, serve):
 
     revised = queue(["Merge", "Merge", "Merge", None, "FYI", "FYI"])
     wait_for_revision(page, stamp_page(serve.page_dir, revised, "Regroup")["revision"])
-    expect(
-        page.locator("#queue > [data-lf-gen] .lf-tabstrip .lf-tab-group")
-    ).to_have_text(["Merge", "FYI"])
+    expect(page.locator("#queue > .lf-tabstrip .lf-tab-group")).to_have_text(
+        ["Merge", "FYI"]
+    )
     expect(tabs.nth(2)).to_have_accessible_description("Merge group")
     # The revision takes the Close label from above the rows after it, and with the
     # list unscrolled nothing can absorb that, so they move straight up by its room,
@@ -1148,9 +1146,9 @@ def test_a_queue_stands_its_items_under_their_groups(browser, serve):
         url,
         context=browser.new_context(viewport={"width": 603, "height": 800}),
     )
-    bar = thin.locator("#queue > [data-lf-gen] .lf-tabbar")
+    bar = thin.locator("#queue > .lf-tabbar")
     toggle = bar.locator(".lf-tabbar-toggle")
-    thin_strip = thin.locator("#queue > [data-lf-gen] .lf-tabstrip")
+    thin_strip = thin.locator("#queue > .lf-tabstrip")
     expect(bar).to_be_visible()
     expect(thin_strip).to_be_hidden()
     expect(toggle).to_have_attribute("aria-expanded", "false")
@@ -1174,9 +1172,9 @@ def test_a_queue_stands_its_items_under_their_groups(browser, serve):
         {"label": "FYI", "placed": True, "ruled": True, "tabs": ["i-e", "i-f"]},
     ]
     geometry = thin.evaluate("""() => {
-      const bar = document.querySelector('#queue > [data-lf-gen] .lf-tabbar').getBoundingClientRect();
-      const strip = document.querySelector('#queue > [data-lf-gen] .lf-tabstrip').getBoundingClientRect();
-      const panel = document.querySelector('#queue > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-tab:not([hidden])').getBoundingClientRect();
+      const bar = document.querySelector('#queue > .lf-tabbar').getBoundingClientRect();
+      const strip = document.querySelector('#queue > .lf-tabstrip').getBoundingClientRect();
+      const panel = document.querySelector('#queue > lf-tab:not([hidden])').getBoundingClientRect();
       return {bar, strip, panel};
     }""")
     assert geometry["panel"]["width"] == pytest.approx(geometry["bar"]["width"], abs=1)
@@ -1241,11 +1239,11 @@ def test_a_queue_stands_its_items_under_their_groups(browser, serve):
     expect(bar).to_be_hidden()
     expect(thin_strip).to_be_visible()
     thin.wait_for_function(
-        "() => !document.querySelector('#queue > [data-lf-gen] .lf-tabstrip').matches(':popover-open')"
+        "() => !document.querySelector('#queue > .lf-tabstrip').matches(':popover-open')"
     )
     narrow_desktop = thin.evaluate("""() => ({
-      strip: document.querySelector('#queue > [data-lf-gen] .lf-tabstrip').getBoundingClientRect().width,
-      panel: document.querySelector('#queue > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-tab:not([hidden])').getBoundingClientRect().width,
+      strip: document.querySelector('#queue > .lf-tabstrip').getBoundingClientRect().width,
+      panel: document.querySelector('#queue > lf-tab:not([hidden])').getBoundingClientRect().width,
     })""")
     assert 190 <= narrow_desktop["strip"] < 230, narrow_desktop
     assert narrow_desktop["panel"] > 480, narrow_desktop
@@ -1276,7 +1274,7 @@ def test_a_scrolling_queue_brings_a_group_s_heading_in_with_its_first_item(
     page.get_by_role("tab", name="Ticket 11").click()
     # Cut the run's first item off above the list, its heading hidden over it.
     page.evaluate("""() => {
-      const strip = document.querySelector('#queue > [data-lf-gen] .lf-tabstrip');
+      const strip = document.querySelector('#queue > .lf-tabstrip');
       const first = strip.querySelector('[aria-controls="t-10"]');
       strip.scrollTop +=
         first.getBoundingClientRect().top - strip.getBoundingClientRect().top + 10;
@@ -1290,7 +1288,7 @@ def test_a_scrolling_queue_brings_a_group_s_heading_in_with_its_first_item(
     # The step said its place in the queue to the page.
     assert walks_said(page) == ["Tab 11 of 30"]
     page.wait_for_function("""() => {
-      const strip = document.querySelector('#queue > [data-lf-gen] .lf-tabstrip');
+      const strip = document.querySelector('#queue > .lf-tabstrip');
       const band = strip.getBoundingClientRect();
       const tab = strip.querySelector('[aria-selected="true"]').getBoundingClientRect();
       const heading = [...strip.querySelectorAll('.lf-tab-group')]
@@ -1367,7 +1365,7 @@ def test_a_tab_strip_keeps_its_open_tab_in_its_one_row(browser, serve):
     # The open tab inside the strip and clear of every press showing, with at least
     # `presses` of them showing.
     shown = """([id, presses]) => {
-      const strip = document.querySelector(`#${id} > [data-lf-gen] .lf-tabstrip`);
+      const strip = document.querySelector(`#${id} > .lf-tabstrip`);
       const room = strip.getBoundingClientRect();
       const tab = strip.querySelector('[aria-selected="true"]').getBoundingClientRect();
       const faces = [...strip.querySelectorAll('.lf-tabstrip-scroll > span')]
@@ -1385,12 +1383,12 @@ def test_a_tab_strip_keeps_its_open_tab_in_its_one_row(browser, serve):
         tab.click()
         tab.blur()
     # The tablist says which way its names run: the column down, the row across.
-    queue_strip = page.locator("#queue > [data-lf-gen] .lf-tabstrip")
+    queue_strip = page.locator("#queue > .lf-tabstrip")
     expect(queue_strip).to_have_attribute("aria-orientation", "vertical")
     # Growing the open panel's height must not resize the observed bar or reset the
     # user's scroll position in the sticky side rail.
     page.evaluate("""() => {
-      const strip = document.querySelector('#queue > [data-lf-gen] .lf-tabstrip');
+      const strip = document.querySelector('#queue > .lf-tabstrip');
       strip.scrollTop = 0;
       const spacer = document.createElement('div');
       spacer.id = 'panel-growth';
@@ -1418,7 +1416,7 @@ def test_a_tab_strip_keeps_its_open_tab_in_its_one_row(browser, serve):
             after: target.hasAttribute('data-lf-more-after')};
         }
       });
-      observer.observe(document.querySelector('#framed > [data-lf-gen] .lf-tabstrip'));
+      observer.observe(document.querySelector('#framed > .lf-tabstrip'));
       window.stripResizeObserver = observer;
     }""")
     resized(page, 390, 844)
@@ -1431,7 +1429,7 @@ def test_a_tab_strip_keeps_its_open_tab_in_its_one_row(browser, serve):
     page.wait_for_function(shown, arg=["framed", 0])
     # A side list collapses to its thin-width queue bar and keeps its selected tab in
     # view vertically when opened as a drawer.
-    queue_bar = page.locator("#queue > [data-lf-gen] .lf-tabbar")
+    queue_bar = page.locator("#queue > .lf-tabbar")
     expect(queue_bar).to_be_visible()
     expect(queue_strip).to_be_hidden()
     queue_bar.locator(".lf-tabbar-toggle").click()
@@ -1452,8 +1450,8 @@ def test_a_tab_strip_keeps_its_open_tab_in_its_one_row(browser, serve):
     queue_bar.locator(".lf-tabbar-toggle").click()
     expect(queue_strip).to_be_visible()
     flipped = page.evaluate("""() => {
-      const bar = document.querySelector('#queue > [data-lf-gen] .lf-tabbar').getBoundingClientRect();
-      const strip = document.querySelector('#queue > [data-lf-gen] .lf-tabstrip').getBoundingClientRect();
+      const bar = document.querySelector('#queue > .lf-tabbar').getBoundingClientRect();
+      const strip = document.querySelector('#queue > .lf-tabstrip').getBoundingClientRect();
       return { barTop: bar.top, stripTop: strip.top, stripBottom: strip.bottom, stripHeight: strip.height };
     }""")
     assert flipped["stripTop"] >= 0, flipped
@@ -1474,7 +1472,7 @@ def test_a_tab_strip_keeps_its_open_tab_in_its_one_row(browser, serve):
     # away. A sliver stays in the strip: with none, the tab is out of sight, so the key
     # lets go of it and acts from what the user reads (panel/page-keys/controller.js).
     page.evaluate("""() => {
-      const strip = document.querySelector('#framed > [data-lf-gen] .lf-tabstrip');
+      const strip = document.querySelector('#framed > .lf-tabstrip');
       const tab = strip.querySelector('[aria-selected="true"]');
       strip.scrollLeft += tab.getBoundingClientRect().right
         - strip.getBoundingClientRect().left - 8;
@@ -1504,7 +1502,7 @@ def test_a_tab_strip_keeps_its_open_tab_in_its_one_row(browser, serve):
     for strip_id, sign in (("framed", 1), ("rtl", -1)):
         paged = page.evaluate(
             """async ([id, sign]) => {
-          const strip = document.querySelector(`#${id} > [data-lf-gen] .lf-tabstrip`);
+          const strip = document.querySelector(`#${id} > .lf-tabstrip`);
           strip.scrollLeft = 0;
           const expected = sign * Math.min(
             0.8 * strip.clientWidth, strip.scrollWidth - strip.clientWidth);
@@ -1583,7 +1581,7 @@ def test_root_tab_targets_remain_global(browser, serve):
     expect(page.locator("#plan-stages")).to_be_in_viewport()
     arrival = page.evaluate("""() => ({
       target: document.querySelector('#plan-stages').getBoundingClientRect().top,
-      strip: document.querySelector('#root-tabs > [data-lf-gen] .lf-tabstrip').getBoundingClientRect().bottom
+      strip: document.querySelector('#root-tabs > .lf-tabstrip').getBoundingClientRect().bottom
     })""")
     assert arrival["target"] >= arrival["strip"] - 1, arrival
     page.keyboard.press("m")
@@ -1647,7 +1645,7 @@ def test_the_list_of_parts_stays_in_reach_in_every_window(browser, serve, subtes
     plan = tabs.get_by_role("tab", name="Plan", exact=True)
     evidence = tabs.get_by_role("tab", name="Evidence", exact=True)
     last = tabs.get_by_role("tab", name="Summary", exact=True)
-    strip = page.locator("#root-parts > [data-lf-gen] .lf-tabstrip")
+    strip = page.locator("#root-parts > .lf-tabstrip")
 
     with subtests.test("its last name comes into the window"):
         # The list runs to the window's foot. The window leaves the list 100 px below
@@ -1686,7 +1684,7 @@ def test_the_list_of_parts_stays_in_reach_in_every_window(browser, serve, subtes
         # leave keeps their place, a link lands below the sticky bar, and widening back
         # past 44rem closes an open drawer cleanly.
         resized(page, 390, 800)
-        bar = page.locator("#root-parts > [data-lf-gen] .lf-tabbar")
+        bar = page.locator("#root-parts > .lf-tabbar")
         toggle = bar.locator(".lf-tabbar-toggle")
 
         def settled():
@@ -1847,11 +1845,11 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     # Below 44rem the bar marks the active part's On Me state, and opening the popover
     # drawer keeps the vertical list with every part's answer line and On Me mark visible.
     resized(page, 390, 800)
-    bar = page.locator("#parts > [data-lf-gen] .lf-tabbar")
+    bar = page.locator("#parts > .lf-tabbar")
     expect(bar).to_be_visible()
     expect(bar.locator(".lf-tabbar-on-me")).to_be_visible()
     bar.locator(".lf-tabbar-toggle").click()
-    strip = page.locator("#parts > [data-lf-gen] .lf-tabstrip")
+    strip = page.locator("#parts > .lf-tabstrip")
     expect(strip).to_be_visible()
     expect(strip).to_have_css("flex-direction", "column")
     expect(mark("answered")).to_be_visible()
@@ -1881,8 +1879,8 @@ def test_a_search_step_onto_a_name_in_a_shut_drawer_opens_it_at_its_bar(serve, b
         serve(source),
         context=browser.new_context(viewport={"width": 603, "height": 800}),
     )
-    strip = page.locator("#queue > [data-lf-gen] .lf-tabstrip")
-    toggle = page.locator("#queue > [data-lf-gen] .lf-tabbar-toggle")
+    strip = page.locator("#queue > .lf-tabstrip")
+    toggle = page.locator("#queue > .lf-tabbar .lf-tabbar-toggle")
     page.keyboard.press("/")
     search = page.get_by_role("searchbox", name="Search page text")
     search.fill("Zircon")
@@ -2013,20 +2011,16 @@ def test_authored_page_tabs_share_sidebar_tracks_beside_boxed_tabs(
             resized(page, width, 900)
             expect(flow).to_have_css("border-left-width", "0px")
             expect(boxed).to_have_css("border-left-width", "1px")
-            active = flow.locator(
-                ":scope > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-tab:not([hidden])"
-            )
+            active = flow.locator(":scope > lf-tab:not([hidden])")
             expect(active).to_have_css("container-type", "normal")
             prose = active.locator("p").bounding_box()
             reading = page.locator("#reading").bounding_box()
             assert (prose["x"], prose["width"]) == pytest.approx(
                 (reading["x"], reading["width"]), abs=0.5
             )
-            expect(
-                boxed.locator(
-                    ":scope > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-tab:not([hidden])"
-                )
-            ).to_have_css("container-type", "inline-size")
+            expect(boxed.locator(":scope > lf-tab:not([hidden])")).to_have_css(
+                "container-type", "inline-size"
+            )
             flow.get_by_role("tab", name="First", exact=True).click()
             page.keyboard.press("ArrowRight")
             expect(
@@ -2203,14 +2197,10 @@ def test_page_search_badges_matching_tabs_and_parts_and_tracks_the_active_match(
     page = open_page(browser, serve(source))
     rendered(page)
 
-    parts_strip = page.locator(
-        "#page-parts > [data-lf-gen] > .lf-tabs-view > .lf-tabstrip"
-    )
+    parts_strip = page.locator("#page-parts > .lf-tabstrip")
     expect(parts_strip).to_have_attribute("data-lf-down", "")
     parts_tabs = parts_strip.locator(".lf-tab-btn")
-    inner_tabs = page.locator(
-        "#demo-tabs > [data-lf-gen] > .lf-tabs-view > .lf-tabstrip .lf-tab-btn"
-    )
+    inner_tabs = page.locator("#demo-tabs > .lf-tabstrip .lf-tab-btn")
     expect(parts_tabs).to_have_count(2)
     expect(inner_tabs).to_have_count(3)
 

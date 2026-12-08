@@ -5,7 +5,7 @@ import test from "node:test";
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import { widgetProps } from "/runtime/effect-widget.js";
 import { defineTestWidget } from "./test-widgets.mjs";
-import "/runtime/host/widget-seat.js";
+import "./boot.mjs";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
@@ -16,8 +16,6 @@ import {
   says,
 } from "/runtime/widget-api.js";
 import { readThreads } from "/runtime/threads.js";
-import { setMounted } from "/runtime/host/mounted.js";
-import { readThreads as readPlacedThreads } from "/runtime/records/thread/placement.js";
 import { applicationState, presentDocument } from "/runtime/state/semantic-state.js";
 import { servedState, servedThread } from "../served.mjs";
 
@@ -186,25 +184,15 @@ test("a widget reading the obligations follows them", async () => {
 });
 
 test("a widget reading the threads follows them", async () => {
-  setMounted(
-    /** @type {any} */ ({
-      readThreads: (get, region) =>
-        region === undefined ? readPlacedThreads(get) : readPlacedThreads(get, region),
-    }),
-  );
-  try {
-    await follows({
-      read: (get) => readThreads(get).threads.length,
-      before: "0",
-      moved: "1",
-      move: () =>
-        applicationState.adopt(
-          answer({}, { thread: { threads: [servedThread([comment("c1")])] } }),
-        ),
-    });
-  } finally {
-    setMounted(null);
-  }
+  await follows({
+    read: (get) => readThreads(get).threads.length,
+    before: "0",
+    moved: "1",
+    move: () =>
+      applicationState.adopt(
+        answer({}, { thread: { threads: [servedThread([comment("c1")])] } }),
+      ),
+  });
 });
 
 test("a widget reading the page's history follows it", async () => {

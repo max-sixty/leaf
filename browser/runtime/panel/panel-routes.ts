@@ -12,7 +12,6 @@ import type {
 } from "../records/thread/primary-reader.js";
 import { threadNamed, type ThreadState } from "../records/thread/state.js";
 import type { RaisedError } from "../transport/errors.js";
-import type { MenuRowItem } from "./menu-view.js";
 
 // The menu's groups, each a list of the page's controls declaring it, in the menu's place.
 export const GROUPS = Object.freeze([
@@ -165,17 +164,6 @@ export interface Opening {
   room: number | null;
   rewriting: boolean;
   pressed: PressedViewControl | null;
-  // Each row standing Threads draws, by its thread's key, with its section and the
-  // change it is placed by (`drawnRows`), and each draft's row by its key
-  // (`drawnDrafts`); null while no list stands, so the next paint draws every row where
-  // it now belongs.
-  drawnRows: Map<string, { section: string; at: number }> | null;
-  drawnDrafts: Set<string> | null;
-  // Whether this opening of a thread has shown Show on page, whose seat then stands
-  // while the view does, so a revision detaching the thread moves nothing beside it.
-  onPageSeat: boolean;
-  seatHeights: Map<string, number>;
-  menuSeats: MenuRowItem[] | null;
 }
 
 export function createOpening(id: number): Opening {
@@ -185,10 +173,5 @@ export function createOpening(id: number): Opening {
     room: null,
     rewriting: false,
     pressed: null,
-    drawnRows: null,
-    drawnDrafts: null,
-    onPageSeat: false,
-    seatHeights: new Map(),
-    menuSeats: null,
   };
 }

@@ -5,7 +5,6 @@
    that loops over tag names or repeats that traversal is a closed list in another form. CSS selectors
    follow the same rule: a list of framed widget tags is still a closed consumer. */
 
-import { installLanguagePaths } from "../base/language-paths.js";
 import { elementsIn } from "../base/elements-in.js";
 import { runtime } from "./context.js";
 import { isElementName } from "./registry-contract.js";
@@ -37,8 +36,23 @@ export function adoptRegistry(declarations                 ) {
   for (const [name, value] of Object.entries(declarations))
     if (name.startsWith("$")) freeze(value);
   Object.assign(registry, declarations);
-  if (declarations.$languages) installLanguagePaths(declarations.$languages.paths);
 }
+
+// What a filename says it holds, by the registry's extension table (`$languages`), or
+// undefined where the table has no answer and the block stays the colour of its own ink.
+// The only place a language is derived rather than declared: a unified diff spans files
+// and a file editor names one, so neither has a `language-…` class to read, and a file's
+// path is its own statement about what it is. lf-diff colours by this, and the file
+// editor chooses its Markdown mode by it, so a filename means the same language in both.
+// Still a declaration — the rule that nothing is inferred is about source *text*, which
+// no path is.
+export const langForPath = (path        )                     => {
+  const filename = path.slice(path.lastIndexOf("/") + 1);
+  const dot = filename.lastIndexOf(".");
+  return dot < 0
+    ? undefined
+    : registry.$languages?.paths[filename.slice(dot + 1).toLowerCase()];
+};
 
 function freeze(value         ) {
   if (value === null || typeof value !== "object" || Object.isFrozen(value)) return;

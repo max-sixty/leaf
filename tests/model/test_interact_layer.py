@@ -2889,7 +2889,6 @@ def test_a_reader_of_the_layer_inputs_lists_every_sheet_the_layer_reads(
 
     monkeypatch.setattr(layer_model, "_stylesheet", reading)
     layer_model.composed_sheets(inputs)
-    layer_model.portable_sheet(inputs, ["lf-reader"])
     assert {part.resolve(), old.resolve()} <= read
     before = set(layer_model.input_paths(inputs))
     assert read <= before
@@ -3144,8 +3143,9 @@ def test_page_commands_do_not_mint_the_successful_init_marker(tmp_path):
 
 def test_concurrent_page_init_serializes_creation(tmp_path, monkeypatch):
     """One page lock covers creation before the page log exists: a second init
-    that arrives while the first is creating the page waits on that lock, and
-    creates only once the first has finished.
+    that arrives while the first is creating the page waits on that lock, and once
+    the first has finished, finds the page made and takes it as an existing page,
+    which its unchanged selection leaves as it is.
 
     The first creation is held inside the lock until the second is found waiting
     on it. Without the lock the second would begin creating beside the first, which
@@ -3207,7 +3207,7 @@ def test_concurrent_page_init_serializes_creation(tmp_path, monkeypatch):
     assert not first.is_alive(), "the first init never finished"
     assert not second.is_alive(), "the second init never finished"
     assert errors == []
-    assert creations == ["first-init", "second-init"]
+    assert creations == ["first-init"]
     assert (page / cleanup_model.EVENTS_FILE).is_file()
 
 
@@ -3518,7 +3518,7 @@ def test_a_reinit_whose_server_fails_to_restart_names_what_it_dropped(
     def refused_start(_page, **_kwargs):
         raise StartRefused("bind failed")
 
-    monkeypatch.setattr(hosting_model, "start_server", refused_start)
+    monkeypatch.setattr(hosting_model, "_starting_server", refused_start)
     result = CliRunner().invoke(
         cli_model.cli, ["page", "init", "--package", "diagram", str(page)]
     )
@@ -5114,21 +5114,6 @@ def test_instruction_reading_uses_the_candidate_vocabulary_before_html_changes(
     assert "Use the new candidate contract." in instructions["author"]
     assert "Choose the owner's inputs" not in instructions["author"]
     assert source.read_text() == original_html
-
-
-def test_portable_css_carries_the_widgets_look_and_no_theme():
-    """A page without Leaf links portable.css for its widgets' look, not a Leaf page's:
-    a theme in the layer, as `reading` is in every new page's, styles a page's own
-    markup, so its rules stay out while a widget package's come in."""
-    reading = schema_model.BUNDLED_PACKAGES / "reading"
-    timeline = schema_model.BUNDLED_PACKAGES / "timeline"
-    layer = layer_model.compose_layer(layer_model.layer_inputs(("reading", "timeline")))
-    sheet = layer.top_files["portable.css"].decode()
-    assert layer_model.stylesheet(timeline / "defaults.css", timeline) in sheet
-    assert layer_model.stylesheet(reading / "theme.css", reading) in (
-        layer.top_files["theme.css"].decode()
-    )
-    assert layer_model.stylesheet(reading / "theme.css", reading) not in sheet
 
 
 def test_a_typescript_source_reaches_no_page(tmp_path):

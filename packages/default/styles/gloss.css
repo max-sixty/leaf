@@ -14,7 +14,7 @@ lf-gloss {
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
 @media screen {
-  lf-gloss:has(> [popover], [data-lf-authored] > [popover]) {
+  lf-gloss:has(> [popover]) {
     text-decoration-line: underline;
     text-decoration-color: var(--lf-accent);
     text-decoration-thickness: 1px;
@@ -23,14 +23,14 @@ lf-gloss {
   }
   /* An open card stands at its own phrase. A closed one needs no anchor, and an anchor
      scope on every phrase costs each layout of the page. */
-  lf-gloss:has(> [popover]:popover-open, [data-lf-authored] > [popover]:popover-open) {
+  lf-gloss:has(> [popover]:popover-open) {
     anchor-name: --lf-gloss;
     anchor-scope: --lf-gloss;
   }
   /* A card whose phrase is out of view, in a Firefox that would draw it anyway
      (lf-gloss.ts, `drawsHiddenTopLayer`). The clip hides what a child of the card
      makes visible again, and the card keeps its box for whatever measures it. */
-  .lf-gloss-wrap[data-lf-away] .lf-gloss-popover {
+  .lf-gloss-popover[data-lf-away] {
     visibility: hidden;
     clip-path: inset(50%);
   }
@@ -73,17 +73,14 @@ lf-gloss[data-lf-control-focus-visible] {
  * before the upgrade either. A runtime missing what it needs to start takes the mark off
  * (runtime/prepaint.js), since no card will come. */
 @media print {
-  lf-gloss > [popover],
-  lf-gloss [data-lf-authored] > [popover] {
+  lf-gloss > [popover] {
     all: unset;
     color: var(--lf-muted);
   }
-  lf-gloss > [popover]::before,
-  lf-gloss [data-lf-authored] > [popover]::before {
+  lf-gloss > [popover]::before {
     content: " (";
   }
-  lf-gloss > [popover]::after,
-  lf-gloss [data-lf-authored] > [popover]::after {
+  lf-gloss > [popover]::after {
     content: ")";
   }
 }

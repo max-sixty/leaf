@@ -1209,16 +1209,20 @@
       }
       return standsInSkipped.get(element);
     };
+    const skipsContents = (element) =>
+      inSkipped(element) ||
+      element.getAttribute("hidden") === "until-found" ||
+      getComputedStyle(element).contentVisibility === "hidden";
     leaving = new Set();
-    const kept = (node, element) => {
-      if (!inSkipped(element)) return true;
+    const kept = (node, element, skip = inSkipped) => {
+      if (!skip(element)) return true;
       if (!readDrawn.has(node)) return false;
       leaving.add(node);
       return true;
     };
     return [
       ...nodes.filter((node) => !cameraNodes.has(node) && kept(node, node)),
-      ...words.filter((word) => kept(word, up(word))),
+      ...words.filter((word) => kept(word, up(word), skipsContents)),
     ];
   };
   // Each frame keeps its node population; geometry and paint evidence keep changes

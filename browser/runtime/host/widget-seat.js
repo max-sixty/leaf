@@ -15,10 +15,9 @@
      readiness holds if unmounted before commit); captures focus synchronously on
      external state changes (never on the widget's own `Kept.set`) and runs focus
      restoration, `lf-layout` (for `decl.visual`), and presentation acknowledgement
-     strictly after DOM commit (`SettledMount`).
+     strictly after DOM commit (`leaf/SeatSettled`, `leaf/SeatWaiting`).
 
-   Loaded only by Leaf's browser entry (`browser/leaf.ts`), keeping
-   `browser/runtime/effect-widget.ts` lightweight and 100% portable on plain HTML pages. */
+   Loaded only by Leaf's browser entry (`browser/leaf.ts`). */
 import {
   Atom,
   Cause,
@@ -30,6 +29,7 @@ import {
   Mount,
   Schema,
   Stream,
+  Subscription,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -38,20 +38,21 @@ import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { MESSAGE_BODY } from "../base/ui-marks.js";
 import { holdRendering } from "../base/rendering.js";
 import { sameFields, share } from "../base/snapshot.js";
+import { registerWidgetHost, unregisterWidgetHost } from "../base/ui-marks.js";
 import { drawingWidget } from "../base/widget-roots.js";
-import { strictRef } from "../lib/effect-helpers.js";
+import { afterCommit, contents, strictRef } from "../lib/effect-helpers.js";
 import { failSoft, placesFailure, reportFailure, showFailure } from "../lib/failure.js";
 import { PENDING_TASK,                       } from "../lib/pending-task.js";
-import { emitAt, layoutChanged } from "../lib/widget-events.js";
+import { layoutChanged } from "../lib/widget-events.js";
 import { watchOwner } from "../dom/arrivals.js";
 import {
-  drawNodes,
   drawSource,
   mergeSourceAttrs,
   sealed,
   setSeatRenderer,
   sourceDataBody,
   SourceElementRef,
+  SourceNodes,
 
 
 
@@ -117,10 +118,6 @@ import {
 // replay idempotence checks).
 const seatControllers = new WeakMap                         ();
 let seatRegions = 0;
-
-const isFlowNode = (node               )          =>
-  node.marks?.["data-lf-flow"] !== undefined ||
-  Object.hasOwn(node.attrs, "data-lf-flow");
 
 /** Force a connected `Seat` to re-render with a fresh shallow copy of `state` so
  *  render-gate idempotence checks verify widgets do not mutate or accumulate across draws. */
@@ -427,18 +424,16 @@ function createSeatController(
       }
       return;
     }
-    if (
-      boxCommitted &&
-      reportedError === null &&
-      documentRuntime.registry.get(softFailureAtom) === null
-    )
-      setStatus("rendered");
+    // A soft failure shows as `failed` over this (`hostStateAtom`), so the box that
+    // replaces it is drawn rendered from its first frame.
+    if (boxCommitted && reportedError === null) setStatus("rendered");
     const ticket = activeTicket;
     activeTicket = null;
     ticket?.resolve(undefined);
     const release = readyHold;
     readyHold = null;
-    release?.("settle");
+    // A promise reaction can precede the observer delivering the host's departure.
+    release?.(host.isConnected ? "settle" : "cancel");
   };
 
   const holdPresentation = (complete                      ) => {
@@ -451,15 +446,30 @@ function createSeatController(
     Promise.resolve(complete).then(release, release);
   };
 
+  // Each `PendingTaskEvent` producer also holds rendering readiness of its own
+  // (`base/rendering.js`: capable work owns one hold per producer), so the input that
+  // began it owns its landing even while a sibling stays pending or has failed. The
+  // hold lets go while the host is out of the page (`watchOwner` below) and cancels
+  // where the promise settles after the host left.
+  const taskHolds = new Map
+
+
+   ();
   const holdPendingTask = (complete                      ) => {
     if (openHolds.has(complete)) return;
     const seq = commitSeq;
     openHolds.add(complete);
+    taskHolds.set(complete, ownerConnected ? holdRendering() : null);
     syncReadiness();
+    const landed = () => {
+      taskHolds.get(complete)?.(host?.isConnected ? "settle" : "cancel");
+      taskHolds.delete(complete);
+    };
     Promise.resolve(complete).then(
       () => {
         if (!openHolds.delete(complete)) return;
         syncReadiness();
+        landed();
       },
       (reason) => {
         if (!openHolds.delete(complete)) return;
@@ -468,6 +478,7 @@ function createSeatController(
           reportPresentationError(reason);
         }
         syncReadiness();
+        landed();
       },
     );
   };
@@ -696,7 +707,7 @@ function createSeatController(
       if (reason !== reportedError) {
         reportedError = reason;
         if (host) {
-          mounted()?.releaseThreadSeats(host);
+          mounted().releaseThreadSeats(host);
           reportFailure(host, reason);
         }
       }
@@ -725,6 +736,7 @@ function createSeatController(
   const mountHost = (activeHost         )               => {
     disposed = false;
     host = activeHost;
+    registerWidgetHost(activeHost);
     seatControllers.set(activeHost, controller);
     placesFailure(activeHost, (box) => {
       activeHost.append(box);
@@ -762,6 +774,8 @@ function createSeatController(
     const stopOwner = watchOwner(activeHost, {
       connect() {
         ownerConnected = true;
+        for (const [task, release] of taskHolds)
+          if (!release) taskHolds.set(task, holdRendering());
         attachRegion();
         stageRenderTicket();
         syncReadiness();
@@ -775,6 +789,10 @@ function createSeatController(
         renderRegion = null;
         readyHold?.("cancel");
         readyHold = null;
+        for (const [task, release] of taskHolds) {
+          release?.("cancel");
+          taskHolds.set(task, null);
+        }
       },
     });
     if (hasInputs) leaveData = joinDataDelivery(regionName);
@@ -831,6 +849,7 @@ function createSeatController(
       pendingSeatCommits.delete(activeHost);
       setSoftFailure(null);
       seatControllers.delete(activeHost);
+      unregisterWidgetHost(activeHost);
       unsubscribeExternal();
       drawnAbort?.abort();
       nextKeeper.cancel();
@@ -838,6 +857,8 @@ function createSeatController(
       unregisterCommitted(activeHost);
       if (host === activeHost) host = null;
       openHolds.clear();
+      for (const release of taskHolds.values()) release?.("cancel");
+      taskHolds.clear();
       leaveData?.();
       leaveData = null;
       producer?.release();
@@ -867,8 +888,17 @@ function createSeatController(
     publishOutputs,
     onCommitted,
     onWaitingOrFailed,
+    // An event the widget sent with `$.emit`: a bubbling, composed CustomEvent named
+    // for its `_tag` in lower case, with the event as `detail`, as Effect UI's
+    // `defineElement` sends one.
     onEmit(event) {
-      if (host) emitAt(host, event);
+      host?.dispatchEvent(
+        new CustomEvent(event._tag.toLowerCase(), {
+          bubbles: true,
+          composed: true,
+          detail: event,
+        }),
+      );
     },
     replay() {
       documentRuntime.registry.set(replayAtom, ++replayTick);
@@ -920,7 +950,7 @@ const SeatStatusMount = Mount.make(
 
 // Mount on `<tag>` itself acquiring and disposing the Seat controller's live resources.
 // `beforeCommit: true` ensures `controller.host` is populated and `mountHost` runs
-// BEFORE child widget mounts or `SettledMount` fire on the initial commit.
+// BEFORE child widget mounts or `leaf/SeatSettled` fire on the initial commit.
 const SeatHostMount = Mount.make(
   "leaf/SeatHost",
   { args: { controller: ControllerRef, node: SourceElementRef }, beforeCommit: true },
@@ -935,51 +965,87 @@ const SeatHostMount = Mount.make(
     }),
 );
 
-const drawInertAuthored = (
-  h                             ,
-  controller                ,
+const drawSeatAuthored =      (
+  h             ,
   node               ,
   authoredChildren                       ,
-  settledWaiting         ,
-  commitSeq        ,
   activeView                           ,
-) => {
+  inert         ,
+)                     => {
   const memberSelector = registry[node.tag]?.views?.members;
-  const children =
-    memberSelector && activeView !== undefined
-      ? authoredChildren.map((child) => {
-          if (
-            typeof child === "string" ||
-            !matchesSourceSelector(child, memberSelector)
-          )
-            return drawSource(h, child);
-          const isOpen =
-            activeView !== null && sourceViewMemberId(child) === activeView;
-          return drawSource(h, child, {
-            attrs: {
-              "data-lf-view": "",
-              hidden: isOpen ? undefined : "",
-            },
-          });
-        })
-      : drawNodes(h, authoredChildren);
-  const span = h.span
-    .attr("data-lf-authored", "")
-    .attr("data-lf-flow", isFlowNode(node) ? "" : undefined)
-    .attr("inert", "")
-    .style({ display: "contents" });
-  return (
-    settledWaiting
-      ? span.onMount(SeatStatusMount({ controller, error: null, commitSeq })         )
-      : span
-  ).children(children);
+  return authoredChildren.map((child) => {
+    if (typeof child === "string") return drawSource(h, child);
+    const isMember =
+      memberSelector &&
+      activeView !== undefined &&
+      matchesSourceSelector(child, memberSelector);
+    if (!isMember)
+      return inert
+        ? drawSource(h, child, { attrs: { inert: "" } })
+        : drawSource(h, child);
+    const isOpen = activeView !== null && sourceViewMemberId(child) === activeView;
+    return drawSource(h, child, {
+      attrs: {
+        "data-lf-view": "",
+        hidden: isOpen ? undefined : "",
+        ...(inert ? { inert: "" } : {}),
+      },
+    });
+  });
 };
+
+const SeatWaiting = Html.component({
+  name: "leaf/SeatWaiting",
+  props: Schema.Struct({
+    controller: ControllerRef,
+    node: SourceElementRef,
+    authoredChildren: SourceNodes,
+    activeView: Schema.optional(Schema.NullOr(Schema.String)),
+    commitSeq: Schema.Number,
+  }),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  subscriptions: ({ props }) => [
+    Subscription.make("leaf/SeatWaiting", [props.commitSeq], () =>
+      Stream.fromEffect(
+        Effect.andThen(
+          afterCommit,
+          Effect.sync(() => {
+            props.controller.onWaitingOrFailed(null);
+          }),
+        ),
+      ).pipe(Stream.drain),
+    ),
+  ],
+  view: (h) =>
+    contents(
+      h,
+      drawSeatAuthored(
+        h,
+        h.props.node,
+        h.props.authoredChildren,
+        h.props.activeView,
+        true,
+      ),
+    ),
+});
+
+const drawInertAuthored = (
+  h                             ,
+  node               ,
+  authoredChildren                       ,
+  activeView                           ,
+) => contents(h, drawSeatAuthored(h, node, authoredChildren, activeView, true));
 
 const drawSeatFailure = (
   h                             ,
   controller                ,
   node               ,
   authoredChildren                       ,
+  activeView                           ,
   cause         ,
   commitSeq        ,
 ) =>
@@ -989,6 +1055,7 @@ const drawSeatFailure = (
     cause,
     authoredChildren,
     SeatStatusMount({ controller, error: cause, commitSeq })         ,
+    (innerH) => drawSeatAuthored(innerH, node, authoredChildren, activeView, false),
   );
 
 const SeatInner = Html.component({
@@ -1022,6 +1089,7 @@ const SeatInner = Html.component({
         controller,
         node,
         derived.authoredChildren,
+        derived.activeView,
         derived.inputError,
         derived.commitSeq,
       );
@@ -1030,23 +1098,31 @@ const SeatInner = Html.component({
     const drawBody = () => {
       if (derived.waitingData) {
         void Target.preload().catch(() => {});
-        return drawInertAuthored(
-          h,
-          controller,
-          node,
-          derived.authoredChildren,
-          true,
-          derived.commitSeq,
-          derived.activeView,
-        );
+        return SeatWaiting(h, {
+          key: "waiting",
+          props: {
+            controller,
+            node,
+            authoredChildren: derived.authoredChildren,
+            activeView: derived.activeView,
+            commitSeq: derived.commitSeq,
+          },
+        });
       }
       return Target(h, {
         key: node.tag,
         props: {
           innerProps: derived.props,
           quietWords: derived.quietWords,
-          flow: isFlowNode(node),
           authoredChildren: derived.authoredChildren,
+          renderAuthored: (innerH) =>
+            drawSeatAuthored(
+              innerH,
+              node,
+              derived.authoredChildren,
+              derived.activeView,
+              false,
+            ),
           commitSeq: derived.commitSeq,
           onSettled: controller.onCommitted,
           onFailure: controller.onWaitingOrFailed,
@@ -1059,18 +1135,11 @@ const SeatInner = Html.component({
                 controller,
                 node,
                 derived.authoredChildren,
+                derived.activeView,
                 result.cause,
                 derived.commitSeq,
               )
-            : drawInertAuthored(
-                h,
-                controller,
-                node,
-                derived.authoredChildren,
-                false,
-                derived.commitSeq,
-                derived.activeView,
-              ),
+            : drawInertAuthored(h, node, derived.authoredChildren, derived.activeView),
       });
     };
     if (!registry[node.tag]?.outputs) return drawBody();
@@ -1208,17 +1277,13 @@ const Seat = Html.component({
     }),
 });
 
-/** Install `Seat` as `AuthoredTree`'s widget seat renderer. */
-export function installWidgetSeats() {
-  setSeatRenderer((h, node, overrides) =>
-    Seat(h         , {
-      key: overrides?.key ?? node.key,
-      props: { node, overrides },
-    }),
-  );
-}
-
-installWidgetSeats();
+// `AuthoredTree` draws each widget it seats through `Seat`.
+setSeatRenderer((h, node, overrides) =>
+  Seat(h         , {
+    key: overrides?.key ?? node.key,
+    props: { node, overrides },
+  }),
+);
 
 // Document-level adapter for the Web Components `pending-task` protocol: routes events
 // bubbling from inside a mounted `Seat` into that Seat's single `widget:${id}:render`

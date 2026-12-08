@@ -30,7 +30,7 @@ READ_TEXT = """async () => {
   const { readWidgetOutput, PAGE_OUTPUT_SCOPE } = await import(
     "/runtime/state/widget-output.js"
   );
-  const { readAtom } = await import("/runtime/portable-api.js");
+  const { readAtom } = await import("/runtime/widget-api.js");
   window.__notesText = () =>
     readWidgetOutput(readAtom, PAGE_OUTPUT_SCOPE, "notes")?.outputs.text;
 }"""

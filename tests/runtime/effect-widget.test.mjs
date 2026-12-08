@@ -1,5 +1,5 @@
 /* An Effect UI component on the single-tree Seat and widget runtime (runtime/effect-widget.js,
-   runtime/host/widget-seat.js): portable and Leaf-seated mounts, WidgetState and data
+   runtime/host/widget-seat.js): seated mounts, WidgetState and data
    updates, focus preservation across redraws (`keepAcross`), `RecordAction`, `WidgetOutput`,
    `drawAuthored` / `drawSource`, `Contribute` (keys and margin entries), `HtmlCommand`,
    `HoldPresentation`, `declare()`, `Kept` tab storage, and `widgetProps.exhibit`. */
@@ -22,7 +22,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import "/runtime/host/widget-seat.js";
+import "./boot.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import {
@@ -32,7 +32,6 @@ import {
   RecordAction,
   WidgetOutput,
   declare,
-  defineWidget,
   drawAuthored,
   drawSource,
   widgetProps,
@@ -58,12 +57,11 @@ import { kept } from "/runtime/state/kept.js";
 import { registeredVisualParts } from "/runtime/state/visual-parts.js";
 import { PAGE_OUTPUT_SCOPE, readWidgetOutput } from "/runtime/state/widget-output.js";
 import { failSoft } from "/runtime/lib/failure.js";
+import { contents } from "/runtime/lib/effect-helpers.js";
+import { authorWrote } from "/runtime/base/ui-marks.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
-import { authored } from "/runtime/readings/passages.js";
-import {
-  contributionEntries,
-  registerContribution,
-} from "/runtime/features/contributions.js";
+import { authored, elementReading, pageText } from "/runtime/readings/passages.js";
+import { contributionEntries } from "/runtime/features/contributions.js";
 import {
   DeclareKeys,
   declarationOf,
@@ -71,9 +69,7 @@ import {
   paintKeys,
   reflectFirstScopes,
   reflectKeys,
-  refreshContributedCommands,
   scopesAt,
-  setContributedCommands,
 } from "/runtime/dom/keyboard/scopes.js";
 import { dispatchKey } from "/runtime/dom/keyboard/dispatch.js";
 import {
@@ -290,47 +286,6 @@ function keptOutputs(/** @type {HTMLElement} */ el) {
   return kept(() => registeredVisualParts(el).map((part) => part.id));
 }
 
-test("portable defineWidget mounts on a plain non-Leaf page, stamps data-lf-rendered, and cleans up on disconnect", async () => {
-  const tag = `lf-portable-${++tags}`;
-  const hadInteractive = document.documentElement.hasAttribute("data-lf-interactive");
-  const prevApp = mounted();
-  const Portable = Html.component({
-    name: "PortableProbe",
-    props: Schema.Struct({
-      ...widgetProps,
-      value: Schema.optional(Schema.String),
-    }),
-    model: Schema.Struct({}),
-    message: Schema.Never,
-  }).make({
-    init: () => ({}),
-    update: {},
-    view: (h) => h.output.children(h.props.value ?? "empty"),
-  });
-  setMounted(null);
-  document.documentElement.removeAttribute("data-lf-interactive");
-  try {
-    defineWidget(tag, Portable);
-    const el = document.createElement(tag);
-    el.innerHTML = "<pre>plain-data</pre>";
-    document.body.append(el);
-    try {
-      await settled();
-      assert.equal(shown(el), "plain-data");
-      assert.equal(el.hasAttribute("data-lf-rendered"), true);
-      el.remove();
-      await settled();
-      assert.equal(el.hasAttribute("data-lf-rendered"), false);
-    } finally {
-      el.remove();
-    }
-  } finally {
-    if (hadInteractive)
-      document.documentElement.setAttribute("data-lf-interactive", "");
-    setMounted(prevApp);
-  }
-});
-
 test("a seated widget draws with data-lf-rendered, updates on WidgetState by whenApplicationPresented, and notifies kept visual parts", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Verdict, {
     decl: {
@@ -363,7 +318,7 @@ test("a RecordAction Command calls mounted().recordWidgetAction on the widget ho
   const actions = [];
   setMounted(
     /** @type {any} */ ({
-      ...(prevApp ?? {}),
+      ...prevApp,
       recordWidgetAction: (el, detail) => {
         actions.push({ el, detail });
         return Promise.resolve({ id: "e1" });
@@ -398,7 +353,7 @@ test("a press inside a nested widget records one action from the widget that dre
   const senders = [];
   setMounted(
     /** @type {any} */ ({
-      ...(prevApp ?? {}),
+      ...prevApp,
       recordWidgetAction: (el) => {
         senders.push(el);
         return Promise.resolve({ id: "e1" });
@@ -785,18 +740,33 @@ test("a seated widget waiting on initial data shows its authored children until 
   try {
     await settled();
     const el = mountedTree.host.querySelector(tag);
-    // While waiting for initial page data, Seat renders inert authored children.
+    // While waiting for initial page data, Seat marks top-level authored elements inert
+    // rather than the host itself, keeping host-anchored pins visible at boot.
     assert.equal(shown(el), undefined);
     assert.equal(el.querySelector("p")?.textContent, "authored");
-    assert.equal(el.querySelector("[data-lf-authored]")?.hasAttribute("inert"), true);
+    assert.equal(el.querySelector("p")?.hasAttribute("inert"), true);
+    assert.equal(el.hasAttribute("inert"), false);
     assert.equal(el.hasAttribute("data-lf-rendered"), false);
 
-    await pushData({ deferred: "arrived" });
-    await whenApplicationPresented();
-    assert.equal(shown(el), "none");
-    assert.equal(el.querySelector(".note")?.textContent, "arrived");
-    assert.equal(el.querySelector("p")?.textContent, "authored");
-    assert.equal(el.hasAttribute("data-lf-rendered"), true);
+    // A second widget that starts waiting and receives data in the same task must settle
+    // as rendered without a stale waiting acknowledgement reverting status to `loading`.
+    const sameTask = mountMarkup(
+      `<${tag} id="same-task-${tags}" source="deferred"><p>same-task</p></${tag}>`,
+    );
+    try {
+      await pushData({ deferred: "arrived" });
+      await whenApplicationPresented();
+      await settled();
+      const el2 = sameTask.host.querySelector(tag);
+      assert.equal(el2?.hasAttribute("data-lf-rendered"), true);
+      assert.equal(el2?.querySelector(".note")?.textContent, "arrived");
+      assert.equal(shown(el), "none");
+      assert.equal(el.querySelector(".note")?.textContent, "arrived");
+      assert.equal(el.querySelector("p")?.textContent, "authored");
+      assert.equal(el.hasAttribute("data-lf-rendered"), true);
+    } finally {
+      sameTask.close();
+    }
   } finally {
     mountedTree.close();
   }
@@ -1008,18 +978,170 @@ test("a failure its drawing reported goes with the next draw a set starts", asyn
   }
 });
 
-test("authored(el) treats widget-drawn nodes inside data-lf-seat as generated and drawAuthored nodes as authored", async () => {
+test("authored(el) treats widget-drawn nodes inside a mounted host as generated and drawAuthored nodes as authored", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Verdict);
-  const mountedTree = mountMarkup(`<${tag} id="auth-${tags}"><p>authored</p></${tag}>`);
+  const mountedTree = mountMarkup(
+    `<p id="before">before</p><${tag} id="auth-${tags}"><p>authored</p></${tag}>`,
+  );
   try {
     await whenApplicationPresented();
     const el = mountedTree.host.querySelector(tag);
+    const before = mountedTree.host.querySelector("#before");
     const output = el.querySelector("output");
     const p = el.querySelector("p");
     assert.ok(output);
     assert.ok(p);
     assert.equal(authored(el)(output), false);
     assert.equal(authored(el)(p), true);
+    assert.equal(elementReading(readAtom, el, "wrote"), "authored");
+    const root = el.firstElementChild;
+    const reading = pageText(mountedTree.host);
+    const beforeSeg = reading.segments.find((seg) => before.contains(seg.node));
+    const outSeg = reading.segments.find((seg) => output.contains(seg.node));
+    assert.ok(beforeSeg && outSeg, "both prose and widget chrome appear in pageText");
+    assert.equal(outSeg.gen, root);
+    assert.equal(
+      reading.fences.some(
+        (f) =>
+          f >= beforeSeg.rawStart + (beforeSeg.end - beforeSeg.start) &&
+          f <= outSeg.rawStart,
+      ),
+      true,
+      "unmarked widget chrome is fenced from surrounding prose",
+    );
+  } finally {
+    mountedTree.close();
+  }
+});
+
+test("bare text drawn directly into a mounted widget host reads as generated while drawSource text stays authored, even when words match or sit adjacent", async () => {
+  const Repeated = Html.component({
+    name: "RepeatedBareText",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) =>
+      contents(h, [
+        "Draft",
+        h.span.children("mid"),
+        ...drawSource(h, h.props.children ?? []),
+      ]),
+  });
+  const Adjacent = Html.component({
+    name: "AdjacentBareText",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) => contents(h, ["Note: ", ...drawSource(h, h.props.children ?? [])]),
+  });
+  const repeatedTag = registerWidget(`lf-bare-repeat-${++tags}`, Repeated);
+  const adjacentTag = registerWidget(`lf-bare-adj-${++tags}`, Adjacent);
+  const mountedTree = mountMarkup(
+    `<p id="before">before</p><${repeatedTag} id="rep-${tags}">Draft</${repeatedTag}><${adjacentTag} id="adj-${tags}">Draft</${adjacentTag}>`,
+  );
+  try {
+    await whenApplicationPresented();
+    const before = mountedTree.host.querySelector("#before");
+    const repEl = mountedTree.host.querySelector(repeatedTag);
+    const adjEl = mountedTree.host.querySelector(adjacentTag);
+    assert.ok(before && repEl && adjEl);
+
+    // Identical widget word beside identical authored word: only the authored word is in `wrote`.
+    const repGen = [...repEl.childNodes].find(
+      (n) => n.nodeType === Node.TEXT_NODE && n.data === "Draft",
+    );
+    const repAuth = repEl.querySelector('[data-lf-authored="text"]')?.firstChild;
+    assert.ok(repGen && repAuth);
+    assert.equal(authored(repEl)(repGen), false);
+    assert.equal(authorWrote(repGen), false);
+    assert.equal(authored(repEl)(repAuth), true);
+    assert.equal(authorWrote(repAuth), true);
+    assert.equal(elementReading(readAtom, repEl, "wrote"), "Draft");
+
+    // Adjacent widget prefix directly before authored text: does not coalesce, and only
+    // the authored text stays in `wrote` while the prefix is fenced as generated.
+    const adjGen = [...adjEl.childNodes].find(
+      (n) => n.nodeType === Node.TEXT_NODE && n.data === "Note: ",
+    );
+    const adjAuth = adjEl.querySelector('[data-lf-authored="text"]')?.firstChild;
+    assert.ok(adjGen && adjAuth);
+    assert.equal(authored(adjEl)(adjGen), false);
+    assert.equal(authorWrote(adjGen), false);
+    assert.equal(authored(adjEl)(adjAuth), true);
+    assert.equal(authorWrote(adjAuth), true);
+    assert.equal(elementReading(readAtom, adjEl, "wrote"), "Draft");
+
+    const reading = pageText(mountedTree.host);
+    const beforeSeg = reading.segments.find((seg) => before.contains(seg.node));
+    const genSeg = reading.segments.find((seg) => seg.node === repGen);
+    assert.ok(beforeSeg && genSeg);
+    assert.equal(genSeg.gen, repEl);
+    assert.equal(
+      reading.fences.some(
+        (f) =>
+          f >= beforeSeg.rawStart + (beforeSeg.end - beforeSeg.start) &&
+          f <= genSeg.rawStart,
+      ),
+      true,
+      "bare generated text is fenced from surrounding prose",
+    );
+  } finally {
+    mountedTree.close();
+  }
+});
+
+test("Contribute on a top-level root beside authored siblings scopes to the host while data-lf-offer controls stay local", async () => {
+  const SplitKeys = Html.component({
+    name: "SplitKeys",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) =>
+      contents(h, [
+        h.div
+          .class("widget-root")
+          .onMount(
+            Contribute({
+              keys: {
+                title: "Whole widget",
+                rows: [{ id: "split.root", title: "Root", keys: ["Alt+r"] }],
+              },
+            }),
+          )
+          .children("root"),
+        h.button
+          .class("offered-control")
+          .attr("data-lf-offer", "")
+          .onMount(
+            Contribute({
+              keys: {
+                title: "Control only",
+                rows: [{ id: "split.control", title: "Control", keys: ["Alt+c"] }],
+              },
+            }),
+          )
+          .children("ctrl"),
+        ...drawSource(h, h.props.children ?? []),
+      ]),
+  });
+  const tag = registerWidget(`lf-split-keys-${++tags}`, SplitKeys);
+  const mountedTree = mountMarkup(`<${tag} id="sk-${tags}"><p>authored</p></${tag}>`);
+  try {
+    await whenApplicationPresented();
+    const el = mountedTree.host.querySelector(tag);
+    const ctrl = el?.querySelector(".offered-control");
+    assert.ok(el && ctrl);
+    assert.equal(declarationOf(el)?.title, "Whole widget");
+    assert.equal(declarationOf(ctrl)?.title, "Control only");
   } finally {
     mountedTree.close();
   }
@@ -1136,7 +1258,7 @@ test("drawAuthored / drawSource shows the author's children in order between dra
   }
 });
 
-test("a revision that adds or reorders the author's children updates them in order while keeping the widget's seat", async () => {
+test("a revision that adds or reorders the author's children updates them in order while keeping the widget mounted", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Verdict);
   const page = (/** @type {string} */ inner) => `<${tag} id="w">${inner}</${tag}>`;
   const two = '<p id="a">A</p><p id="b">B</p>';
@@ -1149,12 +1271,12 @@ test("a revision that adds or reorders the author's children updates them in ord
     try {
       await whenApplicationPresented();
       const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
-      const seat = el.querySelector("[data-lf-seat]");
+      const output = el.querySelector("output");
       mountedTree.revise(page(/** @type {string} */ (members)));
       await whenApplicationPresented();
       await settled();
-      assert.equal(el.querySelector("[data-lf-seat]"), seat, "the seat stands");
-      assert.ok(seat?.querySelector("output"));
+      assert.equal(mountedTree.host.querySelector(tag), el, "the host stands");
+      assert.equal(el.querySelector("output"), output, "the view stands");
       const authoredBox = el.querySelector("[data-lf-authored]");
       assert.deepEqual(ids(authoredBox?.children ?? []), order);
     } finally {
@@ -1617,14 +1739,6 @@ const Stepping = Html.component({
 });
 
 test("a view's keys stand on its element, stated again when a draw changes them, until its root closes", async () => {
-  const prevApp = mounted();
-  setMounted(
-    /** @type {any} */ ({
-      ...(prevApp ?? {}),
-      setContributedCommands,
-      refreshContributedCommands,
-    }),
-  );
   const tag = registerWidget(`lf-effect-${++tags}`, Stepping);
   const mountedTree = mountMarkup(`<${tag} id="step-${tags}"></${tag}>`);
   try {
@@ -1651,7 +1765,6 @@ test("a view's keys stand on its element, stated again when a draw changes them,
     assert.equal(declarationOf(el), null);
   } finally {
     mountedTree.close();
-    setMounted(prevApp);
   }
 });
 
@@ -1689,13 +1802,6 @@ const Noting = Html.component({
 });
 
 test("a view's margin entries stand beside its element, a press sends their message, and they leave with its root", async () => {
-  const prevApp = mounted();
-  setMounted(
-    /** @type {any} */ ({
-      ...(prevApp ?? {}),
-      registerContribution,
-    }),
-  );
   const tag = registerWidget(`lf-effect-${++tags}`, Noting);
   const mountedTree = mountMarkup(`<${tag} id="noted-${tags}"></${tag}>`);
   try {
@@ -1718,7 +1824,6 @@ test("a view's margin entries stand beside its element, a press sends their mess
     assert.deepEqual(offered(), []);
   } finally {
     mountedTree.close();
-    setMounted(prevApp);
   }
 });
 
@@ -1748,13 +1853,6 @@ const Twice = Html.component({
 });
 
 test("a widget's second margin contribution and an entry that sends nothing are refused on its element, and its first contribution stands", async () => {
-  const prevApp = mounted();
-  setMounted(
-    /** @type {any} */ ({
-      ...(prevApp ?? {}),
-      registerContribution,
-    }),
-  );
   const tag = registerWidget(`lf-effect-${++tags}`, Twice);
   /** @type {string[]} */
   const refused = [];
@@ -1780,7 +1878,6 @@ test("a widget's second margin contribution and an entry that sends nothing are 
     assert.equal(offered()[0]?.reading.entries[0]?.key, "show");
   } finally {
     mountedTree.close();
-    setMounted(prevApp);
   }
 });
 
@@ -1820,15 +1917,6 @@ const Both = Html.component({
 });
 
 test("one node states a widget's keys and margin entries, and a draw that leaves one out withdraws only it", async () => {
-  const prevApp = mounted();
-  setMounted(
-    /** @type {any} */ ({
-      ...(prevApp ?? {}),
-      registerContribution,
-      setContributedCommands,
-      refreshContributedCommands,
-    }),
-  );
   const tag = registerWidget(`lf-effect-${++tags}`, Both);
   const mountedTree = mountMarkup(`<${tag} id="both-${tags}"></${tag}>`);
   try {
@@ -1849,7 +1937,6 @@ test("one node states a widget's keys and margin entries, and a draw that leaves
     assert.equal(offered().length, 1);
   } finally {
     mountedTree.close();
-    setMounted(prevApp);
   }
 });
 
@@ -2556,23 +2643,11 @@ test("RecordAction supports draft delivery, strips draft from recordWidgetAction
     );
     assert.equal(actions.length, 0);
 
-    // Off Leaf (no mounted app), draft mode returns unrecorded without recording.
-    setMounted(null);
-    assert.equal(
-      await runRecord({
-        verb: "edit",
-        detail: { value: "x" },
-        draft: "edit:plan",
-      }),
-      "unrecorded",
-    );
-    assert.equal(actions.length, 0);
-
     // Admitted draft delivery strips `draft` and supplies the draft's own `attempt`.
     let retained = { text: "New words" };
     setMounted(
       /** @type {any} */ ({
-        ...(previousApp ?? {}),
+        ...previousApp,
         recordWidgetAction: (_target, detail) => {
           actions.push(detail);
           return Promise.resolve(nextOutcome ? { id: "e1" } : null);
@@ -2671,7 +2746,7 @@ test("HoldPresentation supports until: 'arrived' alongside 'presented' under the
     assert.deepEqual(story.subscriptions, ["HoldPresentation", "HoldArrival"]);
   }).pipe(Effect.scoped, Effect.runSync);
 
-  setMounted(/** @type {any} */ ({ ...(previousApp ?? {}), deferredArrival }));
+  setMounted(/** @type {any} */ ({ ...previousApp, deferredArrival }));
   const tag = registerWidget(`lf-effect-${++tags}`, DualHoldWidget, {
     decl: {
       inputs: {
@@ -2719,14 +2794,6 @@ test("HoldPresentation supports until: 'arrived' alongside 'presented' under the
 
 test("Contribute translates scope when, route controls/badges/when, Html.Ref targets, earlier-sibling insertions, and rejects chrome-only fields", async () => {
   const { sameDrawn } = await import("/runtime/base/command-declaration.js");
-  const prevApp = mounted();
-  setMounted(
-    /** @type {any} */ ({
-      ...(prevApp ?? {}),
-      setContributedCommands,
-      refreshContributedCommands,
-    }),
-  );
 
   const ActionBtn = Html.ref("Probe.action", "button");
   const BadgeSeat = Html.ref("Probe.badge", "span");
@@ -2873,20 +2940,10 @@ test("Contribute translates scope when, route controls/badges/when, Html.Ref tar
   } finally {
     mountedTree.host.removeEventListener("error", onFail);
     mountedTree.close();
-    setMounted(prevApp);
   }
 });
 
 test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects route handlers, and respects Escape and custom disabled controls", async () => {
-  const prevApp = mounted();
-  setMounted(
-    /** @type {any} */ ({
-      ...(prevApp ?? {}),
-      setContributedCommands,
-      refreshContributedCommands,
-    }),
-  );
-
   const nextPaint = () =>
     new Promise((resolve) =>
       window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)),
@@ -3227,7 +3284,6 @@ test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects
     mountRepaint([]);
     mountedTree.host.removeEventListener("error", onFail);
     mountedTree.close();
-    setMounted(prevApp);
   }
 });
 

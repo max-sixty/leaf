@@ -2,8 +2,7 @@
  * wear one of Leaf's control faces by their role (control-faces.js). DOM constructors
  * and attribute helpers write the same marks, so an Effect UI view and retained DOM
  * build one control alike. Views own content, attributes and handlers that these
- * writers do not name. They load in any document; a host without Leaf simply does not
- * interpret the marks.
+ * writers do not name.
  *
  * A press the user activates, such as a button, is built by its role (`offerAction`,
  * `pressAttributes`, `actionPress`, `selectableOffer` with a face), so it wears the
@@ -29,14 +28,6 @@ import { RadioGroup, type Html } from "/vendor/effect-ui.js";
 import { keeps } from "./keeps.js";
 import { actionClass } from "./control-faces.js";
 import { actionIcon, actionName, iconSvg, showAction } from "./icon-paths.js";
-
-// Whether this document runs without Leaf's runtime, where a symbol's `title` is the only
-// reading of its name a pointer gets: on Leaf the preview reads its accessible name on
-// every route, and the browser shows a title's tooltip in place of it (annotations/preview.js), so a
-// writer writes none there. The prepaint marks the root of a page the runtime upgrades
-// (`data-lf-interactive`, prepaint.js), the mark a package's own stylesheet reads, and
-// takes it off where the runtime can't start.
-const titlesName = () => !document.documentElement.hasAttribute("data-lf-interactive");
 
 // Native controls are the ordinary case. A widget gets their activation, disabled state,
 // focus behavior, and platform accessibility contract without Leaf recreating any of it:
@@ -122,8 +113,8 @@ export function offer(
 // `label` names the press. A worded role shows it, and `offerAction` writes it as the
 // words; the element writer leaves the words to whoever owns the element's content,
 // such as a template. A symbol or mark says it as the accessible name, which the preview
-// shows with the keys that press it on Leaf (annotations/preview.js), and off Leaf as the `title`
-// the browser's tooltip shows (`titlesName`).
+// shows with the keys that press it (annotations/preview.js). It writes no `title`, since
+// the browser would show that tooltip in place of the preview.
 const roleAttributes = (
   localName: string,
   role: LeafActionRole,
@@ -134,7 +125,6 @@ const roleAttributes = (
   const attributes = offerAttributes(localName, actionClass(role, cls), options);
   if (label !== undefined && (role === "symbol" || role === "mark")) {
     attributes["aria-label"] = label;
-    if (titlesName()) attributes.title = label;
   }
   return attributes;
 };
@@ -152,8 +142,8 @@ const roleElement = <T extends Element>(
       pressable,
     }),
   );
-  // On Leaf a symbol's name is no title, so one a writer left goes.
-  if (label !== undefined && (role === "symbol" || role === "mark") && !titlesName())
+  // A symbol's name is no title, so one a writer left goes.
+  if (label !== undefined && (role === "symbol" || role === "mark"))
     keeps(node, "title", null);
   return node;
 };
@@ -473,9 +463,8 @@ export function offerActionElement<T extends Element>(
 // A role's symbol whose action follows its state, as Expand all turns to Collapse
 // all, takes its new symbol and name from its action:
 // `nameAction(button, action, {label, className})`. It shows `action`'s symbol and
-// says the action's name as accessible name, and off Leaf as title (`titlesName`),
-// unless `label` says more, as a symbol role does, so the name and the symbol can't
-// drift apart.
+// says the action's name as accessible name, unless `label` says more, as a symbol
+// role does, so the name and the symbol can't drift apart.
 export function nameAction(
   control: Element,
   action: string,
@@ -486,6 +475,6 @@ export function nameAction(
 ) {
   const name = label ?? actionName(action);
   keeps(control, "aria-label", name);
-  keeps(control, "title", titlesName() ? name : null);
+  keeps(control, "title", null);
   showAction(control, action, className);
 }

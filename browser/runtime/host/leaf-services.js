@@ -5,14 +5,9 @@
    widget root so calls reach the Leaf hosting that element. Stories substitute fake
    implementations (`X.toLayer(fn)`) without constructing the host layer themselves.
 
-   This module loads in any document (portable-api.js), so a portable widget draws on a
-   page without Leaf: it imports statically only what portable-api.js re-exports, the
-   library (`lib/`) and `host/mounted.js`, which imports nothing, and imports nothing
-   dynamically. A service either speaks the widget protocol, which a page without Leaf
-   hears nothing of, or calls what portable-api.js exports, or reads the application
-   `mounted()` gives, as `mountApplication` sets it, and where that is null does
-   nothing, or fails where it asks for an answer. Each runs in the task of the input
-   that asked. */
+   A service either speaks the widget protocol, or calls a helper the widget API
+   exports, or reads the application `mounted()` gives, as `mountApplication` sets it.
+   Each runs in the task of the input that asked. */
 import { Command, Effect, Layer, Schema, Scope } from "/vendor/effect-ui.js";
 import { mounted,                         } from "./mounted.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
@@ -199,17 +194,9 @@ const delivered = (sent                                           ) =>
     return (await answer) ? ("admitted"         ) : ("refused"         );
   });
 
-/** What `asked` answers of the mounted application, or why it gave no answer. Off Leaf,
- *  nothing can answer. */
+/** What `asked` answers of the mounted application, or why it gave no answer. */
 const requested =    (asked                                                 ) =>
-  Effect.tryPromise({
-    try: () => {
-      const application = mounted();
-      if (!application) throw new Error("Leaf isn't serving this page.");
-      return asked(application);
-    },
-    catch: exceptionError,
-  });
+  Effect.tryPromise({ try: () => asked(mounted()), catch: exceptionError });
 
 // Built once for the services that depend on no element; `leafServices(element)`
 // merges this shared context and adds only the element-bound services per mount.
@@ -223,7 +210,7 @@ const staticServices = Effect.runSync(
       ),
       OpenThread.toLayer(({ thread, part, message }) =>
         Effect.sync(() => {
-          void mounted()?.openThread(
+          void mounted().openThread(
             thread,
             message !== undefined ? { message } : { part: part ?? "thread" },
           );
@@ -264,14 +251,14 @@ export const leafServices = (elementOrRef                                  ) => 
       Effect.provideService(ComposeThread, ({ datum }) =>
         Effect.sync(() => {
           const el = host();
-          if (el) mounted()?.composeThread(el, datum);
+          if (el) mounted().composeThread(el, datum);
         }),
       ),
       Effect.provideService(ThreadAction, ({ action }) =>
         delivered(() => {
           const application = mounted();
           const el = host();
-          if (!application || !el || application.offlineInteractive) return null;
+          if (!el || application.offlineInteractive) return null;
           switch (action.kind) {
             case "start": {
               let anchor = action.anchor                      ;
@@ -324,7 +311,7 @@ export const leafServices = (elementOrRef                                  ) => 
         const dispatch = (extra                       ) => {
           const el = host();
           return el
-            ? mounted()?.recordWidgetAction(
+            ? mounted().recordWidgetAction(
                 el,
                 stripUndefined({ ...action, ...extra })
 
@@ -334,8 +321,7 @@ export const leafServices = (elementOrRef                                  ) => 
         };
         if (draft === undefined) return delivered(dispatch);
         return Effect.promise(async () => {
-          const words = mounted()?.draft(draft);
-          if (!words) return "unrecorded"         ;
+          const words = mounted().draft(draft);
           const sent = await words.send(
             () => true,
             (attempt) => dispatch({ attempt }),
@@ -348,7 +334,7 @@ export const leafServices = (elementOrRef                                  ) => 
         delivered(() => {
           const el = host();
           return el
-            ? mounted()?.takeBackWidgetAction(
+            ? mounted().takeBackWidgetAction(
                 el,
                 stripUndefined(args)
 
@@ -361,7 +347,7 @@ export const leafServices = (elementOrRef                                  ) => 
         Effect.sync(() => {
           const application = mounted();
           const el = host();
-          if (!application || !el) return;
+          if (!el) return;
           if ("obligation" in to) void application.openObligation(to.obligation, el);
           else if ("nextOnMeIn" in to)
             void application.nextObligation({ within: to.nextOnMeIn, from: el });
@@ -376,7 +362,7 @@ export const leafServices = (elementOrRef                                  ) => 
       Effect.provideService(ShowHeld, () =>
         Effect.sync(() => {
           const el = host();
-          if (el) mounted()?.showHeldReadings(el);
+          if (el) mounted().showHeldReadings(el);
         }),
       ),
     );

@@ -351,10 +351,8 @@ export const routedCommand = (route: CommandRoute | null | undefined) =>
 const QUICK_KEY = "lf-quick-keyboard-shortcuts";
 let quickPreference: boolean | null = null;
 const readQuickPreference = (): boolean => {
-  if (quickPreference === null) {
-    const store = window.lfStorage?.userStore;
-    quickPreference = store ? store.get(QUICK_KEY) !== "false" : true;
-  }
+  if (quickPreference === null)
+    quickPreference = window.lfStorage.userStore.get(QUICK_KEY) !== "false";
   return quickPreference;
 };
 const preferenceMoves = eventInvalidation(document, "lf-keyboard-preference");
@@ -365,7 +363,7 @@ export const quickShortcuts = (get: AtomRead = readAtom) => {
 export const setQuickShortcuts = (on: boolean) => {
   if (readQuickPreference() === on) return;
   quickPreference = on;
-  window.lfStorage?.userStore.set(QUICK_KEY, String(on));
+  window.lfStorage.userStore.set(QUICK_KEY, String(on));
   document.dispatchEvent(new CustomEvent("lf-keyboard-preference"));
 };
 export const isCharacterBinding = (binding: string) => {

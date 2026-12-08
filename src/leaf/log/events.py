@@ -319,8 +319,9 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
     before deciding, at the place where that happened, and a version restating what
     an action rests on leaves what the version reads of it (`InForce`), which answers
     nothing.
-    ``closings`` holds each closing still in force, in log order, however the thread
-    reopened since, which ends every question asked before it (`obligations`).
+    ``closings`` holds each closing still in force that no unresolve took back
+    (`_ClosureHistory.closings`), in log order, however a reply reopened the thread
+    since, which ends every question asked before it (`obligations`).
     ``answered_by`` is the closing that answers for a closed thread
     (`_ClosureHistory.answering`), or null (`owed_turns`), and ``closed_by_user`` says
     whether the user's own resolve is among the closings in force since the thread
@@ -573,10 +574,21 @@ class _ClosureHistory:
             yield event
 
     def closings(self, thread: dict) -> list[dict]:
-        """The thread's closings in force, in log order."""
-        return [
-            event for _, _, closes, event in self._held.get(thread["id"], []) if closes
-        ]
+        """The thread's closings in force that no unresolve took back, in log order.
+        An unresolve takes back the closings since the thread last stood open, except
+        that the agent's leaves the user's own."""
+        closings = []
+        reopening = None
+        for _place, _identity, closes, event in reversed(
+            self._held.get(thread["id"], ())
+        ):
+            if not closes:
+                reopening = event if event["kind"] == "unresolve" else None
+            elif reopening is None or (
+                reopening["author"] == "agent" and event["author"] != "agent"
+            ):
+                closings.append(event)
+        return closings[::-1]
 
     def step(self, put: list, out: list) -> None:
         """Take out of force each event `out` names and put each `(thread, event,

@@ -29,17 +29,16 @@
      should; `keys` are presses the control's own chips leave out, as a grip's activation
      keys or the keys of a Go-to door, each the bindings of its steps, which the face
      spells as it spells those chips (`lines`). A widget declares it with no import, as
-     it declares `lfCommands` and `lfCopy()`, so off Leaf it reads nothing. What a
-     declaration throws is reported and shows nothing.
+     it declares `lfCommands` and `lfCopy()`. What a declaration throws is reported and
+     shows nothing.
    - A `title` is its writer's, and the browser shows it to a pointer: over an element
      the browser's tooltip speaks for, its own title or one around it, a pointer reads no
      preview, so no second tooltip stands beside the browser's. Focus and a finger, which
      the browser's tooltip never reaches, read its words as a line under the element's
      name, or as its name where it has none. Nothing here writes or removes a title, so it
      says what its writer last wrote and names what it names. Leaf's own controls declare
-     their words as `lfPreview` and write no title on Leaf (the library's control
-     constructors, lib/controls.js, write one off Leaf, where the browser's tooltip is
-     the only reading).
+     their words as `lfPreview` and write no title (the library's control
+     constructors, lib/controls.js).
    - A link an author wrote into the page previews the place it names, and what that
      place holds (place-preview.js), since that is what pressing it opens.
    - Whatever supplies it, a reading says only what its target's face doesn't show

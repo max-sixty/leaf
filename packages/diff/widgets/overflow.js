@@ -3,7 +3,7 @@
  * plain-text file, wraps its rows and any other file scrolls them sideways, unless the
  * page author chose one mode for the whole patch (`overflow`).
  */
-import { langForPath } from "/runtime/portable-api.js";
+import { langForPath } from "/runtime/widget-api.js";
 
 export const overflowFor = (path        , authored                           ) => {
   if (authored === "wrap" || authored === "scroll") return authored;

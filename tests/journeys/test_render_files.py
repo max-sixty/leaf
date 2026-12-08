@@ -616,9 +616,9 @@ def test_sample_file_editor_resize_keeps_classic_scrollbars_inside_its_document(
         ),
     )
     sample = page.locator("#practice")
-    expect(
-        sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
-    ).to_have_attribute("data-lf-load-state", "ready")
+    expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     frame = sample.locator("iframe")
     child = frame.element_handle().content_frame()
     editor = child.get_by_role("textbox", name="File contents", exact=True)

@@ -11,6 +11,7 @@ replaced the shared path while it was opening it, and a holder that can be
 superseded asks the same of its own descriptor.
 """
 
+import contextlib
 import fcntl
 import functools
 import os
@@ -20,8 +21,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import BinaryIO
 
-from leaf.base.schema import WAITER_LOCK
+from leaf.base.refusals import Refused
+from leaf.base.schema import SERVING_LOCK, WAITER_LOCK
 from leaf.base.state import (
+    flocked,
     flocked_descriptor,
     kernel_protocol,
     session_file,
@@ -197,6 +200,33 @@ def page_locked(page_dir: Path):
     held (`state.flocked_descriptor`); a page deleted for good raises
     FileNotFoundError, since the directory is opened, never created."""
     return flocked_descriptor(page_dir, os.O_RDONLY | os.O_DIRECTORY)
+
+
+@contextlib.contextmanager
+def serving_locked(page_dir: Path, *, deadline: float | None = None):
+    """Hold the page's serving lock, which every change to which server runs the
+    page holds from the reading that decides it until the change is complete: a
+    stop until the old server has released its lease, a start until the new server
+    is ready or refused, a restart across its stop, its block and its start, and a
+    revival (`hosting`). A second change waits, then decides from what the first
+    left.
+
+    A server process never takes it, for its commit, withdrawal or exit: a restart
+    holding it waits for that server to exit. Nor does a step inside a change, since
+    a second open of the file in the same process waits on the first; only a change's
+    entry point takes it. It comes before the page lock (`page_locked`), which a
+    change takes and lets go of on each step.
+
+    A `deadline`, a `time.monotonic()` reading, bounds the wait for a hook that must
+    finish by its harness's, which is refused past it."""
+    with contextlib.ExitStack() as held:
+        try:
+            held.enter_context(flocked(page_dir / SERVING_LOCK, deadline=deadline))
+        except TimeoutError:
+            raise Refused(
+                f"another change to {page_dir}'s server is still under way"
+            ) from None
+        yield
 
 
 def contract_writer(function):

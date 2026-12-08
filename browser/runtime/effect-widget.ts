@@ -1,16 +1,11 @@
 /* Public widget runtime API (`defineWidget`, `WidgetOutput`, `widgetProps`,
    `Contribute`, `declare`, `HoldReading`, `HoldPresentation`, `viewsOf`, `drawSource`,
-   `Kept`, `Clock`, `PageSearch`, and Leaf Command services).
-
-   100% portable: imports nothing that assumes Leaf's prepaint, storage, or page runtime,
-   so widget modules work both inside Leaf's single-tree `Seat` (`host/widget-seat.ts`)
-   and on plain non-Leaf HTML pages (via `defineWidget`'s custom-element fallback). */
+   `Kept`, `Clock`, `PageSearch`, and Leaf Command services). Leaf's `Seat`
+   (`host/widget-seat.ts`) mounts each widget component on a Leaf page. */
 import {
-  Cause,
   Command as UiCommand,
   Component,
   Effect,
-  Exit,
   Html,
   Mount,
   Option,
@@ -33,28 +28,19 @@ import {
   type ScopeOptions,
   type WidgetCommandFields,
 } from "./base/command-declaration.js";
+import { isWidgetHost } from "./base/ui-marks.js";
 import { drawingWidget } from "./base/widget-roots.js";
 import type { EntryInput, ReadingOptions } from "./features/contribution-controls.js";
-import { leafServices, type LeafServices } from "./host/leaf-services.js";
 import { mounted } from "./host/mounted.js";
 import {
   committedFor,
-  FRAME_CLAIMS,
   invalidateMetaVersion,
   PresentationHost,
-  wrapSeatedBox,
 } from "./readings/widget-primitives.js";
 import { afterCommit, listenEvents, strictRef } from "./lib/effect-helpers.js";
 import { reportFailure } from "./lib/failure.js";
-import { keeps } from "./lib/keeps.js";
-import { emitAt, layoutChanged } from "./lib/widget-events.js";
-import {
-  drawSource,
-  SourceNodes,
-  walkSource,
-  type SourceNode,
-} from "./readings/authored-tree.js";
-import { mountRoot } from "./readings/effect-root.js";
+import { layoutChanged } from "./lib/widget-events.js";
+import { drawNodes, SourceNodes, type SourceNode } from "./readings/authored-tree.js";
 import { registry } from "./state/registry.js";
 import { registerWidgetMeta, type WidgetMeta } from "./state/widget-output.js";
 import type { WidgetState } from "../types/domain.js";
@@ -98,7 +84,7 @@ const isStringRecord = (value: unknown): value is Readonly<Record<string, string
 const isWidgetState = (value: unknown): value is WidgetState =>
   value !== null && typeof value === "object";
 
-/** Base props every `defineWidget` component receives from `Seat` (or portable wrapper). */
+/** Base props every `defineWidget` component receives from `Seat`. */
 export const widgetProps = {
   id: Schema.optional(Schema.String),
   attrs: Schema.optional(strictRef<Readonly<Record<string, string>>>(isStringRecord)),
@@ -125,8 +111,8 @@ export function drawAuthored<Msg>(
   let box = h.span.attr("data-lf-authored", "");
   if (options?.key !== undefined) box = box.key(options.key);
   if (options?.class) box = box.class(options.class);
-  box = box.style(options?.style ?? FRAME_CLAIMS);
-  return box.children(drawSource(h, children));
+  box = box.style(options?.style ?? { display: "contents" });
+  return box.children(drawNodes(h, children));
 }
 
 export type WidgetOptions = WidgetMeta;
@@ -313,18 +299,23 @@ const ContributeMount = Mount.makeStream(
     Stream.callback((queue: any) =>
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
-        const send = (message: unknown) => Queue.offerUnsafe(queue, message);
+        // A top-level widget root container scopes its contributed keys to the widget
+        // host so focus on `<tag>` or authored siblings sees them. An offered control
+        // (`data-lf-offer`, such as `.lf-grip` or `.lf-tabstrip`) scopes its keys to
+        // that control itself.
+        const parent = node.parentElement;
         const at =
-          node.parentElement?.hasAttribute("data-lf-seat") &&
-          node.parentElement.parentElement
-            ? node.parentElement.parentElement
+          parent && isWidgetHost(parent) && !node.hasAttribute("data-lf-offer")
+            ? parent
             : node;
+        const element = drawerOf(node);
+        const send = (message: unknown) => Queue.offerUnsafe(queue, message);
         type ContributedCommand = Parameters<
-          NonNullable<ReturnType<typeof mounted>>["setContributedCommands"]
+          ReturnType<typeof mounted>["setContributedCommands"]
         >[1];
         let installed: ContributedCommand = null;
         const say = () => {
-          mounted()?.refreshContributedCommands(at);
+          mounted().refreshContributedCommands(at);
         };
         let watched: ReturnType<typeof drawnControls> | null = null;
         const controls = () => (watched ??= drawnControls(node, refs, say));
@@ -337,7 +328,7 @@ const ContributeMount = Mount.makeStream(
           if (!installed) return;
           const owned = installed;
           installed = null;
-          mounted()?.setContributedCommands(at, null, owned);
+          mounted().setContributedCommands(at, null, owned);
         };
         const stateKeys = (scope: DrawnKeys<unknown> | undefined) => {
           if (!scope) return withdrawKeys();
@@ -353,15 +344,13 @@ const ContributeMount = Mount.makeStream(
             return;
           }
           prev?.stop();
-          mounted()?.setContributedCommands(at, installed ?? null);
+          mounted().setContributedCommands(at, installed ?? null);
         };
 
-        const element = drawerOf(node);
-        const register = mounted()?.registerContribution;
-        const margins =
-          !!element && !!register && !element.matches("[data-lf-exhibit] *");
+        const register = mounted().registerContribution;
+        const margins = !!element && !element.matches("[data-lf-exhibit] *");
         let drawn: DrawnContribution<unknown> = {};
-        let registration: ReturnType<NonNullable<typeof register>> | null = null;
+        let registration: ReturnType<typeof register> | null = null;
         const read = (): ReadingOptions => {
           const { entries = [], readings = [], ...fields } = drawn;
           return {
@@ -399,7 +388,7 @@ const ContributeMount = Mount.makeStream(
           try {
             if (registration) registration.update();
             else {
-              registration = register!({
+              registration = register({
                 key: `${element!.localName}#${element!.id || `unnamed-${++unnamed}`}`,
                 target: element!,
                 read,
@@ -418,13 +407,6 @@ const ContributeMount = Mount.makeStream(
           }
         };
 
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            withdrawKeys();
-            withdrawMargin();
-            watched?.stop();
-          }),
-        );
         let stated: Contributed = {};
         const state = (next: Contributed) => {
           if (!sameDrawn(stated.keys, next.keys)) stateKeys(next.keys);
@@ -432,6 +414,14 @@ const ContributeMount = Mount.makeStream(
           if (!sameDrawn(stated.margin, next.margin)) stateMargin(next.margin);
           stated = next;
         };
+
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            withdrawKeys();
+            withdrawMargin();
+            watched?.stop();
+          }),
+        );
         state(args);
         yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
           Effect.andThen(
@@ -458,10 +448,8 @@ export const HoldPresentation = (
     const hold = Effect.runSyncWith(context)(Effect.serviceOption(PresentationHost));
     if (Option.isNone(hold)) return () => {};
     if (until === "arrived") {
-      const defer = mounted()?.deferredArrival;
-      if (!defer) return () => {};
       const { promise, resolve } = Promise.withResolvers<void>();
-      defer(promise);
+      mounted().deferredArrival(promise);
       return () => resolve();
     }
     const { promise, resolve } = Promise.withResolvers<void>();
@@ -478,22 +466,19 @@ export type HolderViews = {
 };
 
 export function viewsOf(holder: Element): HolderViews {
-  const leafViews = () => mounted()?.views;
-  const opening = (fallback?: Element | null): Element | null => {
-    const host = leafViews();
-    return host ? host.opening(holder, fallback) : (fallback ?? null);
-  };
+  const views = () => mounted().views;
+  const opening = (fallback?: Element | null): Element | null =>
+    views().opening(holder, fallback);
   return {
     get members() {
-      return leafViews()?.members(holder) ?? [];
+      return views().members(holder);
     },
     opening,
     show(member: Element | null, leaving: Element | null = null) {
-      return leafViews()?.show(holder, member, leaving) ?? (() => {});
+      return views().show(holder, member, leaving);
     },
     get reveals() {
-      const host = leafViews();
-      if (!host) return Stream.empty;
+      const host = views();
       return listenEvents<Element>((send) => host.onReveal(holder, send)).pipe(
         Stream.filter((member) => opening(null) === member),
       );
@@ -535,15 +520,7 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
     (node: Element, initial: Args, changes: Stream.Stream<Args>) =>
       Stream.callback<HeldReadingState<T>>((queue) =>
         Effect.gen(function* () {
-          const create = mounted()?.createHeldReading;
-          if (!create) {
-            yield* Stream.runForEach(changes, (next) =>
-              Effect.sync(() => {
-                Queue.offerUnsafe(queue, { shown: current(next), pending: false });
-              }),
-            );
-            return;
-          }
+          const create = mounted().createHeldReading;
           let latest = initial;
           const owner = drawerOf(node) ?? node;
           const wakes = yield* Queue.sliding<undefined>(1);
@@ -630,19 +607,11 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
   );
 }
 
-// ---------- Unified `defineWidget` (Leaf page + portable plain-page fallback) ----------
+// ---------- `defineWidget` ----------
 
-const isLeafDocument = () =>
-  mounted() !== null || document.documentElement.hasAttribute("data-lf-interactive");
-
-/** Define a Leaf widget component for `tag`.
- *
- *  - On a Leaf page: registers `options` (`answerWords`, `answered`, `kept`) in Leaf's
- *    descriptor table, checks that `tag` is declared in the composed registry, and
- *    returns `component` (export the return value as `default`).
- *  - On a plain non-Leaf HTML page: registers a thin custom element `<tag>` that parses
- *    its authored children into `Source` and mounts `component` directly inside `<tag>`
- *    with no-op Leaf services. */
+/** Define a Leaf widget component for `tag`: registers `options` (`answerWords`,
+ *  `answered`, `kept`) in Leaf's descriptor table, checks that `tag` is declared in the
+ *  composed registry, and returns `component` (export the return value as `default`). */
 export function defineWidget<C extends Component.Mountable.Any>(
   tag: string,
   component: C,
@@ -650,131 +619,11 @@ export function defineWidget<C extends Component.Mountable.Any>(
 ): C {
   registerWidgetMeta(tag, options);
   invalidateMetaVersion(tag);
-
-  if (isLeafDocument()) {
-    if (Object.keys(registry).length > 0 && !Object.hasOwn(registry, tag)) {
-      const error = new Error(
-        `leaf: defineWidget("${tag}") called for a tag absent from registry.json`,
-      );
-      mounted()?.reportPageError(error, `undeclared widget <${tag}>`);
-    }
-    return component;
+  if (Object.keys(registry).length > 0 && !Object.hasOwn(registry, tag)) {
+    const error = new Error(
+      `leaf: defineWidget("${tag}") called for a tag absent from registry.json`,
+    );
+    mounted().reportPageError(error, `undeclared widget <${tag}>`);
   }
-
-  // Portable plain-page mode: custom element host IS `<tag>`, mounting `component`
-  // inner contents directly without recursive self-mounting.
-  if (typeof customElements !== "undefined" && !customElements.get(tag)) {
-    const PortableBox = wrapSeatedBox(tag, component);
-
-    class PortableWidgetElement extends HTMLElement {
-      #scope: Scope.Closeable | null = null;
-      #root: Renderer.Root<any, any, any> | null = null;
-      #authored: readonly SourceNode[] | null = null;
-      #value: unknown = undefined;
-      #hasValue = false;
-
-      get value(): unknown {
-        return this.#value;
-      }
-
-      set value(next: unknown) {
-        this.#value = next;
-        this.#hasValue = true;
-        this.#root?.setProps(this.#boxProps());
-      }
-
-      #boxProps() {
-        const attrs: Record<string, string> = {};
-        for (const { name, value } of this.attributes) attrs[name] = value;
-        const innerProps: Record<string, unknown> = {
-          id: this.id,
-          attrs: Object.freeze(attrs),
-          children: this.#authored ?? [],
-          exhibit: false,
-          surface: "page" as const,
-          scope: "page",
-        };
-        if (this.#hasValue) innerProps.value = this.#value;
-        return {
-          innerProps,
-          quietWords: "",
-          flow: this.hasAttribute("data-lf-flow"),
-          authoredChildren: this.#authored ?? [],
-          onSettled: () => {
-            keeps(this, "data-lf-failed", null);
-            keeps(this, "data-lf-rendered", "");
-          },
-          onFailure: (cause: unknown) => {
-            keeps(this, "data-lf-rendered", null);
-            keeps(this, "data-lf-failed", "");
-            reportFailure(this, Cause.isCause(cause) ? Cause.squash(cause) : cause);
-          },
-          onEmit: (event: { readonly _tag: string }) => emitAt(this, event),
-        };
-      }
-
-      connectedCallback() {
-        if (this.#scope) return;
-        if (Object.hasOwn(this, "value")) {
-          const preUpgrade = (this as unknown as { value: unknown }).value;
-          delete (this as unknown as { value?: unknown }).value;
-          this.#value = preUpgrade;
-          this.#hasValue = true;
-        }
-        if (!this.#authored) {
-          this.#authored = walkSource(this, {
-            declarations: {},
-            allowHyphenated: true,
-          });
-        }
-        if (!this.#hasValue) {
-          const pre = this.querySelector(":scope > pre");
-          if (pre) {
-            this.#value = pre.textContent ?? "";
-            this.#hasValue = true;
-          }
-        }
-        const scope = Scope.makeUnsafe();
-        this.#scope = scope;
-        this.replaceChildren();
-        const mountedRoot = mountRoot(
-          PortableBox as never,
-          this.#boxProps() as never,
-          this,
-          {
-            key: `portable:${tag}:${this.id || Math.random().toString(36).slice(2)}`,
-          },
-        ) as unknown as Effect.Effect<
-          Renderer.Root<any, any, any>,
-          never,
-          LeafServices | PresentationHost | Scope.Scope
-        >;
-        this.#root = Effect.runSync(
-          mountedRoot.pipe(
-            Effect.provideService(PresentationHost, () => Effect.void),
-            Scope.provide(scope),
-            leafServices(this),
-          ),
-        );
-      }
-
-      disconnectedCallback() {
-        const scope = this.#scope;
-        if (!scope) return;
-        // Defer disposal one microtask so reparenting (`parent.append(el)`) keeps local
-        // Effect UI state and never re-runs `init`.
-        queueMicrotask(() => {
-          if (this.isConnected || this.#scope !== scope) return;
-          this.#scope = null;
-          this.#root = null;
-          this.removeAttribute("data-lf-rendered");
-          this.removeAttribute("data-lf-failed");
-          void Effect.runFork(Scope.close(scope, Exit.void));
-        });
-      }
-    }
-    customElements.define(tag, PortableWidgetElement);
-  }
-
   return component;
 }

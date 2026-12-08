@@ -6,10 +6,11 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawAuthored,
+  drawSource,
   widgetProps,
   type SourceElement,
 } from "/runtime/effect-widget.js";
+import { contents } from "/runtime/lib/effect-helpers.js";
 import { WorktreeSummaryReport, WorktreeSummaryShare } from "./lf-worktree.js";
 
 const ScopeMsg = UiSchema.TaggedEnum({
@@ -77,9 +78,9 @@ export const WorktreeDiffs = Html.component({
       additions += report.additions;
       deletions += report.deletions;
     }
-    // The overview stands before the authored members inside display: contents boxes, so
-    // it and every `<lf-worktree>` are items of the collection's one grid.
-    return h.div.style({ display: "contents" }).children(
+    // The overview stands directly before the authored members via `contents`, so it and
+    // every `<lf-worktree>` are direct items of the collection's one grid.
+    return contents(h, [
       h.div
         .class("lf-worktree-overview")
         .attr("data-lf-gen", "1")
@@ -115,9 +116,9 @@ export const WorktreeDiffs = Html.component({
         onEmit: {
           Collected: ({ reports }) => WorktreeDiffsMsg.CollectedWorktrees({ reports }),
         },
-        view: () => drawAuthored(h, children),
+        view: () => contents(h, drawSource(h, children)),
       }),
-    );
+    ]);
   },
 });
 

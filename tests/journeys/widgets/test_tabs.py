@@ -39,7 +39,7 @@ def test_a_side_list_workspace_scrolls_its_list_and_its_item_apart(browser, serv
     page = open_page(browser, serve(source))
     resized(page, 1280, 720)
     state = """() => {
-      const strip = document.querySelector('#queue > [data-lf-gen] .lf-tabstrip');
+      const strip = document.querySelector('#queue > .lf-tabstrip');
       const item = document.querySelector('#queue lf-tab:not([hidden])');
       const selected = strip.querySelector('[aria-selected="true"]').getBoundingClientRect();
       const room = strip.getBoundingClientRect();
@@ -102,7 +102,7 @@ def test_a_side_list_workspace_scrolls_its_list_and_its_item_apart(browser, serv
     resized(page, 890, 600)
     page.wait_for_function(
         """() => {
-          const bar = document.querySelector('#queue > [data-lf-gen] .lf-tabbar').getBoundingClientRect();
+          const bar = document.querySelector('#queue > .lf-tabbar').getBoundingClientRect();
           const item = document.querySelector('#queue lf-tab:not([hidden])').getBoundingClientRect();
           return bar.width > 0 && bar.right > item.left + 1 && item.top >= bar.bottom - 1;
         }"""
@@ -150,7 +150,7 @@ def test_root_tabs_switch_views_without_moving_the_strip_and_follow_history(
     def stuck_at_start(panel):
         geometry = page.evaluate(
             """selector => {
-          const strip = document.querySelector('#root-tabs > [data-lf-gen] .lf-tabstrip');
+          const strip = document.querySelector('#root-tabs > .lf-tabstrip');
           return {
             panel: document.querySelector(selector).getBoundingClientRect().top,
             strip: strip.getBoundingClientRect().toJSON(),
@@ -272,7 +272,7 @@ def test_parts_switch_without_moving_the_list_and_follow_history(browser, serve)
     plan = tabs.get_by_role("tab", name="Plan", exact=True)
     evidence = tabs.get_by_role("tab", name="Evidence", exact=True)
     summary = tabs.get_by_role("tab", name="Summary", exact=True)
-    strip = page.locator("#root-parts > [data-lf-gen] .lf-tabstrip")
+    strip = page.locator("#root-parts > .lf-tabstrip")
 
     def switch(tab):
         before = strip.bounding_box()
@@ -443,15 +443,15 @@ def test_a_strip_marks_its_open_tab_by_the_way_it_runs(browser, serve):
     for source, strip in ((ROOT_PARTS_PAGE, "#root-parts"), (queue, "#queue")):
         page = open_page(browser, serve(source))
         resized(page, 1280, 720)
-        column = page.locator(f"{strip} > [data-lf-gen] .lf-tabstrip").evaluate(mark)
+        column = page.locator(f"{strip} > .lf-tabstrip").evaluate(mark)
         assert column["flow"] == "column", column
         assert column["filled"] and column["contoured"], column
         assert column["rule"] == 0 and column["nameRule"] == 0, column
         resized(page, 390, 800)
         # Below 44rem both a page of parts and a side list keep their vertical column
         # inside the overlay popover drawer.
-        page.locator(f"{strip} > [data-lf-gen] .lf-tabbar-toggle").click()
-        drawer = page.locator(f"{strip} > [data-lf-gen] .lf-tabstrip").evaluate(mark)
+        page.locator(f"{strip} > .lf-tabbar .lf-tabbar-toggle").click()
+        drawer = page.locator(f"{strip} > .lf-tabstrip").evaluate(mark)
         assert drawer["flow"] == "column", drawer
         assert drawer["filled"] and drawer["contoured"], drawer
         assert drawer["rule"] == 0 and drawer["nameRule"] == 0, drawer
@@ -460,12 +460,12 @@ def test_a_strip_marks_its_open_tab_by_the_way_it_runs(browser, serve):
     # open tab's rule.
     page = open_page(browser, serve(ROOT_TABS_PAGE))
     resized(page, 390, 800)
-    row = page.locator("#root-tabs > [data-lf-gen] .lf-tabstrip").evaluate(mark)
+    row = page.locator("#root-tabs > .lf-tabstrip").evaluate(mark)
     assert row["flow"] == "row", row
     assert not row["filled"] and not row["contoured"], row
     assert row["rule"] == 2 and row["ruleInk"] and row["nameRule"] == 2, row
     page.emulate_media(forced_colors="active")
-    ruled = page.locator("#root-tabs > [data-lf-gen] .lf-tabstrip").evaluate(
+    ruled = page.locator("#root-tabs > .lf-tabstrip").evaluate(
         """strip => {
           const ground = getComputedStyle(strip).backgroundColor;
           const line = strip.querySelector('.lf-tab-selection');
@@ -687,7 +687,7 @@ def test_a_workspace_inside_parts_flows_when_its_part_or_root_font_is_narrow(
         return target.evaluate("""() => {
           const part = document.getElementById("ws-part");
           const head = document.getElementById("ws-head");
-          const bar = document.querySelector("#root-parts > [data-lf-gen] .lf-tabbar");
+          const bar = document.querySelector("#root-parts > .lf-tabbar");
           return {
             partHeight: Math.round(part.getBoundingClientRect().height),
             fullHeight: getComputedStyle(part).getPropertyValue("--lf-full-height").trim(),

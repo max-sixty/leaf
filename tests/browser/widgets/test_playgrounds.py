@@ -167,7 +167,7 @@ def _serve_contributor(serve, source=CONTRIBUTOR_PAGE):
 def _field_values(playground):
     return playground.evaluate("""root => {
       const values = {};
-      const ownForm = root.querySelector(':scope > [data-lf-gen] > form.lf-playground-split');
+      const ownForm = root.querySelector(':scope > form.lf-playground-split');
       const controls = [...root.querySelectorAll('input[name], select[name], textarea[name]')]
         .filter(el => {
           const form = el.closest('form');

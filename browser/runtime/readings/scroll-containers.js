@@ -1,6 +1,5 @@
-/* Compiled from scroll-containers.ts by build/typescript.mjs; edit that file. */ /* Mechanical scroll ancestry, with a host's reading-region lookup where installed.
-   A plain document names its native overflow boxes; Leaf substitutes its declared
-   reading regions without changing the landing arithmetic or fixed-box boundary. An
+/* Compiled from scroll-containers.ts by build/typescript.mjs; edit that file. */ /* Mechanical scroll ancestry: the reading region scrolling a node, then each box
+   scrolling that region, out to the page (reading-regions.js, `scrollerFor`). An
    edge is read and put back across that ancestry (`edgeAt`, `returnTo`), for a hold
    and a landing alike. Native input chains its scroll along it (`scrollChainOf`), so
    the box an input scrolls is read here too (`inputScroller`). A box Leaf anchors also
@@ -20,6 +19,7 @@
    moves, whose events fold into those the glide sends every frame. */
 import { inputs } from "../base/inputs.js";
 import { isElement, renderedParent } from "../lib/shadow-tree.js";
+import { scrollerFor } from "./reading-regions.js";
 import { anchorHolder, anchorNamed } from "../dom/css-anchors.js";
 import { scrollAxes } from "../dom/element-axes.js";
 import {
@@ -43,26 +43,10 @@ import {
   seenRect,
   shownBox,
   shownWindow,
-  userScrollport,
 } from "../dom/geometry.js";
 import { shifted } from "../lib/rect.js";
 
 
-
-let lookup                                             = (node) => {
-  for (
-    let at = node instanceof Element ? node : node?.parentElement;
-    at;
-    at = renderedParent(at)
-  ) {
-    if (at === pageScroller || userScrollport(getComputedStyle(at).overflowY))
-      return at;
-  }
-  return pageScroller;
-};
-export function installScrollerLookup(read               ) {
-  lookup = read;
-}
 
 // Every box that scrolls a node as part of its content, innermost first: its region's
 // scroller, then the box scrolling that one, out to the page. A move the inner box
@@ -88,8 +72,8 @@ function* scrollersFrom(
   own         ,
 )                                {
   if (!node) return;
-  let box = own ? lookup(node) : lookup(renderedParent(node));
-  for (; ; box = lookup(renderedParent(box))) {
+  let box = own ? scrollerFor(node) : scrollerFor(renderedParent(node));
+  for (; ; box = scrollerFor(renderedParent(box))) {
     for (let at                 = node; at !== box; at = renderedParent(at))
       if (!at || fixedInWindow(at)) return;
     yield box;

@@ -35,11 +35,11 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawAuthored,
   drawSource,
   widgetProps,
 
 } from "/runtime/effect-widget.js";
+import { contents } from "/runtime/lib/effect-helpers.js";
 import {
   focusDestination,
   growthIsSeen,
@@ -464,12 +464,13 @@ export const SampleComponent = Html.component({
     const { template, markup, label, asWindow, threadTarget, templateNode } =
       sampleMeta(h.props);
     if (template === null) {
-      return drawAuthored(h, h.props.children ?? []);
+      return contents(h, drawSource(h, h.props.children ?? []));
     }
     const effectiveTarget = hasCommandTarget ? commandTarget : threadTarget;
     const loading = loadState === "loading";
     return h.div
       .class("lf-sample-shell")
+      .attr("data-lf-gen", "1")
       .attr("data-lf-load-state", loadState)
       .onMount(HostCommands({}))
       .children(

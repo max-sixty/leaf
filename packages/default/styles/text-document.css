@@ -31,9 +31,7 @@ lf-text-document .lf-text-document-view {
 lf-text-document figcaption,
 html[data-lf-interactive]
   lf-text-document:not(
-    :has(
-      > [data-lf-gen] > .lf-text-document-host > .lf-text-document-view:not([hidden])
-    ),
+    :has(> .lf-text-document-view:not([hidden])),
     :has(> .lf-error)
   )::before {
   max-inline-size: none;
@@ -192,8 +190,7 @@ lf-text-document .lf-text-document-run:only-child {
    text's height. Without the runtime, as in a page read with scripts off, the `<pre>`
    shows its text, and a drawing that failed shows it beside the failure. */
 lf-text-document .lf-text-document-view[hidden],
-lf-text-document[data-lf-rendered] > pre,
-lf-text-document[data-lf-rendered] > [data-lf-authored] > pre {
+lf-text-document[data-lf-rendered] > pre {
   display: none;
 }
 @media screen {
@@ -218,9 +215,7 @@ lf-text-document[data-lf-rendered] > [data-lf-authored] > pre {
   }
   html[data-lf-interactive]
     lf-text-document:not(
-      :has(
-        > [data-lf-gen] > .lf-text-document-host > .lf-text-document-view:not([hidden])
-      ),
+      :has(> .lf-text-document-view:not([hidden])),
       :has(> .lf-error)
     ) {
     border: 1px solid var(--lf-code-border);
@@ -233,9 +228,7 @@ lf-text-document[data-lf-rendered] > [data-lf-authored] > pre {
     &:not([label])::before {
       content: attr(source);
     }
-    & > pre,
-    & > [data-lf-authored] > pre,
-    & > [data-lf-gen] > .lf-text-document-host > [data-lf-authored] > pre {
+    & > pre {
       display: none;
     }
     &::after {
@@ -250,17 +243,11 @@ lf-text-document[data-lf-rendered] > [data-lf-authored] > pre {
        strip's room where it has tabs and to the bound, so its words read before the
        module draws, and its box then changes only by how far the drawn reading's
        height differs from the source's. */
-    &:has(
-      > pre,
-      > [data-lf-authored] > pre,
-      > [data-lf-gen] > .lf-text-document-host > [data-lf-authored] > pre
-    ) {
+    &:has(> pre) {
       &::after {
         content: none;
       }
-      & > pre,
-      & > [data-lf-authored] > pre,
-      & > [data-lf-gen] > .lf-text-document-host > [data-lf-authored] > pre {
+      & > pre {
         display: block;
         box-sizing: border-box;
         max-block-size: var(--lf-bound, 28rem);
@@ -268,14 +255,8 @@ lf-text-document[data-lf-rendered] > [data-lf-authored] > pre {
         overflow: hidden;
       }
     }
-    &[preview]:has(
-        > pre,
-        > [data-lf-authored] > pre,
-        > [data-lf-gen] > .lf-text-document-host > [data-lf-authored] > pre
-      ) {
-      & > pre,
-      & > [data-lf-authored] > pre,
-      & > [data-lf-gen] > .lf-text-document-host > [data-lf-authored] > pre {
+    &[preview]:has(> pre) {
+      & > pre {
         max-block-size: calc(var(--lf-tabstrip-h) + var(--lf-bound, 28rem));
         padding-block-start: calc(var(--lf-tabstrip-h) + var(--lf-sp-4));
       }
@@ -407,9 +388,6 @@ lf-text-document iframe.lf-text-document-preview {
    doesn't inherit. */
 @media screen {
   @container style(--lf-full-height: 1) {
-    lf-text-document .lf-text-document-host {
-      --lf-full-height: inherit;
-    }
     lf-text-document[data-lf-bound],
     lf-text-document .lf-text-document-view,
     lf-text-document .lf-text-document-view > .lf-text-document-listing,

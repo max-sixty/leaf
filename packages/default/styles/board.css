@@ -51,31 +51,31 @@ lf-board {
 }
 lf-board:has(
   > lf-column:nth-of-type(2),
-  > [data-lf-gen] > [data-lf-authored] > lf-column:nth-of-type(2)
+  > [data-lf-authored] > lf-column:nth-of-type(2)
 ) {
   --lf-board-columns: 2;
 }
 lf-board:has(
   > lf-column:nth-of-type(3),
-  > [data-lf-gen] > [data-lf-authored] > lf-column:nth-of-type(3)
+  > [data-lf-authored] > lf-column:nth-of-type(3)
 ) {
   --lf-board-columns: 3;
 }
 lf-board:has(
   > lf-column:nth-of-type(4),
-  > [data-lf-gen] > [data-lf-authored] > lf-column:nth-of-type(4)
+  > [data-lf-authored] > lf-column:nth-of-type(4)
 ) {
   --lf-board-columns: 4;
 }
 lf-board:has(
   > lf-column:nth-of-type(5),
-  > [data-lf-gen] > [data-lf-authored] > lf-column:nth-of-type(5)
+  > [data-lf-authored] > lf-column:nth-of-type(5)
 ) {
   --lf-board-columns: 5;
 }
 lf-board:has(
   > lf-column:nth-of-type(6),
-  > [data-lf-gen] > [data-lf-authored] > lf-column:nth-of-type(6)
+  > [data-lf-authored] > lf-column:nth-of-type(6)
 ) {
   --lf-board-columns: 6;
 }
@@ -104,7 +104,7 @@ lf-board[data-lf-rendered] {
   overflow-x: visible;
   scroll-snap-type: none;
 }
-lf-board > [data-lf-gen] > .lf-board-scroll {
+lf-board > .lf-board-scroll {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
@@ -255,13 +255,8 @@ lf-card {
     block-size: var(--lf-grip-block);
     margin-block-start: calc(var(--lf-grip-inset) - var(--lf-card-inset-block));
   }
-  @scope (lf-card) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
-    :where(lf-card):scope > :not(:first-child, [data-lf-gen]:first-child + *),
-    :scope
-      :where([data-lf-authored])
-      > :not(:first-child, [data-lf-gen]:first-child + *) {
-      clear: right;
-    }
+  lf-card > :not([data-lf-gen], :nth-child(1 of :not([data-lf-gen]))) {
+    clear: right;
   }
 }
 /* A card's title is the <strong> its author writes in it; its `label` is its name, which
@@ -269,17 +264,13 @@ lf-card {
    author wrote it. Otherwise a title margin is trimmed only where no element follows it
    (the frame's trim reads a plain sentence's title as the card's last block), and a
    paragraph's margin sets its prose lower than a sentence's. */
-@scope (lf-card) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
-  :where(lf-card):scope > strong,
-  :scope :where([data-lf-authored]) > strong {
-    display: block;
-    font: var(--lf-font-title);
-    margin: 0;
-  }
-  :where(lf-card):scope > strong + p,
-  :scope :where([data-lf-authored]) > strong + p {
-    margin-block-start: 0;
-  }
+lf-card > strong {
+  display: block;
+  font: var(--lf-font-title);
+  margin: 0;
+}
+lf-card > strong + p {
+  margin-block-start: 0;
 }
 /* A dragged card stands as the slot the drop would fill. */
 lf-card.lf-ghost {

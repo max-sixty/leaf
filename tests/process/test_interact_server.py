@@ -3683,7 +3683,11 @@ def test_every_event_door_refusal_is_final_and_read_refusals_name_the_attempt(
             "invalid JSON",
         ),
         ("a body that is not JSON", b"{not json", "invalid JSON"),
-        ("a body that is not an object", b"[1, 2]", "request body must be a JSON object"),
+        (
+            "a body that is not an object",
+            b"[1, 2]",
+            "request body must be a JSON object",
+        ),
         (
             "a body nested past the door's bound",
             json.dumps(

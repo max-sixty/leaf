@@ -14,6 +14,7 @@ from journeys.test_render_margin import (
     _seed_card_threads,
 )
 from playwright.sync_api import expect
+from render_cases_interaction import live_url
 from render_cases_navigation import (
     go_to_address,
 )
@@ -25,6 +26,8 @@ from render_harness import (
     panel_settled,
     resized,
     sending,
+    stamp_page,
+    wait_for_revision,
     write,
 )
 
@@ -156,7 +159,7 @@ def test_a_decision_undone_leaves_every_suggestion_pin_where_it_stood(browser, s
 
 def test_margin_target_pointer_ownership_ends_with_its_host(browser, serve):
     """Replacing a hovered margin host cannot transfer its pointer ownership."""
-    page = open_page(browser, serve(MARGIN_ACTIONS_PAGE))
+    page = open_page(browser, live_url(serve(MARGIN_ACTIONS_PAGE)))
     resized(page, 1280, 720)
     margins_laid_out(page)
     target = page.locator("#s-replace")
@@ -170,15 +173,22 @@ def test_margin_target_pointer_ownership_ends_with_its_host(browser, serve):
     page.mouse.move(pointer["x"], pointer["y"])
     expect(target).to_have_attribute("data-lf-traced", "")
 
-    suggestion = target.element_handle()
+    # Leaf's tree owns the authored DOM, so the suggestion leaves and comes back
+    # through revisions: one without it, which takes its host away, then one that
+    # puts it back elsewhere, under a host of its own.
     old_host = host.element_handle()
-    assert suggestion is not None and old_host is not None
-    suggestion.evaluate("node => node.remove()")
+    assert old_host is not None
+    source = (serve.page_dir / "index.html").read_text()
+    suggestion = re.search(r'<lf-suggestion id="s-replace">.*?</lf-suggestion>', source)
+    assert suggestion is not None
+    without = source.replace(suggestion.group(0), "")
+    wait_for_revision(page, stamp_page(serve.page_dir, without, "without")["revision"])
     page.wait_for_function("old => !old.isConnected", arg=old_host)
-    page.evaluate(
-        "node => document.querySelector('#s-crowded').before(node)",
-        suggestion,
+    moved = without.replace(
+        '<lf-suggestion id="s-crowded">',
+        suggestion.group(0) + ' <lf-suggestion id="s-crowded">',
     )
+    wait_for_revision(page, stamp_page(serve.page_dir, moved, "moved")["revision"])
     # A new margin row is hidden until layout places it (annotation-theme.css), and
     # plain checkVisibility() counts a hidden row as shown.
     page.wait_for_function(
@@ -191,10 +201,6 @@ def test_margin_target_pointer_ownership_ends_with_its_host(browser, serve):
             !(box.left < x && x < box.right && box.top < y && y < box.bottom);
         }""",
         arg=pointer,
-    )
-    assert page.evaluate(
-        "old => document.querySelector('[data-lf-margin-for=\"s-replace\"]') !== old",
-        old_host,
     )
     expect(
         target,

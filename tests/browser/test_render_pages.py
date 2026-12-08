@@ -168,7 +168,7 @@ def test_sort_source_lights_the_line_each_step_runs_and_holds_under_the_reader(
     url = serve(named_source("rust-sort"))
     page = open_page(browser, url, context=context)
     # The end of the first step that runs insert_head's first test, of the first that
-    # chooses a merge's direction, and of the last step.
+    # chooses a merge's direction, of the last step, and of the second.
     times = page.evaluate(
         """async () => {
           const imports = JSON.parse(document.querySelector('script[type="importmap"]').textContent).imports;
@@ -180,6 +180,7 @@ def test_sort_source_lights_the_line_each_step_runs_and_holds_under_the_reader(
             insert: end(steps.find(step => step.line === 'ih-test')),
             merge: end(steps.find(step => step.line === 'm-choose')),
             last: end(steps.at(-1)),
+            second: end(steps[1]),
           };
         }"""
     )
@@ -270,34 +271,47 @@ def test_sort_source_lights_the_line_each_step_runs_and_holds_under_the_reader(
     assert 0 < held == pane.evaluate("element => element.scrollTop")
 
     # An arrival moves nothing. On the page as it opens, with no hand yet in the pane,
-    # a block drawn below the pane's view is handed its first line, as a plain host
-    # hands it: it marks the line and leaves the pane where it stood, and follows from
+    # a revision draws a block below the pane's view that follows the film, at a line
+    # it quotes: it marks the line and leaves the pane where it stood, and follows from
     # the next.
-    page = open_page(browser, url, context=context)
+    page = open_page(browser, live_url(url), context=context)
+    scrub = page.locator("#sort-film .sort-scrub")
     pane = page.locator("#sort-source")
-    held = pane.evaluate(
-        """pane => {
-          const block = document.createElement('lf-code');
-          block.id = 'code-arrival';
-          block.append(Object.assign(document.createElement('pre'), {textContent: 'one\\ntwo\\nthree\\n'}));
-          pane.append(block);
-          return pane.scrollTop;
-        }"""
+    expect(page.locator("#code-merge-sort [data-lf-at]")).to_have_attribute(
+        "data-lf-line", "1550"
     )
+    source = (serve.page_dir / "index.html").read_text()
+    end_of_source = "            </section>\n          </div>\n        </lf-pane>"
+    assert source.count(end_of_source) == 1
+    block = "".join(f"line {number}\n" for number in range(1548, 1560))
+    (serve.page_dir / "index.html").write_text(
+        source.replace(
+            end_of_source,
+            "            </section>\n"
+            f'<lf-code id="code-arrival" for="sort-film" lines="1548-1559"><pre>{block}</pre></lf-code>\n'
+            "          </div>\n        </lf-pane>",
+        )
+    )
+    told(page)
     arrival = page.locator("#code-arrival")
-    expect(arrival.locator(".lf-code-line")).to_have_count(3)
-    arrival.evaluate("block => { block.playhead = '2'; }")
-    expect(arrival.locator("[data-lf-at]")).to_have_attribute("data-lf-line", "2")
+    expect(arrival.locator(".lf-code-line")).to_have_count(12)
+    expect(arrival.locator("[data-lf-at]")).to_have_attribute("data-lf-line", "1550")
     rendered(page)
     assert pane.evaluate(
         """pane => ({
           below: pane.querySelector('#code-arrival [data-lf-at]').getBoundingClientRect().top >= pane.getBoundingClientRect().bottom,
           top: pane.scrollTop,
         })"""
-    ) == {"below": True, "top": held}
-    arrival.evaluate("block => { block.playhead = '3'; }")
-    expect(arrival.locator("[data-lf-at]")).to_have_attribute("data-lf-line", "3")
+    ) == {"below": True, "top": 0}
+    # The film's next line is one the first excerpt quotes too; drawn, it would take
+    # the pane there.
+    page.locator("#code-merge-sort").evaluate(
+        "block => { block.style.display = 'none'; }"
+    )
+    seek(times["second"])
+    expect(arrival.locator("[data-lf-at]")).to_have_attribute("data-lf-line", "1555")
     expect(arrival.locator("[data-lf-at]")).to_be_in_viewport(ratio=1)
+    assert pane.evaluate("element => element.scrollTop") > 0
 
 
 def test_sort_film_fits_its_pane_where_the_panes_stand_side_by_side(browser, serve):

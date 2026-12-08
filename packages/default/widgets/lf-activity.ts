@@ -515,6 +515,7 @@ export const Activity = Html.component({
           )
         : h.div;
     return h.div
+      .attr("data-lf-gen", "1")
       .style({ display: "contents" })
       .onMount(sync)
       .children(

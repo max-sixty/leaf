@@ -71,7 +71,7 @@ const RANKED = "h1, h2, h3, h4, h5, h6";
 const HEADING = `${RANKED}, hgroup`;
 const SUMMARY = ".lf-lede, .gist";
 const WHOLE = "table, figure, details";
-const STANDS = "script, style, template, [data-lf-gen]:not([data-lf-seat])";
+const STANDS = "script, style, template, [data-lf-gen]";
 const FOLDED = "data-lf-dial-folded";
 const OPENED = "data-lf-dial-opened";
 const PARTIAL = "data-lf-partial";
@@ -773,10 +773,8 @@ const DepthRadioRef = Html.ref("Dial.depth-radio", "button");
 
 const dialOf = (node         ) => {
   const host = node.closest             ("lf-dial") ;
-  const content =
-    host.querySelector             (":scope > [data-lf-seat] .lf-dial-content") ?? host;
-  const bar =
-    host.querySelector             (":scope > [data-lf-seat] .lf-dial-bar") ?? host;
+  const content = host.querySelector             (":scope .lf-dial-content") ?? host;
+  const bar = host.querySelector             (":scope .lf-dial-bar") ?? host;
   return { host, bar, scope: content };
 };
 

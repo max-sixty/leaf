@@ -7,6 +7,7 @@ import {
   Component,
   Effect,
   Equivalence,
+  Html,
   Queue,
   Schema,
   Stream,
@@ -49,3 +50,21 @@ export const listenEvents = <Msg>(
 
 /** Silent completion mapper for `HtmlCommand` calls that report no message. */
 export const noop = () => Component.noop;
+
+/** Several nodes drawn where a view would draw one, without adding a wrapper element:
+ *  `Contents(h, { slots: { content: [...] } })`. */
+export const Contents = Html.component({
+  name: "leaf/Contents",
+  model: Schema.Null,
+  message: Schema.Never,
+  slots: ["content"],
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => h.slots.content,
+});
+
+/** Return several nodes directly where a component `view` would draw one, with no
+ *  wrapper element in the DOM and no casts at the call site. */
+export const contents = <Msg>(h: Html.H<Msg>, children: readonly unknown[]): never =>
+  Contents(h as never, { slots: { content: children as never } }) as never;

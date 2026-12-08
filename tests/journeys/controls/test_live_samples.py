@@ -17,9 +17,9 @@ def test_the_gutter_shows_while_keys_go_to_the_sample(browser, serve):
     Only the Tab rings the frame, as it would any control."""
     page = open_page(browser, serve(LIVE_SAMPLES_PAGE))
     sample = page.locator("#first-practice")
-    expect(
-        sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
-    ).to_have_attribute("data-lf-load-state", "ready")
+    expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     gutter = sample.locator(".lf-sample-exhibit")
     resting = gutter.evaluate("el => getComputedStyle(el).borderLeftColor")
     ring_ink = page.evaluate(RING_INK)
@@ -135,9 +135,9 @@ def test_reading_keys_page_on_from_a_sample_to_its_page(browser, serve):
     page.emulate_media(reduced_motion="reduce")
     resized(page, 1200, 800)
     block = page.locator("#block")
-    expect(
-        block.locator(":scope > [data-lf-seat] > .lf-sample-shell")
-    ).to_have_attribute("data-lf-load-state", "ready")
+    expect(block.locator(":scope > .lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     child = block.locator("iframe").element_handle().content_frame()
     assert child.evaluate("() => document.scrollingElement.scrollHeight <= innerHeight")
     child.locator("#child-text").click()
@@ -148,9 +148,9 @@ def test_reading_keys_page_on_from_a_sample_to_its_page(browser, serve):
     page.wait_for_function("below => scrollY < below", arg=below)
 
     window = page.locator("#window")
-    expect(
-        window.locator(":scope > [data-lf-seat] > .lf-sample-shell")
-    ).to_have_attribute("data-lf-load-state", "ready")
+    expect(window.locator(":scope > .lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     window.get_by_role("button", name="Full view", exact=True).click()
     inside = window.locator("iframe").element_handle().content_frame()
     inside.locator("#line-59").click()

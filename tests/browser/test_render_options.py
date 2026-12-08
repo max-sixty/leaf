@@ -1135,7 +1135,7 @@ def test_an_option_card_trims_the_margins_of_its_first_and_last_blocks(browser, 
             )
         ),
     )
-    expect(page.locator("#card [data-lf-authored] > #last")).to_be_attached()
+    expect(page.locator("#card > #last")).to_be_attached()
     gaps = page.locator("#card").evaluate(
         """card => {
             const box = card.getBoundingClientRect();
@@ -1174,7 +1174,7 @@ def test_an_option_whose_words_a_reference_follows_trims_its_last_block(browser,
             )
         ),
     )
-    expect(page.locator("#card [data-lf-authored] > #last")).to_be_attached()
+    expect(page.locator("#card > #last")).to_be_attached()
     margin = page.locator("#last").evaluate(
         "last => getComputedStyle(last).marginBlockEnd"
     )
@@ -1772,7 +1772,8 @@ def test_a_group_marks_its_arity_and_its_rows_keep_their_column_and_words(
         # screen at all, and that nothing else is standing in for it.
         room = """() => {
                     const code = document.querySelector('#job-mounts code');
-                    const text = code.previousSibling;   // "Replace the "
+                    const prev = code.previousSibling;
+                    const text = prev.nodeType === 3 ? prev : prev.firstChild;   // "Replace the "
                     const range = (from, to) => {
                       const r = document.createRange();
                       r.setStart(text, from); r.setEnd(text, to);
@@ -1890,16 +1891,8 @@ def test_a_nested_obligation_keeps_its_own_arity_and_commands(browser, serve, su
         )
         # And the outer group's own marks are unaffected by the group standing inside one of
         # its options: the mark on #out-drill is the outer question's, not the inner one's.
-        assert (
-            page.locator("#out-drill > div > [data-lf-form] > .lf-pick").evaluate(
-                corner
-            )
-            < 0.5
-        )
-        assert (
-            page.locator("#out-keys > div > [data-lf-form] > .lf-pick").evaluate(corner)
-            < 0.5
-        )
+        assert page.locator("#out-drill > .lf-pick").evaluate(corner) < 0.5
+        assert page.locator("#out-keys > .lf-pick").evaluate(corner) < 0.5
 
     with subtests.test("a nested obligation's commands belong only to it"):
         # An obligation projects commands from its answer source, but containment alone
@@ -1913,16 +1906,11 @@ def test_a_nested_obligation_keeps_its_own_arity_and_commands(browser, serve, su
         page.keyboard.press("m")
         expect(page.locator("#outer-decision")).to_be_focused()
         outer_hints = page.locator(
-            "#out-drill > div > [data-lf-form] > .lf-key-badge,"
-            " #out-keys > div > [data-lf-form] > .lf-key-badge"
+            "#out-drill > .lf-key-badge, #out-keys > .lf-key-badge"
         )
         expect(outer_hints).to_have_text(["1", "2"])
         expect(outer_hints.first).to_be_visible()
-        expect(
-            page.locator(
-                "#inner lf-option > div > [data-lf-form] > .lf-key-badge"
-            ).first
-        ).to_be_hidden()
+        expect(page.locator("#inner lf-option > .lf-key-badge").first).to_be_hidden()
         page.keyboard.press("2")
         expect(page.locator("#out-keys")).to_have_attribute("selected", "")
         expect(page.locator("#inner lf-option[selected]")).to_have_count(0)
@@ -1945,7 +1933,7 @@ def test_a_groups_done_key_presses_its_own_done(browser, serve):
     page.keyboard.press("2")
     expect(page.locator("#out-keys")).to_have_attribute("selected", "")
     round_trip(page)
-    own = "#outer > [data-lf-gen] lf-options-done:not(#outer [data-lf-authored] *)"
+    own = "#outer > div > lf-options-done"
     outer_done, inner_done = (
         page.locator(f"{own} .lf-done"),
         page.locator("#inner .lf-done"),
@@ -2213,9 +2201,10 @@ ROW_OPTIONS_PAGE = leaf_page(
 SELECT_ROW_WORDS = """el => {
   const words = document.createRange();
   words.selectNodeContents(
-    [...el.querySelector("[data-lf-authored]").childNodes].find(
-      (node) => node.nodeType === 3 && node.data.trim(),
-    ),
+    el.querySelector(':scope > [data-lf-authored="text"]')?.firstChild ??
+      [...el.childNodes].find(
+        (node) => node.nodeType === 3 && node.data.trim(),
+      ),
   );
   getSelection().removeAllRanges();
   getSelection().addRange(words);
@@ -2346,7 +2335,11 @@ def test_a_rows_block_reference_never_costs_its_words_a_line(browser, serve, sub
     page = open_page(browser, serve(source))
     lines = """option => {
       const words = document.createRange();
-      words.selectNodeContents(option.querySelector('[data-lf-authored]'));
+      const authored = [...option.childNodes].filter(
+        (n) => (n.nodeType === 3 ? n.data.trim() : !n.hasAttribute?.('data-lf-gen')),
+      );
+      words.setStartBefore(authored[0]);
+      words.setEndAfter(authored[authored.length - 1]);
       const height = () => words.getBoundingClientRect().height;
       const ref = option.querySelector('.lf-ref');
       const withRef = height();

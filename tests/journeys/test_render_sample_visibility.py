@@ -141,9 +141,9 @@ def test_a_turned_sample_reads_the_part_of_its_window_the_user_sees(browser, ser
             )
         ),
     )
-    expect(
-        page.locator("#turned > [data-lf-seat] > .lf-sample-shell")
-    ).to_have_attribute("data-lf-load-state", "ready")
+    expect(page.locator("#turned > .lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     frame = page.locator("#turned iframe")
     child = frame.element_handle().content_frame()
     child.wait_for_function("() => document.body?.hasAttribute('data-lf-presented')")

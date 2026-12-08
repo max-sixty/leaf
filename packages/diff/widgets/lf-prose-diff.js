@@ -283,56 +283,59 @@ export const ProseDiff = Html.component({
         ? "No changes"
         : `${model.changedBlocks} changed ${model.changedBlocks === 1 ? "block" : "blocks"}`;
 
-    return h.div.class("lf-prose-diff-frame").children(
-      ready
-        ? h.div
-            .key("head")
-            .class("lf-prose-diff-head")
-            .children(
-              h.div
-                .class("lf-prose-diff-title")
-                .children(
-                  title ? h.code.class("lf-prose-diff-name").children(title) : null,
-                  h.span.class("lf-prose-diff-summary").children(statusText),
-                ),
-              model.foldCount > 0
-                ? actionPress(
-                    h,
-                    "symbol",
-                    "lf-prose-diff-toggle",
-                    model.foldCount === 1
-                      ? `${model.expand ? "Expand" : "Collapse"} unchanged section`
-                      : `${model.expand ? "Expand" : "Collapse"} all ${model.foldCount} unchanged sections`,
-                    { action: model.expand ? "expand-all" : "collapse-all" },
-                  ).on("click", ProseDiffMessage.ClickedToggleAll())
-                : null,
-            )
-        : h.div
-            .key("waiting")
-            .class("lf-prose-diff-empty")
-            .children("Waiting for before and after text."),
-      h.div
-        .key("body")
-        .ref(BodyRef)
-        .class("lf-prose-diff-body lf-markdown-body")
-        .onMount(
-          RenderDiff({ beforeText, afterText }).pipe(
-            Mount.map((event) =>
-              event.kind === "cleared"
-                ? ProseDiffMessage.Cleared()
-                : event.kind === "rendered"
-                  ? ProseDiffMessage.Rendered({
-                      beforeText: event.beforeText,
-                      afterText: event.afterText,
-                      changedBlocks: event.changedBlocks,
-                      foldCount: event.foldCount,
-                      expand: event.expand,
-                    })
-                  : ProseDiffMessage.SyncedExpand({ expand: event.expand }),
+    return h.div
+      .class("lf-prose-diff-frame")
+      .attr("data-lf-gen", "1")
+      .children(
+        ready
+          ? h.div
+              .key("head")
+              .class("lf-prose-diff-head")
+              .children(
+                h.div
+                  .class("lf-prose-diff-title")
+                  .children(
+                    title ? h.code.class("lf-prose-diff-name").children(title) : null,
+                    h.span.class("lf-prose-diff-summary").children(statusText),
+                  ),
+                model.foldCount > 0
+                  ? actionPress(
+                      h,
+                      "symbol",
+                      "lf-prose-diff-toggle",
+                      model.foldCount === 1
+                        ? `${model.expand ? "Expand" : "Collapse"} unchanged section`
+                        : `${model.expand ? "Expand" : "Collapse"} all ${model.foldCount} unchanged sections`,
+                      { action: model.expand ? "expand-all" : "collapse-all" },
+                    ).on("click", ProseDiffMessage.ClickedToggleAll())
+                  : null,
+              )
+          : h.div
+              .key("waiting")
+              .class("lf-prose-diff-empty")
+              .children("Waiting for before and after text."),
+        h.div
+          .key("body")
+          .ref(BodyRef)
+          .class("lf-prose-diff-body lf-markdown-body")
+          .onMount(
+            RenderDiff({ beforeText, afterText }).pipe(
+              Mount.map((event) =>
+                event.kind === "cleared"
+                  ? ProseDiffMessage.Cleared()
+                  : event.kind === "rendered"
+                    ? ProseDiffMessage.Rendered({
+                        beforeText: event.beforeText,
+                        afterText: event.afterText,
+                        changedBlocks: event.changedBlocks,
+                        foldCount: event.foldCount,
+                        expand: event.expand,
+                      })
+                    : ProseDiffMessage.SyncedExpand({ expand: event.expand }),
+              ),
             ),
           ),
-        ),
-    );
+      );
   },
 });
 

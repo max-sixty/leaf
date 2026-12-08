@@ -3083,6 +3083,7 @@ function view(h   , props           , model           ) {
   const held = sourceOf(props);
   const compared = held !== null && held.before !== undefined;
   return h.div
+    .attr("data-lf-gen", "1")
     .style({ display: "contents" })
     .onMount(Contribute({ keys: keysOf(props, model, derived) }))
     .children(

@@ -312,6 +312,7 @@ export const Diagram = Html.component({
     const reserved = Number(h.props.attrs?.["data-height"]);
     return h.div
       .class("lf-diagram-drawing")
+      .attr("data-lf-gen", "1")
       .style(reserved > 0 ? { "--lf-diagram-reserved": `${reserved}px` } : {})
       .onMount(Paint({ source: sourceOf(h.props.value) }));
   },

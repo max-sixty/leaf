@@ -1280,7 +1280,7 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
     result = page.evaluate("""async () => {
       const host = document.querySelector('#mixed-rename-diff');
       // The diff's drawing, apart from the patch its author wrote after it.
-      const drawing = host.querySelector(':scope > [data-lf-seat]');
+      const drawing = host.querySelector(':scope > [data-lf-gen]');
       const renames = [...(drawing?.querySelectorAll('.lf-diff-metadata') ?? [])];
       const rename = renames[0];
       const quotedRename = renames[1];

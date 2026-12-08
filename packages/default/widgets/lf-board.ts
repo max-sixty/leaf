@@ -187,6 +187,7 @@ const BoardModel = Schema.Struct({
   asks: Schema.Number,
   // Latest `choice` value reported by each `<lf-card>` carrying `shows`.
   choices: Schema.Record(Schema.String, Schema.NullOr(Choice)),
+  rtl: Schema.Boolean,
 });
 type Model = typeof BoardModel.Type;
 
@@ -209,6 +210,7 @@ export const BoardMessage = UiSchema.TaggedEnum({
   CompletedRecordAction: {},
   // A `<lf-card>` reported its current bound `choice` through `BoardCardShare`.
   CardChoice: { card: Schema.String, choice: Schema.NullOr(Choice) },
+  DetectedRtl: { rtl: Schema.Boolean },
 });
 type Message = typeof BoardMessage.Type;
 
@@ -220,7 +222,7 @@ const REST = 120;
 
 const cardsOf = (host: Element) => [
   ...host.querySelectorAll<HTMLElement>(
-    ":scope > [data-lf-gen] > [data-lf-authored] > lf-column > lf-card",
+    ":scope > [data-lf-authored] > lf-column > lf-card",
   ),
 ];
 const cardsIn = (column: Element) => [
@@ -703,6 +705,7 @@ function buildFaces(
       movable: canMove,
       held: drag?.card === card.id,
       shows: Boolean(card.shows),
+      rtl: model.rtl,
       open: {
         grab: canMove && !holding,
         held: isLifted,
@@ -767,8 +770,10 @@ export const Board = Html.component({
     reveal: null,
     asks: 0,
     choices: {},
+    rtl: false,
   }),
   update: {
+    DetectedRtl: ($, { rtl }) => ($.model.rtl === rtl ? $.model : $.evolve({ rtl })),
     // One gesture at a time: a grab, or a pointer's press or drag, holds the board.
     PressedGrab: ($, { card }) => {
       const { props, model } = $;
@@ -951,6 +956,7 @@ export const Board = Html.component({
       exhibit,
       placement,
       hold: drag !== null,
+      heldCard: drag?.card ?? null,
       reveal: model.reveal,
       follow:
         pressing && pressed
@@ -1039,6 +1045,7 @@ const Show = Schema.Struct({
   exhibit: Schema.Boolean,
   placement: Schema.NullOr(Placement),
   hold: Schema.Boolean,
+  heldCard: Schema.NullOr(Schema.String),
   reveal: Schema.NullOr(Reveal),
   follow: Schema.NullOr(Follow),
 });
@@ -1068,6 +1075,7 @@ class BoardLight {
   #placement: Placement | null = null;
   #rects = new Map<string, { left: number; top: number }>();
   #revealed = 0;
+  #heldCard: string | null = null;
   #stops: (() => void)[] = [];
   #follow: Follow | null = null;
   #listening: AbortController | null = null;
@@ -1216,6 +1224,8 @@ class BoardLight {
     const first = !this.#shown;
     this.#shown = true;
     this.#holds(show.hold);
+    if (first && this.host.matches(":dir(rtl)"))
+      this.send(BoardMessage.DetectedRtl({ rtl: true }));
     if (first && !show.exhibit) {
       this.#hear();
       const observer = sizeObserver(() => this.#captureRects());
@@ -1238,6 +1248,17 @@ class BoardLight {
       this.#reveal(reveal);
     }
 
+    if (this.#heldCard !== show.heldCard) {
+      for (const id of [this.#heldCard, show.heldCard]) {
+        if (!id) continue;
+        const card = cardsOf(this.host).find((c) => c.id === id);
+        if (card)
+          gripOf(card)?.dispatchEvent(
+            new CustomEvent("lf-preview", { bubbles: true, composed: true }),
+          );
+      }
+      this.#heldCard = show.heldCard;
+    }
     this.#following(show.follow);
   }
 

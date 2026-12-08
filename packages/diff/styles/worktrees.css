@@ -209,12 +209,12 @@ lf-worktree-diffs lf-worktree + lf-worktree {
     margin-block-end: 0;
   }
 
-  :where(lf-worktree):scope > p,
+  :where(lf-worktree):scope > p:not([data-lf-gen]),
   :scope :where([data-lf-authored]) > p {
     margin-block: var(--lf-sp-2) var(--lf-sp-3);
   }
 
-  :where(lf-worktree):scope > aside,
+  :where(lf-worktree):scope > aside:not([data-lf-gen]),
   :scope :where([data-lf-authored]) > aside {
     margin-block: var(--lf-sp-3);
     padding: var(--lf-sp-2) var(--lf-sp-3);
@@ -222,17 +222,17 @@ lf-worktree-diffs lf-worktree + lf-worktree {
     background: color-mix(in srgb, var(--lf-accent) 5%, var(--lf-ground));
   }
 
-  :where(lf-worktree):scope > aside > :first-child,
+  :where(lf-worktree):scope > aside:not([data-lf-gen]) > :first-child,
   :scope :where([data-lf-authored]) > aside > :first-child {
     margin-block-start: 0;
   }
 
-  :where(lf-worktree):scope > aside > :last-child,
+  :where(lf-worktree):scope > aside:not([data-lf-gen]) > :last-child,
   :scope :where([data-lf-authored]) > aside > :last-child {
     margin-block-end: 0;
   }
 
-  :where(lf-worktree):scope > details,
+  :where(lf-worktree):scope > details:not([data-lf-gen]),
   :scope :where([data-lf-authored]) > details {
     margin-block: var(--lf-sp-2) var(--lf-sp-3);
     padding: 0;
@@ -240,7 +240,7 @@ lf-worktree-diffs lf-worktree + lf-worktree {
     font: var(--lf-font-small);
   }
 
-  :where(lf-worktree):scope > details > summary,
+  :where(lf-worktree):scope > details:not([data-lf-gen]) > summary,
   :scope :where([data-lf-authored]) > details > summary {
     font-size: inherit;
     font-weight: 500;
@@ -312,11 +312,7 @@ html[data-lf-interactive] lf-worktree[open]:not([data-lf-rendered])::before {
   font: var(--lf-font-small);
   block-size: calc(max(4rem, var(--lf-aim-floor)) + var(--lf-sp-3) + 1lh);
 }
-html[data-lf-interactive] lf-worktree:not([open]):not([data-lf-rendered]) > *,
-html[data-lf-interactive]
-  lf-worktree:not([open]):not([data-lf-rendered])
-  > [data-lf-authored]
-  > * {
+html[data-lf-interactive] lf-worktree:not([open]):not([data-lf-rendered]) > * {
   display: none;
 }
 html[data-lf-interactive] lf-worktree-diffs:not([data-lf-rendered])::before {

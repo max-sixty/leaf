@@ -37,7 +37,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { opensElsewhere } from "../base/links.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { strictRef } from "../lib/effect-helpers.js";
+import { Contents, strictRef } from "../lib/effect-helpers.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
 import { PAGE_OUTPUT_SCOPE,                  } from "../state/widget-output.js";
 
@@ -552,8 +552,21 @@ export const mergeSourceAttrs = (
   return merged;
 };
 
+const drawSourceNode =      (h             , node            )          =>
+  typeof node === "string"
+    ? /\S/.test(node)
+      ? h.span
+          .attr("data-lf-authored", "text")
+          .style({ display: "contents" })
+          .children(node)
+      : node
+    : drawElement(h                 , node);
+
 /** Draw one `SourceElement` (with optional attribute/children/key overrides) or a
- *  `readonly SourceNode[]` list inside any Effect UI view. */
+ *  `readonly SourceNode[]` list inside any Effect UI view. Non-whitespace bare strings
+ *  get `<span data-lf-authored="text" style="display: contents">` so direct authored text
+ *  placed beside widget-drawn text inside `<tag>` stays structurally authored and never
+ *  coalesces with adjacent generated strings. */
 
 
 
@@ -570,8 +583,9 @@ export function drawSource     (
   target                                    ,
   overrides                ,
 )          {
-  if (Array.isArray(target)) return drawNodes(h, target                         );
-  if (typeof target === "string") return target;
+  if (Array.isArray(target))
+    return (target                         ).map((node) => drawSourceNode(h, node));
+  if (typeof target === "string") return drawSourceNode(h, target);
   return drawElement(h                 , target                 , overrides);
 }
 
@@ -609,19 +623,6 @@ const drawElement = (
       : drawNodes(h, node.children),
   );
 };
-
-/** Several nodes drawn where a view would draw one, as a tree draws the children of its
- *  container and a seat its element's: `Contents(h, { slots: { content: [...] } })`. */
-export const Contents = Html.component({
-  name: "leaf/Contents",
-  model: Schema.Null,
-  message: Schema.Never,
-  slots: ["content"],
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => h.slots.content,
-});
 
 /** Single-tree authored markup component (no `Seats` registry atom — each widget
  *  `Seat` loads its own module lazily via `Component.lazy`). */

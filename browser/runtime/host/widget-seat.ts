@@ -15,7 +15,7 @@
      readiness holds if unmounted before commit); captures focus synchronously on
      external state changes (never on the widget's own `Kept.set`) and runs focus
      restoration, `lf-layout` (for `decl.visual`), and presentation acknowledgement
-     strictly after DOM commit (`SettledMount`).
+     strictly after DOM commit (`leaf/SeatSettled`, `leaf/SeatWaiting`).
 
    Loaded only by Leaf's browser entry (`browser/leaf.ts`). */
 import {
@@ -29,6 +29,7 @@ import {
   Mount,
   Schema,
   Stream,
+  Subscription,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -37,20 +38,21 @@ import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { MESSAGE_BODY } from "../base/ui-marks.js";
 import { holdRendering } from "../base/rendering.js";
 import { sameFields, share } from "../base/snapshot.js";
+import { registerWidgetHost, unregisterWidgetHost } from "../base/ui-marks.js";
 import { drawingWidget } from "../base/widget-roots.js";
-import { strictRef } from "../lib/effect-helpers.js";
+import { afterCommit, contents, strictRef } from "../lib/effect-helpers.js";
 import { failSoft, placesFailure, reportFailure, showFailure } from "../lib/failure.js";
 import { PENDING_TASK, type PendingTaskEvent } from "../lib/pending-task.js";
 import { layoutChanged } from "../lib/widget-events.js";
 import { watchOwner } from "../dom/arrivals.js";
 import {
-  drawNodes,
   drawSource,
   mergeSourceAttrs,
   sealed,
   setSeatRenderer,
   sourceDataBody,
   SourceElementRef,
+  SourceNodes,
   type DrawOverrides,
   type SourceElement,
   type SourceNode,
@@ -116,10 +118,6 @@ type SeatStatus = "loading" | "rendered" | "failed";
 // replay idempotence checks).
 const seatControllers = new WeakMap<Element, SeatController>();
 let seatRegions = 0;
-
-const isFlowNode = (node: SourceElement): boolean =>
-  node.marks?.["data-lf-flow"] !== undefined ||
-  Object.hasOwn(node.attrs, "data-lf-flow");
 
 /** Force a connected `Seat` to re-render with a fresh shallow copy of `state` so
  *  render-gate idempotence checks verify widgets do not mutate or accumulate across draws. */
@@ -738,6 +736,7 @@ function createSeatController(
   const mountHost = (activeHost: Element): (() => void) => {
     disposed = false;
     host = activeHost;
+    registerWidgetHost(activeHost);
     seatControllers.set(activeHost, controller);
     placesFailure(activeHost, (box) => {
       activeHost.append(box);
@@ -850,6 +849,7 @@ function createSeatController(
       pendingSeatCommits.delete(activeHost);
       setSoftFailure(null);
       seatControllers.delete(activeHost);
+      unregisterWidgetHost(activeHost);
       unsubscribeExternal();
       drawnAbort?.abort();
       nextKeeper.cancel();
@@ -950,7 +950,7 @@ const SeatStatusMount = Mount.make(
 
 // Mount on `<tag>` itself acquiring and disposing the Seat controller's live resources.
 // `beforeCommit: true` ensures `controller.host` is populated and `mountHost` runs
-// BEFORE child widget mounts or `SettledMount` fire on the initial commit.
+// BEFORE child widget mounts or `leaf/SeatSettled` fire on the initial commit.
 const SeatHostMount = Mount.make(
   "leaf/SeatHost",
   { args: { controller: ControllerRef, node: SourceElementRef }, beforeCommit: true },
@@ -965,51 +965,87 @@ const SeatHostMount = Mount.make(
     }),
 );
 
-const drawInertAuthored = (
-  h: Html.H<typeof SeatMsg.Type>,
-  controller: SeatController,
+const drawSeatAuthored = <Msg>(
+  h: Html.H<Msg>,
   node: SourceElement,
   authoredChildren: readonly SourceNode[],
-  settledWaiting: boolean,
-  commitSeq: number,
   activeView: string | null | undefined,
-) => {
+  inert: boolean,
+): readonly unknown[] => {
   const memberSelector = registry[node.tag]?.views?.members;
-  const children =
-    memberSelector && activeView !== undefined
-      ? authoredChildren.map((child) => {
-          if (
-            typeof child === "string" ||
-            !matchesSourceSelector(child, memberSelector)
-          )
-            return drawSource(h, child);
-          const isOpen =
-            activeView !== null && sourceViewMemberId(child) === activeView;
-          return drawSource(h, child, {
-            attrs: {
-              "data-lf-view": "",
-              hidden: isOpen ? undefined : "",
-            },
-          });
-        })
-      : drawNodes(h, authoredChildren);
-  const span = h.span
-    .attr("data-lf-authored", "")
-    .attr("data-lf-flow", isFlowNode(node) ? "" : undefined)
-    .attr("inert", "")
-    .style({ display: "contents" });
-  return (
-    settledWaiting
-      ? span.onMount(SeatStatusMount({ controller, error: null, commitSeq }) as never)
-      : span
-  ).children(children);
+  return authoredChildren.map((child) => {
+    if (typeof child === "string") return drawSource(h, child);
+    const isMember =
+      memberSelector &&
+      activeView !== undefined &&
+      matchesSourceSelector(child, memberSelector);
+    if (!isMember)
+      return inert
+        ? drawSource(h, child, { attrs: { inert: "" } })
+        : drawSource(h, child);
+    const isOpen = activeView !== null && sourceViewMemberId(child) === activeView;
+    return drawSource(h, child, {
+      attrs: {
+        "data-lf-view": "",
+        hidden: isOpen ? undefined : "",
+        ...(inert ? { inert: "" } : {}),
+      },
+    });
+  });
 };
+
+const SeatWaiting = Html.component({
+  name: "leaf/SeatWaiting",
+  props: Schema.Struct({
+    controller: ControllerRef,
+    node: SourceElementRef,
+    authoredChildren: SourceNodes,
+    activeView: Schema.optional(Schema.NullOr(Schema.String)),
+    commitSeq: Schema.Number,
+  }),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  subscriptions: ({ props }) => [
+    Subscription.make("leaf/SeatWaiting", [props.commitSeq], () =>
+      Stream.fromEffect(
+        Effect.andThen(
+          afterCommit,
+          Effect.sync(() => {
+            props.controller.onWaitingOrFailed(null);
+          }),
+        ),
+      ).pipe(Stream.drain),
+    ),
+  ],
+  view: (h) =>
+    contents(
+      h,
+      drawSeatAuthored(
+        h,
+        h.props.node,
+        h.props.authoredChildren,
+        h.props.activeView,
+        true,
+      ),
+    ),
+});
+
+const drawInertAuthored = (
+  h: Html.H<typeof SeatMsg.Type>,
+  node: SourceElement,
+  authoredChildren: readonly SourceNode[],
+  activeView: string | null | undefined,
+) => contents(h, drawSeatAuthored(h, node, authoredChildren, activeView, true));
 
 const drawSeatFailure = (
   h: Html.H<typeof SeatMsg.Type>,
   controller: SeatController,
   node: SourceElement,
   authoredChildren: readonly SourceNode[],
+  activeView: string | null | undefined,
   cause: unknown,
   commitSeq: number,
 ) =>
@@ -1019,6 +1055,7 @@ const drawSeatFailure = (
     cause,
     authoredChildren,
     SeatStatusMount({ controller, error: cause, commitSeq }) as never,
+    (innerH) => drawSeatAuthored(innerH, node, authoredChildren, activeView, false),
   );
 
 const SeatInner = Html.component({
@@ -1052,6 +1089,7 @@ const SeatInner = Html.component({
         controller,
         node,
         derived.authoredChildren,
+        derived.activeView,
         derived.inputError,
         derived.commitSeq,
       );
@@ -1060,23 +1098,31 @@ const SeatInner = Html.component({
     const drawBody = () => {
       if (derived.waitingData) {
         void Target.preload().catch(() => {});
-        return drawInertAuthored(
-          h,
-          controller,
-          node,
-          derived.authoredChildren,
-          true,
-          derived.commitSeq,
-          derived.activeView,
-        );
+        return SeatWaiting(h, {
+          key: "waiting",
+          props: {
+            controller,
+            node,
+            authoredChildren: derived.authoredChildren,
+            activeView: derived.activeView,
+            commitSeq: derived.commitSeq,
+          },
+        });
       }
       return Target(h, {
         key: node.tag,
         props: {
           innerProps: derived.props,
           quietWords: derived.quietWords,
-          flow: isFlowNode(node),
           authoredChildren: derived.authoredChildren,
+          renderAuthored: (innerH) =>
+            drawSeatAuthored(
+              innerH,
+              node,
+              derived.authoredChildren,
+              derived.activeView,
+              false,
+            ),
           commitSeq: derived.commitSeq,
           onSettled: controller.onCommitted,
           onFailure: controller.onWaitingOrFailed,
@@ -1089,18 +1135,11 @@ const SeatInner = Html.component({
                 controller,
                 node,
                 derived.authoredChildren,
+                derived.activeView,
                 result.cause,
                 derived.commitSeq,
               )
-            : drawInertAuthored(
-                h,
-                controller,
-                node,
-                derived.authoredChildren,
-                false,
-                derived.commitSeq,
-                derived.activeView,
-              ),
+            : drawInertAuthored(h, node, derived.authoredChildren, derived.activeView),
       });
     };
     if (!registry[node.tag]?.outputs) return drawBody();

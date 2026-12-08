@@ -519,12 +519,15 @@ the maintainer:
   `AGENTS.md`, "Responsiveness", says: its `leaf-dev bench` run, base beside head, reads
   a page full of its widget and, where the view's input work grows with what one widget
   holds, a page that grows one widget's content, and drives the input whose work grows.
-- **A widget draws its own view inside `<tag>`** (`data-lf-gen` on generated chrome) and
-  places authored `Source` children with `drawAuthored` or `drawSource`. `Seat` writes
-  `data-lf-rendered` or `data-lf-failed` and declared scalar `value`-record attributes
-  onto `<tag>`; widgets keep all other state inside their own view wrappers (and style
-  host selectors with `:has()` when needed). A shadow root stays only where a
-  third-party library draws into one of its own inside a `Mount` (`shadowStage`).
+- **A widget draws its own view directly inside `<tag>`** (no wrapper element from
+  `Seat`; mark generated chrome `data-lf-gen="1"` where CSS reads it) and places authored
+  `Source` children directly with `drawSource` (returning `contents(h, [...])` from
+  `runtime/lib/effect-helpers.js` when a view draws multiple siblings) or inside an
+  authored outlet (`drawAuthored`) when re-entering the reading face inside a generated
+  box. `Seat` writes `data-lf-rendered` or `data-lf-failed` and declared scalar
+  `value`-record attributes onto `<tag>`; widgets keep all other state on their drawn
+  elements (and style host selectors with `:has()` when needed). A shadow root stays only
+  where a third-party library draws into one of its own inside a `Mount` (`shadowStage`).
 
 A component's effects are values its `init`, `update`, `subscriptions` and view return,
 so a Story or Scene sees each one. `init`, `update` and `view` read no DOM node, renderer

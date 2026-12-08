@@ -1155,6 +1155,7 @@ function draw(h             , model       , props       ) {
   // (`data-lf-said`); the status and the menu are controls.
   return h.div
     .class(`lf-file-editor-view lf-ui${comparing ? " lf-file-editor-split" : ""}`)
+    .attr("data-lf-gen", "1")
     .children(
       h.div.class("lf-file-editor-head").children(
         h.span

@@ -35,18 +35,18 @@
  * stated over every child and every cell part; only what one kind alone answers names
  * it.
  *
- * A rule that reaches into a widget is scoped to it, so it holds however deep the view
- * stands what it names, and misses a question nested in an option. A rule for a part
- * stops at the author's children (`@scope (lf-option) to ([data-lf-authored])`). A rule
- * for a child stops at the children of a widget nested in them, whether that widget
- * has drawn or not, and names the child in both places it stands: in the widget before
- * its view draws, and in the outlet that holds it after
- * (`:is(&, & :where([data-lf-authored])) > lf-option`). `:scope` stands for the widget's
- * tag, so a rule weighs a class more and an element less than the tag would make it. A
- * `:scope` that asks `:has()` names the tag too, at no weight
- * (`:scope:where(lf-options):has(…)`, `leaf-css/has-named-anchor`). `:has()` ignores a scope's limit, so a condition on the children names the widget's
- * own outlet as the one inside no other
- * (`[data-lf-authored]:not(:scope [data-lf-authored] *)`). */
+ * A rule that reaches into a group (`lf-options`) is scoped to it, so it misses a
+ * question nested in an option. An option (`lf-option`) draws its parts and authored
+ * children directly inside `<lf-option>`, so option rules use direct-child selectors
+ * (`lf-option > …`). A rule for a group's children stops at the children of a widget
+ * nested in them, whether that widget has drawn or not, and names the child in both
+ * places it stands: in the group before its view draws, and in the outlet that holds
+ * it after (`:is(&, & :where([data-lf-authored])) > lf-option`). `:scope` stands for
+ * the widget's tag, so a rule weighs a class more and an element less than the tag
+ * would make it. A `:scope` that asks `:has()` names the tag too, at no weight
+ * (`:scope:where(lf-options):has(…)`, `leaf-css/has-named-anchor`). `:has()` ignores
+ * a scope's limit, so a condition on the children names the group's own outlet as the
+ * one inside no other (`[data-lf-authored]:not(:scope [data-lf-authored] *)`). */
 /* Whether an option shares a row with its siblings, which it does only in a group laid
  * across that is wide enough to hold them all (`--lf-options-row-width`). Each option
  * computes it against its group's width and its children read it. */
@@ -84,37 +84,35 @@ lf-options {
     max-inline-size: var(--lf-measure);
   }
 }
-lf-options:not(
-  :has(
-    > lf-option:where([label]),
-    > :where([data-lf-gen]) > :where([data-lf-form="card"])
-  )
-) {
+lf-options:not(:has(> lf-option:where([label]), > :where([data-lf-form="card"]))) {
   font: var(--lf-font-widget);
 }
-lf-options:has(
-  > lf-option:where([label]),
-  > :where([data-lf-gen]) > :where([data-lf-form="card"])
-) {
+lf-options:has(> lf-option:where([label]), > :where([data-lf-form="card"])) {
   --lf-option-pad-min: var(--lf-sp-3);
 }
 lf-option {
   display: block;
   position: relative;
 }
-@scope (lf-option) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
-  /* An added option's words are an inline island beside its controls. */
-  :where(lf-option):scope > .lf-option-words,
-  :scope :where([data-lf-authored]) > .lf-option-words {
-    white-space: normal;
-  }
+lf-option > .lf-option-words {
+  white-space: normal;
+}
+/* Trim the last authored block's end margin inside an option even when a trailing
+ * generated reference (`[part~="ref"]`) follows it. */
+lf-option
+  > :where(
+    :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
+  ):nth-last-child(
+    1 of :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
+  ) {
+  margin-block-end: 0;
 }
 /* Card dressing belongs to the titled form: a padded box framing the author's blocks
  * everywhere, bordered on its own ground only when not joined. */
 @scope (lf-options) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
   :scope:where(lf-options):has(
       > lf-option:where([label]),
-      > :where([data-lf-gen]) > :where([data-lf-form="card"])
+      > :where([data-lf-form="card"])
     ) {
     :is(&, & :where([data-lf-authored])) > lf-option {
       padding: var(--lf-option-pad-block) var(--lf-sp-3);
@@ -135,7 +133,7 @@ lf-option {
   @scope (lf-options) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
     :scope:where(lf-options):has(
         > lf-option:where([label]),
-        > :where([data-lf-gen]) > :where([data-lf-form="card"])
+        > :where([data-lf-form="card"])
       ) {
       :is(&, & :where([data-lf-authored])) > lf-option {
         border: 1px solid var(--lf-rule);
@@ -149,10 +147,7 @@ lf-option {
 /* Opened, a settled group's field takes the border's room unpainted, so the card it
  * becomes is its size. */
 @scope (lf-options) to ([data-lf-authored]) {
-  :scope[settled]:has(
-      > lf-option:where([label]),
-      > :where([data-lf-gen]) > :where([data-lf-form="card"])
-    )
+  :scope[settled]:has(> lf-option:where([label]), > :where([data-lf-form="card"]))
     [part~="another"] {
     border: 1px solid transparent;
   }
@@ -168,43 +163,35 @@ lf-option[recommended]::before {
 }
 /* An option's chips wear the package's chip face (chip.css). The band adds the margins
  * that space and wrap a row. */
-@scope (lf-option) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
-  :where(lf-option):scope > .lf-tag,
-  :scope :where([data-lf-authored]) > .lf-tag {
-    margin: 0 6px 2px 0;
-  }
+lf-option > .lf-tag {
+  margin: 0 6px 2px 0;
 }
 /* A title heads its card above its consequence. */
-@scope (lf-option) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
-  :scope[label] {
-    /* What follows the title starts on its next line, whatever it is. The title's own
-     * margin would set a sentence holding an inline element or Markdown lower than a
-     * plain one, whose title the frame's trim takes for the card's last block. */
-    :is(&, & :where([data-lf-authored])) > strong {
-      display: block;
-      margin: 0;
-    }
-    /* A consequence the author set as its own paragraph starts where the sentence
-     * written after the title does. The paragraph's margin would set it lower, so
-     * those cards would read looser than their neighbours. */
-    :is(&, & :where([data-lf-authored])) > strong + p {
-      margin-block-start: 0;
-    }
+lf-option[label] {
+  /* What follows the title starts on its next line, whatever it is. The title's own
+   * margin would set a sentence holding an inline element or Markdown lower than a
+   * plain one, whose title the frame's trim takes for the card's last block. */
+  & > strong {
+    display: block;
+    margin: 0;
+  }
+  /* A consequence the author set as its own paragraph starts where the sentence
+   * written after the title does. The paragraph's margin would set it lower, so
+   * those cards would read looser than their neighbours. */
+  & > strong + p {
+    margin-block-start: 0;
   }
 }
 /* The titled form: cards stacked full width and read down, whatever their length. A
  * `dl.lf-facts` list at the top of an option docks right where the row can spare it, so
  * scalars align down the group, and stacks above the prose where it cannot. */
-lf-options:has(
-  > lf-option:where([label]),
-  > :where([data-lf-gen]) > :where([data-lf-form="card"])
-) {
+lf-options:has(> lf-option:where([label]), > :where([data-lf-form="card"])) {
   display: block;
 }
 @scope (lf-options) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
   :scope:where(lf-options):has(
       > lf-option:where([label]),
-      > :where([data-lf-gen]) > :where([data-lf-form="card"])
+      > :where([data-lf-form="card"])
     ) {
     :is(&, & :where([data-lf-authored])) > lf-option {
       display: flow-root;
@@ -228,7 +215,7 @@ lf-options:has(
 @scope (lf-options) to ([data-lf-authored]) {
   :scope:where(lf-options):has(
       > lf-option:where([label]),
-      > :where([data-lf-gen]) > :where([data-lf-form="card"])
+      > :where([data-lf-form="card"])
     )
     [part~="another"] {
     margin-block-start: var(--lf-sp-2);
@@ -236,34 +223,31 @@ lf-options:has(
 }
 /* The rail declares its frame, so its first term's margin is trimmed rather than
  * collapsing into the option's padding and dropping the rail below the case. */
-@scope (lf-option) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
-  :where(lf-options, [data-lf-authored]):has(> lf-option:where([label]))
-    > lf-option:scope {
-    :is(&, & :where([data-lf-authored])) > dl.lf-facts {
-      display: block;
-      margin: 0 0 var(--lf-sp-2);
-      --lf-block-frame: 1;
+:where(lf-options, [data-lf-authored]):has(> lf-option:where([label])) > lf-option {
+  & > dl.lf-facts {
+    display: block;
+    margin: 0 0 var(--lf-sp-2);
+    --lf-block-frame: 1;
+  }
+  @container (width >= calc(9.5em + 1rem + 20em)) {
+    & > dl.lf-facts {
+      float: right;
+      clear: right;
+      width: 9.5em;
+      margin: 0 0 var(--lf-sp-2) var(--lf-sp-3);
     }
-    @container (width >= calc(9.5em + 1rem + 20em)) {
-      :is(&, & :where([data-lf-authored])) > dl.lf-facts {
-        float: right;
-        clear: right;
-        width: 9.5em;
-        margin: 0 0 var(--lf-sp-2) var(--lf-sp-3);
-      }
-    }
-    :is(&, & :where([data-lf-authored])) > dl.lf-facts dt {
-      color: var(--lf-muted);
-      font: var(--lf-font-small);
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      margin-top: 6px;
-      padding: 0;
-    }
-    :is(&, & :where([data-lf-authored])) > dl.lf-facts dd {
-      font: var(--lf-font-widget);
-      margin: 0;
-    }
+  }
+  & > dl.lf-facts dt {
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-top: 6px;
+    padding: 0;
+  }
+  & > dl.lf-facts dd {
+    font: var(--lf-font-widget);
+    margin: 0;
   }
 }
 /* A pick stands on the user's green wash (`--lf-ok-wash`, tokens.css) in every form,
@@ -275,7 +259,7 @@ lf-options:has(
   @scope (lf-options) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
     :scope:where(lf-options):has(
         > lf-option:where([label]),
-        > :where([data-lf-gen]) > :where([data-lf-form="card"])
+        > :where([data-lf-form="card"])
       ) {
       :is(&, & :where([data-lf-authored])) > lf-option[selected] {
         --lf-ground: var(--lf-ok-wash);
@@ -314,7 +298,7 @@ lf-options:has(
 @scope (lf-options) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
   :scope:where(lf-options):has(
       > lf-option:where([label]),
-      > :where([data-lf-gen]) > :where([data-lf-form="card"])
+      > :where([data-lf-form="card"])
     ) {
     :is(&, & :where([data-lf-authored])) > lf-option:where([selected]) {
       padding-bottom: 32px;
@@ -324,7 +308,7 @@ lf-options:has(
 @media screen {
   lf-options:not(:where([data-lf-exhibit]) *):has(
       > lf-option:where([label]),
-      > :where([data-lf-gen]) > :where([data-lf-form="card"])
+      > :where([data-lf-form="card"])
     ) {
     /* The seat below, past the card's inset, and a gap before the words. */
     --lf-card-state-room: calc(var(--lf-key-badge-size) + var(--lf-sp-2));
@@ -333,7 +317,7 @@ lf-options:has(
   @scope (lf-options) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
     :scope:where(lf-options):not(:where([data-lf-exhibit]) *):has(
         > lf-option:where([label]),
-        > :where([data-lf-gen]) > :where([data-lf-form="card"])
+        > :where([data-lf-form="card"])
       ) {
       /* The card's content holds the state band's height before its mark arrives, as
        * the mark's float holds it after, so a one-line card keeps its first box on
@@ -350,7 +334,7 @@ lf-options:has(
   @scope (lf-options) to ([data-lf-authored]) {
     :scope:where(lf-options):not(:where([data-lf-exhibit]) *):has(
         > lf-option:where([label]),
-        > :where([data-lf-gen]) > :where([data-lf-form="card"])
+        > :where([data-lf-form="card"])
       )
       [part~="another"] {
       padding-inline-start: var(--lf-sp-3);
@@ -362,27 +346,25 @@ lf-options:has(
  * and an image where it does not, so the rule both share states the face itself. Each
  * names its option's own part, so a question nested in another's option keeps its own
  * marks. */
-@scope (lf-option) to ([data-lf-authored]) {
-  :scope [part~="mark"] {
-    display: inline-flex;
-    align-items: center;
-    font: var(--lf-font-small);
-    color: var(--lf-muted);
-    /* The mark's word is not drawn; "choose one", "choose any" or "selected" stays its
-     * accessible name. */
-    font-size: 0;
-    gap: 0;
-  }
-  /* An 11px box (`--lf-option-mark`) with a 1.5px border. */
-  :scope [part~="mark"]::before {
-    content: "";
-    width: var(--lf-option-mark);
-    height: var(--lf-option-mark);
-    flex: none;
-    border: 1.5px solid var(--lf-muted);
-    display: block;
-    box-sizing: border-box;
-  }
+lf-option > [part~="mark"] {
+  display: inline-flex;
+  align-items: center;
+  font: var(--lf-font-small);
+  color: var(--lf-muted);
+  /* The mark's word is not drawn; "choose one", "choose any" or "selected" stays its
+   * accessible name. */
+  font-size: 0;
+  gap: 0;
+}
+/* An 11px box (`--lf-option-mark`) with a 1.5px border. */
+lf-option > [part~="mark"]::before {
+  content: "";
+  width: var(--lf-option-mark);
+  height: var(--lf-option-mark);
+  flex: none;
+  border: 1.5px solid var(--lf-muted);
+  display: block;
+  box-sizing: border-box;
 }
 /* The corner says arity, as a platform's radio and checkbox do: a circle picks one, a
  * rounded square any. The mark's accessible name carries the same for a listener.
@@ -404,13 +386,11 @@ lf-options:has(
  * generic press hover wash (surfaces.css): the option cell itself carries the aim wash
  * (below), and while a row shows its binding badge the mark stretches to the row's full
  * height so an inset shadow on it would paint a vertical stripe across the option. */
-@scope (lf-option) to ([data-lf-authored]) {
-  :scope [part~="press"] {
-    cursor: pointer;
-  }
-  :scope [part~="press"]:hover {
-    box-shadow: none;
-  }
+lf-option > [part~="press"] {
+  cursor: pointer;
+}
+lf-option > [part~="press"]:hover {
+  box-shadow: none;
 }
 /* The ring warms under the aim, pointer or keyboard, wherever a ring is drawn. Inside a
  * joined group the mark's own focus ring is withheld, so this and the wash say which
@@ -439,30 +419,28 @@ lf-options:has(
 }
 /* Scoped to the option's own view, so an inner group's marks do not take the outer
  * option's state. */
-@scope (lf-option) to ([data-lf-authored]) {
-  :scope[selected] [part~="mark"] {
-    color: var(--lf-ink);
-  }
-  /* The pick fills the box and cuts the layer's check out of it (`check`,
-   * runtime/lib/icon-paths.js), so the option's ground shows through the check. A ✓
-   * glyph needed a type size of its own, 8px, to stand clear of the ring. */
-  :scope[selected] [part~="mark"]::before {
-    border-color: var(--lf-ok);
-    background: var(--lf-ok);
-    mask:
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 8.25 3.15 3.15L13 4.75'/%3E%3C/svg%3E")
-        center / 9px no-repeat,
-      linear-gradient(#000 0 0);
-    mask-composite: exclude;
-  }
-  /* A forced palette drops the fill, which would leave the check cut out of nothing, so
-   * the box fills in the palette's ink. */
-  @media (forced-colors: active) {
-    :scope[selected] [part~="mark"]::before {
-      forced-color-adjust: none;
-      border-color: CanvasText;
-      background: CanvasText;
-    }
+lf-option[selected] > [part~="mark"] {
+  color: var(--lf-ink);
+}
+/* The pick fills the box and cuts the layer's check out of it (`check`,
+ * runtime/lib/icon-paths.js), so the option's ground shows through the check. A ✓
+ * glyph needed a type size of its own, 8px, to stand clear of the ring. */
+lf-option[selected] > [part~="mark"]::before {
+  border-color: var(--lf-ok);
+  background: var(--lf-ok);
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 8.25 3.15 3.15L13 4.75'/%3E%3C/svg%3E")
+      center / 9px no-repeat,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+/* A forced palette drops the fill, which would leave the check cut out of nothing, so
+ * the box fills in the palette's ink. */
+@media (forced-colors: active) {
+  lf-option[selected] > [part~="mark"]::before {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    background: CanvasText;
   }
 }
 /* Paper has no live mark, but the authored selection is part of the document. */
@@ -473,10 +451,8 @@ lf-options:has(
     font-weight: 600;
   }
 }
-@scope (lf-option) to ([data-lf-authored]) {
-  :scope [part~="mark"][data-lf-focus-visible] {
-    border-radius: var(--lf-r-s);
-  }
+lf-option > [part~="mark"][data-lf-focus-visible] {
+  border-radius: var(--lf-r-s);
 }
 /* Done completes a multiple-choice obligation; pressed, it wears the commit's settled
  * tone (controls.css). It is the joined control's final cell. Done fills its cell and
@@ -536,10 +512,7 @@ lf-options:has(
       var(--lf-option-line) + 2 * (var(--lf-option-pad-block) + var(--lf-cell-edge))
     );
     --lf-done-cell-height: max(var(--lf-line), var(--lf-aim-floor));
-    &:has(
-      > lf-option:where([label]),
-      > :where([data-lf-gen]) > :where([data-lf-form="card"])
-    ) {
+    &:has(> lf-option:where([label]), > :where([data-lf-form="card"])) {
       --lf-add-cell-height: calc(
         max(var(--lf-option-line), var(--lf-card-state-height)) + 2 *
           (var(--lf-option-pad-block) + var(--lf-cell-edge))
@@ -760,12 +733,7 @@ lf-options:has(
         :where([data-lf-authored]:not(:scope [data-lf-authored] *))
           > lf-option
           :is(figure, img, svg, table, video, [data-lf-visual]):not(.lf-ui *)
-      ):not(
-        :has(
-          > lf-option:where([label]),
-          > :where([data-lf-gen]) > :where([data-lf-form="card"])
-        )
-      ) {
+      ):not(:has(> lf-option:where([label]), > :where([data-lf-form="card"]))) {
       :is(&, & :where([data-lf-authored])) > lf-option {
         border: var(--lf-cell-edge) solid var(--lf-rule);
         border-radius: var(--lf-r);
@@ -804,10 +772,7 @@ lf-options:has(
     :scope[across]:not([settled]):not(:where([data-lf-exhibit]) *) {
       --lf-option-count: 99;
       --lf-options-cell-min: 11rem;
-      &:has(
-        > lf-option:where([label]),
-        > :where([data-lf-gen]) > :where([data-lf-form="card"])
-      ) {
+      &:has(> lf-option:where([label]), > :where([data-lf-form="card"])) {
         --lf-options-cell-min: 14rem;
       }
       --lf-options-row-width: calc(
@@ -893,7 +858,7 @@ lf-options:has(
   @scope (lf-options) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
     :scope:where(lf-options):has(
         > lf-option:where([label]),
-        > :where([data-lf-gen]) > :where([data-lf-form="card"])
+        > :where([data-lf-form="card"])
       ) {
       :is(&, & :where([data-lf-authored])) > lf-option {
         align-content: first baseline;
@@ -901,27 +866,17 @@ lf-options:has(
     }
   }
   @container style(--lf-option-in-row: 1) {
-    @scope (lf-option) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
-      /* Each chip's row is the seat's height, so the chips wrap level beside the seat
-       * and under it rather than stepping down where the seat ends. */
-      :scope[label] {
-        :is(&, & :where([data-lf-authored])) > .lf-tag:has(~ strong),
-        &[recommended]:has(
-            > strong,
-            :where([data-lf-authored]:not(:scope [data-lf-authored] *)) > strong
-          )::before {
-          float: inline-start;
-          margin-block-end: calc(var(--lf-card-state-height) - 1lh);
-        }
-      }
+    /* Each chip's row is the seat's height, so the chips wrap level beside the seat
+     * and under it rather than stepping down where the seat ends. */
+    lf-option[label] > .lf-tag:has(~ strong),
+    lf-option[label][recommended]:has(> strong)::before {
+      float: inline-start;
+      margin-block-end: calc(var(--lf-card-state-height) - 1lh);
     }
-    @scope (lf-option) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
-      :where(lf-options, [data-lf-authored]):has(> lf-option[label][recommended])
-        > lf-option:scope {
-        :is(&, & :where([data-lf-authored])) > strong {
-          clear: both;
-        }
-      }
+    :where(lf-options, [data-lf-authored]):has(> lf-option[label][recommended])
+      > lf-option
+      > strong {
+      clear: both;
     }
   }
   /* A joined group's row shows its mark's focus: its ring, and the aim wash above. The
@@ -990,10 +945,7 @@ lf-options:has(
  * rule adds to it at a weight that outranks that. */
 @scope (lf-options) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
   :scope:where(lf-options):not(
-      :has(
-        > lf-option:where([label]),
-        > :where([data-lf-gen]) > :where([data-lf-form="card"])
-      )
+      :has(> lf-option:where([label]), > :where([data-lf-form="card"]))
     ) {
     :is(&, & :where([data-lf-authored])) > lf-option {
       position: relative;
@@ -1021,10 +973,7 @@ lf-options:has(
 }
 @scope (lf-options) to ([data-lf-authored]) {
   :scope:where(lf-options):not(
-      :has(
-        > lf-option:where([label]),
-        > :where([data-lf-gen]) > :where([data-lf-form="card"])
-      )
+      :has(> lf-option:where([label]), > :where([data-lf-form="card"]))
     ) {
     & [part~="another"] {
       --lf-pick-col: 17px;
@@ -1054,10 +1003,7 @@ lf-options:has(
 @container style(--lf-joined: 0) {
   @scope (lf-options) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
     :scope:where(lf-options):not(
-        :has(
-          > lf-option:where([label]),
-          > :where([data-lf-gen]) > :where([data-lf-form="card"])
-        )
+        :has(> lf-option:where([label]), > :where([data-lf-form="card"]))
       ) {
       :is(&, & :where([data-lf-authored])) > lf-option {
         border-radius: var(--lf-r);
@@ -1088,18 +1034,16 @@ lf-options:has(
  * it, without the kind word a thread's § coordinate adds, and rides at the words' end,
  * out of the way of what the row says. The user chose the block's name over showing
  * its raw id as "what it is". */
-@scope (lf-option) to ([data-lf-authored]) {
-  :scope [part~="ref"] {
-    font: var(--lf-font-small);
-    color: var(--lf-muted);
-    text-decoration: none;
-    white-space: nowrap;
-  }
-  @media (hover: hover) {
-    :scope [part~="ref"]:hover {
-      color: var(--lf-accent);
-      text-decoration: underline;
-    }
+lf-option > [part~="ref"] {
+  font: var(--lf-font-small);
+  color: var(--lf-muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  lf-option > [part~="ref"]:hover {
+    color: var(--lf-accent);
+    text-decoration: underline;
   }
 }
 /* The reference floats to the end of the words' last line where it fits there and
@@ -1111,10 +1055,7 @@ lf-options:has(
  * its block, squeezed a phone's words into a column five lines tall. */
 @scope (lf-options) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
   :scope:where(lf-options):not(
-      :has(
-        > lf-option:where([label]),
-        > :where([data-lf-gen]) > :where([data-lf-form="card"])
-      )
+      :has(> lf-option:where([label]), > :where([data-lf-form="card"]))
     ) {
     :is(&, & :where([data-lf-authored])) > lf-option [part~="ref"] {
       float: inline-end;

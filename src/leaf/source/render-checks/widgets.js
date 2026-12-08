@@ -255,12 +255,9 @@ export function retiredSlots(holders) {
       found.push({ code: "settlement-mark", at, mark, outcome: h.outcome });
       continue;
     }
-    const seat = el.querySelector(":scope > [data-lf-seat]");
-    const seatedContainer = seat
-      ? (seat.querySelector(
-          ":scope > [data-lf-authored], :scope > * > [data-lf-authored]",
-        ) ?? seat)
-      : el.querySelector(":scope > [data-lf-authored]");
+    const seatedContainer = el.querySelector(
+      ":scope > [data-lf-authored], :scope > * > [data-lf-authored]",
+    );
     const slotRoots = [
       ...(seatedContainer ? [seatedContainer] : []),
       el,

@@ -28,19 +28,19 @@ import {
   type ScopeOptions,
   type WidgetCommandFields,
 } from "./base/command-declaration.js";
+import { isWidgetHost } from "./base/ui-marks.js";
 import { drawingWidget } from "./base/widget-roots.js";
 import type { EntryInput, ReadingOptions } from "./features/contribution-controls.js";
 import { mounted, requireMounted } from "./host/mounted.js";
 import {
   committedFor,
-  FRAME_CLAIMS,
   invalidateMetaVersion,
   PresentationHost,
 } from "./readings/widget-primitives.js";
 import { afterCommit, listenEvents, strictRef } from "./lib/effect-helpers.js";
 import { reportFailure } from "./lib/failure.js";
 import { layoutChanged } from "./lib/widget-events.js";
-import { drawSource, SourceNodes, type SourceNode } from "./readings/authored-tree.js";
+import { drawNodes, SourceNodes, type SourceNode } from "./readings/authored-tree.js";
 import { registry } from "./state/registry.js";
 import { registerWidgetMeta, type WidgetMeta } from "./state/widget-output.js";
 import type { WidgetState } from "../types/domain.js";
@@ -111,8 +111,8 @@ export function drawAuthored<Msg>(
   let box = h.span.attr("data-lf-authored", "");
   if (options?.key !== undefined) box = box.key(options.key);
   if (options?.class) box = box.class(options.class);
-  box = box.style(options?.style ?? FRAME_CLAIMS);
-  return box.children(drawSource(h, children));
+  box = box.style(options?.style ?? { display: "contents" });
+  return box.children(drawNodes(h, children));
 }
 
 export type WidgetOptions = WidgetMeta;
@@ -299,12 +299,17 @@ const ContributeMount = Mount.makeStream(
     Stream.callback((queue: any) =>
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
-        const send = (message: unknown) => Queue.offerUnsafe(queue, message);
+        // A top-level widget root container scopes its contributed keys to the widget
+        // host so focus on `<tag>` or authored siblings sees them. An offered control
+        // (`data-lf-offer`, such as `.lf-grip` or `.lf-tabstrip`) scopes its keys to
+        // that control itself.
+        const parent = node.parentElement;
         const at =
-          node.parentElement?.hasAttribute("data-lf-seat") &&
-          node.parentElement.parentElement
-            ? node.parentElement.parentElement
+          parent && isWidgetHost(parent) && !node.hasAttribute("data-lf-offer")
+            ? parent
             : node;
+        const element = drawerOf(node);
+        const send = (message: unknown) => Queue.offerUnsafe(queue, message);
         type ContributedCommand = Parameters<
           NonNullable<ReturnType<typeof mounted>>["setContributedCommands"]
         >[1];
@@ -342,7 +347,6 @@ const ContributeMount = Mount.makeStream(
           mounted()?.setContributedCommands(at, installed ?? null);
         };
 
-        const element = drawerOf(node);
         const register = mounted()?.registerContribution;
         const margins =
           !!element && !!register && !element.matches("[data-lf-exhibit] *");
@@ -404,13 +408,6 @@ const ContributeMount = Mount.makeStream(
           }
         };
 
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            withdrawKeys();
-            withdrawMargin();
-            watched?.stop();
-          }),
-        );
         let stated: Contributed = {};
         const state = (next: Contributed) => {
           if (!sameDrawn(stated.keys, next.keys)) stateKeys(next.keys);
@@ -418,6 +415,14 @@ const ContributeMount = Mount.makeStream(
           if (!sameDrawn(stated.margin, next.margin)) stateMargin(next.margin);
           stated = next;
         };
+
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            withdrawKeys();
+            withdrawMargin();
+            watched?.stop();
+          }),
+        );
         state(args);
         yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
           Effect.andThen(

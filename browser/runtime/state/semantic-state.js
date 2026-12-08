@@ -184,8 +184,10 @@ export const regionPresenter =                   ({
   // direct dependents until the batch drains, so the read rebuilds it first
   // (`refresh`), and the selections it reads rebuild as it reads them. That reaches one
   // level: a reading must `get` selections of the root itself (`selectPart`), since a
-  // selection of another selection can still hold its old value there. Removed by a
-  // registry that marks every dependent stale before it answers a read (not reported).
+  // selection of another selection can still hold its old value there. A registry that
+  // marked every dependent stale before answering a read would remove it, but Effect
+  // isn't asked for one, by the maintainer's call. Removed by the regions reading their
+  // readings as views when Effect UI flushes, rather than as a publication ends.
   const present = () => {
     registry.refresh(readingAtom);
     return claim(registry.get(readingAtom));

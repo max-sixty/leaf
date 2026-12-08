@@ -613,15 +613,15 @@ KEY_COOKIE_MAX_AGE = 30 * 24 * 60 * 60
 SERVICE_FILE = "service.json"
 SERVER_LOCK = "server.lock"
 WAITER_LOCK = "waiter.lock"
-# The lock serializing re-initializations of an initialized page (`vendoring._reinit`).
-INIT_LOCK = "init.lock"
+# The lock every change to which server runs a page holds (`leases.serving_locked`).
+SERVING_LOCK = "serving.lock"
 # What a page records about who is working on it and how it is served, as against what
 # its author wrote (the source) and what it has accumulated (the log and its revisions).
 # Neither validation nor a revision's capture reads these, so a write to one is news to
 # an open tab and never a candidate revision.
 SESSION_FILES = (
     WAITER_LOCK,
-    INIT_LOCK,
+    SERVING_LOCK,
     USER_VIEWS_FILE,
     USER_VIEWS_LOCK,
     DRAFTS_LOCK,

@@ -385,14 +385,16 @@ adapter can't retire for lack of pages during the handoff; `leaf page claim` pre
 the harness's delivery and then publishes the claim without serving. Persistent and
 temporary serves prepare no delivery.
 
-A serving producer holds the page's transition lock from bind through acceptance, so a
-second start or a stop waits for it and never adopts an uncommitted listener. A
-restart (`page init`, a renewal, a server following another copy) disables the
-service only while the server it finds is the one the restart set out to stop,
-read under that lock on each pass of the stop: a server another start committed
-meanwhile keeps serving, and the restart is refused there
-(`hosting.restarting_server`). A refusal or cancellation before acceptance leaves
-the previous claim, service and preview watcher as they were. The lock order is page, then session
+A serving producer holds the page lock from bind through acceptance, so a second
+start or a stop never adopts an uncommitted listener. Every change to which server
+runs a page, a start, a stop, a restart (`page init`, a renewal, a server following
+another copy) or a revival, holds the page's serving lock from the reading that
+decides it until the change is complete, and a server process never takes it
+(`leases.serving_locked`). A second change waits, then decides from what the first
+left: a stop made during a restart stops the server the restart started, and a
+revival finds it serving. A hook bounds its wait by its deadline and is refused
+past it. A refusal or cancellation before acceptance leaves the previous claim,
+service and preview watcher as they were. The lock order is page, then session
 (`transaction.PageTransaction.publishing_claim`): the commit publishes the service and
 then the claim, and does no harness or network work while it holds them. Each acquisition has its own id,
 so a rollback compares claim publications rather than lifecycle fields or timestamps.

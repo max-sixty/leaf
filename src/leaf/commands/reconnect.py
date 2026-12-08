@@ -91,7 +91,7 @@ def serve_again(harness: Harness, started: float) -> list[Finding]:
         deadline = _deadline(started)
         for page_dir in pages:
             try:
-                if unready := renew_layer(page_dir, harness):
+                if unready := renew_layer(page_dir, harness, deadline=deadline):
                     found.append(unready)
                 if time.monotonic() >= deadline:
                     raise Refused("the prompt had no time left to start it")

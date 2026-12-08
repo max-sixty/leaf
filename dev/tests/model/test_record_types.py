@@ -39,7 +39,6 @@ from leaf.base.server import ACCESS, SERVICE, running_server
 
 def valid(record: ServiceRecord, directory: Path):
     record['enabled'] = False
-    record.pop('restart', None)
     SERVICE.write(directory, record)
     ACCESS.write(directory, {'token': 'key'})
     live = running_server(directory)

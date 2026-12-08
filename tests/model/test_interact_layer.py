@@ -3518,7 +3518,7 @@ def test_a_reinit_whose_server_fails_to_restart_names_what_it_dropped(
     def refused_start(_page, **_kwargs):
         raise StartRefused("bind failed")
 
-    monkeypatch.setattr(hosting_model, "start_server", refused_start)
+    monkeypatch.setattr(hosting_model, "_start_server", refused_start)
     result = CliRunner().invoke(
         cli_model.cli, ["page", "init", "--package", "diagram", str(page)]
     )

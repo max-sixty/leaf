@@ -11,6 +11,7 @@ import signal
 import sys
 import threading
 import time
+import traceback
 from pathlib import Path
 from typing import NoReturn
 
@@ -23,7 +24,7 @@ from leaf.base.schema import ORPHAN_GRACE_SECS
 from leaf.base.server import read_service
 from leaf.base.service import page_claim, page_holder
 from leaf.log.event_log import initialized
-from leaf.log.interaction_log import append_interactions
+from leaf.log.interaction_log import append_interactions, note
 from leaf.records.transaction import PageTransaction
 
 
@@ -113,6 +114,7 @@ def stop_when_service_ends(page_dir: Path) -> None:
     copy = LoadedCopy()
     asked: set[str] = set()
     orphaned_at = None
+    last_error: str | None = None
     while True:
         try:
             service = read_service(page_dir)
@@ -171,7 +173,23 @@ def stop_when_service_ends(page_dir: Path) -> None:
                         # service has nothing left to preserve and must not recreate it.
                         exit_serving(0, page_dir, "page-removed")
                 delay = min(2.0, ORPHAN_GRACE_SECS)
-        except Exception:
+            last_error = None
+        except Exception as error:
+            detail = "".join(traceback.format_exception(error))[-1000:].strip()
+            if detail != last_error:
+                last_error = detail
+                with contextlib.suppress(OSError):
+                    if initialized(page_dir):
+                        note(
+                            page_dir,
+                            {
+                                "source": "server",
+                                "type": "lifetime_check_failed",
+                                "error": type(error).__name__,
+                                "detail": detail,
+                            },
+                            wait=False,
+                        )
             delay = 2.0
         time.sleep(delay)
 

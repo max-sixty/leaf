@@ -1198,7 +1198,8 @@ def test_server_exit_records_reason_and_never_blocks_or_recreates_page(
     ]
 
     # 3. Malformed claim raising AttributeError (non-string id) does not kill the
-    # lifetime supervisor; a subsequent disable still exits cleanly.
+    # lifetime supervisor; it logs `lifetime_check_failed` once across repeated
+    # failing ticks and a subsequent disable still exits cleanly.
     fixture_service(page_dir, available_loopback_port(), lifetime="persistent")
     bad_claim = claims_model.CLAIM.file(claims_model.claim_path(page_dir))
     bad_claim.parent.mkdir(parents=True, exist_ok=True)
@@ -1207,8 +1208,8 @@ def test_server_exit_records_reason_and_never_blocks_or_recreates_page(
     )
     ticks = itertools.count(1)
 
-    def disable_after_malformed_tick(_seconds):
-        if next(ticks) == 1:
+    def disable_after_malformed_ticks(_seconds):
+        if next(ticks) == 2:
             current = server_model.read_service(page_dir)
             assert current is not None
             server_model.write_service(page_dir, {**current, "enabled": False})
@@ -1226,12 +1227,17 @@ def test_server_exit_records_reason_and_never_blocks_or_recreates_page(
         ctx.setattr(
             lifetime_model,
             "time",
-            SimpleNamespace(sleep=disable_after_malformed_tick),
+            SimpleNamespace(sleep=disable_after_malformed_ticks),
         )
         ctx.setattr(lifetime_model, "exit_serving", capture_exit)
         with pytest.raises(Stopped):
             lifetime_model.stop_when_service_ends(page_dir)
     assert exited_reasons == [(0, "disabled")]
+    check_failures = read_interactions(page_dir, types=("lifetime_check_failed",))
+    assert len(check_failures) == 1
+    assert check_failures[0]["source"] == "server"
+    assert check_failures[0]["error"] == "AttributeError"
+    assert "AttributeError" in check_failures[0]["detail"]
     claims_model.CLAIM.remove(claims_model.claim_path(page_dir))
 
     # 4. Contended observations.jsonl lock skips logging instead of blocking exit.

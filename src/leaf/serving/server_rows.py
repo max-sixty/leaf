@@ -27,8 +27,9 @@ model titles.
 The lifetime supervisor runs independently: a page writer holding the transaction
 must never prevent a stop. A failure in row publication is recorded in
 `observations.jsonl` (`row_publication_failed`) and retried on
-`detached.retry_delay`, leaving the serving process up so a transient or
-authoring fault cannot take the page offline.
+`detached.retry_delay`, leaving the serving process up and keeping the last
+published row until a refresh succeeds so a transient or authoring fault cannot
+take the page offline.
 """
 
 import time

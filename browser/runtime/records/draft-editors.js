@@ -188,9 +188,8 @@ export const putAwayDraftsAtom = Atom.make((get) => {
   if (!drafts.length) return 0;
   get(boxesMoved);
   const writing = writingEditor(get)?.ctx;
-  return drafts.filter(
-    (draft) => draft.context !== writing && !shownIn(draft.context),
-  ).length;
+  return drafts.filter((draft) => draft.context !== writing && !shownIn(draft.context))
+    .length;
 });
 
 // Reveal capabilities belong to each draft owner's registered `DraftHost`

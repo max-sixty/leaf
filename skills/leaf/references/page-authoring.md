@@ -10,7 +10,8 @@ reader to picture or piece it together:
   visual evidence").
 - **Behavior or motion**: run it in a live sample (`live-samples.md`) or previews the
   reader plays and scrubs together. Show an order of events between actors as a stepped
-  timeline.
+  timeline, and discrete non-animated states as controls the reader switches directly,
+  with no playback.
 - **Unbuilt proposals or mechanisms**: draw them — placement, containment, data flow,
   state changes, today beside the proposal, and alternatives in one frame at one scale.
 - **Numbers whose shape is the point** (trends, rankings, groups on one scale): a chart,
@@ -94,6 +95,12 @@ scale, controls beside what they change, explanations beside their evidence, and
 experiment results arranged so each variant's effect against its baseline reads directly
 beside what the variant changed. Use semantic HTML, widgets, and class idioms (such as
 `.lf-metric`) for those roles.
+
+Make what each control governs apparent without reading source. Give each group of
+controls a visible label naming what it changes (such as a `<fieldset>` with a
+`<legend>`; `aria-label` is invisible to sighted readers). Keep controls that only change
+the preview apart from the choice the user sends, and style states, view switches, and
+actions differently so they do not read as one set of options.
 
 Choose the Layout after the content, as a class on `main`: `layout-column` for a sequence
 of views (including wide figures and comparisons), `layout-sidebar` for persistent context

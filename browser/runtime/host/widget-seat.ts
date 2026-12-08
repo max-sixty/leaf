@@ -427,18 +427,16 @@ function createSeatController(
       }
       return;
     }
-    if (
-      boxCommitted &&
-      reportedError === null &&
-      documentRuntime.registry.get(softFailureAtom) === null
-    )
-      setStatus("rendered");
+    // A soft failure shows as `failed` over this (`hostStateAtom`), so the box that
+    // replaces it is drawn rendered from its first frame.
+    if (boxCommitted && reportedError === null) setStatus("rendered");
     const ticket = activeTicket;
     activeTicket = null;
     ticket?.resolve(undefined);
     const release = readyHold;
     readyHold = null;
-    release?.("settle");
+    // A promise reaction can precede the observer delivering the host's departure.
+    release?.(host.isConnected ? "settle" : "cancel");
   };
 
   const holdPresentation = (complete: PromiseLike<unknown>) => {
@@ -451,15 +449,30 @@ function createSeatController(
     Promise.resolve(complete).then(release, release);
   };
 
+  // Each `PendingTaskEvent` producer also holds rendering readiness of its own
+  // (`base/rendering.js`: capable work owns one hold per producer), so the input that
+  // began it owns its landing even while a sibling stays pending or has failed. The
+  // hold lets go while the host is out of the page (`watchOwner` below) and cancels
+  // where the promise settles after the host left.
+  const taskHolds = new Map<
+    PromiseLike<unknown>,
+    ReturnType<typeof holdRendering> | null
+  >();
   const holdPendingTask = (complete: PromiseLike<unknown>) => {
     if (openHolds.has(complete)) return;
     const seq = commitSeq;
     openHolds.add(complete);
+    taskHolds.set(complete, ownerConnected ? holdRendering() : null);
     syncReadiness();
+    const landed = () => {
+      taskHolds.get(complete)?.(host?.isConnected ? "settle" : "cancel");
+      taskHolds.delete(complete);
+    };
     Promise.resolve(complete).then(
       () => {
         if (!openHolds.delete(complete)) return;
         syncReadiness();
+        landed();
       },
       (reason) => {
         if (!openHolds.delete(complete)) return;
@@ -468,6 +481,7 @@ function createSeatController(
           reportPresentationError(reason);
         }
         syncReadiness();
+        landed();
       },
     );
   };
@@ -762,6 +776,8 @@ function createSeatController(
     const stopOwner = watchOwner(activeHost, {
       connect() {
         ownerConnected = true;
+        for (const [task, release] of taskHolds)
+          if (!release) taskHolds.set(task, holdRendering());
         attachRegion();
         stageRenderTicket();
         syncReadiness();
@@ -775,6 +791,10 @@ function createSeatController(
         renderRegion = null;
         readyHold?.("cancel");
         readyHold = null;
+        for (const [task, release] of taskHolds) {
+          release?.("cancel");
+          taskHolds.set(task, null);
+        }
       },
     });
     if (hasInputs) leaveData = joinDataDelivery(regionName);
@@ -838,6 +858,8 @@ function createSeatController(
       unregisterCommitted(activeHost);
       if (host === activeHost) host = null;
       openHolds.clear();
+      for (const release of taskHolds.values()) release?.("cancel");
+      taskHolds.clear();
       leaveData?.();
       leaveData = null;
       producer?.release();

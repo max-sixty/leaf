@@ -78,7 +78,8 @@ addEventListener("resize", () => {
 export function blockControlBoxes() {
   const read = [...placed]
     .filter(
-      ([control, block]) => footprints.has(control) && (!control.hidden || !skipped(block)),
+      ([control, block]) =>
+        footprints.has(control) && (!control.hidden || !skipped(block)),
     )
     .map(([control, block]) =>
       control.hidden

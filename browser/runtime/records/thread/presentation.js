@@ -222,6 +222,8 @@ export function createThreadPresentation({
       reading;
     const { threads } = collection;
     const context = { agent, ready, gestured, editing };
+    let replyHold                                                  = null;
+    let repliesContinued = false;
 
     return Effect.gen(function* () {
       read.begin();
@@ -232,7 +234,7 @@ export function createThreadPresentation({
         seated: (id) => Boolean(surfaceFocusTarget(readAtom, id, { part: "thread" })),
         travellingTo,
       });
-      const continueReplies = holdReplyCompositions(threads, continueThread);
+      replyHold = holdReplyCompositions(threads, continueThread);
       // Where each thread, the comment box's draft and the saved drafts stand on the
       // page as it is now, which the seats are placed by.
       const placeTargets = () => {
@@ -308,7 +310,9 @@ export function createThreadPresentation({
       // the last resort goes back to the page where the page now draws its place
       // (records/thread/destination.js, `returnToPage`).
       yield* Effect.promise(() => Promise.resolve().then(marginCommitted));
-      void continueReplies(restorePlace)
+      repliesContinued = true;
+      void replyHold
+        .finish(restorePlace)
         .then(returnToPage)
         .catch((error) => reportPageError(error, `Reply continuation failed`));
       yield* Effect.promise(() => whenWidgetsPresented(readerWidgets));
@@ -326,6 +330,11 @@ export function createThreadPresentation({
           primary?.reader.cancel();
           if (!current()) return;
           retainThreadSeats(batch);
+        }),
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (!repliesContinued) replyHold?.clearHold(current());
         }),
       ),
     );

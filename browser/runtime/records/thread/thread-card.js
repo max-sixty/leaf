@@ -124,7 +124,6 @@ import { generatedElement } from "../../dom/widget-elements.js";
 import { measure } from "../../lib/shown-box.js";
 import { keeps, layoutPx } from "../../lib/keeps.js";
 import { setChildren } from "../../dom/dom-children.js";
-import { move } from "../../dom/dom-move.js";
 import { createReplyView, dismissReply } from "./replies.js";
 import {
   glideBy,
@@ -611,8 +610,6 @@ const replyBox = () => {
 
 // The thread's content region, in its view, where no head line stands in the thread.
 const CONTENT = ":scope > .lf-thread-view > .lf-thread-content";
-// The box the view keeps the reply row in, where the row stands in the thread.
-const REPLY_BOX = ".lf-thread-reply-box";
 
 // The settlement as the view draws it: Reopen on a resolved thread, naming who resolved
 // it, and Resolve on an open one; `settle` is what its press does, by pointer or key.
@@ -990,14 +987,6 @@ export class ThreadView {
       awaited: this.#waiting ? { label: this.#waiting.label } : null,
     });
     setChildren(this.replyOutlet, replyApart ? [this.#reply.node] : []);
-    // The reply row moves into the view that takes it within the task, ahead of the draw
-    // that keeps it there (thread-view.js, `Adopt`): the place it leaves, a package's
-    // seat or a margin card that closes, lets it go at once, and only a move straight
-    // from there keeps the user in it with their caret (dom/dom-move.js). The draw,
-    // a microtask later, would put back a row already taken out, the user's focus gone.
-    const replyBox = this.node.querySelector(`:scope > .lf-thread-view > ${REPLY_BOX}`);
-    if (!replyApart && replyBox && this.#reply.node.parentNode !== replyBox)
-      move(replyBox, this.#reply.node, replyBox.firstChild);
     // What reads the transcript this paint changes waits for its draw, a microtask later
     // (transcript.js): the room the first header leaves held news, and the user's place.
     // Only the latest paint's reading runs, since each reads the document every paint
@@ -1539,7 +1528,6 @@ export class ThreadView {
           },
         },
       },
-      () => this.repaint(),
       {
         hint: hint
           ? () => hint(drawn())
@@ -1559,14 +1547,7 @@ export class ThreadView {
     this.#transcript.commit(this.#model);
   }
 
-  // The reply being written in this thread, which no view holds, comes into this one
-  // once it is `shown` (replies.js, `claim`).
-  claimReply(shown               ) {
-    this.#reply?.claim(shown);
-  }
-
   retire() {
-    this.#reply?.cancelDictation();
     this.#transcript.retire();
   }
 

@@ -668,11 +668,11 @@ export function createThreadDestinations({
         } else {
           // A press on the page closes any standing primary thread in the same task so
           // only one thread shows; a non-travel `reader: "page"` handoff (`returnToPage`)
-          // waits for `presented` so the primary keeps the thread if the card cannot
-          // place.
+          // waits for `presented` and moves focus to the page drawing before closing the
+          // primary view, so the panel keeps the thread if the card cannot place and
+          // closing the panel never steals focus to the leaf.
           if (!page) dismissPrimary();
           if (!(await opened.presented) || !mayPresent()) return null;
-          if (page) dismissPrimary();
           if (
             focus !== false &&
             !(await arrive(
@@ -690,6 +690,7 @@ export function createThreadDestinations({
             ))
           )
             return null;
+          if (page) dismissPrimary();
         }
         return threadFocusTarget(id, { part, page: true });
       }
@@ -760,10 +761,10 @@ export function createThreadDestinations({
   // can draw it, which each thread pass asks once it has drawn every surface. The page
   // draws it first, and only then does the primary put its view away, so a page that
   // still has nowhere to show it leaves the view standing. The user goes with the thread
-  // from where they were in the view: from its reply box, the row itself, carried to the
-  // card with its caret and undo history (replies.js, `releaseReplies`), or from the
-  // thread to the card's. A user elsewhere stays there, and every scroller stays still,
-  // since the user has not moved.
+  // from where they were in the view: from its reply box to the card's reply box with
+  // its editor state, caret, and undo history (replies.js), or from the thread to the
+  // card's. A user elsewhere stays there, and every scroller stays still, since the user
+  // has not moved.
   async function returnToPage() {
     if (returning) {
       returnAgain = true;
@@ -795,11 +796,10 @@ export function createThreadDestinations({
           // reply or unsent draft (`records/thread/replies.js`, `standsOnPage`), and any
           // reply being written is the one the primary holds. It goes back once reopened.
           if (thread.resolved) continue;
+          const inReply = replyThreadKey(focused(readAtom)) === key;
           await openPageThread(thread.id, {
-            part: "thread",
-            focus:
-              replyThreadKey(focused(readAtom)) !== key &&
-              drawnThreadId(heldThread(readAtom)) === thread.id,
+            part: inReply ? "reply" : "thread",
+            focus: inReply || drawnThreadId(heldThread(readAtom)) === thread.id,
             travel: false,
             scroll: false,
             reader: "page",

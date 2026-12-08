@@ -199,6 +199,7 @@ import { overlapsAcross } from "../../lib/rect.js";
 
 
 
+
 const sheet = new CSSStyleSheet();
 sheet.replaceSync(`
   /* The caret is drawn in the ink of the words it stands in, unless a rule on the
@@ -427,7 +428,7 @@ class Draft {
 
 
 
-  steps                             = [];
+  steps                                                               = [];
   constructor(text        ) {
     this.text = this.base = text;
     this.anchor = this.head = text.length;
@@ -923,7 +924,7 @@ class LeafText extends HTMLElement {
         const before = view.state.selection;
         view.update(transactions);
         if (!edited && !view.state.selection.eq(before)) fieldMoved(this);
-        module.runOwnerSteps(transactions);
+        module.runOwnerSteps(transactions, this);
         this.#paintEmpty();
         this.#measureOverflow();
         if (edited) this.#emit("input");
@@ -1096,7 +1097,7 @@ class LeafText extends HTMLElement {
 
   // Records a change the owner has just made outside the words as a step of the words'
   // history, standing alone: taking the step back calls `undo`, redoing it calls `redo`.
-  record(undo            , redo            ) {
+  record(undo                             , redo                             ) {
     this.#change(
       (module) => module.record(undo, redo),
       (draft) => draft.steps.push([undo, redo]),
@@ -1111,6 +1112,54 @@ class LeafText extends HTMLElement {
       (draft) => Object.assign(draft, { steps: [], base: draft.text }),
     );
     this.#change((module) => module.startHistory());
+  }
+
+  /** Adopt words, selection, and CodeMirror undo/redo history from another `<leaf-text>`,
+   *  rebinding editor hooks to this host without moving DOM nodes. */
+  restore(from            ) {
+    if (!(from instanceof LeafText) || from === this) return;
+    const content = from.#content;
+    const next =
+      content.kind === "draft"
+        ? (() => {
+            if (from.#root.activeElement === from.#rest) from.#readRest(content.draft);
+            return {
+              kind: "draft"         ,
+              draft: Object.assign(new Draft(content.draft.text), {
+                base: content.draft.base,
+                anchor: content.draft.anchor,
+                head: content.draft.head,
+                steps: [...content.draft.steps],
+              }),
+            };
+          })()
+        : {
+            kind: "state"         ,
+            state: (content.kind === "view"
+              ? content.view.state
+              : content.state
+            ).update(content.module.rebind(this.#hooks(content.module))).state,
+            module: content.module,
+          };
+    if (this.#content.kind === "view") {
+      const { module, view } = this.#content;
+      view.setState(
+        next.kind === "draft"
+          ? module.fieldState(next.draft, this.#hooks(module))
+          : next.state,
+      );
+      if (view.hasFocus) view.placeSelection();
+    } else {
+      this.#content = next;
+      const hasWords =
+        next.kind === "draft" ? next.draft.text.length : next.state.doc.length;
+      if (this.isConnected && (hasWords || this.#root.activeElement === this.#rest))
+        this.#build();
+    }
+    this.#paintRest();
+    this.#paintEmpty();
+    this.#measureOverflow();
+    fieldMoved(this);
   }
 
   get naturalBlockSize() {

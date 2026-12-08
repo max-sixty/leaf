@@ -483,18 +483,18 @@ def test_open_draft_retains_words_when_responsive_layout_hides_its_target(
             words = "A reply about " + target
             write(field, words)
             rendered(page)
-            field.evaluate("el => { window.lfTypedIn = el; }")
         assert _draft_in_view(page, words, field)
         for width in (480, 1200):
             resized(page, width, 900)
             rendered(page)
             if reply and width == 480:
-                # A phone-width window shows the thread in the floating
-                # panel, whether or not the page draws its target, and the user goes
-                # on there in the editor they typed in.
+                # A phone-width window shows the thread in the floating panel, whether
+                # or not the page draws its target, and the user goes on writing there
+                # with their words and caret.
                 panel_field = page.locator(".lf-fp-field leaf-text")
                 expect(page.locator(".lf-fp-view")).to_have_count(1)
-                assert panel_field.evaluate("el => el === window.lfTypedIn")
+                expect(panel_field).to_be_focused()
+                assert panel_field.evaluate("el => el.selectionStart") == len(words)
                 assert _draft_in_view(page, words, panel_field)
                 continue
             expect(field).to_have_js_property("value", words)
@@ -511,10 +511,11 @@ def test_open_draft_retains_words_when_responsive_layout_hides_its_target(
                     )
                 else:
                     # The thread shows once: the floating panel, which took it on the
-                    # narrow window, gives it back to the card, and the user goes on in
-                    # the editor they typed in, with its caret and undo history.
+                    # narrow window, gives it back to the card, and the user goes on
+                    # writing with their caret and undo history.
                     expect(page.locator(".lf-fp-view")).to_have_count(0)
-                    assert field.evaluate("el => el === window.lfTypedIn")
+                    expect(field).to_be_focused()
+                    assert field.evaluate("el => el.selectionStart") == len(words)
                 assert _draft_in_view(page, words, field)
 
 

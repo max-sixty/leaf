@@ -3267,7 +3267,7 @@ export const Diff = Html.component({
   message: DiffMessage,
   reads: {
     output: {
-      owner: WidgetOutput,
+      provider: WidgetOutput,
       optional: true,
       // The file inventory, which a navigator beside the diff lists.
       report: (model, props) => ({
@@ -3275,7 +3275,7 @@ export const Diff = Html.component({
       }),
     },
     summaryHost: {
-      owner: DiffSummaryShare,
+      provider: DiffSummaryShare,
       optional: true,
       report: (model, props) => ({
         summary: summaryOf(model, props),
@@ -3579,7 +3579,7 @@ const DiffHost = Html.component({
   message: Schema.Never,
   reads: {
     threads: {
-      owner: DiffThreads,
+      provider: DiffThreads,
       select: (_model, props) => props.id ?? props.attrs?.id ?? "",
     },
   },

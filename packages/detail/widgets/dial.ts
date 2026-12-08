@@ -1178,7 +1178,7 @@ const Dial = Html.component({
   message: Message,
   reads: {
     obligations: {
-      owner: DialObligations,
+      provider: DialObligations,
       select: (_model, props) => dialObligationsKeyFor(props),
       onChange: () => Message.ObligationsChanged(),
     },

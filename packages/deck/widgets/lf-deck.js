@@ -1016,7 +1016,7 @@ export const Deck = Html.component({
   message: Msg,
   reads: {
     reading: {
-      owner: DeckReading,
+      provider: DeckReading,
       select: (_model, props) => deckReadingKeyFor(props),
       onChange: () => Msg.ReadingChanged(),
     },

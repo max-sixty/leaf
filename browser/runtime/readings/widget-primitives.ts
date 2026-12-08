@@ -22,8 +22,8 @@ const OutputReported = UiSchema.TaggedEnum({
   Reported: { reports: Schema.Array(Schema.Any) },
 });
 
-/** Share owner mounted by each widget's `Seat`. A widget with declared `outputs` reports
- *  its current values through `reads: { output: { owner: WidgetOutput, optional: true,
+/** Share provider mounted by each widget's `Seat`. A widget with declared `outputs` reports
+ *  its current values through `reads: { output: { provider: WidgetOutput, optional: true,
  *  report: (model, props) => ({ ... }) } }`. */
 export const WidgetOutput = Html.component({
   name: "leaf/WidgetOutput",
@@ -48,7 +48,7 @@ export const WidgetOutput = Html.component({
 
 let nextDrawing = 0;
 
-/** Share owner mounted around each rendered authored message body so multiple mounted
+/** Share provider mounted around each rendered authored message body so multiple mounted
  *  copies of one message each give their Seats a distinct drawing key for presentation
  *  regions and intra-message `WidgetOutput` atoms without sharing a mutable key. */
 export const DrawingScope = Html.component({

@@ -66,9 +66,6 @@ export function countOf(list      , count        )               {
 }
 
 // What the owner derives, which no one decodes, so each Schema checks only its shape.
-// Effect UI compares props that differ by reference with `Equal.equals`, which would
-// walk the elements a reading holds, so the owner marks each reading and fit it gives
-// to compare as itself (`Equal.byReferenceUnsafe`).
 const isObject =    (value         )             =>
   typeof value === "object" && value !== null;
 const PreviewFaceProps = Schema.Struct({

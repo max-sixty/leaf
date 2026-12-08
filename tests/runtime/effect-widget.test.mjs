@@ -11,7 +11,6 @@ import {
   Command,
   Component,
   Effect,
-  Equal,
   Exit,
   Html,
   HtmlCommand,
@@ -42,11 +41,7 @@ import { leafServices } from "/runtime/host/leaf-services.js";
 import { mounted, setMounted } from "/runtime/host/mounted.js";
 import { draft } from "/runtime/records/draft-delivery.js";
 import { PresentationHost } from "/runtime/readings/widget-primitives.js";
-import {
-  markInputNodes,
-  mountChrome,
-  mountRoot,
-} from "/runtime/readings/effect-root.js";
+import { mountChrome, mountRoot } from "/runtime/readings/effect-root.js";
 import { freshKey, mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
@@ -385,20 +380,6 @@ test("a press inside a nested widget records one action from the widget that dre
   }
 });
 
-test("markInputNodes marks DOM nodes so Equal.equals compares them by reference", () => {
-  const el = document.createElement("div");
-  document.body.append(el);
-  try {
-    const a = { host: el, note: "a" };
-    const b = { host: el, note: "a" };
-    markInputNodes(a);
-    // Field by field, the comparison would walk the document the element stands in.
-    assert.equal(Equal.equals(a, b), true);
-  } finally {
-    el.remove();
-  }
-});
-
 const HeldMessage = UiSchema.TaggedEnum({
   Bumped: {},
   SetCount: { count: Schema.Number },
@@ -414,7 +395,7 @@ const Held = Html.component({
   message: HeldMessage,
   reads: {
     output: {
-      owner: WidgetOutput,
+      provider: WidgetOutput,
       optional: true,
       report: ({ at }, props) => ({
         decision: /** @type {any} */ (props.state)?.decide?.value ?? null,
@@ -563,7 +544,7 @@ const Bumped = Html.component({
   message: BumpMessage,
   reads: {
     output: {
-      owner: WidgetOutput,
+      provider: WidgetOutput,
       optional: true,
       report: ({ n }) => ({ n }),
     },
@@ -783,7 +764,7 @@ test("input errors fail the consumer widget without throwing in the updater, kee
     message: SetProduced,
     reads: {
       output: {
-        owner: WidgetOutput,
+        provider: WidgetOutput,
         optional: true,
         report: (model) => ({ note: model.val }),
       },
@@ -2090,7 +2071,7 @@ test("unmounting a widget cancels a pending focus hold so focus placed elsewhere
     message: Schema.Never,
     reads: {
       output: {
-        owner: WidgetOutput,
+        provider: WidgetOutput,
         optional: true,
         report: (_model, { note }) => ({ note: note ?? "" }),
       },

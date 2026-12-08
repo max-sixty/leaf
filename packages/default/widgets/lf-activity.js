@@ -417,11 +417,11 @@ export const Activity = Html.component({
   message: ActivityMessage,
   reads: {
     history: {
-      owner: ActivityHistory,
+      provider: ActivityHistory,
       select: (model) => model.markdown,
     },
     standing: {
-      owner: Standing,
+      provider: Standing,
       select: (model, props) => {
         const kept = keptPresentation(props);
         const rows = model.shown ?? kept?.shown ?? [];

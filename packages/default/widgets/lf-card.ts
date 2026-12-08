@@ -230,7 +230,7 @@ export const Card = Html.component({
   message: CardMessage,
   reads: {
     face: {
-      owner: BoardCardShare,
+      provider: BoardCardShare,
       optional: true,
       report: (_model, props): CardChoiceReport => ({
         id: props.id ?? "",

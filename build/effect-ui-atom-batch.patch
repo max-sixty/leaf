@@ -1,12 +1,12 @@
 --- a/node_modules/effect/dist/reactivity/AtomRegistry.js
 +++ b/node_modules/effect/dist/reactivity/AtomRegistry.js
-@@ -242,7 +242,16 @@
-     return this.ensureNode(atom).value();
+@@ -265,20 +265,29 @@
+     return false;
    }
    set(atom, value) {
 -    atom.write(this.ensureNode(atom).writeContext, value);
 +    this.write(atom, this.ensureNode(atom), value);
-+  }
+   }
 +  write(atom, node, value) {
 +    node.writing++;
 +    if (batchState.depth > 0) batchState.written.add(node);
@@ -15,10 +15,10 @@
 +    } finally {
 +      node.writing--;
 +    }
-   }
++  }
    setSerializable(key, encoded) {
      this.preloadedSerializable.set(key, encoded);
-@@ -250,12 +259,12 @@
+   }
    modify(atom, f) {
      const node = this.ensureNode(atom);
      const result = f(node.value());
@@ -33,7 +33,7 @@
    }
    refresh = atom => {
      // Readers of a serialization key share the first node, including its refresh target.
-@@ -474,6 +483,7 @@
+@@ -497,6 +506,7 @@
    keptParents;
    invalidatedDuringBuild = false;
    failed = false;
@@ -41,7 +41,7 @@
    // Every parent that holds this node as a child. A stale node keeps the
    // parents of its last build, so they are not released and their next change
    // still reaches it. A build drops the parents it did not read.
-@@ -990,7 +1000,8 @@
+@@ -1013,7 +1023,8 @@
    phase: BatchPhase.disabled,
    depth: 0,
    stale: [],
@@ -51,7 +51,7 @@
  };
  /**
   * @internal
-@@ -1032,6 +1043,7 @@
+@@ -1055,6 +1066,7 @@
      } while (i < stale.length);
      batchState.stale = [];
      notify.clear();
@@ -59,7 +59,7 @@
    }
    batchState.depth--;
    batchState.phase = previousPhase;
-@@ -1046,6 +1058,10 @@
+@@ -1069,6 +1081,10 @@
      node.state = NodeState.stale;
      node.disposeLifetime();
    }
@@ -71,3 +71,4 @@
 +  }
  }
  //# sourceMappingURL=AtomRegistry.js.map
+\ No newline at end of file

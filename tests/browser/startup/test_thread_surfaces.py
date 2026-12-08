@@ -381,7 +381,7 @@ const TestCard = Html.component({
   message: Message,
   reads: {
     commentable: {
-      owner: CardCommentable,
+      provider: CardCommentable,
       select: (_model, props) => props.id ?? '',
     },
   },

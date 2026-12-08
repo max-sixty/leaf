@@ -235,7 +235,7 @@
    from the pointer's own events, beside this module's preview, which left a second way
    to open and close them that Escape and a key typed into a field during the dwell
    didn't reach, and showed them to a pointer only crossing. */
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { Atom } from "/vendor/effect-ui.js";
 import { mountChrome,                 } from "../readings/effect-root.js";
 import { PreviewFace, whole } from "./preview-face.js";
 
@@ -420,13 +420,9 @@ let drawn                 = null;
 function drawFace(reading         , holding     ) {
   held = holding;
   if (failed && failed.reading === reading) return;
-  // Works around Effect: `Equal.equals` walks a DOM node through all its getters.
-  // Each reading and fit compares as itself, since comparing them by value would walk
-  // the elements a reading holds. Removed by upgrading to Effect 4.2.1
-  // (Effect-TS/effect#11445).
   const props = {
-    reading: Equal.byReferenceUnsafe(reading),
-    fit: Equal.byReferenceUnsafe(holding),
+    reading,
+    fit: holding,
   };
   drawn = reading;
   if (failed) mountFace(props);

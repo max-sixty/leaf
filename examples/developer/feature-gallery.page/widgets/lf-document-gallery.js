@@ -12,7 +12,7 @@ export const DocumentGallery = Html.component({
   message: Message,
   reads: {
     output: {
-      owner: WidgetOutput,
+      provider: WidgetOutput,
       optional: true,
       report: ({ edition }) => ({
         document: `# Release note ${edition}\n\nThe library opens on **Sunday**.\n`,

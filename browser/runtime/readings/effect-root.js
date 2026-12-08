@@ -67,7 +67,6 @@ import {
   Cause,
   Component,
   Effect,
-  Equal,
   Exit,
   Html,
   Layer,
@@ -85,7 +84,6 @@ import { readAtom } from "../base/state-atom.js";
 import { deepFocus } from "../dom/focus-targets.js";
 import { holdFocus } from "../dom/focus-holds.js";
 import { leadChildren } from "../dom/dom-children.js";
-import { SameNode } from "../lib/effect-helpers.js";
 import { isNode } from "../lib/shadow-tree.js";
 import { scrollIntoView } from "./landing-scroll.js";
 
@@ -344,7 +342,6 @@ export function mountChrome                           (
   const keeper = keepAcross(container, keep, latest);
   const { registry } = documentRuntimeFor(container.ownerDocument);
   const initial = registry.get(props);
-  markInputNodes(initial);
   const root = Effect.runSync(
     mountRoot(component, initial, container, {
       onEmit:
@@ -365,7 +362,6 @@ export function mountChrome                           (
     }).pipe(Scope.provide(scope)),
   );
   const syncProps = (next       ) => {
-    markInputNodes(next);
     root.setProps(next);
     void keeper.drawn();
   };
@@ -389,36 +385,7 @@ export function mountChrome                           (
   };
 }
 
-/** Works around Effect: `Equal.equals` walks a DOM node through all its getters.
- *  Marks every DOM node reachable through `value` (or its arrays and plain records) for
- *  reference equality with `Equal.byReferenceUnsafe`. Effect UI compares props and Mount
- *  args that differ by reference with `Equal.equals`, which walks arrays and records into
- *  what they hold and would compare two DOM nodes by every property they reach — covering
- *  the document and throwing on getters such as an SVG length's. `mountChrome` calls this
- *  before handing props to Effect UI, since chrome adopts nodes its owner keeps, such as
- *  an editor holding the user's words; a widget's props hold data. Removed by
- *  upgrading to Effect 4.2.1 (Effect-TS/effect#11445). */
-export function markInputNodes(value         )       {
-  const seen = new WeakSet        ();
-  function visit(current         )       {
-    if (current === null || typeof current !== "object" || seen.has(current)) return;
-    seen.add(current);
-    if (isNode(current)) {
-      Equal.byReferenceUnsafe(current);
-    } else if (Array.isArray(current)) {
-      for (let index = 0; index < current.length; index++) visit(current[index]);
-    } else {
-      const prototype = Object.getPrototypeOf(current);
-      if (prototype === Object.prototype || prototype === null) {
-        const record = current                           ;
-        for (const key of Object.keys(record)) visit(record[key]);
-      }
-    }
-  }
-  visit(value);
-}
-
-const Nodes = Schema.Array(SameNode);
+const Nodes = Schema.Array(Schema.declare(isNode));
 const takeOut = (element         , nodes                 ) => {
   for (const node of nodes) if (node.parentNode === element) element.removeChild(node);
 };
@@ -487,15 +454,7 @@ export const adoptNodes = (
  *  it, and a fragment places its children. It follows the nodes as each draw changes
  *  them, and takes a node out of the element once no draw names it or the view stops
  *  issuing it. It places them before the draw commits, so focus the draw places finds
- *  them standing. A node that can't stand there is reported, and the view draws on.
- *
- *
- *  Works around Effect: a host empties an element by `textContent`, adopted nodes too.
- *  The element draws no children of its own, or always draws at least one: Effect UI
- *  empties an element whose drawn children all go (its host sets `textContent`), which
- *  would take the adopted nodes with them. Removed by upgrading to Effect 4.2.1, which
- *  removes node by node where it placed only some of an element's children
- *  (Effect-TS/effect#11444). */
+ *  them standing. A node that can't stand there is reported, and the view draws on. */
 export const Adopt = Mount.make(
   "Adopt",
   { args: { nodes: Nodes }, beforeCommit: true },

@@ -22,13 +22,13 @@ import {
 } from "/vendor/effect-ui.js";
 import { focusDestination, onCurrentLocation } from "/runtime/dom/focus.js";
 import { closeLayer } from "/runtime/dom/focus-layers.js";
-import { SameNode } from "/runtime/lib/effect-helpers.js";
+import { isNode } from "/runtime/lib/shadow-tree.js";
 import {
   createPresentationCoordinator,
   createPresentationPipeline,
 } from "/runtime/base/presentation.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
-import { mountChrome, mountRoot } from "/runtime/readings/effect-root.js";
+import { Adopt, mountChrome, mountRoot } from "/runtime/readings/effect-root.js";
 
 const CountMessage = UiSchema.TaggedEnum({ Pressed: {} });
 const CountEvent = UiSchema.TaggedEnum({ Pressed: { count: Schema.Number } });
@@ -404,12 +404,12 @@ test("HtmlCommand.focus on a chrome root routes through Leaf's Html.Host", async
   assert.deepEqual(seen, [[target, "move"]]);
 });
 
-test("mountChrome marks DOM nodes in props for reference equality so redrawing never walks them", async (t) => {
+test("mountChrome compares DOM nodes in props by reference without walking getters", async (t) => {
   const NodeView = Html.component({
     name: "NodeView",
     props: Schema.Struct({
       label: Schema.String,
-      items: Schema.Array(Schema.Struct({ node: SameNode })),
+      items: Schema.Array(Schema.Struct({ node: Schema.declare(isNode) })),
     }),
     model: Schema.Struct({}),
     message: Schema.Never,
@@ -587,4 +587,43 @@ test("mountChrome follows a derived props atom, runs latest, and waits across At
   await Promise.resolve();
   assert.equal(commits, 2);
   assert.deepEqual(heard, []);
+});
+
+test("Adopt keeps adopted leading nodes when the element's own drawn children clear", async (t) => {
+  const AdoptedView = Html.component({
+    name: "AdoptedView",
+    props: Schema.Struct({
+      node: Schema.declare(isNode),
+      extras: Schema.Array(Schema.String),
+    }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) =>
+      h.div
+        .class("adopt-box")
+        .onMount(Adopt({ nodes: [h.props.node] }))
+        .children(h.props.extras.map((text) => h.span.key(text).children(text))),
+  });
+
+  const adopted = document.createElement("em");
+  adopted.textContent = "kept";
+  const box = document.createElement("div");
+  const props = createStateAtom({ node: adopted, extras: ["a", "b"] });
+  const view = mountChrome(AdoptedView, box, props.atom);
+  t.after(() => {
+    view.close();
+    props.dispose();
+  });
+  const host = box.querySelector(".adopt-box");
+  assert.equal(host?.firstChild, adopted);
+  assert.equal(host?.childNodes.length, 3);
+
+  props.set({ node: adopted, extras: [] });
+  await view.committed();
+  assert.equal(host?.firstChild, adopted);
+  assert.equal(adopted.parentNode, host);
+  assert.equal(host?.childNodes.length, 1);
 });

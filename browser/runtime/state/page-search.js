@@ -14,11 +14,9 @@
  * with `active`). A match crossing a declared shadow root boundary produces a
  * cross-tree `StaticRange`, so consumers locating its section should read
  * `startContainer` rather than converting it to a live `Range`. `matches` is
- * frozen and marked `Equal.byReferenceUnsafe` so `effect/ui`'s `sharedEqual`
- * compares match lists by reference in O(1) instead of walking DOM node
- * properties inside `StaticRange`s. Stepping through matches (`Tab` /
- * `Shift+Tab`) reuses the same `matches` reference and moves only `active`. */
-import { Atom, Equal, UiAtom } from "/vendor/effect-ui.js";
+ * frozen, and stepping through matches (`Tab` / `Shift+Tab`) reuses the same
+ * `matches` reference and moves only `active`. */
+import { Atom, UiAtom } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 
 
@@ -29,13 +27,7 @@ import { documentRuntimeFor } from "../base/effect-runtime.js";
 
 
 
-// Works around Effect: `Equal.equals` walks a DOM node through all its getters.
-// Each match list compares as itself (above), since in Effect 4.2.0 comparing two
-// lists by value throws on the nodes their ranges hold. Removed by upgrading to
-// Effect 4.2.1, which compares ranges and nodes as themselves (Effect-TS/effect#11445).
-export const EMPTY_SEARCH_MATCHES                         = Equal.byReferenceUnsafe(
-  Object.freeze([]),
-);
+export const EMPTY_SEARCH_MATCHES                         = Object.freeze([]);
 
 export const EMPTY_PAGE_SEARCH                  = Object.freeze({
   open: false,
@@ -64,12 +56,12 @@ export const PageSearch                                               = UiAtom.s
   { name: "PageSearch" },
 );
 
-/** Freeze a match list and mark it for O(1) reference comparison in Effect UI. */
+/** Freeze a match list so shared reads stay immutable across steps. */
 export function freezeSearchMatches(
   ranges                        ,
 )                         {
   if (!ranges.length) return EMPTY_SEARCH_MATCHES;
-  return Equal.byReferenceUnsafe(Object.freeze(ranges.slice()));
+  return Object.freeze(ranges.slice());
 }
 
 /** Publish the current page search state into `doc`'s shared `AtomRegistry`.
@@ -82,7 +74,6 @@ export function publishPageSearch(
     state.matches === EMPTY_SEARCH_MATCHES || Object.isFrozen(state.matches)
       ? state.matches
       : freezeSearchMatches(state.matches);
-  Equal.byReferenceUnsafe(matches          );
   const next                  =
     matches === state.matches ? state : { ...state, matches };
   const { registry } = documentRuntimeFor(doc);

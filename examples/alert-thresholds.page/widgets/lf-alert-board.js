@@ -226,7 +226,7 @@ const AlertBoard = Html.component({
   message: Msg,
   reads: {
     playground: {
-      owner: PlaygroundShare,
+      provider: PlaygroundShare,
       optional: true,
       onChange: () => Msg.SyncInstruction(),
     },

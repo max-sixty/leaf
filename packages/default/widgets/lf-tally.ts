@@ -80,7 +80,7 @@ export const Tally = Html.component({
   message: TallyMessage,
   reads: {
     reading: {
-      owner: TallyReading,
+      provider: TallyReading,
       select: (_model, props) => `${props.attrs?.for ?? ""}\0${props.scope ?? ""}`,
     },
   },

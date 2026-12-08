@@ -109,7 +109,7 @@ const Select = Html.component({
   message: Message,
   reads: {
     output: {
-      owner: WidgetOutput,
+      provider: WidgetOutput,
       optional: true,
       report: (model, props) => ({ value: currentValueOf(props, model) }),
     },

@@ -398,7 +398,7 @@ export const MergeFilm = Html.component({
   message: MergeMessage,
   reads: {
     output: {
-      owner: WidgetOutput,
+      provider: WidgetOutput,
       optional: true,
       report: (model) => ({ frame: reading(model) }),
     },

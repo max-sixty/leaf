@@ -667,7 +667,6 @@ function createSeatController(
 
   const setSoftFailure = (box: HTMLDivElement | null) => {
     const prior = documentRuntime.registry.get(softFailureAtom);
-    if (box) Equal.byReferenceUnsafe(box);
     if (prior && prior !== box) prior.remove();
     if (prior !== box) documentRuntime.registry.set(softFailureAtom, box);
   };
@@ -817,15 +816,17 @@ function createSeatController(
       );
     }
 
-    // Works around Effect: a Seat hears no flush before or after the draws it starts.
+    // Works around Effect: a Seat hears no per-instance flush or initial-mount commit.
     // Subscribe to `externalAtom` so synchronous pre-mutation focus capture and
-    // presentation-ticket staging run BEFORE Effect UI's microtask flush mutates DOM,
-    // while `Kept.set` updates never disturb focus. The after half is `commitSeq`: each
-    // build of `externalAtom` takes the next one, and its new value restarts
-    // `leaf/SeatSettled` and `leaf/SeatWaiting`, which hear the commit (`afterCommit`).
-    // Removed by upgrading to Effect 4.2.1 and registering its `Renderer.onFlush`
-    // (Effect-TS/effect#11577) inside the Seat's root: its `before` runs before the
-    // flush's first write and its `after` once the draw has committed.
+    // presentation-ticket staging run BEFORE `applicationPresented()` is read and before
+    // Effect UI's microtask flush mutates DOM, while `Kept.set` updates never disturb
+    // focus. The after half is `commitSeq`: each build of `externalAtom` takes the next
+    // one, and its new value restarts `leaf/SeatSettled` and `leaf/SeatWaiting`, which
+    // hear the commit (`afterCommit`). Effect 4.2.1's `Renderer.onFlush`
+    // (Effect-TS/effect#11577) is per-tree (O(seats) per flush if registered per Seat),
+    // skips initial `Renderer.mount`, and runs too late for synchronous
+    // `applicationPresented()`, so replacing this requires a tree-level flush
+    // coordinator plus initial-mount settlement or redesigning Seat presentation tracking.
     let seenFirst = false;
     const unsubscribeExternal = documentRuntime.registry.subscribe(
       externalAtom,
@@ -1062,7 +1063,7 @@ const SeatInner = Html.component({
   message: SeatMsg,
   reads: {
     derived: {
-      owner: SeatPropsFamily,
+      provider: SeatPropsFamily,
       select: (_m, props) => props.controller,
     },
   },
@@ -1211,7 +1212,7 @@ const SeatRoot = Html.component({
   message: SeatMsg,
   reads: {
     hostState: {
-      owner: SeatHostStateFamily,
+      provider: SeatHostStateFamily,
       select: (model) => model.controller,
     },
   },
@@ -1243,7 +1244,7 @@ const Seat = Html.component({
   message: Schema.Never,
   reads: {
     drawing: {
-      owner: DrawingScope,
+      provider: DrawingScope,
       optional: true,
     },
   },

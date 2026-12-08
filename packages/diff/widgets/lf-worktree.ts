@@ -181,7 +181,7 @@ export const Worktree = Html.component({
   message: WorktreeMsg,
   reads: {
     collection: {
-      owner: WorktreeSummaryShare,
+      provider: WorktreeSummaryShare,
       optional: true,
       report: (model, props) => worktreeSummaryOf(model, props),
     },

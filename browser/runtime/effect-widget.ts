@@ -364,7 +364,12 @@ const ContributeMount = Mount.makeStream(
           try {
             validateDrawnKeys(scope);
             const { also: selector, ...keys } = scope;
-            installed = bindDrawnScope(keys, node, controls, send) as never;
+            // The widget's own object stays the scope's identity, so a scope it gives to
+            // both its host and a control inside it counts its commands once.
+            installed = {
+              ...bindDrawnScope(keys, node, controls, send),
+              identity: scope,
+            } as never;
             if (selector !== undefined) node.matches(selector);
             alsoAt = selector === undefined ? null : controls().at(selector);
           } catch (error) {

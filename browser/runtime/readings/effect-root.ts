@@ -1,5 +1,5 @@
-/* The mount every Effect UI view Leaf draws stands on: a widget's, which its element
-   mounts (effect-widget.ts), and a surface of the runtime's own chrome, which mounts
+/* The mount every Effect UI view Leaf draws stands on: the authored tree, which draws
+   the document and every widget in it (readings/authored-tree.ts), and a surface of the runtime's own chrome, which mounts
    into a node the runtime made, as the Page Map mounts into its dialog
    (panel/page-map-dialog.ts). A view of the chrome is `mountChrome`'s, driven by a props
    atom (`Atom.Atom<Props>`): it runs `mountRoot` for a view that asks only for the
@@ -17,10 +17,10 @@
    `container.ownerDocument` so isolated documents such as iframes and test windows keep
    their own host and document services), and gives back its root, a `Renderer.Root`
    typed by the component's Model, message and props. The caller runs it with the
-   services the component's type still asks for, a widget's Leaf services
-   (effect-widget.ts, "Services") for one, and the Scope the root stands until it closes. The root
-   draws its first view as the Effect runs, and a later `setProps` or `send` in Effect
-   UI's flush, a microtask later and before the browser's next frame. The shared
+   services the component's type still asks for and the Scope the root stands until
+   it closes. The root draws its first view as the Effect runs, and a later `setProps`
+   or `send` in Effect UI's flush, a microtask later and before the browser's next
+   frame. The shared
    per-document context provides:
 
    - Leaf's `Html.Host`, so `HtmlCommand.focus` on an `Html.ref` puts the user on the

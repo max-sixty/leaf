@@ -28,6 +28,12 @@ lf-diagram {
   --lf-more-fade: 32px;
   --lf-more-fade-to: rgb(0 0 0 / 0.3);
 }
+/* The drawing takes focus for the diagram, so the host, which holds the section's
+ * marks, shows that focus (`--lf-focus-box`, base.css): a gesture's brackets on the host
+ * would otherwise clip the drawing's ring, which stands on the host's perimeter. */
+.lf-diagram-drawing {
+  --lf-focus-box: lf-diagram;
+}
 lf-diagram[data-lf-rendered] > pre {
   display: none;
 }

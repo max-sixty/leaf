@@ -52,7 +52,7 @@ template.
 A thread message can carry a live sample too. It uses the layer of the
 version showing the message and can load only that version's saved files, so keep its
 code inline in the template. Its `data-sample-threads` can't name the thread the
-message is in. Each place that shows the message (a margin card and the panel) runs its
+message is in. Each place that shows the message (its thread card and the panel) runs its
 own temporary copy, so words typed inside the frame do not sync across copies and reset
 when the message is opened again.
 

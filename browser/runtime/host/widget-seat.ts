@@ -60,6 +60,7 @@ import {
 import { Adopt, afterDraw, keepAcross } from "../readings/effect-root.js";
 import { projectMarked } from "../records/projection/data.js";
 import { projectionOriginsAtom } from "../records/projection/authored.js";
+import { releaseThreadSeats } from "../records/thread/surfaces.js";
 import {
   initialViewId,
   matchesSourceSelector,
@@ -101,7 +102,6 @@ import {
   type DataSnapshot,
 } from "./data.js";
 import { leafServices, type LeafServices } from "./leaf-services.js";
-import { mounted } from "./mounted.js";
 import {
   DrawingScope,
   metaVersion,
@@ -707,7 +707,7 @@ function createSeatController(
       if (reason !== reportedError) {
         reportedError = reason;
         if (host) {
-          mounted().releaseThreadSeats(host);
+          releaseThreadSeats(host);
           reportFailure(host, reason);
         }
       }

@@ -7025,7 +7025,7 @@ def test_an_answer_superseded_during_widget_preparation_keeps_its_arrival(
     # The feed waits for presentation before reading again, but a local gesture
     # publishes immediately while this answer's widget is still preparing.
     page.evaluate("""async () => {
-      const {postComment} = (await window.__lfCheckApi()).mounted();
+      const {create: postComment} = (await window.__lfCheckApi()).mounted().threadActions;
       postComment({attempt: crypto.randomUUID(), text: 'Another question.'});
     }""")
     page.evaluate("releaseAnswer()")

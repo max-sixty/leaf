@@ -198,7 +198,9 @@ def _served_at(page, minutes=0):
     schema, so every standing these tests reach is one the schema names."""
     now = datetime.now().astimezone() + timedelta(minutes=minutes)
     events = events_model.read_events(page)
-    state = served_page.full_state(page, events, now=now.isoformat())
+    state = served_page.read_served_page(
+        read_context.read_page(page, events, now=now.isoformat())
+    ).state
     assert (error := served_state_error(state)) is None, error
     return state
 
@@ -338,8 +340,8 @@ def test_a_coordinators_workers_keep_its_page_working(claimed, capsys):
     subagents it left run. Until the record leaves `busy`, the page reads working,
     in the agent's last line, with the background observed beside it. A command the
     turn left running carries the start on once they end, though a command alone
-    isn't observed work, and once nothing runs the page reads the turn ended. The
-    record dates its `busy`, so work that starts after that break doesn't bring the
+    isn't observed work, and once a turn closes with nothing running the page reads
+    the turn ended. Work a later turn starts after that break doesn't bring the
     start back."""
     serving(claimed, 1)
     revisioning_model.activate_source(claimed)
@@ -381,10 +383,10 @@ def test_a_coordinators_workers_keep_its_page_working(claimed, capsys):
     assert (
         _start(claimed, comment["id"], "Workers are comparing layouts").exit_code == 0
     )
-    hooks_model.cmd_hook(
-        "claude-code",
-        {"hook_event_name": "Stop", "session_id": "s1", "stop_hook_active": False},
-    )
+    prompt = {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
+    stop = {"hook_event_name": "Stop", "session_id": "s1", "stop_hook_active": False}
+    worker = {"id": "w1", "type": "subagent", "status": "running"}
+    hooks_model.cmd_hook("claude-code", {**stop, "background_tasks": [worker]})
     capsys.readouterr()
     claim_record_2 = service_model.page_claim(claimed)
     assert claim_record_2 is not None
@@ -422,6 +424,11 @@ def test_a_coordinators_workers_keep_its_page_working(claimed, capsys):
         "",
     )
 
+    # The command's report opens a turn, which closes with nothing left running.
+    harness_says("busy")
+    hooks_model.cmd_hook("claude-code", prompt)
+    hooks_model.cmd_hook("claude-code", {**stop, "background_tasks": []})
+    capsys.readouterr()
     harness_says("idle")
     ended = _activity_at(claimed, 10)
     assert (
@@ -431,11 +438,13 @@ def test_a_coordinators_workers_keep_its_page_working(claimed, capsys):
         ended["observed"],
     ) == ("away", "stalled", "stopped", "")
 
-    # Background work the session starts after that break carries no start the
-    # break dropped.
+    # A later turn is reminded of the message, which it takes in rather than reading
+    # it in hand, though that turn's work makes the session busy again.
+    hooks_model.cmd_hook("claude-code", prompt)
+    assert comment["id"] in capsys.readouterr().out
     harness_says("busy")
     [owed] = _activity_at(claimed, 10)["obligations"]
-    assert (owed["state"], owed["reason"]) == ("stalled", "stopped")
+    assert (owed["state"], owed["reason"]) == ("waiting", None)
 
 
 def test_a_turn_claude_code_runs_reads_working_over_unstarted_to_dos(claimed):
@@ -741,7 +750,7 @@ def test_the_state_payload_carries_the_clock_its_timestamps_were_written_by(page
     another machine's opinion. The payload states the writer's clock so the reading is
     made against that one; without it a skewed laptop misreads every age on the page,
     in one direction and with nothing to give it away."""
-    state = served_page.full_state(page_dir, [])
+    state = served_page.read_served_page(read_context.read_page(page_dir, [])).state
     written = datetime.fromisoformat(state["now"])
     assert abs((datetime.now().astimezone() - written).total_seconds()) < 60
 
@@ -750,8 +759,8 @@ def test_the_state_payload_says_when_it_was_taken(page_dir):
     """Two answers can cross on the wire, and nothing the log orders tells them apart
     when neither carries a new event. Each says when the server took it, so a tab
     keeps the later one whichever lands last."""
-    first = served_page.full_state(page_dir, [])
-    second = served_page.full_state(page_dir, [])
+    first = served_page.read_served_page(read_context.read_page(page_dir, [])).state
+    second = served_page.read_served_page(read_context.read_page(page_dir, [])).state
     assert first["taken"] < second["taken"]
     assert abs(time.time() - second["taken"]) < 60
 

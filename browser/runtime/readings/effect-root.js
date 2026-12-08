@@ -5,10 +5,11 @@
    atom (`Atom.Atom<Props>`): it runs `mountRoot` for a view that asks only for the
    document's shared `AtomRegistry`, under a scope of its own, and reports a root that
    fails, or an owner's handling of its events that throws.
-   Every draw holds the user's place in the view (`keepAcross`), and so does every draw
-   a widget's element starts (effect-widget.ts), so the user stays on a control a
-   redraw keeps, whichever view it is, and one that takes their control away hands them
-   to what its owner names: the node its key now marks, or a stand-in.
+   Every chrome draw holds the user's place in the view (`keepAcross`), so the user stays
+   on a control a redraw keeps and one that takes their control away hands them to what
+   its owner names: the node its key now marks, or a stand-in. Page and message widgets
+   preserve focus per flush through `Seat`'s tree-level `Renderer.onFlush` hook
+   (`host/widget-seat.ts`).
 
    `mountRoot(component, props, container, options)` is the Effect that mounts
    `component` into `container`, an empty node the caller owns, with `Renderer.mount`
@@ -67,7 +68,6 @@ import {
   Cause,
   Component,
   Effect,
-  Equal,
   Exit,
   Html,
   Layer,
@@ -85,7 +85,6 @@ import { readAtom } from "../base/state-atom.js";
 import { deepFocus } from "../dom/focus-targets.js";
 import { holdFocus } from "../dom/focus-holds.js";
 import { leadChildren } from "../dom/dom-children.js";
-import { SameNode } from "../lib/effect-helpers.js";
 import { isNode } from "../lib/shadow-tree.js";
 import { scrollIntoView } from "./landing-scroll.js";
 
@@ -135,9 +134,13 @@ function documentContextFor(doc          )                  {
 
 const DEVTOOLS_KEY = Symbol.for("effect/ui/devtools");
 
+// Works around Effect: a production build attaches no DevTools to a root.
 // Reads the `MessageLog` installed on `doc.defaultView` by `@effect/ui-devtools`'s
 // `DevTools.attach()`, when a developer preview injects it. Shipped pages carry no
-// DevTools code, so this stays `undefined` outside opt-in developer previews.
+// DevTools code, so this stays `undefined` outside opt-in developer previews. Leaf
+// builds with the `production` condition, where Effect UI's `hot.devTools` returns
+// nothing. Removed by Effect UI attaching DevTools to a `Renderer.mount` root in a
+// production build when a preview asks (not filed).
 function attachedDevToolsLog(doc          )                         {
   const view = doc.defaultView;
   if (!view) return undefined;
@@ -184,8 +187,10 @@ export const mountRoot =                               (
     const devLog = attachedDevToolsLog(container.ownerDocument);
     const mounted = Renderer.mount                                                     (
       component,
+      // Works around Effect: a generic `Props` doesn't satisfy `PropsInput`.
       // Leaf's props are plain values, never an Effect that produces them, which
-      // `PropsInput` can't tell from a generic `Props`.
+      // `PropsInput` can't tell from a generic `Props`. Removed by a `PropsInput` that
+      // accepts an unconstrained type parameter (not filed).
       props                               ,
       container,
       {
@@ -196,8 +201,10 @@ export const mountRoot =                               (
     return devLog ? Effect.provideService(mounted, MessageLog, devLog) : mounted;
   });
 
-/** Runs `then` once the draw a `setProps` or `send` just started has committed, where
- *  no view transition holds the commit back (above). */
+/** Works around Effect: a root's owner hears no commit of its draws.
+ *  Runs `then` once the draw a `setProps` or `send` just started has committed, where
+ *  no view transition holds the commit back (above). Removed when `afterCommit` is
+ *  (lib/effect-helpers.js). */
 export const afterDraw =    (then                          )             =>
   Promise.resolve().then(then);
 
@@ -217,7 +224,7 @@ export const afterDraw =    (then                          )             =>
  *  and if `latest` starts a follow-up draw, the promise waits for it too. `committed`
  *  gives the latest draw's promise while it is pending, and a resolved one where none
  *  is. `cancel` drops a hold whose draw won't come, as a view closed before its flush. */
-export function keepAcross(
+function keepAcross(
   scope         ,
   { standIns = [], ...keep }       = {},
   latest             ,
@@ -225,32 +232,8 @@ export function keepAcross(
   let pending
 
                ;
-  let captured
-
-               ;
-  let commitWaiters                    = [];
   const latestDrawn = () => pending?.drawn;
   return {
-    /** Synchronously capture focus by `keep.key` BEFORE Effect UI mutates DOM;
-     *  paired with `commit()` once the DOM update has actually committed. */
-    capture() {
-      const restore = holdFocus(scope, keep) ?? captured?.restore ?? null;
-      const stays = restore && focused(readAtom) === scope ? deepFocus() : null;
-      captured = { restore, stays };
-    },
-    /** Restore captured focus and invoke `latest` strictly AFTER DOM commit. */
-    commit() {
-      const held = captured;
-      captured = undefined;
-      if (held && (!held.stays || deepFocus() !== held.stays))
-        held.restore?.(...standIns);
-      latest?.();
-      if (commitWaiters.length) {
-        const waiters = commitWaiters;
-        commitWaiters = [];
-        for (const resolve of waiters) resolve();
-      }
-    },
     drawn()                {
       const restore = holdFocus(scope, keep) ?? pending?.restore ?? null;
       // A user on `scope` itself, as on a text field whose placeholder a view draws
@@ -272,22 +255,9 @@ export function keepAcross(
       pending = { restore, drawn };
       return drawn;
     },
-    committed: ()                => {
-      if (pending) return pending.drawn;
-      if (captured)
-        return new Promise      ((resolve) => {
-          commitWaiters.push(resolve);
-        });
-      return Promise.resolve();
-    },
+    committed: ()                => pending?.drawn ?? Promise.resolve(),
     cancel() {
       pending = undefined;
-      captured = undefined;
-      if (commitWaiters.length) {
-        const waiters = commitWaiters;
-        commitWaiters = [];
-        for (const resolve of waiters) resolve();
-      }
     },
   };
 }
@@ -336,7 +306,6 @@ export function mountChrome                           (
   const keeper = keepAcross(container, keep, latest);
   const { registry } = documentRuntimeFor(container.ownerDocument);
   const initial = registry.get(props);
-  markInputNodes(initial);
   const root = Effect.runSync(
     mountRoot(component, initial, container, {
       onEmit:
@@ -357,7 +326,6 @@ export function mountChrome                           (
     }).pipe(Scope.provide(scope)),
   );
   const syncProps = (next       ) => {
-    markInputNodes(next);
     root.setProps(next);
     void keeper.drawn();
   };
@@ -381,34 +349,7 @@ export function mountChrome                           (
   };
 }
 
-/** Marks every DOM node reachable through `value` (or its arrays and plain records) for
- *  reference equality with `Equal.byReferenceUnsafe`. Effect UI compares props and Mount
- *  args that differ by reference with `Equal.equals`, which walks arrays and records into
- *  what they hold and would compare two DOM nodes by every property they reach — covering
- *  the document and throwing on getters such as an SVG length's. `mountChrome` calls this
- *  before handing props to Effect UI, since chrome adopts nodes its owner keeps, such as
- *  an editor holding the user's words; a widget's props hold data. */
-export function markInputNodes(value         )       {
-  const seen = new WeakSet        ();
-  function visit(current         )       {
-    if (current === null || typeof current !== "object" || seen.has(current)) return;
-    seen.add(current);
-    if (isNode(current)) {
-      Equal.byReferenceUnsafe(current);
-    } else if (Array.isArray(current)) {
-      for (let index = 0; index < current.length; index++) visit(current[index]);
-    } else {
-      const prototype = Object.getPrototypeOf(current);
-      if (prototype === Object.prototype || prototype === null) {
-        const record = current                           ;
-        for (const key of Object.keys(record)) visit(record[key]);
-      }
-    }
-  }
-  visit(value);
-}
-
-const Nodes = Schema.Array(SameNode);
+const Nodes = Schema.Array(Schema.declare(isNode));
 const takeOut = (element         , nodes                 ) => {
   for (const node of nodes) if (node.parentNode === element) element.removeChild(node);
 };
@@ -477,11 +418,7 @@ export const adoptNodes = (
  *  it, and a fragment places its children. It follows the nodes as each draw changes
  *  them, and takes a node out of the element once no draw names it or the view stops
  *  issuing it. It places them before the draw commits, so focus the draw places finds
- *  them standing. A node that can't stand there is reported, and the view draws on.
- *
- *  The element draws no children of its own, or always draws at least one: Effect UI
- *  empties an element whose drawn children all go (its host sets `textContent`), which
- *  would take the adopted nodes with them. */
+ *  them standing. A node that can't stand there is reported, and the view draws on. */
 export const Adopt = Mount.make(
   "Adopt",
   { args: { nodes: Nodes }, beforeCommit: true },

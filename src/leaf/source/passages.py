@@ -57,9 +57,9 @@ from leaf.source.structure import VOID_TAGS, SourceDocument, element_attrs, pre_
 #
 # A module writes between the children of the element it upgrades — a column's heading, a
 # milestone's chips, a diff's gutters — so an opaque element and each of its children is
-# fenced, as the browser fences them (`fencePassageParts`). A copy across a fence is no
-# copy (`anchor_capture.occurrences`), since the page has words there the file doesn't,
-# so a quote across one draws the note that the file doesn't find it. A native editing
+# fenced, as the browser fences them (readings/passages.js, `opaque`). A copy across a
+# fence is no copy (`anchor_capture.occurrences`), since the page has words there the
+# file doesn't, so a quote across one draws the note that the file doesn't find it. A native editing
 # value is fenced too, since the user may change it.
 #
 # A textarea's child text initializes its native value rather than showing as the
@@ -299,6 +299,15 @@ def markdown_markup(source: str) -> str:
     a file (lib/markdown.js, `paintMarkdown`), as inert markup for passage reading and a
     revision's prepaint."""
     return markdown_dialect(False).render(source)
+
+
+@lru_cache(maxsize=16)
+def file_words(text: str) -> str:
+    """The words a Markdown file's preview shows, collapsed: the file read as Markdown
+    with the HTML its author wrote (lib/markdown.js, `markdownFileFragment`). The
+    preview's sanitizer takes out script, whose words this keeps. Cached, since each
+    thread on a bound file asks of the same text."""
+    return collapse(_rendered_words(markdown_dialect(False, html=True).render(text)))
 
 
 def message_markup(text: str) -> str:

@@ -146,7 +146,7 @@ import {
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
-import { afterCommit, noop, strictRef } from "/runtime/lib/effect-helpers.js";
+import { noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { ensureSyntaxLanguage } from "/runtime/lib/syntax-tokens.js";
@@ -1982,45 +1982,42 @@ const Connect = Mount.makeStream(
         );
 
         yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
-          Effect.andThen(
-            afterCommit,
-            Effect.sync(() => {
-              const was = current;
-              current = next;
-              const settled = ({
-                path,
-                coordinate,
-                opening,
-              }: {
-                path: string;
-                coordinate: DiffCoordinate | null;
-                opening: boolean;
-              }) => {
-                const file = next.files.find((file) => file.path === path);
-                if (!file || !file.textual) return true;
-                if (!file.loaded || file.filtered || (opening && !file.open))
-                  return false;
-                if (!coordinate) return true;
-                return (
-                  Boolean(lineNode(path, coordinate)) ||
-                  !expansionForLine(file.parsed, coordinate)
-                );
-              };
-              for (const reveal of revealing.filter(settled)) {
-                revealing.splice(revealing.indexOf(reveal), 1);
-                reveal.done();
-              }
-              const seating = (files: readonly ConnectFile[]) =>
-                files
-                  .filter((file) => !file.filtered)
-                  .map(
-                    (file) =>
-                      `${file.path}\t${file.open && file.loaded}\t${file.expanded}`,
-                  )
-                  .join("\n");
-              if (seating(was.files) !== seating(next.files)) layoutChanged(host);
-            }),
-          ),
+          Effect.sync(() => {
+            const was = current;
+            current = next;
+            const settled = ({
+              path,
+              coordinate,
+              opening,
+            }: {
+              path: string;
+              coordinate: DiffCoordinate | null;
+              opening: boolean;
+            }) => {
+              const file = next.files.find((file) => file.path === path);
+              if (!file || !file.textual) return true;
+              if (!file.loaded || file.filtered || (opening && !file.open))
+                return false;
+              if (!coordinate) return true;
+              return (
+                Boolean(lineNode(path, coordinate)) ||
+                !expansionForLine(file.parsed, coordinate)
+              );
+            };
+            for (const reveal of revealing.filter(settled)) {
+              revealing.splice(revealing.indexOf(reveal), 1);
+              reveal.done();
+            }
+            const seating = (files: readonly ConnectFile[]) =>
+              files
+                .filter((file) => !file.filtered)
+                .map(
+                  (file) =>
+                    `${file.path}\t${file.open && file.loaded}\t${file.expanded}`,
+                )
+                .join("\n");
+            if (seating(was.files) !== seating(next.files)) layoutChanged(host);
+          }),
         );
       }),
     ),
@@ -2178,10 +2175,7 @@ const Present = Mount.makeStream(
         show(args);
         Queue.offerUnsafe(queue, DiffMessage.DrewFiles());
         yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
-          Effect.andThen(
-            afterCommit,
-            Effect.sync(() => show(next)),
-          ),
+          Effect.sync(() => show(next)),
         );
       }),
     ),
@@ -2806,12 +2800,15 @@ const FileProps = Schema.Struct({
 });
 type FileProps = typeof FileProps.Type;
 
+// Works around Effect: `h.lazy` drops the entries a reused lazy view built.
 // Each file's entry is a component of its own, keyed by its path, since Effect UI keeps
 // one cache of `h.lazy` nodes for each instance and drops from it every call a draw
-// didn't make. A draw of the diff that leaves a file's props as they were doesn't run
-// the file's view, and one that changes them, as a thread on one of its lines does,
-// runs that view alone: it asks for every row, so the rows nothing changed come from
-// its cache. A press in the entry is the diff's own message, which it hands up.
+// didn't make, so a file's rows cached inside a reused `h.lazy` of the file would go.
+// A draw of the diff that leaves a file's props as they were doesn't run the file's
+// view, and one that changes them, as a thread on one of its lines does, runs that view
+// alone: it asks for every row, so the rows nothing changed come from its cache. A press
+// in the entry is the diff's own message, which it hands up. Removed by an `h.lazy`
+// whose reused entry keeps the entries its build made, as Elm's does (not filed).
 export const DiffFile = Html.component({
   name: "DiffFile",
   props: FileProps,
@@ -3264,7 +3261,7 @@ export const Diff = Html.component({
   message: DiffMessage,
   reads: {
     output: {
-      owner: WidgetOutput,
+      provider: WidgetOutput,
       optional: true,
       // The file inventory, which a navigator beside the diff lists.
       report: (model, props) => ({
@@ -3272,7 +3269,7 @@ export const Diff = Html.component({
       }),
     },
     summaryHost: {
-      owner: DiffSummaryShare,
+      provider: DiffSummaryShare,
       optional: true,
       report: (model, props) => ({
         summary: summaryOf(model, props),
@@ -3576,7 +3573,7 @@ const DiffHost = Html.component({
   message: Schema.Never,
   reads: {
     threads: {
-      owner: DiffThreads,
+      provider: DiffThreads,
       select: (_model, props) => props.id ?? props.attrs?.id ?? "",
     },
   },

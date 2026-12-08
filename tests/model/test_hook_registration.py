@@ -19,6 +19,7 @@ from interact_support import (
     STATED_TIMEOUT,
     append_carried_log_record,
     append_command,
+    claim_page,
     fresh_imports,
     leaf_main,
     published,
@@ -429,7 +430,7 @@ def test_codex_tool_hook_leaves_unclaimed_sessions_untouched(page_dir):
     assert sessions_model.hooks_ran(session)
 
     # Claiming a page makes PostToolUse run in full for this session only.
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     sessions_model.SESSION_RUNTIME.remove(
         cleanup_model.session_file(session, sessions_model.RUNTIME_SUFFIX)
     )

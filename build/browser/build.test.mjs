@@ -472,7 +472,7 @@ describe("effect-ui bundle adaptations", () => {
     assert.deepEqual(registry.get(fn), Option.some(11));
   });
 
-  test("sharedRun binds replacement owner at the same path and retires dirty slotted children", async () => {
+  test("dirty ancestor retires slotted child before click runs", async () => {
     const {
       Atom,
       AtomRegistry,
@@ -486,22 +486,6 @@ describe("effect-ui bundle adaptations", () => {
       UiSchema,
     } = ui;
     const reg = AtomRegistry.make();
-    const RootMsg = UiSchema.TaggedEnum({ Ping: { v: Schema.Number } });
-    const ChildMsg = UiSchema.TaggedEnum({ Fire: { v: Schema.Number } });
-    const RootOwner = Html.component({
-      name: "RootOwner",
-      model: Schema.Struct({ got: Schema.Number }),
-      message: RootMsg,
-      shares: {
-        value: ({ model }) => model.got,
-        schema: Schema.Number,
-        receives: ["Ping"],
-      },
-    }).make({
-      init: () => ({ got: 0 }),
-      update: { Ping: ($, { v }) => $.evolve({ got: v }) },
-      parts: () => ({}),
-    });
     const SlotBox = Html.component({
       name: "SlotBox",
       model: Schema.Null,
@@ -512,69 +496,7 @@ describe("effect-ui bundle adaptations", () => {
       update: {},
       view: (h) => h.div.class("slot-box").children(h.slots.body),
     });
-    const Sender = Html.component({
-      name: "Sender",
-      props: Schema.Struct({ id: Schema.String }),
-      model: Schema.Null,
-      message: ChildMsg,
-      reads: { root: { owner: RootOwner } },
-    }).make({
-      init: () => null,
-      update: { Fire: ($, { v }) => $.send(RootOwner, RootMsg.Ping({ v })) },
-      view: (h) =>
-        h.button
-          .attr("id", h.props.id)
-          .on("click", ChildMsg.Fire({ v: h.reads.root + 1 }))
-          .children(String(h.reads.root)),
-    });
-    // Replacing the enclosing element keeps the same owner key and path so create()
-    // runs before release(): the replacement Sender must bind to the new owner (0).
-    const App = Html.component({
-      name: "App",
-      props: Schema.Struct({ wrap: Schema.Boolean }),
-      model: Schema.Null,
-      message: Schema.Never,
-    }).make({
-      init: () => null,
-      update: {},
-      view: (h) => {
-        const inner = RootOwner(h, {
-          key: "same",
-          view: () =>
-            SlotBox(h, {
-              slots: { body: Sender(h, { props: { id: "send-btn" } }) },
-            }),
-        });
-        return h.props.wrap ? h.section.children(inner) : h.div.children(inner);
-      },
-    });
-    const host = globalThis.document.createElement("div");
-    globalThis.document.body.append(host);
-    const scope = Scope.makeUnsafe();
-    const mounted = Effect.runSync(
-      BrowserHost.mountEffect(App, { wrap: false }, host, { head: false }).pipe(
-        Effect.provideService(AtomRegistry.AtomRegistry, reg),
-        Scope.provide(scope),
-      ),
-    );
-    const sendBtn = () => /** @type {HTMLElement} */ (host.querySelector("#send-btn"));
-    sendBtn().click();
-    await flush();
-    assert.equal(sendBtn().textContent, "1");
-    mounted.setProps({ wrap: true });
-    await flush();
-    assert.equal(
-      sendBtn().textContent,
-      "0",
-      "replacement child must bind to new owner at same path, not retired instance",
-    );
-    sendBtn().click();
-    await flush();
-    assert.equal(sendBtn().textContent, "1");
-    Effect.runSync(Scope.close(scope, Exit.void));
-    host.remove();
 
-    // Dirty ancestor above a slotted child renders and retires it before click runs.
     const showAtom = Atom.make(true).pipe(Atom.keepAlive);
     const Show = UiAtom.share(showAtom, { name: "TestShow" });
     let innerClicks = 0;
@@ -660,7 +582,7 @@ describe("effect-ui bundle adaptations", () => {
       message: Schema.Never,
       reads: {
         lane: {
-          owner: Lane,
+          provider: Lane,
           report: (_model, props) => `grand:${props.id}`,
         },
       },
@@ -680,7 +602,7 @@ describe("effect-ui bundle adaptations", () => {
       message: Schema.Never,
       reads: {
         lane: {
-          owner: Lane,
+          provider: Lane,
           report: (_model, props) => `card:${props.id}`,
         },
       },

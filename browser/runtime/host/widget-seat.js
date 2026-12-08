@@ -1,21 +1,21 @@
 /* Compiled from widget-seat.ts by build/typescript.mjs; edit that file. */ /* Leaf page widget `Seat` host installed on `AuthoredTree` (`readings/authored-tree.ts`).
 
    Every declared tag with a widget module renders through one shared `Seat`:
-   - Renders the outer `<tag>` once on first render (with authored attributes, declared
-     registry marks, `.prop("lfSourceNode", node)`, and lazy host-backed services —
-     no two-phase rebuild of nested children).
-   - Lazily loads `/widgets/<tag>.js` via Effect UI `Component.lazy` (rendering `inert`
+   - Draws the outer `<tag>` once on first render (with authored attributes, declared
+     registry marks, `.prop("lfSourceNode", node)`, and lazy host-backed services).
+   - Reads external state (`WidgetState`, `Views`, dynamic `source=` / `reference=`
+     inputs, `content: data` `value`, provenance quiet words, and declared scalar/decision
+     host attributes) through `SeatExternalFamily` (`UiAtom.family`), and reads declared
+     scoped `Kept` keys separately in `SeatInner` through `SeatKeptFamily` so `Kept.set`
+     updates never re-render `<tag>` or touch focus.
+   - Loads `/widgets/<tag>.js` lazily via Effect UI `Component.lazy` (showing `inert`
      authored children while waiting for the module or initial page data, and Leaf's
      failure box beside authored children on load, input, or render failure).
-   - Reads ONE pure per-seat derived props atom combining `WidgetState` (reusing
-     `widgetStateWith`), declared `Kept` keys (scoped to page or message), dynamic
-     `source=` data readings (`joinDataDelivery`), producer-scoped `Output(scopedId)`,
-     `content: data` `value`, `Views(id)`, and provenance quiet words.
-   - Acquires and disposes all host/runtime resources inside `SeatHostMount` (no leaked
-     readiness holds if unmounted before commit); captures focus synchronously on
-     external state changes (never on the widget's own `Kept.set`) and runs focus
-     restoration, `lf-layout` (for `decl.visual`), and presentation acknowledgement
-     strictly after DOM commit (`leaf/SeatSettled`, `leaf/SeatWaiting`).
+   - Keeps per-seat status (`loading` / `rendered` / `failed`), soft-failure box, and
+     replay counter in `SeatRoot`'s Effect UI Model; acquires and disposes host resources
+     inside `SeatHostMount` (`beforeCommit: true`); notifies `decl.visual` widgets with
+     `lf-layout` after commit; and preserves `[data-lf-datum]` focus deepest-first through
+     one tree-level `Renderer.onFlush` hook (`setSeatFlushFactory`).
 
    Loaded only by Leaf's browser entry (`browser/leaf.ts`). */
 import {
@@ -27,39 +27,55 @@ import {
   Html,
   Layer,
   Mount,
+  Queue,
   Schema,
   Stream,
-  Subscription,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { MESSAGE_BODY } from "../base/ui-marks.js";
 import { holdRendering } from "../base/rendering.js";
-import { sameFields, share } from "../base/snapshot.js";
-import { registerWidgetHost, unregisterWidgetHost } from "../base/ui-marks.js";
+import { share } from "../base/snapshot.js";
+import { readAtom } from "../base/state-atom.js";
+import {
+  isWidgetHost,
+  MESSAGE_BODY,
+  registerWidgetHost,
+  unregisterWidgetHost,
+} from "../base/ui-marks.js";
 import { drawingWidget } from "../base/widget-roots.js";
-import { afterCommit, contents, strictRef } from "../lib/effect-helpers.js";
+import { watchOwner } from "../dom/arrivals.js";
+import { focused, getLastLocation, heldByLabel } from "../dom/focus.js";
+import { holdFocus } from "../dom/focus-holds.js";
+import { deepFocus } from "../dom/focus-targets.js";
+import { contents, strictRef } from "../lib/effect-helpers.js";
 import { failSoft, placesFailure, reportFailure, showFailure } from "../lib/failure.js";
 import { PENDING_TASK,                       } from "../lib/pending-task.js";
 import { layoutChanged } from "../lib/widget-events.js";
-import { watchOwner } from "../dom/arrivals.js";
 import {
   drawSource,
   mergeSourceAttrs,
   sealed,
+  setSeatFlushFactory,
   setSeatRenderer,
   sourceDataBody,
   SourceElementRef,
-  SourceNodes,
+
 
 
 
 } from "../readings/authored-tree.js";
-import { Adopt, afterDraw, keepAcross } from "../readings/effect-root.js";
-import { projectMarked } from "../records/projection/data.js";
+import { Adopt, afterDraw } from "../readings/effect-root.js";
+import {
+  DrawingScope,
+  metaVersion,
+  PresentationHost,
+  renderFailureWithAuthored,
+  WidgetOutput,
+} from "../readings/widget-primitives.js";
 import { projectionOriginsAtom } from "../records/projection/authored.js";
+import { projectMarked } from "../records/projection/data.js";
 import { releaseThreadSeats } from "../records/thread/surfaces.js";
 import {
   initialViewId,
@@ -67,8 +83,8 @@ import {
   readActiveView,
   sourceViewMemberId,
 } from "../records/views.js";
-import { lazyWidgetFor } from "../records/widget-loader.js";
 import { widgetDescriptor } from "../records/widget-descriptors.js";
+import { lazyWidgetFor } from "../records/widget-loader.js";
 import {
   bindingAttributes,
   decisionFor,
@@ -92,7 +108,6 @@ import {
 } from "../state/widget-output.js";
 import { widgetStateWith } from "../state/widget-reading.js";
 
-
 import {
   awaitsDataAttrs,
   bindsInputAttrs,
@@ -102,28 +117,31 @@ import {
 
 } from "./data.js";
 import { leafServices,                   } from "./leaf-services.js";
-import {
-  DrawingScope,
-  metaVersion,
-  PresentationHost,
-  registerCommitted,
-  renderFailureWithAuthored,
-  unregisterCommitted,
-  WidgetOutput,
-} from "../readings/widget-primitives.js";
 
 
 
-// Live Seat controllers keyed by their rendered `<tag>` host element (for render-gate
-// replay idempotence checks).
-const seatControllers = new WeakMap                         ();
+
+
+
+
+
+
+
+
+
+
+
+const liveSeats = new WeakMap                   ();
 let seatRegions = 0;
 
 /** Force a connected `Seat` to re-render with a fresh shallow copy of `state` so
  *  render-gate idempotence checks verify widgets do not mutate or accumulate across draws. */
 export function replaySeat(host         )                       {
-  return seatControllers.get(host)?.replay() ?? null;
+  return liveSeats.get(host)?.replay() ?? null;
 }
+
+// ---------- Derived external + kept atom families ----------
+
 
 
 
@@ -150,29 +168,21 @@ export function replaySeat(host         )                       {
 
 const originsByUnitAtom = Atom.make((get) => {
   const byUnit = new Map                                               ();
-  for (const entry of get(projectionOriginsAtom)) {
-    let bucket = byUnit.get(entry.unit);
-    if (!bucket) {
-      bucket = { page: [], message: [] };
-      byUnit.set(entry.unit, bucket);
-    }
-    if (entry.origin === "restated") {
+  for (const { unit, origin } of get(projectionOriginsAtom)) {
+    let bucket = byUnit.get(unit);
+    if (!bucket) byUnit.set(unit, (bucket = { page: [], message: [] }));
+    if (origin === "restated") {
       bucket.page.push("rewritten since the decision");
       bucket.message.push("rewritten since the decision");
-    } else if (entry.origin === "user") {
-      bucket.page.push("my change");
-    } else if (entry.origin === "reported") {
-      bucket.page.push("reported state");
-    }
+    } else if (origin === "user") bucket.page.push("my change");
+    else if (origin === "reported") bucket.page.push("reported state");
   }
-  const frozen = new Map                                                             ();
-  for (const [unit, bucket] of byUnit) {
-    frozen.set(unit, {
-      page: bucket.page.join(", "),
-      message: bucket.message.join(", "),
-    });
-  }
-  return frozen;
+  return new Map(
+    [...byUnit].map(([unit, b]) => [
+      unit,
+      { page: b.page.join(", "), message: b.message.join(", ") },
+    ]),
+  );
 });
 
 const unitQuietWordsAtom = Atom.family((key        ) => {
@@ -182,29 +192,15 @@ const unitQuietWordsAtom = Atom.family((key        ) => {
   return Atom.make((get) => get(originsByUnitAtom).get(id)?.[surface] ?? "");
 });
 
-const provenanceWordsFor = (
-  get          ,
-  id        ,
-  surface                    ,
-)         => (id ? get(unitQuietWordsAtom(`${surface}:${id}`)) : "");
-
-
-
-
-
-
-
-
 const settlementOutcomeFor = (
   tag        ,
   state                         ,
 )                => {
   const decision = decisionFor(tag);
-  if (!decision || !state) return null;
-  const wanted = state[decision.verb]?.detail?.outcome;
-  return (
-    Object.keys(decision.retires).find((candidate) => candidate === wanted) ?? null
-  );
+  const wanted = decision && state ? state[decision.verb]?.detail?.outcome : undefined;
+  return typeof wanted === "string" && Object.hasOwn(decision .retires, wanted)
+    ? wanted
+    : null;
 };
 
 // Mark direct retired slot children declaratively on `Source` so every mounted copy of a
@@ -215,8 +211,7 @@ const applyRetiredChildren = (
   tag        ,
   outcome               ,
 )                        => {
-  if (!outcome) return children;
-  const retired = decisionFor(tag)?.retires[outcome];
+  const retired = outcome ? decisionFor(tag)?.retires[outcome] : undefined;
   if (!retired?.length) return children;
   let changed = false;
   const next = children.map((child) => {
@@ -243,23 +238,18 @@ const recordedAttrsFor = (
   if (!verbs || !state) return null;
   let attrs                                            = null;
   for (const [verb, spec] of Object.entries(verbs)) {
-    if (spec.record?.kind !== "value" || !spec.record.attr) continue;
-    const entry = state[verb];
-    if (!entry) continue;
+    if (spec.record?.kind !== "value" || !spec.record.attr || !state[verb]) continue;
     attrs ??= {};
-    const value = entry.value;
+    const value = state[verb].value;
     attrs[spec.record.attr] =
       value === null || value === undefined ? undefined : String(value);
   }
   return attrs;
 };
 
-const sameSeatHostState = (a               , b               )          =>
-  a.status === b.status &&
-  a.settlement === b.settlement &&
-  a.softFailure === b.softFailure &&
-  (a.recorded === b.recorded ||
-    (a.recorded !== null && b.recorded !== null && sameFields(a.recorded, b.recorded)));
+// Per-(scope, seatKey, tag, input, binding) reader atoms so revisions preserving binding
+// attributes keep their `structuredClone` cache while distinct seats stay isolated and
+// departed seats are reclaimed by `Atom.family`'s `WeakRef` table.
 
 
 
@@ -268,631 +258,321 @@ const sameSeatHostState = (a               , b               )          =>
 
 
 
+const seatInputAtom = Atom.family(({ scope, tag, input, attrs }              ) => {
+  const reader = seatInputReader(tag, scope, attrs, input);
+  return Atom.make((get) => reader(get));
+});
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-// Microtask batch flushing post-commit focus restores and readiness settlement
-// deepest-Seat-first (strict total order by DOM depth) so an inner Seat restores focus
-// onto its moved datum before an outer Seat's stand-in fallback runs.
-const domDepth = (node      )         => {
-  let depth = 0;
-  for (let at = node.parentNode; at; at = at.parentNode) depth++;
-  return depth;
-};
-const pendingSeatCommits = new Map                     ();
-let seatCommitQueued = false;
-const flushSeatCommits = () => {
-  seatCommitQueued = false;
-  const entries = [...pendingSeatCommits.entries()];
-  pendingSeatCommits.clear();
-  entries.sort(([a], [b]) => domDepth(b) - domDepth(a));
-  for (const [, run] of entries) run();
-};
-const scheduleSeatCommit = (hostEl         , run            ) => {
-  pendingSeatCommits.set(hostEl, run);
-  if (!seatCommitQueued) {
-    seatCommitQueued = true;
-    queueMicrotask(flushSeatCommits);
-  }
-};
-
-function createSeatController(
-  initialNode               ,
-  drawing                = null,
-)                 {
-  const sourceAtom = Atom.make               (initialNode);
-  const statusAtom = Atom.make            ("loading");
-  const softFailureAtom = Atom.make                       (null);
-  const replayAtom = Atom.make(0);
-  const scope              = initialNode.scope ?? PAGE_OUTPUT_SCOPE;
-  const outputScope              =
-    scope.kind === "message" && drawing ? Object.freeze({ ...scope, drawing }) : scope;
-  const scopeKey = scopeKeyOf(scope);
-
-  let currentNode = initialNode;
-  let host                 = null;
-  let ownerConnected = false;
-  let disposed = false;
-  let renderRegion                                                     = null;
-  let activeTicket
-
-           = null;
-  let leaveData                      = null;
-  let producer                                                = null;
-  let keeper                                       = null;
-  let readyHold                                          = null;
-  let committed = false;
-  let boxCommitted = false;
-  // Whether the box replaced the fallback and the document hasn't been presented since
-  // (`onCommitted`). Kept on the seat because a later commit's settlement replaces an
-  // earlier one still queued (`scheduleSeatCommit`).
-  let presentOwed = false;
-  let commitSeq = 0;
-  let replayTick = 0;
-  let lastOutputs                                           = null;
-  let reportedError          = null;
-  const openHolds = new Set                      ();
-
-  // Per-property primitive FIFO map for `drawn` provenance, updated on commit / external
-  // notification rather than during pure atom reads.
-  const sentPrimitives = new Map
-
-
-
-
-
-   ();
-
-  // Cache per-input readers keyed by the input's binding attributes so live revisions
-  // changing `source=` / `for=` rebuild only the changed reader.
-  const readerCache = new Map                      ();
-  const readerFor = (
-    node               ,
-    input        ,
-    decl                  ,
-  )                      => {
-    if (!decl.property) return null;
+const boundInputsFor = (
+  node               ,
+  outputScope             ,
+)                             => {
+  const inputs = registry[node.tag]?.inputs;
+  if (!inputs) return [];
+  const entries                    = [];
+  for (const [input, decl] of Object.entries                  (inputs)) {
+    if (!decl.property) continue;
     const bound = bindsInputAttrs(node.attrs, decl);
-    const key = bound
-      ? bindingAttributes(decl)
-          .map((attr) => `${attr}=${node.attrs[attr] ?? ""}`)
-          .join("\0")
-      : "";
-    const cached = readerCache.get(input);
-    if (cached && cached.bound === bound && cached.key === key) return cached;
-    const next               = {
-      key,
+    const attrs                         = {};
+    if (bound) {
+      for (const attr of bindingAttributes(decl)) {
+        const value = node.attrs[attr];
+        if (value) attrs[attr] = value;
+      }
+    }
+    entries.push({
       property: decl.property,
       bound,
-      reader: bound
-        ? seatInputReader(
-            node.tag,
-            outputScope,
-            node.attrs,
+      atom: bound
+        ? seatInputAtom({
+            scope: outputScope,
+            seatKey: node.key,
+            tag: node.tag,
             input,
-            stageRenderTicket,
-            () => host,
-          )
+            attrs,
+          })
         : null,
-    };
-    readerCache.set(input, next);
-    return next;
-  };
-
-  const regionNameOf = ()         => {
-    const id = currentNode.attrs.id ?? "";
-    if (!currentNode.inExhibit && Boolean(id)) return widgetRegion(id, drawing);
-    return `seat:${currentNode.tag}:${++seatRegions}`;
-  };
-  let assignedRegionName                = null;
-  const attachRegion = ()         => {
-    const id = currentNode.attrs.id ?? "";
-    const namedWidget = !currentNode.inExhibit && Boolean(id);
-    const regionName = (assignedRegionName ??= regionNameOf());
-    renderRegion ??= namedWidget
-      ? attachWidgetPresentation(id, drawing)
-      : attachApplicationPresentation(regionName);
-    return regionName;
-  };
-
-  const stageRenderTicket = () => {
-    if (!renderRegion || activeTicket) return;
-    activeTicket = renderRegion.present();
-  };
-
-  // Single state-driven readiness gate: a connected Seat holds `holdRendering()` and its
-  // presentation region ticket whenever it has not yet committed its latest external
-  // state or a child `HoldPresentation()` / `PendingTaskEvent` hold is still open.
-  const syncReadiness = () => {
-    if (!host) return;
-    if (!committed || openHolds.size > 0) {
-      if (ownerConnected) {
-        readyHold ??= holdRendering();
-        stageRenderTicket();
-      }
-      return;
-    }
-    // A soft failure shows as `failed` over this (`hostStateAtom`), so the box that
-    // replaces it is drawn rendered from its first frame.
-    if (boxCommitted && reportedError === null) setStatus("rendered");
-    const ticket = activeTicket;
-    activeTicket = null;
-    ticket?.resolve(undefined);
-    const release = readyHold;
-    readyHold = null;
-    // A promise reaction can precede the observer delivering the host's departure.
-    release?.(host.isConnected ? "settle" : "cancel");
-  };
-
-  const holdPresentation = (complete                      ) => {
-    openHolds.add(complete);
-    syncReadiness();
-    const release = () => {
-      if (!openHolds.delete(complete)) return;
-      syncReadiness();
-    };
-    Promise.resolve(complete).then(release, release);
-  };
-
-  // Each `PendingTaskEvent` producer also holds rendering readiness of its own
-  // (`base/rendering.js`: capable work owns one hold per producer), so the input that
-  // began it owns its landing even while a sibling stays pending or has failed. The
-  // hold lets go while the host is out of the page (`watchOwner` below) and cancels
-  // where the promise settles after the host left.
-  const taskHolds = new Map
+    });
+  }
+  return entries;
+};
 
 
-   ();
-  const holdPendingTask = (complete                      ) => {
-    if (openHolds.has(complete)) return;
-    const seq = commitSeq;
-    openHolds.add(complete);
-    taskHolds.set(complete, ownerConnected ? holdRendering() : null);
-    syncReadiness();
-    const landed = () => {
-      taskHolds.get(complete)?.(host?.isConnected ? "settle" : "cancel");
-      taskHolds.delete(complete);
-    };
-    Promise.resolve(complete).then(
-      () => {
-        if (!openHolds.delete(complete)) return;
-        syncReadiness();
-        landed();
-      },
-      (reason) => {
-        if (!openHolds.delete(complete)) return;
-        if (host) {
-          if (seq === commitSeq) showFailure(host, reason);
-          reportPresentationError(reason);
-        }
-        syncReadiness();
-        landed();
-      },
-    );
-  };
 
-  const recordPrimitiveSnapshots = (
-    entries                                                              ,
-  ) => {
-    for (const [property, value, snapshot] of entries) {
-      const existing = sentPrimitives.get(property);
-      const primitives = existing?.primitives ?? new Map();
-      if (value !== null && typeof value !== "object") {
-        primitives.delete(value);
-        primitives.set(value, snapshot);
-      }
-      sentPrimitives.set(property, { snapshot, primitives });
-    }
-  };
 
-  const handleDrawn = (detail                         ) => {
-    if (!host) return;
-    const inputs = [...readerCache.values()];
-    const named = inputs.filter(({ property }) => Object.hasOwn(detail, property));
-    const entry = named[0];
-    if (!entry || named.length !== 1 || Object.keys(detail).length !== 1) {
-      throw new Error(
-        `<${host.localName}> drawn must name one bound property (${inputs
-          .map(({ property }) => property)
-          .join(", ")}) with the value it drew`,
-      );
-    }
-    const { property, bound } = entry;
-    const value = detail[property];
-    let snapshot                                 ;
-    if (!bound || value === null) {
-      snapshot = null;
-    } else if (typeof value === "object") {
-      snapshot = suppliedSnapshot(value);
-    } else {
-      const primitives = sentPrimitives.get(property)?.primitives;
-      if (primitives?.has(value)) {
-        for (const candidate of primitives.keys()) {
-          if (candidate === value) break;
-          primitives.delete(candidate);
-        }
-        snapshot = primitives.get(value) ?? null;
-      } else {
-        snapshot = undefined;
-      }
-    }
-    if (snapshot === undefined) {
-      throw new Error(
-        `<${host.localName} id=${host.id}> drew a ${property} Leaf did not set`,
-      );
-    }
-    projectMarked(host, snapshot);
-  };
 
-  // Pure external-state atom (source revision, WidgetState, inputs, Output, Views,
-  // module load — explicitly EXCLUDING `Kept` so a widget's own `Kept.set` never triggers
-  // focus capture or presentation holds).
-  const externalAtom = Atom.make((get)                  => {
-    const node = get(sourceAtom);
+
+
+const seatExternalAtom = Atom.family(
+  ({ node, drawing, replay }                 )                             => {
     const tag = node.tag;
     const id = node.attrs.id ?? "";
     const decl = registry[tag];
-    get(metaVersion(tag));
+    const scope              = node.scope ?? PAGE_OUTPUT_SCOPE;
+    const outputScope              =
+      scope.kind === "message" && drawing
+        ? Object.freeze({ ...scope, drawing })
+        : scope;
+    const scopeKey = scopeKeyOf(scope);
+    const boundInputs = boundInputsFor(node, outputScope);
+    const dataBody = decl?.content === "data" ? sourceDataBody(node) : null;
 
-    const replay = get(replayAtom);
-    const rawState = decl?.verbs && id ? widgetStateWith(get, id) : undefined;
-    const state                          =
-      rawState && replay > 0 ? Equal.byReferenceUnsafe({ ...rawState }) : rawState;
-    const activeView = decl?.views
-      ? ((id ? readActiveView(get, id) : undefined) ??
-        initialViewId(id, node.children, decl.views.members))
-      : undefined;
-    const waitingData = awaitsDataAttrs(tag, node.attrs, get);
+    return Atom.make((get)                  => {
+      const rawState = decl?.verbs && id ? widgetStateWith(get, id) : undefined;
+      const state                          =
+        rawState && replay > 0 ? Equal.byReferenceUnsafe({ ...rawState }) : rawState;
+      const activeView = decl?.views
+        ? ((id ? readActiveView(get, id) : undefined) ??
+          initialViewId(id, node.children, decl.views.members))
+        : undefined;
+      const waitingData = awaitsDataAttrs(tag, node.attrs, get);
 
-    const inputProps                          = {};
-    const primitiveSnapshots                                                      = [];
-    let inputError          = null;
-    for (const [input, inputDecl] of Object.entries                  (
-      decl?.inputs ?? {},
-    )) {
-      const entry = readerFor(node, input, inputDecl);
-      if (!entry) continue;
-      if (entry.bound && entry.reader) {
-        const read = entry.reader(get);
+      const inputProps                          = {};
+      const primitiveSnapshots                                                      =
+        [];
+      let inputError          = null;
+      for (const entry of boundInputs) {
+        if (!entry.bound || !entry.atom) continue;
+        const read = get(entry.atom);
         if (!read.ok) {
           inputError ??= read.error;
           continue;
         }
-        const snapshot = read.snapshot;
-        const value = snapshot ? snapshot.value : null;
+        const value = read.snapshot ? read.snapshot.value : null;
         if (value !== null && typeof value === "object") Equal.byReferenceUnsafe(value);
         inputProps[entry.property] = value;
-        primitiveSnapshots.push([entry.property, value, snapshot]);
+        primitiveSnapshots.push([entry.property, value, read.snapshot]);
       }
-    }
-    // `content: data` always supplies `value` from the authored `<pre>` when no bound
-    // input already provided `value` (even on widgets that declare no `inputs`).
-    if (decl?.content === "data" && inputProps.value === undefined) {
-      const body = sourceDataBody(node);
-      if (body !== null) inputProps.value = body;
-    }
+      if (dataBody !== null && inputProps.value === undefined)
+        inputProps.value = dataBody;
 
-    const quietWords =
-      id && (decl?.verbs || decl?.owners?.length)
-        ? provenanceWordsFor(get, id, scope.kind)
-        : "";
-    const authoredChildren = applyRetiredChildren(
-      node.children,
-      tag,
-      settlementOutcomeFor(tag, state),
-    );
+      const quietWords =
+        id && (decl?.verbs || decl?.owners?.length)
+          ? get(unitQuietWordsAtom(`${scope.kind}:${id}`))
+          : "";
+      const settlement = settlementOutcomeFor(tag, state);
 
-    return Object.freeze({
-      node,
-      authoredChildren,
-      state,
-      activeView,
-      inputProps: Object.freeze(inputProps),
-      primitiveSnapshots,
-      inputError,
-      waitingData,
-      quietWords,
-      commitSeq: ++commitSeq,
+      return Object.freeze({
+        node,
+        scope,
+        outputScope,
+        scopeKey,
+        authoredChildren: applyRetiredChildren(node.children, tag, settlement),
+        state,
+        recorded: recordedAttrsFor(tag, state),
+        settlement,
+        activeView,
+        inputProps: Object.freeze(inputProps),
+        boundInputs,
+        primitiveSnapshots,
+        inputError,
+        waitingData,
+        quietWords,
+      });
     });
-  });
+  },
+);
 
-  // Pure combined Seat props atom combining `externalAtom` + scoped `Kept`.
-  const derivedAtom = Atom.make((get)                   => {
-    const ext = get(externalAtom);
-    const { node, authoredChildren } = ext;
-    const tag = node.tag;
-    const id = node.attrs.id ?? "";
-    const meta = widgetMeta(tag);
-    const keptNames = meta?.kept ?? [];
-    const kept =
-      keptNames.length && id
+const SeatExternalFamily = UiAtom.family(seatExternalAtom, {
+  name: "leaf/SeatExternal",
+});
+
+
+
+
+
+
+
+const SeatKeptFamily = UiAtom.family(
+  Atom.family(({ scopeKey, tag, id }             ) =>
+    Atom.make((get) => {
+      get(metaVersion(tag));
+      const keptNames = widgetMeta(tag)?.kept;
+      return keptNames?.length && id
         ? readKeptMembers(get, tag, id, keptNames, scopeKey)
         : undefined;
+    }),
+  ),
+  { name: "leaf/SeatKept" },
+);
 
-    const props                          = {
-      id,
-      attrs: node.attrs,
-      children: authoredChildren,
-      exhibit: Boolean(node.inExhibit),
-      surface: scope.kind,
-      scope: scopeKey,
-      ...(ext.state !== undefined && { state: ext.state }),
-      ...(kept !== undefined && { kept }),
-      ...(ext.activeView !== undefined && { activeView: ext.activeView }),
-      ...ext.inputProps,
-    };
+// ---------- Tree-level flush focus hook ----------
 
-    return Object.freeze({
-      props: Object.freeze(props),
-      authoredChildren,
-      activeView: ext.activeView,
-      quietWords: ext.quietWords,
-      inputError: ext.inputError,
-      waitingData: ext.waitingData,
-      commitSeq: ext.commitSeq,
-    });
-  });
 
-  const hostStateAtom = Atom.make((get)                => {
-    const softFailure = get(softFailureAtom);
-    const status             = softFailure ? "failed" : get(statusAtom);
-    const node = get(sourceAtom);
-    const id = node.attrs.id ?? "";
-    const decl = registry[node.tag];
-    const state = decl?.verbs && id ? widgetStateWith(get, id) : undefined;
-    return {
-      status,
-      recorded: recordedAttrsFor(node.tag, state),
-      settlement: settlementOutcomeFor(node.tag, state),
-      softFailure,
-    };
-  }).pipe(Atom.withEquality(sameSeatHostState));
 
-  const setStatus = (next            ) => {
-    if (documentRuntime.registry.get(statusAtom) !== next)
-      documentRuntime.registry.set(statusAtom, next);
-  };
 
-  const setSoftFailure = (box                       ) => {
-    const prior = documentRuntime.registry.get(softFailureAtom);
-    if (box) Equal.byReferenceUnsafe(box);
-    if (prior && prior !== box) prior.remove();
-    if (prior !== box) documentRuntime.registry.set(softFailureAtom, box);
-  };
 
-  // A box that takes the place of the fallback draws the authored children anew, so
-  // origin marks painted on the fallback's member nodes (`projection:chrome`) left with
-  // them. The seat changed the document, so it presents it before its own region settles.
-  const onCommitted = () => {
-    if (!boxCommitted) presentOwed = true;
-    committed = true;
-    boxCommitted = true;
-    const settle = () => {
-      keeper?.commit();
-      if (presentOwed) {
-        presentOwed = false;
-        void presentDocument();
-      }
-      syncReadiness();
-    };
-    const active = host;
-    if (active) {
-      scheduleSeatCommit(active, () => {
-        if (host !== active || !committed) return;
-        settle();
-      });
-    } else {
-      settle();
-    }
-  };
 
-  const onWaitingOrFailed = (error          ) => {
-    committed = true;
-    boxCommitted = false;
-    if (error !== undefined && error !== null) {
-      const reason = Cause.isCause(error) ? Cause.squash(error) : error;
-      setStatus("failed");
-      if (reason !== reportedError) {
-        reportedError = reason;
-        if (host) {
-          releaseThreadSeats(host);
-          reportFailure(host, reason);
-        }
-      }
-    } else {
-      reportedError = null;
-      setStatus("loading");
-    }
-    syncReadiness();
-  };
 
-  const publishOutputs = (reports                    ) => {
-    if (disposed) return;
-    const id = currentNode.attrs.id ?? "";
-    if (!id) return;
-    producer ??= mountOutputProducer(outputScope, id, currentNode.tag);
-    const merged                          = {};
-    for (const report of reports) {
-      if (report && typeof report === "object") Object.assign(merged, report);
-    }
-    const next = share(lastOutputs, merged);
-    if (next === lastOutputs) return;
-    lastOutputs = next;
-    producer.publish(next);
-  };
+const activeOutputCaptures = new Set            ();
 
-  const mountHost = (activeHost         )               => {
-    disposed = false;
-    host = activeHost;
-    registerWidgetHost(activeHost);
-    seatControllers.set(activeHost, controller);
-    placesFailure(activeHost, (box) => {
-      activeHost.append(box);
-      setSoftFailure(box);
-      return true;
-    });
-    const unmountSource = documentRuntime.registry.mount(sourceAtom);
-    const unmountStatus = documentRuntime.registry.mount(statusAtom);
-    const unmountSoftFailure = documentRuntime.registry.mount(softFailureAtom);
-    const unmountReplay = documentRuntime.registry.mount(replayAtom);
-
-    const id = currentNode.attrs.id ?? "";
-    const decl = registry[currentNode.tag];
-    const hasInputs = Boolean(decl?.inputs && Object.keys(decl.inputs).length > 0);
-    const nextKeeper = keepAcross(
-      activeHost,
-      {
+function createSeatFocusHook()                {
+  let held                  = [];
+  const captured = new Set         ();
+  const capture = (revising         ) => {
+    const raw = heldByLabel() ?? deepFocus();
+    const at = raw && raw !== document.body ? raw : getLastLocation();
+    if (!at) return;
+    for (let w = isWidgetHost(at) ? at : drawingWidget(at); w; w = drawingWidget(w)) {
+      if (captured.has(w)) continue;
+      const seat = liveSeats.get(w);
+      if (!w.isConnected || !seat || !seat.isRendered()) continue;
+      if (!revising && !seat.externalChanged()) continue;
+      const restore = holdFocus(w, {
         key: "data-lf-datum",
         alike: false,
-        owns: (item) => drawingWidget(item) === activeHost,
-        standIns: [activeHost],
-      },
-      decl?.visual ? () => layoutChanged(activeHost) : undefined,
-    );
-    keeper = nextKeeper;
-    registerCommitted(activeHost, () => nextKeeper.committed());
-
-    // Every connected Seat attaches one presentation region (`widget:${id}:render` for
-    // named non-exhibit widgets, `seat:${tag}:${n}` otherwise) so `whenApplicationPresented()`
-    // and thread-scoped `whenWidgetsPresented()` wait for initial draw, `HoldPresentation()`,
-    // and any bubbling `PendingTaskEvent` through one path. `watchOwner` pauses the region
-    // and cancels active holds while a script imperatively detaches the host from DOM, and
-    // re-holds any unresolved `openHolds` on reconnect.
-    const regionName = (assignedRegionName ??= regionNameOf());
-    const stopOwner = watchOwner(activeHost, {
-      connect() {
-        ownerConnected = true;
-        for (const [task, release] of taskHolds)
-          if (!release) taskHolds.set(task, holdRendering());
-        attachRegion();
-        stageRenderTicket();
-        syncReadiness();
-      },
-      disconnect() {
-        ownerConnected = false;
-        const ticket = activeTicket;
-        activeTicket = null;
-        ticket?.resolve(undefined);
-        renderRegion?.disconnect();
-        renderRegion = null;
-        readyHold?.("cancel");
-        readyHold = null;
-        for (const [task, release] of taskHolds) {
-          release?.("cancel");
-          taskHolds.set(task, null);
-        }
-      },
-    });
-    if (hasInputs) leaveData = joinDataDelivery(regionName);
-    if (id && decl?.outputs) {
-      producer ??= mountOutputProducer(outputScope, id, currentNode.tag);
+        owns: (item) => drawingWidget(item) === w,
+      });
+      if (!restore) continue;
+      captured.add(w);
+      held.push({
+        host: w,
+        restore,
+        stays: focused(readAtom) === w ? deepFocus() : null,
+      });
     }
-
-    const drawnAbort = hasInputs ? new AbortController() : null;
-    if (drawnAbort) {
-      activeHost.addEventListener(
-        "drawn",
-        (event) => {
-          if (event.target === activeHost) {
-            try {
-              handleDrawn((event               ).detail ?? {});
-            } catch (error) {
-              if (host) failSoft(host, error);
-            }
-          }
-        },
-        { signal: drawnAbort.signal },
-      );
-    }
-
-    // Subscribe to `externalAtom` so synchronous pre-mutation focus capture and
-    // presentation-ticket staging run BEFORE Effect UI's microtask flush mutates DOM,
-    // while `Kept.set` updates never disturb focus.
-    let seenFirst = false;
-    const unsubscribeExternal = documentRuntime.registry.subscribe(
-      externalAtom,
-      (ext) => {
-        recordPrimitiveSnapshots(ext.primitiveSnapshots);
-        if (!seenFirst) {
-          seenFirst = true;
-          return;
-        }
-        committed = false;
-        reportedError = null;
-        setSoftFailure(null);
-        syncReadiness();
-        if (
-          activeHost.isConnected &&
-          documentRuntime.registry.get(statusAtom) === "rendered" &&
-          !ext.waitingData &&
-          !ext.inputError
-        )
-          nextKeeper.capture();
-      },
-      { immediate: true },
-    );
-
-    return () => {
-      disposed = true;
-      pendingSeatCommits.delete(activeHost);
-      setSoftFailure(null);
-      seatControllers.delete(activeHost);
-      unregisterWidgetHost(activeHost);
-      unsubscribeExternal();
-      drawnAbort?.abort();
-      nextKeeper.cancel();
-      if (keeper === nextKeeper) keeper = null;
-      unregisterCommitted(activeHost);
-      if (host === activeHost) host = null;
-      openHolds.clear();
-      for (const release of taskHolds.values()) release?.("cancel");
-      taskHolds.clear();
-      leaveData?.();
-      leaveData = null;
-      producer?.release();
-      producer = null;
-      stopOwner();
-      unmountReplay();
-      unmountSoftFailure();
-      unmountStatus();
-      unmountSource();
-    };
   };
+  const captureOutputs = () => capture(false);
+  return {
+    before(revising) {
+      activeOutputCaptures.add(captureOutputs);
+      capture(revising);
+    },
+    after() {
+      activeOutputCaptures.delete(captureOutputs);
+      if (held.length) {
+        const pending = held;
+        held = [];
+        captured.clear();
+        // `capture` walked upward from the active element, so `pending` is already
+        // deepest-Seat-first: an inner widget restores its datum before an outer fallback.
+        for (const { host, restore, stays } of pending) {
+          if (!stays || deepFocus() !== stays) restore(host);
+        }
+      }
+    },
+    dispose() {
+      activeOutputCaptures.delete(captureOutputs);
+      held = [];
+      captured.clear();
+    },
+  };
+}
 
-  const controller                 = {
-    get host() {
-      return host;
+setSeatFlushFactory(createSeatFocusHook);
+
+// ---------- Drawn provenance projection ----------
+
+function recordPrimitives(
+  history                  ,
+  entries                                                              ,
+) {
+  for (const [property, value, snapshot] of entries) {
+    const primitives = history.get(property)?.primitives ?? new Map();
+    if (value !== null && typeof value !== "object") {
+      primitives.delete(value);
+      primitives.set(value, snapshot);
+    }
+    history.set(property, { snapshot, primitives });
+  }
+}
+
+function projectDrawn(
+  host         ,
+  detail                         ,
+  inputs                            ,
+  history                  ,
+) {
+  const named = inputs.filter(({ property }) => Object.hasOwn(detail, property));
+  const entry = named[0];
+  if (!entry || named.length !== 1 || Object.keys(detail).length !== 1) {
+    throw new Error(
+      `<${host.localName}> drawn must name one bound property (${inputs
+        .map(({ property }) => property)
+        .join(", ")}) with the value it drew`,
+    );
+  }
+  const { property, bound } = entry;
+  const value = detail[property];
+  let snapshot                                 ;
+  if (!bound || value === null) snapshot = null;
+  else if (typeof value === "object") snapshot = suppliedSnapshot(value);
+  else {
+    const primitives = history.get(property)?.primitives;
+    if (primitives?.has(value)) {
+      for (const candidate of primitives.keys()) {
+        if (candidate === value) break;
+        primitives.delete(candidate);
+      }
+      snapshot = primitives.get(value) ?? null;
+    }
+  }
+  if (snapshot === undefined) {
+    throw new Error(
+      `<${host.localName} id=${host.id}> drew a ${property} Leaf did not set`,
+    );
+  }
+  projectMarked(host, snapshot);
+}
+
+// ---------- Seat bridge, host mount, and components ----------
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+function createSeatBridge()             {
+  const openHolds = new Set                      ();
+  const bridge             = {
+    host: null,
+    openHolds,
+    pendingOutputs: null,
+    sync: null,
+    onBoxChanged: null,
+    onFailed: null,
+    publish: null,
+    holdPresentation(complete) {
+      openHolds.add(complete);
+      bridge.sync?.();
+      const release = () => {
+        if (openHolds.delete(complete)) bridge.sync?.();
+      };
+      // Works around Effect: a failed widget's holds end before its box hears the failure.
+      // A widget whose draw throws must read `failed` without first passing through
+      // `rendered`. Effect UI's `fail` closes the instance, ending its `HoldPresentation`
+      // and so resolving `complete`, before it queues the box's `onFailure`, so a release
+      // in that reaction would mark the box rendered. Releasing one microtask later lets
+      // the failure land first. Removed by Effect telling the box before closing the child,
+      // or by the Seat reading a box's failure and its holds together.
+      const later = () => queueMicrotask(release);
+      Promise.resolve(complete).then(later, later);
     },
-    derivedAtom,
-    hostStateAtom,
-    setSource(next               ) {
-      if (next === currentNode) return;
-      currentNode = next;
-      documentRuntime.registry.set(sourceAtom, next);
+    onBoxState(mounted) {
+      bridge.onBoxChanged?.(mounted);
     },
-    mountHost,
-    holdPresentation,
-    holdPendingTask,
-    publishOutputs,
-    onCommitted,
-    onWaitingOrFailed,
+    onFailure(cause) {
+      bridge.onFailed?.(cause);
+    },
+    publishOutputs(reports) {
+      if (bridge.publish) bridge.publish(reports);
+      else bridge.pendingOutputs = reports;
+    },
     // An event the widget sent with `$.emit`: a bubbling, composed CustomEvent named
     // for its `_tag` in lower case, with the event as `detail`, as Effect UI's
     // `defineElement` sends one.
     onEmit(event) {
-      host?.dispatchEvent(
+      bridge.host?.dispatchEvent(
         new CustomEvent(event._tag.toLowerCase(), {
           bubbles: true,
           composed: true,
@@ -900,319 +580,509 @@ function createSeatController(
         }),
       );
     },
-    replay() {
-      documentRuntime.registry.set(replayAtom, ++replayTick);
-      return afterDraw(() => {});
-    },
   };
-  return Equal.byReferenceUnsafe(controller);
+  return Equal.byReferenceUnsafe(bridge);
 }
 
-const ControllerRef = strictRef                (
-  (v)                      => typeof v === "object" && v !== null,
-);
+const objRef =    () =>
+  strictRef   ((v)         => typeof v === "object" && v !== null);
+const BridgeRef = objRef            ();
+const ExtRef = objRef                 ();
+const AtomRef = objRef                            ();
 const OverridesRef = strictRef                           (
   (v)                                 => v === undefined || typeof v === "object",
 );
-
-const SeatPropsFamily = UiAtom.family(
-  (controller                ) => controller.derivedAtom,
-  { name: "leaf/SeatProps" },
-);
-
-const SeatHostStateFamily = UiAtom.family(
-  (controller                ) => controller.hostStateAtom,
-  { name: "leaf/SeatHostState" },
+const SoftFailureRef = strictRef                       (
+  (v)                             => v === null || v instanceof Element,
 );
 
 const SeatMsg = UiSchema.TaggedEnum({
+  Status: {
+    status: Schema.Literals(["loading", "rendered", "failed"]),
+    softFailure: SoftFailureRef,
+  },
+  Replay: {},
+});
+const SeatInnerMsg = UiSchema.TaggedEnum({
   Outputs: { reports: Schema.Array(Schema.Any) },
 });
+const SeatModel = Schema.Struct({
+  status: Schema.Literals(["loading", "rendered", "failed"]),
+  softFailure: SoftFailureRef,
+  replay: Schema.Number,
+  bridge: BridgeRef,
+});
 
-// Mount that notifies the controller when a Seat renders a failure or waiting-data state
-// (keeps `view` 100% pure with zero side effects during render).
-const SeatStatusMount = Mount.make(
-  "leaf/SeatStatus",
+// Mount on `<tag>` acquiring and disposing host-backed Seat resources in one scope.
+// `beforeCommit: true` populates `bridge.host` and attaches presentation/data/output
+// handles before child widget mounts run on the initial commit.
+const SeatHostMount = Mount.makeStream(
+  "leaf/SeatHost",
   {
     args: {
-      controller: ControllerRef,
-      error: Schema.Any,
-      commitSeq: Schema.Number,
+      bridge: BridgeRef,
+      ext: ExtRef,
+      externalAtom: AtomRef,
+      drawing: Schema.NullOr(Schema.String),
     },
+    beforeCommit: true,
   },
-  (_node         , _initial, changes) =>
-    Stream.runForEach(changes, ({ controller, error }) =>
-      Effect.sync(() => {
-        controller.onWaitingOrFailed(error);
+  (hostNode         , initial, changes) =>
+    Stream.callback                     ((queue) =>
+      Effect.gen(function* () {
+        const activeHost = hostNode           ;
+        const emit = (msg                     ) => Queue.offerUnsafe(queue, msg);
+        const { bridge, drawing } = initial;
+        let currentExt = initial.ext;
+        let latestAtom = initial.externalAtom;
+        let disposed = false;
+        let ownerConnected = false;
+        let boxSettled = false;
+        let boxGen = 0;
+        let rendered = false;
+        let hasError = false;
+        let softFailure                        = null;
+        let emittedStatus             = "loading";
+        let emittedSoftFailure                        = null;
+        let reportedError          = null;
+        let lastOutputs                                           = null;
+        let producer                                                = null;
+        let renderRegion                                                     = null;
+        let activeTicket
+
+                 = null;
+        let readyHold                                          = null;
+        const taskHolds          = new Map();
+        const sentPrimitives                   = new Map();
+
+        const initialNode = initial.ext.node;
+        const initialId = initialNode.attrs.id ?? "";
+        const decl = registry[initialNode.tag];
+        const hasInputs = Boolean(decl?.inputs && Object.keys(decl.inputs).length > 0);
+        const namedWidget = !initialNode.inExhibit && Boolean(initialId);
+        const regionName = namedWidget
+          ? widgetRegion(initialId, drawing)
+          : `seat:${initialNode.tag}:${++seatRegions}`;
+
+        const publishStatus = ()          => {
+          const nextStatus             =
+            softFailure || hasError
+              ? "failed"
+              : currentExt.waitingData
+                ? "loading"
+                : rendered
+                  ? "rendered"
+                  : "loading";
+          if (nextStatus === emittedStatus && softFailure === emittedSoftFailure)
+            return false;
+          const becameRendered =
+            emittedStatus !== "rendered" && nextStatus === "rendered";
+          emittedStatus = nextStatus;
+          emittedSoftFailure = softFailure;
+          emit(SeatMsg.Status({ status: nextStatus, softFailure }));
+          return becameRendered;
+        };
+
+        const setSoftFailure = (box                       ) => {
+          if (softFailure && softFailure !== box) softFailure.remove();
+          softFailure = box;
+          publishStatus();
+        };
+
+        const stageRenderTicket = () => {
+          if (renderRegion && !activeTicket) activeTicket = renderRegion.present();
+        };
+
+        const syncReadiness = () => {
+          if (disposed) return;
+          if (
+            (!boxSettled && !currentExt.waitingData && !hasError) ||
+            bridge.openHolds.size > 0
+          ) {
+            if (ownerConnected) {
+              readyHold ??= holdRendering();
+              stageRenderTicket();
+            }
+            publishStatus();
+            return;
+          }
+          if (boxSettled && !hasError && !currentExt.waitingData) rendered = true;
+          const flippedRendered = publishStatus();
+          const ticket = activeTicket;
+          activeTicket = null;
+          const release = readyHold;
+          readyHold = null;
+          if (flippedRendered) {
+            const committed = afterDraw(() => {});
+            ticket?.resolve(committed);
+            if (release) {
+              void committed.then(() =>
+                release(activeHost.isConnected ? "settle" : "cancel"),
+              );
+            }
+          } else {
+            ticket?.resolve(undefined);
+            // A promise reaction can precede the observer delivering the host's departure.
+            release?.(activeHost.isConnected ? "settle" : "cancel");
+          }
+        };
+
+        const reportOnce = (cause         ) => {
+          const reason = Cause.isCause(cause) ? Cause.squash(cause) : cause;
+          if (reason === reportedError) return;
+          reportedError = reason;
+          releaseThreadSeats(activeHost);
+          reportFailure(activeHost, reason);
+        };
+
+        const handleFailure = (cause         ) => {
+          if (disposed) return;
+          hasError = true;
+          boxSettled = false;
+          rendered = false;
+          reportOnce(cause);
+          syncReadiness();
+        };
+
+        const scheduleBoxSettle = () => {
+          const gen = ++boxGen;
+          // Settle after the current draw commits so `layoutChanged` and `rendered`
+          // follow connected DOM and any synchronous failure delivery.
+          void afterDraw(() => {
+            if (disposed || gen !== boxGen) return;
+            boxSettled = true;
+            if (!hasError && !currentExt.waitingData) {
+              void presentDocument();
+              if (decl?.visual && activeHost.isConnected) layoutChanged(activeHost);
+            }
+            syncReadiness();
+          });
+        };
+
+        const handleBoxChanged = (mounted         ) => {
+          if (disposed) return;
+          if (mounted) return scheduleBoxSettle();
+          boxGen++;
+          boxSettled = false;
+          rendered = false;
+          syncReadiness();
+        };
+
+        // Each `PendingTaskEvent` producer holds rendering readiness of its own
+        // (`base/rendering.js`), so the input that began it owns its landing.
+        const holdPendingTask = (complete                      ) => {
+          if (disposed || bridge.openHolds.has(complete)) return;
+          const startedExt = currentExt;
+          bridge.openHolds.add(complete);
+          taskHolds.set(complete, ownerConnected ? holdRendering() : null);
+          syncReadiness();
+          const finish = (failed                               ) => {
+            if (!bridge.openHolds.delete(complete)) return;
+            if (failed && !disposed) {
+              if (startedExt === currentExt) showFailure(activeHost, failed.reason);
+              reportPresentationError(failed.reason);
+            }
+            syncReadiness();
+            taskHolds.get(complete)?.(activeHost.isConnected ? "settle" : "cancel");
+            taskHolds.delete(complete);
+          };
+          Promise.resolve(complete).then(
+            () => finish(),
+            (reason) => finish({ reason }),
+          );
+        };
+
+        const publishOutputs = (reports                    ) => {
+          if (disposed) return;
+          const id = currentExt.node.attrs.id ?? "";
+          if (!id) return;
+          producer ??= mountOutputProducer(
+            currentExt.outputScope,
+            id,
+            currentExt.node.tag,
+            activeHost,
+          );
+          const merged                          = {};
+          for (const report of reports) {
+            if (report && typeof report === "object") Object.assign(merged, report);
+          }
+          const next = share(lastOutputs, merged);
+          if (next === lastOutputs) return;
+          lastOutputs = next;
+          producer.publish(next);
+          for (const capture of activeOutputCaptures) capture();
+        };
+
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            bridge.host = activeHost;
+            bridge.sync = syncReadiness;
+            bridge.onBoxChanged = handleBoxChanged;
+            bridge.onFailed = handleFailure;
+            bridge.publish = publishOutputs;
+            registerWidgetHost(activeHost);
+            liveSeats.set(activeHost, {
+              holdPendingTask,
+              replay: () => {
+                emit(SeatMsg.Replay());
+                return afterDraw(() => {});
+              },
+              externalChanged: () => {
+                const next = documentRuntime.registry.get(latestAtom);
+                return next !== currentExt && !next.waitingData && !next.inputError;
+              },
+              isRendered: () => rendered && !softFailure && !hasError,
+            });
+            placesFailure(activeHost, (box) => {
+              activeHost.append(box);
+              setSoftFailure(box);
+              return true;
+            });
+            const stopOwner = watchOwner(activeHost, {
+              connect() {
+                ownerConnected = true;
+                for (const [task, release] of taskHolds)
+                  if (!release) taskHolds.set(task, holdRendering());
+                renderRegion ??= namedWidget
+                  ? attachWidgetPresentation(initialId, drawing)
+                  : attachApplicationPresentation(regionName);
+                stageRenderTicket();
+                syncReadiness();
+              },
+              disconnect() {
+                ownerConnected = false;
+                const ticket = activeTicket;
+                activeTicket = null;
+                ticket?.resolve(undefined);
+                renderRegion?.disconnect();
+                renderRegion = null;
+                readyHold?.("cancel");
+                readyHold = null;
+                for (const [task, release] of taskHolds) {
+                  release?.("cancel");
+                  taskHolds.set(task, null);
+                }
+              },
+            });
+            const leaveData = hasInputs ? joinDataDelivery(regionName) : null;
+            if (initialId && decl?.outputs) {
+              producer ??= mountOutputProducer(
+                initial.ext.outputScope,
+                initialId,
+                initialNode.tag,
+                activeHost,
+              );
+            }
+            const drawnAbort = hasInputs ? new AbortController() : null;
+            if (drawnAbort) {
+              activeHost.addEventListener(
+                "drawn",
+                (event) => {
+                  if (event.target !== activeHost) return;
+                  try {
+                    projectDrawn(
+                      activeHost,
+                      (event               ).detail ?? {},
+                      currentExt.boundInputs,
+                      sentPrimitives,
+                    );
+                  } catch (error) {
+                    if (!disposed) failSoft(activeHost, error);
+                  }
+                },
+                { signal: drawnAbort.signal },
+              );
+            }
+            if (bridge.pendingOutputs) {
+              const queued = bridge.pendingOutputs;
+              bridge.pendingOutputs = null;
+              publishOutputs(queued);
+            }
+            return { stopOwner, leaveData, drawnAbort };
+          }),
+          ({ stopOwner, leaveData, drawnAbort }) =>
+            Effect.sync(() => {
+              disposed = true;
+              boxGen++;
+              softFailure?.remove();
+              bridge.sync = null;
+              bridge.onBoxChanged = null;
+              bridge.onFailed = null;
+              bridge.publish = null;
+              if (bridge.host === activeHost) bridge.host = null;
+              liveSeats.delete(activeHost);
+              unregisterWidgetHost(activeHost);
+              drawnAbort?.abort();
+              bridge.openHolds.clear();
+              for (const release of taskHolds.values()) release?.("cancel");
+              taskHolds.clear();
+              leaveData?.();
+              producer?.release();
+              producer = null;
+              stopOwner();
+            }),
+        );
+
+        let seenFirst = false;
+        yield* Stream.runForEach(changes, ({ ext, externalAtom }) =>
+          Effect.sync(() => {
+            currentExt = ext;
+            latestAtom = externalAtom;
+            recordPrimitives(sentPrimitives, ext.primitiveSnapshots);
+            if (seenFirst) {
+              hasError = false;
+              reportedError = null;
+              if (softFailure) setSoftFailure(null);
+              if (decl?.visual) {
+                void afterDraw(() => {
+                  if (!disposed && activeHost.isConnected) layoutChanged(activeHost);
+                });
+              }
+            } else {
+              seenFirst = true;
+            }
+            if (ext.inputError !== null) {
+              hasError = true;
+              reportOnce(ext.inputError);
+            }
+            if (ext.waitingData) rendered = false;
+            syncReadiness();
+          }),
+        );
       }),
+    ),
+);
+
+// Notify `SeatHostMount` when `Component.lazy` fails to import a widget module.
+const SeatLoadFailedMount = Mount.make(
+  "leaf/SeatLoadFailed",
+  { args: { bridge: BridgeRef, cause: Schema.Any } },
+  (_node         , _initial, changes) =>
+    Stream.runForEach(changes, ({ bridge, cause }) =>
+      Effect.sync(() => bridge.onFailure(cause)),
     ).pipe(Effect.as(Component.noop)),
 );
 
-// Mount on `<tag>` itself acquiring and disposing the Seat controller's live resources.
-// `beforeCommit: true` ensures `controller.host` is populated and `mountHost` runs
-// BEFORE child widget mounts or `leaf/SeatSettled` fire on the initial commit.
-const SeatHostMount = Mount.make(
-  "leaf/SeatHost",
-  { args: { controller: ControllerRef, node: SourceElementRef }, beforeCommit: true },
-  (host         , args, changes) =>
-    Effect.suspend(() => {
-      const dispose = args.controller.mountHost(host);
-      return Stream.runForEach(Stream.drop(changes, 1), ({ controller, node }) =>
-        Effect.sync(() => {
-          controller.setSource(node);
-        }),
-      ).pipe(Effect.ensuring(Effect.sync(dispose)), Effect.as(Component.noop));
-    }),
-);
-
-const drawSeatAuthored =      (
+// While a widget loads, its authored children stand inert, with every view but the
+// open one hidden as the loaded widget will hide them.
+const drawInertAuthored =      (
   h             ,
   node               ,
   authoredChildren                       ,
   activeView                           ,
-  inert         ,
-)                     => {
+) => {
   const memberSelector = registry[node.tag]?.views?.members;
-  return authoredChildren.map((child) => {
-    if (typeof child === "string") return drawSource(h, child);
-    const isMember =
-      memberSelector &&
-      activeView !== undefined &&
-      matchesSourceSelector(child, memberSelector);
-    if (!isMember)
-      return inert
-        ? drawSource(h, child, { attrs: { inert: "" } })
-        : drawSource(h, child);
-    const isOpen = activeView !== null && sourceViewMemberId(child) === activeView;
-    return drawSource(h, child, {
-      attrs: {
-        "data-lf-view": "",
-        hidden: isOpen ? undefined : "",
-        ...(inert ? { inert: "" } : {}),
-      },
-    });
-  });
-};
-
-const SeatWaiting = Html.component({
-  name: "leaf/SeatWaiting",
-  props: Schema.Struct({
-    controller: ControllerRef,
-    node: SourceElementRef,
-    authoredChildren: SourceNodes,
-    activeView: Schema.optional(Schema.NullOr(Schema.String)),
-    commitSeq: Schema.Number,
-  }),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  subscriptions: ({ props }) => [
-    Subscription.make("leaf/SeatWaiting", [props.commitSeq], () =>
-      Stream.fromEffect(
-        Effect.andThen(
-          afterCommit,
-          Effect.sync(() => {
-            props.controller.onWaitingOrFailed(null);
-          }),
-        ),
-      ).pipe(Stream.drain),
-    ),
-  ],
-  view: (h) =>
-    contents(
-      h,
-      drawSeatAuthored(
-        h,
-        h.props.node,
-        h.props.authoredChildren,
-        h.props.activeView,
-        true,
-      ),
-    ),
-});
-
-const drawInertAuthored = (
-  h                             ,
-  node               ,
-  authoredChildren                       ,
-  activeView                           ,
-) => contents(h, drawSeatAuthored(h, node, authoredChildren, activeView, true));
-
-const drawSeatFailure = (
-  h                             ,
-  controller                ,
-  node               ,
-  authoredChildren                       ,
-  activeView                           ,
-  cause         ,
-  commitSeq        ,
-) =>
-  renderFailureWithAuthored(
+  return contents(
     h,
-    node.tag,
-    cause,
-    authoredChildren,
-    SeatStatusMount({ controller, error: cause, commitSeq })         ,
-    (innerH) => drawSeatAuthored(innerH, node, authoredChildren, activeView, false),
+    authoredChildren.map((child) => {
+      if (typeof child === "string") return drawSource(h, child);
+      const isMember =
+        memberSelector &&
+        activeView !== undefined &&
+        matchesSourceSelector(child, memberSelector);
+      if (!isMember) return drawSource(h, child, { attrs: { inert: "" } });
+      const isOpen = activeView !== null && sourceViewMemberId(child) === activeView;
+      return drawSource(h, child, {
+        attrs: { "data-lf-view": "", hidden: isOpen ? undefined : "", inert: "" },
+      });
+    }),
   );
+};
 
 const SeatInner = Html.component({
   name: "leaf/SeatInner",
-  props: Schema.Struct({
-    controller: ControllerRef,
-    node: SourceElementRef,
-  }),
+  props: Schema.Struct({ bridge: BridgeRef, ext: ExtRef }),
   model: Schema.Null,
-  message: SeatMsg,
+  message: SeatInnerMsg,
   reads: {
-    derived: {
-      owner: SeatPropsFamily,
-      select: (_m, props) => props.controller,
+    kept: {
+      provider: SeatKeptFamily,
+      select: (_m, props) => ({
+        scopeKey: props.ext.scopeKey,
+        tag: props.ext.node.tag,
+        id: props.ext.node.attrs.id ?? "",
+      }),
     },
   },
 }).make({
   init: () => null,
   update: {
     Outputs: ($, { reports }) => {
-      $.props.controller.publishOutputs(reports);
+      $.props.bridge.publishOutputs(reports);
       return $.model;
     },
   },
   view: (h) => {
-    const { node, controller } = h.props;
-    const derived = h.reads.derived;
-    if (derived.inputError) {
-      return drawSeatFailure(
-        h,
-        controller,
-        node,
-        derived.authoredChildren,
-        derived.activeView,
-        derived.inputError,
-        derived.commitSeq,
-      );
-    }
+    const { bridge, ext } = h.props;
+    const { node, authoredChildren } = ext;
+    if (ext.inputError !== null)
+      return renderFailureWithAuthored(h, node.tag, ext.inputError, authoredChildren);
     const Target = lazyWidgetFor(node.tag);
     const drawBody = () => {
-      if (derived.waitingData) {
+      if (ext.waitingData) {
         void Target.preload().catch(() => {});
-        return SeatWaiting(h, {
-          key: "waiting",
-          props: {
-            controller,
-            node,
-            authoredChildren: derived.authoredChildren,
-            activeView: derived.activeView,
-            commitSeq: derived.commitSeq,
-          },
-        });
+        return drawInertAuthored(h, node, authoredChildren, ext.activeView);
       }
+      const kept = h.reads.kept;
       return Target(h, {
         key: node.tag,
         props: {
-          innerProps: derived.props,
-          quietWords: derived.quietWords,
-          authoredChildren: derived.authoredChildren,
-          renderAuthored: (innerH) =>
-            drawSeatAuthored(
-              innerH,
-              node,
-              derived.authoredChildren,
-              derived.activeView,
-              false,
-            ),
-          commitSeq: derived.commitSeq,
-          onSettled: controller.onCommitted,
-          onFailure: controller.onWaitingOrFailed,
-          onEmit: controller.onEmit,
+          innerProps: {
+            id: node.attrs.id ?? "",
+            attrs: node.attrs,
+            children: authoredChildren,
+            exhibit: Boolean(node.inExhibit),
+            surface: ext.scope.kind,
+            scope: ext.scopeKey,
+            ...(ext.state !== undefined && { state: ext.state }),
+            ...(kept !== undefined && { kept }),
+            ...(ext.activeView !== undefined && { activeView: ext.activeView }),
+            ...ext.inputProps,
+          },
+          quietWords: ext.quietWords,
+          authoredChildren,
+          onBoxState: bridge.onBoxState,
+          onFailure: bridge.onFailure,
+          onEmit: bridge.onEmit,
         },
         fallback: (result) =>
           result._tag === "Failure"
-            ? drawSeatFailure(
+            ? renderFailureWithAuthored(
                 h,
-                controller,
-                node,
-                derived.authoredChildren,
-                derived.activeView,
+                node.tag,
                 result.cause,
-                derived.commitSeq,
+                authoredChildren,
+                SeatLoadFailedMount({ bridge, cause: result.cause }),
               )
-            : drawInertAuthored(h, node, derived.authoredChildren, derived.activeView),
+            : drawInertAuthored(h, node, authoredChildren, ext.activeView),
       });
     };
-    if (!registry[node.tag]?.outputs) return drawBody();
-    return WidgetOutput(h, {
-      onEmit: {
-        Reported: ({ reports }) => SeatMsg.Outputs({ reports }),
-      },
-      view: drawBody,
-    });
+    return registry[node.tag]?.outputs
+      ? WidgetOutput(h, {
+          onEmit: { Reported: ({ reports }) => SeatInnerMsg.Outputs({ reports }) },
+          view: drawBody,
+        })
+      : drawBody();
   },
 });
 
+const SeatProvided
 
 
-
-
-
-
-
-
-const SeatProvided                   = Component.provide(
+           = Component.provide(
   SeatInner         ,
-  ((props                                ) =>
+  ((props                        ) =>
     Layer.mergeAll(
       Layer.effectContext(
-        leafServices(() => props.controller.host)(Effect.context              ()),
+        leafServices(() => props.bridge.host)(Effect.context              ()),
       ),
       Layer.succeed(PresentationHost, ({ complete }                       ) =>
-        Effect.sync(() => {
-          props.controller.holdPresentation(complete                        );
-        }),
+        Effect.sync(() =>
+          props.bridge.holdPresentation(complete                        ),
+        ),
       ),
     ))         ,
 )         ;
-
-const drawSeatHost = (
-  h                             ,
-  node               ,
-  overrides                           ,
-  controller                ,
-  hostState               ,
-) => {
-  const { status, recorded, settlement } = hostState;
-  const seatMarks                                     = {
-    ...(status === "rendered"
-      ? { "data-lf-rendered": "", "data-lf-failed": undefined }
-      : status === "failed"
-        ? { "data-lf-rendered": undefined, "data-lf-failed": "" }
-        : { "data-lf-rendered": undefined, "data-lf-failed": undefined }),
-    ...(decisionFor(node.tag)
-      ? { [PAGE_PAINT_ATTRIBUTE.settlement]: settlement ?? undefined }
-      : {}),
-  };
-  const el = h
-    .el(node.tag)
-    .key(overrides?.key ?? node.key)
-    .attrs(mergeSourceAttrs(node, { ...overrides?.attrs, ...recorded, ...seatMarks }))
-    .prop("lfSourceNode"         , node         )
-    .onMount(SeatHostMount({ controller, node })         );
-  return el.children(
-    SeatProvided(h, {
-      key: "provided",
-      props: { controller, node },
-    }),
-    hostState.softFailure
-      ? h.span
-          .key("soft-failure")
-          .attr("data-lf-gen", "1")
-          .style({ display: "contents" })
-          .onMount(Adopt({ nodes: [hostState.softFailure] })         )
-      : null,
-  );
-};
 
 const SeatRoot = Html.component({
   name: "leaf/SeatRoot",
@@ -1221,48 +1091,70 @@ const SeatRoot = Html.component({
     overrides: OverridesRef,
     drawing: Schema.NullOr(Schema.String),
   }),
-  model: Schema.Struct({
-    controller: ControllerRef,
-  }),
+  model: SeatModel,
   message: SeatMsg,
   reads: {
-    hostState: {
-      owner: SeatHostStateFamily,
-      select: (model) => model.controller,
+    external: {
+      provider: SeatExternalFamily,
+      select: (model, props) => ({
+        node: props.node,
+        drawing: props.drawing,
+        replay: model.replay,
+      }),
     },
   },
 }).make({
-  init: ($) => ({
-    controller: createSeatController($.props.node, $.props.drawing),
+  init: () => ({
+    status: "loading"         ,
+    softFailure: null,
+    replay: 0,
+    bridge: createSeatBridge(),
   }),
   update: {
-    Outputs: ($) => $.model,
+    Status: ($, { status, softFailure }) =>
+      $.evolve({ status: () => status, softFailure: () => softFailure }),
+    Replay: ($) => $.evolve({ replay: (n) => n + 1 }),
   },
-  view: (h, model) =>
-    drawSeatHost(
-      h,
-      h.props.node,
-      h.props.overrides,
-      model.controller,
-      h.reads.hostState,
-    ),
+  view: (h, model) => {
+    const { node, overrides, drawing } = h.props;
+    const ext = h.reads.external;
+    const { softFailure } = model;
+    const seatMarks                                     = {
+      "data-lf-rendered": model.status === "rendered" ? "" : undefined,
+      "data-lf-failed": model.status === "failed" ? "" : undefined,
+      ...(decisionFor(node.tag)
+        ? { [PAGE_PAINT_ATTRIBUTE.settlement]: ext.settlement ?? undefined }
+        : {}),
+    };
+    const externalAtom = seatExternalAtom({ node, drawing, replay: model.replay });
+    return h
+      .el(node.tag)
+      .key(overrides?.key ?? node.key)
+      .attrs(
+        mergeSourceAttrs(node, { ...overrides?.attrs, ...ext.recorded, ...seatMarks }),
+      )
+      .prop("lfSourceNode", node)
+      .onMount(SeatHostMount({ bridge: model.bridge, ext, externalAtom, drawing }))
+      .children(
+        SeatProvided(h, { key: "provided", props: { bridge: model.bridge, ext } }),
+        softFailure
+          ? h.span
+              .key("soft-failure")
+              .attr("data-lf-gen", "1")
+              .style({ display: "contents" })
+              .onMount(Adopt({ nodes: [softFailure] }))
+          : null,
+      );
+  },
 });
 
 /** Shared `Seat` component rendered by `AuthoredTree` for every declared widget tag. */
 const Seat = Html.component({
   name: "leaf/Seat",
-  props: Schema.Struct({
-    node: SourceElementRef,
-    overrides: OverridesRef,
-  }),
+  props: Schema.Struct({ node: SourceElementRef, overrides: OverridesRef }),
   model: Schema.Null,
   message: Schema.Never,
-  reads: {
-    drawing: {
-      owner: DrawingScope,
-      optional: true,
-    },
-  },
+  reads: { drawing: { provider: DrawingScope, optional: true } },
 }).make({
   init: () => null,
   update: {},
@@ -1289,38 +1181,28 @@ setSeatRenderer((h, node, overrides) =>
 // bubbling from inside a mounted `Seat` into that Seat's single `widget:${id}:render`
 // readiness gate, and holds an element-scoped region for undeclared custom elements,
 // non-module widgets, and `lf-sample` frames outside a Seat.
-const unseatedTasks = new WeakMap
 
 
 
 
 
-
- ();
+const unseatedTasks = new WeakMap                            ();
 let unseatedRegions = 0;
 
 function handlePendingTask(event                  ) {
   const path = event.composedPath();
   for (const node of path) {
-    if (node instanceof Element) {
-      const seat = seatControllers.get(node);
-      if (seat) {
-        seat.holdPendingTask(event.complete);
-        return;
-      }
-    }
+    const seat = node instanceof Element ? liveSeats.get(node) : undefined;
+    if (seat) return seat.holdPendingTask(event.complete);
   }
-  // Walk the composed path for an enclosing declared widget (e.g., a page-script widget
-  // with no module whose child button dispatches `PendingTaskEvent`), falling back to the
-  // dispatching element for undeclared custom elements and `lf-sample` frames.
   const owner =
     path.find(
       (node)                  =>
         node instanceof Element && Boolean(widgetDescriptor(node)),
     ) ?? (path[0] instanceof Element ? path[0] : null);
   if (!owner) return;
-  let state = unseatedTasks.get(owner);
-  if (!state) {
+  let entry = unseatedTasks.get(owner);
+  if (!entry) {
     const descriptor = widgetDescriptor(owner);
     const regionName =
       descriptor && !owner.matches("[data-lf-exhibit] *")
@@ -1329,41 +1211,30 @@ function handlePendingTask(event                  ) {
             owner.closest(MESSAGE_BODY) ? String(++unseatedRegions) : null,
           )
         : `element:${owner.localName}:drawing:${++unseatedRegions}`;
-    const entry
-
-
-
-
-
-
-      = (state = {
-      holds: new Map(),
-      handle: null,
-      regionName,
-    });
+    entry = { holds: new Map(), handle: null, regionName };
     unseatedTasks.set(owner, entry);
+    const current = entry;
     watchOwner(owner, {
       connect() {
-        for (const [promise, release] of entry.holds)
-          if (!release) entry.holds.set(promise, holdRendering());
-        if (entry.holds.size && !entry.handle) {
-          entry.handle = attachApplicationPresentation(entry.regionName);
-          entry.handle
+        for (const [promise, release] of current.holds)
+          if (!release) current.holds.set(promise, holdRendering());
+        if (current.holds.size && !current.handle) {
+          current.handle = attachApplicationPresentation(current.regionName);
+          current.handle
             .present((reason) => showFailure(owner, reason))
-            .resolve(Promise.all(entry.holds.keys()));
+            .resolve(Promise.all(current.holds.keys()));
         }
       },
       disconnect() {
-        entry.handle?.disconnect();
-        entry.handle = null;
-        for (const [promise, release] of entry.holds) {
+        current.handle?.disconnect();
+        current.handle = null;
+        for (const [promise, release] of current.holds) {
           release?.("cancel");
-          entry.holds.set(promise, null);
+          current.holds.set(promise, null);
         }
       },
     });
   }
-  const entry = state;
   if (entry.holds.has(event.complete)) return;
   entry.holds.set(event.complete, owner.isConnected ? holdRendering() : null);
   const done = () => {

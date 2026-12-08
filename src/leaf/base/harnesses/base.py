@@ -283,6 +283,13 @@ class Harness:
         cannot see a turn end that runs no hook."""
         return None
 
+    def background_runs(self, payload: dict) -> bool:
+        """Whether a background agent or command of this session's runs on past the
+        turn the hook `payload` ends, by the harness's word as the turn ends. No word
+        reads as none, so the session's work ends with the turn
+        (`sessions.advance_turn`)."""
+        return False
+
     def session_name(self) -> str | None:
         """The name the harness shows for this session now, such as one the user gave
         it, or None where it shows none. Read live rather than kept in the claim,

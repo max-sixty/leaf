@@ -107,7 +107,7 @@ const ReleaseQueryExplorer = Html.component({
   message: Msg,
   reads: {
     playground: {
-      owner: PlaygroundShare,
+      provider: PlaygroundShare,
       optional: true,
       onChange: () => Msg.SyncPlayground(),
       report: (_model, props) => ({

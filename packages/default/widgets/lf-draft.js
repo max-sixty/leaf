@@ -13,9 +13,10 @@
  *
  * Single-tree Effect UI: `Draft` reads `widgetProps` (`id`, `state`, `exhibit`, `scope`),
  * publishes its `text` output via `WidgetOutput`, declares its keyboard commands via
- * `Contribute` (with `escape: "inner"` while editing — zero `lfCommands` writes), draws
- * the Markdown body inside `<div data-lf-authored class="lf-draft-body lf-markdown-body">`
- * via `PaintBody`, and owns the live CodeMirror editor (`leaf-text`) inside `EditDraft`. */
+ * `Contribute` (on the open editor too, through `also`, and with `escape: "inner"` while
+ * editing — zero `lfCommands` writes), draws the Markdown body inside
+ * `<div data-lf-authored class="lf-draft-body lf-markdown-body">` via `PaintBody`, and
+ * owns the live CodeMirror editor (`leaf-text`) inside `EditDraft`. */
 import {
   Command,
   Component,
@@ -45,6 +46,7 @@ import {
 } from "/runtime/widget-api.js";
 import {
   Contribute,
+  declare,
   HoldPresentation,
   RecordAction,
   WidgetOutput,
@@ -58,7 +60,7 @@ import { actionPress, offerAttributes, offer } from "/runtime/lib/controls.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { restArming } from "/runtime/lib/rest-arming.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
-import { layoutChanged } from "/runtime/lib/widget-events.js";
+import { keeps } from "/runtime/lib/keeps.js";
 import {
   paintMarkdown,
   markdownSourceOffset,
@@ -178,7 +180,6 @@ const PaintBody = Mount.makeStream(
  * from its args. */
 class DraftEditing {
            #host             ;
-           #face             ;
            #room             ;
            #tools             ;
            #body             ;
@@ -192,6 +193,7 @@ class DraftEditing {
   #stopPressAway                      = null;
            #stops                 = [];
   #stopWatch = () => {};
+           #undeclare            ;
   // The toolbar shows again, after typing put it away, while the pointer is on it, and
   // takes presses once the pointer has rested there.
            #arming                               ;
@@ -209,7 +211,6 @@ class DraftEditing {
     this.#host = hostOf(room);
     const face = room.parentElement;
     if (!(face instanceof HTMLElement)) throw new Error("draft needs its face");
-    this.#face = face;
     const tools = face.querySelector             (":scope > .lf-draft-tools");
     if (!tools) throw new Error("draft needs its toolbar");
     this.#tools = tools;
@@ -223,9 +224,13 @@ class DraftEditing {
     });
     // Leaf stands Copy last in the toolbar (`lfBar`), so Tab from the editor reaches
     // Save first. It copies the source the box shows, the editor's while it is open.
-    face.lfCopy = () => this.#editor?.value ?? this.#args.saved;
-    face.lfBar = tools;
-    layoutChanged(face);
+    // The copy block is the host, the draft's box: Leaf shows Copy only while its block
+    // renders, and the component's own boxes draw none (draft.css).
+    keeps(this.#host, "data-lf-copy", "Markdown");
+    this.#undeclare = declare(room, {
+      lfCopy: () => this.#editor?.value ?? this.#args.saved,
+      lfBar: tools,
+    });
     this.#listen();
     // A recovered edit outranks the authored text: the user typed it and never got it
     // sent, so it must survive exactly as the composer's drafts do.
@@ -340,9 +345,8 @@ class DraftEditing {
     this.#returnMotion?.cancel();
     this.#stopPressAway?.();
     for (const stop of this.#stops.splice(0)) stop();
-    this.#face.lfCopy = undefined;
-    this.#face.lfBar = undefined;
-    layoutChanged(this.#face);
+    this.#undeclare();
+    keeps(this.#host, "data-lf-copy", null);
   }
 
   #keepTools() {
@@ -538,6 +542,9 @@ const draftKeys = (
   failed         ,
 )                      => ({
   title: "On a draft",
+  // The open editor holds these keys too, so Mod+Enter saves from inside it rather
+  // than reaching the editor as a line.
+  also: ".lf-draft-edit",
   ...(editing ? { escape: "inner"          } : {}),
   rows: [
     {
@@ -593,7 +600,7 @@ export const Draft = Html.component({
   message: DraftMessage,
   reads: {
     output: {
-      owner: WidgetOutput,
+      provider: WidgetOutput,
       optional: true,
       // The draft's source as a Markdown file, which a quoted draft doesn't give.
       report: (model, props) => ({
@@ -680,7 +687,6 @@ export const Draft = Html.component({
     return h.div
       .class("lf-draft-face")
       .attr("data-lf-gen", "1")
-      .attr("data-lf-copy", "Markdown")
       .attr("aria-busy", submitted !== null ? "true" : undefined)
       .onMount(Contribute({ keys: draftKeys(instanceKey, editing, failed) }))
       .children(

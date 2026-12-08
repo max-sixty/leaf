@@ -8,6 +8,7 @@ from interact_support import (
     STATED_TIMEOUT,
     acknowledged_through,
     append_carried_log_record,
+    claim_page,
     delivery_through,
     freeze_events,
     held_selection,
@@ -25,7 +26,6 @@ from leaf.base import sessions as sessions_model
 from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
-from leaf.records import transaction as transaction_model
 
 
 def test_concurrent_receipts_observe_one_session_without_nesting_page_locks(
@@ -40,7 +40,7 @@ def test_concurrent_receipts_observe_one_session_without_nesting_page_locks(
     silent = tmp_path / "silent"
     for page in (second, silent):
         shutil.copytree(claimed, page)
-        transaction_model.claim_page(page)
+        claim_page(page)
     pages = (claimed, second, silent)
     claim_record = service_model.page_claim(claimed)
     assert claim_record is not None
@@ -153,7 +153,7 @@ def test_ack_rearm_keeps_the_other_pages_when_its_batch_page_transfers(
 
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "successor")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     append_carried_log_record(
         other,
         {"kind": "comment", "id": "second", "author": "user", "text": "two"},

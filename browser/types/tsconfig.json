@@ -36,6 +36,7 @@
         "name": "@effect/language-service",
         "diagnosticSeverity": {
           "unstableApiUsage": "off",
+          "experimentalApiUsage": "off",
           "schemaNumber": "off",
           "abortControllerInEffect": "off",
           "globalErrorInEffectFailure": "off",

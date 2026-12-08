@@ -68,6 +68,7 @@ UNCLAIMED = {
     "turn": None,
     "turn_closed": None,
     "turn_opened": None,
+    "working_since": None,
     "turn_takes_input": False,
     "input_wakes": False,
     "session_cwd": None,

@@ -1,5 +1,7 @@
 """Tests scheduled by the measured cost of their boundary."""
 
+import math
+
 import pytest
 from playwright.sync_api import expect
 from render_harness import leaf_page, open_page
@@ -59,20 +61,20 @@ def test_motion_recordings_share_native_playback_and_a_sticky_transport(browser,
     assert page.evaluate("window.videoSeeks") == 0
     play.tap()
     assert videos.evaluate_all("vs => vs.every(v => v.paused)")
-    # A fractional seek exercises native media precision without timing playback.
-    for requested_time in (None, 252.00699999999998):
-        if requested_time is not None:
-            page.locator("#study").evaluate(
-                "(study, time) => study.currentTime = time", requested_time
-            )
-        moments = videos.evaluate_all("vs => vs.map(v => v.currentTime)")
-        assert moments[0] == moments[1]
-        # Native seeking can truncate a microsecond; allow that plus float rounding.
-        assert moments[0] * 1000 == pytest.approx(
-            page.locator("#study").evaluate("study => study.currentTime"),
-            rel=0,
-            abs=0.002,
-        )
+    # Pausing leaves every recording, and the clock that reads them, where they stopped.
+    moments = videos.evaluate_all("vs => vs.map(v => v.currentTime)")
+    assert moments[0] == moments[1]
+    expect(page.locator(".lf-motion-clock")).to_have_text(
+        f"{math.floor(moments[0] * 1000 + 0.5)} ms"
+    )
+    # A seek on the timeline stands every recording at the chosen instant. 1001 ms is
+    # just under 1.001 s in binary, which exercises native media precision without
+    # timing playback.
+    time.fill("1001")
+    moments = videos.evaluate_all("vs => vs.map(v => v.currentTime)")
+    assert moments[0] == moments[1]
+    # Native seeking can truncate a microsecond; allow that plus float rounding.
+    assert moments[0] * 1000 == pytest.approx(1001, rel=0, abs=0.002)
 
     # Pausing aligns every recording to the furthest one's time. Chromium truncates
     # a seek to whole microseconds, which moves about one playback position in fifty

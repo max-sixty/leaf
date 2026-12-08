@@ -118,13 +118,12 @@ changed):
 leaf thread reply <answer.ref> --done --section <element-id> --quote "<new passage>" --text "Updated this and moved the thread to the result."
 ```
 
-Check every open thread affected by a revision, not only ones you answer this turn.
-`leaf page check` and the first reply on a revision list relocated anchors (moved to their
-section or detached); your next word reply in a section-relocated thread is refused until
-it places the thread (`--quote`, `--section`, or `--detach` when nothing on the page shows
-the change). Detached threads stay open in Threads and can later move to a real
-replacement (open a new thread for a different subject). Don't resolve a thread to clear a
-broken anchor: resolved threads keep their old anchor if reopened.
+Check every open thread a revision or an edit to a bound file affects, not only ones you
+answer this turn. `leaf page check` and your answers name the threads whose words a change
+may have dropped, with the flags that place them. Detached threads stay open in Threads
+and can later move to a real replacement (open a new thread for a different subject).
+Don't resolve a thread to clear a broken anchor: resolved threads keep their old anchor if
+reopened.
 
 Every answer declares whose move it leaves:
 

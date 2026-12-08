@@ -70,15 +70,37 @@ addEventListener("resize", () => {
 
 /** Where each document control with a footprint stands over its block, shown or
  * hidden at rest, so a margin pin keeps off it (pin-seating.js, `coverIn`) and
- * takes no press meant for it. Each control's insets are read from its block first,
+ * takes no press meant for it. A shown control's insets are read from its block first,
  * every block before any control is written, since a deck moves and scales its
- * slides with no resize to say so (`readInsets`). */
+ * slides with no resize to say so (`readInsets`). A control hidden while its block is
+ * away from the window (`watchNear`) has no box, so it counts where it will show
+ * (`shownBox`): a pin seated while it hides would otherwise stand on it once it shows. */
 export function blockControlBoxes() {
   const read = [...placed]
-    .filter(([control]) => footprints.has(control) && !control.hidden)
-    .map(([control, block]) => ({ control, insets: readInsets(block) }));
-  for (const { control, insets } of read) writeInsets(control, insets);
-  return read.map(({ control }) => control.getBoundingClientRect());
+    .filter(
+      ([control, block]) =>
+        footprints.has(control) && (!control.hidden || !skipped(block)),
+    )
+    .map(([control, block]) =>
+      control.hidden
+        ? { control, box: shownBox(control, block) }
+        : { control, insets: readInsets(block) },
+    );
+  for (const { control, insets } of read) if (insets) writeInsets(control, insets);
+  return read.map(({ control, box }) => box ?? control.getBoundingClientRect());
+}
+
+/** Where a hidden `control` stands once shown: at its block's top-right corner,
+ * `--lf-block-control-inset` inside both edges, at the size its rules give it
+ * (integration.css, `.lf-code-copy`). Its block's bounding box is where a shown
+ * control's anchor and insets put that corner (`readInsets`). */
+function shownBox(control: HTMLElement, block: Element) {
+  const { top, right } = block.getBoundingClientRect();
+  const style = getComputedStyle(control);
+  const inset = Number.parseFloat(style.getPropertyValue("--lf-block-control-inset"));
+  const width = Number.parseFloat(style.width);
+  const height = Number.parseFloat(style.height);
+  return new DOMRect(right - inset - width, top + inset, width, height);
 }
 
 /** What a document control's place in chrome reads off its block: the frames its

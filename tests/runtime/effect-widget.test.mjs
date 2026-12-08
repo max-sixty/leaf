@@ -1,6 +1,6 @@
 /* An Effect UI component on the single-tree Seat and widget runtime (runtime/effect-widget.js,
    runtime/host/widget-seat.js): seated mounts, WidgetState and data
-   updates, focus preservation across redraws (`keepAcross`), `RecordAction`, `WidgetOutput`,
+   updates, focus preservation across redraws (`SeatFocus`), `RecordAction`, `WidgetOutput`,
    `drawAuthored` / `drawSource`, `Contribute` (keys and margin entries), `HtmlCommand`,
    `HoldPresentation`, `declare()`, `Kept` tab storage, and `widgetProps.exhibit`. */
 import assert from "node:assert/strict";
@@ -11,7 +11,6 @@ import {
   Command,
   Component,
   Effect,
-  Equal,
   Exit,
   Html,
   HtmlCommand,
@@ -42,11 +41,7 @@ import { leafServices } from "/runtime/host/leaf-services.js";
 import { mounted, setMounted } from "/runtime/host/mounted.js";
 import { draft } from "/runtime/records/draft-delivery.js";
 import { PresentationHost } from "/runtime/readings/widget-primitives.js";
-import {
-  markInputNodes,
-  mountChrome,
-  mountRoot,
-} from "/runtime/readings/effect-root.js";
+import { mountChrome, mountRoot } from "/runtime/readings/effect-root.js";
 import { freshKey, mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
@@ -304,10 +299,18 @@ test("a seated widget draws with data-lf-rendered, updates on WidgetState by whe
     const parts = keptOutputs(el);
     assert.deepEqual(parts(), ["output:none"]);
 
+    let layouts = 0;
+    const countLayout = () => {
+      layouts++;
+    };
+    el.addEventListener("lf-layout", countLayout);
     pushWidgetState({ [id]: "hold" });
     await whenApplicationPresented();
+    await settled();
+    el.removeEventListener("lf-layout", countLayout);
     assert.equal(shown(el), "hold");
     assert.deepEqual(parts(), ["output:hold"]);
+    assert.ok(layouts >= 1, "external update dispatches lf-layout on visual widgets");
   } finally {
     mountedTree.close();
   }
@@ -385,20 +388,6 @@ test("a press inside a nested widget records one action from the widget that dre
   }
 });
 
-test("markInputNodes marks DOM nodes so Equal.equals compares them by reference", () => {
-  const el = document.createElement("div");
-  document.body.append(el);
-  try {
-    const a = { host: el, note: "a" };
-    const b = { host: el, note: "a" };
-    markInputNodes(a);
-    // Field by field, the comparison would walk the document the element stands in.
-    assert.equal(Equal.equals(a, b), true);
-  } finally {
-    el.remove();
-  }
-});
-
 const HeldMessage = UiSchema.TaggedEnum({
   Bumped: {},
   SetCount: { count: Schema.Number },
@@ -414,7 +403,7 @@ const Held = Html.component({
   message: HeldMessage,
   reads: {
     output: {
-      owner: WidgetOutput,
+      provider: WidgetOutput,
       optional: true,
       report: ({ at }, props) => ({
         decision: /** @type {any} */ (props.state)?.decide?.value ?? null,
@@ -563,7 +552,7 @@ const Bumped = Html.component({
   message: BumpMessage,
   reads: {
     output: {
-      owner: WidgetOutput,
+      provider: WidgetOutput,
       optional: true,
       report: ({ n }) => ({ n }),
     },
@@ -783,7 +772,7 @@ test("input errors fail the consumer widget without throwing in the updater, kee
     message: SetProduced,
     reads: {
       output: {
-        owner: WidgetOutput,
+        provider: WidgetOutput,
         optional: true,
         report: (model) => ({ note: model.val }),
       },
@@ -1714,6 +1703,91 @@ test("the user's place a pass holds is where they stood at its latest draw that 
   }
 });
 
+const OutputRelay = Html.component({
+  name: "OutputRelay",
+  props: Schema.Struct({ ...widgetProps, data: Schema.optional(Schema.Unknown) }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+  reads: {
+    output: {
+      provider: WidgetOutput,
+      optional: true,
+      report: (_m, props) => ({ rows: props.data ?? null }),
+    },
+  },
+}).make({ init: () => ({}), update: {}, view: (h) => h.span.children("relay") });
+
+test("a consumer's datum keeps the user when its producer's output moves or removes it", async () => {
+  const relayTag = registerWidget(`lf-effect-${++tags}`, OutputRelay, {
+    decl: {
+      inputs: { data: { source: "source", property: "data", contract: "json/v1" } },
+      outputs: { rows: { contract: "rows/v1" } },
+    },
+  });
+  const consumerTag = registerWidget(`lf-effect-${++tags}`, Shelves, {
+    decl: {
+      inputs: { data: { reference: "for", property: "data", contract: "rows/v1" } },
+    },
+  });
+  const src = `relay-${tags}`;
+  await pushData({ [src]: { shelves: [["a", "moved", "c"], []] } });
+  const tree = mountMarkup(
+    `<${relayTag} id="${src}" source="${src}"></${relayTag}><${consumerTag} id="c-${tags}" for="${src}"></${consumerTag}>`,
+  );
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const el = tree.host.querySelector(consumerTag);
+    const item = (/** @type {string} */ name) =>
+      /** @type {HTMLInputElement | null} */ (
+        el.querySelector(`[data-lf-datum="${name}"]`)
+      );
+    item("moved")?.focus();
+    await pushData({ [src]: { shelves: [["a", "c"], ["moved"]] } });
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(document.activeElement, item("moved"));
+    await pushData({ [src]: { shelves: [["a", "c"], []] } });
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(document.activeElement, item("c"));
+  } finally {
+    tree.close();
+  }
+});
+
+test("a live revision that rebinds a widget's source keeps the user on the datum", async () => {
+  const tag = registerWidget(`lf-effect-${++tags}`, Shelves, {
+    decl: {
+      inputs: { data: { source: "source", property: "data", contract: "json/v1" } },
+    },
+  });
+  const id = `rev-${tags}`;
+  await pushData({
+    [`${id}-1`]: { shelves: [["a", "moved", "c"], []] },
+    [`${id}-2`]: { shelves: [["a", "c"], ["moved"]] },
+  });
+  const tree = mountMarkup(`<${tag} id="${id}" source="${id}-1"></${tag}>`);
+  try {
+    await whenApplicationPresented();
+    const item = (/** @type {string} */ name) =>
+      /** @type {HTMLInputElement | null} */ (
+        tree.host.querySelector(`${tag} [data-lf-datum="${name}"]`)
+      );
+    item("moved")?.focus();
+    tree.revise(`<${tag} id="${id}" source="${id}-2"></${tag}>`);
+    await whenApplicationPresented();
+    await settled();
+    assert.ok(
+      item("moved")?.closest("section")?.previousElementSibling,
+      "moved to the second shelf",
+    );
+    assert.equal(document.activeElement, item("moved"));
+  } finally {
+    tree.close();
+  }
+});
+
 const Stepped = UiSchema.TaggedEnum({ ClickedStep: {} });
 
 const Stepping = Html.component({
@@ -2090,7 +2164,7 @@ test("unmounting a widget cancels a pending focus hold so focus placed elsewhere
     message: Schema.Never,
     reads: {
       output: {
-        owner: WidgetOutput,
+        provider: WidgetOutput,
         optional: true,
         report: (_model, { note }) => ({ note: note ?? "" }),
       },

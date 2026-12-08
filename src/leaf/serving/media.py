@@ -14,8 +14,6 @@ from leaf.base.refusals import Refused
 from leaf.base.schema import MEDIA_DIGEST, MEDIA_DIR, MEDIA_TYPES
 from leaf.records.transaction import PageTransaction
 
-MAX_MEDIA_UPLOAD_BYTES = 10 * 1024 * 1024
-
 
 class MediaUploadError(Refused):
     """A browser upload that cannot become served page media."""

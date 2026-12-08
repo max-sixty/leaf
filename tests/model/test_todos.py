@@ -16,6 +16,7 @@ from interact_support import (
     activity_reading,
     append_carried_log_record,
     append_command,
+    claim_page,
     command_findings,
     command_notes,
     declare_open,
@@ -56,7 +57,6 @@ from leaf.records import todos as todos_model
 from leaf.records import transaction as transaction_model
 from leaf.records.event_contracts import append_admitted
 from leaf.serving import event_endpoint as endpoint_model
-from leaf.serving.served_state.page import full_state
 
 
 def leaf(*args):
@@ -191,7 +191,7 @@ def test_a_todo_holds_its_thread_on_the_agent_past_reply_and_resolve(page_dir):
     state = state_json(page_dir)
     assert state["threads"][0]["attention"] is None
     assert kinds(state["queues"]["on_agent"]) == [("todo", todo["id"])]
-    served = full_state(page_dir, events_model.read_events(page_dir))
+    served = page_state(page_dir)
     assert [item["prompt"]["text"] for item in served_todos(served["browser"])] == [
         "Rebuild the banner quieter"
     ]
@@ -215,7 +215,7 @@ def test_a_todo_holds_its_thread_on_the_agent_past_reply_and_resolve(page_dir):
     assert open_todos(state) == []
     # The browser is served the ended task beside the open ones, for the On panel's
     # Done list, with its outcome.
-    served = full_state(page_dir, events_model.read_events(page_dir))
+    served = page_state(page_dir)
     [ended] = served_todos(served["browser"])
     assert (ended["id"], ended["state"], ended["outcome"], ended["end"]["detail"]) == (
         todo["id"],
@@ -666,7 +666,7 @@ def test_an_opening_obligation_retains_its_answer_in_the_obligation_inventory(
             "ephemeral": True,
         },
     )
-    served = full_state(page_dir, events_model.read_events(page_dir))
+    served = page_state(page_dir)
     assert [
         entry["source"]["id"] for entry in served_obligations(served["browser"])["user"]
     ] == [question["id"]]
@@ -680,7 +680,7 @@ def test_an_opening_obligation_retains_its_answer_in_the_obligation_inventory(
             **({"text": "Warm."} if answer_kind == "reply" else {"emoji": "👍"}),
         },
     )
-    served = full_state(page_dir, events_model.read_events(page_dir))
+    served = page_state(page_dir)
     assert served_todos(served["browser"]) == []
     [ended] = served_obligations(served["browser"])["all"]
     assert standing_model.answered(ended)
@@ -692,7 +692,7 @@ def test_an_opening_obligation_retains_its_answer_in_the_obligation_inventory(
         append_command(
             page_dir, {"kind": "undo", "author": "user", "undoes": answer["id"]}
         )
-        served = full_state(page_dir, events_model.read_events(page_dir))
+        served = page_state(page_dir)
         assert [
             entry["source"]["id"]
             for entry in served_obligations(served["browser"])["user"]
@@ -728,7 +728,7 @@ def test_an_obligation_ends_at_the_reaction_after_it(page_dir):
             "emoji": "🤔",
         },
     )
-    served = full_state(page_dir, events_model.read_events(page_dir))
+    served = page_state(page_dir)
     [answered] = served_obligations(served["browser"])["all"]
     assert standing_model.answered(answered)
     assert answered["answer"]["event"]["id"] == reaction["id"]
@@ -1533,7 +1533,7 @@ def test_a_decision_ends_through_its_state_and_a_question_with_its_thread(page_d
         None,
         None,
     )
-    served = full_state(page_dir, events_model.read_events(page_dir))
+    served = page_state(page_dir)
     [view] = served["browser"]["views"].values()
     assert asked not in [row["id"] for row in view["queues"]["done"]]
 
@@ -1998,7 +1998,7 @@ def test_a_start_is_one_log_record_read_at_the_status_and_the_move(
         "stalled": 0,
         "unseen": 1,
     }
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     assert session_model.cmd_wait(page_dir) == 0
     delivered(capsys)
     *_, pickup = (
@@ -2334,9 +2334,7 @@ def test_thread_task_preserves_its_reaction_root(page_dir, attach_first):
         append_command(page_dir, undo)
         [kept] = [
             thread
-            for thread in served_thread(
-                full_state(page_dir, events_model.read_events(page_dir))["browser"]
-            )["threads"]
+            for thread in served_thread(page_state(page_dir)["browser"])["threads"]
             if thread["id"] == root["id"]
         ]
         assert kept["root"]["withdrawn"]["was"] == "👍"

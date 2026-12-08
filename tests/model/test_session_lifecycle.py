@@ -11,6 +11,7 @@ import pytest
 from interact_support import (
     PLUGIN_ROOT,
     STATED_TIMEOUT,
+    claim_page,
     declared,
     read_record,
     record_claim,
@@ -31,6 +32,7 @@ from leaf.log import event_log as events_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import transaction as transaction_model
 from leaf.serving import server_lifetime as lifetime_model
+from leaf.source import layer as layer_model
 
 
 def test_a_restarted_session_cannot_reopen_a_dead_claims_turn(
@@ -42,7 +44,7 @@ def test_a_restarted_session_cannot_reopen_a_dead_claims_turn(
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "reused")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
 
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     renewed = service_model.page_claim(page_dir)
     assert renewed is not None
     assert renewed["id"] == "reused"
@@ -188,38 +190,57 @@ def test_a_prompt_takes_back_a_page_whose_server_outlived_its_session(claimed, c
         "another installed copy",
         "another installed copy, before a resume",
         "another installed copy, at a compaction first",
+        "in-place git update, after session shape change",
         "this copy",
         "a checkout",
         "another installed copy, on a preview",
         "another installed copy, at an older protocol",
     ],
 )
-def test_the_sessions_copy_restarts_a_server_another_installed_copy_started(
+def test_the_sessions_copy_restarts_a_server_another_leaf_started(
     claimed, tmp_path, monkeypatch, served_by
 ):
-    """Claude Code installs an update as a new copy at a new path, and a process of
-    the session that loads it leaves the servers the old copy started running. The
-    session's next prompt under the new copy, or an earlier hook such as a
-    compaction's, has that copy's `server _follow` restart each such server at its
-    address, whatever shape either copy keeps its record of the session's hooks in,
-    once the prompt has taken back a resumed session's page. A server this copy or a
-    checkout started stays as it is, as does a preview's, and a page at an older
-    protocol is left to the hook's renewal, which restarts its server under this
-    copy itself."""
+    """The session's next prompt under a new copy, or an earlier hook such as a
+    compaction's, has this copy's `server _follow` restart at its address each
+    held page's server that another Leaf started — whether at another path or at
+    `PLUGIN_ROOT` under another commit (including after a `SESSION` shape change,
+    once the prompt takes back the claim). A server this copy or a separate git
+    checkout at another path started stays as it is, as does a preview's, and a
+    page at an older protocol is left to the hook's renewal."""
     serving(claimed, 41000, "session")
-    # The session's hooks run an installed copy, one without `.git`.
-    cache = tmp_path / "plugins" / "cache" / "leaf" / "leaf"
-    (cache / "1b1b1b1b1b1b").mkdir(parents=True)
-    monkeypatch.setattr(cleanup_model, "PLUGIN_ROOT", cache / "1b1b1b1b1b1b")
-    monkeypatch.setattr(hooks_model, "PLUGIN_ROOT", cache / "1b1b1b1b1b1b")
     (tmp_path / "checkout" / ".git").mkdir(parents=True)
-    copy = {
-        "this copy": cache / "1b1b1b1b1b1b",
-        "a checkout": tmp_path / "checkout",
-    }.get(served_by, cache / "0a0a0a0a0a0a")
+    if served_by == "in-place git update, after session shape change":
+        plugin_root = tmp_path / ".gemini" / "config" / "plugins" / "leaf"
+        (plugin_root / ".git").mkdir(parents=True)
+        current_commit = "2c2c2c2c2c2c"
+        served_commit = "1b1b1b1b1b1b"
+        copy = plugin_root
+    else:
+        # The session's hooks run an installed copy, one without `.git`.
+        cache = tmp_path / "plugins" / "cache" / "leaf" / "leaf"
+        plugin_root = cache / "1b1b1b1b1b1b"
+        plugin_root.mkdir(parents=True)
+        current_commit = "1b1b1b1b1b1b"
+        copy = {
+            "this copy": plugin_root,
+            "a checkout": tmp_path / "checkout",
+        }.get(served_by, cache / "0a0a0a0a0a0a")
+        served_commit = current_commit if served_by == "this copy" else "0a0a0a0a0a0a"
+    monkeypatch.setattr(cleanup_model, "PLUGIN_ROOT", plugin_root)
+    monkeypatch.setattr(
+        layer_model,
+        "running_leaf",
+        lambda: {"commit": current_commit, "dirty": False},
+    )
     service = server_model.read_service(claimed)
     assert service is not None
-    server_model.write_service(claimed, {**service, "runtime": {"path": str(copy)}})
+    server_model.write_service(
+        claimed,
+        {
+            **service,
+            "runtime": {"path": str(copy), "commit": served_commit, "dirty": False},
+        },
+    )
     if served_by.endswith("on a preview"):
         service_model.PREVIEW.write(
             claimed / "preview.json",
@@ -241,6 +262,14 @@ def test_the_sessions_copy_restarts_a_server_another_installed_copy_started(
         )
     if served_by.endswith("before a resume"):
         sessions_model.end_harness_instance("s1")
+    if served_by == "in-place git update, after session shape change":
+        session_path = cleanup_model.session_file("s1", sessions_model.SESSION_SUFFIX)
+        sessions_model.SESSION.file(session_path).rename(
+            session_path.with_name(
+                f"{session_path.stem}@{sessions_model.SESSION.since - 1}{session_path.suffix}"
+            )
+        )
+        assert not service_model.claim_is_active(service_model.page_claim(claimed))
     # The copy that started the server ran the session's hooks, and the copy the
     # session runs now keeps its record of them at another shape.
     sessions_model.record_hook_seen("s1", copy)
@@ -269,11 +298,13 @@ def test_the_sessions_copy_restarts_a_server_another_installed_copy_started(
         prompt()
 
     assert service_model.claim_is_active(service_model.page_claim(claimed))
+    assert read_record(claimed / "service.json")["server_id"] == "fixture-server"
     arguments = ["server", "_follow", str(claimed), "--server-id", "fixture-server"]
     moved = served_by in (
         "another installed copy",
         "another installed copy, before a resume",
         "another installed copy, at a compaction first",
+        "in-place git update, after session shape change",
     )
     assert follows == ([(arguments, None, None)] if moved else [])
     if served_by.endswith("at an older protocol"):
@@ -309,7 +340,7 @@ def test_session_lifecycle_is_shared_without_rewriting_page_claims(
     capsys.readouterr()
     sibling = tmp_path / "sibling"
     vendoring_model.cmd_init(sibling)
-    transaction_model.claim_page(sibling)
+    claim_page(sibling)
     before = {
         page: claims_model.CLAIM.file(claims_model.claim_path(page)).read_bytes()
         for page in (claimed, sibling)
@@ -343,7 +374,7 @@ def test_session_lifecycle_is_shared_without_rewriting_page_claims(
             "turn_id": "resumed-turn",
         },
     )
-    transaction_model.claim_page(sibling)
+    claim_page(sibling)
     assert service_model.claim_is_active(service_model.page_claim(sibling))
     claim_record_4 = service_model.page_claim(sibling)
     assert claim_record_4 is not None
@@ -472,7 +503,7 @@ def test_first_claim_enriches_prompt_provenance_without_replacing_it(
         assert before["generation"] != old["generation"]
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "before-claim")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     after = sessions_model.session_record("before-claim")
     assert after is not None
     assert (after["generation"], after["turn"], after["provider"]) == (

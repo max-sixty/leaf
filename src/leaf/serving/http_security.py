@@ -20,6 +20,9 @@ from leaf.source.runtime_selection import serving_runtime
 # answer, which the browser reads as a retryable fault and re-posts for the life of the
 # tab. Leaf's own events nest a handful of levels.
 MAX_POSTED_DEPTH = 64
+# How many bytes a server reads of one POSTed body, JSON or an uploaded image.
+MAX_POSTED_BYTES = 10 * 1024 * 1024
+_TOO_LARGE = f"exceeds the {MAX_POSTED_BYTES // (1024 * 1024)} MiB limit"
 TOO_DEEP = f"event nests deeper than {MAX_POSTED_DEPTH} levels"
 
 # Every answer a Leaf server gives, on this machine or on leaf.page, may be stored but
@@ -85,7 +88,7 @@ def _nests_deeper_than(value: object, limit: int) -> bool:
 def parse_posted_json(body: bytes | None) -> tuple[dict, str | None]:
     """Decode one bounded JSON object body, or return its deterministic refusal."""
     if body is None:
-        return {}, "event exceeds the 10 MiB limit"
+        return {}, f"event {_TOO_LARGE}"
     try:
         posted = json.loads(
             body,
@@ -108,7 +111,7 @@ def parse_posted_json(body: bytes | None) -> tuple[dict, str | None]:
 def parse_uploaded_media(body: bytes | None) -> tuple[bytes, str | None]:
     """Validate one bounded uploaded image body, or return its deterministic refusal."""
     if body is None:
-        return b"", "image exceeds the 10 MiB limit"
+        return b"", f"image {_TOO_LARGE}"
     if not body:
         return b"", "image body is empty"
     return body, None

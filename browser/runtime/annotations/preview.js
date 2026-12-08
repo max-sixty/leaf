@@ -235,7 +235,7 @@
    from the pointer's own events, beside this module's preview, which left a second way
    to open and close them that Escape and a key typed into a field during the dwell
    didn't reach, and showed them to a pointer only crossing. */
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { Atom } from "/vendor/effect-ui.js";
 import { mountChrome,                 } from "../readings/effect-root.js";
 import { PreviewFace, whole } from "./preview-face.js";
 
@@ -409,9 +409,7 @@ let home                 = null;
 // The face's view, which stands for the page's life (`mountPreviews`), and what it
 // draws now, which the owner gives it as each reading shows and as each fit holds it to
 // its room. It draws on Effect UI's flush, a microtask later and before the next frame,
-// so what reads the drawn face waits on that draw (`faceDrawn`). Each reading and fit
-// compares as itself, since comparing them by value would walk the elements a reading
-// holds, and a reading is new each time it is read.
+// so what reads the drawn face waits on that draw (`faceDrawn`).
 let face                    = null;
 let faceProps                                         = null;
 // The face's latest draw, which resolves once it has committed.
@@ -423,8 +421,8 @@ function drawFace(reading         , holding     ) {
   held = holding;
   if (failed && failed.reading === reading) return;
   const props = {
-    reading: Equal.byReferenceUnsafe(reading),
-    fit: Equal.byReferenceUnsafe(holding),
+    reading,
+    fit: holding,
   };
   drawn = reading;
   if (failed) mountFace(props);

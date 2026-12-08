@@ -130,11 +130,8 @@ const documentPresenters                             = [];
 // would resolve before the paint. Outside one, it hears the publication before the
 // publication's other subscribers, such as a widget's seat drawing the state it
 // moved (host/widget-seat.js), have queued their work, so the region would
-// paint ahead of it. Inside such a batch the reading's node still holds what it built
-// before the root moved, so the read rebuilds it first (`refresh`), and the selections
-// it reads rebuild as it reads them. That reaches one level: a reading must `get`
-// selections of the root itself (`selectPart`), since a selection of another selection
-// can still hold its old value there. The reading also holds what else of Leaf's the
+// paint ahead of it. The reading reads the root fresh even inside such a batch
+// (`present`, below). The reading also holds what else of Leaf's the
 // region paints from, a state atom such as the comment box's draft, and a change to one
 // of those, heard while no publication is under way, claims as the reading's subscriber
 // hears it: as it is set, or as the batch around it ends. That subscriber holds the
@@ -181,6 +178,14 @@ export const regionPresenter =                   ({
     if (value === null || !connected) return pipeline.passed();
     return presenter.sync(value);
   };
+  // Works around Effect: a read inside `Atom.batch` can return a stale value.
+  // Inside an Atom batch around the publication, the reading's node still holds what it
+  // built before the root moved, since Effect Atom marks nothing below a written atom's
+  // direct dependents until the batch drains, so the read rebuilds it first
+  // (`refresh`), and the selections it reads rebuild as it reads them. That reaches one
+  // level: a reading must `get` selections of the root itself (`selectPart`), since a
+  // selection of another selection can still hold its old value there. Removed by a
+  // registry that marks every dependent stale before it answers a read (not reported).
   const present = () => {
     registry.refresh(readingAtom);
     return claim(registry.get(readingAtom));

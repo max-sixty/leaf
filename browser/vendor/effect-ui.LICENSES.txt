@@ -1,6 +1,6 @@
 Third-party licenses for effect-ui
 
-===== effect 4.2.0 (MIT) =====
+===== effect 4.2.1 (MIT) =====
 MIT License
 
 Copyright (c) 2023 Effectful Technologies Inc

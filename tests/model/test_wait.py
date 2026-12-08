@@ -23,6 +23,7 @@ from interact_support import (
     append_carried_log_record,
     append_command,
     available_loopback_port,
+    claim_page,
     declare_idle,
     declared,
     delivered,
@@ -267,7 +268,7 @@ def test_wait_preserves_the_work_in_hand_on_mid_work_output(page_dir, capsys):
         {"kind": "comment", "id": "c1", "author": "user", "text": "one more thing"},
     )
 
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     assert session_model.cmd_wait(page_dir) == 0
     _, _, shown = delivered(capsys)
     assert [event["id"] for event in shown] == ["c1"]
@@ -316,7 +317,7 @@ def test_a_wait_watches_a_stopped_server_until_its_page_ends(
 
     declare_idle(page_dir)
     capsys.readouterr()
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     assert session_model.cmd_wait(page_dir) == 2
     assert "the page closed" in capsys.readouterr().err
 
@@ -422,11 +423,11 @@ def test_a_page_without_a_declaration_leaves_the_sessions_wait_running(
     a pass that stumbled on it would end before reaching the comment."""
     publish(page_dir)
     serving(page_dir, 1)
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     copy = tmp_path / "copy"
     shutil.copytree(page_dir, copy)
     serving(copy, 1)
-    transaction_model.claim_page(copy)
+    claim_page(copy)
     harness_2 = session_model.session_harness()
     assert harness_2 is not None
     assert transaction_model.owned_pages(harness_2.session) == [
@@ -454,7 +455,7 @@ def test_a_wait_on_a_page_never_served_ends_at_once(page_dir, capsys, wait):
     on it ends on its first pass with the command that does, whether it was
     named or claimed earlier and found by the session's wait."""
     assert not server_model.SERVICE.file(page_dir / "service.json").exists()
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
 
     def unexpected_delivery(reading):
         pytest.fail(f"nothing was sent, yet {reading.page_dir} delivered")
@@ -541,7 +542,7 @@ def test_wait_does_not_revive_a_page_another_leaf_vendored(page_dir, capsys):
             "lifetime": "session",
         },
     )
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     vendored_at_another_protocol(page_dir)
 
     # One pass first, so a revival that went through fails here rather than
@@ -617,7 +618,7 @@ def test_wait_ends_when_the_leaf_does(page_dir, capsys, snapshot):
     finished with — so it is left exactly as it stands."""
     serving(page_dir, 1)
     declare_idle(page_dir)
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     served = CliRunner().invoke(cli_model.cli, ["wait", str(page_dir)])
     assert served.exit_code == 2, served.output
     assert server_model.running_server(page_dir)
@@ -663,7 +664,7 @@ def test_one_wait_watches_every_page_the_session_holds(
     serving(page_dir, 1)
     serving(second, 2)
     for d in (page_dir, second):
-        assert transaction_model.claim_page(d)
+        claim_page(d)
     append_carried_log_record(
         second, {"kind": "comment", "author": "user", "text": "hi"}
     )
@@ -839,9 +840,9 @@ from pathlib import Path
 
 from leaf.__main__ import main
 from leaf.base import state
-from leaf.commands import hooks, session
+from leaf.commands import session
 
-state.PLUGIN_ROOT = hooks.PLUGIN_ROOT = Path(sys.argv[1])
+state.PLUGIN_ROOT = Path(sys.argv[1])
 state.LOADED_COPY_FDS = state.copy_descriptors(state.PLUGIN_ROOT)
 session.Watch.await_news = lambda self, mark: (state.PLUGIN_ROOT / ".venv").rmdir()
 sys.argv = ["leaf", "hook", "--harness", "pi", "--watch"]
@@ -869,7 +870,7 @@ def test_a_pi_watch_goes_on_as_the_copy_pi_puts_in_its_place(
     monkeypatch.setenv("PI_SESSION_ID", "pi-s1")
     monkeypatch.setenv("LEAF_PI_PID", str(os.getpid()))
     monkeypatch.setenv("LEAF_PI_WATCH", "1")
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     serving(page_dir, 1)
     sessions_model.prompt_turn("pi-s1")
     interrupt = {
@@ -1032,7 +1033,7 @@ def test_wait_declares_open_on_held_pages_and_never_reopens_closed(
     closed = tmp_path / "closed"
     vendoring_model.cmd_init(closed)
     serving(closed, 2)
-    transaction_model.claim_page(closed)
+    claim_page(closed)
     declare_idle(closed)
     closed_events = events_model.read_events(closed)
 
@@ -1334,13 +1335,13 @@ def test_a_page_served_mid_wait_joins_the_running_watch(
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
     sessions_model.record_hook_seen("s10")  # its harness runs Leaf's hooks
     serving(page_dir, 1)
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     joined = tmp_path / "joined"
     vendoring_model.cmd_init(joined)
     serving(joined, 2)
 
     def join():
-        transaction_model.claim_page(joined)
+        claim_page(joined)
         append_carried_log_record(
             joined, {"kind": "comment", "author": "user", "text": "hi"}
         )
@@ -1362,7 +1363,7 @@ def test_a_wait_holding_events_delivers_them_whatever_became_of_the_page(
         page_dir, {"kind": "comment", "author": "user", "text": "hi"}
     )
     declare_idle(page_dir)
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     assert session_model.cmd_wait(page_dir) == 0
     _, first, _ = delivered(capsys)
     assert first["page"] == str(page_dir)
@@ -1397,7 +1398,7 @@ def test_wait_holds_a_page_nobody_has_opened(page_dir, capsys):
         ),
     ).start()
 
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     assert session_model.cmd_wait(page_dir) == 0
     output = capsys.readouterr()
     _, first, shown = woken(output.out)
@@ -1447,7 +1448,7 @@ def test_a_wait_delivers_input_even_after_its_hooks_stop(page_dir, monkeypatch, 
         page_dir, {"kind": "comment", "author": "user", "text": "first"}
     )
 
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     assert session_model.cmd_wait(page_dir) == 0
     payload = json.loads(capsys.readouterr().out)
     assert f"leaf delivery ack {payload['id']}" in payload["acknowledge"]

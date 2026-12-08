@@ -10,6 +10,7 @@ from interact_support import (
     STATED_TIMEOUT,
     append_carried_log_record,
     append_command,
+    claim_page,
     page_packages,
     serving,
     stamp,
@@ -32,7 +33,6 @@ from leaf.log import event_log as events_model
 from leaf.log import file_changes as file_changes_model
 from leaf.log.interaction_log import read_interactions
 from leaf.records import revisioning as revisioning_model
-from leaf.records import transaction as transaction_model
 from leaf.records.transaction import PageTransaction
 from leaf.serving import event_endpoint as endpoint_model
 from leaf.serving import server_rows as server_rows_model
@@ -781,9 +781,7 @@ def test_the_follower_keeps_open_the_subscription_of_every_page_it_holds(
     that it would otherwise close its own subscriptions and wake at once, pass
     after pass."""
     for n in range(page_memory_model.PageMemories.LIMIT):
-        transaction_model.claim_page(
-            initialized_page(tmp_path / f"more-{n}", page_packages())
-        )
+        claim_page(initialized_page(tmp_path / f"more-{n}", page_packages()))
 
     class Stopped(Exception):
         pass

@@ -4909,8 +4909,13 @@
         !waiting.some((entry) => pendingMotion[i].before <= entry.startTime)
       )
         pendingMotion.splice(i, 1);
+    // A run judged from `run.from` still reads the frame before it for a carried
+    // box's one-frame anchor lag (`laggedTravel`), so keep that frame while the run
+    // stays open.
+    const runPrior = run ? frames.findLast((entry) => entry.at < run.from.at) : null;
     const needed = Math.min(
       through,
+      runPrior?.start ?? Infinity,
       ...waiting.map((entry) => entry.startTime),
       ...pendingMotion.map((move) => move.stepAt),
       ...renderings
@@ -4933,7 +4938,7 @@
     // earliest required reading, back to the frame a run is judged from.
     retainedFrom = Math.min(
       needed,
-      run?.from.at ?? Infinity,
+      runPrior?.at ?? run?.from.at ?? Infinity,
       frames[0]?.at ?? -Infinity,
     );
     for (let i = renderings.length - 1; i >= 0; i--) {

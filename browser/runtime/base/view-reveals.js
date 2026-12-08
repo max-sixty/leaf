@@ -75,9 +75,3 @@ export const finishViewExit = (
   ops.keep(holder, next, null);
   return next;
 };
-
-const committedOf = new WeakMap                              ();
-export const registerCommitted = (host         , wait                     ) =>
-  committedOf.set(host, wait);
-export const unregisterCommitted = (host         ) => committedOf.delete(host);
-export const committedFor = (host         ) => committedOf.get(host);

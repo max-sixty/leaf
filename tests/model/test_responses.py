@@ -17,6 +17,7 @@ from interact_support import (
     acknowledged_through,
     append_carried_log_record,
     append_command,
+    claim_page,
     command_notes,
     delivered_ref,
     delivery_through,
@@ -331,7 +332,7 @@ def test_a_message_beside_an_owed_answer_names_a_ref_only_while_its_owner_holds_
     assert f"`leaf thread reply {ref}` answers it" in owed_note()
 
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s2")
-    assert transaction_model.claim_page(claimed)
+    claim_page(claimed)
     noted = owed_note()
     assert ref not in noted
     assert f"`leaf wait {claimed}` delivers for {asked['id']}" in noted

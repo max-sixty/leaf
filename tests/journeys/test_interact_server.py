@@ -20,6 +20,7 @@ from interact_support import (
     TOKEN,
     append_carried_log_record,
     check,
+    claim_page,
     declare,
     declare_work,
     end_work,
@@ -1272,7 +1273,7 @@ def test_a_start_during_a_stop_waits_for_it_and_then_serves(page_dir, monkeypatc
     """A start made while a stop waits for its server to exit waits for the stop,
     which holds the page's serving lock, and then serves; the stop returns once its
     own server has exited."""
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     assert hosting_model.start_server(
         page_dir, persistent=True, harness=harness_model.session_harness()
     )

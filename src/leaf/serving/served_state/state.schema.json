@@ -194,6 +194,10 @@
           "description": "When that turn opened or was last renewed, or null where nothing claims the page.",
           "type": ["string", "null"]
         },
+        "working_since": {
+          "description": "When the claimant's session's current run of work began (`sessions.SESSION`), or null while it has none or where nothing claims the page.",
+          "type": ["string", "null"]
+        },
         "turn_takes_input": {
           "description": "Whether an open turn of the claimant's takes new input before it ends (`Harness.turn_takes_input`).",
           "type": "boolean"
@@ -293,6 +297,7 @@
         "turn",
         "turn_closed",
         "turn_opened",
+        "working_since",
         "turn_takes_input",
         "input_wakes",
         "session_cwd",

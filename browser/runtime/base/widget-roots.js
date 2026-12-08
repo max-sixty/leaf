@@ -1,8 +1,8 @@
 /* Compiled from widget-roots.ts by build/typescript.mjs; edit that file. */ /* The widget that drew a node and where its authored children stand, read off the tree.
 
-   Each mounted widget host (`Seat` in host/widget-seat.js or portable custom element in
-   effect-widget.js) registers its `<tag>` element here, so the widget that drew a node
-   is the nearest registered widget host over it without a wrapper element in the DOM.
+   Each mounted widget host (`Seat` in host/widget-seat.js) registers its `<tag>`
+   element here, so the widget that drew a node is the nearest registered widget host
+   over it without a wrapper element in the DOM.
    The climb follows the tree the node stands in, not the one it renders in, so a node an
    outer view places among a nested widget's authored children belongs to the outer widget,
    and one the nested widget's view places inside its own host belongs to the nested widget.

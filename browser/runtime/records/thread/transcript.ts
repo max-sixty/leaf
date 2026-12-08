@@ -90,7 +90,6 @@ import {
   Command,
   Component,
   Effect,
-  Equal,
   Html,
   Mount,
   Option,
@@ -107,7 +106,11 @@ import { documentRuntimeFor } from "../../base/effect-runtime.js";
 import { readAtom } from "../../base/state-atom.js";
 import { worksInside } from "../../dom/widget-elements.js";
 import { Adopt, adoptNodes, mountChrome } from "../../readings/effect-root.js";
-import { drawNodes, SourceNodes } from "../../readings/authored-tree.js";
+import {
+  drawNodes,
+  seatFocusSubscription,
+  SourceNodes,
+} from "../../readings/authored-tree.js";
 import { DrawingScope } from "../../readings/widget-primitives.js";
 import { dressCode } from "../../readings/code-dressing.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
@@ -237,9 +240,8 @@ type ViewCommands = {
 const isObject = (value: unknown): value is object =>
   typeof value === "object" && value !== null;
 // What the owner derives, which no one decodes, so each Schema checks only its shape.
-// The owner gives the component a new drawing each time it presents one, marked to
-// compare as itself (`drawn`), and the args of a Mount compare as themselves
-// (`Equivalence.strictEqual`).
+// The owner gives the component a new drawing each time it presents one, and the args of
+// a Mount compare as themselves (`Equivalence.strictEqual`).
 const DrawingSchema = Schema.declare((value): value is Drawing => isObject(value));
 const CommandsSchema = Schema.declare((value): value is ViewCommands =>
   isObject(value),
@@ -541,7 +543,7 @@ const SaidTime = Html.component({
   model: Schema.Null,
   message: Schema.Never,
   reads: {
-    said: { owner: Said, select: (_model: null, props: { ts: string }) => props.ts },
+    said: { provider: Said, select: (_model: null, props: { ts: string }) => props.ts },
   },
 }).make({
   init: () => null,
@@ -1017,6 +1019,7 @@ export const ThreadMessages = Html.component({
     MatchedFold: ($, { id }) => $.emit(ThreadMessagesEvent.MatchedFold({ id })),
     FoldedAway: ($, { key }) => $.emit(ThreadMessagesEvent.Folded({ key })),
   },
+  subscriptions: () => [seatFocusSubscription()],
   view: (h) => {
     const { drawing, commands } = h.props;
     return drawing.kind === "message"
@@ -1028,11 +1031,6 @@ export const ThreadMessages = Html.component({
 // ---------------------------------------------------------------------------
 // The owners
 // ---------------------------------------------------------------------------
-
-// A drawing the owner gives the component, which is new each time it presents one and
-// compares as itself: Effect UI compares props that differ by reference with
-// `Equal.equals`, which would walk the nodes and drawings its rows hold.
-const drawn = <D extends Drawing>(drawing: D) => Equal.byReferenceUnsafe(drawing);
 
 let nextTranscript = 0;
 
@@ -1139,12 +1137,12 @@ export class Transcript {
 
   #props(rows: readonly Row[]): TranscriptProps {
     return {
-      drawing: drawn({
+      drawing: {
         kind: "transcript" as const,
         rows,
         awaited: this.#awaited,
         surface: this.#model?.surface ?? "",
-      }),
+      },
       commands: this.#viewCommands,
     };
   }
@@ -1605,11 +1603,11 @@ export class MessageAlone {
     const reading = this.#reading;
     if (!reading) return Promise.resolve();
     const props = {
-      drawing: drawn({
+      drawing: {
         kind: "message" as const,
         row: this.handle.present(reading),
         news: this.#news,
-      }),
+      },
       commands: this.#commands,
     };
     if (this.#view && this.#props) {

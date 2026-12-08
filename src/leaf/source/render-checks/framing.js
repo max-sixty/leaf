@@ -4,9 +4,9 @@ import { at, unique } from "./locate.js";
 import { openRoots } from "./open-roots.js";
 
 const generated = ".lf-ui, [data-lf-gen]";
-/** @param {Element} el */
+/** @param {Element | null} el */
 const declared = (el) =>
-  declarationFor(el) !== undefined || customElements.get(el.localName);
+  el !== null && (declarationFor(el) !== undefined || customElements.get(el.localName));
 /** @param {CSSStyleDeclaration} style */
 const frames = (style) =>
   ["1", "trim"].includes(style.getPropertyValue("--lf-block-frame").trim());
@@ -288,6 +288,8 @@ export function splitEdges() {
 // A widget's own children are its module's to arrange, whether the layer declares it or
 // the page defines it, and so is everything inside one whose content is not the page's
 // markup or members; inside those containers, the page's elements are the page's again.
+// A box the module draws straight under the widget to hold its children, such as a
+// deck's drawing, stands for the widget itself, so its children are the module's too.
 // A box a module builds inside the page's markup, such as a playground's bar of actions,
 // is the module's too: apparatus counts only where an element the page's source wrote
 // stands beside it, since only those siblings' rules change.
@@ -308,6 +310,7 @@ export function apparatusAmongAuthored() {
       parent.closest(generated) ||
       inChrome(parent) ||
       declared(parent) ||
+      (served.size && !served.has(parent) && declared(upFrom(parent))) ||
       moduleOwnsBox(parent)
     )
       continue;

@@ -608,14 +608,9 @@ def test_render_reads_widget_chrome_where_it_stands(
     add_test_widget(package, "lf-badge", upgrade=True)
     module = package / "widgets" / "lf-badge.js"
     source = module.read_text()
-    starter = "setup() {}"
+    starter = "  view: (h) => drawAuthored(h, h.props.children ?? []),"
     assert source.count(starter) == 1
-    module.write_text(
-        source.replace(
-            starter,
-            "setup() {\n" + BADGE_CHROME + "\n    }",
-        )
-    )
+    module.write_text(source.replace(starter, BADGE_CHROME))
     narrow = solid_png(400, 300, (235, 215, 205))
     narrow_src = f"/media/{hashlib.sha256(narrow).hexdigest()[:16]}.png"
     pair = (
@@ -1185,11 +1180,11 @@ def test_a_check_drawn_in_firefox_hears_what_one_in_chrome_does(bidi_firefox, se
     assert (folded, reading.failures) == ([], []), reading.findings
 
 
-def test_a_render_check_fails_a_page_that_cannot_start_for_its_phone_screens(
+def test_a_render_check_fails_a_page_that_fails_on_its_phone_screens(
     browser, serve, monkeypatch
 ):
-    """A module that throws only on a device with touch input leaves the page ready at
-    the desktop window, where the render gate reads it, and unable to start as the
+    """A module that throws only on a device with touch input leaves its widget drawn
+    at the desktop window, where the render gate reads the page, and failed on the
     phone the check opens for its phone screens. `page check --render` reports that
     as a failure in the page's own words, saying which screens the page was opened
     for, and saves no screens: the desktop screens it had taken by then leave the
@@ -1208,11 +1203,10 @@ def test_a_render_check_fails_a_page_that_cannot_start_for_its_phone_screens(
     report, _ = check_page(serve.page_dir, render=True)
     assert report["status"] == 1, report
     [failure] = [f for f in report["findings"] if f["severity"] == "error"]
-    assert failure["code"] == "not-ready", failure
-    assert failure["values"]["stage"] == "refused", failure
-    error = failure["values"]["error"]
+    assert failure["code"] == "console-error", failure
+    error = failure["values"]["text"]
     assert error.startswith(
-        "opened for the phone screens, the runtime could not start: "
+        'opened for the phone screens, leaf: <lf-touch-only id="touch-only"> failed: '
     ), error
     assert "This module refuses touch" in error, error
     assert report["browser"]["ran"] == ["render check"], report

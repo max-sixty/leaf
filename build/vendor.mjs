@@ -261,47 +261,59 @@ const bundles = {
   // checks and hot reload, which read session storage and scan every root at each
   // mount.
   //
-  // Effect UI writes a text node's new words as its whole `data`, which collapses every
-  // Range in the node to its start: the user's selection in words a live revision kept
-  // goes, when the revision rewrites other words of the same text node
-  // (runtime/records/leaf-root.js). The adaptation writes only the run between the
-  // words the two share at either end, so a selection on either side stays put.
+  // TODO(2026-12-06): Upstream each validated local Effect 4.2.1 adaptation below to
+  // `Effect-TS/effect` (`dom.js`, `sharedRun.js`, `kernel.js`, and the `#11585`
+  // `Atom.batch` backport) and delete each local seam once released. Only the
+  // backport's gap has an upstream issue.
   //
-  // TODO(2026-12-06): Upstream each validated local Effect 4.2.0 adaptation below to
-  // `Effect-TS/effect` (`dom.js`, `sharedRun.js`, `kernel.js`, `lazy.js`, and the
-  // `#11585` `Atom.batch` backport) and delete each local seam once released:
+  // Works around Effect: Effect UI creates MathML elements as XHTML.
+  //   `dom.js`: Effect UI creates SVG elements in the SVG namespace but omits MathML
+  //   (creating `<math>` and its descendants as XHTML). The seam adds HTML5 MathML
+  //   namespace creation, `fits`, and case-preserving MathML attribute normalization
+  //   (`definitionURL`). Removed by Effect UI creating MathML in its namespace (not
+  //   filed).
   //
-  // 1. `dom.js`: Effect UI creates SVG elements in the SVG namespace but omits MathML
-  //    (creating `<math>` and its descendants as XHTML), and writes attributes whenever
-  //    virtual old and new values differ even when the live DOM already holds the target
-  //    value (costing a style pass, reloading frames/media, and triggering `tests/write_watch.js`
-  //    on browser-owned attributes such as `<details open>` or `style`). Add HTML5 MathML
-  //    namespace creation, `fits`, case-preserving MathML attribute normalization (`definitionURL`),
-  //    minimal `replaceData` text writes, and a live-DOM equality guard in `setAttr` after
-  //    popover bookkeeping and URL checks (covering `style` as well as ordinary attributes).
-  // 2. `sharedRun.js` & `kernel.js`: Effect UI finds what stands above an instance by
-  //    scanning every shared owner (`above`) and every dirty instance (`renderAbove`), and
-  //    `tree.drawn` scans every reader in the tree whenever a bound child (`Component.child` /
-  //    `Component.childMany`) is placed or unplaced. Indexing owners and dirty instances by
-  //    `inst.path` (scanning all `/` prefixes including empty root paths, and preferring the
-  //    newest live owner on replacement-before-release overlap) keeps lookups `O(depth)`, and
-  //    indexing readers by their bound ancestors (`byBound` WeakMap) keeps `tree.drawn`
-  //    `O(readers inside kept)` instead of `O(total readers)`. Count guards on
-  //    `owners.add`/`delete`, `readers.add`/`delete`, `made.readers`, and `dirty.push`
-  //    fail the build if an upgrade adds one outside these seams.
-  // 3. `effect-ui-atom-batch.patch`: verbatim backport of Effect-TS/effect#11585 so
-  //    `Atom.batch` leaves unobserved lazy atoms stale until read while still rebuilding
-  //    observed atoms and atoms written during the batch (`Atom.fn` / `Atom.fnSync`).
-  // 4. `lazy.js`: call `Kernel.wake(owner.tree)` before `Kernel.settle(owner, rec, at)`.
-  //    In Effect 4.2.0, `Kernel.settle` runs `mountChild` while `tree.scheduled` is false,
-  //    causing `mountRun.schedule()` to fire every `onMount` synchronously on detached
-  //    DOM nodes before `place()` connects them. Waking first queues mounts into the
-  //    post-`place` flush so `Component.lazy` mounts always run on connected nodes.
-  // 5. `kernel.js` `settle`: `Kernel.settle` mounts a settled child outside any draw, so
-  //    the entry it pushes on the module-wide stack of children born in a draw (`born`,
-  //    which `paint` and `render` truncate) stayed for the session and kept settled
-  //    nodes alive after a revision removed them. `settle` truncates `born` as `paint`
-  //    does.
+  // Works around Effect: Effect UI rewrites attributes the live DOM already holds.
+  //   `dom.js`: Effect UI writes attributes whenever virtual old and new values differ,
+  //   even when the live DOM already holds the target value (costing a style pass,
+  //   reloading frames/media, and triggering `tests/write_watch.js` on browser-owned
+  //   attributes such as `<details open>` or `style`). The seam adds a live-DOM
+  //   equality guard in `setAttr` after popover bookkeeping and URL checks (covering
+  //   `style` as well as ordinary attributes). Removed by Effect UI comparing with the
+  //   live value before it writes (not filed).
+  //
+  // Works around Effect: a text write collapses every selection in the node.
+  //   `dom.js`: Effect UI writes a text node's new words as its whole `data`, which
+  //   collapses every Range in the node to its start: the user's selection in words a
+  //   live revision kept goes, when the revision rewrites other words of the same text
+  //   node (runtime/records/leaf-root.js). The seam writes only the run between the
+  //   words the two share at either end (`replaceData`), so a selection on either side
+  //   stays put. Removed by Effect UI writing only the changed run (not filed).
+  //
+  // Works around Effect: dirty and reader lookups scan the whole tree.
+  //   `sharedRun.js` & `kernel.js`: Effect UI finds dirty ancestors by scanning every
+  //   dirty instance (`renderAbove`), and `tree.drawn` scans every reader in the tree
+  //   whenever a bound child (`Component.child` / `Component.childMany`) is placed or
+  //   unplaced. Indexing dirty instances by `inst.path` keeps `renderAbove` `O(depth)`,
+  //   and indexing readers by their bound ancestors (`byBound` WeakMap) keeps
+  //   `tree.drawn` `O(readers inside kept)` instead of `O(total readers)`. Count guards
+  //   on `readers.add`/`delete`, `made.readers`, and `dirty.push` fail the build if an
+  //   upgrade adds one outside these seams. Removed by Effect UI indexing dirty
+  //   ancestors and bound-child readers (not filed).
+  //
+  // Works around Effect: Atom.batch rebuilds kept-alive atoms nothing reads.
+  //   `effect-ui-atom-batch.patch`: verbatim backport of Effect-TS/effect#11585, the
+  //   draft fix for Effect-TS/effect#11584, so `Atom.batch` leaves unobserved lazy atoms
+  //   stale until read while still rebuilding observed atoms and atoms written during
+  //   the batch (`Atom.fn` / `Atom.fnSync`). Removed by an Effect release that carries
+  //   Effect-TS/effect#11585.
+  //
+  // Works around Effect: a settled lazy child keeps removed nodes alive.
+  //   `kernel.js` `settle`: `Kernel.settle` mounts a settled child outside any draw, so
+  //   the entry it pushes on the module-wide stack of children born in a draw (`born`,
+  //   which `paint` and `render` truncate) stays for the session and keeps settled nodes
+  //   alive after a revision removes them. `settle` truncates `born` as `paint` does.
+  //   Removed by Effect's `settle` truncating `born` (not filed).
   "effect-ui": () => ({
     out: `${assets}/vendor/effect-ui.js`,
     entryPoints: [input("entries/effect-ui/entry.mjs")],
@@ -382,14 +394,12 @@ const bundles = {
         file: /effect\/dist\/ui\/internal\/sharedRun\.js$/,
         edit: (source) =>
           [
-            ["owners.add(", "owners.add(", 1],
-            ["owners.delete(", "owners.delete(", 2],
             ["readers.add(", "readers.add(", 2],
             ["readers.delete(", "readers.delete(", 3],
             ["made.readers", "made.readers", 1],
             [
-              "      owners: new Set(),\n      readers: new Set(),",
-              "      byPath: new Map(),\n      byBound: new WeakMap(),",
+              "      providers: new Map(),\n      readers: new Set(),",
+              "      providers: new Map(),\n      byBound: new WeakMap(),",
             ],
             [
               "      for (const reader of made.readers) {\n" +
@@ -417,43 +427,13 @@ const bundles = {
                 "    }",
             ],
             [
-              "    sharedOf(inst.tree).owners.add(inst);",
-              "    const placed = sharedOf(inst.tree).byPath;\n" +
-                "    let same = placed.get(inst.path);\n" +
-                "    if (same === undefined) placed.set(inst.path, same = new Set());\n" +
-                "    same.add(inst);",
-            ],
-            [
-              "  shared.readers.delete(inst);\n" +
-                "  if (inst.owning !== undefined) shared.owners.delete(inst);",
+              "  shared.readers.delete(inst);",
               "  if (reading !== undefined) {\n" +
                 "    for (let at = inst; at !== undefined; at = at.parent) {\n" +
                 "      const under = shared.byBound.get(at);\n" +
                 "      if (under === undefined) continue;\n" +
                 "      under.delete(inst);\n" +
                 "      if (under.size === 0) shared.byBound.delete(at);\n" +
-                "    }\n" +
-                "  }\n" +
-                "  if (inst.owning !== undefined) {\n" +
-                "    const same = shared.byPath.get(inst.path);\n" +
-                "    same?.delete(inst);\n" +
-                "    if (same?.size === 0) shared.byPath.delete(inst.path);\n" +
-                "  }",
-            ],
-            [
-              "  for (const owner of sharedOf(inst.tree).owners) {\n" +
-                '    const prefix = owner.path + "/";\n' +
-                "    if (!owner.closed && paths.some(path => path.startsWith(prefix)) && test(owner) && (found === undefined || owner.path.length > found.path.length)) found = owner;\n" +
-                "  }",
-              "  const byPath = sharedOf(inst.tree).byPath;\n" +
-                "  for (const path of paths) {\n" +
-                '    for (let end = path.indexOf("/"); end !== -1; end = path.indexOf("/", end + 1)) {\n' +
-                "      if (found !== undefined && end <= found.path.length) continue;\n" +
-                "      const same = byPath.get(path.slice(0, end));\n" +
-                "      if (same === undefined) continue;\n" +
-                "      for (const owner of same) {\n" +
-                "        if (!owner.closed && test(owner)) found = owner;\n" +
-                "      }\n" +
                 "    }\n" +
                 "  }",
             ],
@@ -512,16 +492,6 @@ const bundles = {
               '    fail(owner, "view", Cause.die(error));\n  } finally {\n    born.length = from;\n    slot = outer;\n  }\n};\nconst noContent',
               "Effect UI settle stack",
             ),
-          ),
-      },
-      {
-        file: /effect\/dist\/ui\/internal\/lazy\.js$/,
-        edit: (source) =>
-          seam(
-            source,
-            "    Kernel.settle(owner, rec, at);\n    Kernel.wake(owner.tree);",
-            "    Kernel.wake(owner.tree);\n    Kernel.settle(owner, rec, at);",
-            "Effect UI lazy mount order",
           ),
       },
       patches("effect-ui-atom-batch.patch"),

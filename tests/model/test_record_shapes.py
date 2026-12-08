@@ -12,6 +12,7 @@ from click.testing import CliRunner
 from interact_support import (
     STATED_TIMEOUT,
     append_carried_log_record,
+    claim_page,
     record_claim,
     serving,
     vendored_at_another_protocol,
@@ -20,6 +21,7 @@ from interact_support import (
 from model_folds import leaf_page
 
 from leaf.base import claims as claims_model
+from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import schema as schema_model
 from leaf.base import server as server_model
@@ -142,7 +144,7 @@ def test_taking_over_a_page_held_at_another_shape_leaves_one_owner(
 
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "taker")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
 
     assert claims_model.CLAIM.others(payload) == []
     taken = service_model.page_claim(page_dir)
@@ -183,8 +185,14 @@ def test_a_rolled_back_takeover_leaves_the_other_shapes_holder_in_place(
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "taker")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
 
-    transition = transaction_model.take_page_claim(page_dir)
-    assert transition is not None and not other.exists()
+    harness = harness_model.session_harness()
+    assert harness is not None
+    with (
+        leases_model.serving_locked(page_dir),
+        transaction_model.PageTransaction(page_dir) as page,
+    ):
+        transition = page.take_claim(harness)
+    assert not other.exists()
     transaction_model.restore_page_claim(page_dir, transition)
 
     assert other.read_bytes() == held

@@ -14,7 +14,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { invalidate, invalidation } from "../base/state-atom.js";
-import { afterCommit, contents, strictRef } from "../lib/effect-helpers.js";
+import { contents, strictRef } from "../lib/effect-helpers.js";
 import { describeFailure } from "../lib/exception.js";
 import { drawSource, SourceNodes, type SourceNode } from "./authored-tree.js";
 
@@ -22,8 +22,8 @@ const OutputReported = UiSchema.TaggedEnum({
   Reported: { reports: Schema.Array(Schema.Any) },
 });
 
-/** Share owner mounted by each widget's `Seat`. A widget with declared `outputs` reports
- *  its current values through `reads: { output: { owner: WidgetOutput, optional: true,
+/** Share provider mounted by each widget's `Seat`. A widget with declared `outputs` reports
+ *  its current values through `reads: { output: { provider: WidgetOutput, optional: true,
  *  report: (model, props) => ({ ... }) } }`. */
 export const WidgetOutput = Html.component({
   name: "leaf/WidgetOutput",
@@ -48,7 +48,7 @@ export const WidgetOutput = Html.component({
 
 let nextDrawing = 0;
 
-/** Share owner mounted around each rendered authored message body so multiple mounted
+/** Share provider mounted around each rendered authored message body so multiple mounted
  *  copies of one message each give their Seats a distinct drawing key for presentation
  *  regions and intra-message `WidgetOutput` atoms without sharing a mutable key. */
 export const DrawingScope = Html.component({
@@ -70,8 +70,9 @@ export class PresentationHost extends UiCommand.Service<PresentationHost>()(
   { args: { complete: Schema.Any } },
 ) {}
 
-const FnRef = strictRef<(() => void) | undefined>(
-  (v): v is (() => void) | undefined => v === undefined || typeof v === "function",
+const BoxStateFnRef = strictRef<((mounted: boolean) => void) | undefined>(
+  (v): v is ((mounted: boolean) => void) | undefined =>
+    v === undefined || typeof v === "function",
 );
 const FailureFnRef = strictRef<((cause: unknown) => void) | undefined>(
   (v): v is ((cause: unknown) => void) | undefined =>
@@ -82,20 +83,11 @@ const EmitFnRef = strictRef<((event: { readonly _tag: string }) => void) | undef
     v === undefined || typeof v === "function",
 );
 
-const RenderAuthoredFnRef = strictRef<
-  ((h: Html.H<any>) => readonly unknown[]) | undefined
->(
-  (v): v is ((h: Html.H<any>) => readonly unknown[]) | undefined =>
-    v === undefined || typeof v === "function",
-);
-
 const SeatedBoxProps = Schema.Struct({
   innerProps: Schema.Any,
   quietWords: Schema.String,
   authoredChildren: Schema.optional(SourceNodes),
-  renderAuthored: Schema.optional(RenderAuthoredFnRef),
-  commitSeq: Schema.optional(Schema.Number),
-  onSettled: Schema.optional(FnRef),
+  onBoxState: Schema.optional(BoxStateFnRef),
   onFailure: Schema.optional(FailureFnRef),
   onEmit: Schema.optional(EmitFnRef),
 });
@@ -117,8 +109,7 @@ export const renderFailureWithAuthored = <Msg>(
   tag: string,
   cause: unknown,
   authoredChildren: readonly SourceNode[] = [],
-  mount?: Mount.Issued<Msg, never, Element>,
-  renderAuthored?: (h: Html.H<Msg>) => readonly unknown[],
+  mount?: Mount.Issued<Component.Noop, never, Element>,
 ): never => {
   const reason = Cause.isCause(cause) ? Cause.squash(cause) : cause;
   const baseBox = h.div
@@ -127,9 +118,7 @@ export const renderFailureWithAuthored = <Msg>(
     .attr("role", "alert");
   const errorBox = mount ? baseBox.onMount(mount) : baseBox;
   return contents(h, [
-    ...(renderAuthored
-      ? renderAuthored(h)
-      : (drawSource(h, authoredChildren) as unknown[])),
+    ...(drawSource(h, authoredChildren) as unknown[]),
     errorBox.children(`<${tag}> failed: ${describeFailure(reason)}`),
   ]);
 };
@@ -142,7 +131,6 @@ const callMountedComponent = (
   tag: string,
   authoredChildren: readonly SourceNode[],
   onEmit?: (event: { readonly _tag: string }) => void,
-  renderAuthored?: (h: Html.H<typeof BoxMsg.Type>) => readonly unknown[],
 ): never => {
   const invoke: (
     h: Html.H<typeof BoxMsg.Type>,
@@ -165,22 +153,15 @@ const callMountedComponent = (
     }),
     onFailure: (failure) => BoxMsg.Failed({ cause: failure.cause }),
     fallback: (result) =>
-      renderFailureWithAuthored(
-        h,
-        tag,
-        result.cause,
-        authoredChildren,
-        undefined,
-        renderAuthored,
-      ),
+      renderFailureWithAuthored(h, tag, result.cause, authoredChildren),
   });
 };
 
 /** Draw a widget's `Component` directly inside `<tag>` (via `contents`, with no wrapper
- *  element) beside its optional provenance quiet span, firing `onSettled` via subscription
- *  strictly after each DOM commit and preserving authored children beside Leaf's error box
- *  if the inner component fails. Keeps `Inner` mounted while failed so its `fallback` draws
- *  the error box once (no second identical write on `<tag>`) and bumps its key only when
+ *  element) beside its optional provenance quiet span, reporting live mount/unmount via
+ *  `onBoxState` and preserving authored children beside Leaf's error box if the inner
+ *  component fails. Keeps `Inner` mounted while failed so its `fallback` draws the error
+ *  box once (no second identical write on `<tag>`) and bumps its key only when
  *  `innerProps` changes to recover. */
 export function wrapSeatedBox(tag: string, Inner: Component.Mountable.Any) {
   return Html.component({
@@ -219,21 +200,23 @@ export function wrapSeatedBox(tag: string, Inner: Component.Mountable.Any) {
           tag,
           h.props.authoredChildren ?? [],
           h.props.onEmit,
-          h.props.renderAuthored,
         ),
       ]);
     },
     subscriptions: ({ props, model }) => [
-      !(model.hasFailure && model.failedProps === props.innerProps) && props.onSettled
-        ? Subscription.make("leaf/SeatSettled", [props.commitSeq ?? 0], () =>
+      !(model.hasFailure && model.failedProps === props.innerProps) && props.onBoxState
+        ? Subscription.make("leaf/SeatBox", [model.attempt], () =>
             Stream.fromEffect(
-              Effect.andThen(
-                afterCommit,
-                Effect.sync(() => {
-                  props.onSettled?.();
-                }),
+              Effect.scoped(
+                Effect.andThen(
+                  Effect.acquireRelease(
+                    Effect.sync(() => props.onBoxState?.(true)),
+                    () => Effect.sync(() => props.onBoxState?.(false)),
+                  ),
+                  Effect.never,
+                ),
               ),
-            ).pipe(Stream.drain),
+            ),
           )
         : null,
     ],
@@ -243,9 +226,3 @@ export function wrapSeatedBox(tag: string, Inner: Component.Mountable.Any) {
 const metaVersions = Atom.family((_tag: string) => invalidation());
 export const metaVersion = (tag: string) => metaVersions(tag);
 export const invalidateMetaVersion = (tag: string) => invalidate(metaVersions(tag));
-
-export {
-  committedFor,
-  registerCommitted,
-  unregisterCommitted,
-} from "../base/view-reveals.js";

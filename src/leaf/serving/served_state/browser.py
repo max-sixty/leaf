@@ -10,7 +10,7 @@ from leaf.log.projection import ThreadMarkupReading, page_reading
 from leaf.log.thread_context import thread_memberships
 from leaf.records.activity import turn_runs
 from leaf.records.document_reading import DocumentReading
-from leaf.records.work_state import WorkState, work_state
+from leaf.records.work_state import WorkState
 from leaf.serving.served_state.context import PageRead
 from leaf.serving.served_state.document import browser_document, browser_undo_candidates
 from leaf.serving.served_state.queues import queues
@@ -86,12 +86,9 @@ def browser_state(
     readings: dict[int, SourceReading],
     events: list,
     active_revision: int,
-    present: dict,
     view_revisions: set[int],
-    now: str,
-    revisions: RevisionReader | None = None,
-    *,
-    work: WorkState | None = None,
+    revisions: RevisionReader,
+    work: WorkState,
 ) -> tuple[dict, BrowserReading]:
     """The browser's derived reading of one transaction-consistent page snapshot.
 
@@ -99,18 +96,11 @@ def browser_state(
     is one revision's document under the registry it is read in. This object is an
     ephemeral transport projection of the exact log sequence and revisions from
     which it was read; the page server names what it serves (`tail.answer`). `revisions`
-    reads a revision a gesture names that is not among `readings`; without it every
-    such revision must be there.
+    reads a revision a gesture names that is not among `readings`, and `work` is the
+    snapshot's work state (`PageRead.work`).
     """
     through_seq = events[-1]["seq"] if events else 0
 
-    work = work or work_state(
-        events,
-        readings[active_revision],
-        active_revision,
-        present,
-        now,
-    )
     durable = work.durable
     active_page = durable.page
     assert active_page is not None
@@ -120,7 +110,7 @@ def browser_state(
     undo_reading = UndoReading(events, withdrawn=withdrawn)
     workflows = work.workflows
 
-    words = GestureWords(events, active_registry, revisions or readings.__getitem__)
+    words = GestureWords(events, active_registry, revisions)
     views = {}
     documents = {}
     for revision in sorted(view_revisions):
@@ -210,9 +200,7 @@ def project_browser_state(
         {revision: context.revision(revision) for revision in sorted(wanted)},
         context.events,
         active_revision,
-        context.presence,
         wanted,
-        context.now,
         context.revision,
-        work=context.work,
+        context.work,
     )

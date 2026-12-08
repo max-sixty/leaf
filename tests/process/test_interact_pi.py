@@ -15,6 +15,7 @@ import pytest
 from interact_support import (
     STATED_TIMEOUT,
     append_carried_log_record,
+    claim_page,
     inlined,
     serving,
     stamp,
@@ -31,7 +32,6 @@ from leaf.base.refusals import Refused
 from leaf.log import event_log as events_model
 from leaf.log.interaction_log import read_interactions
 from leaf.pages import hosting as hosting_model
-from leaf.records import transaction as transaction_model
 from leaf.serving import event_endpoint as endpoint_model
 
 DRIVER = Path(__file__).parents[1].joinpath("pi_driver.mjs")
@@ -173,7 +173,7 @@ def start_pi_fixture(page_dir, monkeypatch, spawn, sessionless):
         started.append(driven)
         monkeypatch.setenv("PI_SESSION_ID", driven.session)
         monkeypatch.setenv("LEAF_PI_PID", str(driven.pid))
-        transaction_model.claim_page(page_dir)
+        claim_page(page_dir)
         serving(page_dir, 1)
         hosting_model.handoff_page(page_dir)
         driven.emit("session_start", idle=True, reason="startup")
@@ -239,7 +239,7 @@ def test_a_pi_session_without_the_leaf_extension_is_refused(
     a page for."""
     monkeypatch.setenv("PI_SESSION_ID", "pi-bare")
     with pytest.raises(Refused, match="extension"):
-        transaction_model.claim_page(page_dir)
+        claim_page(page_dir)
     assert service_model.page_claim(page_dir) is None
 
 
@@ -264,7 +264,7 @@ def test_a_comment_on_a_pi_page_is_titled_by_a_completion_in_the_extension(
         driven.emit("session_start", idle=True, reason="startup")
         monkeypatch.setenv("PI_SESSION_ID", driven.session)
         monkeypatch.setenv("LEAF_PI_PID", str(driven.pid))
-        transaction_model.claim_page(page_dir)
+        claim_page(page_dir)
         serving(page_dir, 1)
         assert stamp(page_dir, "first").exit_code == 0
         driven.emit(

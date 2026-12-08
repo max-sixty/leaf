@@ -10,6 +10,7 @@
 
 
 
+/** A block's height, or `null` while its document has no width to lay out at. */
 
 
 

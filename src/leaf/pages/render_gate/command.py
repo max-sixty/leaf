@@ -14,11 +14,10 @@ from leaf.pages.page_snapshot import PageSnapshot
 from leaf.pages.render_gate.browser import browser_hint, launch_browser
 from leaf.pages.render_gate.page_code import run_page_code
 from leaf.pages.render_gate.preview import preview_server
-from leaf.pages.render_gate.scheme import unready_finding
-from leaf.pages.render_gate.screens import save_screens
+from leaf.pages.render_gate.screens import ScreenFailed, save_screens
 from leaf.pages.render_gate.version import RenderReading, render_version
 from leaf.serving.user_views import read_user_views
-from leaf.source.render_checks import RENDER_VIEWPORT, PageNotReady
+from leaf.source.render_checks import RENDER_VIEWPORT
 
 # Set to `fixed` by a caller whose verdicts must not depend on who viewed the page: the
 # suite, CI, evals and leaf-dev's children (`leaf_dev.arms.environment`).
@@ -231,9 +230,9 @@ def browser_check(
     (`RenderReading.complete`), or that reported the page never got ready
     (`not-ready`), ends the check before the screens, since the page would be no
     readier for them and the check would only wait for it again. A page that is not
-    ready when opened for a screen, as one whose module fails only on a phone, fails
-    the check: the reading gains a `not-ready` finding that says which screens, and
-    no screens are saved."""
+    ready, or reports an error, when opened for a screen, as one with a widget whose
+    module fails only on a phone, fails the check: the reading gains findings that say
+    which screens, and no screens are saved."""
     artifact = snapshot.artifact(snapshot.active_revision())
     gates = [
         gate
@@ -266,9 +265,9 @@ def browser_check(
         if screens and ready:
             try:
                 saved = save_screens(browser, url, reading, page_dir, desktop.viewport)
-            except PageNotReady as error:
+            except ScreenFailed as failed:
                 reading = replace(
-                    reading, findings=[*reading.findings, unready_finding(error)]
+                    reading, findings=[*reading.findings, *failed.findings]
                 )
         return errors, reading, saved
 

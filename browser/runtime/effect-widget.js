@@ -28,6 +28,7 @@ import {
 
 
 } from "./base/command-declaration.js";
+import { readAtom,               } from "./base/state-atom.js";
 import { isWidgetHost } from "./base/ui-marks.js";
 import { subscribeViewReveal } from "./base/view-reveals.js";
 import { drawingWidget } from "./base/widget-roots.js";
@@ -38,7 +39,6 @@ import {
 } from "./dom/keyboard/scopes.js";
 import { registerContribution } from "./features/contributions.js";
 import {
-  committedFor,
   invalidateMetaVersion,
   PresentationHost,
 } from "./readings/widget-primitives.js";
@@ -215,6 +215,10 @@ export function declare(node      , declarations              )             {
 
 
 
+
+
+
+
 const FnSchema = Schema.declare(
   (value)                                       => typeof value === "function",
 );
@@ -267,6 +271,7 @@ const DrawnKeysSchema = Schema.Struct({
   ready: Schema.optional(FnSchema),
   escape: Schema.optional(Schema.Literal("inner")),
   claims: Schema.optional(FnSchema),
+  also: Schema.optional(Schema.String),
 });
 const validateDrawnKeys = Schema.decodeUnknownSync(DrawnKeysSchema, {
   onExcessProperty: "error",
@@ -302,7 +307,7 @@ const ContributeMount = Mount.makeStream(
   { args: ContributeArgsSchema },
   (
     node         ,
-    args             ,
+    _args             ,
     changes                            ,
   )                                                         =>
     Stream.callback((queue     ) =>
@@ -321,8 +326,20 @@ const ContributeMount = Mount.makeStream(
         const send = (message         ) => Queue.offerUnsafe(queue, message);
 
         let installed                     = null;
+        // The element inside `node` that `keys.also` names, which holds the same
+        // declaration as `at` while it stands (`placeAlso`).
+        let alsoAt                                             = null;
+        let also                                                   = null;
+        const placeAlso = () => {
+          const el = installed && alsoAt ? alsoAt(readAtom) : null;
+          if (also && also.el === el && also.held === installed) return;
+          if (also) setContributedCommands(also.el, null, also.held);
+          also = el ? { el, held: installed } : null;
+          if (also) setContributedCommands(also.el, installed);
+        };
         const say = () => {
           refreshContributedCommands(at);
+          placeAlso();
         };
         let watched                                          = null;
         const controls = () => (watched ??= drawnControls(node, refs, say));
@@ -332,9 +349,11 @@ const ContributeMount = Mount.makeStream(
         };
         const withdrawKeys = () => {
           stopControls();
-          if (!installed) return;
+          alsoAt = null;
+          if (!installed) return placeAlso();
           const owned = installed;
           installed = null;
+          placeAlso();
           setContributedCommands(at, null, owned);
         };
         const stateKeys = (scope                                ) => {
@@ -343,7 +362,15 @@ const ContributeMount = Mount.makeStream(
           watched = null;
           try {
             validateDrawnKeys(scope);
-            installed = bindDrawnScope(scope, node, controls, send)         ;
+            const { also: selector, ...keys } = scope;
+            // The widget's own object stays the scope's identity, so a scope it gives to
+            // both its host and a control inside it counts its commands once.
+            installed = {
+              ...bindDrawnScope(keys, node, controls, send),
+              identity: scope,
+            }         ;
+            if (selector !== undefined) node.matches(selector);
+            alsoAt = selector === undefined ? null : controls().at(selector);
           } catch (error) {
             stopControls();
             watched = prev;
@@ -352,6 +379,7 @@ const ContributeMount = Mount.makeStream(
           }
           prev?.stop();
           setContributedCommands(at, installed ?? null);
+          placeAlso();
         };
 
         const margins = !!element && !element.matches("[data-lf-exhibit] *");
@@ -428,13 +456,7 @@ const ContributeMount = Mount.makeStream(
             watched?.stop();
           }),
         );
-        state(args);
-        yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
-          Effect.andThen(
-            afterCommit,
-            Effect.sync(() => state(next)),
-          ),
-        );
+        yield* Stream.runForEach(changes, (next) => Effect.sync(() => state(next)));
       }),
     ),
 );
@@ -503,12 +525,6 @@ let nextHoldReading = 0;
 
 
 
-
-const afterOwnerCommit = (owner         ) =>
-  Effect.flatMap(afterCommit, () => {
-    const committed = committedFor(owner);
-    return committed ? Effect.promise(committed) : Effect.void;
-  });
 
 export function HoldReading                                         (
   args    ,
@@ -586,7 +602,7 @@ export function HoldReading                                         (
           };
           yield* Effect.forkScoped(
             Stream.runForEach(Stream.fromQueue(wakes), () =>
-              Effect.flatMap(afterOwnerCommit(owner), () =>
+              Effect.flatMap(afterCommit, () =>
                 Effect.sync(() => {
                   if (!wakePending) return;
                   wakePending = false;

@@ -138,10 +138,15 @@ export function focusDestination(
     throw new TypeError(`focusDestination: unknown options ${unexpected.join(", ")}`);
   if (!canPlaceFocus()) return null;
   const element = focusElement(destination);
+  const before = deepFocus();
   const landed = placed(cause, () => {
     if (!isElement(destination) && drawn(element)) destination.settle();
     return placeOn(element, itself);
   });
+  // A placement on the node already holding focus fires no `focusin`, yet it is the same
+  // word as one that moves there: a closer handing the user back to an opener the
+  // platform already returned them to has decided, and a hold waiting gives way to it.
+  if (landed && landed === before && !restoring && !focusInSuppressed) placements += 1;
   if (caret && holdsCaret(element)) element.setSelectionRange(...caret);
   return landed;
 }

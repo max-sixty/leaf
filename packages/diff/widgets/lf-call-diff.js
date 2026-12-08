@@ -55,7 +55,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { onCurrentLocation } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
-import { afterCommit, strictRef } from "/runtime/lib/effect-helpers.js";
+import { strictRef } from "/runtime/lib/effect-helpers.js";
 import { counted } from "/runtime/lib/words.js";
 
 
@@ -284,7 +284,6 @@ const FollowFolds = Mount.makeStream(
                 );
                 if (root && !root.open) root.open = true;
               }
-              yield* afterCommit;
               const all = yield* lookupGroups(groupKeys(value));
               Queue.offerUnsafe(
                 queue,

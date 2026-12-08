@@ -165,7 +165,7 @@ const DelayableQueryEditor = Html.component({
   message: Msg,
   reads: {
     playground: {
-      owner: PlaygroundShare,
+      provider: PlaygroundShare,
       optional: true,
       onChange: () => Msg.Sync(),
       report: (model) => ({ slices: model.slices }),

@@ -40,10 +40,11 @@
    is the frame's, where prose stands, `pageText(part)` a part's, and the reading place
    reads the parts in view. The document reports its own changes, so
    anything else the reading is built out of has to say so here: `fencePassageParts` for
-   the widget parts the cell walk fences on, `watchPassageRoot` for a declared shadow
-   stage the walk crosses into, and the registry generation, which `pageText` reads each
-   time. A new input with no door is a reading that goes stale silently — the mark lands
-   on the words the page used to say. The reverse holds too: a change lands where the walk
+   an element fenced by hand, `watchPassageRoot` for a declared shadow stage the walk
+   crosses into, and the registry generation, which `pageText` reads each time. A
+   mounted widget fences by its declaration (`opaque`), and the drawing that mounts it
+   is a change to the document. A new input with no door is a reading that goes stale
+   silently — the mark lands on the words the page used to say. The reverse holds too: a change lands where the walk
    reads or it is no change to the reading, by the walk's own rules (`contextAt`), so
    the runtime repainting its chrome does not cost the page a walk. A message's body is a
    document of its own (`authoredScope`) with a reading of its own, and a change, a
@@ -176,7 +177,14 @@ import {
   presentDocument,
   presentDocumentReaders,
 } from "../state/semantic-state.js";
-import { CONTEXT, PHRASING, TEXT_BLOCK, marks } from "../state/kernel-facts.js";
+import {
+  CLOSING,
+  CONTEXT,
+  OPENING,
+  PHRASING,
+  TEXT_BLOCK,
+  marks,
+} from "../state/kernel-facts.js";
 import { DATA_BODY } from "./syntax.js";
 import {
   EDGE,
@@ -235,7 +243,8 @@ import { createQuoteIndex, eachPlace } from "./quote-search.js";
 
 
 
-// Opaque widgets and their original direct children: each is a passage cell of its own.
+// Elements fenced by hand (`fencePassageParts`), beside the widgets `opaque` reads from
+// their declarations: each is a passage cell of its own.
 const passageFences = new WeakSet();
 
 
@@ -270,8 +279,9 @@ const passageFences = new WeakSet();
 // stamps that relation, owner by owner, into `$decisions` (Python's
 // `registry.contract.stamp_decisions`). Which outcome stands is the application's
 // reading of the log and this tab's own gestures, so the readings take it from the
-// publisher, as `paintSettlements` does, and never back from the mark that paint
-// leaves: a mark a module wrote where the log decided nothing silences no words.
+// publisher, as each widget's `Seat` does (host/widget-seat.js,
+// `applyRetiredChildren`), and never back from the mark that paint leaves: a mark a
+// module wrote where the log decided nothing silences no words.
 //
 // `settlements` is that reading per holder id: its tag, and the tags its outcome
 // in force retires.
@@ -586,12 +596,26 @@ const silences = (el         ) =>
 // remains readable.
 export const holdsEditedValue = (segments                    ) =>
   segments.some(({ node }) => isEditing(elementOver(node)));
-// A cell candidate: an opaque widget or one of its original direct children, which
-// always fence, or a generated element, which fences once a word of the page's reading
-// is its own (`indexed`). A module may rearrange its children and rewrite the words it
+// A cell candidate: an opaque widget or one of its authored children, which always
+// fence, or a generated element, which fences once a word of the page's reading is its
+// own (`indexed`). A module may rearrange its children and rewrite the words it
 // generates, so a cell keeps a selection's quote and context off what the module
 // draws next to it.
-const opaque = (el         ) => passageFences.has(el);
+//
+// An opaque widget is a mounted host whose module draws it (`upgrades`) and that does
+// not keep its markup as the author wrote it (`verbatim`). Its authored children stand
+// directly under it or in the `AUTHORED` container its view drew.
+const opaqueHost = (el                )          =>
+  el !== null &&
+  isWidgetHost(el) &&
+  upgrades(el.localName) &&
+  !registry[el.localName]?.verbatim;
+const opaque = (el         ) => {
+  if (passageFences.has(el) || opaqueHost(el)) return true;
+  if (el.matches(GENERATED)) return false;
+  const parent = upFrom(el);
+  return opaqueHost(parent?.hasAttribute(AUTHORED) ? drawingWidget(parent) : parent);
+};
 // Editing values and readonly islands inside them are separate passage cells.
 // Capture and resolution both stop context at those native ownership boundaries.
 const editingBoundary = (el         ) => isEditing(el) !== isEditing(el.parentElement);
@@ -1331,9 +1355,19 @@ export function drawsWithin(element         , visibility          = true) {
 const SKIP_NAMED_TAGS = new Set(["template", "script", "style", "noscript"]);
 const CHROME_CLASS = /\b(?:lf-ui|lf-chrome)\b/;
 
+// An element's edge outside any text block, where the page reading reads a space unless
+// a closing or opening mark stands beside it (segment-text.js, `shownApart`), as a chip
+// meets the title after it.
+const EDGE_MARK = "\u0000";
+const EDGES = new RegExp(`${EDGE_MARK}+`, "g");
+
 function sourceNamedText(node               , settled             )         {
   const parts           = [];
-  const visit = (child            , activeRetired                          ) => {
+  const visit = (
+    child            ,
+    activeRetired                          ,
+    inTextBlock         ,
+  ) => {
     if (typeof child === "string") {
       parts.push(child);
       return;
@@ -1351,7 +1385,8 @@ function sourceNamedText(node               , settled             )         {
       return;
     }
     const block = !PHRASING.has(child.tag) && !registry[child.tag]?.inline;
-    if (block) parts.push(" ");
+    const edge = block ? " " : inTextBlock ? "" : EDGE_MARK;
+    parts.push(edge);
     if (child.markup !== undefined) {
       const scratch = document.createElement(child.tag);
       scratch.innerHTML = child.markup;
@@ -1360,14 +1395,25 @@ function sourceNamedText(node               , settled             )         {
     } else {
       const own = child.attrs.id ? settled.get(child.attrs.id) : undefined;
       const nextRetired = own && own.tag === child.tag ? own.retires : activeRetired;
-      for (const grand of child.children) visit(grand, nextRetired);
+      const within = inTextBlock || BLOCK_TAGS.has(child.tag);
+      for (const grand of child.children) visit(grand, nextRetired, within);
     }
-    if (block) parts.push(" ");
+    parts.push(edge);
   };
   const own = node.attrs.id ? settled.get(node.attrs.id) : undefined;
   const startRetired = own && own.tag === node.tag ? own.retires : null;
-  for (const child of node.children) visit(child, startRetired);
-  return parts.join("").replace(/\s+/g, " ").trim();
+  const inTextBlock = BLOCK_TAGS.has(node.tag);
+  for (const child of node.children) visit(child, startRetired, inTextBlock);
+  return parts
+    .join("")
+    .replace(/\s+/g, " ")
+    .replace(EDGES, (run, at        , text        ) =>
+      CLOSING.has(text[at + run.length] ?? "") || OPENING.has(text[at - 1] ?? "")
+        ? ""
+        : " ",
+    )
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 // The words that name an element: what the author wrote there, less a popover's, such
@@ -2130,9 +2176,10 @@ export function watchPassageRoot(root            ) {
   if (readingDocument(root) === pageDocument() && pagePresented())
     void presentDocument();
 }
-// An opaque widget and its original direct children fence the cell walk. Marking them is
+// Fences `root` and `children` in the cell walk as `opaque` fences a widget and its
+// authored children, for an element no declaration fences. Marking them is
 // not a change to the document, so it is a change nothing else would report: a reading
-// taken before a widget was fenced reads its words as ordinary page prose, and a quote
+// taken before an element was fenced reads its words as ordinary page prose, and a quote
 // from the paragraph above could run straight into them. The marking and the forgetting
 // are one door for that reason.
 export function fencePassageParts(

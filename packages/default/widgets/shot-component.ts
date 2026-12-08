@@ -98,7 +98,7 @@ import {
   pressAttributes,
   radioGroup,
 } from "/runtime/lib/controls.js";
-import { afterCommit, listenEvents, noop } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
@@ -450,19 +450,11 @@ const WatchLayout = Mount.make(
   (root: HTMLElement, _initial, changes) =>
     Effect.gen(function* () {
       const host = shotOf(root);
-      let first = true;
       // Room measurements follow Leaf's own layout. Only the shot's intrinsic size,
       // crop or inspection controls can change these args.
-      yield* Stream.runForEach(changes, () => {
-        if (first) {
-          first = false;
-          return Effect.void;
-        }
-        return Effect.andThen(
-          afterCommit,
-          Effect.sync(() => layoutChanged(host)),
-        );
-      });
+      yield* Stream.runForEach(Stream.drop(changes, 1), () =>
+        Effect.sync(() => layoutChanged(host)),
+      );
       return Component.noop;
     }),
 );

@@ -74,14 +74,16 @@ const report = (s) =>
     Locator.textOf(s.get(Locator.attr("aria-label", "Structured diagnostics"))),
   );
 
-// Each text's copy copies the text drawn beside it, and the head's copy the whole
-// report, from where it is drawn. Acknowledges every copy control the view draws once
-// the source is read.
+// Each text's copy copies the text drawn beside it (including texts inside closed
+// `<details>` disclosures), and the head's copy the whole report, from where it is
+// drawn. Acknowledges every copy control the view draws once the source is read.
 /** @param {any} s */
 const copies = (s) => {
   s.all(texts).forEach((/** @type {any} */ text) => {
     const label = text.attrs["aria-label"];
-    s.expect(HtmlLocator.role("button", { name: `Copy ${label}` })).toExist();
+    s.expect(
+      HtmlLocator.role("button", { name: `Copy ${label}`, hidden: true }),
+    ).toExist();
     s.expectMount(presented(label, Locator.textOf(text)));
   });
   const whole = s.get(Locator.attr("aria-label", "Structured diagnostics"));

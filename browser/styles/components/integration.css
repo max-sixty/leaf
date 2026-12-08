@@ -43,6 +43,13 @@
 :root {
   --lf-block-control-inset: calc(1px + var(--lf-clear));
 }
+/* Registered as a length so it computes to one, which a hidden control's place reads
+   back (records/block-controls.js, `shownBox`). */
+@property --lf-block-control-inset {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 5px;
+}
 .lf-mark-bar {
   box-sizing: border-box;
   display: flex;

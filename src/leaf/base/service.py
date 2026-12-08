@@ -111,13 +111,20 @@ def claim_reading(claim: dict | None) -> dict | None:
         return None
     record = session_record(claim["id"])
     if record is None or claim["generation"] != record["generation"]:
-        return {**claim, "turn": None, "turn_opened": None, "turn_closed": None}
+        return {
+            **claim,
+            "turn": None,
+            "turn_opened": None,
+            "turn_closed": None,
+            "working_since": None,
+        }
     return {
         **claim,
         **record["lifetime"],
         "turn": record["turn"],
         "turn_opened": record["turn_opened"],
         "turn_closed": record["turn_closed"],
+        "working_since": record["working_since"],
     }
 
 

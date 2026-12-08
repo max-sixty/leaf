@@ -442,15 +442,15 @@ export const RepoFeed = Html.component({
   message: RepoFeedMessage,
   reads: {
     ages: {
-      owner: StoryAges,
+      provider: StoryAges,
       select: (model) => model.reading.shown,
     },
     datumThreads: {
-      owner: DatumThreads,
+      provider: DatumThreads,
       select: (_model, props) => (props.threads ? "" : (props.id ?? "")),
     },
     output: {
-      owner: WidgetOutput,
+      provider: WidgetOutput,
       optional: true,
       report: ({ reading }) => ({
         stories: reading.shown,

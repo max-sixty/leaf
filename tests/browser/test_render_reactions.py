@@ -69,7 +69,7 @@ from leaf.agents import thread as thread_model
 from leaf.log import event_log as events_model
 from leaf.log import events as event_folds_model
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_checks import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -2734,6 +2734,7 @@ def test_undo_takes_back_a_reaction_the_agent_answered_into_its_place(browser, s
     expect(root).not_to_have_attribute("data-lf-withdrawing", "")
 
     page.reload()
+    wait_until_ready(page)
     expect_open_threads(page, 1)
     thread = open_panel_thread(page, reaction["id"])
     root = thread.locator(f'.lf-msg[data-lf-event="{reaction["id"]}"]')

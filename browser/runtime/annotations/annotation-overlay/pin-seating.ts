@@ -82,7 +82,7 @@ const GAP = 4;
 // chrome, and the key hints command hints lend into a widget (`.lf-binding-seat`), which
 // take no part in its flow (surfaces.css).
 export const SURFACES = ".lf-chrome, .lf-binding-seat";
-export const EVERYWHERE = {
+const EVERYWHERE = {
   left: -Infinity,
   top: -Infinity,
   right: Infinity,

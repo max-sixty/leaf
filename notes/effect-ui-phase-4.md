@@ -16,32 +16,23 @@ in production, upstream it to `Effect-TS/effect`, and delete the local seam once
 - **`dom.js`**: HTML5 MathML namespace creation (`MATHML`, `inMath`, `fits`,
   `definitionURL`), minimal `replaceData` text updates preserving selections, and a
   live-DOM equality guard in `setAttr`.
-- **`sharedRun.js` & `kernel.js`**: `byPath` owner index for `above()`, `byBound`
-  WeakMap for `tree.drawn`, and `dirty.byPath` for `renderAbove()` so lookups stay
-  `O(depth)` instead of scanning every owner/reader.
+- **`sharedRun.js` & `kernel.js`**: `byBound` WeakMap for `tree.drawn`, `dirty.byPath`
+  for `renderAbove()` so lookups stay `O(depth)` instead of scanning every reader/dirty
+  node, and `born.length = from` in `settle()` so settled lazy children do not retain
+  removed nodes.
 - **`effect-ui-atom-batch.patch`**: backport of `Effect-TS/effect#11585` (`Atom.batch`
   leaving unobserved lazy atoms stale until read).
-- **`lazy.js`**: mount-before-unmount wake-order seam (only needed while `FallbackCarry`
-  remains active; see §3 below).
 
 ## 2. Consolidate chrome roots and retire legacy runtime owners
 
 - Consolidate the remaining `mountChrome` roots and chrome custom elements (`LeafText`,
-  `MarginClusterView`, `FloatingPanel`) into one chrome Effect UI root.
+  `MarginClusterView`) into one chrome Effect UI root.
 - Retire `AtomRead`, `state/kept.ts`, `regionPresenter`, `dom/focus.ts`, `dom/keyboard/`,
   and `records/thread/anchor-placement.ts`'s settle-on-read once chrome and widgets read
   Effect UI atoms directly.
 
 ## 3. Post-cutover simplifications (maintainer decisions)
 
-- **Inert widget stand-ins while loading**: mark a `Seat`'s loading/waiting-data authored
-  fallback `inert` so controls cannot take focus or edits before the widget mounts. That
-  deletes `FallbackCarry`, `beginScopedCarry` in `records/carry.ts`, and the `lazy.js`
-  mount-order seam in `build/vendor.mjs`. Trade-off: authored controls inside a slow-loading
-  widget do not accept input until the widget renders (modules already warm at boot).
-- **Idiomatic `Seat` on `UiAtom.family`**: rebuild `SeatController` (`host/widget-seat.ts`)
-  as a `UiAtom.family` keyed on `(scope, id)` with status in Model and one Mount per
-  lifetime, replacing the hand-built mutable controller.
 - **Host attributes from widgets**: let widgets report host attributes to their `Seat`
   (as `WidgetOutput` reports outputs), retiring the `:has()` host-styling convention.
 - **No-JS `--runtime` export painter**: decide whether `--runtime` exports still need

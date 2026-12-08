@@ -76,7 +76,7 @@ const PlaygroundProbe = Html.component({
   message: ProbeMsg,
   reads: {
     playground: {
-      owner: PlaygroundShare,
+      provider: PlaygroundShare,
     },
   },
 }).make({
@@ -109,6 +109,7 @@ const settled = async () => {
   await afterDraw(() => {});
 };
 
+let nextProbe = 0;
 /** Mount a playground written as `markup` via `AuthoredTree` + `Seat`, with an optional
  *  `PlaygroundShare` probe child so tests inspect live `{ values, instruction }` and send
  *  shared messages without imperative host properties. */
@@ -124,7 +125,7 @@ async function playground(id, markup, attrs = "") {
   });
   const container = document.createElement("div");
   document.body.append(container);
-  const probeId = `${id}-probe`;
+  const probeId = `${id}-probe-${++nextProbe}`;
   const tpl = document.createElement("template");
   tpl.innerHTML = `<lf-playground id="${id}" ${attrs}>${markup}<lf-pg-probe id="${probeId}"></lf-pg-probe></lf-playground>`;
   const tree = mountTree(container, walkSource(tpl.content));
@@ -181,24 +182,50 @@ test("a playground reads its own fields and leaves quoted fields and nested play
   }
 });
 
-test("an edit the playground hasn't recorded comes back with it as its container returns to the document", async () => {
-  const pg = await playground(
-    "carried-edit",
-    `<p id="carried-editor">Preview</p><lf-playground-output>Use it.</lf-playground-output>`,
-  );
+test("an unrecorded playground edit survives remounts and syncs across mounted copies", async () => {
+  const markup = `<aside><input name="title" value="Field note"></aside><p id="carried-editor">Preview</p><lf-playground-output><output for="title"></output></lf-playground-output>`;
   const slices = { region: { default: "eu", editor: "carried-editor" } };
+  const pg1 = await playground("carried-edit", markup);
+  const pg2 = await playground("carried-edit", markup);
   try {
-    pg.probe().send(ProbeMsg.DeclaredSlices({ slices }));
+    pg1.probe().send(ProbeMsg.DeclaredSlices({ slices }));
+    pg2.probe().send(ProbeMsg.DeclaredSlices({ slices }));
     await settled();
-    pg.probe().send(ProbeMsg.SetValues({ values: { region: "us" } }));
+    const input1 = /** @type {HTMLInputElement} */ (
+      pg1.host.querySelector('input[name="title"]')
+    );
+    input1.value = "Draft words";
+    input1.dispatchEvent(new Event("input", { bubbles: true }));
+    pg1.probe().send(ProbeMsg.SetValues({ values: { region: "us" } }));
     await settled();
-    pg.container.remove();
-    await settled();
-    document.body.append(pg.container);
-    await settled();
-    assert.deepEqual(pg.probe().values, { region: "us" });
+    assert.deepEqual(pg2.probe().values, { title: "Draft words", region: "us" });
+    assert.equal(
+      /** @type {HTMLInputElement} */ (pg2.host.querySelector('input[name="title"]'))
+        .value,
+      "Draft words",
+    );
+    pg1.close();
+    pg2.close();
+    const remounted = await playground("carried-edit", markup);
+    try {
+      remounted.probe().send(ProbeMsg.DeclaredSlices({ slices }));
+      await settled();
+      assert.deepEqual(remounted.probe().values, {
+        title: "Draft words",
+        region: "us",
+      });
+      assert.equal(
+        /** @type {HTMLInputElement} */ (
+          remounted.host.querySelector('input[name="title"]')
+        ).value,
+        "Draft words",
+      );
+    } finally {
+      remounted.close();
+    }
   } finally {
-    pg.close();
+    pg1.close();
+    pg2.close();
   }
 });
 

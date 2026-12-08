@@ -417,10 +417,13 @@ def presence(page_dir: Path, events: list, *, process: bool = True) -> dict:
         # When that turn opened, and whether an open turn of this session's takes
         # new input before it ends (`Harness.turn_takes_input`).
         "turn_opened": claim["turn_opened"] if claim else None,
+        # When that session's current run of work began, which a start an earlier
+        # turn of its wrote holds within (`activity.start_holds`).
+        "working_since": claim["working_since"] if claim else None,
         "turn_takes_input": bool(
             (harness := claim_harness(active)) and harness.turn_takes_input()
         ),
-        # Where the claimant is working (claim_page), for All pages' hover: what
+        # Where the claimant is working (`prepare_claim`), for All pages' hover: what
         # tells one leaf from another is the work behind it, and neither the title
         # nor the page directory says which that is. It outlives the session that
         # wrote it, as every other fact in this record does — a page All pages

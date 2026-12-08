@@ -260,7 +260,7 @@ export const SortFilm = Html.component({
   message: SortMessage,
   reads: {
     output: {
-      owner: WidgetOutput,
+      provider: WidgetOutput,
       optional: true,
       report: (model) => ({ playhead: playhead(model) }),
     },

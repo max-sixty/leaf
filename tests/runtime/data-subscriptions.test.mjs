@@ -359,7 +359,7 @@ function makeOutputPair(drawConsumer) {
     message: ProdMsg,
     reads: {
       output: {
-        owner: WidgetOutput,
+        provider: WidgetOutput,
         optional: true,
         report: (model, props) => ({
           rows: model.rows !== undefined ? model.rows : (props.value ?? null),

@@ -12,24 +12,26 @@ import {
   Schema,
   Stream,
 } from "/vendor/effect-ui.js";
-import { isNode } from "./shadow-tree.js";
 
 /** A `Schema.declare` whose `Schema.toEquivalence` is strict reference equality
- *  (`===`), for Mount args and Model fields holding DOM nodes or opaque data
- *  snapshots that must compare by identity rather than deep structural traversal.
- *  Component props compare with `Equal.equals` instead (`Equal.byReferenceUnsafe`). */
+ *  (`===`), for Mount args and Model fields holding opaque data snapshots that must
+ *  compare by identity rather than deep structural traversal. Component props compare
+ *  with `Equal.equals` instead (`Equal.byReferenceUnsafe`). */
 export const strictRef =    (guard                                ) =>
   Schema.declare(guard).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
 
-/** A node an arg or a prop holds, made in this window or another, compared as itself:
- *  Effect UI compares args that differ by reference by their Schema's equivalence, and
- *  the default one would walk the node. `mountChrome` marks DOM nodes in props with
- *  `Equal.byReferenceUnsafe` (`markInputNodes`). */
-export const SameNode = strictRef(isNode);
-
-/** Wait until the current Effect UI patch commits to the DOM. Effect UI starts a
- *  Mount after its first draw commits, but delivers later args inline while still
- *  patching nodes; Mounts that read drawn DOM wait on this Effect first. */
+/** Works around Effect: nothing tells a waiter when the draw under way commits.
+ *  Wait until the current Effect UI flush commits to the DOM: a microtask, which runs
+ *  once the flush under way has committed, as `afterDraw` (readings/effect-root.ts)
+ *  does for a Promise. A Subscription starts as the update or the props that key it
+ *  arrive, before the draw they cause commits, and a wake from outside the view, as
+ *  `HoldReading`'s, hears no commit; both wait on this Effect first. Effect UI hands
+ *  a Mount each later draw's args only once that draw has committed
+ *  (`internal/mountRun.js`, `schedule`), and `refs.lookup` resolves after any pending
+ *  flush (`internal/refs.js`), so neither needs a wait.
+ *  `Renderer.onFlush` (Effect-TS/effect#11577) reports each flush's commit,
+ *  but a hook added during a flush joins the next one and a flush that writes nothing
+ *  calls none, so a wait for the draw under way still needs this (not filed). */
 export const afterCommit                      = Effect.callback      ((resume) => {
   queueMicrotask(() => resume(Effect.void));
 });

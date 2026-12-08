@@ -595,12 +595,18 @@ def test_refused_reply_retains_its_live_foot(browser, serve, place):
             # A card gives the refused turn's room back too, and its field grows to show
             # the words whole: the reply box, and the page after it, move. A margin card
             # holds its top through a send (`keptLine`, thread-preview.js), so its reply
-            # box rises into that room while its head row stands still.
+            # box rises into that room while its head row stands still; the watch names
+            # the reply's field, beside its compose field, as what rose.
             def carried_by_card(problem):
                 return problem.code == "moved-without-input" and any(
                     path
                     and path[-1].startswith(
-                        ("div.lf-thread-reply", "lf-diff#patch", "p#continuity-tail")
+                        (
+                            "div.lf-thread-reply",
+                            "div.lf-compose-field",
+                            "lf-diff#patch",
+                            "p#continuity-tail",
+                        )
                     )
                     for path in [problem.values["node"], *problem.values["beside"]]
                 )

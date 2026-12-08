@@ -16,6 +16,7 @@ from click.testing import CliRunner
 from interact_support import (
     Json,
     Prose,
+    claim_page,
     command_findings,
     command_notes,
     fetch,
@@ -706,7 +707,7 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
     # wait's complete delivery, acknowledged by its reader.
     (page_dir / "index.html").write_text(WALKTHROUGH_PAGE)
     publish(page_dir)
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     posted = {
         "kind": "comment",
         "revision": 1,
@@ -964,7 +965,7 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
 
     # Claude Code: the native watcher wakes the session after its turn closes,
     # and the next prompt hook hands the delivery over.
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     sessions_model.close_session_turn(session)
     harness_2 = harness_model.session_harness()
     assert harness_2 is not None

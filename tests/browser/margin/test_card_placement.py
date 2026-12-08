@@ -722,8 +722,12 @@ def test_news_while_a_card_s_row_is_scrolled_away_leaves_the_card_open(browser, 
     page.mouse.wheel(0, 400)
     scroll_settled(page, "#log")
     rendered(page)
-    expect(page.locator('[data-lf-margin-for="row-2"]')).to_have_class(
-        re.compile(r"\blf-withheld\b")
+    assert page.evaluate(
+        """() => {
+          const log = document.getElementById('log').getBoundingClientRect();
+          const row = document.querySelector('[data-lf-margin-for="row-2"]').getBoundingClientRect();
+          return row.bottom <= log.top;
+        }"""
     )
     append_agent_reply(serve.page_dir, root, "Its first copy missed rows taken late.")
     told(page)

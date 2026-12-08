@@ -20,6 +20,7 @@ import pytest
 from click.testing import CliRunner
 from conftest import CLAUDE_IDENTITY, LEAF_COMMAND
 from interact_support import (
+    CLAIM_WITHOUT_ADAPTER,
     PAGE,
     PLUGIN_ROOT,
     STATED_TIMEOUT,
@@ -870,17 +871,19 @@ def test_an_offline_sibling_does_not_stop_browser_comments_reaching_codex(
     finished = tmp_path / "codex-start-finished"
     # Both page claims and the adapter belong to the same actual task harness.
     # A second fake Codex process would declare a replacement session lifetime.
-    prepare = """\
+    prepare = (
+        CLAIM_WITHOUT_ADAPTER
+        + """\
 import sys
 from pathlib import Path
 from leaf.base.harness import session_harness
 from leaf.pages.hosting import start_server
-from leaf.records.transaction import claim_page
 live, offline = map(Path, sys.argv[1:])
 claim_page(offline)
 claim_page(live)
 start_server(live, harness=session_harness())
 """
+    )
     started = under_codex(
         shlex.join([sys.executable, "-c", prepare, str(live), str(offline)])
         + " && "
@@ -1218,11 +1221,13 @@ def test_serving_preserves_a_direct_codex_wait(
     """
     page = codex_claimed_page
     stamp(page)
-    program = """
+    program = (
+        CLAIM_WITHOUT_ADAPTER
+        + """
 import json, subprocess, sys, time
 from pathlib import Path
 from leaf.base.leases import wait_is_live, adapter_is_live
-from leaf.records.transaction import PageTransaction, claim_page
+from leaf.records.transaction import PageTransaction
 from leaf.pages.hosting import handoff_page
 from leaf.records.event_contracts import set_status
 page = Path(sys.argv[1])
@@ -1255,6 +1260,7 @@ finally:
     output, errors = watch.communicate(timeout=30)
     assert watch.returncode == 2, (output, errors)
 """
+    )
     task = under_codex(
         shlex.join([sys.executable, "-c", program, str(page)]),
         codex_env

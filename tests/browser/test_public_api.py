@@ -179,7 +179,7 @@ const OutputProof = Html.component({{
   message: Msg,
   reads: {{
     output: {{
-      owner: WidgetOutput,
+      provider: WidgetOutput,
       optional: true,
       report: (model) => ({{ count: STEPS[model.step] ?? null }}),
     }},

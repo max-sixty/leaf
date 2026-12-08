@@ -45,6 +45,7 @@ from interact_support import (
     activity_reading,
     append_carried_log_record,
     append_command,
+    claim_page,
     declare,
     declare_data_input,
     declare_on_page,
@@ -104,6 +105,7 @@ from leaf.records import page_data as page_data_model
 from leaf.records import publishing as publishing_model
 from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
+from leaf.records import work_state as work_model
 from leaf.serving import http as http_model
 from leaf.serving import http_assets as http_assets_model
 from leaf.serving import http_security as http_security_model
@@ -950,12 +952,12 @@ def test_the_browser_media_door_refuses_untrusted_or_unbounded_bytes(server, pag
     try:
         door.putrequest("POST", f"/api/media?t={TOKEN}")
         door.putheader("Leaf-Layer", layer)
-        door.putheader("Content-Length", str(media_model.MAX_MEDIA_UPLOAD_BYTES + 1))
+        door.putheader("Content-Length", str(http_security_model.MAX_POSTED_BYTES + 1))
         door.putheader("Content-Type", "image/png")
         door.endheaders()
         # The whole body, as a browser sends it: a door that refused it unread
         # would reset the connection under the sender instead of answering.
-        door.send(bytes(media_model.MAX_MEDIA_UPLOAD_BYTES + 1))
+        door.send(bytes(http_security_model.MAX_POSTED_BYTES + 1))
         answer = door.getresponse()
         refusal = json.loads(answer.read())
     finally:
@@ -2248,16 +2250,19 @@ def test_each_view_offers_only_the_gestures_it_paints(page_dir):
     )
     events = event_model.read_events(page_dir)
     registry = vocabulary_model.require_registry(page_dir)
-    views = served_browser.browser_state(
-        {
-            revision: reading_model.SourceReading(document, registry)
-            for revision, document in documents.items()
-        },
+    readings = {
+        revision: reading_model.SourceReading(document, registry)
+        for revision, document in documents.items()
+    }
+    work = work_model.work_state(
         events,
+        readings[2],
         2,
         presence_model.presence(page_dir, events),
-        {1, 2},
         cleanup_model.now_iso(),
+    )
+    views = served_browser.browser_state(
+        readings, events, 2, {1, 2}, readings.__getitem__, work
     )[0]["views"]
 
     def offered(revision):
@@ -3713,11 +3718,11 @@ def test_every_event_door_refusal_is_final_and_read_refusals_name_the_attempt(
     layer = json.loads(served)["layer"]["generation"]
     host, _, port = urllib.parse.urlsplit(server).netloc.partition(":")
     chunk = b"x" * (1024 * 1024)
-    filled, rest = divmod(media_model.MAX_MEDIA_UPLOAD_BYTES, len(chunk))
+    filled, rest = divmod(http_security_model.MAX_POSTED_BYTES, len(chunk))
     pieces = [chunk] * filled + [b"x" * (rest + 1)]
     for framing, body in [
         (
-            b"Content-Length: %d" % (media_model.MAX_MEDIA_UPLOAD_BYTES + 1),
+            b"Content-Length: %d" % (http_security_model.MAX_POSTED_BYTES + 1),
             b"".join(pieces),
         ),
         (
@@ -4916,7 +4921,7 @@ def test_a_claimed_page_without_a_declaration_serves_its_state(page_dir, server)
     """A claimed page whose agent has declared nothing yet answers `/api/state` as a
     page waiting on its user."""
     publish(page_dir)
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
 
     status, raw = fetch(f"{server}/api/state")
 

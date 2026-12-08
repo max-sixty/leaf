@@ -31,7 +31,7 @@ For illustrations, author a small declared widget inside `<lf-motion>` with an e
 `duration` attribute (omitting `duration` infers the longest `<video>`'s duration on
 `loadedmetadata` for recordings). That widget imports `MotionClock` from
 `/widgets/lf-motion.js`, declares
-`reads: { clock: { owner: MotionClock, optional: true, report: () => ({ ready: true }) } }`
+`reads: { clock: { provider: MotionClock, optional: true, report: () => ({ ready: true }) } }`
 so the transport enables Play once mounted, and renders its frame declaratively from
 `clock.time` (0 through `duration`), so seeking backward works too. Include any lead-in
 or final hold in the duration and subtract the lead-in when computing progress. No timer

@@ -103,7 +103,6 @@ from leaf.base.sessions import (
     turn_closed,
 )
 from leaf.base.state import (
-    PLUGIN_ROOT,
     flocked,
     installed_protocol,
     kernel_protocol,
@@ -164,7 +163,7 @@ def _cmd_hook(harness: str, payload: dict) -> None:
         return
     # Capability evidence for hook transport and open-turn activity, plus the
     # Leaf root this hook runs (`sessions.SESSION_RUNTIME`).
-    moved = record_hook_seen(sid, PLUGIN_ROOT)
+    moved = record_hook_seen(sid)
     hooked = hook_harness(harness, sid)
     event = payload.get("hook_event_name")
     assert isinstance(event, str)
@@ -235,7 +234,12 @@ def _cmd_hook(harness: str, payload: dict) -> None:
         confirm_entered(hooked, payload)
     if not unserved and not owned_pages(sid):
         if event == "Stop":
-            close_session_turn(sid, turn_id, expected=expected)
+            close_session_turn(
+                sid,
+                turn_id,
+                expected=expected,
+                background=hooked.background_runs(payload),
+            )
         return
     # Prompt, tool-boundary, and Stop delivery and debt belong to `hook_transport`.
     from leaf.commands.hook_transport import carry_turn
@@ -244,7 +248,12 @@ def _cmd_hook(harness: str, payload: dict) -> None:
         hooked, event, sid, payload, expected, started=started, unserved=unserved
     )
     if ended:
-        close_session_turn(sid, turn_id, expected=expected)
+        close_session_turn(
+            sid,
+            turn_id,
+            expected=expected,
+            background=hooked.background_runs(payload),
+        )
         if not hooked.watches_between_turns() and hooked.input_wakes():
             from leaf.agents.wake import wake_session
 

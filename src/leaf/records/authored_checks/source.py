@@ -18,8 +18,14 @@ from leaf.records.authored_checks.source_history import (
     revision_reanchors,
 )
 from leaf.records.markup_checks.markup import unpointable_blocks
+from leaf.source.anchor_capture import value_copies
 from leaf.source.capture_refusals import ArtifactError
-from leaf.source.data import bound_file_conflicts, read_contracts, read_data
+from leaf.source.data import (
+    bound_file_conflicts,
+    drawn_readings,
+    read_contracts,
+    read_data,
+)
 from leaf.source.data_contracts import measurement_lag
 from leaf.source.layer import PAGE_BASE_LAYER, PAGE_RESET_LAYER, other_serving_leaf
 from leaf.source.reading import SourceReading
@@ -135,6 +141,57 @@ def moved_threads(
         and not threads[thread]["resolved"]
     ]
     return [*recorded, *pending.values()]
+
+
+def dropped_quotes(page_dir: Path, events: list, checked: SourceCheck) -> list[Finding]:
+    """Each open thread on a user's selection in data, as in a bound file's preview,
+    whose source has changed since the selection and whose new value doesn't hold the
+    selected words by the file's reading of it.
+
+    A change to data makes no revision, so nothing moves such a thread and no move
+    names it (`moved_threads`), and the page shows it on no passage. A selection
+    follows its subject into a later value only where it names an `identity`
+    (`resolveAnchor`); any other stays on the data the user saw, which the page shows
+    as earlier data. A detached selection names no copy to lose. A quote the agent
+    gives isn't judged. It records no data it was found in, so a quote the data never
+    held would read as one a change dropped, and the page shows such a thread on its
+    section once its words go.
+
+    The file's reading stands in for the drawn words, as it does for a version's, so
+    this is evidence for the agent to weigh, never a refusal: where the readings
+    differ, a thread the page still places may be named."""
+    registry = checked.registry
+    if registry is None:
+        return []
+    found = []
+    for thread, record in build_threads(events, active_enclosing(page_dir)).items():
+        anchor = record["anchor"] or {}
+        quote, section, source = (anchor.get(k) for k in ("quote", "section", "source"))
+        if (
+            record["resolved"]
+            or "datum" not in anchor
+            or anchor.get("detached")
+            or not (quote and section and source and anchor.get("identity"))
+        ):
+            continue
+        reading = (
+            drawn_readings(page_dir, checked.document, registry, {section})
+            .get(section, {})
+            .get(source)
+        )
+        if (
+            reading is None
+            or reading["revision"] == anchor.get("source_revision")
+            or value_copies(reading["value"], quote)
+        ):
+            continue
+        found.append(
+            Finding(
+                "dropped-quote",
+                values={"thread": thread, "section": section, "quote": quote},
+            )
+        )
+    return found
 
 
 def source_advice(page_dir: Path, checked: SourceCheck) -> list[Finding]:

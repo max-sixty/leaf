@@ -24,6 +24,7 @@ import {
   Html,
   Mount,
   Queue,
+  Renderer,
   Schema,
   type Scope,
   Stream,
@@ -263,25 +264,16 @@ const PrimaryReaderMount = Mount.makeStream(
         const commitWaiters = new Set<{ token: number; resolve: () => void }>();
 
         const settleReadyWaiters = () => {
-          const matched: Array<{ token: number; resolve: () => void }> = [];
           for (const waiter of commitWaiters) {
-            if (waiter.token <= latestReady) {
-              commitWaiters.delete(waiter);
-              matched.push(waiter);
-            }
+            if (waiter.token <= latestReady) waiter.resolve();
           }
-          if (!matched.length) return;
-          // Effect UI delivers a parent Mount's `changes` inline during patch before child
-          // `ThreadPart` mounts settle; resolve after this commit's microtask.
-          queueMicrotask(() => {
-            for (const waiter of matched) waiter.resolve();
-          });
         };
 
+        // Run after the flush commits and starts newly drawn child `ThreadPart` Mounts.
+        yield* Renderer.onFlush({ after: settleReadyWaiters });
+
         const awaitCommit = (token: number, signal?: AbortSignal): Promise<void> => {
-          if (signal?.aborted) return Promise.resolve();
-          if (latestReady >= token)
-            return new Promise((resolve) => queueMicrotask(resolve));
+          if (signal?.aborted || latestReady >= token) return Promise.resolve();
           return new Promise((resolve) => {
             let settled = false;
             const done = () => {
@@ -449,10 +441,7 @@ const PrimaryReaderMount = Mount.makeStream(
 
         yield* Stream.runForEach(Stream.drop(changes, 1), ({ release, ready }) =>
           Effect.sync(() => {
-            if (ready > latestReady) {
-              latestReady = ready;
-              settleReadyWaiters();
-            }
+            if (ready > latestReady) latestReady = ready;
             if (release !== lastRelease) {
               lastRelease = release;
               scheduleUpdate({ release: true });

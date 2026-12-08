@@ -13,7 +13,6 @@ import { createStateAtom,               } from "../base/state-atom.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { share } from "../base/snapshot.js";
 import { settledAway } from "../readings/passages.js";
-import { authoredElement } from "../readings/references.js";
 import { runtime } from "../state/context.js";
 import {
   bindingAttributes,
@@ -42,18 +41,18 @@ import { reportPageError } from "../transport/layer-client.js";
 
 const NOTHING           = Object.freeze({ ok: true, snapshot: null });
 
+// The regions that hold the data version until they have drawn a delivery.
+const joined = new Set        ();
+// Single writer-owned atom for the last delivered data snapshot; both `deliveredSource`
+// and `deliveredDataRead` derive from it through `get`.
+const deliveredData = createStateAtom                     (runtime.data);
+
 export function acceptData(
   candidate                                                                    ,
   taken        ,
 ) {
   return applicationState.acceptData(candidate, taken);
 }
-
-// The regions that hold the data version until they have drawn a delivery.
-const joined = new Set        ();
-// Single writer-owned atom for the last delivered data snapshot; both `deliveredSource`
-// and `deliveredDataRead` derive from it through `get`.
-const deliveredData = createStateAtom                     (runtime.data);
 
 export function joinDataDelivery(...regions          ) {
   for (const region of regions) joined.add(region);
@@ -108,50 +107,18 @@ function deliveredSource(
   source        ,
   declaration                  ,
   input        ,
-  accepted            ,
 )                          {
-  const selected = applicationState.select((root) =>
-    snapshotForSource(root.data.sources, source, declaration, input),
-  );
-  let claims = 0;
-  const watchAccepted = Atom.make((get) => {
-    let seen = get.once(selected.atom);
-    get.subscribe(
-      selected.atom,
-      (now) => {
-        if (now === seen) return;
-        seen = now;
-        claims++;
-        accepted();
-      },
-      { immediate: false },
-    );
-  });
-  const sourceSnapshot = Atom.make((get) => {
+  return Atom.make((get) => {
     const sources = get(deliveredData.atom).sources;
     return Object.hasOwn(sources, source) ? (sources[source] ?? null) : null;
   }).pipe(
-    Atom.map((reading) =>
-      reading
+    Atom.map((reading)           => ({
+      ok: true,
+      snapshot: reading
         ? snapshotForSource({ [source]: reading }, source, declaration, input)
         : null,
-    ),
-  );
-
-  return Atom.make((get)            => {
-    get(watchAccepted);
-    // Re-check `claims` on each data delivery even when this source returned to its prior value.
-    get(deliveredData.atom);
-    return {
-      ok: true,
-      snapshot: get(sourceSnapshot),
-      claims,
-    };
-  }).pipe(
-    Atom.withEquality(
-      (a           , b           ) =>
-        a.snapshot === b.snapshot && a.claims === b.claims,
-    ),
+    })),
+    Atom.withEquality((a          , b          ) => a.snapshot === b.snapshot),
   );
 }
 
@@ -161,16 +128,13 @@ function producerOutput(
   scope             ,
   widget        ,
   contract        ,
-  hostOf                      ,
 )                          {
   let held           = NOTHING;
   let read         ;
   return Atom.make((get)               => {
     const published = readWidgetOutput(get, scope, widget);
     if (!published) return (held = NOTHING);
-    const host = hostOf();
-    const producerEl = host ? authoredElement(widget, host) : null;
-    if (producerEl && settledAway(get, producerEl)) return (held = NOTHING);
+    if (published.host && settledAway(get, published.host)) return (held = NOTHING);
     try {
       const outputs = registry[published.tag]?.outputs ?? {};
       const name = Object.keys(outputs).find(
@@ -241,8 +205,6 @@ export function seatInputReader(
   scope             ,
   attrs                                  ,
   input        ,
-  accepted            ,
-  hostOf                       = () => null,
 )                                  {
   const declaration = declaredInput(tag, input);
   const source = declaration.source ? (attrs[declaration.source] ?? null) : null;
@@ -254,9 +216,9 @@ export function seatInputReader(
     return () => ({ ok: false, error });
   }
   const bound = source
-    ? deliveredSource(source, declaration, input, accepted)
+    ? deliveredSource(source, declaration, input)
     : widget && declaration.reference
-      ? producerOutput(scope, widget, declaration.contract, hostOf)
+      ? producerOutput(scope, widget, declaration.contract)
       : null;
   let reported                      = null;
   let copied                                                    = null;

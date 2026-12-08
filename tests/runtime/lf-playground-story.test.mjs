@@ -61,10 +61,19 @@ const props = (state, children = defaultChildren) => ({
   children,
 });
 
+const settleKept = (s) => {
+  for (const { command } of [...s.pending])
+    if (command.name.startsWith("leaf/Kept")) s.resolve(command, Component.noop);
+};
 // Leaf delivers each recorded gesture, and a pause still running ends with the story.
 const settle = (s) => {
   for (const { command } of [...s.pending])
-    s.resolve(command, command.name.startsWith("leaf/") ? "admitted" : Component.noop);
+    s.resolve(
+      command,
+      command.name === "leaf/RecordAction" || command.name === "leaf/TakeBack"
+        ? "admitted"
+        : Component.noop,
+    );
 };
 
 /** @param {unknown} state @param {(s: any) => void} body */
@@ -98,6 +107,7 @@ test("an edit is recorded once input pauses, as one tune of the whole configurat
 test("a tune from elsewhere replaces only the fields this tab has no unrecorded edit in", () =>
   story(verbs(), (s) => {
     s.send(Message.Edited({ name: "title", value: "Typing" }));
+    settleKept(s);
     s.props((current) => ({
       ...current,
       state: verbs({ tune: { title: "Other tab", tone: "bold" } }),
@@ -113,6 +123,7 @@ test("an edit made while no tune can be recorded is recorded once one can", () =
     s.resolve(command(s, "PlaygroundPause"), Message.Paused());
     assert.ok(!names(s).includes("leaf/RecordAction"));
     assert.deepEqual(s.model.unsent, ["tone"]);
+    settleKept(s);
     s.props((current) => ({ ...current, state: verbs() }));
     s.send(Message.ReadTune());
     s.resolve(command(s, "PlaygroundPause"), Message.Paused());
@@ -136,7 +147,9 @@ test("a preset pressed while no tune can be recorded is recorded once one can", 
       props(verbs({ available: false }), presetChildren),
     );
     s.send(Message.PressedPreset({ index: 0 }));
+    settleKept(s);
     s.send(Message.Ended());
+    settleKept(s);
     assert.ok(!names(s).includes("leaf/RecordAction"));
     s.props((current) => ({
       ...current,
@@ -169,6 +182,7 @@ test("an edited configuration submits a replacement choice, recording its settin
     verbs({ choose: { values, instruction: "Build it." }, undoable: true }),
     (s) => {
       s.send(Message.Edited({ name: "tone", value: "bold" }));
+      settleKept(s);
       s.send(Message.Chose());
       const recorded = s.pending
         .filter(({ command }) => command.name === "leaf/RecordAction")
@@ -202,7 +216,9 @@ test("each edit a script sets holds, and setting the values held changes nothing
       }),
     );
     s.send(Message.SetValues({ values: { filters: "n" } }));
+    settleKept(s);
     s.send(Message.SetValues({ values: { filters: "na" } }));
+    settleKept(s);
     assert.equal(s.model.values.filters, "na");
     const before = s.model;
     s.send(Message.SetValues({ values: s.model.values }));
@@ -251,6 +267,7 @@ test("a preset applies fields and declared slices in one tune step and refuses u
       }),
     );
     s.send(Message.PressedPreset({ index: 0 }));
+    settleKept(s);
     s.send(Message.Ended());
     assert.deepEqual(command(s, "leaf/RecordAction").args.detail, {
       values: {
@@ -289,3 +306,46 @@ test("SettledSetup refuses unknown preset targets on field-only playgrounds and 
     ]);
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync));
+
+test("kept unsent edits are pruned once the recorded tune holds them", () =>
+  story(verbs(), (s) => {
+    s.send(Message.Edited({ name: "title", value: "Ridge note" }));
+    settleKept(s);
+    s.resolve(command(s, "PlaygroundPause"), Message.Paused());
+    settle(s);
+    s.props((current) => ({
+      ...current,
+      state: verbs({ tune: { title: "Ridge note", tone: "quiet" } }),
+      kept: { unsent: { title: "Ridge note" } },
+    }));
+    s.send(Message.ReadTune());
+    const clear = command(s, "leaf/Kept.set");
+    assert.equal(clear.args.value, undefined);
+  }));
+
+test("an unsent null slice value is kept and holds through a tune from elsewhere", () =>
+  story(verbs(), (s) => {
+    s.send(
+      Message.DeclaredSlices({
+        slices: { note: { default: "initial", editor: null } },
+      }),
+    );
+    s.send(Message.SetValues({ values: { note: null } }));
+    assert.deepEqual(command(s, "leaf/Kept.set").args.value, { note: null });
+    settleKept(s);
+    s.props((current) => ({
+      ...current,
+      state: verbs({ tune: { title: "Field note", tone: "bold" } }),
+    }));
+    s.send(Message.ReadTune());
+    assert.equal(s.model.values.note, null);
+  }));
+
+test("adopting another copy's kept edit updates values without starting a second pause", () =>
+  story(verbs(), (s) => {
+    s.props((current) => ({ ...current, kept: { unsent: { title: "Other copy" } } }));
+    s.send(Message.ReadTune());
+    assert.equal(s.model.values.title, "Other copy");
+    assert.deepEqual(s.model.unsent, ["title"]);
+    assert.ok(!names(s).includes("PlaygroundPause"));
+  }));

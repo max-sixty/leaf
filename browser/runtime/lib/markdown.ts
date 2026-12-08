@@ -355,26 +355,27 @@ export function placedMarkdownTokens(
     const from = map ? parserItem(starts, map[0]) : 0;
     const to = map ? parserItem(starts, map[1]) : source.length;
     if (!isPositionedInline(token)) {
-      const placed: PlacedToken | null =
-        token.map && (token.nesting === 1 || BLOCK_LEAVES.has(token.type))
-          ? {
-              token,
-              from,
-              to,
-              markers: token.lfSource?.markers?.map(([line, a, b]) => [
-                parserItem(starts, line) + a,
-                parserItem(starts, line) + b,
-              ]),
-              // A block of HTML shows the words its source draws (`htmlText`). The
-              // white space around them belongs to no word, and a caret just past it
-              // stands at the next block's first word, not at this block's end.
-              words: token.nesting
-                ? null
-                : token.type === "html_block"
-                  ? htmlText(token.content).text.trim()
-                  : token.content,
-            }
-          : null;
+      // Every block the parser maps is placed: an opening, a block it emits whole,
+      // and a link's definition, which the field's parser keeps (`tokenize`).
+      const placed: PlacedToken | null = token.map
+        ? {
+            token,
+            from,
+            to,
+            markers: token.lfSource?.markers?.map(([line, a, b]) => [
+              parserItem(starts, line) + a,
+              parserItem(starts, line) + b,
+            ]),
+            // A block of HTML shows the words its source draws (`htmlText`). The
+            // white space around them belongs to no word, and a caret just past it
+            // stands at the next block's first word, not at this block's end.
+            words: token.nesting
+              ? null
+              : token.type === "html_block"
+                ? htmlText(token.content).text.trim()
+                : token.content,
+          }
+        : null;
       if (placed) found.push(placed);
       if (token.type === "blockquote_open" || token.type === "list_item_open")
         open.push(placed);
@@ -850,8 +851,6 @@ function sourcePositions(markdown: MarkdownIt) {
 const linksOf = (env: unknown): MarkdownLinks | undefined =>
   (env as { links?: MarkdownLinks } | undefined)?.links;
 
-// The blocks the parser emits whole, with no opening and closing pair.
-const BLOCK_LEAVES = new Set(["fence", "code_block", "hr", "html_block"]);
 /** The blocks that hold no block, by the token that opens or is each. */
 export const LEAF =
   /^(?:paragraph_open|heading_open|fence|code_block|hr|table_open|html_block)$/;
@@ -969,8 +968,7 @@ export function makeMarkdown(
     let last: NativeToken | undefined;
     tokens.forEach((token, at) => {
       if (!token.map) return;
-      const whole = BLOCK_LEAVES.has(token.type);
-      if (token.nesting !== 1 && !whole) return;
+      if (token.nesting !== 1 && !LEAF.test(token.type)) return;
       const [start, end] = token.map;
       const gap = Math.max(0, start - drawn);
       token.attrSet("data-lf-gap", String(gap));
@@ -1098,6 +1096,9 @@ export function loadMarkdown(onError: ((error: unknown) => void) | null = null) 
       let parser = positioned.get(`${message} ${html}`);
       if (!parser) {
         parser = makeMarkdown(module, message, html);
+        // The field reads the lines a link's definition stands on from the block the
+        // parser reads it as, before it drops the definitions from its tokens.
+        parser.core.ruler.disable("strip_references");
         sourcePositions(parser);
         positioned.set(`${message} ${html}`, parser);
       }

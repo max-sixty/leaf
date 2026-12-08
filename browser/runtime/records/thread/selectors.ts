@@ -113,31 +113,31 @@ export function threadPart(
   return null;
 }
 
-// Each authored id that an adopted authored message island keeps (messages.js,
-// `islandChange`), mapped to its live container and document, so `messageHolding`
-// resolves the current live DOM node even after lazy widgets redraw inside the island.
+// Each authored id that an adopted authored message keeps (messages.js, `authoredChange`),
+// mapped to its inert parsed source box and document, so `messageHolding` resolves the
+// message owning an id and its authored element metadata even while no surface draws it.
 const keptMessageElements = new Map<
   string,
-  { container: Element; document: { thread: string; message: string } }
+  { sourceBox: Element; document: { thread: string; message: string } }
 >();
 export function keepMessageElement(
   id: string,
-  container: Element,
+  sourceBox: Element,
   document: { thread: string; message: string },
 ) {
   if (id && !keptMessageElements.has(id))
-    keptMessageElements.set(id, { container, document });
+    keptMessageElements.set(id, { sourceBox, document });
 }
-export function dropMessageElement(id: string, container: Element) {
-  if (keptMessageElements.get(id)?.container === container)
+export function dropMessageElement(id: string, sourceBox: Element) {
+  if (keptMessageElements.get(id)?.sourceBox === sourceBox)
     keptMessageElements.delete(id);
 }
-// Where an element an agent sent in a message stands, by its id: resolved live from
-// the adopted message container, so lazy widget swaps inside the message never leave
-// stale detached references behind.
+
+// Where an element an agent sent in a message stands, by its id: its authored element
+// from the adopted message source box and the thread/message that owns it.
 export function messageHolding(id: string) {
   const kept = keptMessageElements.get(id);
   if (!kept) return null;
-  const element = kept.container.querySelector(`[id="${CSS.escape(id)}"]`);
-  return element ? { element, ...kept.document } : null;
+  const element = kept.sourceBox.querySelector(`[id="${CSS.escape(id)}"]`);
+  return element ? { id, element, ...kept.document } : null;
 }

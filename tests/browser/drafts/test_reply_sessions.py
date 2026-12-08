@@ -22,7 +22,12 @@ from render_harness import (
     write,
 )
 
-from browser.threads import PANEL_REPLY, open_panel_thread, seed_panel_threads
+from browser.threads import (
+    PANEL_REPLY,
+    SEAT_DIFF,
+    open_panel_thread,
+    seed_panel_threads,
+)
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_checks import rendered, wait_until_ready
@@ -646,6 +651,45 @@ def test_send_follows_a_reply_composition_whose_diff_outlet_disappears(browser, 
         page.keyboard.press("Enter")
     reply = events_model.read_events(serve.page_dir)[-1]
     assert (reply["kind"], reply["parent"], reply["text"]) == ("reply", root, words)
+
+
+def test_a_reply_a_closed_disclosure_hides_dots_the_leaf_grey(browser, serve):
+    """A reply written in a patch's thread counts as put away while the disclosure
+    holding the patch is closed, and as open again once it opens."""
+    source = LONG_PAGE.replace(
+        "<p id='p3'>",
+        '<details id="fold" open><summary>The patch</summary>'
+        '<lf-diff id="patch" source="review-patch"></lf-diff></details><p id="p3">',
+    )
+    url = serve(source)
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
+    root = events_model.append_event(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Can this line return a different value?",
+            "anchor": {
+                "section": "patch",
+                "datum": '["app.py","new",1]',
+                "source": "review-patch",
+                "source_revision": source_revision(serve.page_dir, "review-patch"),
+            },
+        },
+    )["id"]
+    page = open_page(browser, url)
+    mark = page.locator(".lf-fp-leaf")
+    inline = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
+    write(inline.locator("leaf-text"), "An answer about that line.")
+    expect(mark).not_to_have_accessible_name(re.compile("draft unsent"))
+    summary = page.locator("#fold > summary")
+    summary.click()
+    expect(inline).to_be_hidden()
+    expect(mark).to_have_accessible_name(re.compile("1 draft unsent"))
+    summary.click()
+    expect(inline).to_be_visible()
+    expect(mark).not_to_have_accessible_name(re.compile("draft unsent"))
 
 
 @pytest.mark.parametrize("resolved, cleared", [(False, True), (True, False)])

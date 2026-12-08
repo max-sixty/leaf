@@ -275,7 +275,6 @@ function advance(
 
 
 
-
 // An admitted entry as the folds read it.
 const admittedEntry = (
   wire                                                       ,

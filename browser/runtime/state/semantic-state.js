@@ -99,9 +99,10 @@ export const projectDocument = applicationState.projectDocument;
 export const selectWidgets = applicationState.selectWidgets;
 export const attachApplicationPresentation = (region        ) =>
   presentation.attach(region);
-const widgetRegion = (widget        ) => `widget:${widget}:render`;
-export const attachWidgetPresentation = (widget        ) =>
-  presentation.attach(widgetRegion(widget));
+export const widgetRegion = (widget        , drawing                ) =>
+  drawing ? `widget:${widget}:render:${drawing}` : `widget:${widget}:render`;
+export const attachWidgetPresentation = (widget        , drawing                ) =>
+  presentation.attach(widgetRegion(widget, drawing));
 
 // The document-wide presenters, in registration order. `presentDocument` is what a
 // caller reaches for when it has changed something every region may be showing and has
@@ -261,7 +262,9 @@ export const whenDocumentPresented = () => pipeline.passed();
 export const whenApplicationPresented = () => presentation.whenCurrentPresented();
 export const applicationPresented = () => presentation.currentPresented();
 export const whenWidgetsPresented = (widgets                   ) =>
-  presentation.whenCurrentRegionsPresented(widgets.map(widgetRegion));
+  presentation.whenCurrentRegionsPresented(
+    widgets.map((widget) => widgetRegion(widget)),
+  );
 export const whenApplicationRegionsPresented = (
   regions                   ,
   current                ,
@@ -273,7 +276,7 @@ export const whenProjectionRegionsPresented = (
   current                ,
 ) =>
   whenApplicationRegionsPresented(
-    ["projection:chrome", ...widgets.map(widgetRegion)],
+    ["projection:chrome", ...widgets.map((widget) => widgetRegion(widget))],
     current,
   );
 export const watchPresentation = presentation.subscribe;

@@ -64,7 +64,8 @@
    Which obligation holds a node the user is in is the converse question, current location rather
    than membership (`obligationHolding`, records/current-target.js). It reads every placed
    obligation, and also falls back to an obligation's unique context. */
-import { elementById, leafSurface } from "../../readings/passages.js";
+import { MESSAGE_BODY } from "../../base/ui-marks.js";
+import { elementById, leafSurface, pageDocument } from "../../readings/passages.js";
 import { sourceParentsOf,                    } from "../../readings/authored-tree.js";
 import { queuesAtom,                       } from "../../state/queue-api.js";
 import { documentChangesAtom, selectPart } from "../../state/semantic-state.js";
@@ -110,8 +111,9 @@ export function readObligations(
   const page = get(obligationsAtom);
   if (region === undefined) return page;
   get(documentChangesAtom);
-  const all = heldBy(get, region, page);
-  const { items: user, pagePlaces, livePlaces } = userBy(get, region);
+  const root = regionNode(region);
+  const all = heldBy(get, region, page, root);
+  const { items: user, pagePlaces, livePlaces } = userBy(get, region, root);
   let places                                      = null;
   return {
     phase: page.phase,
@@ -132,7 +134,10 @@ export function readObligations(
       }
       for (const item of all) {
         if (scoped.has(item.id)) continue;
-        const at = obligationSource(item);
+        const at =
+          item.thread !== null
+            ? messageElementIn(item.source.id, region, root)
+            : obligationSource(item);
         if (at) scoped.set(item.id, at);
       }
       return (places = scoped);
@@ -140,7 +145,7 @@ export function readObligations(
     // Read when asked, so a widget that doesn't ask doesn't draw again as the captured
     // widgets change.
     get asks() {
-      return asks(get, region);
+      return asks(get, region, root);
     },
   };
 }
@@ -148,9 +153,17 @@ export function readObligations(
 const NOWHERE = Object.freeze({ source: null, context: null, node: null });
 
 // The element a widget's obligation answers at, whose commands answer it, and nothing
-// for any other kind's.
-export const obligationSource = (item                                     ) =>
-  item?.source.kind === "widget" ? elementById(item.source.id) : null;
+// for any other kind's. A page widget has one element in the document; a message widget
+// can be drawn in several surfaces at once, so callers name the drawing (`scope`) and
+// receive null without one.
+export const obligationSource = (
+  item                                     ,
+  scope                 ,
+) => {
+  if (item?.source.kind !== "widget") return null;
+  if (item.thread === null) return elementById(item.source.id);
+  return scope ? elementById(item.source.id, scope) : null;
+};
 
 // Where a widget's obligation stands: its source, the context its prompt names, and the
 // node that stands for it, which is the context unless another obligation of the
@@ -159,10 +172,16 @@ export const obligationSource = (item                                     ) =>
 export function obligationPlace(
   item                                     ,
   { contexts }                                  ,
+  scope                 ,
 ) {
   if (item?.source.kind !== "widget") return NOWHERE;
-  const source = obligationSource(item);
-  const context = elementById(item.prompt.target);
+  const source = obligationSource(item, scope);
+  const context =
+    item.thread === null
+      ? elementById(item.prompt.target)
+      : scope
+        ? elementById(item.prompt.target, scope)
+        : null;
   const sharing = contexts.get(item.prompt.target);
   const shared = Boolean(
     sharing && (sharing.size > 1 || (sharing.size === 1 && !sharing.has(item.id))),
@@ -184,8 +203,25 @@ export function obligationsByRegion(
   regions                 ,
   items                             ,
 ) {
-  const filed = filedAbove(items.filter(live), obligationSource);
-  return new Map(regions.map((region) => [region, filed.get(region) ?? []]));
+  const liveItems = items.filter(live);
+  const filed = filedAbove(
+    liveItems.filter((item) => item.thread === null),
+    obligationSource,
+  );
+  const inMessages = liveItems.filter((item) => item.thread !== null);
+  return new Map(
+    regions.map((region) => {
+      const onPage = filed.get(region) ?? [];
+      if (!inMessages.length) return [region, onPage];
+      const root = regionNode(region);
+      const msgs = inMessages.filter((item) =>
+        Boolean(messageElementIn(item.source.id, region, root)),
+      );
+      if (!msgs.length) return [region, onPage];
+      const held = new Set([...onPage, ...msgs]);
+      return [region, liveItems.filter((item) => held.has(item))];
+    }),
+  );
 }
 
 // The inventory's live widget obligations, those of the page's markup and those of a
@@ -213,7 +249,8 @@ function queueItemPagePlace(get          , item                  )              
     return null;
   }
   if (item.kind === "widget") {
-    const mounted = obligationSource(record);
+    const page = pageDocument();
+    const mounted = messageElementIn(record.source.id, page, page);
     if (mounted?.isConnected && !leafSurface(mounted)) return mounted;
   }
   return resolveThreadPlace(get, threadNamed(item.thread, get(threadStateAtom)));
@@ -276,6 +313,32 @@ const filedOnUser = pageFiling((get) => {
   return { regions, places };
 });
 
+const regionNode = (region              )                            => {
+  if (typeof region === "string") return elementById(region);
+  if ("tag" in region) return region.attrs.id ? elementById(region.attrs.id) : null;
+  return region instanceof Element || region instanceof Document ? region : null;
+};
+
+const messageElementIn = (
+  id        ,
+  region              ,
+  root                           ,
+) => {
+  const first = elementById(id);
+  if (!first) return null;
+  if (nodeInRegion(first, region)) return first;
+  if (root instanceof Element && root.closest(MESSAGE_BODY)) {
+    const found = elementById(id, root);
+    return found && nodeInRegion(found, region) ? found : null;
+  }
+  const bodies = (root ?? document).getElementsByClassName(MESSAGE_BODY.slice(1));
+  for (const body of bodies) {
+    const found = body.querySelector(`[id="${CSS.escape(id)}"]`);
+    if (found && nodeInRegion(found, region)) return found;
+  }
+  return null;
+};
+
 // Actionable On Me obligations held by `region` in the queue's `on_user` order, with
 // page-wide authored places plus any live mounted message widgets inside `region`,
 // deduplicated by obligation identity (preferring the authored-page anchor where both sit
@@ -283,6 +346,7 @@ const filedOnUser = pageFiling((get) => {
 function userBy(
   get          ,
   region              ,
+  root                           ,
 )
 
 
@@ -294,9 +358,8 @@ function userBy(
   const inMessages                                                     = [];
   for (const item of queue) {
     if (item.kind !== "widget" || item.thread === null) continue;
-    const mounted = obligationSource(item.obligation);
-    if (mounted && nodeInRegion(mounted, region))
-      inMessages.push({ obligation: item.obligation, place: mounted });
+    const mounted = messageElementIn(item.obligation.source.id, region, root);
+    if (mounted) inMessages.push({ obligation: item.obligation, place: mounted });
   }
   if (!inMessages.length) return { items: onPage, pagePlaces, livePlaces: null };
   const held = new Set                  (onPage);
@@ -315,11 +378,16 @@ function userBy(
 }
 
 // The live widget obligations of `page.all` that `region` holds, in its order.
-function heldBy(get          , region              , page                 ) {
+function heldBy(
+  get          ,
+  region              ,
+  page                 ,
+  root                           ,
+) {
   const { all } = page;
   const onPage = lookupRegion(filedOnPage(all, readPageSourceIndex(get)), region, NONE);
   const inMessages = placed(all).inMessages.filter((item) =>
-    nodeInRegion(obligationSource(item), region),
+    Boolean(messageElementIn(item.source.id, region, root)),
   );
   if (!inMessages.length) return onPage;
   const held = new Set([...onPage, ...inMessages]);
@@ -341,6 +409,6 @@ const askingOnPage = pageFiling((get) => {
 });
 
 // Whether `region`'s markup holds a widget that asks the user something.
-const asks = (get          , region              ) =>
+const asks = (get          , region              , root                           ) =>
   hasRegion(get(askingOnPage), region) ||
-  get(askingAtom).inMessages.some((id) => nodeInRegion(elementById(id), region));
+  get(askingAtom).inMessages.some((id) => Boolean(messageElementIn(id, region, root)));

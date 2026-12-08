@@ -278,9 +278,8 @@ export function createPanelThreadController({
     };
   }
 
-  // On draws each message its cards ask in, in the card's outlet, aside from the
-  // conversation: a thread the page shows keeps the message's widgets (messages.js,
-  // `HOLDS`).
+  // On draws each message its cards ask in, in the card's outlet, with its live widgets
+  // backed by the shared `WidgetState` atom.
   function nominateAsked(collection                   , parts                 ) {
     const expected = getNomination();
     const view = stage.querySelector             (".lf-fp-view");
@@ -446,11 +445,10 @@ export function createPanelThreadController({
       const part = [openView(), head, replyOutlet].find((at) => at && under(node, at));
       const thread = part && openIn(part);
       if (thread) return placedThread(get, thread.id)?.place ?? null;
-      const id = under(node, stage)
-        ? closestAcross(node, ON_CARD)?.getAttribute("data-lf-obligation-id")
-        : null;
+      const card = under(node, stage) ? closestAcross(node, ON_CARD) : null;
+      const id = card?.getAttribute("data-lf-obligation-id");
       const record = id ? readObligations(get).byId.get(id) : null;
-      return record ? obligationPlace(record, get(obligationsAtom)).node : null;
+      return record ? obligationPlace(record, get(obligationsAtom), card).node : null;
     },
     { beside: true },
   );
@@ -652,9 +650,6 @@ export function createPanelThreadController({
       // The view makes room for the agent's answer to the user's last turn itself
       // (the growth under **Opened**), so the reader hands it over at once.
       answersAtOnce: true,
-      // The view's only message parts are On Me's cards, which stand aside from
-      // the conversation (messages.js, `HOLDS`).
-      messagesAside: true,
       // A reader the page's package registers later takes the thread open here, and
       // the user's place in it where they were in the panel, read before the panel's
       // reader, and the message they were on, goes. The thread moves where the user

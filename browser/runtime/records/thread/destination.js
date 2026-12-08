@@ -19,8 +19,7 @@
    A registered primary reader is asked first. Its `open(key, request)` may decline,
    returning false: Leaf's own chrome, the floating panel, declines a thread about a
    passage under the cards choice, which opens beside its passage, and takes it under
-   the panel's (panel/panel-thread-controller.ts, `reveal`). A message whose widgets the primary holds
-   goes there even where it declines (messages.js, `authoredHolders`). A part the
+   the panel's (panel/panel-thread-controller.ts, `reveal`). A part the
    primary declined uses the page's nearest drawing of its thread: the outlet a widget
    seats it in (surfaces.js, `surfaceFocusTarget`), whose Resolved disclosure opens for
    a resolved thread; then a page preview. A message
@@ -132,7 +131,7 @@ import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { renderedUnder, closestAcross } from "../../lib/shadow-tree.js";
 import { deleted, editable } from "../../state/thread/model.js";
 import { openMessageEditIn } from "./message-edit.js";
-import { authoredHolder } from "./messages.js";
+import { elementById } from "../../readings/passages.js";
 import { drawnThreadId, THREAD } from "./selectors.js";
 import { placedThread } from "./placement.js";
 import { createStateAtom,                readAtom } from "../../base/state-atom.js";
@@ -397,10 +396,6 @@ export function createThreadDestinations({
       if (focus === false) notify();
       else intent.handoff(notify);
     };
-    // A message whose widgets the primary reader holds is reached there, in whichever
-    // of its views draws it, though the reader declines to show the thread.
-    const holder = part === "message" ? authoredHolder(id) : null;
-    const drawn = Boolean(selected && holder && renderedUnder(holder, selected.owner));
     // Whether the thread is on a part its widget hasn't drawn, or has drawn where the
     // page doesn't show it, as in a file the user closed or a line a diff's search
     // hides, so travel has the widget show the part (`onPage`, `inPrimary`).
@@ -463,7 +458,7 @@ export function createThreadDestinations({
       // Decline is synchronous, leaving `lastResort` and any standing primary view
       // unchanged, so the page's drawing opens in the gesture's own task (`onPage`),
       // and a fallback to `last` transitions directly.
-      if (result === false && !drawn) {
+      if (result === false) {
         ended();
         return mayPresent() ? DECLINED : null;
       }
@@ -471,7 +466,7 @@ export function createThreadDestinations({
       else if (!holds) lastResort.delete(thread.key);
       // The reader shows the thread, so the card standing beside another thread's
       // passage goes, in the same task, and one thread stands open.
-      if (result !== false && preview) intent.handoff(preview.close);
+      if (preview) intent.handoff(preview.close);
       // A route that travels brings the passage into view after the reader's view
       // (below); the widget starts drawing its part in the gesture's own task, as on
       // the page (`onPage`), so a search that hid it gives way to this gesture rather
@@ -479,12 +474,7 @@ export function createThreadDestinations({
       // back to the page once the page draws it (`returnToPage`), so its part is
       // drawn only after the user lands in the reader's view, which hands that
       // return the reply they are writing.
-      if (
-        result !== false &&
-        navigationStep &&
-        !lastResort.has(thread.key) &&
-        partUndrawn()
-      )
+      if (navigationStep && !lastResort.has(thread.key) && partUndrawn())
         void revealThread(id, intent);
       const ready =
         result && typeof result === "object" && "then" in result ? result : null;
@@ -834,26 +824,31 @@ export function createThreadDestinations({
   ) {
     const held = placedAt(readAtom, id)?.messageTarget;
     if (!held) return null;
-    const { message, element } = held;
+    const { message } = held;
     const shown = await openPageThread(message, {
       part: "message",
       focus: false,
       travel: false,
       intent,
     });
-    if (!shown || !element.isConnected) return null;
+    const resolveTarget = () =>
+      (shown ? elementById(held.id, shown) : null) ?? elementById(held.id);
+    const element = shown ? resolveTarget() : null;
+    if (!shown || !element?.isConnected) return null;
     const arrived = await arrive(
-      () =>
-        element.isConnected
+      () => {
+        const live = resolveTarget();
+        return live?.isConnected
           ? {
-              where: element,
-              focus: element,
-              scroll: [{ at: element, block: "nearest" }],
+              where: live,
+              focus: live,
+              scroll: [{ at: live, block: "nearest" }],
             }
-          : null,
+          : null;
+      },
       { intent },
     );
-    return arrived ? element : null;
+    return arrived ? resolveTarget() : null;
   }
 
   // Where a thread holds the user's draft `context`, with its box ready for the caret:

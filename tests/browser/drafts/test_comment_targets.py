@@ -26,6 +26,7 @@ from render_harness import (
 from browser.drafts import (
     choose_comment_target,
 )
+from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_checks import rendered
 
@@ -423,25 +424,56 @@ def test_a_draft_stays_with_its_subject_where_threads_lists_it(browser, serve):
 
 def test_a_put_away_draft_dots_the_leaf_grey(browser, serve):
     """Where no thread has news, a draft the user put away dots the leaf grey, and a
-    press on the leaf opens Threads, where Drafts lists it."""
-    page = open_page(browser, serve(LONG_PAGE))
+    press on the leaf opens Threads, where Drafts lists it. A draft whose box stands
+    open, a comment's or a reply's, is not put away, so writing in it dots nothing."""
+    page = open_page(browser, serve(LONG_PAGE, anchored=[("p41", "Paragraph 41.")]))
     field = page.locator(".lf-fab-input")
     mark = page.locator(".lf-fp-leaf")
     dot = mark.locator(".lf-fp-news-dot")
     expect(dot).to_be_hidden()
     choose_comment_target(page, "#p9")
     write(field, "About the ninth paragraph.")
+    expect(dot).to_be_hidden()
     page.keyboard.press("Escape")
     expect_panel_says(page, "Draft kept")
     expect(dot).to_be_visible()
     expect(dot).to_have_attribute("data-lf-drafts", "")
     expect(mark).to_have_accessible_name(re.compile("1 draft unsent"))
 
+    # A reply written in an open card counts only once the card puts it away.
+    page.locator('[data-lf-margin-for="p41"] .lf-margin-marker').click()
+    reply = page.locator(".lf-margin-preview .lf-page-thread leaf-text")
+    expect(reply).to_be_focused()
+    write(reply, "A reply in an open card.")
+    expect(mark).to_have_accessible_name(re.compile("1 draft unsent"))
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-margin-preview")).not_to_be_visible()
+    expect(mark).to_have_accessible_name(re.compile("2 drafts unsent"))
+
+    # Opening a put-away draft's box takes it off the count again: the reply in the
+    # panel's view of its thread, and the comment in its own box.
+    root = next(
+        event["id"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    )
+    view = open_panel_thread(page, root)
+    expect(mark).to_have_accessible_name(re.compile("1 draft unsent"))
+    page.locator(".lf-fp-exit").click()
+    expect(view).not_to_be_visible()
+    expect(mark).to_have_accessible_name(re.compile("2 drafts unsent"))
+    page.locator('.lf-margin-face[data-lf-kinds="draft"]').click()
+    expect(field).to_be_focused()
+    expect(mark).to_have_accessible_name(re.compile("1 draft unsent"))
+    page.keyboard.press("Escape")
+    expect(mark).to_have_accessible_name(re.compile("2 drafts unsent"))
+
     mark.click()
     expect(page.locator(".lf-floating-panel")).to_have_attribute(
         "data-lf-open", "threads"
     )
-    expect(page.locator(".lf-fp-draft")).to_have_count(1)
+    expect(page.locator(".lf-fp-draft")).to_have_count(2)
 
 
 def test_a_draft_stands_in_the_margin_where_it_is_about(browser, serve):

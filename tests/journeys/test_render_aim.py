@@ -482,6 +482,7 @@ def test_open_draft_retains_words_when_responsive_layout_hides_its_target(
             expect(field).to_be_focused()
             words = "A reply about " + target
             write(field, words)
+            page.keyboard.press("ArrowLeft")
             rendered(page)
         assert _draft_in_view(page, words, field)
         for width in (480, 1200):
@@ -494,7 +495,7 @@ def test_open_draft_retains_words_when_responsive_layout_hides_its_target(
                 panel_field = page.locator(".lf-fp-field leaf-text")
                 expect(page.locator(".lf-fp-view")).to_have_count(1)
                 expect(panel_field).to_be_focused()
-                assert panel_field.evaluate("el => el.selectionStart") == len(words)
+                assert panel_field.evaluate("el => el.selectionStart") == len(words) - 1
                 assert _draft_in_view(page, words, panel_field)
                 continue
             expect(field).to_have_js_property("value", words)
@@ -515,7 +516,7 @@ def test_open_draft_retains_words_when_responsive_layout_hides_its_target(
                     # writing with their caret and undo history.
                     expect(page.locator(".lf-fp-view")).to_have_count(0)
                     expect(field).to_be_focused()
-                    assert field.evaluate("el => el.selectionStart") == len(words)
+                    assert field.evaluate("el => el.selectionStart") == len(words) - 1
                 assert _draft_in_view(page, words, field)
 
 

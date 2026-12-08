@@ -146,7 +146,7 @@ import {
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
-import { afterCommit, noop, strictRef } from "/runtime/lib/effect-helpers.js";
+import { noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { ensureSyntaxLanguage } from "/runtime/lib/syntax-tokens.js";
@@ -1982,45 +1982,42 @@ const Connect = Mount.makeStream(
         );
 
         yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
-          Effect.andThen(
-            afterCommit,
-            Effect.sync(() => {
-              const was = current;
-              current = next;
-              const settled = ({
-                path,
-                coordinate,
-                opening,
-              }
+          Effect.sync(() => {
+            const was = current;
+            current = next;
+            const settled = ({
+              path,
+              coordinate,
+              opening,
+            }
 
 
 
-               ) => {
-                const file = next.files.find((file) => file.path === path);
-                if (!file || !file.textual) return true;
-                if (!file.loaded || file.filtered || (opening && !file.open))
-                  return false;
-                if (!coordinate) return true;
-                return (
-                  Boolean(lineNode(path, coordinate)) ||
-                  !expansionForLine(file.parsed, coordinate)
-                );
-              };
-              for (const reveal of revealing.filter(settled)) {
-                revealing.splice(revealing.indexOf(reveal), 1);
-                reveal.done();
-              }
-              const seating = (files                        ) =>
-                files
-                  .filter((file) => !file.filtered)
-                  .map(
-                    (file) =>
-                      `${file.path}\t${file.open && file.loaded}\t${file.expanded}`,
-                  )
-                  .join("\n");
-              if (seating(was.files) !== seating(next.files)) layoutChanged(host);
-            }),
-          ),
+             ) => {
+              const file = next.files.find((file) => file.path === path);
+              if (!file || !file.textual) return true;
+              if (!file.loaded || file.filtered || (opening && !file.open))
+                return false;
+              if (!coordinate) return true;
+              return (
+                Boolean(lineNode(path, coordinate)) ||
+                !expansionForLine(file.parsed, coordinate)
+              );
+            };
+            for (const reveal of revealing.filter(settled)) {
+              revealing.splice(revealing.indexOf(reveal), 1);
+              reveal.done();
+            }
+            const seating = (files                        ) =>
+              files
+                .filter((file) => !file.filtered)
+                .map(
+                  (file) =>
+                    `${file.path}\t${file.open && file.loaded}\t${file.expanded}`,
+                )
+                .join("\n");
+            if (seating(was.files) !== seating(next.files)) layoutChanged(host);
+          }),
         );
       }),
     ),
@@ -2178,10 +2175,7 @@ const Present = Mount.makeStream(
         show(args);
         Queue.offerUnsafe(queue, DiffMessage.DrewFiles());
         yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
-          Effect.andThen(
-            afterCommit,
-            Effect.sync(() => show(next)),
-          ),
+          Effect.sync(() => show(next)),
         );
       }),
     ),

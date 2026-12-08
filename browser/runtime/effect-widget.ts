@@ -308,7 +308,7 @@ const ContributeMount = Mount.makeStream(
   { args: ContributeArgsSchema },
   (
     node: Element,
-    args: Contributed,
+    _args: Contributed,
     changes: Stream.Stream<Contributed>,
   ): Stream.Stream<any, never, Scope.Scope | Renderer.Refs> =>
     Stream.callback((queue: any) =>
@@ -452,13 +452,7 @@ const ContributeMount = Mount.makeStream(
             watched?.stop();
           }),
         );
-        state(args);
-        yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
-          Effect.andThen(
-            afterCommit,
-            Effect.sync(() => state(next)),
-          ),
-        );
+        yield* Stream.runForEach(changes, (next) => Effect.sync(() => state(next)));
       }),
     ),
 );

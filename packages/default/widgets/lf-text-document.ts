@@ -1537,10 +1537,9 @@ class Readings {
   }
 
   // Each draw of the root hands the Mount its args. A new value to draw starts `show`.
-  // A new value the view names, which `show` sent (`Drew`), is being drawn in the draw
-  // that hands it over, so the rows `show` prepared for it are written here, beside its
-  // marks, the frame's wait for the text it now holds starts here (`followFrame`), and
-  // `settle` runs once the draw has committed.
+  // A new value the view names, which `show` sent (`Drew`), reaches `follow` in the task
+  // that committed its marks: the rows `show` prepared are written here, `followFrame`
+  // starts the frame's load wait, and `settle` stamps and measures them.
   follow(args: ReadingArgs) {
     const first = this.seen === null;
     const { value, drawn } = args;
@@ -1553,7 +1552,7 @@ class Readings {
           failSoft(this.host, error, textOf(drawn ?? null));
         }
       this.followFrame(drawn);
-      if (!first) queueMicrotask(() => this.settle(drawn));
+      if (!first) this.settle(drawn);
     }
     if (first || value !== this.seen?.value) void this.show(args);
     this.seen = args;

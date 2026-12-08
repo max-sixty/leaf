@@ -131,7 +131,7 @@ import {
   pressAttributes,
   radioGroup,
 } from "/runtime/lib/controls.js";
-import { afterCommit, noop, strictRef } from "/runtime/lib/effect-helpers.js";
+import { noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionSvg, iconSvg } from "/runtime/lib/icon-paths.js";
 import { keeps } from "/runtime/lib/keeps.js";
@@ -1822,23 +1822,20 @@ const ViewPicture = Mount.makeStream(
         );
         prepare();
         yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
-          Effect.andThen(
-            afterCommit,
-            Effect.sync(() => {
-              args = next;
-              if (!committed) return;
-              const view = next.view;
-              const same =
-                view === applied ||
-                (view !== null &&
-                  applied != null &&
-                  view.width === applied.width &&
-                  view.x === applied.x &&
-                  view.y === applied.y);
-              if (!same) fit(committed);
-              mark();
-            }),
-          ),
+          Effect.sync(() => {
+            args = next;
+            if (!committed) return;
+            const view = next.view;
+            const same =
+              view === applied ||
+              (view !== null &&
+                applied != null &&
+                view.width === applied.width &&
+                view.x === applied.x &&
+                view.y === applied.y);
+            if (!same) fit(committed);
+            mark();
+          }),
         );
       }),
     ),
@@ -2084,14 +2081,11 @@ const ConnectTrace = Mount.makeStream(
         );
         show(args, null);
         yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
-          Effect.andThen(
-            afterCommit,
-            Effect.sync(() => {
-              const previous = args;
-              args = next;
-              show(next, previous);
-            }),
-          ),
+          Effect.sync(() => {
+            const previous = args;
+            args = next;
+            show(next, previous);
+          }),
         );
       }),
     ),
@@ -2102,22 +2096,18 @@ const isRecording = (value         )                     =>
   typeof value === "object" && value !== null && "archive" in value;
 
 // Saved trees replace each other under their archive phase identity, and the reader's
-// place in each is kept through empty frames and returns. The Mount stands on the
-// tree's clock, which comes before its rows, so it hears a new checkpoint as the draw
-// patches the clock, while the rows still show the checkpoint the reader leaves: it says
-// that subject is leaving then, and the new one showing once the draw has committed.
+// place in each is kept through empty frames and returns. Each committed checkpoint
+// announces the subject switch to reading continuity (`showReadingSubject`).
 const ShowSubject = Mount.make(
   "ShowTraceTree",
   { args: { subject: Schema.NullOr(Schema.String) } },
-  (clock             , { subject }, changes) =>
+  (clock             , _initial, changes) =>
     Effect.gen(function* () {
       const tree = clock.closest("details");
       if (!tree) return Component.noop;
-      showReadingSubject(tree, subject)();
-      yield* Stream.runForEach(Stream.drop(changes, 1), (next) => {
-        const shown = showReadingSubject(tree, next.subject);
-        return Effect.andThen(afterCommit, Effect.sync(shown));
-      });
+      yield* Stream.runForEach(changes, ({ subject }) =>
+        Effect.sync(() => showReadingSubject(tree, subject)),
+      );
       return Component.noop;
     }),
 );
@@ -2155,7 +2145,7 @@ const HoldTravel = Mount.makeStream(
           });
         if (yield* reached(initial)) return;
         yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
-          Effect.andThen(afterCommit, Effect.asVoid(reached(next))),
+          Effect.asVoid(reached(next)),
         );
       }),
     ),

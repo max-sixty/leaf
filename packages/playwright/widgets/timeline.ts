@@ -33,7 +33,6 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { afterCommit } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { textWidth as measure } from "/runtime/lib/text-width.js";
@@ -1052,15 +1051,11 @@ export const FollowTimeline = Mount.makeStream(
           }),
         );
         measureBox();
-        follow();
-        yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
-          Effect.andThen(
-            afterCommit,
-            Effect.sync(() => {
-              args = next;
-              follow();
-            }),
-          ),
+        yield* Stream.runForEach(changes, (next) =>
+          Effect.sync(() => {
+            args = next;
+            follow();
+          }),
         );
       }),
     ),

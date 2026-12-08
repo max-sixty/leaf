@@ -27,7 +27,8 @@ export const strictRef =    (guard                                ) =>
  *  arrive, before the draw they cause commits, and a wake from outside the view, as
  *  `HoldReading`'s, hears no commit; both wait on this Effect first. Effect UI hands
  *  a Mount each later draw's args only once that draw has committed
- *  (`internal/mountRun.js`, `schedule`), so a Mount's `changes` need no wait.
+ *  (`internal/mountRun.js`, `schedule`), and `refs.lookup` resolves after any pending
+ *  flush (`internal/refs.js`), so neither needs a wait.
  *  `Renderer.onFlush` (Effect-TS/effect#11577) reports each flush's commit,
  *  but a hook added during a flush joins the next one and a flush that writes nothing
  *  calls none, so a wait for the draw under way still needs this (not filed). */

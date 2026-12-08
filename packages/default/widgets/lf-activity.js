@@ -492,12 +492,13 @@ export const Activity = Html.component({
         return h.span.class("lf-activity-target").children(row.label ?? "");
       const fragment = `#${encodeURIComponent(row.widget)}`;
       const href = live.has(fragment) ? fragment : undefined;
-      // A row whose widget has gone keeps focus: a link without `href` takes focus
-      // only through `tabindex`.
+      // A focused row keeps focus as its widget goes or returns: a link without `href`
+      // takes focus only through `tabindex`, and a link gaining `href` would lose focus
+      // in the draw that drops its `tabindex`, so a linked row holds `tabindex="0"`.
       return h.a
         .class("lf-activity-target")
         .attr("data-lf-carry", `row-${row.id}`)
-        .attr("tabindex", href ? undefined : "-1")
+        .attr("tabindex", href ? "0" : "-1")
         .attr("href", href)
         .prop("lfPreview", rowTime)
         .children(row.label ?? "");

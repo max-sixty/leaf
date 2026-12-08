@@ -45,8 +45,7 @@ const version = (name) =>
 /** The registry's language names, the vocabulary `page check` accepts. */
 const registry = () =>
   JSON.parse(readFileSync(path.join(root, assets, "registry.json"), "utf8"));
-const languageDeclarations = () => registry().$languages;
-const languages = () => languageDeclarations().names;
+const languages = () => registry().$languages.names;
 const seriesColors = () =>
   Array.from(
     { length: registry().$series.steps },

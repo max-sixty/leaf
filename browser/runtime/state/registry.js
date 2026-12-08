@@ -46,7 +46,7 @@ export function adoptRegistry(declarations                 ) {
 // editor chooses its Markdown mode by it, so a filename means the same language in both.
 // Still a declaration — the rule that nothing is inferred is about source *text*, which
 // no path is.
-export const langForPath = (path        ) => {
+export const langForPath = (path        )                     => {
   const filename = path.slice(path.lastIndexOf("/") + 1);
   const dot = filename.lastIndexOf(".");
   return dot < 0

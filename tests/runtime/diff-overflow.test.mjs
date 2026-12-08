@@ -11,8 +11,8 @@ test("a diff wraps the files the page's language table calls Markdown, and plain
   // A page whose packages call another extension Markdown, and take `md` away.
   adoptRegistry({
     $languages: {
-      names: [],
-      paths: { markdown: "markdown", mdx: "markdown", md: "text" },
+      names: ["markdown"],
+      paths: { markdown: "markdown", mdx: "markdown" },
     },
   });
   assert.equal(overflowFor("docs/a.mdx", null), "wrap");

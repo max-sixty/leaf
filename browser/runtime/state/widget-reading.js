@@ -39,8 +39,8 @@ export const undoCandidates = (
 // A widget's reading as the immutable `state` prop Leaf hands a widget through its
 // seat (host/widget-seat.js): each declared verb's folded state,
 // with whether the user may act on it now (`available`), the reason they may not where
-// Leaf has one to give (`unavailable`), and whether `lf-undo` would take back the action
-// in force (`undoable`), which a verb holding a state for each unit says on each unit. A
+// Leaf has one to give (`unavailable`), and whether the action in force can be withdrawn
+// (`undoable`), which a verb holding a state for each unit says on each unit. A
 // verb the agent writes reads as one the user may neither act on nor take back.
 const widgetState = ({ state, actions }               )              =>
   immutable(

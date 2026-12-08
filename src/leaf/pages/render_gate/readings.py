@@ -525,8 +525,9 @@ def drawn_height_advice(page) -> list[Finding]:
 
 
 def preview_shift_advice(page) -> list[Finding]:
-    """Advice naming each page-local `<form method="dialog">` whose controls shift
-    their bar or sibling candidate controls when toggled at the desktop viewport
+    """Advice naming each page-local control group (`<form method="dialog">` or authored
+    `button[aria-pressed]` bar) whose controls shift their bar, resize the pressed
+    control, or move sibling candidate controls when toggled at the desktop viewport
     (`render-checks/preview-shift.js`).
 
     Run last in the desktop sweep, because toggling controls can mutate page-local

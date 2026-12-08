@@ -1,4 +1,5 @@
-Use `lf-playground` when the user compares live candidates, tunes a configuration, or
+Use `lf-playground` when the user compares live candidates (including a simulation whose
+states or views the reader switches beside the choice), tunes a configuration, or
 does both. Put it in the `lf-group` whose `label` asks the question
 (`references/authoring-on-me.md`, "On the page"), and give it room with
 `data-width="available"` (or place the group as a workspace body;

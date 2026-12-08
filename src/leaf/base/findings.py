@@ -393,13 +393,19 @@ def _drawn_height(at: str, v: dict) -> str:
 def _preview_shift(at: str, v: dict) -> str:
     label = f" ({v['label']!r})" if v["label"] else ""
     control = v["control"]
+    shared_anchor = " in " in at and control.endswith(at[at.index(" in ") :])
     subject = (
         f"{control}{label}"
-        if control.endswith(f" in {at}")
+        if control.endswith(f" in {at}") or shared_anchor
         else f"{control}{label} in {at}"
     )
-    head = f"switching {subject} moved {v['moved']} {v['direction']} {v['px']}px"
-    if v.get("in_bar") and v["direction"] in ("left", "right"):
+    resized = v["direction"] in ("wider", "narrower", "taller", "shorter")
+    head = (
+        f"switching {subject} made it {v['direction']} by {v['px']}px"
+        if resized
+        else f"switching {subject} moved {v['moved']} {v['direction']} {v['px']}px"
+    )
+    if resized or (v.get("in_bar") and v["direction"] in ("left", "right")):
         return (
             f"{head}; keep control sizes constant across states"
             " (page-layout.md, Space for changing text)"

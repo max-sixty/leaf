@@ -1,11 +1,13 @@
-/* Layout shift caused by switching page-local preview controls (`<form method="dialog">`).
+/* Layout shift caused by switching page-local preview controls.
  *
  * Authored previews often toggle between states of different heights or widths inside a
- * `<form method="dialog">`, moving toolbar controls under the user's aim or jumping
+ * `<form method="dialog">` or an authored `button[aria-pressed]` bar, moving toolbar
+ * controls under the user's aim, resizing the pressed control in place, or jumping
  * candidate radios beside the preview. The render gate steps through each eligible
  * control at the desktop viewport after the width sweep, holding window scroll constant
  * and comparing viewport boxes just before and after each toggle with the same carry
- * rule (`carriedBy` in `runtime/lib/rect.js`) that `tests/shift_watch.js` uses.
+ * rule (`carriedBy` in `runtime/lib/rect.js`) that `tests/shift_watch.js` uses, plus the
+ * pressed control's own size change.
  *
  * Direct rect diffing is used instead of `PerformanceObserver("layout-shift")` because
  * Firefox and WebKit emit no `layout-shift` entries and Chromium marks shifts within
@@ -17,7 +19,7 @@
  * Content below the preview may move, as `browser/AGENTS.md` ("Controls stay where the
  * user aims") lets a press's growth move what lies past it. Candidates are held stiller
  * than that rule asks, because the user compares them across states. */
-import { inPage, pageDocument, readAtom } from "/runtime/check-api.js";
+import { authorWrote, inPage, pageDocument, readAtom } from "/runtime/check-api.js";
 import { carriedBy } from "/runtime/lib/rect.js";
 import { skipped } from "/runtime/lib/shadow-tree.js";
 import { says } from "/runtime/widget-api.js";
@@ -29,8 +31,11 @@ const MAX_ACTIONS_TOTAL = 24;
 const EXCLUDED = "dialog, .lf-chrome, [data-lf-runtime], [data-lf-exhibit]";
 
 /** @param {Element} el */
-const isGenerated = (el) =>
-  Boolean(el.closest("[data-lf-gen], [data-lf-authored]")?.hasAttribute("data-lf-gen"));
+const authoredControl = (el) =>
+  inPage(el) && !el.closest(EXCLUDED) && authorWrote(el) && !skipped(el);
+
+/** @param {Element} el */
+const eligible = (el) => authoredControl(el) && el.checkVisibility();
 
 /** @typedef {{
  *   kind: "radio", element: HTMLInputElement, label: string
@@ -74,48 +79,57 @@ const inputVisible = (input) =>
   input.checkVisibility() ||
   [...(input.labels ?? [])].some((label) => label.checkVisibility());
 
-/** @param {Element} form @param {number} budget @returns {ShiftAction[]} */
-function collectActions(form, budget) {
+/** @param {Element} form @param {number} budget @param {boolean} isForm @returns {ShiftAction[]} */
+function collectActions(form, budget, isForm) {
   /** @type {ShiftAction[]} */
   const actions = [];
   const push = (/** @type {ShiftAction} */ action) => {
     if (actions.length < budget) actions.push(action);
   };
 
-  /** @type {Map<string, HTMLInputElement[]>} */
-  const radioGroups = new Map();
-  for (const node of form.querySelectorAll('input[type="radio"]')) {
-    if (!(node instanceof HTMLInputElement) || node.disabled || !node.name) continue;
-    if (!inputVisible(node)) continue;
-    const group = radioGroups.get(node.name) ?? [];
-    group.push(node);
-    radioGroups.set(node.name, group);
-  }
-  for (const group of radioGroups.values()) {
-    if (group.length < 2) continue;
-    for (const radio of group)
-      if (!radio.checked)
-        push({ kind: "radio", element: radio, label: controlLabel(radio) });
-  }
-
-  for (const node of form.querySelectorAll("select:not([multiple])")) {
-    if (
-      !(node instanceof HTMLSelectElement) ||
-      node.disabled ||
-      !node.checkVisibility()
-    )
-      continue;
-    for (let i = 0; i < node.options.length; i++) {
-      const option = node.options[i];
-      if (!option || i === node.selectedIndex || option.disabled) continue;
-      push({ kind: "select", element: node, index: i, label: option.text.trim() });
+  if (isForm) {
+    /** @type {Map<string, HTMLInputElement[]>} */
+    const radioGroups = new Map();
+    for (const node of form.querySelectorAll('input[type="radio"]')) {
+      if (
+        !(node instanceof HTMLInputElement) ||
+        node.disabled ||
+        !node.name ||
+        !authoredControl(node) ||
+        !inputVisible(node)
+      )
+        continue;
+      const group = radioGroups.get(node.name) ?? [];
+      group.push(node);
+      radioGroups.set(node.name, group);
     }
-  }
+    for (const group of radioGroups.values()) {
+      if (group.length < 2) continue;
+      for (const radio of group)
+        if (!radio.checked)
+          push({ kind: "radio", element: radio, label: controlLabel(radio) });
+    }
 
-  for (const node of form.querySelectorAll('input[type="checkbox"]')) {
-    if (!(node instanceof HTMLInputElement) || node.disabled || !inputVisible(node))
-      continue;
-    push({ kind: "checkbox", element: node, label: controlLabel(node) });
+    for (const node of form.querySelectorAll("select:not([multiple])")) {
+      if (!(node instanceof HTMLSelectElement) || node.disabled || !eligible(node))
+        continue;
+      for (let i = 0; i < node.options.length; i++) {
+        const option = node.options[i];
+        if (!option || i === node.selectedIndex || option.disabled) continue;
+        push({ kind: "select", element: node, index: i, label: option.text.trim() });
+      }
+    }
+
+    for (const node of form.querySelectorAll('input[type="checkbox"]')) {
+      if (
+        !(node instanceof HTMLInputElement) ||
+        node.disabled ||
+        !authoredControl(node) ||
+        !inputVisible(node)
+      )
+        continue;
+      push({ kind: "checkbox", element: node, label: controlLabel(node) });
+    }
   }
 
   /** @type {Map<Element | null, HTMLButtonElement[]>} */
@@ -126,7 +140,8 @@ function collectActions(form, budget) {
       node.disabled ||
       node.type === "submit" ||
       node.type === "reset" ||
-      !node.checkVisibility()
+      (!isForm && node.closest('form[method="dialog" i]')) ||
+      !eligible(node)
     )
       continue;
     const group = buttonGroups.get(node.parentElement) ?? [];
@@ -134,8 +149,10 @@ function collectActions(form, budget) {
     buttonGroups.set(node.parentElement, group);
   }
   for (const group of buttonGroups.values()) {
-    const states = new Set(group.map((btn) => btn.getAttribute("aria-pressed")));
-    const exclusive = group.length > 1 && states.has("true") && states.has("false");
+    const pressed = group.filter(
+      (btn) => btn.getAttribute("aria-pressed") === "true",
+    ).length;
+    const exclusive = group.length > 1 && pressed === 1;
     for (const btn of group) {
       if (exclusive && btn.getAttribute("aria-pressed") === "true") continue;
       push({ kind: "button", element: btn, label: controlLabel(btn) });
@@ -164,9 +181,9 @@ function hostScope(bar) {
   return bar.parentElement;
 }
 
-/** @param {Element} form @returns {WatchedTarget[]} */
-function collectTargets(form) {
-  const bar = form.closest("aside") ?? form;
+/** @param {Element} container @param {boolean} isForm @returns {WatchedTarget[]} */
+function collectTargets(container, isForm) {
+  const bar = isForm ? (container.closest("aside") ?? container) : container;
   /** @type {Map<Element, WatchedTarget>} */
   const targets = new Map();
   /** @param {Element} el @param {boolean} inBar */
@@ -174,8 +191,14 @@ function collectTargets(form) {
     if (!targets.has(el)) targets.set(el, { el, inBar });
   };
 
-  for (const el of bar.querySelectorAll("fieldset, label, button, select, input"))
-    add(el, true);
+  // In a dialog form every control in the bar is watched; outside one, watch only
+  // authored toggle buttons so plain stage buttons and sibling widgets stay untouched.
+  const barSelector = isForm
+    ? "fieldset, label, button, select, input"
+    : "button[aria-pressed]";
+  for (const el of bar.querySelectorAll(barSelector)) {
+    if (isForm || eligible(el)) add(el, true);
+  }
 
   const scope = hostScope(bar);
   if (scope) {
@@ -186,6 +209,12 @@ function collectTargets(form) {
   }
   return [...targets.values()];
 }
+
+/** @param {ShiftAction} action */
+const pressedBoxElement = (action) =>
+  action.element instanceof HTMLInputElement
+    ? (action.element.labels?.[0] ?? action.element)
+    : action.element;
 
 /** @param {WatchedTarget[]} targets @returns {WatchedSnapshot[]} */
 function snapshot(targets) {
@@ -216,28 +245,46 @@ export function previewShiftPlan() {
   const page = pageDocument();
   if (!page) return [];
   let remaining = MAX_ACTIONS_TOTAL;
-  for (const form of page.querySelectorAll('form[method="dialog" i]')) {
-    if (remaining <= 0) break;
-    if (
-      !inPage(form) ||
-      form.closest(EXCLUDED) ||
-      isGenerated(form) ||
-      skipped(form) ||
-      !form.checkVisibility()
-    )
-      continue;
-    const actions = collectActions(form, Math.min(MAX_ACTIONS_PER_FORM, remaining));
-    if (!actions.length) continue;
+  /** @type {Set<Element>} */
+  const seen = new Set();
+
+  /** @param {Element} container @param {boolean} isForm */
+  const planContainer = (container, isForm) => {
+    if (remaining <= 0 || seen.has(container)) return;
+    seen.add(container);
+    if (!eligible(container)) return;
+    const actions = collectActions(
+      container,
+      Math.min(MAX_ACTIONS_PER_FORM, remaining),
+      isForm,
+    );
+    if (!actions.length) return;
     remaining -= actions.length;
     activeForms.push({
-      formAt: at(form),
+      formAt: at(container),
       actions,
-      targets: collectTargets(form),
+      targets: collectTargets(container, isForm),
       before: [],
       scrollX: window.scrollX,
       scrollY: window.scrollY,
     });
+  };
+
+  for (const form of page.querySelectorAll('form[method="dialog" i]'))
+    planContainer(form, true);
+
+  // Also check authored `button[aria-pressed]` groups outside `<form method="dialog">`
+  // (such as a custom preview toolbar), grouped by their nearest enclosing bar or parent.
+  for (const btn of page.querySelectorAll("button[aria-pressed]")) {
+    if (remaining <= 0) break;
+    if (btn.closest('form[method="dialog" i]') || !eligible(btn)) continue;
+    const bar =
+      btn.closest(
+        'form, fieldset, [role="group"]:not([data-lf-reading-role="group"]), [role="toolbar"]',
+      ) ?? btn.parentElement;
+    if (bar) planContainer(bar, false);
   }
+
   return activeForms.map((plan) => ({ at: plan.formAt, count: plan.actions.length }));
 }
 
@@ -268,7 +315,11 @@ export function previewShiftMeasure(formIndex, actionIndex) {
   keepScroll(plan);
   /** @type {{ el: Element, px: number, direction: string, inBar: boolean } | null} */
   let worst = null;
+  const pressedEl = pressedBoxElement(action);
+  /** @type {DOMRect | null} */
+  let pressedBefore = null;
   for (const item of plan.before) {
+    if (item.el === pressedEl) pressedBefore = item.box;
     if (!item.el.isConnected) continue;
     const box = measurableBox(item.el);
     if (!box) continue;
@@ -285,6 +336,29 @@ export function previewShiftMeasure(formIndex, actionIndex) {
           ? "right"
           : "left";
     worst = { el: item.el, px, direction, inBar: item.inBar };
+  }
+  // Check whether the pressed control itself changed size in either direction: a button
+  // that narrows or widens in place (e.g. "Play loop" <-> "Pause") pulls away from the
+  // pointer or shifts neighbors once the bar wraps, even when carriedBy returns 0 at the
+  // bar's edge.
+  if (pressedBefore && pressedEl.isConnected) {
+    const box = measurableBox(pressedEl);
+    if (box) {
+      const dw = Math.round(box.width - pressedBefore.width);
+      const dh = Math.round(box.height - pressedBefore.height);
+      const px = Math.max(Math.abs(dw), Math.abs(dh));
+      if (px >= SHIFT_THRESHOLD_PX && (!worst || px > worst.px)) {
+        const direction =
+          Math.abs(dh) >= Math.abs(dw)
+            ? dh > 0
+              ? "taller"
+              : "shorter"
+            : dw > 0
+              ? "wider"
+              : "narrower";
+        worst = { el: pressedEl, px, direction, inBar: true };
+      }
+    }
   }
   return worst
     ? {

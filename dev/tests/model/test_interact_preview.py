@@ -19,6 +19,7 @@ from click.testing import CliRunner
 from interact_support import (
     ROOT,
     fetch,
+    record_claim,
     wait_for,
 )
 from model_folds import leaf_page
@@ -26,7 +27,6 @@ from model_folds import leaf_page
 from leaf.base import server, service
 from leaf.commands import cli as cli_model
 from leaf.log.interaction_log import read_interactions
-from leaf.records import transaction
 from leaf.serving.media import media_name
 from leaf.source.layer import selected_layer, stylesheet
 from leaf.source.registry.storage import layer_packages, layer_record
@@ -693,9 +693,8 @@ def test_an_unrelated_ancestor_layer_does_not_change_an_external_source(tmp_path
     assert preview.media_source(source) == source.parent / "media"
 
 
-@pytest.mark.parametrize("transferred", [False, True])
 def test_a_preview_captures_acquisition_before_an_accepted_commit_is_interrupted(
-    page_dir, monkeypatch, transferred
+    page_dir, monkeypatch
 ):
     from leaf.base import detached
     from leaf.base.service import page_claim
@@ -713,11 +712,6 @@ def test_a_preview_captures_acquisition_before_an_accepted_commit_is_interrupted
                 lambda claim: claim is not None,
                 failure="accepted start did not publish its claim",
             )
-            if transferred:
-                from leaf.base.harnesses.claude_code import ClaudeCodeHarness
-
-                with transaction.PageTransaction(page_dir) as page:
-                    page.take_claim(ClaudeCodeHarness("successor", "Claude"))
             raise KeyboardInterrupt
         return sent(speaker, data)
 
@@ -728,13 +722,41 @@ def test_a_preview_captures_acquisition_before_an_accepted_commit_is_interrupted
         assert owner.claim is not None
         claim_record = page_claim(page_dir)
         assert claim_record is not None
-        assert (
-            claim_record["acquisition"] != owner.claim["acquisition"]
-        ) == transferred
+        assert claim_record["acquisition"] == owner.claim["acquisition"]
         owner.stop()
-        assert bool(server.running_server(page_dir)) == transferred
+        assert not server.running_server(page_dir)
     finally:
         cmd_stop(page_dir)
+
+
+def test_a_user_preview_stop_leaves_the_server_of_a_session_that_took_the_page(
+    page_dir,
+):
+    """A `--user` preview's stop, made after another session claimed the page from
+    it, leaves that session's claim and the server it is served by."""
+    from leaf.base.harnesses.claude_code import ClaudeCodeHarness
+    from leaf.pages.hosting import claim_for_harness, cmd_stop
+
+    owner = preview.PreviewService(page_dir, user=True)
+    try:
+        with owner.starting():
+            pass
+        claim_for_harness(page_dir, ClaudeCodeHarness("successor", "Claude"))
+        owner.stop()
+        held = service.page_claim(page_dir)
+        assert held is not None and held["id"] == "successor"
+        assert server.running_server(page_dir), "the preview stopped the page it lost"
+    finally:
+        cmd_stop(page_dir)
+
+
+def test_discarding_a_slot_retires_the_claim_its_gone_page_left(tmp_path):
+    """A slot whose page is gone can still carry the claim a `--user` preview left
+    on it; the next preview built there must not start out held by that session."""
+    page = tmp_path / "slot"
+    assert record_claim(page, id="former") is not None
+    preview.discard_preview(page)
+    assert service.page_claim(page) is None
 
 
 def test_a_user_preview_claims_for_the_starting_session(page_dir, capsys):

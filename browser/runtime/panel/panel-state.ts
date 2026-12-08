@@ -239,8 +239,7 @@ export function reducePanel(state: PanelUiState, action: PanelAction): PanelUiSt
       return state.fieldExpanded ? { ...state, fieldExpanded: false } : state;
     case "ToggleFoldGroup": {
       const next = new Set(state.unfolded);
-      if (next.has(action.key)) next.delete(action.key);
-      else next.add(action.key);
+      if (!next.delete(action.key)) next.add(action.key);
       return { ...state, unfolded: next };
     }
     case "SettleThreads": {

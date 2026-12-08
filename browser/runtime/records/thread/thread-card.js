@@ -150,6 +150,7 @@ import {
   hasWorkflowLine,
 } from "./workflow.js";
 import { leafSays, REOPEN_HINT, REPLY_HINT } from "../../base/voice.js";
+import { documentRuntimeFor } from "../../base/effect-runtime.js";
 import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
 import { carried, growthIsSeen, shownRect } from "../../dom/geometry.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
@@ -655,7 +656,8 @@ export class ThreadView {
   #reply                                            = null;
   // The thread's view, drawn in its node (thread-view.js), from what the transcript last
   // gave it and the rest of what this view last set.
-  #view                                     = null;
+  #view                    = null;
+  #propsAtom                                        = null;
   #transcriptProps                 ;
   #viewProps                                             = null;
   #received                         = null;
@@ -889,7 +891,8 @@ export class ThreadView {
       };
       // A draw that takes away the control the user is on hands them on (`#handOn`),
       // which is the card's own act and one the list holding the card defers to.
-      this.#view = mountChrome(ThreadCardView, this.node, {
+      this.#propsAtom = Atom.make(this.#props());
+      this.#view = mountChrome(ThreadCardView, this.node, this.#propsAtom, {
         onEmit: (event) => this.#heard(event),
         keep: {
           standIns: [
@@ -901,7 +904,6 @@ export class ThreadView {
           ],
         },
       });
-      void this.#view.draw(this.#props());
       // The transcript's element, which the view drew as it mounted.
       const transcript = this.node.querySelector             (
         ":scope > .lf-thread-view .lf-thread-transcript",
@@ -1099,7 +1101,12 @@ export class ThreadView {
 
   // Draws the view again, and gives that draw's promise.
   #drawView() {
-    return this.#view?.draw(this.#props()) ?? Promise.resolve();
+    if (!this.#view || !this.#propsAtom) return Promise.resolve();
+    documentRuntimeFor(this.node.ownerDocument).registry.set(
+      this.#propsAtom,
+      this.#props(),
+    );
+    return this.#view.committed();
   }
 
   // What the view tells this one: a press on its parts, and its transcript's events.
@@ -1574,6 +1581,7 @@ export class ThreadView {
     this.retire();
     this.#view?.close();
     this.#view = null;
+    this.#propsAtom = null;
     this.#reply?.dispose();
     this.#reply = null;
   }

@@ -46,9 +46,12 @@ import {
 import { alignText } from "/runtime/lib/text-alignment.js";
 import { readAtom } from "../runtime/base/state-atom.js";
 import { currentLocationIn, focused, onCurrentLocation } from "../runtime/dom/focus.js";
+import {
+  refreshContributedCommands,
+  setContributedCommands,
+} from "../runtime/dom/keyboard/scopes.js";
 import { foldBlock, motionPlays } from "../runtime/dom/motion.js";
 import { registerContribution } from "../runtime/features/contributions.js";
-import { mounted } from "../runtime/host/mounted.js";
 import { elementReading, textNodesUnder } from "../runtime/readings/passages.js";
 import type { WidgetState } from "../types/domain.js";
 import type {
@@ -244,9 +247,7 @@ const SuggestionMount = Mount.makeStream(
         let presentedOutcome: Outcome | null = initial.outcome;
         let folding: Animation | null = null;
         let margin: ReturnType<typeof registerContribution> | null = null;
-        let commands: Parameters<
-          NonNullable<ReturnType<typeof mounted>>["setContributedCommands"]
-        >[1] = null;
+        let commands: Parameters<typeof setContributedCommands>[1] = null;
         let pendingFocus = false;
         let lastFocusedSlot: "lf-old" | "lf-new" | null = null;
 
@@ -381,7 +382,7 @@ const SuggestionMount = Mount.makeStream(
           margin = null;
           if (commands) {
             commands = null;
-            mounted().setContributedCommands(host, null);
+            setContributedCommands(host, null);
           }
         };
 
@@ -412,7 +413,7 @@ const SuggestionMount = Mount.makeStream(
                 run: () => margin?.activate(key),
               })),
             };
-            mounted().setContributedCommands(host, commands);
+            setContributedCommands(host, commands);
           }
           if (!margin) {
             margin = registerContribution({
@@ -518,7 +519,7 @@ const SuggestionMount = Mount.makeStream(
             }
             if (margin) {
               margin.update({ focus: held ? focusKey() : null });
-              mounted().refreshContributedCommands(host);
+              refreshContributedCommands(host);
             }
           }),
         );

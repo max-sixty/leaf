@@ -74,14 +74,12 @@ test("a widget's Generate fails with the sentence its route gives", async () => 
   const { Effect } = await import("/vendor/effect-ui.js");
   const { Generate } = await import("/runtime/effect-widget.js");
   const { leafServices } = await import("/runtime/host/leaf-services.js");
-  const { setMounted } = await import("/runtime/host/mounted.js");
   const issue = () =>
     Effect.runPromise(
       Generate.make({ input: "Story", schema: {} }).effect.pipe(
         leafServices(document.body),
       ),
     );
-  setMounted(/** @type {any} */ ({ generate }));
   applicationState.identify(1, null, false);
   await assert.rejects(issue(), (error) => {
     assert.ok(error instanceof Error);

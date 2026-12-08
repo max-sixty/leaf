@@ -40,6 +40,7 @@ import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { leafServices } from "/runtime/host/leaf-services.js";
 import { mounted, setMounted } from "/runtime/host/mounted.js";
+import { draft } from "/runtime/records/draft-delivery.js";
 import { PresentationHost } from "/runtime/readings/widget-primitives.js";
 import {
   markInputNodes,
@@ -2141,37 +2142,6 @@ test("unmounting a widget cancels a pending focus hold so focus placed elsewhere
   }
 });
 
-test("mountChrome.send before the first draw resolves without arming a focus hold", async () => {
-  const host = document.createElement("div");
-  const elsewhere = document.createElement("button");
-  elsewhere.type = "button";
-  document.body.append(host, elsewhere);
-  const Ping = UiSchema.TaggedEnum({ Ping: {} });
-  const View = Html.component({
-    name: "IdleChrome",
-    props: Schema.Struct({ label: Schema.String }),
-    model: Schema.Struct({ pings: Schema.Number }),
-    message: Ping,
-  }).make({
-    init: () => ({ pings: 0 }),
-    update: { Ping: ($) => $.evolve({ pings: $.model.pings + 1 }) },
-    view: (h, model) => h.span.children(`${h.props.label}:${model.pings}`),
-  });
-  const view = mountChrome(View, host);
-  try {
-    elsewhere.focus();
-    await view.send(Ping.Ping());
-    assert.equal(host.childNodes.length, 0);
-    assert.equal(document.activeElement, elsewhere);
-    await view.draw({ label: "ok" });
-    assert.equal(host.textContent, "ok:0");
-  } finally {
-    view.close();
-    host.remove();
-    elsewhere.remove();
-  }
-});
-
 test("HoldPresentation holds presentation per key and releases when its key disappears or the root closes", async () => {
   const HoldWidget = Html.component({
     name: "HoldWidget",
@@ -2624,6 +2594,7 @@ test("RecordAction supports draft delivery, strips draft from recordWidgetAction
   /** @type {Array<Record<string, unknown>>} */
   const actions = [];
   let nextOutcome = true;
+  const plan = draft("edit:plan");
 
   const runRecord = (args) =>
     Effect.runPromise(
@@ -2644,7 +2615,6 @@ test("RecordAction supports draft delivery, strips draft from recordWidgetAction
     assert.equal(actions.length, 0);
 
     // Admitted draft delivery strips `draft` and supplies the draft's own `attempt`.
-    let retained = { text: "New words" };
     setMounted(
       /** @type {any} */ ({
         ...previousApp,
@@ -2652,16 +2622,11 @@ test("RecordAction supports draft delivery, strips draft from recordWidgetAction
           actions.push(detail);
           return Promise.resolve(nextOutcome ? { id: "e1" } : null);
         },
-        draft: () => ({
-          read: () => retained,
-          send: async (_ready, dispatch) => {
-            if (!retained) return false;
-            const delivered = await dispatch("draft-attempt-1");
-            return Boolean(delivered);
-          },
-        }),
       }),
     );
+    plan.save("New words");
+    const attempt = plan.read()?.attempt;
+    assert.ok(attempt);
     nextOutcome = true;
     assert.equal(
       await runRecord({
@@ -2677,24 +2642,25 @@ test("RecordAction supports draft delivery, strips draft from recordWidgetAction
       verb: "edit",
       detail: { value: "New words" },
       says: "Edited plan",
-      attempt: "draft-attempt-1",
+      attempt,
     });
     assert.equal("draft" in actions[0], false);
 
     // Refused delivery while draft still holds words returns "refused".
+    plan.save("Newer words");
     nextOutcome = false;
     assert.equal(
       await runRecord({
         verb: "edit",
-        detail: { value: "New words" },
+        detail: { value: "Newer words" },
         draft: "edit:plan",
       }),
       "refused",
     );
     assert.equal(actions.length, 2);
 
-    // Another tab already cleared the draft before claim -> "unrecorded" with no record.
-    retained = null;
+    // A draft cleared before the claim -> "unrecorded" with no record.
+    plan.clear();
     assert.equal(
       await runRecord({
         verb: "edit",
@@ -2711,9 +2677,7 @@ test("RecordAction supports draft delivery, strips draft from recordWidgetAction
 });
 
 test("HoldPresentation supports until: 'arrived' alongside 'presented' under the same key", async () => {
-  const { arrivalsOutstanding, deferredArrival } =
-    await import("/runtime/readings/presentation.js");
-  const previousApp = mounted();
+  const { arrivalsOutstanding } = await import("/runtime/readings/presentation.js");
 
   const DualHoldWidget = Html.component({
     name: "DualHoldWidget",
@@ -2746,7 +2710,6 @@ test("HoldPresentation supports until: 'arrived' alongside 'presented' under the
     assert.deepEqual(story.subscriptions, ["HoldPresentation", "HoldArrival"]);
   }).pipe(Effect.scoped, Effect.runSync);
 
-  setMounted(/** @type {any} */ ({ ...previousApp, deferredArrival }));
   const tag = registerWidget(`lf-effect-${++tags}`, DualHoldWidget, {
     decl: {
       inputs: {
@@ -2788,7 +2751,6 @@ test("HoldPresentation supports until: 'arrived' alongside 'presented' under the
     assert.equal(arrivalsOutstanding(), before);
   } finally {
     mountedTree.close();
-    setMounted(previousApp);
   }
 });
 
@@ -3116,15 +3078,16 @@ test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects
     });
     const chromeHost = document.createElement("div");
     document.body.append(chromeHost);
-    const chromeRoot = mountChrome(ChromeSwap, chromeHost);
+    const chromeProps = createStateAtom({ swapped: false });
+    const chromeRoot = mountChrome(ChromeSwap, chromeHost, chromeProps.atom);
     try {
-      await chromeRoot.draw({ swapped: false });
       const [cBtnA, cBtnB] = [...chromeHost.querySelectorAll("button")];
       cBtnA.focus();
       await nextPaint();
       assert.equal(cBtnA.getAttribute("aria-keyshortcuts"), "q");
       assert.equal(cBtnB.getAttribute("aria-keyshortcuts"), null);
-      await chromeRoot.draw({ swapped: true });
+      chromeProps.set({ swapped: true });
+      await chromeRoot.committed();
       await nextPaint();
       assert.equal(cBtnA.getAttribute("aria-keyshortcuts"), null);
       assert.equal(cBtnB.getAttribute("aria-keyshortcuts"), "q");
@@ -3135,6 +3098,7 @@ test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects
       assert.deepEqual(chromeClicked, ["cb"]);
     } finally {
       chromeRoot.close();
+      chromeProps.dispose();
       chromeHost.remove();
     }
     btnA.focus();

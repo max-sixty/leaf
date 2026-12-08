@@ -151,7 +151,7 @@ export function openThreadToCheck(key) {
   const current = { key, answer: null };
   opening = current;
   mounted()
-    .openThread(key, { focus: false, travel: false })
+    .threadActions.open(key, { focus: false, travel: false })
     .then(
       (/** @type {unknown} */ destination) =>
         (current.answer = { shown: Boolean(destination) }),

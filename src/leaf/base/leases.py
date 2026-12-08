@@ -209,10 +209,14 @@ def serving_locked(page_dir: Path, *, deadline: float | None = None):
     stop until the old server has released its lease, a start until the new server
     is ready or refused, a restart across its stop, its block and its start, and a
     revival (`hosting`). A second change waits, then decides from what the first
-    left.
+    left. Every change to which session holds the page, a claim's publication or
+    withdrawal, holds it too (`transaction.PageTransaction.publishing_claim`), so a
+    change to the page's server sees one holder throughout; a wake's update to the
+    claim, which keeps its holder, does not.
 
-    A server process never takes it, for its commit, withdrawal or exit: a restart
-    holding it waits for that server to exit. Nor does a step inside a change, since
+    A page's server, the process holding its server lease, never takes it, for its
+    commit, withdrawal or exit: a restart holding it waits for that server to exit.
+    Nor does a step inside a change, since
     a second open of the file in the same process waits on the first; only a change's
     entry point takes it. It comes before the page lock (`page_locked`), which a
     change takes and lets go of on each step.

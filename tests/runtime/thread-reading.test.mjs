@@ -1014,7 +1014,6 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
   });
   setMounted({
     ...previousApp,
-    showHeldReadings,
     threadActions: {
       reply: (_thread, text) => {
         value.set(text);

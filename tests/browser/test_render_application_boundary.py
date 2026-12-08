@@ -1612,7 +1612,7 @@ def test_cancelled_primary_travel_adds_no_return_checkpoint(browser, serve):
         return blocked.promise.then(() => present(...args));
       };
       window.releasePrimaryLayout = blocked.resolve;
-      const {openThread} = (await window.__lfCheckApi()).mounted();
+      const {open: openThread} = (await window.__lfCheckApi()).mounted().threadActions;
       window.cancelledPrimaryTravel = openThread('opening', {part:'reply'});
       await reached.promise;
     }""")
@@ -2398,7 +2398,7 @@ const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
     ] == [[{"message": "nested-question", "version": "nested-question"}]]
     expect(email).to_be_visible()
     assert page.evaluate(
-        "async () => await (await window.__lfCheckApi()).mounted().openThread('nested-question-key', {message:'nested-question-key'}) !== null"
+        "async () => await (await window.__lfCheckApi()).mounted().threadActions.open('nested-question-key', {message:'nested-question-key'}) !== null"
     )
     expect(
         workspace.locator('.lf-msg[data-lf-event="nested-question"]')
@@ -2607,7 +2607,7 @@ def test_primary_parts_keep_identity_and_nomination_order_through_admission(
           await packageReader.presentation.update();
         }
         if (event.key === 'F10')
-          window.created = check.mounted().postComment({text:'Retain this turn'});
+          window.created = check.mounted().threadActions.create({text:'Retain this turn'});
       });
     }""")
     page.keyboard.press("F8")

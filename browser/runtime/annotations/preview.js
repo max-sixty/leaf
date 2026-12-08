@@ -235,7 +235,7 @@
    from the pointer's own events, beside this module's preview, which left a second way
    to open and close them that Escape and a key typed into a field during the dwell
    didn't reach, and showed them to a pointer only crossing. */
-import { Equal } from "/vendor/effect-ui.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import { mountChrome,                 } from "../readings/effect-root.js";
 import { PreviewFace, whole } from "./preview-face.js";
 
@@ -266,6 +266,7 @@ import {
 } from "../dom/layer-stack.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
 import { createStateAtom, readAtom } from "../base/state-atom.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { onDocumentKeyboardFocus } from "../dom/focus-targets.js";
 import { userCaret } from "../dom/native-selection.js";
 import { pageScope } from "../dom/keyboard/register.js";
@@ -411,7 +412,8 @@ let home                 = null;
 // so what reads the drawn face waits on that draw (`faceDrawn`). Each reading and fit
 // compares as itself, since comparing them by value would walk the elements a reading
 // holds, and a reading is new each time it is read.
-let face                                      = null;
+let face                    = null;
+let faceProps                                         = null;
 // The face's latest draw, which resolves once it has committed.
 let faceDrawn                = Promise.resolve();
 let held      = whole(null);
@@ -426,7 +428,10 @@ function drawFace(reading         , holding     ) {
   };
   drawn = reading;
   if (failed) mountFace(props);
-  else if (face) faceDrawn = face.draw(props);
+  else if (face && faceProps) {
+    documentRuntime.registry.set(faceProps, props);
+    faceDrawn = face.committed();
+  }
 }
 // A face that fails to draw, as one a package's word breaks, is reported and puts its
 // preview away, unless another reading has taken that preview's place since, and the
@@ -437,7 +442,8 @@ let failed                                     = null;
 function mountFace(props                  ) {
   face?.close();
   failed = null;
-  face = mountChrome(PreviewFace, tip, {
+  faceProps = Atom.make(props);
+  face = mountChrome(PreviewFace, tip, faceProps, {
     onFailure: () => {
       const failedReading = drawn;
       failed = { reading: failedReading };
@@ -448,7 +454,7 @@ function mountFace(props                  ) {
         });
     },
   });
-  faceDrawn = face.draw(props);
+  faceDrawn = Promise.resolve();
   body = tip.querySelector             (":scope > .lf-preview-face") ?? tip;
 }
 

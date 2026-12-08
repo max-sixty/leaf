@@ -3,8 +3,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { applicationState } from "../../browser/runtime/state/semantic-state.js";
 import { dispatchKey } from "../../browser/runtime/dom/keyboard/dispatch.js";
-import { mounted, setMounted } from "../../browser/runtime/host/mounted.js";
-import { viewsHost } from "../../browser/runtime/records/views.js";
 import { revealView } from "../../browser/runtime/base/view-reveals.js";
 import { reveal } from "../../browser/runtime/dom/widget-elements.js";
 import { adoptRegistry } from "../../browser/runtime/state/registry.js";
@@ -26,8 +24,6 @@ const drawn = () => new Promise((resolve) => setTimeout(resolve));
 
 for (const phase of ["waiting", "offline"])
   test(`package tabs remain keyboard-operable while saved state is ${phase}`, async () => {
-    const previousApp = mounted();
-    setMounted({ ...previousApp, views: viewsHost });
     applicationState.setPhase(phase);
     const owner = document.createElement("section");
     document.body.append(owner);
@@ -56,17 +52,12 @@ for (const phase of ["waiting", "offline"])
       tree.close();
       owner.remove();
       applicationState.setPhase("ready");
-      setMounted(previousApp);
     }
   });
 
 test("viewsOf leaves generated holders untouched on reads, commits on show, isolates superseded exits, and emits accepted reveals", async () => {
   const { Effect, Exit, Scope, Stream } = await import("/vendor/effect-ui.js");
   const { viewsOf } = await import("/runtime/effect-widget.js");
-  const { mounted, setMounted } = await import("/runtime/host/mounted.js");
-  const { viewsHost } = await import("../../browser/runtime/records/views.js");
-  const previousApp = mounted();
-  setMounted({ ...previousApp, views: viewsHost });
   adoptRegistry({
     "lf-package-views": {
       views: { members: ".view", parts: true },
@@ -203,6 +194,5 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
     }
   } finally {
     for (const holder of holders) holder.remove();
-    setMounted(previousApp);
   }
 });

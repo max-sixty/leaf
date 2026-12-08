@@ -55,6 +55,7 @@
    load Effect UI, so every page loads it as it boots. */
 
 import {
+  Atom,
   Component,
   Effect,
   Equal,
@@ -701,8 +702,8 @@ export function createPageMapDialog({
   // The component, and the nodes its first draw made that the owner reads: the list,
   // which scrolls, and the search, where focus goes when a refresh takes the row the
   // user was on.
-  let view: ChromeView<typeof PageMapProps.Type, typeof PageMapMessage.Type> | null =
-    null;
+  let view: ChromeView<typeof PageMapMessage.Type> | null = null;
+  let viewProps: Atom.Writable<typeof PageMapProps.Type> | null = null;
   let list: HTMLElement = dialog;
   let search: HTMLElement = dialog;
   // The Map is a row of the page's controls while it has entries, which a keyboard
@@ -779,9 +780,15 @@ export function createPageMapDialog({
     else if (action) activateSheetControl(action);
   }
 
-  const present = () =>
-    view?.draw({ groups, headings, hasEntries: entries.length > 0 }) ??
-    Promise.resolve();
+  const present = () => {
+    if (!view || !viewProps) return Promise.resolve();
+    documentRuntime.registry.set(viewProps, {
+      groups,
+      headings,
+      hasEntries: entries.length > 0,
+    });
+    return view.committed();
+  };
 
   // The groups and their search text depend on the entries alone, so they are derived
   // when the entries change or the map opens, and a keystroke in the search, the
@@ -935,11 +942,15 @@ export function createPageMapDialog({
     });
     root.append(dialog);
     // The dialog stands for the page's life, and its view with it.
-    view = mountChrome(PageMap, dialog, {
+    viewProps = Atom.make<typeof PageMapProps.Type>({
+      groups,
+      headings,
+      hasEntries: false,
+    });
+    view = mountChrome(PageMap, dialog, viewProps, {
       onEmit: heard,
       keep: { standIns: [() => search] },
     });
-    void view.draw({ groups, headings, hasEntries: false });
     list = dialog.querySelector<HTMLElement>(".lf-page-map-list") ?? dialog;
     search = dialog.querySelector<HTMLElement>(".lf-page-map-search input") ?? dialog;
   }

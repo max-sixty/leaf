@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Story } from "effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Effect, Equal } from "/vendor/effect-ui.js";
+import { Atom, Effect, Equal } from "/vendor/effect-ui.js";
+import { createStateAtom } from "/runtime/base/state-atom.js";
 import { DeclareKeys } from "/runtime/dom/keyboard/scopes.js";
 import { Adopt, mountChrome } from "/runtime/readings/effect-root.js";
 import {
@@ -312,7 +313,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
         threadHeading: { pending: false, name: "Thread title", titled: true },
         quiet: false,
         threadKey: "t-1",
-        onPage: { inMessage: false, disabled: false },
+        onPage: { inMessage: false },
         showClose: false,
         closeUnoffered: false,
       },
@@ -421,9 +422,10 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
 
 test("expanded thread head and row expand controls both use the collapse icon", async () => {
   const host = document.createElement("div");
-  const root = mountChrome(FloatingPanelView, host, { onEmit: () => {} });
-  try {
-    await root.draw(
+  const root = mountChrome(
+    FloatingPanelView,
+    host,
+    Atom.make(
       baseProps({
         expanded: true,
         head: {
@@ -439,7 +441,10 @@ test("expanded thread head and row expand controls both use the collapse icon", 
           closeUnoffered: false,
         },
       }),
-    );
+    ),
+    { onEmit: () => {} },
+  );
+  try {
     const headBtn = host.querySelector(".lf-fp-head-expand");
     const rowBtn = host.querySelector(".lf-fp-row > .lf-fp-expand");
     assert.equal(headBtn?.getAttribute("aria-label"), "Collapse");
@@ -464,39 +469,39 @@ test("mounted single root renders ErrorsList and VersionsList inline and preserv
   editor.className = "test-editor";
   /** @type {import("/runtime/panel/panel-view.js").FloatingPanelEvents[]} */
   const events = [];
-  const root = mountChrome(FloatingPanelView, host, {
+  const props = createStateAtom(
+    baseProps({
+      activeEditor: editor,
+      stage: {
+        openingKey: "1",
+        route: "errors",
+        threadId: null,
+        rises: false,
+        body: {
+          kind: "errors",
+          props: {
+            rows: [
+              {
+                id: 9,
+                message: "Network lost",
+                at: Date.parse("2026-11-30T17:05:00.000Z"),
+                revision: 1,
+                stack: "at net",
+                press: null,
+                stands: false,
+                live: true,
+              },
+            ],
+            details: null,
+          },
+        },
+      },
+    }),
+  );
+  const root = mountChrome(FloatingPanelView, host, props.atom, {
     onEmit: (event) => events.push(event),
   });
   try {
-    await root.draw(
-      baseProps({
-        activeEditor: editor,
-        stage: {
-          openingKey: "1",
-          route: "errors",
-          threadId: null,
-          rises: false,
-          body: {
-            kind: "errors",
-            props: {
-              rows: [
-                {
-                  id: 9,
-                  message: "Network lost",
-                  at: Date.parse("2026-11-30T17:05:00.000Z"),
-                  revision: 1,
-                  stack: "at net",
-                  press: null,
-                  stands: false,
-                  live: true,
-                },
-              ],
-              details: null,
-            },
-          },
-        },
-      }),
-    );
     assert.equal(host.querySelector(".lf-fp-editors .test-editor"), editor);
     const dismiss = /** @type {HTMLButtonElement | null} */ (
       host.querySelector(".lf-fp-dismiss")
@@ -508,7 +513,7 @@ test("mounted single root renders ErrorsList and VersionsList inline and preserv
     ]);
 
     events.length = 0;
-    await root.draw(
+    props.set(
       baseProps({
         activeEditor: editor,
         stage: {
@@ -539,6 +544,7 @@ test("mounted single root renders ErrorsList and VersionsList inline and preserv
         },
       }),
     );
+    await root.committed();
     // Adopted editor survives stage transition intact.
     assert.equal(host.querySelector(".lf-fp-editors .test-editor"), editor);
     const compare = /** @type {HTMLButtonElement | null} */ (
@@ -551,6 +557,7 @@ test("mounted single root renders ErrorsList and VersionsList inline and preserv
     ]);
   } finally {
     root.close();
+    props.dispose();
   }
 });
 
@@ -656,7 +663,6 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
   );
   // Mounted root renders PagesList, newsNoticeView, and runs PresentView's mountView cleanup.
   const host = document.createElement("div");
-  const root = mountChrome(FloatingPanelView, host);
   let mountedViews = 0;
   let unmountedViews = 0;
   const callbacks = {
@@ -667,41 +673,42 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
       };
     },
   };
-  try {
-    await root.draw(
-      baseProps({
-        resolved: true,
-        callbacks,
-        joinedNotice: {
-          text: "1 new",
-          label: "1 new thread",
-          open: Equal.byReferenceUnsafe(() => null),
-        },
-        stage: {
-          openingKey: "4",
-          route: "leaves",
-          threadId: null,
-          rises: false,
-          body: {
-            kind: "leaves",
-            props: {
-              rows: [
-                {
-                  key: "self",
-                  self: true,
-                  href: null,
-                  title: "Current page",
-                  tone: "listening",
-                  parts: [{ text: "Ready", voice: "leaf" }],
-                  account: "Current page",
-                  rest: "",
-                },
-              ],
-            },
+  const props = createStateAtom(
+    baseProps({
+      resolved: true,
+      callbacks,
+      joinedNotice: {
+        text: "1 new",
+        label: "1 new thread",
+        open: Equal.byReferenceUnsafe(() => null),
+      },
+      stage: {
+        openingKey: "4",
+        route: "leaves",
+        threadId: null,
+        rises: false,
+        body: {
+          kind: "leaves",
+          props: {
+            rows: [
+              {
+                key: "self",
+                self: true,
+                href: null,
+                title: "Current page",
+                tone: "listening",
+                parts: [{ text: "Ready", voice: "leaf" }],
+                account: "Current page",
+                rest: "",
+              },
+            ],
           },
         },
-      }),
-    );
+      },
+    }),
+  );
+  const root = mountChrome(FloatingPanelView, host, props.atom);
+  try {
     assert.equal(mountedViews, 1);
     assert.equal(unmountedViews, 0);
     assert.ok(host.querySelector(".lf-fp-opened[data-lf-resolved]"));
@@ -714,7 +721,7 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
       "Current page",
     );
     // Switching to another opening unmounts the previous view.
-    await root.draw(
+    props.set(
       baseProps({
         callbacks,
         stage: {
@@ -739,11 +746,13 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
         },
       }),
     );
+    await root.committed();
     assert.equal(mountedViews, 2);
     assert.equal(unmountedViews, 1);
     assert.equal(host.querySelector("time")?.textContent, "2m");
   } finally {
     root.close();
+    props.dispose();
   }
 });
 
@@ -929,7 +938,6 @@ test("story: list walk skips rules, disabled menu rows, self/unlinked pages, and
     opened: card,
     obligationId: null,
     walked: false,
-    seatHeight: null,
     where: "",
     kind: "task",
     heading: { kind: "text", text: key },
@@ -1348,22 +1356,22 @@ test("story: combobox search steps cycle Menu and Threads matches and guard no-o
 test("mountChrome wires combobox aria-selected, ariaControlsElements and ariaActiveDescendantElement", async () => {
   const host = document.createElement("div");
   document.body.append(host);
-  const root = mountChrome(FloatingPanelView, host);
+  const props = createStateAtom(
+    baseProps({
+      searchMode: "threads",
+      query: "eval",
+      stage: threadsStage(
+        "t-live",
+        [
+          ["t-1", "Eval lean"],
+          ["t-2", "Eval broad"],
+        ],
+        true,
+      ),
+    }),
+  );
+  const root = mountChrome(FloatingPanelView, host, props.atom);
   try {
-    await root.draw(
-      baseProps({
-        searchMode: "threads",
-        query: "eval",
-        stage: threadsStage(
-          "t-live",
-          [
-            ["t-1", "Eval lean"],
-            ["t-2", "Eval broad"],
-          ],
-          true,
-        ),
-      }),
-    );
     const input = host.querySelector("input.lf-fp-search");
     const listbox = host.querySelector('.lf-fp-stage [role="listbox"]');
     const rows = [...host.querySelectorAll(".lf-fp-thread")];
@@ -1381,14 +1389,15 @@ test("mountChrome wires combobox aria-selected, ariaControlsElements and ariaAct
     );
 
     // Newly mounted combobox options after a search narrows and re-expands keep tabindex="-1".
-    await root.draw(
+    props.set(
       baseProps({
         searchMode: "threads",
         query: "zzz",
         stage: threadsStage("t-live", [], true),
       }),
     );
-    await root.draw(
+    await root.committed();
+    props.set(
       baseProps({
         searchMode: "threads",
         query: "eval",
@@ -1402,6 +1411,7 @@ test("mountChrome wires combobox aria-selected, ariaControlsElements and ariaAct
         ),
       }),
     );
+    await root.committed();
     assert.deepEqual(
       [...host.querySelectorAll(".lf-fp-thread")].map((row) =>
         row.getAttribute("tabindex"),
@@ -1409,12 +1419,14 @@ test("mountChrome wires combobox aria-selected, ariaControlsElements and ariaAct
       ["-1", "-1"],
     );
 
-    await root.draw(baseProps({ searchMode: "page", query: "eval", stage: null }));
+    props.set(baseProps({ searchMode: "page", query: "eval", stage: null }));
+    await root.committed();
     assert.equal(input?.getAttribute("role"), null);
     assert.equal(input.ariaControlsElements, null);
     assert.equal(input.ariaActiveDescendantElement, null);
   } finally {
     root.close();
+    props.dispose();
     host.remove();
   }
 });
@@ -1422,14 +1434,14 @@ test("mountChrome wires combobox aria-selected, ariaControlsElements and ariaAct
 test("mountChrome preserves .lf-fp-editors and adopted editor across stage open and close", async () => {
   const host = document.createElement("div");
   const editor = Equal.byReferenceUnsafe(document.createElement("div"));
-  const root = mountChrome(FloatingPanelView, host);
+  const props = createStateAtom(baseProps({ activeEditor: editor, stage: null }));
+  const root = mountChrome(FloatingPanelView, host, props.atom);
   try {
-    await root.draw(baseProps({ activeEditor: editor, stage: null }));
     const seatBefore = host.querySelector(".lf-fp-editors");
     assert.ok(seatBefore);
     assert.equal(editor.parentElement?.parentElement, seatBefore);
 
-    await root.draw(
+    props.set(
       baseProps({
         activeEditor: editor,
         stage: {
@@ -1441,20 +1453,24 @@ test("mountChrome preserves .lf-fp-editors and adopted editor across stage open 
         },
       }),
     );
+    await root.committed();
     assert.equal(host.querySelector(".lf-fp-editors"), seatBefore);
     assert.equal(editor.parentElement?.parentElement, seatBefore);
 
-    await root.draw(baseProps({ activeEditor: editor, stage: null }));
+    props.set(baseProps({ activeEditor: editor, stage: null }));
+    await root.committed();
     assert.equal(host.querySelector(".lf-fp-editors"), seatBefore);
     assert.equal(editor.parentElement?.parentElement, seatBefore);
   } finally {
     root.close();
+    props.dispose();
   }
 });
 
 test("drawn data-lf-walk-key markers match panelWalkModel across every view kind and PanelWalk owns roving tabindex", async () => {
   const host = document.createElement("div");
-  const root = mountChrome(FloatingPanelView, host);
+  const props = createStateAtom(baseProps());
+  const root = mountChrome(FloatingPanelView, host, props.atom);
   const queueItem = (key, list, card) => ({
     key,
     list,
@@ -1462,7 +1478,6 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
     opened: card,
     obligationId: null,
     walked: false,
-    seatHeight: null,
     where: "",
     kind: "task",
     heading: { kind: "text", text: key },
@@ -1673,7 +1688,8 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
   ];
   try {
     for (const stage of stages) {
-      await root.draw(baseProps({ stage }));
+      props.set(baseProps({ stage }));
+      await root.committed();
       const model = panelWalkModel(stage);
       const drawnRoving = [...host.querySelectorAll("[data-lf-walk-key]")].map((el) =>
         el.getAttribute("data-lf-walk-key"),
@@ -1697,5 +1713,6 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
     }
   } finally {
     root.close();
+    props.dispose();
   }
 });

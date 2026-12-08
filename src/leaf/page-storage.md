@@ -92,8 +92,8 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
 
 - `serving.lock` — the lock every change to which server runs the page holds, a
   start, a stop, a restart or a revival, from the reading that decides it until the
-  change is complete, so a second one decides after the first
-  (`leases.serving_locked`).
+  change is complete, so a second one decides after the first; every change to
+  which session holds the page holds it too (`leases.serving_locked`).
 
 - `waiter.lock` — the bare-shell wait lease; a harness session uses
   `<state-home>/sessions/<session>.wait` instead

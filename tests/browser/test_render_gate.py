@@ -212,13 +212,60 @@ def test_a_drawing_reports_its_height_where_its_first_box_differed(browser, serv
 
 
 def test_preview_controls_report_layout_shift_across_states(browser, serve):
-    """Advice names each `<form method="dialog">` whose controls shift its bar or
-    sibling candidate controls when toggled (including a toggle that scrolls its own
-    pane under the control), permits downward growth below controls, symmetric in-place
-    growth that carries no box, and scroll-anchored growth that keeps the control still
-    on screen, skips `<form method="dialog">` inside `<dialog>`, and stays quiet for
-    CSS Grid-stacked states."""
+    """Advice names each `<form method="dialog">` or authored `button[aria-pressed]` bar
+    whose controls shift its bar, resize the pressed control in either direction, or move
+    sibling candidate controls when toggled (including a toggle that scrolls its own pane
+    under the control), permits downward growth below controls, stage buttons inside a
+    custom preview, and scroll-anchored growth that keeps the control still on screen,
+    skips `<form method="dialog">` inside `<dialog>` and buttons drawn by a registered
+    widget's own view, and stays quiet for CSS Grid-stacked states."""
     findings = []
+    widget_clicked = []
+    posted_events = []
+    widget_source = """
+import { Html, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+
+const ToggleWidget = Html.component({
+  name: 'ToggleWidget',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Boolean,
+  message: Schema.TaggedStruct('Flip', {}),
+}).make({
+  init: () => false,
+  update: {
+    Flip: ($) => {
+      window.__widgetToggleClicked = true;
+      return $.set(!$.model);
+    },
+  },
+  view: (h) =>
+    h.div.children(
+      h.button
+        .attr('type', 'button')
+        .attr('id', 'widget-view-toggle')
+        .attr('aria-pressed', String(h.model))
+        .on('click', { _tag: 'Flip' })
+        .children(h.model ? 'On' : 'Widget view toggle'),
+    ),
+});
+
+export default defineWidget('lf-widget-toggle', ToggleWidget);
+"""
+
+    def check_page(page, _):
+        page.on(
+            "request",
+            lambda r: (
+                posted_events.append(r.url)
+                if r.method == "POST" and r.url.endswith("/api/event")
+                else None
+            ),
+        )
+        findings.extend(render_gate_readings.preview_shift_advice(page))
+        widget_clicked.append(
+            page.evaluate("() => Boolean(window.__widgetToggleClicked)")
+        )
 
     _, _, completed = render_gate_model._render_page(
         browser,
@@ -257,6 +304,44 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
   <form method="dialog" id="grow-form" style="display: flex; justify-content: center">
     <button type="button" id="grow-toggle" aria-pressed="false">Center</button>
   </form>
+</section>
+<section id="shrink-btn-section">
+  <form method="dialog" id="shrink-btn-form" style="display: flex; justify-content: flex-end; gap: 8px">
+    <button type="button" id="shrink-btn-toggle" aria-pressed="false">Play loop</button>
+    <button type="button" id="shrink-btn-sibling" aria-pressed="true">Above passage</button>
+  </form>
+</section>
+<section id="grow-btn-section">
+  <form method="dialog" id="grow-btn-form" style="display: flex; justify-content: flex-end; gap: 8px">
+    <button type="button" id="grow-btn-toggle" aria-pressed="true">Pause</button>
+    <button type="button" id="grow-btn-sibling" aria-pressed="true">Above passage</button>
+    <button type="button" id="grow-btn-other" aria-pressed="false">Floating panel</button>
+  </form>
+</section>
+<section id="unwrapped-section">
+  <lf-group id="unwrapped-group" label="Unwrapped preview">
+    <unwrapped-preview id="unwrapped-sim">
+      <div id="unwrapped-bar" role="group" style="display: flex; gap: 8px">
+        <button type="button" id="unwrapped-step-1" aria-pressed="true">Step 1</button>
+        <button type="button" id="unwrapped-step-2" aria-pressed="false">Step 2</button>
+      </div>
+      <div id="unwrapped-stage">
+        <div id="unwrapped-spacer" style="block-size: 0px"></div>
+        <button type="button" id="unwrapped-stage-btn">Stage icon</button>
+      </div>
+      <div id="unwrapped-play-bar" style="display: flex; justify-content: flex-end; gap: 8px">
+        <button type="button" id="unwrapped-play" aria-pressed="false">Play loop</button>
+      </div>
+    </unwrapped-preview>
+  </lf-group>
+  <lf-widget-toggle id="registered-widget-toggle"></lf-widget-toggle>
+  <lf-group id="sibling-options-group" label="Toggle beside options">
+    <button type="button" id="group-direct-toggle" aria-pressed="false">Show details</button>
+    <lf-options id="sibling-multi-options" multiple>
+      <lf-option id="sib-opt-a" label="Alpha"><strong>Alpha</strong></lf-option>
+      <lf-option id="sib-opt-b" label="Beta"><strong>Beta</strong></lf-option>
+    </lf-options>
+  </lf-group>
 </section>
 <section id="nested-scroll-section" style="block-size: 120px; overflow-y: auto">
   <div style="block-size: 40px"></div>
@@ -322,6 +407,30 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     event.currentTarget.setAttribute("aria-pressed", String(next));
     event.currentTarget.style.paddingInline = next ? "24px" : "";
   });
+  document.getElementById("shrink-btn-toggle").addEventListener("click", (event) => {
+    const next = event.currentTarget.getAttribute("aria-pressed") !== "true";
+    event.currentTarget.setAttribute("aria-pressed", String(next));
+    event.currentTarget.textContent = next ? "Pause" : "Play loop";
+  });
+  document.getElementById("grow-btn-toggle").addEventListener("click", (event) => {
+    const next = event.currentTarget.getAttribute("aria-pressed") !== "true";
+    event.currentTarget.setAttribute("aria-pressed", String(next));
+    event.currentTarget.textContent = next ? "Pause" : "Play loop";
+  });
+  document.getElementById("unwrapped-step-2").addEventListener("click", () => {
+    document.getElementById("unwrapped-step-1").setAttribute("aria-pressed", "false");
+    document.getElementById("unwrapped-step-2").setAttribute("aria-pressed", "true");
+    document.getElementById("unwrapped-spacer").style.blockSize = "40px";
+  });
+  document.getElementById("unwrapped-play").addEventListener("click", (event) => {
+    const next = event.currentTarget.getAttribute("aria-pressed") !== "true";
+    event.currentTarget.setAttribute("aria-pressed", String(next));
+    event.currentTarget.textContent = next ? "Pause" : "Play loop";
+  });
+  document.getElementById("group-direct-toggle").addEventListener("click", (event) => {
+    const next = event.currentTarget.getAttribute("aria-pressed") !== "true";
+    event.currentTarget.setAttribute("aria-pressed", String(next));
+  });
   document.getElementById("nested-scroll-toggle").addEventListener("click", (event) => {
     const next = event.currentTarget.getAttribute("aria-pressed") !== "true";
     event.currentTarget.setAttribute("aria-pressed", String(next));
@@ -348,21 +457,29 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
                 ".stack-grid > * { grid-area: 1 / 1; }"
                 ".hidden-panel { visibility: hidden; }"
                 "</style>",
-            )
+            ),
+            layer_registry={
+                "lf-widget-toggle": element_declaration("lf-widget-toggle")
+            },
+            layer_widgets={"lf-widget-toggle.js": widget_source},
         ),
         {"width": 1200, "height": 900},
         3_000,
         [],
-        then=lambda page, _: findings.extend(
-            render_gate_readings.preview_shift_advice(page)
-        ),
+        then=check_page,
     )
     assert completed, findings
+    assert widget_clicked == [False]
+    assert posted_events == [], posted_events
     by_form = {f.at: f for f in findings if f.code == "preview-shift"}
     assert set(by_form) == {
         "<form id=jumping-form>",
         "<form id=below-form>",
         "<form id=bar-shift-form>",
+        "<form id=grow-form>",
+        "<form id=shrink-btn-form>",
+        "<form id=grow-btn-form>",
+        "<div id=unwrapped-play-bar>",
         "<form id=nested-scroll-form>",
     }, findings
 
@@ -390,6 +507,33 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     assert bar.values["in_bar"] is True
     assert "keep control sizes constant" in str(bar)
     assert str(bar).count("<form id=bar-shift-form>") == 1
+
+    grown = by_form["<form id=grow-form>"]
+    assert grown.severity == "advice"
+    assert grown.values["direction"] == "wider"
+    assert grown.values["px"] >= 15
+    assert "made it wider by" in str(grown)
+
+    shrunk = by_form["<form id=shrink-btn-form>"]
+    assert shrunk.severity == "advice"
+    assert shrunk.values["moved"] == "<button id=shrink-btn-toggle>"
+    assert shrunk.values["direction"] == "narrower"
+    assert shrunk.values["px"] >= 15
+    assert shrunk.values["in_bar"] is True
+    assert "made it narrower by" in str(shrunk)
+    assert "keep control sizes constant" in str(shrunk)
+
+    grown_edge = by_form["<form id=grow-btn-form>"]
+    assert grown_edge.severity == "advice"
+    assert grown_edge.values["direction"] == "wider"
+    assert grown_edge.values["px"] >= 15
+    assert "made it wider by" in str(grown_edge)
+
+    unwrapped = by_form["<div id=unwrapped-play-bar>"]
+    assert unwrapped.severity == "advice"
+    assert unwrapped.values["direction"] == "narrower"
+    assert unwrapped.values["px"] >= 15
+    assert "made it narrower by" in str(unwrapped)
 
     nested = by_form["<form id=nested-scroll-form>"]
     assert nested.severity == "advice"

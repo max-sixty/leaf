@@ -52,6 +52,7 @@ import {
 } from "../readings/resolved-target.js";
 import { focusedVisualPart } from "../state/visual-parts.js";
 import { draftAnchor, draftSends, draftsAtom } from "../records/drafts.js";
+import { putAwayDraftsAtom } from "../records/draft-editors.js";
 import { projectionOrigins } from "../state/projection/model.js";
 import { authoredStatesAtom } from "../records/projection/authored.js";
 import { currentProjectionAtom } from "../records/projection/state.js";
@@ -175,21 +176,22 @@ const inProgressAtom = selectPart(
 /** What a collection draws on of Leaf's, read through `get`, each field one value, so a
  * reading whose fields hold what the last one's held is that one (semantic-state.js,
  * `regionPresenter`): the threads, the replies being written in them, by which a
- * resolved one keeps its row, and those a widget seats; where placement puts each thread
- * and saved draft, which the thread pass decides (`placed`); the drafts; the
- * obligations, the to-dos among them; the projection, and the authored state its
- * provenance is read against; the workflows, those in progress, and the revision
- * shown; what the page calls its agent; and the comparison's changes, the version they
- * are against, the one whose card stands open and the stamp of the version shown, which
- * a change's row says (features/version.js, `Comparing`). A row's line that says how
- * long ago something was is worded as its preview reads it (`says`), so the clock moves
- * none of this. */
+ * resolved one keeps its row, and those a widget seats; where placement puts each
+ * thread and saved draft, which the thread pass decides (`placed`); the drafts, and
+ * those the user put away, which the margin marks; the obligations, the to-dos among
+ * them; the projection, and the authored state its provenance is read against; the
+ * workflows, those in progress, and the revision shown; what the page calls its agent;
+ * and the comparison's changes, the version they are against, the one whose card stands
+ * open and the stamp of the version shown, which a change's row says
+ * (features/version.js, `Comparing`). A row's line that says how long ago something was
+ * is worded as its preview reads it (`says`), so the clock moves none of this. */
 export const inventoryReading = (get          ) => ({
   threads: get(threadStateAtom),
   replies: get(replySessionsAtom),
   claimed: get(claimedThreadsAtom),
   placed: followPlacements(get),
   drafts: get(draftsAtom),
+  putAway: get(putAwayDraftsAtom),
   obligations: get(obligationsAtom),
   projection: get(currentProjectionAtom),
   authored: get(authoredStatesAtom),
@@ -673,8 +675,8 @@ export function createAnnotationInventory({
       const coordinate = receipt.coordinate;
       receiptByCoordinate.set(JSON.stringify(coordinate), receipt);
     }
-    // Each paused new comment stands as its own entry where it is about. A press resumes
-    // it (`resumeDraft`), and its preview reads its words as they stand.
+    // Each new comment the user put away stands as its own entry where it is about. A
+    // press resumes it (`resumeDraft`), and its preview reads its words as they stand.
     const draftItem = (draft             )           => ({
       kind: "draft",
       id: `draft:${draft.context}`,
@@ -689,12 +691,14 @@ export function createAnnotationInventory({
       },
     });
     const drafted = draftedThreads(reading.drafts, reading.threads);
+    const marked = draftedThreads(reading.putAway, reading.threads);
     // What stands on the page, each where anchor placement placed it: a standing thread
-    // (open, being replied to, or holding an unsent reply or rewrite draft) and a paused
-    // new comment's draft (`savedAt`). Each takes the row its passage, pointed row or
-    // part gives it, so a comment draft about the passage a thread quotes joins that
-    // thread's row, and drafts about two passages of one paragraph, or two points of one
-    // chart, stand apart.
+    // (open, being replied to, or holding an unsent reply or rewrite draft), marked
+    // Draft while one of those drafts is put away, and a put-away new comment's draft
+    // (`savedAt`). Each takes the row its passage, pointed row or part gives it, so a
+    // comment draft about the passage a thread quotes joins that thread's row, and
+    // drafts about two passages of one paragraph, or two points of one chart, stand
+    // apart.
 
 
 
@@ -731,7 +735,7 @@ export function createAnnotationInventory({
         continue;
       stand({ thread }, placedAt(readAtom, thread.id), thread.anchor);
     }
-    for (const draft of reading.drafts) {
+    for (const draft of reading.putAway) {
       const anchor = draftAnchor(draft);
       if (anchor) stand({ draft }, savedAt(readAtom, draft.context), anchor);
     }
@@ -758,7 +762,7 @@ export function createAnnotationInventory({
       if (item.thread) {
         const { thread } = item;
         const id = thread.id;
-        const hasDraft = drafted.has(id);
+        const hasDraft = marked.has(id);
         add(
           groups,
           target,

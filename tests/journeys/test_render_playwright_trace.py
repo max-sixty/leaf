@@ -3033,10 +3033,12 @@ def test_timeline_marks_say_their_words_beside_them_inside_the_window(
         if zoom:
             widget.get_by_role("button", name="Zoom in", exact=True).click()
             rendered(page)
-        # Every mark that says something when pointed at (annotations/preview.js).
+        # Every mark in a lane that says something when pointed at
+        # (annotations/preview.js); the lane names, playhead and overview beside the
+        # lanes say something too but are no lane's marks.
         timeline.evaluate("""node => [...node.querySelectorAll('*')]
             .forEach((el) => el.toggleAttribute('data-test-tip',
-              typeof el.lfPreview === 'function'))""")
+              typeof el.lfPreview === 'function' && !!el.closest('.lf-trace-lane')))""")
         marks = timeline.locator("[data-test-tip]")
         visible = marks.evaluate_all("""nodes => nodes.map((node, index) => {
             const box = node.getBoundingClientRect();

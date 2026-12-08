@@ -1514,8 +1514,6 @@ def test_failed_primary_reader_restores_the_same_native_obligation_in_core(
     page = open_page(browser, package_workspace(serve, control_reader=True))
     expect(page.locator("#workspace lf-option#email")).to_be_visible()
     page.evaluate("""() => {
-      const workspace = document.querySelector('#workspace');
-      window.nativeOption = workspace.querySelector('#email');
       const render = packageReader.render;
       packageReader.render = () => {
         packageReader.render = render;
@@ -1528,7 +1526,7 @@ def test_failed_primary_reader_restores_the_same_native_obligation_in_core(
         page, "leaf: Presentation failed: Deliberate primary failure"
     )
     # The failed reader gives its place back to Leaf's own, so the floating panel opens
-    # the thread, the same native Ask in it, where the package's reader would have.
+    # the thread, the live native Ask in it, where the package's reader would have.
     page.wait_for_function("() => !packageReader.presentation.primary")
     panel_control(page, "queue").click()
     page.locator(
@@ -1537,7 +1535,7 @@ def test_failed_primary_reader_restores_the_same_native_obligation_in_core(
     panel_settled(page, view="thread")
     in_panel = page.locator(PANEL_THREAD).locator("lf-option#email")
     expect(in_panel).to_be_visible()
-    assert in_panel.evaluate("node => node === nativeOption")
+    expect(in_panel.get_by_role("checkbox")).to_be_visible()
     # Drawing again, the package's reader takes the place, and the thread, back. The
     # user has put the panel's view away first: a redraw is news, which may not carry
     # what they are reading out of the panel into the page.
@@ -1548,9 +1546,10 @@ def test_failed_primary_reader_restores_the_same_native_obligation_in_core(
         "at => performance.now() - at > 500", arg=page.evaluate("performance.now()")
     )
     page.evaluate("packageReader.presentation.update()")
-    email = page.locator("lf-option#email")
+    email = page.locator("#workspace lf-option#email")
     expect(email).to_be_visible()
-    assert email.evaluate("node => node === nativeOption")
+    expect(email.get_by_role("checkbox")).to_be_visible()
+    assert email.evaluate("node => node.getRootNode() === document")
     with sending(page, "answer the restored native obligation"):
         email.click()
     expect(page.locator("#workspace .counts")).to_contain_text("Email")
@@ -1562,7 +1561,7 @@ def test_the_panels_routes_to_a_thread_reach_the_reader_that_holds_its_widget(
     """Opening the widget's On Me row by its id, which arrives where the row's own Show
     does, and Threads' row each take the user to the primary reader that owns the
     thread's widget. The panel opens no view of the thread, and the widget arrives as
-    the same native node."""
+    a live native element in the primary reader."""
     page = open_page(browser, package_workspace(serve))
     page.set_viewport_size({"width": 693, "height": 900})
     workspace = page.locator("#workspace")
@@ -1570,7 +1569,6 @@ def test_the_panels_routes_to_a_thread_reach_the_reader_that_holds_its_widget(
     page.evaluate(
         """async () => {
           window.api = await window.__lfWidgetApi();
-          window.nativeEmail = document.querySelector('#email');
         }"""
     )
 
@@ -1593,7 +1591,7 @@ def test_the_panels_routes_to_a_thread_reach_the_reader_that_holds_its_widget(
     message = workspace.locator('.lf-msg[data-lf-event="channel-question"]')
     email = message.locator("#email")
     expect(email).to_be_in_viewport()
-    assert email.evaluate("node => node === nativeEmail")
+    expect(email.get_by_role("checkbox")).to_be_visible()
     with sending(page, "answer in the primary reader reached from Threads"):
         email.click()
     expect(email.get_by_role("checkbox")).to_be_checked()
@@ -2363,7 +2361,6 @@ const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
         """async () => {
         window.threadsApi = await window.__lfThreadsApi();
         window.readAtom = (await window.__lfWidgetApi()).readAtom;
-        window.nestedOption = document.querySelector('#email');
         window.nestedReader = () => document.querySelector('#workspace')
           .querySelector('lf-nested-reader').shadowRoot.querySelector('.reader');
         }"""
@@ -2373,8 +2370,9 @@ const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
         "document.querySelector('#workspace').querySelector('lf-nested-reader').shadowRoot !== null"
     )
     workspace.get_by_role("button", name="Feed", exact=True).click()
+    expect(email).to_be_visible()
     assert email.evaluate(
-        "node => node === nestedOption && node.closest('#workspace') !== null"
+        "node => node.getRootNode() === document && node.closest('#workspace') !== null"
     )
     round_trip(page)
     assert page.evaluate("threadsApi.readThreads(readAtom).threads[0].unread") == [
@@ -2398,7 +2396,7 @@ const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
         for event in events_model.read_events(serve.page_dir)
         if event["kind"] == "read"
     ] == [[{"message": "nested-question", "version": "nested-question"}]]
-    assert email.evaluate("node => node === nestedOption")
+    expect(email).to_be_visible()
     assert page.evaluate(
         "async () => await (await window.__lfCheckApi()).mounted().openThread('nested-question-key', {message:'nested-question-key'}) !== null"
     )
@@ -2409,7 +2407,7 @@ const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
         "async () => typeof (await window.__lfCheckApi()).holdFocus(nestedReader()) === 'function'"
     )
     assert email.evaluate(
-        "node => node === nestedOption && node.getRootNode() === document"
+        "node => node.getRootNode() === document && node.closest('#workspace') !== null"
     )
     with sending(page, "answer through a nested package reader"):
         email.click()
@@ -2523,7 +2521,6 @@ def test_primary_reader_revision_replaces_owner_without_losing_thread_draft(
     page.evaluate(
         """() => {
         window.originalWorkspace = document.querySelector('#workspace');
-        window.originalOption = document.querySelector('#email');
         window.originalDocument = performance.timeOrigin;
         }"""
     )
@@ -2559,9 +2556,8 @@ def test_primary_reader_revision_replaces_owner_without_losing_thread_draft(
     replacement.get_by_role("button", name=re.compile(r"Which channel\?")).click()
     email = replacement.locator("lf-option#email")
     expect(email).to_be_visible()
-    assert email.evaluate(
-        "node => node === originalOption && node.getRootNode() === document"
-    )
+    expect(email.get_by_role("checkbox")).to_be_visible()
+    assert email.evaluate("node => node.getRootNode() === document")
     with sending(
         page, "answer the unchanged native obligation after reader replacement"
     ):

@@ -14,13 +14,20 @@ import { documentRuntime } from "../base/effect-runtime.js";
 
 
 
+
+
+
+
+
 export const PAGE_OUTPUT_SCOPE              = Object.freeze({ kind: "page" });
 
 export const scopeKeyOf = (scope             )         =>
   scope.kind === "page" ? "page" : `msg:${scope.thread}:${scope.message}`;
 
 const scopedOutputKey = (scope             , id        )         =>
-  `${scopeKeyOf(scope)}:${id}`;
+  scope.kind === "message" && scope.drawing
+    ? `${scopeKeyOf(scope)}#${scope.drawing}:${id}`
+    : `${scopeKeyOf(scope)}:${id}`;
 
 
 

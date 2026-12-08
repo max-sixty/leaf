@@ -105,7 +105,7 @@ export const bindingAttributes = ({ source, reference }                  ) =>
 // the vocabulary as `$decisions` (Python's `registry.contract.stamp_decisions`), so
 // nothing here re-derives it.
 export const decisionFor = (tag        )                  =>
-  registry.$decisions[tag] ?? null;
+  registry.$decisions?.[tag] ?? null;
 
 // The widgets at or under `root` whose declaration `holds` answers for, in document
 // order. The browser matches their tags, so a root holding a long document of plain

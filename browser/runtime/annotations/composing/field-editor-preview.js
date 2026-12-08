@@ -32,7 +32,6 @@ import {
 
 
 } from "./field-editor-reading.js";
-import { standBlocks } from "./field-editor-faces.js";
 
 
 
@@ -162,6 +161,7 @@ export function createFieldPreview(
     item: Decoration.widget({ widget: new Inset("item"), side: -1 }),
   };
   const line = (cls        ) => Decoration.line({ class: cls });
+  const oneRow = line("lf-md-one-row");
   // A quote and a list item are each a box around their lines, as the message's
   // blockquote and li are, so a nested one stands inside its container with the
   // container's rule and inset beside it, and so does a code block in either. An item
@@ -334,7 +334,11 @@ export function createFieldPreview(
       const { token, from, to, content, spelled, words: said } = placement;
       const item = items.get(placement);
       if (!DRAWN.has(token.type)) continue;
-      const syntax = touches(state, from, to) ? dim : hide;
+      // A block's range runs on to the next line's start, where a caret stands on
+      // the line below it, so its syntax shows while the selection touches its own
+      // lines.
+      const end = token.block ? state.doc.lineAt(Math.max(from, to - 1)).to : to;
+      const syntax = touches(state, from, end) ? dim : hide;
       // Source the message shows as other characters: an escape's backslash and a
       // break's are hidden, and an entity is the character it names.
       for (const [a, b, shown] of spelled ?? []) {
@@ -388,8 +392,14 @@ export function createFieldPreview(
       } else if (token.type === "paragraph_open") {
         eachLine(state.doc, from, to, (each) => leads.push([each.from, token.level]));
       } else if (isBlockPlacement(placement, "heading_open")) {
+        // Each heading's line names its level, whose size a field that edits a
+        // body in place draws it at (text-field.js). A setext heading's underline is
+        // a row of the words' height, which the body stands as a line of space below
+        // the heading (lib/markdown.js, `blank_lines`).
+        const underline = /^[=-]$/.test(token.markup);
         eachLine(state.doc, from, to, (each) => {
-          out.push(line("lf-md-heading").range(each.from));
+          if (!underline || each.to + 1 < to)
+            out.push(line(`lf-md-heading lf-md-${token.tag}`).range(each.from));
           leads.push([each.from, token.level]);
         });
         for (const [a, b] of placement.markers) add(a, b, syntax);
@@ -554,7 +564,7 @@ export function createFieldPreview(
         });
         if (surplus) add(surplus[0] - 1, row.to, shown ? dim : hide);
       } else if (isBlockPlacement(placement, "blockquote_open")) {
-        boxes.push(box(from, to, token.level, { class: "lf-md-quote lf-face-quote" }));
+        boxes.push(box(from, to, token.level, { class: "lf-md-quote" }));
         held.push({ from, to, level: token.level, kind: "quote" });
         for (const [a, b] of placement.markers) {
           const line = state.doc.lineAt(a).from;
@@ -672,13 +682,17 @@ export function createFieldPreview(
         if (outside) out.push(insets[container.kind].range(outside.to));
       }
     }
-    standBlocks(
-      state,
-      placed,
-      out,
-      Decoration.line,
-      (each) => jointBefore(state, each) !== null,
-    );
+    // A link's definition is a line of space in the body (lib/markdown.js,
+    // `blank_lines`), so each of its lines stands one row tall while the caret is away
+    // from it, its words cut at the field's edge, and wraps with the caret on it,
+    // moving the rows below on a line the caret seldom visits, as a table's delimiter
+    // row does.
+    for (const { token, from, to } of placed)
+      if (
+        token.type === "reference_definition" &&
+        !touches(state, from, state.doc.lineAt(Math.max(from, to - 1)).to)
+      )
+        eachLine(state.doc, from, to, (each) => out.push(oneRow.range(each.from)));
     return {
       decorations: Decoration.set(out, true),
       runs: Decoration.set(runs, true),

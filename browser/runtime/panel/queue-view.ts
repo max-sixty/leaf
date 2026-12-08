@@ -600,7 +600,6 @@ const queueItemView = <Msg>(
             ? h.div
                 .key(`carried:${carried.threadKey}:${carried.messageKey}`)
                 .class("lf-fp-asked lf-fp-outlet")
-                .attr("data-lf-carried", "")
                 .attr("data-lf-thread", carried.threadKey)
                 .attr("data-lf-message", carried.messageKey)
             : h.p

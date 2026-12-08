@@ -517,9 +517,7 @@ export function commitThreadSeats(batch           ) {
 }
 // A seat whose host has left the document, as a margin card's thread does once the
 // card draws another, goes at once rather than at the next draw's prune
-// (`commitThreadSeats`), so its drawings let go of what they held, a message's widgets
-// among them, which the drawing standing in its place takes (messages.js,
-// `authoredHolders`).
+// (`commitThreadSeats`), so its views and message seats unmount cleanly right away.
 export function pruneThreadSeat(host         ) {
   const seat = seats.get(host);
   if (!seat?.prune()) return;

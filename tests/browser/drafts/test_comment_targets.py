@@ -477,15 +477,17 @@ def test_a_put_away_draft_dots_the_leaf_grey(browser, serve):
 
 
 def test_a_draft_stands_in_the_margin_where_it_is_about(browser, serve):
-    """A new comment draft stands as its own margin entry in draft ink, while a reply
-    or rewrite draft on an open thread dots the thread's entry grey and keeps one
-    Page Map row marked Draft."""
+    """Once its box closes, a new comment draft stands as its own margin entry in
+    draft ink, and a reply or rewrite draft on an open thread dots the thread's entry
+    grey and keeps one Page Map row marked Draft. While the box is open, the box is the
+    draft's only mark."""
     page = open_page(browser, serve(LONG_PAGE, anchored=[("p41", "Paragraph 41.")]))
     field = page.locator(".lf-fab-input")
     drafts = page.locator('.lf-margin-face[data-lf-kinds="draft"]')
     ninth = "About the ninth paragraph."
     choose_comment_target(page, "#p9")
     write(field, ninth)
+    expect(drafts).to_have_count(0)
     page.keyboard.press("Escape")
     expect(drafts).to_have_count(1)
     expect(drafts).to_have_accessible_name(re.compile("^Draft.*Paragraph 9"))
@@ -497,14 +499,14 @@ def test_a_draft_stands_in_the_margin_where_it_is_about(browser, serve):
     expect(reply).to_be_focused()
     reply_words = "A reply with zirconium details."
     write(reply, reply_words)
-    # Typing a reply draft marks the thread's entry with a grey draft dot.
+    # A reply draft joins its thread's entry rather than standing apart, and marks it
+    # only once the card closes.
     expect(drafts).to_have_count(1)
     expect(p41.locator(".lf-margin-face:visible")).to_have_count(1)
     expect(thread).to_have_attribute("data-lf-kinds", "comment")
     dot = thread.locator(".lf-unread-dot")
-    expect(dot).to_have_attribute("data-lf-drafts", "")
-    expect(dot).to_have_css("background-color", token_colour(page, "--lf-draft"))
-    expect(thread).to_have_accessible_name(re.compile(r"\bDraft\b"))
+    expect(dot).to_have_count(0)
+    expect(thread).not_to_have_accessible_name(re.compile(r"\bDraft\b"))
 
     # A rewrite draft alongside the reply draft keeps one face on the target.
     page.locator(".lf-margin-preview .lf-msg-text").first.dblclick()
@@ -516,6 +518,9 @@ def test_a_draft_stands_in_the_margin_where_it_is_about(browser, serve):
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     expect(page.locator(".lf-margin-preview")).not_to_be_visible()
+    expect(dot).to_have_attribute("data-lf-drafts", "")
+    expect(dot).to_have_css("background-color", token_colour(page, "--lf-draft"))
+    expect(thread).to_have_accessible_name(re.compile(r"\bDraft\b"))
 
     ink = "n => getComputedStyle(n.querySelector('.lf-margin-entry-icon')).color"
     assert thread.evaluate(ink) not in drafts.evaluate_all(f"ns => ns.map({ink})")
@@ -535,15 +540,18 @@ def test_a_draft_stands_in_the_margin_where_it_is_about(browser, serve):
     page.keyboard.press("Escape")
     expect(page.locator(".lf-page-map-dialog")).not_to_be_visible()
 
-    # Pressing the thread marker resumes the reply draft; clearing it drops the dot.
+    # Pressing the thread marker resumes the reply draft, whose open box takes the
+    # dot; cleared, it leaves none when the card closes.
     thread.click()
     expect(reply).to_be_focused()
     expect(reply).to_have_js_property("value", reply_words)
+    expect(dot).to_have_count(0)
     reply.press("ControlOrMeta+a")
     reply.press("Backspace")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-margin-preview")).not_to_be_visible()
     expect(dot).to_have_count(0)
-    page.keyboard.press("Escape")
-    page.keyboard.press("Escape")
 
     drafts.first.click()
     expect(field).to_be_focused()
@@ -552,8 +560,9 @@ def test_a_draft_stands_in_the_margin_where_it_is_about(browser, serve):
 
 def test_unread_news_outranks_a_thread_draft_on_its_margin_entry(browser, serve):
     """While an agent's reply stands unread, its thread's margin dot wears the news
-    colour rather than the draft's grey; once read, an unsent draft takes the dot, and
-    both the marker and Page Map keep Draft alongside Your turn."""
+    colour rather than the draft's grey; once read, the put-away draft takes the dot
+    again when the card closes, and both the marker and Page Map keep Draft alongside
+    Your turn."""
     url = serve(LONG_PAGE, anchored=[("p9", "Paragraph 9.")])
     root = next(
         event["id"]
@@ -594,10 +603,11 @@ def test_unread_news_outranks_a_thread_draft_on_its_margin_entry(browser, serve)
     expect(page.locator(".lf-margin-preview")).to_contain_text(
         "Fresh question from the agent."
     )
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-margin-preview")).not_to_be_visible()
     expect(dot).to_have_attribute("data-lf-drafts", "")
     expect(dot).to_have_css("background-color", token_colour(page, "--lf-draft"))
-    page.keyboard.press("Escape")
-    page.keyboard.press("Escape")
     page.evaluate("() => document.activeElement?.blur()")
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
@@ -673,14 +683,13 @@ def test_drafts_stand_by_their_own_passage_and_outlast_a_resolved_thread(
     expect(reply).to_be_focused()
     write(reply, "A reply left unsent.")
     page.locator(".lf-margin-preview .lf-resolve").click()
-    # Resolving a thread that holds an unsent reply keeps the thread's own grey-dotted
-    # margin marker rather than turning it into a standalone draft marker.
+    # Resolving a thread that holds an unsent reply keeps the thread's own margin
+    # marker rather than turning it into a standalone draft marker, undotted while the
+    # card still shows the reply and grey-dotted once the card closes.
     thread_marker = page.locator('.lf-margin-face[data-lf-kinds~="comment"]')
     expect(thread_marker).to_have_count(1)
-    expect(thread_marker).to_have_accessible_name(re.compile(r"Resolved · Draft"))
-    expect(thread_marker.locator(".lf-unread-dot")).to_have_attribute(
-        "data-lf-drafts", ""
-    )
+    expect(thread_marker).to_have_accessible_name(re.compile(r"Resolved, "))
+    expect(thread_marker.locator(".lf-unread-dot")).to_have_count(0)
     expect(drafts).to_have_count(2)
     page.keyboard.press("Escape")
     expect(page.locator(".lf-margin-preview")).not_to_be_visible()

@@ -7012,7 +7012,8 @@ def test_an_answer_superseded_during_widget_preparation_keeps_its_arrival(
     page.wait_for_function("""() => {
       const pending = readLeafPresentation().pending;
       return document.querySelector('.lf-floating-panel #thread-local') &&
-        pending.includes('thread') && pending.includes('widget:thread-local:render');
+        pending.includes('thread') &&
+        pending.some(name => name === 'widget:thread-local:render' || name.startsWith('widget:thread-local:render:'));
     }""")
     # The answer is already drawn: its geometry must not wait on widget preparation.
     expect(view.locator(".lf-new-reply")).to_have_text("New reply")

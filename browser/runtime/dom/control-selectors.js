@@ -14,11 +14,10 @@
 // the tag itself (extending-leaf.md, "Focus, step landings, and popovers"), so a new tag changes the
 // package interface too.
 import { inputs } from "../base/inputs.js";
+import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 export const TEXT_FIELD = inputs.textField;
-// A standalone `/media/…` image marked zoomable (records/media.js; base/page-paint.js,
-// `RUNTIME_PAINT_ATTRIBUTE.mediaZoom`). Kept as a literal so this primitive stays
-// independent of `base/page-paint.js`, like `LENT_REACH_STOP` below.
-export const MEDIA_ZOOM_IMAGE = "img[data-lf-media-zoom]";
+// A standalone `/media/…` image marked zoomable (records/media.js).
+export const MEDIA_ZOOM_IMAGE = `img[${RUNTIME_PAINT_ATTRIBUTE.mediaZoom}]`;
 
 // The same modifiers as the platform's own keydowns: what `ev.key` says when a modifier
 // goes down alone, ahead of the key it modifies. The dispatcher's sequence asks this to tell
@@ -96,12 +95,11 @@ const PRESS_SELECTORS = [
   "summary",
   "[role='scrollbar']",
 ];
-// Reach lends a mechanical tab stop to overflowing prose. That stop does not
-// turn its content into an authored interactive region.
-export const LENT_REACH_STOP = "data-lf-lent-reach-stop";
-// A tab panel's stop lets the reader reach and scroll its contents; the panel itself
-// has no press to protect from a thread mark inside those contents.
-const TAB_STOP_REGION = `[tabindex]:not([tabindex='-1']):not([${LENT_REACH_STOP}]):not([role='tabpanel'])`;
+// Reach lends a mechanical tab stop to overflowing prose (`lentReachStop`). That stop
+// does not turn its content into an authored interactive region. A tab panel's stop
+// lets the reader reach and scroll its contents; the panel itself has no press to
+// protect from a thread mark inside those contents.
+const TAB_STOP_REGION = `[tabindex]:not([tabindex='-1']):not([${RUNTIME_PAINT_ATTRIBUTE.lentReachStop}]):not([role='tabpanel'])`;
 const REGION_SELECTORS = [
   TAB_STOP_REGION,
   MEDIA_ZOOM_IMAGE,

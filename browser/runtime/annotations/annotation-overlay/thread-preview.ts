@@ -222,7 +222,6 @@ import { threadIdNamed, threadStateAtom } from "../../records/thread/state.js";
 import { threadKey } from "../../state/thread/model.js";
 import {
   anchorLabel,
-  releaseAuthoredUnder,
   threadHeadingWords,
   threadPassage,
 } from "../../records/thread/messages.js";
@@ -1719,8 +1718,6 @@ export function createThreadPreview({
       invalidate(cardDrawn);
       fade.finished.then(hide, hide);
     } else hide();
-    // The widgets of a reply the card held go back to another drawing of it.
-    releaseAuthoredUnder(preview);
     onClose(closed);
   }
 

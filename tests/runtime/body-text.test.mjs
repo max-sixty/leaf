@@ -207,7 +207,7 @@ test("Markdown body readings share file dialect, safe destinations and native st
   const cases = JSON.parse(
     readFileSync(new URL("../markdown_body_cases.json", import.meta.url)),
   );
-  for (const { source, words, blocks, links } of cases) {
+  for (const { source, words, blocks, links, gaps } of cases) {
     const body = document.createElement("div");
     body.innerHTML = renderMarkdown(source, {}, false);
     assert.deepEqual(
@@ -228,6 +228,18 @@ test("Markdown body readings share file dialect, safe destinations and native st
       words,
       source,
     );
+    // The lines each block stands below what it follows, and after the last one.
+    const counts = (block) =>
+      `${block.localName}:${block.getAttribute("data-lf-gap")}` +
+      (block.hasAttribute("data-lf-trail")
+        ? `/${block.getAttribute("data-lf-trail")}`
+        : "");
+    if (gaps !== undefined)
+      assert.equal(
+        [...body.querySelectorAll("[data-lf-gap]")].map(counts).join(" "),
+        gaps,
+        source,
+      );
   }
   const body = document.createElement("div");
   // A message reads a `---` under a line as a rule and a line's leading spaces as

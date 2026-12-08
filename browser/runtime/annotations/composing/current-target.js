@@ -29,17 +29,18 @@ import {
 import { obligationsAround, placeOf } from "../../records/current-target.js";
 import { heldThread } from "../../records/thread/focus.js";
 
-import { under } from "../../lib/shadow-tree.js";
+import { closestAcross, under } from "../../lib/shadow-tree.js";
 import { obligationPlace, readObligations } from "../../records/obligations/place.js";
 import { OBLIGATION_CONTROL } from "../../records/obligations/view-elements.js";
-import { inChrome } from "../../base/ui-marks.js";
+import { inChrome, MESSAGE_BODY } from "../../base/ui-marks.js";
 
 // The innermost question group holding `node` (`obligationPlace`'s context), or null
 // where none does or `node` is in one of that group's answer widgets.
 function groupHolding(get          , node         ) {
   const inventory = readObligations(get);
+  const scope = closestAcross(node, MESSAGE_BODY);
   const grouped = obligationsAround(inventory, node)
-    .map((item) => obligationPlace(item, inventory))
+    .map((item) => obligationPlace(item, inventory, scope))
     .filter(
       ({ source, context }) =>
         source && context && context !== source && under(node, context),

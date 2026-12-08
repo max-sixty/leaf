@@ -12,7 +12,12 @@ import type { WidgetState } from "../../types/domain.js";
 
 export type OutputScope =
   | Readonly<{ kind: "page" }>
-  | Readonly<{ kind: "message"; thread: string; message: string }>;
+  | Readonly<{
+      kind: "message";
+      thread: string;
+      message: string;
+      drawing?: string;
+    }>;
 
 export const PAGE_OUTPUT_SCOPE: OutputScope = Object.freeze({ kind: "page" });
 
@@ -20,7 +25,9 @@ export const scopeKeyOf = (scope: OutputScope): string =>
   scope.kind === "page" ? "page" : `msg:${scope.thread}:${scope.message}`;
 
 const scopedOutputKey = (scope: OutputScope, id: string): string =>
-  `${scopeKeyOf(scope)}:${id}`;
+  scope.kind === "message" && scope.drawing
+    ? `${scopeKeyOf(scope)}#${scope.drawing}:${id}`
+    : `${scopeKeyOf(scope)}:${id}`;
 
 export type PublishedOutput = Readonly<{
   widget: string;

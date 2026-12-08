@@ -137,7 +137,7 @@ test("a publication an unrelated atom's listener makes is claimed and sealed bef
   await start();
   const other = createStateAtom(0);
   const stop = documentRuntime.registry.subscribe(other.atom, (value) => {
-    if (value === 1) applicationState.adopt(reading(grow()));
+    if (value === 1) applicationState.adopt(reading(grow(), ["choice"]));
   });
   let returned;
   const seen = await observe(() => {
@@ -153,7 +153,7 @@ test("a publication inside an outer Atom batch is claimed and sealed before the 
   await start();
   let returned;
   const seen = await observe(() => {
-    Atom.batch(() => applicationState.adopt(reading(grow())));
+    Atom.batch(() => applicationState.adopt(reading(grow(), ["choice"])));
     returned = presented();
   });
   assert.deepEqual(returned, SEALED_OWING);

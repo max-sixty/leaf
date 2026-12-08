@@ -2806,12 +2806,15 @@ const FileProps = Schema.Struct({
 });
 
 
+// Works around Effect: `h.lazy` drops the entries a reused lazy view built.
 // Each file's entry is a component of its own, keyed by its path, since Effect UI keeps
 // one cache of `h.lazy` nodes for each instance and drops from it every call a draw
-// didn't make. A draw of the diff that leaves a file's props as they were doesn't run
-// the file's view, and one that changes them, as a thread on one of its lines does,
-// runs that view alone: it asks for every row, so the rows nothing changed come from
-// its cache. A press in the entry is the diff's own message, which it hands up.
+// didn't make, so a file's rows cached inside a reused `h.lazy` of the file would go.
+// A draw of the diff that leaves a file's props as they were doesn't run the file's
+// view, and one that changes them, as a thread on one of its lines does, runs that view
+// alone: it asks for every row, so the rows nothing changed come from its cache. A press
+// in the entry is the diff's own message, which it hands up. Removed by an `h.lazy`
+// whose reused entry keeps the entries its build made, as Elm's does (not filed).
 export const DiffFile = Html.component({
   name: "DiffFile",
   props: FileProps,

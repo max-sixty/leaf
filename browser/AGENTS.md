@@ -475,6 +475,16 @@ then change the design behind that behavior or put dropping the behavior to the
 maintainer. Patch Effect only when users need what the patch buys and no design of
 Leaf's gets it without one.
 
+Leaf keeps a ledger of the places where it works around Effect, so the distance left to
+an ordinary Effect UI app stays visible. Each such place opens its comment with
+`Works around Effect:` and a one-line title. The lines after it say what Leaf needs, what
+Effect does instead, and what would remove the workaround: a filed upstream issue, an
+Effect release that carries the fix, or a change to Leaf's design.
+`git grep -n 'Works around Effect:' -- ':!*.js' ':!*.md'` lists the ledger, Leaf's edits
+to Effect in `build/vendor.mjs` included. An entry is code that would go if Effect changed. State that
+one of Leaf's guarantees needs, such as rows held still while news arrives, is written
+the same way in any framework and gets no entry.
+
 Before a port is repeated across views, or a layer of Effect, such as its renderer, its
 state primitive or its root, is spread across more of Leaf's jobs, carry one interaction
 from the user's act through the state it changes to what it draws, and check who now

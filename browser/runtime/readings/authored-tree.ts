@@ -122,7 +122,10 @@ const isExecutableScriptAttrs = (attrs: Readonly<Record<string, string>>): boole
 
 const elementAttrs = (element: Element): Record<string, string> => {
   const attrs: Record<string, string> = {};
-  // Effect UI writes no attribute in a namespace, and SVG reads `href` as `xlink:href`.
+  // Works around Effect: Effect UI writes no attribute in a namespace.
+  // It sets `xlink:href` as a plain attribute, which SVG ignores, and SVG reads `href`
+  // as `xlink:href`, so an authored `xlink:href` draws as `href`. Removed by Effect UI
+  // writing `xlink:` attributes with `setAttributeNS` (not filed).
   for (const { name, value } of element.attributes)
     attrs[name === "xlink:href" ? "href" : name] = value;
   return attrs;

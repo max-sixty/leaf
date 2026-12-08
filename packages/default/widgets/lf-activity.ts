@@ -492,6 +492,11 @@ export const Activity = Html.component({
         return h.span.class("lf-activity-target").children(row.label ?? "");
       const fragment = `#${encodeURIComponent(row.widget)}`;
       const href = live.has(fragment) ? fragment : undefined;
+      // Works around Effect: old attributes go first, so a link keeps its tabindex.
+      // Effect UI removes an element's old attributes before it sets the new ones, so a
+      // focused link trading `href` for `tabindex` would stand an instant with neither,
+      // unfocusable, and Chromium would blur it; `tabindex` stands in both states.
+      // Removed by Effect UI setting new attributes before removing old ones (not filed).
       return h.a
         .class("lf-activity-target")
         .attr("data-lf-carry", `row-${row.id}`)

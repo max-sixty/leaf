@@ -817,9 +817,15 @@ function createSeatController(
       );
     }
 
+    // Works around Effect: a Seat hears no flush before or after the draws it starts.
     // Subscribe to `externalAtom` so synchronous pre-mutation focus capture and
     // presentation-ticket staging run BEFORE Effect UI's microtask flush mutates DOM,
-    // while `Kept.set` updates never disturb focus.
+    // while `Kept.set` updates never disturb focus. The after half is `commitSeq`: each
+    // build of `externalAtom` takes the next one, and its new value restarts
+    // `leaf/SeatSettled` and `leaf/SeatWaiting`, which hear the commit (`afterCommit`).
+    // Removed by a hook before and after each flush (not filed). The after half could
+    // also go to a Mount following the Seat's props, which Effect 4.2.0 hands each
+    // change once its draw has committed.
     let seenFirst = false;
     const unsubscribeExternal = documentRuntime.registry.subscribe(
       externalAtom,

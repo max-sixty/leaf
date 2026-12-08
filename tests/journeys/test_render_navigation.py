@@ -450,9 +450,11 @@ def test_c_leaves_an_item_its_own_scroller_has_taken_away(browser, serve):
 """,
         )
     )
-    seen = """() => {
+    # The board scrolls sideways in a box of its own inside the element.
+    scroller = "#b .lf-board-scroll"
+    seen = """scroller => {
       const r = document.querySelector('#card0').getBoundingClientRect();
-      const b = document.querySelector('#b').getBoundingClientRect();
+      const b = document.querySelector(scroller).getBoundingClientRect();
       return {
         left: Math.round(r.left),
         onScreen: r.right > 0 && r.left < innerWidth,
@@ -465,11 +467,11 @@ def test_c_leaves_an_item_its_own_scroller_has_taken_away(browser, serve):
     # The control: nothing scrolled, so the card is in front of the user and stays put.
     page = open_page(browser, url)
     page.locator("#card0 a").focus()
-    was = page.evaluate(seen)
+    was = page.evaluate(seen, scroller)
     assert was["onScreen"], "the control needs the card visible to begin with"
     page.keyboard.press("c")
     expect(page.locator(".lf-composer")).to_be_visible()
-    assert page.evaluate(seen)["left"] == was["left"], (
+    assert page.evaluate(seen, scroller)["left"] == was["left"], (
         "the page moved under a user who could already see the card"
     )
     page.close()
@@ -480,16 +482,18 @@ def test_c_leaves_an_item_its_own_scroller_has_taken_away(browser, serve):
     page = open_page(browser, url)
     page.locator("#card0").evaluate("card => { card.tabIndex = -1; card.focus(); }")
     page.evaluate(
-        """() => {
+        """scroller => {
           const card = document.querySelector('#card0');
-          document.querySelector('#b').scrollLeft = card.getBoundingClientRect().width - 7;
-        }"""
+          document.querySelector(scroller).scrollLeft =
+            card.getBoundingClientRect().width - 7;
+        }""",
+        scroller,
     )
-    was = page.evaluate(seen)
+    was = page.evaluate(seen, scroller)
     assert 0 < was["visible"] < was["width"] / 4, was
     page.keyboard.press("c")
     expect(page.locator(".lf-composer")).to_be_visible()
-    now = page.evaluate(seen)
+    now = page.evaluate(seen, scroller)
     assert now == was
     page.close()
 
@@ -498,15 +502,17 @@ def test_c_leaves_an_item_its_own_scroller_has_taken_away(browser, serve):
     page = open_page(browser, url)
     page.locator("#card0 a").focus()
     page.evaluate(
-        "() => { const b = document.querySelector('#b'); b.scrollLeft = b.scrollWidth; }"
+        "scroller => { const b = document.querySelector(scroller); "
+        "b.scrollLeft = b.scrollWidth; }",
+        scroller,
     )
-    assert not page.evaluate(seen)["onScreen"], (
+    assert not page.evaluate(seen, scroller)["onScreen"], (
         "the board did not carry the card off screen, so this proves nothing"
     )
     page.keyboard.press("c")
     expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).to_be_focused()
     expect(page.locator(".lf-composer")).to_be_hidden()
-    assert not page.evaluate(seen)["onScreen"], (
+    assert not page.evaluate(seen, scroller)["onScreen"], (
         "the press took the board from where the user scrolled it"
     )
 

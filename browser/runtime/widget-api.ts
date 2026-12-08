@@ -23,7 +23,7 @@
    form without `get` is the runtime's own. */
 import { deferredArrival } from "./readings/presentation.js";
 import { growthIsSeen } from "./dom/geometry.js";
-import { mounted, type MountedApplication } from "./host/mounted.js";
+import { mounted } from "./host/mounted.js";
 import { holdPlace as holdReadingPlace } from "./readings/user-place.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { PresentCopy as presentCopy } from "./transport/copy-control.js";
@@ -82,8 +82,7 @@ export { onPress, onPressAway } from "./dom/press.js";
 export { readObligations } from "./records/obligations/place.js";
 export { comparisonChanges } from "./features/version.js";
 export { answerWordsWith as answerWords } from "./records/obligations/answer.js";
-export const wireInput: MountedApplication["wireInput"] = (...args) =>
-  mounted().wireInput(...args);
+export { wireInput } from "./annotations/composing/input.js";
 export { rowWalk } from "./records/walk-position.js";
 export { presentContributionEntry } from "./features/contribution-controls.js";
 export { pageLinks } from "./records/page-markdown.js";

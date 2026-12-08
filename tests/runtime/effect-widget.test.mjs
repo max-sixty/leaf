@@ -40,6 +40,7 @@ import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { leafServices } from "/runtime/host/leaf-services.js";
 import { mounted, setMounted } from "/runtime/host/mounted.js";
+import { draft } from "/runtime/records/draft-delivery.js";
 import { PresentationHost } from "/runtime/readings/widget-primitives.js";
 import {
   markInputNodes,
@@ -2624,6 +2625,7 @@ test("RecordAction supports draft delivery, strips draft from recordWidgetAction
   /** @type {Array<Record<string, unknown>>} */
   const actions = [];
   let nextOutcome = true;
+  const plan = draft("edit:plan");
 
   const runRecord = (args) =>
     Effect.runPromise(
@@ -2644,7 +2646,6 @@ test("RecordAction supports draft delivery, strips draft from recordWidgetAction
     assert.equal(actions.length, 0);
 
     // Admitted draft delivery strips `draft` and supplies the draft's own `attempt`.
-    let retained = { text: "New words" };
     setMounted(
       /** @type {any} */ ({
         ...previousApp,
@@ -2652,16 +2653,11 @@ test("RecordAction supports draft delivery, strips draft from recordWidgetAction
           actions.push(detail);
           return Promise.resolve(nextOutcome ? { id: "e1" } : null);
         },
-        draft: () => ({
-          read: () => retained,
-          send: async (_ready, dispatch) => {
-            if (!retained) return false;
-            const delivered = await dispatch("draft-attempt-1");
-            return Boolean(delivered);
-          },
-        }),
       }),
     );
+    plan.save("New words");
+    const attempt = plan.read()?.attempt;
+    assert.ok(attempt);
     nextOutcome = true;
     assert.equal(
       await runRecord({
@@ -2677,24 +2673,25 @@ test("RecordAction supports draft delivery, strips draft from recordWidgetAction
       verb: "edit",
       detail: { value: "New words" },
       says: "Edited plan",
-      attempt: "draft-attempt-1",
+      attempt,
     });
     assert.equal("draft" in actions[0], false);
 
     // Refused delivery while draft still holds words returns "refused".
+    plan.save("Newer words");
     nextOutcome = false;
     assert.equal(
       await runRecord({
         verb: "edit",
-        detail: { value: "New words" },
+        detail: { value: "Newer words" },
         draft: "edit:plan",
       }),
       "refused",
     );
     assert.equal(actions.length, 2);
 
-    // Another tab already cleared the draft before claim -> "unrecorded" with no record.
-    retained = null;
+    // A draft cleared before the claim -> "unrecorded" with no record.
+    plan.clear();
     assert.equal(
       await runRecord({
         verb: "edit",
@@ -2711,9 +2708,7 @@ test("RecordAction supports draft delivery, strips draft from recordWidgetAction
 });
 
 test("HoldPresentation supports until: 'arrived' alongside 'presented' under the same key", async () => {
-  const { arrivalsOutstanding, deferredArrival } =
-    await import("/runtime/readings/presentation.js");
-  const previousApp = mounted();
+  const { arrivalsOutstanding } = await import("/runtime/readings/presentation.js");
 
   const DualHoldWidget = Html.component({
     name: "DualHoldWidget",
@@ -2746,7 +2741,6 @@ test("HoldPresentation supports until: 'arrived' alongside 'presented' under the
     assert.deepEqual(story.subscriptions, ["HoldPresentation", "HoldArrival"]);
   }).pipe(Effect.scoped, Effect.runSync);
 
-  setMounted(/** @type {any} */ ({ ...previousApp, deferredArrival }));
   const tag = registerWidget(`lf-effect-${++tags}`, DualHoldWidget, {
     decl: {
       inputs: {
@@ -2788,7 +2782,6 @@ test("HoldPresentation supports until: 'arrived' alongside 'presented' under the
     assert.equal(arrivalsOutstanding(), before);
   } finally {
     mountedTree.close();
-    setMounted(previousApp);
   }
 });
 

@@ -30,16 +30,10 @@ import { createObligationView } from "./records/obligations/view.js";
 import { watchPendingTraffic } from "./transport/traffic.js";
 import { createCommandDispatch } from "./records/pending/dispatch.js";
 import { setMounted } from "./host/mounted.js";
-import { deferredArrival } from "./readings/presentation.js";
-import { viewsHost } from "./records/views.js";
-import { readFile, saveFile } from "./host/file-api.js";
-import { fetchConnection } from "./host/http-api.js";
-import { generate } from "./host/llm-api.js";
 import { createDelivery, deliverBookkeeping } from "./host/delivery.js";
 import { createStateApplication } from "./host/state-application.js";
 import { createStateFeed } from "./host/state-feed.js";
 import { createSinceSeen } from "./host/since-seen.js";
-import { draft } from "./records/draft-delivery.js";
 import { alike } from "./records/drafts.js";
 import { createWritingResume } from "./records/draft-resume.js";
 import { createProjectionPresentation } from "./records/projection/presentation.js";
@@ -50,16 +44,10 @@ import { createThreadDestinations } from "./records/thread/destination.js";
 import { createThreadActions } from "./records/thread/actions.js";
 import { createReadTracking } from "./records/thread/read.js";
 import { renderMarginThread, surfaceContext } from "./records/thread/inline.js";
-import {
-  createHeldReading,
-  showHeld,
-  showHeldReadings,
-} from "./records/thread/held-news.js";
+import { showHeld } from "./records/thread/held-news.js";
 import {
   composeThread as openThreadComposer,
-  datumAnchorFor,
   registerThreadSeat as registerSeat,
-  releaseThreadSeats,
 } from "./records/thread/surfaces.js";
 import { declareThreadKeys, landInThread, landSent } from "./records/thread/landing.js";
 import { threadList } from "./records/thread/state.js";
@@ -81,13 +69,8 @@ import {
 import { createInlineContributions } from "./features/inline-contributions.js";
 import {
   presentingContributions,
-  registerContribution,
   watchContributions,
 } from "./features/contributions.js";
-import {
-  refreshContributedCommands,
-  setContributedCommands,
-} from "./dom/keyboard/scopes.js";
 import { createMarginBars } from "./features/margin-bars.js";
 import { createAnchorTravel } from "./features/anchor-travel.js";
 import {
@@ -1144,7 +1127,6 @@ function createApplication({
     );
 
   setMounted({
-    offlineInteractive,
     navigateToDatum: anchorTravel.navigateToDatum,
     openObligation,
     nextObligation: ({ within, from }) => {
@@ -1157,29 +1139,13 @@ function createApplication({
     threadActions,
     readThreads: readThreadsWithComposing,
     composeThread,
-    datumAnchorFor,
     registerThreadSeat,
-    releaseThreadSeats,
     dispatchWidget: commandDispatch.dispatchWidget,
     recordWidgetAction: commandDispatch.recordWidgetAction,
     takeBackWidgetAction: commandDispatch.takeBackWidgetAction,
     invalidateDom,
     flushMarginLayout: overlay?.flushLayout,
     registerThreadPresentation: threadPresenter.registerThreadPresentation,
-    wireInput,
-    createHeldReading,
-    showHeldReadings,
-    generate,
-    fetchConnection,
-    readFile,
-    saveFile,
-    draft,
-    deferredArrival,
-    views: viewsHost,
-    registerContribution,
-    setContributedCommands,
-    refreshContributedCommands,
-    reportPageError,
   });
 
   return {

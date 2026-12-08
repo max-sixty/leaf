@@ -59,18 +59,21 @@ const withMounted = async (application, run) => {
   }
 };
 
-test("ThreadAction gates mutations on offlineInteractive before enqueuing", async () => {
+// An interactive export answers every one "unrecorded" before it reaches these
+// routes (test_an_interactive_export_gates_thread_actions_and_comment_affordances).
+test("ThreadAction routes each mutation with its exact arguments and delivery", async () => {
   const calls = [];
   const host = document.createElement("div");
   host.id = "box";
+  // The datum a thread starts on, drawn as a widget's projection draws it.
+  host.innerHTML = '<div data-lf-projection="box" data-lf-datum="row:1">Row 1</div>';
+  document.body.append(host);
 
-  const makeApp = (offlineInteractive) => ({
-    offlineInteractive,
+  const application = {
     startThread: (cmd) => {
       calls.push(["start", cmd]);
       return { key: "k1", delivery: Promise.resolve({ id: "t1" }) };
     },
-    datumAnchorFor: (_el, datum) => ({ section: "box", datum }),
     threadActions: {
       reply: (...args) => {
         calls.push(["reply", args]);
@@ -89,7 +92,7 @@ test("ThreadAction gates mutations on offlineInteractive before enqueuing", asyn
         return Promise.resolve(null);
       },
     },
-  });
+  };
 
   const runAction = (action) =>
     Effect.runPromise(
@@ -98,42 +101,7 @@ test("ThreadAction gates mutations on offlineInteractive before enqueuing", asyn
       ),
     );
 
-  // Interactive static export: never calls startThread / threadActions.
-  await withMounted(makeApp(true), async () => {
-    assert.equal(await runAction({ kind: "start", text: "Hi" }), "unrecorded");
-    assert.equal(
-      await runAction({ kind: "reply", thread: "t1", text: "Yo" }),
-      "unrecorded",
-    );
-    assert.equal(
-      await runAction({
-        kind: "edit",
-        thread: "t1",
-        message: "m1",
-        text: "Updated",
-        base: "m1",
-      }),
-      "unrecorded",
-    );
-    assert.equal(
-      await runAction({ kind: "resolve", thread: "t1", resolved: true }),
-      "unrecorded",
-    );
-    assert.equal(
-      await runAction({
-        kind: "react",
-        thread: "t1",
-        message: "m1",
-        emoji: "👍",
-        on: true,
-      }),
-      "unrecorded",
-    );
-    assert.deepEqual(calls, []);
-  });
-
-  // Live host: routes all 5 actions with exact arguments and delivery mapping.
-  await withMounted(makeApp(false), async () => {
+  await withMounted(application, async () => {
     assert.equal(
       await runAction({ kind: "start", text: "On datum", datum: "row:1" }),
       "admitted",
@@ -179,6 +147,7 @@ test("ThreadAction gates mutations on offlineInteractive before enqueuing", asyn
       ["react", ["t1", "m1", "👍", true]],
     ]);
   });
+  host.remove();
 });
 
 test("OpenThread and ComposeThread forward exact arguments to the mounted host", async () => {

@@ -5,11 +5,19 @@
    widget root so calls reach the Leaf hosting that element. Stories substitute fake
    implementations (`X.toLayer(fn)`) without constructing the host layer themselves.
 
-   A service either speaks the widget protocol, or calls a helper the widget API
-   exports, or reads the application `mounted()` gives, as `mountApplication` sets it.
-   Each runs in the task of the input that asked. */
+   A service either speaks the widget protocol, or calls the function of the module that
+   owns its act, or calls a route the application builds over its state, which
+   `mounted()` gives as `mountApplication` sets it. Each runs in the task of the input
+   that asked. */
 import { Command, Effect, Layer, Schema, Scope } from "/vendor/effect-ui.js";
 import { mounted, type MountedApplication } from "./mounted.js";
+import { readFile, saveFile } from "./file-api.js";
+import { fetchConnection } from "./http-api.js";
+import { generate } from "./llm-api.js";
+import { draft } from "../records/draft-delivery.js";
+import { showHeldReadings } from "../records/thread/held-news.js";
+import { datumAnchorFor } from "../records/thread/surfaces.js";
+import { offlineInteractive } from "../state/context.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
 import { exceptionError } from "../lib/exception.js";
 
@@ -182,7 +190,7 @@ export type LeafServices =
 /** Where a thread a widget starts stands (`events.md`, "Anchors"). */
 type Anchor = NonNullable<Parameters<MountedApplication["startThread"]>[0]["anchor"]>;
 /** The JSON Schema a generation's response matches. */
-type GenerationSchema = Parameters<MountedApplication["generate"]>[0]["schema"];
+type GenerationSchema = Parameters<typeof generate>[0]["schema"];
 
 /** Send what `sent` sends, and wait for what became of it: Leaf's answer is a promise
  *  of the admitted event, or of null where the server refused it, and none where Leaf
@@ -194,9 +202,9 @@ const delivered = (sent: () => Promise<unknown> | null | undefined) =>
     return (await answer) ? ("admitted" as const) : ("refused" as const);
   });
 
-/** What `asked` answers of the mounted application, or why it gave no answer. */
-const requested = <A>(asked: (application: MountedApplication) => Promise<A>) =>
-  Effect.tryPromise({ try: () => asked(mounted()), catch: exceptionError });
+/** What `asked` answers, or why it gave no answer. */
+const requested = <A>(asked: () => Promise<A>) =>
+  Effect.tryPromise({ try: asked, catch: exceptionError });
 
 // Built once for the services that depend on no element; `leafServices(element)`
 // merges this shared context and adds only the element-bound services per mount.
@@ -217,8 +225,8 @@ const staticServices = Effect.runSync(
         }),
       ),
       Generate.toLayer(({ input, instructions, schema }) =>
-        requested((application) =>
-          application.generate({
+        requested(() =>
+          generate({
             input,
             ...(instructions !== undefined && { instructions }),
             schema: schema as GenerationSchema,
@@ -226,13 +234,11 @@ const staticServices = Effect.runSync(
         ),
       ),
       FetchFromConnection.toLayer(({ connection, path }) =>
-        requested((application) => application.fetchConnection(connection, path)),
+        requested(() => fetchConnection(connection, path)),
       ),
-      ReadFile.toLayer(({ binding }) =>
-        requested((application) => application.readFile(binding)),
-      ),
+      ReadFile.toLayer(({ binding }) => requested(() => readFile(binding))),
       SaveFile.toLayer(({ binding, revision, text }) =>
-        requested((application) => application.saveFile(binding, { revision, text })),
+        requested(() => saveFile(binding, { revision, text })),
       ),
     ),
     Scope.makeUnsafe(),
@@ -258,12 +264,12 @@ export const leafServices = (elementOrRef: Element | (() => Element | null)) => 
         delivered(() => {
           const application = mounted();
           const el = host();
-          if (!el || application.offlineInteractive) return null;
+          if (!el || offlineInteractive) return null;
           switch (action.kind) {
             case "start": {
               let anchor = action.anchor as Anchor | undefined;
               if (!anchor && action.datum !== undefined) {
-                const resolved = application.datumAnchorFor(el, action.datum);
+                const resolved = datumAnchorFor(el, action.datum);
                 if (!resolved) return null;
                 anchor = resolved;
               }
@@ -303,8 +309,8 @@ export const leafServices = (elementOrRef: Element | (() => Element | null)) => 
           }
         }),
       ),
-      Effect.provideService(RecordAction, ({ draft, ...action }) => {
-        if (draft !== undefined && action.attempt !== undefined)
+      Effect.provideService(RecordAction, ({ draft: context, ...action }) => {
+        if (context !== undefined && action.attempt !== undefined)
           return Effect.die(
             new TypeError("RecordAction: pass either draft or attempt, not both"),
           );
@@ -319,9 +325,9 @@ export const leafServices = (elementOrRef: Element | (() => Element | null)) => 
               )
             : null;
         };
-        if (draft === undefined) return delivered(dispatch);
+        if (context === undefined) return delivered(dispatch);
         return Effect.promise(async () => {
-          const words = mounted().draft(draft);
+          const words = draft(context);
           const sent = await words.send(
             () => true,
             (attempt) => dispatch({ attempt }),
@@ -362,7 +368,7 @@ export const leafServices = (elementOrRef: Element | (() => Element | null)) => 
       Effect.provideService(ShowHeld, () =>
         Effect.sync(() => {
           const el = host();
-          if (el) mounted().showHeldReadings(el);
+          if (el) showHeldReadings(el);
         }),
       ),
     );

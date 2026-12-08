@@ -24,6 +24,7 @@ from interact_support import (
     adapter_lease,
     append_carried_log_record,
     append_command,
+    claim_page,
     codex_records,
     command_findings,
     consume_pending_input,
@@ -84,7 +85,7 @@ def test_stop_hook_does_not_borrow_a_foreign_bare_waiter_lease(page_dir, monkeyp
         assert page_state(page_dir)["listening"]
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "harness-owner")
         monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-        assert transaction_model.claim_page(page_dir)
+        claim_page(page_dir)
         claim = service_model.page_claim(page_dir)
         assert claim is not None
         lease_path_4 = leases_model.waiter_lease_path(page_dir, claim["id"])
@@ -154,7 +155,7 @@ def test_pages_owing_the_same_thing_carry_one_copy_of_the_protocol(
     """
     second = tmp_path / "second-page"
     shutil.copytree(claimed, second)
-    assert transaction_model.claim_page(second)
+    claim_page(second)
     deliveries = {}
     for page, comment, label in (
         (claimed, "c1", "first"),

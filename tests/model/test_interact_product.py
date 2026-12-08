@@ -24,6 +24,7 @@ from interact_support import (
     append_command,
     check,
     check_findings,
+    claim_page,
     command_notes,
     comment,
     fetch,
@@ -959,7 +960,7 @@ def test_each_agent_session_posts_as_its_own_voice(page_dir, monkeypatch):
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
     monkeypatch.setenv("LEAF_AGENT", "Hub")
     _tasks_version(page_dir, "active")
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     published(page_dir)
     append_carried_log_record(
         page_dir, {"kind": "comment", "id": "c1", "author": "user", "text": "status?"}

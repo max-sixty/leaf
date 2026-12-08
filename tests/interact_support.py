@@ -65,6 +65,7 @@ from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.findings import Finding
+from leaf.base.harness import session_harness
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
@@ -85,6 +86,7 @@ from leaf.records.markup_checks import instances as instances_model
 from leaf.serving import server_rows as server_rows_model
 from leaf.serving.http_assets import assets_path
 from leaf.serving.served_state import page as served_page
+from leaf.serving.served_state.context import read_page
 from leaf.source import data as data_model
 from leaf.source import layer as layer_model
 from leaf.source import passages as passages_model
@@ -900,7 +902,29 @@ def route_answer_error(url: str, body: bytes) -> str | None:
 
 def page_state(d):
     events = events_model.read_events(d)
-    return served_page.full_state(d, events)
+    return served_page.read_served_page(read_page(d, events)).state
+
+
+def claim_page(page_dir: Path) -> None:
+    """Claim `page_dir` for this process's harness session as `page claim` does
+    (`hosting.claim_for_harness`), preparing the harness's delivery first."""
+    harness = session_harness()
+    assert harness is not None, "no harness session to claim for"
+    hosting_model.claim_for_harness(page_dir, harness)
+
+
+# A program prefix defining `claim_page(page)` for a Codex child process that claims
+# without preparing its adapter, as Codex's delivery start does
+# (`codex.prepare_codex_delivery`), for tests that choose their own transport or
+# exercise a direct wait.
+CLAIM_WITHOUT_ADAPTER = """\
+from leaf.base.harness import session_harness
+from leaf.base.leases import serving_locked
+from leaf.records.transaction import PageTransaction
+def claim_page(page):
+    with serving_locked(page), PageTransaction(page) as transaction:
+        transaction.take_claim(session_harness())
+"""
 
 
 def served_thread(browser: dict) -> dict:
@@ -1312,8 +1336,6 @@ def activity_reading(page_dir, now: str | None = None) -> dict:
     owed answer (`obligations`) whole: the workflow of its update with the record's id
     and the answer, where the served state lists the record ids alone and `page state`
     prints each id beside its answer."""
-    from leaf.serving.served_state.context import read_page
-
     events = events_model.read_events(page_dir)
     return read_page(page_dir, events, now=now).work.activity
 
@@ -2132,7 +2154,7 @@ def claimed(page_dir, monkeypatch, context_record):
     it puts the session id and its pid into every Bash tool call."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     return page_dir
 
 
@@ -2294,17 +2316,19 @@ def codex_claimed_page(tmp_path, under_codex, codex_env):
     # Captured because the URL is read back; the status is asserted here with
     # both streams in the message, rather than left to a CalledProcessError
     # that would take leaf's own account down with it.
-    program = """
+    program = (
+        CLAIM_WITHOUT_ADAPTER
+        + """
 import json, sys
 from pathlib import Path
 from leaf.base.harness import session_harness
 from leaf.pages.hosting import start_server
-from leaf.records.transaction import claim_page
 page = Path(sys.argv[1])
 claim_page(page)
 started = start_server(page, harness=session_harness())
 print(json.dumps({"url": started.url}))
 """
+    )
     finished = tmp_path / "page-host-finished"
     started = under_codex(
         shlex.join([sys.executable, "-c", program, str(page)]),
@@ -2743,9 +2767,8 @@ def consume_pending_input(session_id):
 
 
 _CLAIM_ONLY = (
-    "import sys; from pathlib import Path; "
-    "from leaf.records.transaction import claim_page; "
-    "assert claim_page(Path(sys.argv[1]))"
+    CLAIM_WITHOUT_ADAPTER
+    + "import sys\nfrom pathlib import Path\nclaim_page(Path(sys.argv[1]))\n"
 )
 
 
@@ -2920,10 +2943,11 @@ def delivery_through(page_dir: Path, seq: int) -> str:
 
 def receive_through(page_dir: Path, seq: int) -> None:
     harness = session_model.session_harness()
-    with transaction_model.PageTransaction(page_dir) as page:
-        held = harness is not None and page.claim_of(harness.session) is not None
-    if not held:
-        transaction_model.claim_page(page_dir)
+    if harness is not None:
+        with transaction_model.PageTransaction(page_dir) as page:
+            held = page.claim_of(harness.session) is not None
+        if not held:
+            hosting_model.claim_for_harness(page_dir, harness)
     delivery_ack_model.receive_delivery(
         delivery_model.read_delivery(delivery_through(page_dir, seq))
     )

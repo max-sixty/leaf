@@ -26,6 +26,7 @@ from interact_support import (
     STATED_TIMEOUT,
     append_carried_log_record,
     available_loopback_port,
+    claim_page,
     fixture_service,
     lock_contention,
     neighbour_page,
@@ -172,7 +173,7 @@ def test_a_claim_during_a_restart_waits_for_it(page_dir, monkeypatch):
     the page, served, to the session that asked."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     fixture_service(page_dir, available_loopback_port(), lifetime="session")
     successor = claude_code_model.ClaudeCodeHarness("s2", "Claude")
     claiming = threading.Thread(
@@ -234,7 +235,7 @@ def test_a_restart_decides_after_a_commit_whose_starter_is_gone(page_dir, monkey
     refuses before stopping anything."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     fixture_service(page_dir, available_loopback_port(), lifetime="session")
     restarting_for = harness_model.session_harness()
     orphaned = service_model.prepare_claim(
@@ -274,7 +275,7 @@ def test_a_restart_for_another_session_refuses_a_held_page_before_it_stops(
     `server start` or the restart of a server that follows its copy while no
     session's Leaf acts for it, is refused while the page's server still runs,
     whatever the service's lifetime: only the holding session's Leaf serves it."""
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     fixture_service(page_dir, available_loopback_port(), lifetime=lifetime)
     with (
         pytest.raises(Refused, match="is held by session"),
@@ -306,7 +307,7 @@ def test_page_list_tracks_restarting_while_the_serving_lock_is_held(
     port = available_loopback_port()
     neighbour_page(claimed, title="Claimed Page", dead=True, port=port)
     fixture_service(claimed, port, lifetime="session")
-    transaction_model.claim_page(claimed)
+    claim_page(claimed)
     claimed_key = str(claimed.resolve())
     expected_url = server_model.page_url("127.0.0.1", port, server_model.host_key())
 
@@ -347,7 +348,7 @@ def test_page_list_tracks_restarting_while_the_serving_lock_is_held(
     fresh = tmp_path / "fresh"
     fresh_port = available_loopback_port()
     fresh_url = neighbour_page(fresh, title="Fresh Page", port=fresh_port)
-    transaction_model.claim_page(fresh)
+    claim_page(fresh)
     fresh_key = str(fresh.resolve())
     assert by_page()[fresh_key]["restarting"] is False
     assert by_page()[fresh_key]["on_user"] == 0
@@ -896,7 +897,7 @@ def test_a_claim_takes_the_job_lifetime_only_for_the_jobs_own_session(
     monkeypatch.setenv("CLAUDE_JOB_DIR", str(job))
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "nested")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     claim_record = service_model.page_claim(page_dir)
     assert claim_record is not None
     assert claim_record["pid"] == os.getpid()
@@ -906,7 +907,7 @@ def test_a_claim_takes_the_job_lifetime_only_for_the_jobs_own_session(
 
     (job / "state.json").unlink()
     with pytest.raises(Refused, match="names no job record"):
-        transaction_model.claim_page(page_dir)
+        claim_page(page_dir)
 
 
 def test_a_claim_takes_the_app_lifetime_only_for_the_apps_own_session(

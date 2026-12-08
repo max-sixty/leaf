@@ -16,6 +16,7 @@ from interact_support import (
     _interaction_prompt_evidence,
     acknowledged_through,
     append_carried_log_record,
+    claim_page,
     delivery_through,
     freeze_events,
     held_selection,
@@ -45,7 +46,7 @@ from leaf.records import transaction as transaction_model
 
 
 def test_receipt_uses_an_immutable_delivery_and_advances_monotonically(page_dir):
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     first = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "first"}
     )
@@ -78,7 +79,7 @@ def test_receipt_uses_an_immutable_delivery_and_advances_monotonically(page_dir)
 
 
 def test_interrupted_pickup_leaves_the_delivery_unreceived(page_dir, monkeypatch):
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     comment = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Answer"}
     )
@@ -107,7 +108,7 @@ def test_interrupted_pickup_leaves_the_delivery_unreceived(page_dir, monkeypatch
 
 
 def test_receipt_refuses_a_delivery_from_a_replaced_log(page_dir):
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     original = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Original"}
     )
@@ -129,7 +130,7 @@ def test_receiving_a_delivery_keeps_each_pages_response_obligation(page_dir, tmp
     shutil.copytree(page_dir, other)
     batches = []
     for page in (page_dir, other):
-        transaction_model.claim_page(page)
+        claim_page(page)
         append_carried_log_record(
             page, {"kind": "comment", "author": "user", "text": "Please answer"}
         )
@@ -156,7 +157,7 @@ def test_receiving_a_delivery_keeps_each_pages_response_obligation(page_dir, tmp
 def test_receipt_checks_the_owner_after_acquiring_the_page_lock(
     page_dir, spawn, monkeypatch
 ):
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     event = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Answer"}
     )
@@ -242,7 +243,7 @@ def test_ack_success_outlives_a_refused_rearm(page_dir, snapshot):
     """A persistent watcher ends the wait after an acknowledgement as it ends any
     `leaf wait`, on 2. The acknowledgement still landed: the cursor names the
     event the batch reached."""
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     append_carried_log_record(
         page_dir, {"kind": "comment", "id": "c1", "author": "user", "text": "hi"}
     )
@@ -319,7 +320,7 @@ def test_ack_rearm_reports_when_its_only_page_transfers_after_selection(
     the successor's live page as an ended leaf.
     """
     serving(page_dir, 1)
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     first = append_carried_log_record(
         page_dir,
         {"kind": "comment", "id": "first", "author": "user", "text": "one"},
@@ -345,7 +346,7 @@ def test_ack_rearm_reports_when_its_only_page_transfers_after_selection(
 
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "successor")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
 
     out, err = waiting.communicate(input="continue\n", timeout=STATED_TIMEOUT)
     assert waiting.returncode == 2, out + err

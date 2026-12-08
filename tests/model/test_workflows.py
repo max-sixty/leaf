@@ -14,6 +14,7 @@ from interact_support import (
     _start,
     append_carried_log_record,
     append_command,
+    claim_page,
     continued,
     declare_work,
     delivered,
@@ -1009,7 +1010,7 @@ def test_pickup_from_an_older_turn_reads_blocked_quiet(claimed, capsys):
     assert old is not None
     sessions_model.close_session_turn(old["id"])
     sessions_model.prompt_turn("s1")
-    assert transaction_model.claim_page(claimed)
+    claim_page(claimed)
     claim_record = service_model.page_claim(claimed)
     assert claim_record is not None
     assert claim_record["turn"] != old["turn"]

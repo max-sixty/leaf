@@ -24,6 +24,7 @@ from interact_support import (
     acknowledged_through,
     activity_reading,
     append_carried_log_record,
+    claim_page,
     continued,
     declare_idle,
     declare_work,
@@ -305,7 +306,7 @@ def test_receiving_a_batch_observes_the_session_turn_on_every_owned_page(
     working(sibling, "reading the sibling")
     serving(claimed, 1)
     serving(sibling, 2)
-    assert transaction_model.claim_page(sibling)
+    claim_page(sibling)
     hooks_model.cmd_hook(
         "claude-code",
         {"hook_event_name": "Stop", "session_id": "s1", "stop_hook_active": True},
@@ -336,7 +337,7 @@ def test_receiving_a_batch_observes_the_session_turn_on_every_owned_page(
     vendoring_model.cmd_init(others)
     working(others, "another session's page")
     serving(others, 3)
-    assert transaction_model.claim_page(others)
+    claim_page(others)
     claim = service_model.page_claim(others)
     assert claim is not None
     record_claim(
@@ -375,7 +376,7 @@ def test_the_prompt_hook_opens_the_turn_on_every_page_the_session_holds(
     working(sibling, "reading the sibling")
     serving(claimed, 1)
     serving(sibling, 2)
-    assert transaction_model.claim_page(sibling)
+    claim_page(sibling)
     hooks_model.cmd_hook(
         "claude-code",
         {"hook_event_name": "Stop", "session_id": "s1", "stop_hook_active": True},
@@ -618,7 +619,7 @@ def test_a_page_that_changed_hands_before_receipt_keeps_its_input(
     once this session holds it again, its next hook hands that input over."""
     moved = tmp_path / "a-moved"  # ahead of `claimed` in the walk's path order
     shutil.copytree(claimed, moved)
-    assert transaction_model.claim_page(moved)
+    claim_page(moved)
     comments = {
         page: append_carried_log_record(
             page, {"kind": "comment", "author": "user", "text": f"on {page.name}"}
@@ -630,7 +631,7 @@ def test_a_page_that_changed_hands_before_receipt_keeps_its_input(
     def freeze_then_transfer(batches, **kwargs):
         delivery = freeze(batches, **kwargs)
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s2")
-        assert transaction_model.claim_page(moved)
+        claim_page(moved)
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
         return delivery
 
@@ -660,7 +661,7 @@ def test_a_page_that_changed_hands_before_receipt_keeps_its_input(
     assert acknowledged_through(claimed) >= comments[claimed]["seq"]
 
     monkeypatch.setattr(hook_transport_model, "freeze_delivery", freeze)
-    assert transaction_model.claim_page(moved)
+    claim_page(moved)
     hooks_model.cmd_hook(
         "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
     )
@@ -838,7 +839,7 @@ def test_pi_takes_input_of_any_size_inline(page_dir, monkeypatch, capsys):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("PI_SESSION_ID", "s1")
     monkeypatch.setenv("LEAF_PI_PID", str(os.getpid()))
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     assert claude_code_model.ClaudeCodeHarness.hook_context_bytes is not None
     text = "x" * claude_code_model.ClaudeCodeHarness.hook_context_bytes
     comment = append_carried_log_record(
@@ -2327,7 +2328,7 @@ def test_a_hook_stopped_before_receipt_has_confirmed_nothing(
     and confirmed nothing, and the next hook hands the same input over again."""
     sibling = tmp_path / "sibling"
     vendoring_model.cmd_init(sibling)
-    transaction_model.claim_page(sibling)
+    claim_page(sibling)
     for page in (claimed, sibling):
         append_carried_log_record(
             page, {"kind": "comment", "author": "user", "text": "Please answer"}
@@ -2484,7 +2485,7 @@ def holding_a_readable_sibling(tmp_path: Path) -> tuple[Path, dict]:
     """A second page the session holds, with a comment waiting for the agent."""
     sibling = tmp_path / "sibling"
     vendoring_model.cmd_init(sibling)
-    assert transaction_model.claim_page(sibling)
+    claim_page(sibling)
     waiting = append_carried_log_record(
         sibling, {"kind": "comment", "author": "user", "text": "And this one?"}
     )
@@ -2763,7 +2764,7 @@ def test_a_hook_renews_no_page_another_session_took_after_it_listed_its_pages(
     vendored_at_another_protocol(claimed)
     recorded = (claimed / schema_model.LAYER_FILE).read_bytes()
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s2")
-    transaction_model.claim_page(claimed)
+    claim_page(claimed)
     monkeypatch.setattr(hook_transport_model, "owned_pages", lambda _: [claimed])
 
     assert hook_transport_model.read_plans("s1") == ([], [])
@@ -2920,7 +2921,7 @@ def test_a_hook_waits_on_no_receipt_lock_past_its_deadline(
         monkeypatch.setattr(module, "time", clock)
     sibling = tmp_path / "sibling"  # after `claimed` in the walk's path order
     vendoring_model.cmd_init(sibling)
-    transaction_model.claim_page(sibling)
+    claim_page(sibling)
     for page in (claimed, sibling):
         append_carried_log_record(
             page, {"kind": "comment", "author": "user", "text": "Please answer"}

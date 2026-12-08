@@ -39,6 +39,7 @@ from interact_support import (
     before_choice,
     check,
     check_findings,
+    claim_page,
     command_findings,
     command_notes,
     comment,
@@ -2410,7 +2411,7 @@ def test_reply_refuses_an_invalid_current_source(page_dir, invalid):
         page_dir,
         {"kind": "comment", "id": "c1", "author": "user", "text": "update it"},
     )
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     with transaction_model.PageTransaction(page_dir) as page:
         claim = page.active_claim
         delivery_model.record_pickup(
@@ -2462,7 +2463,7 @@ def test_response_reference_selects_one_of_several_obligations(page_dir):
                 },
             )
         )
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     with transaction_model.PageTransaction(page_dir) as page:
         claim = page.active_claim
         delivery_model.record_pickup(
@@ -2506,7 +2507,7 @@ def test_response_address_survives_its_delivery_turn_closing(page_dir):
         page_dir,
         {"kind": "comment", "id": "c1", "author": "user", "text": "update it"},
     )
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     with transaction_model.PageTransaction(page_dir) as page:
         claim = page.active_claim
         delivery_model.record_pickup(

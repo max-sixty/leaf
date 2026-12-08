@@ -17,6 +17,7 @@ import pytest
 from interact_support import (
     STATED_TIMEOUT,
     append_carried_log_record,
+    claim_page,
     read_record,
     serving,
     stamp,
@@ -131,7 +132,7 @@ def holding_page(
     page. `serve=False` leaves the page served by an earlier session's call."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", driven.session)
     monkeypatch.setenv("CLAUDE_PID", str(driven.pid))
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     if serve:
         serving(page_dir, 1)
     hosting_model.handoff_page(page_dir)
@@ -643,7 +644,7 @@ def test_claude_code_runs_the_whole_hook_once_its_session_claims(
     assert opened["turn_closed"] is None
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", driven.session)
     monkeypatch.setenv("CLAUDE_PID", str(driven.pid))
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     claim = service_model.page_claim(page_dir)
     assert claim is not None
     assert (claim["id"], claim["turn_closed"]) == (driven.session, None)
@@ -1113,7 +1114,7 @@ def test_a_long_threads_message_gets_a_summary_fork_beside_its_line_fork(
     # no line fork.
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", driven.session)
     monkeypatch.setenv("CLAUDE_PID", str(driven.pid))
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     # Ids the fork's answer names as the range it chose.
     opened = admitted(
         page_dir, {"kind": "comment", "author": "user", "id": "q0", "text": "Q0?"}

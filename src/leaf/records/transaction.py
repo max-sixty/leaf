@@ -2,11 +2,10 @@
 under one, and the pages a session holds.
 
 The transaction holds the lease on the page's log, so a page transition and a
-change of the page's claim (`take_page_claim`, `restore_page_claim`) each order
-against every other. What may be
-appended under the lease is `event_contracts`' to say, and how a line is written and
-read back is `event_log`'s. The acknowledgement cursor (`acknowledged`) is read from
-the log under it.
+change of the page's claim (`PageTransaction.take_claim`, `restore_page_claim`) each
+order against every other. What may be appended under the lease is
+`event_contracts`' to say, and how a line is written and read back is `event_log`'s.
+The acknowledgement cursor (`acknowledged`) is read from the log under it.
 
 A transaction finishes interrupted publications before admitting a reader
 (`revision_publication.finish_publications`), appending through admission under
@@ -258,26 +257,6 @@ class PageTransaction:
         if isinstance(holder, str) or not claimant_matches(holder, harness):
             return "lost"
         return "ended" if self.status["state"] == "closed" else "watching"
-
-
-def take_page_claim(page_dir: Path) -> ClaimTransition | None:
-    """Make the harness session the page's watcher, if a harness supplied one,
-    under the page's serving lock (`PageTransaction.publishing_claim`).
-
-    `server start` and `page claim` claim; waiting and authoring commands do not.
-    A bare-shell serve makes no claim and therefore starts as persistent.
-    """
-    from leaf.base.harness import session_harness
-
-    harness = session_harness()
-    if not harness:
-        return None
-    with serving_locked(page_dir), PageTransaction(page_dir) as page:
-        return page.take_claim(harness)
-
-
-def claim_page(page_dir: Path) -> bool:
-    return take_page_claim(page_dir) is not None
 
 
 def restore_page_claim(page_dir: Path, transition: ClaimTransition | None) -> None:

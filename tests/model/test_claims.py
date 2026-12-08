@@ -20,6 +20,7 @@ from interact_support import (
     STATED_TIMEOUT,
     append_carried_log_record,
     claim_and_wait_command,
+    claim_page,
     lock_contention,
     page_state,
     record_claim,
@@ -161,7 +162,7 @@ def test_a_claim_records_where_the_session_is_working(page_dir, tmp_path, monkey
     work = tmp_path / "api"
     work.mkdir()
     monkeypatch.chdir(work)
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     claim_record_2 = service_model.page_claim(page_dir)
     assert claim_record_2 is not None
     assert claim_record_2["cwd"] == str(work)
@@ -206,7 +207,7 @@ def test_a_page_names_its_claimant_as_the_harness_does_now(page_dir, monkeypatch
     name now. A session whose harness record is gone has no name."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     assert presence_model.presence(page_dir, [])["session_name"] is None
 
     record = claude_code_model.claude_code_sessions() / f"{os.getpid()}.json"
@@ -329,7 +330,7 @@ def test_a_page_calls_its_agent_by_its_claimant_or_last_voice(page_dir, monkeypa
     assert presence_model.presence(page_dir, voiced)["agent"] == "Claude"
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     claim_record_4 = service_model.page_claim(page_dir)
     assert claim_record_4 is not None
     claimant = claim_record_4["agent"]
@@ -398,7 +399,7 @@ def test_wait_lease_is_exact_and_excludes_another_wait(
     # Ownership is acquired explicitly before taking the session wait lease.
     if not identity_names:
         record_claim(page_dir, id="past-session")
-        transaction_model.claim_page(page_dir)
+        claim_page(page_dir)
     harness = harness_model.session_harness()
     if identity_names:
         lease_path = page_dir / "waiter.lock"
@@ -651,7 +652,7 @@ def test_a_new_claim_cannot_borrow_the_previous_sessions_wait_lease(
 ):
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "first")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     first = harness_model.session_harness()
     claim_record_8 = service_model.page_claim(page_dir)
     assert claim_record_8 is not None
@@ -663,14 +664,14 @@ def test_a_new_claim_cannot_borrow_the_previous_sessions_wait_lease(
     lease = leases_model.take_wait_lease(lease_path_2)
     assert lease and page_state(page_dir)["listening"]
 
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     claim_record_9 = service_model.page_claim(page_dir)
     assert claim_record_9 is not None
     assert claim_record_9["turn"] == first_turn
     assert page_state(page_dir)["listening"]
 
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "replacement")
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     claim_record_10 = service_model.page_claim(page_dir)
     assert claim_record_10 is not None
     assert claim_record_10["turn"] != first_turn
@@ -759,7 +760,7 @@ def test_a_claim_naming_a_harness_this_leaf_doesnt_know_still_names_its_session(
     assert (
         CliRunner().invoke(cli_model.cli, ["page", "init", str(stale)]).exit_code == 0
     )
-    assert transaction_model.claim_page(stale)
+    claim_page(stale)
     claim = service_model.page_claim(stale)
     assert claim is not None
 
@@ -807,7 +808,7 @@ def test_a_claim_is_active_while_the_lifetime_it_names_holds(
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "guarded")
     monkeypatch.setenv("CLAUDE_PID", str(dead_pid))
     monkeypatch.setenv("CLAUDE_JOB_DIR", str(job))
-    assert transaction_model.claim_page(page)
+    claim_page(page)
     value = service_model.page_claim(page)
     assert value is not None
     assert "pid" not in value

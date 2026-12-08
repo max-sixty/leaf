@@ -15,6 +15,7 @@ from interact_support import (
     _start,
     append_carried_log_record,
     append_command,
+    claim_page,
     declare_on_page,
     delivered,
     freeze_events,
@@ -92,7 +93,7 @@ def test_each_delivered_event_says_only_what_its_own_case_asks(page_dir, capsys)
     ):
         append_carried_log_record(page_dir, event)
 
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     assert session_model.cmd_wait(page_dir) == 0
     envelope, header, shown = delivered(capsys)
     handling = header["handling"]
@@ -155,7 +156,7 @@ def test_active_handling_survives_a_broken_page_declaration(page_dir, capsys):
     serving(page_dir, 1)
     append_carried_log_record(page_dir, comment)
 
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     assert session_model.cmd_wait(page_dir) == 0
     _, batch, [shown] = delivered(capsys)
     assert active and [batch["handling"][ref] for ref in shown["handling"]] == [
@@ -513,7 +514,7 @@ def test_first_delivery_carries_thread_title_without_repeating_messages(page_dir
         ],
     )
     assert named.exit_code == 0, named.output
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     waited = CliRunner().invoke(cli_model.cli, ["wait", str(page_dir)])
     assert waited.exit_code == 0, waited.output
     _, header, shown = woken(waited.output)
@@ -717,7 +718,7 @@ def test_a_delivered_gesture_on_a_sent_widget_carries_its_thread(page_dir, capsy
         },
     )
 
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     assert session_model.cmd_wait(page_dir) == 0
     _, header, shown = delivered(capsys)
     assert [e["id"] for e in shown] == [chose["id"]]
@@ -879,7 +880,7 @@ def test_a_delivered_gesture_says_what_the_user_chose_on_their_version(
             "answered": True,
         },
     )
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     assert session_model.cmd_wait(page_dir) == 0
     _, _, shown = delivered(capsys)
     assert [e["id"] for e in shown] == [answered["id"]]
@@ -932,7 +933,7 @@ def test_done_on_an_empty_pick_says_nothing(page_dir, capsys):
             "answered": True,
         },
     )
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     assert session_model.cmd_wait(page_dir) == 0
     _, _, [shown] = delivered(capsys)
     assert shown["id"] == answered["id"]

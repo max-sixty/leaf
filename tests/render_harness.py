@@ -3106,7 +3106,7 @@ def live_leaf(tmp_path, monkeypatch):
     served = []
     waiters = []
 
-    def go(name, title):
+    def go(name, title, *, host: str | None = None):
         d = cleanup_model.state_home() / "pages" / name
         result = CliRunner().invoke(cli_model.cli, ["page", "init", str(d)])
         assert result.exit_code == 0, result.output
@@ -3132,7 +3132,7 @@ def live_leaf(tmp_path, monkeypatch):
         holder = service_model.page_claim(d)
         assert holder is not None
         url = hosting_model.start_server(
-            d, persistent=True, harness=harness_model.claim_harness(holder)
+            d, host=host, persistent=True, harness=harness_model.claim_harness(holder)
         ).url
         served.append(d)
         # The address is announced before the row producer starts. All pages can

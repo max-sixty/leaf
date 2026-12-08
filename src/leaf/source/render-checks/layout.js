@@ -306,10 +306,12 @@ export function overflowingRegions() {
 // width of. A spill is reported once, at the outermost element that has it,
 // because everything inside one inherits its box and would name the same fault a
 // dozen times over.
-// What stands in the page's margin by its own declaration — placed absolutely or fixed,
+// What stands in the page's margin by its own declaration — placed absolutely,
 // or floated clear of the column — for `misplacedBoxes`, deciding whether a wide widget
 // was drawn over one. Margin content is whatever answered for itself out there, so a
 // project hanging its own furniture in the margin is covered without declaring anything.
+// A fixed box answers for itself through `pinned` below: it overlaps every breakout
+// that scrolls under it, so one reading at the top cannot tell which is at fault.
 
 /** @param {Element} main @param {number} shellLeft @param {number} shellRight */
 function marginReading(main, shellLeft, shellRight) {
@@ -341,7 +343,7 @@ function marginReading(main, shellLeft, shellRight) {
     s = getComputedStyle(el),
     b = el.getBoundingClientRect(),
   ) => {
-    if (s.position === "absolute" || s.position === "fixed")
+    if (s.position === "absolute")
       return b.right <= colLeft + 1 || b.left >= colRight - 1;
     if (s.float === "none") return false;
     return floatSide(s) === "left" ? b.right <= colLeft + 1 : b.left >= colRight - 1;

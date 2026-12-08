@@ -312,7 +312,11 @@ def probe(
     --journey loads a Python file with run(page), using the full Playwright API
     for clicks, typing, scrolling and assertions. --record DIR saves trace.zip
     and video.webm under DIR/head (and DIR/base with --base); --gif adds
-    recording.gif. View the action timeline, filmstrip, DOM, console and network:
+    recording.gif. Recording starts after the page is ready when the run has steps
+    (--do, --journey, a state's input, --frames or --animations) so both arms align
+    at the first input (a load failure then leaves no recording; rerun without them
+    to record startup), and before navigation when none is given. View the
+    action timeline, filmstrip, DOM, console and network:
 
     \b
       uv run leaf-dev trace-server DIR/head/trace.zip
@@ -417,8 +421,11 @@ def probe(
             visit.reading["shot"] = str(shot)
             shot.write_bytes(screenshot(visit.page))
 
+    recorded: set[str] = set()
+
     def record(page: Page, arm: str) -> AbstractContextManager:
         assert record_dir
+        recorded.add(arm)
         return recording(
             page,
             record_dir.resolve() / arm,
@@ -454,7 +461,7 @@ def probe(
         failed = False
         for arm, visit in each:
             reading = visit.reading
-            if record_dir and visit.page:
+            if record_dir and arm in recorded:
                 reading["recording"] = str(record_dir.resolve() / arm)
             if "console" in reading:
                 reading["console"] = list(map(str, reading["console"]))

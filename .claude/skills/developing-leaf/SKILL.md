@@ -153,10 +153,12 @@ stills crops and a sentence saying what changed, and link the page in the reply;
 live preview may accompany the pairs but doesn't replace them. Show a difference once,
 in the state where it reads most clearly, naming the states that repeat it, and add a
 dark-scheme or phone pair only where the change looks different there. For an
-interaction-only change, compare the same journey on both versions ("Compare checkout
-versions"). A live preview handed to the user carries the fragment of the section it
-is about and stays running. Keep evidence (screenshots, probe captures, recordings and
-raw run output) in `.tmp/` and hand it over on a Leaf page.
+interaction or motion change, record the same journey on both versions and hand it
+off as `references/recordings.md` says; serve `preview --base` ("Compare checkout
+versions") when the user needs to explore the change live. A live preview handed to
+the user carries the fragment of the section it is about and stays running. Keep
+evidence (screenshots, probe captures, recordings and raw run output) in `.tmp/` and
+hand it over on a Leaf page.
 
 ## Review a UI change
 
@@ -203,8 +205,8 @@ the file when the task arises.
   hand over a `uv run leaf-dev preview` of an example or an HTML file, or serve a
   scratch page.
 - **Compare checkout versions**: `references/previews.md`, "Compare checkout
-  versions", to serve this checkout beside its merge base for an interaction-only
-  change or one that can alter browser startup.
+  versions", to serve this checkout beside its merge base when the user needs to
+  explore a change live, or one that can alter browser startup.
 - **Run the agent journey**: `uv run --project <root> leaf-dev journey run TARGET`
   runs one user's journey against a real agent. `references/agent-journey.md` names
   the target for each file a harness change touches, and covers benchmarking replies

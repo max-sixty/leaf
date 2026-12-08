@@ -178,6 +178,36 @@ def test_recorded_leaf_source_still_uses_its_readiness_contract(tmp_path):
     assert not (previous / "recording.gif").exists()
     assert (previous / "notes.txt").read_text() == "Keep notes beside the capture"
 
+    def trace_methods(path):
+        with ZipFile(path) as trace:
+            return {
+                record.get("method")
+                for name in trace.namelist()
+                if name.endswith(".trace")
+                for line in trace.read(name).splitlines()
+                if (record := json.loads(line))["type"] == "before"
+            }
+
+    assert "goto" not in trace_methods(output / "head" / "trace.zip")
+
+    startup_output = tmp_path / "startup"
+    startup = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "leaf_dev",
+            "probe",
+            "review-a-plan",
+            "--record",
+            str(startup_output),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert startup.returncode == 0, startup.stdout + startup.stderr
+    assert "goto" in trace_methods(startup_output / "head" / "trace.zip")
+
 
 def test_probe_animations_records_shadow_transitions_and_web_animations():
     result = subprocess.run(

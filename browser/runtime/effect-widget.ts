@@ -47,7 +47,7 @@ import {
 import { afterCommit, listenEvents, strictRef } from "./lib/effect-helpers.js";
 import { reportFailure } from "./lib/failure.js";
 import { keeps } from "./lib/keeps.js";
-import { layoutChanged } from "./lib/widget-events.js";
+import { emitAt, layoutChanged } from "./lib/widget-events.js";
 import {
   drawSource,
   SourceNodes,
@@ -56,11 +56,7 @@ import {
 } from "./readings/authored-tree.js";
 import { mountRoot } from "./readings/effect-root.js";
 import { registry } from "./state/registry.js";
-import {
-  PAGE_OUTPUT_SCOPE,
-  registerWidgetMeta,
-  type WidgetMeta,
-} from "./state/widget-output.js";
+import { registerWidgetMeta, type WidgetMeta } from "./state/widget-output.js";
 import type { WidgetState } from "../types/domain.js";
 
 export {
@@ -713,15 +709,7 @@ export function defineWidget<C extends Component.Mountable.Any>(
             keeps(this, "data-lf-failed", "");
             reportFailure(this, Cause.isCause(cause) ? Cause.squash(cause) : cause);
           },
-          onEmit: (event: { readonly _tag: string }) => {
-            this.dispatchEvent(
-              new CustomEvent(event._tag.toLowerCase(), {
-                bubbles: true,
-                composed: true,
-                detail: event,
-              }),
-            );
-          },
+          onEmit: (event: { readonly _tag: string }) => emitAt(this, event),
         };
       }
 
@@ -736,7 +724,6 @@ export function defineWidget<C extends Component.Mountable.Any>(
         if (!this.#authored) {
           this.#authored = walkSource(this, {
             declarations: {},
-            scope: PAGE_OUTPUT_SCOPE,
             allowHyphenated: true,
           });
         }

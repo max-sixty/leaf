@@ -217,7 +217,7 @@ def _base_state(
             "errors": data_errors(stored_data),
         },
         "measurement_lag": [],
-        # The files the page's editors edit, each by its binding (`granted_files`).
+        # The local files bound to the page, each by its binding (`granted_files`).
         "files": granted_files(page_dir),
         # What is on the user (On Me) and what is on the agent (On <agent>), each item
         # naming its kind and subject (`served_state.queues`); the agent's plan, which

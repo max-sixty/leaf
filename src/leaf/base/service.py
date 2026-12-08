@@ -345,6 +345,6 @@ PREVIEW = Record(
 
 def is_preview(page_dir: Path) -> bool:
     """Whether `page_dir` is a developer preview (`PREVIEW`), which exempts it from
-    the Stop hook's watcher guard, prompt reconnect, hook-driven protocol renewal,
-    and `hooks_root` server replacement."""
+    the Stop hook's watcher guard, prompt reconnect and hook-driven protocol
+    renewal."""
     return PREVIEW.file(page_dir / PREVIEW_FILE).exists()

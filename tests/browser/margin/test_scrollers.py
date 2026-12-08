@@ -853,7 +853,7 @@ def test_scrolling_past_a_tall_target_s_withheld_pin_in_a_pane_lays_out_no_margi
 ):
     """Once a tall target's pin has scrolled out of its pane and been withheld, further
     scrolls down that target lay out no margin pass; scrolling back to the top restores
-    the pin at its seat without building ViewTimelines for unstuck sticky rows inside."""
+    the pin at its original seat without building ViewTimelines for unstuck sticky rows."""
     sticky_rows = "".join(
         f'<div class="row"><button class="gutter">{i}</button><span>line {i}</span></div>'
         for i in range(120)
@@ -871,7 +871,7 @@ def test_scrolling_past_a_tall_target_s_withheld_pin_in_a_pane_lays_out_no_margi
                 "</section></div></lf-pane>",
                 head="<style>"
                 ".row { display: flex; height: 24px; }"
-                ".gutter { position: sticky; left: 0; width: 48px; }"
+                ".gutter { position: sticky; top: 0; width: 48px; }"
                 "</style>",
                 layout="workspace",
             ),
@@ -924,7 +924,7 @@ def test_scrolling_past_a_tall_target_s_withheld_pin_in_a_pane_lays_out_no_margi
     assert laid_out == 0, laid_out
 
     # Returning to the top restores the pin within the scroll's rendering update,
-    # without building ViewTimelines for the 120 unstuck sticky gutter buttons.
+    # without building ViewTimelines for the 120 unstuck vertical sticky buttons.
     returned = page.evaluate(
         """async () => {
           const body = document.querySelector('#tall-pane > .pane-body');

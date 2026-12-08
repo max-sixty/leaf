@@ -1026,13 +1026,10 @@ export const focusInPage = (at: Element | null) => {
     seat = composedParentNode(surface);
   return seat !== document.body && inPage(seat);
 };
-// The box the page's Layout arranges: `main`, or the shown child of a `main` that carries
-// no Layout itself (layouts.css, `--lf-layout-box`). The margin, the rail and the
-// Layout's regions read this box; the authored content is still `pageDocument`.
-const isLayoutBox = (box: Element) =>
-  getComputedStyle(box).getPropertyValue("--lf-layout-box").trim() === "1";
-const isLayoutShell = (box: Element) =>
-  getComputedStyle(box).getPropertyValue("--lf-layout-shell").trim() === "1";
+// The shown page Layout box (`_mark_layout_boxes` in `revision_delivery.py`). The
+// margin, the rail and the Layout's regions read this box; authored content stays
+// `pageDocument`.
+const isLayoutBox = (box: Element) => box.hasAttribute(PAGE_PAINT_ATTRIBUTE.layoutBox);
 // Read off `main`'s children rather than by `:scope >`, which walks every element under
 // `main` to find one of its children, several times for each keystroke.
 const partsOf = (main: Element) =>
@@ -1042,21 +1039,18 @@ const partNodesOf = (parts: Element | null): Element[] =>
 export const layoutBox = () => {
   const main = document.querySelector("body > main");
   if (!main || isLayoutBox(main)) return main;
-  const parts = partsOf(main);
-  // Only a parts holder or a Layout shell holds a Layout box, so a `main` of plain
-  // sections is read once, not once for each section (layouts.css, `--lf-layout-shell`).
-  const boxes = parts
-    ? partNodesOf(parts)
-    : isLayoutShell(main)
-      ? [...main.children]
-      : [];
+  const shell = main.getAttribute(PAGE_PAINT_ATTRIBUTE.layoutShell);
+  if (shell === null) return main;
+  const boxes = shell === "parts" ? partNodesOf(partsOf(main)) : [...main.children];
   return boxes.find((box) => box.checkVisibility() && isLayoutBox(box)) ?? main;
 };
 // A page of parts' views: the parts a `main` with no Layout of its own shows one at a
 // time (layouts.css, "A page of parts"), or null on any other page.
 export const layoutParts = () => {
   const main = document.querySelector("body > main");
-  return main && !isLayoutBox(main) ? partsOf(main) : null;
+  return main?.getAttribute(PAGE_PAINT_ATTRIBUTE.layoutShell) === "parts"
+    ? partsOf(main)
+    : null;
 };
 
 // A caller may name no node, as one given a query that missed: its scope is the page.

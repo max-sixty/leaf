@@ -70,11 +70,12 @@ the generation, so open tabs don't reload.
 
 ## Page protocol
 
-The page protocol, `$events.protocol` in `kernel-registry.json`, is Leaf's only version:
-a Leaf serves and writes only pages at its own number. Bump it for any logged event
-change the build refuses below, or wherever a Leaf at the current number would misread
-an event or persisted record that another Leaf at that number wrote, such as a logged
-value given a new meaning. A change to what the serving Leaf supplies keeps the number,
+The page protocol, `$events.protocol` in `kernel-registry.json`, is a page's only
+version: a Leaf serves and writes only pages at its own number. Bump it for any logged
+event change the build refuses below, or wherever a Leaf at the current number would
+misread an event that another Leaf at that number logged, such as a logged value given
+a new meaning. A record Leaf keeps beside a page's log numbers its own shape instead
+(below). A change to what the serving Leaf supplies keeps the number,
 even where it alters how a logged message draws or how a comment's quote resolves.
 Once Leaf is released, only a bump may break an existing page. While Leaf is in alpha,
 a page's own code and installed packages' modules may face public package API changes
@@ -103,23 +104,20 @@ A change to the layer record's shape keeps `packages` as the page's selection, w
 same meaning. It is the one field a Leaf reads from another Leaf's record, so that
 renewal keeps the page's selection (`registry.storage.layer_packages`).
 
-A Leaf's readings skip an event kind it doesn't know, and its deliveries hand such an
-event over as logged, with no handling clause. So a new kind declares `skippable` where
-that leaves an older Leaf's reading right, and bumps otherwise.
+A Leaf's readings skip an event kind it doesn't know, so a new kind moves the number
+as a changed or dropped one does, and every Leaf at one number knows the same kinds.
 
 `build/browser/protocol-baseline.json` keeps `$events`, each `state.Record` schema and
-the composer's draft as they stood at the current number, and the build
-(`build/browser/protocol.mjs`) refuses any change to an event record beyond its
-annotations, or a new kind not declared `skippable`, until the number moves.
+the composer's draft as they last stood, and the build (`build/browser/protocol.mjs`)
+refuses any change to an event record beyond its annotations, or a new or dropped kind,
+until the number moves.
 
-The number also versions each record Leaf keeps outside a page's log and document:
-every `state.Record` in a page directory or the state home, and the composer's draft
-(`$events.draft`). Each carries `leaf-<kind>/<since>` in its `format`, where `since` is
-the protocol at which that record's shape last changed, so a bump for another change
-leaves it readable. A new kind starts at the current protocol without a bump, since no
-earlier Leaf reads it. A shape change sets `since` to the current protocol, bumping the
-protocol first where `since` already names it, and the build refuses a shape change at
-the same `since` or a `since` moved anywhere else.
+Each record Leaf keeps outside a page's log and document, every `state.Record` in a
+page directory or the state home and the composer's draft (`$events.draft`), carries
+`leaf-<kind>/<since>` in its `format`, where `since` numbers that record's shapes
+apart from the page protocol: a shape change, or a value given a new meaning, moves it
+up by one, and a bump leaves it where it was. A new kind starts at 1. The build refuses a shape change that leaves
+`since` where it was, or a `since` moved down.
 
 Each shape of a record has a file of its own, named with its `since`
 (`state.Record.file`), and a Leaf reads and replaces only the files of its own
@@ -130,14 +128,15 @@ lifecycle, a page's service or a grant, holds while a file of any shape of it st
 names the repair, and the acts that end one, a session's end, a stop, a withdrawal or
 a takeover of the page, end it at every shape (`state.Record`). A session that ended
 or died under a Leaf of another shape leaves that shape's lifecycle standing, so after
-a `SESSION` shape change, which comes with a protocol bump, its pages stay held for
+a `SESSION` shape change its pages stay held for
 the newer Leaf until an agent's session takes each over with `leaf page claim` or
-`leaf server start`. `page check` names a drafts store of
+`leaf server start` (`session-lifetime.md`, "Which Leaf runs a session"). `page check`
+names a drafts store of
 another shape, the user's unsent words, for the agent to point the user at; the
 other records of other shapes are disposable. The layer record keeps one file, since its `format` is the page's
-protocol (`registry.storage.write_layer`): its `since` is always the current protocol,
-so a layer record at another format is another Leaf's page, read as above, and the
-build lets its shape change only with a bump.
+protocol (`registry.storage.write_layer`): its `since` is the current protocol, so a
+layer record at another format is another Leaf's page, read as above, and its shape
+changes only with a bump.
 
 ## Composition stamps
 

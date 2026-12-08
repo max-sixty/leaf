@@ -6,6 +6,7 @@
 import { watchArrivals } from "../dom/arrivals.js";
 import { move } from "../dom/dom-move.js";
 import { focused } from "../dom/focus.js";
+import { holdCurrentLocation } from "../dom/focus-holds.js";
 import { generatedElement } from "../dom/widget-elements.js";
 import { markExternalLink } from "../base/links.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
@@ -73,12 +74,26 @@ function restore(tree                    , open         ) {
   nextRender(() => nextFrame(() => tree.removeAttribute(restoring)));
 }
 
+// Whether closing `tree` would hide where the user is: their node inside it, or, where a
+// change dropped them from a keyed row, the row now keyed the same inside it, which the
+// widget's hold puts them back on once its draw commits (dom/focus-holds.js, `holdFocus`).
 const hidesFocus = (tree                    ) => {
+  const summary = tree.querySelector(":scope > summary");
+  const inside = (node                            ) =>
+    Boolean(node) &&
+    node !== tree &&
+    renderedUnder(node, tree) &&
+    !renderedUnder(node, summary);
   const at = focused(readAtom);
+  if (renderedUnder(at, tree)) return inside(at);
+  // A user standing elsewhere keeps their place there, whatever its key.
+  if (at && at !== document.body) return false;
+  const datum = holdCurrentLocation()
+    ?.node.closest("[data-lf-datum]")
+    ?.getAttribute("data-lf-datum");
   return (
-    at !== tree &&
-    renderedUnder(at, tree) &&
-    !renderedUnder(at, tree.querySelector(":scope > summary"))
+    datum != null &&
+    [...tree.querySelectorAll(`[data-lf-datum="${CSS.escape(datum)}"]`)].some(inside)
   );
 };
 

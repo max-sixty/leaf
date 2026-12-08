@@ -127,7 +127,7 @@
     grid-template-rows: minmax(var(--lf-comment-box-h), 1fr);
     grid-auto-rows: auto;
     align-items: end;
-    max-height: var(--lf-float-h, calc(100vh - var(--lf-head-room) - 16px));
+    max-height: var(--lf-float-h, calc(100dvh - var(--lf-head-room) - 16px));
     padding: var(--lf-comment-frame-top) 0 var(--lf-comment-frame-bottom);
     pointer-events: none;
   }
@@ -328,7 +328,7 @@
        placement stands it at the width `size-width` gives it, capped by its room
        (thread-preview.js, `measureThreadCard`). */
     width: min(var(--lf-thread-card-min), calc(100vw - 16px));
-    max-height: calc(100vh - var(--lf-head-room) - 16px);
+    max-height: calc(100dvh - var(--lf-head-room) - 16px);
     box-sizing: border-box;
     margin: 0;
     padding: 0;

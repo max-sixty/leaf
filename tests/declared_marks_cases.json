@@ -72,6 +72,35 @@
         "mixed": { "data-lf-panes": "some" },
         "row": { "data-lf-panes": "only" }
       }
+    },
+    {
+      "name": "layout boxes and shells on main, direct children, and parts",
+      "registry": {
+        "lf-parts": { "views": { "members": "lf-part", "parts": true } },
+        "lf-tabs": { "views": { "members": "lf-tab" } }
+      },
+      "html": "<main id=\"shell\" class=\"layout-tiles\"><section id=\"direct\" class=\"layout-workspace\"></section><lf-parts id=\"parts\"><lf-part id=\"part-col\" class=\"layout-column\"></lf-part><lf-part id=\"part-plain\"></lf-part></lf-parts><lf-tabs id=\"tabs\"><lf-tab id=\"tab-ws\" class=\"layout-workspace\"></lf-tab></lf-tabs></main>",
+      "expected": {
+        "shell": { "data-lf-layout-shell": "parts" },
+        "direct": { "data-lf-layout-box": "" },
+        "parts": { "data-lf-views": "parts", "data-lf-view-members": "lf-part" },
+        "part-col": { "data-lf-layout-box": "part" },
+        "part-plain": {},
+        "tabs": { "data-lf-views": "", "data-lf-view-members": "lf-tab" },
+        "tab-ws": {}
+      }
+    },
+    {
+      "name": "layout box directly on main suppresses shell and inner layout box marks",
+      "registry": {
+        "lf-parts": { "views": { "members": "lf-part", "parts": true } }
+      },
+      "html": "<main id=\"root-col\" class=\"layout-column\"><section id=\"inner-ws\" class=\"layout-workspace\"></section><lf-parts id=\"nested-parts\"><lf-part id=\"nested-part\" class=\"layout-workspace\"></lf-part></lf-parts></main>",
+      "expected": {
+        "root-col": { "data-lf-layout-box": "" },
+        "inner-ws": {},
+        "nested-part": {}
+      }
     }
   ]
 }

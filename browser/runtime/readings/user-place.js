@@ -346,9 +346,11 @@ export function holdPlace(
 // `recentPlaceInput`). A field the user types in comes first wherever the pointer
 // rests, since typing may grow a field but never moves it (browser/AGENTS.md), and the
 // pointer names a control a press acts on, never the page's background
-// (dom/control-selectors.js, `PRESSES`). Either names a place while any of it is shown and
-// it rides in a scroller, not stuck there, as a Page Map row or a message in a margin
-// card's transcript does, and a search field in a dialog's fixed head does not. A
+// (dom/control-selectors.js, `PRESSES`), or, on Leaf's own surfaces, the box a click
+// there would focus, as an On Me card is for the words on it (`pointed`). Either names
+// a place while any of it is shown and it rides in a scroller, not stuck there, as a
+// Page Map row or a message in a margin card's transcript does, and a search field in
+// a dialog's fixed head does not. A
 // container the user is on stands at the box a rule names for it (`standsAt`), as a
 // thread they sent from waits at its reply box, unless the caret a click on its words
 // left lies outside that box (`caretPlace`). A user whose focus is scrolled away
@@ -429,13 +431,20 @@ const caretPlace = (node         )               => {
   const [scroller] = scrollersOf(caret);
   return scroller && !stuckBox(holder, scroller) ? caret : null;
 };
-// The element under a pointer resting over the window, where one does.
+// The control under a resting pointer, as the browser hit-tests it: on the page, or on a
+// surface of Leaf's over it, such as On Me's cards in the floating panel. A mouse that
+// left the window stands at no point in it (base/pointer.js), where the hit test finds
+// nothing, and whether the user sees the control is `placeOf`'s to answer. On Leaf's own
+// surfaces the pointer also names the box a click there would focus, so a card read
+// with the pointer resting on its words is kept as the card focus is on would be. On
+// the page it names controls alone: a block under the pointer in a second column would
+// otherwise hold that column and move the words read in the first.
 const pointed = () => {
   const { x, y } = pointerAt();
-  const window = shownWindow();
-  if (x < window.left || x > window.right || y < window.top || y > window.bottom)
-    return null;
-  return document.elementFromPoint(x, y)?.closest(PRESSES) ?? null;
+  const hit = document.elementFromPoint(x, y);
+  return (
+    hit?.closest(PRESSES) ?? (inChrome(hit) ? hit?.closest("[tabindex]") : null) ?? null
+  );
 };
 export function holdUserPlace() {
   const node = focused(readAtom);

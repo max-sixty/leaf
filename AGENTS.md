@@ -172,10 +172,10 @@ timing, or investigates one.
 
 A page records only its authored content, its log and its package selection; the
 serving Leaf supplies the runtime, state, composed layer and rendering. `$events.protocol`
-is Leaf's only version: the build refuses any change to a logged event's schema until
-it moves, and bump it also when a logged value takes a new meaning or another Leaf at
-the same number would misread a persisted record (`src/leaf/layer-registry.md`, "Page
-protocol"). Changes to what the serving Leaf supplies—and, while Leaf is in alpha,
+is a page's only version: the build refuses any change to a logged event's schema until
+it moves, and bump it also when a logged value takes a new meaning
+(`src/leaf/layer-registry.md`, "Page protocol", which also says how each record Leaf
+keeps beside a page numbers its own shape). Changes to what the serving Leaf supplies—and, while Leaf is in alpha,
 public package APIs—keep the number.
 
 ## Fix the underlying issue

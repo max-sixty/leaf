@@ -90,8 +90,8 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
 
 ### Between-turn wakes and unwatched nudges
 
-- **Triggers**: Between-turn watch wake (`wake_line`) and unwatched turn-ending
-  nudges (`Harness.nudge`, Pi `sendMessage`).
+- **Triggers**: Between-turn watch wake (`wake_line`, `TOLD_LINE`) and unwatched
+  turn-ending nudges (`Harness.nudge`, Pi `sendMessage`).
 - **Carries**: A single-line wake or nudge message quoting every pending user
   message, rewrite, and answering widget pick verbatim on one line
   (`delivery.quoted_input`).

@@ -57,7 +57,7 @@ export const AtlasTask = Html.component({
   message: Message,
   reads: {
     threads: {
-      owner: TaskThreads,
+      provider: TaskThreads,
       select: (_model, props) =>
         Object.hasOwn(props.attrs ?? {}, "talk") ? (props.id ?? "") : "",
     },

@@ -660,7 +660,7 @@ export const FileEditor = Html.component({
   message: Msg,
   reads: {
     output: {
-      owner: WidgetOutput,
+      provider: WidgetOutput,
       optional: true,
       report: (model, props) => ({
         files: filesOf(model, props),
@@ -1337,7 +1337,7 @@ const FileEditorHost = Html.component({
   message: Schema.Never,
   reads: {
     bound: {
-      owner: BoundFiles,
+      provider: BoundFiles,
       select: (_model, props) => props.attrs?.binding ?? "",
     },
   },

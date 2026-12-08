@@ -387,7 +387,7 @@ export const SampleComponent = Html.component({
   message: Message,
   reads: {
     sampleHost: {
-      owner: SampleHostShare,
+      provider: SampleHostShare,
       optional: true,
       report: ({ focusedContent }) => ({ focusedSample: focusedContent }),
     },

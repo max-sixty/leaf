@@ -10,10 +10,9 @@
    The editor is not drawn. It is the box's own node, a `leaf-text` holding the user's
    words, caret and undo history, which no draw may rebuild, so the frame adopts it as
    its first child (`Adopt`) and the frame's drawn children stand after it, as the
-   response stylesheet expects (`.lf-compose-field > leaf-text`). The frame always draws
-   its key and its cover, so Effect UI never empties it of its drawn children, which
-   would take the editor with them. What the owner writes on the editor, such as its
-   placeholder and whether it takes words, it writes on its own node.
+   response stylesheet expects (`.lf-compose-field > leaf-text`). What the owner writes
+   on the editor, such as its placeholder and whether it takes words, it writes on its
+   own node.
 
    A drawing's thumbnail is its own canvas too (drawing-context.js, `drawingThumbnail`),
    which the owner makes once per drawing and the shelf adopts in the drawing's press;
@@ -37,7 +36,8 @@ import type { Hint, HintView, HintWords } from "../../records/composition-input.
 import { Adopt } from "../../readings/effect-root.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { counted } from "../../lib/words.js";
-import { SameNode, noop } from "../../lib/effect-helpers.js";
+import { noop } from "../../lib/effect-helpers.js";
+import { isNode } from "../../lib/shadow-tree.js";
 import { restArming } from "../../lib/rest-arming.js";
 import { DeclareKeys, DeclaredKeysSchema } from "../../dom/keyboard/scopes.js";
 import {
@@ -77,7 +77,7 @@ export type SendProps = typeof SendProps.Type;
 const FrameProps = Schema.Struct({
   // The box's own nodes the field holds, which the frame never draws: its editor, then
   // any of its owner's beside the words.
-  nodes: Schema.Array(SameNode),
+  nodes: Schema.Array(Schema.declare(isNode)),
   send: Schema.NullOr(SendProps),
   // Whether the box holds words (`data-lf-words`).
   words: Schema.Boolean,
@@ -109,7 +109,7 @@ const FrameProps = Schema.Struct({
   drawing: Schema.NullOr(
     Schema.Struct({
       strokes: Schema.Number,
-      canvas: SameNode,
+      canvas: Schema.declare(isNode),
       context: Schema.Literals(["pending", "ready", "unavailable"]),
       detail: Schema.optional(Schema.String),
     }),

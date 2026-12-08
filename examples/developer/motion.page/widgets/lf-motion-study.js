@@ -231,7 +231,7 @@ const MotionStudy = Html.component({
   message: Message,
   reads: {
     clock: {
-      owner: MotionClock,
+      provider: MotionClock,
       optional: true,
       report: () => ({ ready: true }),
     },

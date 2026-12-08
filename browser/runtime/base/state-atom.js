@@ -72,10 +72,7 @@ export function createStateAtom   (
    event only while the registry holds its node.
 
    A fact held for each node, such as a field's caret, takes an invalidation of that
-   node's own from an `Atom.family`, so a move in one node wakes no reading of another.
-   The family looks a key up by `Equal`, which compares a node by every property it
-   reaches, the document included. So the caller marks the node with
-   `Equal.byReferenceUnsafe` first, and the family compares it as itself. */
+   node's own from an `Atom.family`, so a move in one node wakes no reading of another. */
 
 
 /** A new invalidation, which nothing follows until a reading reads it through `get`. */

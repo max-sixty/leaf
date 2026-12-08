@@ -76,7 +76,7 @@ const TravelSketch = Html.component({
   message: Schema.Never,
   reads: {
     motion: {
-      owner: MotionClock,
+      provider: MotionClock,
       optional: true,
       report: () => ({ ready: true }),
     },
@@ -219,7 +219,7 @@ const BreakingSketch = Html.component({
   message: Msg,
   reads: {
     motion: {
-      owner: MotionClock,
+      provider: MotionClock,
       optional: true,
       onChange: () => Msg.Frame(),
       report: () => ({ ready: true }),
@@ -495,7 +495,7 @@ const DotSketch = Html.component({
   message: Schema.Never,
   reads: {
     motion: {
-      owner: MotionClock,
+      provider: MotionClock,
       optional: true,
       report: () => ({ ready: true }),
     },
@@ -614,7 +614,7 @@ const DotSketch = Html.component({
   message: Schema.Never,
   reads: {
     motion: {
-      owner: MotionClock,
+      provider: MotionClock,
       optional: true,
       report: () => ({ ready: true }),
     },

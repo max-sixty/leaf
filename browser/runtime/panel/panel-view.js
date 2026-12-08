@@ -54,11 +54,11 @@ import {
   standKeys,
 } from "../dom/keyboard/scopes.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
-import { noop, SameNode, strictRef } from "../lib/effect-helpers.js";
+import { noop, strictRef } from "../lib/effect-helpers.js";
 import { actionSvg, iconSvg } from "../lib/icon-paths.js";
 import { rowArrows } from "../lib/keys.js";
 import { rove } from "../lib/roving.js";
-import { isHTML } from "../lib/shadow-tree.js";
+import { isHTML, isNode } from "../lib/shadow-tree.js";
 import { Adopt } from "../readings/effect-root.js";
 import { viewHeadingNodes } from "../records/thread/messages.js";
 import { landOn, walkKeys, walkTarget } from "../records/walk-position.js";
@@ -279,7 +279,7 @@ const FloatingPanelProps = Schema.Struct({
   stage: Schema.NullOr(PanelStageProps),
   controls: Schema.NullOr(PanelControlsProps),
   expanded: Schema.Boolean,
-  activeEditor: Schema.NullOr(SameNode),
+  activeEditor: Schema.NullOr(Schema.declare(isNode)),
   searchMode: Schema.String,
   searchPrompt: Schema.String,
   query: Schema.String,

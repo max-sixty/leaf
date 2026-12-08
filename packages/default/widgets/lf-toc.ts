@@ -1187,12 +1187,12 @@ export const Toc = Html.component({
   message: TocMessage,
   reads: {
     outline: {
-      owner: TocOutlineAtom,
+      provider: TocOutlineAtom,
       select: (_model, props) =>
         `${props.id ?? props.attrs?.id ?? ""}\0${maxLevelOf(props.attrs)}`,
     },
     search: {
-      owner: TocSearch,
+      provider: TocSearch,
       select: (_model, props) =>
         tocSearchScopeFor(props.id ?? props.attrs?.id ?? "", maxLevelOf(props.attrs)),
     },

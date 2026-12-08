@@ -1522,7 +1522,7 @@ const MetadataRef = Html.ref("Trace.metadata", "div");
 
 type TraceReads = {
   readonly compare: {
-    readonly owner: typeof TraceCompareShare;
+    readonly provider: typeof TraceCompareShare;
     readonly optional: true;
   };
 };
@@ -3384,7 +3384,7 @@ export const Trace = Html.component({
   message: Message,
   reads: {
     compare: {
-      owner: TraceCompareShare,
+      provider: TraceCompareShare,
       optional: true,
       report: (model, props) => ({
         id: traceIdOf(props),

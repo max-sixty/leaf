@@ -89,7 +89,7 @@ const NotificationCandidate = Html.component({
   model: Schema.Null,
   message: Schema.Never,
   reads: {
-    playground: { owner: PlaygroundShare, optional: true },
+    playground: { provider: PlaygroundShare, optional: true },
   },
 }).make({
   init: () => null,

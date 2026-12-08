@@ -41,7 +41,7 @@ const SeatedVerdict = Html.component({
   message: Message,
   reads: {
     threads: {
-      owner: SeatedThreads,
+      provider: SeatedThreads,
       select: (_model, props) => props.id ?? "",
     },
   },

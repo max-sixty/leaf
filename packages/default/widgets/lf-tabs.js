@@ -1081,11 +1081,11 @@ export function createTabSet(defaultParts         ) {
     message: TabsMessage,
     reads: {
       facts: {
-        owner: TabFacts,
+        provider: TabFacts,
         select: (_model, props) => factsKeyFor(props, defaultParts),
       },
       search: {
-        owner: TabSearch,
+        provider: TabSearch,
         select: (_model, props) => searchScopeFor(props, defaultParts),
       },
     },

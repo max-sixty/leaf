@@ -25,7 +25,7 @@
    is a newer one, wherever focus is; a move that only counted placements would pull
    the user back to its destination after they had gone on typing elsewhere. */
 import { inputs } from "../base/inputs.js";
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { Atom } from "/vendor/effect-ui.js";
 import {
 
   createStateAtom,
@@ -282,13 +282,8 @@ export const onUserInput                        = (read) => inputs.observe(read)
 // itself as its selection or value changes without an edit
 // (annotations/composing/text-field.js, `fieldMoved`).
 const fieldMoves = Atom.family((_field         ) => invalidation());
-// Works around Effect: `Equal.equals` walks a DOM node through all its getters.
-// Each field is marked to compare as itself, since the family looks it up by `Equal`
-// (base/state-atom.js, "Invalidations"). Removed by upgrading to Effect 4.2.1, whose
-// `Equal` and `Hash` take a DOM node as itself (Effect-TS/effect#11445).
-const movesOf = (field         ) => fieldMoves(Equal.byReferenceUnsafe(field));
-export const fieldMoved = (field         ) => invalidate(movesOf(field));
-export const fieldCaret = (get          , field         ) => get(movesOf(field));
+export const fieldMoved = (field         ) => invalidate(fieldMoves(field));
+export const fieldCaret = (get          , field         ) => get(fieldMoves(field));
 document.addEventListener(
   "input",
   (event) => {

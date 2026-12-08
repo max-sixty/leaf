@@ -476,7 +476,7 @@ export const Options = Html.component({
   message: OptionsMessage,
   reads: {
     output: {
-      owner: WidgetOutput,
+      provider: WidgetOutput,
       optional: true,
       report: (_model, props) => {
         const options = allOptions(props);
@@ -487,7 +487,7 @@ export const Options = Html.component({
       },
     },
     facts: {
-      owner: GroupPageFacts,
+      provider: GroupPageFacts,
       select: (_model, props) => factsKeyFor(props),
     },
   },

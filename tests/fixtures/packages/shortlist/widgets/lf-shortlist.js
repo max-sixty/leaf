@@ -83,7 +83,7 @@ const Shortlist = Html.component({
   message: Message,
   reads: {
     output: {
-      owner: WidgetOutput,
+      provider: WidgetOutput,
       optional: true,
       report: (_model, props) => ({
         shortlist: {

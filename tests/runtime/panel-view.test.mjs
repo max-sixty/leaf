@@ -150,7 +150,7 @@ test("panel host declaratively reflects rest, open, search, expanded, long, offe
   ));
 
 test("live drawing adopts the editor, draws page search, and renders newsNoticeView and resolved mark", () => {
-  const editor = Equal.byReferenceUnsafe(document.createElement("div"));
+  const editor = document.createElement("div");
   const openJoined = Equal.byReferenceUnsafe(() => null);
   scene(
     baseProps({
@@ -1433,7 +1433,7 @@ test("mountChrome wires combobox aria-selected, ariaControlsElements and ariaAct
 
 test("mountChrome preserves .lf-fp-editors and adopted editor across stage open and close", async () => {
   const host = document.createElement("div");
-  const editor = Equal.byReferenceUnsafe(document.createElement("div"));
+  const editor = document.createElement("div");
   const props = createStateAtom(baseProps({ activeEditor: editor, stage: null }));
   const root = mountChrome(FloatingPanelView, host, props.atom);
   try {

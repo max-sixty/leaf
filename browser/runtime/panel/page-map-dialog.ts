@@ -58,7 +58,6 @@ import {
   Atom,
   Component,
   Effect,
-  Equal,
   Html,
   HtmlCommand,
   Mount,
@@ -142,20 +141,20 @@ type Headings = ReadonlyMap<string, Heading>;
 // The component
 // ---------------------------------------------------------------------------
 
-// What the owner derives, which no one decodes, so each Schema checks only its shape
-// and compares by identity (`strictRef`) rather than walking records and DOM nodes.
+// What the owner derives, which no one decodes, so each Schema checks only its shape;
+// `ActionSchema` compares Mount args by identity (`strictRef`).
 const isGroups = (value: unknown): value is readonly Group[] => Array.isArray(value);
 const isAction = (value: unknown): value is Action =>
   typeof value === "object" && value !== null;
-const GroupsSchema = strictRef(isGroups);
+const GroupsSchema = Schema.declare(isGroups);
 const ActionSchema = strictRef(isAction);
-const HeadingsSchema = strictRef<Headings>(
+const HeadingsSchema = Schema.declare<Headings>(
   (value): value is Headings => value instanceof Map,
 );
 
 const PageMapProps = Schema.Struct({
-  // The groups `marginMapGroups` derives, compared as themselves, and what each
-  // thread's row names it, by the row's key (`deriveSheet`).
+  // The groups `marginMapGroups` derives, and what each thread's row names it, by the
+  // row's key (`deriveSheet`).
   groups: GroupsSchema,
   headings: HeadingsSchema,
   // Whether the map has entries, open or not, while which the page has its keys.
@@ -792,11 +791,9 @@ export function createPageMapDialog({
 
   // The groups and their search text depend on the entries alone, so they are derived
   // when the entries change or the map opens, and a keystroke in the search, the
-  // component's own, only filters them. Each derivation is a new list, compared as
-  // itself, since comparing groups by value would walk the elements their entries hold.
-  // A thread's heading reads the page's claim, so it is read here, in the margin's
-  // paint, whose reading follows the claim (application.js, `annotationReading`), rather
-  // than in the view's later draw.
+  // component's own, only filters them. A thread's heading reads the page's claim, so it
+  // is read here, in the margin's paint, whose reading follows the claim
+  // (application.js, `annotationReading`), rather than in the view's later draw.
   function deriveSheet() {
     const searchTextByKey = new Map(
       entries.map((entry) => {
@@ -815,7 +812,6 @@ export function createPageMapDialog({
           ? excerptWords(loadDraft(item.draft)?.text ?? "", 60)
           : null,
     );
-    Equal.byReferenceUnsafe(groups);
     actions = new Map(
       groups.flatMap((group) => group.actions.map((action) => [action.key, action])),
     );

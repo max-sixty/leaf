@@ -113,7 +113,7 @@ const Demo = Html.component({
   message: Msg,
   reads: {
     output: {
-      owner: WidgetOutput,
+      provider: WidgetOutput,
       optional: true,
       report: (model) => ({ open: model.open }),
     },
@@ -181,7 +181,7 @@ automatically.
 Share state within a subtree through Effect UI `shares` / `reads` / `$.send` / `collects`
 (page-local widgets may import an ancestor widget's share key from `/widgets/<tag>.js`).
 Publish derived state to sibling widgets referenced by `id` via `outputs` in
-`registry.json` and `reads: { output: { owner: WidgetOutput, optional: true, report: (model) => ({ [name]: value }) } }`,
+`registry.json` and `reads: { output: { provider: WidgetOutput, optional: true, report: (model) => ({ [name]: value }) } }`,
 read through the consumer's declared input prop directly on `h.props`. Trigger sibling
 controls with `<button commandfor command="--name">`; each widget records only its own
 verbs.

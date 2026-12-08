@@ -85,7 +85,7 @@ const QueryEditor = Html.component({
   message: Msg,
   reads: {
     playground: {
-      owner: PlaygroundShare,
+      provider: PlaygroundShare,
       optional: true,
       onChange: () => Msg.Sync(),
       report: () => ({
@@ -1570,7 +1570,7 @@ const TileTool = Html.component({
   message: Msg,
   reads: {
     playground: {
-      owner: PlaygroundShare,
+      provider: PlaygroundShare,
       optional: true,
       onChange: () => Msg.Sync(),
       report: () => ({
@@ -2375,7 +2375,7 @@ const LabStage = Html.component({
   message: StageMsg,
   reads: {
     playground: {
-      owner: PlaygroundShare,
+      provider: PlaygroundShare,
       optional: true,
       report: () => ({ slices: { layout: { default: "grid" } } }),
     },

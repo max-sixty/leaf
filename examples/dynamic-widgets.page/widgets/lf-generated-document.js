@@ -28,12 +28,12 @@ const GeneratedDocument = Html.component({
   message: Msg,
   reads: {
     docs: {
-      owner: BuilderDocumentsShare,
+      provider: BuilderDocumentsShare,
       optional: true,
       onChange: () => Msg.Sync(),
     },
     output: {
-      owner: WidgetOutput,
+      provider: WidgetOutput,
       optional: true,
       report: (model) => ({ document: model.text }),
     },

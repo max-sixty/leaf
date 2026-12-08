@@ -76,7 +76,7 @@ const PlaygroundProbe = Html.component({
   message: ProbeMsg,
   reads: {
     playground: {
-      owner: PlaygroundShare,
+      provider: PlaygroundShare,
     },
   },
 }).make({

@@ -80,7 +80,7 @@ const TravelDot = Html.component({
   model: Schema.Null,
   message: Schema.Never,
   reads: {
-    clock: { owner: MotionClock, optional: true, report: () => ({ ready: true }) },
+    clock: { provider: MotionClock, optional: true, report: () => ({ ready: true }) },
   },
 }).make({
   init: () => null,

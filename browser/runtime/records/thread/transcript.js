@@ -90,7 +90,6 @@ import {
   Command,
   Component,
   Effect,
-  Equal,
   Html,
   Mount,
   Option,
@@ -237,9 +236,8 @@ const ALONE        = Object.freeze({
 const isObject = (value         )                  =>
   typeof value === "object" && value !== null;
 // What the owner derives, which no one decodes, so each Schema checks only its shape.
-// The owner gives the component a new drawing each time it presents one, marked to
-// compare as itself (`drawn`), and the args of a Mount compare as themselves
-// (`Equivalence.strictEqual`).
+// The owner gives the component a new drawing each time it presents one, and the args of
+// a Mount compare as themselves (`Equivalence.strictEqual`).
 const DrawingSchema = Schema.declare((value)                   => isObject(value));
 const CommandsSchema = Schema.declare((value)                        =>
   isObject(value),
@@ -541,7 +539,7 @@ const SaidTime = Html.component({
   model: Schema.Null,
   message: Schema.Never,
   reads: {
-    said: { owner: Said, select: (_model      , props                ) => props.ts },
+    said: { provider: Said, select: (_model      , props                ) => props.ts },
   },
 }).make({
   init: () => null,
@@ -1029,13 +1027,6 @@ export const ThreadMessages = Html.component({
 // The owners
 // ---------------------------------------------------------------------------
 
-// Works around Effect: `Equal.equals` walks a DOM node through all its getters.
-// A drawing the owner gives the component, which is new each time it presents one and
-// compares as itself: Effect UI compares props that differ by reference with
-// `Equal.equals`, which would walk the nodes and drawings its rows hold. Removed by
-// upgrading to Effect 4.2.1 (Effect-TS/effect#11445).
-const drawn =                    (drawing   ) => Equal.byReferenceUnsafe(drawing);
-
 let nextTranscript = 0;
 
 // The component's view in `container`, an empty box its owner keeps, standing until
@@ -1141,12 +1132,12 @@ export class Transcript {
 
   #props(rows                )                  {
     return {
-      drawing: drawn({
+      drawing: {
         kind: "transcript"         ,
         rows,
         awaited: this.#awaited,
         surface: this.#model?.surface ?? "",
-      }),
+      },
       commands: this.#viewCommands,
     };
   }
@@ -1607,11 +1598,11 @@ export class MessageAlone {
     const reading = this.#reading;
     if (!reading) return Promise.resolve();
     const props = {
-      drawing: drawn({
+      drawing: {
         kind: "message"         ,
         row: this.handle.present(reading),
         news: this.#news,
-      }),
+      },
       commands: this.#commands,
     };
     if (this.#view && this.#props) {

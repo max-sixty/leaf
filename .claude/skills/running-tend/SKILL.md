@@ -29,13 +29,13 @@ Tend runs in `merge: yolo`, so most pull requests land on Tend's own review and 
 
 ## Reviewing pull requests
 
-Most of Tend's own pull requests land on this review alone, so judge what a change
-earns by root `AGENTS.md`'s **Weigh what a change adds**, **Fix the underlying
-issue**, **Stage** and **The maintainer decides**.
+Judge what a change earns by root `AGENTS.md`'s **Weigh what a change adds**, **Fix
+the underlying issue**, **Stage** and **The maintainer decides**.
 
 - **Weighing first.** Weigh the change, with the recent history of the files it
-  touches, before searching it for defects. When the weighing rejects an addition,
-  report that: a bug reported in it gets patched and the addition lands.
+  touches, before searching it for defects, and weigh it again when a defect shows a
+  cost you missed. When the weighing rejects an addition, report that: a bug reported
+  in it gets patched and the addition lands.
 - **Unapproved cost.** Leave core complexity whose code cost the maintainer hasn't
   approved to them with a `COMMENT`. A look they picked before seeing that cost
   doesn't approve it.

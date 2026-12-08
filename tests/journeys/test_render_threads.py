@@ -2,7 +2,6 @@
 
 import io
 import re
-from collections import Counter
 
 import pytest
 from browser.threads import (
@@ -599,17 +598,14 @@ def test_firefox_paints_the_author_and_words_in_the_same_send_flash(
                 // clear of the message's foot while the card grows to hold it.
                 const rows = {head: head.top + 3, body: (body.top + body.bottom) / 2};
                 // The card's own edge on the same two rows, which says whether a frame
-                // drew the card there at all, and the reply field's ring below the
-                // message, which says whether it has grown to where it stands.
+                // drew the card there at all.
                 const edge = root.getBoundingClientRect().right - 1.5;
-                const field = root.querySelector('.lf-thread-reply .lf-compose-field')
-                  .getBoundingClientRect();
                 // The message's own last row, which a frame of its growth leaves
-                // short of where it stands.
+                // short of where it stands, under the reply field or the card's paper.
                 const foot = message.getBoundingClientRect().bottom - 2;
                 resolve({head: [x, rows.head], body: [x, rows.body],
                   headEdge: [edge, rows.head], bodyEdge: [edge, rows.body],
-                  ring: [x, field.top - 1.5], foot: [x, foot]});
+                  foot: [x, foot]});
               }, reject);
             });
             observer.observe(root, {subtree: true, childList: true});
@@ -646,11 +642,9 @@ def test_firefox_paints_the_author_and_words_in_the_same_send_flash(
     # words or the message's ground ending at their row. Such a frame says nothing
     # about the message's two grounds, so it is read only where the card's edge stands
     # the same on both rows, the author's row shows a ground the message takes (its
-    # yellow, the card's paper, or a mix of the two), the message's foot shows the
-    # words' ground, and the reply field's ring stands where most of those frames show
-    # it. On a loaded machine band frames can outnumber the rest, so the ring's settled
-    # place is taken only from frames that drew the card.
-    drawn = [
+    # yellow, the card's paper, or a mix of the two), and the message's foot shows the
+    # words' ground.
+    readings = [
         colours
         for colours in captured
         if near(colours["headEdge"], colours["bodyEdge"])
@@ -658,9 +652,7 @@ def test_firefox_paints_the_author_and_words_in_the_same_send_flash(
         and colours["head"][0] > 245
         and colours["head"][1] <= 251
     ]
-    assert drawn, captured
-    settled = Counter(colours["ring"] for colours in drawn).most_common(1)[0][0]
-    readings = [colours for colours in drawn if near(colours["ring"], settled)]
+    assert readings, captured
     # The light card fades from yellow (#fff8c5) to paper. Require an actual
     # sequence of intermediate colours: a discrete jump, or the constant .5
     # pending opacity blending yellow with paper, must not pass as a fade. Two frames

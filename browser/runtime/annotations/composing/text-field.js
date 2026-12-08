@@ -352,7 +352,7 @@ sheet.replaceSync(`
     --lf-table-edge: max(var(--lf-focus-ring-room), var(--lf-raise-1-blur)); }
   .cm-line.lf-md-table-row { display: grid; grid-template-columns: subgrid;
     grid-column: 1 / -1; line-height: 1.5; }
-  .lf-md-cell { padding: 8px 14px; overflow-wrap: normal; word-break: normal;
+  .lf-md-cell { padding: 8px var(--lf-cell-inset); overflow-wrap: normal; word-break: normal;
     border-block-end: 1px solid var(--lf-rule); }
   .lf-md-cell:first-child { padding-inline-start: var(--lf-table-edge); }
   .lf-md-cell-end { padding-inline-end: var(--lf-table-edge); }

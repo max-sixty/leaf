@@ -119,10 +119,11 @@ def _fence_words(state) -> None:
         token.info = ""
 
 
-# The blocks the parser emits whole, and those that hold no block (lib/markdown.js,
-# `BLOCK_LEAVES`, `LEAF`).
-_BLOCK_LEAVES = frozenset({"fence", "code_block", "hr", "html_block"})
-_LEAVES = _BLOCK_LEAVES | {"paragraph_open", "heading_open", "table_open"}
+# The blocks that hold no block, by the token that opens or is each (lib/markdown.js,
+# `LEAF`).
+_LEAVES = frozenset(
+    "paragraph_open heading_open fence code_block hr table_open html_block".split()
+)
 
 
 def _blank_lines(state) -> None:
@@ -136,7 +137,7 @@ def _blank_lines(state) -> None:
     paragraph_end = -1
     last = None
     for at, token in enumerate(tokens):
-        if not token.map or not (token.nesting == 1 or token.type in _BLOCK_LEAVES):
+        if not token.map or not (token.nesting == 1 or token.type in _LEAVES):
             continue
         start, end = token.map
         gap = max(0, start - drawn)

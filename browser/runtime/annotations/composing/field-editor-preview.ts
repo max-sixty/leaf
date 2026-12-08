@@ -13,7 +13,7 @@
  */
 import { indentColumns } from "../../readings/code-lines.js";
 import { opensElsewhere } from "../../base/links.js";
-import { LEAF, loadMarkdown, isBlockPlacement } from "../../lib/markdown.js";
+import { loadMarkdown, isBlockPlacement } from "../../lib/markdown.js";
 import { isCanonicalMediaUrl, scopedMediaUrl } from "../../records/media.js";
 import {
   codeRows,
@@ -682,22 +682,17 @@ export function createFieldPreview(
         if (outside) out.push(insets[container.kind].range(outside.to));
       }
     }
-    // A line holding words that no block draws, as a link's definition does, is a
-    // line of space in the body (lib/markdown.js, `blank_lines`), so it stands one row
-    // tall while the caret is away from it, its words cut at the field's edge, and
-    // wraps with the caret on it, moving the rows below on a line the caret seldom
-    // visits, as a table's delimiter row does.
-    const leaves = placed.filter(({ token }) => LEAF.test(token.type));
-    for (let n = 1; n <= state.doc.lines; n++) {
-      const each = state.doc.line(n);
-      const words = each.text
-        .replace(/^[\s>]*/, "")
-        .replace(/^(?:[-+*]|\d{1,9}[.)])(?=\s|$)/, "")
-        .trim();
-      if (!words || touches(state, each.from, each.to)) continue;
-      if (leaves.some(({ from, to }) => from <= each.from && each.from < to)) continue;
-      out.push(oneRow.range(each.from));
-    }
+    // A link's definition is a line of space in the body (lib/markdown.js,
+    // `blank_lines`), so each of its lines stands one row tall while the caret is away
+    // from it, its words cut at the field's edge, and wraps with the caret on it,
+    // moving the rows below on a line the caret seldom visits, as a table's delimiter
+    // row does.
+    for (const { token, from, to } of placed)
+      if (
+        token.type === "reference_definition" &&
+        !touches(state, from, state.doc.lineAt(Math.max(from, to - 1)).to)
+      )
+        eachLine(state.doc, from, to, (each) => out.push(oneRow.range(each.from)));
     return {
       decorations: Decoration.set(out, true),
       runs: Decoration.set(runs, true),

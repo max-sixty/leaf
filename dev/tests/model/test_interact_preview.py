@@ -743,7 +743,8 @@ def test_a_user_preview_stop_leaves_the_server_of_a_session_that_took_the_page(
             pass
         claim_for_harness(page_dir, ClaudeCodeHarness("successor", "Claude"))
         owner.stop()
-        assert service.page_claim(page_dir)["id"] == "successor"
+        held = service.page_claim(page_dir)
+        assert held is not None and held["id"] == "successor"
         assert server.running_server(page_dir), "the preview stopped the page it lost"
     finally:
         cmd_stop(page_dir)

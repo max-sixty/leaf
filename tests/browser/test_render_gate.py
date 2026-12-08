@@ -467,13 +467,14 @@ def test_the_gate_names_an_undeclared_attribute_only_where_the_schema_is_closed(
 def test_the_gate_tells_a_page_script_s_change_from_the_runtime_s_own_paint(
     browser, serve
 ):
-    """`page check --render` advises against an attribute a page script adds to
-    authored markup, and never against the marks Leaf's runtime paints there: a
-    standalone `/media/…` image's zoom mark, the keyboard stop that image and a code
-    block borrow, the keys the register projects onto them, the anchor name Leaf
-    writes into the code block's inline style, and the focus marks round the image the
-    user is on. Authors follow that advice, so a false one would have them wrap a
-    plain image or code block in a widget."""
+    """`page check --render` advises against an attribute a page script adds to or
+    changes in authored markup, an inline anchor name among them, and never against
+    the marks Leaf's runtime paints there: a standalone `/media/…` image's zoom mark,
+    the keyboard stop that image and a code block borrow, the keys the register
+    projects onto them, the anchor name Leaf adds to a code block's inline style after
+    the names its stylesheet gave it, and the focus marks round the image the user is
+    on. Authors follow that advice, so a false one would have them wrap a plain image
+    or code block in a widget."""
     page = open_page(
         browser,
         serve(
@@ -484,9 +485,12 @@ def test_the_gate_tells_a_page_script_s_change_from_the_runtime_s_own_paint(
                   <figure id="capture"><img id="shot" src="{SHOT_SRC["before"]}"
                     width="120" height="60" alt="Layout capture"></figure>
                   <pre id="listing" style="tab-size:4"><code>alpha_name</code></pre>
+                  <pre id="anchored" style="anchor-name: --before"><code>beta</code></pre>
                   <p id="drawn">Words a script marks.</p>
                 </section>""",
-                head="<script>document.getElementById('drawn').dataset.drawn = 'yes';"
+                head="<style>#listing { anchor-name: --listing; }</style><script>"
+                "document.getElementById('drawn').dataset.drawn = 'yes';"
+                "document.getElementById('anchored').style.anchorName = '--after';"
                 "</script>",
             ),
             media={SHOT_SRC["before"]: SHOTS["before"]},
@@ -501,13 +505,16 @@ def test_the_gate_tells_a_page_script_s_change_from_the_runtime_s_own_paint(
     listing = page.locator("#listing")
     expect(listing).to_have_attribute("data-lf-lent-reach-stop", "")
     expect(listing).to_have_attribute("aria-keyshortcuts", "Enter")
-    expect(listing).to_have_attribute("style", re.compile(r"anchor-name: --lf-a"))
-    expect(page.locator("#drawn")).to_have_attribute("data-drawn", "yes")
+    expect(listing).to_have_attribute("style", re.compile(r"--listing, --lf-a\d"))
+    expect(page.locator("#anchored")).to_have_attribute(
+        "style", re.compile(r"--after, --lf-a\d")
+    )
 
     found = render_checks_model.evaluate_probe(page, "authoredDomMutations")
 
-    assert [(f["code"], f["detail"]) for f in found] == [
-        ("authored-dom-mutation", 'added attribute data-drawn="yes"')
+    assert [(f["at"], f["detail"].partition(" from ")[0]) for f in found] == [
+        ("<pre id=anchored>", "attribute style changed"),
+        ("<p id=drawn>", 'added attribute data-drawn="yes"'),
     ], found
 
 

@@ -628,12 +628,9 @@ def test_page_fixture_renders(browser, serve, source):
         "render gate": [
             str(finding)
             for finding in gate.findings
-            if finding.refuses or finding.unread
-        ],
-        "authored markup changed": [
-            str(finding)
-            for finding in gate.advice
-            if finding.code == "authored-dom-mutation"
+            if finding.refuses
+            or finding.unread
+            or finding.code == "authored-dom-mutation"
         ],
         "at rest": rest_findings(page),
         "framing": [

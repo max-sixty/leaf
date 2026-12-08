@@ -28,38 +28,32 @@ setup = "uv run --frozen leaf-dev setup"
 tests = "uv run pytest tests --changed-since main"
 node-checks = "pnpm run check"
 
-# Refresh the local Antigravity `leaf` plugin from `main` at most hourly after
-# landing (`wt landed` or `wt merge`), since `agy plugin` has no `update`
-# subcommand and does not auto-update URL installs. No-op where Antigravity or
-# its `leaf` plugin isn't installed.
+# Refresh the local Antigravity `leaf` plugin from `main` after landing (`wt landed`
+# or `wt merge`), since `agy plugin` has no `update` subcommand and does not
+# auto-update URL installs. No-op where Antigravity or its `leaf` plugin isn't installed.
 #
 # `agy plugin install` replaces the plugin directory in place without `.venv`.
 # An in-flight `uv run` that validated the old `.venv/pyvenv.cfg` before the
 # swap can unpack packages into the new copy's `.venv` without `pyvenv.cfg`,
-# which `uv` then refuses until `.venv` is cleared. Serializing refreshes and
-# warming `.venv` here (clearing a `.venv` left without `pyvenv.cfg`) keeps
-# `bin/leaf` free of environment management.
+# which `uv` then refuses until `.venv` is cleared. Skipping when a refresh is
+# already in flight stops this hook's warm-up sync from racing a second install,
+# and warming `.venv` here keeps `bin/leaf` free of environment management.
 [[post-merge]]
 agy-plugin = '''
 p="$HOME/.gemini/config/plugins/leaf"
 command -v agy >/dev/null 2>&1 && [ -d "$p" ] || exit 0
 refresh='
-  [ -z "$(find "$1/pyproject.toml" -mmin -60 2>/dev/null)" ] || exit 0
   agy plugin install https://github.com/max-sixty/leaf || exit 1
   for _ in 1 2 3 4 5; do
-    "$1/bin/leaf" --version >/dev/null 2>&1 && exit 0
-    if [ -d "$1/.venv" ] && [ ! -e "$1/.venv/pyvenv.cfg" ] && [ ! -e "$1/.venv/CACHEDIR.TAG" ]; then
-      mv "$1/.venv" "$1/.venv.broken.$$" && rm -rf "$1/.venv.broken.$$"
-    fi
+    "$1/bin/leaf" --version >/dev/null && exit 0
+    [ -e "$1/.venv/pyvenv.cfg" ] || rm -rf "$1/.venv"
     sleep 1
   done
-  "$1/bin/leaf" --version >/dev/null
+  exit 1
 '
 lock="$(git rev-parse --git-common-dir)/agy-plugin.lock"
-if command -v lockf >/dev/null 2>&1; then
-  exec lockf -k "$lock" sh -c "$refresh" _ "$p"
-fi
-exec flock -o "$lock" sh -c "$refresh" _ "$p"
+command -v lockf >/dev/null 2>&1 && exec lockf -k -t 0 "$lock" sh -c "$refresh" _ "$p"
+exec flock -o -n "$lock" sh -c "$refresh" _ "$p"
 '''
 
 # Prepare a new worktree while the agent starts working. The setup command also

@@ -29,11 +29,11 @@
  * draft's last line leaves it too, and leaves the indented code a body reads
  * (field-editor-motion.js, `leaveCode`).
  *
- * A field that edits words where they are shown, as a draft's does over its body, is a
- * `file` field: its words read as the Markdown file the body shows, so it draws a line
- * break inside a paragraph as a space, and Return among a paragraph's words writes a
- * hard break, which the body draws as a line too (field-editor-preview.js, `joints`;
- * field-editor-blocks.js, `newLine`). It draws each heading at its level's size and a
+ * A field that edits words where they are shown, as a draft's does over its body, is
+ * marked `file`, before its editor builds: its words read as the Markdown file the
+ * body shows, so it draws a line break inside a paragraph as a space, and Return among
+ * a paragraph's words writes a hard break, which the body draws as a line too
+ * (field-editor-preview.js, `joints`; field-editor-blocks.js, `newLine`). It draws each heading at its level's size and a
  * table in the table's type, as the body's reading face does (prose-face.css), and a
  * quote and a code block at the theme's insets, as the body does (rendered.css).
  *
@@ -43,12 +43,13 @@
  * next stand as a paragraph of their own (`newLine`). The user chose this for how
  * dependable it is: a line's height follows from the words alone, so no caret move,
  * click or selection lays a run out again. A body the field edits in place draws its
- * blocks by the same rule: a line of space for each source line before a block that
- * it draws nothing for, such as a blank line, a link's definition or a setext
- * heading's underline, which the field draws as a row of the words' height, and
- * touching where there is none (lib/markdown.js, `data-lf-gap`; draft.css). So the
- * field has no gap to imitate and no word moves as it opens (browser/AGENTS.md,
- * "Editing something keeps it where it stood and as it read"). The body's own rules
+ * blocks by the same rule: a line of space for each source line it draws nothing for,
+ * such as a blank line, a link's definition or a setext heading's underline, which
+ * the field draws as a row of the words' height, a definition one row tall until the
+ * caret comes to it, and touching where there is none (lib/markdown.js,
+ * `data-lf-gap` and `data-lf-trail`; draft.css). So the field has no gap to imitate
+ * and no word moves as it opens (browser/AGENTS.md, "Editing something keeps it where
+ * it stood and as it read"). The body's own rules
  * hold its spacing against the page's; a page rule on its blocks' type, such as
  * `h2 { font-size: 2rem }`, reaches the body and not the field, so the words move by
  * the difference as the field opens.
@@ -282,7 +283,7 @@ sheet.replaceSync(`
   /* A file field's heading stands at its level's size and a table at the table's, as
      the body it edits draws them (prose-face.css, \`h1\`, \`table\`). A message's
      heading is bold at its words' size. */
-  :host(:state(file)) {
+  :host([file]) {
     & .lf-md-h1 { font-size: var(--lf-t-1); line-height: 1.16; letter-spacing: -0.014em; }
     & .lf-md-h2 { font-size: var(--lf-t-2); line-height: 1.25; letter-spacing: -0.008em; }
     & .lf-md-h3 { font-size: var(--lf-t-3); line-height: 1.3; }
@@ -375,6 +376,9 @@ sheet.replaceSync(`
   .cm-line.lf-md-table-rule.lf-md-shown { border-block-end-color: transparent; }
   .cm-line.lf-md-table-rule.lf-md-editing { line-height: normal; white-space: pre-wrap;
     overflow-wrap: anywhere; }
+  /* A line of words the body draws as space stands one row tall, cut at the field's
+     edge, until the caret comes to it (field-editor-preview.js, \`decorate\`). */
+  .cm-line.lf-md-one-row { white-space: pre; contain: inline-size; }
   /* A rule's line is the sent hr, a line tall with its stroke through the middle
      (prose-face.css, \`.lf-msg-body hr\`), its source on that line under the caret, so
      reaching it moves nothing (browser/AGENTS.md, "The page holds still under the
@@ -482,16 +486,6 @@ class LeafText extends HTMLElement {
   // a new, empty set while the host still matches the old one's states
   // (notes/browser-support.md, "A custom state set's own contents in WebKit").
   #states = this.attachInternals().states;
-  /** Whether the field edits words where a Markdown body shows them, as a draft's
-   * does, reading them as that file (`:state(file)`); unset, the field draws a sent
-   * message's faces. Set it before the editor builds. */
-  get file() {
-    return this.#states.has("file");
-  }
-  set file(on: boolean) {
-    if (on) this.#states.add("file");
-    else this.#states.delete("file");
-  }
   #placeholderLayer = document.createElement("div");
   #placeholderText = document.createTextNode("");
   #end = document.createElement("slot");
@@ -782,7 +776,7 @@ class LeafText extends HTMLElement {
       returned: () => this.#returned(),
       oneLine: () => this.#oneLine,
       // Words edited where a Markdown body shows them read as that body does.
-      message: () => !this.file,
+      message: () => !this.hasAttribute("file"),
       // The caret counts toward the corner only while it shows.
       focused: () => this.#measureOverflow(),
       revealed: (view, pos) => moveScrollerBy(this, this.#rowTravel(module, view, pos)),

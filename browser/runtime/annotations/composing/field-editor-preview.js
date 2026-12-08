@@ -13,7 +13,7 @@
  */
 import { indentColumns } from "../../readings/code-lines.js";
 import { opensElsewhere } from "../../base/links.js";
-import { loadMarkdown, isBlockPlacement } from "../../lib/markdown.js";
+import { LEAF, loadMarkdown, isBlockPlacement } from "../../lib/markdown.js";
 import { isCanonicalMediaUrl, scopedMediaUrl } from "../../records/media.js";
 import {
   codeRows,
@@ -161,6 +161,7 @@ export function createFieldPreview(
     item: Decoration.widget({ widget: new Inset("item"), side: -1 }),
   };
   const line = (cls        ) => Decoration.line({ class: cls });
+  const oneRow = line("lf-md-one-row");
   // A quote and a list item are each a box around their lines, as the message's
   // blockquote and li are, so a nested one stands inside its container with the
   // container's rule and inset beside it, and so does a code block in either. An item
@@ -333,7 +334,11 @@ export function createFieldPreview(
       const { token, from, to, content, spelled, words: said } = placement;
       const item = items.get(placement);
       if (!DRAWN.has(token.type)) continue;
-      const syntax = touches(state, from, to) ? dim : hide;
+      // A block's range runs on to the next line's start, where a caret stands on
+      // the line below it, so its syntax shows while the selection touches its own
+      // lines.
+      const end = token.block ? state.doc.lineAt(Math.max(from, to - 1)).to : to;
+      const syntax = touches(state, from, end) ? dim : hide;
       // Source the message shows as other characters: an escape's backslash and a
       // break's are hidden, and an entity is the character it names.
       for (const [a, b, shown] of spelled ?? []) {
@@ -676,6 +681,22 @@ export function createFieldPreview(
         const outside = run.findLast((m) => m.level < container.level);
         if (outside) out.push(insets[container.kind].range(outside.to));
       }
+    }
+    // A line holding words that no block draws, as a link's definition does, is a
+    // line of space in the body (lib/markdown.js, `blank_lines`), so it stands one row
+    // tall while the caret is away from it, its words cut at the field's edge, and
+    // wraps with the caret on it, moving the rows below on a line the caret seldom
+    // visits, as a table's delimiter row does.
+    const leaves = placed.filter(({ token }) => LEAF.test(token.type));
+    for (let n = 1; n <= state.doc.lines; n++) {
+      const each = state.doc.line(n);
+      const words = each.text
+        .replace(/^[\s>]*/, "")
+        .replace(/^(?:[-+*]|\d{1,9}[.)])(?=\s|$)/, "")
+        .trim();
+      if (!words || touches(state, each.from, each.to)) continue;
+      if (leaves.some(({ from, to }) => from <= each.from && each.from < to)) continue;
+      out.push(oneRow.range(each.from));
     }
     return {
       decorations: Decoration.set(out, true),

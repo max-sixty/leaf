@@ -9,6 +9,7 @@
  * `reading` StateField and `message` Facet.
  */
 import {
+  LEAF,
   markdownReady,
   markdownWords,
   placedMarkdownTokens,
@@ -125,8 +126,6 @@ export const columns = (text        ) => {
 const ITEM = "list_item_open";
 export const LIST = /^(bullet|ordered)_list_open$/;
 const CONTAINER = /^(blockquote|bullet_list|ordered_list|list_item)_open$/;
-export const LEAF =
-  /^(?:paragraph_open|heading_open|fence|code_block|hr|table_open|html_block)$/;
 
 // The parser places a list before its items. Build the ownership from each list's
 // range and level once; consumers retain the containing list and its complete items.

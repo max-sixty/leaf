@@ -2321,6 +2321,14 @@ def image_preview(page: Page) -> None:
     page.get_by_role("dialog", name="Image preview").wait_for(state="visible")
 
 
+def image_steps(page: Page) -> None:
+    """A capture of the gallery's table open in the image viewer, whose head steps
+    through the page's images."""
+    page.get_by_role("tab", name="Page & layout", exact=True).click()
+    page.locator("#bg-capture-docs-reviewed").click()
+    page.locator("#lf-media-viewer img.pswp__img").wait_for(state="visible")
+
+
 def panel_by_keyboard(page: Page) -> None:
     """Threads, opened by Go to Threads, with keyboard focus on its first row."""
     page.keyboard.press("g")
@@ -4130,6 +4138,7 @@ STATES = (
         region=".lf-fp-opened",
     ),
     State("image-preview", "feature-gallery", image_preview),
+    State("image-steps", "feature-gallery", image_steps),
     State("diff-long-lines", "diff-thread-gallery", diff_long_lines),
     State(
         "diff-author-notes",

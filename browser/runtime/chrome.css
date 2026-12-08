@@ -455,9 +455,23 @@ html[data-lf-draw-mode] {
     border-bottom: 1px solid var(--lf-rule);
   }
   .lf-media-viewer-actions {
+    flex: none;
     display: flex;
     align-items: center;
     gap: 12px;
+  }
+  /* Previous, the place and Next, as a thread card's head steps through its threads
+     (annotation-chrome.css). The place's figures take one width each, so the room its
+     widest count holds (`data-lf-room`, records/media.js) fits every count. */
+  .lf-media-viewer-steps {
+    display: flex;
+    align-items: center;
+    color: var(--lf-muted);
+    font: var(--lf-font-fine);
+  }
+  .lf-media-viewer-place {
+    font-variant-numeric: tabular-nums;
+    text-align: center;
   }
   .lf-media-viewer-original {
     display: inline-flex;

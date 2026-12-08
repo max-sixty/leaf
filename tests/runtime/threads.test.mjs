@@ -1,5 +1,4 @@
-/* The Thread widget API (`/runtime/threads.js`): portable offline behavior, reactive
-   readings, Command services (`OpenThread`, `ComposeThread`, `ThreadAction`), inline
+/* The Thread widget API (`/runtime/threads.js`): reactive readings, Command services (`OpenThread`, `ComposeThread`, `ThreadAction`), inline
    `ThreadCards`, and declarative `PrimaryReader` + `ThreadPart` outlets. */
 import assert from "node:assert/strict";
 import test from "node:test";

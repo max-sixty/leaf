@@ -40,7 +40,7 @@ export { scrollIntoView } from "./readings/landing-scroll.js";
 export { scrollersOf } from "./readings/scroll-containers.js";
 export { move } from "./dom/dom-move.js";
 export { setChildLists, setRenderedChildren } from "./dom/dom-children.js";
-export { langForPath } from "./base/language-paths.js";
+export { langForPath } from "./state/registry.js";
 
 // `elementById(get, address, from)`: legacy element lookup; new single-tree widgets use
 // `sourceById(get, id, scope)` and `readPageSource(get)` instead.

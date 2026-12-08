@@ -300,22 +300,23 @@ flowchart TD
               page, and the page's server, a Python process. The server learns what the
               user did only from what a browser sends it. A widget deals only with the
               runtime: the runtime hands the widget its <code>state</code> as a prop,
-              and the widget records what the user did by issuing
-              <code>RecordAction</code>, or <code>TakeBack</code> to withdraw it, which
-              dispatches <code>lf-action</code> or <code>lf-undo</code> on the element
-              (<a href="#widgets">Widgets</a>).
+              and the widget records what the user did by issuing the Command
+              <code>RecordAction</code>, or <code>TakeBack</code> to withdraw it (<a
+                href="#widgets"
+                >Widgets</a
+              >).
             </p>
             <figure id="browser-and-server-figure" class="diagram-figure">
               <lf-diagram id="browser-and-server-sequence" data-height="424">
                 <pre>
 sequenceDiagram
   accTitle: One pick, from the widget to the log and back
-  accDescr: The widget dispatches lf-action. Leaf's runtime sets the widget's state at once, so the pick shows, and posts the action to the page's server. The server validates it against the registry, appends it to events.jsonl and reads the markup and the log again. It answers with the recorded event and its new reading, and the runtime sets each widget's state from that reading.
+  accDescr: The widget issues RecordAction. Leaf's runtime sets the widget's state at once, so the pick shows, and posts the action to the page's server. The server validates it against the registry, appends it to events.jsonl and reads the markup and the log again. It answers with the recorded event and its new reading, and the runtime sets each widget's state from that reading.
   participant W as Widget
   participant R as Leaf's runtime
   participant S as Page's server
   participant L as events.jsonl
-  W-&gt;&gt;R: lf-action {verb, detail}
+  W-&gt;&gt;R: RecordAction {verb, detail}
   R--&gt;&gt;W: sets state: the pick shows
   R-&gt;&gt;S: POST /api/event
   Note over S: validates against the registry
@@ -6696,7 +6697,7 @@ flowchart LR
                   class="lf-drawing"
                   viewBox="0 0 360 412"
                   role="img"
-                  aria-label="The widget's element stands in the middle. Above it, Leaf's runtime passes props to the component the element holds, and the component issues Commands to the runtime. Below it are the package's three files: the declaration describes the element, the module defines it and the stylesheet styles it. Leaf's server reads the declaration and runs no module. The module may use Leaf's functions and Leaf's elements, and the stylesheet uses Leaf's custom properties and classes."
+                  aria-label="The widget's element stands in the middle. Above it, Leaf's runtime passes props to the component the element holds, and the component issues Commands to the runtime. Below it are the package's three files: the declaration describes the element, the module draws it and the stylesheet styles it. Leaf's server reads the declaration and runs no module. The module may use Leaf's functions and Leaf's elements, and the stylesheet uses Leaf's custom properties and classes."
                 >
                   <defs>
                     <marker
@@ -6777,7 +6778,7 @@ flowchart LR
                       d="M160 220V172"
                       marker-end="url(#interface-tip)"
                     />
-                    <text x="168" y="200">defines</text>
+                    <text x="168" y="200">draws</text>
                     <rect class="box" x="126" y="220" width="108" height="42" rx="4" />
                     <text class="strong" x="180" y="238" text-anchor="middle">
                       Module
@@ -7081,9 +7082,9 @@ export default defineWidget("lf-verdict", Verdict);
                   >
                   <lf-note at="15"
                     ><code>widgetProps</code> declares the <code>state</code> prop. Leaf
-                    sets <code>state</code> once the module has defined the element, and
-                    again each time the state changes, whether this tab, another tab,
-                    Undo or a new version of the page changed it.</lf-note
+                    passes <code>state</code> as it mounts the component, and again each
+                    time the state changes, whether this tab, another tab, Undo or a new
+                    version of the page changed it.</lf-note
                   >
                   <lf-note at="16"
                     >The Model holds what the user is doing in the widget, such as a
@@ -7114,12 +7115,12 @@ export default defineWidget("lf-verdict", Verdict);
                     <code>?.</code> and draws no answer.</lf-note
                   >
                   <lf-note at="32"
-                    ><code>defineWidget</code> puts what the view draws in a box of its
-                    own inside the element, and a view returns one root, here the
-                    <code>div</code>. A rule on <code>lf-verdict</code> would lay out
-                    that <code>div</code>, not the buttons in it, so the view gives the
-                    <code>div</code> a class of the package’s own for the stylesheet to
-                    space them.</lf-note
+                    >Leaf puts what the view draws in a box of its own inside the
+                    element, and a view returns one root, here the <code>div</code>. A
+                    rule on <code>lf-verdict</code> would lay out that <code>div</code>,
+                    not the buttons in it, so the view gives the <code>div</code> a
+                    class of the package’s own for the stylesheet to space
+                    them.</lf-note
                   >
                   <lf-note at="36"
                     ><code>data-lf-part</code> marks each button as a part a user can

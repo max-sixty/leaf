@@ -232,7 +232,7 @@ const isReloadNavigation = ()          => {
 
 const storedOpen = (holderId        )                => {
   if (!holderId) return null;
-  return window.lfStorage.tabStore.get(`lf-open:${holderId}`) ?? null;
+  return window.lfStorage.tabStore.get(`lf-open:${holderId}`);
 };
 
 function resolveInitialPanel(

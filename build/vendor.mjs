@@ -1202,8 +1202,6 @@ async function bundle(spec) {
  * which a page's grammars need anyway, so the browser doesn't read `$languages.names`
  * itself. `page check` reads the names too, as the one line of JSON
  * `syntaxLanguageNames` is written on (`leaf.records.markup_checks.markup.COLOURED_LANGUAGES`).
- * Beside them stands the shipped extension table, which `base/language-paths.js` starts
- * from until a page installs its composed one.
  */
 async function syntaxLoaders() {
   const names = languages();
@@ -1224,9 +1222,7 @@ async function syntaxLoaders() {
         .map((name) => `  "${name}": () => import("/vendor/syntax/${name}.js"),\n`)
         .join("") +
       "};\n" +
-      `/** @type {Record<string, string>} */\n// prettier-ignore\nexport const syntaxLanguageNames = ${JSON.stringify(labels)};\n` +
-      "/** The shipped extension table, which a page's composition may change: a file's language on a page is `langForPath`'s, in the package API.\n" +
-      ` * @type {Record<string, string>} */\n// prettier-ignore\nexport const syntaxLanguagePaths = ${JSON.stringify(languageDeclarations().paths)};\n`,
+      `/** @type {Record<string, string>} */\n// prettier-ignore\nexport const syntaxLanguageNames = ${JSON.stringify(labels)};\n`,
   );
 }
 

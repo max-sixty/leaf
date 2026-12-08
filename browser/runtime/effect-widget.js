@@ -306,16 +306,6 @@ const ContributeArgsSchema = Schema.Struct({
     sameDrawnKeys(a.keys, b.keys) && sameDrawn(a.margin, b.margin),
 });
 
-const isSoleViewChild = (node         , host         )          => {
-  for (const child of host.childNodes) {
-    if (child === node) continue;
-    if (child instanceof Element && child.classList.contains("lf-quiet")) continue;
-    if (child.nodeType === Node.TEXT_NODE && !child.textContent?.trim()) continue;
-    return false;
-  }
-  return true;
-};
-
 const ContributeMount = Mount.makeStream(
   "Contribute",
   { args: ContributeArgsSchema },
@@ -327,9 +317,13 @@ const ContributeMount = Mount.makeStream(
     Stream.callback((queue     ) =>
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
+        // A top-level widget root container scopes its contributed keys to the widget
+        // host so focus on `<tag>` or authored siblings sees them. An offered control
+        // (`data-lf-offer`, such as `.lf-grip` or `.lf-tabstrip`) scopes its keys to
+        // that control itself.
         const parent = node.parentElement;
         const at =
-          parent && isWidgetHost(parent) && isSoleViewChild(node, parent)
+          parent && isWidgetHost(parent) && !node.hasAttribute("data-lf-offer")
             ? parent
             : node;
         const element = drawerOf(node);

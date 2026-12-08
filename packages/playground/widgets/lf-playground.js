@@ -52,6 +52,7 @@ import {
 import {
   afterPresentation,
   aimedAt,
+  elementById,
   focusDestination,
   onCurrentLocation,
   onPress,
@@ -973,7 +974,7 @@ function previewLocation(
 ) {
   let at                 = document.activeElement;
   const editing = editors
-    .map((id) => document.getElementById(id))
+    .map((id) => elementById(readAtom, id, host))
     .filter((editor) => editor !== null);
   const focused = at;
   if (

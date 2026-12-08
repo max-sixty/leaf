@@ -15,7 +15,7 @@
      readiness holds if unmounted before commit); captures focus synchronously on
      external state changes (never on the widget's own `Kept.set`) and runs focus
      restoration, `lf-layout` (for `decl.visual`), and presentation acknowledgement
-     strictly after DOM commit (`leaf/SeatSettled`).
+     strictly after DOM commit (`leaf/SeatSettled`, `leaf/SeatWaiting`).
 
    Loaded only by Leaf's browser entry (`browser/leaf.ts`), keeping
    `browser/runtime/effect-widget.ts` lightweight and 100% portable on plain HTML pages. */
@@ -30,15 +30,18 @@ import {
   Mount,
   Schema,
   Stream,
+  Subscription,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
+import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+import { MESSAGE_BODY } from "../base/ui-marks.js";
 import { holdRendering } from "../base/rendering.js";
 import { sameFields, share } from "../base/snapshot.js";
 import { registerWidgetHost, unregisterWidgetHost } from "../base/ui-marks.js";
 import { drawingWidget } from "../base/widget-roots.js";
-import { contents, strictRef } from "../lib/effect-helpers.js";
+import { afterCommit, contents, strictRef } from "../lib/effect-helpers.js";
 import { failSoft, placesFailure, reportFailure, showFailure } from "../lib/failure.js";
 import { PENDING_TASK, type PendingTaskEvent } from "../lib/pending-task.js";
 import { emitAt, layoutChanged } from "../lib/widget-events.js";
@@ -46,11 +49,14 @@ import { watchOwner } from "../dom/arrivals.js";
 import {
   drawSource,
   mergeSourceAttrs,
+  sealed,
   setSeatRenderer,
   sourceDataBody,
   SourceElementRef,
+  SourceNodes,
   type DrawOverrides,
   type SourceElement,
+  type SourceNode,
 } from "../readings/authored-tree.js";
 import { Adopt, afterDraw, keepAcross } from "../readings/effect-root.js";
 import { projectMarked } from "../records/projection/data.js";
@@ -62,10 +68,10 @@ import {
   sourceViewMemberId,
 } from "../records/views.js";
 import { lazyWidgetFor } from "../records/widget-loader.js";
-import { setMessagePendingTaskHandler } from "../records/thread/messages.js";
 import { widgetDescriptor } from "../records/widget-descriptors.js";
 import {
   bindingAttributes,
+  decisionFor,
   registry,
   type InputDeclaration,
 } from "../state/registry.js";
@@ -74,6 +80,7 @@ import {
   attachWidgetPresentation,
   presentDocument,
   reportPresentationError,
+  widgetRegion,
 } from "../state/semantic-state.js";
 import { readKeptMembers } from "../state/tab-store.js";
 import {
@@ -97,6 +104,7 @@ import {
 import { leafServices, type LeafServices } from "./leaf-services.js";
 import { mounted } from "./mounted.js";
 import {
+  DrawingScope,
   metaVersion,
   PresentationHost,
   registerCommitted,
@@ -120,6 +128,7 @@ export function replaySeat(host: Element): Promise<void> | null {
 
 type DerivedExternal = Readonly<{
   node: SourceElement;
+  authoredChildren: readonly SourceNode[];
   state: WidgetState | undefined;
   activeView: string | null | undefined;
   inputProps: Readonly<Record<string, unknown>>;
@@ -132,6 +141,7 @@ type DerivedExternal = Readonly<{
 
 type DerivedSeatState = Readonly<{
   props: Readonly<Record<string, unknown>>;
+  authoredChildren: readonly SourceNode[];
   activeView: string | null | undefined;
   quietWords: string;
   inputError: unknown;
@@ -182,8 +192,47 @@ const provenanceWordsFor = (
 type SeatHostState = Readonly<{
   status: SeatStatus;
   recorded: Readonly<Record<string, string | undefined>> | null;
+  settlement: string | null;
   softFailure: HTMLDivElement | null;
 }>;
+
+const settlementOutcomeFor = (
+  tag: string,
+  state: WidgetState | undefined,
+): string | null => {
+  const decision = decisionFor(tag);
+  if (!decision || !state) return null;
+  const wanted = state[decision.verb]?.detail?.outcome;
+  return (
+    Object.keys(decision.retires).find((candidate) => candidate === wanted) ?? null
+  );
+};
+
+// Mark direct retired slot children declaratively on `Source` so every mounted copy of a
+// deciding widget commits its host `data-lf-state` and its retired slots' `data-lf-retired`
+// in one Effect UI pass, with no page-wide DOM sweep.
+const applyRetiredChildren = (
+  children: readonly SourceNode[],
+  tag: string,
+  outcome: string | null,
+): readonly SourceNode[] => {
+  if (!outcome) return children;
+  const retired = decisionFor(tag)?.retires[outcome];
+  if (!retired?.length) return children;
+  let changed = false;
+  const next = children.map((child) => {
+    if (typeof child === "string" || !retired.includes(child.tag)) return child;
+    changed = true;
+    return sealed({
+      ...child,
+      marks: Object.freeze({
+        ...(child.marks ?? {}),
+        [PAGE_PAINT_ATTRIBUTE.retired]: "",
+      }),
+    });
+  });
+  return changed ? sealed(next) : children;
+};
 
 const recordedAttrsFor = (
   tag: string,
@@ -208,6 +257,7 @@ const recordedAttrsFor = (
 
 const sameSeatHostState = (a: SeatHostState, b: SeatHostState): boolean =>
   a.status === b.status &&
+  a.settlement === b.settlement &&
   a.softFailure === b.softFailure &&
   (a.recorded === b.recorded ||
     (a.recorded !== null && b.recorded !== null && sameFields(a.recorded, b.recorded)));
@@ -259,12 +309,17 @@ const scheduleSeatCommit = (hostEl: Element, run: () => void) => {
   }
 };
 
-function createSeatController(initialNode: SourceElement): SeatController {
+function createSeatController(
+  initialNode: SourceElement,
+  drawing: string | null = null,
+): SeatController {
   const sourceAtom = Atom.make<SourceElement>(initialNode);
   const statusAtom = Atom.make<SeatStatus>("loading");
   const softFailureAtom = Atom.make<HTMLDivElement | null>(null);
   const replayAtom = Atom.make(0);
   const scope: OutputScope = initialNode.scope ?? PAGE_OUTPUT_SCOPE;
+  const outputScope: OutputScope =
+    scope.kind === "message" && drawing ? Object.freeze({ ...scope, drawing }) : scope;
   const scopeKey = scopeKeyOf(scope);
 
   let currentNode = initialNode;
@@ -325,7 +380,7 @@ function createSeatController(initialNode: SourceElement): SeatController {
       reader: bound
         ? seatInputReader(
             node.tag,
-            scope,
+            outputScope,
             node.attrs,
             input,
             stageRenderTicket,
@@ -339,9 +394,8 @@ function createSeatController(initialNode: SourceElement): SeatController {
 
   const regionNameOf = (): string => {
     const id = currentNode.attrs.id ?? "";
-    return !currentNode.inExhibit && Boolean(id)
-      ? `widget:${id}:render`
-      : `seat:${currentNode.tag}:${++seatRegions}`;
+    if (!currentNode.inExhibit && Boolean(id)) return widgetRegion(id, drawing);
+    return `seat:${currentNode.tag}:${++seatRegions}`;
   };
   let assignedRegionName: string | null = null;
   const attachRegion = (): string => {
@@ -349,7 +403,7 @@ function createSeatController(initialNode: SourceElement): SeatController {
     const namedWidget = !currentNode.inExhibit && Boolean(id);
     const regionName = (assignedRegionName ??= regionNameOf());
     renderRegion ??= namedWidget
-      ? attachWidgetPresentation(id)
+      ? attachWidgetPresentation(id, drawing)
       : attachApplicationPresentation(regionName);
     return regionName;
   };
@@ -521,9 +575,15 @@ function createSeatController(initialNode: SourceElement): SeatController {
       id && (decl?.verbs || decl?.owners?.length)
         ? provenanceWordsFor(get, id, scope.kind)
         : "";
+    const authoredChildren = applyRetiredChildren(
+      node.children,
+      tag,
+      settlementOutcomeFor(tag, state),
+    );
 
     return Object.freeze({
       node,
+      authoredChildren,
       state,
       activeView,
       inputProps: Object.freeze(inputProps),
@@ -538,7 +598,7 @@ function createSeatController(initialNode: SourceElement): SeatController {
   // Pure combined Seat props atom combining `externalAtom` + scoped `Kept`.
   const derivedAtom = Atom.make((get): DerivedSeatState => {
     const ext = get(externalAtom);
-    const { node } = ext;
+    const { node, authoredChildren } = ext;
     const tag = node.tag;
     const id = node.attrs.id ?? "";
     const meta = widgetMeta(tag);
@@ -551,7 +611,7 @@ function createSeatController(initialNode: SourceElement): SeatController {
     const props: Record<string, unknown> = {
       id,
       attrs: node.attrs,
-      children: node.children,
+      children: authoredChildren,
       exhibit: Boolean(node.inExhibit),
       surface: scope.kind,
       scope: scopeKey,
@@ -563,6 +623,7 @@ function createSeatController(initialNode: SourceElement): SeatController {
 
     return Object.freeze({
       props: Object.freeze(props),
+      authoredChildren,
       activeView: ext.activeView,
       quietWords: ext.quietWords,
       inputError: ext.inputError,
@@ -578,7 +639,12 @@ function createSeatController(initialNode: SourceElement): SeatController {
     const id = node.attrs.id ?? "";
     const decl = registry[node.tag];
     const state = decl?.verbs && id ? widgetStateWith(get, id) : undefined;
-    return { status, recorded: recordedAttrsFor(node.tag, state), softFailure };
+    return {
+      status,
+      recorded: recordedAttrsFor(node.tag, state),
+      settlement: settlementOutcomeFor(node.tag, state),
+      softFailure,
+    };
   }).pipe(Atom.withEquality(sameSeatHostState));
 
   const setStatus = (next: SeatStatus) => {
@@ -594,9 +660,8 @@ function createSeatController(initialNode: SourceElement): SeatController {
   };
 
   // A box that takes the place of the fallback draws the authored children anew, so
-  // the marks the document's regions painted on the fallback's nodes, such as a
-  // settlement's retired slots (records/projection/presentation.js), left with them.
-  // The seat changed the document, so it presents it, before its own region settles.
+  // origin marks painted on the fallback's member nodes (`projection:chrome`) left with
+  // them. The seat changed the document, so it presents it before its own region settles.
   const onCommitted = () => {
     if (!boxCommitted) presentOwed = true;
     committed = true;
@@ -644,7 +709,7 @@ function createSeatController(initialNode: SourceElement): SeatController {
     if (disposed) return;
     const id = currentNode.attrs.id ?? "";
     if (!id) return;
-    producer ??= mountOutputProducer(scope, id, currentNode.tag);
+    producer ??= mountOutputProducer(outputScope, id, currentNode.tag);
     const merged: Record<string, unknown> = {};
     for (const report of reports) {
       if (report && typeof report === "object") Object.assign(merged, report);
@@ -713,7 +778,7 @@ function createSeatController(initialNode: SourceElement): SeatController {
     });
     if (hasInputs) leaveData = joinDataDelivery(regionName);
     if (id && decl?.outputs) {
-      producer ??= mountOutputProducer(scope, id, currentNode.tag);
+      producer ??= mountOutputProducer(outputScope, id, currentNode.tag);
     }
 
     const drawnAbort = hasInputs ? new AbortController() : null;
@@ -741,10 +806,6 @@ function createSeatController(initialNode: SourceElement): SeatController {
       externalAtom,
       (ext) => {
         recordPrimitiveSnapshots(ext.primitiveSnapshots);
-        if (ext.waitingData && !ext.inputError)
-          queueMicrotask(() => {
-            if (!disposed) onWaitingOrFailed(null);
-          });
         if (!seenFirst) {
           seenFirst = true;
           return;
@@ -877,11 +938,12 @@ const SeatHostMount = Mount.make(
 const drawSeatAuthored = <Msg>(
   h: Html.H<Msg>,
   node: SourceElement,
+  authoredChildren: readonly SourceNode[],
   activeView: string | null | undefined,
   inert: boolean,
 ): readonly unknown[] => {
   const memberSelector = registry[node.tag]?.views?.members;
-  return node.children.map((child) => {
+  return authoredChildren.map((child) => {
     if (typeof child === "string") return drawSource(h, child);
     const isMember =
       memberSelector &&
@@ -902,16 +964,57 @@ const drawSeatAuthored = <Msg>(
   });
 };
 
+const SeatWaiting = Html.component({
+  name: "leaf/SeatWaiting",
+  props: Schema.Struct({
+    controller: ControllerRef,
+    node: SourceElementRef,
+    authoredChildren: SourceNodes,
+    activeView: Schema.optional(Schema.NullOr(Schema.String)),
+    commitSeq: Schema.Number,
+  }),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  subscriptions: ({ props }) => [
+    Subscription.make("leaf/SeatWaiting", [props.commitSeq], () =>
+      Stream.fromEffect(
+        Effect.andThen(
+          afterCommit,
+          Effect.sync(() => {
+            props.controller.onWaitingOrFailed(null);
+          }),
+        ),
+      ).pipe(Stream.drain),
+    ),
+  ],
+  view: (h) =>
+    contents(
+      h,
+      drawSeatAuthored(
+        h,
+        h.props.node,
+        h.props.authoredChildren,
+        h.props.activeView,
+        true,
+      ),
+    ),
+});
+
 const drawInertAuthored = (
   h: Html.H<typeof SeatMsg.Type>,
   node: SourceElement,
+  authoredChildren: readonly SourceNode[],
   activeView: string | null | undefined,
-) => contents(h, drawSeatAuthored(h, node, activeView, true));
+) => contents(h, drawSeatAuthored(h, node, authoredChildren, activeView, true));
 
 const drawSeatFailure = (
   h: Html.H<typeof SeatMsg.Type>,
   controller: SeatController,
   node: SourceElement,
+  authoredChildren: readonly SourceNode[],
   activeView: string | null | undefined,
   cause: unknown,
   commitSeq: number,
@@ -920,9 +1023,9 @@ const drawSeatFailure = (
     h,
     node.tag,
     cause,
-    node.children,
+    authoredChildren,
     SeatStatusMount({ controller, error: cause, commitSeq }) as never,
-    (innerH) => drawSeatAuthored(innerH, node, activeView, false),
+    (innerH) => drawSeatAuthored(innerH, node, authoredChildren, activeView, false),
   );
 
 const SeatInner = Html.component({
@@ -955,6 +1058,7 @@ const SeatInner = Html.component({
         h,
         controller,
         node,
+        derived.authoredChildren,
         derived.activeView,
         derived.inputError,
         derived.commitSeq,
@@ -964,16 +1068,31 @@ const SeatInner = Html.component({
     const drawBody = () => {
       if (derived.waitingData) {
         void Target.preload().catch(() => {});
-        return drawInertAuthored(h, node, derived.activeView);
+        return SeatWaiting(h, {
+          key: "waiting",
+          props: {
+            controller,
+            node,
+            authoredChildren: derived.authoredChildren,
+            activeView: derived.activeView,
+            commitSeq: derived.commitSeq,
+          },
+        });
       }
       return Target(h, {
         key: node.tag,
         props: {
           innerProps: derived.props,
           quietWords: derived.quietWords,
-          authoredChildren: node.children,
+          authoredChildren: derived.authoredChildren,
           renderAuthored: (innerH) =>
-            drawSeatAuthored(innerH, node, derived.activeView, false),
+            drawSeatAuthored(
+              innerH,
+              node,
+              derived.authoredChildren,
+              derived.activeView,
+              false,
+            ),
           commitSeq: derived.commitSeq,
           onSettled: controller.onCommitted,
           onFailure: controller.onWaitingOrFailed,
@@ -985,11 +1104,12 @@ const SeatInner = Html.component({
                 h,
                 controller,
                 node,
+                derived.authoredChildren,
                 derived.activeView,
                 result.cause,
                 derived.commitSeq,
               )
-            : drawInertAuthored(h, node, derived.activeView),
+            : drawInertAuthored(h, node, derived.authoredChildren, derived.activeView),
       });
     };
     if (!registry[node.tag]?.outputs) return drawBody();
@@ -1032,13 +1152,17 @@ const drawSeatHost = (
   controller: SeatController,
   hostState: SeatHostState,
 ) => {
-  const { status, recorded } = hostState;
-  const seatMarks: Record<string, string | undefined> =
-    status === "rendered"
+  const { status, recorded, settlement } = hostState;
+  const seatMarks: Record<string, string | undefined> = {
+    ...(status === "rendered"
       ? { "data-lf-rendered": "", "data-lf-failed": undefined }
       : status === "failed"
         ? { "data-lf-rendered": undefined, "data-lf-failed": "" }
-        : { "data-lf-rendered": undefined, "data-lf-failed": undefined };
+        : { "data-lf-rendered": undefined, "data-lf-failed": undefined }),
+    ...(decisionFor(node.tag)
+      ? { [PAGE_PAINT_ATTRIBUTE.settlement]: settlement ?? undefined }
+      : {}),
+  };
   const el = h
     .el(node.tag)
     .key(overrides?.key ?? node.key)
@@ -1060,12 +1184,12 @@ const drawSeatHost = (
   );
 };
 
-/** Shared `Seat` component rendered by `AuthoredTree` for every declared widget tag. */
-const Seat = Html.component({
-  name: "leaf/Seat",
+const SeatRoot = Html.component({
+  name: "leaf/SeatRoot",
   props: Schema.Struct({
     node: SourceElementRef,
     overrides: OverridesRef,
+    drawing: Schema.NullOr(Schema.String),
   }),
   model: Schema.Struct({
     controller: ControllerRef,
@@ -1079,7 +1203,7 @@ const Seat = Html.component({
   },
 }).make({
   init: ($) => ({
-    controller: createSeatController($.props.node),
+    controller: createSeatController($.props.node, $.props.drawing),
   }),
   update: {
     Outputs: ($) => $.model,
@@ -1092,6 +1216,35 @@ const Seat = Html.component({
       model.controller,
       h.reads.hostState,
     ),
+});
+
+/** Shared `Seat` component rendered by `AuthoredTree` for every declared widget tag. */
+const Seat = Html.component({
+  name: "leaf/Seat",
+  props: Schema.Struct({
+    node: SourceElementRef,
+    overrides: OverridesRef,
+  }),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: {
+    drawing: {
+      owner: DrawingScope,
+      optional: true,
+    },
+  },
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    SeatRoot(h, {
+      key: "seat",
+      props: {
+        node: h.props.node,
+        overrides: h.props.overrides,
+        drawing: h.reads.drawing ?? null,
+      },
+    }),
 });
 
 /** Install `Seat` as `AuthoredTree`'s widget seat renderer. */
@@ -1145,7 +1298,10 @@ function handlePendingTask(event: PendingTaskEvent) {
     const descriptor = widgetDescriptor(owner);
     const regionName =
       descriptor && !owner.matches("[data-lf-exhibit] *")
-        ? `widget:${descriptor.id}:render`
+        ? widgetRegion(
+            descriptor.id,
+            owner.closest(MESSAGE_BODY) ? String(++unseatedRegions) : null,
+          )
         : `element:${owner.localName}:drawing:${++unseatedRegions}`;
     const entry: {
       readonly holds: Map<
@@ -1198,4 +1354,3 @@ function handlePendingTask(event: PendingTaskEvent) {
 }
 
 document.addEventListener(PENDING_TASK, handlePendingTask);
-setMessagePendingTaskHandler(handlePendingTask);

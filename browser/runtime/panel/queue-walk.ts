@@ -129,7 +129,7 @@ import { retainUserIntent } from "../dom/user-intent.js";
 import { beginWalk, listWalkPosition } from "../records/walk-position.js";
 import { prepareNavigationStep } from "../records/history.js";
 import { announce, notice } from "../transport/notifications.js";
-import { inChrome } from "../base/ui-marks.js";
+import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 import type { ServedPlanStep, ServedSubject } from "../../types/contract.js";
 import type { Arrive } from "../dom/arrival-plan.js";
 import type { createObligationView } from "../records/obligations/view.js";
@@ -756,7 +756,11 @@ export function createQueueWalk({
     const inventory = readObligations(readAtom);
     const held = place && obligationHolding(inventory, place);
     wentTo = held
-      ? { key: null, place: obligationPlace(held, inventory).source }
+      ? {
+          key: null,
+          place: obligationPlace(held, inventory, closestAcross(place, MESSAGE_BODY))
+            .source,
+        }
       : null;
   });
 

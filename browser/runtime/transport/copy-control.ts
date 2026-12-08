@@ -12,6 +12,7 @@ import { keeps } from "../lib/keeps.js";
 import { notice } from "./notifications.js";
 import { raiseError } from "./errors.js";
 import { focused, focusDestination } from "../dom/focus.js";
+import { MESSAGE_BODY } from "../base/ui-marks.js";
 import { readAtom } from "../base/state-atom.js";
 import { nativeLayerHolding } from "../lib/shadow-tree.js";
 import { strictRef } from "../lib/effect-helpers.js";
@@ -88,6 +89,9 @@ type WireCopyOptions = {
 };
 
 function textFrom(button: HTMLElement, from: string) {
+  const message = button.closest(MESSAGE_BODY);
+  const scoped = message?.querySelector(`[id="${CSS.escape(from)}"]`) ?? null;
+  if (scoped) return scoped.textContent ?? "";
   const root = button.getRootNode();
   const target =
     (root instanceof Document || root instanceof ShadowRoot

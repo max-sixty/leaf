@@ -112,7 +112,6 @@ import { documentRuntime } from "../../base/effect-runtime.js";
 
 import { turns, threadKey } from "../../state/thread/model.js";
 import {
-  HOLDS,
   LISTED_NAME,
   anchorPlaceWith,
   goneLabel,
@@ -435,7 +434,7 @@ function workingMessage(
 export function threadReading(
   thread              ,
   surface        ,
-  commands                           ,
+  commands                         ,
   agent        ,
 )                {
   const resolved = Boolean(thread.resolved);
@@ -481,10 +480,6 @@ export function threadReading(
     .map((message) =>
       messageReading(message, {
         agent,
-        // Where a message's widgets stand when several drawings show it (messages.js,
-        // `HOLDS`).
-        authoredRank:
-          commands.authoredRank ?? (surface === "margin" ? HOLDS.margin : HOLDS.page),
         workflows: message.workflows,
         leaves: leaves(message),
         userTurn: attention?.turn === "user",
@@ -528,7 +523,6 @@ export function threadReading(
 const lastTurn = (model                 ) =>
   model.messages.findLast((message) => message.author === "user" && !message.progress)
     ?.key;
-
 
 
 

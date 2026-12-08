@@ -142,8 +142,10 @@ import {
   AUTHORED,
   frameOf,
   GENERATED,
+  generatedNode,
   generatedOver,
   inChrome,
+  isHostGeneratedText,
   isWidgetHost,
   MESSAGE_BODY,
   SAID,
@@ -161,7 +163,7 @@ import {
   refuseShadowRoot,
   queryAllUnder,
 } from "../dom/shadow.js";
-import { decisionFor, registry, upgrades } from "../state/registry.js";
+import { registry, upgrades } from "../state/registry.js";
 import {
   PAGE_PAINT_ATTRIBUTE,
   pagePresented,
@@ -341,27 +343,6 @@ function retiredSlot(el: Element, holders?: Settlements) {
   return (
     settlement?.tag === holder.localName && settlement.retires.includes(el.localName)
   );
-}
-
-// The rendering of a settlement's retired slots, which `paintSettlements` paints with
-// the owner's mark. The semantic outcome is passed in from the application reading;
-// the owner's data-lf-state is only corresponding paint and is never read back. The shared state.css tier hides marked
-// slots in the document and declared shadow stages, above package display defaults.
-export function renderRetired(el: Element, outcome: string | null) {
-  const outcomes = decisionFor(el.localName)?.retires;
-  if (!outcomes) return;
-  const container = authoredHolder(el);
-  const roots = [
-    ...(container !== el ? [container] : []),
-    el,
-    ...(el.shadowRoot ? [el.shadowRoot] : []),
-  ];
-  for (const [candidate, tags] of Object.entries(outcomes))
-    for (const tag of tags)
-      for (const root of roots)
-        for (const slot of root.children)
-          if (slot.localName === tag)
-            slot.toggleAttribute(PAGE_PAINT_ATTRIBUTE.retired, candidate === outcome);
 }
 
 // An element the user's decision took off the page, asked of an element rather
@@ -753,7 +734,7 @@ const READINGS = {
 // with the selector `enter`'s generated test is the element form of.
 export const authored = (root: Node) => {
   const frame = frameOf(root);
-  return (n: Node) => !generatedOver(isElement(n) ? n : elementOver(n), frame);
+  return (n: Node) => !generatedNode(n, frame);
 };
 // The composed tree, not the light one: a widget that renders the page's words into an
 // open shadow root (`shadow`) shows the user what its shadow tree holds, and a
@@ -801,6 +782,18 @@ function walk(
     const over = elementOver(node);
     return passed.get(over) ?? contextAt(over, frame);
   };
+  const textContext = (text: Text, ctx: ReadingContext): ReadingContext =>
+    !ctx.generated &&
+    ctx.host !== null &&
+    text.parentElement === ctx.host &&
+    isHostGeneratedText(text, ctx.host)
+      ? {
+          ...ctx,
+          generated: true,
+          gen: ctx.host,
+          cells: { el: ctx.host, editing: false, up: ctx.cells },
+        }
+      : ctx;
   const visitElement = (child: Element, ctx: ReadingContext) => {
     if (!skip?.(child, ctx)) enterElement(child, enter(ctx, child));
   };
@@ -819,7 +812,7 @@ function walk(
       const drawn = (node: Node) => ({ ...contextOver(node), words: inner.words });
       for (const assigned of child.assignedNodes({ flatten: true }))
         isText(assigned)
-          ? onText(assigned, drawn(assigned))
+          ? onText(assigned, textContext(assigned, drawn(assigned)))
           : isElement(assigned) && visitElement(assigned, drawn(assigned));
       onElement?.(child, inner, false);
     } else {
@@ -841,7 +834,7 @@ function walk(
         // A shadow root's own text has no element over it, which elementOver refuses:
         // a root the walk crosses into was asked first, so this is a root handed in.
         if (node.nodeType !== Node.ELEMENT_NODE) elementOver(child);
-        onText(child, ctx);
+        onText(child, textContext(child, ctx));
       } else if (isElement(child)) visitElement(child, ctx);
     }
     if (element) onElement?.(element, ctx, false);

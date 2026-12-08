@@ -50,6 +50,25 @@ export const WidgetOutput = Html.component({
   parts: () => ({}),
 });
 
+let nextDrawing = 0;
+
+/** Share owner mounted around each rendered authored message body so multiple mounted
+ *  copies of one message each give their Seats a distinct drawing key for presentation
+ *  regions and intra-message `WidgetOutput` atoms without sharing a mutable key. */
+export const DrawingScope = Html.component({
+  name: "leaf/DrawingScope",
+  model: Schema.String,
+  message: Schema.Never,
+  shares: {
+    value: ({ model }) => model,
+    schema: Schema.String,
+  },
+}).make({
+  init: () => String(++nextDrawing),
+  update: {},
+  parts: () => ({}),
+});
+
 export class PresentationHost extends UiCommand.Service                  ()(
   "leaf/PresentationHost",
   { args: { complete: Schema.Any } },

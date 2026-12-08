@@ -58,6 +58,8 @@ import { kept } from "/runtime/state/kept.js";
 import { registeredVisualParts } from "/runtime/state/visual-parts.js";
 import { PAGE_OUTPUT_SCOPE, readWidgetOutput } from "/runtime/state/widget-output.js";
 import { failSoft } from "/runtime/lib/failure.js";
+import { contents } from "/runtime/lib/effect-helpers.js";
+import { authorWrote } from "/runtime/base/ui-marks.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
 import { authored, elementReading, pageText } from "/runtime/readings/passages.js";
 import {
@@ -793,12 +795,25 @@ test("a seated widget waiting on initial data shows its authored children until 
     assert.equal(el.hasAttribute("inert"), false);
     assert.equal(el.hasAttribute("data-lf-rendered"), false);
 
-    await pushData({ deferred: "arrived" });
-    await whenApplicationPresented();
-    assert.equal(shown(el), "none");
-    assert.equal(el.querySelector(".note")?.textContent, "arrived");
-    assert.equal(el.querySelector("p")?.textContent, "authored");
-    assert.equal(el.hasAttribute("data-lf-rendered"), true);
+    // A second widget that starts waiting and receives data in the same task must settle
+    // as rendered without a stale waiting acknowledgement reverting status to `loading`.
+    const sameTask = mountMarkup(
+      `<${tag} id="same-task-${tags}" source="deferred"><p>same-task</p></${tag}>`,
+    );
+    try {
+      await pushData({ deferred: "arrived" });
+      await whenApplicationPresented();
+      await settled();
+      const el2 = sameTask.host.querySelector(tag);
+      assert.equal(el2?.hasAttribute("data-lf-rendered"), true);
+      assert.equal(el2?.querySelector(".note")?.textContent, "arrived");
+      assert.equal(shown(el), "none");
+      assert.equal(el.querySelector(".note")?.textContent, "arrived");
+      assert.equal(el.querySelector("p")?.textContent, "authored");
+      assert.equal(el.hasAttribute("data-lf-rendered"), true);
+    } finally {
+      sameTask.close();
+    }
   } finally {
     mountedTree.close();
   }
@@ -1043,6 +1058,117 @@ test("authored(el) treats widget-drawn nodes inside a mounted host as generated 
     );
   } finally {
     mountedTree.close();
+  }
+});
+
+test("bare text drawn directly into a mounted widget host reads as generated while authored text stays authored", async () => {
+  const BareText = Html.component({
+    name: "BareText",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) =>
+      contents(h, [
+        "No data yet",
+        h.span.children("mid"),
+        ...drawSource(h, h.props.children ?? []),
+      ]),
+  });
+  const tag = registerWidget(`lf-bare-text-${++tags}`, BareText);
+  const mountedTree = mountMarkup(
+    `<p id="before">before</p><${tag} id="bt-${tags}">authored words</${tag}>`,
+  );
+  try {
+    await whenApplicationPresented();
+    const el = mountedTree.host.querySelector(tag);
+    const before = mountedTree.host.querySelector("#before");
+    assert.ok(el && before);
+    const textNodes = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE);
+    const genText = textNodes.find((n) => n.data === "No data yet");
+    const authText = textNodes.find((n) => n.data === "authored words");
+    assert.ok(genText && authText);
+    assert.equal(authored(el)(genText), false);
+    assert.equal(authorWrote(genText), false);
+    assert.equal(authored(el)(authText), true);
+    assert.equal(authorWrote(authText), true);
+    assert.equal(elementReading(readAtom, el, "wrote"), "authored words");
+    const reading = pageText(mountedTree.host);
+    const beforeSeg = reading.segments.find((seg) => before.contains(seg.node));
+    const genSeg = reading.segments.find((seg) => seg.node === genText);
+    assert.ok(beforeSeg && genSeg);
+    assert.equal(genSeg.gen, el);
+    assert.equal(
+      reading.fences.some(
+        (f) =>
+          f >= beforeSeg.rawStart + (beforeSeg.end - beforeSeg.start) &&
+          f <= genSeg.rawStart,
+      ),
+      true,
+      "bare generated text is fenced from surrounding prose",
+    );
+  } finally {
+    mountedTree.close();
+  }
+});
+
+test("Contribute on a top-level root beside authored siblings scopes to the host while data-lf-offer controls stay local", async () => {
+  const prevApp = mounted();
+  setMounted({
+    ...prevApp,
+    setContributedCommands,
+    refreshContributedCommands,
+  });
+  const SplitKeys = Html.component({
+    name: "SplitKeys",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) =>
+      contents(h, [
+        h.div
+          .class("widget-root")
+          .onMount(
+            Contribute({
+              keys: {
+                title: "Whole widget",
+                rows: [{ id: "split.root", title: "Root", keys: ["Alt+r"] }],
+              },
+            }),
+          )
+          .children("root"),
+        h.button
+          .class("offered-control")
+          .attr("data-lf-offer", "")
+          .onMount(
+            Contribute({
+              keys: {
+                title: "Control only",
+                rows: [{ id: "split.control", title: "Control", keys: ["Alt+c"] }],
+              },
+            }),
+          )
+          .children("ctrl"),
+        ...drawSource(h, h.props.children ?? []),
+      ]),
+  });
+  const tag = registerWidget(`lf-split-keys-${++tags}`, SplitKeys);
+  const mountedTree = mountMarkup(`<${tag} id="sk-${tags}"><p>authored</p></${tag}>`);
+  try {
+    await whenApplicationPresented();
+    const el = mountedTree.host.querySelector(tag);
+    const ctrl = el?.querySelector(".offered-control");
+    assert.ok(el && ctrl);
+    assert.equal(declarationOf(el)?.title, "Whole widget");
+    assert.equal(declarationOf(ctrl)?.title, "Control only");
+  } finally {
+    mountedTree.close();
+    setMounted(prevApp);
   }
 });
 

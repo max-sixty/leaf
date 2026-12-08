@@ -105,6 +105,9 @@ import { focusDestination, focused } from "../../dom/focus.js";
 import { readAtom } from "../../base/state-atom.js";
 import { worksInside } from "../../dom/widget-elements.js";
 import { Adopt, adoptNodes, mountChrome } from "../../readings/effect-root.js";
+import { drawNodes, SourceNodes } from "../../readings/authored-tree.js";
+import { DrawingScope } from "../../readings/widget-primitives.js";
+import { dressCode } from "../../readings/code-dressing.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { iconSvg } from "../../lib/icon-paths.js";
 import { renderMarkdown } from "../../lib/markdown.js";
@@ -132,11 +135,9 @@ import { newsNoticeView, type NewsNotice } from "./held-news.js";
 import {
   DELETED,
   MessageHandle,
-  acquireIsland,
   arrivalTint,
   drawWords,
   editedWords,
-  settleDrawn,
 } from "./messages.js";
 import { reactionStrip, reactionTrigger } from "./reaction-strips.js";
 import type {
@@ -407,38 +408,15 @@ const MessageNode = Mount.makeStream(
     ),
 );
 
-// Dedicated slot for an authored message's adopted island container so Effect UI never
-// mixes `.children()` and `adoptNodes` on the same `.lf-msg-body` element. Acquires each
-// island in this Mount's Effect scope after it connects to the slot and releases it on
-// replacement or unmount so retired islands close deterministically without polling.
-const IslandHost = Mount.make(
-  "ThreadMessages.island",
-  {
-    args: {
-      holds: Schema.NullOr(NodesSchema),
-      take: Schema.Number,
-    },
-  },
-  (slot: HTMLElement, _args, changes) => {
-    let release: (() => void)[] = [];
-    const drop = () => {
-      for (const stop of release) stop();
-      release = [];
-    };
-    return adoptNodes(
-      slot,
-      Stream.map(changes, ({ holds }) => ({ nodes: holds ?? [] })),
-      {
-        placed: (nodes) => {
-          const next = nodes.flatMap((node) =>
-            node instanceof Element ? [acquireIsland(node)] : [],
-          );
-          drop();
-          release = next;
-        },
-      },
-    ).pipe(Effect.ensuring(Effect.sync(drop)));
-  },
+// Dress fenced code blocks inside an authored message whenever its wording mounts or
+// changes on an agent edit.
+const AuthoredCode = Mount.make(
+  "ThreadMessages.authoredCode",
+  { args: { nodes: SourceNodes } },
+  (text: HTMLElement, _args, changes) =>
+    Stream.runForEach(changes, () => Effect.sync(() => void dressCode(text))).pipe(
+      Effect.as(Component.noop),
+    ),
 );
 
 // A message's body reports its exposure to read tracking (read.js) as the version it
@@ -770,7 +748,6 @@ function messageView(
         : null,
       h.span.class("lf-msg-control-room").children(controlsView(h, row)),
     );
-  const authoredSlot = !row.editor && row.body.authored;
   const body = h.div
     .key(row.editor ? "editing" : "body")
     .class("lf-msg-body", row.body.kind === "suggestion" && "lf-suggest-body")
@@ -793,20 +770,19 @@ function messageView(
       row.editor
         ? []
         : [
-            authoredSlot
-              ? h.span
-                  .key("island")
-                  .attr("data-lf-island", "")
-                  .style({ display: "contents" })
-                  .onMount(
-                    IslandHost({
-                      holds: row.island ? [row.island.container] : null,
-                      take: row.island?.take ?? 0,
-                    }),
-                  )
-              : null,
-            ...(row.island ? [] : wordsView(h, row)),
-            row.body.drawing && !row.island
+            ...(row.authoredNodes
+              ? [
+                  DrawingScope(h, {
+                    key: "authored",
+                    view: () =>
+                      h.div
+                        .class("lf-msg-text")
+                        .onMount(AuthoredCode({ nodes: row.authoredNodes! }))
+                        .children(drawNodes(h, row.authoredNodes!)),
+                  }),
+                ]
+              : wordsView(h, row)),
+            row.body.drawing && !row.authoredNodes
               ? h.span
                   .key("drawing")
                   .class("lf-drawing-reference")
@@ -829,7 +805,6 @@ function messageView(
     .attr("aria-busy", row.pending || row.withdrawing ? "true" : undefined)
     .attr("data-lf-withdrawing", row.withdrawing ? "" : undefined)
     .attr("data-lf-failure", row.failure || undefined)
-    .attr("data-lf-holds", row.holds ? "" : undefined)
     .attr("data-lf-summary", place.summary ?? undefined)
     .attr("data-lf-summarized", place.summary ? "" : undefined)
     .attr("id", place.id ?? undefined)
@@ -1059,27 +1034,6 @@ const drawn = <D extends Drawing>(drawing: D) => Equal.byReferenceUnsafe(drawing
 
 let nextTranscript = 0;
 
-// A draw a drawing of one of its owner's messages asks for, as one taking that
-// message's widgets from another does: one for all that ask in this task, unless the
-// owner draws meanwhile, which it says by `drawing()` as each draw starts. `ask` gives
-// the draw's promise, and `committed` that one while it is pending, else `latest()`.
-const drawsSoon = (draw: () => Promise<void>, latest: () => Promise<void>) => {
-  let soon: Promise<void> | null = null;
-  return {
-    ask(): Promise<void> {
-      if (soon) return soon;
-      const asked: Promise<void> = Promise.resolve().then(() =>
-        soon === asked ? draw() : latest(),
-      );
-      return (soon = asked);
-    },
-    drawing() {
-      soon = null;
-    },
-    committed: () => soon ?? latest(),
-  };
-};
-
 // The component's view in `container`, an empty box its owner keeps, standing until
 // `close`; `heard` hears its events.
 const mountMessages = (
@@ -1303,7 +1257,7 @@ export class Transcript {
     const folded = this.#model?.summaries.find(({ covers }) => covers.includes(id));
     if (!folded) return;
     this.#expanded.add(folded.id);
-    void this.#soon.ask();
+    void this.#draw();
   }
 
   /** Draws `model`, a thread's reading (thread-card.js, `threadReading`), with `awaited`
@@ -1376,18 +1330,10 @@ export class Transcript {
     this.#draw(unfold);
   }
 
-  // A draw a drawing of one of its messages asks for (`drawsSoon`).
-  #soon = drawsSoon(
-    () => this.#draw(),
-    () => this.#drawn,
-  );
-
-  // The rows `#model` gives, drawn, while the transcript stands: a draw a drawing
-  // asked for, or a fold finishing, after the thread let go of it draws nothing, which
-  // would make its messages drawings again.
+  // The rows `#model` gives, drawn, while the transcript stands: a fold finishing after
+  // the thread let go of it draws nothing.
   #retired = false;
   #draw(unfold = false): Promise<void> {
-    this.#soon.drawing();
     const model = this.#model;
     if (!model || this.#retired) return this.#drawn;
     // A step of the agent's work is drawn only as a face (`faceView`), never as a
@@ -1399,7 +1345,6 @@ export class Transcript {
         if (!handle) {
           const key = message.key;
           handle = new MessageHandle(this.#messageCommands, {
-            redraw: () => this.#soon.ask(),
             committed: () => this.committed(),
           });
           this.#handles.set(key, handle);
@@ -1512,8 +1457,6 @@ export class Transcript {
     this.#rows = this.#withFolds(rows);
     const draw = this.#drew(this.#props(this.#rows));
     this.#drawn = draw;
-    // Which drawing holds each authored message's widgets, once this draw shows them.
-    settleDrawn(draw);
     return draw;
   }
 
@@ -1599,11 +1542,10 @@ export class Transcript {
       }
   }
 
-  /** Resolves once the draw the transcript last started or asked for has committed,
-   *  at once where none is pending, so what reads the transcript after it reads what
-   *  that draw left. */
+  /** Resolves once the draw the transcript last started has committed, at once where
+   *  none is pending, so what reads the transcript after it reads what that draw left. */
   committed() {
-    return this.#soon.committed();
+    return this.#drawn;
   }
 
   retire() {
@@ -1638,18 +1580,12 @@ export class MessageAlone {
   #view: ReturnType<typeof mountMessages> | null = null;
   #reading: MessageReading | null = null;
   #news: NewsNotice | null = null;
-  // A draw the message asks for (`drawsSoon`).
-  #soon = drawsSoon(
-    () => this.#draw(),
-    () => this.#view?.committed() ?? Promise.resolve(),
-  );
 
   constructor(box: HTMLElement, commands: MessageCommands) {
     this.#box = box;
     this.#commands = commands;
     this.handle = new MessageHandle(commands, {
-      redraw: () => this.#soon.ask(),
-      committed: () => this.#soon.committed(),
+      committed: () => this.#view?.committed() ?? Promise.resolve(),
     });
   }
 
@@ -1662,7 +1598,6 @@ export class MessageAlone {
   }
 
   #draw(): Promise<void> {
-    this.#soon.drawing();
     const reading = this.#reading;
     if (!reading) return Promise.resolve();
     const props = {
@@ -1679,9 +1614,7 @@ export class MessageAlone {
       else if (event._tag === "PickedReaction")
         pickReaction(this.#commands, this.handle, event.emoji);
     });
-    const draw = this.#view.draw(props);
-    settleDrawn(draw);
-    return draw;
+    return this.#view.draw(props);
   }
 
   retire() {

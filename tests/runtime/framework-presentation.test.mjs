@@ -739,6 +739,31 @@ test("region readiness observes completion and same-publication replacement with
   other.disconnect();
 });
 
+test("per-drawing child regions keep their widget prefix pending until every active drawing finishes", async () => {
+  const { coordinator } = setup();
+  const publication = coordinator.begin();
+  const first = coordinator.attach("widget:shared:render:1");
+  const second = coordinator.attach("widget:shared:render:2");
+  const paintA = first.present();
+  const paintB = second.present();
+  coordinator.seal(publication);
+
+  // Completing the second drawing must not mark the widget prefix presented while the first is pending.
+  paintB.resolve();
+  await paintB.ready;
+  assert.equal(coordinator.currentRegionsPresented(["widget:shared:render"]), false);
+  assert.deepEqual(coordinator.read().pending, ["widget:shared:render:1"]);
+
+  // Disconnecting the second drawing while the first is still pending also keeps it pending.
+  second.disconnect();
+  assert.equal(coordinator.currentRegionsPresented(["widget:shared:render"]), false);
+
+  paintA.resolve();
+  await paintA.ready;
+  assert.equal(coordinator.currentRegionsPresented(["widget:shared:render"]), true);
+  assert.equal(coordinator.currentPresented(), true);
+});
+
 // A subscriber that reads the page once it is presented, as the annotation preview does
 // (annotations/preview.js, `mountPreviews`), reads it once per pass: as the publication
 // is sealed and every region claimed in it has painted, a region a renderer attached

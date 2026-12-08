@@ -1096,7 +1096,7 @@ export function createTabSet(defaultParts: boolean) {
       const members = memberNodesOf(props.children, parts);
       const id = props.id ?? props.attrs?.id ?? "";
       const initialOpen = resolveInitialPanel(id, members, props.activeView);
-      const stripId = id ? `lf-tabstrip-${id}` : `lf-tabstrip-${++nextStripId}`;
+      const stripId = `lf-tabstrip-${++nextStripId}`;
       const rtl = props.attrs?.dir === "rtl";
       return $.set({
         open: initialOpen,
@@ -1332,10 +1332,18 @@ export function createTabSet(defaultParts: boolean) {
         ? baseStrip.on("toggle", ({ open }) => TabsMessage.DrawerChanged({ open }))
         : baseStrip;
 
+      // On a Leaf page (`props.activeView` present), let `activeView` drive panel
+      // `hidden` so `OpenPanel`'s `viewsOf(host).show(open)` captures the leaving
+      // panel's reading place while it is still visible, then flips visibility through
+      // `activeViewAtom` and restores the incoming panel's place in `afterDraw`.
+      const shownPanelId =
+        props.activeView && members.some((m) => (m.attrs.id ?? "") === props.activeView)
+          ? props.activeView
+          : openId;
       const authoredPanels = (props.children ?? []).map((child) => {
         if (!isMemberNode(child, parts)) return drawSource(h, child);
         const panelId = child.attrs.id ?? "";
-        const isOpen = panelId === openId;
+        const isOpen = panelId === shownPanelId;
         const authoredLabelledBy = child.attrs["aria-labelledby"];
         const labelledBy =
           !authoredLabelledBy || authoredLabelledBy.startsWith("lf-tab-")

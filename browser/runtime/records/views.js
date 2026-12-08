@@ -138,9 +138,10 @@ const showDomMembers = (
   const memberSet = new Set(members);
   const parent = members[0]?.parentElement ?? holder;
   for (const each of parent.children) {
-    const wasMember = each.hasAttribute("data-lf-view");
+    const wasMember = each.hasAttribute(PAGE_PAINT_ATTRIBUTE.viewMember);
     const isMember = memberSet.has(each);
-    if (wasMember !== isMember) each.toggleAttribute("data-lf-view", isMember);
+    if (wasMember !== isMember)
+      each.toggleAttribute(PAGE_PAINT_ATTRIBUTE.viewMember, isMember);
     if (!wasMember && !isMember) continue;
     const hidden = isMember && each !== member && each !== leaving ? "" : null;
     if (each.getAttribute("hidden") === hidden) continue;

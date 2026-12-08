@@ -1310,9 +1310,9 @@ def test_a_choice_in_a_thread_the_page_shows_stays_there_with_on_me_open(
     browser, serve
 ):
     """Where the page shows the thread asking a choice, as a thread on a diff's line
-    does, opening On Me leaves the choice in that thread, so nothing below it moves.
-    The card draws the message's words and answers with the choice's options, and `1`
-    there picks in the thread."""
+    does, opening On Me leaves the choice in that thread so nothing below it moves, while
+    On Me's card mounts its own live copy over shared `WidgetState`. Pressing `1` picks
+    the choice and updates both surfaces in sync."""
     url = serve(
         leaf_page(
             "diff choice",
@@ -1356,15 +1356,17 @@ def test_a_choice_in_a_thread_the_page_shows_stays_there_with_on_me_open(
     page.keyboard.press("ArrowDown")
     card = on_card(page, "widget:ship")
     expect(card).to_be_focused()
-    # The card has drawn the message, which is when it could take the choice.
+    # Both On Me's card and the seated diff thread hold live copies of `#ship`,
+    # with no duplicate `.lf-fp-answer` fallback buttons and zero page shift.
     expect(card.locator(".lf-fp-asked .lf-msg")).to_contain_text("Ship on Friday?")
-    expect(card.locator("#ship")).to_have_count(0)
+    expect(card.locator("#ship")).to_be_visible()
+    expect(card.locator(".lf-fp-answer")).to_have_count(0)
     expect(thread.locator("#ship")).to_be_visible()
     assert page.locator("#tail").bounding_box()["y"] == tail
-    expect(card.get_by_role("button", name="Ship Friday", exact=True)).to_be_visible()
     with sending(page, "the pick"):
         page.keyboard.press("1")
     expect(thread.locator("#ship-friday")).to_have_attribute("selected", "")
+    expect(card.locator("#ship-friday")).to_have_attribute("selected", "")
 
 
 @pytest.mark.parametrize("late", ["drawing", "arrival"])
@@ -1409,16 +1411,17 @@ def test_a_done_card_s_late_fit_leaves_the_card_the_reader_scrolled_to(
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
 
-    # A fresh document loads the diff's syntax grammar again, held until the reader
-    # has moved on, so the message draws late wherever it stands.
+    # A fresh document loads the diff's syntax grammar when the Done card opens and
+    # mounts its message, held until the reader has moved on so it draws late.
     grammar = []
     page.route("**/vendor/syntax/markdown.js", lambda route: grammar.append(route))
     page.reload(wait_until="load")
-    holding(page, grammar, 1, "the markdown grammar")
+    wait_until_ready(page)
     view = open_on_me(page)
     show_done(page)
     done.locator(".lf-fp-on-line").click()
     expect(done).to_have_attribute("data-lf-open", "")
+    holding(page, grammar, 1, "the markdown grammar")
     if late == "arrival":
         grammar[0].continue_()
         wait_until_ready(page)
@@ -1451,13 +1454,9 @@ def test_a_done_card_s_late_fit_leaves_the_card_the_reader_scrolled_to(
 def test_a_thread_choice_s_card_shows_the_choice_once_as_its_thread_opens_and_closes(
     request, serve, engine
 ):
-    """While On Me stands open, a margin card opening on the thread that asks a choice
-    takes the choice from On Me's card, and closing it may leave the choice there. The
-    card shows the choice once throughout: the options themselves while its drawing of
-    the message holds them, else its choices, never both and never neither. Firefox can
-    keep the choices hidden after the choice leaves the card under a rule asking where
-    the choice stands (notes/browser-support.md, "A `:has()` subject left unrestyled when
-    its match moves out, in Firefox")."""
+    """While On Me stands open, opening and closing a margin card on the thread that asks
+    a choice leaves On Me's own live widget intact and never renders duplicate fallback
+    buttons; picking on either surface updates both through shared `WidgetState`."""
     url = serve(
         leaf_page(
             "anchored choice",
@@ -1496,18 +1495,22 @@ def test_a_thread_choice_s_card_shows_the_choice_once_as_its_thread_opens_and_cl
     expect(card.locator("#ship")).to_be_visible()
     rendered(page)
     assert shown() == {"options": True, "choices": 0}
-    # The walk opens the thread's margin card beside the passage, On Me still open.
+    # The walk opens the thread's margin card beside the passage, On Me still open:
+    # both surfaces show live `#ship` without flickering fallback buttons.
     page.keyboard.press("m")
     expect(margin.locator("#ship")).to_be_visible()
     expect(view).to_be_visible()
-    assert shown() == {"options": False, "choices": 2}
+    assert shown() == {"options": True, "choices": 0}
+    # Picking via keyboard in the focused margin card updates On Me's copy immediately
+    # while both surfaces stay open, and Escape closes only the margin card.
+    with sending(page, "the margin pick"):
+        page.keyboard.press("1")
+    expect(margin.locator("#ship-friday")).to_have_attribute("selected", "")
+    expect(card.locator("#ship-friday")).to_have_attribute("selected", "")
     page.keyboard.press("Escape")
     expect(margin.locator("#ship")).to_be_hidden()
     expect(view).to_be_visible()
-    assert shown() in (
-        {"options": True, "choices": 0},
-        {"options": False, "choices": 2},
-    ), shown()
+    assert shown() == {"options": True, "choices": 0}
 
 
 # Two decisions, the first under a heading a thread can be anchored on.

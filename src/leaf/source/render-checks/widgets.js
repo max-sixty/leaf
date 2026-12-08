@@ -453,42 +453,57 @@ export function unshownContextKeys(tags) {
   return found;
 }
 
-// Attributes Leaf's own runtime or the browser may legitimately hold on an
-// `AuthoredTree`-owned plain element without violating page-script constraint P2.
-const RUNTIME_FOCUS_ATTRS = new Set([
-  "data-lf-focus",
-  "data-lf-focus-visible",
-  "data-lf-focus-within",
-  "data-lf-focus-visible-within",
-  "data-lf-control-focus",
-  "data-lf-control-focus-visible",
-  "data-lf-content-start",
-  "data-lf-line",
-  "data-lf-bar",
-  "data-lf-media-url",
-  "data-lf-said",
-  "data-render-first-box",
-]);
+/** @param {string} style */
+const parsedStyle = (style) => {
+  const holder = document.createElement("div");
+  holder.setAttribute("style", style);
+  return holder.style;
+};
 
-/** Strip Leaf-owned `--lf-*` anchor-name declarations from an inline `style` value.
- *  @param {string} style */
-const withoutLeafStyle = (style) =>
-  style
-    .split(";")
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .filter((part) => !/^anchor-name\s*:\s*--lf-[\w-]+$/i.test(part))
-    .join("; ");
+// The anchor names Leaf gives boxes (`dom/css-anchors.js`, `nextName`).
+const LEAF_ANCHOR = /^--lf-a\d+$/;
 
-/** @param {Element} el
+/** Whether a live inline `style` says what the authored one does, compared as the browser
+ *  parses each, since the runtime writing one property back reserializes the rest
+ *  (`color:red` becomes `color: red`). Once Leaf names a box as an anchor
+ *  (`dom/css-anchors.js`, `anchorReading`), it writes the box's inline `anchor-name` as the
+ *  names the box already had, without their `!important`, then its own. Those earlier
+ *  names come from the inline style where the author wrote one there (`none` holds no
+ *  names), and are compared with it; otherwise they come from a stylesheet, and the
+ *  inline `anchor-name` is all Leaf's.
+ *  @param {string} live
+ *  @param {string} authored */
+const sameStyle = (live, authored) => {
+  const got = parsedStyle(live);
+  const want = parsedStyle(authored);
+  const names = got
+    .getPropertyValue("anchor-name")
+    .split(",")
+    .map((name) => name.trim());
+  const kept = names.filter((name) => !LEAF_ANCHOR.test(name));
+  if (kept.length < names.length) {
+    const wrote = want.getPropertyValue("anchor-name");
+    if (wrote && kept.join(", ") !== (wrote === "none" ? "" : wrote)) return false;
+    got.removeProperty("anchor-name");
+    want.removeProperty("anchor-name");
+  }
+  return got.cssText === want.cssText;
+};
+
+/** Whether an attribute the element's Source lacks is one Leaf's runtime or the browser
+ *  may hold on an `AuthoredTree`-owned plain element without violating page-script
+ *  constraint P2: Leaf's own paint (`isPagePaint`), or a platform attribute the runtime
+ *  projects there, such as the details shelf's `aria-details` or the keyboard
+ *  register's `aria-keyshortcuts`.
+ *  @param {Element} el
  *  @param {string} name
  *  @param {string} value
  *  @param {Record<string, string | undefined>} expected */
 const isIgnoredAuthoredAttr = (el, name, value, expected) => {
   if (name in expected) return false;
   if (name === "class") return false;
-  if (isPagePaint(name) || RUNTIME_FOCUS_ATTRS.has(name)) return true;
-  if (name === "aria-details") return true;
+  if (isPagePaint(name)) return true;
+  if (name === "aria-details" || name === "aria-keyshortcuts") return true;
   if (name === "tabindex" && (value === "-1" || value === "0")) return true;
   if (name === "open" && el.localName === "details") return true;
   if (name === "hidden" && value === "until-found") return true;
@@ -600,7 +615,7 @@ export function authoredDomMutations() {
       for (const { name, value } of got.attributes) {
         if (isIgnoredAuthoredAttr(got, name, value, expectedAttrs)) continue;
         if (!(name in expectedAttrs)) {
-          if (name === "style" && withoutLeafStyle(value) === "") continue;
+          if (name === "style" && sameStyle(value, "")) continue;
           found.push({
             code: "authored-dom-mutation",
             at: locate(got),
@@ -610,9 +625,7 @@ export function authoredDomMutations() {
           continue;
         }
         const wantVal = expectedAttrs[name] ?? "";
-        const actualVal = name === "style" ? withoutLeafStyle(value) : value;
-        const normalizedWant = name === "style" ? withoutLeafStyle(wantVal) : wantVal;
-        if (actualVal !== normalizedWant) {
+        if (name === "style" ? !sameStyle(value, wantVal) : value !== wantVal) {
           found.push({
             code: "authored-dom-mutation",
             at: locate(got),

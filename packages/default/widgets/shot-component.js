@@ -587,17 +587,12 @@ const ShotModel = Schema.Struct({
   position: Schema.Number,
   dragged: Schema.Boolean,
   pixelsVisited: Schema.Boolean,
-  fallbackOptionsId: Schema.String,
+  optionsId: Schema.String,
 });
 
 
 
 const attributesOf = (props       ) => readAttributes(props.attrs);
-
-const optionsIdOf = (props       , model       ) =>
-  props.id
-    ? `${props.scope && props.scope !== "page" ? `${props.scope}--` : ""}${props.id}--options`
-    : model.fallbackOptionsId;
 
 /** What the tab keeps (`kept: ["inspection"]`): each choice `model` holds that differs
  *  from where the pair opens, and none where the reader has left it as it opens. */
@@ -725,7 +720,7 @@ export const Shot = Html.component({
       ...inspection,
       dragged: false,
       pixelsVisited: inspection.view === "pixels",
-      fallbackOptionsId: props.id ? "" : `lf-shot-options-${++nextOptionsId}`,
+      optionsId: `lf-shot-options-${++nextOptionsId}`,
     };
   },
   update: {
@@ -802,7 +797,7 @@ export const Shot = Html.component({
     (queries.capture.waiting || queries.mask.waiting) && HoldPresentation(),
   ],
   view: (h, model) => {
-    const optionsId = optionsIdOf(h.props, model);
+    const optionsId = model.optionsId;
     const { alt } = attributesOf(h.props);
     const { queries } = h;
     const { error, ...shown } = evidenceOf(queries);

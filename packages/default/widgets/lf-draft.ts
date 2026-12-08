@@ -366,8 +366,8 @@ class DraftEditing {
     if (this.#editor) return;
     const editor = offer("leaf-text", "lf-draft-edit");
     editor.dataset.lfRuntime = "";
-    // It stands where the prose did, so it reads in the prose's faces.
-    editor.facesOf = this.#body;
+    // It stands where the body did, and reads its words as the body does.
+    editor.toggleAttribute("file", true);
     const saved = this.#args.saved;
     editor.value = seed ?? this.#edit.read()?.text ?? saved;
     editor.readOnly = !this.#args.available;
@@ -483,7 +483,7 @@ class DraftEditing {
     const editor = this.#editor;
     if (!editor || !this.#args.available) return;
     const { saved } = this.#args;
-    const text = editor.value === saved ? saved : editor.valueToSave;
+    const text = editor.value;
     if (text === saved) return this.#close(true);
     this.#send(DraftMessage.StartedSave({ text, named: this.#named() }));
     this.#close(false);

@@ -447,15 +447,19 @@ html[data-lf-draw-mode] {
     z-index: 1;
     background: var(--lf-card);
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 4px 12px;
     padding: max(10px, var(--lf-safe-top)) max(12px, var(--lf-safe-right)) 10px
       max(12px, var(--lf-safe-left));
     border-bottom: 1px solid var(--lf-rule);
   }
+  /* Where the title and the actions don't fit one line, as on a narrow phone with
+     Previous and Next, the actions take a line of their own, still at the end. */
   .lf-media-viewer-actions {
     flex: none;
+    margin-inline-start: auto;
     display: flex;
     align-items: center;
     gap: 12px;

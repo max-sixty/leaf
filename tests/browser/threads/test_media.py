@@ -90,7 +90,8 @@ def test_original_image_link_has_a_standalone_target(browser, serve):
         serve(
             leaf_page(
                 "Image",
-                '<h1>Image</h1><a id="image" href="/media/051bee487bfb5d13.png"><img src="/media/051bee487bfb5d13.png" alt="Image"></a>',
+                '<h1>Image</h1><a id="image" href="/media/051bee487bfb5d13.png"><img src="/media/051bee487bfb5d13.png" alt="Image"></a>'
+                '<a href="/media/051bee487bfb5d13.png"><img src="/media/051bee487bfb5d13.png" alt="Another"></a>',
             )
         ),
         context=context,
@@ -106,6 +107,9 @@ def test_original_image_link_has_a_standalone_target(browser, serve):
     boxes = [node.bounding_box() for node in neighbours.all()]
     for left, right in pairwise(boxes):
         assert left["x"] + left["width"] <= right["x"], boxes
+    # With Previous and Next beside them, every control stays in the window.
+    expect(viewer.locator(".lf-media-viewer-steps")).to_be_visible()
+    assert boxes[-1]["x"] + boxes[-1]["width"] <= 320, boxes
     original.focus()
     with page.expect_popup() as opened:
         original.press("Enter")
@@ -203,6 +207,19 @@ def test_left_and_right_step_through_the_images_the_page_opens(browser, serve):
     page.keyboard.press("ArrowLeft")
     expect(caption).to_have_text("Dark · Before")
 
+    # A step whose image hasn't shown yet leaves Escape to return to the one on screen.
+    page.evaluate(
+        """() => {
+          const decode = HTMLImageElement.prototype.decode;
+          HTMLImageElement.prototype.decode = function () {
+            return this.closest('.lf-media-viewer-probe')
+              ? new Promise(() => {})
+              : decode.call(this);
+          };
+        }"""
+    )
+    page.keyboard.press("ArrowRight")
+    expect(place).to_have_text("5/6")
     page.keyboard.press("Escape")
     expect(viewer).to_be_hidden()
     expect(page.locator("#dark")).to_be_focused()

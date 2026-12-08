@@ -1422,7 +1422,9 @@ def test_target_picker_comments_on_a_clipped_card_without_moving_the_board(
     Choosing either a whole card or a clipped card's visible sliver preserves the
     board's position; the response box fits the room already on screen.
     """
-    # Narrow boards stack; this crowded, wider board still scrolls sideways.
+    # Narrow boards stack; this crowded, wider board still scrolls sideways, in the
+    # scroller its view draws inside the host.
+    board = "#crowd .lf-board-scroll"
     url = serve(SQUEEZED_BOARD_PAGE)
     context = browser.new_context(
         viewport={"width": 720, "height": 844}, has_touch=True
@@ -1449,8 +1451,8 @@ def test_target_picker_comments_on_a_clipped_card_without_moving_the_board(
 
     def board_reading(page, selector):
         return page.evaluate(
-            """selector => {
-              const board = document.querySelector('#crowd');
+            """([board, selector]) => {
+              board = document.querySelector(board);
               const view = board.getBoundingClientRect();
               const card = document.querySelector(selector).getBoundingClientRect();
               return {
@@ -1463,7 +1465,7 @@ def test_target_picker_comments_on_a_clipped_card_without_moving_the_board(
                 width: card.width,
               };
             }""",
-            selector,
+            [board, selector],
         )
 
     page = open_page(browser, url, context=context)
@@ -1475,12 +1477,13 @@ def test_target_picker_comments_on_a_clipped_card_without_moving_the_board(
     expect(page.locator(".lf-composer")).to_be_hidden()
 
     page.evaluate(
-        """() => {
-          const board = document.querySelector('#crowd');
+        """board => {
+          board = document.querySelector(board);
           const card = document.querySelector('#sq-card-3');
           board.scrollLeft += card.getBoundingClientRect().left
             - board.getBoundingClientRect().right + 24;
-        }"""
+        }""",
+        board,
     )
     scroll_settled(page)
     before = board_reading(page, "#sq-card-3")

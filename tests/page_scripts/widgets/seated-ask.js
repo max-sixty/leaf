@@ -69,10 +69,10 @@ const SeatedVerdict = Html.component({
         .attr("aria-pressed", settled ? "true" : "false")
         .on("click", Message.PressedSettle())
         .children(settled ? "Accepted" : "Accept"),
-      h.div
-        .key("threads")
-        .attrs(offerAttributes("div", "lf-test-threads"))
-        .children(ThreadCards(h, { key: "cards", props: {} })),
+      ThreadCards(h, {
+        key: "threads",
+        props: { class: "lf-test-threads lf-ui lf-ui-face" },
+      }),
       actionPress(h, "symbol", "lf-test-comment", undefined, {
         action: "comment",
       })

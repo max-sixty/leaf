@@ -26,6 +26,7 @@ from render_harness import (
     open_page,
     open_threads,
     page_comment,
+    post_event,
     press_draft_control,
     refuse,
     resized,
@@ -157,33 +158,46 @@ def test_one_shared_added_option_has_one_action_payload_across_tabs(
 ):
     """A draft attempt owns its actions' details as well as its visible words.
 
-    The two views deliberately start from different projected selections. Both can
-    submit the one shared add-option generation: its `add` is one event by attempt, and
-    the pick behind it comes from the generation's recorded choice rather than from
-    each tab's own selection, so the two tabs send one pick.
+    Both tabs send while their selection differs from the one the generation
+    recorded. Both can submit the one shared add-option generation: its `add` is one
+    event by attempt, and the pick behind it comes from the generation's recorded choice
+    rather than from each tab's own selection, so the two tabs send one pick.
     """
     url = serve(OBLIGATION_PAGE)
     first = open_page(browser, url, context=one_user)
     second = open_page(browser, url, context=one_user)
 
-    # Model a tab whose latest projection has not reached its neighbour yet: its host
-    # hands the group a state that holds a pick. The draft is born here, so this
+    # A pick from elsewhere, such as an agent's, reaches these tabs as the group's
+    # state rather than as their own choice. The draft is born while it stands, so that
     # selection is the state the generation records.
-    jobs = first.locator("#jobs")
-    jobs.evaluate("""el => {
-        window.projected = el.state;
-        el.state = {...el.state, choose: {detail: {value: ['job-mounts']}}};
-    }""")
+    def pick_elsewhere(value, answered):
+        posted = post_event(
+            first,
+            url.rsplit("/versions/", 1)[0] + "/api/event",
+            data={
+                "kind": "action",
+                "revision": 1,
+                "widget": "jobs",
+                "action": "choose",
+                "detail": {"value": value},
+                "answered": answered,
+            },
+        )
+        assert posted.ok, posted.text()
+
+    pick_elsewhere(["job-mounts"], True)
     expect(first.locator("#job-mounts")).to_have_attribute("selected", "")
     text = "Use a heated camera sleeve"
     write(first.locator("#jobs .lf-another leaf-text"), text)
     expect(second.locator("#jobs .lf-another leaf-text")).to_have_js_property(
         "value", text
     )
-    # The generation holds that selection now, so the tab's own goes back to its
-    # state's: neither tab shows the forged option chosen when it sends.
-    jobs.evaluate("el => { el.state = window.projected; }")
+    # The generation holds that selection now, so when the pick is taken back, each
+    # tab's own selection follows the state: neither shows it chosen when it sends.
+    pick_elsewhere([], False)
     expect(first.locator("#job-mounts")).not_to_have_attribute("selected", "")
+    expect(second.locator("#job-mounts")).not_to_have_attribute("selected", "")
+    earlier = len(events_model.read_events(serve.page_dir))
 
     held = []
     first.route("**/api/event", lambda route: held.append(route))
@@ -206,7 +220,7 @@ def test_one_shared_added_option_has_one_action_payload_across_tabs(
     # Both picks carry the option only the generation recorded.
     moves = [
         event
-        for event in events_model.read_events(serve.page_dir)
+        for event in events_model.read_events(serve.page_dir)[earlier:]
         if event.get("kind") == "action" and event.get("widget") == "jobs"
     ]
     adds = [event["detail"] for event in moves if event["action"] == "add"]

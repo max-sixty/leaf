@@ -3114,18 +3114,19 @@ def test_an_optimistic_presentation_fault_does_not_change_delivery_result(
     """A local optimistic paint fault cannot turn an accepted send into a refusal."""
     page = open_page(browser, serve(SUGGESTION_PAGE))
     page.route("**/api/state*", refuse)
-    # The fault is raised by the first write the optimistic paint makes: the suggestion's
-    # settled state, which only that paint changes before the log answers.
+    # The fault is raised by the widget's own optimistic paint: the proposed deletion
+    # loses its quiet label once the suggestion is decided, which only that paint
+    # changes before the log answers.
     page.evaluate(
         """() => {
-          const target = document.getElementById('sug-refill');
-          const setAttribute = target.setAttribute;
-          target.setAttribute = function(name, value) {
-            if (name === 'data-lf-state') {
-              target.setAttribute = setAttribute;
+          const target = document.querySelector('#sug-refill lf-old');
+          const removeAttribute = target.removeAttribute;
+          target.removeAttribute = function(name) {
+            if (name === 'data-lf-quiet') {
+              target.removeAttribute = removeAttribute;
               throw new Error('injected optimistic presentation fault');
             }
-            return setAttribute.call(this, name, value);
+            return removeAttribute.call(this, name);
           };
         }"""
     )

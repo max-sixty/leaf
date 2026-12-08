@@ -77,7 +77,6 @@ export {
   pageDocument,
   inPage,
   pageText,
-  fencePassageParts,
   findQuote,
   segmentsIn,
   spanIn,

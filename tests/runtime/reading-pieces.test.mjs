@@ -18,7 +18,6 @@ import {
   drainReading,
   documentOutline,
   elementReading,
-  fencePassageParts,
   findQuote,
   pageReadingVersion,
   pageRuns,
@@ -288,7 +287,6 @@ const changes = (host) => {
     ["words edited in the part it shows", () => (by("u1").firstChild.data = "Shown")],
     ["chrome put over parts", () => by("s1").classList.add("lf-ui")],
     ["chrome taken off them", () => by("s1").classList.remove("lf-ui")],
-    ["a fence put around parts", () => fencePassageParts(by("s1"))],
   ];
 };
 
@@ -735,7 +733,6 @@ const drawnChanges = () => [
     "the caption a declared host's datum shows made chrome",
     () => by("cap1").classList.add("lf-ui"),
   ],
-  ["a fence put around a widget", () => fencePassageParts(by("w1"))],
 ];
 // What every reading of the frame says, from the pieces it keeps: its words and fences,
 // with each segment's facts, whether a break stood before it and where it stands, the

@@ -31,15 +31,17 @@
 
    Previous and Next step through the images the viewer opens, in reading order and
    wrapping at the ends, and so do Left and Right while the image is at its fit. An
-   image on the page steps through the page's images, and one in Leaf's threads or
-   drafts through theirs. An image the browser doesn't draw, such as one in a closed
-   disclosure, is skipped. So a pair's After follows its Before, and the page's figures
-   and the captures in its tables follow in the order the reader meets them. Enlarged
+   image on the page steps through the page's images, and one in a thread or a draft
+   through that thread's or draft's. An image the browser doesn't draw, such as one in
+   a closed disclosure, is skipped. So a pair's After follows its Before, and the
+   page's figures and the captures in its tables follow in the order the reader meets
+   them. Enlarged
    past its fit, an image pans under Left and Right instead: PhotoSwipe's own keys
    step whenever it holds more than one image, which leaves no key that pans sideways.
    A step keeps the image on screen, with its caption and place, until the next image
-   has decoded, so the stage never stands empty between two images. Closing the viewer
-   returns the user to the image it showed last. */
+   has decoded, so the stage never stands empty between two images, and a later press
+   drops a step whose image hasn't shown. Closing the viewer returns the user to the
+   image on screen. */
 
 import { describeFailure } from "../lib/exception.js";
 import {

@@ -901,7 +901,7 @@ def test_an_action_response_accounts_for_its_gesture_without_a_follow_up_poll(
     round_trip(page)
     # `round_trip` proves delivery, not that the page has applied the state carried by
     # the response. With GETs cut off, coverage reaching two can only come from this
-    # POST response; it also puts the outbox release and its key repaint behind us.
+    # POST response; it also puts the key repaint that follows behind us.
     page.wait_for_function("() => document.body.dataset.lfApplied === '2'")
 
     expect(page.locator("#col-done #card-baffle")).to_have_count(1)
@@ -948,9 +948,8 @@ def test_one_supplied_attempt_cannot_name_two_queued_actions(browser, serve):
 
 def test_an_accepted_event_is_not_retried_when_its_state_cannot_render(browser, serve):
     """Acceptance and presentation are separate outcomes. A failed response commit
-    cannot be repaired by re-posting its accepted attempt, so semantic truth advances,
-    while replay and the undo of an older gesture remain held until a later response
-    proves presentation. ⌘Z still takes the newest action by its attempt, as that
+    cannot be repaired by re-posting its accepted attempt, so semantic truth advances
+    and the attempt is never posted again. ⌘Z takes the newest action, as that
     action's own Undo would."""
     page = open_page(browser, serve(SUGGESTION_PAGE))
     older = []
@@ -990,8 +989,8 @@ def test_an_accepted_event_is_not_retried_when_its_state_cannot_render(browser, 
         if not first_attempt:
             first_attempt.append(event["attempt"])
             # An optional widget's fail-soft view is valid presentation. Fail the
-            # required reading commit after adoption instead, so the accepted attempt
-            # cannot retire from the outbox until a later reading commits.
+            # required reading commit after adoption instead, so the page holds the
+            # reading that logs the attempt but never presents it.
             fail_reading_commit(
                 page, answer["state"]["reading"], "injected accepted-state commit fault"
             )
@@ -1027,36 +1026,21 @@ def test_an_accepted_event_is_not_retried_when_its_state_cannot_render(browser, 
         old_route.fulfill(json=old_state)
         page.title()  # let the stale response run before reading the undo surface
 
-        # The caller knows the send succeeded and the semantic root contains it. The stale
-        # response must not release the hold because the accepted view never completed
-        # presentation.
+        # The send succeeded and the semantic root contains it, so the stale response
+        # sends nothing again.
         assert first_attempt[0] not in _traffic(page).pending
-        # ⌘Z would take the accepted thistle by its attempt, the gesture the user sees.
+        # ⌘Z would take the accepted thistle, the gesture the user sees.
         undo_offered(page)
-        sent = _traffic(page).sends
-        # An older gesture's Undo cannot post around an accepted event whose authoritative
-        # state is still incomplete.
-        first_item = page.locator('[data-lf-margin-for="sug-refill"]')
-        first_item.get_by_role("button", name=re.compile(r"^Undo accepting")).click()
-        expect_panel_says(page, "Wait for the current change to finish before undoing")
-        expect(page.locator("#sug-refill")).to_have_attribute("data-lf-state", "accept")
-        assert _traffic(page).sends == sent
 
-        # A later refusal is another asynchronous reconciliation wake-up. It may not release
-        # either hold merely because its delivery completed.
+        # A refusal of a later action restores its widget.
         suggestion_control(page, "sug-in-card", "accept").click()
         round_trip(page)
         expect(page.locator("#sug-in-card")).not_to_have_attribute(
             "data-lf-state", "accept"
         )
-        sent = _traffic(page).sends
-        first_item.get_by_role("button", name=re.compile(r"^Undo accepting")).click()
-        expect_panel_says(page, "Wait for the current change to finish before undoing")
-        assert _traffic(page).sends == sent
 
-        # A complete poll proves presentation of the older acceptance and refused correction.
-        # The re-offered action can then send under a fresh attempt, whose valid answer
-        # includes both accepted gestures and makes the newest one safe to undo.
+        # Once reads complete again, the refused action sends under a fresh attempt,
+        # whose answer holds both accepted gestures, so ⌘Z takes the newest.
         lifted = True
         told(page)
         undo_offered(page)
@@ -1639,9 +1623,9 @@ export default defineWidget("lf-outer-board", OuterBoard);
 def test_refusal_does_not_overlay_an_accepted_attempt_already_in_the_log(
     browser, serve
 ):
-    """Acceptance may be known while a failed commit keeps the outbox hold. If
-    later log events arrive before another refusal, the retained accepted attempt is
-    replayed at its log sequence—not overlaid again as though it were newest."""
+    """A move the log accepted stands at its log sequence even when its answer and the
+    next read both fail their required commit. If later log events arrive before a
+    refusal, a complete read draws it there, not as though it were newest."""
     page = open_page(browser, serve(BOARD_PAGE))
 
     def hold_read_state(route):
@@ -1681,12 +1665,6 @@ def test_refusal_does_not_overlay_an_accepted_attempt_already_in_the_log(
         for key in ["Enter", "ArrowRight", "Enter"]:
             page.keyboard.press(key)
     round_trip(page)
-    retained = page.evaluate("""async () => {
-      const root = (await window.__lfCheckApi()).readApplication();
-      return root.unresolved.filter(entry => entry.event.kind === 'action');
-    }""")
-    assert len(retained) == 1, retained
-    assert retained[0]["admitted"]["id"] == actions(serve.page_dir)[0]["id"]
     # Fail that read's required commit too, here rather than on a later timer.
     holding(page, held_reads, 1, "the read the move's append prompts")
     held = held_reads.pop()
@@ -1746,8 +1724,8 @@ def test_refusal_does_not_overlay_an_accepted_attempt_already_in_the_log(
         for key in ["Enter", "ArrowLeft", "Enter"]:
             page.keyboard.press(key)
     assert len(refused) == 1
-    # Neither failed commit retires the accepted attempt. The accepted
-    # baffle move remains held until a complete read can place it in chronology.
+    # No read has completed since the log took the baffle move, so the page draws it
+    # only once a complete read places it in chronology.
     expect(page.locator("#col-done #card-baffle")).to_have_count(0)
     lifted = True
     with page.expect_response(

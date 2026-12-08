@@ -173,8 +173,8 @@ describe("published runtime bundle", () => {
         ).toBeTruthy();
       }
       expect(bundled).not.toMatch(/from"\.\/runtime\/(?!bundle-)/);
-      // The kernel holds the framework; the page still shares one Effect UI, which the
-      // revision's import map sends to its own vendor directory.
+      // The page still shares one Effect UI, which the revision's import map sends to
+      // its own vendor directory.
       const kernel = (
         await Promise.all(
           (await readdir(join(output, "runtime")))
@@ -182,7 +182,6 @@ describe("published runtime bundle", () => {
             .map((file) => readFile(join(output, "runtime", file), "utf8")),
         )
       ).join("\n");
-      expect(kernel).toContain('"accepted:presented"');
       expect(kernel).toContain('from"/vendor/effect-ui.js"');
       expect(kernel).not.toContain("/vendor/lit.js");
       expect(kernel).not.toContain("/vendor/signals-core.js");

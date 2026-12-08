@@ -175,7 +175,7 @@ test("a refused widget move without a projection coordinate does not break the a
   try {
     assert.doesNotThrow(() => inventory.collect(inventoryReading(readAtom)));
   } finally {
-    applicationState.release(new Set([attempt]));
+    applicationState.release(attempt);
   }
 });
 

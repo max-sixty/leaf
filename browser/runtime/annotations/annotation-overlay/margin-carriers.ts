@@ -14,8 +14,8 @@
    of the toolbar's presses.
    Remeasuring after a scroll writes the same insets for a row outside a carrier. A carrier's
    inset and its rows' margins are measured from the window, so a pass after a scroll
-   writes new values, and `placeCarriedRows` relies on that write: it makes an engine
-   that misplaced a carrier after a scroll inside a scaled box resolve its anchor again.
+   writes new values, which makes an engine that misplaced a carrier after a scroll
+   inside a scaled box resolve its anchor again (`scrollMisplacesAnchors`).
    No row names a CSS anchor of its own: such dependencies made unrelated editor and
    chrome reads lay out every margin row again, even with unchanged page content. A
    carrier is one anchor for every row its scroller holds. So a change that moves the
@@ -30,13 +30,11 @@ import {
   anchorBox,
   anchorElement,
   anchorFor,
-  anchorHolder,
   anchorReading,
   carriedAnchor,
   cutFrames,
   headerLevels,
   nameAnchor,
-  scrollMisplacesAnchors,
   scrollsWith,
 } from "../../dom/css-anchors.js";
 import { move } from "../../dom/dom-move.js";
@@ -49,7 +47,7 @@ import {
 import { clippingAxes } from "../../lib/rect.js";
 import { pageScroller } from "../../dom/scrolling.js";
 import { inlineStyle, layoutPx } from "../../lib/keeps.js";
-import { isText, renderedParent, renderedUnder } from "../../lib/shadow-tree.js";
+import { isText, renderedParent } from "../../lib/shadow-tree.js";
 
 import type { Box } from "../../base/box.js";
 import type { Anchor, CutLevel } from "../../dom/css-anchors.js";
@@ -241,14 +239,14 @@ function scrollSources(node: Node) {
 // A row takes a carrier only where the root lane can't carry it. Layout moves the root
 // lane in the task that scrolls the document, but a carrier only as the next frame
 // renders, so until then a script reading the row's box or hit-testing it finds it where
-// it stood (`paintedBox`). Painting and the user's presses are right either way, so what the root
+// it stood. Painting and the user's presses are right either way, so what the root
 // lane buys is a row scripts, Playwright's actions and probes find where it is drawn.
 // Rejected: a carrier anchored to every passage's words, which in
 // Chromium and WebKit also carried a row through a transform moving its words while the
 // transform ran. A row in the root lane trails such a transform, as a row on an element
-// does, and both are placed again once a CSS transition or animation ends
-// (`subjectMoved`). A Web Animations motion (`element.animate`) fires no end event, so
-// rows on what it moves wait for the next pass its owner brings.
+// does, and both are placed again once a CSS transition or animation ends. A Web
+// Animations motion (`element.animate`) fires no end event, so rows on what it moves
+// wait for the next pass its owner brings.
 const stuckOrFixed = (node: Node) => {
   let at: Node | null = isText(node) ? renderedParent(node) : node;
   for (; at instanceof Element; at = renderedParent(at))
@@ -263,16 +261,6 @@ function carrierAnchor(subject: Element | Text, scroller: Element): Anchor | nul
   if (!inner) return stuckOrFixed(subject) ? own() : null;
   if (isText(subject) || !scrollsWith(subject, inner)) return own();
   return carriedAnchor(inner) ?? own();
-}
-
-// A scroll inside a scaled box carried the rows whose carriers it moves away from their
-// words in some engines (dom/css-anchors.js, `scrollMisplacesAnchors`), so the pass places
-// them again once it ends.
-export function placeCarriedRows(box: Element, scheduleMarginLayout: () => void) {
-  const carries = [...carriers.values()].some((byAnchor) =>
-    [...byAnchor.keys()].some((anchor) => renderedUnder(anchorHolder(anchor), box)),
-  );
-  if (carries && scrollMisplacesAnchors(box)) scheduleMarginLayout();
 }
 
 // Whether any live carrier follows its anchor on the vertical axis alone (rail rows and
@@ -293,12 +281,10 @@ export function readCarriersAndRegions(
     bands,
     shell,
     stands,
-    railBeside,
   }: {
     bands: ClipCache;
     shell: number;
     stands: boolean;
-    railBeside: (scroller: Element) => boolean;
   },
 ) {
   const carrierNames = new Map<Anchor, ReturnType<typeof anchorReading>>();
@@ -343,7 +329,11 @@ export function readCarriersAndRegions(
       !regions.has(read.scroller)
     ) {
       const holders = [read.scroller, ...scrollSources(read.scroller)];
-      const rail = stands && railBeside(read.scroller);
+      const rail =
+        stands &&
+        reads.some(
+          (other) => other.scroller === read.scroller && other.place === "rail",
+        );
       const levels = holders
         .map((holder, i) => {
           const band = clippedRect(

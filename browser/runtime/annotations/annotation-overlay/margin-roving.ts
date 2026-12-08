@@ -18,7 +18,7 @@ import {
   readAtom,
 } from "../../base/state-atom.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
-import { paintedBox, standsWithheld } from "./margin-layout.js";
+import { standsWithheld } from "./margin-layout.js";
 import { standsFolded } from "./pin-seating.js";
 import { contributionEntryRecord } from "../../features/contribution-controls.js";
 import {
@@ -40,7 +40,12 @@ import { rowWalk } from "../../records/walk-position.js";
 import { keys } from "../../dom/keyboard/scopes.js";
 import { closestAcross, renderedOrder, under } from "../../lib/shadow-tree.js";
 import { annotationsHidden } from "../annotation-layer.js";
-import { seenRect, shownWindow, watchRoom } from "../../dom/geometry.js";
+import {
+  type ClipCache,
+  seenRect,
+  shownWindow,
+  watchRoom,
+} from "../../dom/geometry.js";
 import { alreadyShown } from "../../readings/landing-scroll.js";
 import { rowArrows } from "../../lib/keys.js";
 import type { InventoryEntry as Entry } from "../../features/annotation-inventory.js";
@@ -97,17 +102,14 @@ export function createMarginRoving({
   let rovingFrame = 0;
 
   // A row hidden with the annotation layer is not one the keyboard can land on either.
-  const available = (row: HTMLElement) =>
+  const available = (row: HTMLElement, clips?: ClipCache) =>
     !row.hidden &&
-    !standsWithheld(row) &&
+    !standsWithheld(row, clips) &&
     row.checkVisibility({ visibilityProperty: true });
   function availableRows() {
-    return [...markerRows()].filter(available);
+    const clips: ClipCache = new Map();
+    return [...markerRows()].filter((row) => available(row, clips));
   }
-
-  // Where a row's marker is painted (margin-layout.js, `paintedBox`).
-  const markerBox = (row: HTMLElement) =>
-    paintedBox(row, row.closest("leaf-margin-cluster"));
 
   // The rows within a window's height of the window. An IntersectionObserver adds and
   // removes them as a scroll or a layout carries rows across that band's edge, so a
@@ -145,11 +147,11 @@ export function createMarginRoving({
   // ring off screen; and Tab onto one moved the page, since the browser reveals a
   // focused box it counts out of view by centring it, 400 px in a 900 px window.
   function seenRows(rows: Iterable<HTMLElement>) {
-    const clips = new Map();
+    const clips: ClipCache = new Map();
     return [...rows].filter(
       (row) =>
-        available(row) &&
-        seenRect(row, clips, markerBox(row)) &&
+        available(row, clips) &&
+        seenRect(row, clips) &&
         alreadyShown(row, { ringed: true }),
     );
   }
@@ -227,7 +229,7 @@ export function createMarginRoving({
     }
     const room = shownWindow();
     const place = (row: HTMLElement): [number, number, number] => {
-      const box = markerBox(row);
+      const box = row.getBoundingClientRect();
       const away =
         box.bottom < room.top
           ? room.top - box.bottom

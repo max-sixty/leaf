@@ -16,13 +16,12 @@ in production, upstream it to `Effect-TS/effect`, and delete the local seam once
 - **`dom.js`**: HTML5 MathML namespace creation (`MATHML`, `inMath`, `fits`,
   `definitionURL`), minimal `replaceData` text updates preserving selections, and a
   live-DOM equality guard in `setAttr`.
-- **`sharedRun.js` & `kernel.js`**: `byPath` owner index for `above()`, `byBound`
-  WeakMap for `tree.drawn`, and `dirty.byPath` for `renderAbove()` so lookups stay
-  `O(depth)` instead of scanning every owner/reader.
+- **`sharedRun.js` & `kernel.js`**: `byBound` WeakMap for `tree.drawn`, `dirty.byPath`
+  for `renderAbove()` so lookups stay `O(depth)` instead of scanning every reader/dirty
+  node, and `born.length = from` in `settle()` so settled lazy children do not retain
+  removed nodes.
 - **`effect-ui-atom-batch.patch`**: backport of `Effect-TS/effect#11585` (`Atom.batch`
   leaving unobserved lazy atoms stale until read).
-- **`lazy.js`**: wakes the tree before `Kernel.settle` so `Component.lazy` mounts run on
-  connected nodes (removed by Effect 4.2.1; `build/vendor.mjs`).
 
 ## 2. Consolidate chrome roots and retire legacy runtime owners
 

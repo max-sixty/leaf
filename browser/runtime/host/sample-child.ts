@@ -104,10 +104,17 @@ if (child) {
   // A block's initial height travels with `ready` so the parent fits the frame in the
   // task that completes its showing. Measure later heights as the body resizes and
   // when the page arrives, since a frame off screen may get no resize delivery (sample.js).
-  let height = 0;
+  // A frame with no box, as in a shut tab, gives this document a viewport of no width,
+  // where the body's height is no height the page would take: it reads as `null`, and
+  // the frame keeps the height it has until the document lays out at its width.
+  const bodyHeight = () =>
+    document.documentElement.clientWidth === 0
+      ? null
+      : Math.ceil(document.body.getBoundingClientRect().height);
+  let height: number | null = null;
   const measure = () => {
-    const next = Math.ceil(document.body.getBoundingClientRect().height);
-    if (next !== height) {
+    const next = bodyHeight();
+    if (next !== null && next !== height) {
       height = next;
       sampleNotice({ type: "height", detail: { height } });
     }
@@ -132,7 +139,7 @@ if (child) {
     if (upgraded || !pageUpgraded()) return;
     upgraded = true;
     child.present();
-    height = Math.ceil(document.body.getBoundingClientRect().height);
+    height = bodyHeight();
     registerSampleCommand("window", ({ window: asWindow }) => {
       child.settings.window = asWindow;
       window.lfRootState.setRuntimeRootAttribute(

@@ -10,8 +10,9 @@ export type PageImage = { blob: Blob; warnings: string[] };
 export type SampleSettings = { window: boolean; dress?: LeafDress | undefined };
 export type SampleOffer = { sample: string; nonce: string; settings: SampleSettings };
 type NoDetail = Record<string, never>;
-export type SampleReady = { height: number; block: boolean };
-type SampleSize = { height: number };
+/** A block's height, or `null` while its document has no width to lay out at. */
+type SampleSize = { height: number | null };
+export type SampleReady = SampleSize & { block: boolean };
 export type SampleCrop = { x: number; y: number; width: number; height: number };
 export type SampleCommands = {
   "restore-current-location": { detail: NoDetail; result: boolean };

@@ -2011,7 +2011,7 @@ export function createFloatingPanel({
         threads(get).some(
           (thread) => isNews(thread) && threadAttention(thread, agent)?.turn === "user",
         ),
-      kept: news ? 0 : get(putAwayDraftsAtom),
+      kept: news ? 0 : get(putAwayDraftsAtom).length,
     };
   }
   // The tab a press on the leaf opens the On view on, read from what its marks say: the
@@ -2026,7 +2026,7 @@ export function createFloatingPanel({
   ): keyof typeof LEAF_PRESSES {
     if (stanceHolds(get) || errorsWaiting(reading, get)) return "menu";
     if (get(onUserCountAtom)) return "you";
-    return newCount(get) || get(putAwayDraftsAtom) ? "threads" : "menu";
+    return newCount(get) || get(putAwayDraftsAtom).length ? "threads" : "menu";
   }
   // Folded, the leaf's peek carries passing notices, since there is no field to show
   // them. The leaf's preview names what pressing it does (annotations/preview.js), and folded, says

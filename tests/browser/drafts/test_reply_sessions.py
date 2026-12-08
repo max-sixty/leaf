@@ -584,10 +584,11 @@ def test_a_resolved_reply_composition_stays_open_until_deliberately_dismissed(
         rendered(page)
         expect(field).to_be_visible()
         margin = page.locator('[data-lf-margin-for="p3"]')
-        # While the resolved thread's reply stays open, its draft marks that entry.
+        # While the resolved thread's reply stays open, its box shows the draft, so the
+        # thread's entry wears no dot.
         expect(margin.locator('[data-lf-kinds="comment"]')).to_have_count(1)
         expect(margin.locator('[data-lf-kinds="draft"]')).to_have_count(0)
-        expect(margin.locator(".lf-unread-dot")).to_have_attribute("data-lf-drafts", "")
+        expect(margin.locator(".lf-unread-dot")).to_have_count(0)
         page.locator("#p3").click(position={"x": 10, "y": 10})
         assert not reply_is_editing(page, root)
         # Pressing away from the thread's target closes the card, while the resolved

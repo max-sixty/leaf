@@ -43,6 +43,7 @@ import {
 
 
 
+import { sameFields } from "../base/snapshot.js";
 
 /** A draft's text field: a `leaf-text` (annotations/composing/text-field.js) or a textarea. */
 
@@ -175,22 +176,23 @@ export function shownIn(ctx        ) {
   return null;
 }
 
-// How many drafts the user has put away: listed drafts (`draftsAtom`) that no open box
+// The drafts the user has put away: listed drafts (`draftsAtom`) that no open box
 // shows. A box is open while it is in the document and rendered, even when scrolled
-// out of the window. The leaf's grey dot counts these (panel/floating-panel.js), so
-// typing in a box adds no dot, and closing the box with words in it adds one. The draft
-// the user is typing in counts as open without asking `shownIn`, whose style read would
-// otherwise run in the task of the draft's first key; once focus leaves its field, the
-// count asks again. The atom holds a count rather than the list, so a box that opens or
-// closes without changing the count wakes no reader.
+// out of the window. Leaf's grey draft marks show only these, so typing in a box marks
+// nothing, and closing the box with words in it marks the draft: the leaf's dot
+// (panel/floating-panel.js), a thread's margin entry and a new comment's own entry
+// (features/annotation-inventory.js). The draft the user is typing in counts as open
+// without asking `shownIn`, whose style read would otherwise run in the task of the
+// draft's first key; once focus leaves its field, the list asks again. A list holding
+// the same drafts is the last one, so a box that opens or closes without putting a
+// draft away or taking one out wakes no reader.
 export const putAwayDraftsAtom = Atom.make((get) => {
   const drafts = get(draftsAtom);
-  if (!drafts.length) return 0;
+  if (!drafts.length) return drafts;
   get(boxesMoved);
   const writing = writingEditor(get)?.ctx;
-  return drafts.filter((draft) => draft.context !== writing && !shownIn(draft.context))
-    .length;
-});
+  return drafts.filter((draft) => draft.context !== writing && !shownIn(draft.context));
+}).pipe(Atom.withEquality(sameFields));
 
 // Reveal capabilities belong to each draft owner's registered `DraftHost`
 // (`registerDraftHost`, or `watchDraft({ resume })`). No editor node is stored as identity.

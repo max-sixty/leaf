@@ -428,11 +428,20 @@
               opens the exact source; the check saves it, and the cross or
               <kbd>Escape</kbd> discards the unsaved edit. The box keeps its size while
               editing, and these controls stay when annotations are hidden. Copy, beside
-              them, copies its Markdown. Press <kbd>⌘Z</kbd> to undo a saved edit.
+              them, copies its Markdown. Press <kbd>⌘Z</kbd> to undo a saved edit. Each
+              blank line between its blocks stands as a line of space, at rest and while
+              editing, so opening it moves no word.
             </p>
             <lf-draft id="bg-draft">
               <pre>
-Write a **different invitation** here. Try a few lines to see the editor grow.</pre>
+## Invitation
+
+Write a **different invitation** here. Try a few lines to see the editor grow.
+
+- Bring a mug
+- Meet in the hall
+
+> Doors open at nine.</pre>
             </lf-draft>
             <p id="bg-history-guide">
               <strong>Delivered</strong> means the saved edit entered an agent turn. The

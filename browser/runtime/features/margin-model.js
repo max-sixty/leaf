@@ -377,7 +377,8 @@ export const unreadIn = (items                           ) =>
 // the unread dot blue, matching the leaf.
 export const unreadOnUser = (items                           ) =>
   items.some((item) => (item.unread ?? 0) > 0 && Boolean(item.userAttention));
-// Whether any thread a reading carries holds an unsent reply or rewrite draft.
+// Whether any thread a reading carries holds a reply or rewrite draft the user put
+// away (records/draft-editors.js, `putAwayDraftsAtom`).
 export const hasDrafts = (items                           ) =>
   items.some((item) => Boolean(item.drafted));
 
@@ -392,16 +393,16 @@ const withDraft = (line              , draft         )               => {
 // that Threads paints as its status: whose turn it is; the workflow its progress
 // decoration paints while the thread waits on the agent, saying that workflow's word
 // (`workflowWord`); and its line, the thread's word wherever no such receipt says it,
-// else how many of its messages the user has not read, with Draft appended while an
-// unsent reply or edit waits. A stalled receipt, or one waiting on a dialog in the
-// terminal, paints no progress (`progressFace`), so the line says its word.
+// else how many of its messages the user has not read, with Draft appended while a
+// reply or edit the user put away waits. A stalled receipt, or one waiting on a dialog
+// in the terminal, paints no progress (`progressFace`), so the line says its word.
 export function threadMarks(thread              , agent        , hasDraft         ) {
   const attention = threadAttention(thread, agent);
   const onUser = attention?.turn === "user";
   const receipt = attention?.turn === "agent" ? attention.workflow : null;
   const unread = thread.unread.length;
   // The thread's word, said by whoever says it (`threadWord`), or Leaf's count of what
-  // it holds unread, with Draft appended while an unsent reply or edit waits.
+  // it holds unread, with Draft appended while a reply or edit the user put away waits.
   const word =
     !receipt || receipt.state === "stalled" || receipt.reason !== null
       ? threadWord(thread, agent)
@@ -423,9 +424,9 @@ export function threadMarks(thread              , agent        , hasDraft       
 }
 
 // A reading of one item says that item's own line, as a thread's says its word or its
-// unread count, plus Draft while an unsent reply or edit waits (`threadMarks`); an
-// aggregate says the turn it owes the user, else what its threads hold unread, plus
-// Draft while any thread holds an unsent reply or edit. Each line is said by whoever
+// unread count, plus Draft while a reply or edit the user put away waits
+// (`threadMarks`); an aggregate says the turn it owes the user, else what its threads
+// hold unread, plus Draft while any thread holds such a draft. Each line is said by whoever
 // says it (base/voice.js).
 export function readingContext(choice                                  ) {
   const items = choice?.items ?? [];
@@ -437,7 +438,7 @@ export function readingContext(choice                                  ) {
 }
 
 // The line a reading's name says too: a thread's, which is its word or what it holds
-// unread plus Draft while an unsent reply or edit waits (`threadMarks`), and an
+// unread plus Draft while a reply or edit the user put away waits (`threadMarks`), and an
 // aggregate's turn, unread count, or Draft. Another reading's line, such as a change's
 // offer, is said by its control.
 export const spokenContext = (choice                                  ) => {

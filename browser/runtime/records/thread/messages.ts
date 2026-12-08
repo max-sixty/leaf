@@ -88,7 +88,8 @@ import {
 import { addressableWord, tagWord } from "../../lib/element-word.js";
 import { datumLabel, visualPartLabel } from "../../readings/anchor-resolution.js";
 import { loadWidgetDependencies, warmWidgetModules } from "../widget-loader.js";
-import { draftsAtom, loadDraft } from "../drafts.js";
+import { loadDraft } from "../drafts.js";
+import { putAwayDraftsAtom } from "../draft-editors.js";
 import { draftedThreads, threadStateAtom } from "./state.js";
 import { playMotion } from "../../dom/motion.js";
 import { motionTime } from "../../lib/motion-timing.js";
@@ -311,8 +312,8 @@ export const PREVIEWED_LINE = 120;
 export const LISTED_NAME = 60;
 // Where a thread stands, as its preview says it (`threadPreview`): its word
 // (`threadWord`) and the agent's line on the work in hand, what it holds unread,
-// whether it holds an unsent draft, and how many messages it holds, each said by
-// whoever says it, less the part `said`, which what it describes already says.
+// whether it holds a draft the user put away, and how many messages it holds, each
+// said by whoever says it, less the part `said`, which what it describes already says.
 function threadStands(thread: ThreadRecord, said: Words | null, hasDraft: boolean) {
   const agent = readAtom(agentAtom);
   const attention = threadAttention(thread, agent);
@@ -355,7 +356,7 @@ export function threadPreview(
 ): Preview | null {
   const [only] = threads;
   if (!only) return null;
-  const drafts = readAtom(draftsAtom);
+  const drafts = readAtom(putAwayDraftsAtom);
   const drafted = drafts.length
     ? draftedThreads(drafts, readAtom(threadStateAtom))
     : null;

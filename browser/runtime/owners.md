@@ -174,7 +174,7 @@ where a package answers with the browser's own call instead.
 | Whether a thread stands on the page (margin entry, walk stop, current location)                       | `records/thread/replies.js` `standsOnPage`                                             |
 | The draft a thread holds: its reply box or a rewrite                                                  | `records/drafts.js` `replyContext`, `rewriteContext`, `threadDraft`                    |
 | Which message drafts hold words or a drawing, for every view of drafts                                | `records/drafts.js` `draftsAtom`                                                       |
-| The box on screen showing a draft, and how many listed drafts none shows (put away)                   | `records/draft-editors.js` `shownIn`, `putAwayDraftsAtom`                              |
+| The box on screen showing a draft, and the listed drafts none shows (put away)                        | `records/draft-editors.js` `shownIn`, `putAwayDraftsAtom`                              |
 | Which obligations a region of the page holds                                                          | `records/obligations/place.js` `readObligations`                                       |
 | The element a widget's obligation answers at                                                          | `records/obligations/place.js` `obligationSource`                                      |
 | What names the part of the page or a message a node stands in, and where a heading's part ends        | `records/thread/placement.js` `partOver`, `headingAfter`                               |

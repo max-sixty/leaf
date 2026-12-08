@@ -76,6 +76,7 @@ import { watchArrivals } from "./arrivals.js";
 import { inlineStyle, keeps, layoutPx } from "../lib/keeps.js";
 import { move } from "./dom-move.js";
 import { chromeRoot } from "../base/chrome.js";
+import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import type { Box } from "../base/box.js";
 
 type ContentStart = {
@@ -358,7 +359,7 @@ export function anchorFor(context: Node | null) {
 // part, as a box there is named (`namePart`), each written where it is made and again
 // where a revision rewrote it.
 const starts = new WeakMap<Element, ContentStart>(); // scroller → handle
-const START = "data-lf-content-start";
+const START = RUNTIME_PAINT_ATTRIBUTE.contentStart;
 function contentStart(scroller: Element) {
   const first = scroller.firstChild;
   if (
@@ -373,10 +374,7 @@ function contentStart(scroller: Element) {
   let handle = starts.get(scroller);
   if (!handle) {
     if (
-      !CSS.supports(
-        "anchor-name",
-        "attr(data-lf-content-start type(<custom-ident>))",
-      ) ||
+      !CSS.supports("anchor-name", `attr(${START} type(<custom-ident>))`) ||
       !/^(block|inline-block|flow-root|list-item)$/.test(
         getComputedStyle(scroller).display,
       ) ||

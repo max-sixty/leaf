@@ -186,24 +186,6 @@ the two axes of `oklab()` instead, which holds no hue and paints the same in all
 engines. Recheck by loading that `oklch()` declaration in the engine: the gap stands
 while it computes a hue of `none`.
 
-### Sticky boxes' own place
-
-A margin pin's seat is read against the room around its target, with a sticky box
-counted at its own place, where it stands before sticking (`stuckShift` in
-`browser/runtime/dom/geometry.js`). Only a view timeline reads that place without
-writing to the page. Installed Playwright Firefox 157.0, build 1555, had no
-`ViewTimeline` on 2026-11-05. Release Firefox 159.0 on macOS builds a `ViewTimeline` the
-same day but throws NotSupportedError on reading its `startOffset` or `endOffset`, which
-stopped each margin layout pass whose pin passed a sticky box; `stuckShift` now asks for an
-offset once and reads nothing further from timelines where it throws. In both, a sticky
-box counts where it is drawn. A pass
-made while a header inside the target is stuck down the page can then seat the pin
-where the header stands once the user scrolls back, and a later unrelated pass moves
-the pin with no input. Playwright Chromium 156.0.8078.4 (build 1248) and WebKit 27.2
-(build 2370) read the place the same way. Recheck by adding `firefox_browser` to
-`test_a_pin_by_a_sticky_header_takes_one_seat_at_every_scroll` in
-`tests/browser/margin/test_scrollers.py`.
-
 ### Highlight style inheritance
 
 Firefox and shipping Safari have no highlight inheritance (css-pseudo-4, "Cascading

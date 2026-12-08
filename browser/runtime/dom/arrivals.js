@@ -685,11 +685,10 @@ export function stopWhereItStands(box         ) {
 // no frame draws it there. The browser lays a box's content out as a scroll write
 // lands, sticky boxes, their holders' ends, transforms and nested scrollers included,
 // so a read just after is exact (Chromium 159, Firefox 159), where a model of that
-// layout needs a stuck box's own place, which Firefox can't read (geometry.js,
-// `stuckShift`). A box Leaf anchors (css-anchors.js) takes a write only at the next
-// frame (notes/browser-support.md, "A reveal of an anchored fixed box before the next
-// frame in Chromium"), so past one its anchor's holder is what to read
-// (readings/scroll-containers.js, `carrying`). `read` only reads: a write of its own would be
+// layout needs a stuck box's own place, which Firefox can't read. A box Leaf anchors
+// (css-anchors.js) takes a write only at the next frame (notes/browser-support.md,
+// "A reveal of an anchored fixed box before the next frame in Chromium"), so past one
+// its anchor's holder is what to read (readings/scroll-containers.js, `carrying`). `read` only reads: a write of its own would be
 // undone.
 //
 // Each box costs a write and a write back, a few hundredths of a millisecond with the

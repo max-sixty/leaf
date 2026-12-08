@@ -498,7 +498,6 @@ def test_a_contents_spine_maps_the_document_until_the_user_enters_it(browser, se
     )
     assert said and all(said), f"a contents row carries no words: {said}"
     expect(start).to_have_text("Migration plan for the readers already in flight")
-    expect(start).to_have_attribute("href", re.compile(r"^#lf-contents-section-0"))
     expect(start).to_have_attribute("aria-current", "location")
     expect(nav.locator(".lf-toc-markers")).to_have_css("display", "block")
     expect(labels).to_have_css("opacity", "0")
@@ -782,21 +781,18 @@ def test_a_contents_spine_maps_the_document_until_the_user_enters_it(browser, se
     assert any(0 < position < destination for position in frames), frames
     assert all(left <= right for left, right in pairwise(frames)), frames
 
-    start_href = start.get_attribute("href")
-    assert start_href is not None
     # At the document's end the sidebar has ended, and the map has scrolled up with it.
+    # The start row brings the document's title back into view.
+    title = page.locator("main h1")
+    assert title.evaluate("node => node.getBoundingClientRect().bottom") < 0
     start.scroll_into_view_if_needed()
     start_box = start.bounding_box()
     assert start_box is not None
     page.mouse.move(start_box["x"] + 4, start_box["y"] + 4)
     expect(labels).to_have_css("opacity", "1")
     page.mouse.click(start_box["x"] + 60, start_box["y"] + start_box["height"] / 2)
-    expect(page).to_have_url(re.compile(rf"{re.escape(start_href)}$"))
     scroll_settled(page)
-    assert (
-        page.locator(start_href).evaluate("node => node.getBoundingClientRect().top")
-        < 150
-    )
+    assert 0 <= title.evaluate("node => node.getBoundingClientRect().top") < 150
 
     page.evaluate("document.scrollingElement.scrollTo({top: 0, behavior: 'instant'})")
     prepare_box = prepare.bounding_box()
@@ -919,16 +915,16 @@ def test_a_contents_spine_maps_the_document_until_the_user_enters_it(browser, se
     page.mouse.move(prepare_box["x"] + 4, prepare_box["y"] + 4)
     expect(labels).to_have_css("opacity", "1")
     expect(labels).to_have_css("transition-duration", "0s")
+    page.evaluate("document.scrollingElement.scrollTo({top: 1e6, behavior: 'instant'})")
+    scroll_settled(page)
     start.scroll_into_view_if_needed()
     start_box = start.bounding_box()
     assert start_box is not None
     page.mouse.move(start_box["x"] + 4, start_box["y"] + 4)
+    assert title.evaluate("node => node.getBoundingClientRect().bottom") < 0
     page.mouse.click(start_box["x"] + 60, start_box["y"] + start_box["height"] / 2)
-    expect(page).to_have_url(re.compile(rf"{re.escape(start_href)}$"))
-    assert (
-        page.locator(start_href).evaluate("node => node.getBoundingClientRect().top")
-        < 150
-    )
+    scroll_settled(page)
+    assert 0 <= title.evaluate("node => node.getBoundingClientRect().top") < 150
     page.close()
 
     # The spine appears under a mouse alone, so a wide touch screen, where nothing

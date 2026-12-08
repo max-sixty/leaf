@@ -72,6 +72,11 @@ def test_linked_images_zoom_and_return_to_the_report(browser, serve, tmp_path, o
         held.pop().continue_()
         fitted = viewer.locator("img.pswp__img")
         expect(fitted).to_be_visible()
+        # The image arrives with no frame of the page's own pending, and still names
+        # the key that zooms it once the button stands enabled.
+        zoom = viewer.get_by_role("button", name="Zoom to actual size", exact=True)
+        expect(zoom).to_be_enabled()
+        expect(zoom).to_have_attribute("aria-keyshortcuts", "z")
         stage = viewer.locator(".lf-media-viewer-stage").bounding_box()
         box = fitted.bounding_box()
         assert box["y"] >= stage["y"] + 16

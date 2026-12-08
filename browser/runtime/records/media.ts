@@ -231,9 +231,12 @@ function showZoom(enlarged: boolean) {
   keepsText(viewerZoom, enlarged ? "Fit" : "100%");
   keeps(viewerZoom, "aria-label", enlarged ? "Fit image" : "Zoom to actual size");
 }
+// The button's availability is painted before the atom moves, since the key reading
+// that hears the atom reads the button's `aria-disabled` as it stands then, and nothing
+// reads it again when only the attribute changes.
 const setZoomable = (next: boolean) => {
-  zoomable.set(next);
   keeps(viewerZoom, "aria-disabled", next ? null : "true");
+  zoomable.set(next);
 };
 setZoomable(false);
 const readZoom = (slide: PhotoSwipe["currSlide"]) =>

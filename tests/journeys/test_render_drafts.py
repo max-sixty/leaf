@@ -311,7 +311,7 @@ def test_an_empty_draft_survives_reload_and_a_live_revision(browser, serve):
     # A 503 cannot say whether the server appended before its answer was lost. Keep
     # the one saved gesture visibly pending and its draft recoverable; reopening the
     # editor would invite a second gesture while this attempt is still retrying.
-    expect(draft).to_have_attribute("aria-busy", "true")
+    expect(draft.locator(".lf-draft-face")).to_have_attribute("aria-busy", "true")
     expect(draft.locator("leaf-text")).to_have_count(0)
     expect(draft.locator(".lf-draft-body")).to_have_text("")
     assert stored_draft_text(page, "edit:draft-ops") == ""

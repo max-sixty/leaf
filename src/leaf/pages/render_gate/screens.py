@@ -27,11 +27,18 @@ capture would draw the floating panel in the wrong place."""
 
 import shutil
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
+from leaf.base.findings import Finding
 from leaf.base.state import page_key, state_home
 from leaf.pages.render_gate.readings import SWEEP_WIDTHS, settle_at
-from leaf.pages.render_gate.scheme import stand_in_other_leaves
+from leaf.pages.render_gate.scheme import (
+    answer_reports,
+    collect_page_errors,
+    stand_in_other_leaves,
+    unready_finding,
+)
 from leaf.source.render_checks import (
     PageNotReady,
     asked_again,
@@ -47,11 +54,22 @@ PHONE = {"width": 390, "height": 844}
 MOST_SCREENS = 8
 
 
+class ScreenFailed(Exception):
+    """A page that failed when opened for a screen; `findings` say how, each in words
+    that name which screens it was opened for."""
+
+    def __init__(self, findings: list[Finding]):
+        super().__init__(findings)
+        self.findings = findings
+
+
 def _open(browser, url: str, viewport: dict, phone: bool):
     """A context and its page, ready at `viewport`, opened as a phone where `phone`.
-    A page that is not ready there raises `PageNotReady`, whose words say which
-    screens it was opened for. The render reading found the page ready at the desktop
-    window, so its author needs to know where it was not."""
+    A page that is not ready there, or that reports an error on its way to ready, as
+    a widget whose module fails only on a phone does, raises `ScreenFailed`. The render
+    reading found the page ready and quiet at the desktop window, so its author needs
+    to know where it was not."""
+    which = "phone" if phone else "desktop"
     context = open_render_context(
         browser,
         viewport=viewport,
@@ -62,16 +80,41 @@ def _open(browser, url: str, viewport: dict, phone: bool):
     )
     stand_in_other_leaves(context)
     page = open_render_page(context)
+    # As the render reading does, the page's own reports are heard on the console
+    # and answered here, so neither they nor a bookkeeping post reach the page's log.
+    answer_reports(page)
+    errors: list[Finding] = []
+    collect_page_errors(page, errors)
     page.goto(asked_again(url))
     try:
         wait_until_ready(page, fixed_server=True)
         start_near_work(page, fixed_server=True)
     except PageNotReady as error:
         context.close()
-        which = "phone" if phone else "desktop"
-        raise PageNotReady(
-            error.stage, f"opened for the {which} screens, {error}"
+        raise ScreenFailed(
+            [
+                unready_finding(
+                    PageNotReady(
+                        error.stage, f"opened for the {which} screens, {error}"
+                    )
+                )
+            ]
         ) from error
+    if errors:
+        context.close()
+        raise ScreenFailed(
+            [
+                replace(
+                    found,
+                    values={
+                        **found.values,
+                        "text": f"opened for the {which} screens, "
+                        + found.values["text"],
+                    },
+                )
+                for found in errors
+            ]
+        )
     rendered(page)
     return context, page
 
@@ -153,8 +196,8 @@ def save_screens(
 ) -> tuple[Path, list[tuple[Path, str]]]:
     """Save the screens for `reading`'s page, replacing the last check's, with the
     desktop and wide screens at the `desktop` window's height; return their directory
-    and each file with what it shows. Raises `PageNotReady` where the page is not
-    ready when opened for a screen (`_open`)."""
+    and each file with what it shows. Raises `ScreenFailed` where the page fails when
+    opened for a screen (`_open`)."""
     final = screens_dir(page_dir)
     final.parent.mkdir(exist_ok=True)
     # A raise while taking the screens removes this directory as the block ends.

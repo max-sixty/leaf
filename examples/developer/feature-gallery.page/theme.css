@@ -125,6 +125,13 @@
    * (widgets/lf-conversation-workspace.js) each stand at a fixed height, inside which
    * their lists and reader scroll on their own, as a mail client's panes do. The live
    * samples that hold them import this sheet. */
+  /* The shortcut sample (widgets/lf-shortcut-note.js) takes Tab itself, so it stands as
+   * a block: an inline box's ring would wrap only its line and run under the taller
+   * button and field. */
+  lf-shortcut-note {
+    display: block;
+  }
+
   lf-thread-inbox {
     display: block;
     height: 480px;

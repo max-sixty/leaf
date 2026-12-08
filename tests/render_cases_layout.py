@@ -923,12 +923,11 @@ FOCUS_IN_PAGE = """() => {
 # The page as a press leaves it. The runtime's paint (`RUNTIME_PAINT_ATTRIBUTE`,
 # base/page-paint.js), such as where the pointer rests, the marks Leaf has a box draw
 # round itself and the room it reads for them, is read from the runtime's own list, as
-# source snapshots read it. The element marks' attributes (visual-mark-paint.js) and the
-# generated binding seat are not authored state either, so none belongs in this reading.
+# source snapshots read it. The generated binding seat is not authored state either, so
+# neither belongs in this reading.
 PAGE_MARKUP = r"""async () => {
   const {RUNTIME_PAINT_ATTRIBUTE} = await import("/runtime/base/page-paint.js");
-  const paints = [...Object.values(RUNTIME_PAINT_ATTRIBUTE), "data-lf-mark",
-                  "data-lf-projected-mark"];
+  const paints = Object.values(RUNTIME_PAINT_ATTRIBUTE);
   return [...document.body.children]
     .filter((n) => !n.classList.contains("lf-chrome"))
     .map((n) => {

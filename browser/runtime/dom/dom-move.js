@@ -17,23 +17,13 @@
  * iframe still reloads there. The return value matches insertBefore, including when
  * inserting a fragment. */
 import { isElement } from "../lib/shadow-tree.js";
+import { holdFocus } from "./focus-holds.js";
+import { watchCurrentLocationIn } from "./focus.js";
 
 
 
-
-
-
-
-
-
-
-// Leaf installs its focus accounting; native placement also works without a runtime.
-let focusOwner                   = null;
-export const installMoveFocus = (owner           ) => {
-  focusOwner = owner;
-};
-// Leaf installs its selection writer (native-selection.js) at boot (leaf.js); off
-// Leaf a move leaves a selection inside a moved node reset, as the browser does.
+// Leaf installs its selection writer (native-selection.js) at boot (leaf.js); until
+// then a move leaves a selection inside a moved node reset, as the browser does.
 let selectionOwner                         = null;
 export const installMoveSelection = (owner                 ) => {
   selectionOwner = owner;
@@ -51,14 +41,14 @@ export function move                (
     return node;
   // A retained move can enter another shadow root without a focus event. Subscribe
   // before placement, so connectedMoveCallback and the caller's next move are heard.
-  if (parent.isConnected) focusOwner?.watch(parent.getRootNode());
+  if (parent.isConnected) watchCurrentLocationIn(parent.getRootNode());
   if (
     parent.moveBefore &&
     node.getRootNode({ composed: true }) === parent.getRootNode({ composed: true })
   )
     parent.moveBefore(node, before);
   else {
-    const restore = isElement(node) ? focusOwner?.hold(node) : null;
+    const restore = isElement(node) ? holdFocus(node) : null;
     parent.insertBefore(node, before);
     restore?.();
   }

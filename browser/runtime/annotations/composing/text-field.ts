@@ -29,48 +29,30 @@
  * draft's last line leaves it too, and leaves the indented code a body reads
  * (field-editor-motion.js, `leaveCode`).
  *
- * A field that edits words where they are shown, as a draft's does over its prose, names
- * the element that shows them (`facesOf`) and draws them in that display's faces
- * instead of the message's: each heading, code block and table in the type, padding and
- * indent the page gives it there, each quote's inset, and the display's gap between two
- * outermost blocks in place of the blank line that parts them in the source, so no
- * word moves as the editor opens (browser/AGENTS.md, "Editing something keeps it where
- * it stood and as it read"). Such a display is a Markdown body, which reads as a file,
- * so the field draws a line break inside a paragraph as a space, and Return among a
- * paragraph's words writes a hard break, which the body draws as a line too
- * (field-editor-preview.js, `joints`; field-editor-blocks.js, `newLine`).
+ * A field that edits words where they are shown, as a draft's does over its body, is
+ * marked `file`, before its editor builds: its words read as the Markdown file the
+ * body shows, so it draws a line break inside a paragraph as a space, and Return among
+ * a paragraph's words writes a hard break, which the body draws as a line too
+ * (field-editor-preview.js, `joints`; field-editor-blocks.js, `newLine`). It draws each heading at its level's size and a
+ * table in the table's type, as the body's reading face does (prose-face.css), and a
+ * quote and a code block at the theme's insets, as the body does (rendered.css).
  *
- * Every blank line shows. In a run of them between two blocks, the first and last lines
- * stand as the gaps around a paragraph and the rest as its lines (field-editor-faces.js,
- * `standBlocks`). So each Return shows a line, and Return on a blank line or before a
- * paragraph's first words leaves the caret with a blank line on each side, where the
- * words typed next stand as a paragraph of their own (`newLine`). Words typed after one
- * Return move nothing. After two or more, the line above them becomes a gap, and the
- * words below rise by a line less a gap. The display draws a run as one gap, so an
- * owner saves it as one blank line (`valueToSave`) and the words reopen where they
- * read. A source written with a run opens with the run's lines drawn, which moves the
- * words below it down; an agent rarely writes one, and the user takes the move in at a
- * glance. The user chose this for how dependable it is: a line's height follows from
- * the words alone, so no caret move, click or selection lays a run out again.
- * Rejected: one gap shared among a run's lines, which showed nothing for a Return
- * between paragraphs until a word was typed, and then opened the gap under it; a run
- * drawn as lines only while the caret stands in it, whose lines moved as the caret came
- * and went, so a click could land on a moving line. A ¶ on each line saving drops would
- * add a widget beside those lines, and can join this rule later.
- *
- * The cascade answers what those faces are: as the editor builds, and when its width
- * changes, an empty copy of that element holding one of each block stands hidden
- * beside the field, where the page's own rules and density reach it, and is read and
- * removed in the same task. The rules it yields go in a sheet of the field's own, which
- * the classes of the lines and of the quotes' boxes name, so the field draws nothing
- * differently without one. A list's inner gaps, a quote's inner blocks, a rule, a code
- * fence's lines and a table keep the source's lines. So does a setext heading's
- * underline, for which the display draws no line, so opening the editor over one moves
- * the words below it down a line; a draft rarely holds one. Rejected: rules the theme
- * states for each element also stated for parts the field exposes, which can set type
- * but not the gaps, since CodeMirror measures a line without its margins and a gap
- * collapses two blocks'; and a style attribute on each line, which CodeMirror writes
- * again on every redraw.
+ * Every line of the source is a row, and every blank line a row of the words' height,
+ * so each Return shows a line, and Return on a blank line or before a paragraph's
+ * first words leaves the caret with a blank line on each side, where the words typed
+ * next stand as a paragraph of their own (`newLine`). The user chose this for how
+ * dependable it is: a line's height follows from the words alone, so no caret move,
+ * click or selection lays a run out again. A body the field edits in place draws its
+ * blocks by the same rule: a line of space for each source line it draws nothing for,
+ * such as a blank line, a link's definition or a setext heading's underline, which
+ * the field draws as a row of the words' height, a definition one row tall until the
+ * caret comes to it, and touching where there is none (lib/markdown.js,
+ * `data-lf-gap` and `data-lf-trail`; draft.css). So the field has no gap to imitate
+ * and no word moves as it opens (browser/AGENTS.md, "Editing something keeps it where
+ * it stood and as it read"). The body's own rules
+ * hold its spacing against the page's; a page rule on its blocks' type, such as
+ * `h2 { font-size: 2rem }`, reaches the body and not the field, so the words move by
+ * the difference as the field opens.
  *
  * Focus is the field's own, as a textarea's is. `focus()` puts the user in the words
  * with the caret where it stood, `blur()` takes them out, and a press anywhere in the
@@ -202,7 +184,6 @@ import { moveScrollerBy } from "../../dom/scrolling.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { afterPresentation } from "../../readings/presentation.js";
 import { loadFieldEditor } from "./field-editor.js";
-import { readFaces } from "./field-editor-faces.js";
 import { differing } from "./field-editor-reading.js";
 import { inputs } from "../../base/inputs.js";
 import { holdRendering } from "../../base/rendering.js";
@@ -250,12 +231,10 @@ sheet.replaceSync(`
   .cm-editor .cm-content.cm-lineWrapping { white-space: pre-wrap; }
   /* CodeMirror's caret stops beside a widget hang from the text's top, which stands
      above a line set tighter than its type, as a heading's is, and would make that
-     line taller than the heading it draws, and are no taller than a line, so a blank
-     line standing as a gap shorter than its type (\`standBlocks\`) keeps the gap's
-     height beside a container's inset. The field's caret is the platform's. The stop
-     is CodeMirror's internal image (\`cm-widgetBuffer\`, 1em tall in 6.44.2), so
-     recheck these rules when CodeMirror changes it. */
-  .cm-widgetBuffer { vertical-align: top; max-block-size: 1lh; }
+     line taller than the heading it draws. The field's caret is the platform's. The
+     stop is CodeMirror's internal image (\`cm-widgetBuffer\`, 1em tall in 6.44.2), so
+     recheck this rule when CodeMirror changes it. */
+  .cm-widgetBuffer { vertical-align: top; }
   /* The placeholder is a layer under the words, as a textarea's is, never content in
      the line: a widget in an empty line is what the platform would draw the caret
      against. Both layers share one grid cell, inside the host's padding. */
@@ -282,8 +261,8 @@ sheet.replaceSync(`
   :host(:state(end-held)) .lf-field-placeholder { z-index: 1; }
   /* The trailing action's room, on every line. */
   .lf-field { padding-inline-end: var(--lf-field-end-room); }
-  /* A draft wears the sent message's faces, or where it stands in place, those its
-     display gives each block (\`standBlocks\`), written on its lines over these. Strong,
+  /* A draft wears the sent message's faces, or where it stands in place, the reading
+     face its body wears (below). Strong,
      emphasis and strikethrough are the elements themselves, which the platform dresses
      here as it does in the message; the rest read the theme's tokens, since its element
      rules stop at this root. A heading is bold, as the platform draws one, at the size
@@ -301,6 +280,17 @@ sheet.replaceSync(`
     background: var(--lf-code-inline-bg); border-radius: var(--lf-r-s);
     padding: var(--lf-code-inline-pad); box-decoration-break: slice; }
   .lf-md-heading { font-weight: bold; }
+  /* A file field's heading stands at its level's size and a table at the table's, as
+     the body it edits draws them (prose-face.css, \`h1\`, \`table\`). A message's
+     heading is bold at its words' size. */
+  :host([file]) {
+    & .lf-md-h1 { font-size: var(--lf-t-1); line-height: 1.16; letter-spacing: -0.014em; }
+    & .lf-md-h2 { font-size: var(--lf-t-2); line-height: 1.25; letter-spacing: -0.008em; }
+    & .lf-md-h3 { font-size: var(--lf-t-3); line-height: 1.3; }
+    & .lf-md-h5 { font-size: 0.83em; }
+    & .lf-md-h6 { font-size: 0.67em; }
+    & .lf-md-table { font-size: var(--lf-t-5); }
+  }
   .lf-md-link { color: var(--lf-accent); text-decoration: underline var(--lf-link-underline);
     text-underline-offset: var(--lf-link-underline-offset); }
   /* A quote and a list item are boxes around their lines (field-editor-preview.js, \`box\`), as
@@ -362,7 +352,7 @@ sheet.replaceSync(`
     --lf-table-edge: max(var(--lf-focus-ring-room), var(--lf-raise-1-blur)); }
   .cm-line.lf-md-table-row { display: grid; grid-template-columns: subgrid;
     grid-column: 1 / -1; line-height: 1.5; }
-  .lf-md-cell { padding: 8px 14px; overflow-wrap: normal; word-break: normal;
+  .lf-md-cell { padding: 8px var(--lf-cell-inset); overflow-wrap: normal; word-break: normal;
     border-block-end: 1px solid var(--lf-rule); }
   .lf-md-cell:first-child { padding-inline-start: var(--lf-table-edge); }
   .lf-md-cell-end { padding-inline-end: var(--lf-table-edge); }
@@ -386,6 +376,9 @@ sheet.replaceSync(`
   .cm-line.lf-md-table-rule.lf-md-shown { border-block-end-color: transparent; }
   .cm-line.lf-md-table-rule.lf-md-editing { line-height: normal; white-space: pre-wrap;
     overflow-wrap: anywhere; }
+  /* A line of words the body draws as space stands one row tall, cut at the field's
+     edge, until the caret comes to it (field-editor-preview.js, \`decorate\`). */
+  .cm-line.lf-md-one-row { white-space: pre; contain: inline-size; }
   /* A rule's line is the sent hr, a line tall with its stroke through the middle
      (prose-face.css, \`.lf-msg-body hr\`), its source on that line under the caret, so
      reaching it moves nothing (browser/AGENTS.md, "The page holds still under the
@@ -404,15 +397,12 @@ sheet.replaceSync(`
      where a fence's container or the draft ends it, where code shares its opening line
      and at both ends of an indented block, takes that padding on the code's own line
      instead. */
-  .cm-line.lf-md-code-pad-start { --lf-above-code: var(--lf-code-line); }
-  .cm-line.lf-md-code-pad-end { --lf-below-code: var(--lf-code-line); }
-  /* A line's room above and below is the room the display leaves between its row and
-     the next (\`standBlocks\`) and a code block's padding, which a code line's wrap
+  .cm-line.lf-md-code-pad-start { --lf-pre-line-above: var(--lf-code-line); }
+  .cm-line.lf-md-code-pad-end { --lf-pre-line-below: var(--lf-code-line); }
+  /* A line's room above and below is a code block's padding, which a code line's wrap
      marks stand past (marks.css, \`[data-lf-pre-line]\`). */
   .cm-line {
-    --lf-pre-line-above: calc(var(--lf-room-above, 0px) + var(--lf-above-code, 0px));
-    --lf-pre-line-below: calc(var(--lf-room-below, 0px) + var(--lf-below-code, 0px));
-    padding-block: var(--lf-pre-line-above) var(--lf-pre-line-below); }
+    padding-block: var(--lf-pre-line-above, 0px) var(--lf-pre-line-below, 0px); }
 `);
 
 type FieldEditor = Awaited<ReturnType<typeof loadFieldEditor>>;
@@ -496,28 +486,12 @@ class LeafText extends HTMLElement {
   // a new, empty set while the host still matches the old one's states
   // (notes/browser-support.md, "A custom state set's own contents in WebKit").
   #states = this.attachInternals().states;
-  /** The element whose blocks a field editing words where they are shown shows them
-   * as, such as a draft's prose; unset, the field draws a sent message's faces. */
-  facesOf: HTMLElement | null = null;
-  // The rules that draw the words in its blocks' faces (`readFaces`), as last read.
-  #faces = new CSSStyleSheet();
-  #facesRead = "";
-  #readFaces() {
-    if (!this.facesOf?.isConnected || !this.isConnected) return;
-    const rules = readFaces(this, this.facesOf);
-    if (rules === this.#facesRead) return;
-    this.#facesRead = rules;
-    this.#faces.replaceSync(rules);
-  }
   #placeholderLayer = document.createElement("div");
   #placeholderText = document.createTextNode("");
   #end = document.createElement("slot");
   #frame = document.createElement("div");
   #readOnly = false;
   #sizes = sizeObserver(() => {
-    // A new width can set the display's blocks in other faces, as a heading sized to
-    // its container's width is.
-    this.#readFaces();
     const content = this.#content;
     if (content.kind === "view" && content.view.hasFocus)
       content.view.requestMeasure({
@@ -802,7 +776,7 @@ class LeafText extends HTMLElement {
       returned: () => this.#returned(),
       oneLine: () => this.#oneLine,
       // Words edited where a Markdown body shows them read as that body does.
-      message: () => this.facesOf === null,
+      message: () => !this.hasAttribute("file"),
       // The caret counts toward the corner only while it shows.
       focused: () => this.#measureOverflow(),
       revealed: (view, pos) => moveScrollerBy(this, this.#rowTravel(module, view, pos)),
@@ -880,7 +854,7 @@ class LeafText extends HTMLElement {
     // A tab stop, as a textarea is: delegation already stops Tab in the words, and a
     // host reading -1 is one every stop-counting walk would miss.
     if (!this.hasAttribute("tabindex")) this.tabIndex = 0;
-    this.#root.adoptedStyleSheets = [sheet, this.#faces, marksSheet];
+    this.#root.adoptedStyleSheets = [sheet, marksSheet];
     if (this.#length) this.#build();
     else this.#describe();
     this.#paintEmpty();
@@ -933,9 +907,6 @@ class LeafText extends HTMLElement {
     if (this.#composing) return;
     if (this.#content.kind === "draft" && this.#root.activeElement === this.#rest)
       this.#readRest(this.#content.draft);
-    // A field that stands where its words are shown takes their faces from there, read
-    // as the editor builds: the field is in place, and nothing has drawn its words yet.
-    this.#readFaces();
     const module = editor;
     const view = new module.LeafEditorView({
       root: this.#root,
@@ -1099,18 +1070,6 @@ class LeafText extends HTMLElement {
 
   get value(): string {
     return this.#text;
-  }
-
-  /** The words as an owner that shows them in `facesOf` saves them: each run of blank
-   * lines between two blocks written as one, as the display draws it (field-editor.js,
-   * `oneLinePerGap`). Until the editor has built, the field draws no gaps, and these are
-   * the words as they stand. */
-  get valueToSave() {
-    const content = this.#content;
-    if (content.kind === "draft") return content.draft.text;
-    return content.module.oneLinePerGap(
-      content.kind === "view" ? content.view.state : content.state,
-    );
   }
 
   edit(text: string) {

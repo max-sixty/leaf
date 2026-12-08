@@ -15,10 +15,7 @@
  *
  * Rejected: the host answering `isContentEditable`, which reveal.js asks of the focused
  * element but a check by tag or selector never does, and a page that checks nothing
- * hears every key regardless.
- *
- * Dependency-free, so a document without Leaf's dispatcher can still keep its field's
- * keys out of the surrounding page. */
+ * hears every key regardless. */
 
 const readers: Set<(event: KeyboardEvent) => void> = new Set();
 export const readLeavingKeys = (read: (event: KeyboardEvent) => void) =>

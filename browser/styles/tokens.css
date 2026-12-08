@@ -1,8 +1,6 @@
 /* The theme's tokens: the custom properties Leaf's interface, its widgets and its
  * packages read for colour, type, spacing, size and motion. base.css imports them for
- * every Leaf page, and portable.css carries them to a page without Leaf, so a widget
- * reading `var(--lf-ink)` resolves the same on either; each page or theme restates
- * what it wants changed.
+ * every Leaf page; each page or theme restates what it wants changed.
  *
  * Every name starts with `--lf-`, so none meets a name a page or its framework coins
  * (`leaf-css/property-prefix`). The ones a page, theme or package may rely on
@@ -445,8 +443,8 @@
      boxes that hold them as drawn. The viewBox scales words and shapes together. */
   --lf-drawing-size: 11.5px;
   --lf-drawing-small-size: 10px;
-  /* Inline code, a quote, a code block's inset, a list's inset and a link, as the
-     element rules below draw them. They are tokens because the composer draws a draft
+  /* Inline code, a quote, a code block's inset, a list's inset, a table cell's inset and
+     a link, as the element rules below draw them. They are tokens because the composer draws a draft
      in the same faces (runtime/annotations/composing/text-field.js), inside a shadow root those
      rules cannot reach, so each construct reads in the draft the way it will in the
      sent message. */
@@ -458,6 +456,7 @@
   --lf-quote-inset: 18px;
   --lf-pre-inset: 14px;
   --lf-list-inset: 24px;
+  --lf-cell-inset: 14px;
   --lf-link-underline: color-mix(in srgb, var(--lf-accent) 35%, transparent);
   --lf-link-underline-offset: 2px;
   --lf-serif: Charter, "Bitstream Charter", "Iowan Old Style", Georgia, ui-serif, serif;
@@ -1002,6 +1001,12 @@
 html:not([data-lf-live]) {
   --lf-head-room: 0px;
   --lf-foot-room: 0px;
+}
+/* A narrow screen sets a table's cells closer, in the page and in a draft's field. */
+@media screen and (width <= 40rem) {
+  :root {
+    --lf-cell-inset: 8px;
+  }
 }
 /* The other half of --lf-aim-floor and --lf-entry-floor, and the whole of what a coarse pointer
    changes about how small a control, or the words typed in one, may be, with the room

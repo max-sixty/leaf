@@ -134,7 +134,7 @@ where a package answers with the browser's own call instead.
 | The element an id names: the page's, else one an agent's message keeps, drawn or not                  | `records/thread/messages.js` `addressableAt`                                           |
 | This page's URL with a fragment naming an element, or a widget's key                                  | `base/anchor-coordinate.js` `fragmentUrl`                                              |
 | The address a heading's link names                                                                    | `records/heading-links.js` `headingAddress`                                            |
-| The language a file path means                                                                        | `base/language-paths.js` `langForPath`, from the registry's `$languages`               |
+| The language a file path means                                                                        | `state/registry.js` `langForPath`, from the registry's `$languages`                    |
 | The attributes that bind a widget's input, which `host/data.js` asks to tell whether markup sets one  | `state/registry.js` `bindingAttributes`                                                |
 | Whether an element's body is one `<pre>` holding text, by its declared `content`                      | `state/registry.js` `bodyIsData`, `DATA_CONTENT`                                       |
 | Paint on the next frame, or watch a size                                                              | `lib/frame-pass.js` `nextRender`, `nextFrame`, `sizeObserver` (_lint_)                 |
@@ -174,7 +174,7 @@ where a package answers with the browser's own call instead.
 | Whether a thread stands on the page (margin entry, walk stop, current location)                       | `records/thread/replies.js` `standsOnPage`                                             |
 | The draft a thread holds: its reply box or a rewrite                                                  | `records/drafts.js` `replyContext`, `rewriteContext`, `threadDraft`                    |
 | Which message drafts hold words or a drawing, for every view of drafts                                | `records/drafts.js` `draftsAtom`                                                       |
-| The box on screen showing a draft, and how many listed drafts none shows (put away)                   | `records/draft-editors.js` `shownIn`, `putAwayDraftsAtom`                              |
+| The box on screen showing a draft, and the listed drafts none shows (put away)                        | `records/draft-editors.js` `shownIn`, `putAwayDraftsAtom`                              |
 | Which obligations a region of the page holds                                                          | `records/obligations/place.js` `readObligations`                                       |
 | The element a widget's obligation answers at                                                          | `records/obligations/place.js` `obligationSource`                                      |
 | What names the part of the page or a message a node stands in, and where a heading's part ends        | `records/thread/placement.js` `partOver`, `headingAfter`                               |

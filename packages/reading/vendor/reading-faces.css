@@ -417,8 +417,8 @@
  *
  * Consumed at build time (`build/styles.mjs`) by the bundled `ui` and `reading` theme
  * packages, and composed directly by `layer.py` into `DRAWN_TEXT` (thread transcripts,
- * rendered Markdown, and `lf-text-document` Markdown previews) in `lf-base`, `lf-shadow`,
- * and `portable.css`. Each consumer wraps these rules in `@layer lf-reading-face` and
+ * rendered Markdown, and `lf-text-document` Markdown previews) in `lf-base` and
+ * `lf-shadow`. Each consumer wraps these rules in `@layer lf-reading-face` and
  * its own `@scope` boundary; `ui` projects bare `pre` onto `pre:has(> code)` so plain
  * ASCII `<pre>` blocks keep their columns outside `reading-prose`.
  *
@@ -643,7 +643,7 @@ th[scope="row"] > :only-child > :is(code, samp):only-child {
 
 th,
 td {
-  padding: 8px 14px;
+  padding: 8px var(--lf-cell-inset);
   border-bottom: 1px solid var(--lf-rule);
   vertical-align: top;
   --lf-block-frame: 1;
@@ -653,13 +653,6 @@ td {
 th:where(:not([align])),
 td:where(:not([align])) {
   text-align: start;
-}
-
-@media screen and (width <= 40rem) {
-  th,
-  td {
-    padding-inline: 8px;
-  }
 }
 
 tr > :first-child {

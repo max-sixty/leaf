@@ -232,8 +232,8 @@ const isReloadNavigation = (): boolean => {
 };
 
 const storedOpen = (holderId: string): string | null => {
-  if (!holderId || typeof window === "undefined") return null;
-  return window.lfStorage?.tabStore?.get(`lf-open:${holderId}`) ?? null;
+  if (!holderId) return null;
+  return window.lfStorage.tabStore.get(`lf-open:${holderId}`);
 };
 
 function resolveInitialPanel(

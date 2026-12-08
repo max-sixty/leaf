@@ -148,6 +148,7 @@ import {
   renderedUnder,
 } from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
+import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { setScroll } from "../dom/arrivals.js";
 
 
@@ -385,7 +386,8 @@ function seesWhole(
 // Whether the user is on `where` or inside it, so it wears its ring and is measured out
 // to the ring's room (see the header).
 const ringed = (where             ) =>
-  where instanceof Element && where.matches(":focus-within, [data-lf-focus-within]");
+  where instanceof Element &&
+  where.matches(`:focus-within, [${RUNTIME_PAINT_ATTRIBUTE.focusWithin}]`);
 
 // `ringed` measures it out to its ring's room before the user is on it, for a choice of
 // where focus will land made before it arrives (margin-roving.js, `seenRows`).

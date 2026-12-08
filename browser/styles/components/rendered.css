@@ -39,9 +39,10 @@
    card supplies its editor's vertical inset; retaining its viewport never changes
    these rules.
    Paragraphs keep the editor's whitespace, and a Markdown message's blocks the blank
-   lines between them (below), through send, replies and reopening. */
+   lines between them (below), through send, replies and reopening. A field editing a
+   Markdown body in place (`file`) keeps the theme's insets, as the body does. */
 .lf-msg-body,
-leaf-text {
+leaf-text:not([file]) {
   --lf-quote-inset: 10px;
   --lf-pre-inset: 10px;
 }
@@ -163,12 +164,11 @@ leaf-text.lf-fab-input,
     calc(var(--lf-code-line) - var(--lf-text-scroll-clearance));
 }
 /* A message written in Markdown stands its blocks as the draft it was typed in showed
-   them: a line apart for each blank line the source left before one, and touching
-   where it left none, as a list typed under its first line or an item under the
-   last. The renderer counts those lines (lib/markdown.js, `data-lf-gap`); HTML an agent
-   wrote carries none (below). A fence's count stands
-   on its code. A line is the message's, computed where the text starts, since code
-   sets a shorter one of its own. */
+   them: a line apart for each blank line the source left before one, up to three, and
+   touching where it left none, as a list typed under its first line or an item under
+   the last. The renderer counts those lines (lib/markdown.js, `data-lf-gap`); HTML an
+   agent wrote carries none (below). A line is the message's, computed where the text
+   starts, since code sets a shorter one of its own. */
 @property --lf-msg-line {
   syntax: "<length>";
   inherits: true;
@@ -177,25 +177,17 @@ leaf-text.lf-fab-input,
 .lf-msg-text {
   --lf-msg-line: 1lh;
 }
-.lf-msg-text :is([data-lf-gap], pre:has(> [data-lf-gap])) {
-  margin-block: 0;
+.lf-msg-text [data-lf-gap] {
+  margin-block: calc(min(attr(data-lf-gap type(<integer>), 0), 3) * var(--lf-msg-line))
+    0;
 }
 .lf-msg-text blockquote[data-lf-gap] {
   padding-block: 0;
 }
-.lf-msg-text :is([data-lf-gap="1"], pre:has(> [data-lf-gap="1"])) {
-  margin-block-start: var(--lf-msg-line);
-}
-.lf-msg-text :is([data-lf-gap="2"], pre:has(> [data-lf-gap="2"])) {
-  margin-block-start: calc(2 * var(--lf-msg-line));
-}
-.lf-msg-text :is([data-lf-gap="3"], pre:has(> [data-lf-gap="3"])) {
-  margin-block-start: calc(3 * var(--lf-msg-line));
-}
 /* A block of HTML an agent wrote stands a line below what it follows, as the blank line
    it is written after would stand a Markdown block, so a table between two paragraphs
    stands as far from each. */
-.lf-msg-text > :not([data-lf-gap], pre:has(> [data-lf-gap]), :first-child) {
+.lf-msg-text > :not([data-lf-gap], :first-child) {
   margin-block-start: var(--lf-msg-line);
 }
 

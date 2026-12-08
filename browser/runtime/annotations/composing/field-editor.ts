@@ -20,18 +20,12 @@
 import { leafEditorView } from "../editor-view.js";
 import { loadMarkdown } from "../../lib/markdown.js";
 import { createFieldReading, differing } from "./field-editor-reading.js";
-import { oneLinePerGap as collapseBlankGaps } from "./field-editor-faces.js";
 import { createFieldPreview } from "./field-editor-preview.js";
 import { createFieldDeletion } from "./field-editor-deletion.js";
 import { createFieldBlocks } from "./field-editor-blocks.js";
 import { createFieldMotion } from "./field-editor-motion.js";
 import { createFieldSettling } from "./field-editor-settling.js";
-import type {
-  ChangeSpec,
-  EditorState,
-  StateEffectType,
-  Transaction,
-} from "@codemirror/state";
+import type { ChangeSpec, StateEffectType, Transaction } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type * as CodeMirror from "/vendor/codemirror.esm.js";
 
@@ -332,7 +326,6 @@ function fieldEditor(
     return state;
   }
 
-  const oneLinePerGap = (state: EditorState) => collapseBlankGaps(state, message);
   const readOnly = (on: boolean) => ({
     effects: editable.reconfigure(EditorState.readOnly.of(on)),
   });
@@ -360,7 +353,6 @@ function fieldEditor(
   return {
     LeafEditorView,
     fieldState,
-    oneLinePerGap,
     readOnly,
     contentAttributes,
     record,

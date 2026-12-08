@@ -417,10 +417,12 @@ reply owed to the comment stands on the agent's, through the user's resolve
 (`obligations.anchors_with_agent`). Once the agent replies, the obligation returns to On
 Me unless an open to-do names it in `gates` (`obligations.apply_todo_gates`). A question asked in words (`obligation: true`)
 is answered by that message instead, words or a reaction, along with every open
-question before it. That answer doesn't resolve the thread, and a `resolve` by either
-side ends every question asked before it, however the thread
-reopens later, until the resolve is taken back or a message asks one again
-(`obligations`), which is how the agent ends one the user answered elsewhere. An agent reply whose `obligation` lists such questions, each by the id the
+question before it. That answer doesn't resolve the thread. A `resolve` by either side
+ends every question asked before it, which is how the agent ends one the user answered
+elsewhere. A reply that reopens the thread brings none of them back. An `unresolve`
+brings back the questions that the resolves since the thread last stood open ended,
+though the agent's leaves ended those the user's resolve ended, and taking a resolve back
+brings back its questions too (`obligations`). An agent reply whose `obligation` lists such questions, each by the id the
 message that first asked it set, opens each again whatever ended it: each keeps its id
 and words and stands on the reply until the user's next message answers it
 (`obligations.question_ids`).

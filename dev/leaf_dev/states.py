@@ -2321,6 +2321,14 @@ def image_preview(page: Page) -> None:
     page.get_by_role("dialog", name="Image preview").wait_for(state="visible")
 
 
+def image_steps(page: Page) -> None:
+    """A capture of the gallery's table open in the image viewer, whose head steps
+    through the page's images."""
+    page.get_by_role("tab", name="Page & layout", exact=True).click()
+    page.locator("#bg-capture-docs-reviewed").click()
+    page.locator("#lf-media-viewer img.pswp__img").wait_for(state="visible")
+
+
 def panel_by_keyboard(page: Page) -> None:
     """Threads, opened by Go to Threads, with keyboard focus on its first row."""
     page.keyboard.press("g")
@@ -3571,6 +3579,14 @@ def draft_edit(page: Page) -> None:
     page.locator("#rn-cli .lf-draft-edit").focus()
 
 
+def gallery_draft_edit(page: Page) -> None:
+    """A draft of several blocks opened in its editor, each blank line of its source
+    a row where its prose stood a line of space."""
+    page.locator("#bg-draft .lf-draft-body").click()
+    page.keyboard.press("ControlOrMeta+End")
+    expect(page.locator("#bg-draft .lf-draft-edit")).to_be_focused()
+
+
 def draft_long_edit(page: Page) -> None:
     """Open a visible word after scrolling through a long Markdown draft."""
     page.locator("#rn-cli .lf-draft-body").click()
@@ -4130,6 +4146,7 @@ STATES = (
         region=".lf-fp-opened",
     ),
     State("image-preview", "feature-gallery", image_preview),
+    State("image-steps", "feature-gallery", image_steps),
     State("diff-long-lines", "diff-thread-gallery", diff_long_lines),
     State(
         "diff-author-notes",
@@ -4283,6 +4300,9 @@ STATES = (
         window=WINDOWS["phone"],
     ),
     State("release-draft", "release-notes", draft_edit),
+    State(
+        "gallery-draft-edit", "feature-gallery", gallery_draft_edit, region="#bg-draft"
+    ),
     State("release-draft-long", "release-notes", draft_long_edit),
     State("release-draft-hover", "release-notes", draft_hover, region="#rn-cli"),
     State(

@@ -9,25 +9,12 @@
    key, so a change to one entry writes that entry alone and moves no other entry's
    bytes: a file editor that keeps a draft for each file writes only the draft the
    user is typing in. The member's own key says which entries the record holds. Any
-   other value is kept whole under the member's key.
-
-   It loads in any document (portable-api.js). A document Leaf did not compose has no
-   prepaint and so no store, and a widget there keeps nothing: each read answers null and
-   each write is refused, as a store the browser has switched off answers. */
+   other value is kept whole under the member's key. */
 import { Atom, UiAtom } from "/vendor/effect-ui.js";
 import { share } from "../base/snapshot.js";
 import type { AtomRead } from "../base/state-atom.js";
 
-const storage = window.lfStorage as Window["lfStorage"] | undefined;
-/** The store a document without prepaint has (state/storage.js's too). */
-export const nothingKept: LeafStore = {
-  read: () => ({ available: false, value: null }),
-  get: () => null,
-  set: () => false,
-  where: (key) => ({ store: "session", key }),
-  keys: () => [],
-};
-export const tabStore: LeafStore = storage?.tabStore ?? nothingKept;
+export const tabStore: LeafStore = window.lfStorage.tabStore;
 
 const keyFor = (tag: string, id: string, scope?: string, ...names: string[]) => {
   if (!id) return null;

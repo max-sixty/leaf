@@ -79,7 +79,7 @@ def test_package_render_check_names_the_import_a_module_fails_to_link(
     (package / "widgets/lf-unlinked.js").write_text("""\
 import { Html, Schema } from "/vendor/effect-ui.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
-import { notExported } from "/runtime/portable-api.js";
+import { notExported } from "/runtime/widget-api.js";
 const Unlinked = Html.component({
   name: "Unlinked",
   props: Schema.Struct(widgetProps),
@@ -101,7 +101,7 @@ export default defineWidget("lf-unlinked", Unlinked);
     assert finding.code == "unreadable-examples"
     error = finding.values["error"]
     assert "<lf-unlinked" in error and "no progress in" not in error, error
-    assert "/runtime/portable-api.js" in error and "notExported" in error, error
+    assert "/runtime/widget-api.js" in error and "notExported" in error, error
 
 
 def keyed(tag: str, badge: str) -> str:

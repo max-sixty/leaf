@@ -1,7 +1,6 @@
 /* Authored markup represented as immutable `Source` values and drawn as one Effect UI
-   tree (`AuthoredTree`), shared by the page body (`records/leaf-root.ts`), agent thread
-   messages (`records/thread/messages.ts`), and portable plain-page widgets
-   (`effect-widget.ts`).
+   tree (`AuthoredTree`), shared by the page body (`records/leaf-root.ts`) and agent
+   thread messages (`records/thread/messages.ts`).
 
    The source. Authored HTML (`<template id="lf-source">.content` on boot, or detached
    `Element.setHTMLUnsafe` for revisions and messages) is walked into frozen
@@ -231,9 +230,6 @@ type WalkOptions = {
   readonly scope?: OutputScope;
   readonly keyOf?: (element: Element) => string;
   readonly transformElement?: (element: Element, key: string) => SourceElement | null;
-  /** When true (portable plain-page mode with no Leaf registry), walk hyphenated
-   *  children structurally rather than marking them opaque. */
-  readonly allowHyphenated?: boolean;
 };
 
 type MutableSource = {
@@ -268,7 +264,6 @@ export function walkSource(
   const surface = scope.kind;
   const keyOf = options.keyOf ?? freshKey;
   const transform = options.transformElement;
-  const allowHyphenated = Boolean(options.allowHyphenated);
 
   const walkElement = (element: Element): MutableSource | null => {
     const attrs = Object.freeze(elementAttrs(element));
@@ -290,7 +285,7 @@ export function walkSource(
         };
       }
     }
-    if (!allowHyphenated && isOpaqueTag(element, declarations)) {
+    if (isOpaqueTag(element, declarations)) {
       const prefix = element.shadowRoot ? shadowTemplateHtml(element.shadowRoot) : "";
       return {
         tag: element.localName,

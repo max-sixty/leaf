@@ -28,8 +28,8 @@ lf-motion {
   }
 }
 
-/* The transport, styled by its parts so the look reaches a page without Leaf too: one
- * sticky row over the previews, opaque on the surface that holds the recordings. */
+/* The transport, styled by its parts: one sticky row over the previews, opaque on the
+ * surface that holds the recordings. */
 @scope (lf-motion) to ([data-lf-authored]) {
   :scope [part~="study"] {
     display: contents;

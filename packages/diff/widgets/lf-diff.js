@@ -121,7 +121,7 @@ import {
   langForPath,
   retainUserIntent,
   scrollIntoView,
-} from "/runtime/portable-api.js";
+} from "/runtime/widget-api.js";
 import { ComposeThread, ThreadCards, readThreads } from "/runtime/threads.js";
 import {
   Announce,

@@ -29,13 +29,49 @@ lf-draft {
 lf-draft > .lf-markdown-body {
   white-space: normal;
 }
-.lf-draft-body > :first-child,
-lf-draft > .lf-markdown-body > :first-child {
-  margin-top: 0;
+/* A draft's body stands its blocks as its field draws their lines
+   (annotations/composing/text-field.js): one line of its words for each source line
+   before a block that it draws nothing for, such as a blank line or a link's
+   definition, as the renderer counts them (lib/markdown.js, `data-lf-gap`), touching
+   where there is none, and the lines after its last block below it
+   (`data-lf-trail`). A quote and a table keep no room above or below their rows, as
+   their rows have none in the field, and a code block keeps the code line above and
+   below its code that it draws everywhere (code-face.css), where the field draws its
+   fences. So the field has no gap to imitate and opening it moves no word. A page's
+   own rules never reach the field, so these are important: none of them spaces the
+   body otherwise. The body of the server's first paint (`lf-draft > .lf-markdown-body`)
+   carries the same counts, so the body stands as it will once the module draws it. */
+@property --lf-draft-line {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
 }
-.lf-draft-body > :last-child,
-lf-draft > .lf-markdown-body > :last-child {
-  margin-bottom: 0;
+lf-draft .lf-markdown-body {
+  --lf-draft-line: 1lh;
+  & [data-lf-gap] {
+    margin-block: calc(attr(data-lf-gap type(<integer>), 0) * var(--lf-draft-line)) 0 !important;
+  }
+  & [data-lf-gap]:not(pre) {
+    padding-block: 0 !important;
+  }
+  /* A container keeps a block's space inside it from merging with its own, as adjoining
+     margins collapse, where the block opens on a later line than the container. A list
+     item, which in WebKit can't hold its marker as a formatting context of its own,
+     takes its space as padding. */
+  & :is(ul, ol, blockquote)[data-lf-gap] {
+    display: flow-root;
+  }
+  & li[data-lf-gap] {
+    margin-block-start: 0 !important;
+    padding-block-start: calc(
+      attr(data-lf-gap type(<integer>), 0) * var(--lf-draft-line)
+    ) !important;
+  }
+  & [data-lf-trail] {
+    margin-block-end: calc(
+      attr(data-lf-trail type(<integer>), 0) * var(--lf-draft-line)
+    ) !important;
+  }
 }
 /* In a draft its field can open, a list item's bullet takes no height in its line, as
    in a message the field rewrites (rendered.css): it can come from another font than

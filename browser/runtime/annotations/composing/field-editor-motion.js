@@ -29,8 +29,8 @@ export function createFieldMotion(
 
   // Up and Down step to the next line, however short the preview draws it. CodeMirror's
   // vertical motion aims half a line of text past the caret's line, so it passes over a
-  // line shorter than that, as a blank line can be where it stands as the gap a field
-  // that edits in place draws between two blocks (`standBlocks`). Where its step
+  // line shorter than that, as a table's delimiter row is, drawn as the rule under its
+  // head (field-editor-preview.js, `decorate`). Where its step
   // passes over the line beside the caret's, the caret goes to that line instead, at
   // the goal column CodeMirror aimed for, found in its own map of line heights.
   // Without Shift, a selection collapses to its end that way, as CodeMirror's own step

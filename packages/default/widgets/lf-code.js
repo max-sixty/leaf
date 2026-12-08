@@ -37,7 +37,7 @@ import {
 
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { onUserInput, scrollersOf } from "/runtime/portable-api.js";
+import { onUserInput, scrollersOf } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { syntaxLanguageNames } from "/runtime/lib/syntax-languages.js";

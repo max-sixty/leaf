@@ -83,8 +83,6 @@ function layerPath(path, assetRoot) {
  * widgets native.
  */
 function native(local, assetRoot) {
-  // Delivery also inlines this classic source before the module graph runs.
-  if (local === "runtime/base/document-inputs.js") return true;
   if (local.startsWith("page/")) return true;
   if (local.startsWith("vendor/")) return true;
   return !assetRoot && local.startsWith("widgets/");
@@ -136,28 +134,6 @@ async function nativeImports(layerRoot, local, assetRoot) {
         ? browserPath(relative(layerRoot, resolve(dirname(path), specifier)))
         : specifier;
   });
-}
-
-/** The modules that load in any document: those `runtime/portable-api.js` re-exports
- * and the library's (`runtime/lib/`). The compiler captures them with their
- * dependencies into one chunk. Left to its default, it splits them along every set of
- * entries reaching each one, so a plain page loading the portable helpers, and a Leaf
- * page's boot beside it, would fetch a handful of small chunks rather than one. A
- * library module the boot reaches would be a file of its own beside them, since each
- * is an entry: in the chunk, its entry only re-exports it.
- */
-async function portableHomes(layerRoot) {
-  const entry = join(layerRoot, "runtime/portable-api.js");
-  const module = parse(await readFile(entry, "utf8"), {
-    ecmaVersion: "latest",
-    sourceType: "module",
-  });
-  return new Set([
-    ...moduleSources(module).map(({ value }) => resolve(dirname(entry), value)),
-    ...runtimeEntries
-      .filter((path) => path.startsWith("runtime/lib/"))
-      .map((path) => join(layerRoot, path)),
-  ]);
 }
 
 /** Retain native static edges and keep their runtime imports as kernel entries. */
@@ -280,11 +256,18 @@ function kernelFacts(layerRoot, read) {
   };
 }
 
-/** Compile one graph in memory; an asset root names the website's resource scope. */
+/** Compile one graph in memory; an asset root names the website's resource scope.
+ *
+ * Each library module (`runtime/lib/`) is an entry, since a package imports it by its
+ * own URL. Left to its default, the compiler keeps each entry a file of its own, so a
+ * page's boot would fetch every library module it reaches as a separate file. The
+ * `lib` group puts the library in one chunk, and each library entry only re-exports
+ * from it.
+ */
 async function compile(layerRoot, entries, assetRoot, minify) {
   const native = await nativeRuntimeEntries(layerRoot, assetRoot);
   entries = [...new Set([...entries, ...native.entries])];
-  const portable = await portableHomes(layerRoot);
+  const library = join(layerRoot, "runtime/lib/");
   const inlined = new Set();
   const result = await build({
     cwd: layerRoot,
@@ -303,7 +286,9 @@ async function compile(layerRoot, entries, assetRoot, minify) {
       minify,
       minifyInternalExports: minify,
       comments: false,
-      codeSplitting: { groups: [{ name: "portable", test: (id) => portable.has(id) }] },
+      codeSplitting: {
+        groups: [{ name: "lib", test: (id) => id.startsWith(library) }],
+      },
     },
     write: false,
   });

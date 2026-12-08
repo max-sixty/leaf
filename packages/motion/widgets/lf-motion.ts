@@ -32,10 +32,8 @@
  * losing focus, or the tab hiding), and resumes only on Play. Reduced motion turns Play
  * into Show end, which seeks to the end, and leaves manual seeking available.
  *
- * It imports only helpers that load in any document, so a plain HTML page that maps
- * `/runtime/` and `/vendor/` plays it too, by its own controls. Play is the widget's own
- * button: its click plays, and the transport draws it `aria-disabled` while there is
- * nothing to play. Leaf reads the Play command, which binds no key, from `Contribute`
+ * Play is the widget's own button: its click plays, and the transport draws it
+ * `aria-disabled` while there is nothing to play. Leaf reads the Play command, which binds no key, from `Contribute`
  * and names the button by it in its command reference. A playback failure says so in
  * the clock's place and reaches Leaf as the element's `error` event. A frame that fails
  * shows the failure box under the transport, with the study still standing, and stops

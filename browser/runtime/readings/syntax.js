@@ -1,7 +1,8 @@
 /* Compiled from syntax.ts by build/typescript.mjs; edit that file. */ /* The page's own code blocks, coloured by syntax-tokens.js, with failures reported
-   to the page. Portable base/language-paths.js owns a filename's language reading. */
+   to the page. state/registry.js (`langForPath`) owns a filename's language reading. */
 import { reportPageError } from "../transport/layer-client.js";
 import { elementsIn } from "../base/elements-in.js";
+import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks } from "../state/kernel-facts.js";
 import { DATA_CONTENT } from "../state/registry.js";
 import { codeLanguage, synNodes, syntax } from "../lib/syntax-tokens.js";
@@ -104,7 +105,11 @@ export async function highlightBlocks(root                                      
     // that rewrote an ancestor's attribute dresses the ancestor again, and the user
     // may be holding a selection in the block beneath it.
     const lang = colouredAs(code);
-    if (lang && code.getAttribute("data-lf-syntax") !== lang && !tokenizing.has(code)) {
+    if (
+      lang &&
+      code.getAttribute(RUNTIME_PAINT_ATTRIBUTE.syntax) !== lang &&
+      !tokenizing.has(code)
+    ) {
       tokenizing.add(code);
       blocks.push(code);
     }
@@ -121,7 +126,7 @@ export async function highlightBlocks(root                                      
           continue;
         }
         colourText(code, tokens);
-        code.setAttribute("data-lf-syntax", lang);
+        code.setAttribute(RUNTIME_PAINT_ATTRIBUTE.syntax, lang);
         break;
       }
     } catch (err) {

@@ -9,8 +9,7 @@
    over; its control stands right after it, in the widget's tree, or last in the
    toolbar the widget draws over the block (`lfBar`), as a draft's editing marks
    and a code listing's notes mark share Copy's corner. A widget declaring
-   one imports nothing from Leaf to do it, so a page without Leaf, which reads no
-   declaration, shows no control. Sources read their current text on activation. CSS
+   one imports nothing from Leaf to do it. Sources read their current text on activation. CSS
    anchors keep the control at the block's right edge (block-controls.js). Widgets
    connect their final styled block before requesting the control.
    Enter on a block the user is on copies it. That press is a register row

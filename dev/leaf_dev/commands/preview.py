@@ -763,19 +763,18 @@ def discard_preview(page: Path) -> None:
 
     Called with the slot's lease held, so no preview is serving it. A durable
     service a `--user` preview left behind when it was killed outright is stopped
-    first, since its record goes with the page. The claim read before goes once
-    the page has, as any claim on a page that is gone does (`claims.retire_claim`),
-    so a page made again at the path meanwhile keeps its own.
+    first, since its record goes with the page. Its claim then goes as any claim
+    on a page that is gone does (`claims.standing_claims`), so a page made again
+    at the path meanwhile keeps its own.
     """
     from leaf.base.claims import CLAIM, claim_path, retire_claim
     from leaf.pages.hosting import cmd_stop
 
-    payload = claim_path(page)
-    stored = CLAIM.read(payload)
     if page.exists():
         cmd_stop(page)
         shutil.rmtree(page)
-    if stored is not None:
+    payload = claim_path(page)
+    if (stored := CLAIM.read(payload)) is not None and not page.exists():
         retire_claim(payload, stored)
 
 

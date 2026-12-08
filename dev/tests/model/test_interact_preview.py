@@ -733,8 +733,7 @@ def test_discarding_a_slot_retires_the_claim_its_gone_page_left(tmp_path):
     """A slot whose page is gone can still carry the claim a `--user` preview left
     on it; the next preview built there must not start out held by that session."""
     page = tmp_path / "slot"
-    record_claim(page, id="former")
-    assert service.page_claim(page) is not None
+    assert record_claim(page, id="former") is not None
     preview.discard_preview(page)
     assert service.page_claim(page) is None
 

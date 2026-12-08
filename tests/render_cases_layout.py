@@ -1475,10 +1475,12 @@ def shown_frames(page):
 # into the widget wearing the chrome face, with nothing said about whose they are.
 # It has to be a module, because a page may not author `.lf-ui` — `reserved_marker_errors`
 # refuses it at the door — and no shipped widget makes the mistake, the gate being green.
-BADGE_CHROME = """      const row = document.createElement("div");
-      row.className = "lf-ui";
-      row.textContent = "Sent by the reviewer";
-      this.append(row);"""
+# It replaces the scaffold's view, drawing a chrome row after the authored words.
+BADGE_CHROME = """  view: (h) =>
+    h.div.style({ display: "contents" }).children(
+      drawAuthored(h, h.props.children ?? []),
+      h.div.class("lf-ui").children("Sent by the reviewer"),
+    ),"""
 # A diagram body the renderer refuses outright: a family it does not implement is
 # refused at the header, which is where the widget fails soft on any page, gated or not.
 UNPARSABLE_DIAGRAM = LONG_PAGE.replace(

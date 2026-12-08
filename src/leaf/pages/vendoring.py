@@ -169,7 +169,11 @@ def _can_renew(page_dir: Path, harness: Harness | None) -> bool:
 
 
 def renew_layer(
-    page_dir: Path, harness: Harness | None, *, deadline: float | None = None
+    page_dir: Path,
+    harness: Harness | None,
+    server_id: str | None = None,
+    *,
+    deadline: float | None = None,
 ) -> Finding | None:
     """Take a page at an older page protocol, which this Leaf cannot serve
     (`event_contracts.write_refusal`), to this Leaf's, for the session `harness`
@@ -190,8 +194,11 @@ def renew_layer(
     session does: another session may still run the
     Leaf that initialized the page, which renewing would lock out of it, and its own
     first hook under this Leaf renews it. Nor does it renew a page a newer Leaf
-    initialized, which `_plan_page` refuses. A hook passes its `deadline`, past which
-    it won't wait for another change to the page's server (`_reinit`).
+    initialized, which `_plan_page` refuses. `server_id`, where given, limits the
+    renewal to a page that server still serves (`hosting.serving_incarnation`), read
+    under the serving lock the renewal's restart holds. A hook passes its
+    `deadline`, past which it won't wait for another change to the page's server
+    (`_reinit`).
 
     What it finds is why the renewal was refused, or the `page check` errors that
     keep index.html from activating under the new layer, since a source an older
@@ -205,7 +212,9 @@ def renew_layer(
     between."""
 
     def renewable() -> bool:
-        return _can_renew(page_dir, harness)
+        return _can_renew(page_dir, harness) and (
+            server_id is None or serving_incarnation(page_dir) == server_id
+        )
 
     if not renewable():
         return None
@@ -236,7 +245,11 @@ def renew_for_serve(page_dir: Path, harness: Harness | None) -> Finding | None:
 
 
 def renew_held(
-    page_dir: Path, session_id: str, *, deadline: float | None = None
+    page_dir: Path,
+    session_id: str,
+    server_id: str | None = None,
+    *,
+    deadline: float | None = None,
 ) -> Finding | None:
     """`renew_layer` for a reader acting for `session_id`, the session holding the
     page: a hook that reads the session's pages (`hook_transport.read_plans`), as the
@@ -252,8 +265,8 @@ def renew_held(
     and one whose session's hooks last ran another Leaf (`sessions.hooks_run_here`),
     as a server another harness's copy started, replaced in place, can serve a page
     a session of another harness took since: renewed, the page would be one its
-    session's hooks can no longer read. A hook passes its `deadline`
-    (`renew_layer`)."""
+    session's hooks can no longer read. `server_id` and a hook's `deadline` are
+    `renew_layer`'s."""
     held = page_claim(page_dir)
     if (
         held is None
@@ -262,7 +275,7 @@ def renew_held(
         or not hooks_run_here(session_id)
     ):
         return None
-    return renew_layer(page_dir, claim_harness(held), deadline=deadline)
+    return renew_layer(page_dir, claim_harness(held), server_id, deadline=deadline)
 
 
 def follow_copy(page_dir: Path, server_id: str) -> None:
@@ -273,7 +286,7 @@ def follow_copy(page_dir: Path, server_id: str) -> None:
     page the session holds (`reconnect`).
 
     A page at an older page protocol, as an update can leave it, is renewed first,
-    for the live session holding the page (`renew_held`) or while none does
+    while the server `server_id` names still serves it, for the live session holding the page (`renew_held`) or while none does
     (`renew_layer`). After an update in place, no hook runs before this
     renewal, so the successors of the session's watch and of Codex's adapter read the
     page once it lands. The renewal restarts the server itself, and takes turns with a
@@ -322,8 +335,8 @@ def _follow_copy(page_dir: Path, server_id: str) -> None:
             held = page_claim(page_dir)
             try:
                 if held is None or not claim_is_active(held):
-                    renew_layer(page_dir, None)
-                elif unready := renew_held(page_dir, held["id"]):
+                    renew_layer(page_dir, None, server_id)
+                elif unready := renew_held(page_dir, held["id"], server_id):
                     note(unready)
             except PageUnreadable as unreadable:
                 note(

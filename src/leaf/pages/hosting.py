@@ -833,26 +833,34 @@ def _starting_server(
     deadline: float | None = None,
 ):
     """Prepare a private serving resource and expose its owner before accepting,
-    refusing a start that is not ready by `deadline`, a `time.monotonic()` reading."""
-    with starting_detached(
-        [
-            "server",
-            "_serve",
-            str(page_dir),
-            *(["--host", host] if host else []),
-            "--lifetime",
-            "persistent" if persistent else "session",
-            *(["--revive"] if revive else []),
-            *(["--acquire"] if acquire else []),
-            *(["--claim", json.dumps(claim)] if claim is not None else []),
-            "--harness",
-            harness_argument(harness),
-        ],
-        harness=harness,
-        what=f"the server for {page_dir}",
-        deadline=deadline,
-    ) as ready:
-        yield PageStart(ready["url"], ready["claim"], page_dir, ready["fresh"])
+    refusing a start that is not ready by `deadline`, a `time.monotonic()` reading,
+    for a caller that holds the page's serving lock (`leases.serving_locked`). A
+    start that fails or is cancelled after it took `claim` stops that claim's
+    service, and never a successor's (`_stop`)."""
+    try:
+        with starting_detached(
+            [
+                "server",
+                "_serve",
+                str(page_dir),
+                *(["--host", host] if host else []),
+                "--lifetime",
+                "persistent" if persistent else "session",
+                *(["--revive"] if revive else []),
+                *(["--acquire"] if acquire else []),
+                *(["--claim", json.dumps(claim)] if claim is not None else []),
+                "--harness",
+                harness_argument(harness),
+            ],
+            harness=harness,
+            what=f"the server for {page_dir}",
+            deadline=deadline,
+        ) as ready:
+            yield PageStart(ready["url"], ready["claim"], page_dir, ready["fresh"])
+    except BaseException:
+        if claim is not None:
+            _stop(page_dir, owner=claim)
+        raise
 
 
 def start_server(
@@ -885,8 +893,6 @@ def start_server(
 @contextlib.contextmanager
 def claim_and_start(
     page_dir: Path,
-    host: str | None = None,
-    persistent: bool = False,
     *,
     prepared_claim: dict | None = None,
     deadline: float | None = None,
@@ -908,46 +914,17 @@ def claim_and_start(
     harness = claim_harness(prepared_claim) if prepared_claim else session_harness()
     claim = prepared_claim
     delivery = contextlib.nullcontext()
-    if claim is None and not persistent and harness is not None:
+    if claim is None and harness is not None:
         claim = prepare_claim(harness, page_dir)
         delivery = preparing_delivery(harness)
     with (
         delivery,
         serving_locked(page_dir, deadline=deadline),
-        _claiming_start(
-            page_dir, host, persistent, harness=harness, claim=claim, deadline=deadline
+        _starting_server(
+            page_dir, harness=harness, acquire=True, claim=claim, deadline=deadline
         ) as ready,
     ):
         yield ready
-
-
-@contextlib.contextmanager
-def _claiming_start(
-    page_dir: Path,
-    host: str | None,
-    persistent: bool,
-    *,
-    harness: Harness | None,
-    claim: dict | None,
-    deadline: float | None = None,
-):
-    """`claim_and_start` for a caller that holds the page's serving lock and the
-    delivery `claim` needs."""
-    try:
-        with _starting_server(
-            page_dir,
-            host,
-            persistent,
-            harness=harness,
-            acquire=True,
-            claim=claim,
-            deadline=deadline,
-        ) as ready:
-            yield ready
-    except BaseException:
-        if claim is not None:
-            _stop(page_dir, owner=claim)
-        raise
 
 
 def start_page(page_dir: Path, host: str | None, persistent: bool) -> PageStart:
@@ -997,8 +974,8 @@ def start_page(page_dir: Path, host: str | None, persistent: bool) -> PageStart:
                 pass
             if restarted:
                 return restarted[0]
-        with _claiming_start(
-            page_dir, host, persistent, harness=harness, claim=claim
+        with _starting_server(
+            page_dir, host, persistent, harness=harness, acquire=True, claim=claim
         ) as started:
             pass
         return started

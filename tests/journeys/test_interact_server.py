@@ -1286,6 +1286,8 @@ def test_a_start_during_a_stop_waits_for_it_and_then_serves(
     transitioned = threading.Event()
     resume = threading.Event()
     waiting = threading.Event()
+    # Whether the stop held the serving lock when the start reached it.
+    found_held = []
     original_page_locked = hosting_model.page_locked
     acquire = cleanup_model.acquire
     stopping = starting = None
@@ -1303,6 +1305,7 @@ def test_a_start_during_a_stop_waits_for_it_and_then_serves(
             path.name == schema_model.SERVING_LOCK
             and threading.current_thread() is starting
         ):
+            found_held.append(leases_model.lock_is_held(path))
             waiting.set()
         return acquire(held, path, deadline)
 
@@ -1346,7 +1349,7 @@ def test_a_start_during_a_stop_waits_for_it_and_then_serves(
         )
         starting.start()
         assert waiting.wait(STATED_TIMEOUT), "the start never reached the lock"
-        assert started == []
+        assert found_held == [True], "the stop didn't hold the serving lock"
         resume.set()
         stopping.join(timeout=STATED_TIMEOUT)
         assert not stopping.is_alive(), "the stop never returned once resumed"

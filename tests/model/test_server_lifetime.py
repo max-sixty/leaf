@@ -31,6 +31,7 @@ from interact_support import (
     read_record,
     record_claim,
     serving,
+    vendored_at_another_protocol,
     wait_for,
     write_record,
 )
@@ -623,7 +624,8 @@ def test_a_new_copy_renews_a_page_left_at_an_older_protocol_first(
     )
     renewals = []
 
-    def renew(page_dir, harness, *, deadline=None):
+    def renew(page_dir, harness, server_id, *, deadline=None):
+        assert server_id == "fixture-server", "the renewal doesn't name its server"
         renewals.append((page_dir, harness))
         service = server_model.read_service(page_dir)
         assert service is not None
@@ -647,6 +649,34 @@ def test_a_new_copy_renews_a_page_left_at_an_older_protocol_first(
     assert renewals == [(claimed, harness_model.claim_harness(claim))]
     assert starts == [], "the follow restarted the renewed server again"
     assert agent_queue_model.waking("s1") == [str(held_back)]
+
+
+def test_a_stale_follow_leaves_the_server_that_took_its_place(page_dir, monkeypatch):
+    """A server can ask the new copy to follow it, and another start can put its own
+    server in place on the page before the follow runs. Where the page is at an
+    older page protocol, the follow's renewal restarts the page's server, and its
+    stop finds, under the lock that would disable the service, that the server in
+    place is not the one that asked: that server keeps running and the page keeps
+    its protocol, as a page that needs no renewal keeps its server."""
+    serving(page_dir, available_loopback_port(), "session")
+    foreign = vendored_at_another_protocol(page_dir)
+    monkeypatch.setattr(
+        hosting_model.time,
+        "sleep",
+        lambda _seconds: pytest.fail(
+            "the stale follow stopped the server in its place"
+        ),
+    )
+    monkeypatch.setattr(
+        hosting_model,
+        "start_server",
+        lambda *_args, **_kwargs: pytest.fail("the stale follow restarted the page"),
+    )
+    follow(page_dir, "the-server-that-asked", {})
+    running = server_model.running_server(page_dir)
+    assert running is not None and running["server_id"] == "fixture-server"
+    layer = json.loads((page_dir / schema_model.LAYER_FILE).read_text())
+    assert layer["format"] == f"leaf-layer/{foreign}"
 
 
 def test_a_follow_leaves_the_server_another_start_put_in_place(claimed, monkeypatch):

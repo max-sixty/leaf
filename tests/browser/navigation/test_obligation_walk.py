@@ -1680,12 +1680,14 @@ def test_an_obligation_in_a_reply_is_where_the_user_stands_once_answered(
     )
     page = open_page(browser, url)
     open_panel_thread(page, about_obligation)
+    # The panel draws a new copy of the reply each time it opens the thread, so the
+    # contribution follows the copy it shows, as a widget's own contribution does.
     page.evaluate(
         """async (thread) => {
       const {registerContribution} =
         await window.__lfCheckApi();
       registerContribution({key: 'reply-capture',
-        target: document.querySelector(`${thread} lf-shot`),
+        target: () => document.querySelector(`${thread} lf-shot`),
         read: () => ({entries: [{key: 'review', glyph: 'R',
           label: 'Review reply capture'}]}), activate: () => {},
       });

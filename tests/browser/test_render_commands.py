@@ -1005,8 +1005,8 @@ def test_a_shot_opens_in_the_view_its_author_names(browser, serve):
 
 
 def test_a_shot_in_a_reply_opens_again_in_the_view_the_reader_chose(browser, serve):
-    """A thread view that closes and opens again puts the same reply's shot back, which
-    draws anew in the view the reader chose there, since the tab keeps it."""
+    """A thread view that closes and opens again draws the reply's shot anew, in the
+    view the reader chose there, since the tab keeps it."""
     url = live_url(
         serve(
             leaf_page("Shot in a reply", "<h1>Shot in a reply</h1><p>Words.</p>"),
@@ -1040,11 +1040,9 @@ def test_a_shot_in_a_reply_opens_again_in_the_view_the_reader_chose(browser, ser
     views = shot.locator(".lf-shot-views")
     views.get_by_role("radio", name="Pair", exact=True).click()
     expect(shot.locator(".lf-shotview")).to_have_attribute("data-lf-shot-mode", "pair")
-    page.evaluate("() => { window.replyShot = document.querySelector('#reply-shot'); }")
     page.get_by_role("button", name="Back to Threads").click()
     expect(page.locator(PANEL_THREAD)).to_have_count(0)
     shot = open_panel_thread(page, "c-shot").locator("lf-shot")
-    assert shot.evaluate("node => node === window.replyShot")
     expect(shot.locator(".lf-shotview")).to_have_attribute("data-lf-shot-mode", "pair")
     expect(
         shot.locator(".lf-shot-views").get_by_role("radio", name="Pair", exact=True)

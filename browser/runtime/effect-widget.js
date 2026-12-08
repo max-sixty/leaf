@@ -28,6 +28,7 @@ import {
 
 
 } from "./base/command-declaration.js";
+import { readAtom,               } from "./base/state-atom.js";
 import { isWidgetHost } from "./base/ui-marks.js";
 import { subscribeViewReveal } from "./base/view-reveals.js";
 import { drawingWidget } from "./base/widget-roots.js";
@@ -215,6 +216,10 @@ export function declare(node      , declarations              )             {
 
 
 
+
+
+
+
 const FnSchema = Schema.declare(
   (value)                                       => typeof value === "function",
 );
@@ -267,6 +272,7 @@ const DrawnKeysSchema = Schema.Struct({
   ready: Schema.optional(FnSchema),
   escape: Schema.optional(Schema.Literal("inner")),
   claims: Schema.optional(FnSchema),
+  also: Schema.optional(Schema.String),
 });
 const validateDrawnKeys = Schema.decodeUnknownSync(DrawnKeysSchema, {
   onExcessProperty: "error",
@@ -321,8 +327,20 @@ const ContributeMount = Mount.makeStream(
         const send = (message         ) => Queue.offerUnsafe(queue, message);
 
         let installed                     = null;
+        // The element inside `node` that `keys.also` names, which holds the same
+        // declaration as `at` while it stands (`placeAlso`).
+        let alsoAt                                             = null;
+        let also                                                   = null;
+        const placeAlso = () => {
+          const el = installed && alsoAt ? alsoAt(readAtom) : null;
+          if (also && also.el === el && also.held === installed) return;
+          if (also) setContributedCommands(also.el, null, also.held);
+          also = el ? { el, held: installed } : null;
+          if (also) setContributedCommands(also.el, installed);
+        };
         const say = () => {
           refreshContributedCommands(at);
+          placeAlso();
         };
         let watched                                          = null;
         const controls = () => (watched ??= drawnControls(node, refs, say));
@@ -332,9 +350,11 @@ const ContributeMount = Mount.makeStream(
         };
         const withdrawKeys = () => {
           stopControls();
-          if (!installed) return;
+          alsoAt = null;
+          if (!installed) return placeAlso();
           const owned = installed;
           installed = null;
+          placeAlso();
           setContributedCommands(at, null, owned);
         };
         const stateKeys = (scope                                ) => {
@@ -343,7 +363,10 @@ const ContributeMount = Mount.makeStream(
           watched = null;
           try {
             validateDrawnKeys(scope);
-            installed = bindDrawnScope(scope, node, controls, send)         ;
+            const { also: selector, ...keys } = scope;
+            installed = bindDrawnScope(keys, node, controls, send)         ;
+            if (selector !== undefined) node.matches(selector);
+            alsoAt = selector === undefined ? null : controls().at(selector);
           } catch (error) {
             stopControls();
             watched = prev;
@@ -352,6 +375,7 @@ const ContributeMount = Mount.makeStream(
           }
           prev?.stop();
           setContributedCommands(at, installed ?? null);
+          placeAlso();
         };
 
         const margins = !!element && !element.matches("[data-lf-exhibit] *");

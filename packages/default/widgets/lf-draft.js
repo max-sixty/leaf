@@ -13,9 +13,10 @@
  *
  * Single-tree Effect UI: `Draft` reads `widgetProps` (`id`, `state`, `exhibit`, `scope`),
  * publishes its `text` output via `WidgetOutput`, declares its keyboard commands via
- * `Contribute` (with `escape: "inner"` while editing — zero `lfCommands` writes), draws
- * the Markdown body inside `<div data-lf-authored class="lf-draft-body lf-markdown-body">`
- * via `PaintBody`, and owns the live CodeMirror editor (`leaf-text`) inside `EditDraft`. */
+ * `Contribute` (on the open editor too, through `also`, and with `escape: "inner"` while
+ * editing — zero `lfCommands` writes), draws the Markdown body inside
+ * `<div data-lf-authored class="lf-draft-body lf-markdown-body">` via `PaintBody`, and
+ * owns the live CodeMirror editor (`leaf-text`) inside `EditDraft`. */
 import {
   Command,
   Component,
@@ -541,6 +542,9 @@ const draftKeys = (
   failed         ,
 )                      => ({
   title: "On a draft",
+  // The open editor holds these keys too, so Mod+Enter saves from inside it rather
+  // than reaching the editor as a line.
+  also: ".lf-draft-edit",
   ...(editing ? { escape: "inner"          } : {}),
   rows: [
     {

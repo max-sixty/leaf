@@ -729,6 +729,26 @@ def test_a_preview_captures_acquisition_before_an_accepted_commit_is_interrupted
         cmd_stop(page_dir)
 
 
+def test_a_user_preview_stop_leaves_the_server_of_a_session_that_took_the_page(
+    page_dir,
+):
+    """A `--user` preview's stop, made after another session claimed the page from
+    it, leaves that session's claim and the server it is served by."""
+    from leaf.base.harnesses.claude_code import ClaudeCodeHarness
+    from leaf.pages.hosting import claim_for_harness, cmd_stop
+
+    owner = preview.PreviewService(page_dir, user=True)
+    try:
+        with owner.starting():
+            pass
+        claim_for_harness(page_dir, ClaudeCodeHarness("successor", "Claude"))
+        owner.stop()
+        assert service.page_claim(page_dir)["id"] == "successor"
+        assert server.running_server(page_dir), "the preview stopped the page it lost"
+    finally:
+        cmd_stop(page_dir)
+
+
 def test_discarding_a_slot_retires_the_claim_its_gone_page_left(tmp_path):
     """A slot whose page is gone can still carry the claim a `--user` preview left
     on it; the next preview built there must not start out held by that session."""

@@ -950,12 +950,12 @@ def test_the_browser_media_door_refuses_untrusted_or_unbounded_bytes(server, pag
     try:
         door.putrequest("POST", f"/api/media?t={TOKEN}")
         door.putheader("Leaf-Layer", layer)
-        door.putheader("Content-Length", str(media_model.MAX_MEDIA_UPLOAD_BYTES + 1))
+        door.putheader("Content-Length", str(http_security_model.MAX_POSTED_BYTES + 1))
         door.putheader("Content-Type", "image/png")
         door.endheaders()
         # The whole body, as a browser sends it: a door that refused it unread
         # would reset the connection under the sender instead of answering.
-        door.send(bytes(media_model.MAX_MEDIA_UPLOAD_BYTES + 1))
+        door.send(bytes(http_security_model.MAX_POSTED_BYTES + 1))
         answer = door.getresponse()
         refusal = json.loads(answer.read())
     finally:
@@ -3713,11 +3713,11 @@ def test_every_event_door_refusal_is_final_and_read_refusals_name_the_attempt(
     layer = json.loads(served)["layer"]["generation"]
     host, _, port = urllib.parse.urlsplit(server).netloc.partition(":")
     chunk = b"x" * (1024 * 1024)
-    filled, rest = divmod(media_model.MAX_MEDIA_UPLOAD_BYTES, len(chunk))
+    filled, rest = divmod(http_security_model.MAX_POSTED_BYTES, len(chunk))
     pieces = [chunk] * filled + [b"x" * (rest + 1)]
     for framing, body in [
         (
-            b"Content-Length: %d" % (media_model.MAX_MEDIA_UPLOAD_BYTES + 1),
+            b"Content-Length: %d" % (http_security_model.MAX_POSTED_BYTES + 1),
             b"".join(pieces),
         ),
         (

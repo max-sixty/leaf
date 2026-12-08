@@ -37,10 +37,8 @@ the underlying issue**, **Stage** and **The maintainer decides**.
   cost you missed. When the weighing rejects an addition, report that: a bug reported
   in it gets patched and the addition lands.
 - **Unapproved cost.** Leave core complexity whose code cost the maintainer hasn't
-  approved to them with a `COMMENT`. A look they picked before seeing that cost
-  doesn't approve it.
-- **Shipped text.** Instructions and shipped text are also held to the defects root
-  `AGENTS.md`'s **Where instructions live** lists.
+  approved to them with a `COMMENT`. A look or design they picked before seeing that
+  cost doesn't approve it.
 
 ### Package-interface growth
 

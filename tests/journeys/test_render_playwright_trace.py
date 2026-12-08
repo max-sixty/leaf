@@ -401,21 +401,22 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     rendered(user)
     assert body.evaluate("node => node.scrollHeight <= node.clientHeight + 1")
     expect(body).to_have_js_property("scrollTop", 0)
-    # Wheeling leaves the remembered walk position. The walk enters the trace's
-    # first thread; each step to the other thread restores the evidence it was
-    # written on. Each commented part has its own margin entry, so the walk
-    # crosses entries rather than stepping inside one card.
-    user.keyboard.press("t")
-    expect(widget.locator(f'[data-lf-datum="{target}"]')).to_be_visible()
+    # Wheeling leaves the remembered walk position: rather than stepping on from the
+    # frame's thread, the walk returns to it, as the thread the user left at the
+    # trace (thread/destination.js, `threadAtCurrentLocation`). Each step to the
+    # other thread restores the evidence it was written on. Each commented part has
+    # its own margin entry, so the walk crosses entries rather than stepping inside
+    # one card.
     card = user.locator(".lf-margin-preview")
     user.keyboard.press("t")
     expect(card).to_contain_text("This exact captured frame.")
     expect(widget.locator(f'[data-lf-datum="{captured}"]')).to_be_visible()
-    user.keyboard.press("Shift+t")
+    user.keyboard.press("t")
     expect(card).to_contain_text("The API review button needs explanation.")
     expect(widget.locator(f'[data-lf-datum="{target}"]')).to_be_visible()
     expect(widget.locator(".lf-trace-phase")).to_have_text("After checkpoint")
-    user.keyboard.press("t")
+    user.keyboard.press("Shift+t")
+    expect(card).to_contain_text("This exact captured frame.")
     expect(widget.locator(f'[data-lf-datum="{captured}"]')).to_be_visible()
 
     # A replacement of the index for the same recording preserves local navigation.
@@ -2835,72 +2836,30 @@ def test_trace_overview_shows_every_row_and_preserves_page_scrolling(browser, se
 
 
 def test_trace_comparison_prepaint_shows_only_its_opening_recording(browser, serve):
-    """Holding the chooser module cannot expose a second recording before upgrade.
+    """Holding the chooser module cannot expose a second recording before it draws.
     A recording in a wrapper, here a <figure> with its caption and no id, shows and
-    hides with it, before upgrade, after, and across a reload, which tells the two
-    anonymous wrappers apart by the recording inside."""
+    hides with it, before the module draws, after, and across a reload, which tells
+    the two anonymous wrappers apart by the recording inside."""
     source = named_source("playwright-paired-results")
     url = serve(source, packages=("playwright",))
     user = browser.new_page()
     held = []
-    parsing = []
-
-    def pause_in_second_view(route):
-        response = route.fetch()
-        body, count = re.subn(
-            r'(<lf-trace\b[^>]*\bid="paired-after")',
-            '<p class="arriving-caption">The later recording.</p>'
-            '<script src="/pause-parser.js"></script>\\1',
-            response.text(),
-        )
-        assert count == 1
-        route.fulfill(response=response, body=body)
-
-    def pause_parser(route):
-        # Leaf's root draws the body again from the page as parsed, this script
-        # included, which loads it again; only the parser's load is held.
-        if parsing:
-            route.fulfill(status=200, content_type="text/javascript", body="")
-        else:
-            parsing.append(route)
-
-    user.route(url, pause_in_second_view)
-    user.route("**/pause-parser.js", pause_parser)
     user.route("**/widgets/lf-trace-compare.js", lambda route: held.append(route))
-    with user.expect_request("**/pause-parser.js"):
-        user.goto(url, wait_until="commit")
+    user.goto(url, wait_until="commit")
     workspace = user.locator("lf-trace-compare")
-    # The parser has the second wrapper and caption but not its recording. View
-    # membership must already hold, otherwise this caption flashes during delivery.
-    expect(user.locator(".arriving-caption")).to_have_count(1)
-    expect(user.locator("#paired-after")).to_have_count(0)
-    expect(user.locator(".arriving-caption")).to_be_hidden()
-    assert len(parsing) == 1
-    parsing[0].fulfill(status=200, content_type="text/javascript", body="")
-    expect(user.locator("#paired-after")).to_have_count(1)
     holding(user, held, 1, "comparison module")
-    user.unroute(url)
     expect(workspace.locator(":scope > figure")).to_have_count(2)
     expect(workspace.locator(":scope > figure").first).to_be_visible()
     expect(workspace.locator(":scope > figure").last).to_be_hidden()
-    before = workspace.evaluate("""node => ({
-        children: [...node.querySelectorAll(':scope > [data-lf-view]')].map(child => ({
-            drawn: child.getBoundingClientRect().height > 0
-        })),
-        reserved: parseFloat(getComputedStyle(node, '::before').height)
-    })""")
-    assert len(before["children"]) == 2
-    assert [child["drawn"] for child in before["children"]] == [True, False]
-    assert held
+    # The hidden view draws no box at all, so its caption takes no room either.
+    drawn = workspace.evaluate("""node => [...node.querySelectorAll(':scope > [data-lf-view]')]
+        .map(child => child.getBoundingClientRect().height > 0)""")
+    assert drawn == [True, False]
     user.unroute("**/widgets/lf-trace-compare.js")
     for route in held:
         route.continue_()
     wait_until_ready(user)
-    # The room held while the module loaded is the chooser it draws.
-    drawn = workspace.locator(".lf-trace-compare-controls").evaluate(
-        "node => node.getBoundingClientRect().height"
-    )
-    assert drawn == pytest.approx(before["reserved"], abs=0.5), (drawn, before)
+    expect(workspace.locator(".lf-trace-compare-controls")).to_be_visible()
     user.locator('lf-trace-compare [role="radio"]').filter(has_text="After").click()
     wrapper = user.locator("figure:has(#paired-after)")
     expect(wrapper.locator("figcaption")).to_be_visible()

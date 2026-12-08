@@ -2,11 +2,6 @@
 
 ## Biggest current challenges
 
-- **Improve and simplify Leaf's core.** This is the current focus, alongside the
-  work bringing Effect UI up to par. Work that makes the core better and simpler,
-  or makes widgets and packages easier to write, comes first. Small refinements to
-  existing widgets matter less. A change that needs a complication in the core is
-  unlikely to land unless the case can be used to make the core better.
 - **Improve our outputs against a standard HTML output.** The
   [recovered comparison](agent-usability-evals.md#recovered-codex-comparison-2026-10-14)
   measures complete authoring and feedback cycles on saved Leaf and HTML pages.
@@ -36,9 +31,9 @@
 ## Backlog
 
 Open work outside "Biggest current challenges" lives in GitHub issues. Whoever
-files or triages an issue weighs it against those challenges, the first above
-all, and labels work outside them `etc`. An open issue carries at most one queue
-label, which tells Tend (`leaf-agent`) whether to work it:
+files or triages an issue weighs it against the current focus (root `AGENTS.md`,
+"Current focus") and labels work outside it `etc`. An open issue carries at most
+one queue label, which tells Tend (`leaf-agent`) whether to work it:
 
 - **No queue label** — active work. Tend triages it on open, attempts a fix, and
   retries stalled work on its weekly sweep.

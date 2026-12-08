@@ -16,8 +16,7 @@
    runtime's layer, which every root in the document stands on (readings/effect-root.ts),
    adds a logger that hands each such log to the same reporter, a task later: a widget
    that shows and reports its own failure (effect-widget.ts, `fell`; lib/failure.js,
-   `reportFailure`) does so in a microtask, so by then the logger finds it reported,
-   on a page without Leaf too. */
+   `reportFailure`) does so in a microtask, so by then the logger finds it reported. */
 import { AtomRegistry, Cause, Effect, Exit, Layer, Logger } from "/vendor/effect-ui.js";
 import { reportedFailure } from "../lib/failure.js";
 

@@ -1,7 +1,6 @@
-/* Whether and where an element shows a box, and `measure`, which waits for one. Any
-   document can load it, so a widget on a plain HTML page waits for its room as it does
-   on a Leaf page. Leaf's dom/geometry.js builds its readings of what the page shows on the
-   boxes this module reads. */
+/* Whether and where an element shows a box, and `measure`, which waits for one.
+   Leaf's dom/geometry.js builds its readings of what the page shows on the boxes this
+   module reads. */
 import {
   eachRenderedChild,
   isElement,

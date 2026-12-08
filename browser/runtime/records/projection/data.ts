@@ -20,8 +20,7 @@
      the datum shows, such as `["files", 0, "patch"]`, which only its producer knows.
      No reader infers a source path from a key or displayed words.
 
-   The marks do nothing on a page without Leaf, so a widget drawn there needs no other
-   code. A mark belongs to the nearest element up the composed tree whose tag declares
+   A mark belongs to the nearest element up the composed tree whose tag declares
    bound data, so a widget drawn inside another marks only its own. The widget alone
    owns its nodes and their marks, removing a mark from a node it keeps that no longer
    shows data; this owner never changes layout. It validates the marks, and writes the

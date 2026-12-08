@@ -53,11 +53,7 @@ const applicationState = [
 ];
 const exactClosures = {
   "base/ui-marks.js": [],
-  "dom/control-selectors.js": [
-    "base/inputs.js",
-    "base/document-inputs.js",
-    "base/page-paint.js",
-  ],
+  "dom/control-selectors.js": ["base/inputs.js", "base/page-paint.js"],
   "base/contribution-model.js": [],
   "features/margin-model.js": [
     "base/contribution-model.js",

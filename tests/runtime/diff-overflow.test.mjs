@@ -1,13 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { installLanguagePaths } from "../../browser/runtime/base/language-paths.js";
-import { syntaxLanguagePaths } from "../../browser/runtime/lib/syntax-languages.js";
+import { adoptRegistry, registry } from "../../browser/runtime/state/registry.js";
 import { overflowFor } from "../../packages/diff/widgets/overflow.js";
 
 test("a diff wraps the files the page's language table calls Markdown, and plain text", (t) => {
-  t.after(() => installLanguagePaths(syntaxLanguagePaths));
+  const before = registry.$languages;
+  t.after(() => {
+    registry.$languages = before;
+  });
   // A page whose packages call another extension Markdown, and take `md` away.
-  installLanguagePaths({ ...syntaxLanguagePaths, mdx: "markdown", md: "text" });
+  adoptRegistry({
+    $languages: {
+      names: ["markdown"],
+      paths: { markdown: "markdown", mdx: "markdown" },
+    },
+  });
   assert.equal(overflowFor("docs/a.mdx", null), "wrap");
   assert.equal(overflowFor("docs/A.MARKDOWN", null), "wrap");
   assert.equal(overflowFor("docs/a.md", null), "scroll");

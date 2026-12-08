@@ -10,11 +10,6 @@
    references/extending-leaf.md files document each one. Kernel widgets import private
    capabilities from their owners rather than lending them through this surface.
 
-   The helpers that work in any document are portable-api.js's, re-exported here whole.
-   This file loads in any document too, but brings most of Leaf's runtime with it, so a
-   widget meant for pages without Leaf imports from there and every other widget keeps
-   importing from here.
-
    Shared web code that reaches none of Leaf's is no part of this surface: it is the
    library's (lib/; browser/runtime/AGENTS.md, "The library of shared web code").
 
@@ -32,7 +27,20 @@ import { mounted, requireMounted, type MountedApplication } from "./host/mounted
 import { holdPlace as holdReadingPlace } from "./readings/user-place.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { PresentCopy as presentCopy } from "./transport/copy-control.js";
-export * from "./portable-api.js";
+export { whileConnected, frameFor } from "./dom/arrivals.js";
+// What code outside a widget's `inputs` passes in `get`'s place: it reads once and follows
+// nothing (the header).
+export { readAtom } from "./base/state-atom.js";
+export { shadowStage } from "./dom/shadow-stage.js";
+export { asSearchField } from "./dom/control-labels.js";
+export { focusDestination } from "./dom/focus.js";
+export { onUserInput } from "./dom/focus-targets.js";
+export { retainUserIntent } from "./dom/user-intent.js";
+export { scrollIntoView } from "./readings/landing-scroll.js";
+export { scrollersOf } from "./readings/scroll-containers.js";
+export { move } from "./dom/dom-move.js";
+export { setChildLists, setRenderedChildren } from "./dom/dom-children.js";
+export { langForPath } from "./state/registry.js";
 
 // `elementById(get, address, from)`: legacy element lookup; new single-tree widgets use
 // `sourceById(get, id, scope)` and `readPageSource(get)` instead.

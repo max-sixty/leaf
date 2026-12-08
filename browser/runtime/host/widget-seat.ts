@@ -17,8 +17,7 @@
      restoration, `lf-layout` (for `decl.visual`), and presentation acknowledgement
      strictly after DOM commit (`SettledMount`).
 
-   Loaded only by Leaf's browser entry (`browser/leaf.ts`), keeping
-   `browser/runtime/effect-widget.ts` lightweight and 100% portable on plain HTML pages. */
+   Loaded only by Leaf's browser entry (`browser/leaf.ts`). */
 import {
   Atom,
   Cause,
@@ -42,7 +41,7 @@ import { drawingWidget } from "../base/widget-roots.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { failSoft, placesFailure, reportFailure, showFailure } from "../lib/failure.js";
 import { PENDING_TASK, type PendingTaskEvent } from "../lib/pending-task.js";
-import { emitAt, layoutChanged } from "../lib/widget-events.js";
+import { layoutChanged } from "../lib/widget-events.js";
 import { watchOwner } from "../dom/arrivals.js";
 import {
   drawNodes,
@@ -867,8 +866,17 @@ function createSeatController(
     publishOutputs,
     onCommitted,
     onWaitingOrFailed,
+    // An event the widget sent with `$.emit`: a bubbling, composed CustomEvent named
+    // for its `_tag` in lower case, with the event as `detail`, as Effect UI's
+    // `defineElement` sends one.
     onEmit(event) {
-      if (host) emitAt(host, event);
+      host?.dispatchEvent(
+        new CustomEvent(event._tag.toLowerCase(), {
+          bubbles: true,
+          composed: true,
+          detail: event,
+        }),
+      );
     },
     replay() {
       documentRuntime.registry.set(replayAtom, ++replayTick);

@@ -415,33 +415,6 @@ test("two anonymous widgets in one scope keep independent Seat identity, local s
   }
 });
 
-test("portable lf-diff mounts on a plain HTML page without Leaf runtime or composed registry", async () => {
-  // Ensure plain-page mode (no data-lf-interactive, no mounted Leaf app).
-  document.documentElement.removeAttribute("data-lf-interactive");
-  adoptRegistry({});
-  await import("../../packages/diff/widgets/lf-diff.js");
-  assert.ok(customElements.get("lf-diff"), "lf-diff registers PortableWidgetElement");
-
-  const host = document.createElement("div");
-  host.innerHTML =
-    '<lf-diff id="plain-diff" view="file" collapsed><pre>' +
-    "diff --git a/hello.txt b/hello.txt\n" +
-    "--- a/hello.txt\n+++ b/hello.txt\n@@ -1 +1 @@\n-old line\n+new line\n" +
-    "</pre></lf-diff>";
-  document.body.append(host);
-  try {
-    await settled();
-    const diffEl = host.querySelector("lf-diff");
-    assert.ok(diffEl);
-    assert.equal(diffEl.hasAttribute("data-lf-rendered"), true);
-    assert.equal(diffEl.hasAttribute("data-lf-failed"), false);
-    assert.equal(diffEl.querySelector(".lf-error"), null);
-    assert.match(diffEl.textContent ?? "", /hello\.txt/);
-  } finally {
-    host.remove();
-  }
-});
-
 test("duplicate PendingTaskEvent with the same promise does not leak a rendering hold", async () => {
   const unseated = document.createElement("div");
   document.body.append(unseated);
@@ -461,9 +434,6 @@ test("duplicate PendingTaskEvent with the same promise does not leak a rendering
 });
 
 test("widget A statically importing B that calls defineWidget and throws fails B's Seat", async () => {
-  // Ensure Leaf-page mode (previous plain-page test removed data-lf-interactive).
-  const hadInteractive = document.documentElement.hasAttribute("data-lf-interactive");
-  document.documentElement.setAttribute("data-lf-interactive", "");
   adoptRegistry({
     "lf-parent-a": {},
     "lf-dep-b": {},
@@ -522,8 +492,6 @@ test("widget A statically importing B that calls defineWidget and throws fails B
   } finally {
     tree.close();
     body.remove();
-    if (!hadInteractive)
-      document.documentElement.removeAttribute("data-lf-interactive");
   }
 });
 

@@ -26,7 +26,7 @@ import {
   HoldPresentation,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { frameFor } from "/runtime/portable-api.js";
+import { frameFor } from "/runtime/widget-api.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { labelWords } from "/runtime/lib/words.js";
 

@@ -14,8 +14,8 @@ lf-code {
   --lf-code-inset-block: 12px;
 }
 /* The authored `<pre>` shown before upgrade wears the same wrapped block frame and code
-   typography as the rendered source whatever theme the page takes (`ui`, `reading`,
-   unthemed, or portable), so upgrade keeps the block's height steady. */
+   typography as the rendered source whatever theme the page takes (`ui`, `reading`
+   or none), so upgrade keeps the block's height steady. */
 lf-code > pre {
   margin: 0;
   white-space: pre-wrap;

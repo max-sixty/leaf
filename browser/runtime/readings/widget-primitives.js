@@ -20,7 +20,7 @@ import {
 import { invalidate, invalidation } from "../base/state-atom.js";
 import { afterCommit, contents, strictRef } from "../lib/effect-helpers.js";
 import { describeFailure } from "../lib/exception.js";
-import { drawNodes, SourceNodes,                 } from "./authored-tree.js";
+import { drawSource, SourceNodes,                 } from "./authored-tree.js";
 
 const OutputReported = UiSchema.TaggedEnum({
   Reported: { reports: Schema.Array(Schema.Any) },
@@ -133,7 +133,7 @@ export const renderFailureWithAuthored =      (
   return contents(h, [
     ...(renderAuthored
       ? renderAuthored(h)
-      : (drawNodes(h, authoredChildren)             )),
+      : (drawSource(h, authoredChildren)             )),
     errorBox.children(`<${tag}> failed: ${describeFailure(reason)}`),
   ]);
 };

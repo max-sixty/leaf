@@ -1061,9 +1061,9 @@ test("authored(el) treats widget-drawn nodes inside a mounted host as generated 
   }
 });
 
-test("bare text drawn directly into a mounted widget host reads as generated while authored text stays authored", async () => {
-  const BareText = Html.component({
-    name: "BareText",
+test("bare text drawn directly into a mounted widget host reads as generated while drawSource text stays authored, even when words match or sit adjacent", async () => {
+  const Repeated = Html.component({
+    name: "RepeatedBareText",
     props: Schema.Struct({ ...widgetProps }),
     model: Schema.Null,
     message: Schema.Never,
@@ -1072,34 +1072,63 @@ test("bare text drawn directly into a mounted widget host reads as generated whi
     update: {},
     view: (h) =>
       contents(h, [
-        "No data yet",
+        "Draft",
         h.span.children("mid"),
         ...drawSource(h, h.props.children ?? []),
       ]),
   });
-  const tag = registerWidget(`lf-bare-text-${++tags}`, BareText);
+  const Adjacent = Html.component({
+    name: "AdjacentBareText",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) => contents(h, ["Note: ", ...drawSource(h, h.props.children ?? [])]),
+  });
+  const repeatedTag = registerWidget(`lf-bare-repeat-${++tags}`, Repeated);
+  const adjacentTag = registerWidget(`lf-bare-adj-${++tags}`, Adjacent);
   const mountedTree = mountMarkup(
-    `<p id="before">before</p><${tag} id="bt-${tags}">authored words</${tag}>`,
+    `<p id="before">before</p><${repeatedTag} id="rep-${tags}">Draft</${repeatedTag}><${adjacentTag} id="adj-${tags}">Draft</${adjacentTag}>`,
   );
   try {
     await whenApplicationPresented();
-    const el = mountedTree.host.querySelector(tag);
     const before = mountedTree.host.querySelector("#before");
-    assert.ok(el && before);
-    const textNodes = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE);
-    const genText = textNodes.find((n) => n.data === "No data yet");
-    const authText = textNodes.find((n) => n.data === "authored words");
-    assert.ok(genText && authText);
-    assert.equal(authored(el)(genText), false);
-    assert.equal(authorWrote(genText), false);
-    assert.equal(authored(el)(authText), true);
-    assert.equal(authorWrote(authText), true);
-    assert.equal(elementReading(readAtom, el, "wrote"), "authored words");
+    const repEl = mountedTree.host.querySelector(repeatedTag);
+    const adjEl = mountedTree.host.querySelector(adjacentTag);
+    assert.ok(before && repEl && adjEl);
+
+    // Identical widget word beside identical authored word: only the authored word is in `wrote`.
+    const repGen = [...repEl.childNodes].find(
+      (n) => n.nodeType === Node.TEXT_NODE && n.data === "Draft",
+    );
+    const repAuth = repEl.querySelector('[data-lf-authored="text"]')?.firstChild;
+    assert.ok(repGen && repAuth);
+    assert.equal(authored(repEl)(repGen), false);
+    assert.equal(authorWrote(repGen), false);
+    assert.equal(authored(repEl)(repAuth), true);
+    assert.equal(authorWrote(repAuth), true);
+    assert.equal(elementReading(readAtom, repEl, "wrote"), "Draft");
+
+    // Adjacent widget prefix directly before authored text: does not coalesce, and only
+    // the authored text stays in `wrote` while the prefix is fenced as generated.
+    const adjGen = [...adjEl.childNodes].find(
+      (n) => n.nodeType === Node.TEXT_NODE && n.data === "Note: ",
+    );
+    const adjAuth = adjEl.querySelector('[data-lf-authored="text"]')?.firstChild;
+    assert.ok(adjGen && adjAuth);
+    assert.equal(authored(adjEl)(adjGen), false);
+    assert.equal(authorWrote(adjGen), false);
+    assert.equal(authored(adjEl)(adjAuth), true);
+    assert.equal(authorWrote(adjAuth), true);
+    assert.equal(elementReading(readAtom, adjEl, "wrote"), "Draft");
+
     const reading = pageText(mountedTree.host);
     const beforeSeg = reading.segments.find((seg) => before.contains(seg.node));
-    const genSeg = reading.segments.find((seg) => seg.node === genText);
+    const genSeg = reading.segments.find((seg) => seg.node === repGen);
     assert.ok(beforeSeg && genSeg);
-    assert.equal(genSeg.gen, el);
+    assert.equal(genSeg.gen, repEl);
     assert.equal(
       reading.fences.some(
         (f) =>

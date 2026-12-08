@@ -76,7 +76,13 @@ export type ExtractedScript = Readonly<{
 
 export type DrawOverrides = Readonly<{
   attrs?: Readonly<Record<string, string | boolean | null | undefined>>;
-  children?: unknown;
+  children?:
+    | ((authored: readonly unknown[]) => unknown)
+    | object
+    | string
+    | number
+    | boolean
+    | null;
   key?: string;
 }>;
 
@@ -557,8 +563,21 @@ export const mergeSourceAttrs = (
   return merged;
 };
 
+const drawSourceNode = <Msg>(h: Html.H<Msg>, node: SourceNode): unknown =>
+  typeof node === "string"
+    ? /\S/.test(node)
+      ? h.span
+          .attr("data-lf-authored", "text")
+          .style({ display: "contents" })
+          .children(node)
+      : node
+    : drawElement(h as Html.H<never>, node);
+
 /** Draw one `SourceElement` (with optional attribute/children/key overrides) or a
- *  `readonly SourceNode[]` list inside any Effect UI view. */
+ *  `readonly SourceNode[]` list inside any Effect UI view. Non-whitespace bare strings
+ *  get `<span data-lf-authored="text" style="display: contents">` so direct authored text
+ *  placed beside widget-drawn text inside `<tag>` stays structurally authored and never
+ *  coalesces with adjacent generated strings. */
 export function drawSource<Msg>(
   h: Html.H<Msg>,
   target: SourceElement,
@@ -575,8 +594,9 @@ export function drawSource<Msg>(
   target: SourceNode | readonly SourceNode[],
   overrides?: DrawOverrides,
 ): unknown {
-  if (Array.isArray(target)) return drawNodes(h, target as readonly SourceNode[]);
-  if (typeof target === "string") return target;
+  if (Array.isArray(target))
+    return (target as readonly SourceNode[]).map((node) => drawSourceNode(h, node));
+  if (typeof target === "string") return drawSourceNode(h, target);
   return drawElement(h as Html.H<never>, target as SourceElement, overrides);
 }
 
@@ -610,7 +630,11 @@ const drawElement = (
   }
   return element.children(
     overrides?.children !== undefined
-      ? (overrides.children as never)
+      ? typeof overrides.children === "function"
+        ? ((overrides.children as (authored: readonly unknown[]) => unknown)(
+            drawNodes(h, node.children) as unknown[],
+          ) as never)
+        : (overrides.children as never)
       : drawNodes(h, node.children),
   );
 };

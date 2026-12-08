@@ -21,7 +21,11 @@ export function drawingWidget(node      )                 {
 const findAuthoredContainer = (parent         , root         )                 => {
   for (const child of parent.children) {
     if (child.classList.contains("lf-ui")) continue;
-    if (child.hasAttribute("data-lf-authored")) return child;
+    if (
+      child.hasAttribute("data-lf-authored") &&
+      child.getAttribute("data-lf-authored") !== "text"
+    )
+      return child;
     if (isWidgetHost(child)) continue;
     // Skip authored subtrees directly under `root` (e.g. `<lf-part>` inside `<lf-parts>`):
     // only descend into generated wrappers or unmarked containers without `lfSourceNode`.

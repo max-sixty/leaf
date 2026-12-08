@@ -80,6 +80,12 @@ import { mountRoot } from "./effect-root.js";
 
 
 
+
+
+
+
+
+
 /** Source in a component's props or a Mount's args, compared by reference (`sealed`). */
 export const SourceNodes = strictRef                       (
   (value)                                 => Array.isArray(value),
@@ -557,8 +563,21 @@ export const mergeSourceAttrs = (
   return merged;
 };
 
+const drawSourceNode =      (h             , node            )          =>
+  typeof node === "string"
+    ? /\S/.test(node)
+      ? h.span
+          .attr("data-lf-authored", "text")
+          .style({ display: "contents" })
+          .children(node)
+      : node
+    : drawElement(h                 , node);
+
 /** Draw one `SourceElement` (with optional attribute/children/key overrides) or a
- *  `readonly SourceNode[]` list inside any Effect UI view. */
+ *  `readonly SourceNode[]` list inside any Effect UI view. Non-whitespace bare strings
+ *  get `<span data-lf-authored="text" style="display: contents">` so direct authored text
+ *  placed beside widget-drawn text inside `<tag>` stays structurally authored and never
+ *  coalesces with adjacent generated strings. */
 
 
 
@@ -575,8 +594,9 @@ export function drawSource     (
   target                                    ,
   overrides                ,
 )          {
-  if (Array.isArray(target)) return drawNodes(h, target                         );
-  if (typeof target === "string") return target;
+  if (Array.isArray(target))
+    return (target                         ).map((node) => drawSourceNode(h, node));
+  if (typeof target === "string") return drawSourceNode(h, target);
   return drawElement(h                 , target                 , overrides);
 }
 
@@ -610,7 +630,11 @@ const drawElement = (
   }
   return element.children(
     overrides?.children !== undefined
-      ? (overrides.children         )
+      ? typeof overrides.children === "function"
+        ? ((overrides.children                                             )(
+            drawNodes(h, node.children)             ,
+          )         )
+        : (overrides.children         )
       : drawNodes(h, node.children),
   );
 };

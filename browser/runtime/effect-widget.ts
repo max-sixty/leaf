@@ -53,7 +53,7 @@ import { reportFailure } from "./lib/failure.js";
 import { keeps } from "./lib/keeps.js";
 import { emitAt, layoutChanged } from "./lib/widget-events.js";
 import {
-  drawSource,
+  drawNodes,
   SourceNodes,
   walkSource,
   type SourceNode,
@@ -130,7 +130,7 @@ export function drawAuthored<Msg>(
   if (options?.key !== undefined) box = box.key(options.key);
   if (options?.class) box = box.class(options.class);
   box = box.style(options?.style ?? { display: "contents" });
-  return box.children(drawSource(h, children));
+  return box.children(drawNodes(h, children));
 }
 
 export type WidgetOptions = WidgetMeta;

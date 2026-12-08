@@ -145,7 +145,6 @@ import {
   generatedNode,
   generatedOver,
   inChrome,
-  isHostGeneratedText,
   isWidgetHost,
   MESSAGE_BODY,
   SAID,
@@ -786,7 +785,7 @@ function walk(
     !ctx.generated &&
     ctx.host !== null &&
     text.parentElement === ctx.host &&
-    isHostGeneratedText(text, ctx.host)
+    /\S/.test(text.data)
       ? {
           ...ctx,
           generated: true,

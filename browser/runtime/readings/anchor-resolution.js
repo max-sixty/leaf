@@ -23,6 +23,7 @@ import {
   passageGeometry,
 } from "./resolved-target.js";
 import { overlaps } from "../lib/rect.js";
+import { holdRendering } from "../base/rendering.js";
 import { clippedContents } from "../dom/geometry.js";
 import { declaredRoot, queryAllUnder } from "../dom/shadow.js";
 import {
@@ -246,7 +247,10 @@ export const addressedFocus = (source         , key        ) =>
 // cannot. It opens what hides the widget first (dom/widget-elements.js, `reveal`): a
 // widget in a view its holder doesn't show, or in a shut disclosure, has no box, and one
 // that draws a part only into its box, as a recording draws a capture, would never
-// answer.
+// answer. A datum's hydration is finite preparation the asking gesture began
+// (base/rendering.js, `holdRendering`), so the page reads unsettled until it lands and
+// the travel that follows it is that gesture's, as a recording drawing a capture only
+// once its pixels commit.
 export function revealAddressed(
   source         ,
   key        ,
@@ -254,7 +258,15 @@ export function revealAddressed(
 ) {
   reveal(source, mayReveal);
   if (revealVisualPart(source, key)) return null;
-  return source.lfRevealDatum?.(key) ?? null;
+  const hydration = source.lfRevealDatum?.(key) ?? null;
+  if (hydration?.then) {
+    const release = holdRendering();
+    hydration.then(
+      () => release(),
+      () => release("cancel"),
+    );
+  }
+  return hydration;
 }
 
 // The same for each part of a widget an anchor names: its visual part, or each datum,

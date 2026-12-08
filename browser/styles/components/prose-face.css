@@ -107,7 +107,7 @@ th[scope="row"] > :only-child > :is(code, samp):only-child {
 
 th,
 td {
-  padding: 8px 14px;
+  padding: 8px var(--lf-cell-inset);
   border-bottom: 1px solid var(--lf-rule);
   vertical-align: top;
   --lf-block-frame: 1;
@@ -117,13 +117,6 @@ td {
 th:where(:not([align])),
 td:where(:not([align])) {
   text-align: start;
-}
-
-@media screen and (width <= 40rem) {
-  th,
-  td {
-    padding-inline: 8px;
-  }
 }
 
 tr > :first-child {

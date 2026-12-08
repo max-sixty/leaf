@@ -1299,10 +1299,9 @@ def test_a_live_revision_updates_the_closed_on_me_door(browser, serve, subject):
     editor.evaluate("node => node.setSelectionRange(5, 9)")
     (serve.page_dir / "index.html").write_text(first)
     expect(page.locator("lf-options")).to_have_count(0)
-    # With nothing on the user, the door names the comment they are writing.
-    expect(door).to_have_attribute(
-        "aria-label", re.compile(r"^Threads · 1 draft unsent · ")
-    )
+    # With nothing on the user, the door opens the menu again: the comment they are
+    # writing stands open in its box, so the door counts no draft put away.
+    expect(door).to_have_attribute("aria-label", re.compile(r"^Page menu · "))
     expect(editor).to_be_focused()
     expect(editor).to_have_js_property(
         "value", "Keep this comment while questions change."
@@ -1333,7 +1332,7 @@ def test_a_live_revision_holds_a_changed_comment_anchor_scope(browser, serve):
     told(page)
     expect(page.locator("#subject p")).to_have_count(1)
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^Threads · 1 draft unsent · ")
+        "aria-label", re.compile(r"^Page menu · ")
     )
     expect(editor).to_be_focused()
     expect(editor).to_have_js_property("value", "This occurrence matters.")

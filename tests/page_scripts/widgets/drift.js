@@ -27,8 +27,16 @@ const DriftMount = Mount.make(
         // them there: an animation a document-level reading cannot see.
         if (initial.bare) {
           // `bare` stages the words with no element over them — the page refuses that,
-          // and the refusal is what one of the tests reads.
-          shadowStage(host, [...node.childNodes]);
+          // and the refusal is what one of the tests reads. `drawSource` sets each run
+          // of the page's text in its own element, so the run is staged as its text.
+          shadowStage(
+            host,
+            [...node.childNodes].map((child) =>
+              child instanceof HTMLElement && child.dataset.lfAuthored === "text"
+                ? document.createTextNode(child.textContent ?? "")
+                : child,
+            ),
+          );
         } else {
           const held = document.createElement("div");
           held.append(...node.childNodes);

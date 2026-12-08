@@ -28,6 +28,7 @@ import {
   type ScopeOptions,
   type WidgetCommandFields,
 } from "./base/command-declaration.js";
+import { readAtom, type AtomRead } from "./base/state-atom.js";
 import { isWidgetHost } from "./base/ui-marks.js";
 import { subscribeViewReveal } from "./base/view-reveals.js";
 import { drawingWidget } from "./base/widget-roots.js";
@@ -213,6 +214,10 @@ export type DrawnKeys<Msg> = Omit<ScopeOptions, "when"> & {
   title: string | null;
   when?: DrawnWhen;
   rows: readonly DrawnRow<Msg>[];
+  /** A selector for an element the widget draws inside the `Contribute` node, such as
+   *  an editor it opens, on which the same keys stand while it does. There they come
+   *  before the keys a text field claims, as the keys of the element itself. */
+  also?: string;
 };
 
 const FnSchema = Schema.declare(
@@ -267,6 +272,7 @@ const DrawnKeysSchema = Schema.Struct({
   ready: Schema.optional(FnSchema),
   escape: Schema.optional(Schema.Literal("inner")),
   claims: Schema.optional(FnSchema),
+  also: Schema.optional(Schema.String),
 });
 const validateDrawnKeys = Schema.decodeUnknownSync(DrawnKeysSchema, {
   onExcessProperty: "error",
@@ -321,8 +327,20 @@ const ContributeMount = Mount.makeStream(
         const send = (message: unknown) => Queue.offerUnsafe(queue, message);
         type ContributedCommand = Parameters<typeof setContributedCommands>[1];
         let installed: ContributedCommand = null;
+        // The element inside `node` that `keys.also` names, which holds the same
+        // declaration as `at` while it stands (`placeAlso`).
+        let alsoAt: ((get: AtomRead) => Element | null) | null = null;
+        let also: { el: Element; held: ContributedCommand } | null = null;
+        const placeAlso = () => {
+          const el = installed && alsoAt ? alsoAt(readAtom) : null;
+          if (also && also.el === el && also.held === installed) return;
+          if (also) setContributedCommands(also.el, null, also.held);
+          also = el ? { el, held: installed } : null;
+          if (also) setContributedCommands(also.el, installed);
+        };
         const say = () => {
           refreshContributedCommands(at);
+          placeAlso();
         };
         let watched: ReturnType<typeof drawnControls> | null = null;
         const controls = () => (watched ??= drawnControls(node, refs, say));
@@ -332,9 +350,11 @@ const ContributeMount = Mount.makeStream(
         };
         const withdrawKeys = () => {
           stopControls();
-          if (!installed) return;
+          alsoAt = null;
+          if (!installed) return placeAlso();
           const owned = installed;
           installed = null;
+          placeAlso();
           setContributedCommands(at, null, owned);
         };
         const stateKeys = (scope: DrawnKeys<unknown> | undefined) => {
@@ -343,7 +363,10 @@ const ContributeMount = Mount.makeStream(
           watched = null;
           try {
             validateDrawnKeys(scope);
-            installed = bindDrawnScope(scope, node, controls, send) as never;
+            const { also: selector, ...keys } = scope;
+            installed = bindDrawnScope(keys, node, controls, send) as never;
+            if (selector !== undefined) node.matches(selector);
+            alsoAt = selector === undefined ? null : controls().at(selector);
           } catch (error) {
             stopControls();
             watched = prev;
@@ -352,6 +375,7 @@ const ContributeMount = Mount.makeStream(
           }
           prev?.stop();
           setContributedCommands(at, installed ?? null);
+          placeAlso();
         };
 
         const margins = !!element && !element.matches("[data-lf-exhibit] *");

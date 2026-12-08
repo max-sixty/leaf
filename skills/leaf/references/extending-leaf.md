@@ -200,8 +200,10 @@ speak as page content with `data-lf-said`.
 
 Declare shortcuts and margin entries via `Contribute({ keys, margin })` rather than global
 key listeners. Name a real `<button>` as `control` (omitting `run`/`message`) so keys
-click it natively while the view owns clicks and `aria-disabled`. Reuse `controls.js`
-(`pressAttributes`, `searchFieldView`, `radioGroup`), `icon-paths.js`, and `roving.js`;
+click it natively while the view owns clicks and `aria-disabled`. When the widget
+draws a text field, such as an editor, name it with `keys.also` (a selector) so the
+same keys stand on the field, where they come before the keys typing claims. Reuse
+`controls.js` (`pressAttributes`, `searchFieldView`, `radioGroup`), `icon-paths.js`, and `roving.js`;
 customize hover/focus previews with `.prop("lfPreview", …)` (omitting `title`).
 
 ### Focus, step landings, and popovers

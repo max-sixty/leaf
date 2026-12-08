@@ -732,13 +732,17 @@ def test_questions_settle_one_by_one():
     assert standing_model.answered(first) and standing_model.answered(second)
     assert first["answer"]["value"] == {"emoji": "👍"}
     assert second["answer"]["event"]["id"] == "reaction"
-    # A resolve ends the questions asked before it, and a reopening brings back
-    # none of them; taking the resolve back does.
+    # A resolve ends the questions asked before it until the thread is reopened by
+    # name or the resolve is taken back.
     state = add("reply", "third", parent="first", text="Size?", obligation=True)
     state = add("resolve", "close", "user", parent="first")
     assert served_todos(state) == []
     assert served_obligations(state)["user"] == []
     state = add("unresolve", "reopen", "user", parent="first")
+    assert [item["id"] for item in served_obligations(state)["user"]] == [
+        "message:third"
+    ]
+    state = add("undo", "unreopen", "user", undoes="reopen")
     assert served_obligations(state)["user"] == []
     state = add("undo", "back", "user", undoes="close")
     assert [item["id"] for item in served_obligations(state)["user"]] == [

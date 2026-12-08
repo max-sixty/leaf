@@ -544,7 +544,7 @@ function paintFace(
   const counted = record.count > 1;
   if (counted) keepsText(face.count, record.count);
   const { badges, dot, count } = face;
-  // Unread news outranks an unsent draft on the dot, matching the leaf (controls.css).
+  // Unread news outranks a put-away draft on the dot, matching the leaf (controls.css).
   const dotted = unread || draft;
   keeps(dot, "data-lf-turn", unread && unreadOnUser ? "user" : null);
   keeps(dot, "data-lf-drafts", !unread && draft ? "" : null);
@@ -555,8 +555,8 @@ function paintFace(
 
 // An entry's face is its icon, or its glyph where it has none, and its badges in one
 // row on its top edge (`.lf-badges`, controls.css): the dot, for unread agent content
-// (the same Thread `unread` the panel paints) or an unsent draft when nothing is unread,
-// and its count where it stands for more than one. The face is written by hand in the control
+// (the same Thread `unread` the panel paints) or a draft the user put away when nothing
+// is unread, and its count where it stands for more than one. The face is written by hand in the control
 // (`paintFace`), since the control is a retained node that each of the margin's owners
 // keeps and retires in its own way, and moves to Effect UI with the margin's controls,
 // as a view function of the view that draws them. Each pass presents every entry, so a

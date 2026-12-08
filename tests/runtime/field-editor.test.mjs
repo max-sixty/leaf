@@ -400,79 +400,9 @@ test("what a draft's keys meant is what its message holds", async () => {
   }
 });
 
-/** The words a draft's field saves (`oneLinePerGap`), its Markdown read as a file. */
-async function savedWords(source) {
-  const { fieldState, oneLinePerGap } = await loadFieldEditor();
-  return oneLinePerGap(
-    fieldState(
-      { base: source, text: source, anchor: 0, head: 0, steps: [] },
-      {
-        typed: (_native, insert) => insert(),
-        returned: () => true,
-        oneLine: () => false,
-        message: () => false,
-        revealed: () => {},
-        focused: () => {},
-        readOnly: false,
-        attributes: {},
-      },
-    ),
-  );
-}
-
 // What a draft's body shows.
 /** @param {string} source */
 const shown = (source) => renderMarkdown(source, {}, false);
-
-test("a draft saves each run of blank lines between blocks as one", async () => {
-  assert.equal(await loadMarkdown(), true);
-  for (const [source, saved] of [
-    ["Alpha\n\n\n\nBravo", "Alpha\n\nBravo"],
-    ["# Head\n\n\nText", "# Head\n\nText"],
-    ["- Alpha\n\n\n\n- Bravo", "- Alpha\n\n- Bravo"],
-    ["- a\n\n\n  b", "- a\n\n  b"],
-    ["> a\n>\n>\n> b", "> a\n>\n> b"],
-    ["> a\n>\n\nB", "> a\n\nB"],
-    ["| a |\n| - |\n| 1 |\n\n\n\nB", "| a |\n| - |\n| 1 |\n\nB"],
-    ["```\none\n\n\ntwo\n```\n\n\nB", "```\none\n\n\ntwo\n```\n\nB"],
-  ])
-    assert.equal(await savedWords(source), saved, source);
-  // A line the parser holds, as a link's definition, an empty quote, a space that
-  // isn't one or code, stays, and so do the blank lines at the draft's ends.
-  for (const source of [
-    "Read [here][ref].\n\n[ref]: /guide\n\nAfter.",
-    "    cmd\n    >\n\nGo",
-    "A\n\n>\n\nB",
-    "A\n\n \n\nB",
-    "> ```\n> foo\n>\n>\n\nNext",
-    '[ref]: /u "a\n    >\n    >\nb"\n\nUse [ref].',
-    "\n\n\nA",
-    "A\n\n\n\n",
-  ])
-    assert.equal(await savedWords(source), source, source);
-});
-
-test("what a draft saves shows as its words did, and saves again unchanged", async () => {
-  assert.equal(await loadMarkdown(), true);
-  const lines = [
-    ...["", "", "", " ", "\t", " ", ">", "> ", ">>", "  "],
-    ...["Alpha", "Bravo **bold**", "Use [ref].", "[ref]: /x", "# Head", "---"],
-    ...["Setext", "===", "> quote", "> > deep", "> - quoted item", "> ```"],
-    ...["- item", "  continued", "  - nested", "1. one", "-", "    code", "```"],
-    ...["~~~", "| a | b |", "| - | - |"],
-  ];
-  const next = random(7);
-  for (let draft = 0; draft < 1500; draft++) {
-    const length = 2 + Math.floor(next() * 10);
-    const source = Array.from(
-      { length },
-      () => lines[Math.floor(next() * lines.length)],
-    ).join("\n");
-    const saved = await savedWords(source);
-    assert.equal(shown(saved), shown(source), JSON.stringify(source));
-    assert.equal(await savedWords(saved), saved, JSON.stringify(source));
-  }
-});
 
 /** Press Return in `field`, as the draft's Enter binding takes it. */
 const pressReturn = (field) =>
@@ -1283,11 +1213,6 @@ test("the field's keys keep their promises over generated drafts", async () => {
       if (deletion) expect([...lost].length <= 1, `${key} took words`, shows);
       else if (!key.includes(":")) expect(lost === "", `${key} took words`, shows);
     }
-    if (message) continue;
-    const now = view.state.doc.toString();
-    const saved = await savedWords(now);
-    assert.equal(shown(saved), shown(now), `saving, ${named()}`);
-    assert.equal(await savedWords(saved), saved, `saving again, ${named()}`);
   }
   assert.deepEqual(
     [...shownMarkup].map(

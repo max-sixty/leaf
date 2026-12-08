@@ -182,8 +182,8 @@ export function paintLocation(element: Element | null) {
 // widget that doesn't say so.
 function locationStandsDown(element: Element) {
   if (
-    element.hasAttribute("data-lf-focus-visible-within") &&
-    !element.hasAttribute("data-lf-focus-visible")
+    element.hasAttribute(RUNTIME_PAINT_ATTRIBUTE.focusVisibleWithin) &&
+    !element.hasAttribute(RUNTIME_PAINT_ATTRIBUTE.focusVisible)
   )
     return true;
   const proxied = proxyMark.marks();

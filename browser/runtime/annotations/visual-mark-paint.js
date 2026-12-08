@@ -8,6 +8,7 @@
 
 import { keepsOnEach } from "../lib/keeps.js";
 import { markedParts, readMarkRoom } from "../dom/geometry.js";
+import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 
 
 
@@ -15,8 +16,8 @@ import { markedParts, readMarkRoom } from "../dom/geometry.js";
 
 
 export function createVisualMarkPaint() {
-  const paintMarks = keepsOnEach("data-lf-mark");
-  const paintProjected = keepsOnEach("data-lf-projected-mark");
+  const paintMarks = keepsOnEach(RUNTIME_PAINT_ATTRIBUTE.elementMark);
+  const paintProjected = keepsOnEach(RUNTIME_PAINT_ATTRIBUTE.projectedMark);
 
   function setTargets(next                        ) {
     const targets = [...next].filter((target) => target.states.size);

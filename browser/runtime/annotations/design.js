@@ -164,6 +164,7 @@ export function createDesignMode({
       .sort()
       .join(" ");
   const {
+    contentStart,
     aimed,
     traced,
     proxied,
@@ -174,8 +175,8 @@ export function createDesignMode({
     markedWords,
     searchWords,
   } = RUNTIME_PAINT_ATTRIBUTE;
-  const unmoving = new Set([
-    "data-lf-content-start",
+  const unmoving = new Set        ([
+    contentStart,
     aimed,
     traced,
     proxied,

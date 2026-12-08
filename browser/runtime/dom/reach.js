@@ -13,7 +13,7 @@ import { stageOf, watchArrivals, watchScrolls } from "./arrivals.js";
 import { elementsIn } from "../base/elements-in.js";
 import { holdsTabStop } from "./focus-targets.js";
 import { wearsLentStop } from "./focus.js";
-import { LENT_REACH_STOP, TEXT_BOX } from "./control-selectors.js";
+import { TEXT_BOX } from "./control-selectors.js";
 import { scrollsBy, userScrollport } from "./geometry.js";
 import { afterScript } from "../base/rendering.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
@@ -82,9 +82,10 @@ const mayScroll = new Map                        ();
 const claimedStops = new WeakSet         ();
 // Keep the borrowed state with the lending owner. Consumers of authored working
 // regions must never infer a region from this layout-dependent keyboard stop.
+const LENT = PAGE_PAINT_ATTRIBUTE.lentReachStop;
 function lendStop(el         ) {
-  if (!el.hasAttribute(LENT_REACH_STOP) && el.getAttribute("tabindex") === "0") return;
-  keeps(el, LENT_REACH_STOP, "");
+  if (!el.hasAttribute(LENT) && el.getAttribute("tabindex") === "0") return;
+  keeps(el, LENT, "");
   keeps(el, "tabindex", 0);
 }
 export function claimReachStop(el         ) {
@@ -100,7 +101,7 @@ export function releaseReachStop(el         ) {
   if (!claimedStops.has(el)) return;
   claimedStops.delete(el);
   if (el.getAttribute("tabindex") !== "0") {
-    keeps(el, LENT_REACH_STOP, null);
+    keeps(el, LENT, null);
     return;
   }
   if (mayScroll.has(el) && overflows(el) && !holdsTabStop(el)) lendStop(el);
@@ -110,8 +111,8 @@ export function releaseReachStop(el         ) {
 // arrival, which it takes back on the blur, and otherwise to the author's value. A `0`
 // without the pass's mark is another owner's, such as the open panel of a tab set.
 function returnStop(el         , authored               ) {
-  if (!el.hasAttribute(LENT_REACH_STOP)) return;
-  keeps(el, LENT_REACH_STOP, null);
+  if (!el.hasAttribute(LENT)) return;
+  keeps(el, LENT, null);
   if (el.getAttribute("tabindex") === "0")
     keeps(el, "tabindex", wearsLentStop(el) ? -1 : authored);
 }

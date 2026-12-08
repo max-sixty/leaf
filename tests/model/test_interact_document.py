@@ -4917,6 +4917,21 @@ def test_markdown_body_file_words_match_the_shared_browser_dialect(case):
     assert [
         {"text": link.text, "href": link.attrs["href"]} for link in rendered.select("a")
     ] == case["links"]
+    # The lines each block stands below what it follows, and after the last one, as
+    # the browser counts them, so the first paint stands a draft where its module will.
+    if "gaps" in case:
+        assert (
+            " ".join(
+                f"{block.tag}:{block.attrs['data-lf-gap']}"
+                + (
+                    f"/{block.attrs['data-lf-trail']}"
+                    if "data-lf-trail" in block.attrs
+                    else ""
+                )
+                for block in rendered.select("[data-lf-gap]")
+            )
+            == case["gaps"]
+        )
 
 
 def test_markdown_bodied_element_without_a_pre_reads_as_written():

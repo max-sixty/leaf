@@ -61,13 +61,13 @@ from leaf.serving.http_routes import (
 )
 from leaf.serving.http_security import (
     CACHE_CONTROL,
+    MAX_POSTED_BYTES,
     check_key_authorization,
     delivery_headers,
     parse_posted_json,
     parse_uploaded_media,
     sample_cors_headers,
 )
-from leaf.serving.media import MAX_MEDIA_UPLOAD_BYTES
 from leaf.serving.revision_delivery import Delivery
 from leaf.serving.samples import Samples
 from leaf.serving.served_state.service import LivePage, PageSource, PageStateService
@@ -439,7 +439,7 @@ class PageEndpoint:
         selected = self._post_route()
         if selected is None:
             return {}, None
-        body = self.read_body(MAX_MEDIA_UPLOAD_BYTES)
+        body = self.read_body(MAX_POSTED_BYTES)
         if selected[0].body == "media":
             return parse_uploaded_media(body)
         return parse_posted_json(body)
@@ -545,7 +545,7 @@ class PageEndpoint:
         if sample is None:
             return self.not_found()
         if self.method == "POST" and inside == "/api/release":
-            self.read_body(MAX_MEDIA_UPLOAD_BYTES)
+            self.read_body(MAX_POSTED_BYTES)
             self.samples.release(identity)
             return self.json({"released": True})
         child = SampleEndpoint(

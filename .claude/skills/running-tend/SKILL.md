@@ -29,21 +29,22 @@ Tend runs in `merge: yolo`, so most pull requests land on Tend's own review and 
 
 ## Reviewing pull requests
 
-Most of Tend's own pull requests land on this review alone, and on them each finding
-becomes the next push. The review is done when the change does what it claims for
-every input that reaches the code it changes, not only the case that prompted it;
-breaks nothing it reaches; and earns what it adds, by root `AGENTS.md`'s **Weigh what
-a change adds**, **Fix the underlying issue**, **Stage** and **The maintainer
+Most of Tend's own pull requests land on this review alone, and on them a finding that
+holds the change becomes the next push. The review is done when the change does what
+it claims for every input that can reach it in use, not only the case that prompted
+it; breaks nothing it reaches; and earns what it adds, by root `AGENTS.md`'s **Weigh
+what a change adds**, **Fix the underlying issue**, **Stage** and **The maintainer
 decides**. Ask for nothing beyond that.
 
 - **Other inputs.** Check the change against the rule the reported case breaks, not
-  only the reproduction. An input it leaves failing holds the change however rare it
-  looks: the user meets the same fault, and the follow-up reopens the same code.
+  only the reproduction. An input it leaves failing holds the change even when it
+  looks rare: the user meets the same fault, and the follow-up reopens the same code.
 - **Scope.** A defect the change neither causes nor reaches, the same pattern
-  elsewhere, and polish stay out, since each would grow the change.
+  elsewhere, a caller that doesn't exist yet, and polish stay out of the review.
 - **Weighing first.** Weigh the change, with the recent history of the files it
-  touches, before searching it for defects. When the weighing rejects an addition,
-  report that: a bug reported in it gets patched and the addition lands.
+  touches, before searching it for defects, and weigh it again when a defect shows a
+  cost you missed. When the weighing rejects an addition, report that: a bug reported
+  in it gets patched and the addition lands.
 - **Unapproved cost.** Leave core complexity whose code cost the maintainer hasn't
   approved to them with a `COMMENT`. A look they picked before seeing that cost
   doesn't approve it.

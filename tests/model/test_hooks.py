@@ -1671,13 +1671,14 @@ def test_a_start_holds_its_message_while_a_background_command_runs(
     claimed, interactive, capsys
 ):
     """A turn that starts a message and leaves a command running in the background
-    ends over it, and Claude Code's record reads `shell` from that ending. Until the
-    command exits, the page reads the message Working and the watch names nothing,
-    as for work given to a background agent, though approving the command in a
-    dialog dated the record after the start. Once the command exits with the
-    message still owed, the page reads it stalled and the watch wakes a turn that
-    names it. A command that later turn leaves running carries no start of the
-    earlier one."""
+    ends over it: Claude Code's Stop lists the command, and its record reads `shell`
+    from that ending. Until the command exits, the page reads the message Working
+    and the watch names nothing, as for work given to a background agent, though
+    approving the command in a dialog dated the record after the start. The
+    command's exit opens a turn that reports it, which still reads the message in
+    hand. Once that turn ends with nothing running and the message still owed, the
+    page reads it stalled and the watch wakes a turn that names it. A command that
+    later turn leaves running carries no start of the earlier one."""
     serving(claimed, 1)
     registry = claude_code_model.claude_code_sessions()
     registry.mkdir(parents=True, exist_ok=True)
@@ -1698,7 +1699,8 @@ def test_a_start_holds_its_message_while_a_background_command_runs(
         {"kind": "comment", "author": "user", "text": "Does the suite pass?"},
     )
     prompt = {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
-    stop = {"hook_event_name": "Stop", "session_id": "s1"}
+    command = {"id": "suite", "type": "shell", "status": "running"}
+    stop = {"hook_event_name": "Stop", "session_id": "s1", "background_tasks": []}
 
     def left_owed() -> list[str]:
         with transaction_model.PageTransaction(claimed) as page:
@@ -1734,14 +1736,21 @@ def test_a_start_holds_its_message_while_a_background_command_runs(
     # Approving the command in a dialog dates the record's `busy` after the start.
     written_ms = int(datetime.fromisoformat(start["ts"]).timestamp() * 1000)
     harness_says("busy", at_ms=written_ms + 1)
-    hooks_model.cmd_hook("claude-code", stop)
+    hooks_model.cmd_hook("claude-code", {**stop, "background_tasks": [command]})
     assert capsys.readouterr().out == ""
     assert left_owed() == []
     harness_says("shell")
     assert standing() == ("running", None)
     assert left_owed() == []
 
-    # The command exits with the message unanswered.
+    # The command exits, and the turn that reports it ends with the message
+    # unanswered.
+    harness_says("busy")
+    hooks_model.cmd_hook("claude-code", prompt)
+    assert asked["id"] not in capsys.readouterr().out
+    assert standing() == ("running", None)
+    hooks_model.cmd_hook("claude-code", stop)
+    capsys.readouterr()
     harness_says("idle")
     assert standing() == ("stalled", "stopped")
     woke = hooks_model.cmd_watch("claude-code", stop)
@@ -1754,7 +1763,7 @@ def test_a_start_holds_its_message_while_a_background_command_runs(
 
     # The reminded turn ends with another command running, without starting the
     # message again: neither its `busy` nor its command carries the earlier start.
-    hooks_model.cmd_hook("claude-code", stop)
+    hooks_model.cmd_hook("claude-code", {**stop, "background_tasks": [command]})
     assert capsys.readouterr().out == ""
     assert standing() == ("stalled", "stopped")
     harness_says("shell")

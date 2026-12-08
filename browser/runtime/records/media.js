@@ -76,6 +76,7 @@ import { documentRuntime } from "../base/effect-runtime.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { holdRendering } from "../base/rendering.js";
 import { documentChangesAtom } from "../state/semantic-state.js";
+import { pageFiling } from "./thread/placement.js";
 import { THREAD } from "./thread/selectors.js";
 import { Effect, Exit } from "/vendor/effect-ui.js";
 
@@ -289,7 +290,7 @@ viewerZoom.addEventListener("click", () => {
 viewerPrevious.addEventListener("click", () => step(-1));
 viewerNext.addEventListener("click", () => step(1));
 // Left and Right step while the image stands at its fit, and pan it once enlarged.
-const steps = (get          ) => !get(pannable.atom) && gallery(get).length > 1;
+const steps = (get          ) => !get(pannable.atom) && get(gallery).length > 1;
 
 keys(
   mediaViewer,
@@ -430,36 +431,39 @@ const drawn = (el         ) =>
   ).checkVisibility({ visibilityProperty: true });
 
 // The images a step from `from` reaches, in reading order: each the viewer opens from
-// where `from` stands that the browser draws.
+// where `from` stands that the browser draws. An image no such reading finds, as in a
+// shadow tree Leaf doesn't read, stands alone, and one a revision took off the page
+// steps back into the page's.
 const stepsFrom = (from         ) => {
   const surface = surfaceOf(from);
   if (!surface) return [from];
-  return byRenderedOrder(
+  const all = byRenderedOrder(
     pageQueryAll(OPENS).filter(
       (el) => surfaceOf(el) === surface && openingOf(el) !== null && drawn(el),
     ),
     (el) => el,
   );
+  return from.isConnected && !all.includes(from) ? [from] : all;
 };
 
-// The images a step from the one on screen reaches, read again as the page changes.
-const gallery = (get          ) => {
-  get(documentChangesAtom);
+// The images a step from the one on screen reaches, read once each time the page or
+// the image on screen changes, for the count, the rows and the step alike.
+const gallery = pageFiling((get) => {
   const from = get(shown.atom);
   return from ? stepsFrom(from) : [];
-};
+});
 
 // The head's place among those images, while there is more than one, and its words
 // for a listener.
 function paintPlace() {
-  const all = gallery(readAtom);
+  const all = readAtom(gallery);
   const at = all.indexOf(shown.peek() ) + 1;
   keepsHidden(viewerSteps, all.length < 2);
   keepsText(viewerPlaceWords, at ? `${at}/${all.length}` : "");
   keeps(viewerPlace, "data-lf-room", `${all.length}/${all.length}`);
   return at && all.length > 1 ? `Image ${at} of ${all.length}` : "";
 }
-documentRuntime.registry.subscribe(documentChangesAtom, () => {
+documentRuntime.registry.subscribe(gallery, () => {
   if (shown.peek()) paintPlace();
 });
 
@@ -468,7 +472,7 @@ documentRuntime.registry.subscribe(documentChangesAtom, () => {
 function step(by        ) {
   const from = requested ?? shown.peek();
   if (!from) return;
-  const to = cycledRow(stepsFrom(from), from, by);
+  const to = cycledRow(readAtom(gallery), from, by);
   if (to && to !== from) open(to);
 }
 
@@ -713,6 +717,7 @@ mediaViewer.addEventListener("close", () => {
       requested = null;
       shown.set(null);
       paintPlace();
+      keepsText(viewerSaid, "");
       presentViewer(null);
     },
     origin && (() => handBack(origin)),

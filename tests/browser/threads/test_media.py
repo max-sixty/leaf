@@ -3,7 +3,7 @@ report, and the screenshot tool that attaches a region of the page."""
 
 import io
 import re
-from itertools import pairwise
+from itertools import combinations
 
 import pytest
 from PIL import Image
@@ -105,11 +105,17 @@ def test_original_image_link_has_a_standalone_target(browser, serve):
     assert min(box["width"], box["height"]) >= 44 - 0.5, box
     neighbours = viewer.locator(".lf-media-viewer-actions > *")
     boxes = [node.bounding_box() for node in neighbours.all()]
-    for left, right in pairwise(boxes):
-        assert left["x"] + left["width"] <= right["x"], boxes
-    # With Previous and Next beside them, every control stays in the window.
+    # With Previous and Next beside them, the controls wrap rather than overlap or
+    # leave the window.
     expect(viewer.locator(".lf-media-viewer-steps")).to_be_visible()
-    assert boxes[-1]["x"] + boxes[-1]["width"] <= 320, boxes
+    for one, other in combinations(boxes, 2):
+        assert (
+            one["x"] + one["width"] <= other["x"]
+            or other["x"] + other["width"] <= one["x"]
+            or one["y"] + one["height"] <= other["y"]
+            or other["y"] + other["height"] <= one["y"]
+        ), boxes
+    assert all(box["x"] + box["width"] <= 320 for box in boxes), boxes
     original.focus()
     with page.expect_popup() as opened:
         original.press("Enter")

@@ -459,10 +459,13 @@ html[data-lf-draw-mode] {
      Previous and Next, the actions take a line of their own, still at the end. */
   .lf-media-viewer-actions {
     flex: none;
+    max-width: 100%;
     margin-inline-start: auto;
     display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     align-items: center;
-    gap: 12px;
+    gap: 4px 12px;
   }
   /* Previous, the place and Next, as a thread card's head steps through its threads
      (annotation-chrome.css), in the type of the head's other controls. The place's

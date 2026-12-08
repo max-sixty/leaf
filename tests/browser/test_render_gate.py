@@ -33,6 +33,8 @@ from render_cases_layout import (
     HIDDEN_SCROLLERS,
     IDENTIFIERS_IN_CODE_PAGE,
     RESIZE_LOOP_EVENT,
+    SHOT_SRC,
+    SHOTS,
     WIDE_TABLE_PAGE,
     arrival_findings,
     serious_axe_violations,
@@ -460,6 +462,49 @@ def test_the_gate_names_an_undeclared_attribute_only_where_the_schema_is_closed(
     assert [(f.values["tag"], f.values["attr"]) for f in undeclared] == [
         ("lf-shut-box", "mood")
     ], reading.findings
+
+
+def test_the_gate_tells_a_page_script_s_change_from_the_runtime_s_own_paint(
+    browser, serve
+):
+    """`page check --render` advises against an attribute a page script adds to
+    authored markup, and never against the marks Leaf's runtime paints there: a
+    standalone `/media/…` image's zoom mark, the keyboard stop that image and a code
+    block borrow, the keys the register projects onto them, and the focus marks round
+    the image the user is on. Authors follow that advice, so a false one would have
+    them wrap a plain image or code block in a widget."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Plain page",
+                f"""<h1>Plain page</h1>
+                <section id="plain">
+                  <figure id="capture"><img id="shot" src="{SHOT_SRC["before"]}"
+                    width="120" height="60" alt="Layout capture"></figure>
+                  <pre id="listing"><code>alpha_function_name</code></pre>
+                  <p id="drawn">Words a script marks.</p>
+                </section>""",
+                head="<script>document.getElementById('drawn').dataset.drawn = 'yes';"
+                "</script>",
+            ),
+            media={SHOT_SRC["before"]: SHOTS["before"]},
+        ),
+    )
+    shot = page.locator("#shot")
+    page.keyboard.press("Tab")
+    expect(shot).to_be_focused()
+    for painted in ("data-lf-media-zoom", "data-lf-lent-reach-stop", "data-lf-focus"):
+        expect(shot).to_have_attribute(painted, "")
+    expect(page.locator("#capture")).to_have_attribute("data-lf-focus-within", "")
+    expect(page.locator("#listing")).to_have_attribute("data-lf-lent-reach-stop", "")
+    expect(page.locator("#drawn")).to_have_attribute("data-drawn", "yes")
+
+    found = render_checks_model.evaluate_probe(page, "authoredDomMutations")
+
+    assert [(f["code"], f["detail"]) for f in found] == [
+        ("authored-dom-mutation", 'added attribute data-drawn="yes"')
+    ], found
 
 
 def _panel(name: str) -> str:

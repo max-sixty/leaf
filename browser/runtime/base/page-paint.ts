@@ -3,10 +3,11 @@
    or reach transport through its writers. */
 
 // Attributes the runtime may paint onto elements the page owns: the source each runtime
-// writer uses, and with the declared marks (`$marks`) the replay signature's exclusion
-// vocabulary (`isPagePaint`), so a new kind of paint has one place to join. The rest of
-// data-lf-* is not implicitly ours — a widget can carry real state there, and replay
-// must see it.
+// writer uses, and with the declared marks (`$marks`) the vocabulary `isPagePaint` reads,
+// which the replay signature and `page check --render` leave out of authored markup, so
+// a new kind of paint has one place to join. A mark missing here reads to the render
+// check as a page script's change to the author's element. The rest of data-lf-* is not
+// implicitly ours — a widget can carry real state there, and replay must see it.
 // Attributes whose values belong entirely to runtime presentation. Source snapshots
 // remove these, while retaining authored classes and delivery/module declarations.
 export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
@@ -85,6 +86,23 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   restoring: "data-lf-restoring",
   // A standalone `/media/…` image that opens the media viewer (records/media.js).
   mediaZoom: "data-lf-media-zoom",
+  // The keyboard stop reach lends a box that overflows, or that a document code block or
+  // a zoomable image claims (dom/reach.js), so the stop's owner takes back only what it
+  // lent and a reader of authored working regions passes over it
+  // (dom/control-selectors.js).
+  lentReachStop: "data-lf-lent-reach-stop",
+  // Where focus is, as keyboard routing reads it, the boxes around it, and the box a
+  // focused control names to show its focus (dom/focus-paint.js), which rules read in
+  // place of `:focus` and `:focus-within`.
+  focus: "data-lf-focus",
+  focusVisible: "data-lf-focus-visible",
+  focusWithin: "data-lf-focus-within",
+  focusVisibleWithin: "data-lf-focus-visible-within",
+  controlFocus: "data-lf-control-focus",
+  controlFocusVisible: "data-lf-control-focus-visible",
+  // The anchor name a scroller of words gives its `::before`, so a mark can stand at the
+  // start of those words (dom/css-anchors.js, `contentStart`; marks.css).
+  contentStart: "data-lf-content-start",
   // Anchor, draft, hover, current-location and comparison marks on page elements
   // (annotations/anchor-paint.js, features/version.js, marks.css). Attributes rather
   // than classes so authored `class` revisions never collide with runtime marks and
@@ -95,6 +113,11 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   markHover: "data-lf-mark-hover",
   markHere: "data-lf-mark-here",
   insBlock: "data-lf-ins-block",
+  // The element marks (annotations/visual-mark-paint.js, element-marks.css): the states
+  // a box draws for the targets whose surfaces stand on it, and the mark each such
+  // target wears.
+  elementMark: "data-lf-mark",
+  projectedMark: "data-lf-projected-mark",
   // Seat arrival and failure marks set on declared widget host elements (host/widget-seat.ts).
   rendered: "data-lf-rendered",
   failed: "data-lf-failed",

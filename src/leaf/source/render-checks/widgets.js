@@ -453,23 +453,6 @@ export function unshownContextKeys(tags) {
   return found;
 }
 
-// Attributes Leaf's own runtime or the browser may legitimately hold on an
-// `AuthoredTree`-owned plain element without violating page-script constraint P2.
-const RUNTIME_FOCUS_ATTRS = new Set([
-  "data-lf-focus",
-  "data-lf-focus-visible",
-  "data-lf-focus-within",
-  "data-lf-focus-visible-within",
-  "data-lf-control-focus",
-  "data-lf-control-focus-visible",
-  "data-lf-content-start",
-  "data-lf-line",
-  "data-lf-bar",
-  "data-lf-media-url",
-  "data-lf-said",
-  "data-render-first-box",
-]);
-
 /** Strip Leaf-owned `--lf-*` anchor-name declarations from an inline `style` value.
  *  @param {string} style */
 const withoutLeafStyle = (style) =>
@@ -480,15 +463,20 @@ const withoutLeafStyle = (style) =>
     .filter((part) => !/^anchor-name\s*:\s*--lf-[\w-]+$/i.test(part))
     .join("; ");
 
-/** @param {Element} el
+/** Whether an attribute the element's Source lacks is one Leaf's runtime or the browser
+ *  may hold on an `AuthoredTree`-owned plain element without violating page-script
+ *  constraint P2: Leaf's own paint (`isPagePaint`), or a platform attribute the runtime
+ *  projects there, such as the details shelf's `aria-details` or the keyboard
+ *  register's `aria-keyshortcuts`.
+ *  @param {Element} el
  *  @param {string} name
  *  @param {string} value
  *  @param {Record<string, string | undefined>} expected */
 const isIgnoredAuthoredAttr = (el, name, value, expected) => {
   if (name in expected) return false;
   if (name === "class") return false;
-  if (isPagePaint(name) || RUNTIME_FOCUS_ATTRS.has(name)) return true;
-  if (name === "aria-details") return true;
+  if (isPagePaint(name)) return true;
+  if (name === "aria-details" || name === "aria-keyshortcuts") return true;
   if (name === "tabindex" && (value === "-1" || value === "0")) return true;
   if (name === "open" && el.localName === "details") return true;
   if (name === "hidden" && value === "until-found") return true;

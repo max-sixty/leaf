@@ -10,12 +10,13 @@ separate decision for the maintainer.
 
 ## 1. Upstream local Effect UI seams
 
-Validate each local adaptation in `build/vendor.mjs` and `build/effect-ui-atom-batch.patch`
-in production, upstream it to `Effect-TS/effect`, and delete the local seam once released:
+Request each local adaptation in `build/vendor.mjs` and `build/effect-ui-atom-batch.patch`
+from `Effect-TS/effect` as `browser/AGENTS.md`, "Renderers", says a request goes out, and
+delete the local seam once released:
 
 - **`dom.js`**: HTML5 MathML namespace creation (`MATHML`, `inMath`, `fits`,
-  `definitionURL`), minimal `replaceData` text updates preserving selections, and a
-  live-DOM equality guard in `setAttr`.
+  `definitionURL`) and minimal `replaceData` text updates preserving selections. The
+  live-DOM equality guard in `setAttr` goes with a Leaf change instead (its ledger entry).
 - **`sharedRun.js` & `kernel.js`**: `byBound` WeakMap for `tree.drawn`, `dirty.byPath`
   for `renderAbove()` so lookups stay `O(depth)` instead of scanning every reader/dirty
   node, and `born.length = from` in `settle()` so settled lazy children do not retain

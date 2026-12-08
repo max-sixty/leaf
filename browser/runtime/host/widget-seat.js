@@ -553,8 +553,10 @@ function createSeatBridge()             {
       // `rendered`. Effect UI's `fail` closes the instance, ending its `HoldPresentation`
       // and so resolving `complete`, before it queues the box's `onFailure`, so a release
       // in that reaction would mark the box rendered. Releasing one microtask later lets
-      // the failure land first. Removed by Effect telling the box before closing the child,
-      // or by the Seat reading a box's failure and its holds together.
+      // the failure land first. Effect UI promises the box a failure message, not an order
+      // against the child's teardown, so the change is Leaf's: removed by the box hearing a
+      // draw's failure from a Mount on its error fallback, as `SeatLoadFailedMount` does
+      // for a module that fails to load.
       const later = () => queueMicrotask(release);
       Promise.resolve(complete).then(later, later);
     },

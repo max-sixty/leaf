@@ -261,11 +261,6 @@ const bundles = {
   // checks and hot reload, which read session storage and scan every root at each
   // mount.
   //
-  // TODO(2026-12-06): Upstream each validated local Effect 4.2.1 adaptation below to
-  // `Effect-TS/effect` (`dom.js`, `sharedRun.js`, `kernel.js`, and the `#11585`
-  // `Atom.batch` backport) and delete each local seam once released. Only the
-  // backport's gap has an upstream issue.
-  //
   // Works around Effect: Effect UI creates MathML elements as XHTML.
   //   `dom.js`: Effect UI creates SVG elements in the SVG namespace but omits MathML
   //   (creating `<math>` and its descendants as XHTML). The seam adds HTML5 MathML
@@ -279,8 +274,12 @@ const bundles = {
   //   reloading frames/media, and triggering `tests/write_watch.js` on browser-owned
   //   attributes such as `<details open>` or `style`). The seam adds a live-DOM
   //   equality guard in `setAttr` after popover bookkeeping and URL checks (covering
-  //   `style` as well as ordinary attributes). Removed by Effect UI comparing with the
-  //   live value before it writes (not filed).
+  //   `style` as well as ordinary attributes). Effect UI compares each draw with the
+  //   last, not with the live DOM, once it owns the nodes, so a rewrite happens only
+  //   where something besides the view writes the attribute too: the browser, for an
+  //   `open` drawn with `.attr` rather than `.open()`, or a module painting DOM that a
+  //   later draw restates. Removed by drawing those through the view and letting
+  //   `tests/write_watch.js` accept a write that restates the live value.
   //
   // Works around Effect: a text write collapses every selection in the node.
   //   `dom.js`: Effect UI writes a text node's new words as its whole `data`, which

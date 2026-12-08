@@ -496,9 +496,10 @@ export const Activity = Html.component({
       // A focused row keeps focus as its widget goes or returns, and a link without
       // `href` takes focus only through `tabindex`. Effect UI's `patchAttrs` removes
       // each attribute a draw drops before it writes the new ones, whatever order the
-      // `.attr` calls take, and Chromium blurs a focused link once it has neither
-      // `href` nor `tabindex`. So a linked row keeps `tabindex="0"`. Removed by
-      // `patchAttrs` setting new attributes first (Effect-TS/effect#11443, closed).
+      // `.attr` calls take, and Chromium blurs a focused element whose `tabindex` goes
+      // before its `href` arrives. So a linked row keeps `tabindex="0"`. Removed by
+      // `patchAttrs` setting new attributes first (Effect-TS/effect#11443, closed
+      // because it described the reverse change, `href` to `tabindex`, which keeps focus).
       return h.a
         .class("lf-activity-target")
         .attr("data-lf-carry", `row-${row.id}`)

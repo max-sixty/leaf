@@ -132,15 +132,15 @@ class ServingRuntime:
     def identity(self) -> str:
         """Names every runtime input and browser layer contribution this tree holds, so a
         change to a bundled widget, like one to the runtime, gives an open document
-        a server that refuses it. Package scripts, their generated files and author
-        instructions do not change the browser's runtime."""
+        a server that refuses it. Render-check probes, package scripts, their generated
+        files and author instructions do not run in an open page and do not change the
+        browser's runtime identity."""
         return files_identity(
             {
                 **self.source,
                 **{
                     f"kernel:{path}": data for path, data in (self.kernel or {}).items()
                 },
-                **self.probes,
                 **{
                     f"layer:/browser/{name}": data
                     for name, data in composed_sheets([ASSETS]).items()
@@ -320,6 +320,7 @@ def executing(artifact: RevisionArtifact) -> _ExecutingArtifact:
     identity = files_identity(
         {
             "runtime": runtime.identity.encode(),
+            **{f"probe:{path}": data for path, data in runtime.probes.items()},
             "layer": composition.files_digest.encode(),
             "/registry.json": layer["/registry.json"].data,
             **{

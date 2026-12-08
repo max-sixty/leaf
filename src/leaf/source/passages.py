@@ -18,7 +18,13 @@ from leaf.source.registry.contract import (
     upgraded,
 )
 from leaf.source.registry.kernel import kernel_passages
-from leaf.source.structure import VOID_TAGS, SourceDocument, element_attrs, pre_body
+from leaf.source.structure import (
+    SECTION_TAGS,
+    VOID_TAGS,
+    SourceDocument,
+    element_attrs,
+    pre_body,
+)
 
 # ---------- passages: the page's words as a reader reads them ----------
 # The browser alone finds an anchor's words, in the page it draws. This reading of the
@@ -766,7 +772,6 @@ EMPTY = Spoken("", ())
 
 
 HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
-SECTIONS = frozenset({"section", "article"})
 
 
 def _is_element(node) -> bool:
@@ -820,7 +825,7 @@ def caption_node(node, *, group: bool = False):
         )
     if tag == "hgroup":
         return next((child for child in elements if _node_tag(child) in HEADINGS), None)
-    if not group and tag not in SECTIONS:
+    if not group and tag not in SECTION_TAGS:
         return None
     first = next((child for child in children if not _blank(child)), None)
     if first is None or not _is_element(first):

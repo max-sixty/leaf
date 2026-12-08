@@ -26,7 +26,7 @@ from leaf.source.registry.contract import (
 )
 
 # The `$events` members a layer may restate; the rest are the kernel's.
-LAYER_OWNED_EVENTS = frozenset({"handling", "answering"})
+LAYER_OWNED_EVENTS = ("handling", "answering")
 # The facts both runtimes read from the kernel registry, each whole and none from a
 # layer (`registry.kernel`): Python and the browser (`runtime/state/kernel-facts.js`) both
 # read the running Leaf's own copy, so a layer's change would reach neither.

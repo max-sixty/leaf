@@ -72,8 +72,6 @@
    every other. Mechanical returns, programmatic arrivals and scrolling are not
    choices of another passage. Each consumer interprets that target in its own
    domain. */
-import { installScrollerLookup } from "./scroll-containers.js";
-export { scrollersOf } from "./scroll-containers.js";
 import { stageOf, watchArrivals } from "../dom/arrivals.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import {
@@ -497,8 +495,6 @@ export const scrollerFor = (el: Node | null | undefined) => {
   const region = containingReadingRegionFor(el);
   return region ? effectiveScroller(region) : pageScroller;
 };
-
-installScrollerLookup(scrollerFor);
 
 export function shownRegionBounds(regionOrNode: RegionTarget) {
   const region = asRegion(regionOrNode);

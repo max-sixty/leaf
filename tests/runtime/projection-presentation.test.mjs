@@ -255,7 +255,7 @@ test("a reading that stops restating a widget takes off its mark and its word", 
   const { Html, Schema } = await import("/vendor/effect-ui.js");
   const { widgetProps } = await import("/runtime/effect-widget.js");
   const { defineTestWidget } = await import("./test-widgets.mjs");
-  await import("/runtime/host/widget-seat.js");
+  await import("./boot.mjs");
   const { mountTree, walkSource } = await import("/runtime/readings/authored-tree.js");
   const { afterDraw } = await import("/runtime/readings/effect-root.js");
 

@@ -21,7 +21,7 @@ import {
 } from "/runtime/state/semantic-state.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { renderingState } from "/runtime/base/rendering.js";
-import "/runtime/host/widget-seat.js";
+import "./boot.mjs";
 import {
   indexSourceById,
   mountTree,

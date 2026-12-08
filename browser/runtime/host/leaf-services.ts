@@ -7,8 +7,7 @@
 
    A service either speaks the widget protocol, or calls a helper the widget API
    exports, or reads the application `mounted()` gives, as `mountApplication` sets it.
-   Where that is null, as in a widget's unit test, the service does nothing, or fails
-   where it asks for an answer. Each runs in the task of the input that asked. */
+   Each runs in the task of the input that asked. */
 import { Command, Effect, Layer, Schema, Scope } from "/vendor/effect-ui.js";
 import { mounted, type MountedApplication } from "./mounted.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
@@ -195,17 +194,9 @@ const delivered = (sent: () => Promise<unknown> | null | undefined) =>
     return (await answer) ? ("admitted" as const) : ("refused" as const);
   });
 
-/** What `asked` answers of the mounted application, or why it gave no answer. With no
- *  application mounted, nothing can answer. */
+/** What `asked` answers of the mounted application, or why it gave no answer. */
 const requested = <A>(asked: (application: MountedApplication) => Promise<A>) =>
-  Effect.tryPromise({
-    try: () => {
-      const application = mounted();
-      if (!application) throw new Error("Leaf isn't serving this page.");
-      return asked(application);
-    },
-    catch: exceptionError,
-  });
+  Effect.tryPromise({ try: () => asked(mounted()), catch: exceptionError });
 
 // Built once for the services that depend on no element; `leafServices(element)`
 // merges this shared context and adds only the element-bound services per mount.
@@ -219,7 +210,7 @@ const staticServices = Effect.runSync(
       ),
       OpenThread.toLayer(({ thread, part, message }) =>
         Effect.sync(() => {
-          void mounted()?.openThread(
+          void mounted().openThread(
             thread,
             message !== undefined ? { message } : { part: part ?? "thread" },
           );
@@ -260,14 +251,14 @@ export const leafServices = (elementOrRef: Element | (() => Element | null)) => 
       Effect.provideService(ComposeThread, ({ datum }) =>
         Effect.sync(() => {
           const el = host();
-          if (el) mounted()?.composeThread(el, datum);
+          if (el) mounted().composeThread(el, datum);
         }),
       ),
       Effect.provideService(ThreadAction, ({ action }) =>
         delivered(() => {
           const application = mounted();
           const el = host();
-          if (!application || !el || application.offlineInteractive) return null;
+          if (!el || application.offlineInteractive) return null;
           switch (action.kind) {
             case "start": {
               let anchor = action.anchor as Anchor | undefined;
@@ -320,7 +311,7 @@ export const leafServices = (elementOrRef: Element | (() => Element | null)) => 
         const dispatch = (extra?: { attempt?: string }) => {
           const el = host();
           return el
-            ? mounted()?.recordWidgetAction(
+            ? mounted().recordWidgetAction(
                 el,
                 stripUndefined({ ...action, ...extra }) as Parameters<
                   MountedApplication["recordWidgetAction"]
@@ -330,8 +321,7 @@ export const leafServices = (elementOrRef: Element | (() => Element | null)) => 
         };
         if (draft === undefined) return delivered(dispatch);
         return Effect.promise(async () => {
-          const words = mounted()?.draft(draft);
-          if (!words) return "unrecorded" as const;
+          const words = mounted().draft(draft);
           const sent = await words.send(
             () => true,
             (attempt) => dispatch({ attempt }),
@@ -344,7 +334,7 @@ export const leafServices = (elementOrRef: Element | (() => Element | null)) => 
         delivered(() => {
           const el = host();
           return el
-            ? mounted()?.takeBackWidgetAction(
+            ? mounted().takeBackWidgetAction(
                 el,
                 stripUndefined(args) as Parameters<
                   MountedApplication["takeBackWidgetAction"]
@@ -357,7 +347,7 @@ export const leafServices = (elementOrRef: Element | (() => Element | null)) => 
         Effect.sync(() => {
           const application = mounted();
           const el = host();
-          if (!application || !el) return;
+          if (!el) return;
           if ("obligation" in to) void application.openObligation(to.obligation, el);
           else if ("nextOnMeIn" in to)
             void application.nextObligation({ within: to.nextOnMeIn, from: el });
@@ -372,7 +362,7 @@ export const leafServices = (elementOrRef: Element | (() => Element | null)) => 
       Effect.provideService(ShowHeld, () =>
         Effect.sync(() => {
           const el = host();
-          if (el) mounted()?.showHeldReadings(el);
+          if (el) mounted().showHeldReadings(el);
         }),
       ),
     );

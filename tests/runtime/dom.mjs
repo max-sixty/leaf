@@ -12,6 +12,9 @@
    bundle's `production` condition, so a widget and `effect/ui/testing` share one copy
    of it, as an app's components and their tests do.
 
+   A test that draws a widget also imports `boot.mjs`, for the seat and the application
+   Leaf's boot gives a page before any widget draws.
+
    This is not Chrome, and which readings may be asked of it is `tests/AGENTS.md`'s,
    under "Put each assertion at the boundary that owns it". */
 

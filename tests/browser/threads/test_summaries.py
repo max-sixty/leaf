@@ -1,8 +1,6 @@
 """How a thread folds earlier messages under an agent summary, reveals pending
 progress, and hides progress once an answer completes it."""
 
-import re
-
 import pytest
 from interact_support import append_carried_log_record, append_command
 from playwright.sync_api import expect
@@ -89,11 +87,13 @@ def test_a_seated_reply_draws_its_widget_in_place(browser, serve, resolved):
     expect(page.locator("#mounts [role=checkbox]")).to_be_checked()
 
 
-def test_a_seated_reply_lends_its_widget_to_the_panel_and_takes_it_back(browser, serve):
-    """A reply's widget stands in one drawing at a time: the panel's view of the thread
-    takes it from the seat while it shows the thread, the seat's body keeps the reply's
-    words with nothing in the widget's place, and going back gives the widget to the
-    seat. The body is read alone, since the seat's message also draws its reactions."""
+def test_a_seated_reply_draws_its_widget_in_the_seat_and_the_panel_at_once(
+    browser, serve
+):
+    """Each drawing of a thread mounts a reply's widget in its own copy over one widget
+    state: while the panel shows the thread, the seat's copy stays live beside it, a
+    pick in the panel's copy shows in the seat's, and going back leaves the seat's copy
+    holding it."""
     url = serve(SEATED_OBLIGATION_PAGE)
     root = panel_comment(
         serve.page_dir, "Which job should come first?", {"section": "jobs"}
@@ -113,11 +113,12 @@ def test_a_seated_reply_lends_its_widget_to_the_panel_and_takes_it_back(browser,
     expect(seated.locator("#first-job")).to_be_visible()
     view = open_panel_thread(page, root)
     expect(view.locator("#first-job")).to_be_visible()
-    expect(seated.locator(":scope > .lf-msg-body")).to_have_text(
-        re.compile(r"^\s*Choose the first job\.\s*$")
-    )
-    page.locator(".lf-fp-back").click()
     expect(seated.locator("#first-job")).to_be_visible()
+    with sending(page, "the first job"):
+        view.locator("#mounts").click()
+    expect(seated.locator("#mounts [role=checkbox]")).to_be_checked()
+    page.locator(".lf-fp-back").click()
+    expect(seated.locator("#mounts [role=checkbox]")).to_be_checked()
 
 
 def test_the_browser_s_search_and_leaf_s_travel_open_a_closed_fold(
@@ -130,10 +131,9 @@ def test_the_browser_s_search_and_leaf_s_travel_open_a_closed_fold(
     find-in-page, which a test cannot press. Folded messages that were plain `hidden`
     would be skipped by the browser's search.
 
-    A reply's markup, which stands in one drawing at a time, stays in a drawing that
-    shows it rather than one that folds the reply away: here the panel, which outranks
-    the page's seat but folds the reply under its summary, leaves it in the seat whose
-    fold the user opened."""
+    Each drawing of a thread holds its own copy of a reply's markup, so the panel's
+    view, which folds the reply under its summary, leaves the copy in the seat whose
+    fold the user opened in place."""
     url = serve(SEATED_OBLIGATION_PAGE)
     root = panel_comment(serve.page_dir, "Which job first?", {"section": "jobs"})
     asked = append_agent_reply(

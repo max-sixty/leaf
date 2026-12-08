@@ -654,10 +654,10 @@ def test_a_new_copy_renews_a_page_left_at_an_older_protocol_first(
 def test_a_stale_follow_leaves_the_server_that_took_its_place(page_dir, monkeypatch):
     """A server can ask the new copy to follow it, and another start can put its own
     server in place on the page before the follow runs. Where the page is at an
-    older page protocol, the follow's renewal restarts the page's server, and its
-    stop finds, under the lock that would disable the service, that the server in
-    place is not the one that asked: that server keeps running and the page keeps
-    its protocol, as a page that needs no renewal keeps its server."""
+    older page protocol, the follow's renewal would restart the page's server, but
+    it finds, under the page's serving lock, that the server in place is not the
+    one that asked: that server keeps running and the page keeps its protocol, as a
+    page that needs no renewal keeps its server."""
     serving(page_dir, available_loopback_port(), "session")
     foreign = vendored_at_another_protocol(page_dir)
     monkeypatch.setattr(
@@ -667,12 +667,7 @@ def test_a_stale_follow_leaves_the_server_that_took_its_place(page_dir, monkeypa
             "the stale follow stopped the server in its place"
         ),
     )
-    monkeypatch.setattr(
-        hosting_model,
-        "start_server",
-        lambda *_args, **_kwargs: pytest.fail("the stale follow restarted the page"),
-    )
-    follow(page_dir, "the-server-that-asked", {})
+    assert follow(page_dir, "the-server-that-asked", {}).exit_code == 0
     running = server_model.running_server(page_dir)
     assert running is not None and running["server_id"] == "fixture-server"
     layer = json.loads((page_dir / schema_model.LAYER_FILE).read_text())

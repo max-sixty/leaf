@@ -39,11 +39,10 @@
    only the piece it lands in, and a reader reads only the pieces it needs: `pageText()`
    is the frame's, where prose stands, `pageText(part)` a part's, and the reading place
    reads the parts in view. The document reports its own changes, so
-   anything else the reading is built out of has to say so here: `fencePassageParts` for
-   an element fenced by hand, `watchPassageRoot` for a declared shadow stage the walk
-   crosses into, and the registry generation, which `pageText` reads each time. A
-   mounted widget fences by its declaration (`opaque`), and the drawing that mounts it
-   is a change to the document. A new input with no door is a reading that goes stale
+   anything else the reading is built out of has to say so here: `watchPassageRoot` for
+   a declared shadow stage the walk crosses into, and the registry generation, which
+   `pageText` reads each time. A mounted widget fences by its declaration (`opaque`),
+   and the drawing that mounts it is a change to the document. A new input with no door is a reading that goes stale
    silently — the mark lands on the words the page used to say. The reverse holds too: a change lands where the walk
    reads or it is no change to the reading, by the walk's own rules (`contextAt`), so
    the runtime repainting its chrome does not cost the page a walk. A message's body is a
@@ -242,10 +241,6 @@ type WalkedOutline = OutlineReading & {
   above: Map<Element, Element | null>;
 };
 type Reading = keyof typeof READINGS;
-
-// Elements fenced by hand (`fencePassageParts`), beside the widgets `opaque` reads from
-// their declarations: each is a passage cell of its own.
-const passageFences = new WeakSet();
 
 type Settlements = ReadonlyMap<string, { tag: string; retires: readonly string[] }>;
 
@@ -611,7 +606,7 @@ const opaqueHost = (el: Element | null): boolean =>
   upgrades(el.localName) &&
   !registry[el.localName]?.verbatim;
 const opaque = (el: Element) => {
-  if (passageFences.has(el) || opaqueHost(el)) return true;
+  if (opaqueHost(el)) return true;
   if (el.matches(GENERATED)) return false;
   const parent = upFrom(el);
   return opaqueHost(parent?.hasAttribute(AUTHORED) ? drawingWidget(parent) : parent);
@@ -1430,9 +1425,8 @@ export const named = (get: AtomRead, el: Node | SourceElement) => {
 // The reading is a function of the document and the user's settlements, so those are
 // what say when it may change. Everything it is built out of is here: the page's words
 // and their shape, the markers those words are read through, the vocabulary the markers
-// mean something against, the slots the decisions in force retire (`settlements`), and
-// the widget parts the cell walk fences on. The first two a MutationObserver reports;
-// the rest have one door each.
+// mean something against, and the slots the decisions in force retire (`settlements`).
+// The first two a MutationObserver reports; the rest have one door each.
 //
 // Reported is not the same as read. The runtime's chrome lives in the same document —
 // the floating panel, its views, the composer — and repaints on nearly
@@ -2175,20 +2169,6 @@ export function watchPassageRoot(root: ShadowRoot) {
   changedAt("under", root.host);
   if (readingDocument(root) === pageDocument() && pagePresented())
     void presentDocument();
-}
-// Fences `root` and `children` in the cell walk as `opaque` fences a widget and its
-// authored children, for an element no declaration fences. Marking them is
-// not a change to the document, so it is a change nothing else would report: a reading
-// taken before an element was fenced reads its words as ordinary page prose, and a quote
-// from the paragraph above could run straight into them. The marking and the forgetting
-// are one door for that reason.
-export function fencePassageParts(
-  root: Element,
-  children: Iterable<Element> = root.children,
-) {
-  passageFences.add(root);
-  for (const child of children) passageFences.add(child);
-  changedAt("at", root);
 }
 // What the page says, once, as one string with a way back to the nodes it came from. Built
 // per document state rather than per caller: every anchor a pass places is asking about the

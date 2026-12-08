@@ -29,7 +29,6 @@ import {
   documentOutline,
   elementById,
   elementReading,
-  fencePassageParts,
   findEach,
   findQuote,
   named,
@@ -47,7 +46,7 @@ import {
   trackQuotes,
 } from "/runtime/readings/passages.js";
 import { contextAround } from "/runtime/readings/passage-search.js";
-import { neighbourhood, pointAt } from "/runtime/readings/segment-text.js";
+import { pointAt } from "/runtime/readings/segment-text.js";
 import { declaredRoot } from "/runtime/dom/shadow.js";
 import { closestAcross, upFrom } from "/runtime/lib/shadow-tree.js";
 import { generatedOver, inChrome } from "/runtime/base/ui-marks.js";
@@ -357,21 +356,10 @@ test("a label declared inside the chrome is the page's, arriving and leaving", (
   );
 });
 
-// The two inputs the document reports nothing about. An observer sees neither a set the
-// runtime marks a widget's parts into nor a tree behind a shadow boundary, so each has a
-// door in readings/passages.js, and a door that stopped forgetting would leave the reading unchanged
-// over words the page no longer says — with nothing else to catch it.
-test("a widget fenced after a reading was taken is in the next one", () => {
-  document.body.innerHTML =
-    "<main><p>Alpha</p><lf-fenced><p>Beta</p></lf-fenced></main>";
-  const past = (reading) => neighbourhood(reading, "Alpha".length, 8, false);
-  assert.match(past(pageText()), /Beta/, "unfenced, the widget's words are page prose");
-  // Marking the parts changes no node, so a reading taken before the marking would let a
-  // quote from the paragraph above run straight into the widget's lines.
-  fencePassageParts(document.querySelector("lf-fenced"));
-  assert.equal(past(pageText()), "", "the fence ends the paragraph's neighbourhood");
-});
-
+// The input the document reports nothing about. An observer doesn't see a tree behind a
+// shadow boundary, so it has a door in readings/passages.js, and a door that stopped
+// forgetting would leave the reading unchanged over words the page no longer says — with
+// nothing else to catch it.
 test("a declared shadow tree's words are read, and its changes are seen", () => {
   Object.assign(registry, {
     "lf-staged": {

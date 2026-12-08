@@ -2855,11 +2855,17 @@ def test_trace_comparison_prepaint_shows_only_its_opening_recording(browser, ser
     drawn = workspace.evaluate("""node => [...node.querySelectorAll(':scope > [data-lf-view]')]
         .map(child => child.getBoundingClientRect().height > 0)""")
     assert drawn == [True, False]
+    # The room held while the module loads is the chooser it draws, so the shown
+    # recording stays where it first painted.
+    opening = user.locator("#paired-before")
+    top = "node => node.getBoundingClientRect().top + scrollY"
+    before = opening.evaluate(top)
     user.unroute("**/widgets/lf-trace-compare.js")
     for route in held:
         route.continue_()
     wait_until_ready(user)
     expect(workspace.locator(".lf-trace-compare-controls")).to_be_visible()
+    assert opening.evaluate(top) == pytest.approx(before, abs=0.5)
     user.locator('lf-trace-compare [role="radio"]').filter(has_text="After").click()
     wrapper = user.locator("figure:has(#paired-after)")
     expect(wrapper.locator("figcaption")).to_be_visible()

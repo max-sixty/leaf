@@ -1627,7 +1627,7 @@
   .lf-fp-on-item > .lf-row {
     grid-column: 1 / -1;
   }
-  /* A line of the user's under Done names no kind (panel/floating-panel.js, `onItemCard`),
+  /* A line of the user's under Done names no kind (panel/queue-view.js, `lf-fp-on-noun`),
      so it gives the lead column no room. */
   .lf-fp-on-noun:empty {
     display: none;

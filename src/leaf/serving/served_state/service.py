@@ -207,7 +207,7 @@ def _on_user_names(view: dict) -> list[str]:
     """The names of On Me's rows in the served `view`, in On Me's order, each fitted
     as a thread's title is (`thread.fit_title`); a row with no name yet has none
     here. A row in a thread is named by the thread's title, as the panel's card
-    heads it (`onItemCard` in `panel/floating-panel.js`), since the prompt of a
+    heads it (`queueItemProps` in `panel/queue-controller.js`), since the prompt of a
     question asked in words is the message's whole Markdown; the card names an
     untitled thread by its opening words as drawn, which this leaves out. Any other
     row is named by its obligation's prompt, the name a widget's group declares."""

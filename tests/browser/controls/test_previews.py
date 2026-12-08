@@ -1629,7 +1629,7 @@ def test_a_tap_after_a_finger_read_a_threads_row_opens_its_thread(browser, serve
 
 def test_a_crowded_entry_says_how_many_threads_its_preview_leaves_out(browser, serve):
     """An entry holding more threads than its preview's room holds lists them to the
-    preview owner, which shows those that fit (`fitList`), and says the rest in
+    preview owner, which shows those that fit, and says the rest in
     Leaf's words: "and N more threads"."""
     url = serve(PANEL_PAGE)
     for n in range(1, 13):

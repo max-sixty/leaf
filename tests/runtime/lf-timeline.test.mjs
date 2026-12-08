@@ -1,5 +1,5 @@
 /* What lf-timeline reads from its authored lanes and what it draws from them, mounted
-   as the element on a page with no Leaf behind it. Nothing is laid out here, so the
+   under the unit stand-in application (boot.mjs). Nothing is laid out here, so the
    labels' layout and the ruler are the browser suite's; what a press asks of Leaf is
    the story's (lf-timeline-story.test.mjs). */
 import assert from "node:assert/strict";

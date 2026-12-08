@@ -36,6 +36,7 @@ const scopedOutputKey = (scope             , id        )         =>
 
 
 
+
 const outputAtom = Atom.family((_key        ) =>
   Atom.make                        (null),
 );
@@ -53,7 +54,12 @@ export function observePublishedOutputs(
 }
 
 /** Mount one producer's `Output` atom for its `Seat` lifetime. */
-export function mountOutputProducer(scope             , id        , tag        ) {
+export function mountOutputProducer(
+  scope             ,
+  id        ,
+  tag        ,
+  host          ,
+) {
   const key = scopedOutputKey(scope, id);
   const atom = outputAtom(key);
   const token = Symbol(key);
@@ -62,7 +68,9 @@ export function mountOutputProducer(scope             , id        , tag        )
   return {
     publish(outputs                                          ) {
       if (released) return;
-      const next = outputs ? Object.freeze({ widget: id, tag, outputs, token }) : null;
+      const next = outputs
+        ? Object.freeze({ widget: id, tag, outputs, token, ...(host ? { host } : {}) })
+        : null;
       documentRuntime.registry.set(atom, next);
       if (next) {
         for (const listener of outputObservers) listener(next);

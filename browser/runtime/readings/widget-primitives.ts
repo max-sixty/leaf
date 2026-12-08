@@ -14,7 +14,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { invalidate, invalidation } from "../base/state-atom.js";
-import { afterCommit, contents, strictRef } from "../lib/effect-helpers.js";
+import { contents, strictRef } from "../lib/effect-helpers.js";
 import { describeFailure } from "../lib/exception.js";
 import { drawSource, SourceNodes, type SourceNode } from "./authored-tree.js";
 
@@ -70,8 +70,9 @@ export class PresentationHost extends UiCommand.Service<PresentationHost>()(
   { args: { complete: Schema.Any } },
 ) {}
 
-const FnRef = strictRef<(() => void) | undefined>(
-  (v): v is (() => void) | undefined => v === undefined || typeof v === "function",
+const BoxStateFnRef = strictRef<((mounted: boolean) => void) | undefined>(
+  (v): v is ((mounted: boolean) => void) | undefined =>
+    v === undefined || typeof v === "function",
 );
 const FailureFnRef = strictRef<((cause: unknown) => void) | undefined>(
   (v): v is ((cause: unknown) => void) | undefined =>
@@ -86,8 +87,7 @@ const SeatedBoxProps = Schema.Struct({
   innerProps: Schema.Any,
   quietWords: Schema.String,
   authoredChildren: Schema.optional(SourceNodes),
-  commitSeq: Schema.optional(Schema.Number),
-  onSettled: Schema.optional(FnRef),
+  onBoxState: Schema.optional(BoxStateFnRef),
   onFailure: Schema.optional(FailureFnRef),
   onEmit: Schema.optional(EmitFnRef),
 });
@@ -109,7 +109,7 @@ export const renderFailureWithAuthored = <Msg>(
   tag: string,
   cause: unknown,
   authoredChildren: readonly SourceNode[] = [],
-  mount?: Mount.Issued<Msg, never, Element>,
+  mount?: Mount.Issued<Component.Noop, never, Element>,
 ): never => {
   const reason = Cause.isCause(cause) ? Cause.squash(cause) : cause;
   const baseBox = h.div
@@ -158,10 +158,10 @@ const callMountedComponent = (
 };
 
 /** Draw a widget's `Component` directly inside `<tag>` (via `contents`, with no wrapper
- *  element) beside its optional provenance quiet span, firing `onSettled` via subscription
- *  strictly after each DOM commit and preserving authored children beside Leaf's error box
- *  if the inner component fails. Keeps `Inner` mounted while failed so its `fallback` draws
- *  the error box once (no second identical write on `<tag>`) and bumps its key only when
+ *  element) beside its optional provenance quiet span, reporting live mount/unmount via
+ *  `onBoxState` and preserving authored children beside Leaf's error box if the inner
+ *  component fails. Keeps `Inner` mounted while failed so its `fallback` draws the error
+ *  box once (no second identical write on `<tag>`) and bumps its key only when
  *  `innerProps` changes to recover. */
 export function wrapSeatedBox(tag: string, Inner: Component.Mountable.Any) {
   return Html.component({
@@ -204,16 +204,19 @@ export function wrapSeatedBox(tag: string, Inner: Component.Mountable.Any) {
       ]);
     },
     subscriptions: ({ props, model }) => [
-      !(model.hasFailure && model.failedProps === props.innerProps) && props.onSettled
-        ? Subscription.make("leaf/SeatSettled", [props.commitSeq ?? 0], () =>
+      !(model.hasFailure && model.failedProps === props.innerProps) && props.onBoxState
+        ? Subscription.make("leaf/SeatBox", [model.attempt], () =>
             Stream.fromEffect(
-              Effect.andThen(
-                afterCommit,
-                Effect.sync(() => {
-                  props.onSettled?.();
-                }),
+              Effect.scoped(
+                Effect.andThen(
+                  Effect.acquireRelease(
+                    Effect.sync(() => props.onBoxState?.(true)),
+                    () => Effect.sync(() => props.onBoxState?.(false)),
+                  ),
+                  Effect.never,
+                ),
               ),
-            ).pipe(Stream.drain),
+            ),
           )
         : null,
     ],
@@ -223,9 +226,3 @@ export function wrapSeatedBox(tag: string, Inner: Component.Mountable.Any) {
 const metaVersions = Atom.family((_tag: string) => invalidation());
 export const metaVersion = (tag: string) => metaVersions(tag);
 export const invalidateMetaVersion = (tag: string) => invalidate(metaVersions(tag));
-
-export {
-  committedFor,
-  registerCommitted,
-  unregisterCommitted,
-} from "../base/view-reveals.js";

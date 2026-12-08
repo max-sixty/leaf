@@ -5,10 +5,11 @@
    atom (`Atom.Atom<Props>`): it runs `mountRoot` for a view that asks only for the
    document's shared `AtomRegistry`, under a scope of its own, and reports a root that
    fails, or an owner's handling of its events that throws.
-   Every draw holds the user's place in the view (`keepAcross`), and so does every draw
-   a widget's element starts (effect-widget.ts), so the user stays on a control a
-   redraw keeps, whichever view it is, and one that takes their control away hands them
-   to what its owner names: the node its key now marks, or a stand-in.
+   Every chrome draw holds the user's place in the view (`keepAcross`), so the user stays
+   on a control a redraw keeps and one that takes their control away hands them to what
+   its owner names: the node its key now marks, or a stand-in. Page and message widgets
+   preserve focus per flush through `Seat`'s tree-level `Renderer.onFlush` hook
+   (`host/widget-seat.ts`).
 
    `mountRoot(component, props, container, options)` is the Effect that mounts
    `component` into `container`, an empty node the caller owns, with `Renderer.mount`
@@ -223,7 +224,7 @@ export const afterDraw =    (then                          )             =>
  *  and if `latest` starts a follow-up draw, the promise waits for it too. `committed`
  *  gives the latest draw's promise while it is pending, and a resolved one where none
  *  is. `cancel` drops a hold whose draw won't come, as a view closed before its flush. */
-export function keepAcross(
+function keepAcross(
   scope         ,
   { standIns = [], ...keep }       = {},
   latest             ,
@@ -231,32 +232,8 @@ export function keepAcross(
   let pending
 
                ;
-  let captured
-
-               ;
-  let commitWaiters                    = [];
   const latestDrawn = () => pending?.drawn;
   return {
-    /** Synchronously capture focus by `keep.key` BEFORE Effect UI mutates DOM;
-     *  paired with `commit()` once the DOM update has actually committed. */
-    capture() {
-      const restore = holdFocus(scope, keep) ?? captured?.restore ?? null;
-      const stays = restore && focused(readAtom) === scope ? deepFocus() : null;
-      captured = { restore, stays };
-    },
-    /** Restore captured focus and invoke `latest` strictly AFTER DOM commit. */
-    commit() {
-      const held = captured;
-      captured = undefined;
-      if (held && (!held.stays || deepFocus() !== held.stays))
-        held.restore?.(...standIns);
-      latest?.();
-      if (commitWaiters.length) {
-        const waiters = commitWaiters;
-        commitWaiters = [];
-        for (const resolve of waiters) resolve();
-      }
-    },
     drawn()                {
       const restore = holdFocus(scope, keep) ?? pending?.restore ?? null;
       // A user on `scope` itself, as on a text field whose placeholder a view draws
@@ -278,22 +255,9 @@ export function keepAcross(
       pending = { restore, drawn };
       return drawn;
     },
-    committed: ()                => {
-      if (pending) return pending.drawn;
-      if (captured)
-        return new Promise      ((resolve) => {
-          commitWaiters.push(resolve);
-        });
-      return Promise.resolve();
-    },
+    committed: ()                => pending?.drawn ?? Promise.resolve(),
     cancel() {
       pending = undefined;
-      captured = undefined;
-      if (commitWaiters.length) {
-        const waiters = commitWaiters;
-        commitWaiters = [];
-        for (const resolve of waiters) resolve();
-      }
     },
   };
 }

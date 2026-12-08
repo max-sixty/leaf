@@ -40,7 +40,8 @@ import { HOLD } from "../lib/widget-events.js";
 import { showNativeLayer } from "./layer-stack.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { inputCount } from "./focus-targets.js";
-import { committedFor, revealView } from "../base/view-reveals.js";
+import { isWidgetHost } from "../base/ui-marks.js";
+import { revealView } from "../base/view-reveals.js";
 import { whenApplicationPresented } from "../state/semantic-state.js";
 import { onPress, pressRecords } from "./press.js";
 import { showAction } from "../lib/icon-paths.js";
@@ -139,7 +140,9 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
           swapped.set(a, inputCount());
         }
         for (const owner of chain.slice(0, at + 1)) {
-          const wait = owner.updateComplete ?? committedFor(owner)?.();
+          const wait =
+            owner.updateComplete ??
+            (isWidgetHost(owner) ? Promise.resolve() : undefined);
           if (wait?.then) settling.add(wait);
         }
       }

@@ -39,7 +39,6 @@ import {
 } from "./dom/keyboard/scopes.js";
 import { registerContribution } from "./features/contributions.js";
 import {
-  committedFor,
   invalidateMetaVersion,
   PresentationHost,
 } from "./readings/widget-primitives.js";
@@ -527,12 +526,6 @@ let nextHoldReading = 0;
 
 
 
-const afterOwnerCommit = (owner         ) =>
-  Effect.flatMap(afterCommit, () => {
-    const committed = committedFor(owner);
-    return committed ? Effect.promise(committed) : Effect.void;
-  });
-
 export function HoldReading                                         (
   args    ,
   options                                             ,
@@ -609,7 +602,7 @@ export function HoldReading                                         (
           };
           yield* Effect.forkScoped(
             Stream.runForEach(Stream.fromQueue(wakes), () =>
-              Effect.flatMap(afterOwnerCommit(owner), () =>
+              Effect.flatMap(afterCommit, () =>
                 Effect.sync(() => {
                   if (!wakePending) return;
                   wakePending = false;

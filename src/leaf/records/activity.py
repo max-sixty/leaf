@@ -184,18 +184,27 @@ def blocking_obligations(state: dict) -> list[dict]:
 
 def start_holds(start: dict, present: dict, *, ended: datetime | None) -> bool:
     """Whether `start`, one the claimant's session wrote, still holds what it took in
-    hand. It holds while it is from the claimant's current turn, or names no turn
-    because the session wrote it before it held the page, unless an end of that turn
-    was seen before it was written (`ended`). After that it holds while the harness
-    has said the session works (`Harness.live_turn`) without a break since the start
-    was written.
+    hand: while its own turn runs (`_own_turn_holds`), and after that while the
+    session's work carries it on (`_work_carries`). The page reads an update in hand,
+    and no reminder names it, for exactly as long as this holds (`_start_age`,
+    `in_hand`)."""
+    return _own_turn_holds(start, present, ended) or _work_carries(
+        start, present, ended
+    )
 
-    Claude Code says `busy` while a turn runs and while any agent the session started
-    works in the background, whatever its kind: a fork, another subagent, a teammate
-    or a workflow. Once neither runs, its record says `idle`, with `command` while a
-    command the session left running, such as a test run, a build or a wait on CI,
-    goes on. The page reads an update in hand, and no reminder names it, for exactly
-    as long as this holds (`_start_age`, `in_hand`).
+
+def _own_turn_holds(start: dict, present: dict, ended: datetime | None) -> bool:
+    """Whether `start` is from the claimant's current turn, or names no turn because
+    the session wrote it before it held the page, with no end of that turn seen
+    before it was written (`ended`)."""
+    return start.get("turn") in (None, present["turn"]) and not _dropped(
+        start["ts"], ended
+    )
+
+
+def _work_carries(start: dict, present: dict, ended: datetime | None) -> bool:
+    """Whether the session's work has gone on without a break since `start`, which
+    its own turn no longer holds.
 
     The user decided that a session which starts a message and gives its work to a
     background agent is not reminded of it while that agent works, from whichever
@@ -205,40 +214,37 @@ def start_holds(start: dict, present: dict, *, ended: datetime | None) -> bool:
     command carries on the start's turn as an agent does, and without it the agent
     is reminded of a message while the command answering it still runs. Leaf can't
     tell which agent or command works on which item, so any of them keeps every
-    start its unbroken run covers. Two readings a later change might reach for
-    fail. A start's own turn alone reminds the session, in its next turn, of a
-    message its fork is still answering, and the session then starts it again or
-    does the work itself. `busy` alone, undated, holds through every turn the
-    session runs, so a start from an earlier turn would never lapse while any turn
-    runs, not even in the turn a reminder opens for it.
+    start written before it, and none outlives a break.
 
-    While the start's turn is still the claimant's, the record need only say the
-    session has worked on since that turn ended: `idle` with `command`, or a `busy`
-    that began before the turn's end. Every agent and command the session runs
-    starts in one of its turns, or in an agent a turn started, so while no later
-    turn has run, either one carries on the start's turn. The start's own date
-    can't bound the record there, since the record dates each status by its last
-    change: the turn's end dates the `idle` with `command` that follows it past the
-    start, and a dialog after the start, such as approving the command, does the
-    same to the `busy` after it. A `busy` that began after the turn's end belongs to
-    a later turn whose hooks haven't named it yet.
+    Between turns the harness's record says whether the session works now
+    (`Harness.live_turn`): Claude Code says `busy` while any agent the session
+    started works in the background, whatever its kind, and `idle` with `command`
+    while a command it left running, such as a test run, a build or a wait on CI,
+    goes on. Only a turn starts work, so while no later turn has opened, that word
+    now is the whole run since the start's turn. Its dates are no break: the record
+    dates each status by its last change, and an agent that stops while its own
+    commands run, or resumes when one of them reports, moves the date while the
+    work goes on.
 
-    A start from an earlier turn holds while the record's `busy` dates from before
-    the start. A dialog after the start ends that hold as a break does; telling the
-    two apart would take a mark of the session's unbroken work that Leaf keeps
-    itself, set as each turn opens. A command keeps no such start, since the later
-    turn's `busy` hides the command and dates the record past the start. That later
-    turn is reminded of the update, and the agent starts it again."""
-    turn = start.get("turn")
-    if turn in (None, present["turn"]) and not _dropped(start["ts"], ended):
-        return True
+    A later turn's opening hides what ran before it, since the record says `busy`
+    of the turn itself and dates it afresh. So a start from an earlier turn holds
+    only within the session's current run of work (`working_since`), which carries
+    across a turn's close only where the harness says background work runs on past
+    it (`sessions.advance_turn`). Without that mark, `busy` would hold the start
+    through every later turn, the one a reminder of it opens included, and the
+    record's dates would end it at the first report of the work. A harness that
+    says nothing as a turn closes ends the run at each close, so there a start
+    lapses at the next turn's opening. The turn that the work's last report opens
+    is still in the run: it reads the start in hand, and the reminder waits for that
+    turn to close with the update still owed."""
+    if start.get("turn") not in (None, present["turn"]):
+        began = _moment(present.get("working_since"))
+        if began is None or began > datetime.fromisoformat(start["ts"]):
+            return False
+        if ended is None and turn_open(present):
+            return True
     live = present.get("live_turn") or {}
-    current = turn is not None and turn == present["turn"]
-    if current and live.get("command"):
-        return True
-    since = _moment(live.get("since"))
-    covered = ended if current and ended else datetime.fromisoformat(start["ts"])
-    return bool(live.get("state") == "busy" and since and since <= covered)
+    return live.get("state") == "busy" or bool(live.get("command"))
 
 
 def in_hand(obligation: dict, state: dict) -> bool:
@@ -479,20 +485,25 @@ def _start_age(
     start: dict, present: dict, now: datetime, turn: Turn
 ) -> tuple[bool, bool]:
     """How quiet a start is, and whether dropped: a start of the claimant's session
-    that no longer holds what it took in hand (`start_holds`), or any start unheard
-    for the working grace.
+    that no longer holds what it took in hand (`start_holds`), or a start unheard for
+    the working grace that no background work of the claimant's carries.
 
     Whether the agent works is the harness's to say, and what it works on the
     agent's: so a start stands while its turn runs, and past the turn's end only
     while the harness says the session has worked on since, in the background, as a
     coordinator's workers do. Without that word the page stops reading as working
     once the turn is seen to end, rather than holding the agent's last line under a
-    grace in case a later turn takes it up."""
+    grace in case a later turn takes it up. With it, the start stands however long
+    that work runs (`_work_carries`): the work's word, not the line's age, says
+    whether the work goes on, and a line aged out under it would remind the agent of
+    work still running every time a report of that work opens a turn."""
     same_session = bool(
         start.get("session") and start["session"] == present.get("claim_session")
     )
-    dropped = same_session and not start_holds(start, present, ended=turn.ended)
-    return _quiet(start["ts"], now, WORKING_GRACE) or dropped, dropped
+    if not same_session or _own_turn_holds(start, present, turn.ended):
+        return _quiet(start["ts"], now, WORKING_GRACE), False
+    dropped = not _work_carries(start, present, turn.ended)
+    return dropped, dropped
 
 
 def _stand_workflows(

@@ -321,11 +321,8 @@ class AntigravityHarness(EnvironmentHarness):
 
         For `busy`, date `since` from the session record's `turn_opened`
         (falling back to the harness timestamp before any turn has opened): it
-        stays fixed across steps and post-close subagent waits (so
-        `activity.start_holds` keeps the closed turn's start until background
-        work ends or a later turn opens, and page servers do not re-fold on
-        every step), and advances whenever a later turn opens (so a start from
-        an earlier turn lapses without relying on a poll catching an idle gap).
+        stays fixed across steps and post-close subagent waits, so page servers
+        do not re-fold on every step, and advances whenever a later turn opens.
         For `idle`, return the harness update timestamp so an interrupted open
         turn compares `since >= renewed` cleanly (`activity.claimant_turn`)."""
         conversation = antigravity_conversation(self.session)

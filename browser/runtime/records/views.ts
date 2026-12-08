@@ -66,10 +66,8 @@ const memberSelector = (holder: Element) =>
   holder.getAttribute(PAGE_PAINT_ATTRIBUTE.viewMembers) ??
   undefined;
 
-export const viewMembers = (
-  holder: Element,
-  selector = memberSelector(holder),
-): Element[] => {
+export const viewMembers = (holder: Element): Element[] => {
+  const selector = memberSelector(holder);
   if (!selector) return [];
   return [...authoredHolder(holder).children].filter(
     (child) => !child.hasAttribute("data-lf-gen") && child.matches(selector),
@@ -123,9 +121,8 @@ const viewState = (holder: Element, members: Element[]) => {
 export const openingView = (
   holder: Element,
   fallback: Element | null | undefined = undefined,
-  selector?: string,
 ): Element | null => {
-  const members = viewMembers(holder, selector);
+  const members = viewMembers(holder);
   const selected = viewState(holder, members).selected;
   return selected === false
     ? null
@@ -183,7 +180,7 @@ function markViews(holder: Element) {
 export const showView = (
   holder: Element,
   member: Element | null,
-  leaving: Element | null = null,
+  leaving: Element | null,
 ) => {
   markViews(holder);
   return show(holder, member, leaving, false);

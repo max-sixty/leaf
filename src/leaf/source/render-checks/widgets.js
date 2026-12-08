@@ -467,9 +467,10 @@ const LEAF_ANCHOR = /^--lf-a\d+$/;
  *  parses each, since the runtime writing one property back reserializes the rest
  *  (`color:red` becomes `color: red`). Once Leaf names a box as an anchor
  *  (`dom/css-anchors.js`, `anchorReading`), it writes the box's inline `anchor-name` as the
- *  names the box already had, then its own. Those earlier names come from the inline
- *  style where the author wrote one there, and are compared with it; otherwise they come
- *  from a stylesheet, and the inline `anchor-name` is all Leaf's.
+ *  names the box already had, without their `!important`, then its own. Those earlier
+ *  names come from the inline style where the author wrote one there (`none` holds no
+ *  names), and are compared with it; otherwise they come from a stylesheet, and the
+ *  inline `anchor-name` is all Leaf's.
  *  @param {string} live
  *  @param {string} authored */
 const sameStyle = (live, authored) => {
@@ -479,10 +480,12 @@ const sameStyle = (live, authored) => {
     .getPropertyValue("anchor-name")
     .split(",")
     .map((name) => name.trim());
-  if (names.some((name) => LEAF_ANCHOR.test(name))) {
-    const before = names.filter((name) => !LEAF_ANCHOR.test(name)).join(", ");
-    if (want.getPropertyValue("anchor-name")) got.setProperty("anchor-name", before);
-    else got.removeProperty("anchor-name");
+  const kept = names.filter((name) => !LEAF_ANCHOR.test(name));
+  if (kept.length < names.length) {
+    const wrote = want.getPropertyValue("anchor-name");
+    if (wrote && kept.join(", ") !== (wrote === "none" ? "" : wrote)) return false;
+    got.removeProperty("anchor-name");
+    want.removeProperty("anchor-name");
   }
   return got.cssText === want.cssText;
 };

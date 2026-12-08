@@ -176,7 +176,14 @@ import {
   presentDocument,
   presentDocumentReaders,
 } from "../state/semantic-state.js";
-import { CONTEXT, PHRASING, TEXT_BLOCK, marks } from "../state/kernel-facts.js";
+import {
+  CLOSING,
+  CONTEXT,
+  OPENING,
+  PHRASING,
+  TEXT_BLOCK,
+  marks,
+} from "../state/kernel-facts.js";
 import { DATA_BODY } from "./syntax.js";
 import {
   EDGE,
@@ -1331,9 +1338,19 @@ export function drawsWithin(element         , visibility          = true) {
 const SKIP_NAMED_TAGS = new Set(["template", "script", "style", "noscript"]);
 const CHROME_CLASS = /\b(?:lf-ui|lf-chrome)\b/;
 
+// An element's edge outside any text block, where the page reading reads a space unless
+// a closing or opening mark stands beside it (segment-text.js, `shownApart`), as a chip
+// meets the title after it.
+const EDGE_MARK = "\u0000";
+const EDGES = new RegExp(`${EDGE_MARK}+`, "g");
+
 function sourceNamedText(node               , settled             )         {
   const parts           = [];
-  const visit = (child            , activeRetired                          ) => {
+  const visit = (
+    child            ,
+    activeRetired                          ,
+    inTextBlock         ,
+  ) => {
     if (typeof child === "string") {
       parts.push(child);
       return;
@@ -1351,7 +1368,8 @@ function sourceNamedText(node               , settled             )         {
       return;
     }
     const block = !PHRASING.has(child.tag) && !registry[child.tag]?.inline;
-    if (block) parts.push(" ");
+    const edge = block ? " " : inTextBlock ? "" : EDGE_MARK;
+    parts.push(edge);
     if (child.markup !== undefined) {
       const scratch = document.createElement(child.tag);
       scratch.innerHTML = child.markup;
@@ -1360,14 +1378,25 @@ function sourceNamedText(node               , settled             )         {
     } else {
       const own = child.attrs.id ? settled.get(child.attrs.id) : undefined;
       const nextRetired = own && own.tag === child.tag ? own.retires : activeRetired;
-      for (const grand of child.children) visit(grand, nextRetired);
+      const within = inTextBlock || BLOCK_TAGS.has(child.tag);
+      for (const grand of child.children) visit(grand, nextRetired, within);
     }
-    if (block) parts.push(" ");
+    parts.push(edge);
   };
   const own = node.attrs.id ? settled.get(node.attrs.id) : undefined;
   const startRetired = own && own.tag === node.tag ? own.retires : null;
-  for (const child of node.children) visit(child, startRetired);
-  return parts.join("").replace(/\s+/g, " ").trim();
+  const inTextBlock = BLOCK_TAGS.has(node.tag);
+  for (const child of node.children) visit(child, startRetired, inTextBlock);
+  return parts
+    .join("")
+    .replace(/\s+/g, " ")
+    .replace(EDGES, (run, at        , text        ) =>
+      CLOSING.has(text[at + run.length] ?? "") || OPENING.has(text[at - 1] ?? "")
+        ? ""
+        : " ",
+    )
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 // The words that name an element: what the author wrote there, less a popover's, such

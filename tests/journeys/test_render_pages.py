@@ -650,6 +650,24 @@ def test_the_render_gate_names_a_wide_widget_drawn_over_the_pages_own_margin(
     )
 
 
+def test_a_fixed_toc_spine_does_not_refuse_an_available_breakout(browser, serve):
+    """A viewport-pinned `<lf-toc>` spine is a fixed box, not margin furniture,
+    so a `data-width="available"` breakout in the first viewport passes `over-margin`."""
+    source = leaf_page(
+        "toc breakout",
+        "<h1>Report</h1>"
+        '<lf-toc id="contents"></lf-toc>'
+        '<section id="one"><h2>One</h2>'
+        '<div id="wide-box" data-width="available"><p>Wide comparison</p></div>'
+        "</section>"
+        '<section id="two"><h2>Two</h2><p>More reading.</p></section>',
+        layout="column",
+    )
+    findings = render_gate_model.render_version(browser, serve(source)).findings
+    over_margin = [f for f in findings if f.code == "over-margin"]
+    assert over_margin == [], findings
+
+
 def test_two_listener_keys_keep_both_tabs_authorized(browser, serve):
     """Cookie names distinguish real ports in one browser's shared cookie jar."""
     first_url = serve(INLINE_PAGE)

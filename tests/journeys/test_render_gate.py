@@ -1539,6 +1539,8 @@ def test_a_frame_of_another_live_leaf_page_is_checked_on_its_own(
     reports. Only the frame stands in: a request the framing page itself makes
     to that server, such as a fetch, still reaches it."""
     framed, _ = live_leaf("framed", "Framed")
+    named, _ = live_leaf("named", "Named", host="tail.example")
+    named_loopback = f"http://127.0.0.1:{urlsplit(named).port}"
     other = urlsplit(
         serve(leaf_page("Other", "<h1>Other</h1>"), packages=(), token="other-secret")
     )
@@ -1546,7 +1548,11 @@ def test_a_frame_of_another_live_leaf_page_is_checked_on_its_own(
     frames = "".join(
         f'<iframe src="{src}/" title="{title}" '
         'style="display:block;width:100%;height:200px;border:0"></iframe>'
-        for src, title in ((framed, "Another Leaf page"), (other, "Another server"))
+        for src, title in (
+            (framed, "Another Leaf page"),
+            (named_loopback, "Named Leaf page via loopback"),
+            (other, "Another server"),
+        )
     )
     failures = render_gate_model.render_version(
         browser.unwatched,
@@ -1560,8 +1566,14 @@ def test_a_frame_of_another_live_leaf_page_is_checked_on_its_own(
 
     page = browser.unwatched.new_page()
     render_gate_scheme.stand_in_other_leaves(page)
-    page.set_content(f'<iframe src="{framed}/"></iframe>')
-    expect(page.frame_locator("iframe").locator("p")).to_have_text(
+    page.set_content(
+        f'<iframe id="a" src="{framed}/"></iframe>'
+        f'<iframe id="b" src="{named_loopback}/"></iframe>'
+    )
+    expect(page.frame_locator("#a").locator("p")).to_have_text(
+        "Another Leaf page, checked on its own."
+    )
+    expect(page.frame_locator("#b").locator("p")).to_have_text(
         "Another Leaf page, checked on its own."
     )
     state = f"{framed}/api/state"

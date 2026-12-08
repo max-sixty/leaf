@@ -43,7 +43,8 @@ through `mcp__codex_app__open_in_codex` as a browser target with
 checkout's; `--help` lists the flags. For
 a runtime change, keep the default, in which both versions read this checkout's
 authored source. Pass `--authored` when the authored content changed, so the base reads
-its own, and pass `--user` only when the URLs go to the user.
+its own, and pass `--user` only when the URLs go to the user (only `head` takes the
+session's claim; comments on `base` reach no session).
 
 For a change that can alter browser startup, compare served previews for a runtime
 change, and `leaf-dev site verify website-worker` for site delivery, Worker routing or

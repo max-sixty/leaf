@@ -99,8 +99,9 @@ def visits(
     pixel and with `motion`, unless `browser` is the simulator's Safari. After the
     state's input, each of `steps` runs, then `run`, whose return is the reading's
     `result`, and once the page has settled, `read(arm, visit)`. `record(page, arm)`
-    wraps the tab's visit, as a recording does; `throttle` slows Chromium's CPU from
-    before the page loads."""
+    wraps the interaction once the page is ready when the visit runs inputs or `run`,
+    or wraps from before navigation when neither is given so startup itself is recorded;
+    `throttle` slows Chromium's CPU from before the page loads."""
     ios = isinstance(browser, WebDriver)
     leaf = not isinstance(source, str)
     inputs = [*([(state.name, state.drive)] if state.drive else []), *steps]
@@ -142,7 +143,12 @@ def visits(
             visit.page = page = held.enter_context(
                 tab(browser, window, scheme, motion=motion, scale=scale)
             )
-            with record(page, arm) if record else nullcontext():
+            record_interaction = bool(record and (inputs or run))
+            with (
+                record(page, arm)
+                if record and not record_interaction
+                else nullcontext()
+            ):
                 # Warnings carry the browser's own diagnostics, such as Firefox's
                 # note that a `document.write` forced a reparse.
                 reading["console"] = []
@@ -161,17 +167,18 @@ def visits(
                     held.callback(hold_runtime(page, address))
                 reading["main_thread"] = {"startup": main_thread_reading(page)}
                 try:
-                    for label, act in inputs:
-                        visit.doing = label
-                        act(page)
-                    if run:
-                        visit.doing = "journey"
-                        returned = run(page)
-                    visit.doing = "settle"
-                    if leaf and state.activated:
-                        settle(page)
-                    if run:
-                        reading["result"] = returned
+                    with record(page, arm) if record_interaction else nullcontext():
+                        for label, act in inputs:
+                            visit.doing = label
+                            act(page)
+                        if run:
+                            visit.doing = "journey"
+                            returned = run(page)
+                        visit.doing = "settle"
+                        if leaf and state.activated:
+                            settle(page)
+                        if run:
+                            reading["result"] = returned
                 finally:
                     if not page.is_closed():
                         if inputs or run:
@@ -179,7 +186,7 @@ def visits(
                                 page
                             )
                         reading["layout_shifts"] = layout_shifts_reading(page)
-                read(arm, visit)
+            read(arm, visit)
         except Exception as error:
             visit.error = error
         finally:

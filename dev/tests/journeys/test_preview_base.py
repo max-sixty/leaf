@@ -11,6 +11,7 @@ import uuid
 import pytest
 from interact_support import STATED_TIMEOUT, wait_for
 
+from leaf.base.service import page_claim
 from leaf_dev.arms import environment
 
 
@@ -18,16 +19,18 @@ from leaf_dev.arms import environment
     ("user", "harness"), [(False, "claude-code"), (True, "claude-code"), (True, None)]
 )
 def test_preview_base_follows_shared_source_and_stops_both_arms(
-    tmp_path, spawn, user, harness
+    tmp_path, spawn, monkeypatch, user, harness
 ):
     source = tmp_path / "comparison.html"
     source.write_text(
         '<!doctype html><html><head><title>Compare</title></head><body><main><p id="value">Initial source</p></main></body></html>'
     )
     log = tmp_path / "compare.log"
+    state_home = tmp_path / "state"
+    monkeypatch.setenv("XDG_STATE_HOME", str(state_home))
     env = environment(
         LEAF_PREVIEWS_ROOT=str(tmp_path / "previews"),
-        XDG_STATE_HOME=str(tmp_path / "state"),
+        XDG_STATE_HOME=str(state_home),
     )
     if harness == "claude-code":
         env |= {
@@ -78,6 +81,15 @@ def test_preview_base_follows_shared_source_and_stops_both_arms(
             )
         if user:
             base = next((tmp_path / "previews").glob("*-base"))
+            head = next((tmp_path / "previews").glob("*-head"))
+            assert page_claim(base) is None
+            if harness == "claude-code":
+                claim = page_claim(head)
+                assert (
+                    claim is not None and claim["id"] == env["CLAUDE_CODE_SESSION_ID"]
+                )
+            else:
+                assert page_claim(head) is None
             subprocess.run(
                 [sys.executable, "-m", "leaf", "server", "stop", str(base)],
                 env=env,

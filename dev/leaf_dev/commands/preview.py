@@ -36,8 +36,10 @@ with `main`, or the commit it names. The head preview serves this working tree i
 place, so it follows runtime edits as any preview does. Both read the head's authored
 source, following its edits, unless `--authored` has the base read its own copy
 (`leaf_dev.arms.arm_source`). Each invocation owns fresh preview slots, named after the
-source and the run, and the base's files stay under `.tmp/preview-base`. The two
-previews end together.
+source and the run, and the base's files stay under `.tmp/preview-base`. With `--user`,
+only `head` claims the session while `base` serves durably unclaimed, so an older-protocol
+base neither blocks session hooks nor opens a second claimed tab. The two previews end
+together.
 
 `--devtools` attaches the Effect UI DevTools overlay and local MCP server to a plain
 preview (`--devtools-port`, default 4774; `_preview_devtools.py`).
@@ -84,6 +86,7 @@ from typing import NamedTuple
 
 import click
 
+from leaf.base.harness import scrubbed_environment
 from leaf.base.locations import canonical_path
 from leaf.base.refusals import Refused
 from leaf.base.schema import LAYER_FILE, PACKAGES_DIR
@@ -1215,6 +1218,7 @@ def serve_versions(source: Path, base: str, authored: bool, user: bool) -> None:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
+                env=scrubbed_environment() if user and name == "base" else None,
             )
             processes.append(process)
             reader = Thread(target=output, args=(name, process))

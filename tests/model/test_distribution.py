@@ -122,8 +122,9 @@ def test_runtime_identity_names_every_composed_core_stylesheet(
 
 
 def test_runtime_identity_follows_package_browser_contributions(tmp_path, monkeypatch):
-    """Running a package's Python tool cannot make an unchanged page reload, while
-    an imported stylesheet or widget change still selects a new runtime."""
+    """Running a package's Python tool or editing a render-check probe cannot make
+    an unchanged page reload, while an imported stylesheet or widget change still
+    selects a new runtime."""
     import py_compile
 
     assets = tmp_path / "browser"
@@ -152,10 +153,13 @@ def test_runtime_identity_follows_package_browser_contributions(tmp_path, monkey
     monkeypatch.setattr(runtime_selection, "ASSETS", assets)
     monkeypatch.setattr(runtime_selection, "PLUGIN_ROOT", tmp_path)
 
-    def identity():
-        return runtime_selection.ServingRuntime({}, None, frozenset(), {}).identity
+    def identity(probes=None):
+        return runtime_selection.ServingRuntime(
+            {}, None, frozenset(), probes or {}
+        ).identity
 
     before = identity()
+    assert identity({"/checks/layout.js": b"edited"}) == before
     script = package / "scripts/tool.py"
     script.write_text("value = 1\n")
     py_compile.compile(str(script), doraise=True)

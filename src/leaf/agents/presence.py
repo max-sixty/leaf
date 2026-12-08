@@ -179,20 +179,22 @@ def _restarting_service(page_dir: Path):
     return service if service and lock_is_held(page_dir / SERVING_LOCK) else None
 
 
-def _page_restarting(page_dir: Path) -> tuple[bool, str | None]:
-    """Whether an unrowed page is mid-restart or waiting for its server's first row,
-    and the URL it serves or is restarting at.
-
-    A closed page's server still runs and publishes a row with `presence == "closed"`,
-    so a live server with a matching row is closed rather than starting; a live server
-    with no matching row yet has just bound and is waiting on `RowPublisher`.
-    """
+def _unrowed_page_status(page_dir: Path) -> tuple[dict | None, bool, str | None]:
+    """`(row, restarting, url)` for a page that had no live row when `live_leaves`
+    ran. Its server may have published its first row since, as a restarted one does
+    while `page_list` scans, so an open row keeps the page live; a closed one
+    doesn't."""
     server = running_server(page_dir)
     if server is not None:
-        return read_row(page_dir, server) is None, server["url"]
+        row = read_row(page_dir, server)
+        if row is None:
+            return None, True, server["url"]
+        if row["activity"]["presence"] != "closed":
+            return {**row, "url": server["url"]}, False, server["url"]
+        return None, False, server["url"]
     if service := _restarting_service(page_dir):
-        return True, page_url(service["host"], service["port"], host_key())
-    return False, None
+        return None, True, page_url(service["host"], service["port"], host_key())
+    return None, False, None
 
 
 def live_servers(among: set[Path] | None = None):
@@ -261,26 +263,25 @@ def page_list() -> list[dict]:
     reads it whole. Its title is its latest revision's."""
     rows = {page.resolve(): row for page, row in live_leaves()}
     claims = {Path(claim["page"]).resolve(): claim for claim in claim_records()}
-    restarting_pages: dict[Path, str | None] = {}
-    for candidate, _record in neighbor_candidates():
-        resolved = candidate.resolve()
-        if resolved in rows or resolved in claims:
+    unrowed: dict[Path, tuple[bool, str | None]] = {}
+    for page in {c.resolve() for c, _ in neighbor_candidates()} | claims.keys():
+        if page in rows:
             continue
         try:
-            is_restarting, url = _page_restarting(resolved)
+            live_row, restarting, url = _unrowed_page_status(page)
         except Exception:
+            if page in claims:
+                raise
             continue
-        if is_restarting:
-            restarting_pages[resolved] = url
+        if live_row is not None:
+            rows[page] = live_row
+        elif restarting or page in claims:
+            unrowed[page] = (restarting, url)
     listed = []
-    for page in rows.keys() | claims.keys() | restarting_pages.keys():
+    for page in rows.keys() | unrowed.keys():
         row, claim = rows.get(page), claims.get(page)
-        restarting = False
+        restarting, url = unrowed.get(page, (False, None))
         if row is None:
-            if page in restarting_pages:
-                restarting, url = True, restarting_pages[page]
-            else:
-                restarting, url = _page_restarting(page)
             row = {
                 "title": latest_title(page)[1] or page.name,
                 "url": url,

@@ -400,6 +400,36 @@ def test_page_list_tracks_restarting_while_the_serving_lock_is_held(
     assert not rows_model.ROW.file(rows_model.row_path(persistent)).exists()
 
 
+def test_page_list_keeps_a_page_live_when_its_row_lands_mid_scan(tmp_path, monkeypatch):
+    """A restarted server that publishes its row after `page_list`'s initial
+    `live_leaves` snapshot stays live instead of reporting `on_user=None` with
+    `restarting=False`."""
+    from leaf.base import rows as rows_model
+    from leaf.serving.server_rows import RowPublisher
+
+    claimed = tmp_path / "claimed-mid-scan"
+    c_url = neighbour_page(
+        claimed, title="Claimed Mid-Scan", port=available_loopback_port()
+    )
+    claim_page(claimed)
+    c_server_id = read_record(claimed / "service.json")["server_id"]
+    rows_model.ROW.remove(rows_model.row_path(claimed))
+
+    real_live_leaves = presence_model.live_leaves
+
+    def live_leaves_then_publish(among=None):
+        result = real_live_leaves(among)
+        RowPublisher(claimed, c_server_id).refresh()
+        return result
+
+    monkeypatch.setattr(presence_model, "live_leaves", live_leaves_then_publish)
+    entries = {entry["page"]: entry for entry in presence_model.page_list()}
+    entry = entries[str(claimed.resolve())]
+    assert entry["on_user"] == 0
+    assert entry["restarting"] is False
+    assert entry["url"] == c_url
+
+
 CODEX_COPY = ("plugins", "cache", "leaf", "leaf", "local")
 ANTIGRAVITY_COPY = (".gemini", "config", "plugins", "leaf")
 CLAUDE_CODE_COPY = ("plugins", "cache", "leaf", "leaf", "0a0a0a0a0a0a")

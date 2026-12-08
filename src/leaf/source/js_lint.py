@@ -14,7 +14,7 @@ from functools import cache
 
 from leaf.base.findings import Finding
 from leaf.base.schema import ASSETS
-from leaf.source.css_lint import layout_classes
+from leaf.source.css_lint import layout_class_re
 from leaf.source.resource_urls import javascript_language
 
 _SPELLED_KEY_RE = re.compile(r"(?:—|;)\s+(?:g\s+)?[^\s\daAI]\s+[a-z]+s\b")
@@ -55,12 +55,6 @@ def _action_face_re() -> re.Pattern[str]:
             classes.update(value.split())
     pattern = "|".join(re.escape(c) for c in sorted(classes))
     return re.compile(rf"(?<![\w-])({pattern})(?![\w-])")
-
-
-@cache
-def _layout_class_re() -> re.Pattern[str]:
-    names = "|".join(re.escape(c) for c in sorted(layout_classes()))
-    return re.compile(rf"\b({names})\b")
 
 
 def _text(data: bytes, node) -> str:
@@ -391,7 +385,7 @@ def lint_js(
                     else:
                         stack.extend(n.named_children)
 
-    layout_re = _layout_class_re()
+    layout_re = layout_class_re()
 
     # Pre-scan local variable/function/parameter names so shadowed locals do not trip
     # global-identifier checks.

@@ -11,6 +11,7 @@ from interact_support import (
     _settling_page,
     append_carried_log_record,
     append_command,
+    claim_page,
     delivered,
     last_deliverable_seq,
     publish,
@@ -26,7 +27,6 @@ from leaf.log import thread_context as thread_context_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import event_meaning as event_meaning_model
 from leaf.records import page_view as page_view_model
-from leaf.records import transaction as transaction_model
 from leaf.source import vocabulary as vocabulary_model
 
 
@@ -108,7 +108,7 @@ def test_the_envelope_stops_growing_with_the_thread(page_dir, capsys):
     )
     initial_thread_state_size = len(json.dumps(state_json(page_dir)["threads"]))
     parent, headers = root["id"], []
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     for turn in range(30):
         agent = append_carried_log_record(
             page_dir,

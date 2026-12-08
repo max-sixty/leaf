@@ -10,8 +10,10 @@ import time
 from datetime import datetime, timedelta
 
 from interact_support import (
+    CLAIM_WITHOUT_ADAPTER,
     STATED_TIMEOUT,
     _interaction_prompt_evidence,
+    claim_page,
     declare,
     fetch,
     publish,
@@ -212,7 +214,6 @@ from leaf.commands import cli as cli_model
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.pages import hosting as hosting_model
-from leaf.records import transaction as transaction_model
 
 
 def test_wait_restarts_a_server_that_died_under_it(
@@ -233,7 +234,7 @@ def test_wait_restarts_a_server_that_died_under_it(
         },
     )
     comment_once_served(page_dir)
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     waited = CliRunner().invoke(cli_model.cli, ["wait", str(page_dir)])
     assert waited.exit_code == 0, waited.output
     info = server_model.running_server(page_dir)
@@ -294,7 +295,7 @@ def test_wait_revival_cannot_take_a_page_back_after_claim_transfer(
 
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "replacement")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-    transaction_model.claim_page(page)
+    claim_page(page)
     declare_idle(page)
 
     first_out, first_err = first.communicate(input="continue\n", timeout=STATED_TIMEOUT)
@@ -455,12 +456,13 @@ def test_a_superseded_waiter_cannot_deliver_the_new_owners_batch(
     page = codex_claimed_page
     hosting_model.handoff_page(page)
     selected = page.parent / "waiter-selected-roots"
-    held_subscription = """
+    held_subscription = (
+        CLAIM_WITHOUT_ADAPTER
+        + """
 import sys
 from pathlib import Path
 from leaf.commands import session
 from leaf.__main__ import main
-from leaf.records.transaction import claim_page
 
 constructor = session.FileChanges
 marker, page = map(Path, sys.argv[1:])
@@ -471,10 +473,11 @@ def subscribing(*args, **kwargs):
     return constructor(*args, **kwargs)
 
 session.FileChanges = subscribing
-assert claim_page(page)
+claim_page(page)
 sys.argv = ["leaf", "wait", str(page)]
 main()
 """
+    )
 
     first = under_codex(
         shlex.join([sys.executable, "-c", held_subscription, str(selected), str(page)]),
@@ -557,7 +560,7 @@ def test_a_claim_transfer_stops_a_waiter_already_inside_a_poll(
 
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "replacement")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-    transaction_model.claim_page(page)
+    claim_page(page)
     append_carried_log_record(page, {"kind": "comment", "author": "user", "text": "hi"})
     first_out, first_err = first.communicate(input="continue\n", timeout=STATED_TIMEOUT)
     assert first.returncode == 2, first_out + first_err

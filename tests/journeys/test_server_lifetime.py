@@ -16,6 +16,7 @@ from conftest import LEAF_COMMAND
 from interact_support import (
     STATED_TIMEOUT,
     append_carried_log_record,
+    claim_page,
     declared,
     fetch,
     install_payload,
@@ -349,7 +350,7 @@ def test_a_desktop_app_sessions_server_lives_as_long_as_the_app_session(
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "app-session")
     monkeypatch.setenv("CLAUDE_CODE_HOST_SESSION_ID", "local_one")
     monkeypatch.setenv("CLAUDE_PID", str(dead_pid))
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     assert hosting_model.start_server(page_dir, harness=harness_model.session_harness())
     claim_record_2 = service_model.page_claim(page_dir)
     assert claim_record_2 is not None
@@ -504,7 +505,7 @@ def test_a_persistent_server_outlives_a_session_that_picks_the_page_up(
     # A session picks the page up, the way `leaf wait` does.
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "later")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     hosting_model.handoff_page(page_dir)
     # Without this the hook would skip the page for the wrong reason and the test
     # would pass with the bug in: the persistent check has to be what spares it.
@@ -543,7 +544,7 @@ def test_a_background_jobs_server_lives_as_long_as_the_job(
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "bg-job")
     monkeypatch.setenv("CLAUDE_PID", str(dead_pid))
     monkeypatch.setenv("CLAUDE_JOB_DIR", str(job))
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     assert hosting_model.start_server(page_dir, harness=harness_model.session_harness())
     assert read_record(page_dir / "service.json")["lifetime"] == "session"
     sessions_model.end_harness_instance("bg-job")

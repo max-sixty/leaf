@@ -45,6 +45,7 @@ from interact_support import (
     activity_reading,
     append_carried_log_record,
     append_command,
+    claim_page,
     declare,
     declare_data_input,
     declare_on_page,
@@ -104,6 +105,7 @@ from leaf.records import page_data as page_data_model
 from leaf.records import publishing as publishing_model
 from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
+from leaf.records import work_state as work_model
 from leaf.serving import http as http_model
 from leaf.serving import http_assets as http_assets_model
 from leaf.serving import http_security as http_security_model
@@ -2248,16 +2250,19 @@ def test_each_view_offers_only_the_gestures_it_paints(page_dir):
     )
     events = event_model.read_events(page_dir)
     registry = vocabulary_model.require_registry(page_dir)
-    views = served_browser.browser_state(
-        {
-            revision: reading_model.SourceReading(document, registry)
-            for revision, document in documents.items()
-        },
+    readings = {
+        revision: reading_model.SourceReading(document, registry)
+        for revision, document in documents.items()
+    }
+    work = work_model.work_state(
         events,
+        readings[2],
         2,
         presence_model.presence(page_dir, events),
-        {1, 2},
         cleanup_model.now_iso(),
+    )
+    views = served_browser.browser_state(
+        readings, events, 2, {1, 2}, readings.__getitem__, work
     )[0]["views"]
 
     def offered(revision):
@@ -4916,7 +4921,7 @@ def test_a_claimed_page_without_a_declaration_serves_its_state(page_dir, server)
     """A claimed page whose agent has declared nothing yet answers `/api/state` as a
     page waiting on its user."""
     publish(page_dir)
-    transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
 
     status, raw = fetch(f"{server}/api/state")
 

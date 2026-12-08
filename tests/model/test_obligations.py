@@ -15,6 +15,7 @@ from leaf.base import standing as standing_model
 from leaf.log import obligations as obligations_model
 from leaf.log.projection import page_reading
 from leaf.log.replaced_versions import replaced
+from leaf.records.work_state import work_state
 from leaf.serving.served_state.browser import browser_state
 from leaf.source import structure as structure_model
 from leaf.source.passages import element_name
@@ -336,9 +337,9 @@ def test_a_view_reads_what_earlier_versions_asked_from_the_log():
         {3: readings[3], 4: readings[4]},
         events,
         4,
-        model.UNCLAIMED,
         {3, 4},
-        model.NOW,
+        readings.__getitem__,
+        work_state(events, readings[4], 4, model.UNCLAIMED, model.NOW),
     )
     for revision in (3, 4):
         [item] = page_obligations(state, revision)["all"]
@@ -400,13 +401,14 @@ def test_a_pinned_view_reads_its_threads_under_its_own_registry():
         registry=later,
     )["events"]
     parsed = SourceDocument(document)
+    readings = {1: SourceReading(parsed, earlier), 2: SourceReading(parsed, later)}
     state, _ = browser_state(
-        {1: SourceReading(parsed, earlier), 2: SourceReading(parsed, later)},
+        readings,
         events,
         2,
-        model.UNCLAIMED,
         {1, 2},
-        model.NOW,
+        readings.__getitem__,
+        work_state(events, readings[2], 2, model.UNCLAIMED, model.NOW),
     )
 
     def read(revision):

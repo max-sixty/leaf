@@ -420,7 +420,7 @@ def presence(page_dir: Path, events: list, *, process: bool = True) -> dict:
         "turn_takes_input": bool(
             (harness := claim_harness(active)) and harness.turn_takes_input()
         ),
-        # Where the claimant is working (claim_page), for All pages' hover: what
+        # Where the claimant is working (`prepare_claim`), for All pages' hover: what
         # tells one leaf from another is the work behind it, and neither the title
         # nor the page directory says which that is. It outlives the session that
         # wrote it, as every other fact in this record does — a page All pages

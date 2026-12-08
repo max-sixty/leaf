@@ -11,6 +11,7 @@ import pytest
 from interact_support import (
     PLUGIN_ROOT,
     STATED_TIMEOUT,
+    claim_page,
     declared,
     read_record,
     record_claim,
@@ -42,7 +43,7 @@ def test_a_restarted_session_cannot_reopen_a_dead_claims_turn(
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "reused")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
 
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     renewed = service_model.page_claim(page_dir)
     assert renewed is not None
     assert renewed["id"] == "reused"
@@ -309,7 +310,7 @@ def test_session_lifecycle_is_shared_without_rewriting_page_claims(
     capsys.readouterr()
     sibling = tmp_path / "sibling"
     vendoring_model.cmd_init(sibling)
-    transaction_model.claim_page(sibling)
+    claim_page(sibling)
     before = {
         page: claims_model.CLAIM.file(claims_model.claim_path(page)).read_bytes()
         for page in (claimed, sibling)
@@ -343,7 +344,7 @@ def test_session_lifecycle_is_shared_without_rewriting_page_claims(
             "turn_id": "resumed-turn",
         },
     )
-    transaction_model.claim_page(sibling)
+    claim_page(sibling)
     assert service_model.claim_is_active(service_model.page_claim(sibling))
     claim_record_4 = service_model.page_claim(sibling)
     assert claim_record_4 is not None
@@ -472,7 +473,7 @@ def test_first_claim_enriches_prompt_provenance_without_replacing_it(
         assert before["generation"] != old["generation"]
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "before-claim")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-    assert transaction_model.claim_page(page_dir)
+    claim_page(page_dir)
     after = sessions_model.session_record("before-claim")
     assert after is not None
     assert (after["generation"], after["turn"], after["provider"]) == (

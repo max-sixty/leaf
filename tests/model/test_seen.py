@@ -11,11 +11,13 @@ from leaf.log import event_log as events_model
 from leaf.log.event_log import EventRefused
 from leaf.records import revisioning as revisioning_model
 from leaf.serving.served_state.context import read_page
-from leaf.serving.served_state.page import full_state, read_served_page
+from leaf.serving.served_state.page import read_served_page
 
 
 def served(page_dir):
-    state = full_state(page_dir, events_model.read_events(page_dir))
+    state = read_served_page(
+        read_page(page_dir, events_model.read_events(page_dir))
+    ).state
     assert served_state_error(state["seen"], ("Revision", "null")) is None
     return state
 

@@ -6,13 +6,12 @@ field's meaning is its description there. The tests hold real readings to it
 (`interact_support.served_state_error`), and the browser build generates the type the
 runtime and the Worker read it by."""
 
-from pathlib import Path
 from typing import NamedTuple
 
 from leaf.base.files import revision_labels
 from leaf.records.read_state import seen_revision
 from leaf.serving.served_state.browser import BrowserReading, project_browser_state
-from leaf.serving.served_state.context import PageRead, read_page
+from leaf.serving.served_state.context import PageRead
 
 
 class ServedPage(NamedTuple):
@@ -26,19 +25,6 @@ class ServedPage(NamedTuple):
     state: dict
     reading: BrowserReading | None
     data: dict
-
-
-def full_state(
-    page_dir: Path,
-    events: list,
-    *,
-    layer_identity: dict | None = None,
-    now: str | None = None,
-) -> dict:
-    """The live state reading for callers already holding the page transaction."""
-    return read_served_page(
-        read_page(page_dir, events, layer_identity=layer_identity, now=now)
-    ).state
 
 
 def read_served_page(

@@ -33,9 +33,6 @@ in production, upstream it to `Effect-TS/effect`, and delete the local seam once
 
 ## 3. Post-cutover simplifications (maintainer decisions)
 
-- **Idiomatic `Seat` on `UiAtom.family`**: rebuild `SeatController` (`host/widget-seat.ts`)
-  as a `UiAtom.family` keyed on `(scope, id)` with status in Model and one Mount per
-  lifetime, replacing the hand-built mutable controller.
 - **Host attributes from widgets**: let widgets report host attributes to their `Seat`
   (as `WidgetOutput` reports outputs), retiring the `:has()` host-styling convention.
 - **No-JS `--runtime` export painter**: decide whether `--runtime` exports still need

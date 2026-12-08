@@ -62,7 +62,6 @@ export async function loadWidgetDependencies(scope       ) {
 
 
 
-
 // Cache one `Component.lazy` descriptor per widget tag (relying on the two-line `lazy.js`
 // mount-order fix in `build/vendor.mjs` so async mounts run post-commit on connected DOM
 // nodes). The fulfilled ES module's `export default` is the sole component authority.

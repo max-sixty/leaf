@@ -54,8 +54,7 @@ export type LazySeatedBox = ((
       innerProps: Readonly<Record<string, unknown>>;
       quietWords: string;
       authoredChildren: readonly SourceNode[];
-      commitSeq: number;
-      onSettled: () => void;
+      onBoxState: (mounted: boolean) => void;
       onFailure: (cause: unknown) => void;
       onEmit?: (event: { readonly _tag: string }) => void;
     };

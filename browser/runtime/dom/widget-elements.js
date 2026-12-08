@@ -40,7 +40,8 @@ import { HOLD } from "../lib/widget-events.js";
 import { showNativeLayer } from "./layer-stack.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { inputCount } from "./focus-targets.js";
-import { committedFor, revealView } from "../base/view-reveals.js";
+import { isWidgetHost } from "../base/ui-marks.js";
+import { revealView } from "../base/view-reveals.js";
 import { whenApplicationPresented } from "../state/semantic-state.js";
 import { onPress, pressRecords } from "./press.js";
 import { showAction } from "../lib/icon-paths.js";
@@ -139,7 +140,12 @@ export function reveal(el                , mayReveal               ) {
           swapped.set(a, inputCount());
         }
         for (const owner of chain.slice(0, at + 1)) {
-          const wait = owner.updateComplete ?? committedFor(owner)?.();
+          // Effect UI widget hosts flush view changes from `beforematch` / `revealView`
+          // on the next microtask; reporting `pending` makes callers such as
+          // `scrollToElement` defer until `afterDraw` instead of scrolling synchronously.
+          const wait =
+            owner.updateComplete ??
+            (isWidgetHost(owner) ? Promise.resolve() : undefined);
           if (wait?.then) settling.add(wait);
         }
       }

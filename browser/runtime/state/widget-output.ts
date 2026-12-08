@@ -34,6 +34,7 @@ export type PublishedOutput = Readonly<{
   tag: string;
   outputs: Readonly<Record<string, unknown>>;
   token: symbol;
+  host?: Element | undefined;
 }>;
 
 const outputAtom = Atom.family((_key: string) =>
@@ -53,7 +54,12 @@ export function observePublishedOutputs(
 }
 
 /** Mount one producer's `Output` atom for its `Seat` lifetime. */
-export function mountOutputProducer(scope: OutputScope, id: string, tag: string) {
+export function mountOutputProducer(
+  scope: OutputScope,
+  id: string,
+  tag: string,
+  host?: Element,
+) {
   const key = scopedOutputKey(scope, id);
   const atom = outputAtom(key);
   const token = Symbol(key);
@@ -62,7 +68,9 @@ export function mountOutputProducer(scope: OutputScope, id: string, tag: string)
   return {
     publish(outputs: Readonly<Record<string, unknown>> | null) {
       if (released) return;
-      const next = outputs ? Object.freeze({ widget: id, tag, outputs, token }) : null;
+      const next = outputs
+        ? Object.freeze({ widget: id, tag, outputs, token, ...(host ? { host } : {}) })
+        : null;
       documentRuntime.registry.set(atom, next);
       if (next) {
         for (const listener of outputObservers) listener(next);

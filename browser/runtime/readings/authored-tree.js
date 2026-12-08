@@ -30,10 +30,11 @@ import {
   Exit,
   Html,
   Mount,
+  Renderer,
   Schema,
   Scope,
   Stream,
-
+  Subscription,
 } from "/vendor/effect-ui.js";
 import { opensElsewhere } from "../base/links.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
@@ -472,10 +473,46 @@ export function sourceText(node            )         {
 
 let renderSeat                      = null;
 
-/** Install the shared `Seat` component renderer (`effect-widget.ts`). */
+/** Install the shared `Seat` component renderer (`host/widget-seat.ts`). */
 export const setSeatRenderer = (renderer                     ) => {
   renderSeat = renderer;
 };
+
+
+
+
+
+
+
+let seatFlushFactory                               = null;
+
+/** Install the tree-level `Renderer.onFlush` focus hook factory (`host/widget-seat.ts`). */
+export const setSeatFlushFactory = (factory                              ) => {
+  seatFlushFactory = factory;
+};
+
+/** Tree-level `Renderer.onFlush` subscription keeping focus across widget redraws. */
+export const seatFocusSubscription = (
+  consumeRevising                ,
+)                                   =>
+  Subscription.make("leaf/SeatFocus", [], () =>
+    Stream.suspend(() => {
+      const hook = seatFlushFactory?.();
+      if (!hook) return Stream.empty;
+      return Stream.fromEffect(
+        Effect.scoped(
+          Effect.gen(function* () {
+            yield* Effect.addFinalizer(() => Effect.sync(() => hook.dispose?.()));
+            yield* Renderer.onFlush({
+              before: () => hook.before(consumeRevising?.() ?? false),
+              after: hook.after,
+            });
+            return yield* Effect.never;
+          }),
+        ),
+      );
+    }),
+  );
 
 // ---------- Mounts for atomic markup, declarative shadows, and opaque custom elements ----------
 
@@ -628,16 +665,24 @@ const drawElement = (
   );
 };
 
+const ConsumeRevisingRef = strictRef                             (
+  (v)                                   => v === undefined || typeof v === "function",
+);
+
 /** Single-tree authored markup component (no `Seats` registry atom — each widget
  *  `Seat` loads its own module lazily via `Component.lazy`). */
 const AuthoredTree = Html.component({
   name: "leaf/AuthoredTree",
-  props: Schema.Struct({ nodes: SourceNodes }),
+  props: Schema.Struct({
+    nodes: SourceNodes,
+    consumeRevising: Schema.optional(ConsumeRevisingRef),
+  }),
   model: Schema.Null,
   message: Schema.Never,
 }).make({
   init: () => null,
   update: {},
+  subscriptions: ({ props }) => [seatFocusSubscription(props.consumeRevising)],
   view: (h) => Contents(h, { slots: { content: drawNodes(h, h.props.nodes) } }),
 });
 
@@ -651,18 +696,36 @@ export function mountTree(
 ) {
   const scope = Scope.makeUnsafe();
   container.replaceChildren();
-  const root                                                               =
-    Effect.runSync(
-      mountRoot(AuthoredTree, { nodes }, container, {
-        key: `tree-${++trees}`,
-        fallback: (failure, h) => {
-          queueMicrotask(() => failed(failure.cause));
-          return h.span;
-        },
-      }).pipe(Scope.provide(scope)),
-    );
+  let current = nodes;
+  // `onFlush.before` runs when `AuthoredTree` begins rendering, before it patches a
+  // `SeatRoot` with its new `node` prop (and thus before that seat's `SeatExternalFamily`
+  // key moves). `revising` signals the flush hook to capture focus on the active seat chain.
+  let revising = false;
+  const consumeRevising = () => {
+    const was = revising;
+    revising = false;
+    return was;
+  };
+  const root
+
+
+
+    = Effect.runSync(
+    mountRoot(AuthoredTree, { nodes, consumeRevising }, container, {
+      key: `tree-${++trees}`,
+      fallback: (failure, h) => {
+        queueMicrotask(() => failed(failure.cause));
+        return h.span;
+      },
+    }).pipe(Scope.provide(scope)),
+  );
   return {
-    revise: (next                       ) => root.setProps({ nodes: next }),
+    revise: (next                       ) => {
+      if (next === current) return;
+      current = next;
+      revising = true;
+      root.setProps({ nodes: next, consumeRevising });
+    },
     close: () => void Effect.runFork(Scope.close(scope, Exit.void)),
   };
 }

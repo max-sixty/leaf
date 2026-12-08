@@ -6,8 +6,6 @@ import { nameAction, offerAction } from "/runtime/lib/controls.js";
 
 const symbolOf = (control) =>
   [...control.querySelectorAll(":scope > svg")].map((svg) => svg.dataset.lfIcon);
-// What `make` makes in a document the runtime doesn't upgrade, which prepaint marks
-// (`data-lf-interactive`).
 test("a symbol shows its action's symbol and says its name unless its label says more", () => {
   const retry = offerAction("symbol", "", undefined, { action: "retry" });
   assert.deepEqual(symbolOf(retry), ["retry"]);

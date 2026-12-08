@@ -14,9 +14,10 @@ for the routes through the import graph, eslint for the import layers (`runtimeL
 in `../../eslint.config.mjs`) and literal import paths, and knip
 (`../../.config/knip.js`) for import cycles.
 
-The runtime runs only on a page Leaf serves, after its prepaint, so no module carries a
-fallback for a document Leaf didn't compose. A widget runs on a Leaf page, and a page
-that has to open without Leaf is exported (`leaf page export`).
+The runtime runs only in a document Leaf composed, served or exported with the runtime,
+after its prepaint, so no module carries a fallback for a document Leaf didn't compose.
+A copy of a page that has to open without Leaf's runtime is exported without it
+(`leaf page export`).
 
 Every rendering callback runs in the one pass per frame that `lib/frame-pass.js` holds,
 which the settled reading counts (`base/rendering.js`). A callback does its layout reads

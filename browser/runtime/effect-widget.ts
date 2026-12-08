@@ -30,7 +30,7 @@ import {
 } from "./base/command-declaration.js";
 import { drawingWidget } from "./base/widget-roots.js";
 import type { EntryInput, ReadingOptions } from "./features/contribution-controls.js";
-import { mounted } from "./host/mounted.js";
+import { mounted, requireMounted } from "./host/mounted.js";
 import {
   committedFor,
   FRAME_CLAIMS,
@@ -464,22 +464,19 @@ export type HolderViews = {
 };
 
 export function viewsOf(holder: Element): HolderViews {
-  const leafViews = () => mounted()?.views;
-  const opening = (fallback?: Element | null): Element | null => {
-    const host = leafViews();
-    return host ? host.opening(holder, fallback) : (fallback ?? null);
-  };
+  const views = () => requireMounted().views;
+  const opening = (fallback?: Element | null): Element | null =>
+    views().opening(holder, fallback);
   return {
     get members() {
-      return leafViews()?.members(holder) ?? [];
+      return views().members(holder);
     },
     opening,
     show(member: Element | null, leaving: Element | null = null) {
-      return leafViews()?.show(holder, member, leaving) ?? (() => {});
+      return views().show(holder, member, leaving);
     },
     get reveals() {
-      const host = leafViews();
-      if (!host) return Stream.empty;
+      const host = views();
       return listenEvents<Element>((send) => host.onReveal(holder, send)).pipe(
         Stream.filter((member) => opening(null) === member),
       );
@@ -521,6 +518,8 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
     (node: Element, initial: Args, changes: Stream.Stream<Args>) =>
       Stream.callback<HeldReadingState<T>>((queue) =>
         Effect.gen(function* () {
+          // With no application mounted, as in a widget's unit test, the reading
+          // follows its input with nothing held.
           const create = mounted()?.createHeldReading;
           if (!create) {
             yield* Stream.runForEach(changes, (next) =>

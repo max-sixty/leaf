@@ -83,8 +83,6 @@ function layerPath(path, assetRoot) {
  * widgets native.
  */
 function native(local, assetRoot) {
-  // Delivery also inlines this classic source before the module graph runs.
-  if (local === "runtime/base/document-inputs.js") return true;
   if (local.startsWith("page/")) return true;
   if (local.startsWith("vendor/")) return true;
   return !assetRoot && local.startsWith("widgets/");

@@ -287,6 +287,7 @@ chrome.
 
 ## Pages without Leaf
 
-A widget runs on a Leaf page, which Leaf's runtime serves. For a copy of a page that
-opens without Leaf, such as a file to attach or put on another site, export it
-(`leaf page export`; `serving-pages.md`, "Exported files").
+A widget's module runs only with Leaf's runtime: on a page Leaf serves, or in a copy
+exported with the runtime. For a copy of a page that opens without Leaf, such as a file
+to attach or put on another site, export it without the runtime (`leaf page export`;
+`serving-pages.md`, "Exported files"); it keeps what each widget drew.

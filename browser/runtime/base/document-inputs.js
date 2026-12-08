@@ -1,10 +1,8 @@
 /* Compiled from document-inputs.ts by build/typescript.mjs; edit that file. */ /* Document-local input vocabulary and intent clock, shared by early delivery and
-   the runtime. This source is both inlined before prepaint and imported by modules.
-   One per-document slot keeps the first clock and its listeners when the module graph
-   arrives. */
+   the runtime. Delivery inlines this source before prepaint, and modules read the
+   clock it leaves on the window (base/inputs.js). */
 (() => {
   const key = Symbol.for("leaf.inputs");
-  if (Reflect.has(window, key)) return;
   // Inputs belong to this document from its first script, even while the module
   // graph is still loading. Delayed arrival work must not take focus or scroll
   // back from someone already using the authored page. dom/focus-targets.js exposes this

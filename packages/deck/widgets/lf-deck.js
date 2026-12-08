@@ -171,8 +171,8 @@ const isReloadNavigation = ()          => {
 };
 
 const storedOpen = (holderId        )                => {
-  if (!holderId || typeof window === "undefined") return null;
-  return window.lfStorage?.tabStore?.get(`lf-open:${holderId}`) ?? null;
+  if (!holderId) return null;
+  return window.lfStorage.tabStore.get(`lf-open:${holderId}`) ?? null;
 };
 
 // Matches `views.opening(null)`: returns the matching card index when the URL fragment

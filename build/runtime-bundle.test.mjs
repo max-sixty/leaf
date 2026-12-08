@@ -1,6 +1,6 @@
 /** The kernel shares one state instance with native package modules. */
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -45,9 +45,7 @@ test("the kernel preserves native packages and shared state", async () => {
       'export { state } from "./runtime/state.js"; export const annotations = () => import("./runtime/annotations/annotation-overlay/index.js"); export const widget = () => import("./widgets/custom.js");',
     "runtime/state.js": "export const state = { clicks: 0, annotations: false };",
     "runtime/vendor-bridge.js": 'export { state } from "./state.js";',
-    "runtime/widget-api.js":
-      'export const clock = () => import("./base/document-inputs.js"); export { state } from "./state.js";',
-    "runtime/base/document-inputs.js": "(() => {})();",
+    "runtime/widget-api.js": 'export { state } from "./state.js";',
     "runtime/check-api.js": 'export { state } from "./state.js";',
     "runtime/annotations/annotation-overlay/check-api.js":
       'export { state } from "../../state.js";',
@@ -78,10 +76,6 @@ test("the kernel preserves native packages and shared state", async () => {
     // A rebuild of the same modules reproduces the committed bytes.
     assert.deepEqual(await kernelOutputs(layer), kernel);
     const record = await vendor(layer, kernel, output);
-    assert.equal(
-      await readFile(join(output, "runtime/base/document-inputs.js"), "utf8"),
-      sources["runtime/base/document-inputs.js"],
-    );
     await writeFile(join(output, "package.json"), '{"type":"module"}');
 
     const leaf = await import(pathToFileURL(join(output, "leaf.js")).href);

@@ -7,9 +7,6 @@
    without loading the default overlay. That approval covers the authored opt-out
    behavior and contract, not this boot wiring; a simpler implementation that preserves
    the same contract can replace this code. */
-// Install the mover's focus accounting first before any module the boot loads can
-// move elements.
-import "./runtime/dom/move-focus.js";
 import { registerSampleCommand, onSampleNotice } from "./runtime/host/sample-child.js";
 import "./runtime/stage-integration.js";
 import "./runtime/host/widget-seat.js";

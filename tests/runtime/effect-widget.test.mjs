@@ -2514,18 +2514,6 @@ test("RecordAction supports draft delivery, strips draft from recordWidgetAction
     );
     assert.equal(actions.length, 0);
 
-    // Off Leaf (no mounted app), draft mode returns unrecorded without recording.
-    setMounted(null);
-    assert.equal(
-      await runRecord({
-        verb: "edit",
-        detail: { value: "x" },
-        draft: "edit:plan",
-      }),
-      "unrecorded",
-    );
-    assert.equal(actions.length, 0);
-
     // Admitted draft delivery strips `draft` and supplies the draft's own `attempt`.
     let retained = { text: "New words" };
     setMounted(

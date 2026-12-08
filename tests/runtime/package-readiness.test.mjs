@@ -210,23 +210,6 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
     } finally {
       await Effect.runPromise(Scope.close(scope, Exit.void));
     }
-
-    // Off Leaf (no mounted application): degrades to no-ops cleanly.
-    setMounted(null);
-    const plain = document.createElement("div");
-    plain.innerHTML = '<section id="p1">1</section><section id="p2">2</section>';
-    document.body.append(plain);
-    try {
-      const [p1] = plain.children;
-      const pv = viewsOf(plain);
-      assert.deepEqual(pv.members, []);
-      assert.equal(pv.opening(), null);
-      assert.equal(pv.opening(p1), p1);
-      const finish = pv.show(p1);
-      finish();
-    } finally {
-      plain.remove();
-    }
   } finally {
     for (const holder of holders) holder.remove();
     setMounted(previousApp);

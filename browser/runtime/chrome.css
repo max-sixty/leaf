@@ -461,13 +461,13 @@ html[data-lf-draw-mode] {
     gap: 12px;
   }
   /* Previous, the place and Next, as a thread card's head steps through its threads
-     (annotation-chrome.css). The place's figures take one width each, so the room its
-     widest count holds (`data-lf-room`, records/media.js) fits every count. */
+     (annotation-chrome.css), in the type of the head's other controls. The place's
+     figures take one width each, so the room its widest count holds (`data-lf-room`,
+     records/media.js) fits every count. */
   .lf-media-viewer-steps {
     display: flex;
     align-items: center;
     color: var(--lf-muted);
-    font: var(--lf-font-fine);
   }
   .lf-media-viewer-place {
     font-variant-numeric: tabular-nums;

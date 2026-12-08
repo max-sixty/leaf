@@ -6,7 +6,7 @@
    `queueView`) and Threads' held-news notice inline as plain view functions.
 
    `floating-panel.js` owns the panel's navigation trail, openings, holds, search query
-   and expanded state, derives one reactive props frame (`panelFrameAtom`), and handles the
+   and expanded state, derives one reactive props atom (`panelPropsAtom`), and handles the
    domain events this view emits. This component owns the view-local keyboard scopes (on host,
    search input and editor seat), list walk over the drawn rows (`PanelRowAnyRef`, `walkTarget`,
    `landOn`), Versions column stepping, combobox selection for Menu and Threads search
@@ -117,7 +117,6 @@ const ThreadHeadingWords = Schema.Struct({
 
 const OnPageControl = Schema.Struct({
   inMessage: Schema.Boolean,
-  disabled: Schema.Boolean,
 });
 
 const PanelHeadProps = Schema.Struct({
@@ -989,8 +988,6 @@ const headView = (
                       : null,
                   )
                   .attr("data-lf-carry", "show")
-                  .disabled(onPage.disabled)
-                  .attr("data-lf-unoffered", onPage.disabled ? "" : undefined)
                   .on("click", emit(FloatingPanelEvents.PressedShowOnPage()))
               : null,
             head.threadKey !== null

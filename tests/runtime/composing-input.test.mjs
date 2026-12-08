@@ -8,6 +8,7 @@ import test from "node:test";
 import { Atom } from "/vendor/effect-ui.js";
 import {
   coveredBox,
+  holdsDraftWith,
   publishInputHint,
   syncInput,
   wireInput,
@@ -551,4 +552,68 @@ test("LeafText placeholder setter skips unchanged attribute writes and clears ab
     writes.map((r) => r.attributeName),
     [],
   );
+});
+
+test("holdsDraftWith read from accessibleName during wireInput follows subsequent edits", (t) => {
+  const row = document.createElement("div");
+  const input = document.createElement("textarea");
+  input.restartHistory = () => {};
+  input.checkVisibility = () => true;
+  row.append(input);
+  document.body.append(row);
+  t.after(() => row.remove());
+
+  const hasDraft = Atom.make((get) => holdsDraftWith(get, input));
+  wireInput(input, {
+    hint: "Comment",
+    accessibleName: () => (readAtom(hasDraft) ? "Draft" : "Comment"),
+    sends: "send",
+    save: () => {},
+    send: () => {},
+  });
+  const seen = [];
+  const stop = documentRuntime.registry.subscribe(hasDraft, (next) => seen.push(next));
+  t.after(stop);
+
+  assert.equal(readAtom(hasDraft), false);
+  input.value = "Could";
+  input.dispatchEvent(new Event("input"));
+  assert.equal(readAtom(hasDraft), true);
+  assert.deepEqual(seen, [true]);
+});
+
+test("holdsDraftWith and writesInWith evaluated before wireInput follow edits and focus once wired", (t) => {
+  const row = document.createElement("div");
+  const input = document.createElement("textarea");
+  input.restartHistory = () => {};
+  input.checkVisibility = () => true;
+  row.append(input);
+  document.body.append(row);
+  t.after(() => row.remove());
+
+  const hasDraft = Atom.make((get) => holdsDraftWith(get, input));
+  const writing = Atom.make((get) => writesInWith(get, input));
+  const stopDraft = documentRuntime.registry.subscribe(hasDraft, () => {});
+  const stopWriting = documentRuntime.registry.subscribe(writing, () => {});
+  t.after(() => {
+    stopDraft();
+    stopWriting();
+  });
+
+  assert.equal(readAtom(hasDraft), false);
+  assert.equal(readAtom(writing), false);
+
+  wireInput(input, {
+    hint: "Comment",
+    sends: "send",
+    save: () => {},
+    send: () => {},
+  });
+
+  input.value = "Wired";
+  input.dispatchEvent(new Event("input"));
+  assert.equal(readAtom(hasDraft), true);
+
+  focusDestination(input, "move");
+  assert.equal(readAtom(writing), true);
 });

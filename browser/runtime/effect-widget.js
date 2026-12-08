@@ -29,9 +29,14 @@ import {
 
 } from "./base/command-declaration.js";
 import { isWidgetHost } from "./base/ui-marks.js";
+import { subscribeViewReveal } from "./base/view-reveals.js";
 import { drawingWidget } from "./base/widget-roots.js";
 
-import { mounted } from "./host/mounted.js";
+import {
+  refreshContributedCommands,
+  setContributedCommands,
+} from "./dom/keyboard/scopes.js";
+import { registerContribution } from "./features/contributions.js";
 import {
   committedFor,
   invalidateMetaVersion,
@@ -40,6 +45,10 @@ import {
 import { afterCommit, listenEvents, strictRef } from "./lib/effect-helpers.js";
 import { reportFailure } from "./lib/failure.js";
 import { layoutChanged } from "./lib/widget-events.js";
+import { deferredArrival } from "./readings/presentation.js";
+import { createHeldReading } from "./records/thread/held-news.js";
+import { openingView, showView, viewMembers } from "./records/views.js";
+import { reportPageError } from "./transport/layer-client.js";
 import { drawNodes, SourceNodes,                 } from "./readings/authored-tree.js";
 import { registry } from "./state/registry.js";
 import { registerWidgetMeta,                 } from "./state/widget-output.js";
@@ -311,11 +320,9 @@ const ContributeMount = Mount.makeStream(
         const element = drawerOf(node);
         const send = (message         ) => Queue.offerUnsafe(queue, message);
 
-
-
         let installed                     = null;
         const say = () => {
-          mounted().refreshContributedCommands(at);
+          refreshContributedCommands(at);
         };
         let watched                                          = null;
         const controls = () => (watched ??= drawnControls(node, refs, say));
@@ -328,7 +335,7 @@ const ContributeMount = Mount.makeStream(
           if (!installed) return;
           const owned = installed;
           installed = null;
-          mounted().setContributedCommands(at, null, owned);
+          setContributedCommands(at, null, owned);
         };
         const stateKeys = (scope                                ) => {
           if (!scope) return withdrawKeys();
@@ -344,13 +351,12 @@ const ContributeMount = Mount.makeStream(
             return;
           }
           prev?.stop();
-          mounted().setContributedCommands(at, installed ?? null);
+          setContributedCommands(at, installed ?? null);
         };
 
-        const register = mounted().registerContribution;
         const margins = !!element && !element.matches("[data-lf-exhibit] *");
         let drawn                             = {};
-        let registration                                     = null;
+        let registration                                                 = null;
         const read = ()                 => {
           const { entries = [], readings = [], ...fields } = drawn;
           return {
@@ -388,7 +394,7 @@ const ContributeMount = Mount.makeStream(
           try {
             if (registration) registration.update();
             else {
-              registration = register({
+              registration = registerContribution({
                 key: `${element .localName}#${element .id || `unnamed-${++unnamed}`}`,
                 target: element ,
                 read,
@@ -449,7 +455,7 @@ export const HoldPresentation = (
     if (Option.isNone(hold)) return () => {};
     if (until === "arrived") {
       const { promise, resolve } = Promise.withResolvers      ();
-      mounted().deferredArrival(promise);
+      deferredArrival(promise);
       return () => resolve();
     }
     const { promise, resolve } = Promise.withResolvers      ();
@@ -466,20 +472,18 @@ export const HoldPresentation = (
 
 
 export function viewsOf(holder         )              {
-  const views = () => mounted().views;
   const opening = (fallback                 )                 =>
-    views().opening(holder, fallback);
+    openingView(holder, fallback);
   return {
     get members() {
-      return views().members(holder);
+      return viewMembers(holder);
     },
     opening,
     show(member                , leaving                 = null) {
-      return views().show(holder, member, leaving);
+      return showView(holder, member, leaving);
     },
     get reveals() {
-      const host = views();
-      return listenEvents         ((send) => host.onReveal(holder, send)).pipe(
+      return listenEvents         ((send) => subscribeViewReveal(holder, send)).pipe(
         Stream.filter((member) => opening(null) === member),
       );
     },
@@ -520,7 +524,6 @@ export function HoldReading                                         (
     (node         , initial      , changes                     ) =>
       Stream.callback                     ((queue) =>
         Effect.gen(function* () {
-          const create = mounted().createHeldReading;
           let latest = initial;
           const owner = drawerOf(node) ?? node;
           const wakes = yield* Queue.sliding           (1);
@@ -528,7 +531,7 @@ export function HoldReading                                         (
           let releasePending = false;
           const handle = yield* Effect.acquireRelease(
             Effect.sync(() =>
-              create   (
+              createHeldReading   (
                 owner,
                 () => (regions ? regions(node, latest) : [node]),
                 (reason) => {
@@ -623,7 +626,7 @@ export function defineWidget                                   (
     const error = new Error(
       `leaf: defineWidget("${tag}") called for a tag absent from registry.json`,
     );
-    mounted().reportPageError(error, `undeclared widget <${tag}>`);
+    reportPageError(error, `undeclared widget <${tag}>`);
   }
   return component;
 }

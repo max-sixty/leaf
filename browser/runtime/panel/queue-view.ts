@@ -39,8 +39,9 @@
      to browse) and over showing the newest three resolved items with the rest behind a
      row. */
 import type { View } from "effect/ui";
-import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Component, Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { agentSays, leafSays, voicedNodes } from "../base/voice.js";
+import { elementBorderFrame } from "../dom/element-axes.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
 import { iconSvg } from "../lib/icon-paths.js";
 import { capitalized } from "../lib/words.js";
@@ -207,7 +208,6 @@ const QueueItemProps = Schema.Struct({
   opened: Schema.Boolean,
   obligationId: Schema.NullOr(Schema.String),
   walked: Schema.Boolean,
-  seatHeight: Schema.NullOr(Schema.Number),
   where: Schema.String,
   kind: Schema.String,
   heading: ItemHeadingProps,
@@ -526,6 +526,54 @@ const answersNodes = <Msg>(
   ];
 };
 
+// Each open card holds the height it first stood at once its `.lf-fp-asked` outlets
+// (if any) have drawn, so answering an option keeps everything below it still without
+// feeding heights back into panel props. Queued cards are measured together before any
+// write so seating N cards forces one layout pass instead of N, still in the frame that
+// first draws them so scroll anchoring above the viewport stays undisturbed.
+const pendingSeats = new Set<HTMLElement>();
+const flushCardSeats = () => {
+  const ready = [...pendingSeats]
+    .filter((card) => card.isConnected && !card.querySelector(".lf-fp-asked:empty"))
+    .map((card) => [card, elementBorderFrame(card).height] as const);
+  pendingSeats.clear();
+  for (const [card, height] of ready) card.style.minHeight = `${height}px`;
+};
+const queueCardSeat = (card: HTMLElement) => {
+  if (!pendingSeats.size) queueMicrotask(flushCardSeats);
+  pendingSeats.add(card);
+};
+
+export const HoldCardSeat = Mount.make(
+  "FloatingPanel.holdCardSeat",
+  {},
+  (card: HTMLElement): Effect.Effect<typeof Component.noop> =>
+    Effect.suspend(() => {
+      let observer: MutationObserver | null = null;
+      const check = () => {
+        const empty = card.querySelectorAll(".lf-fp-asked:empty");
+        if (!empty.length) {
+          observer?.disconnect();
+          return queueCardSeat(card);
+        }
+        if (observer) return;
+        observer = new MutationObserver(check);
+        for (const outlet of empty) observer.observe(outlet, { childList: true });
+      };
+      check();
+      return Effect.never.pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            observer?.disconnect();
+            pendingSeats.delete(card);
+            if (card.style.minHeight) card.style.minHeight = "";
+          }),
+        ),
+        Effect.as(Component.noop),
+      );
+    }),
+);
+
 const queueItemView = <Msg>(
   h: Html.H<Msg>,
   item: QueueItemProps,
@@ -574,6 +622,7 @@ const queueItemView = <Msg>(
     return h.section
       .key(item.key)
       .ref(PanelRowSectionRef.at(`card:${item.key}`))
+      .onMount(HoldCardSeat())
       .class("lf-fp-on-item")
       .attr("data-lf-walk-key", `card:${item.key}`)
       .attr("data-lf-card", "")
@@ -581,10 +630,6 @@ const queueItemView = <Msg>(
       .attr("data-lf-key", item.key)
       .attr("data-lf-obligation-id", item.obligationId ?? undefined)
       .attr("data-lf-walked", item.walked ? "" : undefined)
-      .attr(
-        "style",
-        item.seatHeight !== null ? `min-height: ${item.seatHeight}px` : undefined,
-      )
       .children(
         // A card that names its place, as every grouping but By place has it do, leads
         // its head with the place, so a regroup that adds or drops the place draws the
@@ -641,7 +686,7 @@ const queueItemView = <Msg>(
           detail: [[...previewWords, ` ${previewAt}`]],
         })
       : null;
-  return h.section
+  const section = h.section
     .key(item.key)
     .class("lf-fp-on-item")
     .attr("data-lf-list", item.list)
@@ -649,12 +694,6 @@ const queueItemView = <Msg>(
     .attr("data-lf-obligation-id", item.obligationId ?? undefined)
     .attr("data-lf-open", item.opened ? "" : undefined)
     .attr("data-lf-walked", item.walked ? "" : undefined)
-    .attr(
-      "style",
-      item.opened && item.seatHeight !== null
-        ? `min-height: ${item.seatHeight}px`
-        : undefined,
-    )
     .children(
       h.button
         .key("line")
@@ -701,6 +740,7 @@ const queueItemView = <Msg>(
             )
         : null,
     );
+  return item.opened ? section.onMount(HoldCardSeat()) : section;
 };
 
 export const queueWalkStops = (props: QueueViewProps): string[] => {

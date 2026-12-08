@@ -13,7 +13,6 @@ import {
   emitViewReveal,
   finishViewExit,
   registerViewReveal,
-  subscribeViewReveal,
 } from "../base/view-reveals.js";
 import { setScroll } from "../dom/arrivals.js";
 import { visibleBand } from "../dom/geometry.js";
@@ -67,7 +66,8 @@ const memberSelector = (holder: Element) =>
   holder.getAttribute(PAGE_PAINT_ATTRIBUTE.viewMembers) ??
   undefined;
 
-const viewMembers = (holder: Element, selector = memberSelector(holder)): Element[] => {
+export const viewMembers = (holder: Element): Element[] => {
+  const selector = memberSelector(holder);
   if (!selector) return [];
   return [...authoredHolder(holder).children].filter(
     (child) => !child.hasAttribute("data-lf-gen") && child.matches(selector),
@@ -118,12 +118,11 @@ const viewState = (holder: Element, members: Element[]) => {
   return state;
 };
 
-const openingView = (
+export const openingView = (
   holder: Element,
   fallback: Element | null | undefined = undefined,
-  selector?: string,
 ): Element | null => {
-  const members = viewMembers(holder, selector);
+  const members = viewMembers(holder);
   const selected = viewState(holder, members).selected;
   return selected === false
     ? null
@@ -176,28 +175,15 @@ function markViews(holder: Element) {
   keeps(holder, PAGE_PAINT_ATTRIBUTE.viewMembers, declaration.members);
 }
 
-export type ViewsHost = {
-  members(holder: Element): Element[];
-  opening(holder: Element, fallback?: Element | null): Element | null;
-  show(holder: Element, member: Element | null, leaving?: Element | null): () => void;
-  onReveal(holder: Element, listener: (member: Element) => void): () => void;
-};
-
-/** Runtime host backing `viewsOf(holder)` and `Seat` views props. */
-export const viewsHost: ViewsHost = {
-  members(holder) {
-    return viewMembers(holder);
-  },
-  opening(holder, fallback = undefined) {
-    return openingView(holder, fallback);
-  },
-  show(holder, member, leaving = null) {
-    markViews(holder);
-    return show(holder, member, leaving, false);
-  },
-  onReveal(holder, listener) {
-    return subscribeViewReveal(holder, listener);
-  },
+/** Show `member` of `holder` as a widget's `viewsOf(holder).show` asks, marking the
+ *  holder's declared views first (effect-widget.js). */
+export const showView = (
+  holder: Element,
+  member: Element | null,
+  leaving: Element | null,
+) => {
+  markViews(holder);
+  return show(holder, member, leaving, false);
 };
 
 const matchesSimpleSelector = (child: SourceElement, raw: string): boolean => {

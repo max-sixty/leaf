@@ -985,7 +985,7 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     """A thread's controls each stand where they stood while the thread changes. Retitled
     long or short, the name over the view gives or takes room at its own end, and Back,
     Show on page, Resolve and Close stay put; detached by a revision, Show on page leaves
-    its seat empty; resolved by the agent, the thread holds the news, its Resolve and the
+    the head; resolved by the agent, the thread holds the news, its Resolve and the
     field's words agreeing with it, and shown, Reopen takes Resolve's seat."""
     url = serve(LONG_PAGE, comments=3, anchored=[("p3", "Paragraph 3.")])
     root = events_model.read_events(serve.page_dir)[-1]["id"]
@@ -1022,7 +1022,7 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
         assert now == seats
 
     # A revision that drops the passage detaches the thread: Show on page has nowhere
-    # to go, and its seat stands empty while the view does.
+    # to go and leaves the head (rare path, no empty seat held).
     append_carried_log_record(
         serve.page_dir,
         {
@@ -1034,9 +1034,14 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
         },
     )
     told(page)
-    expect(page.locator(".lf-fp-head .lf-fp-on-page")).to_be_hidden()
+    expect(page.locator(".lf-fp-head .lf-fp-on-page")).to_have_count(0)
     settled(page)
-    assert page.evaluate(SEATS) == seats
+    after = page.evaluate(SEATS)
+    assert after["on"] is None
+    assert {k: v for k, v in after.items() if k != "on"} == {
+        k: v for k, v in seats.items() if k != "on"
+    }
+    seats = after
 
     # Resolved by the agent while the user reads it, the thread holds the news behind
     # its notice, its Resolve and the field's words saying the thread as it stood, as a
@@ -7020,7 +7025,7 @@ def test_an_answer_superseded_during_widget_preparation_keeps_its_arrival(
     # The feed waits for presentation before reading again, but a local gesture
     # publishes immediately while this answer's widget is still preparing.
     page.evaluate("""async () => {
-      const {postComment} = (await window.__lfCheckApi()).mounted();
+      const {create: postComment} = (await window.__lfCheckApi()).mounted().threadActions;
       postComment({attempt: crypto.randomUUID(), text: 'Another question.'});
     }""")
     page.evaluate("releaseAnswer()")

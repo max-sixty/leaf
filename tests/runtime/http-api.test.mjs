@@ -1,6 +1,6 @@
 /* The host transport stands in for an authenticated upstream. The browser only
    names its grant and path, with no credential or configurable request method. A
-   widget asks through Leaf's services, with the application's routes mounted. */
+   widget asks through Leaf's services. */
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -10,15 +10,11 @@ canonical.dataset.lfRuntime = "";
 canonical.href = "https://leaf.test/pages/feed/";
 document.head.append(canonical);
 globalThis.fetch = async () => new Response(null, { status: 204 });
-const { fetchConnection } = await import("/runtime/host/http-api.js");
-const { readFile, saveFile } = await import("/runtime/host/file-api.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
-const { setMounted } = await import("/runtime/host/mounted.js");
 const { Effect } = await import("/vendor/effect-ui.js");
 const { FetchFromConnection, ReadFile, SaveFile } =
   await import("/runtime/effect-widget.js");
 const { leafServices } = await import("/runtime/host/leaf-services.js");
-setMounted(/** @type {any} */ ({ fetchConnection, readFile, saveFile }));
 /** @param {any} command */
 const issue = (command) =>
   Effect.runPromise(command.effect.pipe(leafServices(document.body)));

@@ -25,15 +25,17 @@ const comment = (/** @type {string} */ id) => ({
 /** Threads' view of the list, as the panel reads it, searching for `query`. */
 function threadsView(/** @type {string} */ query) {
   const controller = createThreadsController({
-    getState: () => ({ ...INITIAL_PANEL_STATE, query }),
-    showingThreads: () => true,
+    stateAtom: Atom.make({ ...INITIAL_PANEL_STATE, query }),
   });
   const view = Atom.make((get) => controller.threadsProps(get));
   let latest;
   const stop = documentRuntime.registry.subscribe(view, (props) => (latest = props), {
     immediate: true,
   });
-  return { read: () => latest, stop };
+  return {
+    read: () => latest,
+    stop,
+  };
 }
 
 test("Threads names and orders what it lists by the page as it is presented", async () => {

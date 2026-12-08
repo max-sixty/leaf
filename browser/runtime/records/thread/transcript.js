@@ -86,6 +86,7 @@
    (`Transcript.committed`), as the thread's readings of its first header and its foot
    do (thread-card.js). */
 import {
+  Atom,
   Command,
   Component,
   Effect,
@@ -102,6 +103,7 @@ import {
 import { counted } from "../../lib/words.js";
 import { keeps } from "../../lib/keeps.js";
 import { focusDestination, focused } from "../../dom/focus.js";
+import { documentRuntimeFor } from "../../base/effect-runtime.js";
 import { readAtom } from "../../base/state-atom.js";
 import { worksInside } from "../../dom/widget-elements.js";
 import { Adopt, adoptNodes, mountChrome } from "../../readings/effect-root.js";
@@ -1038,8 +1040,9 @@ let nextTranscript = 0;
 // `close`; `heard` hears its events.
 const mountMessages = (
   container         ,
+  props                                            ,
   heard                                          ,
-) => mountChrome(ThreadMessages, container, { onEmit: heard });
+) => mountChrome(ThreadMessages, container, props, { onEmit: heard });
 
 // What a press on one of a reply's reactions sends: the reaction's opposite state there.
 function pickReaction(
@@ -1578,6 +1581,7 @@ export class MessageAlone {
   #box;
   #commands;
   #view                                          = null;
+  #props                                                        = null;
   #reading                        = null;
   #news                    = null;
 
@@ -1608,13 +1612,18 @@ export class MessageAlone {
       }),
       commands: this.#commands,
     };
-    this.#view ??= mountMessages(this.#box, (event) => {
+    if (this.#view && this.#props) {
+      documentRuntimeFor(this.#box.ownerDocument).registry.set(this.#props, props);
+      return this.#view.committed();
+    }
+    this.#props = Atom.make                                 (props);
+    this.#view = mountMessages(this.#box, this.#props, (event) => {
       if (event._tag === "RequestedEdit") this.handle.openEdit();
       else if (event._tag === "RequestedTodo") void this.#commands.showTodo(event.todo);
       else if (event._tag === "PickedReaction")
         pickReaction(this.#commands, this.handle, event.emoji);
     });
-    return this.#view.draw(props);
+    return Promise.resolve();
   }
 
   retire() {
@@ -1622,5 +1631,6 @@ export class MessageAlone {
     this.handle.retire();
     this.#view?.close();
     this.#view = null;
+    this.#props = null;
   }
 }

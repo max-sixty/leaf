@@ -195,13 +195,12 @@ test("mountChrome provides the document AtomRegistry so UiAtom.share readers fol
 
   const host = document.createElement("div");
   document.body.append(host);
-  const view = mountChrome(CounterView, host);
+  const view = mountChrome(CounterView, host, Atom.make({}));
   t.after(() => {
     view.close();
     host.remove();
   });
 
-  await view.draw({});
   assert.equal(host.textContent, "1");
 
   documentRuntime.registry.set(countAtom, 42);
@@ -235,7 +234,7 @@ test("PageSearch is a read-only UiAtom that publishes match ranges per document 
   const p = document.createElement("p");
   p.textContent = "alpha beta";
   document.body.append(host, p);
-  const view = mountChrome(Reader, host);
+  const view = mountChrome(Reader, host, Atom.make({}));
   t.after(() => {
     publishPageSearch(EMPTY_PAGE_SEARCH);
     view.close();
@@ -243,7 +242,6 @@ test("PageSearch is a read-only UiAtom that publishes match ranges per document 
     p.remove();
   });
 
-  await view.draw({});
   assert.equal(host.textContent, "closed");
 
   const text = /** @type {Text} */ (p.firstChild);

@@ -32,7 +32,7 @@ import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { claimReleaseClick, pressHolds, pressRecords } from "../dom/press.js";
 import { currentLocationIn } from "../dom/focus.js";
 import { letGo } from "../dom/focus-layers.js";
-import { inputCount, readCaret } from "../dom/focus-targets.js";
+import { onUserInput, readCaret } from "../dom/focus-targets.js";
 import {
   advertisesKeys,
   spell,
@@ -217,7 +217,7 @@ export function createFieldController({
   getTop,
   getTrailLength,
   isFolded,
-  hasPointer,
+  hasPointerAtom,
   hasActiveSearch,
   streamSend,
   open,
@@ -235,7 +235,7 @@ export function createFieldController({
   const replyOutletMoved = Atom.make((get) => {
     let moves = 0;
     const observer = new MutationObserver(() => Atom.batch(() => get.setSelf(++moves)));
-    observer.observe(replyOutlet, { childList: true });
+    observer.observe(replyOutlet, { childList: true, subtree: true });
     get.addFinalizer(() => observer.disconnect());
     return moves;
   });
@@ -410,26 +410,42 @@ export function createFieldController({
   // about to press another (browser/AGENTS.md, "The page holds still under the user's
   // aim"). A notice's press needs no such hold: it comes and goes with its words, which
   // say why the end changed (transport/notifications.js, `showNotice`).
-  const pageOffer = (get           = readAtom)                    =>
+  const pageOfferAtom = Atom.make((get)                    =>
     isLatestVersionOffered(get(versionsAtom))
       ? OPEN_LATEST
       : get(onUserCountAtom)
         ? NEXT_ON_ME
-        : null;
-  let shownOffer                    = null;
-  let offerShownAt = -1;
-  const resolvedOffer = (get           = readAtom)                    =>
-    !hasPointer(get) || inputCount() !== offerShownAt ? pageOffer(get) : shownOffer;
-  function pagePress(get          )                  {
-    const offer = resolvedOffer(get);
-    return offer ? pressReading(offer) : null;
-  }
-  function notePageOffer() {
-    if (!hasPointer() || inputCount() !== offerShownAt) {
-      shownOffer = pageOffer();
-      offerShownAt = inputCount();
-    }
-  }
+        : null,
+  );
+  const heldOfferAtom = Atom.make((get)                    => {
+    if (!get(hasPointerAtom)) return get(pageOfferAtom);
+    let shown                    = get.once(pageOfferAtom);
+    let open = false;
+    const accept = (next                   ) => {
+      if (next === shown) return;
+      shown = next;
+      Atom.batch(() => get.setSelf(next));
+    };
+    const yieldHold = () => {
+      open = true;
+      accept(get.once(pageOfferAtom));
+      queueMicrotask(() => {
+        open = false;
+      });
+    };
+    const stopInput = onUserInput((event) => {
+      if (event.type !== "pointerdown") yieldHold();
+    });
+    get.subscribe(pageOfferAtom, (next) => {
+      if (open) accept(next);
+    });
+    window.addEventListener("click", yieldHold, { capture: true, passive: true });
+    get.addFinalizer(() => {
+      stopInput();
+      window.removeEventListener("click", yieldHold, { capture: true });
+    });
+    return shown;
+  });
 
   // Reopen (`R`) at a resolved thread's field end, offered only while focus stands in
   // the panel so a resolved margin card open elsewhere on the page cannot lend its key
@@ -465,6 +481,7 @@ export function createFieldController({
     const { notice, goTo, step } = passingFacts(page ? STANDING : NO_STANDING, get);
     const error = fieldError(get);
     const picked = page ? get(selectedWords.atom) : null;
+    const pageOffer = page ? get(heldOfferAtom) : null;
     return readField({
       thread: !page,
       keys: advertisesKeys(get),
@@ -487,7 +504,7 @@ export function createFieldController({
       status: () => getStatus(get).summaryParts,
       close: () => stanceClose(get),
       walkPress: () => walkPress(get),
-      pagePress: () => pagePress(get),
+      pagePress: () => (pageOffer ? pressReading(pageOffer) : null),
       threadPress: () => ((drawn ?? thread)?.resolved ? reopenPress() : null),
     });
   }
@@ -847,7 +864,6 @@ export function createFieldController({
     fieldReading,
     stanceHolds,
     errorsWaiting,
-    notePageOffer,
     hasFieldDraft,
     pageEditor,
     replyOutlet,

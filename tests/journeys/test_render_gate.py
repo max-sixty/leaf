@@ -1267,7 +1267,7 @@ body { max-width: 768px; margin-inline: auto; }
                 SPILLING_PAGE,
                 FLOATING_PAGE,
                 UNMARKABLE_PAGE,
-                SCROLLED_CONTAINER.replace("width: 900px", "width: 100%"),
+                SCROLLED_CONTAINER.replace("width: 900px", "width: 300%"),
             )
         )
         + fixed
@@ -1279,8 +1279,6 @@ body { max-width: 768px; margin-inline: auto; }
             "addEventListener('DOMContentLoaded', () => {"
             "  const hold = () => {"
             "    const box = document.getElementById('rolled');"
-            "    const content = document.getElementById('riding');"
-            "    if (content) content.style.width = '900px';"
             "    if (box) box.scrollLeft = 400;"
             "    requestAnimationFrame(hold);"
             "  };"

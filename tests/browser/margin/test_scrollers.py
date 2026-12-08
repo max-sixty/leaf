@@ -612,7 +612,7 @@ def test_wrapped_prose_that_keeps_its_spaces_seats_its_pin_as_prose(
     words = (
         "This paragraph keeps its spaces, as a quoted message might. It runs long "
         "enough to wrap across several lines of the column, and a reader comments on "
-        "a phrase in its middle so the pin's seat shows how wrapped prose is treated."
+        "a phrase in its first line so the pin's seat shows how wrapped prose is treated."
     )
     # Each paragraph between the same neighbours, so where its pin stands differs only
     # by how its spaces are kept.
@@ -628,8 +628,11 @@ def test_wrapped_prose_that_keeps_its_spaces_seats_its_pin_as_prose(
         )
         + "</div>"
     )
+    # The quoted words stand inside the first line, clear of every wrap: words a wrap
+    # splits end their first line with the space the paragraph keeps, which moves the
+    # pin by a space's width whichever seat it takes.
     events = [
-        _comment_on(section, quote="a phrase in its middle")
+        _comment_on(section, quote="as a quoted message")
         for section in ("kept", "plain")
     ]
     page = open_page(
@@ -640,10 +643,10 @@ def test_wrapped_prose_that_keeps_its_spaces_seats_its_pin_as_prose(
     offsets = page.evaluate(
         """() => ['kept', 'plain'].map((id) => {
           const text = document.getElementById(id).firstChild;
-          const at = text.data.indexOf('a phrase in its middle');
+          const at = text.data.indexOf('as a quoted message');
           const range = document.createRange();
           range.setStart(text, at);
-          range.setEnd(text, at + 22);
+          range.setEnd(text, at + 19);
           const words = range.getClientRects()[0];
           const pin = document.querySelector(`[data-lf-margin-for="${id}"]`)
             .getBoundingClientRect();

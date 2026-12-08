@@ -21,7 +21,11 @@ from leaf.source.registry.contract import (
     registry_finding,
 )
 from leaf.source.registry.kernel import answer_kinds
-from leaf.source.registry.layer import merged_registry, stamp_composition
+from leaf.source.registry.layer import (
+    LAYER_OWNED_EVENTS,
+    merged_registry,
+    stamp_composition,
+)
 from leaf.source.registry.schema import (
     check_schema,
     json_validator,
@@ -109,7 +113,7 @@ def validate_layer_declarations(registry: dict, path) -> None:
     events = registry["$events"]
     idioms = leaf_idioms()
     with gathering() as unit:
-        for key in ("handling", "answering"):
+        for key in LAYER_OWNED_EVENTS:
             for kind, clauses in events[key].items():
                 with unit():
                     _validate_event_clauses(key, kind, clauses, path)
@@ -142,7 +146,7 @@ def event_clause_advice(declarations: dict, registry: dict, path) -> list[Findin
         registry_finding(
             "undeclared-event-kind", path, key=key, kind=kind, declared=declared[key]
         )
-        for key in ("handling", "answering")
+        for key in LAYER_OWNED_EVENTS
         for kind in events.get(key) or {}
         if kind not in declared[key]
     ]

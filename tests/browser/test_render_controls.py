@@ -18,7 +18,7 @@ from render_harness import (
     scroll_settled,
 )
 
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_checks import PROBE_POLL_MS, rendered, wait_until_ready
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -500,8 +500,10 @@ def test_sample_browser_boundary_contains_focus_scroll_and_parent_access(
     )
     expect(sample.locator(".lf-sample-status")).to_have_text("")
     child = sample.locator("iframe").element_handle().content_frame()
-    # The practice script takes the runtime's layer calls after an await.
-    child.wait_for_function("() => window.leafNavigation")
+    # The practice script takes the runtime's layer calls after an await. The sample
+    # stands below the fold, and Chrome stops animation frames in an off-screen
+    # sandboxed frame, so the wait polls on a timer rather than on frames.
+    child.wait_for_function("() => window.leafNavigation", polling=PROBE_POLL_MS)
     assert child.evaluate(
         """() => {
           try { parent.document; return false; }

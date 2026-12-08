@@ -73,7 +73,8 @@ def layout_classes() -> frozenset[str]:
 
 
 @cache
-def _layout_class_re() -> re.Pattern[str]:
+def layout_class_re() -> re.Pattern[str]:
+    """Matches any of `layout_classes` as a whole word, in CSS or JavaScript."""
     names = "|".join(re.escape(name) for name in sorted(layout_classes()))
     return re.compile(rf"\b({names})\b")
 
@@ -734,7 +735,7 @@ def lint_css(
         motion_vars = motion_vars_from_css((css,), seed)
     else:
         motion_vars = frozenset()
-    layout_re = _layout_class_re()
+    layout_re = layout_class_re()
 
     def add(code: str, line: int, **values) -> None:
         if want(code):

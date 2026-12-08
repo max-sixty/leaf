@@ -20,10 +20,10 @@
  * inside `[data-lf-authored]` via `drawSource` with a declarative `data-lf-quiet`
  * attribute, sends `RecordAction` / `TakeBack` through `update`, and manages the margin
  * contribution, keyboard commands, word-level highlight ranges, and block-fold motion
- * inside `SuggestionMount`. Core `paintSettlements` paints the settlement: the host's
- * `data-lf-state` and the retired slot's `data-lf-retired` together, so no style pass
- * sees one without the other: a pass that did would set off the slots' padding
- * transition (elements.css) on an undo. */
+ * inside `SuggestionMount`. `Seat` paints the settlement declaratively: the host's
+ * `data-lf-state` and the retired slot's `data-lf-retired` commit together in one Effect
+ * UI pass, so no style pass sees one without the other: a pass that did would set off
+ * the slots' padding transition (elements.css) on an undo. */
 import {
   Command,
   Effect,

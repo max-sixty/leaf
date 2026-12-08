@@ -143,6 +143,7 @@ import { PENDING } from "../state/thread/identity.js";
 import { threadIdNamed, threadNamed, threadStateAtom } from "./thread/state.js";
 import { addressableLabel } from "../readings/addressable-names.js";
 import { addressableWord } from "../lib/element-word.js";
+import { MESSAGE_BODY } from "../base/ui-marks.js";
 import { elementById } from "../readings/passages.js";
 import { placeBox, placeHolder } from "../dom/geometry.js";
 import { seenLanded } from "../readings/scroll-containers.js";
@@ -348,7 +349,11 @@ function placeOf(event           )                   {
   if (!id) return null;
   const held = messageHolding(id);
   if (held)
-    return { thread: held.thread, message: held.message, nodes: [held.element] };
+    return {
+      thread: held.thread,
+      message: held.message,
+      nodes: [...document.querySelectorAll(`${MESSAGE_BODY} [id="${CSS.escape(id)}"]`)],
+    };
   return { fragment: id, nodes: [elementById(id)] };
 }
 

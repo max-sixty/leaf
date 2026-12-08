@@ -1,6 +1,7 @@
 """Editing an lf-draft in place: opening it, caret and selection, exact Markdown source,
 saving and its controls, Enter, and comparing versions."""
 
+import html
 import re
 import shutil
 
@@ -275,6 +276,26 @@ NESTED = """Opening words.
 
 Closing words."""
 
+# Lines the prose draws nothing for, each a row in the field: a setext heading's
+# underline, a link's definition and an item's bare marker; and blocks the page's own
+# rules would space by context, a quote's second paragraph and a heading's first.
+UNDRAWN = """Setext title
+===
+Under the underline.
+
+[guide]: https://example.com/guide
+After the [definition][guide].
+
+-
+  Beneath a bare marker.
+
+> One quoted paragraph.
+>
+> Another quoted paragraph.
+
+## Spaced by the page
+Close under its heading."""
+
 # A picture named by a reference, and one whose source spans two lines.
 NAMED_PICTURES = """![Room layout][room]
 
@@ -316,11 +337,11 @@ DRAFT_AS_DRAWN = """(draft, words) => {
 
 def test_a_draft_edits_where_it_reads(browser, serve, subtests):
     """A draft's editor that drew its Markdown in a sent message's face — a heading at
-    the words' size, a blank line for each gap between blocks, a picture as its source,
-    a fence's lines at a code line each and no mark after a link that leaves the page —
-    would move the words below its first block on opening. The words and picture stay
-    where the prose showed them, the editor taking each block's face and gaps from
-    where it stands, an indented block's code as a fence's.
+    the words' size, a picture as its source, a fence's lines at a code line each and
+    no mark after a link that leaves the page — would move the words below its first
+    block on opening. The words and picture stay where the prose showed them, the
+    editor drawing each block in the prose's face, an indented block's code as a
+    fence's.
 
     A table drawn as its source's lines stood shorter or taller than the prose's table,
     moving every word below it. It is drawn as the prose's grid, its `|`s and delimiter
@@ -333,10 +354,13 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
     would break its lines elsewhere than the field, so the draft's prose breaks them
     where the field does.
 
-    A line where several of the prose's boxes start stood only one box's room above
-    it, as a quote's padding without its code block's, and the blocks inside a list
-    item or a quote stood no room between them, so the words below moved. Each row
-    stands the room the prose leaves, its margins collapsed and its paddings added."""
+    The field drew the prose's gaps by imitating its margins, collapsed and added,
+    and missed a line where several boxes start, a list item's or a quote's inner
+    blocks, and any rule of the page's own that spaced them by context. The prose now
+    stands its blocks as the field draws its rows, a line apart for each source line
+    it draws nothing for, against the page's own spacing rules, which this page sets.
+    A link's definition, a setext heading's underline and a bare item marker above
+    its words are rows in the field, which the prose stands as lines of space."""
     url = serve(
         leaf_page(
             "Draft faces",
@@ -344,7 +368,10 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
             f'<lf-draft id="named"><pre>{NAMED_PICTURES}</pre></lf-draft>'
             f'<lf-draft id="wrapped"><pre>{WRAPPED}</pre></lf-draft>'
             f'<lf-draft id="stacked"><pre>{STACKED}</pre></lf-draft>'
-            f'<lf-draft id="nested"><pre>{NESTED}</pre></lf-draft>',
+            f'<lf-draft id="nested"><pre>{NESTED}</pre></lf-draft>'
+            f'<lf-draft id="undrawn"><pre>{UNDRAWN}</pre></lf-draft>',
+            head="<style>blockquote p + p { margin-top: 2em } "
+            "li > p { margin-block: 0.2em } h2 + p { margin-top: 0 }</style>",
         )
     )
     (serve.page_dir / "media").mkdir(exist_ok=True)
@@ -463,6 +490,7 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
     for draft_id, words in (
         ("stacked", ["quoted", "another", "outer", "ledger", "Heading", "indented"]),
         ("nested", ["outer", "deeper", "next", "Step", "indented", "Deep", "Closing"]),
+        ("undrawn", ["title", "Under", "After", "Beneath", "One", "Another", "Close"]),
     ):
         with subtests.test("a draft whose boxes nest", draft=draft_id):
             draft = page.locator(f"#{draft_id}")
@@ -516,6 +544,69 @@ delta span` too.
 > charlie marker hidden with the break before it."""
 
 
+# Drafts whose source holds lines the body draws nothing for at its edges, each with
+# the words that must stay put.
+EDGES = {
+    "trailing blank lines": ("Alpha\n\n\n", ["Alpha"]),
+    "a heading over a last line": ("# Go\n", ["Go"]),
+    "a definition the field wraps": (
+        "Para one.\n\n[ref]: https://example.com/a/long/path/that/wraps/at/a/narrow"
+        "/width/again/and/again\nAfter the [definition][ref].",
+        ["Para", "After"],
+    ),
+    "an item holding a definition": ("- [link]: /x\n\n- second item", ["second"]),
+    "a table": ("| Step | Owner |\n| --- | --- |\n| Freeze | Ana |", ["Owner", "Ana"]),
+}
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_opening_a_draft_moves_nothing_after_it(engine, request, serve):
+    """Lines a draft's body drew nothing for stood no room at rest, where the field
+    draws each as a row: blank lines after the last block, a link's definition the
+    field wrapped at a phone's width, an item holding only a definition. Opening the
+    draft grew its box and moved the page's words below it. A heading's `#` showed with
+    the caret on the line below, and a table's cells, set closer on a phone, stood
+    wider in the field, moving words aside. Each line now stands the room the field
+    gives it, at rest and open, in the draft and below it."""
+    url = serve(
+        leaf_page(
+            "Draft edges",
+            "<h1>Draft edges</h1>"
+            + "".join(
+                f'<lf-draft id="e{n}"><pre>{html.escape(source)}</pre></lf-draft>'
+                f'<p id="after-e{n}">Below the draft.</p>'
+                for n, (source, _) in enumerate(EDGES.values())
+            ),
+        )
+    )
+    page = open_page(
+        request.getfixturevalue(engine), url, init_script=MARGIN_EDITOR_ROOTS
+    )
+    page.set_viewport_size({"width": 340, "height": 900})
+    below = """(draft, id) => document.getElementById(id).getBoundingClientRect().top
+      - draft.getBoundingClientRect().top"""
+    for n, (name, (_, words)) in enumerate(EDGES.items()):
+        draft = page.locator(f"#e{n}")
+        draft.scroll_into_view_if_needed()
+        rendered(page)
+        shown = draft.evaluate(DRAFT_AS_DRAWN, words)
+        after = draft.evaluate(below, f"after-e{n}")
+        draft_control(page, "edit", f"e{n}").click()
+        expect(draft.locator("leaf-text")).to_be_focused()
+        rendered(page)
+        editing = draft.evaluate(DRAFT_AS_DRAWN, words)
+        for word in words:
+            assert editing[word][:2] == pytest.approx(shown[word][:2], abs=1), (
+                name,
+                word,
+                shown,
+                editing,
+            )
+        assert draft.evaluate(below, f"after-e{n}") == pytest.approx(after, abs=1), name
+        page.keyboard.press("Escape")
+        expect(draft.locator("leaf-text")).to_have_count(0)
+
+
 def test_a_new_bullet_moves_the_rows_below_once(browser, serve):
     """Return at the end of a nested item opens a new bullet, which stands as the row
     the prose will draw for it, with its item's room: the words below move once, on
@@ -558,14 +649,14 @@ def test_a_new_bullet_moves_the_rows_below_once(browser, serve):
     assert below() == pytest.approx(opened, abs=0.01), (opened, below())
 
 
-def test_a_draft_shows_each_blank_line_and_saves_one_per_gap(browser, serve):
+def test_a_draft_shows_each_blank_line_as_its_body_does(browser, serve):
     """Return between two paragraphs drew nothing until a word was typed, so the user
     pressed it again and wrote blank lines the prose dropped, and the draft then opened
-    with its words moved. Each Return shows a line, a word typed after one stands where it
-    will stand, and saving writes each run of blank lines between two blocks as the one
-    gap the prose draws, so the draft reopens where it read; a code block keeps its
-    blank lines. A draft written with a run, opened and saved untouched, records no
-    edit."""
+    with its words moved. Each Return shows a line, a word typed after one Return or two
+    stands where it will stand, and the saved draft keeps its blank lines as typed,
+    its body standing a run of them as the lines the field drew, so the draft reopens
+    where it read; a code block keeps its blank lines. A draft written with a run,
+    opened and saved untouched, records no edit."""
     url = serve(
         leaf_page(
             "Blank lines",
@@ -597,6 +688,17 @@ def test_a_draft_shows_each_blank_line_and_saves_one_per_gap(browser, serve):
         typed,
     )
     expect(editor).to_have_js_property("value", "Alpha.\n\nCharlie.\n\nBravo.")
+    editor.press("Enter")
+    editor.press("Enter")
+    rendered(page)
+    returned = draft.evaluate(DRAFT_AS_DRAWN, words)
+    page.keyboard.insert_text("D")
+    rendered(page)
+    typed = draft.evaluate(DRAFT_AS_DRAWN, words)
+    assert typed["Bravo"][1] == pytest.approx(returned["Bravo"][1], abs=1), (
+        returned,
+        typed,
+    )
     source = "Alpha.\n\n\n\nBravo.\n\n```\none\n\n\ntwo\n```"
     write(editor, source)
     press_draft_control(page, "save", "typed")
@@ -606,9 +708,7 @@ def test_a_draft_shows_each_blank_line_and_saves_one_per_gap(browser, serve):
     draft_control(page, "edit", "typed").click()
     expect(editor).to_be_focused()
     rendered(page)
-    expect(editor).to_have_js_property(
-        "value", "Alpha.\n\nBravo.\n\n```\none\n\n\ntwo\n```"
-    )
+    expect(editor).to_have_js_property("value", source)
     reopened = draft.evaluate(DRAFT_AS_DRAWN, words)
     for word in ["Alpha", "Bravo", "two"]:
         assert reopened[word] == pytest.approx(shown[word], abs=1), (shown, reopened)
@@ -622,14 +722,13 @@ def test_a_draft_shows_each_blank_line_and_saves_one_per_gap(browser, serve):
         for event in events_model.read_events(serve.page_dir)
         if event.get("action") == "edit"
     ]
-    assert edits == ["Alpha.\n\nBravo.\n\n```\none\n\n\ntwo\n```"]
+    assert edits == [source]
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_arrow_keys_visit_every_blank_line_of_a_draft(engine, request, serve):
-    """Up from a draft's last line visits every line on the way to its first. A blank
-    line standing as the gap the prose leaves between two blocks can stand shorter
-    than CodeMirror's vertical motion aims past, so the arrows skipped it."""
+    """Up from a draft's last line visits every line on the way to its first, each
+    blank line among them."""
     source = "Alpha\n\nBravo\n\n\nCharlie\n\n\n\nDelta"
     url = serve(
         leaf_page(

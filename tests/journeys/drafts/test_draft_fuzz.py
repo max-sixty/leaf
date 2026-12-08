@@ -121,15 +121,7 @@ def unchecked(saved, engine):
     """The construct in `saved`, as the draft's prose reads it, that the field draws
     elsewhere than the prose, so opening the draft may move its words; None where it
     holds none. The word check leaves such a draft out."""
-    env = {}
-    tokens = markdown_dialect(False).parse(saved, env)
-    if env.get("references"):
-        # A link's definition is source the field draws as typed.
-        return "a link definition"
-    # A blank line before the first block is a line in the field, so a Return there
-    # shows one, and nothing in the prose.
-    if tokens and tokens[0].map[0] > 0:
-        return "a blank line opening the draft"
+    tokens = markdown_dialect(False).parse(saved)
     # Firefox counts a heading's glyphs that reach below its line as overflow, and
     # scrolls the field about 2px to show the caret where it opens, at the end of a
     # heading on the last line: an engine's difference, left as it is (browser/AGENTS.md,
@@ -141,19 +133,6 @@ def unchecked(saved, engine):
         and tokens[-3].map[1] == saved.count("\n") + 1
     ):
         return "a heading on the last line, in Firefox"
-    for at, token in enumerate(tokens):
-        # A quote's line holding only its `>`, as an empty quote's or one opening a
-        # quote whose words start below, is a line in the field, as every line of
-        # source is, and nothing in the prose. Rare, and it would need a face of its own.
-        after = tokens[at + 1] if at + 1 < len(tokens) else None
-        if token.type == "blockquote_open" and (
-            after is None or after.map is None or after.map[0] > token.map[0]
-        ):
-            return "a quote line holding only `>`"
-        # A heading's `===` or `---` underline is a line the prose doesn't draw. Rare
-        # beside a `#` heading, and it would need a face of its own.
-        if token.type == "heading_open" and token.markup in ("=", "-"):
-            return "a heading underlined"
     return None
 
 

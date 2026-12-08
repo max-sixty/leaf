@@ -355,26 +355,27 @@ export function placedMarkdownTokens(
     const from = map ? parserItem(starts, map[0]) : 0;
     const to = map ? parserItem(starts, map[1]) : source.length;
     if (!isPositionedInline(token)) {
-      const placed                     =
-        token.map && (token.nesting === 1 || BLOCK_LEAVES.has(token.type))
-          ? {
-              token,
-              from,
-              to,
-              markers: token.lfSource?.markers?.map(([line, a, b]) => [
-                parserItem(starts, line) + a,
-                parserItem(starts, line) + b,
-              ]),
-              // A block of HTML shows the words its source draws (`htmlText`). The
-              // white space around them belongs to no word, and a caret just past it
-              // stands at the next block's first word, not at this block's end.
-              words: token.nesting
-                ? null
-                : token.type === "html_block"
-                  ? htmlText(token.content).text.trim()
-                  : token.content,
-            }
-          : null;
+      // Every block the parser maps is placed: an opening, a block it emits whole,
+      // and a link's definition, which the field's parser keeps (`tokenize`).
+      const placed                     = token.map
+        ? {
+            token,
+            from,
+            to,
+            markers: token.lfSource?.markers?.map(([line, a, b]) => [
+              parserItem(starts, line) + a,
+              parserItem(starts, line) + b,
+            ]),
+            // A block of HTML shows the words its source draws (`htmlText`). The
+            // white space around them belongs to no word, and a caret just past it
+            // stands at the next block's first word, not at this block's end.
+            words: token.nesting
+              ? null
+              : token.type === "html_block"
+                ? htmlText(token.content).text.trim()
+                : token.content,
+          }
+        : null;
       if (placed) found.push(placed);
       if (token.type === "blockquote_open" || token.type === "list_item_open")
         open.push(placed);
@@ -850,8 +851,9 @@ function sourcePositions(markdown            ) {
 const linksOf = (env         )                            =>
   (env                                         )?.links;
 
-// The blocks the parser emits whole, with no opening and closing pair.
-const BLOCK_LEAVES = new Set(["fence", "code_block", "hr", "html_block"]);
+/** The blocks that hold no block, by the token that opens or is each. */
+export const LEAF =
+  /^(?:paragraph_open|heading_open|fence|code_block|hr|table_open|html_block)$/;
 
 // Each code span between a text's closing `$` and the next text's opening one, before
 // text joining, while an escaped `\$` is still a token of its own.
@@ -944,25 +946,60 @@ export function makeMarkdown(
   // A bare domain is indistinguishable from a file name such as setup.py. Require
   // an explicit URL or Markdown link instead of inventing an external destination.
   markdown.linkify.set({ fuzzyLink: false });
-  // Each block of a message says how many blank lines stand before it in the source,
-  // a quote's `>` aside, so the message spaces its blocks as the draft it was typed in
-  // showed them (prose-face.css, `data-lf-gap`). Three stand for any more. A file draws
-  // each run of blank lines as one gap, so its blocks say nothing, and a message's
-  // spacing doesn't reach a file shown inside it, such as a draft's body.
-  if (message)
-    markdown.core.ruler.after("block", "blank_lines", (state) => {
-      const lines = state.src.split("\n");
-      for (const token of state.tokens) {
-        if (!token.map || !(token.nesting === 1 || BLOCK_LEAVES.has(token.type)))
-          continue;
-        let gap = 0;
-        for (let at = token.map[0] - 1; at >= 0 && gap < 3; at--) {
-          if (parserItem(lines, at).replace(/^[\s>]*/, "")) break;
-          gap++;
-        }
-        token.attrSet("data-lf-gap", String(gap));
-      }
+  // Each block says how many source lines before it the body draws nothing for, so a
+  // message and a draft's body stand a line of space where the field they are edited
+  // in draws a row (rendered.css and draft.css, `data-lf-gap`): a blank line, a line
+  // holding only a quote's `>`, a link's definition, a setext heading's underline, and
+  // an item's marker line where the item's words start below it. A leaf block draws
+  // its lines, and an item holding nothing its marker's. The blocks come in source
+  // order, so one pass keeps the line after the last one drawn; the outermost block
+  // opening on a line takes the lines since, and the blocks it opens with take none,
+  // so the space stands once without collapsing margins. The last block outside every
+  // other says how many lines stand after it (`data-lf-trail`), but for a bare last
+  // line the field reads into the paragraph before it (annotations/composing/
+  // field-editor-reading.js, `read`). A fence's counts stand on its `pre`, the box
+  // that stands the block, where markdown-it writes a fence's attributes on its
+  // `code`. It runs once the parser has dropped the definitions it reads as blocks.
+  markdown.core.ruler.after("strip_references", "blank_lines", (state) => {
+    const { tokens } = state;
+    const lines = state.src.split("\n");
+    let drawn = 0;
+    let paragraphEnd = -1;
+    let last                         ;
+    tokens.forEach((token, at) => {
+      if (!token.map) return;
+      if (token.nesting !== 1 && !LEAF.test(token.type)) return;
+      const [start, end] = token.map;
+      const gap = Math.max(0, start - drawn);
+      token.attrSet("data-lf-gap", String(gap));
+      drawn = Math.max(drawn, start);
+      if (token.level === 0) last = token;
+      // A tight item's paragraph that opens below the item's marker shows, so its
+      // space has a box to stand on.
+      if (gap && token.hidden)
+        for (const shown of [token, tokens[at + 2]]) if (shown) shown.hidden = false;
+      if (token.type === "list_item_open" && tokens[at + 1]?.type === "list_item_close")
+        drawn = Math.max(drawn, start + 1);
+      if (!LEAF.test(token.type)) return;
+      const underline = token.type === "heading_open" && /^[=-]$/.test(token.markup);
+      drawn = Math.max(drawn, end - Number(underline));
+      if (token.type === "paragraph_open") paragraphEnd = end;
     });
+    let trail = lines.length - drawn;
+    const bare = !parserItem(lines, lines.length - 1).replace(/^[\s>]*/, "");
+    if (trail && bare && paragraphEnd === lines.length - 1) trail--;
+    if (trail) last?.attrSet("data-lf-trail", String(trail));
+  });
+  const fence = markdown.renderer.rules.fence;
+  if (!fence) throw new Error("leaf: markdown-it has no fence rule");
+  markdown.renderer.rules.fence = (tokens, at, options, env, renderer) => {
+    const token = parserItem(tokens, at);
+    const counts = (token.attrs ?? []).filter(([name]) => name.startsWith("data-lf-"));
+    token.attrs = token.attrs?.filter(([name]) => !name.startsWith("data-lf-")) ?? null;
+    const markup = fence(tokens, at, options, env, renderer);
+    const attributes = counts.map(([name, value]) => ` ${name}="${value}"`).join("");
+    return markup.replace("<pre>", `<pre${attributes}>`);
+  };
   // Message paragraphs preserve typed spaces. A break has one visible carrier:
   // MarkdownIt's formatting newline after <br> would become a second line there.
   markdown.renderer.rules.softbreak = (_tokens, _at, options) =>
@@ -1059,6 +1096,9 @@ export function loadMarkdown(onError                                    = null) 
       let parser = positioned.get(`${message} ${html}`);
       if (!parser) {
         parser = makeMarkdown(module, message, html);
+        // The field reads the lines a link's definition stands on from the block the
+        // parser reads it as, before it drops the definitions from its tokens.
+        parser.core.ruler.disable("strip_references");
         sourcePositions(parser);
         positioned.set(`${message} ${html}`, parser);
       }

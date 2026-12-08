@@ -28,7 +28,7 @@ import { announce, gesture, notice } from "../transport/notifications.js";
 import { markStateApplied, settlePageInterface } from "../readings/presentation.js";
 import {
   loadMessageMarkdown,
-  islandChange,
+  authoredChange,
   prepareAuthoredMessage,
   messageText,
 } from "../records/thread/messages.js";
@@ -47,8 +47,8 @@ import type { Event, SemanticNews } from "../../types/domain.js";
 import type { NewsReading, ObservedNews } from "./semantic-news.js";
 import type { CompletedState } from "../transport/layer-client.js";
 
-// A message's captured words: an authored message's are its island's, and any other's
-// its words as a label reads them, each with the content version they were read from.
+// A message's captured words: an authored message's are its prepared wording's, and any
+// other's its words as a label reads them, each with the content version they were read from.
 const capturedBody = (body: CapturedBody, version: string | undefined): CapturedBody =>
   version === undefined ? body : { ...body, version };
 
@@ -193,12 +193,12 @@ export function createStateApplication({
         following !== null && activation ? await activation.install() : null;
       const prior = installed?.document ?? readApplication().document;
       // Each message's widgets as this reading's wording authors them: an edit's
-      // island replaces what the wording before it captured, and the ids that wording
-      // held and this one doesn't leave (messages.js, `islandChange`).
-      const islands = islandChange(preparedMessages);
+      // wording replaces what the wording before it captured, and the ids that wording
+      // held and this one doesn't leave (messages.js, `authoredChange`).
+      const authoredChanges = authoredChange(preparedMessages);
       let authored = prior.authored;
       let descriptors = prior.descriptors;
-      for (const id of islands.retired) {
+      for (const id of authoredChanges.retired) {
         if (!authored.has(id) && !descriptors.has(id)) continue;
         (authored = writable(authored, prior.authored)).delete(id);
         (descriptors = writable(descriptors, prior.descriptors)).delete(id);
@@ -228,7 +228,7 @@ export function createStateApplication({
         await notifyChangedData();
         return;
       }
-      islands.commit();
+      authoredChanges.commit();
       observeServerNow(state.now, reportCarried);
       stateApplying.set(true);
       try {

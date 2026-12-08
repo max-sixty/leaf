@@ -1,12 +1,11 @@
-/* The marks Leaf paints on every widget, whatever the widget's own module renders.
+/* The origin marks Leaf paints on page widgets, whatever the widget's own module renders.
 
-   Each widget's module renders its own state. This module's `projection:chrome` region
-   paints the marks the layer derives for every widget: the restated, user-override and
-   reported origin marks (`paintStateOrigins`), and each widget's settlement
-   (`paintSettlements`). It also stamps `document.body` with how many log events the
-   projection covers, once every widget they touch has painted; a waiter
-   outside the page reads that stamp to know the page has caught up. Threads then
-   resolve their passages over the words it writes into authored elements. */
+   Each widget's Seat renders its own state and declarative settlement marks (`data-lf-state`,
+   `data-lf-retired`). This module's `projection:chrome` region paints the page-level
+   restated, user-override and reported origin marks (`paintStateOrigins`), and stamps
+   `document.body` with how many log events the projection covers once every widget they
+   touch has painted; a waiter outside the page reads that stamp to know the page has
+   caught up. */
 import { projectionOriginsAtom } from "./authored.js";
 import type { projectionOrigins } from "../../state/projection/model.js";
 import {
@@ -15,9 +14,7 @@ import {
   selectPart,
   whenProjectionRegionsPresented,
 } from "../../state/semantic-state.js";
-import { decisionFor } from "../../state/registry.js";
-import { addressableAt } from "../thread/messages.js";
-import { authored, elementById, renderRetired } from "../../readings/passages.js";
+import { authored, elementById } from "../../readings/passages.js";
 import { isPagePaint } from "../../readings/declared-marks.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { keeps, keepsOnEach } from "../../lib/keeps.js";
@@ -31,7 +28,7 @@ type Origin = ReturnType<typeof projectionOrigins>[number]["origin"];
 // one. A widget in Leaf's chrome, as one in a thread's message is, wears no user or
 // reported mark.
 function paintStateOrigins(
-  origins: ReturnType<typeof projectionOrigins>,
+  origins: ReadonlyArray<ReturnType<typeof projectionOrigins>[number]>,
   paint: Record<Origin, ReturnType<typeof keepsOnEach>>,
 ) {
   const wearing: Record<Origin, Map<Element, string>> = {
@@ -51,45 +48,17 @@ function paintStateOrigins(
   ];
 }
 
-// A widget whose tag has a deciding verb (`decisionFor`) is settled when that verb's
-// current outcome is one the registry says retires it. This marks every such widget,
-// whether or not its module renders anything, and writes the owner's mark and its
-// slots' in one step, since a settled slot's style reads both. A module that animates
-// its own settling, as lf-suggestion does, starts that motion from its own reading. A
-// widget in a message's markup is marked before the thread mounts it, so it joins the
-// panel settled and the thread's passages skip what it retired. A seat whose module's
-// box replaces the authored children it drew while loading presents the document, and
-// this marks the new slots (host/widget-seat.js, `onCommitted`).
-function paintSettlements(widgets: Reading["widgets"]) {
-  for (const [widgetId, { state }] of widgets) {
-    const owner = addressableAt(widgetId);
-    const decision = owner && decisionFor(owner.localName);
-    if (!decision) continue;
-    const wanted = state[decision.verb]?.detail?.outcome;
-    const outcome =
-      Object.keys(decision.retires).find((candidate) => candidate === wanted) ?? null;
-    keeps(owner, PAGE_PAINT_ATTRIBUTE.settlement, outcome);
-    renderRetired(owner, outcome);
-  }
-}
-
 const answered = selectPart((root) => root.authoritative !== null).atom;
 const phase = selectPart((root) => root.phase).atom;
-const widgetStates = selectPart((root) => root.effective.widgets).atom;
 
-// What the region paints: the projection, with the widget states its settlements read
-// and the authored values its origin marks compare against. Until the server's first
-// state or the offline fallback arrives, and while the page waits on the server, the
-// page cannot know which actions are available, so there is nothing to paint; widget
-// controllers already show each widget's authored state.
+// What the region paints: the projection origins comparing widget states against authored
+// initial values. Until the server's first state or the offline fallback arrives, and
+// while the page waits on the server, the page cannot know which actions are available,
+// so there is nothing to paint; widget controllers already show each widget's authored state.
 const reading = (get: AtomRead) =>
   get(answered) && get(phase) !== "waiting"
-    ? {
-        origins: get(projectionOriginsAtom),
-        widgets: get(widgetStates),
-      }
+    ? { origins: get(projectionOriginsAtom) }
     : null;
-type Reading = NonNullable<ReturnType<typeof reading>>;
 
 export function createProjectionPresentation() {
   // The region claims a paint as each publication that changes its reading ends, before
@@ -109,7 +78,6 @@ export function createProjectionPresentation() {
     region: "projection:chrome",
     reading,
     paint: (painting) => {
-      paintSettlements(painting.widgets);
       paintStateOrigins(painting.origins, originPaint);
     },
   });

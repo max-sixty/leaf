@@ -9,6 +9,7 @@
  * `reading` StateField and `message` Facet.
  */
 import {
+  LEAF,
   markdownReady,
   markdownWords,
   placedMarkdownTokens,
@@ -124,9 +125,7 @@ export const columns = (text: string) => {
 
 const ITEM = "list_item_open";
 export const LIST = /^(bullet|ordered)_list_open$/;
-export const CONTAINER = /^(blockquote|bullet_list|ordered_list|list_item)_open$/;
-export const LEAF =
-  /^(?:paragraph_open|heading_open|fence|code_block|hr|table_open|html_block)$/;
+const CONTAINER = /^(blockquote|bullet_list|ordered_list|list_item)_open$/;
 
 // The parser places a list before its items. Build the ownership from each list's
 // range and level once; consumers retain the containing list and its complete items.
@@ -255,7 +254,7 @@ export function differing(
 // tabs and the `>` of the quotes around it, no block opens on it, and no paragraph,
 // heading, table or code block covers it. So a blank line inside code is not blank, nor
 // a `>` that code shows, nor a link's definition, which the parser keeps for itself.
-export function blankLines(doc: Text, placed: PlacedTokens) {
+function blankLines(doc: Text, placed: PlacedTokens) {
   const taken = new Set<number>();
   const quotes = new Map<number, number>();
   for (const { token, from, to } of placed) {
@@ -400,7 +399,7 @@ export function createFieldReading({
   ChangeSet: CmChangeSet,
 }: typeof CodeMirror) {
   // Whether the field's words read as a message (`field.message()`), or as the Markdown
-  // file a field editing a body in place shows (text-field.js, `facesOf`).
+  // file a field editing a body in place shows (text-field.js, `file`).
   const message = Facet.define({ combine: (values) => values.every(Boolean) });
   // The words as the renderer that will draw them reads them (`read`), in the field's
   // reading. Taken again when the words change or the renderer arrives. The preview,

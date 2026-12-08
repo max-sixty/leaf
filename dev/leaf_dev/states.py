@@ -3571,6 +3571,14 @@ def draft_edit(page: Page) -> None:
     page.locator("#rn-cli .lf-draft-edit").focus()
 
 
+def gallery_draft_edit(page: Page) -> None:
+    """A draft of several blocks opened in its editor, each blank line of its source
+    a row where its prose stood a line of space."""
+    page.locator("#bg-draft .lf-draft-body").click()
+    page.keyboard.press("ControlOrMeta+End")
+    expect(page.locator("#bg-draft .lf-draft-edit")).to_be_focused()
+
+
 def draft_long_edit(page: Page) -> None:
     """Open a visible word after scrolling through a long Markdown draft."""
     page.locator("#rn-cli .lf-draft-body").click()
@@ -4283,6 +4291,9 @@ STATES = (
         window=WINDOWS["phone"],
     ),
     State("release-draft", "release-notes", draft_edit),
+    State(
+        "gallery-draft-edit", "feature-gallery", gallery_draft_edit, region="#bg-draft"
+    ),
     State("release-draft-long", "release-notes", draft_long_edit),
     State("release-draft-hover", "release-notes", draft_hover, region="#rn-cli"),
     State(

@@ -11,6 +11,24 @@ import {
   upFrom,
 } from "../lib/shadow-tree.js";
 
+const widgetHosts = new WeakSet<Element>();
+
+/** Register a mounted widget host `<tag>` so `generatedOver`, `passages`, and
+ *  `drawingWidget` recognize it without a wrapper element in the DOM. */
+export function registerWidgetHost(host: Element): void {
+  widgetHosts.add(host);
+}
+
+/** Unregister a widget host `<tag>` on unmount. */
+export function unregisterWidgetHost(host: Element): void {
+  widgetHosts.delete(host);
+}
+
+/** Whether `element` is a currently mounted widget host. */
+export function isWidgetHost(element: Element): boolean {
+  return widgetHosts.has(element);
+}
+
 // Which document an element is in is not a question about looks at all, so the class
 // `.lf-ui` doesn't answer it. The runtime's layer is one container, so a
 // widget inside a reply — markup the log carries, and no version — is exactly
@@ -150,9 +168,20 @@ export const frameOf = (node: Node | null) => {
 };
 // The generated element `el` stands in, within `frame`: the nearest one marked
 // generated (`GENERATED`), unless an outlet holding the author's nodes stands nearer
-// (`AUTHORED`), which keeps the author's words what they are.
-export const generatedOver = (el: Element, frame: Element | null | undefined) =>
-  markedOver(el, GENERATED, `[${AUTHORED}]`, frame);
+// (`AUTHORED`), which keeps the author's words what they are. Inside a mounted widget
+// host (which draws directly into `<tag>` without a wrapper), any descendant neither
+// under `[data-lf-authored]` nor carrying authored `Source` (`lfSourceNode`) is also
+// widget-drawn, even when a widget omits `data-lf-gen`.
+export const generatedOver = (el: Element, frame: Element | null | undefined) => {
+  const marked = markedOver(el, GENERATED, `[${AUTHORED}]`, frame);
+  if (marked) return marked;
+  for (let a: Element | null = el; a; a = upFrom(a)) {
+    if (a !== el && isWidgetHost(a)) return a;
+    if (a.hasAttribute(AUTHORED) || "lfSourceNode" in a) return null;
+    if (a === frame) return null;
+  }
+  return null;
+};
 
 /** Whether the author wrote `node`, within the frame it stands in, rather than Leaf or
  *  a widget drawing it. Every widget draws in the page's document, beside what the

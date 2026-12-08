@@ -139,11 +139,13 @@ export default defineWidget("lf-demo", Demo, { kept: ["open"] });
 Leaf renders the page as one Effect UI tree in `<body>`, with one `Seat` per declared
 widget rendering `<tag>` and passing `widgetProps` plus each declared `inputs` prop
 whenever revisions, state, or producer outputs change. `Seat` sets `data-lf-rendered` or
-`data-lf-failed` (plus any scalar `value`-record attributes) on `<tag>`; keep all
-widget-specific flags inside the widget's own view wrapper. Scope native listeners,
-observers, third-party libraries, and timers in a `Mount` (`Mount.make` /
-`Mount.makeStream` with `Effect.acquireRelease`). Place and decorate authored `Source`
-children with `drawAuthored(h, children)` or `drawSource(h, node, overrides)`. Use
+`data-lf-failed` (plus any scalar `value`-record attributes) on `<tag>` and mounts the
+widget's view directly inside `<tag>` with no intermediate wrapper; keep widget-specific
+flags on drawn elements. Scope native listeners, observers, third-party libraries, and
+timers in a `Mount` (`Mount.make` / `Mount.makeStream` with `Effect.acquireRelease`).
+Place and decorate authored `Source` children directly with
+`drawSource(h, node, overrides)` (or `drawAuthored(h, children)` when re-entering the
+reading face inside a generated box). Use
 `frame-pass.js` (`nextRender`, `sizeObserver`), `keeps.js`, `shadowStage` (only when a
 third-party library needs a shadow root), and `lf-hold` during drags or scrubs. Report a
 failure by dispatching `new ErrorEvent("error")` or calling `failSoft` (`failure.js`);

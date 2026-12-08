@@ -59,7 +59,7 @@ import { registeredVisualParts } from "/runtime/state/visual-parts.js";
 import { PAGE_OUTPUT_SCOPE, readWidgetOutput } from "/runtime/state/widget-output.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
-import { authored } from "/runtime/readings/passages.js";
+import { authored, elementReading, pageText } from "/runtime/readings/passages.js";
 import {
   contributionEntries,
   registerContribution,
@@ -785,10 +785,12 @@ test("a seated widget waiting on initial data shows its authored children until 
   try {
     await settled();
     const el = mountedTree.host.querySelector(tag);
-    // While waiting for initial page data, Seat renders inert authored children.
+    // While waiting for initial page data, Seat marks top-level authored elements inert
+    // rather than the host itself, keeping host-anchored pins visible at boot.
     assert.equal(shown(el), undefined);
     assert.equal(el.querySelector("p")?.textContent, "authored");
-    assert.equal(el.querySelector("[data-lf-authored]")?.hasAttribute("inert"), true);
+    assert.equal(el.querySelector("p")?.hasAttribute("inert"), true);
+    assert.equal(el.hasAttribute("inert"), false);
     assert.equal(el.hasAttribute("data-lf-rendered"), false);
 
     await pushData({ deferred: "arrived" });
@@ -1008,18 +1010,37 @@ test("a failure its drawing reported goes with the next draw a set starts", asyn
   }
 });
 
-test("authored(el) treats widget-drawn nodes inside data-lf-seat as generated and drawAuthored nodes as authored", async () => {
+test("authored(el) treats widget-drawn nodes inside a mounted host as generated and drawAuthored nodes as authored", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Verdict);
-  const mountedTree = mountMarkup(`<${tag} id="auth-${tags}"><p>authored</p></${tag}>`);
+  const mountedTree = mountMarkup(
+    `<p id="before">before</p><${tag} id="auth-${tags}"><p>authored</p></${tag}>`,
+  );
   try {
     await whenApplicationPresented();
     const el = mountedTree.host.querySelector(tag);
+    const before = mountedTree.host.querySelector("#before");
     const output = el.querySelector("output");
     const p = el.querySelector("p");
     assert.ok(output);
     assert.ok(p);
     assert.equal(authored(el)(output), false);
     assert.equal(authored(el)(p), true);
+    assert.equal(elementReading(readAtom, el, "wrote"), "authored");
+    const root = el.firstElementChild;
+    const reading = pageText(mountedTree.host);
+    const beforeSeg = reading.segments.find((seg) => before.contains(seg.node));
+    const outSeg = reading.segments.find((seg) => output.contains(seg.node));
+    assert.ok(beforeSeg && outSeg, "both prose and widget chrome appear in pageText");
+    assert.equal(outSeg.gen, root);
+    assert.equal(
+      reading.fences.some(
+        (f) =>
+          f >= beforeSeg.rawStart + (beforeSeg.end - beforeSeg.start) &&
+          f <= outSeg.rawStart,
+      ),
+      true,
+      "unmarked widget chrome is fenced from surrounding prose",
+    );
   } finally {
     mountedTree.close();
   }
@@ -1136,7 +1157,7 @@ test("drawAuthored / drawSource shows the author's children in order between dra
   }
 });
 
-test("a revision that adds or reorders the author's children updates them in order while keeping the widget's seat", async () => {
+test("a revision that adds or reorders the author's children updates them in order while keeping the widget mounted", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Verdict);
   const page = (/** @type {string} */ inner) => `<${tag} id="w">${inner}</${tag}>`;
   const two = '<p id="a">A</p><p id="b">B</p>';
@@ -1149,12 +1170,12 @@ test("a revision that adds or reorders the author's children updates them in ord
     try {
       await whenApplicationPresented();
       const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
-      const seat = el.querySelector("[data-lf-seat]");
+      const output = el.querySelector("output");
       mountedTree.revise(page(/** @type {string} */ (members)));
       await whenApplicationPresented();
       await settled();
-      assert.equal(el.querySelector("[data-lf-seat]"), seat, "the seat stands");
-      assert.ok(seat?.querySelector("output"));
+      assert.equal(mountedTree.host.querySelector(tag), el, "the host stands");
+      assert.equal(el.querySelector("output"), output, "the view stands");
       const authoredBox = el.querySelector("[data-lf-authored]");
       assert.deepEqual(ids(authoredBox?.children ?? []), order);
     } finally {

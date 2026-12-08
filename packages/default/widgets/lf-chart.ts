@@ -708,9 +708,10 @@ export const Chart = Html.component({
     const commands = rows(info);
     return commands.length
       ? h.div
+          .attr("data-lf-gen", "1")
           .onMount(Contribute({ keys: { title: "On a chart", rows: commands } }))
           .children(drawing)
-      : h.div.children(drawing);
+      : h.div.attr("data-lf-gen", "1").children(drawing);
   },
 });
 

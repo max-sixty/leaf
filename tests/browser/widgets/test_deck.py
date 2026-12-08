@@ -44,9 +44,9 @@ DECK_PAGE = leaf_page(
     + "</lf-deck><p>After the deck.</p>",
 )
 
-# The card the deck shows: a card stands among the authored children its Seat draws.
+# The card the deck shows: a card stands directly inside the deck's drawing.
 SHOWN = (
-    "lf-deck [data-lf-authored] > [data-lf-view]:not([hidden], [data-lf-deck-leaving])"
+    "lf-deck > .lf-deck-drawing > [data-lf-view]:not([hidden], [data-lf-deck-leaving])"
 )
 OPEN = f"() => document.querySelector('{SHOWN}')?.id ?? null"
 # The deck's drawing, which carries its layout flags.

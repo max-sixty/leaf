@@ -243,15 +243,16 @@ leaf-text.lf-fab-input,
  * restyled every row (test_sending_a_comment_restyles_only_the_rows_it_changes).
  *
  * The end edge is the last child, rather than the last child the check passes, except
- * for a widget's outlet (`data-lf-authored`), which holds the author's children before
- * the controls the widget draws after them, such as a card's Move to buttons. Once
- * Firefox has asked a position counted from the end of a box's children, such as
- * `:nth-last-child()` or `:last-of-type`, it restyles the box and everything in it
- * whenever a child is inserted or removed; a position counted from the start restyles
- * the later siblings and everything in them, and `:last-child` only the children at the
- * edge. Counting from the end on every element would make Firefox restyle the whole
- * page on each insertion into `main`, and the outlet's key keeps that count to
- * outlets. So an author's frame whose last child fails the check, as a trailing
+ * inside a rendered widget (`[data-lf-rendered]`, where generated controls such as a
+ * card's Move to buttons follow the authored blocks directly) or an authored outlet
+ * (`[data-lf-authored]`). Once Firefox has asked a position counted from the end of a
+ * box's children, such as `:nth-last-child()` or `:last-of-type`, it restyles the box
+ * and everything in it whenever a child is inserted or removed; a position counted from
+ * the start restyles the later siblings and everything in them, and `:last-child` only
+ * the children at the edge. Counting from the end on every element would make Firefox
+ * restyle the whole page on each insertion into `main`, so keying that count to
+ * `[data-lf-rendered]` and `[data-lf-authored]` keeps `main` and ordinary author frames
+ * on `:last-child`. So an author's frame whose last child fails the check, as a trailing
  * `template` does, keeps its last block's end margin.
  * In Chromium, once a child stops being its parent's last child, it is restyled with
  * everything inside it. The chrome root's children stand at no frame's edge, so the end
@@ -259,9 +260,9 @@ leaf-text.lf-fab-input,
  * code block's Copy, and every chrome box appended after it would otherwise restyle
  * them all (test_code_copy_reads_sources_before_positioning_many_controls).
  * The start edge keeps its unkeyed position, which costs Firefox the restyle of the
- * later siblings on each insertion: the box a widget without an outlet prepends
- * (effect-widget.js, `#box`) and a suggestion's quiet word stand first outside any
- * outlet, and `:first-child` would leave the block after them its margin. */
+ * later siblings on each insertion: a widget's leading generated chrome (such as a card
+ * grip or a quiet provenance span) stands before the first authored block, so `:first-child`
+ * would leave the block after it its margin. */
 @container (style(--lf-block-frame: 1) or style(--lf-block-frame: trim) or style(--lf-frame-start: 1)) and (not style(--lf-holds-edge: 1)) {
   :where(:not(.lf-ui, [data-lf-gen], [popover], script, style, template)):nth-child(
     1 of :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
@@ -274,6 +275,12 @@ leaf-text.lf-fab-input,
   :where(
     :not(.lf-ui, [data-lf-gen], [popover], script, style, template, .lf-chrome > *)
   ):last-child,
+  [data-lf-rendered]
+    > :where(
+      :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
+    ):nth-last-child(
+      1 of :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
+    ),
   [data-lf-authored]:where(
     :nth-last-child(
       1 of :not(.lf-ui, [data-lf-gen], [popover], script, style, template)

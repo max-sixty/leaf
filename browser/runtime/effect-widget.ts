@@ -33,13 +33,17 @@ import {
   type ScopeOptions,
   type WidgetCommandFields,
 } from "./base/command-declaration.js";
+import {
+  isWidgetHost,
+  registerWidgetHost,
+  unregisterWidgetHost,
+} from "./base/ui-marks.js";
 import { drawingWidget } from "./base/widget-roots.js";
 import type { EntryInput, ReadingOptions } from "./features/contribution-controls.js";
 import { leafServices, type LeafServices } from "./host/leaf-services.js";
 import { mounted } from "./host/mounted.js";
 import {
   committedFor,
-  FRAME_CLAIMS,
   invalidateMetaVersion,
   PresentationHost,
   wrapSeatedBox,
@@ -129,7 +133,7 @@ export function drawAuthored<Msg>(
   let box = h.span.attr("data-lf-authored", "");
   if (options?.key !== undefined) box = box.key(options.key);
   if (options?.class) box = box.class(options.class);
-  box = box.style(options?.style ?? FRAME_CLAIMS);
+  box = box.style(options?.style ?? { display: "contents" });
   return box.children(drawSource(h, children));
 }
 
@@ -306,6 +310,16 @@ const ContributeArgsSchema = Schema.Struct({
     sameDrawnKeys(a.keys, b.keys) && sameDrawn(a.margin, b.margin),
 });
 
+const isSoleViewChild = (node: Element, host: Element): boolean => {
+  for (const child of host.childNodes) {
+    if (child === node) continue;
+    if (child instanceof Element && child.classList.contains("lf-quiet")) continue;
+    if (child.nodeType === Node.TEXT_NODE && !child.textContent?.trim()) continue;
+    return false;
+  }
+  return true;
+};
+
 const ContributeMount = Mount.makeStream(
   "Contribute",
   { args: ContributeArgsSchema },
@@ -317,12 +331,13 @@ const ContributeMount = Mount.makeStream(
     Stream.callback((queue: any) =>
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
-        const send = (message: unknown) => Queue.offerUnsafe(queue, message);
+        const parent = node.parentElement;
         const at =
-          node.parentElement?.hasAttribute("data-lf-seat") &&
-          node.parentElement.parentElement
-            ? node.parentElement.parentElement
+          parent && isWidgetHost(parent) && isSoleViewChild(node, parent)
+            ? parent
             : node;
+        const element = drawerOf(node);
+        const send = (message: unknown) => Queue.offerUnsafe(queue, message);
         type ContributedCommand = Parameters<
           NonNullable<ReturnType<typeof mounted>>["setContributedCommands"]
         >[1];
@@ -360,7 +375,6 @@ const ContributeMount = Mount.makeStream(
           mounted()?.setContributedCommands(at, installed ?? null);
         };
 
-        const element = drawerOf(node);
         const register = mounted()?.registerContribution;
         const margins =
           !!element && !!register && !element.matches("[data-lf-exhibit] *");
@@ -422,13 +436,6 @@ const ContributeMount = Mount.makeStream(
           }
         };
 
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            withdrawKeys();
-            withdrawMargin();
-            watched?.stop();
-          }),
-        );
         let stated: Contributed = {};
         const state = (next: Contributed) => {
           if (!sameDrawn(stated.keys, next.keys)) stateKeys(next.keys);
@@ -436,6 +443,14 @@ const ContributeMount = Mount.makeStream(
           if (!sameDrawn(stated.margin, next.margin)) stateMargin(next.margin);
           stated = next;
         };
+
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            withdrawKeys();
+            withdrawMargin();
+            watched?.stop();
+          }),
+        );
         state(args);
         yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
           Effect.andThen(
@@ -702,7 +717,6 @@ export function defineWidget<C extends Component.Mountable.Any>(
         return {
           innerProps,
           quietWords: "",
-          flow: this.hasAttribute("data-lf-flow"),
           authoredChildren: this.#authored ?? [],
           onSettled: () => {
             keeps(this, "data-lf-failed", null);
@@ -749,6 +763,7 @@ export function defineWidget<C extends Component.Mountable.Any>(
         }
         const scope = Scope.makeUnsafe();
         this.#scope = scope;
+        registerWidgetHost(this);
         this.replaceChildren();
         const mountedRoot = mountRoot(
           PortableBox as never,
@@ -780,6 +795,7 @@ export function defineWidget<C extends Component.Mountable.Any>(
           if (this.isConnected || this.#scope !== scope) return;
           this.#scope = null;
           this.#root = null;
+          unregisterWidgetHost(this);
           this.removeAttribute("data-lf-rendered");
           this.removeAttribute("data-lf-failed");
           void Effect.runFork(Scope.close(scope, Exit.void));

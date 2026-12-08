@@ -27,7 +27,7 @@ lf-playground {
 
 /* Built, the playground holds its grid of regions alone, which takes the height it is
  * given in a bounded workspace and its content's anywhere else. */
-lf-playground:has(> * > .lf-playground-split) {
+lf-playground:has(> .lf-playground-split) {
   grid-template-rows: minmax(0, 1fr);
 }
 
@@ -94,7 +94,7 @@ lf-playground .lf-playground-preview-region > .lf-playground-preview-body {
 /* Default right-rail layout: at `43.5rem` and wider, the preview takes the main width
  * and the rail sits beside it at `clamp(15rem, 24%, 20rem)`. Narrower than `43.5rem`,
  * its panes stack: sticky controls, stage, actions. */
-lf-playground:not([controls="toolbar"]) > * > .lf-playground-split {
+lf-playground:not([controls="toolbar"]) > .lf-playground-split {
   &
     > .lf-playground-rail
     > .lf-playground-controls-region
@@ -243,7 +243,7 @@ lf-playground[controls="toolbar"] {
   gap: 0;
 }
 
-lf-playground[controls="toolbar"] > * > .lf-playground-split {
+lf-playground[controls="toolbar"] > .lf-playground-split {
   gap: 0;
 
   & > .lf-playground-rail {
@@ -563,7 +563,7 @@ lf-playground[controls="toolbar"] > * > .lf-playground-split {
       margin-block: 0;
       --lf-full-height: inherit;
     }
-    lf-playground:has(> * > .lf-playground-split) {
+    lf-playground:has(> .lf-playground-split) {
       grid-template-rows: minmax(min-content, 1fr);
     }
 
@@ -577,7 +577,7 @@ lf-playground[controls="toolbar"] > * > .lf-playground-split {
       --lf-full-height: inherit;
     }
 
-    lf-playground:not([controls="toolbar"]) > * > .lf-playground-split {
+    lf-playground:not([controls="toolbar"]) > .lf-playground-split {
       &:not(
         :has(
           > .lf-playground-controls-region,
@@ -602,7 +602,7 @@ lf-playground[controls="toolbar"] > * > .lf-playground-split {
       }
     }
 
-    lf-playground[controls="toolbar"] > * > .lf-playground-split {
+    lf-playground[controls="toolbar"] > .lf-playground-split {
       &:has(> .lf-playground-rail) {
         grid-template-rows: auto minmax(max(12rem, 50dvh), 1fr);
       }
@@ -662,7 +662,6 @@ lf-playground[controls="toolbar"] > * > .lf-playground-split {
 
 @scope (
     lf-playground:not([controls="toolbar"])
-      > *
       > .lf-playground-split
       > .lf-playground-rail
       > .lf-playground-controls-region
@@ -727,7 +726,6 @@ lf-playground[controls="toolbar"] > * > .lf-playground-split {
  * monochrome underline tabs (zero pill chrome, zero width shift on toggle). */
 @scope (
     lf-playground[controls="toolbar"]
-      > *
       > .lf-playground-split
       > .lf-playground-rail
       > .lf-playground-choice-head
@@ -735,7 +733,6 @@ lf-playground[controls="toolbar"] > * > .lf-playground-split {
       > .lf-playground-asides
       > aside,
     lf-playground[controls="toolbar"]
-      > *
       > .lf-playground-split
       > .lf-playground-rail
       > .lf-playground-lens
@@ -1293,7 +1290,6 @@ lf-playground-output output {
 
 @container lf-playground (width >= 43.5rem) {
   lf-playground:not([controls="toolbar"])
-    > *
     > .lf-playground-split
     > .lf-playground-rail
     > .lf-playground-controls-region

@@ -699,9 +699,9 @@ def test_page_fixture_opens_without_firefox_console_warnings(
     for sample in page.locator("lf-sample:has(template[data-sample])").all():
         open_views_holding(page, sample)
         sample.scroll_into_view_if_needed()
-        expect(
-            sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
-        ).to_have_attribute("data-lf-load-state", "ready")
+        expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
+            "data-lf-load-state", "ready"
+        )
 
 
 def test_the_render_gate_reports_a_table_squeezed_by_what_cannot_break(browser, serve):

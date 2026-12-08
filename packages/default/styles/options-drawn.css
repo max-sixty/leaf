@@ -12,36 +12,23 @@
  * rather than off a group, which may itself stand in another's option. A mark that
  * takes a pick is a checkbox; an exhibit's is an image. */
 
-/* An option's words ask it whether it shares a row (`--lf-option-in-row`, options.css),
- * a property that doesn't inherit, and a style query asks an element's parent, which
- * for the words is the outlet its view holds them in. So the outlet, and each node of
- * the view that holds it, the box the view draws in and the span lf-option.js draws
- * round the words, passes the option's answer down. */
-@scope (lf-option) to (:scope > :not([data-lf-gen]), :scope [data-lf-authored] > *) {
-  :scope > [data-lf-gen],
-  :scope > [data-lf-gen] > span,
-  :scope [data-lf-authored] {
-    --lf-option-in-row: inherit;
-  }
-}
-
-@scope (lf-option) to ([data-lf-authored]) {
+@scope (lf-option) to (lf-option) {
   /* An option's view. The obligation's action keys stand on the cells they bind: the
    * gutter reads status, badge, then prose. A card's digit takes the state seat at its
    * opening edge; a row aligns it to the first line. */
-  :scope .lf-key-badge {
+  :scope > .lf-key-badge {
     position: absolute;
     z-index: 1;
     inset-inline-start: var(--lf-key-badge-start);
   }
-  :scope [data-lf-form="card"] > .lf-pick {
+  :scope[data-lf-form="card"] > .lf-pick {
     position: absolute;
     left: var(--lf-sp-3);
     bottom: 9px;
   }
   @media screen {
     /* A joined group's row shows its mark's focus: its ring, and the aim wash. */
-    :scope .lf-pick[role="checkbox"] {
+    :scope > .lf-pick[role="checkbox"] {
       --lf-focus-box: lf-option;
     }
     /* The mark's box is the whole seat the binding badge takes, the mark centred in it,
@@ -51,7 +38,7 @@
      * badge's insets stand the badge, and widen its margin box to the band. Floated, it
      * is no positioned box: Chromium's hit test visits every positioned box on every
      * call, wherever the point is. */
-    :scope [data-lf-form="card"] > .lf-pick[role="checkbox"] {
+    :scope[data-lf-form="card"] > .lf-pick[role="checkbox"] {
       position: static;
       float: inline-end;
       min-width: var(--lf-key-badge-size);
@@ -68,7 +55,7 @@
         calc(var(--lf-sp-2) - var(--lf-sp-3));
       justify-content: center;
     }
-    :scope [data-lf-form="card"] > .lf-key-badge {
+    :scope[data-lf-form="card"] > .lf-key-badge {
       inset-inline-start: auto;
       inset-inline-end: var(--lf-sp-2);
       top: var(--lf-sp-2);
@@ -76,7 +63,7 @@
     /* A card's digit draws in its mark's seat, over the mark, which turns transparent.
      * The mark still takes a press there, since the digit takes no pointer
      * (surfaces.css, `.lf-binding-seat`). */
-    :scope [data-lf-form="card"] > .lf-key-badge[data-lf-binding-badge] ~ .lf-pick {
+    :scope[data-lf-form="card"] > .lf-key-badge[data-lf-binding-badge] ~ .lf-pick {
       opacity: 0;
     }
   }
@@ -84,7 +71,7 @@
    * on every row whatever the row holds, centred on the first line of the option's words
    * so wrapping siblings in an `across` row or multi-line rows never strand a shorter
    * sibling's mark in empty space. The digit aligns to that same first line. */
-  :scope [data-lf-form="row"] > .lf-pick {
+  :scope[data-lf-form="row"] > .lf-pick {
     position: absolute;
     inset-inline-start: var(--lf-key-badge-col, 0px);
     top: calc(
@@ -92,7 +79,7 @@
     );
     height: var(--lf-option-mark);
   }
-  :scope [data-lf-form="row"] > .lf-key-badge {
+  :scope[data-lf-form="row"] > .lf-key-badge {
     top: calc(
       var(--lf-option-pad-block) + (var(--lf-option-line) - var(--lf-key-badge-size)) /
         2
@@ -116,14 +103,13 @@
    * the field. Only while the digit shows: each reach is a positioned box, which
    * Chromium's hit test visits on every call (surfaces.css), and at rest a drag that
    * starts in the column selects the row's words. */
-  :scope [data-lf-form="row"] > .lf-key-badge[data-lf-binding-badge] ~ .lf-pick::after {
+  :scope[data-lf-form="row"] > .lf-key-badge[data-lf-binding-badge] ~ .lf-pick::after {
     content: "";
     position: absolute;
     inset-block: min(0px, (100% - var(--lf-key-badge-size)) / 2);
     inset-inline: calc(-1 * var(--lf-key-badge-col)) 100%;
   }
-  :scope
-    [data-lf-form="row"]:not([data-lf-settled])
+  :scope[data-lf-form="row"]:not([data-lf-settled])
     > .lf-key-badge[data-lf-binding-badge]
     ~ .lf-pick {
     top: 0;

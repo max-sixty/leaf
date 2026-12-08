@@ -679,6 +679,7 @@ export const Draft = Html.component({
     const instanceKey = `${h.props.scope ?? "page"}:${id}`;
     return h.div
       .class("lf-draft-face")
+      .attr("data-lf-gen", "1")
       .attr("data-lf-copy", "Markdown")
       .attr("aria-busy", submitted !== null ? "true" : undefined)
       .onMount(Contribute({ keys: draftKeys(instanceKey, editing, failed) }))

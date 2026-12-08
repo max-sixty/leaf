@@ -3,10 +3,10 @@
  *
  * What it draws (single-tree Effect UI):
  * - The component draws the strip of tabs (and thin-width bar for side lists and page
- *   parts), followed by `<div data-lf-authored class="lf-ring-frame">` containing the
- *   authored `<lf-tab>` / `<lf-part>` children via `drawSource`, so the strip comes first
- *   in reading and focus order and every panel attribute (`data-lf-view`, `hidden`,
- *   `data-lf-scroll`, `role`, `aria-label`, `aria-labelledby`, `tabindex`) is declarative.
+ *   parts) directly beside the authored `<lf-tab>` / `<lf-part>` children via `Contents`
+ *   and `drawSource`, with no wrapper elements, so the strip comes first in reading and
+ *   focus order and every panel attribute (`data-lf-view`, `hidden`, `data-lf-scroll`,
+ *   `role`, `aria-label`, `aria-labelledby`, `tabindex`) is declarative.
  *   In a page of parts (`lf-parts`), each `<lf-part>` carries its own Layout directly.
  * - The keys on a tab (`Contribute`) are the strip's own scope, so they apply where focus
  *   is on a tab and never in a panel.
@@ -56,6 +56,7 @@ import {
   type SourceElement,
   type SourceNode,
 } from "/runtime/effect-widget.js";
+import { contents } from "/runtime/lib/effect-helpers.js";
 import {
   actionPress,
   offerAttributes,
@@ -1309,6 +1310,7 @@ export function createTabSet(defaultParts: boolean) {
         .attr("role", "tablist")
         .attr("aria-label", label || undefined)
         .attr("aria-orientation", model.vertical ? "vertical" : undefined)
+        .attr("data-lf-page-views", root ? "" : undefined)
         .attr("data-lf-scroll", side && model.holds ? "list" : "")
         .attr("data-lf-root-header", flow && !parts ? "" : undefined)
         .attr("data-lf-down", down ? "" : undefined)
@@ -1322,56 +1324,43 @@ export function createTabSet(defaultParts: boolean) {
             .key("selection")
             .ref(SelectionRef)
             .class("lf-tab-selection")
-            .attr("aria-hidden", "true"),
+            .attr("aria-hidden", "true")
+            .onMount(TrackStrip({})),
         );
 
       const stripWithToggle = down
         ? baseStrip.on("toggle", ({ open }) => TabsMessage.DrawerChanged({ open }))
         : baseStrip;
 
-      const authoredPanels = h.div
-        .key("authored")
-        .class("lf-ring-frame")
-        .attr("data-lf-authored", "")
-        .attr("data-lf-flow", flow ? "" : undefined)
-        .style({ display: "contents" })
-        .children(
-          (props.children ?? []).map((child) => {
-            if (!isMemberNode(child, parts)) return drawSource(h, child);
-            const panelId = child.attrs.id ?? "";
-            const isOpen = panelId === openId;
-            const authoredLabelledBy = child.attrs["aria-labelledby"];
-            const labelledBy =
-              !authoredLabelledBy || authoredLabelledBy.startsWith("lf-tab-")
-                ? tabId(panelId)
-                : authoredLabelledBy;
-            return drawSource(h, child, {
-              attrs: {
-                "data-lf-view": "",
-                hidden: isOpen ? undefined : "",
-                "data-lf-scroll": side ? "panel" : "",
-                role: "tabpanel",
-                "aria-label": child.attrs.label ?? undefined,
-                "aria-labelledby": labelledBy,
-                tabindex: isOpen ? "0" : "-1",
-              },
-            });
-          }),
-        );
+      const authoredPanels = (props.children ?? []).map((child) => {
+        if (!isMemberNode(child, parts)) return drawSource(h, child);
+        const panelId = child.attrs.id ?? "";
+        const isOpen = panelId === openId;
+        const authoredLabelledBy = child.attrs["aria-labelledby"];
+        const labelledBy =
+          !authoredLabelledBy || authoredLabelledBy.startsWith("lf-tab-")
+            ? tabId(panelId)
+            : authoredLabelledBy;
+        return drawSource(h, child, {
+          attrs: {
+            "data-lf-view": "",
+            hidden: isOpen ? undefined : "",
+            "data-lf-scroll": side ? "panel" : "",
+            role: "tabpanel",
+            "aria-label": child.attrs.label ?? undefined,
+            "aria-labelledby": labelledBy,
+            tabindex: isOpen ? "0" : "-1",
+          },
+        });
+      });
 
-      return h.div
-        .class("lf-tabs-view")
-        .attr("data-lf-page-views", root ? "" : undefined)
-        .attr("data-lf-flow", flow ? "" : undefined)
-        .style({ display: "contents" })
-        .onMount(TrackStrip({}))
-        .children(
-          bar,
-          model.travel
-            ? stripWithToggle.on("scroll", () => TabsMessage.ScrolledStrip())
-            : stripWithToggle,
-          authoredPanels,
-        );
+      return contents(h, [
+        bar,
+        model.travel
+          ? stripWithToggle.on("scroll", () => TabsMessage.ScrolledStrip())
+          : stripWithToggle,
+        ...authoredPanels,
+      ]);
     },
   });
 }

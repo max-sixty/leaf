@@ -234,7 +234,7 @@ def test_authored_page_paints_but_durable_controls_wait_for_first_replay(
         "element => { element.focus(); return document.activeElement === element; }"
     ), "an ordinary authored link was unavailable before replay"
     assert page.evaluate(
-        "() => document.querySelector('#code-diff > [data-lf-seat] pre')"
+        "() => document.querySelector('#code-diff > [data-lf-gen] pre')"
         "?.checkVisibility({opacityProperty: true, visibilityProperty: true})"
     ), "the diff's drawn content did not paint before replay"
     assert page.evaluate(

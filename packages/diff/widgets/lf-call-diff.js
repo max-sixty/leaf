@@ -331,7 +331,10 @@ export const CallDiff = Html.component({
   },
   view: (h, model) => {
     const value = h.props.value ?? null;
-    const frame = h.div.style({ display: "contents" }).onMount(ReportDrawn({ value }));
+    const frame = h.div
+      .attr("data-lf-gen", "1")
+      .style({ display: "contents" })
+      .onMount(ReportDrawn({ value }));
     if (!value)
       return frame.children(
         h.div

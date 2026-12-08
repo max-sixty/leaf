@@ -138,17 +138,11 @@
         > main[data-lf-layout-shell="parts"]
         > [data-lf-views="parts"] {
         display: contents;
-        & > :not([data-lf-gen], [data-lf-authored]),
-        & > [data-lf-authored] > *,
-        & > [data-lf-seat] > [data-lf-authored] > *,
-        & > [data-lf-seat] > * > [data-lf-authored] > * {
+        & > :not([data-lf-gen]) {
           grid-column: 2;
           grid-row: 1 / -1;
         }
-        & > :not([data-lf-gen], [data-lf-authored], [hidden]),
-        & > [data-lf-authored] > :not([hidden]),
-        & > [data-lf-seat] > [data-lf-authored] > :not([hidden]),
-        & > [data-lf-seat] > * > [data-lf-authored] > :not([hidden]) {
+        & > :not([data-lf-gen], [hidden]) {
           align-self: stretch;
         }
       }
@@ -156,14 +150,6 @@
         body
         > main[data-lf-layout-shell="parts"]
         > [data-lf-views="parts"]
-        > [data-lf-gen]
-        > [role="tablist"],
-      html[data-lf-interactive]
-        body
-        > main[data-lf-layout-shell="parts"]
-        > [data-lf-views="parts"]
-        > [data-lf-gen]
-        > *
         > [role="tablist"] {
         grid-column: 1;
         grid-row: 2;
@@ -186,14 +172,6 @@
         body
         > main[data-lf-layout-shell="parts"]
         > [data-lf-views="parts"]
-        > [data-lf-gen]
-        > [role="tablist"]:not([popover]),
-      html[data-lf-interactive]
-        body
-        > main[data-lf-layout-shell="parts"]
-        > [data-lf-views="parts"]
-        > [data-lf-gen]
-        > *
         > [role="tablist"]:not([popover]) {
         position: sticky;
         --lf-head-inset: 0px;

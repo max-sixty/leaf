@@ -3469,7 +3469,7 @@ def test_each_part_of_a_page_of_parts_is_laid_out_as_a_page_of_its_own(browser, 
     resized(page, 1600, 900)
     page.get_by_role("tab", name="Plan").click()
     in_part = page.evaluate(reading)
-    list_box = page.locator("#parts > [data-lf-gen] [role=tablist]").bounding_box()
+    list_box = page.locator("#parts > [role=tablist]").bounding_box()
     title_box = page.locator("#title h1").bounding_box()
     view_box = page.locator("#plan").bounding_box()
     assert title_box["y"] + title_box["height"] <= list_box["y"], (title_box, list_box)
@@ -3508,7 +3508,7 @@ def test_each_part_of_a_page_of_parts_is_laid_out_as_a_page_of_its_own(browser, 
 
     resized(page, 390, 800)
     stacked = page.evaluate(
-        """() => ['#title', '#parts > [data-lf-gen] .lf-tabbar', '#note'].map(selector => {
+        """() => ['#title', '#parts > .lf-tabbar', '#note'].map(selector => {
           const box = document.querySelector(selector).getBoundingClientRect();
           return [Math.round(box.top), Math.round(box.bottom), Math.round(box.width)];
         })"""

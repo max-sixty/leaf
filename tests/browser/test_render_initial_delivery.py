@@ -48,7 +48,7 @@ def test_reading_precedes_modules_and_widgets_restore_their_view(browser, serve)
             page.reload(wait_until="commit")
         expect(page.locator("main")).to_be_visible()
         expect(page.locator("#early-link")).to_be_visible()
-        expect(page.locator("#choice > [data-lf-authored][inert]")).to_have_count(1)
+        expect(page.locator("#choice[inert]")).to_have_count(1)
         assert boot, "widget modules must remain held while authored text is readable"
     wait_until_ready(page)
 

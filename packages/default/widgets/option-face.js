@@ -1,7 +1,7 @@
 /* Compiled from option-face.ts by build/typescript.mjs; edit that file. */ /* Controls and view helpers for each `lf-option` drawn inside `lf-options`: key badge,
- * mark (`OptionMark`), authored option content wrapper (`[data-lf-authored]`), and §
- * reference. `lf-option` itself is a module-less declared tag — `lf-options` draws each
- * authored and added `<lf-option>` directly via `drawSource` / `OptionItem`. */
+ * mark (`OptionMark`), authored children directly under `<lf-option>`, and § reference.
+ * `lf-option` itself is a module-less declared tag — `lf-options` draws each authored
+ * and added `<lf-option>` directly via `drawSource` / `OptionItem`. */
 import {
   Command,
   Component,
@@ -52,27 +52,22 @@ export const Face = Schema.Struct({
 });
 
 
-// What the view of a widget drew that `selector` names, short of the author's children
-// it holds (`[data-lf-authored]`), where a nested option's own controls stand, however
-// deep the view stands it. `at` names the widget: `:scope` where a query starts from
-// it, or its own selector where the query starts elsewhere, as a drawn row's does.
+// What the view of a widget drew that `selector` names — either directly under `at`
+// (`lf-option`) or under its generated host div outside its authored outlet (`lf-options`),
+// never matching a nested options group inside an option's authored children.
 export const drawn = (selector        , at = ":scope") =>
-  `${at} > [data-lf-gen] ${selector}:not(${at} [data-lf-authored] *)`;
+  `:is(${at} > ${selector}, ${at} > [data-lf-gen] ${selector}:not(${at} [data-lf-authored] *))`;
 
 // The mark's own scope and a pick's, which read the group as it stands when asked.
 export const markOf = (option         )                     =>
-  option.querySelector             (drawn(".lf-pick[role=checkbox]"));
+  option.querySelector             (":scope > .lf-pick[role=checkbox]");
 
 const optionsOf = (host         )                => {
-  const box = host.querySelector(
-    ":scope > [data-lf-gen] [data-lf-authored]:not(:scope [data-lf-authored] *)",
+  const holder =
+    host.querySelector(":scope > [data-lf-gen] > [data-lf-authored]") ?? host;
+  return [...holder.children].filter(
+    (c)                   => c instanceof HTMLElement && c.localName === "lf-option",
   );
-  return box
-    ? [...box.children].filter(
-        (c)                   =>
-          c instanceof HTMLElement && c.localName === "lf-option",
-      )
-    : [];
 };
 
 /** The group `option` answers in. */
@@ -226,40 +221,19 @@ const optionChrome =      (
    ,
 ) => {
   const pressable = face.mark === "press";
-  // The drawn box stands between the option's frame and the author's words without
-  // drawing anything, so it passes on the option's frame (`--lf-block-frame`, base.css)
-  // and whether that frame holds its edge: the trim skips a generated child, and would
-  // otherwise stop here and leave the first and last blocks their margins.
-  return h.div
-    .attr("data-lf-gen", "1")
-    .style({
-      display: "contents",
-      "--lf-block-frame": "inherit",
-      "--lf-holds-edge": "inherit",
-    })
-    .children(
-      h.span
-        .style({ display: "contents" })
-        .attr("data-lf-form", face.form)
-        .attr("data-lf-settled", face.settled ? "" : undefined)
-        .children(
-          pressable ? KeyBadge(h).key("key") : null,
-          pressable
-            ? OptionMark(h, {
-                key: "mark",
-                props: { groupId, offered, face },
-              })
-            : face.mark === "image"
-              ? StaticMark(h, face)
-              : null,
-          h.div
-            .key("words")
-            .attr("data-lf-authored", "")
-            .style({ display: "contents" })
-            .children(authoredContent         ),
-          face.ref ? Reference(h, face.ref).key("ref") : null,
-        ),
-    );
+  return [
+    pressable ? KeyBadge(h).key("key") : null,
+    pressable
+      ? OptionMark(h, {
+          key: "mark",
+          props: { groupId, offered, face },
+        })
+      : face.mark === "image"
+        ? StaticMark(h, face)
+        : null,
+    ...authoredContent,
+    face.ref ? Reference(h, face.ref).key("ref") : null,
+  ]         ;
 };
 
 /** Render an authored `<lf-option>` decorated with its mark, badge, and § reference. */
@@ -283,6 +257,8 @@ export const OptionItem =      (
     attrs: {
       selected: face.checked ? "" : null,
       hidden: collapsed ? "until-found" : null,
+      "data-lf-form": face.form,
+      "data-lf-settled": face.settled ? "" : null,
     },
     children: optionChrome(h, {
       groupId,
@@ -316,6 +292,8 @@ export const AddedOptionItem =      (
     .key(`added:${id}`)
     .attr("id", id)
     .attr("data-lf-added", "")
+    .attr("data-lf-form", face.form)
+    .attr("data-lf-settled", face.settled ? "" : undefined)
     .attr("selected", face.checked ? "" : undefined)
     .attr("hidden", collapsed ? "until-found" : undefined)
     .children(
@@ -323,10 +301,12 @@ export const AddedOptionItem =      (
         groupId,
         offered,
         face,
-        authoredContent: h.span
-          .key(`added:${id}:words`)
-          .class("lf-option-words")
-          .attr("data-lf-markdown-words", "")
-          .prop("innerHTML", wordsHtml),
+        authoredContent: [
+          h.span
+            .key(`added:${id}:words`)
+            .class("lf-option-words")
+            .attr("data-lf-markdown-words", "")
+            .prop("innerHTML", wordsHtml),
+        ],
       }),
     );

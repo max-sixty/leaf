@@ -135,7 +135,7 @@ const OPAQUE = "img, svg, canvas, video, iframe, object, embed";
 const CONTROL = `:is(${TAB_STOP}, ${DIRECT_PRESSES}):not([${LENT_REACH_STOP}])`;
 // Ring frames and reading regions borrow `--lf-focus-box` from a body child so the
 // frame wears the child's focus ring (surfaces.css); they are regions, not presses.
-const REGION_FRAME = ".lf-ring-frame, [data-lf-reading-role]";
+const REGION_FRAME = ".lf-ring-frame, [data-lf-reading-role], [data-lf-views]";
 
 // Every control that paints inside a shadow host: the rendered tree beneath it, through
 // its shadow trees and whatever their slots are assigned, forwarded slots included.

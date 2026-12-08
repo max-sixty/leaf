@@ -29,6 +29,7 @@ import { marks } from "../state/kernel-facts.js";
 import { registry } from "../state/registry.js";
 import { tabStore } from "../state/tab-store.js";
 import { authoredHolder } from "../base/widget-roots.js";
+import { isWidgetHost } from "../base/ui-marks.js";
 import {
   indexSourceById,
 
@@ -149,18 +150,15 @@ const showDomMembers = (
   }
 };
 
-const isSeatedView = (holder         )          =>
-  holder.querySelector(":scope > [data-lf-seat]") !== null;
-
 const keepView = (
   holder         ,
   member                ,
   leaving                 = null,
 ) => {
   viewStates.set(holder, { selected: member ?? false });
-  // Single-tree seated widgets own member visibility declaratively via `activeViewAtom`;
-  // keep imperative DOM toggling only for legacy unported holders without `[data-lf-seat]`.
-  if (!isSeatedView(holder)) showDomMembers(holder, member, leaving);
+  // Mounted seated widgets own member visibility declaratively via `activeViewAtom`;
+  // keep imperative DOM toggling only for holders without a mounted Seat.
+  if (!isWidgetHost(holder)) showDomMembers(holder, member, leaving);
   const memberId = member
     ? member.id || member.querySelector("[id]")?.id || null
     : null;
@@ -315,7 +313,7 @@ registerViewReveal((holder, member) => {
 
 const isPageViews = (holder         )          =>
   holder.hasAttribute(PAGE_VIEWS) ||
-  holder.querySelector(`:scope > [data-lf-seat] > [${PAGE_VIEWS}]`) !== null;
+  holder.querySelector(`:scope > [${PAGE_VIEWS}]`) !== null;
 
 function show(
   holder         ,
@@ -344,7 +342,7 @@ function show(
     keepView(holder, member, leaving);
     shown.set(holder, member);
     if (left && member && !revealed) {
-      if (isSeatedView(holder) && member.hasAttribute("hidden")) {
+      if (isWidgetHost(holder) && member.hasAttribute("hidden")) {
         return afterDraw(() => {
           if (shown.get(holder) === member) open(holder, member, from);
         });

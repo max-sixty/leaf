@@ -895,7 +895,7 @@ const belongsTo = (host: Element, member: Element) =>
   member.parentElement?.closest("lf-playground, [data-lf-exhibit]") === host;
 
 const ownFormOf = (host: HTMLElement) =>
-  host.querySelector(":scope > [data-lf-gen] > form.lf-playground-split");
+  host.querySelector(":scope > form.lf-playground-split");
 
 function memberOf(host: HTMLElement) {
   const ownForm = ownFormOf(host);
@@ -910,7 +910,7 @@ function memberOf(host: HTMLElement) {
 }
 
 function isGenerated(host: HTMLElement, node: Element) {
-  const box = ownFormOf(host)?.parentElement ?? null;
+  const box = ownFormOf(host);
   const boundary = node.closest("[data-lf-gen], [data-lf-authored]");
   return Boolean(
     boundary &&
@@ -2352,6 +2352,7 @@ export const Playground = Html.component({
         h.form
           .ref(SplitRef)
           .class("lf-playground-split")
+          .attr("data-lf-gen", "1")
           .attr(
             "style",
             model.controlsHeight === null

@@ -144,6 +144,7 @@ import {
   GENERATED,
   generatedOver,
   inChrome,
+  isWidgetHost,
   MESSAGE_BODY,
   SAID,
   UI_MARKS,
@@ -187,6 +188,8 @@ import {
   spanOf,
 } from "./segment-text.js";
 import { createQuoteIndex, eachPlace } from "./quote-search.js";
+
+
 
 
 
@@ -322,14 +325,13 @@ const decisionHolderOf = (slot         )                 => {
   const parent = upFrom(slot);
   if (parent?.hasAttribute("data-lf-authored"))
     return drawingWidget(parent) ?? upFrom(parent);
-  if (parent?.hasAttribute("data-lf-seat")) return upFrom(parent);
   return parent;
 };
 
 // A slot its holder's decision took off the page: a child of the holder (or of its
-// seated `[data-lf-seat]` / `[data-lf-authored]` container, or its shadow root) whose
-// tag the outcome in force retires. Only this document's holders are settled; a parsed
-// revision's elements share their ids.
+// `[data-lf-authored]` container, or its shadow root) whose tag the outcome in force
+// retires. Only this document's holders are settled; a parsed revision's elements share
+// their ids.
 function retiredSlot(el         , holders              ) {
   const holder = decisionHolderOf(el);
   if (!holder?.id || el.ownerDocument !== document) return false;
@@ -558,9 +560,11 @@ export function refuseBareText() {
 const NO_CONTEXT                 = Object.freeze({
   chrome: false,
   silenced: false,
+  markedGen: false,
   generated: false,
   popover: false,
   gen: null,
+  host: null,
   block: null,
   textBlock: null,
   words: null,
@@ -637,25 +641,54 @@ function enter(
   inFrame          = true,
 )                 {
   const marked = el.hasAttributes() && el.matches(MARKS);
+  const host = inFrame && isWidgetHost(el);
+  const sourced = "lfSourceNode" in el;
+  const explicitOwn = marked && el.matches(OWN);
+  const markedGen =
+    (!explicitOwn && ctx.markedGen) || (marked && inFrame && el.matches(GENERATED));
+  const hostGen = !markedGen && ctx.host !== null && !sourced && !explicitOwn;
   const textBlock = BLOCK_TAGS.has(el.localName);
   const block = textBlock || el.matches(DATUM);
   const editing = editingBoundary(el);
-  const cell = opaque(el) || editing || (marked && el.matches(GEN));
+  const cell = opaque(el) || editing || (marked && el.matches(GEN)) || hostGen;
   const silent = !ctx.silenced && silences(el);
   const apart = !phrasing(el);
-  if (!marked && !block && !cell && !silent && !apart) return ctx;
+  if (
+    !marked &&
+    !host &&
+    !hostGen &&
+    !(ctx.host !== null && sourced) &&
+    !block &&
+    !cell &&
+    !silent &&
+    !apart
+  )
+    return ctx;
   const chrome = (marked && inFrame ? chromeMark(el) : null) ?? ctx.chrome;
-  // An outlet holding the author's nodes in a widget's generated box starts the
-  // author's words again (`AUTHORED`), unless it is marked generated itself.
-  const own = marked && el.matches(OWN);
-  const generated =
-    (!own && ctx.generated) || (marked && inFrame && el.matches(GENERATED));
+  // An outlet holding the author's nodes in a widget's generated box (`AUTHORED`) starts
+  // the author's words again unless marked generated itself. Inside a mounted widget host,
+  // any descendant neither carrying `lfSourceNode` nor under `AUTHORED` is widget-drawn,
+  // matching `generatedOver` even when a widget omits `data-lf-gen`.
+  const generated = markedGen || hostGen;
+  const explicitGen = marked && el.matches(GEN);
   return {
     chrome,
     silenced: ctx.silenced || silent,
+    markedGen,
     generated,
     popover: ctx.popover || (marked && inFrame && el.matches(POPOVER)),
-    gen: marked && el.matches(GEN) ? el : own ? null : ctx.gen,
+    gen: explicitGen
+      ? el
+      : explicitOwn
+        ? null
+        : hostGen
+          ? ctx.generated && ctx.gen && !ctx.markedGen
+            ? ctx.gen
+            : el
+          : markedGen
+            ? ctx.gen
+            : null,
+    host: host ? el : explicitOwn || sourced ? null : ctx.host,
     block: block ? el : ctx.block,
     textBlock: textBlock ? el : ctx.textBlock,
     words: apart ? el : ctx.words,
@@ -669,8 +702,10 @@ function enter(
 const crossed = (ctx                )                 => ({
   ...ctx,
   chrome: false,
+  markedGen: false,
   generated: false,
   gen: null,
+  host: null,
 });
 // Every fact at one element, climbing rather than carrying: its ancestors, host by host,
 // folded through `enter` from the top, the tree-local facts starting over at each shadow

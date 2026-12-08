@@ -3332,6 +3332,7 @@ function draw(
   // Element command scopes leave with their element; a quoted recording takes no input.
   const frame = h.div
     .class("lf-trace-frame")
+    .attr("data-lf-gen", "1")
     .attr("data-lf-scroll-host", "recording")
     .children(body);
   return quoted

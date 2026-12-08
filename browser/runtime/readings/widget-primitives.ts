@@ -11,24 +11,16 @@ import {
   Component,
   Effect,
   Html,
-  Mount,
+  type Mount,
   Schema,
   Stream,
+  Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { invalidate, invalidation } from "../base/state-atom.js";
-import { strictRef } from "../lib/effect-helpers.js";
+import { afterCommit, contents, strictRef } from "../lib/effect-helpers.js";
 import { describeFailure } from "../lib/exception.js";
-import { Contents, drawNodes, SourceNodes, type SourceNode } from "./authored-tree.js";
-
-export const FRAME_CLAIMS: Readonly<Record<string, string>> = {
-  display: "contents",
-  "--lf-full-height": "inherit",
-  "--lf-block-frame": "inherit",
-  "--lf-frame-start": "inherit",
-  "--lf-frame-end": "inherit",
-  "--lf-holds-edge": "inherit",
-};
+import { drawNodes, SourceNodes, type SourceNode } from "./authored-tree.js";
 
 const OutputReported = UiSchema.TaggedEnum({
   Reported: { reports: Schema.Array(Schema.Any) },
@@ -75,11 +67,18 @@ const EmitFnRef = strictRef<((event: { readonly _tag: string }) => void) | undef
     v === undefined || typeof v === "function",
 );
 
+const RenderAuthoredFnRef = strictRef<
+  ((h: Html.H<any>) => readonly unknown[]) | undefined
+>(
+  (v): v is ((h: Html.H<any>) => readonly unknown[]) | undefined =>
+    v === undefined || typeof v === "function",
+);
+
 const SeatedBoxProps = Schema.Struct({
   innerProps: Schema.Any,
   quietWords: Schema.String,
-  flow: Schema.optional(Schema.Boolean),
   authoredChildren: Schema.optional(SourceNodes),
+  renderAuthored: Schema.optional(RenderAuthoredFnRef),
   commitSeq: Schema.optional(Schema.Number),
   onSettled: Schema.optional(FnRef),
   onFailure: Schema.optional(FailureFnRef),
@@ -91,12 +90,9 @@ const BoxMsg = UiSchema.TaggedEnum({
 });
 
 const BoxModel = Schema.Struct({
-  failed: Schema.NullOr(
-    Schema.Struct({
-      cause: Schema.Any,
-      innerProps: Schema.Any,
-    }),
-  ),
+  attempt: Schema.Number,
+  failedProps: Schema.Any,
+  hasFailure: Schema.Boolean,
 });
 
 /** Render Leaf's uniform `.lf-error` box beside the widget's authored children so a
@@ -107,6 +103,7 @@ export const renderFailureWithAuthored = <Msg>(
   cause: unknown,
   authoredChildren: readonly SourceNode[] = [],
   mount?: Mount.Issued<Msg, never, Element>,
+  renderAuthored?: (h: Html.H<Msg>) => readonly unknown[],
 ): never => {
   const reason = Cause.isCause(cause) ? Cause.squash(cause) : cause;
   const baseBox = h.div
@@ -114,42 +111,23 @@ export const renderFailureWithAuthored = <Msg>(
     .attr("data-lf-gen", "1")
     .attr("role", "alert");
   const errorBox = mount ? baseBox.onMount(mount) : baseBox;
-  return Contents(h as never, {
-    slots: {
-      content: [
-        ...(drawNodes(h, authoredChildren) as unknown[]),
-        errorBox.children(`<${tag}> failed: ${describeFailure(reason)}`),
-      ] as never,
-    },
-  }) as never;
+  return contents(h, [
+    ...(renderAuthored
+      ? renderAuthored(h)
+      : (drawNodes(h, authoredChildren) as unknown[])),
+    errorBox.children(`<${tag}> failed: ${describeFailure(reason)}`),
+  ]);
 };
-
-// Mount attached inside `wrapSeatedBox` so `Seat` runs post-commit focus restoration,
-// `lf-layout`, presentation acknowledgement, and readiness settlement strictly AFTER the
-// resolved widget's DOM patch has committed (never during `Initial` fallback or atom reads).
-const SettledMount = Mount.make(
-  "leaf/SeatSettled",
-  {
-    args: {
-      onSettled: FnRef,
-      commitSeq: Schema.Number,
-    },
-  },
-  (_node: Element, _initial, changes) =>
-    Stream.runForEach(changes, ({ onSettled }) =>
-      Effect.sync(() => {
-        onSettled?.();
-      }),
-    ).pipe(Effect.as(Component.noop)),
-);
 
 const callMountedComponent = (
   Inner: Component.Mountable.Any,
   h: Html.H<typeof BoxMsg.Type>,
+  key: string,
   props: unknown,
   tag: string,
   authoredChildren: readonly SourceNode[],
   onEmit?: (event: { readonly _tag: string }) => void,
+  renderAuthored?: (h: Html.H<typeof BoxMsg.Type>) => readonly unknown[],
 ): never => {
   const invoke: (
     h: Html.H<typeof BoxMsg.Type>,
@@ -162,7 +140,7 @@ const callMountedComponent = (
     },
   ) => never = Inner as never;
   return invoke(h, {
-    key: "widget",
+    key,
     props,
     ...(onEmit && {
       onEmit: (event) => {
@@ -172,13 +150,23 @@ const callMountedComponent = (
     }),
     onFailure: (failure) => BoxMsg.Failed({ cause: failure.cause }),
     fallback: (result) =>
-      renderFailureWithAuthored(h, tag, result.cause, authoredChildren),
+      renderFailureWithAuthored(
+        h,
+        tag,
+        result.cause,
+        authoredChildren,
+        undefined,
+        renderAuthored,
+      ),
   });
 };
 
-/** Wrap a widget's `Component` in `<div data-lf-gen="1" data-lf-seat style="display: contents; ...">`
- *  beside its provenance quiet span, firing `onSettled` strictly after each commit and
- *  preserving authored children directly beside Leaf's error box if the inner component fails. */
+/** Draw a widget's `Component` directly inside `<tag>` (via `contents`, with no wrapper
+ *  element) beside its optional provenance quiet span, firing `onSettled` via subscription
+ *  strictly after each DOM commit and preserving authored children beside Leaf's error box
+ *  if the inner component fails. Keeps `Inner` mounted while failed so its `fallback` draws
+ *  the error box once (no second identical write on `<tag>`) and bumps its key only when
+ *  `innerProps` changes to recover. */
 export function wrapSeatedBox(tag: string, Inner: Component.Mountable.Any) {
   return Html.component({
     name: `${tag}:box`,
@@ -186,50 +174,54 @@ export function wrapSeatedBox(tag: string, Inner: Component.Mountable.Any) {
     model: BoxModel,
     message: BoxMsg,
   }).make({
-    init: () => ({ failed: null }),
+    init: () => ({ attempt: 0, failedProps: null, hasFailure: false }),
     update: {
       Failed: ($, { cause }) => {
         $.props.onFailure?.(cause);
-        return { failed: { cause, innerProps: $.props.innerProps } };
+        const attempt =
+          $.model.hasFailure && $.model.failedProps !== $.props.innerProps
+            ? $.model.attempt + 1
+            : $.model.attempt;
+        return { attempt, failedProps: $.props.innerProps, hasFailure: true };
       },
     },
     view: (h, model) => {
-      if (model.failed && model.failed.innerProps === h.props.innerProps) {
-        return renderFailureWithAuthored(
+      const retry = model.hasFailure && model.failedProps !== h.props.innerProps;
+      const widgetKey = `widget:${retry ? model.attempt + 1 : model.attempt}`;
+      return contents(h, [
+        h.props.quietWords
+          ? h.span
+              .key("quiet")
+              .class("lf-ui lf-quiet")
+              .attr("data-lf-gen", "1")
+              .children(h.props.quietWords)
+          : null,
+        callMountedComponent(
+          Inner,
           h,
+          widgetKey,
+          h.props.innerProps,
           tag,
-          model.failed.cause,
           h.props.authoredChildren ?? [],
-        );
-      }
-      return h.span
-        .attr("data-lf-gen", "1")
-        .attr("data-lf-seat", "")
-        .attr("data-lf-flow", h.props.flow ? "" : undefined)
-        .style(FRAME_CLAIMS)
-        .onMount(
-          SettledMount({
-            onSettled: h.props.onSettled,
-            commitSeq: h.props.commitSeq ?? 0,
-          }),
-        )
-        .children(
-          h.props.quietWords
-            ? h.span
-                .class("lf-ui lf-quiet")
-                .attr("data-lf-gen", "1")
-                .children(h.props.quietWords)
-            : null,
-          callMountedComponent(
-            Inner,
-            h,
-            h.props.innerProps,
-            tag,
-            h.props.authoredChildren ?? [],
-            h.props.onEmit,
-          ),
-        );
+          h.props.onEmit,
+          h.props.renderAuthored,
+        ),
+      ]);
     },
+    subscriptions: ({ props, model }) => [
+      !(model.hasFailure && model.failedProps === props.innerProps) && props.onSettled
+        ? Subscription.make("leaf/SeatSettled", [props.commitSeq ?? 0], () =>
+            Stream.fromEffect(
+              Effect.andThen(
+                afterCommit,
+                Effect.sync(() => {
+                  props.onSettled?.();
+                }),
+              ),
+            ).pipe(Stream.drain),
+          )
+        : null,
+    ],
   });
 }
 

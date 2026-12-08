@@ -2503,7 +2503,7 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
     reading = page.evaluate("""async () => {
       const { readAtom, says, named } = await window.__lfWidgetApi();
       const { textNodesUnder } = await window.__lfCheckApi();
-      const drawing = document.querySelector('#patch > [data-lf-seat]');
+      const drawing = document.querySelector('#patch > [data-lf-gen]');
       const segments = textNodesUnder(document)
         .filter(({node}) => drawing.contains(node));
       const reference = document.createElement('pre');
@@ -2721,7 +2721,7 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
     # mark stands at least that far from its row, so it still picks out the word. The
     # browser converts each paint to Oklab itself, whatever form the theme states it in.
     read_paints = """() => {
-      const root = document.querySelector('#patch > [data-lf-seat]');
+      const root = document.querySelector('#patch > [data-lf-gen]');
       const probe = document.body.appendChild(document.createElement('i'));
       const oklab = paint => {
         probe.style.color = `oklab(from ${paint} l a b)`;
@@ -4559,7 +4559,7 @@ def test_a_diff_anchors_to_the_side_it_was_read_on(browser, serve):
         // Rooted at the diff's drawing, so the patch text its author wrote, hidden
         // after the drawing, stays out of the run.
         const w = document.createTreeWalker(
-            document.querySelector('#patch > [data-lf-seat]'),
+            document.querySelector('#patch > [data-lf-gen]'),
             NodeFilter.SHOW_TEXT,
             {acceptNode: n => n.parentElement?.closest(skip)
                 ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT});
@@ -5717,7 +5717,7 @@ new file mode 120000
     result = page.evaluate("""async () => {
       const host = document.querySelector('#mixed-rename-diff');
       // The diff's drawing, apart from the patch its author wrote after it.
-      const drawing = host.querySelector(':scope > [data-lf-seat]');
+      const drawing = host.querySelector(':scope > [data-lf-gen]');
       const renames = [...(drawing?.querySelectorAll('.lf-diff-metadata') ?? [])];
       const rename = renames[0];
       const quotedRename = renames[1];

@@ -1123,8 +1123,9 @@ def file() -> None:
 @click.argument("binding", metavar="ID")
 @click.argument("path", type=click.Path(path_type=Path), metavar="PATH")
 def file_bind(page_dir: Path, binding: str, path: Path) -> dict:
-    """Name ID in an <lf-file-editor>'s binding to edit PATH. Prints the binding,
-    the file it grants, the label the page shows for it and its size in bytes."""
+    """Bind PATH as ID so widgets on the page can read it as a live source or edit it.
+    Prints the binding, the file it grants, the label the page shows for it and its
+    size in bytes."""
     from leaf.source.file_bindings import bind_file
 
     return bind_file(page_dir, binding, path)
@@ -1323,7 +1324,7 @@ def serve_flags(*lifetimes: str):
 
 
 @server.command(short_help="Start a page's server and print its URL.")
-# Renewing needs the command's flags and takeover ownership (`vendoring.renew_for_serve`).
+# Renewing refuses an older page another session holds (`vendoring.renew_for_serve`).
 @page_argument(renew=False)
 @serve_flags("session", "persistent")
 def start(page_dir: Path, host: str | None, lifetime: str) -> dict:
@@ -1346,7 +1347,7 @@ def start(page_dir: Path, host: str | None, lifetime: str) -> dict:
     from leaf.pages.vendoring import renew_for_serve
 
     harness = session_harness()
-    if unready := renew_for_serve(page_dir, harness, host=host, lifetime=lifetime):
+    if unready := renew_for_serve(page_dir, harness):
         note(unready)
     started = start_page(page_dir, host, lifetime == "persistent")
     result = started_server(page_dir, started.url, harness=harness)
@@ -1356,7 +1357,7 @@ def start(page_dir: Path, host: str | None, lifetime: str) -> dict:
 
 
 @server.command(short_help="Serve a page in the foreground until stopped.")
-# Renewing needs the command's flags and takeover ownership (`vendoring.renew_for_serve`).
+# Renewing refuses an older page another session holds (`vendoring.renew_for_serve`).
 @page_argument(renew=False)
 @serve_flags("session", "persistent", "temporary")
 def run(page_dir: Path, host: str | None, lifetime: str) -> None:
@@ -1377,7 +1378,7 @@ def run(page_dir: Path, host: str | None, lifetime: str) -> None:
     # unwinds on every stop.
     release_on_termination()
     harness = session_harness()
-    if unready := renew_for_serve(page_dir, harness, host=host, lifetime=lifetime):
+    if unready := renew_for_serve(page_dir, harness):
         note(unready)
     write = _stdout_records(click.get_current_context().obj)
     if lifetime == "temporary":
@@ -1440,11 +1441,12 @@ def _serve(
 @click.option("--server-id", required=True, hidden=True)
 @click.option("--handshake", type=int, required=True, hidden=True)
 def _follow(page_dir: Path, server_id: str, handshake: int) -> None:
-    """Private child a page server starts through the launcher of the copy that
-    replaced its own (`server_lifetime.stop_when_service_ends`), to restart it under
-    this copy (`vendoring.follow_copy`). Loading `follow_copy` before `announce()`
-    ensures a half-deleted copy fails the handshake for the caller to retry rather
-    than announcing takeover and crashing on import."""
+    """Private child that restarts a page's server under this copy
+    (`vendoring.follow_copy`), started by the server through the launcher of the copy
+    that replaced its own (`server_lifetime.stop_when_service_ends`), or by a hook of
+    the session holding the page (`reconnect`). Loading `follow_copy` before
+    `announce()` ensures a half-deleted copy fails the handshake for the caller to
+    retry rather than announcing takeover and crashing on import."""
     from leaf.base.detached import Handshake
     from leaf.pages.vendoring import follow_copy
 

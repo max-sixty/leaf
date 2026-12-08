@@ -1883,6 +1883,7 @@ export default [
       "leaf-css/ring-placement": "error",
       "leaf-css/no-rounded-side-edge": "error",
       "leaf-css/reduced-motion-owner": "error",
+      "leaf-css/prefer-dvh": "error",
     },
   },
   {

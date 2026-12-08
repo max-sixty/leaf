@@ -1,6 +1,6 @@
 /** `protocolBreaks` refuses a schema change at the same protocol, or at a record's same
- * `since`, and passes one that moves the number or changes only annotations
- * (`protocol.mjs`). */
+ * `since`, and passes one that moves the number, whichever it is, or changes only
+ * annotations (`protocol.mjs`). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { protocolBreaks } from "./protocol.mjs";
@@ -67,15 +67,7 @@ test("at one protocol, every event record keeps its schema", () => {
   );
   assert.deepEqual(
     changed((s) => (s.events.kinds.other = s.events.kinds.note)),
-    refused(
-      "event other: an older Leaf skips a kind it doesn't know: declare it skippable if no reading that Leaf computes needs it, or bump",
-    ),
-  );
-  assert.deepEqual(
-    changed(
-      (s) => (s.events.kinds.other = { ...s.events.kinds.note, skippable: true }),
-    ),
-    none,
+    refused("event other: the kind is new"),
   );
   assert.deepEqual(
     changed((s) => s.events.ownership.derived.push("at")),
@@ -107,14 +99,15 @@ test("a record changes shape only with its since", () => {
     none,
   );
   assert.deepEqual(
-    changed((s) => (s.records.claim.since = 2)),
-    refused(
-      "record claim: since 2 names neither its last shape's protocol nor this one, 4",
-    ),
+    changed((s) => {
+      pid(s).type = "string";
+      s.records.claim.since = 9;
+    }),
+    none,
   );
   assert.deepEqual(
-    changed((s) => (s.records.claim.since = 5)),
-    refused("record claim: since 5 is past protocol 4"),
+    changed((s) => (s.records.claim.since = 2)),
+    refused("record claim: since 2 is below its last shape's, 3"),
   );
 });
 

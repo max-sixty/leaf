@@ -107,7 +107,7 @@ async function protocolOutputs() {
   const refused = protocolBreaks(baseline, held);
   if (refused.length)
     throw new Error(
-      `Schemas changed at page protocol ${baseline.protocol}:\n${refused.join("\n")}\nUndo the change, or bump $events.protocol in browser/runtime/kernel-registry.json (for a record, set its since to the current protocol), then run pnpm run build:browser.`,
+      `Schemas changed at page protocol ${baseline.protocol}:\n${refused.join("\n")}\nUndo the change, or bump $events.protocol in browser/runtime/kernel-registry.json for an event, or move a record's since up by one; then run pnpm run build:browser.`,
     );
   return {
     contract: await contractTypes(new URL("../../", import.meta.url), schemas),

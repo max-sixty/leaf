@@ -1252,6 +1252,41 @@ const reducedMotionOwnerRule = {
   },
 };
 
+// 13. leaf-css/prefer-dvh
+const HEIGHT_PROP_RE = /^(?:min-|max-)?(?:height|block-size)$/;
+
+function containsFullVh(tokens) {
+  for (const token of tokens) {
+    if (token.type === "dimension" && token.lowerUnit === "vh" && token.value === 100) {
+      return true;
+    }
+    if (token.type === "function" && containsFullVh(token.arguments)) return true;
+    if (token.type === "block" && containsFullVh(token.content)) return true;
+  }
+  return false;
+}
+
+const preferDvhRule = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    const { sourceCode } = context;
+    return {
+      Declaration(node) {
+        const isCustom = node.property.startsWith("--");
+        const lower = isCustom ? node.property : node.property.toLowerCase();
+        if (!isCustom && !HEIGHT_PROP_RE.test(lower)) return;
+        const val = declValueText(node, sourceCode);
+        if (containsFullVh(parseValueTokens(val))) {
+          context.report({
+            node,
+            message: `Full viewport height \`100vh\` in \`${node.property}: ${val}\` overflows behind mobile browser toolbars; use \`100dvh\`.`,
+          });
+        }
+      },
+    };
+  },
+};
+
 export const cssRules = {
   "property-prefix": propertyPrefixRule,
   "theme-colours": themeColoursRule,
@@ -1263,6 +1298,7 @@ export const cssRules = {
   "ring-placement": ringPlacementRule,
   "no-rounded-side-edge": noRoundedSideEdgeRule,
   "reduced-motion-owner": reducedMotionOwnerRule,
+  "prefer-dvh": preferDvhRule,
   "kernel-no-package-tag": kernelNoPackageTagRule,
   "kernel-no-coined-class": kernelNoCoinedClassRule,
 };

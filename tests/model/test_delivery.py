@@ -177,7 +177,8 @@ def test_the_users_resolve_is_delivered_only_where_it_changes_what_is_owed(page_
     """The user's resolve takes a thread off their list and leaves a request in it
     owed, with the work started on it, so closing or reopening the thread wakes
     nobody. It does retire a question the agent asked there, and the agent is told
-    of that after pickup and after the work the question followed has ended.
+    of that after pickup and after the work the question followed has ended, as it
+    is of a reopening that puts the question back.
     """
     publish(page_dir)
 
@@ -215,8 +216,9 @@ def test_the_users_resolve_is_delivered_only_where_it_changes_what_is_owed(page_
     assert owed_answers(page_dir) == []
     retired = write("resolve", parent=question["id"])
     assert retired["attention"]
-    # Reopening the thread brings back none of the questions the resolve ended.
-    assert not write("unresolve", parent=question["id"])["attention"]
+    # Reopening the thread puts back the question the resolve ended, which the
+    # agent is told of too.
+    assert write("unresolve", parent=question["id"])["attention"]
     # A task begun after the answer is separate work, with no pending response, and
     # it stands through the user closing and reopening the thread.
     opened = CliRunner().invoke(

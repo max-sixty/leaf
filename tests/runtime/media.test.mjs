@@ -72,7 +72,7 @@ test("standalone authored /media/ images are zoomable and non-standalone or deco
     <details><summary><img id="in-summary" src="/media/051bee487bfb5d13.png" alt="Summary"></summary></details>
     <label><input type="checkbox"><img id="in-label" src="/media/051bee487bfb5d13.png" alt="Label"></label>
     <div data-lf-gen="1"><img id="in-gen" src="/media/051bee487bfb5d13.png" alt="Widget generated"></div>
-    <lf-option id="opt"><div data-lf-gen="1"><div data-lf-authored="1"><img id="in-outlet" src="/media/051bee487bfb5d13.png" alt="Option capture"></div></div></lf-option>
+    <lf-worktree id="wt"><div data-lf-gen="1"><div data-lf-authored="1"><img id="in-outlet" src="/media/051bee487bfb5d13.png" alt="Worktree capture"></div></div></lf-worktree>
     <div class="lf-ui"><img id="in-ui" src="/media/051bee487bfb5d13.png" alt="Chrome"></div>
     <img id="page-asset" src="/page/logo.png" alt="Page asset">
     <img id="external" src="https://example.com/media/051bee487bfb5d13.png" alt="External">

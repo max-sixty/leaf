@@ -237,6 +237,8 @@ they asked, so your reply goes in closed (noted by `leaf thread reply`). Call
 `leaf thread reopen <page> <message>` before or after replying when the user needs to stop
 and read the news (a blocker or a change to something they rely on); leave it closed when
 simply delivering what they asked (asking them a question reopens automatically).
+Reopening puts back on On Me the questions your own resolve ended, not those the user's
+ended; a reply that reopens a thread puts none back.
 
 ## What the user has read
 

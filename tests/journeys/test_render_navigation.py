@@ -826,9 +826,9 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve, live_le
     page.locator("#bg-panel-sample").get_by_role(
         "button", name="Reset", exact=True
     ).click()
-    expect(
-        page.locator("#bg-panel-sample > [data-lf-seat] > .lf-sample-shell")
-    ).to_have_attribute("data-lf-load-state", "ready")
+    expect(page.locator("#bg-panel-sample > .lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     expect(shown).to_have_attribute(
         "data-lf-thread", "bab3cdfcfb8c02aacbb27da731de947a"
     )
@@ -1846,7 +1846,7 @@ def test_the_g_chord_reaches_named_surfaces_and_visible_targets(browser, serve):
     expect(controls).not_to_have_count(0)
     pick_code = page.evaluate(
         """() => {
-             const mark = document.querySelector('#opt-a > [data-lf-gen] .lf-pick')
+             const mark = document.querySelector('#opt-a > .lf-pick')
                .getBoundingClientRect();
              const chip = [...document.querySelectorAll(
                '.lf-go-to-hints .lf-go-to-hint[data-lf-go-to-kind="Control"]')]

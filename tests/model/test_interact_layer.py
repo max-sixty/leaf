@@ -2889,7 +2889,6 @@ def test_a_reader_of_the_layer_inputs_lists_every_sheet_the_layer_reads(
 
     monkeypatch.setattr(layer_model, "_stylesheet", reading)
     layer_model.composed_sheets(inputs)
-    layer_model.portable_sheet(inputs, ["lf-reader"])
     assert {part.resolve(), old.resolve()} <= read
     before = set(layer_model.input_paths(inputs))
     assert read <= before
@@ -5115,21 +5114,6 @@ def test_instruction_reading_uses_the_candidate_vocabulary_before_html_changes(
     assert "Use the new candidate contract." in instructions["author"]
     assert "Choose the owner's inputs" not in instructions["author"]
     assert source.read_text() == original_html
-
-
-def test_portable_css_carries_the_widgets_look_and_no_theme():
-    """A page without Leaf links portable.css for its widgets' look, not a Leaf page's:
-    a theme in the layer, as `reading` is in every new page's, styles a page's own
-    markup, so its rules stay out while a widget package's come in."""
-    reading = schema_model.BUNDLED_PACKAGES / "reading"
-    timeline = schema_model.BUNDLED_PACKAGES / "timeline"
-    layer = layer_model.compose_layer(layer_model.layer_inputs(("reading", "timeline")))
-    sheet = layer.top_files["portable.css"].decode()
-    assert layer_model.stylesheet(timeline / "defaults.css", timeline) in sheet
-    assert layer_model.stylesheet(reading / "theme.css", reading) in (
-        layer.top_files["theme.css"].decode()
-    )
-    assert layer_model.stylesheet(reading / "theme.css", reading) not in sheet
 
 
 def test_a_typescript_source_reaches_no_page(tmp_path):

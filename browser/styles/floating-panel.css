@@ -96,11 +96,6 @@
     left: var(--lf-fp-left);
     width: var(--lf-fp-width);
   }
-  /* The Effect UI root wrapper inside `<leaf-floating-panel>` contributes no layout
-     box so the card, peek and corner fold mark lay out directly inside the panel host. */
-  .lf-fp-shell {
-    display: contents;
-  }
   /* The card draws its own hairline and lift directly (`box-shadow` rather than `filter`
      so `position: fixed` descendants such as the attachment shelf stay viewport-anchored).
      It isolates the z-indexes of what it holds so glyphs raised over their press's disc

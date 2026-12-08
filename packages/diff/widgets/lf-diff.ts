@@ -121,7 +121,7 @@ import {
   langForPath,
   retainUserIntent,
   scrollIntoView,
-} from "/runtime/portable-api.js";
+} from "/runtime/widget-api.js";
 import { ComposeThread, ThreadCards, readThreads } from "/runtime/threads.js";
 import {
   Announce,
@@ -3083,6 +3083,7 @@ function view(h: H, props: DiffProps, model: DiffModel) {
   const held = sourceOf(props);
   const compared = held !== null && held.before !== undefined;
   return h.div
+    .attr("data-lf-gen", "1")
     .style({ display: "contents" })
     .onMount(Contribute({ keys: keysOf(props, model, derived) }))
     .children(

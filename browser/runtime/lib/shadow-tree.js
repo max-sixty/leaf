@@ -360,7 +360,6 @@ export function popoverOpener(popover         )                 {
   while (
     parent &&
     (parent.hasAttribute("data-lf-authored") ||
-      parent.hasAttribute("data-lf-seat") ||
       (parent instanceof HTMLElement && parent.style.display === "contents"))
   ) {
     parent = renderedParent(parent);

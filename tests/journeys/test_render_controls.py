@@ -311,7 +311,7 @@ RING_CASES = (
             ),
             "pr-walkthrough": (
                 ("#pr-path-tree > summary", "[data-lf-mark]"),
-                ("#pr-flow-tab", ".lf-ring-frame"),
+                ("#pr-flow-tab", "[data-lf-views][data-lf-control-focus-visible]"),
                 (
                     "lf-gloss:visible .lf-gloss-mark",
                     "lf-gloss[data-lf-control-focus-visible]",
@@ -828,9 +828,9 @@ def test_live_sample_full_view_keeps_the_child_and_returns_after_inner_escape(
 
     full.click()
     sample.get_by_role("button", name="Reset", exact=True).click()
-    expect(
-        sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
-    ).to_have_attribute("data-lf-load-state", "ready")
+    expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     expect(back).to_be_visible()
     expect(
         sample.frame_locator("iframe").locator("#child-a .lf-pick")
@@ -928,9 +928,9 @@ def test_sample_child_passage_and_reply_gestures_scroll_only_the_child(browser, 
     page = open_page(browser, serve(_sample_containment_page()))
     resized(page, 1000, 720)
     sample = page.locator("#practice")
-    expect(
-        sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
-    ).to_have_attribute("data-lf-load-state", "ready")
+    expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     page.locator("#show-panel").click()
     frame = sample.locator("iframe")
     page.evaluate(
@@ -1020,9 +1020,9 @@ def test_sample_editor_focus_preserves_outer_scroll_and_the_caret(
         ),
     )
     sample = page.locator("#practice")
-    expect(
-        sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
-    ).to_have_attribute("data-lf-load-state", "ready")
+    expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     child = sample.locator("iframe").element_handle().content_frame()
     child.evaluate("""async () => {
       const editor = document.createElement('leaf-text');
@@ -2019,9 +2019,9 @@ def test_sample_host_view_changes_leave_its_scroll_and_keyboard_position(
     # The child's window holds a rail, so its page surface is a margin card; a
     # narrower one opens every thread in its panel.
     sample.evaluate("sample => { sample.style.width = '1100px'; }")
-    expect(
-        sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
-    ).to_have_attribute("data-lf-load-state", "ready")
+    expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     frame = sample.locator("iframe")
     for position in ("offscreen", "partial"):
         page.evaluate(
@@ -2047,9 +2047,9 @@ def test_sample_host_view_changes_leave_its_scroll_and_keyboard_position(
             button.scroll_into_view_if_needed()
             before = page.evaluate("scrollY")
             button.click()
-            expect(
-                sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
-            ).to_have_attribute("data-lf-load-state", "ready")
+            expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
+                "data-lf-load-state", "ready"
+            )
             child = frame.element_handle().content_frame()
             if panel_open:
                 expect(
@@ -2272,9 +2272,9 @@ def test_a_window_sample_is_a_whole_leaf_window_that_scrolls_inside(browser, ser
     )
     page = open_page(browser, serve(source))
     sample = page.locator("#window-sample")
-    expect(
-        sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
-    ).to_have_attribute("data-lf-load-state", "ready")
+    expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     child_frame = sample.locator("iframe").element_handle().content_frame()
     child = child_frame.evaluate(
         """() => ({

@@ -37,7 +37,7 @@ import {
 
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { onUserInput, scrollersOf } from "/runtime/portable-api.js";
+import { onUserInput, scrollersOf } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { syntaxLanguageNames } from "/runtime/lib/syntax-languages.js";
@@ -275,8 +275,7 @@ const ConnectCode = Mount.makeStream(
   (pre                , { playhead, instanceKey }, changes) =>
     Stream.callback                           ((queue) =>
       Effect.gen(function* () {
-        const host = (pre.closest("[data-lf-seat]")?.parentElement ??
-          pre.closest("lf-code"))               ;
+        const host = pre.closest("lf-code")               ;
         const interactive =
           pre.ownerDocument.documentElement.hasAttribute("data-lf-interactive");
         if (!interactive) {
@@ -518,6 +517,7 @@ export const Code = Html.component({
 
     return h.div
       .class("lf-code-frame")
+      .attr("data-lf-gen", "1")
       .children(
         h.pre
           .ref(Source)

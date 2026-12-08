@@ -24,7 +24,6 @@ import {
   scrolledBox,
   shownParts,
   shownWindow,
-  stuckShift,
 } from "../../dom/geometry.js";
 import {
   eachRenderedChild,
@@ -132,7 +131,7 @@ const OPAQUE = "img, svg, canvas, video, iframe, object, embed";
 const CONTROL = `:is(${TAB_STOP}, ${DIRECT_PRESSES}):not([${RUNTIME_PAINT_ATTRIBUTE.lentReachStop}])`;
 // Ring frames and reading regions borrow `--lf-focus-box` from a body child so the
 // frame wears the child's focus ring (surfaces.css); they are regions, not presses.
-const REGION_FRAME = ".lf-ring-frame, [data-lf-reading-role]";
+const REGION_FRAME = ".lf-ring-frame, [data-lf-reading-role], [data-lf-views]";
 
 // Every control that paints inside a shadow host: the rendered tree beneath it, through
 // its shadow trees and whatever their slots are assigned, forwarded slots included.
@@ -165,10 +164,7 @@ function drawnChildren(node      )         {
 // lays them out: a tall early sibling, such as a sidebar beside the rest, costs one more
 // child per band rather than every child before the band. A child with no box, such as
 // a `display: contents` wrapper, spans what it draws (`drawnSpan`), so it meets only
-// the bands that reach that. A sticky box is read where it is
-// drawn and where it stands in its own place (`stuckShift`), and meets a band either
-// reaches: the walk reads it at its own place unless it holds the target.
-
+// the bands that reach that.
 
 
 
@@ -181,8 +177,7 @@ function drawnChildren(node      )         {
 
 // What an element without a box of its own draws, as one span, or null where it draws
 // nothing: the parts it shows as (`eachShownPart`) less the runtime's surfaces, its
-// words by their line boxes, and each sticky part where it is drawn and where it stands
-// in its own place, as `childIndex` reads them.
+// words by their line boxes, and each element's box, as `childIndex` reads them.
 function drawnSpan(node         )             {
   const parts        = [];
   eachShownPart(
@@ -193,9 +188,7 @@ function drawnSpan(node         )             {
         if (box) parts.push(box);
         return;
       }
-      const box = part.getBoundingClientRect();
-      const shift = stuckShift(part);
-      parts.push(shift ? union([box, shifted(box, 0, shift)]) : box);
+      parts.push(part.getBoundingClientRect());
     },
     (child) => child.matches(SURFACES),
   );
@@ -222,23 +215,15 @@ function childIndex() {
       if (!(node instanceof Element) || node.matches(SURFACES)) continue;
       if (skipped(node)) continue;
       const box = node.getBoundingClientRect();
-      const shift = stuckShift(node);
       if (box.width || box.height) {
-        sized.push({
-          node,
-          order,
-          box,
-          lines: null,
-          span: shift ? union([box, shifted(box, 0, shift)]) : box,
-          shift,
-        });
+        sized.push({ node, order, box, lines: null, span: box });
         continue;
       }
       // A child that draws no box, such as a `display: contents` wrapper, stands where
       // what it draws stands, so it meets only the bands that reach that; one that draws
       // nothing meets none.
       const drawn = drawnSpan(node);
-      if (drawn) sized.push({ node, order, box, lines: null, span: drawn, shift });
+      if (drawn) sized.push({ node, order, box, lines: null, span: drawn });
     }
     sized.sort((a, b) => a.span.top - b.span.top);
     // A binary tree over the sorted children: leaf `leaves + i` holds child i's bottom,
@@ -311,21 +296,14 @@ function coverIn(
 ) {
   const cover        = [];
   const controls        = [];
-  const boxes                                            = [];
+  const boxes                                = [];
   const meets = (box     ) => box.bottom > band.top && box.top < band.bottom;
-  // What a sticky box holds is read where it is drawn and moved to the box's own place
-  // by `by`, the sum of the shifts of the sticky boxes around it (`stuckShift`), so its
-  // room is the same at every scroll. A sticky box holding the target moves with it, and
-  // is read where it is drawn.
-  const moved = (box     , by        ) => (by ? shifted(box, 0, by) : box);
-  const visit = (parent         , held                      , by        ) => {
-    const drawn = { top: band.top - by, bottom: band.bottom - by };
-    for (const child of children(parent, held, drawn)) {
+  const visit = (parent         , held                      ) => {
+    for (const child of children(parent, held, band)) {
       if (child.lines) {
         for (const line of child.lines) {
-          if (line.bottom <= drawn.top || line.top >= drawn.bottom) continue;
-          const clipped = clippedContents(line, parent, bands, stop);
-          const shown = clipped && moved(clipped, by);
+          if (line.bottom <= band.top || line.top >= band.bottom) continue;
+          const shown = clippedContents(line, parent, bands, stop);
           if (shown && shown.right - shown.left > 1 && shown.bottom - shown.top > 1)
             cover.push(shown);
         }
@@ -336,8 +314,7 @@ function coverIn(
       if (inWindow(node)) continue;
       const boxless = !box.width && !box.height;
       const holds = node !== target && renderedUnder(target, node);
-      const at = child.shift && !holds ? by + child.shift : by;
-      if (!boxless && !holds && node !== target) boxes.push({ node, box, by: at });
+      if (!boxless && !holds && node !== target) boxes.push({ node, box });
       const control = node.matches(CONTROL);
       // A shadow tree is read whole as cover unless the pin stands on its host: the
       // walk crosses the target's own tree, as it crosses those of the hosts holding it.
@@ -348,8 +325,7 @@ function coverIn(
         (sealed || node.matches(OPAQUE) || control) &&
         node.checkVisibility()
       ) {
-        const clipped = clippedRect(box, node, bands, stop);
-        const shown = clipped && moved(clipped, at);
+        const shown = clippedRect(box, node, bands, stop);
         if (shown) cover.push(shown);
         if (shown && control) {
           controls.push(shown);
@@ -373,9 +349,8 @@ function coverIn(
               if (!rect.width || !rect.height) continue;
               const faceBox = clippedRect(rect, face, bands, stop);
               if (!faceBox) continue;
-              const movedFace = moved(faceBox, by);
-              cover.push(movedFace);
-              controls.push(movedFace);
+              cover.push(faceBox);
+              controls.push(faceBox);
             }
           }
         }
@@ -384,7 +359,7 @@ function coverIn(
         for (const inner of node.shadowRoot ? controlsIn(node) : []) {
           if (!inner.checkVisibility()) continue;
           const part = clippedRect(inner.getBoundingClientRect(), inner, bands, stop);
-          if (part) controls.push(moved(part, at));
+          if (part) controls.push(part);
         }
         continue;
       }
@@ -396,28 +371,25 @@ function coverIn(
       // skipped content's layout (`skipped`).
       if (node instanceof HTMLDetailsElement && !node.open) {
         const summary = node.querySelector(":scope > summary");
-        if (summary) visit(node, () => [summary], at);
+        if (summary) visit(node, () => [summary]);
         continue;
       }
-      visit(node, () => drawnChildren(node), at);
+      visit(node, () => drawnChildren(node));
     }
   };
-  visit(root, () => drawnChildren(root), 0);
+  visit(root, () => drawnChildren(root));
   for (const box of standing)
     if (box.width && meets(box)) {
       cover.push(box);
       controls.push(box);
     }
   const beside = (seat     ) =>
-    boxes.some(({ node, box, by }) => {
-      if (
-        !overlaps(moved(box, by), seat) ||
-        getComputedStyle(node).display === "inline"
-      )
+    boxes.some(({ node, box }) => {
+      if (!overlaps(box, seat) || getComputedStyle(node).display === "inline")
         return false;
       if (renderedUnder(node, target) || !node.checkVisibility()) return false;
       const shown = clippedRect(box, node, bands, stop);
-      return shown !== null && overlaps(moved(shown, by), seat);
+      return shown !== null && overlaps(shown, seat);
     });
   return { cover, controls, beside };
 }
@@ -556,11 +528,26 @@ export function pinSeating(
           bottom: read.block.box.top + height,
         },
       };
+    const stop = read.scroller;
+    // Search within half the scroller's height of the target's top (or a passage's words),
+    // so a pin stands on screen with its subject and a tall target never walks its whole
+    // height on every pass.
+    const reach = (stop === pageScroller ? innerHeight : stop.clientHeight) / 2;
+    const partsTop = Math.min(home.top, ...parts.map((part) => part.top));
+    const partsBottom = Math.max(home.bottom, ...parts.map((part) => part.bottom));
+    const focusBottom = words ? partsBottom : home.bottom;
+    const floor = Math.min(partsBottom, focusBottom + reach);
     const spans = [home, ...parts, ...(block ? [block.home, ...block.parts] : [])];
     const around = height + GAP;
     const band = {
-      top: Math.min(...spans.map((box) => box.top)) - around,
-      bottom: Math.max(...spans.map((box) => box.bottom)) + around,
+      top: Math.max(
+        Math.min(...spans.map((box) => box.top)) - around,
+        partsTop - reach - around,
+      ),
+      bottom: Math.min(
+        Math.max(...spans.map((box) => box.bottom)) + around,
+        focusBottom + reach + around,
+      ),
     };
     entry.band = band;
     // Only what scrolls with the pin is read: on the page, all of it, what stands beside
@@ -569,7 +556,6 @@ export function pinSeating(
     // target up to it, and seat the pin differently at that scroll. So a pin on the
     // page reads nothing standing still in the window, and one in such a box reads only
     // that box, where the window shows it (`stillBox`).
-    const stop = read.scroller;
     const still = stillBox(target);
     const room = coverIn(
       still ?? (stop === pageScroller ? page : stop),
@@ -588,14 +574,8 @@ export function pinSeating(
         end !== undefined &&
         target instanceof HTMLElement &&
         getComputedStyle(target).display.startsWith("inline"));
-    const floor = Math.max(home.bottom, ...parts.map((part) => part.bottom));
-    // Only those wholly within half the scroller's height of the words, so the pin is on
-    // screen whenever its words stand mid-screen, though they are deep in a long
-    // paragraph or pane.
-    const reach = (stop === pageScroller ? innerHeight : stop.clientHeight) / 2;
     const near = (seat     ) =>
-      seat.top >= Math.min(...parts.map((part) => part.top)) - reach &&
-      seat.bottom <= Math.max(...parts.map((part) => part.bottom)) + reach;
+      seat.top >= partsTop - reach && seat.bottom <= partsBottom + reach;
     // The face's transparent reach already separates the ink from its target.
     // Seat the entire reach, and point the face toward the words.
     const marker = row.querySelector(".lf-margin-marker:not([hidden])");
@@ -622,7 +602,10 @@ export function pinSeating(
     };
     const seatsAt = (size        ) => {
       const space = { size, gap, inset, bounds };
-      const seats = seatsBy(parts, home, inline, Boolean(words), room, space);
+      const seats = seatsBy(parts, home, inline, Boolean(words), room, {
+        ...space,
+        floor,
+      });
       if (!block) return seats;
       const extra = seatsBy(block.parts, block.home, false, false, room, space);
       return {

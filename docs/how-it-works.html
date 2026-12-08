@@ -299,10 +299,9 @@ flowchart TD
               <a href="#browser-state">browser runtime</a>, in each tab that shows the
               page, and the page's server, a Python process. The server learns what the
               user did only from what a browser sends it. A widget deals only with the
-              runtime: the runtime sets the element's <code>state</code> property, and
-              the widget records what the user did by issuing <code>RecordAction</code>,
-              or <code>TakeBack</code> to withdraw it, which dispatches
-              <code>lf-action</code> or <code>lf-undo</code> on the element (<a
+              runtime: the runtime hands the widget its <code>state</code> as a prop,
+              and the widget records what the user did by issuing the Command
+              <code>RecordAction</code>, or <code>TakeBack</code> to withdraw it (<a
                 href="#widgets"
                 >Widgets</a
               >).
@@ -312,12 +311,12 @@ flowchart TD
                 <pre>
 sequenceDiagram
   accTitle: One pick, from the widget to the log and back
-  accDescr: The widget dispatches lf-action. Leaf's runtime sets the widget's state at once, so the pick shows, and posts the action to the page's server. The server validates it against the registry, appends it to events.jsonl and reads the markup and the log again. It answers with the recorded event and its new reading, and the runtime sets each widget's state from that reading.
+  accDescr: The widget issues RecordAction. Leaf's runtime sets the widget's state at once, so the pick shows, and posts the action to the page's server. The server validates it against the registry, appends it to events.jsonl and reads the markup and the log again. It answers with the recorded event and its new reading, and the runtime sets each widget's state from that reading.
   participant W as Widget
   participant R as Leaf's runtime
   participant S as Page's server
   participant L as events.jsonl
-  W-&gt;&gt;R: lf-action {verb, detail}
+  W-&gt;&gt;R: RecordAction {verb, detail}
   R--&gt;&gt;W: sets state: the pick shows
   R-&gt;&gt;S: POST /api/event
   Note over S: validates against the registry
@@ -6681,14 +6680,12 @@ flowchart LR
                 it before any code runs. Every widget’s tag starts with
                 <code>lf-</code>. The component is the code that draws the widget,
                 written with Effect UI, a UI library Leaf serves. The package’s module
-                passes it to Leaf’s <code>defineWidget</code>, which makes the tag a
-                <strong>custom element</strong>: a tag the browser runs a JavaScript
-                class for at each place a page uses it, and that class draws the
-                component there. Leaf drives the element from outside, as a script
-                drives any element on a web page. It sets <strong>properties</strong> on
-                the element, which are values assigned to the element object, as in
-                <code>element.state = …</code>, and the component receives each one as a
-                <strong>prop</strong>, an input its view draws from. The component asks
+                exports it through Leaf’s <code>defineWidget</code>, and Leaf mounts it
+                in the element at each place a page uses the tag. Leaf drives the
+                component from outside: it hands the component its
+                <strong>props</strong>, the inputs its view draws from, such as the
+                element’s attributes, the children the author wrote in it and its
+                <code>state</code>, what the user has chosen there. The component asks
                 Leaf to act, as when it records what the user did, by issuing a
                 <strong>Command</strong>, a request that one of Leaf’s services carries
                 out. A widget that draws nothing, such as a frame around what the page’s
@@ -6700,7 +6697,7 @@ flowchart LR
                   class="lf-drawing"
                   viewBox="0 0 360 412"
                   role="img"
-                  aria-label="The widget's element stands in the middle. Above it, Leaf's runtime sets properties on the element, and the component the element draws issues Commands to the runtime. Below it are the package's three files: the declaration describes the element, the module defines it and the stylesheet styles it. Leaf's server reads the declaration and runs no module. The module may use Leaf's functions and Leaf's elements, and the stylesheet uses Leaf's custom properties and classes."
+                  aria-label="The widget's element stands in the middle. Above it, Leaf's runtime passes props to the component the element holds, and the component issues Commands to the runtime. Below it are the package's three files: the declaration describes the element, the module draws it and the stylesheet styles it. Leaf's server reads the declaration and runs no module. The module may use Leaf's functions and Leaf's elements, and the stylesheet uses Leaf's custom properties and classes."
                 >
                   <defs>
                     <marker
@@ -6730,7 +6727,7 @@ flowchart LR
                       d="M30 48V126"
                       marker-end="url(#interface-tip)"
                     />
-                    <text class="strong" x="40" y="78">sets properties</text>
+                    <text class="strong" x="40" y="78">passes props</text>
                     <text class="mono" x="40" y="93">state</text>
                     <text x="40" y="108">what to draw</text>
                   </g>
@@ -6757,7 +6754,7 @@ flowchart LR
                       The widget’s element
                     </text>
                     <text x="180" y="161" text-anchor="middle">
-                      &lt;lf-verdict&gt;, which draws the component
+                      &lt;lf-verdict&gt;, where the component draws
                     </text>
                   </g>
                   <g id="drawing-declaration">
@@ -6781,7 +6778,7 @@ flowchart LR
                       d="M160 220V172"
                       marker-end="url(#interface-tip)"
                     />
-                    <text x="168" y="200">defines</text>
+                    <text x="168" y="200">draws</text>
                     <rect class="box" x="126" y="220" width="108" height="42" rx="4" />
                     <text class="strong" x="180" y="238" text-anchor="middle">
                       Module
@@ -7085,9 +7082,9 @@ export default defineWidget("lf-verdict", Verdict);
                   >
                   <lf-note at="15"
                     ><code>widgetProps</code> declares the <code>state</code> prop. Leaf
-                    sets <code>state</code> once the module has defined the element, and
-                    again each time the state changes, whether this tab, another tab,
-                    Undo or a new version of the page changed it.</lf-note
+                    passes <code>state</code> as it mounts the component, and again each
+                    time the state changes, whether this tab, another tab, Undo or a new
+                    version of the page changed it.</lf-note
                   >
                   <lf-note at="16"
                     >The Model holds what the user is doing in the widget, such as a
@@ -7114,16 +7111,16 @@ export default defineWidget("lf-verdict", Verdict);
                   <lf-note at="31"
                     >The view draws from the props each time they change.
                     <code>state</code> holds each declared verb’s state by name, here
-                    <code>decide</code>. On a page without Leaf it stays unset, so the
-                    view reads it with <code>?.</code> and draws no answer.</lf-note
+                    <code>decide</code>. It can be unset, so the view reads it with
+                    <code>?.</code> and draws no answer.</lf-note
                   >
                   <lf-note at="32"
-                    ><code>defineWidget</code> puts what the view draws in a box of its
-                    own inside the element, and a view returns one root, here the
-                    <code>div</code>. A rule on <code>lf-verdict</code> would lay out
-                    that <code>div</code>, not the buttons in it, so the view gives the
-                    <code>div</code> a class of the package’s own for the stylesheet to
-                    space them.</lf-note
+                    >Leaf puts what the view draws in a box of its own inside the
+                    element, and a view returns one root, here the <code>div</code>. A
+                    rule on <code>lf-verdict</code> would lay out that <code>div</code>,
+                    not the buttons in it, so the view gives the <code>div</code> a
+                    class of the package’s own for the stylesheet to space
+                    them.</lf-note
                   >
                   <lf-note at="36"
                     ><code>data-lf-part</code> marks each button as a part a user can
@@ -7148,10 +7145,10 @@ export default defineWidget("lf-verdict", Verdict);
                     lists what else a verb’s state holds.</lf-note
                   >
                   <lf-note at="46"
-                    ><code>defineWidget</code> makes <code>lf-verdict</code> a custom
-                    element that draws the component, and gives the component Leaf’s
-                    services, so its Commands reach the Leaf that serves the
-                    page.</lf-note
+                    ><code>defineWidget</code> hands Leaf the component for
+                    <code>lf-verdict</code>. Leaf mounts it in each
+                    <code>lf-verdict</code> element with Leaf’s services, so its
+                    Commands reach the Leaf that serves the page.</lf-note
                   >
                 </lf-code>
               </details>
@@ -7316,14 +7313,14 @@ lf-verdict .choices {
                   <tr id="principle-outside">
                     <th scope="row">Leaf drives widgets from outside</th>
                     <td>
-                      Components test without a page, degrade gracefully without Leaf,
-                      and can wrap third-party custom elements
+                      Components test without a page and can wrap third-party custom
+                      elements
                       <lf-gloss class="note-cue"
                         >How<span popover
-                          ><code>defineWidget</code> maps element properties to props
-                          and Commands to events. Third-party elements render inside
-                          <code>Html.customElement</code> so pages still write only the
-                          widget’s tag.</span
+                          >Leaf's seat passes the element's attributes, children and
+                          state to the component as props. Third-party elements render
+                          inside <code>Html.customElement</code> so pages still write
+                          only the widget’s tag.</span
                         ></lf-gloss
                       >
                     </td>
@@ -7384,10 +7381,10 @@ lf-verdict .choices {
                 </li>
                 <li id="growth-outside">
                   <strong>Can Leaf do it without the widget’s help?</strong> Work Leaf
-                  does in <code>defineWidget</code>, or as it sets each element’s
-                  properties and reads what the element states, holds for every widget
-                  with no code in the widget. Prefer it to a function each widget would
-                  call or a Command each would issue.
+                  does as it mounts each widget, hands it its props and reads what its
+                  element states, holds for every widget with no code in the widget.
+                  Prefer it to a function each widget would call or a Command each would
+                  issue.
                 </li>
                 <li id="growth-kind">
                   <strong>Which kind of need is it?</strong> It takes that kind’s form.

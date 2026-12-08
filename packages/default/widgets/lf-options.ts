@@ -633,6 +633,7 @@ export const Options = Html.component({
     };
 
     return h.div
+      .attr("data-lf-gen", "1")
       .style({ display: "contents" })
       .attr("data-lf-form", form)
       .onMount(Contribute({ keys: groupKeys(config, state, identities, faces) }))

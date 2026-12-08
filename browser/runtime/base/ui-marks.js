@@ -11,6 +11,24 @@ import {
   upFrom,
 } from "../lib/shadow-tree.js";
 
+const widgetHosts = new WeakSet         ();
+
+/** Register a mounted widget host `<tag>` so `generatedOver`, `passages`, and
+ *  `drawingWidget` recognize it without a wrapper element in the DOM. */
+export function registerWidgetHost(host         )       {
+  widgetHosts.add(host);
+}
+
+/** Unregister a widget host `<tag>` on unmount. */
+export function unregisterWidgetHost(host         )       {
+  widgetHosts.delete(host);
+}
+
+/** Whether `element` is a currently mounted widget host. */
+export function isWidgetHost(element         )          {
+  return widgetHosts.has(element);
+}
+
 // Which document an element is in is not a question about looks at all, so the class
 // `.lf-ui` doesn't answer it. The runtime's layer is one container, so a
 // widget inside a reply — markup the log carries, and no version — is exactly
@@ -150,9 +168,38 @@ export const frameOf = (node             ) => {
 };
 // The generated element `el` stands in, within `frame`: the nearest one marked
 // generated (`GENERATED`), unless an outlet holding the author's nodes stands nearer
-// (`AUTHORED`), which keeps the author's words what they are.
-export const generatedOver = (el         , frame                            ) =>
-  markedOver(el, GENERATED, `[${AUTHORED}]`, frame);
+// (`AUTHORED`), which keeps the author's words what they are. Inside a mounted widget
+// host (which draws directly into `<tag>` without a wrapper), any descendant neither
+// under `[data-lf-authored]` nor carrying authored `Source` (`lfSourceNode`) is also
+// widget-drawn, even when a widget omits `data-lf-gen`.
+export const generatedOver = (el         , frame                            ) => {
+  const marked = markedOver(el, GENERATED, `[${AUTHORED}]`, frame);
+  if (marked) return marked;
+  for (let a                 = el; a; a = upFrom(a)) {
+    if (a !== el && isWidgetHost(a)) return a;
+    if (a.hasAttribute(AUTHORED) || "lfSourceNode" in a) return null;
+    if (a === frame) return null;
+  }
+  return null;
+};
+
+// The generated element `node` stands in, within `frame` (`generatedOver` for elements,
+// plus direct non-whitespace text children of a mounted widget host `<tag>`, since
+// authored bare text placed via `drawSource` carries `<span data-lf-authored="text">`).
+export const generatedNode = (
+  node      ,
+  frame                            ,
+)                 => {
+  const el = holdingElement(node);
+  if (!el) return null;
+  const over = generatedOver(el, frame);
+  if (over) return over;
+  return node.nodeType === Node.TEXT_NODE &&
+    isWidgetHost(el) &&
+    /\S/.test((node        ).data)
+    ? el
+    : null;
+};
 
 /** Whether the author wrote `node`, within the frame it stands in, rather than Leaf or
  *  a widget drawing it. Every widget draws in the page's document, beside what the
@@ -160,5 +207,5 @@ export const generatedOver = (el         , frame                            ) =>
  *  from the document asks this of each. */
 export const authorWrote = (node      ) => {
   const el = holdingElement(node);
-  return el !== null && !generatedOver(el, frameOf(el));
+  return el !== null && !generatedNode(node, frameOf(el));
 };

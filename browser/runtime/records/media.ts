@@ -27,7 +27,26 @@
    An image opened from inside a popover, such as a draft's attachment in the page
    comment card, leaves that popover and its draft standing beneath the viewer
    (layer-stack.js, `showNativeLayer`). A queued close from an earlier opening leaves a
-   reopened viewer's image and focus intact. */
+   reopened viewer's image and focus intact.
+
+   Previous and Next step through the images the viewer opens, in reading order and
+   wrapping at the ends, and so do Left and Right while the image is at its fit. An
+   image on the page steps through the page's images, and one in a thread or a draft
+   through that thread's or draft's. An image the browser doesn't draw, such as one in
+   a closed disclosure, is skipped. So a pair's After follows its Before, and the
+   page's figures and the captures in its tables follow in the order the reader meets
+   them. Enlarged past its fit, an image pans under Left and Right instead, as
+   PhotoSwipe pans it. A step keeps the image on screen, with its caption and place,
+   until the next image has decoded, so the stage never stands empty between two
+   images, and a later press drops a step whose image hasn't shown. Closing the viewer
+   returns the user to the image on screen.
+
+   Each image the viewer shows takes a PhotoSwipe of its own, rather than a slide in
+   one PhotoSwipe that holds the whole walk. A slide needs its image's size before it
+   shows, which the viewer learns only by decoding the image, since an SVG may state
+   none, and a drawing has no URL until it is encoded. A slide whose image hasn't
+   loaded yet would show an empty stage, and the walk would have to follow the page
+   as revisions change it. */
 
 import { describeFailure } from "../lib/exception.js";
 import {
@@ -39,7 +58,7 @@ import {
 } from "../state/context.js";
 import { inBaseLayer } from "../base/base-layer.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { authorWrote } from "../base/ui-marks.js";
+import { MESSAGE_BODY, authorWrote, inUi } from "../base/ui-marks.js";
 import { watchArrivals } from "../dom/arrivals.js";
 import { PRESSES } from "../dom/control-selectors.js";
 import { handBack, closeLayer, openLayer, openerOf } from "../dom/focus-layers.js";
@@ -47,20 +66,23 @@ import { focusDestination, focused } from "../dom/focus.js";
 import { claimReachStop, releaseReachStop } from "../dom/reach.js";
 import { closeControl } from "../dom/widget-elements.js";
 import { offer, offerAction } from "../lib/controls.js";
+import { cycledRow } from "../dom/keyboard/bindings.js";
 import { pageScope } from "../dom/keyboard/register.js";
 import { keys } from "../dom/keyboard/scopes.js";
 import { nativeLayers, showNativeLayer, closeNativeLayer } from "../dom/layer-stack.js";
 import { keeps, keepsHidden, keepsText } from "../lib/keeps.js";
-import { closestAcross } from "../lib/shadow-tree.js";
+import { byRenderedOrder, closestAcross } from "../lib/shadow-tree.js";
 import { setChildren } from "../dom/dom-children.js";
 import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
 import { pageQueryAll, says } from "../readings/passages.js";
 import { plainPress } from "../lib/keys.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { createStateAtom, readAtom } from "../base/state-atom.js";
+import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { holdRendering } from "../base/rendering.js";
 import { documentChangesAtom } from "../state/semantic-state.js";
+import { pageFiling } from "./thread/placement.js";
+import { THREAD } from "./thread/selectors.js";
 import { Effect, Exit } from "/vendor/effect-ui.js";
 import type PhotoSwipe from "/vendor/photoswipe.esm.js";
 
@@ -148,6 +170,29 @@ const viewerOriginal = offer(
 viewerOriginal.target = "_blank";
 viewerOriginal.rel = "noopener";
 
+// Where the open image stands among those a step reaches, between the presses that
+// step, which the head shows while there is more than one. The place holds the room of
+// its widest count, so neither press moves as the count changes, and says "2/8", as a
+// thread card's head does, since " of " left a phone's head no room for its title. A
+// listener hears each step's image and place from a live region inside the dialog,
+// since the modal hides Leaf's page-wide one.
+const viewerPrevious = offerAction("symbol", "lf-media-viewer-step", "Previous image", {
+  action: "previous",
+});
+const viewerNext = offerAction("symbol", "lf-media-viewer-step", "Next image", {
+  action: "next",
+});
+const viewerPlaceWords = document.createElement("span");
+const viewerPlace = document.createElement("span");
+viewerPlace.className = "lf-media-viewer-place";
+viewerPlace.append(viewerPlaceWords);
+const viewerSteps = document.createElement("div");
+viewerSteps.className = "lf-media-viewer-steps";
+viewerSteps.append(viewerPrevious, viewerPlace, viewerNext);
+const viewerSaid = document.createElement("span");
+viewerSaid.className = "lf-quiet";
+viewerSaid.setAttribute("aria-live", "polite");
+
 const viewerActions = document.createElement("div");
 viewerActions.className = "lf-media-viewer-actions";
 const viewerHead = document.createElement("div");
@@ -173,15 +218,19 @@ const stageSays = (words: string) =>
     Object.assign(document.createElement("p"), { textContent: words }),
   );
 
+// The open image's PhotoSwipe, whether a press of zoom would change what it shows,
+// whether the image pans under the arrows, as PhotoSwipe's keys read it
+// (`isPannable`), and what the image on screen was opened from, which the viewer's
+// rows read through `get`. Its opening, its preparation and its zoom events write them.
+const inspector = createStateAtom<PhotoSwipe | null>(null);
+const zoomable = createStateAtom(false);
+const pannable = createStateAtom(false);
+const shown = createStateAtom<Element | null>(null);
+
 function showZoom(enlarged: boolean) {
   keepsText(viewerZoom, enlarged ? "Fit" : "100%");
   keeps(viewerZoom, "aria-label", enlarged ? "Fit image" : "Zoom to actual size");
 }
-
-// The open image's PhotoSwipe, and whether a press of zoom would change what it shows,
-// which the viewer's rows read through `get`. Its preparation and its zoom events write them.
-const inspector = createStateAtom<PhotoSwipe | null>(null);
-const zoomable = createStateAtom(false);
 const setZoomable = (next: boolean) => {
   zoomable.set(next);
   keeps(viewerZoom, "aria-disabled", next ? null : "true");
@@ -196,7 +245,12 @@ const readZoom = (slide: PhotoSwipe["currSlide"]) =>
     ),
   );
 let loading: Promise<typeof PhotoSwipe> | null = null;
-let stopPreview: (() => void) | null = null;
+// The opening whose image is on screen, and a step's opening until its image shows.
+let showing: (() => void) | null = null;
+let preparing: (() => void) | null = null;
+// The image the last press asked for, from which the next step counts, even before it
+// shows.
+let requested: Element | null = null;
 
 function imageTools() {
   if (!loading) {
@@ -218,6 +272,7 @@ function imageTools() {
 function presentViewer(model: { url: string } | null) {
   if (model) keeps(viewerOriginal, "href", model.url);
   setChildren(viewerActions, [
+    viewerSteps,
     ...(model ? [viewerOriginal] : []),
     viewerZoom,
     viewerClose,
@@ -229,7 +284,7 @@ mediaViewer.id = "lf-media-viewer";
 mediaViewer.className = "lf-ui lf-media-viewer";
 mediaViewer.setAttribute("closedby", "any");
 mediaViewer.setAttribute("aria-labelledby", "lf-media-viewer-title");
-mediaViewer.append(viewerHead, stage, caption);
+mediaViewer.append(viewerHead, stage, caption, viewerSaid);
 presentViewer(null);
 
 const closeViewer = () => closeLayer(() => closeNativeLayer(mediaViewer));
@@ -237,6 +292,10 @@ viewerClose.addEventListener("click", closeViewer);
 viewerZoom.addEventListener("click", () => {
   if (zoomable.peek()) inspector.peek()?.toggleZoom();
 });
+viewerPrevious.addEventListener("click", () => step(-1));
+viewerNext.addEventListener("click", () => step(1));
+// Left and Right step while the image stands at its fit, and pan it once enlarged.
+const steps = (get: AtomRead) => !get(pannable.atom) && get(gallery).length > 1;
 
 keys(
   mediaViewer,
@@ -256,11 +315,25 @@ keys(
       when: (get) => get(zoomable.atom),
     },
     {
+      id: "image.previous",
+      keys: ["ArrowLeft"],
+      title: "previous image",
+      control: viewerPrevious,
+      when: steps,
+    },
+    {
+      id: "image.next",
+      keys: ["ArrowRight"],
+      title: "next image",
+      control: viewerNext,
+      when: steps,
+    },
+    {
       id: "image.pan",
       keys: ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"],
       title: "pan image",
       repeat: true,
-      when: (get) => Boolean(get(inspector.atom)),
+      when: (get) => get(pannable.atom),
       // PhotoSwipe owns the native key's directional panning.
     },
   ],
@@ -304,15 +377,128 @@ const cellHeads = (from: Element) => {
 };
 
 function retirePreview() {
-  stopPreview?.();
-  stopPreview = null;
+  preparing?.();
+  showing?.();
+  preparing = showing = null;
 }
+
+// What a press opens the viewer from: an inspection press a message or a draft draws,
+// a link to its own image, or a standalone image.
+const INSPECTS =
+  ".lf-media-open[data-lf-media-url], .lf-media-open[data-lf-media-canvas]";
+const OPENS = `${INSPECTS}, a[href]:has(img), img[src]`;
+
+// What the viewer shows for a press on `el`, or null where the press keeps its own
+// meaning, as a link to another destination does.
+const openingOf = (
+  el: Element,
+): { source: string | HTMLCanvasElement; alt: string } | null => {
+  if (el.matches(INSPECTS)) {
+    const source =
+      (el.hasAttribute("data-lf-media-canvas") && el.querySelector("canvas")) ||
+      el.getAttribute("data-lf-media-url");
+    if (!source) throw new Error("Image inspection needs a canvas or image URL");
+    return {
+      source,
+      alt:
+        el.getAttribute("data-lf-media-alt") || el.querySelector("img")?.alt || "Image",
+    };
+  }
+  if (el instanceof HTMLAnchorElement) {
+    // Only an image link to its own file opens inspection.
+    const image = el.querySelector("img");
+    return image &&
+      !el.hasAttribute("download") &&
+      (el.href === image.src || el.href === image.currentSrc)
+      ? { source: el.href, alt: image.alt || "Image" }
+      : null;
+  }
+  return isZoomableImage(el)
+    ? { source: el.currentSrc || el.src, alt: el.alt || "Image" }
+    : null;
+};
+
+// Where `el` opens the viewer from: the page, or the one thread or draft it stands in,
+// so a thread drawn twice, on the page and in the panel, steps within the copy the
+// reader opened. A message's body reads as its writer's words, but stands in Leaf's.
+const DRAFT_MEDIA = ".lf-composer-media";
+const surfaceOf = (el: Element) =>
+  !inUi(el) && !closestAcross(el, MESSAGE_BODY)
+    ? document
+    : closestAcross(el, `${THREAD}, ${DRAFT_MEDIA}`);
+
+// Whether the browser draws what a press on `el` shows: its picture, since a link may
+// draw no box of its own around one.
+const drawn = (el: Element) =>
+  (el instanceof HTMLImageElement
+    ? el
+    : (el.querySelector("img, canvas") ?? el)
+  ).checkVisibility({ visibilityProperty: true });
+
+// The images a step from `from` reaches, in reading order: each the viewer opens from
+// where `from` stands that the browser draws. An image no such reading finds, as in a
+// shadow tree Leaf doesn't read, stands alone, and one a revision took off the page
+// steps back into the page's.
+const stepsFrom = (from: Element) => {
+  const surface = surfaceOf(from);
+  if (!surface) return [from];
+  const all = byRenderedOrder(
+    pageQueryAll(OPENS).filter(
+      (el) => surfaceOf(el) === surface && openingOf(el) !== null && drawn(el),
+    ),
+    (el) => el,
+  );
+  return from.isConnected && !all.includes(from) ? [from] : all;
+};
+
+// The images a step from the one on screen reaches, read once each time the page or
+// the image on screen changes, for the count, the rows and the step alike.
+const gallery = pageFiling((get) => {
+  const from = get(shown.atom);
+  return from ? stepsFrom(from) : [];
+});
+
+// The head's place among those images, while there is more than one, and its words
+// for a listener.
+function paintPlace() {
+  const all = readAtom(gallery);
+  const at = all.indexOf(shown.peek()!) + 1;
+  keepsHidden(viewerSteps, all.length < 2);
+  keepsText(viewerPlaceWords, at ? `${at}/${all.length}` : "");
+  keeps(viewerPlace, "data-lf-room", `${all.length}/${all.length}`);
+  return at && all.length > 1 ? `Image ${at} of ${all.length}` : "";
+}
+documentRuntime.registry.subscribe(gallery, () => {
+  if (shown.peek()) paintPlace();
+});
+
+// Opens the image `by` steps from the one last asked for, wrapping at the ends; from
+// an image a revision replaced, it enters at the first or the last.
+function step(by: 1 | -1) {
+  const from = requested ?? shown.peek();
+  if (!from) return;
+  const to = cycledRow(readAtom(gallery), from, by);
+  if (to && to !== from) open(to);
+}
+
+// A step's opening: what its head says once its image can show, and the hand-over
+// that retires the opening on screen once it does.
+type Replacing = {
+  readonly present: (url: string | null) => void;
+  readonly shows: () => void;
+};
 
 // Only the opening that owns this fiber can continue past encoding or decoding.
 const preparePreview = Effect.fnUntraced(function* (
   source: string | HTMLCanvasElement,
   alt: string,
+  replacing: Replacing | null,
 ) {
+  // A step that can't show its image says why in the place of the one before.
+  const fallsShort = (url: string | null) => {
+    replacing?.present(url);
+    replacing?.shows();
+  };
   let url: string;
   if (source instanceof HTMLCanvasElement) {
     const blob = yield* Effect.tryPromise({
@@ -328,6 +514,7 @@ const preparePreview = Effect.fnUntraced(function* (
     }).pipe(
       Effect.catch((message) =>
         Effect.sync(() => {
+          fallsShort(null);
           stageSays(`Image preview unavailable: ${message}.`);
           return null;
         }),
@@ -338,20 +525,25 @@ const preparePreview = Effect.fnUntraced(function* (
       Effect.sync(() => URL.createObjectURL(blob)),
       (temporaryUrl) => Effect.sync(() => URL.revokeObjectURL(temporaryUrl)),
     );
-    presentViewer({ url });
+    if (!replacing) presentViewer({ url });
   } else url = source;
 
   const probe = Object.assign(document.createElement("img"), { src: url, alt: "" });
   const probing = document.createElement("span");
   probing.className = "lf-media-viewer-probe";
   probing.append(probe);
-  stage.replaceChildren(probing);
+  // The probe stands in the stage while it holds no image, which the stage's backdrop
+  // then stands in for (chrome.css), and beside a step's standing image otherwise.
+  if (replacing) mediaViewer.append(probing);
+  else stage.replaceChildren(probing);
+  yield* Effect.addFinalizer(() => Effect.sync(() => probing.remove()));
   const tools = yield* Effect.tryPromise({
     try: () => Promise.all([imageTools(), probe.decode()]),
     catch: describeFailure,
   }).pipe(
     Effect.catch((message) =>
       Effect.sync(() => {
+        fallsShort(url);
         keepsText(
           caption,
           `Image preview unavailable: ${message}. Open Original to see the file.`,
@@ -375,7 +567,9 @@ const preparePreview = Effect.fnUntraced(function* (
     probe.getBoundingClientRect().width > 1
       ? { width, height }
       : { width: width * cover, height: height * cover };
-  stage.replaceChildren();
+  // The head's words first, since they size the stage the image fits.
+  replacing?.present(url);
+  probing.remove();
   const current = new PhotoSwipe({
     dataSource: [{ src: url, alt, ...size }],
     appendToEl: mediaViewer,
@@ -407,8 +601,11 @@ const preparePreview = Effect.fnUntraced(function* (
   });
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {
-      inspector.set(null);
-      setZoomable(false);
+      // A step's image has already taken the inspector over.
+      if (inspector.peek() === current) {
+        inspector.set(null);
+        setZoomable(false);
+      }
       // PhotoSwipe also signals close when Leaf disposes it. Remove that callback
       // before destruction, and leave an in-progress PhotoSwipe close to itself.
       current.off("close", closeViewer);
@@ -434,6 +631,7 @@ const preparePreview = Effect.fnUntraced(function* (
   current.on("close", closeViewer);
   current.on("zoomPanUpdate", ({ slide }) => {
     showZoom(slide.currZoomLevel > slide.zoomLevels.initial + 0.01);
+    pannable.set(slide.isPannable());
     readZoom(slide);
   });
   current.init();
@@ -443,38 +641,70 @@ const preparePreview = Effect.fnUntraced(function* (
   root.removeAttribute("role");
   root.removeAttribute("aria-modal");
   readZoom(current.currSlide);
+  // Both stand only within this task, so no frame shows the stage between them.
+  replacing?.shows();
 });
 
-const open = (source: string | HTMLCanvasElement, alt: string, from: Element) => {
-  retirePreview();
+const open = (from: Element, opening = openingOf(from)) => {
+  if (!opening) return;
+  const { source, alt } = opening;
   const canvas = source instanceof HTMLCanvasElement;
-  openLayer(mediaViewer, from);
-  presentViewer(canvas ? null : { url: source });
-  if (canvas) stageSays("Preparing image…");
-  else stage.replaceChildren();
+  // An image on screen stands until the next can take its place, and a step not yet
+  // shown gives way to a later one.
+  const stepping = mediaViewer.open && inspector.peek() !== null;
+  if (stepping) preparing?.();
+  else retirePreview();
+  preparing = null;
+  requested = from;
   const figureCaption = from.closest("figure")?.querySelector("figcaption");
   const description =
     from.getAttribute("data-lf-media-caption") ||
     (figureCaption && says(figureCaption)) ||
     cellHeads(from);
-  keepsText(caption, description);
-  keepsHidden(caption, !description);
-  showZoom(false);
-  if (!mediaViewer.open) showNativeLayer(mediaViewer, { source: from });
-  focusDestination(viewerClose, "move");
+  // The head, the return target and the place follow the image on screen.
+  const present = (url: string | null) => {
+    openLayer(mediaViewer, from);
+    shown.set(from);
+    const place = paintPlace();
+    presentViewer(url === null ? null : { url });
+    keepsText(caption, description);
+    keepsHidden(caption, !description);
+    showZoom(false);
+    pannable.set(false);
+    if (stepping)
+      keepsText(viewerSaid, [place, description || alt].filter(Boolean).join(": "));
+  };
+  if (!stepping) {
+    present(canvas ? null : source);
+    if (canvas) stageSays("Preparing image…");
+    else stage.replaceChildren();
+  }
+  if (!mediaViewer.open) {
+    showNativeLayer(mediaViewer, { source: from });
+    focusDestination(viewerClose, "move");
+  }
   if (!mediaViewer.open) return;
+  let stop = () => {};
+  const shows = () => {
+    if (preparing === stop) preparing = null;
+    const before = showing;
+    showing = stop;
+    before?.();
+  };
   // A painted image still owns its renderer and URL. Only preparation holds rendering.
-  stopPreview = documentRuntime.fork(
+  stop = documentRuntime.fork(
     Effect.scoped(
       Effect.acquireUseRelease(
         Effect.sync(holdRendering),
-        () => preparePreview(source, alt),
+        () => preparePreview(source, alt, stepping ? { present, shows } : null),
         (release, exit) =>
           Effect.sync(() => release(Exit.hasInterrupts(exit) ? "cancel" : "settle")),
       ).pipe(Effect.andThen(Effect.never)),
     ),
     "image preview",
   );
+  if (stepping) preparing = stop;
+  else showing = stop;
 };
 
 // The native close announcement precedes the queued focus return. Retire the
@@ -489,13 +719,15 @@ mediaViewer.addEventListener("close", () => {
   closeLayer(
     () => {
       stage.replaceChildren();
+      requested = null;
+      shown.set(null);
+      paintPlace();
+      keepsText(viewerSaid, "");
       presentViewer(null);
     },
     origin && (() => handBack(origin)),
   );
 });
-const openImage = (image: HTMLImageElement) =>
-  open(image.currentSrc || image.src, image.alt || "Image", image);
 
 /** Give standalone `/media/…` images keyboard reach (`tabindex="0"` and Enter to open
  * the media viewer) and paint `data-lf-media-zoom` while keeping native `img` role. */
@@ -540,7 +772,7 @@ export function watchMediaImages() {
         touch: false,
         run: () => {
           const image = imageOn(focused(readAtom));
-          if (image) openImage(image);
+          if (image) open(image);
         },
       },
     ],
@@ -553,47 +785,17 @@ document.addEventListener("click", (event) => {
   if (event.defaultPrevented || !plainPress(event) || !mediaViewer.isConnected) return;
   // The path ends at the document and the window, and an element whose id is
   // `matches` puts an object at `window.matches`, so only elements are asked.
-  const path = event.composedPath();
-  const trigger = path.find(
-    (node): node is Element =>
-      node instanceof Element &&
-      node.matches(
-        ".lf-media-open[data-lf-media-url], .lf-media-open[data-lf-media-canvas]",
-      ),
-  );
-  const link = path.find((node) => node instanceof HTMLAnchorElement);
-  const image = link?.querySelector("img");
-  // Only an image link to its own file opens inspection; other links keep their destination.
-  const imageLink =
-    link &&
-    image &&
-    !link.hasAttribute("download") &&
-    (link.href === image.src || link.href === image.currentSrc);
-  if (!trigger && !link) {
-    const standalone = path.find((node): node is HTMLImageElement =>
-      isZoomableImage(node),
-    );
-    if (!standalone) return;
-    event.preventDefault();
-    openImage(standalone);
-    return;
-  }
-  const origin = trigger ?? (link && imageLink ? link : null);
-  if (!origin) return;
-  const canvas = trigger?.hasAttribute("data-lf-media-canvas")
-    ? trigger.querySelector("canvas")
-    : null;
-  const source =
-    canvas ||
-    trigger?.getAttribute("data-lf-media-url") ||
-    (link && imageLink ? link.href : null);
-  if (!source) throw new Error("Image inspection needs a canvas or image URL");
+  const path = event
+    .composedPath()
+    .filter((node): node is Element => node instanceof Element);
+  // An inspection press, else a link, which keeps its destination unless it leads to
+  // its own image, else a standalone image.
+  const origin =
+    path.find((node) => node.matches(INSPECTS)) ??
+    path.find((node) => node instanceof HTMLAnchorElement) ??
+    path.find(isZoomableImage);
+  const opening = origin && openingOf(origin);
+  if (!opening) return;
   event.preventDefault();
-  open(
-    source,
-    trigger?.getAttribute("data-lf-media-alt") ||
-      (trigger?.querySelector("img") || image)?.alt ||
-      "Image",
-    origin,
-  );
+  open(origin, opening);
 });

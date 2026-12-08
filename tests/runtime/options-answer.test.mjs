@@ -15,7 +15,9 @@ test("a choice names the picks its markup and its state hold, and none it can't 
     '<lf-option id="ship-friday" label="Ship Friday"><strong>Ship Friday</strong> before the freeze</lf-option>' +
     '<lf-option id="ship-wait" label="Wait a week"><strong>Wait a week</strong></lf-option>' +
     "</lf-options>";
-  const [group] = walkSource(template.content, { allowHyphenated: true });
+  const [group] = walkSource(template.content, {
+    declarations: { "lf-options": undefined, "lf-option": undefined },
+  });
   assert.ok(group);
   const { answerWords } = widgetMeta("lf-options");
   assert.equal(

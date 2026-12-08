@@ -93,8 +93,10 @@ def test_the_add_field_previews_the_option_it_will_make(browser, serve):
     assert same_face(field.evaluate(typography), option.evaluate(typography))
     option_text_x = option.evaluate(
         """el => {
-             const text = [...el.querySelector('[data-lf-authored]').childNodes].find(
-               n => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
+             const text =
+               el.querySelector(':scope > [data-lf-authored="text"]')?.firstChild ??
+               [...el.childNodes].find(
+                 n => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
              const range = document.createRange();
              range.selectNodeContents(text);
              return range.getBoundingClientRect().x;

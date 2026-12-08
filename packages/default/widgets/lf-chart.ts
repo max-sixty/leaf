@@ -151,7 +151,8 @@ function followFocus(
       if (!signal.aborted && host.matches(":focus-visible"))
         send(Message.Focused({ step }));
     });
-  // A plain exported page has no interactive runtime to load.
+  // A page whose startup failed (prepaint took `data-lf-interactive` off the root) may
+  // lack the runtime this would load, so the chart follows native focus there.
   if (!host.ownerDocument.documentElement.hasAttribute("data-lf-interactive")) {
     host.addEventListener("focus", () => focus(false), { signal });
     return Effect.void;
@@ -708,9 +709,10 @@ export const Chart = Html.component({
     const commands = rows(info);
     return commands.length
       ? h.div
+          .attr("data-lf-gen", "1")
           .onMount(Contribute({ keys: { title: "On a chart", rows: commands } }))
           .children(drawing)
-      : h.div.children(drawing);
+      : h.div.attr("data-lf-gen", "1").children(drawing);
   },
 });
 

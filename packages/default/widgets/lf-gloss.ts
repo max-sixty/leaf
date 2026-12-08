@@ -1,9 +1,9 @@
 /* lf-gloss: a brief explanation at the phrase that needs it.
  *
- * The authored phrase and its popover card are drawn inside `[data-lf-authored]` via
- * `drawSource`, so the user selects, quotes and comments on the explanation as on the
- * phrase, and print places the explanation after the phrase. A gloss with no popover
- * child draws the phrase alone.
+ * The authored phrase and its popover card are drawn directly inside `<lf-gloss>` via
+ * `Contents` and `drawSource`, so the user selects, quotes and comments on the
+ * explanation as on the phrase, and print places the explanation after the phrase. A
+ * gloss with no popover child draws the phrase alone.
  *
  * Pointing reads; pressing acts. A pointer resting on the phrase, keyboard focus on it
  * and a finger holding it read the explanation as the phrase's preview (`lfPreview`).
@@ -13,9 +13,8 @@
  * its description is the card.
  *
  * Single-tree Effect UI: `Gloss` parses `props.children` (`SourceNode[]`) for the phrase
- * and `[popover]` card, sets `.lf-gloss-popover lf-popover` and `role="note"` on the card
- * declaratively via `drawSource`, and keeps `data-lf-away` on its inner `.lf-gloss-wrap`
- * wrapper rather than mutating `<lf-gloss>`. */
+ * and `[popover]` card, setting `.lf-gloss-popover lf-popover`, `role="note"`, and
+ * `data-lf-away` on the card declaratively via `drawSource`. */
 import {
   Command,
   Effect,
@@ -39,6 +38,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { aimedAt, named, readAtom, says } from "/runtime/widget-api.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
+import { contents } from "/runtime/lib/effect-helpers.js";
 
 const Message = UiSchema.TaggedEnum({
   Pressed: { startedOpen: Schema.Boolean },
@@ -74,11 +74,9 @@ function parseGloss(children: readonly SourceNode[] | undefined) {
   return { card, phrase, words };
 }
 
-// The author's card inside the wrapper that drew `mark`.
+// The author's popover card drawn beside `mark` inside the `<lf-gloss>` host.
 const cardBeside = (mark: Element) =>
-  mark
-    .closest(".lf-gloss-wrap")
-    ?.querySelector<HTMLElement>("[data-lf-authored] > [popover]") ?? null;
+  mark.closest("lf-gloss")?.querySelector<HTMLElement>(":scope > [popover]") ?? null;
 
 // The phrase's proxy, beside which the press's Command finds the card.
 const MarkRef = Html.ref("Gloss.mark", "button");
@@ -223,37 +221,29 @@ export const Gloss = Html.component({
   view: (h, { open, away }) => {
     const children = h.props.children ?? [];
     const { card, phrase, words } = parseGloss(children);
-    const authored = h.span
-      .attr("data-lf-authored", "")
-      .style({ display: "contents" })
-      .children(
-        children.map((node) => {
-          if (node === card) {
-            return drawSource(h, node, {
-              attrs: {
-                class: cardClass(node.attrs.class),
-                role: node.attrs.role ?? "note",
-              },
-            });
-          }
-          return drawSource(h, node);
-        }),
-      );
-    return h.span
-      .class("lf-gloss-wrap")
-      .style({ display: "contents" })
-      .attr("data-lf-away", away ? "" : undefined)
-      .children(
-        card && words !== null
-          ? h.button
-              .ref(MarkRef)
-              .attrs(pressAttributes("proxy", "lf-gloss-mark"))
-              .attr("aria-label", `Explain “${phrase}”`)
-              .attr("aria-expanded", open ? "true" : "false")
-              .onMount(Card({ phrase, words, cardKey: card.key }))
-          : null,
-        authored,
-      );
+    const rendered = children.map((node) => {
+      if (node === card) {
+        return drawSource(h, node, {
+          attrs: {
+            class: cardClass(node.attrs.class),
+            role: node.attrs.role ?? "note",
+            "data-lf-away": away ? "" : undefined,
+          },
+        });
+      }
+      return drawSource(h, node);
+    });
+    return contents(h, [
+      card && words !== null
+        ? h.button
+            .ref(MarkRef)
+            .attrs(pressAttributes("proxy", "lf-gloss-mark"))
+            .attr("aria-label", `Explain “${phrase}”`)
+            .attr("aria-expanded", open ? "true" : "false")
+            .onMount(Card({ phrase, words, cardKey: card.key }))
+        : null,
+      ...rendered,
+    ]);
   },
 });
 

@@ -55,9 +55,9 @@ def test_sample_upgrade_does_not_wait_for_child_saved_state(
     holding(page, held, 1, "the child's unanswered saved-state read")
     expect(page.locator("body")).to_have_attribute("data-lf-upgraded", "1")
     sample = page.locator("#practice")
-    expect(
-        sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
-    ).to_have_attribute("data-lf-load-state", "ready")
+    expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     child = sample.locator("iframe").element_handle().content_frame()
     expect(child.locator("body")).to_have_attribute("data-lf-upgraded", "1")
     expect(child.locator("html")).not_to_have_attribute("inert")
@@ -240,9 +240,9 @@ document.querySelector('#popup').addEventListener('click', () => {
     child.wait_for_function(
         "document.body?.hasAttribute('data-lf-presented')", timeout=HANDOVER_DEADLINE_MS
     )
-    expect(
-        sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
-    ).to_have_attribute("data-lf-load-state", "ready")
+    expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     initial = sample_records(page, serve, wait_phase="loaded")
     assert {row["phase"] for row in initial} == {
         "queued",
@@ -286,9 +286,9 @@ document.querySelector('#popup').addEventListener('click', () => {
         child.locator("#popup").click()
     popup.value.close()
     nested = child.locator("#nested")
-    expect(
-        nested.locator(":scope > [data-lf-seat] > .lf-sample-shell")
-    ).to_have_attribute("data-lf-load-state", "ready")
+    expect(nested.locator(":scope > .lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     grandchild = nested.locator("iframe").element_handle().content_frame()
     expect(grandchild.locator("h1")).to_have_text("Nested page")
     child_records = interaction_records(page, serve.page_dir, document=child)
@@ -321,9 +321,9 @@ document.querySelector('#popup').addEventListener('click', () => {
     child.wait_for_function("document.body?.hasAttribute('data-lf-presented')")
     expect(child.locator("h1").first).to_have_text("Practice page")
     child.wait_for_function("!!window.nativeXhr")
-    expect(
-        sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
-    ).to_have_attribute("data-lf-load-state", "ready")
+    expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     assert child.evaluate("nativeXhr()")["status"] == 200
     assert child.evaluate("""async () => {
       const state = await (await fetch('api/state')).json();
@@ -380,9 +380,9 @@ def test_reload_swap_retires_pending_sample_faults(browser, serve):
         ),
     )
     sample = page.locator("#practice")
-    expect(
-        sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
-    ).to_have_attribute("data-lf-load-state", "ready")
+    expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     child = sample.locator("iframe").element_handle().content_frame()
     document_url = child.url
     stylesheets = []
@@ -408,9 +408,9 @@ def test_reload_swap_retires_pending_sample_faults(browser, serve):
     with child.expect_navigation(wait_until="domcontentloaded"):
         destination[0].continue_()
     page.unroute(document_url)
-    expect(
-        sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
-    ).to_have_attribute("data-lf-load-state", "ready")
+    expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     expect(child.locator("body")).to_have_attribute("data-lf-presented", "1")
     expect(child.get_by_role("heading", name="Practice", exact=True)).to_be_visible()
     records = sample_records(page, serve)
@@ -451,9 +451,9 @@ def test_sample_document_without_bootstrap_retires_and_can_reset(
     expect(sample.locator(".lf-sample-status")).to_have_text(
         "The sample document did not start Leaf"
     )
-    expect(
-        sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
-    ).to_have_attribute("data-lf-load-state", "failed")
+    expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "failed"
+    )
     reset = sample.get_by_role("button", name="Reset", exact=True)
     expect(reset).to_be_enabled()
     assert page.request.get(failed_url + "api/state").status == 404
@@ -472,9 +472,9 @@ def test_sample_document_without_bootstrap_retires_and_can_reset(
     assert records[5]["reason"] == "failure"
     page.unroute(navigation)
     reset.click()
-    expect(
-        sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
-    ).to_have_attribute("data-lf-load-state", "ready")
+    expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     expect(sample.frame_locator("iframe").get_by_role("heading")).to_have_text(
         "Practice"
     )
@@ -522,9 +522,9 @@ def test_sample_native_departure_keeps_destination_and_reset(
         ),
     )
     sample = page.locator("#practice")
-    expect(
-        sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
-    ).to_have_attribute("data-lf-load-state", "ready")
+    expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     child = sample.locator("iframe").element_handle().content_frame()
     previous = child.url
     child.evaluate("""async () => {
@@ -569,9 +569,9 @@ def test_sample_native_departure_keeps_destination_and_reset(
         row["document"] for row in departed_records if row["phase"] == "upgraded"
     )
     # The external document has no Leaf load state or thread target.
-    expect(
-        sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
-    ).to_have_attribute("data-lf-load-state", "idle")
+    expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "idle"
+    )
     sample.evaluate(
         """sample => sample.dispatchEvent(new CommandEvent('command', {
           command: '--show-thread',
@@ -584,9 +584,9 @@ def test_sample_native_departure_keeps_destination_and_reset(
     expect(child.get_by_role("heading")).to_have_text("External reference")
     sample.get_by_role("button", name="Return to page", exact=True).click()
     reset.click()
-    expect(
-        sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
-    ).to_have_attribute("data-lf-load-state", "ready")
+    expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     expect(sample.frame_locator("iframe").get_by_role("heading")).to_have_text(
         "Practice page"
     )

@@ -251,6 +251,23 @@
         node === node.ownerDocument.body &&
         (booted = true);
     })(),
+    // On a plain host page (without Leaf's `#lf-source` body mount), each portable
+    // `lf-*` custom element performs the same one-time Effect UI mount directly into
+    // `<tag>`, replacing parsed children with Effect UI's own nodes (effect-widget.js).
+    (() => {
+      const upgraded = new WeakSet();
+      return (what, node) => {
+        if (
+          what !== "children" ||
+          !node.localName?.startsWith("lf-") ||
+          node.ownerDocument.getElementById("lf-source") !== null ||
+          upgraded.has(node)
+        )
+          return false;
+        upgraded.add(node);
+        return true;
+      };
+    })(),
     // A widget that paints its Markdown body itself, as a draft paints the words it saved,
     // has brought the body to what a revision that takes those words into the page's
     // source then has Leaf's root draw there: Effect UI sets the body's markup where its

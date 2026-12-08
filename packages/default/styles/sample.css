@@ -101,7 +101,7 @@ lf-sample:not(
     [interactive],
     :has(> template[data-sample]),
     :has(> div > template[data-sample]),
-    :has(> [data-lf-gen] > .lf-sample-shell)
+    :has(> .lf-sample-shell)
   )::before {
   content: "quoted";
   display: table-caption;
@@ -139,7 +139,7 @@ lf-sample:not(
 lf-sample:has(
   > template[data-sample],
   > div > template[data-sample],
-  > [data-lf-gen] > .lf-sample-shell
+  > .lf-sample-shell
 ) {
   padding-left: 0;
   border-left: 0;

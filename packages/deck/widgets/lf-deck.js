@@ -171,8 +171,8 @@ const isReloadNavigation = ()          => {
 };
 
 const storedOpen = (holderId        )                => {
-  if (!holderId || typeof window === "undefined") return null;
-  return window.lfStorage?.tabStore?.get(`lf-open:${holderId}`) ?? null;
+  if (!holderId) return null;
+  return window.lfStorage.tabStore.get(`lf-open:${holderId}`);
 };
 
 // Matches `views.opening(null)`: returns the matching card index when the URL fragment
@@ -1279,34 +1279,28 @@ export const Deck = Html.component({
       );
 
     let cardIndex = 0;
-    const authoredCards = h.div
-      .key("authored")
-      .attr("data-lf-authored", "")
-      .style({ display: "contents" })
-      .children(
-        (h.props.children ?? []).map((child) => {
-          if (!isCardNode(child)) return drawSource(h, child);
-          const idx = cardIndex++;
-          const isOpen = idx === open;
-          const isLeaving = idx === leaving;
-          const isSettling = idx === settling;
-          const isShown = isOpen || isLeaving;
-          const tabindex =
-            !exhibit && !Object.hasOwn(child.attrs, "tabindex")
-              ? "-1"
-              : child.attrs.tabindex;
-          return drawSource(h, child, {
-            attrs: {
-              "data-lf-view": "",
-              hidden: isShown ? undefined : "",
-              ...(tabindex !== undefined && { tabindex }),
-              "data-lf-deck-leaving": isLeaving ? "" : undefined,
-              inert: isLeaving ? "" : undefined,
-              "data-lf-deck-settling": isSettling ? "" : undefined,
-            },
-          });
-        }),
-      );
+    const authoredCards = (h.props.children ?? []).map((child) => {
+      if (!isCardNode(child)) return drawSource(h, child);
+      const idx = cardIndex++;
+      const isOpen = idx === open;
+      const isLeaving = idx === leaving;
+      const isSettling = idx === settling;
+      const isShown = isOpen || isLeaving;
+      const tabindex =
+        !exhibit && !Object.hasOwn(child.attrs, "tabindex")
+          ? "-1"
+          : child.attrs.tabindex;
+      return drawSource(h, child, {
+        attrs: {
+          "data-lf-view": "",
+          hidden: isShown ? undefined : "",
+          ...(tabindex !== undefined && { tabindex }),
+          "data-lf-deck-leaving": isLeaving ? "" : undefined,
+          inert: isLeaving ? "" : undefined,
+          "data-lf-deck-settling": isSettling ? "" : undefined,
+        },
+      });
+    });
 
     const leavingRecap = open !== null && move?.previous === null;
     const showRecap = open === null || leavingRecap;
@@ -1353,6 +1347,7 @@ export const Deck = Html.component({
     const drawingEl = h.div
       .ref(Drawing)
       .class("lf-deck-drawing")
+      .attr("data-lf-authored", "")
       .attr("data-lf-deck-behind", String(Math.min(behind, 2)));
 
     return (

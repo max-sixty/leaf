@@ -3,7 +3,7 @@ import test from "node:test";
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import { widgetProps } from "/runtime/effect-widget.js";
 import { defineTestWidget } from "./test-widgets.mjs";
-import "/runtime/host/widget-seat.js";
+import "./boot.mjs";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "/runtime/readings/effect-root.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";

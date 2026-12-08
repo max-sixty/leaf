@@ -1,8 +1,7 @@
 /* Compiled from storage.ts by build/typescript.mjs; edit that file. */ /* Browser state has one backing policy, selected by prepaint and shared
  * by bootstrap and the runtime. Isolated samples keep stores inside their disposable realm; ordinary
  * documents use native scoped storage, whose refusal never prevents reading. */
-import {                createStateAtom } from "../base/state-atom.js";
-import { nothingKept } from "./tab-store.js";
+import {                createStateAtom, readAtom } from "../base/state-atom.js";
 
 // ---------- which page the stores are scoped to ----------
 // Prepaint declares the page scope once; widget state and chrome use that same prefix.
@@ -38,8 +37,7 @@ export const PAGE_SCOPE = document.documentElement.dataset.lfPageScope;
 //
 // Values are the store's own vocabulary, strings and null, so nothing here has an
 // opinion about encoding: an absent key reads back as null, and writing null removes it.
-// A document Leaf did not compose has no prepaint, so each store keeps nothing there.
-const backing = window.lfStorage                                   ;
+const { stored } = window.lfStorage;
 // Two of the three are scoped to the page (PAGE_SCOPE), and the odd one out is the reason
 // there are three backings: what the user arranges is theirs wherever they are reading,
 // while where they were writing here belongs to this page. None is on the helper surface:
@@ -47,44 +45,11 @@ const backing = window.lfStorage                                   ;
 // owns, a module reaches its drafts through `draft`, the chrome the user arranges is
 // the runtime's own, and an export nothing imports is a promise nobody asked for.
 // records/views.js keeps which member a widget shows.
-export const writingStore =
-  backing?.stored(() => localStorage, "local", PAGE_SCOPE) ?? nothingKept;
+export const writingStore = stored(() => localStorage, "local", PAGE_SCOPE);
 // The delivery declares a child page's private user scope. Bootstrap reads the
 // same fact before this module loads; neither derives it from the viewed revision.
-export const userStore = backing?.userStore ?? nothingKept;
+export const userStore = window.lfStorage.userStore;
 
-// The floating panel's resting size (`row` or `mark`), kept across pages in `userStore`.
-// A workspace starts folded to the leaf so the panel clears full-viewport panes, while
-// document layouts start as the row.
-const CHROME_REST_KEY = "lf-chrome-rest";
-const CHROME_REST_VALUES = ["row", "mark"]         ;
-let currentChromeRest                = null;
-const readChromeRest = () => {
-  if (currentChromeRest === null) {
-    const storedRest = userStore.get(CHROME_REST_KEY);
-    const layout = (document.documentElement.getAttribute("data-lf-layout") ?? "")
-      .trim()
-      .split(/\s+/);
-    const defaultRest = layout.includes("workspace") ? "mark" : "row";
-    currentChromeRest =
-      CHROME_REST_VALUES.find((value) => value === storedRest) ?? defaultRest;
-  }
-  return currentChromeRest;
-};
-export const chromeRest = {
-  get rest() {
-    return readChromeRest();
-  },
-  setRest(value        ) {
-    if (
-      !CHROME_REST_VALUES.includes(value                                       ) ||
-      readChromeRest() === value
-    )
-      return;
-    currentChromeRest = value;
-    userStore.set(CHROME_REST_KEY, value);
-  },
-};
 // Which of a view's arrangements the user chose, such as On Me's grouping, kept for
 // every page as the chrome they arrange is: the stored value while it is one of
 // `values`, else null, as a store that refuses reads, so the caller's default stands.
@@ -108,6 +73,28 @@ export const userChoice =                   (key        , values              ) 
   });
   return Object.freeze({
     read: (get          ) => get(choice.atom),
-    write: (value          ) => void userStore.set(key, value),
+    write: (value          ) => {
+      if (!userStore.set(key, value)) choice.set(value);
+    },
   });
+};
+
+// The floating panel's resting size (`row` or `mark`), kept across pages in `userStore`.
+// A workspace starts folded to the leaf so the panel clears full-viewport panes, while
+// document layouts start as the row.
+const CHROME_REST_KEY = "lf-chrome-rest";
+const CHROME_REST_VALUES = ["row", "mark"]         ;
+const chromeRestChoice = userChoice(CHROME_REST_KEY, CHROME_REST_VALUES);
+const defaultChromeRest = ()                                      =>
+  (document.documentElement.getAttribute("data-lf-layout") ?? "")
+    .trim()
+    .split(/\s+/)
+    .includes("workspace")
+    ? "mark"
+    : "row";
+export const chromeRest = {
+  read: (get          ) => chromeRestChoice.read(get) ?? defaultChromeRest(),
+  setRest(value                                     ) {
+    if (chromeRest.read(readAtom) !== value) chromeRestChoice.write(value);
+  },
 };

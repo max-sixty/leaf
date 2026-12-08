@@ -139,9 +139,7 @@ export function arrangedBoxes(open, { shown = false } = {}) {
   /** @type {[Element, string][]} */
   const boxes = [];
   const authoredIn = (/** @type {Element} */ el) =>
-    el.querySelector(
-      ":scope > [data-lf-seat] > [data-lf-authored], :scope > [data-lf-seat] > * > [data-lf-authored]",
-    ) ?? el.querySelector(":scope > [data-lf-authored]");
+    el.querySelector(":scope > [data-lf-authored], :scope > * > [data-lf-authored]");
   const pathBetween = (
     /** @type {Element} */ ancestor,
     /** @type {Element} */ descendant,

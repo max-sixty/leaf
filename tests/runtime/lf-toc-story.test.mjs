@@ -9,7 +9,7 @@ import { HtmlScene } from "effect/ui/html/testing";
 import { Effect } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { Kept } from "/runtime/effect-widget.js";
-import "/runtime/host/widget-seat.js";
+import "./boot.mjs";
 import {
   freshKey,
   mountTree,

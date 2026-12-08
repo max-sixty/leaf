@@ -2,9 +2,7 @@
    (vendor/webawesome-theme.css, its custom properties only) supplies defaults through
    inheritance, including declared shadow stages. Map Leaf tokens at that same root so
    upstream's derived tokens resolve against them, and on each of the chrome's parts so
-   local Leaf palettes still apply (tokens.css, at --lf-r-s). A page without Leaf takes
-   both at its root (`leaf.source.layer.portable_sheet`), as it takes tokens.css, so the
-   faces Leaf takes from the library (controls.css) look the same in its widgets. */
+   local Leaf palettes still apply (tokens.css, at --lf-r-s). */
 :where(:root),
 .lf-chrome [part] {
   --wa-font-family-body: var(--lf-sans);

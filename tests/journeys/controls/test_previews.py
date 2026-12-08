@@ -569,8 +569,7 @@ def test_a_control_previews_its_word_and_every_key_that_presses_it(browser, serv
     reply = text_field(page, name="Reply to Could the mobile cohort wait a week?")
     preview = page.locator(PREVIEW)
     expect(resolve).to_be_visible()
-    # Off Leaf its word is the browser's tooltip; on Leaf it writes no title, so the
-    # browser shows none beside the preview.
+    # It writes no title, so the browser shows no tooltip beside the preview.
     assert resolve.get_attribute("title") is None, (
         "the browser's tooltip would show too"
     )

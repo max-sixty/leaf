@@ -117,7 +117,7 @@ import {
   boundFile,
   readAtom,
 } from "/runtime/widget-api.js";
-import { strictRef } from "/runtime/lib/effect-helpers.js";
+import { contents, strictRef } from "/runtime/lib/effect-helpers.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import {
   offerAttributes,
@@ -2043,7 +2043,6 @@ export const TextDocument = Html.component({
           h
             .el("lf-tabs")
             .attr("id", `${id}--views`)
-            .attr("class", "lf-ring-frame")
             // Its members are this document's data readings, not authored page content.
             .attr("data-lf-gen", "1")
             .attr("data-lf-views", "")
@@ -2052,51 +2051,41 @@ export const TextDocument = Html.component({
             .onMount(SyncPreviewTabs({ id, activeTab }))
             .children(
               h.div
-                .attr("data-lf-gen", "1")
-                .style({ display: "contents" })
+                .attrs(offerAttributes("div", "lf-tabstrip"))
+                .attr("role", "tablist")
+                .attr("aria-label", named || undefined)
+                .attr("data-lf-scroll", "")
+                .onMount(Contribute({ keys: previewTabKeys(activeTab, focusedTab) }))
                 .children(
-                  h.div
-                    .attrs(offerAttributes("div", "lf-tabstrip"))
-                    .attr("role", "tablist")
-                    .attr("aria-label", named || undefined)
-                    .attr("data-lf-scroll", "")
-                    .onMount(
-                      Contribute({ keys: previewTabKeys(activeTab, focusedTab) }),
-                    )
-                    .children(
-                      (
-                        [
-                          ["preview", previewId, previewTabId, "Preview"],
-                          ["source", sourceId, sourceTabId, "Source"],
-                        ]
-                      ).map(([tab, panelId, tabElId, tabLabel]) => {
-                        const selected = activeTab === tab;
-                        return h.span
-                          .key(tab)
-                          .ref(TabBtnRef.at(tab))
-                          .attrs(selectableAttributes("lf-tab-btn"))
-                          .attr("id", tabElId)
-                          .attr("role", "tab")
-                          .attr("aria-selected", selected ? "true" : "false")
-                          .attr("aria-controls", panelId)
-                          .attr("tabindex", selected ? "0" : "-1")
-                          .on(
-                            "click",
-                            TextDocumentMessage.PickedTab({ tab, focus: false }),
-                          )
-                          .on("focus", TextDocumentMessage.FocusedTab({ tab }))
+                  (
+                    [
+                      ["preview", previewId, previewTabId, "Preview"],
+                      ["source", sourceId, sourceTabId, "Source"],
+                    ]
+                  ).map(([tab, panelId, tabElId, tabLabel]) => {
+                    const selected = activeTab === tab;
+                    return h.span
+                      .key(tab)
+                      .ref(TabBtnRef.at(tab))
+                      .attrs(selectableAttributes("lf-tab-btn"))
+                      .attr("id", tabElId)
+                      .attr("role", "tab")
+                      .attr("aria-selected", selected ? "true" : "false")
+                      .attr("aria-controls", panelId)
+                      .attr("tabindex", selected ? "0" : "-1")
+                      .on("click", TextDocumentMessage.PickedTab({ tab, focus: false }))
+                      .on("focus", TextDocumentMessage.FocusedTab({ tab }))
+                      .children(
+                        h.span
+                          .class("lf-tab-name")
+                          .attr("data-lf-authored", "")
                           .children(
-                            h.span
-                              .class("lf-tab-name")
-                              .attr("data-lf-authored", "")
-                              .children(
-                                tabLabel,
-                                h.span.class("lf-tab-mark").attr("aria-hidden", "true"),
-                              ),
-                          );
-                      }),
-                      h.span.class("lf-tab-selection").attr("aria-hidden", "true"),
-                    ),
+                            tabLabel,
+                            h.span.class("lf-tab-mark").attr("aria-hidden", "true"),
+                          ),
+                      );
+                  }),
+                  h.span.class("lf-tab-selection").attr("aria-hidden", "true"),
                 ),
               h
                 .el("lf-tab")
@@ -2149,6 +2138,7 @@ export const TextDocument = Html.component({
       : [listing];
     const figure = h.figure
       .class("lf-text-document-view")
+      .attr("data-lf-gen", "1")
       .attr("hidden", drawn === undefined ? "" : undefined)
       .attr("data-lf-all", all ? "" : undefined)
       .attrs(preview ? {} : marks("document", file))
@@ -2169,19 +2159,12 @@ export const TextDocument = Html.component({
         readings,
         more,
       );
-    return h.div
-      .class("lf-text-document-host")
-      .style({ display: "contents" })
-      .children(
-        figure,
-        drawn === undefined && h.props.children?.length
-          ? h.span
-              .key("fallback")
-              .attr("data-lf-authored", "")
-              .style({ display: "contents" })
-              .children(drawSource(h, h.props.children))
-          : null,
-      );
+    return contents(h, [
+      figure,
+      ...(drawn === undefined && h.props.children?.length
+        ? drawSource(h, h.props.children)
+        : []),
+    ]);
   },
 });
 

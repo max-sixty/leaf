@@ -37,7 +37,7 @@ import { registry } from "../state/registry.js";
 const refusedRoots = new WeakSet            ();
 export const refuseShadowRoot = (root            ) => refusedRoots.add(root);
 // The declared root `host` holds the page's words in, or null. Single-tree `shadow`
-// widgets attach their shadow stage onto an inner container element inside `[data-lf-seat]`
+// widgets attach their shadow stage onto an inner container element inside `<tag>`
 // rather than onto the `<tag>` host itself, so fall back to `drawingWidget(host)`.
 export const declaredRoot = (host         ) => {
   const root = openRoot(host);

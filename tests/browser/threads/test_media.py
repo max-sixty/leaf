@@ -3,7 +3,7 @@ report, and the screenshot tool that attaches a region of the page."""
 
 import io
 import re
-from itertools import pairwise
+from itertools import combinations
 
 import pytest
 from PIL import Image
@@ -90,7 +90,8 @@ def test_original_image_link_has_a_standalone_target(browser, serve):
         serve(
             leaf_page(
                 "Image",
-                '<h1>Image</h1><a id="image" href="/media/051bee487bfb5d13.png"><img src="/media/051bee487bfb5d13.png" alt="Image"></a>',
+                '<h1>Image</h1><a id="image" href="/media/051bee487bfb5d13.png"><img src="/media/051bee487bfb5d13.png" alt="Image"></a>'
+                '<a href="/media/051bee487bfb5d13.png"><img src="/media/051bee487bfb5d13.png" alt="Another"></a>',
             )
         ),
         context=context,
@@ -104,8 +105,17 @@ def test_original_image_link_has_a_standalone_target(browser, serve):
     assert min(box["width"], box["height"]) >= 44 - 0.5, box
     neighbours = viewer.locator(".lf-media-viewer-actions > *")
     boxes = [node.bounding_box() for node in neighbours.all()]
-    for left, right in pairwise(boxes):
-        assert left["x"] + left["width"] <= right["x"], boxes
+    # With Previous and Next beside them, the controls wrap rather than overlap or
+    # leave the window.
+    expect(viewer.locator(".lf-media-viewer-steps")).to_be_visible()
+    for one, other in combinations(boxes, 2):
+        assert (
+            one["x"] + one["width"] <= other["x"]
+            or other["x"] + other["width"] <= one["x"]
+            or one["y"] + one["height"] <= other["y"]
+            or other["y"] + other["height"] <= one["y"]
+        ), boxes
+    assert all(box["x"] + box["width"] <= 320 for box in boxes), boxes
     original.focus()
     with page.expect_popup() as opened:
         original.press("Enter")
@@ -115,6 +125,110 @@ def test_original_image_link_has_a_standalone_target(browser, serve):
     page.keyboard.press("Escape")
     expect(viewer).to_be_hidden()
     expect(page.locator("#image")).to_be_focused()
+
+
+def test_left_and_right_step_through_the_images_the_page_opens(browser, serve):
+    """Left and Right step the viewer through each image the page opens, in reading
+    order and wrapping, past one a closed disclosure hides. A step holds the image on
+    screen until the next has decoded; enlarged, the arrows pan; closing returns to
+    the image shown last."""
+    before, after = SHOT_SRC["before"], SHOT_SRC["after"]
+    image = '<img src="{0}" width="120" height="60" alt="{1}">'
+    context = browser.new_context(viewport={"width": 520, "height": 480})
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Images",
+                f"""<h1>Images</h1>
+                <lf-shot id="pair" view="pair" before="{before}" after="{after}" alt="the rail"></lf-shot>
+                <figure>{image.format(before, "Figure")}<figcaption>The figure</figcaption></figure>
+                <table><thead><tr><td></td><th scope="col">Light</th><th scope="col">Dark</th></tr></thead>
+                <tbody><tr><th scope="row">Before</th>
+                <td><a href="{after}">{image.format(after, "Light")}</a></td>
+                <td><a id="dark" href="{before}">{image.format(before, "Dark")}</a></td>
+                </tr></tbody></table>
+                <details><summary>Folded</summary>{image.format(after, "Folded")}</details>
+                <p><img id="solo" src="{after}" width="120" height="60" alt="Solo"></p>""",
+            ),
+            media={SHOT_SRC[name]: data for name, data in SHOTS.items()},
+        ),
+        context=context,
+    )
+    viewer = page.get_by_role("dialog", name="Image preview")
+    shown = viewer.locator("img.pswp__img")
+    place = viewer.locator(".lf-media-viewer-place")
+    caption = viewer.locator(".lf-media-viewer-caption")
+    page.locator("#pair a.lf-shot-open").first.click()
+    expect(shown).to_have_attribute("alt", "before: the rail")
+    expect(place).to_have_text("1/6")
+    # The next image's decode waits, and the image on screen stands with its words.
+    page.evaluate(
+        """() => {
+          const decode = HTMLImageElement.prototype.decode;
+          HTMLImageElement.prototype.decode = function () {
+            if (!this.closest('.lf-media-viewer-probe')) return decode.call(this);
+            const decoded = Promise.withResolvers();
+            window.finishDecode = () => {
+              HTMLImageElement.prototype.decode = decode;
+              decode.call(this).then(decoded.resolve);
+            };
+            return decoded.promise;
+          };
+        }"""
+    )
+    page.keyboard.press("ArrowRight")
+    page.wait_for_function("Boolean(window.finishDecode)")
+    expect(shown).to_have_attribute("alt", "before: the rail")
+    expect(place).to_have_text("1/6")
+    page.evaluate("window.finishDecode()")
+    expect(shown).to_have_attribute("alt", "after: the rail")
+    expect(place).to_have_text("2/6")
+    for words, at in (
+        ("The figure", "3/6"),
+        ("Light · Before", "4/6"),
+        ("Dark · Before", "5/6"),
+    ):
+        page.keyboard.press("ArrowRight")
+        expect(caption).to_have_text(words)
+        expect(place).to_have_text(at)
+    page.keyboard.press("ArrowRight")
+    expect(shown).to_have_attribute("alt", "Solo")
+    expect(place).to_have_text("6/6")
+    page.keyboard.press("ArrowRight")
+    expect(place).to_have_text("1/6")
+    viewer.get_by_role("button", name="Previous image").click()
+    expect(shown).to_have_attribute("alt", "Solo")
+
+    # Enlarged, the arrows pan the image; at its fit again, they step.
+    zoom = viewer.locator(".lf-media-viewer-zoom")
+    page.keyboard.press("z")
+    expect(zoom).to_have_text("Fit")
+    panned = viewer.locator(".pswp__zoom-wrap")
+    rest = panned.evaluate("node => getComputedStyle(node).transform")
+    page.keyboard.press("ArrowLeft")
+    expect(panned).not_to_have_css("transform", rest)
+    page.keyboard.press("z")
+    expect(zoom).to_have_text("100%")
+    page.keyboard.press("ArrowLeft")
+    expect(caption).to_have_text("Dark · Before")
+
+    # A step whose image hasn't shown yet leaves Escape to return to the one on screen.
+    page.evaluate(
+        """() => {
+          const decode = HTMLImageElement.prototype.decode;
+          HTMLImageElement.prototype.decode = function () {
+            return this.closest('.lf-media-viewer-probe')
+              ? new Promise(() => {})
+              : decode.call(this);
+          };
+        }"""
+    )
+    page.keyboard.press("ArrowRight")
+    expect(place).to_have_text("5/6")
+    page.keyboard.press("Escape")
+    expect(viewer).to_be_hidden()
+    expect(page.locator("#dark")).to_be_focused()
 
 
 def test_replacing_a_preview_retires_its_pending_decode(browser, serve):

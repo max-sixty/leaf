@@ -9,6 +9,7 @@
    - Owns thread handoff and continuity across surfaces and revisions (`openInPackage`,
      `openRow`, `resolveLanding`, `openThread`, `showOnPage`, `captureCurrentLocation`,
      `restoreCurrentLocation`, `showForSample`). */
+import { Atom } from "/vendor/effect-ui.js";
 import { draftOf } from "../annotations/composing/input.js";
 
 import { coarsePointer } from "../base/pointer.js";
@@ -119,7 +120,6 @@ import {
 
 
 
-
 export function createPanelThreadController({
   host,
   head,
@@ -144,7 +144,6 @@ export function createPanelThreadController({
   back,
   close,
   clearQuery,
-  paint,
   whenCommitted,
 }                              ) {
   // A thread inside the panel is drawn by Leaf's own conversation reader: the panel
@@ -519,12 +518,11 @@ export function createPanelThreadController({
     if (wanted) {
       open({ view: "thread", thread: wanted.key }, { reopen: true, focus: false });
     } else {
-      clearQuery();
-      refit();
-      open({ view: "threads" }, { reopen: true, focus: false });
-      // Threads open on no search already leave the panel's state as it was, so the
-      // room `refit` let go of is drawn here.
-      void paint();
+      Atom.batch(() => {
+        clearQuery();
+        refit();
+        open({ view: "threads" }, { reopen: true, focus: false });
+      });
     }
     return present({ release: true }).then(() => true);
   }

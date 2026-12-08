@@ -1,12 +1,11 @@
 /* The events with which a widget tells its host what Leaf needs to hear, by name.
 
-   Leaf reads each event from outside, and a plain page may ignore it. The user's hold on
+   Leaf reads each event from outside. The user's hold on
    something in an element is `lf-hold` (`HOLD`). A failure is an `error` event
    (failure.js), and drawing still under way a `pending-task` event (pending-task.js). A
    rearrangement inside an unchanged box is `lf-layout` (`LAYOUT`), which the readers that
    measure what a widget holds hear. Words for a listener are `lf-announce` on the window,
-   which a Leaf page says in its live region (transport/notifications.js) and a plain page
-   leaves unsaid. Where a step of a walk of the widget's own landed is `lf-walk` (`WALK`),
+   which Leaf says in the page's live region (transport/notifications.js). Where a step of a walk of the widget's own landed is `lf-walk` (`WALK`),
    which a Leaf page's panel says (records/walk-position.js). Words telling the user that
    something they did has not taken are `lf-error` on the window, which a Leaf page keeps
    in its Errors list (transport/errors.js). What pointing at an element reads is data on
@@ -42,18 +41,6 @@ export const LAYOUT = "lf-layout";
 export const layoutChanged = (el: Element) =>
   void el.dispatchEvent(new CustomEvent(LAYOUT, { bubbles: true, composed: true }));
 
-/** Dispatch at `host` an event the widget sent with `$.emit`: a bubbling, composed
- *  CustomEvent named for its `_tag` in lower case, with the event as `detail`, as Effect
- *  UI's `defineElement` sends one. A host hears it the same on a Leaf page and off one. */
-export const emitAt = (host: EventTarget, event: { readonly _tag: string }) =>
-  void host.dispatchEvent(
-    new CustomEvent(event._tag.toLowerCase(), {
-      bubbles: true,
-      composed: true,
-      detail: event,
-    }),
-  );
-
 // That what pointing at an element reads, its `lfPreview`, changed: a composed
 // CustomEvent the widget dispatches at the element. `detail.aim` true says the user
 // aimed at something new inside the element, as a chart's pointer or key reaching
@@ -67,8 +54,7 @@ export const PREVIEW = "lf-preview";
 export const PREVIEW_ENDED = "lf-preview-ended";
 // Words a listener should hear now, such as where a step put the reader: a widget
 // dispatches an `lf-announce` CustomEvent on the window carrying them as its `detail`.
-// Leaf says them in the page's live region; a page without Leaf hears nothing unless it
-// listens.
+// Leaf says them in the page's live region.
 export const ANNOUNCE = "lf-announce";
 // Where a step of a widget's own walk landed, as a diff's step to its next hunk: a
 // bubbling, composed CustomEvent the widget dispatches on the stop the step landed on,

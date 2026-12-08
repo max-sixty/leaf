@@ -1,5 +1,4 @@
-/* The Thread widget API (`/runtime/threads.js`): portable offline behavior, reactive
-   readings, Command services (`OpenThread`, `ComposeThread`, `ThreadAction`), inline
+/* The Thread widget API (`/runtime/threads.js`): reactive readings, Command services (`OpenThread`, `ComposeThread`, `ThreadAction`), inline
    `ThreadCards`, and declarative `PrimaryReader` + `ThreadPart` outlets. */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -8,11 +7,10 @@ import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { widgetProps } from "/runtime/effect-widget.js";
 import { defineTestWidget } from "./test-widgets.mjs";
-import "/runtime/host/widget-seat.js";
+import "./boot.mjs";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import { readAtom } from "/runtime/base/state-atom.js";
-import { setMounted } from "/runtime/host/mounted.js";
+import { mounted, setMounted } from "/runtime/host/mounted.js";
 import { leafServices } from "/runtime/host/leaf-services.js";
 import {
   ComposeThread,
@@ -21,7 +19,6 @@ import {
   ThreadAction,
   ThreadCards,
   ThreadPart,
-  readThreads,
 } from "/runtime/threads.js";
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 25));
@@ -53,37 +50,14 @@ const mountWidget = (tag, id, Comp) => {
 };
 
 const withMounted = async (application, run) => {
+  const previous = mounted();
   setMounted(application);
   try {
     return await run();
   } finally {
-    setMounted(null);
+    setMounted(previous);
   }
 };
-
-test("readThreads returns an empty offline reading off Leaf", () => {
-  setMounted(null);
-  const page = readThreads(readAtom);
-  assert.equal(page.phase, "offline");
-  assert.deepEqual(page.threads, []);
-  assert.equal(page.composing, null);
-  assert.equal(page.commentable, false);
-
-  const box = document.createElement("div");
-  const other = document.createElement("div");
-  const scoped = readThreads(readAtom, box);
-  assert.equal(scoped.phase, "offline");
-  assert.deepEqual(scoped.threads, []);
-  assert.equal(scoped.places.size, 0);
-  assert.equal(scoped.outdated.size, 0);
-  assert.equal(scoped.composing, null);
-  assert.equal(scoped.commentable, false);
-  // Offline region collections are isolated per read so a caller cannot leak mutations.
-  /** @type {Map<string, Element>} */ (scoped.places).set("t1", box);
-  /** @type {Set<string>} */ (scoped.outdated).add("t1");
-  assert.equal(readThreads(readAtom, other).places.size, 0);
-  assert.equal(readThreads(readAtom, other).outdated.size, 0);
-});
 
 test("ThreadAction gates mutations on offlineInteractive before enqueuing", async () => {
   const calls = [];
@@ -312,7 +286,6 @@ test("ThreadCards registers, updates, and unregisters synchronously on unmount",
           unregister: () => events.push(["unregister", seat.outlet.isConnected]),
         };
       },
-      releaseThreadSeats: () => {},
     },
     async () => {
       const { el, close } = mountWidget(tag, "seat-widget", Comp);
@@ -402,7 +375,6 @@ test("PrimaryReader declines page reveals synchronously, waits for layout commit
           unregister: () => {},
         };
       },
-      releaseThreadSeats: () => {},
     },
     async () => {
       const { el, close } = mountWidget(tag, "reader-widget", Comp);
@@ -571,7 +543,6 @@ test("PrimaryReader waits for ready token, emits edited threads, and avoids colo
         registeredSpec = spec;
         return { update: () => Promise.resolve(), unregister: () => {} };
       },
-      releaseThreadSeats: () => {},
     },
     async () => {
       const { el, close } = mountWidget(tag, "ready-reader", Comp);

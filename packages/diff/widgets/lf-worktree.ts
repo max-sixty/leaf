@@ -15,10 +15,11 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawAuthored,
+  drawSource,
   widgetProps,
   type SourceNode,
 } from "/runtime/effect-widget.js";
+import { contents } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { DiffSummaryReport, DiffSummaryShare, type DiffSummary } from "./lf-diff.js";
 
@@ -215,6 +216,7 @@ export const Worktree = Html.component({
       status === "clean" ? "Clean" : status === "unavailable" ? "Unavailable" : null;
     return h.details
       .class("lf-worktree-disclosure")
+      .attr("data-lf-gen", "1")
       .attr("open", open ? "" : undefined)
       .attr("data-lf-open-key", "fold")
       .onMount(ReportMissingCounts({ missing: missingCounts }))
@@ -254,16 +256,19 @@ export const Worktree = Html.component({
           .attr("data-lf-gen", "1")
           .attr("data-lf-said", "")
           .children(h.span.children("Worktree"), " ", h.code.children(path)),
-        h.div.class("lf-worktree-body").children(
-          DiffSummaryScope(h, {
-            key: "diffs",
-            props: {},
-            onEmit: {
-              Collected: ({ reports }) => WorktreeMsg.CollectedDiffs({ reports }),
-            },
-            view: () => drawAuthored(h, h.props.children ?? []),
-          }),
-        ),
+        h.div
+          .class("lf-worktree-body")
+          .attr("data-lf-authored", "")
+          .children(
+            DiffSummaryScope(h, {
+              key: "diffs",
+              props: {},
+              onEmit: {
+                Collected: ({ reports }) => WorktreeMsg.CollectedDiffs({ reports }),
+              },
+              view: () => contents(h, drawSource(h, h.props.children ?? [])),
+            }),
+          ),
       );
   },
 });

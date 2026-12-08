@@ -3,16 +3,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { applicationState } from "../../browser/runtime/state/semantic-state.js";
 import { dispatchKey } from "../../browser/runtime/dom/keyboard/dispatch.js";
-import {
-  refreshContributedCommands,
-  setContributedCommands,
-} from "../../browser/runtime/dom/keyboard/scopes.js";
 import { mounted, setMounted } from "../../browser/runtime/host/mounted.js";
 import { viewsHost } from "../../browser/runtime/records/views.js";
 import { revealView } from "../../browser/runtime/base/view-reveals.js";
 import { reveal } from "../../browser/runtime/dom/widget-elements.js";
 import { adoptRegistry } from "../../browser/runtime/state/registry.js";
-import "/runtime/host/widget-seat.js";
+import "./boot.mjs";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import "../../packages/default/widgets/lf-tabs.js";
 
@@ -31,12 +27,7 @@ const drawn = () => new Promise((resolve) => setTimeout(resolve));
 for (const phase of ["waiting", "offline"])
   test(`package tabs remain keyboard-operable while saved state is ${phase}`, async () => {
     const previousApp = mounted();
-    setMounted({
-      ...(previousApp ?? {}),
-      views: viewsHost,
-      setContributedCommands,
-      refreshContributedCommands,
-    });
+    setMounted({ ...previousApp, views: viewsHost });
     applicationState.setPhase(phase);
     const owner = document.createElement("section");
     document.body.append(owner);
@@ -75,7 +66,7 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
   const { mounted, setMounted } = await import("/runtime/host/mounted.js");
   const { viewsHost } = await import("../../browser/runtime/records/views.js");
   const previousApp = mounted();
-  setMounted({ ...(previousApp ?? {}), views: viewsHost });
+  setMounted({ ...previousApp, views: viewsHost });
   adoptRegistry({
     "lf-package-views": {
       views: { members: ".view", parts: true },
@@ -209,23 +200,6 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
       }
     } finally {
       await Effect.runPromise(Scope.close(scope, Exit.void));
-    }
-
-    // Off Leaf (no mounted application): degrades to no-ops cleanly.
-    setMounted(null);
-    const plain = document.createElement("div");
-    plain.innerHTML = '<section id="p1">1</section><section id="p2">2</section>';
-    document.body.append(plain);
-    try {
-      const [p1] = plain.children;
-      const pv = viewsOf(plain);
-      assert.deepEqual(pv.members, []);
-      assert.equal(pv.opening(), null);
-      assert.equal(pv.opening(p1), p1);
-      const finish = pv.show(p1);
-      finish();
-    } finally {
-      plain.remove();
     }
   } finally {
     for (const holder of holders) holder.remove();

@@ -122,7 +122,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     resized(page, 1200, 900)
     boxes = """() => {
       const r = (s) => document.querySelector(s).getBoundingClientRect();
-      const strip = r('#queue > [data-lf-gen] .lf-tabstrip'), panel = r('#queue lf-tab:not([hidden])');
+      const strip = r('#queue > .lf-tabstrip'), panel = r('#queue lf-tab:not([hidden])');
       return {stripRight: strip.right, stripTop: strip.top, stripBottom: strip.bottom,
               panelLeft: panel.left, panelTop: panel.top};
     }"""
@@ -132,9 +132,9 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
       board: document.querySelector('#board').getBoundingClientRect().right,
       panel: document.querySelector('#t-a').getBoundingClientRect().right})""")
     assert bounds["board"] <= bounds["panel"] + 1, bounds
-    expect(
-        page.locator("#queue > [data-lf-gen] .lf-tabstrip .lf-tab-summary").first
-    ).to_have_text("sev a · suggested fix")
+    expect(page.locator("#queue > .lf-tabstrip .lf-tab-summary").first).to_have_text(
+        "sev a · suggested fix"
+    )
 
     tabs = page.get_by_role("tab")
     expect(tabs.first).to_have_accessible_name("Ticket a sev a · suggested fix")
@@ -237,14 +237,14 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     page.evaluate("scrollTo({top: 0, behavior: 'instant'})")
     narrow = page.evaluate("""() => {
       const r = (s) => document.querySelector(s).getBoundingClientRect();
-      const bar = r('#queue > [data-lf-gen] .lf-tabbar');
+      const bar = r('#queue > .lf-tabbar');
       const panel = r('#queue lf-tab:not([hidden])');
       return {barBottom: bar.bottom, barWidth: bar.width,
               panelTop: panel.top, panelWidth: panel.width};
     }""")
     assert narrow["barBottom"] <= narrow["panelTop"] + 1, narrow
     assert narrow["panelWidth"] == pytest.approx(narrow["barWidth"], abs=1), narrow
-    expect(page.locator("#queue > [data-lf-gen] .lf-tabstrip")).to_be_hidden()
+    expect(page.locator("#queue > .lf-tabstrip")).to_be_hidden()
 
     # As a scrolling page's root set, a side list keeps the page's history but is a
     # box: nothing sticks, so a switch preserves the current page location.
@@ -1812,9 +1812,9 @@ def test_a_playground_dresses_each_sample_child_and_never_its_own_page(browser, 
     })()""")
     tone_sample = page.locator("#tone-sample")
     tone_sample.get_by_role("button", name="Reset", exact=True).click()
-    expect(
-        tone_sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
-    ).to_have_attribute("data-lf-load-state", "ready")
+    expect(tone_sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     page.locator("#tone-sample").evaluate("""sample => {
       window.lfTonePaints = null;
       const frame = sample.querySelector('iframe');

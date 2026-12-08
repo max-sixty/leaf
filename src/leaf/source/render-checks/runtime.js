@@ -150,14 +150,14 @@ export function openThreadToCheck(key) {
   /** @type {{key: string, answer: OpeningAnswer | null}} */
   const current = { key, answer: null };
   opening = current;
-  (
-    mounted()?.openThread(key, { focus: false, travel: false }) ?? Promise.resolve(null)
-  ).then(
-    (/** @type {unknown} */ destination) =>
-      (current.answer = { shown: Boolean(destination) }),
-    (/** @type {unknown} */ error) =>
-      (current.answer = { shown: false, error: exceptionText(error) }),
-  );
+  mounted()
+    .openThread(key, { focus: false, travel: false })
+    .then(
+      (/** @type {unknown} */ destination) =>
+        (current.answer = { shown: Boolean(destination) }),
+      (/** @type {unknown} */ error) =>
+        (current.answer = { shown: false, error: exceptionText(error) }),
+    );
 }
 export const threadOpening = (/** @type {string} */ key) =>
   opening?.key === key ? opening.answer : null;

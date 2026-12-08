@@ -279,6 +279,7 @@ import { plainPress } from "../lib/keys.js";
 import { isElement, isNativeLayer, renderedUnder, under } from "../lib/shadow-tree.js";
 import { PREVIEW, PREVIEW_ENDED } from "../lib/widget-events.js";
 import { keeps } from "../lib/keeps.js";
+import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { paintCloseRequests } from "../dom/keyboard/close-requests.js";
 import { atClock, clockNow } from "../state/presence.js";
@@ -732,9 +733,9 @@ function show(
     standing.holder !== holder &&
     !(standing.target instanceof Range)
   )
-    standing.holder.removeAttribute("data-lf-touch-held");
+    standing.holder.removeAttribute(RUNTIME_PAINT_ATTRIBUTE.touchHeld);
   if (route === "hold" && !(target instanceof Range))
-    keeps(holder, "data-lf-touch-held", "");
+    keeps(holder, RUNTIME_PAINT_ATTRIBUTE.touchHeld, "");
   if (standing && standing.reading.surface === reading.surface)
     record.described = standing.described;
   else {
@@ -999,7 +1000,7 @@ function hide() {
   record.stop();
   if (record.described) restoreDescribed(record.described);
   if (record.route === "hold" && !(record.target instanceof Range))
-    record.holder.removeAttribute("data-lf-touch-held");
+    record.holder.removeAttribute(RUNTIME_PAINT_ATTRIBUTE.touchHeld);
   follow(null);
   awaitView(null);
   // Its words stay in the closed popover, so the next preview that says the same

@@ -189,12 +189,12 @@ export function computeDeclaredMarks(
         } else {
           const space = childMarks[KERNEL_MARKS.space.attribute];
           if (space === "wide" || space === "available") found.add(space);
-          else if (Object.hasOwn(childMarks, "data-lf-reach"))
-            found.add(childMarks["data-lf-reach"]!);
+          else if (Object.hasOwn(childMarks, PAGE_PAINT_ATTRIBUTE.reach))
+            found.add(childMarks[PAGE_PAINT_ATTRIBUTE.reach]!);
         }
       }
-      if (found.has("available")) painted["data-lf-reach"] = "available";
-      else if (found.size > 0) painted["data-lf-reach"] = "wide";
+      if (found.has("available")) painted[PAGE_PAINT_ATTRIBUTE.reach] = "available";
+      else if (found.size > 0) painted[PAGE_PAINT_ATTRIBUTE.reach] = "wide";
     }
     // Bottom-up panes classification (`data-lf-panes`, matching Python's `_panes`).
     if (surface === "page") {
@@ -205,7 +205,8 @@ export function computeDeclaredMarks(
         (child) => result.get(child)?.["data-lf-reading-role"] === "pane",
       );
       if (panes.length > 0)
-        painted["data-lf-panes"] = panes.length === relevant.length ? "only" : "some";
+        painted[PAGE_PAINT_ATTRIBUTE.panes] =
+          panes.length === relevant.length ? "only" : "some";
     }
   };
   for (const node of nodes) if (typeof node !== "string") visit(node);

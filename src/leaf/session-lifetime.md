@@ -230,8 +230,8 @@ Before it opens its turn or reads a page, the prompt hook serves again, as
 `leaf server start` would, each page the session still means to serve whose ownership
 or server is down, such as a resumed session's (`reconnect.py`, which lists the
 exclusions). The turn hears only of a page that did not start. The hook then has its
-own copy restart each server of the session's pages that a copy at another path
-started ("Which Leaf runs a session").
+own copy restart each server of the session's pages that another Leaf started
+("Which Leaf runs a session").
 
 ### Nudging a session with no watcher
 
@@ -336,14 +336,18 @@ session takes each over the same way.
 
 A page server or Codex's adapter outlives the hooks that start it, and asks on each
 pass whether a new copy stands at its own path (`loaded_copy.LoadedCopy.replaced`),
-as Codex, Pi and Antigravity put one there, and hands over to that copy. A watch
-between turns asks the same, and under Claude Code each turn's hooks also start a
-new watch from the session's copy, which supersedes an older one
-(`session.watch_between_turns`). Claude Code puts an update at a new path instead,
-so the session's first hook that runs it, and each prompt hook after, has its own
-copy restart each server of the session's pages that a copy at another path started
-(`reconnect`). That move skips a server while a git checkout stands at the path its
-service record names, and a developer preview's (`service.is_preview`).
+as Codex, Pi and Antigravity put one there, and hands over to that copy. Where the
+update also changes the shape of the session's lifecycle or claim, the new copy
+can't yet read who holds the page, so the server goes on serving under its own Leaf
+and hands over again once the session takes the page under the new shape
+(`server_lifetime.stop_when_service_ends`). A watch between turns asks the same, and
+under Claude Code each turn's hooks also start a new watch from the session's copy,
+which supersedes an older one (`session.watch_between_turns`). Claude Code puts an
+update at a new path instead. The first hook that runs a new copy for the session,
+and each prompt hook under any harness, has its own copy restart each server of the
+session's pages that another Leaf started, at another path or replaced at this one
+(`reconnect`, `layer.other_serving_leaf`). That move skips a server a git checkout
+at another path started, and a developer preview's (`service.is_preview`).
 
 An update that moves the page protocol leaves the session's pages at the old one.
 The restart of each page's server renews the page first, as the session's next hook

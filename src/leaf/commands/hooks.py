@@ -103,7 +103,6 @@ from leaf.base.sessions import (
     turn_closed,
 )
 from leaf.base.state import (
-    PLUGIN_ROOT,
     flocked,
     installed_protocol,
     kernel_protocol,
@@ -164,7 +163,7 @@ def _cmd_hook(harness: str, payload: dict) -> None:
         return
     # Capability evidence for hook transport and open-turn activity, plus the
     # Leaf root this hook runs (`sessions.SESSION_RUNTIME`).
-    moved = record_hook_seen(sid, PLUGIN_ROOT)
+    moved = record_hook_seen(sid)
     hooked = hook_harness(harness, sid)
     event = payload.get("hook_event_name")
     assert isinstance(event, str)

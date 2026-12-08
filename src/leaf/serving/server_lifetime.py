@@ -70,17 +70,22 @@ def stop_when_service_ends(page_dir: Path) -> None:
     session"), the server has lost its environment: it would import each module it
     loads later from the new copy, beside the old modules it holds, and the browser
     would load the new copy's runtime from it. So each pass, while the service is
-    persistent or a live session holds the page, asks whether another copy stands
-    at the server's path (`loaded_copy.LoadedCopy.replaced`), and has that copy
-    restart it (`follow_server`), once, so a copy that declines, as one that can't
-    serve the page does, isn't asked on every pass. A server whose session has
-    ended retires on its copy after its grace, which leaves its service enabled for
-    a resumed session's prompt to serve again; a restart would instead disable it
-    (`hosting.restarting_server`). A server another installed copy started is moved
-    by the hooks of the session holding its page (`reconnect`)."""
+    persistent or held (`page_holder`), asks whether another copy stands at the
+    server's path (`loaded_copy.LoadedCopy.replaced`), and has that copy restart it
+    (`follow_server`). It asks once, so a copy that declines, as one that can't
+    serve the page does, isn't asked on every pass. It asks once more when the
+    page's holder moves to a record shape only another Leaf reads. Across an
+    update that changes the shape of the session's lifecycle or claim, the new
+    copy declines the first time, since it can read no holder, and can restart
+    the server only once the session takes the page under the new shape
+    (`reconnect`, `leaf page claim`). A server whose session has ended retires on
+    its copy after its grace, which leaves its service enabled for a resumed
+    session's prompt to serve again; a restart would instead disable it
+    (`hosting.restarting_server`). A server another Leaf started is moved by the
+    hooks of the session holding its page (`reconnect`)."""
 
     copy = LoadedCopy()
-    asked = False
+    asked: set[str] = set()
     orphaned_at = None
     while True:
         service = read_service(page_dir)
@@ -89,9 +94,13 @@ def stop_when_service_ends(page_dir: Path) -> None:
         persistent = service["lifetime"] == "persistent"
         held = page_claim(page_dir)
         holder = page_holder(page_dir, held, None)
-        claimed = isinstance(holder, dict)
-        if (persistent or claimed) and not asked and copy.replaced():
-            asked = True
+        handover = "foreign" if isinstance(holder, str) else "owned"
+        if (
+            (persistent or holder is not None)
+            and handover not in asked
+            and copy.replaced()
+        ):
+            asked.add(handover)
             threading.Thread(
                 target=follow_server,
                 args=(page_dir, service["server_id"]),

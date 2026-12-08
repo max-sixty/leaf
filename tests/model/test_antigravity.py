@@ -1014,7 +1014,7 @@ def test_antigravity_in_place_install_provenance_and_loaded_copy(
     (plugin / ".venv").mkdir()
 
     # 1. Provenance omits `commit` and formats `installed <ts>`.
-    monkeypatch.setattr(layer_model, "PLUGIN_ROOT", plugin)
+    monkeypatch.setattr(state_model, "PLUGIN_ROOT", plugin)
     prov = layer_model.payload_provenance(include_path=True, root=plugin)
     assert "commit" not in prov
     assert prov["path"] == str(plugin)

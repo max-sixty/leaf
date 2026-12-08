@@ -2321,7 +2321,7 @@ def test_payload_provenance_belongs_to_the_plugin_repo_without_changing_git_stat
         "-m",
         "outer",
     )
-    monkeypatch.setattr(layer_model, "PLUGIN_ROOT", plugin)
+    monkeypatch.setattr(cleanup_model, "PLUGIN_ROOT", plugin)
     non_git = layer_model.payload_provenance()
     assert "commit" not in non_git
     assert non_git["dirty"] is False
@@ -2375,7 +2375,7 @@ def test_payload_provenance_belongs_to_the_plugin_repo_without_changing_git_stat
     plugin.rename(codex)
     (codex / "payload").unlink()
     (codex / ".codex-marketplace-install.json").write_text("{}\n")
-    monkeypatch.setattr(layer_model, "PLUGIN_ROOT", codex)
+    monkeypatch.setattr(cleanup_model, "PLUGIN_ROOT", codex)
     assert layer_model.payload_provenance(include_path=True) == {
         **clean,
         "path": str(codex),
@@ -2394,7 +2394,7 @@ def test_payload_provenance_reads_claude_codes_git_versioned_plugin_cache(
     # session still runs this copy. Provenance follows this module's root, not the
     # newest directory available globally.
     (plugin.parent / "ffffffffffff").mkdir()
-    monkeypatch.setattr(layer_model, "PLUGIN_ROOT", plugin)
+    monkeypatch.setattr(cleanup_model, "PLUGIN_ROOT", plugin)
     monkeypatch.setattr(
         layer_model.subprocess,
         "run",

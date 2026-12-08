@@ -840,9 +840,9 @@ from pathlib import Path
 
 from leaf.__main__ import main
 from leaf.base import state
-from leaf.commands import hooks, session
+from leaf.commands import session
 
-state.PLUGIN_ROOT = hooks.PLUGIN_ROOT = Path(sys.argv[1])
+state.PLUGIN_ROOT = Path(sys.argv[1])
 state.LOADED_COPY_FDS = state.copy_descriptors(state.PLUGIN_ROOT)
 session.Watch.await_news = lambda self, mark: (state.PLUGIN_ROOT / ".venv").rmdir()
 sys.argv = ["leaf", "hook", "--harness", "pi", "--watch"]

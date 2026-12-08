@@ -80,12 +80,6 @@ import { mountRoot } from "./effect-root.js";
 
 
 
-
-
-
-
-
-
 /** Source in a component's props or a Mount's args, compared by reference (`sealed`). */
 export const SourceNodes = strictRef                       (
   (value)                                 => Array.isArray(value),
@@ -630,11 +624,7 @@ const drawElement = (
   }
   return element.children(
     overrides?.children !== undefined
-      ? typeof overrides.children === "function"
-        ? ((overrides.children                                             )(
-            drawNodes(h, node.children)             ,
-          )         )
-        : (overrides.children         )
+      ? (overrides.children         )
       : drawNodes(h, node.children),
   );
 };

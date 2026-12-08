@@ -1673,7 +1673,7 @@ const drawDetailCard = (
       "data-lf-detail-card": "",
       ...(!hasLabel && title ? { "aria-labelledby": `${cardId}-title` } : {}),
     },
-    children: (authored) => [head, ...authored],
+    children: [head, ...(drawSource(h, card.children) as unknown[])],
   });
 };
 
@@ -1770,8 +1770,8 @@ const drawPreset = (
       "aria-label": preset.label,
       "aria-roledescription": preset.node.attrs["aria-roledescription"] ?? "preset",
     },
-    children: (authored) => [
-      ...authored,
+    children: [
+      ...(drawSource(h, preset.node.children) as unknown[]),
       h.button
         .key("press")
         .attrs(pressAttributes("word", "lf-playground-preset"))

@@ -260,13 +260,12 @@ export const OptionItem =      (
       "data-lf-form": face.form,
       "data-lf-settled": face.settled ? "" : null,
     },
-    children: (authoredContent) =>
-      optionChrome(h, {
-        groupId,
-        offered,
-        face,
-        authoredContent,
-      }),
+    children: optionChrome(h, {
+      groupId,
+      offered,
+      face,
+      authoredContent: drawSource(h, node.children),
+    }),
   });
 
 /** Render a user-added `<lf-option>` created by an `add` action in force. */

@@ -76,13 +76,7 @@ export type ExtractedScript = Readonly<{
 
 export type DrawOverrides = Readonly<{
   attrs?: Readonly<Record<string, string | boolean | null | undefined>>;
-  children?:
-    | ((authored: readonly unknown[]) => unknown)
-    | object
-    | string
-    | number
-    | boolean
-    | null;
+  children?: unknown;
   key?: string;
 }>;
 
@@ -630,11 +624,7 @@ const drawElement = (
   }
   return element.children(
     overrides?.children !== undefined
-      ? typeof overrides.children === "function"
-        ? ((overrides.children as (authored: readonly unknown[]) => unknown)(
-            drawNodes(h, node.children) as unknown[],
-          ) as never)
-        : (overrides.children as never)
+      ? (overrides.children as never)
       : drawNodes(h, node.children),
   );
 };

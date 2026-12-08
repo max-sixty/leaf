@@ -1772,7 +1772,8 @@ def test_a_group_marks_its_arity_and_its_rows_keep_their_column_and_words(
         # screen at all, and that nothing else is standing in for it.
         room = """() => {
                     const code = document.querySelector('#job-mounts code');
-                    const text = code.previousSibling;   // "Replace the "
+                    const prev = code.previousSibling;
+                    const text = prev.nodeType === 3 ? prev : prev.firstChild;   // "Replace the "
                     const range = (from, to) => {
                       const r = document.createRange();
                       r.setStart(text, from); r.setEnd(text, to);
@@ -2200,9 +2201,10 @@ ROW_OPTIONS_PAGE = leaf_page(
 SELECT_ROW_WORDS = """el => {
   const words = document.createRange();
   words.selectNodeContents(
-    [...el.childNodes].find(
-      (node) => node.nodeType === 3 && node.data.trim(),
-    ),
+    el.querySelector(':scope > [data-lf-authored="text"]')?.firstChild ??
+      [...el.childNodes].find(
+        (node) => node.nodeType === 3 && node.data.trim(),
+      ),
   );
   getSelection().removeAllRanges();
   getSelection().addRange(words);

@@ -52,7 +52,9 @@ template.
 A thread message can carry a live sample too. It uses the layer of the
 version showing the message and can load only that version's saved files, so keep its
 code inline in the template. Its `data-sample-threads` can't name the thread the
-message is in.
+message is in. Each open surface mounts its own disposable sandbox for the sample, so
+words typed inside the frame reset when the message remounts and do not sync across
+copies.
 
 To start the sample with made-up conversations or decisions, write an inline JSON
 script beside the template, in the same page or message, and name its id in

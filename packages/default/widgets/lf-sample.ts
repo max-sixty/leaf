@@ -5,7 +5,10 @@
  * A visible block starts in the task that shows it. Other frames wait until near.
  * The host owns document lifetime, the log, and frame sizing. Reset draws a new
  * iframe. So does the sample's return to the document after a page's script took it
- * out, since the frame's document went with it. Full view keeps the iframe in a native
+ * out, since the frame's document went with it. In a thread message, each mounted
+ * surface owns a disposable sandbox whose in-iframe typed words reset on remount and
+ * do not sync across copies (maintainer decision: avoids cross-iframe Kept syncing or
+ * DOM parking). Full view keeps the iframe in a native
  * modal and reserves its embedded height; a sample that returns stands out of it, as
  * its modal left the top layer. The child's last Escape returns to the sample or
  * leaves Full view.

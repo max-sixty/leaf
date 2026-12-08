@@ -375,7 +375,10 @@ test("a block's below seat is omitted when its bottom lies past floor", () => {
   const home = box(256, 100, 300, 144);
   const room = { cover: [], beside: () => false };
   const space = { size: 44, gap: 4, inset: 0, bounds: box(0, 0, 400, 1000) };
-  assert.equal(seatsBy(tall, home, false, false, room, { ...space, floor: 500 }).after[1], null);
+  assert.equal(
+    seatsBy(tall, home, false, false, room, { ...space, floor: 500 }).after[1],
+    null,
+  );
   assert.deepEqual(
     seatsBy(tall, home, false, false, room, { ...space, floor: 900 }).after[1],
     box(256, 904, 300, 948),

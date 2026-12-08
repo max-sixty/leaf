@@ -601,8 +601,11 @@ export function pinSeating(
       bottom: Math.min(within.bottom ?? Infinity, clipped?.bottom ?? Infinity),
     };
     const seatsAt = (size        ) => {
-      const space = { size, gap, inset, bounds, floor };
-      const seats = seatsBy(parts, home, inline, Boolean(words), room, space);
+      const space = { size, gap, inset, bounds };
+      const seats = seatsBy(parts, home, inline, Boolean(words), room, {
+        ...space,
+        floor,
+      });
       if (!block) return seats;
       const extra = seatsBy(block.parts, block.home, false, false, room, space);
       return {

@@ -171,7 +171,6 @@ function drawnChildren(node: Node): Node[] {
 // the bands that reach that. A sticky box is read where it is
 // drawn and where it stands in its own place (`stuckShift`), and meets a band either
 // reaches: the walk reads it at its own place unless it holds the target.
-type Shift = { x: number; y: number };
 type Child =
   | { node: Text; order: number; box: Box; lines: DOMRect[]; span: Box }
   | {
@@ -180,7 +179,7 @@ type Child =
       box: DOMRect;
       lines: null;
       span: Box;
-      shift: Shift | null;
+      shift: number;
     };
 
 // What an element without a box of its own draws, as one span, or null where it draws
@@ -198,10 +197,8 @@ function drawnSpan(node: Element): Box | null {
         return;
       }
       const box = part.getBoundingClientRect();
-      const moved = stuckShift(part);
-      parts.push(
-        moved.x || moved.y ? union([box, shifted(box, moved.x, moved.y)]) : box,
-      );
+      const shift = stuckShift(part);
+      parts.push(shift ? union([box, shifted(box, 0, shift)]) : box);
     },
     (child) => child.matches(SURFACES),
   );
@@ -228,15 +225,14 @@ function childIndex() {
       if (!(node instanceof Element) || node.matches(SURFACES)) continue;
       if (skipped(node)) continue;
       const box = node.getBoundingClientRect();
-      const moved = stuckShift(node);
-      const shift = moved.x || moved.y ? moved : null;
+      const shift = stuckShift(node);
       if (box.width || box.height) {
         sized.push({
           node,
           order,
           box,
           lines: null,
-          span: shift ? union([box, shifted(box, shift.x, shift.y)]) : box,
+          span: shift ? union([box, shifted(box, 0, shift)]) : box,
           shift,
         });
         continue;
@@ -318,16 +314,15 @@ function coverIn(
 ) {
   const cover: Box[] = [];
   const controls: Box[] = [];
-  const boxes: { node: Element; box: Box; by: Shift }[] = [];
+  const boxes: { node: Element; box: Box; by: number }[] = [];
   const meets = (box: Box) => box.bottom > band.top && box.top < band.bottom;
   // What a sticky box holds is read where it is drawn and moved to the box's own place
   // by `by`, the sum of the shifts of the sticky boxes around it (`stuckShift`), so its
   // room is the same at every scroll. A sticky box holding the target moves with it, and
   // is read where it is drawn.
-  const moved = (box: Box, by: Shift) =>
-    by.x || by.y ? shifted(box, by.x, by.y) : box;
-  const visit = (parent: Element, held: () => Iterable<Node>, by: Shift) => {
-    const drawn = { top: band.top - by.y, bottom: band.bottom - by.y };
+  const moved = (box: Box, by: number) => (by ? shifted(box, 0, by) : box);
+  const visit = (parent: Element, held: () => Iterable<Node>, by: number) => {
+    const drawn = { top: band.top - by, bottom: band.bottom - by };
     for (const child of children(parent, held, drawn)) {
       if (child.lines) {
         for (const line of child.lines) {
@@ -344,10 +339,7 @@ function coverIn(
       if (inWindow(node)) continue;
       const boxless = !box.width && !box.height;
       const holds = node !== target && renderedUnder(target, node);
-      const at =
-        child.shift && !holds
-          ? { x: by.x + child.shift.x, y: by.y + child.shift.y }
-          : by;
+      const at = child.shift && !holds ? by + child.shift : by;
       if (!boxless && !holds && node !== target) boxes.push({ node, box, by: at });
       const control = node.matches(CONTROL);
       // A shadow tree is read whole as cover unless the pin stands on its host: the
@@ -413,7 +405,7 @@ function coverIn(
       visit(node, () => drawnChildren(node), at);
     }
   };
-  visit(root, () => drawnChildren(root), { x: 0, y: 0 });
+  visit(root, () => drawnChildren(root), 0);
   for (const box of standing)
     if (box.width && meets(box)) {
       cover.push(box);

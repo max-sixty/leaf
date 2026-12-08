@@ -51,7 +51,7 @@ import {
 import { afterCommit, listenEvents, strictRef } from "./lib/effect-helpers.js";
 import { reportFailure } from "./lib/failure.js";
 import { keeps } from "./lib/keeps.js";
-import { layoutChanged } from "./lib/widget-events.js";
+import { emitAt, layoutChanged } from "./lib/widget-events.js";
 import {
   drawSource,
   SourceNodes,
@@ -60,11 +60,7 @@ import {
 } from "./readings/authored-tree.js";
 import { mountRoot } from "./readings/effect-root.js";
 import { registry } from "./state/registry.js";
-import {
-  PAGE_OUTPUT_SCOPE,
-  registerWidgetMeta,
-
-} from "./state/widget-output.js";
+import { registerWidgetMeta,                 } from "./state/widget-output.js";
 
 
 export {
@@ -727,15 +723,7 @@ export function defineWidget                                   (
             keeps(this, "data-lf-failed", "");
             reportFailure(this, Cause.isCause(cause) ? Cause.squash(cause) : cause);
           },
-          onEmit: (event                           ) => {
-            this.dispatchEvent(
-              new CustomEvent(event._tag.toLowerCase(), {
-                bubbles: true,
-                composed: true,
-                detail: event,
-              }),
-            );
-          },
+          onEmit: (event                           ) => emitAt(this, event),
         };
       }
 
@@ -750,7 +738,6 @@ export function defineWidget                                   (
         if (!this.#authored) {
           this.#authored = walkSource(this, {
             declarations: {},
-            scope: PAGE_OUTPUT_SCOPE,
             allowHyphenated: true,
           });
         }

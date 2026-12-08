@@ -612,7 +612,7 @@ def test_wrapped_prose_that_keeps_its_spaces_seats_its_pin_as_prose(
     words = (
         "This paragraph keeps its spaces, as a quoted message might. It runs long "
         "enough to wrap across several lines of the column, and a reader comments on "
-        "a phrase in its middle so the pin's seat shows how wrapped prose is treated."
+        "a phrase in its first line so the pin's seat shows how wrapped prose is treated."
     )
     # Each paragraph between the same neighbours, so where its pin stands differs only
     # by how its spaces are kept.
@@ -628,8 +628,11 @@ def test_wrapped_prose_that_keeps_its_spaces_seats_its_pin_as_prose(
         )
         + "</div>"
     )
+    # The quoted words stand inside the first line, clear of every wrap: words a wrap
+    # splits end their first line with the space the paragraph keeps, which moves the
+    # pin by a space's width whichever seat it takes.
     events = [
-        _comment_on(section, quote="a phrase in its middle")
+        _comment_on(section, quote="as a quoted message")
         for section in ("kept", "plain")
     ]
     page = open_page(
@@ -640,10 +643,10 @@ def test_wrapped_prose_that_keeps_its_spaces_seats_its_pin_as_prose(
     offsets = page.evaluate(
         """() => ['kept', 'plain'].map((id) => {
           const text = document.getElementById(id).firstChild;
-          const at = text.data.indexOf('a phrase in its middle');
+          const at = text.data.indexOf('as a quoted message');
           const range = document.createRange();
           range.setStart(text, at);
-          range.setEnd(text, at + 22);
+          range.setEnd(text, at + 19);
           const words = range.getClientRects()[0];
           const pin = document.querySelector(`[data-lf-margin-for="${id}"]`)
             .getBoundingClientRect();
@@ -853,7 +856,7 @@ def test_scrolling_past_a_tall_target_s_withheld_pin_in_a_pane_lays_out_no_margi
 ):
     """Once a tall target's pin has scrolled out of its pane and been withheld, further
     scrolls down that target lay out no margin pass; scrolling back to the top restores
-    the pin at its seat without building ViewTimelines for unstuck sticky rows inside."""
+    the pin at its original seat without building ViewTimelines for unstuck sticky rows."""
     sticky_rows = "".join(
         f'<div class="row"><button class="gutter">{i}</button><span>line {i}</span></div>'
         for i in range(120)
@@ -871,7 +874,7 @@ def test_scrolling_past_a_tall_target_s_withheld_pin_in_a_pane_lays_out_no_margi
                 "</section></div></lf-pane>",
                 head="<style>"
                 ".row { display: flex; height: 24px; }"
-                ".gutter { position: sticky; left: 0; width: 48px; }"
+                ".gutter { position: sticky; top: 0; width: 48px; }"
                 "</style>",
                 layout="workspace",
             ),
@@ -924,7 +927,7 @@ def test_scrolling_past_a_tall_target_s_withheld_pin_in_a_pane_lays_out_no_margi
     assert laid_out == 0, laid_out
 
     # Returning to the top restores the pin within the scroll's rendering update,
-    # without building ViewTimelines for the 120 unstuck sticky gutter buttons.
+    # without building ViewTimelines for the 120 unstuck vertical sticky buttons.
     returned = page.evaluate(
         """async () => {
           const body = document.querySelector('#tall-pane > .pane-body');

@@ -20,6 +20,8 @@
  *   `collects` for declarative slice registration, with optional `editor` id per slice).
  *   Child widgets read `h.reads.playground` and send updates via
  *   `$.send(PlaygroundShare, PlaygroundMessage.SetValues(...))`.
+ * - Unsent field and slice edits live in `Kept` (`kept: ["unsent"]`), shared across
+ *   mounted copies, surviving remounts, and pruned once the log's `tune` holds them.
  * - `Show` Mount syncs uncontrolled native field values, `<output for>` slots, reflected
  *   `--playground-NAME`/`data-playground-NAME`, and page-authored submit/reset buttons. */
 import {
@@ -40,6 +42,7 @@ import {
   Contribute,
   defineWidget,
   drawSource,
+  Kept,
   RecordAction,
   sourceText,
   TakeBack,
@@ -583,7 +586,6 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   Ended: {},
   Paused: {},
   Left: {},
-  Returned: { unsent: Configuration },
   ReadTune: {},
   PressedPreset: { index: Schema.Number },
   Chose: {},
@@ -692,6 +694,7 @@ const Model = Schema.Struct({
   sentSlices: Schema.Record(Schema.String, Slice),
   unsent: Schema.Array(Schema.String),
   drawn: Schema.String,
+  keptKey: Schema.String,
   blank: Schema.Array(Schema.String),
   authoredInstruction: Schema.String,
   submitLabel: Schema.String,
@@ -736,20 +739,50 @@ function typed(fields: readonly Field[], name: string, value: unknown): Json {
   return jsonSnapshot(value, `${field ? "field" : "slice"} ${name}`);
 }
 
+const keptUnsent = (kept: Props["kept"]): Configuration =>
+  isRecord(kept?.unsent) ? (kept.unsent as Configuration) : {};
+
+const unsentMap = (
+  model: Pick<Model, "unsent" | "values" | "pending">,
+): Configuration =>
+  Object.fromEntries(
+    model.unsent.flatMap((name) => {
+      const value = Object.hasOwn(model.values, name)
+        ? model.values[name]
+        : model.pending[name];
+      return value === undefined ? [] : [[name, value]];
+    }),
+  );
+
+const keepUnsent = (props: Props, model: Model) => {
+  if (props.exhibit || !props.id) return [];
+  const entries = unsentMap(model);
+  const next = Object.keys(entries).length ? entries : undefined;
+  return next === undefined && props.kept?.unsent === undefined
+    ? []
+    : [Kept.set({ id: props.id, name: "unsent", scope: props.scope }, next)];
+};
+
 function restore(
   model: Model,
   fields: readonly Field[],
   state: WidgetState | undefined,
+  kept: Configuration,
 ): Model {
   const tune = tuneValues(state);
   const drawn = configurationJSON(tune);
-  if (drawn === model.drawn) return model;
+  const keptKey = configurationJSON(kept);
+  if (drawn === model.drawn && keptKey === model.keptKey) return model;
   const recorded: Readonly<Record<string, unknown>> = tune ?? model.defaults;
-  const unsent = model.unsent.filter(
-    (name) => !same(recorded[name], model.values[name]),
-  );
+  // Adopt what another copy or a remount left in Kept when it differs from local unsent edits.
+  const fromKept = keptKey !== model.keptKey && !same(unsentMap(model), kept);
   const candidate: Record<string, unknown> = { ...recorded };
-  for (const name of unsent) candidate[name] = model.values[name];
+  const unsent: string[] = [];
+  for (const [name, value] of Object.entries(fromKept ? kept : unsentMap(model))) {
+    if (same(recorded[name], value)) continue;
+    candidate[name] = value;
+    unsent.push(name);
+  }
   const values: Record<string, Json> = {};
   for (const [name, authored] of Object.entries(model.defaults)) {
     if (!Object.hasOwn(candidate, name)) values[name] = authored;
@@ -774,16 +807,24 @@ function restore(
     pending,
     unsent,
     drawn,
+    keptKey,
     blank: model.blank.filter((name) => same(values[name], model.values[name])),
   };
 }
 
-function commit(state: WidgetState | undefined, model: Model) {
+function commit(props: Props, model: Model) {
   const stop = Command.interrupt(Pause);
-  if (!state?.tune?.available) return { unsent: model.unsent, commands: [stop] };
+  if (!props.state?.tune?.available)
+    return { unsent: model.unsent, commands: [stop, ...keepUnsent(props, model)] };
   const values = { ...model.pending, ...model.values };
-  const recorded = tuneValues(state) ?? model.defaults;
-  if (same(values, recorded)) return { unsent: [], commands: [stop] };
+  const recorded = tuneValues(props.state) ?? model.defaults;
+  if (same(values, recorded))
+    return {
+      unsent: [],
+      commands: [stop, ...keepUnsent(props, { ...model, unsent: [] })],
+    };
+  // Leave Kept intact until `ReadTune` sees the recorded tune; a commit whose record
+  // never lands keeps its edits in Kept instead of snapping back.
   return {
     unsent: [],
     commands: [
@@ -855,7 +896,7 @@ function reconcileSlices(
     }
     const snapshot = jsonSnapshot(authored, `slice ${name}`);
     if (!Object.hasOwn(model.editors, name)) {
-      values[name] = pending[name] ?? snapshot;
+      values[name] = pending[name] !== undefined ? pending[name] : snapshot;
       delete pending[name];
     }
     defaults[name] = snapshot;
@@ -1238,7 +1279,6 @@ function holdRangePreview(
   };
 }
 
-const unsentOf = new WeakMap<Element, Record<string, Json>>();
 const ACTION = "data-lf-playground-action";
 const ACTIONS =
   ":scope > .lf-playground-rail .lf-playground-instruction-region > .lf-playground-actions";
@@ -1253,7 +1293,6 @@ const Show = Mount.makeStream(
       submitWords: Schema.String,
       submitRoom: Schema.String,
       values: Configuration,
-      unsent: Configuration,
       blank: Schema.Array(Schema.String),
       instruction: Schema.NullOr(Schema.String),
       authoredInstruction: Schema.String,
@@ -1340,11 +1379,6 @@ const Show = Mount.makeStream(
           Effect.sync(() => {
             const controller = new AbortController();
             const { signal } = controller;
-            const priorUnsent = unsentOf.get(host);
-            if (priorUnsent && Object.keys(priorUnsent).length)
-              Queue.offerUnsafe(queue, Message.Returned({ unsent: priorUnsent }));
-            if (Object.keys(args.unsent).length)
-              Queue.offerUnsafe(queue, Message.Paused());
 
             // Delegated click for page-authored submit/reset buttons (survives lazy child swaps).
             host.addEventListener(
@@ -1385,8 +1419,22 @@ const Show = Mount.makeStream(
               { signal },
             );
 
+            // An edit that waited while a script held the playground out of the document
+            // records as it comes back.
+            let away = false;
+            const stopConnected = args.interactive
+              ? whileConnected(host, () => {
+                  if (away) Queue.offerUnsafe(queue, Message.Paused());
+                  away = false;
+                  return () => {
+                    away = true;
+                  };
+                })
+              : null;
+
             return () => {
               controller.abort();
+              stopConnected?.();
               if (wiredSubmit) keeps(wiredSubmit, ACTION, null);
               if (wiredReset) keeps(wiredReset, ACTION, null);
               wiredSubmit = null;
@@ -1410,36 +1458,12 @@ const Show = Mount.makeStream(
             settled.resolve();
           }),
         );
-        let away = false;
-        if (args.interactive)
-          yield* Effect.acquireRelease(
-            Effect.sync(() =>
-              whileConnected(host, () => {
-                if (away)
-                  Queue.offerUnsafe(
-                    queue,
-                    Message.Returned({ unsent: unsentOf.get(host) ?? {} }),
-                  );
-                away = false;
-                return () => {
-                  away = true;
-                };
-              }),
-            ),
-            (stop) => Effect.sync(stop),
-          );
 
         let said: string | null = null;
         yield* Stream.runForEach(changes, (next) =>
           Effect.sync(() => {
             if (next.settled) settled.resolve();
             latest = next;
-            unsentOf.set(
-              host,
-              host.isConnected
-                ? next.unsent
-                : { ...unsentOf.get(host), ...next.unsent },
-            );
             syncDom(next);
             const key = configurationJSON(next.values);
             if (key === said) return;
@@ -1842,6 +1866,7 @@ export const Playground = Html.component({
         sentSlices: {},
         unsent: [],
         drawn: "",
+        keptKey: "",
         blank: [],
         authoredInstruction: parsed.initialInstruction,
         submitLabel: parsed.initialSubmitLabel,
@@ -1854,45 +1879,46 @@ export const Playground = Html.component({
       },
       parsed.fields,
       props.state,
+      keptUnsent(props.kept),
     );
   },
   update: {
-    Edited: ($, { name, value }) =>
-      $.evolve({
+    Edited: ($, { name, value }) => {
+      const next = {
+        ...$.model,
         values: { ...$.model.values, [name]: value },
         unsent: adding($.model.unsent, name),
         blank: without($.model.blank, [name]),
-      }).run(Pause.make()),
+      };
+      return $.set(next).run(Pause.make(), ...keepUnsent($.props, next));
+    },
     Blanked: ($, { name }) => $.evolve({ blank: adding($.model.blank, name) }),
     Ended: ($) => {
-      const { unsent, commands } = commit($.props.state, $.model);
+      const { unsent, commands } = commit($.props, $.model);
       return $.evolve({ unsent }).run(...commands);
     },
     Paused: ($) => {
-      const { unsent, commands } = commit($.props.state, $.model);
+      const { unsent, commands } = commit($.props, $.model);
       return $.evolve({ unsent }).run(...commands);
     },
     Left: ($) => {
       if (!$.model.unsent.length) return $;
-      const { unsent, commands } = commit($.props.state, $.model);
+      const { unsent, commands } = commit($.props, $.model);
       return $.evolve({ unsent }).run(...commands);
-    },
-    Returned: ($, { unsent: waited }) => {
-      const next = {
-        ...$.model,
-        unsent: Object.keys(waited).reduce(adding, $.model.unsent),
-      };
-      if (!next.unsent.length) return $;
-      const { unsent, commands } = commit($.props.state, next);
-      return $.set({ ...next, unsent }).run(...commands);
     },
     ReadTune: ($) => {
       const parsed = parseFormFromSource($.props);
-      const next = restore($.model, parsed.fields, $.props.state);
-      const step = $.set(next);
-      return next.unsent.length && $.props.state?.tune?.available
-        ? step.run(Pause.make())
-        : step;
+      const kept = keptUnsent($.props.kept);
+      const adopted =
+        configurationJSON(kept) !== $.model.keptKey && !same(unsentMap($.model), kept);
+      const next = restore($.model, parsed.fields, $.props.state, kept);
+      const commands = [
+        ...(!adopted && next.unsent.length && $.props.state?.tune?.available
+          ? [Pause.make()]
+          : []),
+        ...(!same(unsentMap(next), kept) ? keepUnsent($.props, next) : []),
+      ];
+      return $.set(next).run(...commands);
     },
     // A preset's values are edits (fields and declared slices together), recorded as
     // the press ends (Ended) or, where the page can't record yet, once it can (ReadTune).
@@ -1910,11 +1936,13 @@ export const Playground = Html.component({
           }),
         );
       const names = Object.keys(preset.settings);
-      return $.evolve({
+      const next = {
+        ...$.model,
         values: { ...$.model.values, ...preset.settings },
         unsent: names.reduce(adding, $.model.unsent),
         blank: without($.model.blank, names),
-      });
+      };
+      return $.set(next).run(...keepUnsent($.props, next));
     },
     Reset: ($) => {
       const next = {
@@ -1923,7 +1951,7 @@ export const Playground = Html.component({
         pending: {},
         blank: [],
       };
-      const { unsent, commands } = commit($.props.state, next);
+      const { unsent, commands } = commit($.props, next);
       return $.set({ ...next, unsent }).run(...commands);
     },
     Chose: ($) => {
@@ -1935,7 +1963,7 @@ export const Playground = Html.component({
           ? $.run(TakeBack.make({ verb: "choose" }).pipe(Command.asNoop))
           : $;
       if (!choose?.available || !instruction) return $;
-      const { unsent, commands } = commit(props.state, model);
+      const { unsent, commands } = commit(props, model);
       return $.evolve({ unsent }).run(
         ...commands,
         RecordAction.make({
@@ -1999,11 +2027,9 @@ export const Playground = Html.component({
         changed = true;
       }
       const refusals = refused.map((words) => Refuse.make({ words }));
-      return !changed
-        ? refusals.length
-          ? $.run(...refusals)
-          : $
-        : $.evolve({ values, unsent }).run(Pause.make(), ...refusals);
+      if (!changed) return $.run(...refusals);
+      const next = { ...model, values, unsent };
+      return $.set(next).run(Pause.make(), ...keepUnsent($.props, next), ...refusals);
     },
     ReadInstruction: ($, { text }) => $.evolve({ authoredInstruction: text }),
     SetInstruction: ($, { text }) => $.evolve({ instruction: text }),
@@ -2036,6 +2062,7 @@ export const Playground = Html.component({
       "PlaygroundTune",
       [
         configurationJSON(tuneValues(props.state)),
+        configurationJSON(keptUnsent(props.kept)),
         Boolean(props.state?.tune?.available),
       ],
       () => Stream.make(Message.ReadTune()),
@@ -2074,12 +2101,6 @@ export const Playground = Html.component({
       submitWords,
       submitRoom,
       values: model.values,
-      unsent: Object.fromEntries(
-        model.unsent.map((name) => [
-          name,
-          model.values[name] ?? model.pending[name] ?? null,
-        ]),
-      ),
       blank: model.blank,
       instruction,
       authoredInstruction: model.authoredInstruction,
@@ -2404,6 +2425,7 @@ const leaving = Subscription.make(
 );
 
 export default defineWidget("lf-playground", Playground, {
+  kept: ["unsent"],
   answerWords(value: unknown) {
     if (!isRecord(value) || typeof value.instruction !== "string")
       throw new Error("A playground answer must contain its instruction");

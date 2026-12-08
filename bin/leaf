@@ -66,6 +66,17 @@ if [ ! -f "$root/pyproject.toml" ]; then
     echo "leaf: $root has lost its files; run /reload-plugins to load the installed copy" >&2
     exit 1
 fi
+# Codex, Antigravity and Pi update a copy in place while its sessions run this
+# launcher. A `uv run` that checked the old copy's `.venv` just before an update
+# replaced it goes on to install every package at the same path, which is now the
+# new copy's, and leaves a `.venv` with `lib/` but no `pyvenv.cfg`. uv refuses that
+# directory ("not a valid Python environment") rather than delete it, so every
+# command from the copy would fail until the next update. Removing it lets this run
+# build the environment again. uv writes `pyvenv.cfg` before `lib/`, so this never
+# removes an environment uv is still creating.
+if [ -d "$root/.venv/lib" ] && [ ! -e "$root/.venv/pyvenv.cfg" ]; then
+    rm -rf "$root/.venv"
+fi
 if [ -n "${SANDBOX_RUNTIME:-}" ] && [ -x "$python" ]; then
     exec "$python" -I -m leaf.base.bridge run "$@"
 fi

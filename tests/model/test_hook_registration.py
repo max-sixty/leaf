@@ -80,6 +80,35 @@ def test_a_copy_that_lost_its_project_refuses_naming_the_reload(tmp_path):
     assert "has lost its files; run /reload-plugins" in refused.stderr
 
 
+def test_an_environment_an_update_left_half_built_is_built_again(tmp_path):
+    """An in-place update that moves a copy away while a `uv run` checks it leaves
+    the new copy a `.venv` of packages without `pyvenv.cfg`, which uv refuses. The
+    launcher removes it, so the command runs on a fresh environment rather than
+    failing until the next update."""
+    root = tmp_path / "plugins" / "leaf"
+    (root / "bin").mkdir(parents=True)
+    shutil.copy(PLUGIN_ROOT / "bin/leaf", root / "bin" / "leaf")
+    (root / "pyproject.toml").write_text(
+        '[project]\nname = "stub"\nversion = "0"\nrequires-python = ">=3.12"\n'
+    )
+    (root / "src" / "leaf").mkdir(parents=True)
+    (root / "src" / "leaf" / "__main__.py").write_text("print('ran')\n")
+    (root / ".venv" / "lib" / "python3" / "site-packages").mkdir(parents=True)
+    (root / ".venv" / "bin").mkdir()
+    (root / ".venv" / "bin" / "leaf").write_text("#!/bin/sh\n")
+    ran = subprocess.run(
+        [str(root / "bin" / "leaf")],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PYTHONPATH": str(root / "src")},
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert (ran.returncode, ran.stdout) == (0, "ran\n"), ran.stderr
+    assert (root / ".venv" / "pyvenv.cfg").is_file()
+
+
 def _registrations(harness):
     path = PLUGIN_ROOT / REGISTRATIONS[harness]
     raw = json.loads(path.read_text())

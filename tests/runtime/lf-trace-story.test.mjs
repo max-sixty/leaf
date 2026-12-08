@@ -11,7 +11,7 @@ import { Component, Effect } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { Kept } from "/runtime/effect-widget.js";
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
-import "/runtime/host/widget-seat.js";
+import "./boot.mjs";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "/runtime/readings/effect-root.js";
 import { createDataProjection } from "/runtime/records/projection/data.js";

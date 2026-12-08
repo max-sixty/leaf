@@ -7,10 +7,10 @@ import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { widgetProps } from "/runtime/effect-widget.js";
 import { defineTestWidget } from "./test-widgets.mjs";
-import "/runtime/host/widget-seat.js";
+import "./boot.mjs";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import { setMounted } from "/runtime/host/mounted.js";
+import { mounted, setMounted } from "/runtime/host/mounted.js";
 import { leafServices } from "/runtime/host/leaf-services.js";
 import {
   ComposeThread,
@@ -50,11 +50,12 @@ const mountWidget = (tag, id, Comp) => {
 };
 
 const withMounted = async (application, run) => {
+  const previous = mounted();
   setMounted(application);
   try {
     return await run();
   } finally {
-    setMounted(null);
+    setMounted(previous);
   }
 };
 

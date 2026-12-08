@@ -3,7 +3,7 @@ import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { Kept } from "/runtime/effect-widget.js";
-import "/runtime/host/widget-seat.js";
+import "./boot.mjs";
 import {
   indexSourceById,
   mountTree,

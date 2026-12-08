@@ -23,7 +23,7 @@
    form without `get` is the runtime's own. */
 import { deferredArrival } from "./readings/presentation.js";
 import { growthIsSeen } from "./dom/geometry.js";
-import { mounted, requireMounted, type MountedApplication } from "./host/mounted.js";
+import { mounted, type MountedApplication } from "./host/mounted.js";
 import { holdPlace as holdReadingPlace } from "./readings/user-place.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { PresentCopy as presentCopy } from "./transport/copy-control.js";
@@ -69,7 +69,7 @@ export function holdPlace(
   column: Element,
   standIn?: (node: Element) => Element | null | undefined,
 ) {
-  return holdReadingPlace(column, standIn, mounted()?.flushMarginLayout);
+  return holdReadingPlace(column, standIn, mounted().flushMarginLayout);
 }
 // Hearing each move of the user's current location with its cause
 // (`onCurrentLocation`), following the primary pointer's press (`onPress`), and hearing
@@ -83,7 +83,7 @@ export { readObligations } from "./records/obligations/place.js";
 export { comparisonChanges } from "./features/version.js";
 export { answerWordsWith as answerWords } from "./records/obligations/answer.js";
 export const wireInput: MountedApplication["wireInput"] = (...args) =>
-  requireMounted().wireInput(...args);
+  mounted().wireInput(...args);
 export { rowWalk } from "./records/walk-position.js";
 export { presentContributionEntry } from "./features/contribution-controls.js";
 export { pageLinks } from "./records/page-markdown.js";

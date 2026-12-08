@@ -39,9 +39,8 @@ import {
   unconcealedReadingRegions,
   userReadingRegion,
   readingRegionFor,
-  scrollersOf,
 } from "../readings/reading-regions.js";
-import { scrollChainOf } from "../readings/scroll-containers.js";
+import { scrollChainOf, scrollersOf } from "../readings/scroll-containers.js";
 import {
   currentLocationOrigin,
   stepWalk,

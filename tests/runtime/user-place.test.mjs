@@ -24,11 +24,13 @@ import {
 } from "/runtime/readings/user-place.js";
 
 // A scroller whose boxes are stated: each node's viewport top is its content top less
-// the scroller's scrollTop.
+// the scroller's scrollTop. It is a reading region, as every box Leaf makes scroll is
+// (readings/reading-regions.js).
 document.body.dataset.lfPresented = "";
 function laidOut() {
   const scroller = document.createElement("div");
   scroller.style.overflowY = "auto";
+  scroller.dataset.lfScroll = "pane";
   document.body.append(scroller);
   let scrollTop = 0;
   Object.defineProperty(scroller, "scrollTop", {

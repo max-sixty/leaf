@@ -31,7 +31,7 @@ import {
 import { isWidgetHost } from "./base/ui-marks.js";
 import { drawingWidget } from "./base/widget-roots.js";
 import type { EntryInput, ReadingOptions } from "./features/contribution-controls.js";
-import { mounted, requireMounted } from "./host/mounted.js";
+import { mounted } from "./host/mounted.js";
 import {
   committedFor,
   invalidateMetaVersion,
@@ -311,11 +311,11 @@ const ContributeMount = Mount.makeStream(
         const element = drawerOf(node);
         const send = (message: unknown) => Queue.offerUnsafe(queue, message);
         type ContributedCommand = Parameters<
-          NonNullable<ReturnType<typeof mounted>>["setContributedCommands"]
+          ReturnType<typeof mounted>["setContributedCommands"]
         >[1];
         let installed: ContributedCommand = null;
         const say = () => {
-          mounted()?.refreshContributedCommands(at);
+          mounted().refreshContributedCommands(at);
         };
         let watched: ReturnType<typeof drawnControls> | null = null;
         const controls = () => (watched ??= drawnControls(node, refs, say));
@@ -328,7 +328,7 @@ const ContributeMount = Mount.makeStream(
           if (!installed) return;
           const owned = installed;
           installed = null;
-          mounted()?.setContributedCommands(at, null, owned);
+          mounted().setContributedCommands(at, null, owned);
         };
         const stateKeys = (scope: DrawnKeys<unknown> | undefined) => {
           if (!scope) return withdrawKeys();
@@ -344,14 +344,13 @@ const ContributeMount = Mount.makeStream(
             return;
           }
           prev?.stop();
-          mounted()?.setContributedCommands(at, installed ?? null);
+          mounted().setContributedCommands(at, installed ?? null);
         };
 
-        const register = mounted()?.registerContribution;
-        const margins =
-          !!element && !!register && !element.matches("[data-lf-exhibit] *");
+        const register = mounted().registerContribution;
+        const margins = !!element && !element.matches("[data-lf-exhibit] *");
         let drawn: DrawnContribution<unknown> = {};
-        let registration: ReturnType<NonNullable<typeof register>> | null = null;
+        let registration: ReturnType<typeof register> | null = null;
         const read = (): ReadingOptions => {
           const { entries = [], readings = [], ...fields } = drawn;
           return {
@@ -389,7 +388,7 @@ const ContributeMount = Mount.makeStream(
           try {
             if (registration) registration.update();
             else {
-              registration = register!({
+              registration = register({
                 key: `${element!.localName}#${element!.id || `unnamed-${++unnamed}`}`,
                 target: element!,
                 read,
@@ -449,10 +448,8 @@ export const HoldPresentation = (
     const hold = Effect.runSyncWith(context)(Effect.serviceOption(PresentationHost));
     if (Option.isNone(hold)) return () => {};
     if (until === "arrived") {
-      const defer = mounted()?.deferredArrival;
-      if (!defer) return () => {};
       const { promise, resolve } = Promise.withResolvers<void>();
-      defer(promise);
+      mounted().deferredArrival(promise);
       return () => resolve();
     }
     const { promise, resolve } = Promise.withResolvers<void>();
@@ -469,7 +466,7 @@ export type HolderViews = {
 };
 
 export function viewsOf(holder: Element): HolderViews {
-  const views = () => requireMounted().views;
+  const views = () => mounted().views;
   const opening = (fallback?: Element | null): Element | null =>
     views().opening(holder, fallback);
   return {
@@ -523,17 +520,7 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
     (node: Element, initial: Args, changes: Stream.Stream<Args>) =>
       Stream.callback<HeldReadingState<T>>((queue) =>
         Effect.gen(function* () {
-          // With no application mounted, as in a widget's unit test, the reading
-          // follows its input with nothing held.
-          const create = mounted()?.createHeldReading;
-          if (!create) {
-            yield* Stream.runForEach(changes, (next) =>
-              Effect.sync(() => {
-                Queue.offerUnsafe(queue, { shown: current(next), pending: false });
-              }),
-            );
-            return;
-          }
+          const create = mounted().createHeldReading;
           let latest = initial;
           const owner = drawerOf(node) ?? node;
           const wakes = yield* Queue.sliding<undefined>(1);
@@ -636,7 +623,7 @@ export function defineWidget<C extends Component.Mountable.Any>(
     const error = new Error(
       `leaf: defineWidget("${tag}") called for a tag absent from registry.json`,
     );
-    mounted()?.reportPageError(error, `undeclared widget <${tag}>`);
+    mounted().reportPageError(error, `undeclared widget <${tag}>`);
   }
   return component;
 }

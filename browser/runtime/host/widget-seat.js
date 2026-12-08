@@ -707,7 +707,7 @@ function createSeatController(
       if (reason !== reportedError) {
         reportedError = reason;
         if (host) {
-          mounted()?.releaseThreadSeats(host);
+          mounted().releaseThreadSeats(host);
           reportFailure(host, reason);
         }
       }
@@ -1278,7 +1278,7 @@ const Seat = Html.component({
 });
 
 /** Install `Seat` as `AuthoredTree`'s widget seat renderer. */
-export function installWidgetSeats() {
+function installWidgetSeats() {
   setSeatRenderer((h, node, overrides) =>
     Seat(h         , {
       key: overrides?.key ?? node.key,

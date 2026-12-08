@@ -1178,11 +1178,12 @@ def test_the_agents_reply_places_a_thread_a_revision_moved(page_dir):
 
 def test_leaf_names_each_thread_whose_words_a_bound_file_dropped(page_dir, tmp_path):
     """A write to a bound file makes no revision, so nothing moves a thread on words
-    its preview drew, and the page shows the thread off them once the file drops them.
-    Leaf reads the file instead: `page check` and each reply name the thread, where it
-    stands now, until a reply places it on words the file holds. A quote the agent
-    gives from the file gets no note that the files don't hold it, whether it names
-    the document or a section around it."""
+    the user selected in its preview, and the page shows the thread on no passage once
+    the file drops them. Leaf reads the file instead: `page check` and each reply name
+    the thread until a reply places it or resolves it. A quote the agent gives from
+    the file gets no note that the files don't hold it, whether it names the document
+    or a section around it, and one the file never held gets its note once and is
+    never named as dropped."""
     target = tmp_path / "essay.md"
     target.write_text(
         "Finished tasks *compact early*, while deep debugging can be cheaper to keep.\n"
@@ -1268,12 +1269,31 @@ def test_leaf_names_each_thread_whose_words_a_bound_file_dropped(page_dir, tmp_p
     assert named(command_notes(*placed, "--text", "Moved it.")) == []
     assert named(check_findings(page_dir)[1]) == []
 
-    # Where the thread stands now is what a later write is judged against.
-    target.write_text("Finished tasks *compact early*, and deep debugging keeps.\n")
-    dropped = [("dropped-quote", cheaper["id"], "essay")]
+    # A quote the agent gives records no data it was found in, so words the file
+    # never held stay unnamed after their note.
+    nowhere = command_notes(
+        "thread",
+        "create",
+        page_dir,
+        "--section",
+        "essay",
+        "--quote",
+        "words nowhere",
+        "--title",
+        "Nowhere",
+        "--text",
+        "Look here.",
+    )
+    assert named(nowhere) == [("unplaced-quote", None, "essay")]
+    assert named(check_findings(page_dir)[1]) == []
+
+    target.write_text(
+        "Finished tasks wrap up, while deep debugging gets more done per dollar.\n"
+    )
+    dropped = [("dropped-quote", early["id"], "essay-doc")]
     assert named(check_findings(page_dir)[1]) == dropped
     # A reply that resolves the thread settles where it stands.
-    resolving = reply(cheaper, "--text", "Dropped the clause.", "--resolve")
+    resolving = reply(early, "--text", "Dropped the clause.", "--resolve")
     assert named(command_notes(*resolving)) == []
     assert named(check_findings(page_dir)[1]) == []
 

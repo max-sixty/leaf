@@ -176,7 +176,8 @@ preview does, are read from the value (`anchor_capture.value_copies`). A revisio
 moves an open thread to its section where that reading finds its quote in the
 predecessor and not in the candidate (`source_history.revision_reanchors`). A change to
 data makes no revision and moves nothing, so `page check` and each reply advise of each
-open thread whose quoted words the data no longer holds (`source.dropped_quotes`).
+open thread on a user's selection in data that the changed data no longer holds
+(`source.dropped_quotes`).
 `passages.py`'s header comment owns the reading: what the registry's `verbatim` and
 `retired-when` contribute, and where a fence stops a quote. Both runtimes take whitespace collapse from the kernel's
 `$passages`. Direct members declared by `owners` with `content: markup` retain their own

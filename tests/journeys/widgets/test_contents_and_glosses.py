@@ -44,7 +44,9 @@ def test_a_gloss_opens_at_its_phrase_for_pointer_keyboard_and_touch(browser, ser
           const phrase = getComputedStyle(el);
           const mark = el.querySelector('.lf-gloss-mark');
           // The phrase's words are the gloss's text, after the box its drawing stands in.
-          const said = [...el.childNodes].find((node) => node.nodeType === 3 && node.data.trim());
+          const said =
+            el.querySelector(':scope > [data-lf-authored="text"]')?.firstChild ??
+            [...el.childNodes].find((node) => node.nodeType === 3 && node.data.trim());
           const words = document.createRange();
           words.selectNodeContents(said);
           const tokens = document.createElement('span');
@@ -126,7 +128,9 @@ def test_a_gloss_opens_at_its_phrase_for_pointer_keyboard_and_touch(browser, ser
     gloss.evaluate(
         """el => {
           // The phrase's words are the gloss's text, after the box its drawing stands in.
-          const said = [...el.childNodes].find((node) => node.nodeType === 3 && node.data.trim());
+          const said =
+            el.querySelector(':scope > [data-lf-authored="text"]')?.firstChild ??
+            [...el.childNodes].find((node) => node.nodeType === 3 && node.data.trim());
           const words = document.createRange();
           words.selectNodeContents(said);
           getSelection().removeAllRanges();
@@ -141,7 +145,10 @@ def test_a_gloss_opens_at_its_phrase_for_pointer_keyboard_and_touch(browser, ser
 
     assert (
         gloss.evaluate(
-            "el => [...el.childNodes].find((node) => node.nodeType === 3 && node.data.trim()).data.trim()"
+            """el => (
+              el.querySelector(':scope > [data-lf-authored="text"]')?.firstChild ??
+              [...el.childNodes].find((node) => node.nodeType === 3 && node.data.trim())
+            ).data.trim()"""
         )
         == "walking skeleton"
     )

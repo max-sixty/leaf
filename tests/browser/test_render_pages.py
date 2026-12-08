@@ -1889,8 +1889,7 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
 <p class="gist">Summary for the detail dial.</p>
 <details><summary>More detail</summary><p>Detail copy.</p></details>
 <button id="outer-sticky" type="button">Outer</button>
-<lf-dial id="page-dial"></lf-dial>
-
+<lf-dial id="page-dial">
 <lf-timeline id="timeline" aria-label="Deploy order">
   <lf-lane label="Build">
     <lf-event id="compile" at="0" end="2000" label="Start"></lf-event>
@@ -1920,6 +1919,7 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
   <div id="card-1"><div id="deck-z5" class="lift-5">Deck z-index 5</div></div>
   <div id="card-2"><p>Second card</p></div>
 </lf-deck>
+</lf-dial>
 
 <section class="layout-workspace" id="ws">
   <header id="ws-header"><h2>Flowing workspace</h2></header>
@@ -1947,6 +1947,7 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
 </table>
 <div style="height: 800px"></div>
 """,
+        layout=None,
         head="""<style>
 #outer-sticky {
   position: sticky;
@@ -2011,7 +2012,7 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
         result = page.evaluate(
             check_hit,
             [
-                "#page-dial",
+                "#page-dial .lf-dial-bar",
                 "#timeline .lf-timeline-event:last-child .lf-timeline-label",
                 "#timeline .lf-timeline-event:last-child .lf-timeline-label",
                 -14,
@@ -2035,14 +2036,14 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
                     content_sel,
                     120,
                     "#outer-sticky",
-                    "#page-dial",
+                    "#page-dial .lf-dial-bar",
                 ],
             )
             assert inward["overlap"] and inward["owned"], inward
         with subtests.test(case=f"{case}-under-dial"):
             outward = page.evaluate(
                 check_hit,
-                ["#page-dial", header_sel, content_sel, 120, None, None],
+                ["#page-dial .lf-dial-bar", header_sel, content_sel, 120, None, None],
             )
             assert outward["overlap"] and outward["owned"], outward
 

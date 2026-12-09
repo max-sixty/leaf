@@ -17,13 +17,7 @@ import type { createThreadDestinations } from "./destination.js";
 
 type UserIntent = ReturnType<typeof retainUserIntent>;
 type OpenThread = ReturnType<typeof createThreadDestinations>["openPageThread"];
-type CarriedPlace = {
-  node: Element;
-  id: string;
-  intent: UserIntent;
-  may: UserIntent;
-  reply: boolean;
-};
+type CarriedPlace = { node: Element; may: UserIntent };
 
 // A drawn thread's root is where the user is on it.
 export function focusThread(thread: Element, cause: "move" | "return") {
@@ -141,9 +135,10 @@ const standsOpen = (id: string) => {
 // with it there. From its reply box they go on in that thread's reply box wherever the
 // thread stands, its margin card or Threads put up for it, with the draft, caret, and
 // undo history restored on mount (replies.js). From anywhere else on the thread or its
-// marker, holding no words to put up, they go on with it only to a seat the pass drew it
-// in, on the thread itself, since the node they had focused has no like there; otherwise
-// the surface that closed lands them, as it would any user.
+// marker they land on the thread itself, since the node they had focused has no like
+// there, wherever the open thread stands: the seat the pass drew it in, or its margin
+// card or Threads put up for it, as when a revision moves the words its card quoted to
+// another row.
 //
 // Read before the pass (`holdThreadPlace`): the node the user is on in a drawn thread,
 // or on a node standing for one, as a margin marker does (`threadAt`), or the one a
@@ -162,8 +157,9 @@ const standsOpen = (id: string) => {
 // scroller to show it.
 //
 // From the pass's start until that step has run, the node is being carried
-// (`carryingThreadPlace`): a surface closing under the user meanwhile, as the margin card
-// does when its thread goes back to a widget, places no one, and the step decides.
+// (`carryingThreadPlace`) wherever the step would place the user: a surface closing
+// under them meanwhile, as the margin card does when its thread goes back to a widget
+// or to another row, places no one, and the step places them.
 export async function replyDestination(
   id: string,
   open: OpenThread,
@@ -191,7 +187,9 @@ export async function replyDestination(
 // owner that put them on a drawn node meanwhile, as a list keeping its rows does, has
 // placed them already, and a travel taking them to the thread lands them itself
 // (features/anchor-travel.js, `travellingTo`), as when a press on a closed file's marker opens
-// the file and the thread leaves the marker for a seat beside its line.
+// the file and the thread leaves the marker for a seat beside its line. The user asked
+// for nothing, so no scroller moves and no tab or disclosure they left closed opens: a
+// thread whose passage the page now hides opens in the floating panel.
 async function threadDestination(
   id: string,
   open: OpenThread,
@@ -200,7 +198,7 @@ async function threadDestination(
 ) {
   const at = focused(readAtom);
   if (travellingTo(id) || (at && at !== document.body && drawn(at))) return null;
-  const shown = await open(id, { part: "thread", intent: may });
+  const shown = await open(id, { part: "thread", scroll: false, intent: may });
   return shown instanceof Element && focused(readAtom) === shown && may()
     ? shown
     : null;
@@ -208,27 +206,20 @@ async function threadDestination(
 
 const carried = new WeakSet<Element>();
 let carrying: CarriedPlace | null = null;
-// A seat can appear later in the pass, after its former margin card closes. The
-// close must defer its landing while the thread and the user's intent still stand;
-// `may` checks for the new seat only when the pass chooses its destination. A reply
-// goes on in any thread still present, a resolved one included.
+// The same admission the step lands the user by (`may`), so a surface that defers to the
+// pass is one the pass will land them from. A thread's new place, such as a seat, can
+// appear later in the pass than the close of the card that showed it.
 export const carryingThreadPlace = (node: Element | null | undefined) => {
   const place = carrying;
-  return Boolean(
-    place &&
-    place.node === node &&
-    (place.reply ? place.may() : place.intent() && standsOpen(place.id)),
-  );
+  return Boolean(place && place.node === node && place.may());
 };
 export function holdThreadPlace(
   open: OpenThread,
   {
     threadAt,
-    seated,
     travellingTo,
   }: {
     threadAt: (node: Element) => string | null;
-    seated: (id: string) => boolean;
     travellingTo: (id: string) => boolean;
   },
 ) {
@@ -249,13 +240,10 @@ export function holdThreadPlace(
       : threadAt(node);
   if (!id) return null;
   const intent = retainUserIntent({ source: node });
-  // Away from its reply box, where no words of theirs have to be put up, the user goes
-  // on with an open thread only to a seat the pass drew it in (`seated`): the pass opens
-  // no card or panel for them.
   const may = destination
     ? mayReplyTo(id, intent)
-    : restrictUserIntent(intent, () => standsOpen(id) && seated(id));
-  const carry = { node, id, intent, may, reply: Boolean(destination) };
+    : restrictUserIntent(intent, () => standsOpen(id));
+  const carry = { node, may };
   carrying = carry;
   return async () => {
     try {

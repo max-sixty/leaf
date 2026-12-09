@@ -1372,17 +1372,17 @@ export function createMarginProjection({
   // A card keeps to its thread, not to the row it hangs from. Where a reading takes the
   // thread out of that row, the card goes after it: to the row it now stands in, as
   // after a revision rewrote the words it quoted, or, where it stands open outside the
-  // margin, as in a widget's seat, it closes and the thread pass carries the user there
-  // (records/thread/focus.js, `carryingThreadPlace`). Only a thread that has gone, as a
+  // margin, as in a widget's seat, it closes. Only a thread that has gone, as a
   // resolved one has, gives its place to another (`showNextAtTarget`). Answers whether
   // it placed the card. The card is already open, so it goes on under either choice
   // of where threads open (`showPreview`, `card`). In its new row the thread opens as
   // any opening does, so a reader who had read back in a long transcript lands where
   // an opening lands; a card session kept across rows lost the quote a revision adds
-  // under the head line. A user the thread pass is carrying is that pass's to place, so
-  // for them the card only closes: a render can read the thread in a row for a moment
-  // before its widget seats it again, and opening the card there would take them off the
-  // reply they are writing.
+  // under the head line. A user in the card whom the thread pass is carrying is that
+  // pass's to place, wherever the thread now stands (records/thread/focus.js,
+  // `carryingThreadPlace`), so for them the card only closes: a render can read the
+  // thread in a row for a moment before its widget seats it again, and opening the card
+  // there would move them off the node the pass carries to that seat.
   function followCardThread(selected: NonNullable<PreviewSelection>) {
     const id = selected.choice.items.find((item) => item.id === selected.threadItem)
       ?.thread.id;

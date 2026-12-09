@@ -30,7 +30,7 @@ import { threadCollectionAtom } from "./state.js";
 import { holdThreadPlace } from "./focus.js";
 import { holdReplyCompositions, replySessionsAtom } from "./replies.js";
 import { createPrimaryReader, type PrimaryRender } from "./primary-reader.js";
-import { sameSet, seatsStandBy, seatThreads, surfaceFocusTarget } from "./surfaces.js";
+import { sameSet, seatsStandBy, seatThreads } from "./surfaces.js";
 import {
   beginThreadSeats,
   commitThreadSeats,
@@ -48,7 +48,7 @@ import {
   type PlacementReading,
   type ThreadDraft,
 } from "./anchor-placement.js";
-import { readAtom, type AtomRead } from "../../base/state-atom.js";
+import type { AtomRead } from "../../base/state-atom.js";
 import type { Anchor } from "../../../types/domain.js";
 import type { ThreadCommands } from "./thread-card.js";
 import type { CompositionSurface } from "./surfaces.js";
@@ -231,7 +231,6 @@ export function createThreadPresentation({
       // drawing it (records/thread/focus.js, `holdThreadPlace`).
       const restorePlace = holdThreadPlace(openThread, {
         threadAt,
-        seated: (id) => Boolean(surfaceFocusTarget(readAtom, id, { part: "thread" })),
         travellingTo,
       });
       replyHold = holdReplyCompositions(threads, continueThread);

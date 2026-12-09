@@ -755,6 +755,65 @@ def test_hidden_recording_prepares_when_shown_without_blocking_page(browser, ser
     assert user.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
+def test_a_recording_hidden_while_its_capture_decodes_fits_it_when_shown(
+    browser, serve
+):
+    """A capture whose Viewer finishes decoding after its recording was hidden fits the
+    canvas once the recording shows again, rather than standing at Viewer's least zoom
+    from the hidden canvas's zero width."""
+    source = named_source("playwright-trace-gallery")
+    record = json.loads(source.with_suffix(".data.json").read_text())["release-journey"]
+    media = {
+        image["url"]: (example_media() / Path(image["url"]).name).read_bytes()
+        for image in record["images"]
+    }
+    url = serve(
+        leaf_page(
+            "A recording tab",
+            '<h1>Review when ready</h1><input type="checkbox" id="show-recording">'
+            '<label for="show-recording">Show recording</label>'
+            '<div id="recording-tab"><lf-trace id="journey" source="hidden-trace"></lf-trace></div>',
+            head="<style>#recording-tab { display: none; } "
+            "#show-recording:checked ~ #recording-tab { display: block; }</style>",
+        ),
+        packages=("playwright",),
+        media=media,
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "hidden-trace", record)
+    user = open_page(browser, url)
+    widget = user.locator("#journey")
+    # The Viewer's own image waits to decode, so its view lands after the hide.
+    user.evaluate(
+        """() => {
+          const decode = HTMLImageElement.prototype.decode;
+          HTMLImageElement.prototype.decode = function () {
+            if (!this.closest('.viewer-canvas')) return decode.call(this);
+            const decoded = Promise.withResolvers();
+            window.finishDecode = () => {
+              HTMLImageElement.prototype.decode = decode;
+              decode.call(this).then(decoded.resolve, decoded.reject);
+            };
+            return decoded.promise;
+          };
+        }"""
+    )
+    toggle = user.get_by_role("checkbox", name="Show recording", exact=True)
+    toggle.check()
+    user.wait_for_function("Boolean(window.finishDecode)")
+    toggle.uncheck()
+    expect(widget).to_be_hidden()
+    user.evaluate("window.finishDecode()")
+    toggle.check()
+    wait_until_ready(user)
+    raster = widget.locator(".viewer-canvas img")
+    expect(raster).to_be_visible()
+    canvas = widget.locator(".lf-trace-canvas").bounding_box()
+    image = raster.bounding_box()
+    assert image["width"] == pytest.approx(canvas["width"], abs=2) or image[
+        "height"
+    ] == pytest.approx(canvas["height"], abs=2)
+
+
 def test_a_reveal_the_reader_moves_away_from_settles(browser, serve):
     """A reveal waiting for its capture's pixels settles once the reader moves the
     playhead elsewhere, so the travel waiting on it ends."""

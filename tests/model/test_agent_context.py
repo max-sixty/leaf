@@ -76,6 +76,7 @@ def _plan(
             "activity": activity or {},
             "listening": listening,
             "status": {"state": status_state},
+            "turn": "turn-1",
         },
         pending=pending or [],
         batch=None,
@@ -706,7 +707,15 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
             [plan_without_line]
         )[0],
         "restart_lapsed": hook_transport.restart(
-            [{"started_by": [{"item": "u1"}, {"item": "u2"}]}]
+            [
+                {
+                    "started_by": [
+                        {"item": "u1", "turn": "turn-1"},
+                        {"item": "u2", "turn": "turn-1"},
+                    ]
+                }
+            ],
+            "turn-2",
         ),
     }
 

@@ -9,7 +9,7 @@ import { RecordAction } from "/runtime/effect-widget.js";
 import { Draft, FocusDraft } from "../../packages/default/widgets/lf-draft.js";
 import { settleHtmlCommands } from "./story-commands.mjs";
 
-const props = { id: "plan", exhibit: false, named: "the draft", draft: "edit:plan" };
+const props = { id: "plan", exhibit: false, named: "the draft" };
 const rest = {
   editing: false,
   held: null,
@@ -19,11 +19,12 @@ const rest = {
   pointed: false,
   dressed: null,
 };
+// The save sends the generation of the draft holding its words.
 const saving = RecordAction.make({
-  draft: "edit:plan",
   verb: "edit",
   detail: { value: "New words" },
   says: "Edited the draft",
+  attempt: "a1",
 });
 
 /** @param {(s: any) => void} steps */
@@ -37,7 +38,7 @@ const story = (steps) =>
 const save = (/** @type {any} */ s) =>
   s
     .send({ _tag: "OpenedEditor", text: "Old words" })
-    .send({ _tag: "StartedSave", text: "New words" })
+    .send({ _tag: "StartedSave", text: "New words", attempt: "a1" })
     .keepPending(RecordAction)
     .send({ _tag: "ClosedEditor", focused: true })
     .expectExact(saving, FocusDraft.make())

@@ -11,7 +11,8 @@ import { mounted, type MountedApplication } from "./mounted.js";
 import { readFile, saveFile } from "./file-api.js";
 import { fetchConnection } from "./http-api.js";
 import { generate } from "./llm-api.js";
-import { draft } from "../records/draft-delivery.js";
+import { sendDraft } from "../records/draft-delivery.js";
+import { loadDraft, widgetDraft } from "../records/drafts.js";
 import { showHeldReadings } from "../records/thread/held-news.js";
 import { datumAnchorFor } from "../records/thread/surfaces.js";
 import { offlineInteractive } from "../state/context.js";
@@ -31,13 +32,18 @@ const BoundFile = Schema.Struct({
   revision: Schema.String,
 });
 
+/** Record an action of the widget's `verb`. `attempt` names the generation of the
+ *  verb's draft (`draft(id, verb).read()?.attempt`) whose words the action records:
+ *  Leaf sends it as that generation while the draft still holds it, and otherwise
+ *  sends nothing, so words written since stay unsent. The box reads empty while it is
+ *  on its way, a refusal gives the words back, the log taking it settles the draft in
+ *  every tab, and taking the action back gives back the words its verb declares. */
 export class RecordAction extends Command.Service<RecordAction>()("leaf/RecordAction", {
   args: {
     verb: Schema.String,
     detail: Schema.Record(Schema.String, Schema.Unknown),
     says: Schema.optional(Schema.String),
     attempt: Schema.optional(Schema.String),
-    draft: Schema.optional(Schema.String),
   },
   success: Delivery,
 }) {}
@@ -306,31 +312,29 @@ export const leafServices = (elementOrRef: Element | (() => Element | null)) => 
           }
         }),
       ),
-      Effect.provideService(RecordAction, ({ draft: context, ...action }) => {
-        if (context !== undefined && action.attempt !== undefined)
-          return Effect.die(
-            new TypeError("RecordAction: pass either draft or attempt, not both"),
-          );
-        const dispatch = (extra?: { attempt?: string }) => {
+      Effect.provideService(RecordAction, (action) => {
+        const dispatch = () => {
           const el = host();
           return el
             ? mounted().recordWidgetAction(
                 el,
-                stripUndefined({ ...action, ...extra }) as Parameters<
+                stripUndefined(action) as Parameters<
                   MountedApplication["recordWidgetAction"]
                 >[1],
               )
             : null;
         };
-        if (context === undefined) return delivered(dispatch);
+        const { attempt } = action;
+        if (attempt === undefined) return delivered(dispatch);
+        // The send claims the generation only while the draft still holds it; after a
+        // refusal, the words it gives back are that generation again.
         return Effect.promise(async () => {
-          const words = draft(context);
-          const sent = await words.send(
-            () => true,
-            (attempt) => dispatch({ attempt }),
-          );
-          if (sent) return "admitted" as const;
-          return words.read() ? ("refused" as const) : ("unrecorded" as const);
+          const el = host();
+          if (!el) return "unrecorded" as const;
+          const ctx = widgetDraft(el.id, action.verb);
+          const holds = () => loadDraft(ctx)?.attempt === attempt;
+          if (await sendDraft(ctx, holds, dispatch)) return "admitted" as const;
+          return holds() ? ("refused" as const) : ("unrecorded" as const);
         });
       }),
       Effect.provideService(TakeBack, (args) =>

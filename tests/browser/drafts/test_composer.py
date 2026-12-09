@@ -666,7 +666,7 @@ def test_resume_writing_opens_words_whose_box_is_gone_as_a_comment_on_the_page(
     expect(page.locator(".lf-live")).to_have_text(
         "Its box is gone, so its words moved to a comment on the page"
     )
-    assert stored_draft_text(page, "edit:editable") is None
+    assert stored_draft_text(page, "widget:edit:editable") is None
     assert stored_draft_text(page, "general") == joined
 
 
@@ -706,7 +706,7 @@ def test_words_whose_box_is_gone_join_what_another_device_wrote_on_the_page(
     joined = f"{elsewhere}\n\nA page-wide thought.\n\nAn unsent edit."
     expect(box).to_have_js_property("value", joined)
     assert stored_draft_text(page, "general") == joined
-    assert stored_draft_text(page, "edit:editable") is None
+    assert stored_draft_text(page, "widget:edit:editable") is None
 
 
 def test_resume_writing_returns_to_an_option_being_added(browser, serve):
@@ -743,7 +743,7 @@ def test_an_older_version_leaves_words_its_box_is_missing_from_where_they_are(
     page.keyboard.press("g")
     page.keyboard.press("i")
     expect_panel_says(page, "That writing place is unavailable on this version")
-    assert stored_draft_text(page, "edit:editable") == "An unsent edit."
+    assert stored_draft_text(page, "widget:edit:editable") == "An unsent edit."
     assert stored_draft_text(page, "general") is None
 
 

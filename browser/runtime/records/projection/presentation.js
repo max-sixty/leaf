@@ -10,7 +10,7 @@ import { projectionOriginsAtom } from "./authored.js";
 
 import {
   applicationState,
-  regionPresenter,
+  documentStage,
   selectPart,
   whenProjectionRegionsPresented,
 } from "../../state/semantic-state.js";
@@ -24,9 +24,8 @@ import { inChrome } from "../../base/ui-marks.js";
 
 
 // Paint each unit's origin mark, through each origin attribute's writer
-// (lib/keeps.js, `keepsOnEach`), and return every element that wears one or just lost
-// one. A widget in Leaf's chrome, as one in a thread's message is, wears no user or
-// reported mark.
+// (lib/keeps.js, `keepsOnEach`). A widget in Leaf's chrome, as one in a thread's
+// message is, wears no user or reported mark.
 function paintStateOrigins(
   origins                                                             ,
   paint                                                ,
@@ -41,11 +40,9 @@ function paintStateOrigins(
     if (!target || (origin !== "restated" && inChrome(target))) continue;
     wearing[origin].set(target, "1");
   }
-  return [
-    ...paint.restated(wearing.restated),
-    ...paint.user(wearing.user),
-    ...paint.reported(wearing.reported),
-  ];
+  paint.restated(wearing.restated);
+  paint.user(wearing.user);
+  paint.reported(wearing.reported);
 }
 
 const answered = selectPart((root) => root.authoritative !== null).atom;
@@ -61,20 +58,20 @@ const reading = (get          ) =>
     : null;
 
 export function createProjectionPresentation() {
-  // The region claims a paint as each publication that changes its reading ends, before
-  // the coordinator seals which regions the pass must paint (`regionPresenter`). So its
-  // previous paint cannot stand for a new reading while thread widget markup is still
-  // joining the document; the pass paints it afterwards. It repaints for nothing else
-  // but `presentDocument`, which a caller that changed the document calls. If painting
-  // throws, the region stays unpainted and the error reaches the application's error
-  // boundary; the next claim tries the current state again. The coverage stamp below
-  // waits for the regions its coverage needs rather than for this region.
+  // The stage claims a paint when its reading changes, before the coordinator seals
+  // which stages the pass must paint (`documentStage`). So its previous paint cannot
+  // stand for a new reading while thread widget markup is still joining the document;
+  // the pass paints it afterwards. It repaints for nothing else but `presentDocument`,
+  // which a caller that changed the document calls. If painting throws, the region stays
+  // unpainted and the error reaches the application's error boundary; the next claim
+  // tries the current state again. The coverage stamp below waits for the regions its
+  // coverage needs rather than for this stage.
   const originPaint = {
     restated: keepsOnEach(PAGE_PAINT_ATTRIBUTE.restated),
     user: keepsOnEach(PAGE_PAINT_ATTRIBUTE.userOverride),
     reported: keepsOnEach(PAGE_PAINT_ATTRIBUTE.reported),
   };
-  regionPresenter({
+  documentStage({
     region: "projection:chrome",
     reading,
     paint: (painting) => {

@@ -75,8 +75,10 @@ obligations in its own layout reads them with `readObligations(get, regionId)` a
 
 `leaf page check` opens the page in Chrome whenever it has page scripts, page widgets, or
 browser-drawn widgets (charts, screenshot pairs), failing on uncaught exceptions, rejected
-promises, or draw failures. Exercise gesture- and timer-triggered paths yourself across
-desktop and narrow widths to confirm controls and content don't shift.
+promises, or draw failures. It presses nothing, unlike `leaf package check --render`
+(`extending-leaf.md`, "Checking before handoff"), so exercise gesture- and timer-triggered
+paths yourself across desktop and narrow widths to confirm controls and content don't
+shift.
 
 Override or extend declarations per page in `page/registry.json` and widget modules in
 `page/widgets/<tag>.js`; promote behaviour, styling, or vocabulary to a package only when

@@ -373,45 +373,70 @@ def test_a_range_previews_beside_the_line_the_pointer_rests_on(engine, request, 
     range again on every move points at the same range, so the dwell runs out once."""
     words = " ".join(["The passage runs across more than one line of the column."] * 6)
     page = open_page(
-        request.getfixturevalue(engine),
+        clocked(request.getfixturevalue(engine)),
         serve(
             leaf_page("Ranges", f'<p id="passage">{words}</p>' + "<p>More.</p>" * 40)
         ),
     )
+    tip = page.locator(PREVIEW)
+    point = """async () => {
+      const {pointRange} = await window.__lfCheckApi();
+      const text = document.getElementById('passage').firstChild;
+      const range = document.createRange();
+      range.setStart(text, 0);
+      range.setEnd(text, text.length);
+      const line = range.getClientRects()[1];
+      pointRange(range, () => ({name: 'Its thread'}),
+        {x: line.left + 2, y: line.top + line.height / 2});
+    }"""
+    dwell = page.evaluate(
+        "async () => (await window.__lfCheckApi()).PREVIEW_TIMERS.DWELL"
+    )
+    # Hold the clock through the dwell, so however slowly the machine runs, only the
+    # clock's own steps run it, and a dwell the second range began again has not ended.
+    page.clock.pause_at(page.evaluate("Date.now() / 1000") + 1)
+    page.evaluate(point)
+    page.clock.run_for(dwell // 2)
+    # The owner makes the range again on the pointer's next move: the dwell runs on.
+    page.evaluate(point)
+    page.clock.run_for(dwell - dwell // 2)
+    assert tip.evaluate("tip => tip.matches(':popover-open')"), "the dwell began again"
+    page.clock.resume()
+    rendered(page)
     reading = page.evaluate(
-        """async () => {
-          const {pointRange} = await window.__lfCheckApi();
-          const text = document.getElementById('passage').firstChild;
+        """() => {
           const range = document.createRange();
-          range.setStart(text, 0);
-          range.setEnd(text, text.length);
-          const lines = [...range.getClientRects()];
-          const line = lines[1];
-          const tip = document.getElementById('lf-preview');
-          const started = performance.now();
-          while (!tip.matches(':popover-open') && performance.now() - started < 2000) {
-            pointRange(range.cloneRange(), () => ({name: 'Its thread'}),
-              {x: line.left + 2, y: line.top + line.height / 2});
-            await new Promise((done) => setTimeout(done, 20));
-          }
-          const box = tip.getBoundingClientRect();
+          range.selectNodeContents(document.getElementById('passage'));
+          const line = range.getClientRects()[1];
+          const box = document.getElementById('lf-preview').getBoundingClientRect();
           scrollBy(0, 30);
-          await new Promise(requestAnimationFrame);
-          await new Promise(requestAnimationFrame);
-          const carried = tip.getBoundingClientRect().top - range.getClientRects()[1].bottom;
-          pointRange(null);
-          const leaving = tip.matches(':popover-open');
-          await new Promise((done) => setTimeout(done, 400));
-          return {text: tip.innerText, gap: box.top - line.bottom, left: box.left - line.left,
-            carried, leaving, open: tip.matches(':popover-open')};
+          return {text: document.getElementById('lf-preview').innerText,
+            gap: box.top - line.bottom, left: box.left - line.left};
+        }"""
+    )
+    rendered(page)
+    carried = page.evaluate(
+        """() => {
+          const range = document.createRange();
+          range.selectNodeContents(document.getElementById('passage'));
+          return document.getElementById('lf-preview').getBoundingClientRect().top
+            - range.getClientRects()[1].bottom;
         }"""
     )
     assert reading["text"] == "Its thread"
     assert reading["gap"] > 0 and reading["left"] == 0, reading
-    assert abs(reading["carried"] - reading["gap"]) < 1, "the scroll left it behind"
-    # It waits a dwell, as the pointer may be on its way onto the preview.
-    assert reading["leaving"], "the preview went before the pointer could reach it"
-    assert not reading["open"], "the preview stayed once the pointer left the range"
+    assert abs(carried - reading["gap"]) < 1, "the scroll left it behind"
+    # It waits a dwell, as the pointer may be on its way onto the preview. Read in the
+    # task that leaves, since the clock keeps real time and `LINGER` is short.
+    leaving = page.evaluate(
+        """async () => {
+          (await window.__lfCheckApi()).pointRange(null);
+          return document.getElementById('lf-preview').matches(':popover-open');
+        }"""
+    )
+    assert leaving, "the preview went before the pointer could reach it"
+    dwelt(page, "LINGER")
+    expect(tip).to_be_hidden()
 
 
 # One paragraph whose fourth and fifth lines each hold words a thread marks.
@@ -3927,7 +3952,7 @@ def test_a_covering_range_preview_stays_while_the_pointer_is_on_it_over_inert_wo
     line = page.evaluate(MARK_LINE, MARKED)
     on = (line["x"] + 4, line["y"] + line["height"] / 2)
     page.mouse.move(*on)
-    shown = page.evaluate(
+    page.evaluate(
         """async ([words, x, y]) => {
           const {pointRange} = await window.__lfCheckApi();
           const text = document.getElementById('passage').firstChild;
@@ -3936,17 +3961,12 @@ def test_a_covering_range_preview_stays_while_the_pointer_is_on_it_over_inert_wo
           lfRange.setStart(text, at);
           lfRange.setEnd(text, at + words.length);
           window.lfPointRange = pointRange;
-          const tip = document.getElementById('lf-preview');
-          const started = performance.now();
-          while (!tip.matches(':popover-open') && performance.now() - started < 2000) {
-            pointRange(lfRange.cloneRange(), () => ({name: 'Its thread'}), {x, y});
-            await new Promise((done) => setTimeout(done, 20));
-          }
-          return tip.matches(':popover-open');
+          pointRange(lfRange.cloneRange(), () => ({name: 'Its thread'}), {x, y});
         }""",
         [MARKED, *on],
     )
-    assert shown
+    dwelt(page)
+    expect(tip).to_be_visible()
     expect(tip).to_have_attribute("data-lf-covers", "")
     box = tip.bounding_box()
     words = (box["x"] + 8, box["y"] + box["height"] / 2)

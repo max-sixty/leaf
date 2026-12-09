@@ -96,6 +96,17 @@ export function closestAcross(node: Node | null, selector: string): Element | nu
   }
   return null;
 }
+// The innermost element at a point of the viewport, descending from `hit` through each
+// open shadow root, since a document's hit test stops at a shadow host.
+export function innermostAt(hit: Element | null, x: number, y: number) {
+  for (
+    let inner = hit?.shadowRoot?.elementFromPoint(x, y);
+    hit && inner && inner !== hit;
+    inner = hit.shadowRoot?.elementFromPoint(x, y)
+  )
+    hit = inner;
+  return hit;
+}
 
 // The same step through the tree as rendered: a node slotted into a shadow tree renders
 // inside its slot, so the slot is where it is scrolled and ordered, not its light parent.
@@ -529,6 +540,12 @@ export const closings = (box: Element, node?: Node): Closing[] => {
   else if (hidden !== null && box.hasAttribute("data-lf-view")) found.push("view");
   return found;
 };
+// The view holder (`[data-lf-views]` or `[data-lf-view-members]`) that owns a
+// `[data-lf-view]` member, or null.
+export const viewHolder = (box: Element): Element | null =>
+  box.hasAttribute("data-lf-view")
+    ? (box.parentElement?.closest("[data-lf-views], [data-lf-view-members]") ?? null)
+    : null;
 // The closed box that hides `node` until the user opens it (`closings`), `node` itself
 // or one round it. Where closed boxes nest, it is the outermost, the one the page shows.
 export const closedOver = (node: Node): Element | null => {

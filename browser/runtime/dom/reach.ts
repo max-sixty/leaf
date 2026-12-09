@@ -151,15 +151,15 @@ const sideways = new Map<Element, string>();
 // while some of it is scrolled away above, and `data-lf-more-below` while some stands
 // below, for its owner's rules to read, as the rules showing a thread's jumps to its
 // ends do (annotation-chrome.css, floating-panel.css).
-const downwards: Map<Element, (() => void) | undefined> = new Map();
+const downwards = new Set<Element>();
 watchScrolls((box) => {
   if (!box) return;
   if (downwards.has(box)) paintReadingReach(box);
   if (sideways.has(box)) paintSidewaysReach(box, true);
 });
-export function reachReadingScroller(el: Element, onReach: (() => void) | undefined) {
+export function reachReadingScroller(el: Element) {
   el.toggleAttribute(PAGE_PAINT_ATTRIBUTE.scrollSurface, true);
-  downwards.set(el, onReach);
+  downwards.add(el);
   paintReach(sweep(el));
   watchReach(el);
   paintReadingReach(el);
@@ -187,7 +187,7 @@ export function holdReach(owner: Element) {
   changing.add(owner);
   return () => {
     changing.delete(owner);
-    for (const el of downwards.keys()) if (under(el, owner)) paintReadingReach(el);
+    for (const el of downwards) if (under(el, owner)) paintReadingReach(el);
   };
 }
 
@@ -207,9 +207,6 @@ function paintReadingReachNow() {
     if ([...changing].some((owner) => under(el, owner))) continue;
     const style = getComputedStyle(el);
     const scrolling = userScrollport(style.overflowY);
-    // An owner that reads the body on each pass shares it rather than watch the same
-    // body twice (readings/reading-regions.js, `onReach`).
-    downwards.get(el)?.();
     keeps(
       el,
       PAGE_PAINT_ATTRIBUTE.moreAbove,

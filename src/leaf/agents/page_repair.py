@@ -122,7 +122,7 @@ def prompt(page_dir: Path, items: list[dict]) -> str:
 
 def reading(page_dir: Path, events: list, revision: int):
     """The page at `revision` under the log, whose `passages` are its words as the
-    user reads them, which `leaf thread create` quotes against."""
+    user reads them, each popover's in place."""
     from leaf.log.projection import page_reading
     from leaf.source.revision_artifact import read_revision
     from leaf.source.vocabulary import require_registry
@@ -242,7 +242,9 @@ def fixed_source(source: str, registry: dict, logged: dict, edit: dict):
     from leaf.source.structure import SourceDocument
 
     def read(html: str):
-        return page_passages(SourceDocument(html), registry, **logged)
+        return page_passages(
+            SourceDocument(html), registry, **logged, popovers_open=True
+        )
 
     words, put = collapse(edit["words"]), collapse(edit["replacement"])
     passages = read(source)

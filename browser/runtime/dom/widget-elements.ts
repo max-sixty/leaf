@@ -54,6 +54,7 @@ import {
   isShadowRoot,
   renderedUnder,
   renderedParent,
+  viewHolder,
 } from "../lib/shadow-tree.js";
 
 import { keeps, keepsText } from "../lib/keeps.js";
@@ -108,9 +109,7 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
           (s) => !("hidden" in s && s.hidden),
         );
         if (closing === "view" && a.parentElement) {
-          const holder =
-            a.parentElement.closest("[data-lf-views], [data-lf-view-members]") ??
-            a.parentElement;
+          const holder = viewHolder(a) ?? a.parentElement;
           revealView(holder, a);
           if ("hidden" in a && a.hidden) {
             // Single-tree seated view: the member shows once its holder's Seat draws

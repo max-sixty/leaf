@@ -195,14 +195,21 @@ export const putAwayDraftsAtom = Atom.make((get) => {
 }).pipe(Atom.withEquality(sameFields));
 
 // Reveal capabilities belong to each draft owner's registered `DraftHost`
-// (`registerDraftHost`, or `watchDraft({ resume })`). No editor node is stored as identity.
+// (`registerDraftHost`, or `watchDraft({ resume })`). Where no owner says more, a box
+// watching the draft is where it resumes, so a widget's own field needs no `resume`.
+// No editor node is stored as identity.
 const prefixHosts = new Map<string, DraftHost>();
 export function findDraftHost(ctx: string): DraftHost | null {
   for (const [prefix, host] of prefixHosts) {
     if (ctx.startsWith(prefix)) return host;
   }
-  for (const view of editorsByContext.get(ctx) ?? []) {
+  const views = editorsByContext.get(ctx) ?? [];
+  for (const view of views) {
     if (view.resume) return { destination: view.resume };
+  }
+  for (const { input, mirrored } of views) {
+    if (input && !mirrored)
+      return { destination: () => ({ where: input, input: () => input }) };
   }
   return null;
 }

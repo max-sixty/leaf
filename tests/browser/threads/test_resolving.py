@@ -1,6 +1,5 @@
 """Resolving and reopening threads: the immediate response to the press, refusals, where
-focus goes, the fold that gives a resolved thread's room back, and resolutions made
-elsewhere."""
+focus goes, and resolutions made elsewhere."""
 
 import re
 from collections.abc import Callable
@@ -344,13 +343,6 @@ def seat_surface(browser, serve, gesture):
                 page.keyboard.press("Shift+t")
             expect(seated).to_be_focused()
         else:
-            # Reopen still shows while the way back before folds the thread into the
-            # closed disclosure, so it is read once the seat's motion has ended.
-            page.wait_for_function(
-                "seat => document.getAnimations()"
-                ".every((motion) => !seat.contains(motion.effect?.target ?? null))",
-                arg=seat.element_handle(),
-            )
             if not reopen.is_visible():
                 seat.locator(".lf-resolved-summary").click()
 

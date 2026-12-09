@@ -4,7 +4,7 @@ import { Effect } from "/vendor/effect-ui.js";
 import { createDocumentRuntime } from "../../browser/runtime/base/effect-runtime.js";
 import {
   createPresentationCoordinator,
-  createPresentationPipeline,
+  createDocumentPass,
 } from "../../browser/runtime/base/presentation.js";
 
 import { describeFailure } from "../../browser/runtime/lib/exception.js";
@@ -68,20 +68,20 @@ test("a handle releases the holds it supersedes and leaves running paints to rep
 test("a paint that claims its own region again still reports its own failure", async () => {
   const { coordinator, failures } = setup();
   const publication = coordinator.begin();
-  const pipeline = createPresentationPipeline({ bindJob: (callback) => callback });
+  const pipeline = createDocumentPass({ bindJob: (callback) => callback });
   const error = new Error("first paint failed");
   let first = true;
-  const presenter = pipeline.presenter({
+  const presenter = pipeline.stage({
     stage: "thread",
     attach: () => coordinator.attach("thread"),
     paint: (value) => {
       if (!first) return value;
       first = false;
-      void presenter.sync("again");
+      void presenter.claim("again");
       return Promise.reject(error);
     },
   });
-  void presenter.sync("first");
+  void presenter.claim("first");
   coordinator.seal(publication);
   await pipeline.passed().catch(() => {});
   assert.deepEqual(failures, [error]);
@@ -359,24 +359,24 @@ const flushed = () => new Promise((resolve) => setTimeout(resolve, 0));
 test("explicit stage order ignores registration order and coalesces claims", async () => {
   const { coordinator } = setup();
   const publication = coordinator.begin();
-  const pipeline = createPresentationPipeline({
+  const pipeline = createDocumentPass({
     stages: ["projection", "thread"],
     bindJob: (callback) => callback,
   });
   const painted = [];
-  const late = pipeline.presenter({
+  const late = pipeline.stage({
     stage: "thread",
     attach: () => coordinator.attach("thread"),
     paint: (value) => painted.push(`thread:${value}`),
   });
-  const early = pipeline.presenter({
+  const early = pipeline.stage({
     stage: "projection",
     attach: () => coordinator.attach("projection"),
     paint: (value) => painted.push(`projection:${value}`),
   });
-  void late.sync("first");
-  void early.sync("only");
-  const ready = late.sync("second");
+  void late.claim("first");
+  void early.claim("only");
+  const ready = late.claim("second");
   coordinator.seal(publication);
   assert.deepEqual(painted, []);
   await ready;
@@ -392,31 +392,31 @@ test("explicit stage order ignores registration order and coalesces claims", asy
 test("a superseded claim's waiters continue once its replacement has painted", async () => {
   const { coordinator } = setup();
   const publication = coordinator.begin();
-  const pipeline = createPresentationPipeline({
+  const pipeline = createDocumentPass({
     stages: ["upstream", "margin"],
     bindJob: (callback) => callback,
   });
   const painted = [];
-  const margin = pipeline.presenter({
+  const margin = pipeline.stage({
     stage: "margin",
     attach: () => coordinator.attach("margin"),
     paint: (value) => {
       painted.push(value);
     },
   });
-  const upstream = pipeline.presenter({
+  const upstream = pipeline.stage({
     stage: "upstream",
     attach: () => coordinator.attach("upstream"),
-    paint: (value) => void margin.sync(value),
+    paint: (value) => void margin.claim(value),
   });
-  void margin.sync("first");
+  void margin.claim("first");
   const beforeFlush = margin.committed().then(() => [...painted]);
-  void margin.sync("second");
+  void margin.claim("second");
   assert.deepEqual(await beforeFlush, ["second"]);
 
-  void margin.sync("third");
+  void margin.claim("third");
   const withinFlush = margin.committed().then(() => [...painted]);
-  void upstream.sync("fourth");
+  void upstream.claim("fourth");
   coordinator.seal(publication);
   assert.deepEqual(await withinFlush, ["second", "fourth"]);
 });
@@ -424,10 +424,10 @@ test("a superseded claim's waiters continue once its replacement has painted", a
 test("a reading held open does not keep the next one off the page", async () => {
   const { coordinator } = setup();
   const publication = coordinator.begin();
-  const pipeline = createPresentationPipeline({ bindJob: (callback) => callback });
+  const pipeline = createDocumentPass({ bindJob: (callback) => callback });
   const painted = [];
   const { promise: held, resolve: release } = Promise.withResolvers();
-  const presenter = pipeline.presenter({
+  const presenter = pipeline.stage({
     stage: "thread",
     attach: () => coordinator.attach("thread"),
     paint: async (value, current) => {
@@ -438,11 +438,11 @@ test("a reading held open does not keep the next one off the page", async () => 
       return current() ? value : undefined;
     },
   });
-  void presenter.sync("held");
+  void presenter.claim("held");
   await flushed();
   assert.deepEqual(painted, ["held"]);
 
-  const ready = presenter.sync("newer");
+  const ready = presenter.claim("newer");
   coordinator.seal(publication);
   await flushed();
   assert.deepEqual(painted, ["held", "newer"]);
@@ -455,18 +455,18 @@ test("a reading held open does not keep the next one off the page", async () => 
 test("a superseded claim releases its hold without painting", async () => {
   const { coordinator } = setup();
   const publication = coordinator.begin();
-  const pipeline = createPresentationPipeline({ bindJob: (callback) => callback });
+  const pipeline = createDocumentPass({ bindJob: (callback) => callback });
   const painted = [];
-  const presenter = pipeline.presenter({
-    stage: "obligations",
-    attach: () => coordinator.attach("obligations"),
+  const presenter = pipeline.stage({
+    stage: "annotations",
+    attach: () => coordinator.attach("annotations"),
     paint: (value) => {
       painted.push(value);
       return value;
     },
   });
-  const stale = presenter.sync("stale");
-  const current = presenter.sync("current");
+  const stale = presenter.claim("stale");
+  const current = presenter.claim("current");
   coordinator.seal(publication);
 
   await Promise.all([stale, current]);
@@ -477,15 +477,15 @@ test("a superseded claim releases its hold without painting", async () => {
 test("a failing paint reports through the region and fails the pass it was in", async () => {
   const { coordinator, failures } = setup();
   const publication = coordinator.begin();
-  const pipeline = createPresentationPipeline({ bindJob: (callback) => callback });
-  const presenter = pipeline.presenter({
+  const pipeline = createDocumentPass({ bindJob: (callback) => callback });
+  const presenter = pipeline.stage({
     stage: "thread",
     attach: () => coordinator.attach("thread"),
     paint: () => {
       throw new Error("paint failed");
     },
   });
-  const ready = presenter.sync("value");
+  const ready = presenter.claim("value");
   coordinator.seal(publication);
 
   await assert.rejects(ready, /paint failed/);
@@ -497,19 +497,19 @@ test("a failing paint reports through the region and fails the pass it was in", 
 test("a failure reported for one region does not withhold the others' readings", async () => {
   const { coordinator, failures } = setup();
   const publication = coordinator.begin();
-  const pipeline = createPresentationPipeline({
+  const pipeline = createDocumentPass({
     stages: ["projection:chrome", "thread"],
     bindJob: (callback) => callback,
   });
   const painted = [];
-  const failing = pipeline.presenter({
+  const failing = pipeline.stage({
     stage: "projection:chrome",
     attach: () => coordinator.attach("projection:chrome"),
     paint: () => {
       throw new Error("projection failed");
     },
   });
-  const following = pipeline.presenter({
+  const following = pipeline.stage({
     stage: "thread",
     attach: () => coordinator.attach("thread"),
     paint: (value) => {
@@ -517,8 +517,8 @@ test("a failure reported for one region does not withhold the others' readings",
       return value;
     },
   });
-  void failing.sync("chrome");
-  const ready = following.sync("threads");
+  void failing.claim("chrome");
+  const ready = following.claim("threads");
   coordinator.seal(publication);
 
   await assert.rejects(ready, /projection failed/);
@@ -527,35 +527,15 @@ test("a failure reported for one region does not withhold the others' readings",
   assert.deepEqual(coordinator.read().pending, ["projection:chrome"]);
 });
 
-test("a fail-soft paint commits an explicit failure state", async () => {
-  const { coordinator, failures } = setup();
-  const publication = coordinator.begin();
-  const pipeline = createPresentationPipeline({ bindJob: (callback) => callback });
-  const presenter = pipeline.presenter({
-    stage: "thread",
-    attach: () => coordinator.attach("thread"),
-    failSoft: () => "retained",
-    paint: () => Promise.reject(new Error("list failed")),
-  });
-  // Fail-soft completion is a committed reading, so the pass carrying it succeeds; the
-  // failure reaches the user through the coordinator's report instead.
-  const ready = presenter.sync("value");
-  coordinator.seal(publication);
-  await ready;
-
-  assert.equal(failures.length, 1);
-  assert.equal(coordinator.currentPresented(), true);
-});
-
 test("a paint that claims another region joins the same pass", async () => {
   const { coordinator } = setup();
   const publication = coordinator.begin();
   const painted = [];
-  const pipeline = createPresentationPipeline({
+  const pipeline = createDocumentPass({
     stages: ["projection:chrome", "thread"],
     bindJob: (callback) => callback,
   });
-  const following = pipeline.presenter({
+  const following = pipeline.stage({
     stage: "thread",
     attach: () => coordinator.attach("thread"),
     paint: (value) => {
@@ -564,19 +544,19 @@ test("a paint that claims another region joins the same pass", async () => {
     },
   });
   let again = true;
-  const leading = pipeline.presenter({
+  const leading = pipeline.stage({
     stage: "projection:chrome",
     attach: () => coordinator.attach("projection:chrome"),
     paint: (value) => {
       painted.push(`projection:${value}`);
       if (again) {
         again = false;
-        void following.sync("mounted");
+        void following.claim("mounted");
       }
       return value;
     },
   });
-  const ready = leading.sync("first");
+  const ready = leading.claim("first");
   coordinator.seal(publication);
   await ready;
 
@@ -589,10 +569,10 @@ test("a paint that claims another region joins the same pass", async () => {
 test("a reading claimed mid-paint is installed before the finished one settles", async () => {
   const { coordinator } = setup();
   const publication = coordinator.begin();
-  const pipeline = createPresentationPipeline({ bindJob: (callback) => callback });
+  const pipeline = createDocumentPass({ bindJob: (callback) => callback });
   let claimDuringPaint = null;
   const readings = [];
-  const presenter = pipeline.presenter({
+  const presenter = pipeline.stage({
     stage: "thread",
     attach: () => coordinator.attach("thread"),
     paint: async (value) => {
@@ -604,8 +584,8 @@ test("a reading claimed mid-paint is installed before the finished one settles",
       return value;
     },
   });
-  claimDuringPaint = () => void presenter.sync("second");
-  const ready = presenter.sync("first");
+  claimDuringPaint = () => void presenter.claim("second");
+  const ready = presenter.claim("first");
   coordinator.seal(publication);
   await ready;
 
@@ -616,11 +596,11 @@ test("a reading claimed mid-paint is installed before the finished one settles",
 test("a paint that fails after a newer claim supersedes it still reports", async () => {
   const { coordinator, failures } = setup();
   const publication = coordinator.begin();
-  const pipeline = createPresentationPipeline({ bindJob: (callback) => callback });
+  const pipeline = createDocumentPass({ bindJob: (callback) => callback });
   const slow = Promise.withResolvers();
   let first = true;
   const started = Promise.withResolvers();
-  const presenter = pipeline.presenter({
+  const presenter = pipeline.stage({
     stage: "thread",
     attach: () => coordinator.attach("thread"),
     paint: (value) => {
@@ -630,11 +610,11 @@ test("a paint that fails after a newer claim supersedes it still reports", async
       return slow.promise;
     },
   });
-  const stale = presenter.sync("stale");
+  const stale = presenter.claim("stale");
   coordinator.seal(publication);
   await started.promise;
 
-  const current = presenter.sync("current");
+  const current = presenter.claim("current");
   slow.reject(new Error("the superseded paint failed"));
   await Promise.allSettled([stale, current]);
 
@@ -649,7 +629,7 @@ test("a paint that fails after a newer claim supersedes it still reports", async
 for (const order of ["passive-first", "input-first"]) {
   test(`coalesced presenters retain each claim's context: ${order}`, async () => {
     let context = null;
-    const pipeline = createPresentationPipeline({
+    const pipeline = createDocumentPass({
       bindJob: (callback) => {
         const captured = context;
         return () => {
@@ -667,7 +647,7 @@ for (const order of ["passive-first", "input-first"]) {
     coordinator.begin();
     const painted = [];
     const presenter = (name) =>
-      pipeline.presenter({
+      pipeline.stage({
         stage: name,
         attach: () => coordinator.attach(name),
         paint: () => painted.push([name, context]),
@@ -676,11 +656,11 @@ for (const order of ["passive-first", "input-first"]) {
     const input = presenter("input");
     const claimPassive = () => {
       context = null;
-      void passive.sync(1);
+      void passive.claim(1);
     };
     const claimInput = () => {
       context = "press";
-      void input.sync(1);
+      void input.claim(1);
     };
     if (order === "passive-first") {
       claimPassive();
@@ -819,24 +799,19 @@ test("an async stage commits its synchronous stretch before downstream stages ru
   const { coordinator } = setup();
   const publication = coordinator.begin();
   const runtime = createDocumentRuntime();
-  const pipeline = createPresentationPipeline({
-    stages: ["projection:chrome", "thread", "obligations", "annotations"],
+  const pipeline = createDocumentPass({
+    stages: ["projection:chrome", "thread", "annotations"],
     bindJob: (callback) => callback,
     runtime,
   });
   const events = [];
   const preparation = Promise.withResolvers();
-  const annotations = pipeline.presenter({
+  const annotations = pipeline.stage({
     stage: "annotations",
     attach: () => coordinator.attach("annotations"),
     paint: (value) => events.push(`annotations:${value}`),
   });
-  const obligations = pipeline.presenter({
-    stage: "obligations",
-    attach: () => coordinator.attach("obligations"),
-    paint: () => events.push("obligations"),
-  });
-  const thread = pipeline.presenter({
+  const thread = pipeline.stage({
     stage: "thread",
     attach: () => coordinator.attach("thread"),
     paint: () =>
@@ -847,36 +822,26 @@ test("an async stage commits its synchronous stretch before downstream stages ru
           catch: (error) => error,
         });
         events.push("thread:commit");
-        void annotations.sync("followup");
+        void annotations.claim("followup");
       }),
   });
-  const projection = pipeline.presenter({
+  const projection = pipeline.stage({
     stage: "projection:chrome",
     attach: () => coordinator.attach("projection:chrome"),
     paint: () => events.push("projection"),
   });
 
-  // Claim in reverse order; the pipeline runs in declared stage order.
-  void annotations.sync("initial");
-  void obligations.sync(1);
-  void thread.sync(1);
-  const done = projection.sync(1);
+  // Claim in reverse order; the pass runs in declared stage order.
+  void annotations.claim("initial");
+  void thread.claim(1);
+  const done = projection.claim(1);
   coordinator.seal(publication);
 
   // Downstream stages run right after thread's synchronous stretch, without waiting for
   // thread's async preparation.
   await annotations.committed();
-  assert.deepEqual(events, [
-    "projection",
-    "thread:sync",
-    "obligations",
-    "annotations:initial",
-  ]);
-  await coordinator.whenCurrentRegionsPresented([
-    "projection:chrome",
-    "obligations",
-    "annotations",
-  ]);
+  assert.deepEqual(events, ["projection", "thread:sync", "annotations:initial"]);
+  await coordinator.whenCurrentRegionsPresented(["projection:chrome", "annotations"]);
   assert.deepEqual(coordinator.read().pending, ["thread"]);
 
   // Finishing preparation commits thread and triggers the follow-up annotations paint
@@ -886,7 +851,6 @@ test("an async stage commits its synchronous stretch before downstream stages ru
   assert.deepEqual(events, [
     "projection",
     "thread:sync",
-    "obligations",
     "annotations:initial",
     "thread:commit",
     "annotations:followup",
@@ -901,13 +865,13 @@ test("superseding or disconnecting an Effect-backed stage interrupts its fiber c
   const runtime = createDocumentRuntime();
   const defects = [];
   runtime.setDefectReporter((error) => defects.push(error));
-  const pipeline = createPresentationPipeline({
+  const pipeline = createDocumentPass({
     stages: ["thread"],
     bindJob: (callback) => callback,
     runtime,
   });
   const log = [];
-  const presenter = pipeline.presenter({
+  const presenter = pipeline.stage({
     stage: "thread",
     attach: () => coordinator.attach("thread"),
     paint: (value) =>
@@ -931,12 +895,12 @@ test("superseding or disconnecting an Effect-backed stage interrupts its fiber c
       ),
   });
 
-  void presenter.sync("first");
+  void presenter.claim("first");
   await flushed();
   assert.deepEqual(log, ["start:first"]);
 
   // Superseding synchronously interrupts the active fiber without reporting a failure.
-  const second = presenter.sync("second");
+  const second = presenter.claim("second");
   assert.deepEqual(log, ["start:first", "abort:first", "interrupt:first"]);
   coordinator.seal(publication);
   await second;
@@ -950,7 +914,7 @@ test("superseding or disconnecting an Effect-backed stage interrupts its fiber c
   assert.equal(coordinator.currentPresented(), true);
 
   // Disconnecting also interrupts an in-flight fiber cleanly.
-  void presenter.sync("third");
+  void presenter.claim("third");
   await flushed();
   presenter.disconnect();
   await pipeline.passed();
@@ -966,14 +930,14 @@ test("an Effect-backed stage failure routes once to the coordinator without with
   const runtime = createDocumentRuntime();
   const defects = [];
   runtime.setDefectReporter((error) => defects.push(error));
-  const pipeline = createPresentationPipeline({
+  const pipeline = createDocumentPass({
     stages: ["thread", "annotations"],
     bindJob: (callback) => callback,
     runtime,
   });
   const drawn = [];
   const boom = new Error("effect thread failure");
-  const thread = pipeline.presenter({
+  const thread = pipeline.stage({
     stage: "thread",
     attach: () => coordinator.attach("thread"),
     paint: () =>
@@ -985,14 +949,14 @@ test("an Effect-backed stage failure routes once to the coordinator without with
         });
       }),
   });
-  const annotations = pipeline.presenter({
+  const annotations = pipeline.stage({
     stage: "annotations",
     attach: () => coordinator.attach("annotations"),
     paint: () => drawn.push("annotations"),
   });
 
-  void thread.sync(1);
-  const done = annotations.sync(1);
+  void thread.claim(1);
+  const done = annotations.claim(1);
   coordinator.seal(publication);
 
   await assert.rejects(done, (error) => error === boom);
@@ -1009,13 +973,13 @@ test("a finalizer throw on supersession reports once and a non-superseded interr
   const runtime = createDocumentRuntime();
   const defects = [];
   runtime.setDefectReporter((error) => defects.push(error));
-  const pipeline = createPresentationPipeline({
+  const pipeline = createDocumentPass({
     stages: ["thread"],
     bindJob: (callback) => callback,
     runtime,
   });
   const cleanupError = new Error("finalizer broke on interrupt");
-  const presenter = pipeline.presenter({
+  const presenter = pipeline.stage({
     stage: "thread",
     attach: () => coordinator.attach("thread"),
     paint: (value) => {
@@ -1034,9 +998,9 @@ test("a finalizer throw on supersession reports once and a non-superseded interr
   });
 
   // Finalizer throw during supersession reaches the coordinator once (no double defect).
-  void presenter.sync("first");
+  void presenter.claim("first");
   await flushed();
-  const second = presenter.sync("second");
+  const second = presenter.claim("second");
   coordinator.seal(publication);
   await second;
   assert.deepEqual(failures, [cleanupError]);
@@ -1044,12 +1008,12 @@ test("a finalizer throw on supersession reports once and a non-superseded interr
   assert.equal(coordinator.currentPresented(), true);
 
   // A current fiber interrupted via `Effect.interrupt` never marks the region complete.
-  await assert.rejects(presenter.sync("self-interrupt"));
+  await assert.rejects(presenter.claim("self-interrupt"));
   assert.equal(coordinator.currentPresented(), false);
   assert.deepEqual(coordinator.read().pending, ["thread"]);
 
   // A current fiber interrupted by `runtime.close()` also leaves the region unpresented.
-  const closed = presenter.sync("closed");
+  const closed = presenter.claim("closed");
   await flushed();
   runtime.close();
   await assert.rejects(closed);
@@ -1063,7 +1027,7 @@ test("a throwing job binder does not strand queued stages or hang the pass", asy
   const publication = coordinator.begin();
   const binderBoom = new Error("binder failed");
   let count = 0;
-  const pipeline = createPresentationPipeline({
+  const pipeline = createDocumentPass({
     stages: ["first", "second"],
     bindJob: (callback) => {
       const nth = ++count;
@@ -1074,18 +1038,18 @@ test("a throwing job binder does not strand queued stages or hang the pass", asy
     },
   });
   const painted = [];
-  const first = pipeline.presenter({
+  const first = pipeline.stage({
     stage: "first",
     attach: () => coordinator.attach("first"),
     paint: () => painted.push("first"),
   });
-  const second = pipeline.presenter({
+  const second = pipeline.stage({
     stage: "second",
     attach: () => coordinator.attach("second"),
     paint: () => painted.push("second"),
   });
-  void first.sync(1);
-  const done = second.sync(1);
+  void first.claim(1);
+  const done = second.claim(1);
   coordinator.seal(publication);
   await assert.rejects(done, (error) => error === binderBoom);
   assert.deepEqual(painted, ["second"]);

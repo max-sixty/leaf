@@ -60,7 +60,8 @@ import { PRESENTATION } from "../../readings/presentation.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { repaint } from "../../dom/repaint.js";
 import { bindQueuedWork } from "../../lib/queued-work.js";
-import { regionPresenter, documentChangesAtom } from "../../state/semantic-state.js";
+import { documentRuntime } from "../../base/effect-runtime.js";
+import { documentChangesAtom } from "../../state/semantic-state.js";
 import { renderedUnder, under, upFrom, closestAcross } from "../../lib/shadow-tree.js";
 import { prepareNavigationStep } from "../history.js";
 import { showHeld } from "../thread/held-news.js";
@@ -139,7 +140,7 @@ export function createObligationView({
   async function answerAll(outcome        ) {
     if (answeringAll.peek().has(outcome)) return;
     answeringAll.set(new Set([...answeringAll.peek(), outcome]));
-    void syncObligations();
+    repaint();
     try {
       // Resolve the current open inventory at activation. A control can survive several
       // publications and toolbar moves; it never captures an earlier obligation or DOM node.
@@ -177,13 +178,10 @@ export function createObligationView({
       const next = new Set(answeringAll.peek());
       next.delete(outcome);
       answeringAll.set(next);
-      void syncObligations();
+      repaint();
     }
   }
-  // The region, which paints while the view is mounted (`mount`). The page's current
-  // location paint (dom/repaint.js) reads the asks: which one the user is at, and which
-  // keys each answers. A publication that changes them repaints it.
-  let presenter                                            = null;
+  let mounted = false;
 
   // One blanket answer per outcome a widget declares one for (`awaits.all`), each
   // deciding its obligations one at a time so the log records what was consented to rather than
@@ -217,14 +215,6 @@ export function createObligationView({
       });
     }
   }
-  // A publication that changes the obligations opens the region's ticket synchronously, before
-  // its deferred read, so the application barrier already knows the inherited obligation paint
-  // is stale. The pass runs this reading after the thread whose markup its rows stand
-  // on. A local change, such as a blanket answer starting, claims here.
-  function syncObligations() {
-    return presenter?.present() ?? Promise.resolve();
-  }
-
   // An answered obligation normally keeps semantic focus on its own element after an On
   // panel row's arrival. A boxless answered widget cannot: its visible revision control
   // is the only focus target. Remember that exact target for this arrival, and only while
@@ -695,22 +685,18 @@ export function createObligationView({
   }
 
   function mount() {
-    if (presenter) return;
+    if (mounted) return;
+    mounted = true;
     contextScopes(obligationContext);
-    presenter = regionPresenter({
-      region: "obligations",
-      reading: (get) => ({ obligations: get(obligationsAtom) }),
-      paint: () => repaint(),
-    });
-    // The region's first paint, which registration alone doesn't claim.
-    void presenter.present();
-    document.addEventListener(PRESENTATION, () => void syncObligations());
+    documentRuntime.registry.subscribe(obligationsAtom, () => repaint());
+    documentRuntime.registry.subscribe(documentChangesAtom, () => repaint());
+    repaint();
+    document.addEventListener(PRESENTATION, () => repaint());
   }
 
   return {
     mount,
     buildBulkAnswers,
-    syncObligations,
     currentLocationIn,
     captureCurrentLocation,
     restoreCurrentLocation,

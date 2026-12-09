@@ -1554,11 +1554,11 @@ def stored_draft_text(page, ctx: str) -> str | None:
 
 def heard_draft(page, ctx: str, text: str | None) -> None:
     """Wait until this tab holds `text` as the words of the draft at `ctx`, None for
-    none: until it has heard another tab's write or send there (`draft`)."""
-    draft = page.evaluate_handle("async () => (await window.__lfWidgetApi()).draft")
+    none: until it has heard another tab's write or send there (`loadDraft`)."""
+    load = page.evaluate_handle("async () => (await window.__lfCheckApi()).loadDraft")
     page.wait_for_function(
-        "([draft, ctx, text]) => (draft(ctx).read()?.text ?? null) === text",
-        arg=[draft, ctx, text],
+        "([load, ctx, text]) => (load(ctx)?.text ?? null) === text",
+        arg=[load, ctx, text],
     )
 
 
@@ -3668,6 +3668,33 @@ def select(page, start, end, steps=8):
     """Drag and release a selection."""
     hold_selection(page, start, end, steps)
     page.mouse.up()
+
+
+# What the page's comment capture reads of the selection (dom/native-selection.js,
+# `pageRange`): the anchor it would quote, or null where the selection is a caret.
+SELECTED_ANCHOR = """async () => {
+  const { anchorForRange, pageRange } = await window.__lfCheckApi();
+  const range = pageRange(getSelection());
+  return range.collapsed ? null : anchorForRange(range);
+}"""
+
+# Where a word first stands among the words of the element with an id, or of the shadow
+# root that element hosts, for a drag to start or end on: its left and right edges and
+# the middle of its line. A stylesheet's text is no word.
+WORD_AT = """([id, word]) => {
+  const holder = document.getElementById(id);
+  const walker = document.createTreeWalker(
+    holder.shadowRoot ?? holder, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const at = node.data.indexOf(word);
+    if (at < 0 || node.parentElement?.localName === "style") continue;
+    const range = document.createRange();
+    range.setStart(node, at);
+    range.setEnd(node, at + word.length);
+    const box = range.getBoundingClientRect();
+    return {x: box.x, right: box.right, y: box.y + box.height / 2};
+  }
+}"""
 
 
 def select_words(page, passage):

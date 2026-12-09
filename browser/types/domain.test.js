@@ -91,10 +91,10 @@ function boundary(app, event, thread, dispatch, actionForWidget, post) {
 }
 void boundary;
 
-/** @param {typeof import("../runtime/state/semantic-state.js").regionPresenter} presenter
+/** @param {typeof import("../runtime/state/semantic-state.js").documentStage} stage
  * @param {boolean} enabled */
-function presenterBoundary(presenter, enabled) {
-  presenter({
+function presenterBoundary(stage, enabled) {
+  stage({
     region: "typed-reading",
     reading: () => (enabled ? { count: 1 } : null),
     paint(value, current) {

@@ -56,10 +56,9 @@ const workflow = (id, standing, changes = {}) =>
     ...standing,
     ...changes,
   });
-// A send this tab has not delivered (`state/semantic-application.js`, `localWorkflow`), or with
-// `refused` one the server refused.
-const local = (id, { refused = false, ...changes } = {}) => ({
-  ...workflow(id, refused ? { ...HANDED_BACK, seen: false } : SENT, changes),
+// A send this tab has not delivered (`state/semantic-application.js`, `localWorkflow`).
+const local = (id, changes = {}) => ({
+  ...workflow(id, SENT, changes),
   local: true,
 });
 
@@ -131,13 +130,11 @@ test("workflow words say each step of an input and why it is stalled", () => {
     "Waiting in the terminal",
     "leaf",
   ]);
-  // A harness that gave up hands the update back unanswered; a send the server
-  // refused this tab only failed.
+  // A harness that gave up hands the update back unanswered.
   assert.deepEqual(said(workflow("failed-response", HANDED_BACK)), [
     "Not answered",
     "leaf",
   ]);
-  assert.deepEqual(said(local("rejected:send", { refused: true })), ["Failed", "leaf"]);
 });
 
 // Until the agent has an update it can say nothing of it, so Leaf says the update waits
@@ -355,15 +352,14 @@ test("a thread move that owes nothing leaves an owed thread on the user alone", 
   });
 });
 
-test("a send this tab has not delivered ranks below the served workflows of its next actor", () => {
+test("a send this tab has not delivered ranks below the served workflows", () => {
   // Served strongest first; the server's order is taken as given.
   const recovery = workflow("recovery", HANDED_BACK);
   const older = workflow("older", SENT, { seq: 1 });
   const newer = workflow("newer", SENT, { seq: 2 });
   const pending = local("pending:reply", { seq: 3 });
-  const refused = local("rejected:retry", { refused: true, seq: 4 });
-  assert.equal(strongestWorkflow([recovery, older, pending, refused]), recovery);
-  assert.equal(strongestWorkflow([newer, older, pending, refused]), refused);
+  assert.equal(strongestWorkflow([recovery, older, pending]), recovery);
+  assert.equal(strongestWorkflow([pending, older]), older);
   assert.equal(strongestWorkflow([newer, older, pending]), newer);
   assert.equal(strongestWorkflow([older, newer, pending]), older);
   assert.equal(strongestWorkflow([pending]), pending);

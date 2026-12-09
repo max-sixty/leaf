@@ -10,7 +10,7 @@
 .lf-resolved-threads {
   position: relative;
   min-width: 0;
-  /* The seat's live predecessor owns its gap, including while a card retires. */
+  /* The preceding card in the seat owns the gap above the disclosure. */
   margin-block-start: 0;
 }
 /* Closed, the disclosure hides its threads by display rather than by the

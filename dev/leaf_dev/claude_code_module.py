@@ -1,6 +1,6 @@
 """Stand-ins for Leaf's completion carriers (`hooks/claude-code.ts`,
 `hooks/pi.ts`), for sessions no module or extension serves: the suite's
-sessions, and the demo recording's own (`commands/site/demo.py`)."""
+sessions, and the demo recording's own (`commands/site/_demo.py`)."""
 
 import threading
 from collections.abc import Callable

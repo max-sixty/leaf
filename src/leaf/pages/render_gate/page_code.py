@@ -25,7 +25,9 @@ A failed browser run also reports failed network requests. Those readings explai
 failure; they do not decide one: optional assets and other requests that fail without a
 page-code failure remain nonfatal. A pass is narrower than `--render`: nothing here
 reads layout, color schemes, print, or replay, and code that throws only after a
-gesture or a timer is not reached.
+gesture or a timer is not reached. `package check --render` presses each control in a
+package's worked examples and reads these same reports after each press
+(`widget_quality`, `press-threw`); no check presses a page's own controls.
 """
 
 from urllib.parse import parse_qsl, quote_plus, urlsplit, urlunsplit
@@ -53,7 +55,8 @@ class PageCode:
     """The page-code reading of one browser page, from before its navigation: every
     error the runtime reports, and the requests that failed while it ran. A page opened
     for it alone (`run_page_code`) or the render check's page (`version._render_page`)
-    takes it, so `page check --render` loads the page once for both."""
+    takes it, so `page check --render` loads the page once for both, and so does a page
+    of worked examples, whose presses it hears (`widget_quality`)."""
 
     def __init__(self, page):
         self.reports = []

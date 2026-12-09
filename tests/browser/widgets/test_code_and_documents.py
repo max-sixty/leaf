@@ -853,6 +853,61 @@ def test_a_document_in_a_tab_nobody_opened_holds_its_whole_text(serve, browser):
     assert not page.evaluate(TOKENS_IN, "#doc-1 code")
 
 
+def test_searching_a_markdown_document_stays_on_its_active_reading(serve, browser):
+    """Page search reads a Markdown document's active reading alone, so `/` counts each
+    occurrence once and repeating with `n` never flips Preview into Source (or Source
+    back into Preview), including when the document sits inside a closed outer tab."""
+    url = serve(
+        leaf_page(
+            "Markdown search",
+            '<lf-tabs id="sections">'
+            '<lf-tab id="intro" label="Intro"><p>Opening summary.</p></lf-tab>'
+            '<lf-tab id="essay" label="Essay">'
+            '<lf-text-document id="doc" source="draft" preview="markdown" label="essay.md">'
+            "</lf-text-document></lf-tab></lf-tabs>",
+        )
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "draft",
+        "# Draft\n\nWaiting for the full window **lets** reads climb to $0.151.\n",
+    )
+    page = open_page(browser, url)
+    doc = page.locator("#doc")
+    preview_tab = doc.get_by_role("tab", name="Preview", exact=True)
+    source_tab = doc.get_by_role("tab", name="Source", exact=True)
+    essay_tab = page.get_by_role("tab", name="Essay", exact=True)
+    expect(essay_tab).to_have_attribute("aria-selected", "false")
+
+    # Searching from another outer tab finds the match once (in Preview), opens Essay,
+    # and repeating with `n` keeps Preview open instead of flipping to Source.
+    page.keyboard.press("/")
+    page.keyboard.type("lets")
+    expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
+    page.keyboard.press("Enter")
+    expect(essay_tab).to_have_attribute("aria-selected", "true")
+    expect(preview_tab).to_have_attribute("aria-selected", "true")
+    expect(source_tab).to_have_attribute("aria-selected", "false")
+    page.keyboard.press("n")
+    rendered(page)
+    expect(preview_tab).to_have_attribute("aria-selected", "true")
+    expect(source_tab).to_have_attribute("aria-selected", "false")
+
+    # Explicitly switching to Source searches Source alone without counting Preview's
+    # duplicate match or flipping back to Preview.
+    source_tab.click()
+    expect(source_tab).to_have_attribute("aria-selected", "true")
+    page.keyboard.press("/")
+    page.keyboard.type("lets")
+    expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
+    page.keyboard.press("Enter")
+    expect(source_tab).to_have_attribute("aria-selected", "true")
+    page.keyboard.press("n")
+    rendered(page)
+    expect(source_tab).to_have_attribute("aria-selected", "true")
+    expect(preview_tab).to_have_attribute("aria-selected", "false")
+
+
 # A long document in a tab or a disclosure, which the user opens and shuts by a press.
 DOCUMENT_IN = {
     "tab": (

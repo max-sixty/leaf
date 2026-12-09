@@ -2,6 +2,7 @@
 
 import json
 
+import pytest
 from click.testing import CliRunner
 from interact_support import write_revision
 from model_folds import leaf_page
@@ -178,18 +179,50 @@ def test_inspection_counts_prose_words_apart_from_collapsed_ones(page_dir):
             f'<p id="r">{words(12, "r")}</p>\n'
             f'<details id="source"><summary>The rule</summary>'
             f"<blockquote>{words(15, 's')}</blockquote></details>\n"
-            f'<p id="later" hidden>{words(12, "h")}</p>',
+            f'<p id="later" hidden>{words(12, "h")}</p>\n'
+            f'<p id="g">{words(12, "g")} <span popover>{words(12, "e")}</span></p>',
         )
     )
     report = cmd_inspect(page_dir, compare_to=1)
     # The table's sentence-long cell counts as prose; its short cells and the closed
-    # disclosure's summary are scanned; the code counts nothing.
-    assert report["words"]["shown"] == 14 + 12 + 13 + 12
+    # disclosure's summary are scanned; the code counts nothing; a popover's words, as
+    # a gloss's explanation, are collapsed until the reader opens it.
+    assert report["words"]["shown"] == 14 + 12 + 13 + 12 + 12
     assert report["comparison"]["words"] == {
-        "shown": 12 + 13 + 12,
-        "collapsed": 15 + 12,
+        "shown": 12 + 13 + 12 + 12,
+        "collapsed": 15 + 12 + 12,
         "scanned": len("Key Meaning gap The rule".split()),
     }
+
+
+@pytest.mark.parametrize(
+    ("before", "explanation", "collapsed"),
+    [
+        # A label too short to read as prose stays scanned, whatever the explanation
+        # its phrase opens, whose first word stays its own.
+        ("A short term", " ".join(f"e{i}" for i in range(12)), 12),
+        # A short explanation is no sentence, and doesn't make its line one either.
+        (" ".join(f"l{i}" for i in range(10)), "x0 x1 x2", 0),
+    ],
+)
+def test_inspection_counts_a_popover_s_words_apart_from_its_sentence(
+    page_dir, before, explanation, collapsed
+):
+    """A popover's words, such as a gloss's explanation, are collapsed, counted as a
+    block of their own and not as words of the sentence the reader sees, which counts
+    as it shows on arrival."""
+    (page_dir / "index.html").write_text(
+        leaf_page(
+            "Gloss words",
+            f'<p id="g">{before}<span popover>{explanation}</span></p>',
+        )
+    )
+    words = cmd_inspect(page_dir)["words"]
+    assert (words["shown"], words["collapsed"], words["scanned"]) == (
+        0,
+        collapsed,
+        len(before.split()),
+    )
 
 
 def test_inspection_does_not_report_missing_styles_as_zero(page_dir):

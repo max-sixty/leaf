@@ -376,10 +376,23 @@ def test_the_gutter_runs_beside_the_exhibit_and_no_further(source, browser, serv
                 abs(a - b) <= 6 for a, b in zip(rows[-1 - painted], ink, strict=True)
             ):
                 painted += 1
+            # Where the bar's colour shows anywhere in the strip separates a bar that
+            # ends short of the exhibit from a strip taken of a frame painted before the
+            # scroll above, whose bar stands where the page stood before it.
+            inked = [
+                y / scale
+                for y in range(strip.height)
+                if all(
+                    abs(a - b) <= 6
+                    for a, b in zip(rgb_pixel(strip, (0, y)), ink, strict=True)
+                )
+            ]
             assert painted, (
                 f"#{spec}: no gutter painted in the column beside the exhibit at the "
                 f"{edge} ({rows[-1]}) — the bar is unpainted, or it is more than "
-                f"{REACH}px away from the exhibit it marks"
+                f"{REACH}px away from the exhibit it marks. The strip ({clip}) holds "
+                f"the bar's colour "
+                + (f"from {inked[0]} to {inked[-1]}px down it" if inked else "nowhere")
             )
             found[edge] = (
                 clip["y"] + (len(rows) - painted) / scale

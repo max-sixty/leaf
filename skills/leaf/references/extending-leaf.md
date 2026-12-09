@@ -78,9 +78,12 @@ and run Leaf's CSS and JS linter (container queries, layout isolation, z-index b
 `:has()` cost, focus/scroll/frame APIs, browser storage, relative time, and widget
 conventions); `package check` also flags unset tokens, and `--render` renders the widget
 in a real browser and saves a screen of each widget its worked examples draw, in a
-reading column and a workspace pane (`browser.screens`). Errors block shipping;
-findings whose code starts `css-` or `js-` name a concrete fix to apply before
-shipping; other render advice is weighed against the widget.
+reading column and a workspace pane (`browser.screens`). `package check --render` also
+presses each control its worked examples draw, typing words into fields, and fails on a
+press that throws; Leaf refuses each event a press sends, so a control that appears only
+once Leaf records a press is yours to try. Errors block shipping; findings whose code
+starts `css-` or `js-` name a concrete fix to apply before shipping; other render advice
+is weighed against the widget.
 
 ## Widget components and lifecycle
 
@@ -164,7 +167,7 @@ Leaf's event log, and keep view-only UI state tab-local.
 | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | User choices, ratings, moves, edits   | `verbs` in `registry.json` + `RecordAction` / `TakeBack`; draw from `h.props.state`                                                                                   |
 | Questions waiting on the user         | `awaits` in `registry.json` (puts the question on On Me)                                                                                                              |
-| Unsent text                           | `draft(ctx)` + `wireInput`                                                                                                                                            |
+| Unsent text                           | `draft(id, verb)` holding a field's words; `RecordAction` with the draft's `attempt` sends them ("Verbs", below)                                                      |
 | Tab-local UI view (fold, filter, tab) | `kept: ["name"]` in `defineWidget` options + `Kept.set({ id, name, scope }, value)`, `data-lf-open-key` on `<details>`, or `views` (`h.props.activeView` + `viewsOf`) |
 | Bound structured data                 | `$data.contracts` + `inputs` in `registry.json` -> declared prop directly on `h.props` (by `property` or input name)                                                  |
 | Relative ages (`"12m ago"`)           | Draw `<lf-age datetime="…">` directly; derive other time checks from `Clock` Atom                                                                                     |
@@ -176,6 +179,16 @@ Declare child-member id sets on `"markup"` or `"members"` containers with
 `record: { kind: "attribute", attr }`. For bound structured data, key projected rows
 with `.key(id)`, `data-lf-datum`, and `data-lf-identity`; `Seat` commits rendered output
 automatically.
+
+A verb whose action records words the user types declares them, as `record:
+{ kind: "body" }` or `creates.words`. The widget keeps those words in
+`draft(id, verb)` while the user writes: a plain `<textarea>` saves each input with
+`save(value)` and passes itself as `input` to `watch`, whose callback writes the
+draft's words back into it. Record the verb with
+`attempt: draft(id, verb).read()?.attempt`. Leaf sends that generation, empties the
+box while it travels, gives the words back on a refusal and when the user takes the
+action back, and Resume writing (`g i`) returns to the box, with no code of the
+widget's own.
 
 ### Coordination and server commands
 
@@ -193,7 +206,10 @@ Read page structure and obligations from `Source` via `readPageSource`, `sourceB
 `readObligations(get, regionId)`, `readThreads(get, regionId)`, and `sourceText` inside
 atoms/queries, and use `says`, `named`, `data-body.js`, or `phrasing` inside `Mount`s
 and `Command`s so generated `data-lf-gen` chrome is excluded. Mark generated words that
-speak as page content with `data-lf-said`.
+speak as page content with `data-lf-said`. When a widget renders a generated view holder
+(`data-lf-gen` on a `[data-lf-views]` or `[data-lf-view-members]` element), page search
+reads only its active view. Quotes that name no datum resolve only in its first view,
+while explicit `datum` anchors still resolve in any view.
 
 ## Keyboard commands, focus, and input
 
@@ -231,6 +247,10 @@ close.
   wrappers and set `--lf-holds-height: 1` on scrolling columns).
 - **Widget width**: set `container-type: inline-size` on the widget and adapt with
   `@container (inline-size < 30rem)` rather than viewport width queries or Layout classes.
+- **Box before drawing**: a widget that needs a box before its drawing arrives holds it
+  from its own stylesheet, on screen and only while its module is yet to draw, so the
+  box comes free once it draws or fails and paper lays it out as it stands:
+  `@media screen { html[data-lf-interactive] lf-tag:not([data-lf-rendered], [data-lf-failed], :has(> .lf-error)) { box-sizing: border-box; block-size: …; overflow: clip; } }`.
 
 ### Reading regions, sticky headers, motion, and notices
 

@@ -20,10 +20,9 @@ import type {
 import type { Immutable } from "../../base/snapshot.js";
 
 // A state coordinate, `[owner, unit, verb]`, as the key the folds index it by. The
-// server sends the tuple (`projection.py`); the browser keys and reads it back here.
+// server sends the tuple (`projection.py`); the browser keys it here.
 export const stateCoordinate = (owner: string, unit: string, verb: string) =>
   JSON.stringify([owner, unit, verb]);
-export const coordinateOf = (key: string): [string, string, string] => JSON.parse(key);
 
 export function foldedValue(
   event: { detail: Record<string, unknown> },

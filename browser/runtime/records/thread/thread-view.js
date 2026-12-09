@@ -49,7 +49,8 @@ import {
   settlementView,
   nextUnreadView,
 } from "./thread-head.js";
-import { NewsHeader, newsNoticeView } from "./held-news.js";
+import { newsNoticeView } from "./held-news.js";
+import { IN_PANEL } from "./threads-in-panel.js";
 
 
 const isObject = (value         )                  =>
@@ -59,12 +60,9 @@ const isObject = (value         )                  =>
 // The thread's view
 // ---------------------------------------------------------------------------
 
-/** The margin card's head line (thread-card.js, `CardOutlets`, `line`): the classes of
- *  its box (`head`) and of its title (`heading`), the words of that title
- *  (messages.js, `threadHeadingWords`), and its own controls, which stand among the
- *  thread's, `between` Next unread and the settlement and `after` the settlement. */
-
-
+/** The margin card's head line (thread-card.js, `CardOutlets`, `line`): the title words
+ *  (messages.js, `threadHeadingWords`) and the thread's position in its row (`index` of
+ *  `count`). */
 
 
 
@@ -97,7 +95,6 @@ const ThreadCardProps = Schema.Struct({
   quoteId: Schema.String,
   transcript: Schema.declare((value)                           => isObject(value)),
   ...headControls,
-  newsHeader: Schema.NullOr(NewsHeader),
   // The composer's reply row, where it stands in the thread.
   reply: Schema.NullOr(strictRef(isHTML)),
 });
@@ -108,6 +105,9 @@ const ThreadCardMessage = UiSchema.TaggedEnum({
   EmittedTranscript: { event: ThreadMessagesEvent },
   ClickedNextUnread: {},
   ClickedJump: { to: Schema.Literals(["start", "end"]) },
+  ClickedStep: { delta: Schema.Literals([-1, 1]) },
+  ClickedOpenInPanel: {},
+  ClickedDismiss: {},
   ClickedQuoteLabel: {},
   // Whether three lines cut the shut quote, as the quote's size says.
   MeasuredQuote: { cut: Schema.Boolean },
@@ -116,6 +116,9 @@ export const ThreadCardEvent = UiSchema.TaggedEnum({
   EmittedTranscript: { event: ThreadMessagesEvent },
   RequestedFirstUnread: {},
   RequestedJump: { to: Schema.Literals(["start", "end"]) },
+  RequestedStep: { delta: Schema.Literals([-1, 1]) },
+  RequestedOpenInPanel: {},
+  RequestedDismiss: {},
 });
 
 
@@ -276,6 +279,9 @@ export const ThreadCardView = Html.component({
       $.emit(ThreadCardEvent.EmittedTranscript({ event })),
     ClickedNextUnread: ($) => $.emit(ThreadCardEvent.RequestedFirstUnread()),
     ClickedJump: ($, { to }) => $.emit(ThreadCardEvent.RequestedJump({ to })),
+    ClickedStep: ($, { delta }) => $.emit(ThreadCardEvent.RequestedStep({ delta })),
+    ClickedOpenInPanel: ($) => $.emit(ThreadCardEvent.RequestedOpenInPanel()),
+    ClickedDismiss: ($) => $.emit(ThreadCardEvent.RequestedDismiss()),
     ClickedQuoteLabel: ($) => $.evolve({ quoteOpen: (open) => !open }),
     MeasuredQuote: ($, { cut }) => $.evolve({ quoteCut: () => cut }),
   },
@@ -292,18 +298,14 @@ export const ThreadCardView = Html.component({
       quoteView(h, props, model),
       transcript,
       props.scrolls ? jump(h, "end") : null,
-      // Beside the first header the notice is a box of its own on that header's line,
-      // anchored to the header beside the controls' box at its end (surfaces.css,
-      // `.lf-thread-content > .lf-thread-news`); its words change in place.
+      // Beside the first header the notice stands in a fixed slot before the message's
+      // own controls, anchored to the header (surfaces.css,
+      // `.lf-thread-content > .lf-thread-news`), so arrival moves neither words nor
+      // controls.
       !line && news
-        ? newsNoticeView(h, {
-            news,
-            primary: false,
-            reflows: true,
-            header: props.newsHeader,
-          }).key("news")
+        ? newsNoticeView(h, { news, primary: false, reflows: true }).key("news")
         : null,
-      !line && (news || settlement)
+      !line && settlement
         ? h.div
             .key("controls")
             .class("lf-thread-controls")
@@ -323,8 +325,10 @@ export const ThreadCardView = Html.component({
               .key("line")
               .class("lf-thread-line")
               .children(
-                h.div.class(line.head).children(
-                  h.h2.class(line.heading).children(viewHeadingNodes(h, line.title)),
+                h.div.class("lf-margin-thread-controls").children(
+                  h.h2
+                    .class("lf-margin-thread-title")
+                    .children(viewHeadingNodes(h, line.title)),
                   h.span.class("lf-thread-meta-actions").children(
                     news ? headNewsView(h, news) : null,
                     nextUnreadView(
@@ -332,15 +336,69 @@ export const ThreadCardView = Html.component({
                       props.unread,
                       ThreadCardMessage.ClickedNextUnread(),
                     ),
-                    h.span
-                      .key("between")
-                      .class("lf-thread-line-part")
-                      .onMount(Adopt({ nodes: line.between })),
+                    line.count >= 2
+                      ? h.span
+                          .key("nav")
+                          .class("lf-margin-preview-nav")
+                          .children(
+                            actionPress(
+                              h,
+                              "symbol",
+                              "lf-margin-preview-step",
+                              "Previous thread",
+                              { action: "previous" },
+                            )
+                              .key("previous")
+                              .attr("data-lf-carry", "previous")
+                              .attr("disabled", line.index === 0 ? "" : undefined)
+                              .on(
+                                "click",
+                                ThreadCardMessage.ClickedStep({ delta: -1 }),
+                              ),
+                            h.span
+                              .key("position")
+                              .class("lf-margin-preview-position")
+                              .children(`${line.index + 1}/${line.count}`),
+                            actionPress(
+                              h,
+                              "symbol",
+                              "lf-margin-preview-step",
+                              "Next thread",
+                              { action: "next" },
+                            )
+                              .key("next")
+                              .attr("data-lf-carry", "next")
+                              .attr(
+                                "disabled",
+                                line.index === line.count - 1 ? "" : undefined,
+                              )
+                              .on("click", ThreadCardMessage.ClickedStep({ delta: 1 })),
+                          )
+                      : null,
+                    actionPress(
+                      h,
+                      "symbol",
+                      "lf-margin-preview-expand lf-thread-move",
+                      undefined,
+                      { action: "open-in-panel" },
+                    )
+                      .key("expand")
+                      .attr("data-lf-carry", "expand")
+                      .prop("lfPreview", () => ({
+                        detail: [`${IN_PANEL} from now on`],
+                      }))
+                      .on("click", ThreadCardMessage.ClickedOpenInPanel()),
                     settle,
-                    h.span
-                      .key("after")
-                      .class("lf-thread-line-part")
-                      .onMount(Adopt({ nodes: line.after })),
+                    actionPress(
+                      h,
+                      "symbol",
+                      "lf-margin-preview-close",
+                      "Dismiss thread view",
+                      { action: "close" },
+                    )
+                      .key("dismiss")
+                      .attr("data-lf-carry", "dismiss")
+                      .on("click", ThreadCardMessage.ClickedDismiss()),
                   ),
                 ),
               ),

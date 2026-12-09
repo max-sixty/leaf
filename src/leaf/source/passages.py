@@ -37,6 +37,12 @@ from leaf.source.structure import (
 # the agent reads words a little apart from what the page draws, and `anchor_capture`
 # says what its advice then gets wrong.
 #
+# A popover's words, such as a gloss's explanation, are none of the words the page
+# says until the reader opens it, so a quote runs across a closed gloss. A reader of
+# everything the page can show, such as the turn-end fork and the repairs it leads to,
+# reads them where they stand, a block of their own (`popovers_open`), so a quote it
+# takes of the words around them is one the page says.
+#
 # What the file cannot know is what a widget's module will write, and the registry is
 # where that is declared rather than guessed at per widget:
 #
@@ -422,7 +428,11 @@ class _PassageParser:
     reading is the version as authored — every slot pending, every body Claude's.
     `additions` supplies the generated children in force from the same projection. They
     pass through the ordinary element reading at the end of their declared owner,
-    including retirement, ancestry, and the fences around opaque widgets."""
+    including retirement, ancestry, and the fences around opaque widgets.
+
+    `popovers_open` reads each popover's words where they stand, a block of their own,
+    as the page shows them once the reader opens it, for a reader of everything the
+    page can show rather than of the words a quote stands on."""
 
     def __init__(
         self,
@@ -430,11 +440,13 @@ class _PassageParser:
         decided=None,
         rewrites=None,
         additions=None,
+        popovers_open=False,
     ):
         self.registry = registry or {}
         self.decided = decided or {}
         self.rewrites = rewrites or {}
         self.additions = additions or {}
+        self.popovers_open = popovers_open
         # The collapsed run, one entry per character: a list, since `str +=` on an
         # attribute copies the whole string and makes a large page's reading quadratic.
         self.chars = []
@@ -453,7 +465,7 @@ class _PassageParser:
         self.bearing = (
             set()
         )  # ids still showing something: text under them, or a surviving child
-        self.stack = []  # [{"tag", "key", "id", "added", "ids", "skip", "withheld", "silenced", "sub", "retired_by", "opaque", "editable", "fenced", "tb", "block"}]
+        self.stack = []  # [{"tag", "key", "id", "added", "ids", "skip", "withheld", "silenced", "popover", "sub", "retired_by", "opaque", "editable", "fenced", "tb", "block"}]
         self._uid = 0
         self._block = None  # the block the last character came from
         self._space = False  # a separator waiting for a character to follow it
@@ -565,7 +577,12 @@ class _PassageParser:
         if tag in VOID_TAGS:
             return
         entry = self.registry.get(tag) or {}
-        joins = tag in JOINS_WORDS_TAGS or bool(entry.get("inline"))
+        # A popover's words stand apart from the words around it, so where they are read
+        # (`popovers_open`) they make a block of their own, and a quote of the words on
+        # either side is one the reading without them holds.
+        joins = (
+            tag in JOINS_WORDS_TAGS or bool(entry.get("inline"))
+        ) and "popover" not in attrs_d
         block = parent["block"] if parent and joins else self._fresh()
         # An upgrade is opaque unless it keeps its own words (`verbatim`). Descendants
         # keep their own contracts.
@@ -609,6 +626,14 @@ class _PassageParser:
             )
             or own_wall
         )
+        # A popover's words, such as a gloss's explanation, stand apart from the words
+        # around them until the reader opens it, so the page says none of them
+        # (readings/passages.js, `says`) and a quote runs across it. It is still on the
+        # page, which a silenced element is not: its ids keep their place and it keeps
+        # the element holding it showing.
+        popover = bool(parent and parent["popover"]) or (
+            "popover" in attrs_d and not self.popovers_open
+        )
         # Data notation is withheld, but a declared prose member is authored text
         # the widget preserves independently of that notation. Only a direct member
         # reopens that reading; nesting a member tag in source does not.
@@ -629,7 +654,11 @@ class _PassageParser:
         # A body the user rewrote. `rewritten_bodies` already resolved the verb
         # through this element's `verbs`, so an id in the dict is the whole test:
         # the fold decides, this pass only applies.
-        sub = self.rewrites.get(attrs_d.get("id")) if not silenced else None
+        sub = (
+            self.rewrites.get(attrs_d.get("id"))
+            if not silenced and not popover
+            else None
+        )
         frame = {
             "tag": tag,
             # The element's identity for this whole reading, which `_write` compares
@@ -639,9 +668,10 @@ class _PassageParser:
             "id": attrs_d.get("id"),
             "added": "data-lf-added" in attrs_d,
             "ids": ids,
-            "skip": silenced or sub is not None or withheld,
+            "skip": silenced or popover or sub is not None or withheld,
             "withheld": withheld,
             "silenced": silenced,
+            "popover": popover,
             "sub": sub,
             "retired_by": retired_by,
             "opaque": opaque,
@@ -742,8 +772,10 @@ def page_passages(
     decided=None,
     rewrites=None,
     additions=None,
+    *,
+    popovers_open=False,
 ) -> Passages:
-    parser = _PassageParser(registry, decided, rewrites, additions)
+    parser = _PassageParser(registry, decided, rewrites, additions, popovers_open)
     for child in document.tree.children:
         _walk(parser, child)
     return Passages(

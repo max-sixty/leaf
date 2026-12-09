@@ -106,10 +106,10 @@ test("a follow-up sent in a thread stands for the answer it was owed", () => {
   assert.equal(left[0].thread, owed.thread);
   assert.equal(published(app).on_agent.at(-1).kind, "todo");
   app.refuse("a3");
-  // A refused follow-up leaves the thread the user's to send again, and the answer
-  // it was owed back on the agent.
+  // Refusing the remaining follow-up returns to the server's queues: the answer
+  // it was owed stays on the agent with no phantom local retry row on On Me.
   assert.ok(
-    published(app).on_user.some(
+    !published(app).on_user.some(
       (item) => item.kind === "update" && item.thread === owed.thread,
     ),
   );

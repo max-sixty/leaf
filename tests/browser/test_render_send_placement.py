@@ -245,6 +245,23 @@ RECT = """(selector) => {
 }"""
 
 
+def wheel_back(page, scroller, distance):
+    """Wheel `scroller` (the document where None) up by `distance` and wait for it to
+    settle. `scroll_settled` reads a scroll not yet begun as settled, so the wait first
+    sees the scroller leave the position it stood at; on a loaded runner the wheel's
+    scroll can start after several still frames."""
+    away = page.evaluate(SCROLL_TOP, scroller)
+    page.mouse.wheel(0, -distance)
+    page.wait_for_function(
+        f"([selector, away]) => ({SCROLL_TOP})(selector) < away", arg=[scroller, away]
+    )
+    scroll_settled(page, scroller)
+
+
+SCROLL_TOP = """selector =>
+  (selector ? document.querySelector(selector) : document.scrollingElement).scrollTop"""
+
+
 def first_slot(page, rect):
     """Where a comment box's card will stand its first message: the box's frame
     reserves the card's head line above it (`--lf-card-line`)."""
@@ -1243,11 +1260,9 @@ def test_a_wheel_return_attaches_the_comment_box_in_the_first_visible_frame(
         if region == "combined":
             # Returning the outer document alone does not reveal the pane's subject.
             page.mouse.move(880, 650)
-            page.mouse.wheel(0, -350)
-            scroll_settled(page)
+            wheel_back(page, None, 350)
             page.mouse.move(120, 350)
-        page.mouse.wheel(0, -wheel)
-        scroll_settled(page, scroller)
+        wheel_back(page, scroller, wheel)
     frames = [event for event in events if event["name"] == "Screenshot"]
     readings = []
     tolerances = []
@@ -2099,8 +2114,8 @@ def test_send_grows_thread_around_the_words(
         assert frame["opacity"] == 1, reading
         assert frame["pageScroll"] == reading["pageScroll"], reading
     if long not in (True, "scrolled"):
-        assert not card.locator(".lf-thread-transcript").evaluate(
-            "el => el.hasAttribute('data-lf-overflows')"
+        assert card.locator(".lf-thread-transcript").evaluate(
+            "el => el.scrollHeight <= el.clientHeight"
         )
     expect(
         card.get_by_role("button", name="Resolve thread", exact=True)
@@ -2264,7 +2279,10 @@ def test_send_expands_card_outward_from_comment_field(
             animCount: anims.length,
             duration: Number(anims[0]?.effect?.getComputedTiming().duration) || 0,
             sameAnim: anims[0] === window.__beforeAnim,
-            overflows: card.querySelector('.lf-thread-transcript').hasAttribute('data-lf-overflows'),
+            overflows: (() => {
+              const t = card.querySelector('.lf-thread-transcript');
+              return t.scrollHeight > t.clientHeight;
+            })(),
           };
         }"""
         page.evaluate(

@@ -30,8 +30,8 @@ def test_demo_recording_drives_the_browser_journey(tmp_path):
     # page's figure in both schemes, and the card, at the 1.91:1 an unfurler draws.
     # Shot at that shape rather than cropped to it, so the floating panel survives the trip.
     for name, size in (
-        ("session-light.png", (1280, 953)),
-        ("session-dark.png", (1280, 953)),
+        ("session-light.png", (1440, 1050)),
+        ("session-dark.png", (1440, 1050)),
         ("session-card.png", (1200, 630)),
     ):
         with Image.open(output / name) as still:

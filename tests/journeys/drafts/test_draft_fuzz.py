@@ -106,11 +106,14 @@ DRAWN_LETTERS = """async (draft) => {
 }"""
 
 # A point on a character the open field draws, picked by `pick` in [0, 1), so a press
-# lands on words rather than on blank space.
+# lands on words rather than on blank space. A character under the draft's toolbar,
+# which covers the first line's end until the user types (draft.css, `.lf-draft-tools`),
+# is never picked, since a press there is the toolbar's.
 DRAWN_POINT = """(draft, pick) => {
-  const root = window.marginEditorRoots.get(draft.querySelector('leaf-text'));
+  const editor = draft.querySelector('leaf-text');
+  const root = window.marginEditorRoots.get(editor);
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  const boxes = [];
+  const points = [];
   for (let node; (node = walker.nextNode()); )
     for (let i = 0; i < node.data.length; i++) {
       if (!node.data[i].trim()) continue;
@@ -118,10 +121,11 @@ DRAWN_POINT = """(draft, pick) => {
       range.setStart(node, i);
       range.setEnd(node, i + 1);
       const r = range.getBoundingClientRect();
-      if (r.width && r.height) boxes.push(r);
+      if (!r.width || !r.height) continue;
+      const point = {x: r.left + r.width / 2, y: r.top + r.height / 2};
+      if (document.elementFromPoint(point.x, point.y) === editor) points.push(point);
     }
-  const r = boxes[Math.floor(pick * boxes.length)];
-  return r && {x: r.left + r.width / 2, y: r.top + r.height / 2};
+  return points[Math.floor(pick * points.length)];
 }"""
 
 

@@ -20,7 +20,6 @@ const props = {
     commands: { read: { observeMessage: () => () => {} }, reaction: {} },
   },
   news: null,
-  newsHeader: null,
   settlement: null,
   unread: null,
   reply: null,
@@ -38,7 +37,7 @@ test("what a thread's messages tell the view reaches its owner as it is", () =>
     for (const event of [
       { _tag: "RequestedEdit", key: "m1" },
       { _tag: "PickedReaction", key: "m2", emoji: "👍" },
-      { _tag: "ToggledFold", id: "s1", open: true },
+      { _tag: "PressedNewReply" },
     ])
       s.send({ _tag: "EmittedTranscript", event }).emitted({
         _tag: "EmittedTranscript",

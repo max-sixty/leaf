@@ -12,6 +12,7 @@ import {
   drawn,
   renderedParent,
   skipper,
+  viewHolder,
 } from "../lib/shadow-tree.js";
 import { textUnits } from "../lib/text-alignment.js";
 import { excerptWords } from "../lib/words.js";
@@ -24,10 +25,13 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // Search counts the words its travel can reveal, but not source data CSS hides. A box
 // that hides itself until travel opens it (lib/shadow-tree.js, `closings`), such as a
-// closed popover, a `hidden="until-found"` fold or an unchosen tab's panel, vetoes no
+// closed popover, a `hidden="until-found"` fold or an unchosen authored view, vetoes no
 // word by the style its closing gives it (`closingStyle`), and a shut details gives
-// what it holds none. A style the page sets beside a closing still vetoes, as a block
-// its CSS hides in a narrow window does once the Skim dial folds it too. Keep that
+// what it holds none. A hidden view of a generated view holder (`data-lf-gen`, such as
+// a Markdown document's inactive Source or Preview tab) stays closed to search, so `/`
+// and `n` match only the active reading instead of flipping the view. A style the page
+// sets beside a closing still vetoes, as a block its CSS hides in a narrow window does
+// once the Skim dial folds it too. Keep that
 // presentation question out of the shared
 // reading: stored quote resolution and file comparisons do not read styles.
 // display: contents has no box of its own yet still speaks through its children, and
@@ -60,7 +64,11 @@ function searchableWords() {
     if (!el) return true;
     const kept = reachable.get(el);
     if (kept !== undefined) return kept;
-    const lifts = closings(el, el).map((closing) => closingStyle[closing]);
+    const lifts = closings(el, el)
+      .filter(
+        (closing) => closing !== "view" || !viewHolder(el)?.hasAttribute("data-lf-gen"),
+      )
+      .map((closing) => closingStyle[closing]);
     const css = style(el);
     const result =
       (css.display !== "none" || lifts.includes("display")) &&

@@ -34,13 +34,13 @@ window.lfStorage.tabStore = {
 const { composerCtx, composerPayload, draftsAtom, hearDrafts } =
   await import("/runtime/records/drafts.js");
 const selection = await import("/runtime/annotations/composing/selection.js");
-const { regionPresenter } = await import("/runtime/state/semantic-state.js");
+const { documentStage } = await import("/runtime/state/semantic-state.js");
 
 // The threads as their presenter reads the drafts: a region whose reading holds the
 // drafts list and each part of the comment box's draft, and whose paint records the
 // box's drawing, which it draws on the page.
 let paints = [];
-const threads = regionPresenter({
+const threads = documentStage({
   region: "thread",
   reading: (get) => {
     const draft = selection.composerDraft(get);

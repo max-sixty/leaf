@@ -71,8 +71,7 @@ refuses queue connections.
 
 In Codex's `workspace-write` sandbox, run `leaf` through the `leaf` MCP server's `run` tool
 (outside the sandbox). Direct edits to pages in Leaf's state home require its `pages`
-directory in Codex's writable roots ("Agent sandboxes" in `README.md`; if missing, pass the
-config line from the tool's first result to the user).
+directory in Codex's writable roots ("Agent sandboxes" in `README.md`).
 
 Without the adapter: confirm each batch with `leaf delivery ack <id>` before handling it,
 then run `leaf wait` in unified exec (polled with `write_stdin`) once the batch is handled.

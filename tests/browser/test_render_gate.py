@@ -130,87 +130,6 @@ BOUNDED_WORKSPACE_PAGE = leaf_page(
 )
 
 
-# A widget that draws 240px tall two frames after it upgrades, as a diagram draws once
-# its renderer loads. Page CSS keeps a stated height larger than the drawing, as the
-# diagram package's does.
-SKETCH_DECLARATION = {**element_declaration("lf-sketch"), "height": True}
-SKETCH_WIDGET = """
-import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
-
-await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)));
-
-const Sketch = Html.component({
-  name: 'Sketch',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => h.div.style({ blockSize: '240px' }),
-});
-
-export default defineWidget('lf-sketch', Sketch);
-"""
-
-
-def test_a_drawing_reports_its_height_where_its_first_box_differed(browser, serve):
-    """Advice gives a drawing's height wherever the box before it drew differed.
-
-    The boxes before drawing: nothing stated, a stated height too small and one too
-    large, beside a stated height that matches and an authored body that already
-    takes the drawing's height, as an inline diff's source text can.
-    """
-    findings = []
-    _, _, completed = render_gate_model._render_page(
-        browser,
-        serve(
-            leaf_page(
-                "Drawn heights",
-                """
-<h1>Drawn heights</h1>
-<lf-sketch id="unstated"></lf-sketch>
-<lf-sketch id="short" data-height="100"></lf-sketch>
-<lf-sketch id="tall" data-height="400"></lf-sketch>
-<lf-sketch id="exact" data-height="240"></lf-sketch>
-<lf-sketch id="authored"><div style="block-size: 240px"></div></lf-sketch>
-""",
-                head="<style>lf-sketch { display: block }"
-                " lf-sketch[data-lf-rendered]"
-                " { min-block-size: attr(data-lf-height px, 0px) }</style>",
-            ),
-            layer_registry={"lf-sketch": SKETCH_DECLARATION},
-            layer_widgets={"lf-sketch.js": SKETCH_WIDGET},
-        ),
-        {"width": 1200, "height": 900},
-        3_000,
-        [],
-        then=lambda page, _: findings.extend(
-            render_gate_readings.drawn_height_advice(page)
-        ),
-    )
-    assert completed, findings
-    drawn = {
-        finding.at: (finding.values, finding.severity)
-        for finding in findings
-        if finding.code == "drawn-height"
-    }
-    assert drawn == {
-        "<lf-sketch id=unstated>": ({"before": 0, "drawn": 240, "box": 240}, "advice"),
-        "<lf-sketch id=short>": ({"before": 100, "drawn": 240, "box": 240}, "advice"),
-        "<lf-sketch id=tall>": ({"before": 400, "drawn": 240, "box": 400}, "advice"),
-    }, findings
-    words = {
-        finding.at: str(finding)
-        for finding in findings
-        if finding.code == "drawn-height"
-    }
-    assert "moved down 140px" in words["<lf-sketch id=short>"], words
-    assert "leaving 160px blank" in words["<lf-sketch id=tall>"], words
-    assert 'data-height="240"' in words["<lf-sketch id=tall>"], words
-
-
 def test_preview_controls_report_layout_shift_across_states(browser, serve):
     """Advice names each `<form method="dialog">` or authored `button[aria-pressed]` bar
     whose controls shift its bar, resize the pressed control in either direction, or move
@@ -3719,17 +3638,15 @@ def test_a_diagrams_reserved_box_includes_its_scrollbar_clearance(
     assert {frame["height"] for frame in frames} == {240}, frames
     assert len({frame["following"] for frame in frames}) == 1, frames
     # A missing or underestimated reservation must not sacrifice content to the bar;
-    # extra reserved room must not stretch the drawing into it. The drawing carries the
-    # authored `data-height` as `--lf-diagram-reserved` (lf-diagram.js), so each reading
-    # sets that in its place.
+    # extra reserved room must not stretch the drawing into it. Each reading authors
+    # the diagram's `data-height` in its place.
     reservations = page.locator("#security-before-flow").evaluate("""box => {
       const svg=box.querySelector('svg');
-      const drawing=box.querySelector('.lf-diagram-drawing');
-      drawing.style.removeProperty('--lf-diagram-reserved');
+      box.removeAttribute('data-height');
       const natural=svg.getBoundingClientRect().height;
       return [null, natural - 16, natural + 100].map(height=>{
-        if (height === null) drawing.style.removeProperty('--lf-diagram-reserved');
-        else drawing.style.setProperty('--lf-diagram-reserved', `${height}px`);
+        if (height === null) box.removeAttribute('data-height');
+        else box.setAttribute('data-height', String(height));
         const bounds=box.getBoundingClientRect(), ink=svg.getBBox({stroke:true});
         const bottom=new DOMPoint(ink.x,ink.y+ink.height).matrixTransform(svg.getScreenCTM()).y;
         return {height:bounds.height,svg:svg.getBoundingClientRect().height,
@@ -4269,10 +4186,9 @@ def test_misplaced_boxes_checks_page_overflow_but_not_an_authored_scroller(
     page.close()
 
     assert scroller_short > 1, "the authored scroller fits, so it proves nothing"
-    ats = [finding["at"] for finding in misplaced]
-    assert not [at for at in ats if at.startswith("<span")], misplaced
-    assert not [at for at in ats if "leaf-margin-cluster" in at], misplaced
-    assert "<div id=root-spill>" in ats, misplaced
+    assert [finding["at"] for finding in misplaced] == ["<div id=root-spill>"], (
+        misplaced
+    )
     assert overflow > 1, "the true page spill did not reach the root scrollport"
 
 

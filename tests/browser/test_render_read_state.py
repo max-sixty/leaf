@@ -644,8 +644,8 @@ def test_replies_held_in_a_page_seat_show_when_the_user_turns_to_them(
     expect_preview_words(news, "2 new replies")
     expect(thread.locator(".lf-msg")).to_have_count(1)
     assert _box_height(thread) == pytest.approx(height, abs=0.5)
-    # The notice stands after the header's words, in a box of its own, so axe still
-    # reads their contrast (`overlapped_words`).
+    # The notice stands in the fixed slot before the message's controls, in a box of
+    # its own, so axe still reads the header words' contrast (`overlapped_words`).
     assert overlapped_words(page) == []
 
     if end == "opened":

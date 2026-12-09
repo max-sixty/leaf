@@ -174,7 +174,6 @@ import { elementBorderFrame } from "../../dom/element-axes.js";
 import { focusDestination, onCurrentLocation, focused } from "../../dom/focus.js";
 import { holdFocus } from "../../dom/focus-holds.js";
 import { inputCount, tabStops, typesText } from "../../dom/focus-targets.js";
-import { openLayer } from "../../dom/focus-layers.js";
 import { focusPlace, standingAt } from "../../readings/user-place.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { keeps, layoutPx } from "../../lib/keeps.js";
@@ -1709,7 +1708,6 @@ export function createThreadPreview({
       input: inputCount(),
       scroll: active.transcript.scrollTop,
     };
-    openLayer(preview);
     return placedThreadPreview(active);
   }
 
@@ -1731,8 +1729,6 @@ export function createThreadPreview({
       };
       if (resetPlacement || clearHeightCap)
         forgetThreadPreviewPlacement(active, clearHeightCap);
-    } else {
-      openLayer(preview);
     }
     cardIntent.set(next);
     void cardView.committed().then(() => {
@@ -1818,7 +1814,6 @@ export function createThreadPreview({
         threadCardPlace(shown.entry, shown.item.thread, control).place,
       );
     },
-    committed: () => cardView.committed(),
     mount,
   };
 }

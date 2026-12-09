@@ -1,13 +1,13 @@
 /* A document region repaints for the parts it reads, and for no others.
 
-   A `regionPresenter` follows its reading, claiming a paint when a part of it moves.
-   These drive one region through the publisher's own phase. */
+   A `documentStage` follows its reading, claiming a paint when a part of it moves.
+   These drive one stage through the document pass atom. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
   applicationRegionsPresented,
   applicationState,
-  regionPresenter,
+  documentStage,
   selectPart,
   whenApplicationPresented,
 } from "/runtime/state/semantic-state.js";
@@ -19,7 +19,7 @@ import { createStateAtom } from "/runtime/base/state-atom.js";
 test("a state atom the reading holds claims the region as it moves, and a publication of nothing it holds claims nothing", async () => {
   const draft = createStateAtom(0);
   const paints = [];
-  const region = regionPresenter({
+  const region = documentStage({
     region: "probe-atom",
     reading: (get) => ({ draft: get(draft.atom) }),
     paint: async (value) => {
@@ -39,15 +39,13 @@ test("a state atom the reading holds claims the region as it moves, and a public
   assert.deepEqual(paints, [0, 1]);
 });
 
-// A publication inside another Atom batch seals before the batch drains. A part of the
-// root the reading reads is claimed as the publication ends, before the seal; another
-// atom it reads is claimed as the batch drains, which is why the thread presenter's
-// reading holds every part of the root its paint draws as a part of the root.
-test("inside an outer Atom batch, a reading's root part claims before the seal and another atom as the batch drains", async () => {
+// Inside an outer Atom batch, the publication stays unsealed until the batch drains,
+// when both root parts and non-root atoms claim their stages before sealing.
+test("inside an outer Atom batch, root parts and other atoms claim as the batch drains", async () => {
   const { Atom } = await import("/vendor/effect-ui.js");
   const phaseAtom = selectPart((root) => root.phase).atom;
   const other = createStateAtom(0);
-  const region = regionPresenter({
+  const region = documentStage({
     region: "probe-batched",
     reading: (get) => ({ phase: get(phaseAtom), other: get(other.atom) }),
     paint: () => {},
@@ -62,7 +60,8 @@ test("inside an outer Atom batch, a reading's root part claims before the seal a
     );
     inside = owed();
   });
-  assert.equal(inside, true, "the reading's part claims before the publication seals");
+  assert.equal(inside, true, "the unsealed publication keeps the region unpresented");
+  assert.equal(owed(), true, "the root part claims before the publication seals");
   await whenApplicationPresented();
   Atom.batch(() => {
     other.set(1);
@@ -81,7 +80,7 @@ test("a change to the reading while a paint waits ends that paint, and the next 
   const draft = createStateAtom(0);
   const runs = [];
   let release;
-  const region = regionPresenter({
+  const region = documentStage({
     region: "probe-waits",
     reading: (get) => ({ draft: get(draft.atom) }),
     paint: async (value, current) => {
@@ -114,7 +113,7 @@ for (const [writer, writes] of [
   [
     "a later stage in the same pass",
     (/** @type {any} */ x) => ({
-      region: "obligations",
+      region: "annotations",
       paint: () => {
         if (x.peek() === "old") x.set("new");
       },
@@ -137,7 +136,7 @@ for (const [writer, writes] of [
     const x = createStateAtom("old");
     const committed = [];
     let release = () => {};
-    const thread = regionPresenter({
+    const thread = documentStage({
       region: "thread",
       reading: (get) => ({ x: get(x.atom) }),
       paint: (value) =>
@@ -147,7 +146,7 @@ for (const [writer, writes] of [
           committed.push(value.x);
         }),
     });
-    const other = regionPresenter({ reading: () => ({}), ...writes(x) });
+    const other = documentStage({ reading: () => ({}), ...writes(x) });
     void thread.present();
     void other.present();
     await whenApplicationPresented();
@@ -167,7 +166,7 @@ test("a paint that writes its own input, then waits, is ended by a change to ano
   const b = createStateAtom("B0");
   const committed = [];
   const releases = [];
-  const thread = regionPresenter({
+  const thread = documentStage({
     region: "thread",
     reading: (get) => ({ a: get(a.atom), b: get(b.atom) }),
     paint: (value) =>
@@ -199,7 +198,7 @@ for (const when of ["before", "after"])
     const runs = [];
     const ended = [];
     const finished = [];
-    const region = regionPresenter({
+    const region = documentStage({
       region: "probe-self-write",
       reading: (get) => ({ count: get(count.atom) }),
       paint: (value) =>
@@ -226,7 +225,7 @@ for (const when of ["before", "after"])
 test("document stages run in fixed order even when an intermediary stage is idle", async () => {
   let dom = "old";
   const seen = [];
-  const projection = regionPresenter({
+  const projection = documentStage({
     region: "projection:chrome",
     reading: () => ({}),
     paint: () => {
@@ -234,7 +233,7 @@ test("document stages run in fixed order even when an intermediary stage is idle
       seen.push("projection:chrome");
     },
   });
-  const thread = regionPresenter({
+  const thread = documentStage({
     region: "thread",
     reading: () => ({}),
     paint: () => {
@@ -243,7 +242,7 @@ test("document stages run in fixed order even when an intermediary stage is idle
   });
   await thread.present();
   seen.length = 0;
-  const annotations = regionPresenter({
+  const annotations = documentStage({
     region: "annotations",
     reading: () => ({}),
     paint: () => {
@@ -268,7 +267,7 @@ test("a reading that trades one field for another is a new reading, though both 
   applicationState.setPhase("waiting");
   await whenApplicationPresented();
   const paints = [];
-  const region = regionPresenter({
+  const region = documentStage({
     region: "probe-fields",
     reading: (get) =>
       get(phaseAtom) === "waiting" ? { waiting: undefined } : { moved: undefined },
@@ -285,7 +284,7 @@ test("a reading that trades one field for another is a new reading, though both 
 test("a paint's write to an atom outside its reading claims nothing", async () => {
   const written = createStateAtom(0);
   let paints = 0;
-  const region = regionPresenter({
+  const region = documentStage({
     region: "probe-writes",
     reading: () => ({}),
     paint: async () => {
@@ -306,7 +305,7 @@ test("a disconnected region claims nothing more", async () => {
   const count = createStateAtom(0);
   const phaseAtom = selectPart((root) => root.phase).atom;
   const paints = [];
-  const region = regionPresenter({
+  const region = documentStage({
     region: "probe-disconnects",
     reading: (get) => ({ phase: get(phaseAtom), count: get(count.atom) }),
     paint: (value) => void paints.push(value.count),
@@ -332,7 +331,7 @@ test("a region's commit settles as its paint draws, and a superseded one's as it
   const draft = createStateAtom(0);
   const drawn = [];
   const releases = [];
-  const region = regionPresenter({
+  const region = documentStage({
     region: "probe-committed",
     reading: (get) => ({ draft: get(draft.atom) }),
     paint: async (value) => {
@@ -356,4 +355,108 @@ test("a region's commit settles as its paint draws, and a superseded one's as it
   for (const release of releases) release();
   await whenApplicationPresented();
   region.disconnect();
+});
+
+test("present() inside an outer Atom.batch claims synchronously so committed() waits for the paint", async () => {
+  const { Atom } = await import("/vendor/effect-ui.js");
+  let paints = 0;
+  const stage = documentStage({
+    region: "probe-present-in-batch",
+    reading: () => ({ ok: true }),
+    paint: () => {
+      paints += 1;
+    },
+  });
+  let atCommit;
+  Atom.batch(() => {
+    void stage.present();
+    atCommit = stage.committed().then(() => paints);
+  });
+  assert.equal(await atCommit, 1);
+  stage.disconnect();
+});
+
+test("a throwing stage reading seals the presentation and leaves later passes responsive", async () => {
+  const { readApplicationPresentation } =
+    await import("/runtime/state/semantic-state.js");
+  const phaseAtom = selectPart((root) => root.phase).atom;
+  let shouldThrow = false;
+  const bad = documentStage({
+    region: "probe-throwing-reading",
+    reading: (get) => {
+      const phase = get(phaseAtom);
+      if (shouldThrow) throw new Error("boom in reading");
+      return { phase };
+    },
+    paint: () => {},
+  });
+  let paints = 0;
+  const healthy = documentStage({
+    region: "probe-healthy-after-throw",
+    reading: () => ({ ok: true }),
+    paint: () => {
+      paints += 1;
+    },
+  });
+  shouldThrow = true;
+  assert.throws(
+    () =>
+      applicationState.setPhase(
+        applicationState.peek().phase === "offline" ? "waiting" : "offline",
+      ),
+    /boom in reading/,
+  );
+  assert.equal(readApplicationPresentation().sealed, true);
+  bad.disconnect();
+  shouldThrow = false;
+  await healthy.present();
+  assert.equal(paints, 1);
+  healthy.disconnect();
+  let ran = false;
+  await new Promise((resolve) => setTimeout(() => ((ran = true), resolve()), 0));
+  assert.equal(ran, true);
+  assert.equal(await whenApplicationPresented(), "presented");
+});
+
+test("a document stage reads DOM committed by an Effect UI view fed by the same publication", async (t) => {
+  const { Atom, Html, Schema } = await import("/vendor/effect-ui.js");
+  const { mountChrome } = await import("/runtime/readings/effect-root.js");
+  const phaseAtom = selectPart((root) => root.phase).atom;
+  const Badge = Html.component({
+    name: "PhaseBadge",
+    props: Schema.Struct({ phase: Schema.String }),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) => h.span.children(h.props.phase),
+  });
+  applicationState.setPhase("waiting");
+  await whenApplicationPresented();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const propsAtom = Atom.make((get) => ({ phase: get(phaseAtom) }));
+  const view = mountChrome(Badge, host, propsAtom);
+  const observed = [];
+  const stage = documentStage({
+    region: "probe-after-effect-flush",
+    reading: (get) => ({ phase: get(phaseAtom) }),
+    paint: ({ phase }) => {
+      observed.push(`${phase}:${host.textContent}`);
+    },
+  });
+  t.after(() => {
+    stage.disconnect();
+    view.close();
+    host.remove();
+  });
+
+  applicationState.setPhase("offline");
+  await whenApplicationPresented();
+  applicationState.setPhase("waiting");
+  await whenApplicationPresented();
+  applicationState.setPhase("offline");
+  await whenApplicationPresented();
+  assert.deepEqual(observed, ["offline:offline", "waiting:waiting", "offline:offline"]);
 });

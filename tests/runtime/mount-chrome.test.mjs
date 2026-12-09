@@ -25,7 +25,7 @@ import { closeLayer } from "/runtime/dom/focus-layers.js";
 import { isNode } from "/runtime/lib/shadow-tree.js";
 import {
   createPresentationCoordinator,
-  createPresentationPipeline,
+  createDocumentPass,
 } from "/runtime/base/presentation.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { Adopt, mountChrome, mountRoot } from "/runtime/readings/effect-root.js";
@@ -491,7 +491,7 @@ test("mountChrome chains a follow-up draw triggered during focus restoration", a
 test("a region's commit follows the chrome draws its paint started", async (t) => {
   const coordinator = createPresentationCoordinator({ reportFailure: assert.fail });
   const publication = coordinator.begin();
-  const pipeline = createPresentationPipeline({ stages: ["margin"] });
+  const pipeline = createDocumentPass({ stages: ["margin"] });
   const box = document.createElement("div");
   const props = createStateAtom({ count: 0 });
   const view = mountChrome(Count, box, props.atom);
@@ -499,16 +499,16 @@ test("a region's commit follows the chrome draws its paint started", async (t) =
     view.close();
     props.dispose();
   });
-  const margin = pipeline.presenter({
+  const margin = pipeline.stage({
     stage: "margin",
     attach: () => coordinator.attach("margin"),
     paint: (count) => void props.set({ count }),
   });
-  void margin.sync(1);
+  void margin.claim(1);
   const waited = margin.committed().then(() => box.textContent);
   coordinator.seal(publication);
   assert.equal(await waited, "1");
-  void margin.sync(2);
+  void margin.claim(2);
   await Promise.resolve();
   assert.equal(await margin.committed().then(() => box.textContent), "2");
 });

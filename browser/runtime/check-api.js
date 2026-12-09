@@ -162,7 +162,7 @@ export {
   onFrameVisibility,
   readSampleVisibility,
 } from "./base/frame-visibility.js";
-export { createPresentationPipeline } from "./base/presentation.js";
+export { createDocumentPass } from "./base/presentation.js";
 export { reachScrollers, releaseReachStop } from "./dom/reach.js";
 export { reveal, dragHeld } from "./dom/widget-elements.js";
 export { replyIsEditing } from "./records/thread/replies.js";

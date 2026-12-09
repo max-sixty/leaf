@@ -46,7 +46,7 @@ widget is already watching the atom behaves differently, for two reasons:
 
 - Consolidate the remaining `mountChrome` roots and chrome custom elements (`LeafText`,
   `MarginClusterView`) into one chrome Effect UI root.
-- Retire `AtomRead`, `state/kept.ts`, `regionPresenter`, `dom/focus.ts`, `dom/keyboard/`,
+- Retire `AtomRead`, `state/kept.ts`, `documentStage`, `dom/focus.ts`, `dom/keyboard/`,
   and `records/thread/anchor-placement.ts`'s settle-on-read once chrome and widgets read
   Effect UI atoms directly.
 

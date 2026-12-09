@@ -37,7 +37,7 @@ import {
   retainThreadSeats,
   surfaceContext,
 } from "./inline.js";
-import { regionPresenter, whenWidgetsPresented } from "../../state/semantic-state.js";
+import { documentStage, whenWidgetsPresented } from "../../state/semantic-state.js";
 import { sameFields } from "../../base/snapshot.js";
 import { runtimeAtoms } from "../../state/context.js";
 import { settlementsWith } from "../../readings/passages.js";
@@ -163,8 +163,8 @@ export function createThreadPresentation({
       }
     return editing                       ;
   }).pipe(Atom.withEquality                     (sameSet));
-  // The region's reading, each field one value the paint draws from, so a reading that
-  // leaves every one as it was claims nothing (`regionPresenter`). A publication claims
+  // The stage's reading, each field one value the paint draws from, so a reading that
+  // leaves every one as it was claims nothing (`documentStage`). A publication claims
   // the region as it moves the threads and the page's phase, which the collection
   // carries, the document shown and the settlements that take words off it, which
   // placement reads, or a part of the surface context (inline.js, `surfaceContext`).
@@ -193,7 +193,7 @@ export function createThreadPresentation({
     saved: get(savedAtom),
   });
 
-  const presenter = regionPresenter({
+  const presenter = documentStage({
     region: "thread",
     reading: readRegion,
     paint: (reading, current) => renderReading(reading, current),

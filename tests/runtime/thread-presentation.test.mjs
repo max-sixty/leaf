@@ -7,7 +7,7 @@ import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
 import {
   applicationState,
   attachWidgetPresentation,
-  regionPresenter,
+  documentStage,
   whenApplicationPresented,
 } from "/runtime/state/semantic-state.js";
 import { createThreadDestinations } from "/runtime/records/thread/destination.js";
@@ -424,7 +424,7 @@ test("a route to a held message lands though another stage fails meanwhile", asy
   serve([threadOf(page.owner.id, [first])]);
   const { presenter } = threadPresenter();
   let failing = false;
-  const sibling = regionPresenter({
+  const sibling = documentStage({
     region: "probe-failing-sibling",
     reading: () => ({}),
     paint: () => {

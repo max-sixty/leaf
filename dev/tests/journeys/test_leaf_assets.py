@@ -82,10 +82,11 @@ def test_demo_publication_adopts_what_other_publishers_published(tmp_path, monke
     draft_dir.mkdir()
     ordinary = {page: page.read_bytes() for page in [source / leaf_assets.LOCK, readme]}
     draft = leaf_assets.stage(
-        "examples",
         {
-            "example-decision.jpg": b"next decision preview",
-            "example-retained.jpg": b"old decision preview",
+            "examples": {
+                "example-decision.jpg": b"next decision preview",
+                "example-retained.jpg": b"old decision preview",
+            }
         },
         draft_dir,
     )

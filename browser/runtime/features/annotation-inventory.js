@@ -175,7 +175,7 @@ const inProgressAtom = selectPart(
 
 /** What a collection draws on of Leaf's, read through `get`, each field one value, so a
  * reading whose fields hold what the last one's held is that one (semantic-state.js,
- * `regionPresenter`): the threads, the replies being written in them, by which a
+ * `documentStage`): the threads, the replies being written in them, by which a
  * resolved one keeps its row, and those a widget seats; where placement puts each
  * thread and saved draft, which the thread pass decides (`placed`); the drafts, and
  * those the user put away, which the margin marks; the obligations, the to-dos among

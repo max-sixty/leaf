@@ -750,20 +750,10 @@ export const widgetReadingIn = (root              , descriptor                  
     descriptor,
   );
 
-
-
-
-
-
-
-
 export function createSemanticApplication({
-  presentation,
   registry = AtomRegistry.make(),
-  claim = () => undefined,
+  onBegin,
 }
-
-
 
 
 
@@ -868,10 +858,6 @@ export function createSemanticApplication({
   let order = 0;
   // Attempts marked drawn by `markDrawn`, pruned from `settled` on the next fold.
   const drawn              = new Set();
-  let publicationDepth = 0;
-  let activePresentation                                         = null;
-
-  if (presentation) presentation.seal(presentation.begin());
 
   function derive({
     document,
@@ -1179,31 +1165,8 @@ export function createSemanticApplication({
           next.phase !== prior.phase ||
           next.document.revision !== prior.document.revision,
       );
-    publicationDepth += 1;
-    try {
-      // A publication that moves nothing opens no presentation, so its subscribers
-      // hear nothing of it.
-      return publisher.publish(next, () => {
-        if (presentation) activePresentation = presentation.begin();
-      });
-    } finally {
-      publicationDepth -= 1;
-      // A subscriber may publish again in the same stack, so only the outermost return
-      // seals the newest barrier opened by that stack; sealing the older publication
-      // cannot acknowledge its replacement. Subscribers hear a publication before `publish` returns only where no other Atom
-      // batch holds it. Inside one, as in an atom's listener, they hear it as that
-      // batch drains, after the seal, so a region that must claim before the seal
-      // reads the root here (`claim`).
-      if (presentation && publicationDepth === 0 && activePresentation) {
-        const current = activePresentation;
-        activePresentation = null;
-        try {
-          claim();
-        } finally {
-          presentation.seal(current);
-        }
-      }
-    }
+    // A publication that moves nothing calls neither `onBegin` nor subscribers.
+    return publisher.publish(next, onBegin);
   }
 
   // An answer taken, read through, or activated before the one already adopted.
@@ -1278,11 +1241,9 @@ export function createSemanticApplication({
     );
 
   return Object.freeze({
+    atom: publisher.atom,
     peek: publisher.peek,
     select: publisher.select,
-    // Whether a publication is under way, whose end claims the regions it moved
-    // (`claim`), as a subscriber hearing it before then would claim too early.
-    publishing: () => publicationDepth > 0,
     // Version comparison receives a server projection already interpreted through the
     // requested revision's registry. Keep that admitted spec on the wire; the current
     // document contract must not reinterpret historical events.

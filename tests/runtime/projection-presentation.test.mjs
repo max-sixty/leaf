@@ -160,18 +160,20 @@ test("a publication inside an outer Atom batch is claimed and sealed before the 
   assert.deepEqual(seen, [SEALED_OWING, PRESENTED]);
 });
 
-test("inside an outer Atom batch, the region reads as owed as soon as the publication returns", async () => {
+test("inside an outer Atom batch, the publication stays unsealed until the batch drains", async () => {
   await start();
   let inside;
   Atom.batch(() => {
     applicationState.adopt(reading(log, ["choice"]));
-    // What a synchronous reader of the region, as a widget's report is, reads here.
+    // While the outer batch is still collecting, the publication is open so no reader
+    // can mistake the page for presented before dirty stages claim at batch commit.
     inside = {
       ...presented(),
       presented: applicationRegionsPresented([REGION]),
     };
   });
-  assert.deepEqual(inside, { ...SEALED_OWING, presented: false });
+  assert.deepEqual(inside, { sealed: false, owed: false, presented: false });
+  assert.deepEqual(presented(), SEALED_OWING);
   await whenApplicationPresented();
 });
 

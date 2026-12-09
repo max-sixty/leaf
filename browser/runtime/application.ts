@@ -8,7 +8,7 @@
 
    TODO(2026-12-06): Consolidate `mountChrome` roots and chrome custom elements
    (`LeafText`, `MarginClusterView`) into one chrome root, and retire
-   `AtomRead`, `state/kept.ts`, `regionPresenter`, `dom/focus.ts`, `dom/keyboard/`,
+   `AtomRead`, `state/kept.ts`, `documentStage`, `dom/focus.ts`, `dom/keyboard/`,
    and `records/thread/anchor-placement.ts`'s settle-on-read. */
 import { documentRuntime } from "./base/effect-runtime.js";
 import { createStateAtom, readAtom, type AtomRead } from "./base/state-atom.js";
@@ -17,7 +17,7 @@ import {
   applicationState,
   setPresentationFailureReporter,
   presentDocument,
-  regionPresenter,
+  documentStage,
 } from "./state/semantic-state.js";
 import { announce } from "./transport/notifications.js";
 import { hasObligationSource } from "./state/obligations/source.js";
@@ -510,7 +510,7 @@ function createApplication({
   const inlineContributions = createInlineContributions(annotations);
   createMarginBars(annotations);
   // What the margin draws from of Leaf's, read through `get` (semantic-state.js,
-  // `regionPresenter`): what the inventory collects from
+  // `documentStage`): what the inventory collects from
   // (features/annotation-inventory.js, `inventoryReading`), where what the thread pass
   // decides about each thread reaches it; and the settlements, which take words, and the
   // room round them, off the page. A draw reads each as it stands, as the reading does.
@@ -549,9 +549,9 @@ function createApplication({
   renderAnnotations.refresh = () => {
     if (annotationsDrawn) renderAnnotations();
   };
-  let marginPresentation: ReturnType<typeof regionPresenter> | null = null;
+  let marginPresentation: ReturnType<typeof documentStage> | null = null;
   const mountAnnotations = () => {
-    const presentation = regionPresenter({
+    const presentation = documentStage({
       region: "annotations",
       reading: annotationReading,
       paint: paintAnnotations,

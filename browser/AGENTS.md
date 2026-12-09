@@ -186,9 +186,9 @@ server (root `AGENTS.md`, "Responsiveness", says which results wait).
   says, such as Undo.
 - **A refused or undone gesture gives back what it took.** A refusal restores the
   server's state and says why in the notice seat, a refused send returns its words to
-  their box and an undone message to its draft, and undoing a gesture that moved the
-  user, such as resolving a thread, puts them back where they were
-  (`records/draft-delivery.js`, `records/undo.js`).
+  their box, an undone message or widget action the words it recorded to their draft,
+  and undoing a gesture that moved the user, such as resolving a thread, puts them
+  back where they were (`records/draft-delivery.js`, `records/undo.js`).
 
 ### Controls are few and quiet
 

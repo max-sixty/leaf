@@ -275,7 +275,7 @@ def test_the_add_field_hands_its_words_to_the_option_it_drew(held_events, serve)
     expect(added).to_have_count(1)
     expect(added).to_contain_text(words)
     expect(field).to_have_js_property("value", "")
-    assert stored_draft_text(page, "option:jobs") == words
+    assert stored_draft_text(page, "widget:add:jobs") == words
 
     attempt = held[0].request.post_data_json["attempt"]
     with page.expect_response(lambda response: "/api/event" in response.url):
@@ -290,7 +290,7 @@ def test_the_add_field_hands_its_words_to_the_option_it_drew(held_events, serve)
         )
     expect(added).to_have_count(0)
     expect(field).to_have_js_property("value", words)
-    assert stored_draft_text(page, "option:jobs") == words
+    assert stored_draft_text(page, "widget:add:jobs") == words
     assert not [
         event
         for event in events_model.read_events(serve.page_dir)
@@ -331,7 +331,7 @@ def test_a_pick_made_while_an_option_is_in_flight_cannot_strand_it(held_events, 
     page.unroute("**/api/event")
     round_trip(page)
     expect(field).to_have_js_property("value", "")
-    assert stored_draft_text(page, "option:jobs") is None
+    assert stored_draft_text(page, "widget:add:jobs") is None
     expect(page.locator("#jobs lf-option[data-lf-added]")).to_have_count(1)
 
 

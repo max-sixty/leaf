@@ -2890,13 +2890,15 @@ test("a kept change made in the task that unmounts the widget is persisted", asy
   }
 });
 
-test("RecordAction supports draft delivery, strips draft from recordWidgetAction, and rejects draft with attempt", async () => {
+test("RecordAction with an attempt sends that generation of the verb's draft and no other", async () => {
   const previousApp = mounted();
-  const el = document.body.appendChild(document.createElement("div"));
+  // A package's own widget, its verb's words kept where Leaf names them.
+  const el = document.body.appendChild(document.createElement("lf-plan"));
+  el.id = "plan";
   /** @type {Array<Record<string, unknown>>} */
   const actions = [];
   let nextOutcome = true;
-  const plan = draft("edit:plan");
+  const plan = draft("plan", "write");
 
   const runRecord = (args) =>
     Effect.runPromise(
@@ -2904,19 +2906,6 @@ test("RecordAction supports draft delivery, strips draft from recordWidgetAction
     );
 
   try {
-    // Passing both draft and attempt fails before recording.
-    await assert.rejects(
-      runRecord({
-        verb: "edit",
-        detail: { value: "x" },
-        draft: "edit:plan",
-        attempt: "a1",
-      }),
-      /either draft or attempt/,
-    );
-    assert.equal(actions.length, 0);
-
-    // Admitted draft delivery strips `draft` and supplies the draft's own `attempt`.
     setMounted(
       /** @type {any} */ ({
         ...previousApp,
@@ -2926,53 +2915,55 @@ test("RecordAction supports draft delivery, strips draft from recordWidgetAction
         },
       }),
     );
+    // An admitted send records the generation's attempt and settles the draft. The
+    // claim is made in the task that runs the command, so the generation has left the
+    // draft's reading by the time it returns, which a widget sending a second action
+    // with it reads (lf-options-addition.js, `#submit`).
     plan.save("New words");
     const attempt = plan.read()?.attempt;
     assert.ok(attempt);
-    nextOutcome = true;
-    assert.equal(
-      await runRecord({
-        verb: "edit",
-        detail: { value: "New words" },
-        says: "Edited plan",
-        draft: "edit:plan",
-      }),
-      "admitted",
-    );
-    assert.equal(actions.length, 1);
-    assert.deepEqual(actions[0], {
-      verb: "edit",
+    const admitted = runRecord({
+      verb: "write",
       detail: { value: "New words" },
-      says: "Edited plan",
+      says: "Wrote plan",
       attempt,
     });
-    assert.equal("draft" in actions[0], false);
+    assert.equal(plan.read(), null);
+    assert.equal(await admitted, "admitted");
+    assert.deepEqual(actions, [
+      { verb: "write", detail: { value: "New words" }, says: "Wrote plan", attempt },
+    ]);
+    assert.equal(plan.read(), null);
 
-    // Refused delivery while draft still holds words returns "refused".
+    // A refusal gives the words back to the draft.
     plan.save("Newer words");
     nextOutcome = false;
     assert.equal(
       await runRecord({
-        verb: "edit",
+        verb: "write",
         detail: { value: "Newer words" },
-        draft: "edit:plan",
+        attempt: plan.read()?.attempt,
       }),
       "refused",
     );
     assert.equal(actions.length, 2);
+    assert.equal(plan.read()?.text, "Newer words");
 
-    // A draft cleared before the claim -> "unrecorded" with no record.
-    plan.clear();
+    // Words written since the widget read the generation are not sent under it.
+    const stale = plan.read()?.attempt;
+    plan.save("Words written since");
     assert.equal(
       await runRecord({
-        verb: "edit",
-        detail: { value: "New words" },
-        draft: "edit:plan",
+        verb: "write",
+        detail: { value: "Newer words" },
+        attempt: stale,
       }),
       "unrecorded",
     );
     assert.equal(actions.length, 2);
+    assert.equal(plan.read()?.text, "Words written since");
   } finally {
+    plan.clear();
     el.remove();
     setMounted(previousApp);
   }

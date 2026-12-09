@@ -268,12 +268,30 @@ const threadOf = (node: Element | null) => drawnThreadId(closestAcross(node, THR
 
 // `thread` names the thread a current location is in, and the thread an `at` origin
 // let go of.
-export type WalkOrigin = {
-  node: Element | null;
-  place: Element | null;
-  kind: "at" | "view" | "enter" | "current-location";
-  thread?: string | null;
-};
+export type WalkOrigin =
+  | {
+      node: Element | null;
+      place: Element | null;
+      kind: "at" | "view" | "enter";
+      thread?: string | null;
+    }
+  | {
+      node: Element | null;
+      place: Element | null;
+      kind: "current-location";
+      thread: string | null;
+    };
+
+// A current location at `node`, standing for `place`, in the thread drawn around it.
+export const locationAt = (
+  node: Element,
+  place: Element | null = node,
+): WalkOrigin => ({
+  node,
+  place,
+  kind: "current-location",
+  thread: threadOf(node),
+});
 
 let cursor: WalkCursor<unknown, WeakRef<Element>, WeakRef<Element>> = IDLE;
 let nextFlightToken = 0;

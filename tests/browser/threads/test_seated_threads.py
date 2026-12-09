@@ -853,10 +853,12 @@ def test_a_reply_box_whose_thread_returns_to_the_diff_takes_the_user_back(
 def test_a_reply_dictated_on_the_diff_keeps_listening_as_its_thread_moves(
     browser, serve
 ):
-    """The user starts dictating from an unfocused reply on the diff line, and the patch
-    moves the thread to its margin card before the first spoken words arrive and back
-    afterwards. Dictation stays active across both remounts and writes what it hears into
-    the thread's reply box wherever it stands."""
+    """The user starts dictating from an unfocused reply on the diff line; before the
+    first spoken words arrive, the agent resolves the thread and the patch moves it off
+    the diff to its margin card, then back afterwards. Because starting dictation opens
+    the reply session, the resolved thread stays on the page, dictation stays active
+    across both remounts, and spoken words land in the thread's reply box wherever it
+    stands."""
     url, root = seated_thread(serve, "diff", 2)
     page = open_page(browser, url, init_script=FAKE_RECOGNITION)
     resized(page, 1440, 900)
@@ -870,6 +872,11 @@ def test_a_reply_dictated_on_the_diff_keeps_listening_as_its_thread_moves(
     heard = """words => window.lfRecognizers[0].onresult({
       results: [[{ transcript: words }]],
     })"""
+    append_carried_log_record(
+        serve.page_dir,
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+    )
+    told(page)
     page_data_model.cmd_data_set(
         serve.page_dir, "review-patch", SEAT_DIFF + "@@ -9 +9 @@\n-old = 1\n+new = 1\n"
     )

@@ -205,7 +205,11 @@ export function createFieldBlocks(
   // leave as it stands, the press is a plain new line. The numbers of the items after a
   // new one stay as typed, since the message numbers a list from its first.
   const CHECKBOX = "[ ] ";
-  function continueBlocks(view             , nextItem          = false) {
+  const task = ({ token }                    ) =>
+    String(token.attrGet("class")).split(" ").includes("task-list-item");
+  const nextItem = (c                    ) =>
+    `${c.token.info && Number(c.token.info) + 1}${c.token.markup} ${task(c) ? CHECKBOX : ""}`;
+  function continueBlocks(view             , next          = false) {
     const { state } = view;
     const { placed } = state.field(reading);
     const { from, to } = state.selection.main;
@@ -222,10 +226,6 @@ export function createFieldBlocks(
       return !rest || `${rest} ` === CHECKBOX;
     };
     if (from < opened(line, containers)) return false;
-    const task = ({ token }                    ) =>
-      String(token.attrGet("class")).split(" ").includes("task-list-item");
-    const next = (c                    ) =>
-      `${c.token.info && Number(c.token.info) + 1}${c.token.markup} ${task(c) ? CHECKBOX : ""}`;
     const outside = containers.slice(0, -1);
     let change;
     let before                                          = null;
@@ -245,7 +245,7 @@ export function createFieldBlocks(
       };
       const above = line.number > 1 && state.doc.line(line.number - 1);
       change = outdent
-        ? { from: line.from, to: line.to, insert: kept(line) + next(parent) }
+        ? { from: line.from, to: line.to, insert: kept(line) + nextItem(parent) }
         : above && bare(above)
           ? {
               from: above.from,
@@ -259,8 +259,8 @@ export function createFieldBlocks(
             };
     } else {
       const marker =
-        item(inner) && (nextItem || inner.from === line.from) && !code
-          ? next(inner)
+        item(inner) && (next || inner.from === line.from) && !code
+          ? nextItem(inner)
           : carried(inner);
       // At a task's words its box goes with them, and the item opened above is plain:
       // an empty task item shows its brackets. Words selected there go.
@@ -310,50 +310,54 @@ export function createFieldBlocks(
     return true;
   }
 
-  // Return in a field that reads as a file begins a line the body shows too, carrying
-  // the markers of the containers the caret's line stands in. Among a paragraph's words
-  // it writes a hard break, whose backslash the preview hides, in place of any joint the
-  // selection touches, keeping the spaces beside it, so Backspace on the new line takes
-  // the break and gives the words back as they stood (`deletionBefore`). Touching a hard
-  // break, from the spaces before its backslash to the words on the line after it, it
-  // turns the break and selection into a paragraph break.
-  // After a paragraph's last words, where a hard break would end its block and show its
-  // backslash, it begins a new paragraph, and in a list item the next item
-  // (`continueBlocks`). With none of a paragraph's words before the caret, in a
-  // container it continues the container as Shift+Enter does, leaving it on a bare line,
-  // and elsewhere, as after a heading, it is a plain line. At the start of a heading, a
-  // rule, code, a table or an HTML block, or among the markup opening it, it opens a
-  // paragraph above, the caret in it, outside a list item; among a rule's or a fence
-  // line's marks it acts at the line's end. Among the markers opening a paragraph's
-  // line it acts at the paragraph's words. Shift+Enter does the same here, since a line
-  // it continued in a container would join the paragraph above.
-  // A paragraph's words are what it shows. Where the caret has them on one side only,
-  // with markup between, as after a bold first word's `**`, Return acts past that
-  // markup, so the markup stays with its words, and Undo puts the caret back where it
-  // stood. So it does where the caret stands at the start or end of a construct's words
-  // among others, as before a code span's first letter, and inside code or a picture,
-  // which no break may enter, it acts at the nearer end. A heading splits after a
-  // link or picture when the caret is inside it.
-  function newLine(view             )          {
+  // Return in a field that reads as a file splits or opens blocks with the blank-line
+  // gap the body draws (`data-lf-gap`), carrying container markers; Shift+Enter
+  // (`hard = true`) writes a hard line break (`\`) between a paragraph's words (in a
+  // list item or quote as well).
+  // - Among a paragraph's words, Return splits into two paragraphs (or two list items
+  //   in a list), trimming horizontal spaces around the break and escaping any
+  //   block-opening mark left at the new line's start (`escapedWhere`). Inside an
+  //   inline construct such as emphasis or a link where a blank line would break
+  //   syntax, Return falls back to a hard break, as Shift+Enter writes directly
+  //   (keeping spaces beside it so Backspace gives the words back).
+  // - Touching a hard break, from the spaces before its backslash to the words on the
+  //   line after it, Return or Shift+Enter promotes the break into a paragraph break
+  //   where syntax allows (leaving it unchanged inside emphasis or a link).
+  // - At an empty ATX heading, Return clears the heading to a plain paragraph. At the
+  //   start of a paragraph (outside a list item), Return inserts one blank line above
+  //   it and keeps the caret with the paragraph; at the start of a heading, rule, code
+  //   block, table, or HTML block, it puts the caret in that new line above; in a list
+  //   item, `continueBlocks` opens an empty item above or exits a bare item.
+  // - In a heading's words, Return splits the trailing words into a paragraph below,
+  //   with a blank line after an ATX heading (a setext underline already supplies the
+  //   1lh gap). After a heading, paragraph, rule, or closing fence, Return opens a
+  //   paragraph below with that gap (or the next item in a list).
+  // - Where the caret has shown words on one side only, with inline markup between,
+  //   or inside a sealed construct (code span, image, or heading link/image), Return
+  //   acts past the markup so Undo puts the caret back where it stood.
+  function newLine(view             , hard          = false)          {
     const { state } = view;
     if (state.readOnly) return false;
     if (state.facet(message)) return insertNewline(view);
     const { from, to } = state.selection.main;
     const { placed } = state.field(reading);
-    // Return as though the caret stood at `at`.
+    // Act as though the caret stood at `at`.
     const actAt = (at        )          =>
-      newLine({
-        state: state.update({ selection: { anchor: at } }).state,
-        dispatch: (tr) =>
-          view.dispatch(
-            state.update({
-              changes: tr.changes,
-              selection: tr.newSelection,
-              scrollIntoView: true,
-              userEvent: "input",
-            }),
-          ),
-      });
+      newLine(
+        {
+          state: state.update({ selection: { anchor: at } }).state,
+          dispatch: (tr) =>
+            view.dispatch(
+              state.update({
+                changes: tr.changes,
+                selection: tr.newSelection,
+                scrollIntoView: true,
+                userEvent: "input",
+              }),
+            ),
+        },
+        hard,
+      );
     const parts = lineParts(state, state.doc.lineAt(from));
     const { block } = parts;
     // A second break beside a hard break would stand alone on its line as `\`.
@@ -405,23 +409,49 @@ export function createFieldBlocks(
         );
       return true;
     }
-    if (from === to && block && block.token.type !== "paragraph_open") {
-      const opens = state.doc.lineAt(block.from).number === parts.line.number;
+    const heading =
+      block && isBlockPlacement(block, "heading_open") ? block : undefined;
+    const setext = heading !== undefined && /^[=-]$/.test(heading.token.markup);
+    const opens =
+      block !== undefined && state.doc.lineAt(block.from).number === parts.line.number;
+    // An empty ATX heading clears back to a plain paragraph on Return.
+    if (
+      from === to &&
+      heading &&
+      !setext &&
+      parts.words === parts.end &&
+      from >= parts.markers
+    ) {
+      view.dispatch(
+        state.update(
+          {
+            changes: { from: parts.markers, to: parts.line.to },
+            selection: { anchor: parts.markers },
+          },
+          { scrollIntoView: true, userEvent: "input" },
+        ),
+      );
+      return true;
+    }
+    if (from === to && block) {
       if (
         opens &&
         parts.markers <= from &&
         from <= parts.words &&
+        !parts.bare &&
         !parts.containers.some(item)
       ) {
-        const carry = parts.containers.map(carried).join("");
+        const para = block.token.type === "paragraph_open";
+        const raw = parts.containers.map(carried).join("");
+        const carry = para ? raw.trimEnd() : raw;
+        const insert = `${carry}\n`;
         view.dispatch(
           state.update(
             {
-              changes: {
-                from: parts.markers,
-                insert: `\n${carry.trimEnd()}\n${carry}`,
+              changes: { from: parts.line.from, insert },
+              selection: {
+                anchor: para ? from + insert.length : parts.line.from + carry.length,
               },
-              selection: { anchor: parts.markers },
             },
             { scrollIntoView: true, userEvent: "input" },
           ),
@@ -429,8 +459,11 @@ export function createFieldBlocks(
         return true;
       }
       // A setext heading's underline is the heading's end wherever the caret stands in it.
-      const setext = isBlockPlacement(block, "heading_open") && !opens;
-      if (parts.marks && (setext || parts.words < from) && from < parts.line.to)
+      if (
+        parts.marks &&
+        ((setext && !opens) || parts.words < from) &&
+        from < parts.line.to
+      )
         return actAt(parts.line.to);
     }
     if (
@@ -440,18 +473,11 @@ export function createFieldBlocks(
       from < parts.words
     )
       return actAt(parts.words);
-    const paragraph = placed.find(
-      ({ token, from: a, to: b }) =>
-        token.type === "paragraph_open" && a <= from && to <= b,
-    );
+    const paragraph =
+      block?.token.type === "paragraph_open" && to <= block.to ? block : undefined;
     // A paragraph's or a heading's inline source, with a task's box, which opens its
     // item's line, left to the markers, and the spaces beside its words.
-    const words =
-      paragraph ??
-      placed.find(
-        ({ token, from: a, to: b }) =>
-          token.type === "heading_open" && a <= from && to <= b,
-      );
+    const words = paragraph ?? (heading && to <= heading.to ? heading : undefined);
     const inline = words
       ? placed.filter(
           ({ token, from: a, to: b }) =>
@@ -535,59 +561,49 @@ export function createFieldBlocks(
     const holds = holding(placed, line);
     const containers = placed.filter(container).filter(holds);
     const inner = containers.at(-1);
-    // On a blank line between blocks it leaves the caret on a blank line with a blank
-    // line on each side, where the next words make a paragraph of their own: words on
-    // a line beside a paragraph would join it.
-    const blankLine = (n        ) => /^[ \t]*$/.test(state.doc.line(n).text);
-    const inCode = placed.some(
-      ({ token, from: a, to: b }) => isCode(token) && a <= line.from && line.from < b,
-    );
-    // Before a paragraph's first words it opens a paragraph above, the caret in it, as
-    // after its last words it opens one below.
-    if (from === to && !inner && paragraph && !before && after) {
-      view.dispatch(
-        state.update(
-          { changes: { from, insert: "\n\n" }, selection: { anchor: from } },
-          { scrollIntoView: true, userEvent: "input" },
-        ),
-      );
-      return true;
-    }
-    if (from === to && !inner && !inCode && blankLine(line.number)) {
-      const above = line.number > 1 && !blankLine(line.number - 1);
-      const below = line.number < state.doc.lines && !blankLine(line.number + 1);
-      const insert = above && below ? "\n\n" : "\n";
-      const anchor = !above && below ? from : from + 1;
-      view.dispatch(
-        state.update(
-          { changes: { from, insert }, selection: { anchor } },
-          { scrollIntoView: true, userEvent: "input" },
-        ),
-      );
-      return true;
-    }
-    if (inner && (!before || (!after && item(inner))) && continueBlocks(view, true))
-      return true;
-    // Inside a heading's words the words after the break leave it, a paragraph below it,
-    // past a setext heading's underline, which stays with the words before; after them,
-    // Return acts below the underline, or past a heading's closing `#`s.
-    const heading =
-      block && isBlockPlacement(block, "heading_open") ? block : undefined;
+    const prefix = containers.map(carried).join("");
+    const gap = `\n${prefix.trimEnd()}\n${prefix}`;
     const underline = heading?.markers.find(([a]) => a > line.to);
     if (heading && from === to && from >= parts.end && (underline || from < line.to))
       return actAt(underline ? state.doc.lineAt(underline[0]).to : line.to);
-    const prefix = containers.map(carried).join("");
+    if (inner && (!before || (!after && item(inner))) && continueBlocks(view, true))
+      return true;
+    // At the end of a block's closing marks (setext underline, horizontal rule, or
+    // closing fence), open a paragraph below; a setext underline already supplies the
+    // 1lh gap.
+    if (
+      from === to &&
+      block &&
+      from === line.to &&
+      parts.marks &&
+      (block.token.type === "hr" ||
+        ((setext || block.token.type === "fence") && !opens))
+    ) {
+      const insert = setext ? `\n${prefix}` : gap;
+      view.dispatch(
+        state.update(
+          {
+            changes: { from: line.to, insert },
+            selection: { anchor: line.to + insert.length },
+          },
+          { scrollIntoView: true, userEvent: "input" },
+        ),
+      );
+      return true;
+    }
+    // Inside or at the end of a heading, the words after the break open a paragraph
+    // below it, past a setext heading's underline or closing `#`s.
     if (heading && from === to && from > parts.words) {
-      // A heading's closing `#`s stay with it.
       const close = underline ? state.doc.lineAt(underline[0]) : line;
       const end = underline ? close.from - 1 : Math.max(from, parts.end);
+      const cutFrom = from - trailingIndentation(state.sliceDoc(parts.words, from));
       const rest = state.sliceDoc(from, end);
       const restWords = rest.slice(indentation(rest));
-      const opens = close.to - (end - from) + 1;
-      const start = opens + prefix.length;
+      const sep = setext ? `\n${prefix}` : gap;
+      const start = close.to - (end - cutFrom) + sep.length;
       const moved = state.changes([
-        { from, to: end },
-        { from: close.to, insert: `\n${prefix}${restWords}` },
+        { from: cutFrom, to: end },
+        { from: close.to, insert: `${sep}${restWords}` },
       ]);
       // The words open a paragraph of their own below the heading, with a blank line
       // after them where the line below would otherwise take them in (`keeps`). Where
@@ -621,13 +637,37 @@ export function createFieldBlocks(
     let spec;
     if (after) {
       let [a, b] = [from, to];
-      // A joint shows as a space, which stays before the break.
+      // A joint shows as a space, which stays before a hard break.
       let space = "";
       state.field(joints).between(a, b, (jointFrom, jointTo) => {
         a = Math.min(a, jointFrom);
         b = Math.max(b, jointTo);
         space = " ";
       });
+      if (!hard) {
+        const aLine = lineParts(state, state.doc.lineAt(a));
+        const start =
+          a - trailingIndentation(state.sliceDoc(Math.min(aLine.markers, a), a));
+        const end = b + indentation(state.sliceDoc(b, state.doc.lineAt(b).to));
+        const insert = item(inner)
+          ? `\n${containers.slice(0, -1).map(carried).join("")}${nextItem(inner)}`
+          : gap;
+        const anchor = start + insert.length;
+        const made = escapedWhere(
+          state,
+          state.changes({ from: start, to: end, insert }),
+          anchor,
+        );
+        if (made) {
+          view.dispatch(
+            state.update(
+              { changes: made.changes, selection: { anchor } },
+              { scrollIntoView: true, userEvent: "input" },
+            ),
+          );
+          return true;
+        }
+      }
       // The break is the first of `BREAKS` the whole draft reads as one, and the draft
       // reads as before around it (`keeps`): words it leaves at a line's start that
       // would open a block there, as a list's marker, a `#` or a table's row does, keep
@@ -647,7 +687,7 @@ export function createFieldBlocks(
         }
       }
       if (!spec) return true;
-    } else spec = state.replaceSelection(`\n${prefix.trimEnd()}\n${prefix}`);
+    } else spec = state.replaceSelection(gap);
     view.dispatch(state.update(spec, { scrollIntoView: true, userEvent: "input" }));
     return true;
   }

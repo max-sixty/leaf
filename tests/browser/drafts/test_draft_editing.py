@@ -1555,16 +1555,15 @@ def test_document_edit_enter_adds_a_line_and_modified_enter_saves_exact_source(
     editor.press("Enter")
     expect(editor).to_have_js_property("value", "First **paragraph**.\n\n")
     page.keyboard.insert_text("Second `paragraph`.")
-    # Between its words, Return writes a hard break, which the draft shows as a line,
-    # and keeps the space, so Backspace on the new line gives the words back.
+    # Between a paragraph's words, Return splits into two paragraphs directly; on
+    # desktop, Shift+Enter writes a hard break and Return promotes it to a paragraph break.
     editor.evaluate("field => field.setSelectionRange(29, 29)")
-    editor.press("Enter")
-    expect(editor).to_have_js_property(
-        "value", "First **paragraph**.\n\nSecond \\\n`paragraph`."
-    )
-    # At a hard break, between its backslash and its line's end, Return promotes the
-    # break to a paragraph break with no `\`.
-    editor.evaluate("field => field.setSelectionRange(30, 30)")
+    if not android:
+        editor.press("Shift+Enter")
+        expect(editor).to_have_js_property(
+            "value", "First **paragraph**.\n\nSecond \\\n`paragraph`."
+        )
+        editor.evaluate("field => field.setSelectionRange(30, 30)")
     editor.press("Enter")
     exact = "First **paragraph**.\n\nSecond\n\n`paragraph`."
     expect(editor).to_have_js_property("value", exact)
@@ -1584,18 +1583,15 @@ def test_document_edit_enter_adds_a_line_and_modified_enter_saves_exact_source(
     assert [e["detail"]["value"] for e in edits] == [exact]
 
 
-def test_return_beside_a_paragraph_leaves_the_caret_where_words_stand_alone(
-    browser, serve
-):
-    """Words on a line touching a paragraph join it, and Return there then writes hard
-    breaks, so Return on a blank line or before a paragraph's first words leaves the
-    caret with a blank line on each side."""
+def test_return_beside_a_paragraph_keeps_the_block_gap(browser, serve):
+    """Return on a blank line keeps typed words standing apart, and Return before a
+    paragraph's first words moves it down one line, reversed by Backspace."""
     page = open_page(
         browser,
         serve(
             leaf_page(
-                "Return beside a paragraph",
-                "<h1>Return beside a paragraph</h1>"
+                "Return beside blocks",
+                "<h1>Return beside blocks</h1>"
                 '<lf-draft id="source"><pre>Alpha.</pre></lf-draft>',
             )
         ),
@@ -1608,11 +1604,12 @@ def test_return_beside_a_paragraph_leaves_the_caret_where_words_stand_alone(
     editor.press("Enter")
     page.keyboard.insert_text("x")
     expect(editor).to_have_js_property("value", "Alpha.\n\nx\n\nBravo.")
-    # Before a paragraph's first words.
+    # Before a paragraph's first words: pushes down one line, and Backspace reverses it.
     editor.evaluate("field => field.setSelectionRange(11, 11)")
     editor.press("Enter")
-    page.keyboard.insert_text("y")
-    expect(editor).to_have_js_property("value", "Alpha.\n\nx\n\ny\n\nBravo.")
+    expect(editor).to_have_js_property("value", "Alpha.\n\nx\n\n\nBravo.")
+    editor.press("Backspace")
+    expect(editor).to_have_js_property("value", "Alpha.\n\nx\n\nBravo.")
 
 
 def test_draft_comparison_detects_format_changes_but_not_the_same_current_edit(

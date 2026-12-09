@@ -254,7 +254,7 @@ export function differing(
 // tabs and the `>` of the quotes around it, no block opens on it, and no paragraph,
 // heading, table or code block covers it. So a blank line inside code is not blank, nor
 // a `>` that code shows, nor a link's definition, which the parser keeps for itself.
-function blankLines(doc: Text, placed: PlacedTokens) {
+export function blankLines(doc: Text, placed: PlacedTokens) {
   const taken = new Set<number>();
   const quotes = new Map<number, number>();
   for (const { token, from, to } of placed) {

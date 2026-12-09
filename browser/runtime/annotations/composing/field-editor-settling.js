@@ -10,6 +10,7 @@
  */
 import { LEAF, placedMarkdownTokens } from "../../lib/markdown.js";
 import {
+  blankLines,
   carriedLine,
   firstMark,
   isCode,
@@ -26,17 +27,17 @@ export function createFieldSettling(
   { message, reading, lineParts, hardBreakBefore, codeAt, escapedWhere }              ,
 ) {
   // Where words put at `at`, on a line of a body that held none past its markers, need a
-  // line break before or after them to stand as blocks of their own, as Return on a
-  // blank line leaves them (`newLine`): the parser would otherwise read them into a
-  // block beside them, above or below, as a paragraph's words, a heading's underline or
-  // an item's lazy line. On a line a hard break opens they continue its paragraph
+  // line break before or after them to stand as blocks of their own: either the parser
+  // would read them into a block beside them (as a paragraph's words, a heading's
+  // underline or an item's lazy line), or they would touch an adjacent drawn block
+  // (`data-lf-gap="0"`). On a line a hard break opens they continue its paragraph
   // instead, with where in them a backslash goes to keep them in it, as Return keeps
   // words after its break. No edits where they need none of these, or the field reads as a
   // message, whose lines stand alone.
   /** @param doc the draft with the text and its continuation prefixes inserted */
   function gapAround(
     state             ,
-    { line, block, markers, words }           ,
+    { line, block, containers, markers, words, bare }           ,
     put        ,
     doc      ,
     { from: at, to: end }                              ,
@@ -70,14 +71,36 @@ export function createFieldSettling(
         return made.escape === null ? [] : [{ from: made.escape, insert: "\\" }];
     }
     if (state.sliceDoc(markers, line.to).trim() || !/\S/.test(put)) return [];
-    const leaves = (source        ) =>
-      placedMarkdownTokens(source, false).filter(({ token }) => LEAF.test(token.type));
-    const read = broken ? [] : leaves(doc.toString());
+    const blocks = (source        ) =>
+      placedMarkdownTokens(source, false).filter(({ token }) => token.block);
+    const leaves = (placed                           ) =>
+      placed.filter(({ token }) => LEAF.test(token.type));
+    // Only the outermost block opening on a line carries its gap (`markdown.ts`,
+    // `blank_lines`); inner openers on the same line (such as a list's item) always
+    // record 0.
+    const touchesLine = (
+      placed                           ,
+      lineFrom        ,
+      lineTo        ,
+    ) =>
+      placed
+        .find(({ from }) => from >= lineFrom && from <= lineTo)
+        ?.token.attrGet("data-lf-gap") === "0";
+    const wasBlank =
+      broken === undefined &&
+      ((bare && !containers.some(item)) ||
+        blankLines(
+          state.doc,
+          placedMarkdownTokens(state.doc.toString(), false),
+        )(line.number));
+    const placedDoc = broken ? [] : blocks(doc.toString());
+    const read = leaves(placedDoc);
     // On a blank line inside code they are the code's while it holds them, as indented
     // code doesn't once they stand left of its indent, and what follows them still parts
     // from them. Otherwise a block above reaching into them, as a paragraph they continue,
-    // a heading whose underline they make or a table whose row they make, and then, with
-    // them parted from it, a block from them reaching past their last line.
+    // a heading whose underline they make or a table whose row they make, or an adjacent
+    // drawn block they touch (`data-lf-gap="0"`), and then, with them parted from it, a
+    // block from them reaching past their last line or touching the block below.
     const above =
       broken !== undefined ||
       read.some(
@@ -85,7 +108,10 @@ export function createFieldSettling(
           from < line.from &&
           to > at &&
           !(block && isCode(block.token) && isCode(token)),
-      );
+      ) ||
+      (wasBlank &&
+        line.number > 1 &&
+        touchesLine(placedDoc, line.from, doc.lineAt(at).to));
     // A paste that opens a block ends the preceding paragraph. Its break's
     // backslash would become visible at that paragraph's end.
     const slash =
@@ -99,9 +125,15 @@ export function createFieldSettling(
     const past = apart.mapPos(end, 1);
     const startOfLine = apart.mapPos(line.from, -1);
     const endOfPasteLine = parted.lineAt(past).to;
-    const below = (above ? leaves(parted.toString()) : read).some(
-      ({ from, to }) => startOfLine <= from && from < past && to > endOfPasteLine + 1,
-    );
+    const afterBlocks = above ? blocks(parted.toString()) : placedDoc;
+    const nextLineNumber = parted.lineAt(past).number + 1;
+    const nextLine =
+      wasBlank && nextLineNumber <= parted.lines ? parted.line(nextLineNumber) : null;
+    const below =
+      leaves(afterBlocks).some(
+        ({ from, to }) => startOfLine <= from && from < past && to > endOfPasteLine + 1,
+      ) ||
+      (nextLine !== null && touchesLine(afterBlocks, nextLine.from, nextLine.to));
     if (below) changes.push({ from: end, insert: begin.replace(/[ \t]+$/, "") });
     return changes;
   }

@@ -183,11 +183,12 @@ async function draftField(source, caret = source.length, message = true) {
   return {
     view,
     press,
-    // Keys as the browser tests write them: Shift+Enter as `⏎`, Backspace as `⌫`,
-    // Delete as `⌦`, the vertical arrows as `↑` and `↓`, and undo as `↶`.
+    // Keys as the browser tests write them: Enter as `↵`, Shift+Enter as `⏎`,
+    // Backspace as `⌫`, Delete as `⌦`, the vertical arrows as `↑` and `↓`, and undo as `↶`.
     /** @param {string} keys */
     type(keys) {
       const named = {
+        "↵": "Enter",
         "⏎": "Shift-Enter",
         "⌫": "Backspace",
         "⌦": "Delete",
@@ -415,14 +416,14 @@ const pressReturn = (field) =>
 test("Return beside a formatted paragraph's words keeps its markup with them", async () => {
   assert.equal(await loadMarkdown(), true);
   for (const [source, caret, typed] of [
-    // Before the first word, a paragraph opens above, the caret in it.
-    ["Alpha\n\n**Bravo**", 9, "Alpha\n\nX\n\n**Bravo**"],
-    ["Alpha\n\n[Bravo](/b)", 8, "Alpha\n\nX\n\n[Bravo](/b)"],
-    ["Alpha\n\n`Bravo`", 8, "Alpha\n\nX\n\n`Bravo`"],
-    // After the last word, one opens below.
+    // Before the first word, the paragraph moves down one line and the caret stays before its markup.
+    ["Alpha\n\n**Bravo**", 9, "Alpha\n\n\nX**Bravo**"],
+    ["Alpha\n\n[Bravo](/b)", 8, "Alpha\n\n\nX[Bravo](/b)"],
+    ["Alpha\n\n`Bravo`", 8, "Alpha\n\n\nX`Bravo`"],
+    // After the last word, a new paragraph opens below.
     ["**Alpha**\n\nBravo", 7, "**Alpha**\n\nX\n\nBravo"],
     // A link with no words has no side to act past.
-    ["[](/url)", 0, "X\n\n[](/url)"],
+    ["[](/url)", 0, "\nX[](/url)"],
   ]) {
     const field = await draftField(source, caret, false);
     assert.ok(pressReturn(field), source);
@@ -478,10 +479,10 @@ async function checkDraftEdit(source, action, expected, label = "") {
   return field;
 }
 
-const returnAndBackspace = (field) => {
+const shiftReturnAndBackspace = (field) => {
   const before = field.view.state;
   const tail = before.sliceDoc(before.selection.main.head);
-  assert.ok(field.press("Enter"));
+  assert.ok(field.press("Shift-Enter"));
   const broken = field.view.state;
   assert.match(shown(broken.doc.toString()), /<br>/);
   const moved = broken.sliceDoc(broken.selection.main.head);
@@ -498,7 +499,7 @@ for (const [inside, whole] of [
 ]) {
   test(`Return splits a heading after ${inside}`, async () => {
     assert.equal(await loadMarkdown(), true);
-    await checkDraftEdit(`# A ${inside} B`, pressReturn, `# A ${whole}\n▏B`);
+    await checkDraftEdit(`# A ${inside} B`, pressReturn, `# A ${whole}\n\n▏B`);
   });
 }
 
@@ -549,7 +550,7 @@ test("pasting in an item's code preserves the pasted indentation and following l
   }
 });
 
-test("Backspace after Return inside a bare URL restores the link and caret", async () => {
+test("Backspace after Shift+Enter inside a bare URL restores the link and caret", async () => {
   assert.equal(await loadMarkdown(), true);
   for (const source of [
     "https://example.org/a▏/b",
@@ -560,17 +561,73 @@ test("Backspace after Return inside a bare URL restores the link and caret", asy
     "> - https://foo.net/a▏/b tail",
     "- https://foo.net/a  ▏tail",
   ])
-    await checkDraftEdit(source, returnAndBackspace, source);
+    await checkDraftEdit(source, shiftReturnAndBackspace, source);
 });
 
-test("Return touching a hard break promotes it to a paragraph break", async () => {
+test("Return splits blocks and headings with a blank line; Shift+Enter writes a hard break", async () => {
   assert.equal(await loadMarkdown(), true);
   for (const [name, source, action, expected] of [
+    ["Return splits a paragraph", "Alpha. ▏Bravo.", pressReturn, "Alpha.\n\n▏Bravo."],
     [
-      "second Return splits into two paragraphs",
+      "second Return adds one blank line",
       "Alpha. ▏Bravo.",
       (f) => {
         pressReturn(f);
+        pressReturn(f);
+      },
+      "Alpha.\n\n\n▏Bravo.",
+    ],
+    [
+      "Backspace after double Return removes the extra blank line",
+      "Alpha. ▏Bravo.",
+      (f) => {
+        pressReturn(f);
+        pressReturn(f);
+        f.press("Backspace");
+      },
+      "Alpha.\n\n▏Bravo.",
+    ],
+    [
+      "Return splits a list item",
+      "- Alpha. ▏Bravo.",
+      pressReturn,
+      "- Alpha.\n- ▏Bravo.",
+    ],
+    [
+      "Return splits an ordered list item",
+      "1. Alpha. ▏Bravo.",
+      pressReturn,
+      "1. Alpha.\n2. ▏Bravo.",
+    ],
+    [
+      "Return splits a task item into an open task",
+      "- [x] Alpha. ▏Bravo.",
+      pressReturn,
+      "- [x] Alpha.\n- [ ] ▏Bravo.",
+    ],
+    [
+      "Return splits a quoted paragraph",
+      "> Alpha. ▏Bravo.",
+      pressReturn,
+      "> Alpha.\n>\n> ▏Bravo.",
+    ],
+    [
+      "Return inside bold falls back to a hard break",
+      "**Alpha ▏Bravo**",
+      pressReturn,
+      "**Alpha \\\n▏Bravo**",
+    ],
+    [
+      "Shift+Enter writes a hard break in a list item",
+      "- Alpha. ▏Bravo.",
+      (f) => f.press("Shift-Enter"),
+      "- Alpha. \\\n  ▏Bravo.",
+    ],
+    [
+      "Shift+Enter then Return promotes the hard break to a paragraph break",
+      "Alpha. ▏Bravo.",
+      (f) => {
+        f.press("Shift-Enter");
         pressReturn(f);
       },
       "Alpha.\n\n▏Bravo.",
@@ -589,9 +646,40 @@ test("Return touching a hard break promotes it to a paragraph break", async () =
     ],
     [
       "Return before a block-opening marker escapes it",
-      "Alpha.\\\n▏10. Bravo",
+      "Alpha. ▏10. Bravo",
       pressReturn,
       "Alpha.\n\n▏10\\. Bravo",
+    ],
+    ["Return on an empty heading clears it", "# ▏", pressReturn, "▏"],
+    [
+      "Return at a heading's end opens a spaced paragraph",
+      "# Title▏\n\nBody.",
+      pressReturn,
+      "# Title\n\n▏\n\nBody.",
+    ],
+    [
+      "Return at a heading's start then Backspace keeps the heading",
+      "Para.\n\n# ▏Title",
+      (f) => {
+        pressReturn(f);
+        f.press("Backspace");
+      },
+      "Para.\n▏\n# Title",
+    ],
+    [
+      "Return at a paragraph touching a heading adds one blank line",
+      "# Title\n▏Body.",
+      pressReturn,
+      "# Title\n\n▏Body.",
+    ],
+    [
+      "Return at a setext heading's end keeps its underline as the gap",
+      "Title▏\n===\n\nBody.",
+      (f) => {
+        pressReturn(f);
+        f.type("Intro.");
+      },
+      "Title\n===\nIntro.▏\n\nBody.",
     ],
   ])
     await checkDraftEdit(source, action, expected, name);
@@ -809,106 +897,155 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
       "⌫",
       "> ```\n> ab\n> ```",
     ],
-    // Return.
-    ["Return at a heading's first word", "# Title", 2, "⏎X", "X\n\n# Title"],
+    // Return and Shift+Enter.
+    ["Return at a heading's first word", "# Title", 2, "↵X", "X\n\n# Title"],
     [
       "Return at a heading's bold first word",
       "# **Title**",
       4,
-      "⏎X",
+      "↵X",
       "X\n\n# **Title**",
     ],
-    ["Return before a heading's bold word", "# A **Title**", 6, "⏎", "# A \n**Title**"],
+    [
+      "Return before a heading's bold word",
+      "# A **Title**",
+      6,
+      "↵",
+      "# A\n\n**Title**",
+    ],
     [
       "Return in an item's heading",
       "- # Abcd\n  tail",
       6,
-      "⏎",
-      "- # Ab\n  cd\n\n  tail",
+      "↵",
+      "- # Ab\n\n  cd\n\n  tail",
     ],
-    ["Return in a quote's heading", "> # Abcd", 6, "⏎", "> # Ab\n> cd"],
-    ["Return in an underlined heading", "Ab    cd\n---", 2, "⏎", "Ab\n---\ncd"],
+    ["Return in a quote's heading", "> # Abcd", 6, "↵", "> # Ab\n>\n> cd"],
+    ["Return in an underlined heading", "Ab    cd\n---", 2, "↵", "Ab\n---\ncd"],
     [
       "Return in an item's underlined heading",
       "- A B\n  ---\n- C",
       4,
-      "⏎",
-      "- A \n  ---\n  B\n- C",
+      "↵",
+      "- A\n  ---\n  B\n- C",
     ],
     [
       "Return inside a heading's bold words",
       "# A **Title**",
       9,
-      "⏎",
-      "# A **Title**\n",
+      "↵",
+      "# A **Title**\n\n",
     ],
     [
       "Return at the end of a heading's link words",
       "# A [link](/long-target) B",
       9,
-      "⏎",
-      "# A [link](/long-target)\nB",
+      "↵",
+      "# A [link](/long-target)\n\nB",
     ],
     [
-      "Return after a link's address",
+      "Shift+Enter after a link's address",
       "See https://x.io/a text",
       18,
       "⏎",
       "See https://x.io/a  \n text",
     ],
-    ["Return before a heading's spaces", "- # Ab    cd", 6, "⏎", "- # Ab\n  cd"],
-    ["Return at a quoted heading's", "> # Title", 4, "⏎X", "> X\n>\n> # Title"],
-    ["Return at a rule's start", "Para.\n\n---", 7, "⏎X", "Para.\n\nX\n\n---"],
-    ["Return among a rule's marks", "---", 1, "⏎X", "---\nX"],
+    ["Return before a heading's spaces", "- # Ab    cd", 6, "↵", "- # Ab\n\n  cd"],
+    ["Return at a quoted heading's", "> # Title", 4, "↵X", "> X\n>\n> # Title"],
+    ["Return at a rule's start", "Para.\n\n---", 7, "↵X", "Para.\n\nX\n\n---"],
+    ["Return among a rule's marks", "---", 1, "↵X", "---\n\nX"],
     [
-      "Return before a padded code span's first letter",
+      "Shift+Enter before a padded code span's first letter",
       "Use ` Alpha ` now.",
       6,
       "⏎",
       "Use \\\n` Alpha ` now.",
     ],
-    ["Return inside a code span", "Use `Alpha` now.", 7, "⏎", "Use \\\n`Alpha` now."],
     [
-      "Return before an escaped character",
+      "Shift+Enter inside a code span",
+      "Use `Alpha` now.",
+      7,
+      "⏎",
+      "Use \\\n`Alpha` now.",
+    ],
+    [
+      "Shift+Enter before an escaped character",
       "Say **\\*Hi** now.",
       7,
       "⏎",
       "Say \\\n**\\*Hi** now.",
     ],
-    ["Return inside an entity", "Fish &amp; chips", 7, "⏎", "Fish &amp;\\\n chips"],
-    ["Return among a task's markers", "- [ ] task", 3, "⏎", "- \n- [ ] task"],
-    ["Return before a heading's closing marks", "# Hello #", 7, "⏎", "# Hello #\n"],
+    [
+      "Shift+Enter inside an entity",
+      "Fish &amp; chips",
+      7,
+      "⏎",
+      "Fish &amp;\\\n chips",
+    ],
+    ["Return among a task's markers", "- [ ] task", 3, "↵", "- \n- [ ] task"],
+    ["Return before a heading's closing marks", "# Hello #", 7, "↵", "# Hello #\n\n"],
     [
       "Return among the words of a heading that closes",
       "# Hello #",
       4,
-      "⏎",
-      "# He #\nllo",
+      "↵",
+      "# He #\n\nllo",
     ],
-    ["Return before marks the words show", "foo_bar_", 3, "⏎", "foo\\\n\\_bar_"],
+    ["Shift+Enter before marks the words show", "foo_bar_", 3, "⏎", "foo\\\n\\_bar_"],
     [
       "not where the heading's words would read as a table's header",
       "| xa | b |\n---",
       3,
-      "⏎",
+      "↵",
       "| xa | b |\n---",
     ],
     [
-      "Return before a mark on a nested item's second line",
+      "Shift+Enter before a mark on a nested item's second line",
       "  - nested\n    q - x",
       16,
       "⏎",
       "  - nested\n    q\\\n     \\- x",
     ],
     [
-      "Return before a mark on a paragraph's indented line",
+      "Shift+Enter before a mark on a paragraph's indented line",
       "a\n    # q - b",
       9,
       "⏎",
       "a\n    # q\\\n \\- b",
     ],
-    // Words typed on a gap stand as a paragraph of their own.
+    // Words typed on a gap stand as a paragraph of their own, including beside headings.
     ["typing on a gap", "Alpha.\n\nBravo.", 7, "Zed", "Alpha.\n\nZed\n\nBravo."],
+    [
+      "typing on a gap below a heading",
+      "# Title\n\nBody.",
+      8,
+      "Zed",
+      "# Title\n\nZed\n\nBody.",
+    ],
+    [
+      "typing on a gap above a heading",
+      "Alpha.\n\n# Title",
+      7,
+      "Zed",
+      "Alpha.\n\nZed\n\n# Title",
+    ],
+    [
+      "typing a heading on a gap",
+      "Alpha.\n\nBravo.",
+      7,
+      "# T",
+      "Alpha.\n\n# T\n\nBravo.",
+    ],
+    ["starting a bullet after a paragraph", "Alpha.\n\n", 8, "- a", "Alpha.\n\n- a"],
+    ["starting a quote after a paragraph", "Alpha.\n\n", 8, "> q", "Alpha.\n\n> q"],
+    ["starting a bullet inside a quote", "> a\n>\n> ", 8, "- b", "> a\n>\n> - b"],
+    [
+      "starting a bullet after a setext underline",
+      "Title\n===\n",
+      10,
+      "- a",
+      "Title\n===\n- a",
+    ],
     ["typing on a quote's gap", "> a\n>\n> b", 5, "Z", "> a\n>\n> Z\n>\n> b"],
     ["typing an item on a gap", "A\n\nB", 2, "- item", "A\n\n- item\n\nB"],
     ["typing a heading's underline", "A\n\nB", 2, "=", "A\n\n=\n\nB"],
@@ -1051,7 +1188,7 @@ async function checkGeneratedEdit(n, next, label) {
       await checkDraftEdit(
         `${before}${heading} Start ${span} ${c}${after}`,
         pressReturn,
-        `${before}${heading} Start ${marked(span).text}\n${quote}▏${c}${after}`,
+        `${before}${heading} Start ${marked(span).text}\n${quote.trimEnd()}\n${quote}▏${c}${after}`,
         label,
       );
       break;
@@ -1085,7 +1222,7 @@ async function checkGeneratedEdit(n, next, label) {
       const tail = tails[Math.floor(next() * tails.length)];
       const marker = ["", "- ", "10. "][Math.floor(next() * 3)];
       const source = `${before}${quote}${marker}https://example.org/${a}▏${tail}${after}`;
-      await checkDraftEdit(source, returnAndBackspace, source, label);
+      await checkDraftEdit(source, shiftReturnAndBackspace, source, label);
       break;
     }
   }

@@ -231,8 +231,8 @@ export function createThreadPresentation({
       // drawing it (records/thread/focus.js, `holdThreadPlace`).
       const restorePlace = holdThreadPlace(openThread, {
         threadAt,
-        seated: (id) => Boolean(surfaceFocusTarget(readAtom, id, { part: "thread" })),
         travellingTo,
+        seated: (id) => Boolean(surfaceFocusTarget(readAtom, id, { part: "thread" })),
       });
       replyHold = holdReplyCompositions(threads, continueThread);
       // Where each thread, the comment box's draft and the saved drafts stand on the

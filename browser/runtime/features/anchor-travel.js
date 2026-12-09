@@ -598,13 +598,15 @@ export function createAnchorTravel({
   }
 
   // The threads a travel is taking the user to, each with the intents that may still
-  // land it. Drawing a thread's part or switching the margin card can take the old node
-  // out from under focus before travel lands, and the thread pass then carries them to
-  // where the old thread stands (records/thread/focus.js, `holdThreadPlace`); any live
-  // travel takes them to its own destination instead.
+  // land it. Drawing a thread's part can take it off the margin entry or card the user
+  // stands on, and the thread pass then carries them to where it stands (records/thread/focus.js,
+  // `holdThreadPlace`); a travel that may still land takes them there instead, as its
+  // departure says.
   const travelling = new Map                         ();
-  const travellingNow = () =>
-    [...travelling.values()].some((intents) => [...intents].some((intent) => intent()));
+  const travellingTo = (id        ) =>
+    [
+      ...(travelling.get(threadNamed(id, readAtom(threadStateAtom))?.id ?? id) ?? []),
+    ].some((intent) => intent());
   async function travelTo   (id        , intent            , work                  ) {
     const key = threadNamed(id, readAtom(threadStateAtom))?.id ?? id;
     const intents = travelling.get(key) ?? new Set();
@@ -756,6 +758,6 @@ export function createAnchorTravel({
     navigateToDatum,
     revealThread,
     scrollToThread,
-    travelling: travellingNow,
+    travellingTo,
   };
 }

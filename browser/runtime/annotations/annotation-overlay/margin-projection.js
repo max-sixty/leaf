@@ -66,10 +66,11 @@
 
 import { createThreadPreview } from "./thread-preview.js";
 import {
-  advanceCardIntent,
+  decideCardTransition,
   findThreadEntry,
   pickThreadEntryForTarget,
-  resolveCard,
+
+
 
 } from "./margin-place.js";
 import { clusterMarginEntries, createMarginRoving } from "./margin-roving.js";
@@ -181,7 +182,6 @@ import {
   carryingThreadPlace,
   currentLocationThreadId,
 } from "../../records/thread/focus.js";
-import { elementById } from "../../readings/passages.js";
 import {
   createStateAtom,
   invalidate,
@@ -296,20 +296,26 @@ export function createMarginProjection({
   const inventoryAtom = createStateAtom                  ([]);
   const marginDrawn = invalidation();
   const pageInventory = () => inventoryAtom.peek();
+  const openerControlFor = (
+    entry       ,
+    { accompanies }                          ,
+  ) => {
+    if (accompanies) {
+      const shownControl = shownEntryControl(entry);
+      if (shownControl) return shownControl;
+      const owner = threadMarginEntry(entry);
+      return owner && standsWithheld(owner) ? owner : null;
+    }
+    return threadMarginEntry(entry);
+  };
   const card = createThreadPreview({
     inventory,
     inventoryAtom: inventoryAtom.atom,
     marginDrawn,
-    controlFor: (get, entry, { accompanies }) => {
+    controlFor: (get, entry, options) => {
       get(optionsOpen.atom);
       get(marginDrawn);
-      if (accompanies) {
-        const shownControl = shownEntryControl(entry);
-        if (shownControl) return shownControl;
-        const owner = threadMarginEntry(entry);
-        return owner && standsWithheld(owner) ? owner : null;
-      }
-      return threadMarginEntry(entry);
+      return openerControlFor(entry, options);
     },
     renderMarginThread,
     openPageThread,
@@ -997,26 +1003,21 @@ export function createMarginProjection({
   function renderNow(nextInventory                  ) {
     // Layout reads and prior-card snapshot before this render removes dead hosts or mutates DOM.
     const room = windowHoldsCard();
-    const designMode = designModeActive();
     const agent = readAtom(agentAtom);
     const prevIntent = card.intent();
     const prevShown = card.selection(readAtom);
     const prevOpener = card.opener(readAtom);
     const prevTarget = prevIntent
       ? ((prevShown ? targetFor(prevShown.entry) : null) ??
-        (prevIntent.targetId ? elementById(prevIntent.targetId) : null) ??
         hosts.get(prevIntent.entryKey)?.lfTarget ??
         null)
       : null;
     const at = focused(readAtom);
-    const prevPosture                                     = currentLocationIn(
-      readAtom,
-      preview,
-    )
+    const prevPosture               = currentLocationIn(readAtom, preview)
       ? "in-card"
       : transferThreadFocus || (prevOpener !== null && at === prevOpener)
         ? "on-opener"
-        : "beside";
+        : "elsewhere";
     const carriedByPass = carryingThreadPlace(at);
     const forcedKey = prevIntent?.forced ? prevIntent.entryKey : null;
     transferThreadFocus = false;
@@ -1170,40 +1171,34 @@ export function createMarginProjection({
     keepsHidden(nav, nextInventory.length === 0);
     keeps(nav, "aria-label", `Page Map, ${counted(nextInventory.length, "location")}`);
 
-    const resolveControl = (
+    let resolvedOpener                 = null;
+    const checkControl = (
       entry       ,
-      { accompanies, forced }                                           ,
-
-
-
-                              ) => {
-      if (accompanies) {
-        const control = shownEntryControl(entry);
-        if (control) return { kind: "ready", control };
-        const owner = threadMarginEntry(entry);
-        if (owner && standsWithheld(owner)) return { kind: "ready", control: owner };
-        return { kind: "unavailable" };
+      options                                           ,
+    )                                            => {
+      const control = openerControlFor(entry, options);
+      if (options.accompanies) {
+        resolvedOpener = control;
+        return {
+          state: control ? "ready" : "unavailable",
+          changed: control !== prevOpener,
+        };
       }
-      const owner = threadMarginEntry(entry);
-      const away = Boolean(owner && standsWithheld(owner));
+      const away = Boolean(control && standsWithheld(control));
       if (
-        owner &&
+        control &&
         !away &&
-        !owner.checkVisibility() &&
+        !control.checkVisibility() &&
         openKey() !== entry.key &&
         !hosts.get(entry.key)?.more.hidden
       )
-        return { kind: "needs-unfold" };
-      if (!owner || (!away && !owner.checkVisibility() && !forced))
-        return { kind: "unavailable" };
-      return { kind: "ready", control: owner };
+        return { state: "needs-unfold", changed: false };
+      if (!control || (!away && !control.checkVisibility() && !options.forced))
+        return { state: "unavailable", changed: false };
+      resolvedOpener = control;
+      return { state: "ready", changed: control !== prevOpener };
     };
     const liveTarget = prevTarget?.isConnected ? prevTarget : null;
-    const closeLanding = () =>
-      prevPosture === "in-card" && !carriedByPass
-        ? () => letGo(liveTarget ?? undefined)
-        : () => {};
-
     let postBatch                      = null;
     let unfolded = false;
     // Commit inventory and any card-intent transition in one batch so `shownThreadAtom`
@@ -1212,98 +1207,66 @@ export function createMarginProjection({
       inventoryAtom.set(nextInventory);
       invalidate(marginDrawn);
       if (!prevIntent || card.preparing()) return;
-      const claimed = readAtom(claimedThreadsAtom);
-      const resolved = resolveCard(prevIntent, nextInventory, claimed);
-      let nextIntent            ;
-      let nextResolved                              ;
-      let moved         ;
-      let switched         ;
-
-      if (resolved) {
-        const accompanies =
-          resolved.moved && !threadMarginEntry(resolved.entry)?.checkVisibility()
-            ? true
-            : prevIntent.accompanies;
-        nextIntent = resolved.moved
-          ? {
-              ...prevIntent,
-              entryKey: resolved.entry.key,
-              targetId: resolved.entry.targetId,
-              index: resolved.index,
-              accompanies,
-              disclosed: false,
-              origin: null,
-            }
-          : resolved.index !== prevIntent.index
-            ? { ...prevIntent, index: resolved.index }
-            : prevIntent;
-        nextResolved = resolved;
-        moved = resolved.moved;
-        switched = false;
-      } else {
-        // Thread is still open outside the margin (widget-seated or passage hidden).
-        const standing = threadNamed(prevIntent.threadKey, readAtom(threadStateAtom));
-        const isClaimed = Boolean(standing && claimed.has(standing.id));
-        if (isClaimed || (standing && !standing.resolved)) {
-          postBatch = () => closePreview(isClaimed ? () => {} : closeLanding());
-          return;
-        }
-        // Thread left (resolved or withdrawn): advance to the next thread at this place.
-        const advanced = advanceCardIntent(
-          prevIntent,
-          nextInventory,
-          liveTarget ? threadIdsAt(readAtom, liveTarget) : [],
-          claimed,
-        );
-        const advancedResolved = advanced
-          ? resolveCard(advanced, nextInventory, claimed)
-          : null;
-        if (!advanced || !advancedResolved) {
-          postBatch = () => closePreview(closeLanding());
-          return;
-        }
-        nextIntent = advanced;
-        nextResolved = advancedResolved;
-        moved = advanced.entryKey !== prevIntent.entryKey;
-        switched = true;
-      }
-
-      if (!room) {
-        postBatch =
-          !switched || !moved
-            ? () => yieldPreview(nextResolved.threadId)
-            : () => closePreview(closeLanding());
-        return;
-      }
-      if (designMode) {
-        postBatch = () => closePreview(closeLanding());
-        return;
-      }
-      const status = resolveControl(nextResolved.entry, nextIntent);
-      if (status.kind === "needs-unfold") {
-        unfolded = true;
-        postBatch = () => {
-          transferThreadFocus = prevPosture === "on-opener";
-          unfoldOpenThreadOwner(nextResolved.entry);
-        };
-        return;
-      }
-      if (status.kind === "unavailable") {
-        postBatch = () => closePreview(closeLanding());
-        return;
-      }
-      const controlChanged = status.control !== prevOpener;
-      card.setIntent(nextIntent, {
-        resetPlacement: (!switched && moved) || controlChanged,
-        clearHeightCap: !switched && moved,
+      const decision = decideCardTransition({
+        prev: prevIntent,
+        posture: prevPosture,
+        carriedByPass,
+        inventory: nextInventory,
+        targetThreadIds: liveTarget ? threadIdsAt(readAtom, liveTarget) : [],
+        claimed: readAtom(claimedThreadsAtom),
+        standing: threadNamed(prevIntent.threadKey, readAtom(threadStateAtom)) ?? null,
+        room,
+        accompaniesOnMove: (entry) => !threadMarginEntry(entry)?.checkVisibility(),
+        controlFor: checkControl,
       });
-      postBatch = () => {
-        if (moved) retirePreviewDisclosure(prevIntent, nextIntent.entryKey);
-        if (switched && prevPosture === "in-card") card.focusThread();
-        else if (prevPosture === "on-opener" && controlChanged)
-          focusDestination(status.control, "return");
-        previewChanged();
-      };
+      switch (decision.kind) {
+        case "yield":
+          postBatch = () => yieldPreview(decision.threadId);
+          return;
+        case "close":
+          postBatch = () =>
+            closePreview(
+              decision.landing === "target"
+                ? () => letGo(liveTarget ?? undefined)
+                : () => {},
+            );
+          return;
+        case "unfold":
+          unfolded = true;
+          postBatch = () => {
+            transferThreadFocus = decision.transferOpenerFocus;
+            unfoldOpenThreadOwner(decision.entry);
+          };
+          return;
+        case "stay": {
+          const opener = resolvedOpener;
+          card.setIntent(decision.intent, {
+            resetPlacement: decision.resetPlacement,
+            clearHeightCap: decision.clearHeightCap,
+          });
+          postBatch = () => {
+            if (decision.moved)
+              retirePreviewDisclosure(prevIntent, decision.intent.entryKey);
+            if (decision.landing === "opener" && opener)
+              focusDestination(opener, "return");
+            previewChanged();
+          };
+          return;
+        }
+        case "advance": {
+          const opener = resolvedOpener;
+          card.setIntent(decision.intent);
+          postBatch = () => {
+            if (decision.moved)
+              retirePreviewDisclosure(prevIntent, decision.intent.entryKey);
+            if (decision.landing === "card") card.focusThread();
+            else if (decision.landing === "opener" && opener)
+              focusDestination(opener, "return");
+            previewChanged();
+          };
+          return;
+        }
+      }
     });
     if (postBatch) (postBatch              )();
     if (unfolded) return;
@@ -2016,7 +1979,6 @@ export function createMarginProjection({
         selected && previewOpen() && !card.replying()
           ? {
               thread: selected.item.id,
-              threadId: selected.threadId,
               accompanies: selected.intent.accompanies,
             }
           : null,
@@ -2046,10 +2008,10 @@ export function createMarginProjection({
     const entryByKey = entries.find(
       (candidate) => candidate.key === currentLocation.entry,
     );
-    const previewMatch = currentLocation.preview?.threadId
-      ? findThreadEntry(entries, currentLocation.preview.threadId)
-      : null;
-    const previewEntry = previewMatch?.entry ?? entryByKey;
+    const previewEntry =
+      (currentLocation.preview
+        ? findThreadEntry(entries, currentLocation.preview.thread)?.entry
+        : undefined) ?? entryByKey;
     const shown =
       currentLocation.preview && previewEntry
         ? restoreCard(
@@ -2069,17 +2031,12 @@ export function createMarginProjection({
 
   function restoreCard(
     entry       ,
-    { thread, threadId, accompanies }              ,
+    { thread, accompanies }              ,
     focus                   ,
     intent            ,
   )                             {
     const items = threadReading(entry)?.items ?? [];
-    const item =
-      (threadId
-        ? items.find((candidate) => candidate.thread.id === threadId)
-        : undefined) ??
-      items.find((candidate) => candidate.id === thread) ??
-      items[0];
+    const item = items.find((candidate) => candidate.id === thread) ?? items[0];
     if (!item) return false;
     const id = item.thread.id;
     // A revision installed in place keeps the card, and its reading, where it still has

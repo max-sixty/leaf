@@ -640,8 +640,7 @@ function createApplication({
     // The thread a margin entry stands for, which a user on it goes on with when the
     // thread leaves the margin.
     threadAt: (node) => overlay?.entryThread(node ?? null) ?? null,
-    travelling: anchorTravel.travelling,
-    cardThread: () => (overlay ? readAtom(overlay.threadPreview.shownAtom) : null),
+    travellingTo: anchorTravel.travellingTo,
     // The margin's own commit, which reply continuity waits for; before the margin
     // mounts there is nothing to wait for.
     marginCommitted: () => marginPresentation?.committed() ?? Promise.resolve(),

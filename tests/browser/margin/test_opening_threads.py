@@ -1887,6 +1887,7 @@ def test_revision_moving_a_quoted_thread_keeps_transcript_scroll_and_focus(
     expect(card).to_be_visible()
     expect(thread).to_be_focused()
     head = card.locator(".lf-thread-quote-head")
+    expect(head).to_be_in_viewport()
     expect(head.locator(".lf-quote-label")).to_have_text("Changed")
     expect(head.locator(".lf-thread-quote")).to_have_text("Manual review first.")
     assert page.evaluate(

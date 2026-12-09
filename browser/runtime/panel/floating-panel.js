@@ -421,7 +421,7 @@ export function createFloatingPanel({
         currentLocationIn(readAtom, editorSeat) &&
         !activeSearch(next)
       )
-        pendingLeaveReply = true;
+        pendingLeaveReply = retainUserIntent();
     }
     const prevNom = panelNominationKey(prev);
     if (prevNom !== null && panelNominationKey(next) !== prevNom)
@@ -689,7 +689,7 @@ export function createFloatingPanel({
   // of clicks listens before `mountChrome` mounts: a press it refuses reaches no
   // view's handler.
   let committedOpeningId = 0;
-  let pendingLeaveReply = false;
+  let pendingLeaveReply                    = null;
   const chrome = mountChrome(FloatingPanelView, mountPoint, panelPropsAtom, {
     onEmit: heardPanel,
     keep: {
@@ -1159,7 +1159,7 @@ export function createFloatingPanel({
     transition(before, { focus: false });
   }
   function focusPageField(source          = focused(readAtom)) {
-    pendingLeaveReply = false;
+    pendingLeaveReply = null;
     const intent = retainUserIntent({ source });
     void whenCommitted().then(() => {
       if (!intent() || getTrail().at(-1)?.thread || activeSearch()) return;
@@ -1178,7 +1178,7 @@ export function createFloatingPanel({
   function openPageField() {
     leavePageModes();
     clearRow();
-    pendingLeaveReply = false;
+    pendingLeaveReply = null;
   }
   // The way back returns the user to the list as they left it, drawn afresh
   // (`returnTo`).
@@ -1219,7 +1219,7 @@ export function createFloatingPanel({
     const targetOpening = getOpening();
     const still = intent ?? retainUserIntent();
     const leaveReply = pendingLeaveReply;
-    pendingLeaveReply = false;
+    pendingLeaveReply = null;
     return whenCommitted().then(() => {
       if (getOpening() !== targetOpening || !still()) return;
       const view = shownView();
@@ -1240,7 +1240,7 @@ export function createFloatingPanel({
         );
       const at = isListSearch()
         ? comboboxLanding(view)
-        : (row ?? (left || place ? view : leaveReply ? leaf : null));
+        : (row ?? (left || place ? view : leaveReply?.() ? leaf : null));
       if (at) still.handoff(() => focusDestination(at, "return"));
       return Promise.resolve(drawn).then(() => {
         if (!still() || shownView() !== view) return;
@@ -1270,7 +1270,7 @@ export function createFloatingPanel({
   function close({ handedOn = false } = {}) {
     const before = getTrail().at(-1);
     store.dispatch({ _tag: "Close" });
-    if (handedOn) pendingLeaveReply = false;
+    if (handedOn) pendingLeaveReply = null;
     transition(before, { handedOn });
   }
   // A row's press puts away the view it stands in, the menu or a list it leads to, and
@@ -1814,12 +1814,9 @@ export function createFloatingPanel({
     draws += 1;
     committedOpeningId = store.peek().openingId;
     const leaveReply = pendingLeaveReply;
-    pendingLeaveReply = false;
-    if (leaveReply && !getTrail().at(-1)?.thread && !activeSearch()) {
-      const at = focused(readAtom);
-      if (!at || at === document.body || renderedUnder(at, editorSeat))
-        focusDestination(leaf, "return");
-    }
+    pendingLeaveReply = null;
+    if (leaveReply?.() && !getTrail().at(-1)?.thread && !activeSearch())
+      focusDestination(leaf, "return");
     versionsCommands.noteDrawn();
     syncRoom();
     holdRoom({ fit: false });

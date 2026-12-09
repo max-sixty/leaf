@@ -40,7 +40,9 @@
    refusal gives back what the send took: its turn goes, and its words return under the
    refusal's cover (transport/errors.js), which shows no line being typed either, so the
    card holds its top through the refusal too, and the box's top once the user comes back
-   to the words. A message's rewrite, whose field stands in the transcript, holds the top
+   to the words. The user chose this over letting the card drop, which moves both its
+   edges and slides it out from under the pointer. A message's rewrite, whose field stands
+   in the transcript, holds the top
    as well, so the rewrite grows down. Below its subject the card keeps its top even while
    the user writes, so it never grows up over the words it is about. Over its subject it
    keeps its foot while the user writes too. What they type grows the card up, and once the
@@ -51,7 +53,33 @@
    the sent turn, where a card beside its subject grows down past the box. Nothing else
    chooses the line, whatever the user pressed, and the card remembers no press or send
    (`keptLine`). News at the thread's end shows at once where that line keeps still what
-   the user is on, and waits otherwise (`endNewsMoves`; thread-card.js, `newsMoves`).
+   the user is on, and waits otherwise (`endNewsMoves`; thread-card.js, `newsMoves`). A
+   pointer resting on Resolve or a message's control is not where the user is, so that
+   news may carry the control from under it, as the floating panel's growth does
+   (panel/floating-panel.js, the user's choice).
+
+   The user chose this rule as the platform's: CSS scroll anchoring prefers a focused text
+   field or the find match as the node it keeps still, and neither it nor Floating UI
+   holds a pressed control. Anchoring keeps that node's start, so what grows above the
+   field moves the content above it and the field's own growth moves what follows it,
+   which is the line the card holds. They asked for a send to grow the card down: holding
+   the foot whenever the caret is in the box lifts the whole transcript at each send, and
+   an empty box has no typed line to keep still. Rejected: keeping a pressed control under
+   the pointer, by remembering each press until the change it caused has fitted, and each
+   send until the next words arrive, which ties the card's layout to every gesture's
+   lifetime; the attached edge with no exception for typing, under which an answer
+   arriving while the user types in a card beside its words waits behind the thread's
+   notice, or moves the line they type down; and holding the card's foot while the user
+   writes, under which each line the draft gains lifts the head and every turn, and a card
+   whose head meets the window's scrolls the turn being answered out of its transcript
+   while room shows below it. The rule keeps two other choices: the foot above the
+   subject, over keeping a written card's top there, which grows the draft down over its
+   subject; and rising beside it for an answer, over keeping a read card's top, which
+   scrolls the transcript once the card meets the window's foot and hides the question
+   above the answer. Rising ends at the room's height. Past it, the thread keeps the
+   user's turn in sight and says New reply at the transcript's foot (thread-card.js), as
+   the floating panel does, to unify the two under the user's request for one thread view;
+   the user did not pick it.
 
    A selection holds its placement side, and its width once widened. Wherever it stands a
    card starts at the least width, or, where Send opened it out of the comment box, at the
@@ -59,24 +87,55 @@
    its words' longest line, up to the measure (annotation-chrome.css). It widens to the
    measure when a message outgrows that width (`size-width`; comment-placement.js,
    `standsTall`), so it widens at most once, away from the edge its placement holds, which
-   keeps room for it (comment-placement.js, `holds`). A narrower room caps either width,
-   and a card the user carried keeps the width it was carried at. Another selection chooses
-   afresh, from the least width.
+   keeps room for it (comment-placement.js, `holds`). A long comment widens the card Send
+   opens; a long answer widens it as it arrives, carrying what stands at its far edge, its
+   controls, or, held by the edge its words end at, its words (`data-lf-widens`;
+   browser/AGENTS.md, "Controls stay where the user aims"), or, while the user writes a
+   reply, as they send it. A narrower room caps either width, and a card the user carried
+   keeps the width it was carried at. The user chose these slim cards, and a box that
+   widens with its words, over three rules: a card as wide as its first words, kept while
+   it is open, which wraps every answer, however long, in a card 320px wide; a box and
+   card at the measure, which stands a short comment in a mostly empty card; and a box
+   kept at the least width however much is typed in it. The card's one widening moves its
+   controls without a press, which they accept, calling those controls secondary. They
+   chose where a message outgrows its width, a block taller than it is wide, over four
+   lines, a count that widens far more comments at Send and answers. Another selection
+   chooses afresh, from the least width.
 
    The maintainer approved the user-visible card behavior this module shares with
    `comment-placement.js`: typing-width growth and slim-to-wide card widening
    (`size-width`), split growth around the reply box (`underReply`, `rises`, and
    `comment-placement.js`'s `stood`), and inner `data-bound` block clipping (`room-block`).
-   They also chose outward frame expansion for comment-box Send and smooth reply growth
-   (`unfoldBlock` in `records/thread/transcript.ts`); stepping between threads
-   (Previous/Next/Resolve) lands without a tween.
+   They also chose outward frame expansion for comment-box Send (the card's border, shadow
+   and focus ring expand from the comment field around opaque, stationary typed words) and
+   smooth reply growth (unfolding arriving turns via `unfoldBlock` in
+   `records/thread/transcript.ts`), over both a detached FLIP backdrop (which carried a
+   ~1,500-line layer and separate ring/clip bookkeeping) and a fade-and-rise opening stub
+   (which blinked and shifted the words the user had just typed); stepping between threads
+   (Previous/Next/Resolve) lands without a tween (`browser/AGENTS.md`, "Motion is brief
+   and keeps the user oriented"). That approval covers the user-visible outcome, not the
+   implementation; a simpler design that preserves the same behavior can replace this
+   code.
 
    Placement changes geometry, never rebuilds contents. Retained state reads hold the
    reader's message and scroll position; another thread opens at its first unread message,
    else its latest, and the thread a comment's Send opened where the box's words stood
-   (`showArrival`). A reader at the transcript's end follows it, whatever moves it
-   (dom/scrolling.js, `followEnd`). An answer to the user's own turn stays the thread's to
-   place (`answering`). */
+   (`showArrival`). A reader at the transcript's end follows it, whatever moves it: a turn
+   drawn or growing, as a picture in it loads, or the room the card gives it; a reader
+   read back stays where they are (dom/scrolling.js, `followEnd`). The user asked for
+   that one keeper over two partial ones: one keeping the end through a change of room,
+   and the fit following the growth a reading of the thread draws; growth after a reading,
+   such as a picture loading, reaches neither. An answer to the user's own turn instead
+   stays the thread's to place (`answering`), by the floating panel's rule: their turn
+   stays in sight above it, and New reply stands at the transcript's foot where it runs
+   past, or where they had read back. An opening that leaves a reply unread offers Next
+   unread on the head line. The thread draws both (thread-card.js): the card names its
+   transcript as the box scrolling the thread, and tells the thread it stands each time a
+   placement lands (`settled`). Landing, Send and stepping may move the reading;
+   keepThreadLanding retains their destination through fitting until a newer reading
+   gesture or an answer ends that authority. Size is fitted before paint, so a sent reply
+   does not grow twice. Margin location and its keyboard ladder own dismissal and target
+   landing; the card keeps Send's focus on the thread that received it. */
 import {
   Atom,
   Component,
@@ -417,9 +476,11 @@ const ObserveFaceMount = Mount.makeStream("MarginCard.face", {}, (face          
   ),
 );
 
-// Renders ThreadView into the Effect UI-drawn `.lf-page-thread` before the draw commits,
-// so `.lf-page-thread` is already inside `.lf-margin-thread` at `insertBefore` time and
-// its role/id/focusability are ready before `HtmlCommand.focus(ThreadRef)` runs.
+// Works around Effect: MarginCard still mounts the imperative ThreadView/ThreadSeat
+// inside a Mount and passes a `paint` invalidation counter on `ShownCardProps` because
+// `renderMarginThread` reads margin-side context (`surfaceContext`, `heldNews`) outside
+// props. Removed by drawing `ThreadCardView` directly as a child component of
+// `MarginCard` with that context in its props when chrome roots consolidate.
 const MarginThreadMount = Mount.make(
   "MarginCard.thread",
   {
@@ -826,7 +887,7 @@ export function createThreadPreview({
             count: shown.choice.items.length,
             ariaLabel: cardAriaLabel(shown.entry, shown.item),
             grows: Boolean(shown.intent.origin),
-            paint: marginDrawn ? get(marginDrawn) : 0,
+            paint: get(marginDrawn),
           }
         : null,
       keys: cardKeys,
@@ -1553,7 +1614,6 @@ export function createThreadPreview({
     const nextIntent             = {
       threadKey: selectedKey,
       entryKey: entry.key,
-      targetId: entry.targetId,
       index: selectedIndex,
       accompanies,
       forced,
@@ -1689,8 +1749,8 @@ export function createThreadPreview({
       const control = openerControl(readAtom);
       return Boolean(
         shown &&
-          control &&
-          threadCardPlace(shown.entry, shown.item.thread, control).place,
+        control &&
+        threadCardPlace(shown.entry, shown.item.thread, control).place,
       );
     },
     committed: () => cardView.committed(),

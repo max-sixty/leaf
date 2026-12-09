@@ -228,7 +228,7 @@ test("a primary reply forwards the field's live hint and accessible name callbac
 test("a thread preview registers its keyboard routes before any conversation is selected", async () => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
-  const { createStateAtom } = await import("/runtime/base/state-atom.js");
+  const { createStateAtom, invalidation } = await import("/runtime/base/state-atom.js");
   const inventoryAtom = createStateAtom([]);
   const preview = createThreadPreview({
     inventory: {
@@ -237,6 +237,7 @@ test("a thread preview registers its keyboard routes before any conversation is 
       entryPlace: () => null,
     },
     inventoryAtom: inventoryAtom.atom,
+    marginDrawn: invalidation(),
     controlFor: () => null,
     renderMarginThread: () => [],
     placedAt: () => undefined,
@@ -259,7 +260,7 @@ test("a thread preview registers its keyboard routes before any conversation is 
 test("thread preview shownThreadAtom tracks open, switch without transient null, canonical-ID refresh, and close", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
-  const { createStateAtom } = await import("/runtime/base/state-atom.js");
+  const { createStateAtom, invalidation } = await import("/runtime/base/state-atom.js");
   const control = document.createElement("button");
   document.body.append(control);
   const inventoryAtom = createStateAtom([]);
@@ -270,6 +271,7 @@ test("thread preview shownThreadAtom tracks open, switch without transient null,
       entryPlace: () => null,
     },
     inventoryAtom: inventoryAtom.atom,
+    marginDrawn: invalidation(),
     controlFor: () => control,
     renderMarginThread: () => [],
     placedAt: () => undefined,
@@ -321,7 +323,7 @@ test("thread preview shownThreadAtom tracks open, switch without transient null,
 test("what the card shows follows it as it opens, hangs from another control and closes", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
-  const { createStateAtom } = await import("/runtime/base/state-atom.js");
+  const { createStateAtom, invalidation } = await import("/runtime/base/state-atom.js");
   const first = document.createElement("button");
   const second = document.createElement("button");
   document.body.append(first, second);
@@ -345,6 +347,7 @@ test("what the card shows follows it as it opens, hangs from another control and
       entryPlace: () => null,
     },
     inventoryAtom: inventoryAtom.atom,
+    marginDrawn: invalidation(),
     controlFor: (get) => get(controlAtom.atom),
     renderMarginThread: () => [],
     placedAt: () => undefined,
@@ -377,7 +380,7 @@ test("what the card shows follows it as it opens, hangs from another control and
 test("the entry under an opening card offers the step into it", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
-  const { createStateAtom } = await import("/runtime/base/state-atom.js");
+  const { createStateAtom, invalidation } = await import("/runtime/base/state-atom.js");
   const { focusDestination } = await import("/runtime/dom/focus.js");
   const control = document.createElement("button");
   document.body.append(control);
@@ -400,6 +403,7 @@ test("the entry under an opening card offers the step into it", async (t) => {
       entryPlace: () => null,
     },
     inventoryAtom: inventoryAtom.atom,
+    marginDrawn: invalidation(),
     controlFor: () => control,
     // The thread the card draws, with a stop of its own.
     renderMarginThread: (host) => {
@@ -441,7 +445,7 @@ test("the entry under an opening card offers the step into it", async (t) => {
 test("a card opened again as the last one fades offers the step into it once shown", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
-  const { createStateAtom } = await import("/runtime/base/state-atom.js");
+  const { createStateAtom, invalidation } = await import("/runtime/base/state-atom.js");
   const { focusDestination } = await import("/runtime/dom/focus.js");
   const control = document.createElement("button");
   document.body.append(control);
@@ -465,6 +469,7 @@ test("a card opened again as the last one fades offers the step into it once sho
       entryPlace: () => null,
     },
     inventoryAtom: inventoryAtom.atom,
+    marginDrawn: invalidation(),
     controlFor: (get) => get(controlAtom.atom),
     renderMarginThread: (host) => {
       host.replaceChildren(document.createElement("button"));

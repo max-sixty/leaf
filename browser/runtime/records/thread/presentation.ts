@@ -100,8 +100,7 @@ export function createThreadPresentation({
   continueThread,
   returnToPage,
   threadAt,
-  travelling,
-  cardThread,
+  travellingTo,
   marginCommitted,
   read,
   onPrimaryChange,
@@ -124,8 +123,7 @@ export function createThreadPresentation({
   continueThread: Parameters<typeof holdReplyCompositions>[1];
   returnToPage: ReturnType<typeof createThreadDestinations>["returnToPage"];
   threadAt: (node: Element) => string | null;
-  travelling: () => boolean;
-  cardThread: () => string | null;
+  travellingTo: (id: string) => boolean;
   marginCommitted: () => unknown;
   read: Pick<ReturnType<typeof createReadTracking>, "begin" | "present" | "abort">;
   onPrimaryChange?: () => void;
@@ -233,8 +231,7 @@ export function createThreadPresentation({
       // drawing it (records/thread/focus.js, `holdThreadPlace`).
       const restorePlace = holdThreadPlace(openThread, {
         threadAt,
-        travelling,
-        cardThread,
+        travellingTo,
         seated: (id) => Boolean(surfaceFocusTarget(readAtom, id, { part: "thread" })),
       });
       replyHold = holdReplyCompositions(threads, continueThread);

@@ -24,9 +24,8 @@ import { inChrome } from "../../base/ui-marks.js";
 
 
 // Paint each unit's origin mark, through each origin attribute's writer
-// (lib/keeps.js, `keepsOnEach`), and return every element that wears one or just lost
-// one. A widget in Leaf's chrome, as one in a thread's message is, wears no user or
-// reported mark.
+// (lib/keeps.js, `keepsOnEach`). A widget in Leaf's chrome, as one in a thread's
+// message is, wears no user or reported mark.
 function paintStateOrigins(
   origins                                                             ,
   paint                                                ,
@@ -41,11 +40,9 @@ function paintStateOrigins(
     if (!target || (origin !== "restated" && inChrome(target))) continue;
     wearing[origin].set(target, "1");
   }
-  return [
-    ...paint.restated(wearing.restated),
-    ...paint.user(wearing.user),
-    ...paint.reported(wearing.reported),
-  ];
+  paint.restated(wearing.restated);
+  paint.user(wearing.user);
+  paint.reported(wearing.reported);
 }
 
 const answered = selectPart((root) => root.authoritative !== null).atom;

@@ -22,15 +22,11 @@ const presentation = createPresentationCoordinator({
 });
 presentation.seal(presentation.begin());
 
-// Fixed order of document-wide presentation stages: document readers hear DOM changes
-// (`presentDocument`), projection paints origin marks over widgets, threads resolve
-// passages and commit seats, and annotations measure those targets.
-const DOCUMENT_STAGES = [
-  "document:readers",
-  "projection:chrome",
-  "thread",
-  "annotations",
-]         ;
+// The order of the document-wide stages that depend on one another: document readers
+// hear DOM changes (`presentDocument`), threads resolve passages and commit seats, and
+// annotations measure those targets. A stage no other stage reads, such as
+// `projection:chrome`, stays off this list and paints after these (`createDocumentPass`).
+const DOCUMENT_STAGES = ["document:readers", "thread", "annotations"]         ;
 
 const documentPass = createDocumentPass({
   stages: DOCUMENT_STAGES,

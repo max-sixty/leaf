@@ -7,7 +7,9 @@ import test from "node:test";
 import {
   applicationRegionsPresented,
   applicationState,
+  documentPresented,
   documentStage,
+  presentDocumentReaders,
   selectPart,
   whenApplicationPresented,
 } from "/runtime/state/semantic-state.js";
@@ -105,13 +107,14 @@ test("a change to the reading while a paint waits ends that paint, and the next 
 
 const turn = () => new Promise((resolve) => globalThis.setImmediate(resolve));
 
-// The thread pass is an Effect that waits, and a write can reach what it reads while it
-// waits from a stage after it in the same pass, or from a microtask a stage before it
-// queued: the waiting paint ends there and commits nothing, and the paint after it
-// commits the reading as it stands.
-for (const [writer, writes] of [
+// A stage's Effect paint can wait on work. While it waits, a later stage in the same
+// pass, or a microtask an earlier stage queued, can write to what it reads. The waiting
+// paint then ends without committing, and the next paint commits the reading as it
+// stands.
+for (const [writer, waitingRegion, writes] of [
   [
     "a later stage in the same pass",
+    "thread",
     (/** @type {any} */ x) => ({
       region: "annotations",
       paint: () => {
@@ -121,8 +124,9 @@ for (const [writer, writes] of [
   ],
   [
     "a microtask an earlier stage queued",
+    "annotations",
     (/** @type {any} */ x) => ({
-      region: "projection:chrome",
+      region: "thread",
       paint: () => {
         queueMicrotask(() => {
           if (x.peek() === "old") x.set("new");
@@ -136,8 +140,8 @@ for (const [writer, writes] of [
     const x = createStateAtom("old");
     const committed = [];
     let release = () => {};
-    const thread = documentStage({
-      region: "thread",
+    const waiting = documentStage({
+      region: waitingRegion,
       reading: (get) => ({ x: get(x.atom) }),
       paint: (value) =>
         Effect.gen(function* () {
@@ -147,13 +151,13 @@ for (const [writer, writes] of [
         }),
     });
     const other = documentStage({ reading: () => ({}), ...writes(x) });
-    void thread.present();
+    void waiting.present();
     void other.present();
     await whenApplicationPresented();
     release();
     await turn();
     await whenApplicationPresented();
-    thread.disconnect();
+    waiting.disconnect();
     other.disconnect();
     assert.deepEqual(committed, ["new"]);
   });
@@ -223,16 +227,8 @@ for (const when of ["before", "after"])
   });
 
 test("document stages run in fixed order even when an intermediary stage is idle", async () => {
-  let dom = "old";
+  const before = documentPresented();
   const seen = [];
-  const projection = documentStage({
-    region: "projection:chrome",
-    reading: () => ({}),
-    paint: () => {
-      dom = "projected";
-      seen.push("projection:chrome");
-    },
-  });
   const thread = documentStage({
     region: "thread",
     reading: () => ({}),
@@ -246,19 +242,18 @@ test("document stages run in fixed order even when an intermediary stage is idle
     region: "annotations",
     reading: () => ({}),
     paint: () => {
-      seen.push(`annotations:${dom}`);
+      seen.push(`annotations:${documentPresented() - before}`);
     },
   });
   // Claim downstream before upstream while the intermediary `thread` is idle.
   void annotations.present();
-  await projection.present();
-  projection.disconnect();
+  await presentDocumentReaders();
   thread.disconnect();
   annotations.disconnect();
   assert.deepEqual(
     seen,
-    ["projection:chrome", "annotations:projected"],
-    "annotations runs after projection:chrome even when thread did not claim",
+    ["annotations:1"],
+    "annotations runs after document:readers even when thread did not claim",
   );
 });
 

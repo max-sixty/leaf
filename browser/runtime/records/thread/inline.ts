@@ -14,12 +14,7 @@
    among the open ones until they finish, and one they write in inside the disclosure
    stays there, so the box they type in never moves out from under them.
    Rejected: folding each resolved thread to a summary of its own, which repeated
-   "Resolved" once per thread and named none of them.
-
-   A newly resolved card gives its old room back through foldBlock before moving into
-   the disclosure. Its semantic placement and focus change at once; its outgoing pixels
-   are inert. Opening the disclosure, undo or refusal ends that fold immediately. HeldNews
-   still decides when a passive settlement may move the reader. */
+   "Resolved" once per thread and named none of them. */
 import { setChildren } from "../../dom/dom-children.js";
 import { generatedElement } from "../../dom/widget-elements.js";
 import { keepsText } from "../../lib/keeps.js";
@@ -32,7 +27,6 @@ import { landSent } from "./landing.js";
 import { repliesTo } from "./replies.js";
 import { threadStateAtom } from "./state.js";
 import { passOn } from "../../dom/user-intent.js";
-import { foldBlock } from "../../dom/motion.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import { runtimeAtoms } from "../../state/context.js";
 import type { AtomRead } from "../../base/state-atom.js";
@@ -79,11 +73,6 @@ type SeatShowing = {
   surface?: string;
 };
 type SeatBatch = { seats: Map<ThreadSeat, ReturnType<typeof holdFocus>> };
-type SeatFold = {
-  node: HTMLDivElement;
-  view: ThreadView;
-  played: ReturnType<typeof foldBlock>;
-};
 const seats = new WeakMap<Element, ThreadSeat>();
 const activeSeats = new Set<ThreadSeat>();
 const EMPTY: SeatReading = Object.freeze({
@@ -103,17 +92,13 @@ class ResolvedThreads {
   #count = new Text();
   #names = new Text();
 
-  constructor(opened: () => void) {
+  constructor() {
     this.node.className = "lf-resolved-threads lf-ui";
     this.node.dataset.lfRuntime = ""; // readings/passages.js, leafSurface
     generatedElement(this.node);
     this.node.dataset.lfOffer = "";
     this.summary.className = "lf-resolved-summary lf-disclosure-marker";
     this.summary.append("Resolved · ", this.#count, this.#names);
-    // Native disclosure opens at the attribute checkpoint, before paint.
-    new MutationObserver(() => {
-      if (this.node.open) opened();
-    }).observe(this.node, { attributeFilter: ["open"] });
   }
 
   present(threads: readonly ThreadViewModel[], nodes: readonly Node[]) {
@@ -132,9 +117,7 @@ class ThreadSeat {
 
   #views: Map<string, ThreadView> = new Map();
   #resolved: ResolvedThreads | null = null;
-  #folding: Map<string, SeatFold> = new Map();
   #settled = new Set();
-  #place = () => {};
   #model: SeatReading = EMPTY;
   #shown: SeatShowing = EMPTY;
   #committed: SeatReading = EMPTY;
@@ -176,10 +159,7 @@ class ThreadSeat {
     );
     const gathered =
       this.#resolved && currentLocationIn(readAtom, this.#resolved.summary)
-        ? [
-            ...[...this.#resolved.node.children].slice(1),
-            ...[...this.#folding.values()].map(({ node }) => node),
-          ]
+        ? [...this.#resolved.node.children].slice(1)
         : [];
     this.#model = model;
     // The reading that empties a seat names no surface, and is no baseline for news.
@@ -225,29 +205,9 @@ class ThreadSeat {
         (!repliesTo(model.editing, thread.key) || this.#settled.has(thread.key)),
     );
     this.#settled = new Set(settled.map(({ key }) => key));
-    // The disclosure owns semantic placement immediately. Only the old room stays
-    // outside it while folding, inert so no outgoing control remains actionable.
     if (!settled.length) this.#resolved = null;
-    else
-      this.#resolved ??= new ResolvedThreads(() => {
-        if (!this.#folding.size) return;
-        for (const [key, fold] of this.#folding) this.#stopFold(key, fold);
-        this.present(this.#model);
-      });
-    for (const [key, fold] of this.#folding)
-      if (!settled.some((thread) => thread.key === key) || this.#resolved?.node.open)
-        this.#stopFold(key, fold);
-    const resolved = this.#resolved;
-    const departing = settled.filter((thread) => {
-      const was = prior.threads.find(({ key }) => key === thread.key);
-      return (
-        was &&
-        !was.resolved &&
-        !resolved?.node.open &&
-        this.#views.get(thread.key)?.node.parentElement === this.node
-      );
-    });
-    const priorSize = departing.length ? this.node.getBoundingClientRect().height : 0;
+    else this.#resolved ??= new ResolvedThreads();
+    const fold = this.#resolved;
     const drawn = shown.threads.map((descriptor) => {
       let view = this.#views.get(descriptor.key);
       if (!view)
@@ -255,70 +215,26 @@ class ThreadSeat {
           descriptor.key,
           (view = new ThreadView(this.#commands, descriptor)),
         );
-      const resolved = settled.includes(descriptor);
       view.present(descriptor);
-      view.setFoldedInto(
-        resolved ? (this.#resolved?.node ?? null) : null,
-        this.#folding.get(descriptor.key)?.played?.finished ?? null,
-      );
-      if (departing.includes(descriptor)) {
-        view.node.inert = true;
-        this.#folding.set(descriptor.key, { node: view.node, view, played: null });
-      }
       return { descriptor, view };
     });
-    const place = () => {
-      const nodes: Node[] = drawn.flatMap(({ descriptor: thread, view }) =>
-        !settled.includes(thread) || this.#folding.has(thread.key) ? [view.node] : [],
+    const nodes: Node[] = drawn.flatMap(({ descriptor: thread, view }) =>
+      settled.includes(thread) ? [] : [view.node],
+    );
+    if (fold) {
+      fold.present(
+        settled,
+        drawn
+          .filter(({ descriptor }) => settled.includes(descriptor))
+          .map(({ view }) => view.node),
       );
-      if (resolved) {
-        resolved.present(
-          settled,
-          drawn
-            .filter(
-              ({ descriptor }) =>
-                settled.includes(descriptor) && !this.#folding.has(descriptor.key),
-            )
-            .map(({ view }) => view.node),
-        );
-        nodes.push(resolved.node);
-      }
-      setChildren(this.node, foot ? [...nodes, foot] : nodes);
-    };
-    this.#place = place;
-    place();
+      nodes.push(fold.node);
+    }
+    setChildren(this.node, foot ? [...nodes, foot] : nodes);
     // What the seat drew is the baseline its held news reads the next reading against,
     // and a release it drew is shown once its views' draws commit (thread-card.js,
     // `committed`).
     candidate?.commit(Promise.all(drawn.map(({ view }) => view.committed())));
-    let immediate = false;
-    for (const [key, retirement] of this.#folding) {
-      if (retirement.played) continue;
-      const played = foldBlock(retirement.node, { container: this.node, priorSize });
-      if (!played) {
-        this.#folding.delete(key);
-        retirement.node.inert = false;
-        immediate = true;
-        continue;
-      }
-      retirement.played = played;
-      retirement.view.setFoldedInto(resolved?.node ?? null, played.finished);
-      played.finished.then(
-        () => {
-          if (this.#folding.get(key) !== retirement) return;
-          this.#folding.delete(key);
-          // Only pixels finish here; the model and focus already reached their final
-          // state. Place the retained nodes without repainting or taking a new reading
-          // position from the outgoing card's temporarily restored intrinsic size.
-          played.cancel();
-          retirement.node.inert = false;
-          this.#place();
-        },
-        () => {},
-      );
-    }
-    if (immediate) place();
-    const fold = this.#resolved;
     this.#connected ||= this.node.isConnected;
     // The seat's own box gives way to the thread its message started, and the user is
     // on that thread, where any send leaves them (`landSent`). A disclosure the user was
@@ -336,36 +252,24 @@ class ThreadSeat {
       // reopened out of it keeps them, as its card hands their place across its own
       // render.
       const now = focused(readAtom);
-      const foldedThread =
-        fold &&
-        stoodIn &&
-        (fold.node.contains(stoodIn.node) ||
-          [...this.#folding.values()].some(({ node }) => node === stoodIn.node))
-          ? stoodIn
-          : null;
       if (
         fold &&
-        foldedThread &&
+        stoodIn &&
+        fold.node.contains(stoodIn.node) &&
         !fold.node.open &&
         (!now ||
           now === document.body ||
-          currentLocationIn(readAtom, foldedThread.node) ||
+          currentLocationIn(readAtom, stoodIn.node) ||
           (currentLocationIn(readAtom, fold.node) && now !== fold.summary))
       ) {
         focusDestination(fold.summary, "return");
-        passOn(foldedThread.node, fold.summary);
+        passOn(stoodIn.node, fold.summary);
       }
     };
     if (started) void started.committed().then(land);
     else land();
     if (!batch) this.commit();
     return drawn;
-  }
-
-  #stopFold(key: string, { node, played }: SeatFold) {
-    this.#folding.delete(key);
-    node.inert = false;
-    played?.cancel();
   }
 
   commit() {
@@ -387,7 +291,6 @@ class ThreadSeat {
   prune() {
     if (!this.#connected || this.node.isConnected) return false;
     this.#held?.dispose();
-    for (const [key, fold] of this.#folding) this.#stopFold(key, fold);
     for (const view of this.#views.values()) view.dispose();
     this.#views.clear();
     return true;

@@ -3833,7 +3833,7 @@
   };
   const effectProperties = forTask(animationProperties);
   // Reflow belongs to the layout the size animation started in. Its final task may
-  // move the folded box into a closed disclosure before this paint is judged.
+  // reparent or hide the folded box before this paint is judged.
   const inFlow = (element, at) => {
     const style = paintAt(element, at);
     return (

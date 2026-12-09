@@ -18,9 +18,8 @@
    worth of page closing, short enough that the act still reads as having happened at
    the press: a board card's move uses `--lf-motion-mark` over a card's width, and this
    is a taller distance travelled by the whole column below it. A decided suggestion's
-   retired slot, a resolved inline thread and a message leaving a thread fold over it, a
-   frame returns from its editor to its shorter reading over it, and a picture's zoom
-   (runtime/records/media.js) takes the same time. */
+   retired slot folds over it, a frame returns from its editor to its shorter reading
+   over it, and a picture's zoom (runtime/records/media.js) takes the same time. */
 @property --lf-motion-fold {
   syntax: "<time>";
   inherits: true;

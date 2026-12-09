@@ -173,7 +173,6 @@ import { dragHeld } from "../dom/widget-elements.js";
 import { backgroundFlash } from "../dom/motion.js";
 import {
   commentDraft,
-  loadDraft,
   PAGE_DRAFT,
   replyContext,
   rewriteContext,
@@ -591,9 +590,8 @@ export function createUndo({
       if (accepted) {
         notice(`Undone: ${taken}`, { holds: true });
         // The answer brings the reading that holds the withdrawal, in which a
-        // comment's thread is gone unless something stands on the comment. A whole
-        // replacement text comes back only to a draft holding no words (the header).
-        if (written && !(written.whole && loadDraft(written.ctx)?.text))
+        // comment's thread is gone unless something stands on the comment.
+        if (written)
           giveBackWords(
             written.ctx,
             written.text,
@@ -601,6 +599,7 @@ export function createUndo({
             written.under && !threadNamed(event.id, readAtom(threadStateAtom))
               ? written.under
               : null,
+            written.whole,
           );
         if (event.attempt) gestures.delete(event.attempt);
       }

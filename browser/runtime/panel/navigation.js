@@ -58,8 +58,7 @@ import { pageSelection } from "../annotations/composing/capture.js";
 import { blockAt, inPage, layoutBox } from "../readings/passages.js";
 import { readingBlock } from "../readings/reading-place.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
-import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
-import { threadIn } from "../records/thread/focus.js";
+import { THREAD } from "../records/thread/selectors.js";
 import { readAtom } from "../base/state-atom.js";
 import {
   NO_OPEN_THREADS,
@@ -132,8 +131,8 @@ function walkStops()        {
 function currentStop({ keys, drafts }       , origin                   ) {
   for (const context of drafts.keys()) if (standsOnDraft(context)) return context;
   if (origin?.kind !== "current-location") return null;
-  const id = drawnThreadId(threadIn(origin.node));
-  return id !== null && keys.includes(id) ? id : null;
+  const id = origin.thread;
+  return id != null && keys.includes(id) ? id : null;
 }
 
 // What a position names its list: by its stops' noun where they are all of one kind,

@@ -187,18 +187,21 @@ export async function replyDestination(
 // owner that put them on a drawn node meanwhile, as a list keeping its rows does, has
 // placed them already, and a travel taking them to the thread lands them itself
 // (features/anchor-travel.js, `travellingTo`), as when a press on a closed file's marker opens
-// the file and the thread leaves the marker for a seat beside its line. The user asked
-// for nothing, so no scroller moves and no tab or disclosure they left closed opens: a
-// thread whose passage the page now hides opens in the floating panel.
+// the file and the thread leaves the marker for a seat beside its line. A seat the pass
+// drew the thread in is brought into view (`seated`), as when a patch returns the thread
+// to a line far down its diff. Elsewhere the user asked for nothing, so no scroller
+// moves and no tab or disclosure they left closed opens: a thread whose passage the
+// page now hides opens in the floating panel.
 async function threadDestination(
   id        ,
   open            ,
   may            ,
   travellingTo                         ,
+  seated                         ,
 ) {
   const at = focused(readAtom);
   if (travellingTo(id) || (at && at !== document.body && drawn(at))) return null;
-  const shown = await open(id, { part: "thread", scroll: false, intent: may });
+  const shown = await open(id, { part: "thread", scroll: seated(id), intent: may });
   return shown instanceof Element && focused(readAtom) === shown && may()
     ? shown
     : null;
@@ -217,8 +220,10 @@ export function holdThreadPlace(
   open            ,
   {
     threadAt,
+    seated,
     travellingTo,
   }
+
 
 
    ,
@@ -251,7 +256,7 @@ export function holdThreadPlace(
         carried.add(node);
         const control = destination
           ? await replyDestination(id, open, intent, { destination })
-          : await threadDestination(id, open, may, travellingTo);
+          : await threadDestination(id, open, may, travellingTo, seated);
         // The row itself came along (replies.js), so it is the user's box still.
         if (control === node) carried.delete(node);
         return control;

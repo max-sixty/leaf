@@ -16,7 +16,6 @@ import { annotationMode, offlineInteractive, runtimeAtoms } from "./state/contex
 import {
   applicationState,
   setPresentationFailureReporter,
-  whenApplicationRegionsPresented,
   presentDocument,
   regionPresenter,
 } from "./state/semantic-state.js";
@@ -659,22 +658,16 @@ function createApplication({
         await receiveState(state).catch((error) =>
           reportCarried(error, "state in refused event response"),
         );
-      let dependents: ReturnType<typeof ledger.refuse> = [];
-      await installedState.runSerialized(async () => {
-        dependents = ledger.refuse(entry);
-        const prepared = invalidateDom();
-        // The refused entry leaves once the regions that draw a refusal have committed
-        // the reading that restores the page.
-        void whenApplicationRegionsPresented([
-          "projection:chrome",
-          "thread",
-          "obligations",
-        ])
-          .then(() => ledger.release(entry))
-          .catch((error) => reportCarried(error, "rejected event presentation"));
-        await prepared;
+      return installedState.runSerialized(async () => {
+        const dependents = ledger.refuse(entry);
+        await invalidateDom().finally(() =>
+          applicationState.markDrawn([
+            entry.event.attempt,
+            ...dependents.map(({ attempt }) => attempt),
+          ]),
+        );
+        return dependents;
       });
-      return dependents;
     },
     settlementChanged: (entry, accepted) => {
       // A reading can log the attempt before its POST answers. In that ordering the

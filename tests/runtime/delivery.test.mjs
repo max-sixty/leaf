@@ -73,10 +73,7 @@ function setupDelivery(t) {
     window.happyDOM.cancelAsync();
     runtime.keyRefused = false;
     const remaining = applicationState.peek().unresolved;
-    for (const entry of remaining) {
-      applicationState.refuse(entry.event.attempt);
-      ledger.release(entry);
-    }
+    for (const entry of remaining) applicationState.refuse(entry.event.attempt);
   });
   return { ledger, delivery, applied, rejected, settled };
 }

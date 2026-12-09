@@ -21,7 +21,6 @@ export const updateObligation = (
   subject: ServedWorkflow["subject"],
   thread: string | null,
   message: string | null,
-  nextActor: "user" | "agent",
 ) => ({
   id: `update:${source}`,
   source: { kind: "update" as const, id: source, subject },
@@ -30,7 +29,7 @@ export const updateObligation = (
   prompt: { text: null, target: subject.id },
   answer: null,
   end: null,
-  ...on(nextActor),
+  ...on("agent"),
   seen: false,
   workflow: null,
 });

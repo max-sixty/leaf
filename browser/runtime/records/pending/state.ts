@@ -8,7 +8,6 @@
 import { applicationState, readApplication } from "../../state/semantic-state.js";
 import type { Command, Event, PendingCommand } from "../../../types/domain.js";
 
-type Entry = NonNullable<ReturnType<typeof applicationState.entry>>;
 export type DeliveryHandle = {
   event: Command;
   admitted: Event | null;
@@ -64,8 +63,6 @@ export function createPendingLedger({
       const [attempt] = sending();
       return attempt ? handles.get(attempt) : null;
     },
-    release: (entry: Pick<Entry, "event">) =>
-      applicationState.release(entry.event.attempt),
     /** The gestures refused with `entry`, each answered null here. */
     refuse(
       entry: DeliveryHandle,
@@ -82,7 +79,9 @@ export function createPendingLedger({
     // A document pass drawing these logged events has run; each that carries an
     // attempt is that gesture's receipt.
     present(events: readonly Event[]) {
-      applicationState.present(events);
+      applicationState.markDrawn(
+        events.flatMap((event) => (event.attempt ? [event.attempt] : [])),
+      );
       for (const event of events)
         if (event.attempt) handles.get(event.attempt)?.resolveRead(event);
     },

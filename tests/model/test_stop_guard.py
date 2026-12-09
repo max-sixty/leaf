@@ -822,12 +822,14 @@ def test_a_hosted_turn_is_held_once_over_its_own_start(claimed, capsys):
     turn comes to answer a move the turn started, so Stop holds that turn once for
     the answer, where it would otherwise end and the host receipt the move failed."""
     record_claim(claimed, harness="embedded", app_server=os.getpid())
-    _started_move(claimed)
+    asked = _started_move(claimed)
     stop = {"hook_event_name": "Stop", "session_id": "s1"}
     hooks_model.cmd_hook("codex", stop)
     reason = json.loads(capsys.readouterr().out)["reason"]
     assert "1 acknowledged user update with no answer" in reason
     assert "lapsed" not in reason
+    # The reminder Stop named is on the record (`delivery.reminded`).
+    assert delivery_model.reminded(events_model.read_events(claimed), asked["id"])
     hooks_model.cmd_hook("codex", {**stop, "stop_hook_active": True})
     assert capsys.readouterr().out == ""
 

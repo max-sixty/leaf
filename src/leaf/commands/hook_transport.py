@@ -243,6 +243,9 @@ class PagePlan:
     `unwritable` says why this Leaf may record no pickup there, or is None
     (`event_contracts.write_refusal`). `unready` is what renewing the page's layer
     before the reading left for the agent, or None (`vendoring.renew_layer`).
+    `own_turn_holds` is whether a start of the running turn holds what it covers
+    (`activity.turn_obligations`), read once so the pickup that records the
+    reminder names what `owed` names.
     """
 
     page: Path
@@ -259,6 +262,7 @@ class PagePlan:
     preview: bool
     unwritable: Finding | None
     unready: Finding | None
+    own_turn_holds: bool = True
 
 
 def new_input(session_id: str) -> bool:
@@ -338,6 +342,9 @@ def read_plans(
                 # into a delivery an earlier Leaf wrote is no use to this one, which
                 # cannot read it.
                 redelivered = {event["id"] for event in pending}
+                own_turn_holds = (
+                    stop is None or harness.background_runs(stop) is not False
+                )
                 owed = [
                     {
                         **item,
@@ -350,11 +357,7 @@ def read_plans(
                     if "ref" in item["answer"]
                     and not reads_reference(item["answer"]["ref"])
                     else item
-                    for item in turn_obligations(
-                        state,
-                        own_turn_holds=stop is None
-                        or harness.background_runs(stop) is not False,
-                    )
+                    for item in turn_obligations(state, own_turn_holds=own_turn_holds)
                     if item["input"] not in redelivered
                 ]
                 plans.append(
@@ -384,6 +387,7 @@ def read_plans(
                         is_preview(page_dir),
                         write_refusal(page_dir),
                         unready,
+                        own_turn_holds,
                     )
                 )
         except FileNotFoundError:
@@ -523,7 +527,7 @@ def pick_up_acknowledged(
     named for (`delivery.reminded`).
     """
     from leaf.agents.presence import read_work
-    from leaf.records.activity import blocking_obligations, due_todos, in_hand
+    from leaf.records.activity import due_todos, turn_obligations
 
     for plan in plans:
         if (not plan.acknowledged and not plan.due_todos) or plan.unwritable:
@@ -548,8 +552,9 @@ def pick_up_acknowledged(
                 current = work.activity_state()
                 still_owed = {
                     item["input"]
-                    for item in blocking_obligations(current)
-                    if not in_hand(item, current)
+                    for item in turn_obligations(
+                        current, own_turn_holds=plan.own_turn_holds
+                    )
                 }
                 still_due = {todo["id"] for todo in due_todos(current)}
                 by_id = {event["id"]: event for event in page.events}

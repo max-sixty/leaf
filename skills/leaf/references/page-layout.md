@@ -233,7 +233,7 @@ A `table` widens only to what its columns need, up to that width; breakout follo
 "Document flow" above, and `page-authoring.md`, "Markup", covers sideways table
 scrolling.
 
-`data-height` on `lf-chart` or `lf-diagram` sets its drawing's height in CSS pixels.
+A widget that takes `data-height` says in its instructions what the height sets.
 
 ## The rail and the margin
 

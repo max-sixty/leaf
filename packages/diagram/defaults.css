@@ -15,10 +15,11 @@ lf-diagram {
   --pele-accent: var(--lf-accent);
   --pele-font: var(--lf-sans);
   --pele-font-mono: var(--lf-mono);
+  /* The authored `data-height`, which the drawing keeps as its least height (below). */
+  --lf-diagram-reserved: attr(data-height px, 0px);
 }
 /* Where the runtime runs, an authored `data-height` holds the diagram's box from first
- * paint until its seat marks it drawn, so nothing below it moves as it draws; the
- * drawing then keeps that height as its least (`--lf-diagram-reserved`, below). Paper
+ * paint until its seat marks it drawn, so nothing below it moves as it draws. Paper
  * lays it out as it stands. */
 @media screen {
   html[data-lf-interactive]

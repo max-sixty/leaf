@@ -308,14 +308,11 @@ export const Diagram = Html.component({
     Drawn: ($) => ($.model.drawn ? $ : $.evolve({ drawn: true })),
     ClickedNode: ($, { id }) => $.emit(DiagramEvent["lf-node-click"]({ id })),
   },
-  view: (h) => {
-    const reserved = Number(h.props.attrs?.["data-height"]);
-    return h.div
+  view: (h) =>
+    h.div
       .class("lf-diagram-drawing")
       .attr("data-lf-gen", "1")
-      .style(reserved > 0 ? { "--lf-diagram-reserved": `${reserved}px` } : {})
-      .onMount(Paint({ source: sourceOf(h.props.value) }));
-  },
+      .onMount(Paint({ source: sourceOf(h.props.value) })),
 });
 
 export default defineWidget("lf-diagram", Diagram);

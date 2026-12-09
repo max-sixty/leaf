@@ -15,8 +15,7 @@ from `Effect-TS/effect` as `browser/AGENTS.md`, "Renderers", says a request goes
 delete the local seam once released:
 
 - **`dom.js`**: HTML5 MathML namespace creation (`MATHML`, `inMath`, `fits`,
-  `definitionURL`) and minimal `replaceData` text updates preserving selections. The
-  live-DOM equality guard in `setAttr` goes with a Leaf change instead (its ledger entry).
+  `definitionURL`) and minimal `replaceData` text updates preserving selections.
 - **`sharedRun.js` & `kernel.js`**: `byBound` WeakMap for `tree.drawn`, `dirty.byPath`
   for `renderAbove()` so lookups stay `O(depth)` instead of scanning every reader/dirty
   node, and `born.length = from` in `settle()` so settled lazy children do not retain

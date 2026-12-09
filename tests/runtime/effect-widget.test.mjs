@@ -33,6 +33,7 @@ import {
   declare,
   drawAuthored,
   drawSource,
+  viewsOf,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
@@ -2262,6 +2263,77 @@ test("unmounting a widget cancels a pending focus hold so focus placed elsewhere
   } finally {
     mountedTree.close();
     elsewhere.remove();
+  }
+});
+
+const ViewerMessage = UiSchema.TaggedEnum({ Hid: {} });
+
+// A views widget that shows its `activeView` prop, draws its authored members, and
+// makes its own button inert when the button is pressed, as a deck makes a card it
+// leaves inert.
+const Viewer = Html.component({
+  name: "Viewer",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({ hid: Schema.Boolean }),
+  message: ViewerMessage,
+}).make({
+  init: () => ({ hid: false }),
+  update: { Hid: ($) => $.evolve({ hid: true }) },
+  view: (h, model) =>
+    h.div.children(
+      h.output.children(String(h.props.activeView ?? "none")),
+      h.button
+        .attr("type", "button")
+        .attr("inert", model.hid ? "" : undefined)
+        .on("click", ViewerMessage.Hid())
+        .children("Hide"),
+      drawAuthored(h, h.props.children ?? []),
+    ),
+});
+
+async function viewer() {
+  const tag = registerWidget(`lf-effect-${++tags}`, Viewer, {
+    decl: { views: { members: "section" } },
+  });
+  const id = `viewer-${tags}`;
+  const mountedTree = mountMarkup(
+    `<${tag} id="${id}"><section id="${id}-a">A</section><section id="${id}-b">B</section></${tag}>`,
+  );
+  await whenApplicationPresented();
+  await settled();
+  const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
+  return { el, id, close: mountedTree.close };
+}
+
+test("a views widget told to show no view receives activeView null, not its opening view", async () => {
+  const { el, id, close } = await viewer();
+  try {
+    assert.equal(shown(el), `${id}-a`);
+    viewsOf(el).show(null, el.querySelector(`#${id}-a`));
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(shown(el), "none");
+  } finally {
+    close();
+  }
+});
+
+test("a views widget's own redraw after it shows the view it opened on never lends its host a tab stop", async () => {
+  const { el, id, close } = await viewer();
+  try {
+    // Showing the view the widget already opens on recomputes an equal snapshot.
+    viewsOf(el).show(el.querySelector(`#${id}-a`));
+    await whenApplicationPresented();
+    await settled();
+    const button = /** @type {HTMLButtonElement} */ (el.querySelector("button"));
+    button.focus();
+    button.click();
+    await settled();
+    assert.equal(button.inert, true);
+    assert.notEqual(document.activeElement, el);
+    assert.equal(el.hasAttribute("tabindex"), false);
+  } finally {
+    close();
   }
 });
 

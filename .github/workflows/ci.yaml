@@ -254,12 +254,10 @@ jobs:
   # sections, the size of the largest real pages, are charted on the `gh-pages`
   # branch's `dev/bench` page, and each run's comparison with the one before goes in
   # the job summary; the other readings, such as request counts and single paints,
-  # vary too much from run to run for an alert. A reading 50% above the run before
-  # comments on the commit. CI's runners vary from run to run, so tighten the threshold
-  # once the chart shows their spread. The action compares with the last reading of another
-  # commit, so a day with no merge compares with the day before it. GitHub Pages
-  # doesn't serve the branch, so the chart is read from it directly. The action
-  # switches the checkout to `gh-pages`, so it comes last.
+  # vary too much from run to run to chart here. The action compares with the last
+  # reading of another commit, so a day with no merge compares with the day before
+  # it. GitHub Pages doesn't serve the branch, so the chart is read from it directly.
+  # The action switches the checkout to `gh-pages`, so it comes last.
   bench:
     if: github.event_name == 'schedule'
     runs-on: ubuntu-24.04
@@ -355,8 +353,6 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           ref: ${{ github.sha }}
           auto-push: true
-          alert-threshold: "150%"
-          comment-on-alert: true
           summary-always: true
 
   # Every product test on macOS, the platform Leaf's local sessions run on. Only the

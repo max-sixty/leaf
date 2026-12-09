@@ -9,7 +9,7 @@
    A widget's authored children stand inside the `[data-lf-authored]` container its own
    view drew, or directly in `<tag>` where the view places them without one. */
 import { composedParentNode } from "../lib/shadow-tree.js";
-import { isWidgetHost } from "./ui-marks.js";
+import { AUTHORED, isWidgetHost } from "./ui-marks.js";
 
 /** The widget whose view drew `node`, or null where no widget's view did. */
 export function drawingWidget(node      )                 {
@@ -18,31 +18,31 @@ export function drawingWidget(node      )                 {
   return null;
 }
 
-const findAuthoredContainer = (parent         , root         )                 => {
-  for (const child of parent.children) {
-    if (child.classList.contains("lf-ui")) continue;
+// A container stands in `root`'s own drawing where no `.lf-ui` chrome or nested widget
+// host stands between them, nor an authored child of `root` itself (e.g. `<lf-part>`
+// inside `<lf-parts>`), which isn't a generated wrapper.
+const drawnBy = (container         , root         )          => {
+  if (container.classList.contains("lf-ui")) return false;
+  for (let at = container.parentElement; at && at !== root; at = at.parentElement) {
+    if (at.classList.contains("lf-ui") || isWidgetHost(at)) return false;
     if (
-      child.hasAttribute("data-lf-authored") &&
-      child.getAttribute("data-lf-authored") !== "text"
+      at.parentElement === root &&
+      !at.hasAttribute("data-lf-gen") &&
+      "lfSourceNode" in at
     )
-      return child;
-    if (isWidgetHost(child)) continue;
-    // Skip authored subtrees directly under `root` (e.g. `<lf-part>` inside `<lf-parts>`):
-    // only descend into generated wrappers or unmarked containers without `lfSourceNode`.
-    if (
-      parent !== root ||
-      child.hasAttribute("data-lf-gen") ||
-      !("lfSourceNode" in child)
-    ) {
-      const found = findAuthoredContainer(child, root);
-      if (found) return found;
-    }
+      return false;
   }
-  return null;
+  return true;
 };
 
 /** Where `element`'s authored children stand: the `[data-lf-authored]` container its own
- *  view drew, else `element` itself. */
+ *  view drew, else `element` itself. The browser's query finds the candidates, so a
+ *  drawing as large as the page, such as a long document's lines, costs no script per
+ *  element it holds. */
 export function authoredHolder(element         )          {
-  return findAuthoredContainer(element, element) ?? element;
+  for (const container of element.querySelectorAll(
+    `[${AUTHORED}]:not([${AUTHORED}="text"])`,
+  ))
+    if (drawnBy(container, element)) return container;
+  return element;
 }

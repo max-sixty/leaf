@@ -36,12 +36,13 @@ tag in its values:
   offers (`nextPress` in `render-checks/widgets.js`), typing made-up words into a
   field, and finds each next control on the page as the last press left it, since a
   press can change what the next finds, as a confirm that replaces its buttons does.
-  Each press's event is refused here (`scheme.answer_presses`), so the page changes
-  only as far as the widget changes itself: a control that only the server's reading
-  of a press would draw is not reached, and neither is a sequence the author has in
-  mind, such as a press, Undo, then an answer. A press runs the widget's own code, the
-  same in either Layout, so the pass runs on the column page alone, after the other
-  readings, since it changes the page.
+  Each press's event is refused here, and a press that would take the page elsewhere
+  is held (`scheme.answer_presses`), so the page changes only as far as the widget
+  changes itself: a control that only the server's reading of a press would draw is
+  not reached, and neither is a sequence the author has in mind, such as a press,
+  Undo, then an answer. A press runs the widget's own code, the same in either Layout,
+  so the pass runs on the column page alone, after the other readings, since it
+  changes the page.
 - `shows-context-keys`: a command that declares context keys, the aliases a widget
   offers for pressing a control from elsewhere, also declares a `bindingBadge`, so the
   page shows the key it adds (`../../../../skills/leaf/references/extending-leaf.md`, "Commands and

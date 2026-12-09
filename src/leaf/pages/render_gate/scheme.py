@@ -108,9 +108,13 @@ def answer_presses(page) -> None:
     sent again; the page changes only as far as the widget changes itself. An error
     report falls through to the `answer_reports` the reading registered first.
 
-    A press that would take the page elsewhere, as a form with no submit handler does,
-    is answered with no content, which leaves the page where it stands, so the reading
-    keeps what earlier presses found and goes on pressing."""
+    A press that would take the page elsewhere, by a form, a link, history or
+    `location`, is held: the page asks before it unloads, and the reading declines,
+    which keeps the page where it stands. So the reading keeps what earlier presses
+    found and goes on pressing. The browser asks only of a page the user has touched,
+    which every press does. Left alone, Playwright accepts that question and lets the
+    page go, so the reading answers dialogs itself; it declines every other one a press
+    opens, such as a confirm, as Playwright would."""
 
     def press(route):
         event = route.request.post_data_json
@@ -119,15 +123,13 @@ def answer_presses(page) -> None:
         else:
             _refuse(route, event)
 
-    def stay(route):
-        request = route.request
-        if request.is_navigation_request() and request.frame == page.main_frame:
-            route.fulfill(status=204)
-        else:
-            route.fallback()
-
     page.route("**/api/event", press)
-    page.route("**/*", stay)
+    page.on("dialog", lambda dialog: dialog.dismiss())
+    page.evaluate(_STAY)
+
+
+# Ask to stay whenever the document would unload.
+_STAY = """() => addEventListener("beforeunload", (event) => event.preventDefault())"""
 
 
 _REFUSED = Refused("a render check records no reading")

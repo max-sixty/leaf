@@ -139,13 +139,15 @@ const Deletion = Html.component({
 export default defineWidget("lf-deletion", Deletion);
 """
 
-# A search form with no submit handler, whose Enter would take the page elsewhere.
-SEARCH = """\
+# Two ways a press can take the page elsewhere: a form with no submit handler, whose
+# Enter and Go submit it, and a Back button that goes back in history, which asks the
+# server for nothing.
+LEAVING = """\
 import { Html, Schema } from "/vendor/effect-ui.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 
-const Search = Html.component({
-  name: "Search",
+const Leaving = Html.component({
+  name: "Leaving",
   props: Schema.Struct(widgetProps),
   model: Schema.Null,
   message: Schema.Never,
@@ -153,13 +155,20 @@ const Search = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.form.children(
-      h.input.attr("aria-label", "Query").attr("name", "q"),
-      h.button.children("Go"),
+    h.div.children(
+      h.form.children(
+        h.input.attr("aria-label", "Query").attr("name", "q"),
+        h.button.children("Go"),
+      ),
+      h.button
+        .on("click", () => {
+          history.back();
+        })
+        .children("Back"),
     ),
 });
 
-export default defineWidget("lf-search", Search);
+export default defineWidget("lf-leaving", Leaving);
 """
 
 
@@ -171,22 +180,23 @@ def test_package_render_check_fails_a_control_that_throws_when_pressed(
     the control. A starter whose press records its action reports nothing, and one
     whose press calls a function that doesn't exist reports it. A press can draw the
     next control to press: the deletion's reason field stands only once Delete is
-    pressed. A press that would take the page elsewhere, as the search form's does,
-    leaves it in place, so what came before it stands and the presses after it run."""
+    pressed. A press that would take the page elsewhere, by a form or by history,
+    leaves it in place, so the deletion's finding before it stands and the starters'
+    presses after it run."""
     package = tmp_path / "package"
     made = CliRunner().invoke(
         cli_model.cli,
         ["package", "init", str(package)]
-        + ["--widget", "lf-verdict", "--widget", "lf-sound"]
-        + ["--widget", "lf-search", "--widget", "lf-deletion"],
+        + ["--widget", "lf-deletion", "--widget", "lf-leaving"]
+        + ["--widget", "lf-verdict", "--widget", "lf-sound"],
     )
     assert made.exit_code == 0, made.output
     verdict = package / "widgets/lf-verdict.js"
     verdict.write_text(
         verdict.read_text().replace("RecordAction.make(", "RecordAction.record(")
     )
-    (package / "widgets/lf-search.js").write_text(SEARCH)
     (package / "widgets/lf-deletion.js").write_text(DELETION)
+    (package / "widgets/lf-leaving.js").write_text(LEAVING)
     findings = widget_findings(browser.unwatched, package)
     assert {(f.code, f.at, f.values["control"]) for f in findings} == {
         ("press-threw", "<lf-verdict id=verdict>", "Yes"),

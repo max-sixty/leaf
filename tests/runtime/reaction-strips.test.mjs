@@ -1,16 +1,18 @@
 /* A reply's reaction strip asks for the state its press means: off for a reaction the
    user already has on the reply, on for one they don't. The choices come from the thread
    model's reading, so the strip reads the field that model writes. The reply is drawn
-   alone (transcript.js, `MessageAlone`), as a package's message part draws one, which
+   alone (`ThreadMessage`, transcript.js), as a package's message part draws one, which
    draws the strip as every surface does. */
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Atom } from "/vendor/effect-ui.js";
 import { servedThread } from "../served.mjs";
 
 const { readThreadRecords } = await import("/runtime/state/thread/model.js");
 const { messageReading } = await import("/runtime/records/thread/messages.js");
-const { MessageAlone } = await import("/runtime/records/thread/transcript.js");
+const { mountChrome } = await import("/runtime/readings/effect-root.js");
+const { ALONE, ThreadMessage } = await import("/runtime/records/thread/transcript.js");
 
 const NO_DOCUMENT = {
   registry: { $reactions: { emoji: ["👍", "👎"] } },
@@ -48,21 +50,41 @@ function reply({ liked = false } = {}) {
   const registered = [];
   const box = document.createElement("div");
   document.body.replaceChildren(box);
-  const alone = new MessageAlone(box, {
-    read: { observeMessage: () => () => {} },
-    reply: { wireInput: () => {}, actions: {} },
-    edit: { drawn: () => {} },
-    showTodo: () => {},
-    reaction: {
-      registerSurface: (_surface, picker) => {
-        registered.push(picker);
-        return { close: () => order.push("close"), toggle: () => order.push("toggle") };
+  const alone = mountChrome(
+    ThreadMessage,
+    box,
+    Atom.make({
+      message: messageReading(message, { agent: "the agent", workflows: [] }),
+      place: ALONE,
+      folded: false,
+      arrived: false,
+      standalone: true,
+      news: null,
+      commands: {
+        read: { observeMessage: () => () => {} },
+        reply: { wireInput: () => {}, actions: {} },
+        edit: {
+          land: () => {},
+          saved: () => {},
+          previous: () => null,
+          opening: () => {},
+          reveal: () => {},
+        },
+        showTodo: () => {},
+        reaction: {
+          registerSurface: (_surface, picker) => {
+            registered.push(picker);
+            return {
+              close: () => order.push("close"),
+              toggle: () => order.push("toggle"),
+            };
+          },
+          actions: { setReaction: (...args) => order.push(["send", ...args]) },
+          pressed: () => order.push("news"),
+        },
       },
-      actions: { setReaction: (...args) => order.push(["send", ...args]) },
-      pressed: () => order.push("news"),
-    },
-  });
-  alone.present(messageReading(message, { agent: "the agent", workflows: [] }), null);
+    }),
+  );
   return { alone, box, order, registered };
 }
 
@@ -76,7 +98,7 @@ test("the strip draws each reaction pressed where the user's is in force", async
     box.querySelector(`[data-lf-emoji="${emoji}"]`).getAttribute("aria-pressed");
   assert.equal(pressed("👍"), "true");
   assert.equal(pressed("👎"), "false");
-  alone.retire();
+  alone.close();
 });
 
 test("the strip registers its list with the trigger its message's head drew", async () => {
@@ -93,7 +115,7 @@ test("the strip registers its list with the trigger its message's head drew", as
   );
   registered[0].trigger.click();
   assert.deepEqual(order, ["toggle"]);
-  alone.retire();
+  alone.close();
 });
 
 test("a press sends the reaction's opposite state before closing the list and revealing held news", async () => {
@@ -103,6 +125,6 @@ test("a press sends the reaction's opposite state before closing the list and re
     box.querySelector('[data-lf-emoji="👍"]').click();
     const [, thread, message] = order[0];
     assert.deepEqual(order, [["send", thread, message, "👍", !liked], "close", "news"]);
-    alone.retire();
+    alone.close();
   }
 });

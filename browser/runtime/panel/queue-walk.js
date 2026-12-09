@@ -86,6 +86,7 @@ import {
   obligationHolding,
   placeOf,
   currentLocationOrigin,
+  locationAt,
   questionAsked,
   stepFrom,
   stepWalk,
@@ -741,11 +742,7 @@ export function createQueueWalk({
   onCurrentLocation((node, cause) => {
     if (cause === "step" || !node) return;
     const place = placeOf(readAtom, node);
-    const stop = currentLocationStop(readAtom(pageStopsAtom), {
-      node,
-      place,
-      kind: "current-location",
-    });
+    const stop = currentLocationStop(readAtom(pageStopsAtom), locationAt(node, place));
     if (stop) {
       wentTo = { key: stop.key, place: stop.place };
       return;
@@ -776,19 +773,10 @@ export function createQueueWalk({
       const kept = last.key ? list.find((stop) => stop.key === last.key) : null;
       if (kept) {
         const at = kept.place && under(kept.place, within) ? kept.place : within;
-        return walk(
-          1,
-          within,
-          { node: at, place: at, kind: "current-location" },
-          kept.key,
-        );
+        return walk(1, within, locationAt(at), kept.key);
       }
       if (last.place?.isConnected && under(last.place, within))
-        return walk(1, within, {
-          node: last.place,
-          place: last.place,
-          kind: "current-location",
-        });
+        return walk(1, within, locationAt(last.place));
     }
     if (here.kind === "at" && under(here.place, within)) return walk(1, within, here);
     // What the user sees of the region, where they are without being on any of its
@@ -814,14 +802,7 @@ export function createQueueWalk({
     placeWith,
     arrivesAtWith,
     lists: (node                ) =>
-      Boolean(
-        node &&
-        currentLocationStop(readAtom(stopsAtom), {
-          kind: "current-location",
-          node,
-          place: node,
-        }),
-      ),
+      Boolean(node && currentLocationStop(readAtom(stopsAtom), locationAt(node))),
   });
 
   return { arriveAtItem, goToObligation, onMe, nextWithin };

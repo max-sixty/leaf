@@ -68,29 +68,28 @@ const undo = createUndo({
 const takes = () => readAtom(noticeReadingAtom);
 
 async function discard(id, text, said = "Original words") {
-  let landed = 0;
-  const editor = new editing.MessageEditor(id, {
+  const node = document.createElement("div");
+  const actions = document.createElement("span");
+  const editor = editing.attachRewriteEditor(node, actions, {
+    id,
     wireInput,
     said: () => said,
     base: () => "revision-1",
     send: () => {
       throw new Error("Discard must not send");
     },
-    land: () => (landed += 1),
-    paint: () => {},
-    committed: () => Promise.resolve(true),
+    land: () => {},
+    saved: () => {},
     previous: () => null,
     reveal: () => {},
+    onClose: ({ discard: shouldDiscard }) =>
+      editing.closeRewrite(id, { discard: shouldDiscard }),
   });
   editor.input.value = text;
   editor.input.dispatchEvent(new Event("input", { bubbles: true }));
-  editor.actions.querySelector(".lf-msg-edit-cancel").click();
+  actions.querySelector(".lf-msg-edit-cancel").click();
   editor.dispose();
   assert.equal(loadDraft(rewriteContext(id)), null);
-  // Once the draw that closes the box has committed, the user goes back up its rung,
-  // as no Edit control of a drawn message takes them.
-  await Promise.resolve();
-  assert.equal(landed, 1);
 }
 
 test("⌘Z takes a discard back while it is the newest gesture", async (t) => {
@@ -151,4 +150,39 @@ test("a discard made while no undo list is held is ordered once the list arrives
   applicationState.adopt(reading(["later", "older"]));
   assert.equal(takes().press?.command, null);
   clearDraft(rewriteContext("between"));
+});
+
+test("an unchanged rewrite survives surface release while focused and closes when unfocused", () => {
+  const id = "held-unchanged";
+  const node = document.createElement("div");
+  const actions = document.createElement("span");
+  document.body.append(node, actions);
+  editing.openRewrite(id, "surface-a", "thread-1");
+  const editor = editing.attachRewriteEditor(node, actions, {
+    id,
+    wireInput,
+    said: () => "Original words",
+    base: () => "revision-1",
+    send: () => {},
+    land: () => {},
+    saved: () => {},
+    previous: () => null,
+    reveal: () => {},
+    onClose: ({ discard: shouldDiscard }) =>
+      editing.closeRewrite(id, { discard: shouldDiscard }),
+  });
+  try {
+    editor.enter(false);
+    editing.releaseRewrite(id, "surface-a");
+    assert.equal(editing.claimReleasedRewrite(id, "surface-b"), true);
+
+    document.body.focus();
+    editing.releaseRewrite(id, "surface-b");
+    assert.equal(editing.claimReleasedRewrite(id, "surface-c"), false);
+  } finally {
+    editor.dispose();
+    editing.closeRewrite(id, { discard: true });
+    node.remove();
+    actions.remove();
+  }
 });

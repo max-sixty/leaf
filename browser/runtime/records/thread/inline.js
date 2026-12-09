@@ -276,8 +276,7 @@ class ThreadSeat {
     this.#committed = this.#model;
     const wanted = new Set(this.#shown.threads.map((thread) => thread.key));
     for (const [key, view] of this.#views) {
-      if (wanted.has(key)) view.commit();
-      else {
+      if (!wanted.has(key)) {
         view.dispose();
         this.#views.delete(key);
       }

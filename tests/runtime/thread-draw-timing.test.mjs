@@ -1,14 +1,17 @@
-/* What a thread's view keeps of a presentation its draw lands after: its messages draw a
-   microtask after their owner presents them (transcript.js), however many readings
-   arrive before that draw. */
+/* What a thread's view keeps of a presentation its draw lands after: `ThreadView`
+   (thread-card.js) draws its messages a microtask after presenting them, however many
+   readings arrive before that draw. */
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Atom } from "/vendor/effect-ui.js";
 import { servedThread } from "../served.mjs";
 
 const { readThreadRecords } = await import("/runtime/state/thread/model.js");
 const { messageReading } = await import("/runtime/records/thread/messages.js");
-const { MessageAlone } = await import("/runtime/records/thread/transcript.js");
+const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+const { mountChrome } = await import("/runtime/readings/effect-root.js");
+const { ALONE, ThreadMessage } = await import("/runtime/records/thread/transcript.js");
 const { ThreadView } = await import("/runtime/records/thread/thread-card.js");
 const { openMessageEditIn } = await import("/runtime/records/thread/message-edit.js");
 const { PAGE_PAINT_ATTRIBUTE } = await import("/runtime/base/page-paint.js");
@@ -99,25 +102,48 @@ test("Resume writing answers none where the message can no longer be rewritten",
   const [reading] = readings(said("mine", { kind: "comment", author: "user" }));
   const box = document.createElement("div");
   document.body.replaceChildren(box);
-  const alone = new MessageAlone(box, {
+  const commands = {
     read: { observeMessage: () => () => {} },
     reply: { wireInput: () => {}, actions: {} },
-    edit: { drawn: () => {} },
+    edit: {
+      land: () => {},
+      saved: () => {},
+      previous: () => null,
+      opening: () => {},
+      reveal: () => {},
+    },
     showTodo: () => {},
     reaction: { registerSurface: () => ({ close() {}, toggle() {} }), actions: {} },
+  };
+  const props = Atom.make({
+    message: { ...reading, editable: true },
+    place: ALONE,
+    folded: false,
+    arrived: false,
+    standalone: true,
+    news: null,
+    commands,
   });
-  alone.present({ ...reading, editable: true }, null);
+  const alone = mountChrome(ThreadMessage, box, props);
   await drawn();
   const opening = openMessageEditIn(box, "mine");
   // A reading that arrives before the request reaches the message's drawing takes the
   // rewrite away.
-  alone.present({ ...reading, editable: false }, null);
+  documentRuntime.registry.set(props, {
+    message: { ...reading, editable: false },
+    place: ALONE,
+    folded: false,
+    arrived: false,
+    standalone: true,
+    news: null,
+    commands,
+  });
   const settled = await Promise.race([
     opening,
     new Promise((waiting) => setTimeout(() => waiting("still waiting"), 200)),
   ]);
   assert.equal(settled, null);
-  alone.retire();
+  alone.close();
 });
 
 test("a card fits the answer a later reading brings once that reading's draw lands", async () => {

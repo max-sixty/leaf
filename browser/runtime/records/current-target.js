@@ -275,6 +275,24 @@ const threadOf = (node                ) => drawnThreadId(closestAcross(node, THR
 
 
 
+
+
+
+
+
+
+
+// A current location at `node`, standing for `place`, in the thread drawn around it.
+export const locationAt = (
+  node         ,
+  place                 = node,
+)             => ({
+  node,
+  place,
+  kind: "current-location",
+  thread: threadOf(node),
+});
+
 let cursor                                                          = IDLE;
 let nextFlightToken = 0;
 let flightHandle

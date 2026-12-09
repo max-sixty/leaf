@@ -131,7 +131,14 @@
    A fixed-height box that scrolls the rows is no answer: a scroller shows no edge until
    it is scrolled, so nothing tells the reader a row is cut off. */
 import { counted } from "../../lib/words.js";
-import { growthIsSeen, whenNone } from "../../dom/geometry.js";
+import {
+  type ClipCache,
+  growthAfterIsSeen,
+  growthIsSeen,
+  seenRect,
+  showsContents,
+  whenNone,
+} from "../../dom/geometry.js";
 import { offerAction, pressAttributes } from "../../lib/controls.js";
 import { keeps, keepsText } from "../../lib/keeps.js";
 import { Component, Effect, Html, Mount, Stream } from "/vendor/effect-ui.js";
@@ -153,7 +160,7 @@ import { pagePresented } from "../../base/page-paint.js";
 import { firstAnswer, stateApplied } from "../../readings/presentation.js";
 import { watchOwner } from "../../dom/arrivals.js";
 import { holdUserPlace } from "../../readings/user-place.js";
-import { closestAcross } from "../../lib/shadow-tree.js";
+import { closestAcross, renderedUnder } from "../../lib/shadow-tree.js";
 import { PRESS } from "../../lib/keys.js";
 import type { ThreadReading, ThreadRecord } from "./thread-card.js";
 import type { messageReading } from "./messages.js";
@@ -612,10 +619,96 @@ onCurrentLocation((node: Node | null, cause: string) => {
 });
 
 export type ThreadChange = NonNullable<ReturnType<typeof threadChange>>;
+
+/** The message element drawn for `key` directly inside `transcript`. */
+export const transcriptMessage = (transcript: Element, key: string) =>
+  transcript.querySelector<HTMLElement>(
+    `:scope > [data-lf-message="${CSS.escape(key)}"]`,
+  );
+
+const transcriptSummary = (transcript: Element, id: string) =>
+  transcript.querySelector(`:scope > [data-lf-summary-id="${CSS.escape(id)}"]`);
+
+const transcriptStep = (transcript: Element, key: string) =>
+  transcript.querySelector(`:scope > [data-lf-step="${CSS.escape(key)}"]`);
+
+/** The last visible node in `transcript` (skipping `.lf-awaited` and folded messages). */
+export const transcriptFoot = (transcript: Element) =>
+  [...transcript.children].findLast(
+    (node) => !node.matches(".lf-awaited") && showsContents(node),
+  ) ?? null;
+
+/** Whether held news would move what the reader sees of `transcript`: a changed message
+ *  or the transcript's end with growth after it in sight (unless `followed`), or a fold
+ *  coming or going over what is in sight. */
+export function transcriptNewsMoves(
+  transcript: Element,
+  {
+    news,
+    changed,
+    folds,
+    footFold,
+  }: Pick<ThreadChange, "news" | "changed" | "folds" | "footFold">,
+  { followed = null }: { followed?: Element | null } = {},
+) {
+  const clips: ClipCache = new Map();
+  const afterIsSeen = (node: Element) => {
+    if (growthAfterIsSeen(node, clips)) return true;
+    const content = [...node.children].findLast(
+      (child) => child.getBoundingClientRect().height > 0,
+    );
+    return Boolean(content && growthAfterIsSeen(content, clips));
+  };
+  return (
+    [
+      ...[...changed].flatMap((key) => [
+        transcriptStep(transcript, key),
+        transcriptMessage(transcript, key),
+      ]),
+      (news.appended || news.settled || news.working) && transcriptFoot(transcript),
+    ].some((node) => node && node !== followed && afterIsSeen(node)) ||
+    [
+      ...(footFold ? [] : folds.messages).map(
+        (key) => transcriptStep(transcript, key) ?? transcriptMessage(transcript, key),
+      ),
+      ...folds.summaries.map((id) => transcriptSummary(transcript, id)),
+    ].some((node) => node && growthIsSeen(node, clips))
+  );
+}
+
+/** Which newly added summaries cover a message the user currently holds focus in or is
+ *  reading on screen inside `container`, querying only the covered message elements. */
+function keptOpenSummaries(
+  container: Element,
+  messages: readonly Pick<MessageReading, "id" | "key">[],
+  addedSummaries: readonly ThreadReading["summaries"][number][],
+): string[] {
+  if (!addedSummaries.length) return [];
+  const transcript = container.matches(".lf-thread-transcript")
+    ? container
+    : (container.querySelector(".lf-thread-transcript") ?? container);
+  const currentLocation = focused(readAtom);
+  const clips: ClipCache = new Map();
+  const keys = new Map(messages.map(({ id, key }) => [id, key]));
+  const heldOrRead = (id: string) => {
+    const key = keys.get(id);
+    const node = key === undefined ? null : transcriptMessage(transcript, key);
+    return Boolean(
+      node &&
+      (renderedUnder(currentLocation, node) ||
+        (node.isConnected && seenRect(node, clips))),
+    );
+  };
+  return addedSummaries
+    .filter((summary) => summary.covers.some(heldOrRead))
+    .map(({ id }) => id);
+}
+
 type DrawableThread = ThreadReading & { visible?: boolean; folding?: boolean };
 export type HeldThread = Omit<DrawableThread, "settlement"> & {
   settlement: ThreadReading["settlement"] | null;
   news: NewsNotice | null;
+  keptOpen: readonly string[];
 };
 type HeldCollection = { threads: readonly HeldThread[] };
 // A surface's whole reading of its threads, and of the page they stand on: whether the
@@ -635,9 +728,10 @@ export class HeldNews {
   // The reading last drawn, the one each reading is read against; the threads it draws
   // holding news; the threads whose news the user asked to see, which the next reading
   // draws as they stand, each settled once that reading is on screen; the wait `show`
-  // gives for a thread while the draw it asked for runs; and each thread's key by its
-  // id.
+  // gives for a thread while the draw it asked for runs; each thread's key by its id;
+  // and per-thread summaries that arrived over a message the user was on or reading.
   #shown: HeldCollection | null = null;
+  #keptOpen: Map<string, Set<string>> = new Map();
   #holds: Set<string> = new Set();
   #released: Map<string, PromiseWithResolvers<void>> = new Map();
   #waiting: Map<string, Promise<unknown>> = new Map();
@@ -670,7 +764,7 @@ export class HeldNews {
     if (!read || !readingIsContinuous()) this.#forget();
     const prior = read ? this.#shown : null;
     this.#keys = new Map(reading.threads.map(({ id, key }) => [id, key]));
-    const shown = this.#draw(prior, reading);
+    const { reading: shown, keptOpen: nextKept } = this.#draw(prior, reading);
     const released = new Map(this.#released);
     // Waiting for all of the seat to go keeps news held a little longer than it needs,
     // never shorter. A hidden tab ends the reading the holds protect, so they show
@@ -689,6 +783,7 @@ export class HeldNews {
             taken.push(release);
           }
         this.#shown = read ? shown : null;
+        this.#keptOpen = read ? nextKept : new Map();
         const settle = () => {
           for (const release of taken) release.resolve();
         };
@@ -703,43 +798,73 @@ export class HeldNews {
   #draw<R extends HeldInput>(
     prior: HeldCollection | null,
     reading: R,
-  ): Omit<R, "threads"> & HeldCollection {
+  ): {
+    reading: Omit<R, "threads"> & HeldCollection;
+    keptOpen: Map<string, Set<string>>;
+  } {
     this.#holds.clear();
     const drawn = new Map(prior?.threads.map((thread) => [thread.key, thread]));
+    const nextKept = new Map<string, Set<string>>();
     const threads = reading.threads.map((thread): HeldThread => {
       const was = drawn.get(thread.key);
       // A card the reading takes off the screen, or one already leaving it, shows
       // nothing for news to move.
       const shown = thread.visible !== false && !thread.folding;
-      if (!was || !shown || this.#released.has(thread.key))
-        return { ...thread, news: null };
-      const view = this.#view(thread.key);
-      const held = threadChange(was, thread);
-      if (!held || gesturedOn(reading.gestured, thread.id) || !view?.newsMoves(held))
-        return { ...thread, news: null };
-      this.#holds.add(thread.key);
-      const notice = said(held.news);
-      const key = thread.key;
-      // What the news changes stands as drawn.
-      return {
-        ...thread.reread(withheld(was.source, thread.source)),
-        // Workflows and to-dos update in place, but the working message itself
-        // keeps its drawn presence while its arrival or departure is held.
-        working: held.news.working ? was.working : thread.working,
-        news: notice
-          ? {
-              ...notice,
-              open:
-                was.news?.open ??
-                (() => {
-                  showHeld(key);
-                  return this.#view(key)?.node ?? null;
-                }),
-            }
-          : null,
-      };
+      const view = was && shown ? this.#view(thread.key) : null;
+      let base: Omit<HeldThread, "keptOpen">;
+      if (!was || !shown || this.#released.has(thread.key)) {
+        base = { ...thread, news: null };
+      } else {
+        const held = threadChange(was, thread);
+        if (
+          !held ||
+          gesturedOn(reading.gestured, thread.id) ||
+          !view?.newsMoves(held)
+        ) {
+          base = { ...thread, news: null };
+        } else {
+          this.#holds.add(thread.key);
+          const notice = said(held.news);
+          const key = thread.key;
+          // What the news changes stands as drawn.
+          base = {
+            ...thread.reread(withheld(was.source, thread.source)),
+            // Workflows and to-dos update in place, but the working message itself
+            // keeps its drawn presence while its arrival or departure is held.
+            working: held.news.working ? was.working : thread.working,
+            news: notice
+              ? {
+                  ...notice,
+                  open:
+                    was.news?.open ??
+                    (() => {
+                      showHeld(key);
+                      return this.#view(key)?.node ?? null;
+                    }),
+                }
+              : null,
+          };
+        }
+      }
+      const present = new Set(base.summaries.map(({ id }) => id));
+      const kept = new Set(
+        [...(this.#keptOpen.get(thread.key) ?? [])].filter((id) => present.has(id)),
+      );
+      if (was && view) {
+        const priorSummaries = new Set(was.summaries.map(({ id }) => id));
+        const addedSummaries = base.summaries.filter(
+          ({ id }) => !priorSummaries.has(id),
+        );
+        for (const id of keptOpenSummaries(view.node, base.messages, addedSummaries))
+          kept.add(id);
+      }
+      if (kept.size) nextKept.set(thread.key, kept);
+      return { ...base, keptOpen: Object.freeze([...kept]) };
     });
-    return Object.freeze({ ...reading, threads: Object.freeze(threads) });
+    return {
+      reading: Object.freeze({ ...reading, threads: Object.freeze(threads) }),
+      keptOpen: nextKept,
+    };
   }
 
   // Shows what the seat holds of the thread `id`, and gives the wait for the draw that

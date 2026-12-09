@@ -20,6 +20,10 @@ import {
 export const strictRef =    (guard                                ) =>
   Schema.declare(guard).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
 
+/** Strict-reference schema for callback props and Mount/Command args. */
+export const callbackRef =                                          () =>
+  strictRef   ((value)             => typeof value === "function");
+
 /** Works around Effect: nothing tells a waiter when the draw under way commits.
  *  Wait until the current Effect UI flush commits to the DOM: a microtask, which runs
  *  once the flush under way has committed, as `afterDraw` (readings/effect-root.ts)

@@ -1,13 +1,16 @@
 /* The page's primary reader of Thread conversations: the one presentation, a
    package's or the floating panel's, that draws each thread in outlets it names
    (records/thread/presentation.js, `attachPresentation`). */
+import { Atom } from "/vendor/effect-ui.js";
 import { aborted } from "../../base/abort.js";
 import { randomId } from "../../base/ids.js";
+import { documentRuntimeFor } from "../../base/effect-runtime.js";
+import { mountChrome, type ChromeView } from "../../readings/effect-root.js";
 import { under, renderedUnder, shadowHost } from "../../lib/shadow-tree.js";
 import { ThreadView, threadReading } from "./thread-card.js";
-import { messageReading } from "./messages.js";
+import { messageReading, type MessageReading } from "./messages.js";
 import { threadAttention } from "./workflow.js";
-import { MessageAlone } from "./transcript.js";
+import { ALONE, ThreadMessage, type ThreadMessageProps } from "./transcript.js";
 import { createReplyView } from "./replies.js";
 import { keeps } from "../../lib/keeps.js";
 import { generatedElement } from "../../dom/widget-elements.js";
@@ -83,13 +86,10 @@ type PartBase = {
 };
 type MessagePart = PartBase & {
   kind: "message";
-  message: MessageAlone["handle"];
   messageKey: string;
   // The message as the pass that last placed the part read it.
-  reading: ReturnType<typeof messageReading> | null;
-  // The thread's notice of what the reader holds back, where this part says it.
-  news: HeldThread["news"] | null;
-  draw: () => Promise<unknown>;
+  reading: MessageReading | null;
+  present: (reading: MessageReading, news: HeldThread["news"] | null) => Promise<void>;
 };
 type ReplyPart = PartBase & {
   kind: "reply";
@@ -234,7 +234,7 @@ export function createPrimaryReader(
     let rewrite = rewrites.get(key);
     if (!rewrite) {
       rewrite = threadRewrites({
-        views: () => {
+        messages: () => {
           const order = shown.get(key)?.source.msgs.map((message) => message.key);
           return partsOf(key, "message")
             .toSorted(
@@ -242,12 +242,12 @@ export function createPrimaryReader(
                 (order?.indexOf(a.messageKey) ?? 0) -
                 (order?.indexOf(b.messageKey) ?? 0),
             )
-            .map((view) => view.message);
+            .flatMap((view) => (view.reading ? [view.reading] : []));
         },
-        paint: (node) =>
+        messageNode: (id) =>
           partsOf(key, "message")
-            .find((view) => view.message.node === node)
-            ?.draw(),
+            .find((view) => view.reading?.id === id)
+            ?.node.querySelector(messageWithId(id)) ?? null,
         box: () => replyOf(key),
         home: (node) => {
           const home = node?.closest(THREAD);
@@ -483,15 +483,17 @@ export function createPrimaryReader(
           if (item.kind === "message") {
             // A press on a reply's reactions is the user acting in this thread, so
             // what the reader holds of it shows with it, as in a card (thread-card.js).
-            // The part's box holds the message alone, its notice in its head.
-            const alone = new MessageAlone(node, {
+            // The part's box holds `ThreadMessage` directly, its notice in its head.
+            const partCommands = {
               ...commands,
               reaction: {
                 ...commands.reaction,
                 pressed: () => shown.get(item.key)?.news?.open(),
               },
               edit: rewritesOf(item.key).edit,
-            });
+            };
+            let mounted: ChromeView | null = null;
+            let propsAtom: Atom.Writable<ThreadMessageProps> | null = null;
             declareThreadParts(node, {
               reply: () => replyOf(item.key),
               settlement: () => null,
@@ -502,18 +504,33 @@ export function createPrimaryReader(
             const part: MessagePart = {
               kind: "message",
               node,
-              message: alone.handle,
               messageKey: item.message,
               reading: null,
-              news: null,
-              // Draws the message again, as its rewrite opens or closes, the thread's
-              // notice in its head.
-              draw() {
-                return this.reading
-                  ? alone.present(this.reading, this.news)
-                  : Promise.resolve();
+              present(reading, news) {
+                this.reading = reading;
+                const next: ThreadMessageProps = {
+                  message: reading,
+                  place: ALONE,
+                  folded: false,
+                  arrived: false,
+                  standalone: true,
+                  news,
+                  commands: partCommands,
+                };
+                if (mounted && propsAtom) {
+                  documentRuntimeFor(node.ownerDocument).registry.set(propsAtom, next);
+                  return mounted.committed();
+                }
+                propsAtom = Atom.make(next);
+                mounted = mountChrome(ThreadMessage, node, propsAtom);
+                return Promise.resolve();
               },
-              dispose: () => alone.retire(),
+              dispose() {
+                this.reading = null;
+                mounted?.close();
+                mounted = null;
+                propsAtom = null;
+              },
             };
             view = part;
           } else {
@@ -601,7 +618,6 @@ export function createPrimaryReader(
           });
         }
         view.present(reading);
-        view.commit();
         draws.push(view.committed());
       } else {
         keeps(view.node, "data-lf-thread", item.thread.id);
@@ -612,9 +628,10 @@ export function createPrimaryReader(
           selected.find((part) => part.key === item.key);
         const notice = first === item ? (news ?? null) : null;
         if (view.kind === "message") {
-          view.reading = messageModel(item.thread, view.messageKey, agent);
-          view.news = notice;
-          draws.push(view.draw());
+          draws.push(
+            view.present(messageModel(item.thread, view.messageKey, agent), notice),
+          );
+          rewrites.get(item.key)?.drawn();
         } else if (notice) {
           view.notice.set(notice);
           if (view.notice.node.parentNode !== view.node)

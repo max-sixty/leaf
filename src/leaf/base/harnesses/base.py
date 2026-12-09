@@ -283,12 +283,16 @@ class Harness:
         cannot see a turn end that runs no hook."""
         return None
 
-    def background_runs(self, payload: dict) -> bool:
+    def background_runs(self, payload: dict) -> bool | None:
         """Whether a background agent or command of this session's runs on past the
-        turn the hook `payload` ends, by the harness's word as the turn ends. No word
-        reads as none, so the session's work ends with the turn
-        (`sessions.advance_turn`)."""
-        return False
+        turn the hook `payload` ends, by the harness's word as the turn ends: True or
+        False where the harness says, None where it says nothing.
+
+        The session's run of work (`sessions.advance_turn`) reads None as none, so
+        it ends with the turn. Stop reads only False as none: there a start the
+        ending turn wrote holds nothing, since no work goes on to carry it, and the
+        turn is held once for its answer (`activity.turn_obligations`)."""
+        return None
 
     def session_name(self) -> str | None:
         """The name the harness shows for this session now, such as one the user gave
@@ -366,3 +370,9 @@ class EmbeddedHarness(Harness):
 
     def input_unpicked(self, page_dir: Path, *, listening: bool) -> str:
         return "The harness holding this page starts its own turn for new input."
+
+    def background_runs(self, payload: dict) -> bool:
+        """The host's turn is the whole of the agent's work: App Server runs nothing
+        of the session's past it, and no later turn comes unless the page sends
+        input."""
+        return False

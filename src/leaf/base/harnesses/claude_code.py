@@ -243,12 +243,16 @@ class ClaudeCodeHarness(EnvironmentHarness):
         listing (`claude_code_session_records`)."""
         return claude_code_live_turn(claude_code_session_records(self.session))
 
-    def background_runs(self, payload: dict) -> bool:
+    def background_runs(self, payload: dict) -> bool | None:
         """Claude Code's Stop hook lists in `background_tasks` the session's
         background work in flight, running or pending, a stopped agent's own
-        commands among it (measured at 2.1.339). Its record can't say this across a
-        turn's opening, which dates its `busy` afresh (`claude_code_live_turn`)."""
-        return bool(payload.get("background_tasks"))
+        commands among it (measured at 2.1.339), and an empty list where there is
+        none; a payload without the key says nothing. Its record can't say this
+        across a turn's opening, which dates its `busy` afresh
+        (`claude_code_live_turn`)."""
+        if "background_tasks" not in payload:
+            return None
+        return bool(payload["background_tasks"])
 
     def session_name(self) -> str | None:
         """The `name` of the session's current registry record

@@ -206,17 +206,19 @@ def status_reminders(plans: list["PagePlan"]) -> list[str]:
     return lines
 
 
-def restart(obligations: list[dict]) -> str:
+def restart(obligations: list[dict], turn: str) -> str:
     """What to do about owed updates a start covers that no longer holds them, which
     hold the turn until it answers them or starts them again
     (`activity.turn_obligations`, `activity.start_holds`): named only for such updates,
     so an update nobody is at work on is never offered a start in place of its
-    answer."""
+    answer. A start the running `turn` wrote is left out: Stop holds the turn over
+    one only where no work goes on to carry it, so the turn owes the answer."""
     items = list(
         dict.fromkeys(
             start["item"]
             for obligation in obligations
             for start in obligation["started_by"]
+            if start.get("turn") not in (None, turn)
         )
     )
     if not items:
@@ -241,6 +243,9 @@ class PagePlan:
     `unwritable` says why this Leaf may record no pickup there, or is None
     (`event_contracts.write_refusal`). `unready` is what renewing the page's layer
     before the reading left for the agent, or None (`vendoring.renew_layer`).
+    `own_turn_holds` is whether a start of the running turn holds what it covers
+    (`activity.turn_obligations`), read once so the pickup that records the
+    reminder names what `owed` names.
     """
 
     page: Path
@@ -257,6 +262,7 @@ class PagePlan:
     preview: bool
     unwritable: Finding | None
     unready: Finding | None
+    own_turn_holds: bool = True
 
 
 def new_input(session_id: str) -> bool:
@@ -279,14 +285,16 @@ def new_input(session_id: str) -> bool:
 
 
 def read_plans(
-    session_id: str, deadline: float | None = None
+    session_id: str, deadline: float | None = None, stop: dict | None = None
 ) -> tuple[list[PagePlan], list[str]]:
     """Each page the session holds, read once (`PagePlan`), and a line for each it
     holds that this Leaf can't read (`refusals.PageUnreadable`), which the prompt
     hook names to the agent in its place: the page's protocol refusal where it has
     one, which names the repair, and otherwise the error the reading met. A page's
     renewal waits for another change to its server only until a hook's `deadline`
-    (`vendoring.renew_held`)."""
+    (`vendoring.renew_held`). For a Stop hook's `stop` payload, an owed update a
+    start of the ending turn covers is owed still where the page's harness says no
+    work runs on past it (`activity.turn_obligations`)."""
     from leaf.agents.presence import read_work
     from leaf.pages.vendoring import renew_held
     from leaf.records.activity import (
@@ -334,6 +342,9 @@ def read_plans(
                 # into a delivery an earlier Leaf wrote is no use to this one, which
                 # cannot read it.
                 redelivered = {event["id"] for event in pending}
+                own_turn_holds = (
+                    stop is None or harness.background_runs(stop) is not False
+                )
                 owed = [
                     {
                         **item,
@@ -346,7 +357,7 @@ def read_plans(
                     if "ref" in item["answer"]
                     and not reads_reference(item["answer"]["ref"])
                     else item
-                    for item in turn_obligations(state)
+                    for item in turn_obligations(state, own_turn_holds=own_turn_holds)
                     if item["input"] not in redelivered
                 ]
                 plans.append(
@@ -376,6 +387,7 @@ def read_plans(
                         is_preview(page_dir),
                         write_refusal(page_dir),
                         unready,
+                        own_turn_holds,
                     )
                 )
         except FileNotFoundError:
@@ -448,7 +460,7 @@ def remedies(
         if owed:
             reasons.append(
                 (
-                    f"{plan.page}: {unanswered(owed, plan.page, 'acknowledged')}{restart(owed)}.",
+                    f"{plan.page}: {unanswered(owed, plan.page, 'acknowledged')}{restart(owed, plan.state['turn'])}.",
                     ANSWER_INSTRUCTION,
                 )
             )
@@ -515,7 +527,7 @@ def pick_up_acknowledged(
     named for (`delivery.reminded`).
     """
     from leaf.agents.presence import read_work
-    from leaf.records.activity import blocking_obligations, due_todos, in_hand
+    from leaf.records.activity import due_todos, turn_obligations
 
     for plan in plans:
         if (not plan.acknowledged and not plan.due_todos) or plan.unwritable:
@@ -540,8 +552,9 @@ def pick_up_acknowledged(
                 current = work.activity_state()
                 still_owed = {
                     item["input"]
-                    for item in blocking_obligations(current)
-                    if not in_hand(item, current)
+                    for item in turn_obligations(
+                        current, own_turn_holds=plan.own_turn_holds
+                    )
                 }
                 still_due = {todo["id"] for todo in due_todos(current)}
                 by_id = {event["id"]: event for event in page.events}
@@ -719,7 +732,7 @@ def carry_turn(
     due = event == "PostToolBatch" and take_status_check(sid, deadline=deadline)
     if event == "PostToolBatch" and not told and not due and not new_input(sid):
         return False, expected
-    plans, unreadable = read_plans(sid, deadline)
+    plans, unreadable = read_plans(sid, deadline, payload if event == "Stop" else None)
     if session_record(sid) != expected or any(
         plan.lifecycle != expected for plan in plans
     ):

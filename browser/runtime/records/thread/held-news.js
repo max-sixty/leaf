@@ -687,9 +687,9 @@ export class HeldNews {
     const shown = this.#draw(prior, reading);
     const released = new Map(this.#released);
     // Waiting for all of the seat to go keeps news held a little longer than it needs,
-    // never shorter.
-    if (this.#holds.size)
-      this.#stopWatching ??= whenNone([this.#seat], growthIsSeen, this.#all);
+    // never shorter. A hidden tab ends the reading the holds protect, so they show
+    // then too, whether or not anything else draws the seat again.
+    if (this.#holds.size) this.#stopWatching ??= this.#watch();
     else this.#stop();
     return {
       reading: shown,
@@ -809,6 +809,15 @@ export class HeldNews {
     for (const thread of this.#shown?.threads ?? [])
       if (!this.#released.has(thread.key))
         this.#released.set(thread.key, Promise.withResolvers());
+  }
+
+  #watch() {
+    const unwatch = whenNone([this.#seat], growthIsSeen, this.#all);
+    const uninterrupt = onReadingInterrupted(this.#all);
+    return () => {
+      unwatch();
+      uninterrupt();
+    };
   }
 
   #stop() {

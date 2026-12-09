@@ -255,15 +255,15 @@ def test_a_render_check_reads_the_desktop_in_the_users_window(
     assert read == {"width": 1000, "height": 640, "from": "the user's window"}
     assert drawn == {
         **dict.fromkeys(shows, "dark"),
-        "light-1000px-1.png": "light",
+        "light-1000px.png": "light",
     }, drawn
     assert drawn["desktop-1000px-1.png"] == drawn["phone-390px-1.png"] == "dark"
-    assert shows["light-1000px-1.png"] == (
+    assert shows["light-1000px.png"] == (
         "desktop, preferring the light scheme; every other screen prefers dark"
     )
     read, shows, drawn = desktop(**{PIN_VARIABLE: "fixed"})
     assert (read["width"], read["height"]) == (1280, 720), read
-    assert drawn == {**dict.fromkeys(shows, "light"), "dark-1280px-1.png": "dark"}
+    assert drawn == {**dict.fromkeys(shows, "light"), "dark-1280px.png": "dark"}
 
 
 def lightness(screen: Path) -> float:

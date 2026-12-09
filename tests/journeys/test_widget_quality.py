@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -38,9 +39,9 @@ def test_package_check_render_reports_advice_and_saves_screens(
     tmp_path, headless_shell
 ):
     """The report names actionable content-growth and context-key advice, and exits 0.
-    It saves a screen of each widget the worked examples draw in each Layout, and of
-    their arrival preferring the dark scheme, so the author sees each widget without
-    making a page; a widget no example draws gets none."""
+    It saves screens of each widget the worked examples draw in each Layout, so the
+    author sees each widget without making a page; a widget no example draws gets
+    none."""
     package = tmp_path / "package"
     for widget in (
         "lf-bare",
@@ -90,21 +91,20 @@ def test_package_check_render_reports_advice_and_saves_screens(
     into = Path(screens["directory"])
     shows = {screen["file"]: screen["shows"] for screen in screens["files"]}
     assert sorted(path.name for path in into.iterdir()) == sorted(shows)
-    drawn = ["lf-pinned", "lf-declared", "lf-sideways", "lf-roomy", "lf-shallow"]
-    drawn += ["lf-keyed", "lf-badged"]
-    assert shows == {
-        **{
-            f"{tag}-{layout}.png": (
-                f"the first <{tag}> the worked examples draw, in the {layout} layout"
-            )
-            for tag in drawn
-            for layout in ("column", "workspace")
-        },
-        "dark-column-1.png": (
-            "the worked examples on arrival, in the column layout, preferring the"
-            " dark scheme; every other screen prefers light"
-        ),
-    }
+    # Each widget an example draws is named once per Layout, on its own screen or on
+    # the one before where its own would repeat it, and no screen repeats another.
+    drawn = {"lf-pinned", "lf-declared", "lf-sideways", "lf-roomy", "lf-shallow"}
+    drawn |= {"lf-keyed", "lf-badged"}
+    for layout in ("column", "workspace"):
+        named = [
+            tag
+            for label in shows.values()
+            if label.endswith(f" the worked examples draw, in the {layout} layout")
+            for tag in re.findall(r"<(lf-[a-z-]+)>", label)
+        ]
+        assert sorted(named) == sorted(drawn), shows
+    images = [(into / name).read_bytes() for name in shows]
+    assert len(set(images)) == len(images), shows
     findings = report["findings"]
     assert {f["severity"] for f in findings} == {"advice"}, findings
     named = {}

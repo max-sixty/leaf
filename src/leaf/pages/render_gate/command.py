@@ -317,11 +317,11 @@ def browser_check(
 class WidgetQuality:
     """What `package check --render` read of the package's `widgets`: its findings,
     the browser that drew the worked examples, and the screens of them
-    (`screens.save_example_screens`), None where the examples could not be drawn or
-    a page of them failed when opened for a screen. A finding is advice for the
-    widgets' author, apart from invalid output contracts and examples the page could
-    not draw (`unreadable-examples`) or that failed when opened for a screen, which
-    fail the check, and a browser that couldn't read them
+    (`screens.save_example_screens`), None where there are none, the examples could
+    not be drawn, or a page of them failed when opened for a screen. A finding is
+    advice for the widgets' author, apart from invalid output contracts and examples
+    the page could not draw (`unreadable-examples`) or that failed when opened for a
+    screen, which fail the check, and a browser that couldn't read them
     (`findings.Finding.unread`), which leaves the gate unrun."""
 
     widgets: int

@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
-from interact_support import PAGE, append_command, fresh_process, publish
+from interact_support import PAGE, ROOT, append_command, fresh_process, publish
 
 from leaf.base.findings import Finding, Rejected
 from leaf.base.leases import lock_is_held
@@ -25,6 +25,7 @@ from leaf.pages.render_gate.command import (
     user_scheme,
 )
 from leaf.pages.render_gate.messages import message_check
+from leaf.pages.render_gate.screens import save_example_screens
 from leaf.pages.validation.command import check_page
 from leaf.serving import user_views
 from leaf.serving.served_state.service import PageStateService
@@ -228,6 +229,12 @@ def test_page_check_json_names_only_the_gates_that_read_the_page():
     # So with the widget quality gate, where a crash once failed the package check.
     quality = WidgetQuality(1, "Chrome", findings=(crashed,))
     assert (quality.status, quality.json()["ran"]) == (0, [])
+
+
+def test_a_package_with_no_worked_examples_gets_no_screens():
+    """A theme with no widgets of its own draws nothing in `package check --render`,
+    so the check saves no screens and opens no browser page for them."""
+    assert save_example_screens(None, ROOT / "packages/reading") is None
 
 
 def test_a_render_check_takes_no_screens_of_a_page_that_never_got_ready(

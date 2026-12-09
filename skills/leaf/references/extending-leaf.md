@@ -271,8 +271,8 @@ Read public tokens from `browser/styles/tokens.css` and `$public-styling`: set
 `--lf-font-small`, `--lf-sp-1`..`--lf-sp-5`, `--lf-r`, `--lf-measure`, and declare box
 contracts (`--lf-block-frame`, `--lf-holds-edge`, `--lf-focus-box`) where they apply.
 Disable interactive hover/active styling under `[data-lf-exhibit]`. Check both schemes
-on a page whose theme declares both, such as `reading`: `page check --render` draws its
-screens in the scheme of the user's browser and adds one desktop screen in the other.
+on a page whose theme declares both, such as `reading`, in the screens
+`page check --render` saves ([page-checkpoints.md](page-checkpoints.md#pre-handover-review)).
 
 ### Leaf's chrome
 

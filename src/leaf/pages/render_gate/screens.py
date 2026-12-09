@@ -24,11 +24,11 @@ author sees the page in both without a second reading. A page that declares one
 scheme draws in it either way.
 
 The package check draws a screen of each widget its worked examples show, in each
-Layout it reads them in. It has no reader to follow, so it draws them at the fixed
-window preferring light, and adds the first page's arrival preferring dark
-(`save_example_screens`). The examples' page composes only Leaf's own layer and the
-package, so that arrival is drawn dark only where the package's theme declares both
-schemes.
+Layout it reads them in (`save_example_screens`). It has no reader to follow, so it
+draws them at the fixed window preferring light, and only in light: the examples'
+page composes Leaf's own layer and the package, which declare no dark scheme unless
+the package's theme does. A widget whose screen would repeat the one before it, as on
+a page no taller than the window, is named on that one instead.
 
 The screens go to one directory per page or package under the state home's screens/,
 which the check names; a check writes a fresh directory beside it and then puts it in
@@ -135,16 +135,14 @@ def _open(
     return context, page
 
 
-def _down_the_page(
-    page, into: Path, stem: str, most: int = MOST_SCREENS
-) -> tuple[list[Path], int]:
-    """The page's first `most` screens, and how many screens the whole page takes."""
+def _down_the_page(page, into: Path, stem: str) -> tuple[list[Path], int]:
+    """The page's first screens, and how many screens the whole page takes."""
     height = page.viewport_size["height"]
     tall = page.evaluate("document.documentElement.scrollHeight")
     step = int(height * 0.85)
     total = 1 + max(0, tall - height + step - 1) // step
     shots = []
-    for k in range(min(most, total)):
+    for k in range(min(MOST_SCREENS, total)):
         page.evaluate("top => window.scrollTo(0, top)", k * step)
         rendered(page)
         shot = into / f"{stem}-{k + 1}.png"
@@ -246,10 +244,10 @@ def save_screens(
     saved = []
     with _fresh_screens(final) as into:
 
-        def whole(page, name, label, most=MOST_SCREENS):
+        def whole(page, name, label):
             width = page.viewport_size["width"]
-            shots, total = _down_the_page(page, into, f"{name}-{width}px", most)
-            if total > len(shots) and most > 1:
+            shots, total = _down_the_page(page, into, f"{name}-{width}px")
+            if total > len(shots):
                 label = f"{label}, the first {len(shots)} of the page's {total} screens"
             saved.extend((shot, label) for shot in shots)
 
@@ -286,12 +284,14 @@ def save_screens(
             context.close()
         context, page = _open(browser, url, desktop, other, f"{other} desktop screen")
         try:
-            whole(
-                page,
-                other,
-                f"desktop, preferring the {other} scheme;"
-                f" every other screen prefers {scheme}",
-                1,
+            shot = into / f"{other}-{desktop['width']}px.png"
+            page.screenshot(path=shot)
+            saved.append(
+                (
+                    shot,
+                    f"desktop, preferring the {other} scheme;"
+                    f" every other screen prefers {scheme}",
+                )
             )
         finally:
             context.close()
@@ -303,58 +303,52 @@ def save_screens(
     return final, [(final / shot.name, label) for shot, label in saved]
 
 
-def save_example_screens(browser, package: Path) -> tuple[Path, list[tuple[Path, str]]]:
+def save_example_screens(
+    browser, package: Path
+) -> tuple[Path, list[tuple[Path, str]]] | None:
     """Save a screen of each of `package`'s own widgets at the first one its worked
     examples draw, in each Layout a page of examples takes
-    (`widget_quality.example_pages`), and the first page's arrival preferring the
-    dark scheme, replacing the last check's; return their directory and each file
-    with what it shows. A package has no reader whose window or scheme the check
-    could follow, so the rest are drawn at the fixed window preferring the light
-    scheme. Raises `ScreenFailed` where a page of examples fails when opened for a
+    (`widget_quality.example_pages`), replacing the last check's; return their
+    directory and each file with what it shows, or None for a package with no worked
+    examples. Raises `ScreenFailed` where a page of examples fails when opened for a
     screen (`_open`)."""
     from leaf.pages.render_gate.widget_quality import served_examples, worked_examples
 
     package = package.resolve()
     tags, pages = worked_examples(package)
+    if not pages:
+        return None
     final = page_files("screens", package)
     saved = []
     taken = set()
     with _fresh_screens(final) as into:
-        for k, (layout, url, _) in enumerate(served_examples(package, pages)):
+        for layout, url, _ in served_examples(package, pages):
             which = f"screens of the worked examples in the {layout} layout"
             context, page = _open(browser, url, RENDER_VIEWPORT, "light", which)
             try:
+                last = None
                 for tag in tags:
                     if (tag, layout) in taken or not page.evaluate(SCROLL_TO, tag):
                         continue
                     taken.add((tag, layout))
                     rendered(page)
+                    drawn = page.screenshot()
+                    # A window that didn't move, as on a page no taller than it,
+                    # already shows this widget in the screen before.
+                    if drawn == last:
+                        saved[-1][1].append(tag)
+                        continue
+                    last = drawn
                     shot = into / f"{tag}-{layout}.png"
-                    page.screenshot(path=shot)
-                    saved.append(
-                        (
-                            shot,
-                            f"the first <{tag}> the worked examples draw,"
-                            f" in the {layout} layout",
-                        )
-                    )
+                    shot.write_bytes(drawn)
+                    saved.append((shot, [tag], layout))
             finally:
                 context.close()
-            if k == 0:
-                context, page = _open(
-                    browser, url, RENDER_VIEWPORT, "dark", f"dark {which}"
-                )
-                try:
-                    shots, _ = _down_the_page(page, into, f"dark-{layout}", 1)
-                    saved.extend(
-                        (
-                            shot,
-                            "the worked examples on arrival, in the"
-                            f" {layout} layout, preferring the dark scheme;"
-                            " every other screen prefers light",
-                        )
-                        for shot in shots
-                    )
-                finally:
-                    context.close()
-    return final, [(final / shot.name, label) for shot, label in saved]
+    return final, [
+        (
+            final / shot.name,
+            f"the first {', '.join(f'<{tag}>' for tag in shown)} the worked examples"
+            f" draw, in the {layout} layout",
+        )
+        for shot, shown, layout in saved
+    ]

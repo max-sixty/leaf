@@ -28,10 +28,14 @@ import {
 // back holding only the words after it. A caret in such a root moves out as a range
 // round its host, so it is collapsed again: as a range it read as words the user had
 // selected, and a click on a formula in a label opened a comment rather than pressing
-// the label. A selection that starts in one tree and ends in another is left to the
-// light-DOM range on purpose: a Range cannot hold ends in two roots, and a quote
-// running from the page's prose into a widget's shadow is exactly what the fences
-// already refuse.
+// the label.
+//
+// A Range holds both its ends in one tree, so where the selection's ends stand in two,
+// as a drag from the page's prose into a `shadow` widget's words leaves them, an end in
+// a declared root moves out to its host's edge too, and the range takes in the whole
+// widget, as it does a whole formula. The legacy Range holds only one side of such a
+// selection, or nothing, and Firefox can report it as a caret, so only a range in one
+// tree is collapsed for a caret.
 //
 // The roots handed over are the declared ones whose hosts stand in the document's tree,
 // and of those only the roots the selection's ends stand in, which the platform names
@@ -39,25 +43,26 @@ import {
 // capture, which runs on every key, wheel step and press, costs two answers from the
 // platform however many stages the page holds.
 export function pageRange(sel           ) {
-  const plain = sel.getRangeAt(0);
   const [outer] = sel.getComposedRanges({ shadowRoots: [] });
-  if (!outer) return plain;
+  if (!outer) throw new Error("pageRange reads a selection that holds a range");
   const shadowRoots = [
     ...new Set([
       declaredRootAt(outer.startContainer, outer.startOffset, false),
       declaredRootAt(outer.endContainer, outer.endOffset, true),
     ]),
   ].filter((root) => root !== null);
-  const [composed] = shadowRoots.length
+  const [composed = outer] = shadowRoots.length
     ? sel.getComposedRanges({ shadowRoots })
-    : [outer];
-  if (!composed) return plain;
-  const { startContainer, startOffset, endContainer, endOffset } = composed;
-  if (startContainer.getRootNode() !== endContainer.getRootNode()) return plain;
+    : [];
+  const oneTree =
+    composed.startContainer.getRootNode() === composed.endContainer.getRootNode();
+  const { startContainer, startOffset, endContainer, endOffset } = oneTree
+    ? composed
+    : outer;
   const range = document.createRange();
   range.setStart(startContainer, startOffset);
   range.setEnd(endContainer, endOffset);
-  if (sel.type === "Caret") range.collapse(true);
+  if (sel.type === "Caret" && oneTree) range.collapse(true);
   return range;
 }
 

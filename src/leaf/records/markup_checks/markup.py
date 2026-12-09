@@ -12,7 +12,6 @@ from leaf.source.structure import (
     SECTIONING_TAGS,
     WHOLE_BLOCK_TAGS,
     SourceDocument,
-    allocation_valid,
     links_with_rel,
 )
 
@@ -291,19 +290,19 @@ def page_boundary_errors(parser: SourceDocument) -> list[Finding]:
 
 
 def authored_allocation_errors(parser: SourceDocument) -> list[Finding]:
-    """Authored allocations use the layer's named values: one of the names `allowed`
-    lists, or, where it is None, a whole number of CSS pixels."""
+    """Authored allocations use the layer's named values, one of the names `allowed`
+    lists."""
     return [
         found_at(
             "allocation-value",
             item,
             attr=item["attr"],
             value=item["value"],
-            allowed=list(values) if isinstance(values, tuple) else None,
+            allowed=list(values),
         )
         for item in parser.authoring.authored_allocations
-        if not allocation_valid(item["attr"], item["value"])
         for values in [AUTHORED_ALLOCATIONS[item["attr"]]]
+        if item["value"] not in values
     ]
 
 

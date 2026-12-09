@@ -14,15 +14,7 @@
         border-block-end: 1px solid var(--lf-rule);
       }
 
-      .lp-title-row {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: var(--lf-sp-2) var(--lf-sp-3);
-      }
-
-      .lp-title-row h1 {
+      #lp-title h1 {
         margin-block: 0;
       }
 
@@ -195,12 +187,6 @@
         --lf-bound: 16lh;
       }
 
-      #lp-rail .layout-track {
-        display: grid;
-        gap: var(--lf-sp-3);
-        align-content: start;
-      }
-
       #lp-rollback-region {
         padding: var(--lf-sp-3);
         border: 1px solid var(--lf-border);
@@ -251,16 +237,13 @@
   <body>
     <main class="layout-sidebar">
       <header id="lp-header">
-        <div class="lp-title-row">
-          <hgroup id="lp-title">
-            <p>Production release · checkout-v2</p>
-            <h1>Checkout v2 release</h1>
-            <p id="lp-lede">
-              Replacing stable <code>checkout-v1</code> · last observed 14:24:44
-            </p>
-          </hgroup>
-          <span class="lf-tag warn">Paused at 25% canary</span>
-        </div>
+        <hgroup id="lp-title">
+          <p>Production release · checkout-v2</p>
+          <h1>Checkout v2 release</h1>
+          <p id="lp-lede">
+            Replacing stable <code>checkout-v1</code> · last observed 14:24:44
+          </p>
+        </hgroup>
 
         <div class="layout-tiles" id="lp-status">
           <dl id="lp-k-traffic" class="lf-metric">
@@ -571,6 +554,29 @@
           </div>
         </section>
 
+        <section id="lp-release">
+          <div class="lp-section-head">
+            <h2>Release details</h2>
+          </div>
+          <dl class="lf-facts" id="lp-release-facts">
+            <dt>Environment</dt>
+            <dd>Production</dd>
+            <dt>Candidate</dt>
+            <dd><code>checkout-v2</code></dd>
+            <dt>Stable</dt>
+            <dd><code>checkout-v1</code></dd>
+          </dl>
+
+          <details class="lp-disclosure" id="lp-rollback-procedure">
+            <summary>Rollback procedure · 3 steps</summary>
+            <ol>
+              <li>Route new checkout sessions to <code>checkout-v1</code>.</li>
+              <li>Drain the candidate after active sessions finish.</li>
+              <li>Verify order counts and finance-export isolation.</li>
+            </ol>
+          </details>
+        </section>
+
         <section id="lp-code-changes">
           <div class="lp-section-head">
             <h2>Code changes</h2>
@@ -624,30 +630,6 @@
               </lf-option>
             </lf-options>
           </lf-group>
-
-          <section id="lp-release">
-            <dl class="lf-facts" id="lp-release-facts">
-              <dt>Environment</dt>
-              <dd>Production</dd>
-              <dt>Candidate</dt>
-              <dd><code>checkout-v2</code></dd>
-              <dt>Stable</dt>
-              <dd><code>checkout-v1</code></dd>
-              <dt>Escalate</dt>
-              <dd>Finance at 14:30</dd>
-              <dt>Hold limit</dt>
-              <dd>14:32</dd>
-            </dl>
-
-            <details class="lp-disclosure" id="lp-rollback-procedure">
-              <summary>Rollback procedure · 3 steps</summary>
-              <ol>
-                <li>Route new checkout sessions to <code>checkout-v1</code>.</li>
-                <li>Drain the candidate after active sessions finish.</li>
-                <li>Verify order counts and finance-export isolation.</li>
-              </ol>
-            </details>
-          </section>
         </div>
       </aside>
     </main>

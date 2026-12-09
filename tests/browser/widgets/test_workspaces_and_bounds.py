@@ -930,9 +930,8 @@ def test_a_release_page_is_wide_and_keeps_the_log_on_its_newest_line(browser, se
     example = named_source("live-progress")
     context = browser.new_context(viewport={"width": 1600, "height": 1000})
     page = open_page(browser, live_url(serve(example)), context=context)
-    body = ["lp-current-state", "lp-checks", "lp-log"]
-    rail = ["lp-rollback-region", "lp-release"]
-    ids = [*body, *rail, "lp-status", "lp-checks-table", "lp-lede"]
+    body = ["lp-current-state", "lp-checks", "lp-log", "lp-release"]
+    ids = [*body, "lp-rollback-region", "lp-status", "lp-checks-table", "lp-lede"]
     boxes = f"""() => {{
       const read = Object.fromEntries({ids!r}.map(id =>
         [id, document.getElementById(id).getBoundingClientRect().toJSON()]));
@@ -963,11 +962,8 @@ def test_a_release_page_is_wide_and_keeps_the_log_on_its_newest_line(browser, se
     assert wide["lp-lede"]["left"] == pytest.approx(page_box["left"], abs=1)
     assert wide["lp-status"]["left"] == pytest.approx(page_box["left"], abs=1)
     assert wide["lp-status"]["right"] == pytest.approx(page_box["right"], abs=1)
-    for track in (body, rail):
-        for edge in ("left", "right"):
-            assert {round(wide[i][edge]) for i in track} == {
-                round(wide[track[0]][edge])
-            }
+    for edge in ("left", "right"):
+        assert {round(wide[i][edge]) for i in body} == {round(wide[body[0]][edge])}
     assert wide["lp-current-state"]["left"] == pytest.approx(page_box["left"], abs=1)
     assert wide["track"]["right"] == pytest.approx(page_box["right"], abs=1)
     assert wide["track"]["scrollHeight"] <= wide["track"]["clientHeight"] + 1, (
@@ -987,10 +983,15 @@ def test_a_release_page_is_wide_and_keeps_the_log_on_its_newest_line(browser, se
     page.locator("#lp-live-log").scroll_into_view_if_needed()
     expect(page.locator("#lp-live-log figcaption")).to_be_in_viewport()
 
+    resized(page, 900, 600)
+    short = page.evaluate(boxes)
+    assert short["track"]["scrollHeight"] <= short["track"]["clientHeight"] + 1, (
+        "the decision rail should stay compact without scrolling even on a short 900x600 window"
+    )
+
     resized(page, 560, 900)
     narrow = page.evaluate(boxes)
-    assert narrow["lp-rollback-region"]["top"] >= narrow["lp-log"]["bottom"]
-    assert narrow["lp-release"]["top"] >= narrow["lp-rollback-region"]["bottom"]
+    assert narrow["lp-rollback-region"]["top"] >= narrow["lp-release"]["bottom"]
     assert narrow["track"]["width"] == narrow["lp-log"]["width"]
     assert narrow["lp-rollback-region"]["width"] == narrow["track"]["contentWidth"]
 

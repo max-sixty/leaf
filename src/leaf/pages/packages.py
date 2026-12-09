@@ -501,8 +501,8 @@ def cmd_package_check(package: Path, render: bool = False) -> dict:
     as a registry's, any other refusal as one `package` record, or else what its
     declarations advise (`authored_checks.declarations.layer_advice`), the advice
     `unset_properties` gives and the widget quality findings; and `browser`, what the
-    browser gate ran in or why none could, null
-    where none was asked for or the package check refused."""
+    browser gate ran in, and the screens it saved, or why none could, null where none
+    was asked for or the package check refused."""
 
     def reported(status, findings=(), browser=None):
         return {

@@ -272,19 +272,27 @@ def _page_findings(
     return findings
 
 
+def worked_examples(
+    package: Path,
+) -> tuple[list[str], list[tuple[str, SourceDocument]]]:
+    """The widget tags `package` declares (`own_tags`), and the pages of their worked
+    examples under the layer the package appears in (`example_pages`), each with its
+    Layout's name."""
+    tags = own_tags(package)
+    composition = compose_layer(checked_layer_inputs(package_layer_inputs(package)))
+    return tags, [
+        (layout, SourceDocument(html))
+        for layout, html in example_pages(composition.vocabulary.registry, tags)
+    ]
+
+
 def widget_findings(browser, package: Path) -> list[Finding]:
     """Every check's findings for the widgets `package` declares, read in `browser`.
 
     Raises `UnreadablePage` where a page of its examples cannot be drawn, which leaves
     nothing to read."""
     package = package.resolve()
-    tags = own_tags(package)
-    roots = checked_layer_inputs(package_layer_inputs(package))
-    composition = compose_layer(roots)
-    pages = [
-        (layout, SourceDocument(html))
-        for layout, html in example_pages(composition.vocabulary.registry, tags)
-    ]
+    tags, pages = worked_examples(package)
     shown = {record["tag"] for _, page in pages for record in page.lf_elements}
     findings = [_finding("example", tag) for tag in tags if tag not in shown]
     if pages:

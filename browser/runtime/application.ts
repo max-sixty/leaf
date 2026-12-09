@@ -543,11 +543,15 @@ function createApplication({
   // The margin's annotations, which the margin's own geometry also redraws directly,
   // at once, from the reading as it stands, since what it puts the user on next must
   // stand when the call returns. `refresh()` redraws them once they have been drawn. A
-  // contribution's change draws through the presenter instead (below).
+  // contribution's change draws through the presenter instead (below). The inventory is
+  // collected with or without the overlay, since Page Map, the bars and inline
+  // contributions read it on a page that draws its own annotations too.
   let annotationsDrawn = false;
   const paintAnnotations = (reading: AnnotationReading) => {
     annotationsDrawn = true;
-    if (!onPaper.matches) overlay?.paint(refreshAnnotationInventory(reading));
+    if (onPaper.matches) return;
+    const entries = refreshAnnotationInventory(reading);
+    overlay?.paint(entries);
   };
   const renderAnnotations = () => paintAnnotations(annotationReading(readAtom));
   renderAnnotations.refresh = () => {

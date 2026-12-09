@@ -6,7 +6,7 @@ import re
 import pytest
 from axe_playwright_python.sync_playwright import Axe
 from click.testing import CliRunner
-from interact_support import append_carried_log_record
+from interact_support import append_carried_log_record, append_command
 from playwright.sync_api import expect
 from render_cases_interaction import (
     LOCATION_RING,
@@ -1159,6 +1159,47 @@ def test_page_map_only_origins_do_not_count_as_margin_entries(browser, serve):
     page.keyboard.press("Enter")
     expect(page.locator("#t-mounts")).to_be_focused()
     expect(marker).not_to_be_focused()
+
+
+def test_a_page_drawing_its_own_annotations_keeps_page_map_and_the_at_work_bar(
+    browser, serve
+):
+    """A page that draws its own annotations (`data-annotations="page"`) loads no margin
+    overlay, yet what the annotation inventory feeds stays Leaf's: Page Map lists the
+    page's thread, and a bar beside its block says the agent is at work there."""
+    url = serve(
+        leaf_page(
+            "Page-owned threads", '<h1 id="t">Plan</h1><p id="b">Beta reads one way.</p>'
+        ).replace("<body>", '<body data-annotations="page">', 1)
+    )
+    comment = append_command(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Say which way?",
+            "anchor": {"section": "b", "quote": "Beta reads one way."},
+        },
+    )
+    append_command(
+        serve.page_dir,
+        {
+            "kind": "start",
+            "author": "agent",
+            "agent": "Claude",
+            "item": comment["id"],
+            "text": "Rewriting Beta",
+        },
+    )
+    page = open_page(browser, url)
+    expect(page.locator(".lf-at-work-bar")).to_have_attribute("data-lf-for", "b")
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+p")
+    dialog = page.get_by_role("dialog", name="Page Map", exact=True)
+    expect(
+        dialog.get_by_role("button", name="Open thread: Say which way?", exact=True)
+    ).to_be_visible()
 
 
 def test_a_mouse_finds_page_map_under_navigate_only_where_the_rail_falls(

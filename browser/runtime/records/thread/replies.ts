@@ -32,7 +32,11 @@
    `dictationKey` to `wireInput` so dictation keeps listening across remounts. When a
    thread moves from one surface to another — diff seat, margin card, or floating panel —
    the receiving surface restores directly from the previous owner's field on mount or
-   adoption and takes focus through the normal thread destination route. */
+   adoption and takes focus through the normal thread destination route. A seat its
+   thread leaves outside a thread pass, as when a widget stops drawing it, releases its
+   surface (`release`), so the next pass continues the session where the thread now
+   stands, and puts back there a user who was writing in it. A surface put away, as a
+   closed margin card's is, waits for the next surface on its thread instead. */
 import { REPLY_HINT } from "../../base/voice.js";
 import {
   draftHasContent,
@@ -49,7 +53,7 @@ import {
 import { sendMessage } from "../draft-delivery.js";
 import { sendLanding } from "./reply-landing.js";
 import { drawn } from "../../dom/focus-targets.js";
-import { onCurrentLocation } from "../../dom/focus.js";
+import { focusDestination, focused, onCurrentLocation } from "../../dom/focus.js";
 import { onPressAway } from "../../dom/press.js";
 import { threadKey } from "../../state/thread/model.js";
 import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
@@ -106,6 +110,10 @@ type ReplySurface = {
   readonly sync: ReturnType<WireInput>;
   readonly onChange: () => void;
   disposed: boolean;
+  // The surface's thread left it for another surface (`release`), rather than the
+  // surface being put away, as a closed margin card is: `held` where the user was in its
+  // box as it went, `left` where they were elsewhere.
+  released: "held" | "left" | null;
 };
 
 type ReplyState = {
@@ -217,10 +225,11 @@ export function holdReplyCompositions(
       continue;
     }
     const owner = state.owner;
-    // Preparation can displace only a live surface. One that has already been disposed,
-    // such as a closed margin card's seat, keeps its field state for the next surface
-    // that mounts on its thread; continuing it here would open that card again.
-    if (!owner || state.continuing || owner.disposed) continue;
+    // A pass continues a surface it displaces, or one its thread already left for another
+    // (`release`), as a seat a widget stops drawing does. A surface put away, such as a
+    // closed margin card's seat, keeps its field state for the next surface that mounts on
+    // its thread; continuing it here would open that card again.
+    if (!owner || state.continuing || (owner.disposed && !owner.released)) continue;
     const editing = captureDraftEditing(owner.input) ?? state.editing;
     if (!editing) continue;
     state.editing = editing;
@@ -252,7 +261,7 @@ export function holdReplyCompositions(
       for (const { state } of displaced) state.continuing = true;
       try {
         await restore?.();
-        for (const { context, state, intent, id } of displaced) {
+        for (const { context, state, owner, intent, id } of displaced) {
           if (available(state.owner) || !intent()) continue;
           const destination = await realize(id, intent);
           // Native Tab may move the current location while this route paints. The
@@ -260,7 +269,14 @@ export function holdReplyCompositions(
           if (!intent.available()) continue;
           const replacement =
             surfaceOf(destination) ?? surfaceOf(destination?.querySelector(SAY_ROW));
-          if (replacement && drawn(replacement.input)) adopt(context, replacement);
+          if (!replacement || !drawn(replacement.input)) continue;
+          // A user writing in a box their thread left goes on writing where it stands now,
+          // even where the surface that let it go put them elsewhere meanwhile. Focus
+          // goes first, since adopting places the carried caret, which is a newer
+          // placement than the one this continuation holds.
+          if (owner.released === "held")
+            intent.handoff(() => focusDestination(replacement.input, "move"));
+          adopt(context, replacement);
         }
       } finally {
         for (const { state } of displaced) state.continuing = false;
@@ -531,6 +547,7 @@ export function createReplyView(
     sync,
     onChange,
     disposed: false,
+    released: null,
   };
   surface = made;
   rowSurfaces.set(row, made);
@@ -568,6 +585,11 @@ export function createReplyView(
     cancelShrink: shrink.cancel,
     // Paint the box again where what its `hint` reads has changed.
     sync: () => sync(),
+    // The thread leaves this surface for another one, so the next thread pass continues
+    // an editing session it owns where the thread now stands (`holdReplyCompositions`).
+    release: () => {
+      made.released = focused(readAtom) === input ? "held" : "left";
+    },
     dispose: () => {
       if (made.disposed) return;
       made.disposed = true;

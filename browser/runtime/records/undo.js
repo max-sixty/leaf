@@ -106,12 +106,12 @@
    reply box, a rewrite's to the message's rewrite, and a widget's action's to the
    widget's draft for its verb, wherever the verb declares the words it records (a body
    record or a created child's words), so any package's widget gets them back with no
-   code of its own. Resume writing goes to them. A body record's words are the whole
-   text its unit reads as, so they come back only to a draft holding no words: undoing
-   two edits in a row leaves the later edit's words, which replaced the earlier ones,
-   rather than a doubled body the user could save without noticing. A created child's
-   words join what the draft holds, as a message's do, since each is an item of its
-   own.
+   code of its own. Resume writing goes to them. A whole replacement text, a rewrite's
+   or a body record's, comes back only to a draft holding no words: undoing two
+   rewrites or edits in a row leaves the later one's words, which replaced the earlier
+   ones, rather than both joined into a doubled text the user could save without
+   noticing. Any other words join what the draft holds, since each is a message or
+   item of its own.
    A comment whose thread goes with it brings the words of that thread's reply box
    along, after its own, so nothing the user wrote is left in a box that no longer
    stands. The log's answer decides the undo, so the words come back with it, in the box
@@ -378,9 +378,9 @@ function placeOf(event           )                   {
 // a rewrite's to the message's rewrite, written over the words taking it back restores.
 // A reaction that opened a thread writes no words, so it brings only that reply box's.
 // A widget's action gives back the words its verb declares to the widget's draft for
-// that verb, the box they were written in; a whole body (`whole`) only to a draft
-// holding no words, which `withdraw` reads as the log answers. Null for a deletion,
-// whose words come back on the message, and every other gesture that wrote none.
+// that verb, the box they were written in. A rewrite's words and a body record's are
+// a whole replacement text (`whole`). Null for a deletion, whose words come back on
+// the message, and every other gesture that wrote none.
 function writtenIn(event           )
 
 
@@ -415,6 +415,7 @@ function writtenIn(event           )
         ? {
             ctx: rewriteContext(event.message),
             text,
+            whole: true,
             ...(typeof event.base === "string" && { payload: { over: event.base } }),
           }
         : null;
@@ -591,9 +592,7 @@ export function createUndo({
         notice(`Undone: ${taken}`, { holds: true });
         // The answer brings the reading that holds the withdrawal, in which a
         // comment's thread is gone unless something stands on the comment. A whole
-        // body joined to the words its draft holds, such as a later edit's that an
-        // earlier undo gave back, would read as one doubled body, so those words,
-        // which replaced it, stand alone.
+        // replacement text comes back only to a draft holding no words (the header).
         if (written && !(written.whole && loadDraft(written.ctx)?.text))
           giveBackWords(
             written.ctx,

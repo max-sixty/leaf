@@ -1151,27 +1151,34 @@ def test_resume_writing_opens_the_shut_box_an_undo_gives_words_back_to(
 ):
     """A comment on a passage goes back to its passage's draft, whose box is down, and
     a rewrite to its message's rewrite, whose editor is shut. Resume writing opens that
-    box holding the words."""
+    box holding the words.
+
+    A rewrite is a whole replacement text, so undoing two rewrites in a row leaves the
+    later one's words, which replaced the earlier ones, rather than both joined."""
     url = serve(LONG_PAGE)
     words = "Words the user wrote, then took back."
     sent = words if gesture == "comment" else "The words first sent."
     root = panel_comment(serve.page_dir, sent, {"section": "p3"})
-    if gesture == "rewrite":
-        append_carried_log_record(
+    rewrites = ("The first rewrite.", words) if gesture == "rewrite" else ()
+    base = root
+    for text in rewrites:
+        base = append_carried_log_record(
             serve.page_dir,
             {
                 "kind": "edit",
                 "author": "user",
                 "revision": 1,
                 "message": root,
-                "base": root,
-                "text": words,
+                "base": base,
+                "text": text,
             },
-        )
+        )["id"]
     page = open_page(browser, url)
     open_panel_thread(page, root)
     page.keyboard.press("Escape")
     undo(page)
+    if gesture == "rewrite":
+        undo(page)
     page.locator("body").focus()
     page.keyboard.press("g")
     page.keyboard.press("i")

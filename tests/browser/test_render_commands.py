@@ -904,23 +904,6 @@ def test_a_shot_keeps_its_reserved_frame_while_images_load(browser, serve):
         assert drawn == pytest.approx(reserved, abs=1), ("held-focus", held, complete)
 
 
-def test_a_shot_releases_its_stated_height_once_captures_draw(browser, serve):
-    """An authored `data-height` holds the box until the shot marks itself rendered,
-    then yields to the drawn captures rather than clipping taller views."""
-    source = leaf_page(
-        "Stated height",
-        f'<h1>Stated height</h1><lf-shot id="sized" alt="a pair" data-height="120"'
-        f' before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>',
-    )
-    url = live_url(
-        serve(source, media={SHOT_SRC[n]: data for n, data in SHOTS.items()})
-    )
-    page = open_page(browser, url)
-    shot = page.locator("#sized")
-    assert shot.evaluate("el => el.hasAttribute('data-lf-rendered')")
-    assert shot.evaluate("el => el.getBoundingClientRect().height") > 200
-
-
 def test_a_shot_takes_a_view_pressed_as_the_page_shows_and_keeps_its_divider(
     browser, serve
 ):

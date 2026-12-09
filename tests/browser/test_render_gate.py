@@ -3638,17 +3638,15 @@ def test_a_diagrams_reserved_box_includes_its_scrollbar_clearance(
     assert {frame["height"] for frame in frames} == {240}, frames
     assert len({frame["following"] for frame in frames}) == 1, frames
     # A missing or underestimated reservation must not sacrifice content to the bar;
-    # extra reserved room must not stretch the drawing into it. The drawing carries the
-    # authored `data-height` as `--lf-diagram-reserved` (lf-diagram.js), so each reading
-    # sets that in its place.
+    # extra reserved room must not stretch the drawing into it. Each reading authors
+    # the diagram's `data-height` in its place.
     reservations = page.locator("#security-before-flow").evaluate("""box => {
       const svg=box.querySelector('svg');
-      const drawing=box.querySelector('.lf-diagram-drawing');
-      drawing.style.removeProperty('--lf-diagram-reserved');
+      box.removeAttribute('data-height');
       const natural=svg.getBoundingClientRect().height;
       return [null, natural - 16, natural + 100].map(height=>{
-        if (height === null) drawing.style.removeProperty('--lf-diagram-reserved');
-        else drawing.style.setProperty('--lf-diagram-reserved', `${height}px`);
+        if (height === null) box.removeAttribute('data-height');
+        else box.setAttribute('data-height', String(height));
         const bounds=box.getBoundingClientRect(), ink=svg.getBBox({stroke:true});
         const bottom=new DOMPoint(ink.x,ink.y+ink.height).matrixTransform(svg.getScreenCTM()).y;
         return {height:bounds.height,svg:svg.getBoundingClientRect().height,

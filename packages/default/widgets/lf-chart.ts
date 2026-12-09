@@ -243,11 +243,7 @@ const ChartSurface = Mount.makeStream(
           width = next;
           if (drawing) draw();
           else {
-            height =
-              box.height ||
-              Number(host.getAttribute("data-lf-height")) ||
-              Number(host.getAttribute("data-height")) ||
-              400;
+            height = box.height || Number(host.getAttribute("data-height")) || 400;
             // The first drawing releases the reserved height.
             cancelRender(frame);
             frame = nextRender(draw);

@@ -118,7 +118,9 @@ worked without a break since the start, in the background (`activity.start_holds
 its record says so between turns, and across a later turn's opening, which the
 record can't see past, its word as each turn since closed (`working_since`).
 A harness that says nothing of the session (`Harness.live_turn`) never does, so
-there a start lapses with its turn.
+there a start lapses with its turn. At Stop, where the harness says no background
+work runs on past the turn (`Harness.background_runs` False, as on leaf.page), a
+start the turn wrote holds nothing, so Stop holds the turn once for the answer.
 The page reads the update in hand, and no prompt or wake reminds the agent of it,
 for exactly that long. Only the records the agent owes enter activity counts. Pickup never declares a status, and
 ending a turn settles none of its input.

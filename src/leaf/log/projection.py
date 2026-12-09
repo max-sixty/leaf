@@ -222,9 +222,12 @@ class PageReading(NamedTuple):
         return logged_words(self.projection, self.document.ids)
 
     def passages(self) -> Passages:
-        """The page's words as the user reads them, which `leaf thread create`
-        quotes against."""
-        return page_passages(self.document, self.registry, **self.logged_words)
+        """The page's words as the user reads them, each popover's in place as the
+        page shows them once opened: the text the turn-end fork reads and Leaf's
+        repairs change (`page_repair`)."""
+        return page_passages(
+            self.document, self.registry, **self.logged_words, popovers_open=True
+        )
 
 
 class ThreadMarkupReading(NamedTuple):

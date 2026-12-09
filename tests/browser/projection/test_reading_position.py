@@ -123,7 +123,8 @@ def test_live_revision_keeps_the_visible_semantic_reading(browser, serve, where)
       }}
     }}"""
     before = page.evaluate(word_at_band, None)
-    page.wait_for_timeout(600)
+    # The revision lands once the resize's rendering has ended, so it reads as news.
+    rendered(page)
     (serve.page_dir / "index.html").write_text(second)
     told(page)
     expect(page).to_have_title("Live second")

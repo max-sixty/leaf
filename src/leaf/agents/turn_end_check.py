@@ -173,9 +173,10 @@ widget or thread it stands on, never a Done Leaf adds, so a step is asked in a t
 too. A clarifying reply such as "where do I run it?" answers it, as any reply does,
 until the agent's answer reopens it (`obligations`).
 
-The fork reads each page's words as `passages.page_passages` reads them, a block to a
-line (`page_text`), excluding what a widget's module draws (such as a data body,
-external data source, or bound file; `source/passages.py` owns that boundary). It
+The fork reads each page's words as `passages.page_passages` reads them with each
+popover's in place, a block to a line (`page_text`), excluding what a widget's module
+draws (such as a data body, external data source, or bound file;
+`source/passages.py` owns that boundary). It
 therefore sees the rest of what the page says now, text written before a compaction
 included, and can quote it exactly. Each check sends that text as uncached input, so a
 page of megabytes would cost about a dollar a check. So Leaf shows the fork at most

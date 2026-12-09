@@ -47,6 +47,16 @@ import { sameFields } from "../base/snapshot.js";
 
 /** A draft's text field: a `leaf-text` (annotations/composing/text-field.js) or a textarea. */
 export type DraftField = HTMLElement & { value: string };
+
+/** Carry caret and CodeMirror undo/redo history from a previous surface's field to its
+ *  replacement when both hold the same words. */
+export function carryFieldState<T extends DraftField & { restore?: (from: T) => void }>(
+  source: T | null | undefined,
+  target: T,
+) {
+  if (source && source !== target && source.value === target.value)
+    target.restore?.(source);
+}
 type InputSync = {
   load: (value: string) => void;
   closed: (get: AtomRead) => boolean;

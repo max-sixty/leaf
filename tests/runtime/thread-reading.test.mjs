@@ -1618,7 +1618,7 @@ test("Copy gives an authored message's Markdown, its HTML included, after the pu
 test("every surface drawing an authored message receives its shared SourceNodes", async () => {
   const { adoptRegistry } = await import("/runtime/state/registry.js");
   const { loadMarkdown } = await import("/runtime/lib/markdown.js");
-  const { MessageHandle } = await import("/runtime/records/thread/messages.js");
+  const { authoredMessage } = await import("/runtime/records/thread/messages.js");
   adoptRegistry({ $layer: { generation: "authored-multi-copy" } });
   assert.equal(await loadMarkdown(), true);
   const text = "<p>The multi-copy answer.</p>";
@@ -1634,15 +1634,7 @@ test("every surface drawing an authored message receives its shared SourceNodes"
     [],
   );
   const model = messageReading(thread.root, { agent: "the agent", workflows: [] });
-  const makeHandle = () =>
-    new MessageHandle(
-      { reply: {}, edit: { drawn: () => {} } },
-      { committed: () => Promise.resolve() },
-    );
-  const margin = makeHandle().present(model);
-  const reader = makeHandle().present(model);
-  assert.equal(margin.authoredNodes, prepared.sourceNodes);
-  assert.equal(reader.authoredNodes, prepared.sourceNodes);
+  assert.equal(authoredMessage(model).sourceNodes, prepared.sourceNodes);
 });
 
 test("a pending edit does not reuse the stale captured body.text, and a pending undo of one keeps it", () => {

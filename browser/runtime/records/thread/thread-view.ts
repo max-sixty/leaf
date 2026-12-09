@@ -37,11 +37,7 @@ import { measure } from "../../lib/shown-box.js";
 import { isHTML } from "../../lib/shadow-tree.js";
 import { sizeObserver, nextRender } from "../../lib/frame-pass.js";
 import { Adopt } from "../../readings/effect-root.js";
-import {
-  ThreadMessages,
-  ThreadMessagesEvent,
-  type TranscriptProps,
-} from "./transcript.js";
+import { ThreadMessages, type TranscriptProps } from "./transcript.js";
 import { viewHeadingNodes, type threadHeadingWords } from "./messages.js";
 import {
   headControls,
@@ -100,9 +96,8 @@ const ThreadCardProps = Schema.Struct({
 });
 export type ThreadCardProps = (typeof ThreadCardProps)["Type"];
 
-// What the thread's messages tell their owner (transcript.js), passed on as it is.
 const ThreadCardMessage = UiSchema.TaggedEnum({
-  EmittedTranscript: { event: ThreadMessagesEvent },
+  PressedNewReply: {},
   ClickedNextUnread: {},
   ClickedJump: { to: Schema.Literals(["start", "end"]) },
   ClickedStep: { delta: Schema.Literals([-1, 1]) },
@@ -113,7 +108,7 @@ const ThreadCardMessage = UiSchema.TaggedEnum({
   MeasuredQuote: { cut: Schema.Boolean },
 });
 export const ThreadCardEvent = UiSchema.TaggedEnum({
-  EmittedTranscript: { event: ThreadMessagesEvent },
+  PressedNewReply: {},
   RequestedFirstUnread: {},
   RequestedJump: { to: Schema.Literals(["start", "end"]) },
   RequestedStep: { delta: Schema.Literals([-1, 1]) },
@@ -275,8 +270,7 @@ export const ThreadCardView = Html.component({
 }).make({
   init: () => ({ quoteOpen: false, quoteCut: false }),
   update: {
-    EmittedTranscript: ($, { event }) =>
-      $.emit(ThreadCardEvent.EmittedTranscript({ event })),
+    PressedNewReply: ($) => $.emit(ThreadCardEvent.PressedNewReply()),
     ClickedNextUnread: ($) => $.emit(ThreadCardEvent.RequestedFirstUnread()),
     ClickedJump: ($, { to }) => $.emit(ThreadCardEvent.RequestedJump({ to })),
     ClickedStep: ($, { delta }) => $.emit(ThreadCardEvent.RequestedStep({ delta })),
@@ -289,7 +283,7 @@ export const ThreadCardView = Html.component({
     const props = h.props;
     const transcript = ThreadMessages(h, {
       props: props.transcript,
-      onEmit: (event) => ThreadCardMessage.EmittedTranscript({ event }),
+      onEmit: () => ThreadCardMessage.PressedNewReply(),
     });
     const { news, settlement, line } = props;
     const settle = settlement ? settlementView(h, settlement) : null;

@@ -68,29 +68,28 @@ const undo = createUndo({
 const takes = () => readAtom(noticeReadingAtom);
 
 async function discard(id, text, said = "Original words") {
-  let landed = 0;
-  const editor = new editing.MessageEditor(id, {
+  const node = document.createElement("div");
+  const actions = document.createElement("span");
+  const editor = editing.attachRewriteEditor(node, actions, {
+    id,
     wireInput,
     said: () => said,
     base: () => "revision-1",
     send: () => {
       throw new Error("Discard must not send");
     },
-    land: () => (landed += 1),
-    paint: () => {},
-    committed: () => Promise.resolve(true),
+    land: () => {},
+    saved: () => {},
     previous: () => null,
     reveal: () => {},
+    onClose: ({ discard: shouldDiscard }) =>
+      editing.closeRewrite(id, { discard: shouldDiscard }),
   });
   editor.input.value = text;
   editor.input.dispatchEvent(new Event("input", { bubbles: true }));
-  editor.actions.querySelector(".lf-msg-edit-cancel").click();
+  actions.querySelector(".lf-msg-edit-cancel").click();
   editor.dispose();
   assert.equal(loadDraft(rewriteContext(id)), null);
-  // Once the draw that closes the box has committed, the user goes back up its rung,
-  // as no Edit control of a drawn message takes them.
-  await Promise.resolve();
-  assert.equal(landed, 1);
 }
 
 test("⌘Z takes a discard back while it is the newest gesture", async (t) => {

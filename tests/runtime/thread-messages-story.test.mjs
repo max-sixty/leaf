@@ -1,55 +1,57 @@
-/* The update of the view of a thread's messages as a story (`Story`, effect/ui/testing):
-   what each press on a message asks of its owner, and how `ThreadMessages` opens and
-   closes summary folds on presses, `beforematch`, and rewrites. */
+/* The update of `ThreadMessages` and `ThreadMessage` as stories (`Story`,
+   effect/ui/testing): summary fold toggles, `beforematch`, covered-rewrite fold
+   openings, and per-message rewrite/reaction/to-do commands. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import {
+  ALONE,
+  CloseAndLandRewrite,
   LandOnFoldToggle,
+  OpenRewrite,
+  ThreadMessage,
   ThreadMessages,
 } from "/runtime/records/thread/transcript.js";
 
-const commands = { read: { observeMessage: () => () => {} }, reaction: {} };
-const propsOf = (rows = []) => ({
-  drawing: { kind: "transcript", rows, awaited: null, surface: "margin" },
+const commands = {
+  read: { observeMessage: () => () => {} },
+  reply: { wireInput: () => {}, actions: { edit: () => {} } },
+  reaction: {
+    registerSurface: () => ({ close() {}, toggle() {} }),
+    actions: { setReaction: () => {} },
+  },
+  edit: {
+    land: () => {},
+    saved: () => {},
+    previous: () => null,
+    opening: () => {},
+    reveal: () => {},
+  },
+  showTodo: () => {},
+};
+const propsOf = () => ({
+  messages: [],
+  summaries: [],
+  keptOpen: [],
+  working: null,
+  surface: "margin",
+  arrived: false,
+  awaited: null,
   commands,
 });
-const coveredMessage = (key, summary, editor = null) => ({
-  kind: "message",
-  row: { key, editor },
-  place: { summary, id: `lf-msg-1-${key}`, foot: null },
-});
 
-/** @param {(s: any) => void} steps @param {any[]} [rows] */
-const story = (steps, rows = []) =>
+/** @param {(s: any) => void} steps */
+const transcriptStory = (steps) =>
   Effect.gen(function* () {
-    steps(yield* Story.make(ThreadMessages, propsOf(rows)));
+    steps(yield* Story.make(ThreadMessages, propsOf()));
   }).pipe(Effect.scoped, Effect.runSync);
 
-test("a press on a message asks its owner for what the press means", () =>
-  story((s) => {
-    s.send({ _tag: "ClickedEdit", key: "m1" }).emitted({
-      _tag: "RequestedEdit",
-      key: "m1",
-    });
-    s.send({ _tag: "ClickedTodo", todo: "t1" }).emitted({
-      _tag: "RequestedTodo",
-      todo: "t1",
-    });
-    s.send({ _tag: "ClickedReaction", key: "m2", emoji: "👍" }).emitted({
-      _tag: "PickedReaction",
-      key: "m2",
-      emoji: "👍",
-    });
-    s.send({ _tag: "ClickedNewReply" }).emitted({ _tag: "PressedNewReply" });
-  }));
-
 test("clicking a fold toggle records the user's open/close choice and lands focus on the toggle", () =>
-  story((s) => {
-    assert.deepEqual(s.model, { folds: {} });
+  transcriptStory((s) => {
+    assert.deepEqual(s.model.folds, {});
     s.send({ _tag: "ClickedFoldToggle", id: "s1", open: true });
-    assert.deepEqual(s.model, { folds: { s1: true } });
+    assert.deepEqual(s.model.folds, { s1: true });
     assert.deepEqual(
       s.pending.map(({ command }) => [command.name, command.args.id]),
       [["ThreadMessages.LandOnFoldToggle", "s1"]],
@@ -57,40 +59,71 @@ test("clicking a fold toggle records the user's open/close choice and lands focu
     s.resolve(LandOnFoldToggle, Component.noop);
 
     s.send({ _tag: "ClickedFoldToggle", id: "s1", open: false });
-    assert.deepEqual(s.model, { folds: { s1: false } });
+    assert.deepEqual(s.model.folds, { s1: false });
     s.resolve(LandOnFoldToggle, Component.noop);
   }));
 
-test("beforematch opens a fold even after the user closed it", () =>
-  story((s) => {
+test("beforematch and covered-rewrite openings expand a fold even after the user closed it", () =>
+  transcriptStory((s) => {
     s.send({ _tag: "ClickedFoldToggle", id: "s1", open: false });
     s.resolve(LandOnFoldToggle, Component.noop);
-    assert.deepEqual(s.model, { folds: { s1: false } });
+    assert.deepEqual(s.model.folds, { s1: false });
 
     s.send({ _tag: "MatchedFold", id: "s1" });
-    assert.deepEqual(s.model, { folds: { s1: true } });
+    assert.deepEqual(s.model.folds, { s1: true });
+
+    s.send({ _tag: "ClickedFoldToggle", id: "s1", open: false });
+    s.resolve(LandOnFoldToggle, Component.noop);
+    s.send({ _tag: "OpenedCoveredRewrite", summary: "s1" });
+    assert.deepEqual(s.model.folds, { s1: true });
+
+    s.send({ _tag: "ClickedNewReply" }).emitted({ _tag: "PressedNewReply" });
   }));
 
-test("opening a rewrite editor on a covered message opens its fold once and respects later close", () =>
-  story(
-    (s) => {
-      assert.deepEqual(s.model, { folds: {} });
-      s.props(propsOf([coveredMessage("m1", "s1", { node: {} })]));
-      assert.deepEqual(s.model, { folds: { s1: true } });
+test("ThreadMessage runs OpenRewrite, CloseAndLandRewrite, and emits fold openings for covered edits", () =>
+  Effect.gen(function* () {
+    const s = yield* Story.make(ThreadMessage, {
+      message: {
+        key: "m1",
+        id: "m1",
+        thread: "t1",
+        editable: true,
+        reactions: null,
+        body: { kind: "prose", text: "Hello", authored: false },
+      },
+      place: { ...ALONE, summary: "s1" },
+      folded: true,
+      arrived: false,
+      standalone: true,
+      news: null,
+      commands,
+    });
+    s.send({ _tag: "RequestedEdit", walked: true }).emitted({
+      _tag: "OpenedCoveredRewrite",
+      summary: "s1",
+    });
+    assert.deepEqual(s.model.entering, { walked: true });
+    assert.deepEqual(
+      s.pending.map(({ command }) => [command.name, command.args.id]),
+      [["ThreadMessage.OpenRewrite", "m1"]],
+    );
+    s.resolve(OpenRewrite, Component.noop);
+    s.send({ _tag: "EnteredEdit" });
+    assert.equal(s.model.entering, null);
 
-      // Closing the fold while the same editor stays open is not overridden by later paints.
-      s.send({ _tag: "ClickedFoldToggle", id: "s1", open: false });
-      s.resolve(LandOnFoldToggle, Component.noop);
-      s.props(propsOf([coveredMessage("m1", "s1", { node: {} })]));
-      assert.deepEqual(s.model, { folds: { s1: false } });
-    },
-    [coveredMessage("m1", "s1", null)],
-  ));
+    s.send({ _tag: "ClosedEdit", discard: true, fallbackLand: true });
+    assert.deepEqual(
+      s.pending.map(({ command }) => [
+        command.name,
+        command.args.id,
+        command.args.discard,
+      ]),
+      [["ThreadMessage.CloseAndLandRewrite", "m1", true]],
+    );
+    s.resolve(CloseAndLandRewrite, Component.noop);
 
-test("mounting with an already-open rewrite editor on a covered message opens its fold", () =>
-  story(
-    (s) => {
-      assert.deepEqual(s.model, { folds: { s1: true } });
-    },
-    [coveredMessage("m1", "s1", { node: {} })],
-  ));
+    s.send({ _tag: "MatchedFold", id: "s1" }).emitted({
+      _tag: "MatchedFold",
+      id: "s1",
+    });
+  }).pipe(Effect.scoped, Effect.runSync));

@@ -174,7 +174,8 @@ where a package answers with the browser's own call instead.
 | Whether the user is writing a reply                                                                   | `records/thread/replies.js` `replyIsEditing`                                           |
 | Whether a thread stands on the page (margin entry, walk stop, current location)                       | `records/thread/replies.js` `standsOnPage`                                             |
 | The draft a thread holds: its reply box or a rewrite                                                  | `records/drafts.js` `replyContext`, `rewriteContext`, `threadDraft`                    |
-| The draft a widget's verb keeps the user's words in, and which words an action records                | `records/drafts.js` `widgetDraft`; `state/registry-contract.js` `declaredWords`        |
+| The draft a widget's verb keeps the user's words in                                                   | `records/drafts.js` `widgetDraft`                                                      |
+| Which of an action's detail fields holds the words the user wrote                                     | `state/registry-contract.js` `declaredWords`                                           |
 | Which message drafts hold words or a drawing, for every view of drafts                                | `records/drafts.js` `draftsAtom`                                                       |
 | The box on screen showing a draft, and the listed drafts none shows (put away)                        | `records/draft-editors.js` `shownIn`, `putAwayDraftsAtom`                              |
 | Which obligations a region of the page holds                                                          | `records/obligations/place.js` `readObligations`                                       |

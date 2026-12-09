@@ -1793,7 +1793,8 @@ export const ReadingsMount = Mount.makeStream(
 
 // Synchronizes the embedded Preview/Source `<lf-tabs>` with Leaf's view store (`viewsOf`)
 // so reload persistence and fragment/comment reveal (`#id--preview`, `#id--source`) work
-// cleanly without depending on a custom-element upgrade for `<lf-tabs>`.
+// cleanly without depending on a custom-element upgrade for `<lf-tabs>`. The holder is
+// no widget host, so `views.show` writes each panel's `hidden` and the view draws none.
 const SyncPreviewTabs = Mount.makeStream(
   "SyncPreviewTabs",
   { args: { id: Schema.String, activeTab: TabKey } },
@@ -2099,7 +2100,6 @@ export const TextDocument = Html.component({
                 .attr("data-lf-scroll", "")
                 .attr("data-lf-bound", bound)
                 .attr("tabindex", isPreview ? "0" : "-1")
-                .attr("hidden", isPreview ? undefined : "")
                 .children(
                   preview === "html"
                     ? h.iframe
@@ -2127,7 +2127,6 @@ export const TextDocument = Html.component({
                 .attr("data-lf-scroll", "")
                 .attr("data-lf-bound", bound)
                 .attr("tabindex", isPreview ? "-1" : "0")
-                .attr("hidden", isPreview ? "" : undefined)
                 .attr(
                   "style",
                   previewBlock ? `--lf-preview-block: ${previewBlock}` : undefined,

@@ -1541,10 +1541,8 @@ def test_failed_primary_reader_restores_the_same_native_obligation_in_core(
     # what they are reading out of the panel into the page.
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
-    # Chrome reports no shift within 500ms of input, so the redraw lands after it.
-    page.wait_for_function(
-        "at => performance.now() - at > 500", arg=page.evaluate("performance.now()")
-    )
+    # The redraw lands once the close's rendering has ended, so it reads as news.
+    rendered(page)
     page.evaluate("packageReader.presentation.update()")
     email = page.locator("#workspace lf-option#email")
     expect(email).to_be_visible()

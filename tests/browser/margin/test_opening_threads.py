@@ -33,6 +33,7 @@ from render_harness import (
     stamp_page,
     ticked,
     told,
+    undo,
     wait_for_revision,
     write,
 )
@@ -1704,3 +1705,242 @@ def test_opening_a_margin_marker_by_keyboard_closes_a_standing_panel_thread(
     expect(preview.locator(".lf-page-thread")).to_contain_text(LONG_THREAD_ROOT["text"])
     expect(preview.locator(".lf-page-thread")).to_be_focused()
     expect(page.locator(PANEL_THREAD)).to_have_count(0)
+
+
+def test_margin_card_place_lands_focus_once_across_card_transitions(browser, serve):
+    """A single margin-place owner decides card thread transitions and focus landings, so
+    `focusin` lands once on the final state across Resolve within a row, Resolve across
+    target rows, withdrawal (⌘Z), an agent's resolve, and closing the last thread."""
+    comment = {"kind": "comment", "author": "user", "revision": 1}
+    page = open_page(
+        browser,
+        serve(
+            OBLIGATION_PAGE,
+            events=[
+                {
+                    **comment,
+                    "text": "First on paragraph.",
+                    "anchor": {"section": "mounts-p"},
+                },
+                {
+                    **comment,
+                    "text": "Second on paragraph.",
+                    "anchor": {"section": "mounts-p"},
+                },
+                {
+                    **comment,
+                    "text": "Quoted phrase on same paragraph.",
+                    "anchor": {"section": "mounts-p", "quote": "January"},
+                },
+            ],
+        ),
+    )
+    resized(page, 1440, 900)
+    card = page.locator(".lf-margin-preview")
+    thread = card.locator(".lf-page-thread")
+    marker = page.locator('[data-lf-margin-for="mounts-p"] .lf-margin-marker').first
+    marker.focus()
+    page.keyboard.press("Enter")
+    expect(thread).to_be_focused()
+    expect(card).to_contain_text("First on paragraph.")
+
+    page.evaluate(
+        """() => {
+          window.__focusMoves = [];
+          document.addEventListener("focusin", (event) => {
+            const target = event.target;
+            window.__focusMoves.push({
+              tag: target?.tagName ?? null,
+              thread: target?.closest?.(".lf-page-thread")?.getAttribute("data-lf-thread") ?? null,
+              inCard: Boolean(target && document.getElementById("lf-margin-preview")?.contains(target)),
+            });
+          }, true);
+        }"""
+    )
+
+    def reset_moves():
+        page.evaluate("() => { window.__focusMoves = []; }")
+
+    def read_moves():
+        rendered(page)
+        return page.evaluate("() => window.__focusMoves")
+
+    # 1. Resolve within the same margin row advances to the second thread with one focusin.
+    reset_moves()
+    with sending(page, "resolve first in row"):
+        page.keyboard.press("r")
+    expect(card).to_contain_text("Second on paragraph.")
+    expect(thread).to_be_focused()
+    second_id = thread.get_attribute("data-lf-thread")
+    moves = read_moves()
+    assert len(moves) == 1 and moves[0]["thread"] == second_id, moves
+
+    # 2. Resolve the last thread in the paragraph's row advances to the quoted row on the
+    #    same paragraph with one focusin.
+    reset_moves()
+    with sending(page, "resolve across rows on target"):
+        page.keyboard.press("r")
+    expect(card).to_contain_text("Quoted phrase on same paragraph.")
+    expect(thread).to_be_focused()
+    third_id = thread.get_attribute("data-lf-thread")
+    moves = read_moves()
+    assert len(moves) == 1 and moves[0]["thread"] == third_id, moves
+
+    # 3. Withdrawing that resolve (⌘Z) brings the second thread back with one focusin.
+    reset_moves()
+    undo(page)
+    expect(card).to_contain_text("Second on paragraph.")
+    expect(thread).to_be_focused()
+    moves = read_moves()
+    assert len(moves) == 1 and moves[0]["thread"] == second_id, moves
+
+    # 4. An agent resolving the open thread while the user is in the card advances to the
+    #    remaining thread on the target with one focusin.
+    reset_moves()
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "resolve",
+            "author": "agent",
+            "agent": "Claude",
+            "parent": second_id,
+        },
+    )
+    told(page)
+    expect(card).to_contain_text("Quoted phrase on same paragraph.")
+    expect(thread).to_be_focused()
+    moves = read_moves()
+    assert len(moves) == 1 and moves[0]["thread"] == third_id, moves
+
+    # 5. Resolving the last thread at the target closes the card cleanly without bouncing
+    #    focus onto any stale card control.
+    reset_moves()
+    with sending(page, "resolve last thread at target"):
+        page.keyboard.press("r")
+    expect(card).to_be_hidden()
+    moves = read_moves()
+    assert not any(move["inCard"] for move in moves), moves
+
+
+def test_revision_moving_a_quoted_thread_keeps_transcript_scroll_and_focus(
+    browser, serve
+):
+    """When a revision rewrites a quoted passage and moves its thread to its section row,
+    the margin card keeps the same session and ThreadView, preserves a scrolled-back
+    transcript position with zero focus churn, and displays the revision's quote."""
+    root = {
+        "id": "a" * 32,
+        "kind": "comment",
+        "author": "user",
+        "revision": 1,
+        "text": "Check the manual review step before automating.",
+        "anchor": {"section": "plan", "quote": "Manual review first."},
+    }
+    replies = [
+        {
+            "kind": "reply",
+            "author": "agent" if index % 2 else "user",
+            "revision": 1,
+            "parent": root["id"],
+            "text": (
+                f"Turn {index}: keep enough prose in each reply so the transcript "
+                "overflows well past the card's height cap and can hold a scrolled-back "
+                "reading position across the revision."
+            ),
+        }
+        for index in range(1, 9)
+    ]
+    page = open_page(browser, live_url(serve(REWORDED_PAGE, events=[root, *replies])))
+    resized(page, 1440, 700)
+    card = page.locator(".lf-margin-preview")
+    thread = card.locator(".lf-page-thread")
+    transcript = card.locator(".lf-thread-transcript")
+    page.keyboard.press("t")
+    expect(thread).to_be_focused()
+    expect(card.locator(".lf-thread-quote-head")).to_be_hidden()
+
+    room = transcript.evaluate("list => list.scrollHeight - list.clientHeight")
+    assert room > 150, f"transcript overflows only {room}px"
+    target_scroll = round(room / 2)
+    transcript.evaluate("(list, top) => { list.scrollTop = top; }", target_scroll)
+    scrolled_before = transcript.evaluate("list => list.scrollTop")
+    assert 40 < scrolled_before < room - 40, (scrolled_before, room)
+
+    page.evaluate(
+        """() => {
+          window.__threadBefore = document.querySelector(".lf-margin-preview .lf-page-thread");
+          window.__focusMoves = [];
+          document.addEventListener("focusin", (event) => {
+            window.__focusMoves.push(event.target?.tagName ?? null);
+          }, true);
+        }"""
+    )
+
+    stamp_page(
+        serve.page_dir,
+        REWORDED_PAGE.replace("Manual review first.", "Automatic review first."),
+        "Reword the plan",
+    )
+    wait_for_revision(page, 2)
+    rendered(page)
+
+    expect(card).to_be_visible()
+    expect(thread).to_be_focused()
+    head = card.locator(".lf-thread-quote-head")
+    expect(head).to_be_in_viewport()
+    expect(head.locator(".lf-quote-label")).to_have_text("Changed")
+    expect(head.locator(".lf-thread-quote")).to_have_text("Manual review first.")
+    assert page.evaluate(
+        "() => document.querySelector('.lf-margin-preview .lf-page-thread') === window.__threadBefore"
+    )
+    assert page.evaluate("() => window.__focusMoves") == []
+    scrolled_after = transcript.evaluate("list => list.scrollTop")
+    assert abs(scrolled_after - scrolled_before) <= 1, (scrolled_before, scrolled_after)
+
+
+def test_closed_margin_card_with_draft_reply_stays_closed_on_agent_reply(
+    browser, serve
+):
+    """Closing a margin card while typing a reply puts the card away without releasing
+    the reply to another surface, so an arriving agent reply never reopens the card."""
+    root = {
+        "id": "b" * 32,
+        "kind": "comment",
+        "author": "user",
+        "revision": 1,
+        "text": "Check this passage.",
+        "anchor": {"section": "plan", "quote": "Manual review first."},
+    }
+    page = open_page(browser, live_url(serve(REWORDED_PAGE, events=[root])))
+    card = page.locator(".lf-margin-preview")
+    page.keyboard.press("t")
+    expect(card).to_be_visible()
+    reply = text_field(card.locator(".lf-thread-reply"))
+    reply.click()
+    write(reply, "Unsent draft words")
+    # Closing via the card's Close button is a press inside `.lf-page-thread`, so the
+    # reply session stays open while the card is put away.
+    card.locator(".lf-margin-preview-close").click()
+    expect(card).to_be_hidden()
+    # Wait for the closing fade to finish and dispose the closed card's view before
+    # the next reading arrives.
+    page.wait_for_function(
+        "() => !document.querySelector('.lf-margin-preview .lf-page-thread')"
+    )
+
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "parent": root["id"],
+            "text": "Noted — updating shortly.",
+        },
+    )
+    told(page)
+    # Wait for any continuation pass (`replyHold.finish` -> `openPageThread`) and its
+    # paint to finish before reading the absence once (`tests/AGENTS.md`, "Absences").
+    rendered(page)
+    assert card.is_hidden()

@@ -23,7 +23,6 @@
 import { setChildren } from "../../dom/dom-children.js";
 import { generatedElement } from "../../dom/widget-elements.js";
 import { keepsText } from "../../lib/keeps.js";
-import { threadKey } from "../../state/thread/model.js";
 import { ThreadView, threadReading } from "./thread-card.js";
 import { holdFocus } from "../../dom/focus-holds.js";
 import { focused, focusDestination, currentLocationIn } from "../../dom/focus.js";
@@ -42,10 +41,8 @@ import type {
   ThreadReading,
   ThreadRecord,
   ThreadViewModel,
-  ViewOutlets,
 } from "./thread-card.js";
 import type { ThreadChange } from "./held-news.js";
-import type { BoxExtent } from "../../dom/scrolling.js";
 
 /** What a surface draws its threads by besides their records: what the page calls its
  * agent, whether the page has read the log, and the threads the user's gestures stand
@@ -89,15 +86,12 @@ type SeatFold = {
 };
 const seats = new WeakMap<Element, ThreadSeat>();
 const activeSeats = new Set<ThreadSeat>();
-// No thread a reply is being written in, as for the margin's card, which keeps no
-// Resolved disclosure.
-const NONE: ReadonlySet<string> = new Set();
 const EMPTY: SeatReading = Object.freeze({
   threads: Object.freeze([]),
   response: false,
   ready: false,
   gestured: Object.freeze([]),
-  editing: NONE,
+  editing: new Set<string>(),
 });
 let activeBatch: SeatBatch | null = null;
 
@@ -144,15 +138,13 @@ class ThreadSeat {
   #model: SeatReading = EMPTY;
   #shown: SeatShowing = EMPTY;
   #committed: SeatReading = EMPTY;
-  // A seat holds back news that would move what the reader reads (held-news.js). The
-  // margin's floating card is a seat too, so it holds news as a seat in the page's flow
-  // does. A thread in the flow that the user is in draws what its news adds at once,
-  // as a chat does, since the reading that brings it keeps the control they are on
-  // still by scrolling what stands above it up (readings/user-place.js, `holdUserPlace`). Its
+  // A seat holds back news that would move what the reader reads (held-news.js). A
+  // thread in the flow that the user is in draws what its news adds at once, as a chat
+  // does, since the reading that brings it keeps the control they are on still by
+  // scrolling what stands above it up (readings/user-place.js, `holdUserPlace`). Its
   // settlement still waits behind its notice, since resolving or reopening moves the
   // thread between the seat's open threads and its Resolved disclosure, out from under
-  // the user. The margin's card keeps its own rule for a user in it (thread-card.js,
-  // `newsMoves`).
+  // the user.
   #held: HeldNews | null = null;
   #commands;
   #response: () => HTMLElement | null = () => null;
@@ -160,9 +152,6 @@ class ThreadSeat {
   // places it (`claim`). A seat that stood there and left is pruned at the next commit;
   // one drawn but not yet placed is kept for its owner.
   #connected = false;
-  // Where the margin's floating card stands its thread's parts (thread-card.js,
-  // `ViewOutlets`); a seat in the page's flow gives none.
-  #outlets: ViewOutlets = {};
   // Asks the presenter that drew the seat to draw it again (`configure`), and gives
   // that draw.
   #repaint: () => Promise<unknown> = () => Promise.resolve();
@@ -171,13 +160,8 @@ class ThreadSeat {
     this.node = node;
     this.#commands = commands;
   }
-  configure(
-    response: () => HTMLElement | null,
-    outlets: ViewOutlets,
-    repaint: () => Promise<unknown>,
-  ) {
+  configure(response: () => HTMLElement | null, repaint: () => Promise<unknown>) {
     this.#response = response;
-    this.#outlets = outlets;
     this.#repaint = repaint;
   }
 
@@ -204,7 +188,7 @@ class ThreadSeat {
         this.node,
         (key) => {
           const view = this.#views.get(key);
-          if (!view || this.#model.surface === "margin") return view ?? null;
+          if (!view) return null;
           return {
             node: view.node,
             newsMoves: (change: ThreadChange) =>
@@ -237,7 +221,6 @@ class ThreadSeat {
       }
     const settled = shown.threads.filter(
       (thread) =>
-        thread.surface !== "margin" &&
         thread.resolved &&
         (!repliesTo(model.editing, thread.key) || this.#settled.has(thread.key)),
     );
@@ -273,7 +256,6 @@ class ThreadSeat {
           (view = new ThreadView(this.#commands, descriptor)),
         );
       const resolved = settled.includes(descriptor);
-      view.setOutlets(this.#outlets);
       view.present(descriptor);
       view.setFoldedInto(
         resolved ? (this.#resolved?.node ?? null) : null,
@@ -416,7 +398,6 @@ function seatFor(
   host: Element,
   commands: ThreadCommands,
   response: () => HTMLElement | null,
-  outlets: ViewOutlets,
   repaint: () => Promise<unknown>,
 ) {
   let seat = seats.get(host);
@@ -425,7 +406,7 @@ function seatFor(
     seats.set(host, seat);
     activeSeats.add(seat);
   }
-  seat.configure(response, outlets, repaint);
+  seat.configure(response, repaint);
   return seat;
 }
 function seatReading(
@@ -457,34 +438,13 @@ export function renderThreadSurface(
 ) {
   const editor = () =>
     commands.composition.outlet() === host ? commands.composition.node() : null;
-  return seatFor(host, commands, editor, {}, commands.repaint).present(
+  return seatFor(host, commands, editor, commands.repaint).present(
     seatReading(threads, "outlet", commands, context, response),
   );
 }
 
 export function clearThreadSurface(host: Element) {
   seats.get(host)?.present(EMPTY);
-}
-
-export function renderMarginThread(
-  host: HTMLElement,
-  thread: ThreadRecord,
-  context: SurfaceContext,
-  commands: ThreadCommands,
-  outlets: ViewOutlets,
-  repaint: () => Promise<unknown>,
-) {
-  return seatFor(host, commands, () => null, outlets, repaint)
-    .present(
-      seatReading([thread], "margin", commands, { ...context, editing: NONE }, false),
-    )
-    .filter(({ descriptor }) => descriptor.key === threadKey(thread))
-    .map(({ view }) => ({
-      transcript: view.transcript,
-      settled: () => view.settled(),
-      answering: () => view.answering,
-      placesEnd: (before: BoxExtent) => view.placesEnd(before),
-    }));
 }
 
 export function beginThreadSeats() {
@@ -500,15 +460,6 @@ export function commitThreadSeats(batch: SeatBatch) {
       activeSeats.delete(seat);
       seats.delete(seat.node);
     }
-}
-// A seat whose host has left the document, as a margin card's thread does once the
-// card draws another, goes at once rather than at the next draw's prune
-// (`commitThreadSeats`), so its views and message seats unmount cleanly right away.
-export function pruneThreadSeat(host: Element) {
-  const seat = seats.get(host);
-  if (!seat?.prune()) return;
-  activeSeats.delete(seat);
-  seats.delete(seat.node);
 }
 export function retainThreadSeats(batch: SeatBatch) {
   if (activeBatch !== batch) return;

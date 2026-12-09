@@ -129,6 +129,7 @@ import {
 import { mountChrome } from "../../readings/effect-root.js";
 import "./text-field.js";
 import { followBoxGrowth, readBoxPlace } from "../../records/thread/reply-landing.js";
+import { beginReplyAt } from "../../records/thread/replies.js";
 import { currentLocationIn, focusDestination, focused } from "../../dom/focus.js";
 import { documentHoldsKeysAtom } from "../../dom/focus-targets.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
@@ -206,6 +207,7 @@ function makeDictationAtom() {
       if (loading) return cancel();
       if (dictation && dictation.phase !== "idle") return dictation.stop();
       focusDestination(field, "return");
+      beginReplyAt(field);
       const revision = applicationState.peek().document.revision;
       stopRevision ??= applicationState
         .select((root) => root.document.revision)

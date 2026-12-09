@@ -5,7 +5,7 @@
    and the session begins again when the user comes back to the box or types in it.
    A session is the user writing, so only their own act begins one: words typed, a
    press in the box, a Tab into its row, or a command that takes them there (`c`, Enter
-   on a thread; `beginReplyAt`, landing.js). A caret alone is not that act: the one an
+   on a thread, or Dictate; `beginReplyAt`, landing.js, input.js). A caret alone is not that act: the one an
    opening places (records/thread/focus.js, `openingPart`) or a pass carries begins nothing, so
    a thread settled meanwhile leaves the margin as it would for a reader. A caret
    landing on words the box already holds does begin one, since those words are the
@@ -365,9 +365,8 @@ export const beginReplyAt = (node                ) => {
 };
 
 // Focus arriving in a reply surface records its Send control identity and adopts an
-// existing session, words in the box, an explicit Tab into the row, or a return to the
-// editor from one of the row's own controls (such as activating Dictate by keyboard);
-// any other caret begins nothing (header).
+// existing session, words in the box, or an explicit Tab into the row; any other caret
+// begins nothing (header).
 onCurrentLocation((node, cause, left) => {
   const surface = surfaceOf(node);
   if (!surface || surface.disposed) return;
@@ -375,12 +374,7 @@ onCurrentLocation((node, cause, left) => {
   if (
     isSessionOpen(surface.context) ||
     surface.input.value !== "" ||
-    (cause === "step" && surfaceOf(left) !== surface) ||
-    (cause === "return" &&
-      node === surface.input &&
-      surfaceOf(left) === surface &&
-      left !== surface.input &&
-      !surface.sync.closed(readAtom))
+    (cause === "step" && surfaceOf(left) !== surface)
   )
     beginIn(surface);
 });
@@ -547,8 +541,11 @@ export function createReplyView(
   carryState(state.owner, made);
   sync();
 
-  const begin = () => {
-    if (!sync.closed(readAtom)) beginIn(made);
+  // Only a press on the editor itself begins a session; slotted field-end presses
+  // (such as Show on page or Undo) live as light-DOM children of `input` and leave the
+  // session closed.
+  const begin = (event              ) => {
+    if (event.target === input && !sync.closed(readAtom)) beginIn(made);
   };
   const stopMirror = mirrorDraft(input, sync, draftCtx, {
     retained: true,
@@ -561,7 +558,7 @@ export function createReplyView(
       onChange();
     },
   });
-  row.addEventListener("pointerdown", begin);
+  input.addEventListener("pointerdown", begin);
   input.addEventListener("input", shrink.cancel);
 
   return {
@@ -576,7 +573,7 @@ export function createReplyView(
       made.disposed = true;
       shrink.cancel();
       stopMirror();
-      row.removeEventListener("pointerdown", begin);
+      input.removeEventListener("pointerdown", begin);
       input.removeEventListener("input", shrink.cancel);
       state.surfaces.delete(made);
       unmountState();

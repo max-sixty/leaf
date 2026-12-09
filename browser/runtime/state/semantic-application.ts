@@ -18,7 +18,6 @@ import { VERB_WRITERS } from "./kernel-facts.js";
 import { Atom, AtomRegistry, Equal } from "/vendor/effect-ui.js";
 import { createApplicationPublisher, share } from "../base/snapshot.js";
 import {
-  coordinateOf,
   entriesInForce,
   foldProjection,
   foldedValue,
@@ -70,9 +69,9 @@ import type { Immutable } from "../base/snapshot.js";
 import type { StampedRegistry } from "./registry-contract.js";
 import type { FoldedWidget } from "./projection/model.js";
 
-type GestureState = "sending" | "sending:logged" | "accepted" | "refused";
+type GestureState = "sending" | "sending:logged" | "accepted";
 
-type Signal = "accept" | "refuse" | "log";
+type Signal = "accept" | "log";
 
 /* The lifecycle of one unresolved gesture, from the turn that makes it to the
  * publication that retires it.
@@ -80,21 +79,19 @@ type Signal = "accept" | "refuse" | "log";
  * Two things happen to a gesture independently, and either can come first: its POST
  * answers, accepting or refusing it, and an adopted reading of the log comes to hold its
  * receipt. A state therefore names both: `sending` or `accepted`, and `:logged` once an
- * adopted reading holds the receipt. A refusal ends the log's part, since a refused
- * attempt has no receipt to read.
+ * adopted reading holds the receipt.
  *
  * `sending` and `accepted` are drawn from the gesture; from `:logged` on, the log's
  * own event draws it. An accepted gesture leaves the ledger (`null` below) once a
  * reading logs it, in the same publication as that reading, or with its acceptance
- * where the reading came first. The log draws it from then on, so the page draws that
- * reading in one pass, and `settled` keeps its thread gestured until that pass has run.
- * A refused one waits for `release`, once the reading it restores is on the page. A
- * signal a state has no edge for leaves it where it is. */
+ * where the reading came first. A refused gesture leaves in `refuse`, taking its
+ * dependents with it so the browser returns to the server's state in one pass. Departing
+ * entries move into `settled` (`FoldInputs.settled`). A signal a state has no edge for
+ * leaves it where it is. */
 const LIFECYCLE: Record<GestureState, Partial<Record<Signal, GestureState | null>>> = {
-  sending: { accept: "accepted", refuse: "refused", log: "sending:logged" },
-  "sending:logged": { accept: null, refuse: "refused" },
+  sending: { accept: "accepted", log: "sending:logged" },
+  "sending:logged": { accept: null },
   accepted: { log: null },
-  refused: {},
 };
 
 // Still waiting for its POST's answer: the delivery queue's and the traffic ledger's
@@ -528,7 +525,7 @@ const rowList = (record: ObligationRecord): keyof WireQueues | null =>
 const localRow = (item: ObligationRecord): QueueItem => ({
   kind: "update",
   id: item.id,
-  owner: item.next_actor as "user" | "agent",
+  owner: "agent",
   subject: (item.source as { subject: ServedSubject }).subject,
   thread: item.thread,
   also: [],
@@ -591,18 +588,15 @@ function localQueues(
 /* The records this tab's sends publish before the server has read them, in the served
  * record's shape (`obligations.update_obligation`): the answer a message it is sending
  * is owed, one per thread for the newest, as the server's reply to the newest answers
- * every message before it; and the resend each refused message or widget move leaves.
- * Each local workflow names the record it serves. */
+ * every message before it. Each local workflow names the record it serves. */
 function localUpdates(workflows: readonly Workflow[]) {
   const newest: Map<string | null, Workflow> = new Map();
   for (const workflow of workflows)
-    if (workflow.local && workflow.reason !== "handed_back")
-      newest.set(workflow.thread, workflow);
+    if (workflow.local) newest.set(workflow.thread, workflow);
   const records: ObligationRecord[] = [];
   const named = workflows.map((workflow): Workflow => {
     if (!workflow.local) return workflow;
-    const refused = workflow.reason === "handed_back";
-    const owner = refused ? workflow : newest.get(workflow.thread)!;
+    const owner = newest.get(workflow.thread)!;
     const id = `update:${owner.id}`;
     // The record stands where its workflow does (`activity._stand_records`).
     if (owner === workflow)
@@ -612,10 +606,8 @@ function localUpdates(workflows: readonly Workflow[]) {
           workflow.subject,
           workflow.thread,
           workflow.message,
-          refused ? "user" : "agent",
         ),
         id,
-        reason: workflow.reason,
         answered: false,
         workflow: workflow.id,
       });
@@ -817,10 +809,9 @@ export function createSemanticApplication({
     document: SemanticDocument;
     authoritative: AuthoritativeState | null;
     unresolved: LedgerEntry[];
-    // The entries that left the ledger once a reading logged them. Each stays until the
-    // first reading adopted after a document pass drew its receipt (`drawn`), so its
-    // thread stays gestured through that pass, a failed one and its retry included, as
-    // it was while the ledger held it.
+    // Entries that left the ledger via logging or refusal. Each stays until the next
+    // folding publication after `markDrawn` records that a document pass drew it, so its
+    // thread stays gestured through that pass (and any retry of a logged reading).
     settled: LedgerEntry[];
     // Content versions this tab has marked read and the log has not yet answered for.
     // Marking read is bookkeeping, not a gesture, so it has no place in the ordered
@@ -875,9 +866,7 @@ export function createSemanticApplication({
   registry.mount(heldFolds);
   let dataTaken = -Infinity;
   let order = 0;
-  // The attempts of `settled` and of the ledger whose receipts a document pass has drawn
-  // (`present`). A settled entry among them leaves `settled` with the next adoption,
-  // since a publication of its own would repaint the threads to show nothing new.
+  // Attempts marked drawn by `markDrawn`, pruned from `settled` on the next fold.
   const drawn: Set<string> = new Set();
   let publicationDepth = 0;
   let activePresentation: SemanticPresentationPublication | null = null;
@@ -895,7 +884,6 @@ export function createSemanticApplication({
   }: FoldInputs) {
     const events = state?.events ?? [];
     const local = unresolved.filter((entry) => DRAWN_LOCALLY.has(entry.state));
-    const refused = unresolved.filter((entry) => entry.state === "refused");
     // The shown revision's server view, resolved here once for every reader of this
     // document's page state. Its basis is transport identity, which the adoption
     // boundary has already matched to the log reading; left in, a read that only moved
@@ -1023,12 +1011,13 @@ export function createSemanticApplication({
     // closes changes in the reading that logs the answer, and the gesture concerns it
     // from that reading on.
     const logged = state?.browser.thread_memberships ?? {};
+    const trackedEntries = [...unresolved, ...settled];
     const threadsOfEntry = (entry: LedgerEntry): readonly string[] => {
       const filed = entry.admitted ? logged[entry.admitted.id] : undefined;
       if (filed) return filed;
       const { event } = entry;
       if (event.kind === "undo") {
-        const target = unresolved.find(
+        const target = trackedEntries.find(
           (each) => each.localId === event.undoes || each.admitted?.id === event.undoes,
         );
         return target ? threadsOfEntry(target) : (logged[event.undoes] ?? []);
@@ -1036,48 +1025,25 @@ export function createSemanticApplication({
       const thread = threadOfEntry(entry);
       return thread ? [thread] : [];
     };
-    // A refused send or move is the user's to retry from the thread it stood in.
-    const recovery: Map<string, string> = new Map();
-    for (const entry of refused) {
-      if (!isTurnEvent(entry.event) && entry.event.kind !== "action") continue;
-      const thread = threadOfEntry(entry);
-      if (thread) recovery.set(thread, `rejected:${entry.event.attempt}`);
-    }
     // A send this tab has not delivered, in the served workflow's shape, naming the
-    // record it serves once `localUpdates` publishes it. A widget move owes no answer
-    // until the server has read it, so only a refused one publishes a record: the
-    // resend it leaves.
-    const localWorkflow = (entry: LedgerEntry, rejected: boolean): Workflow | null => {
+    // record it serves once `localUpdates` publishes it.
+    const localWorkflow = (entry: LedgerEntry): Workflow | null => {
       const turn = isTurnEvent(entry.event) ? entry.thread : null;
       const thread = threadOfEntry(entry);
-      const subject =
-        turn && thread !== null
-          ? { kind: "thread", id: thread }
-          : entry.event.kind === "action"
-            ? { kind: "widget", id: entry.event.widget }
-            : null;
-      if (!subject) return null;
-      const common: Omit<Workflow, "subject" | "revision" | "detail" | "detail_seq"> & {
-        detail: null;
-        detail_seq: null;
-      } = {
-        id: `${rejected ? "rejected" : "pending"}:${entry.event.attempt}`,
+      if (!turn || thread === null) return null;
+      return {
+        id: `pending:${entry.event.attempt}`,
         seq: entry.order,
-        input: turn?.id ?? entry.localId,
-        message: turn ? turnMessage(turn) : null,
+        input: turn.id,
+        message: turnMessage(turn),
         thread,
         local: true,
-        // The server's tuple, where the local fold keys a coordinate.
-        coordinate: turn
-          ? ["thread", thread]
-          : entry.projection
-            ? coordinateOf(entry.projection.coordinate)
-            : null,
+        coordinate: ["thread", thread],
         obligation: null,
         state: "waiting",
-        reason: rejected ? "handed_back" : null,
+        reason: null,
         seen: false,
-        ts: turn?.ts ?? null,
+        ts: turn.ts ?? null,
         detail: null,
         detail_seq: null,
         agent: null,
@@ -1088,33 +1054,18 @@ export function createSemanticApplication({
         response: null,
         started_by: [],
         launching: entry.launching,
-      };
-      if (entry.event.kind === "action")
-        return {
-          ...common,
-          subject: { kind: "widget", id: entry.event.widget },
-          revision: entry.event.revision,
-        };
-      return {
-        ...common,
-        subject: { kind: "thread", id: subject.id },
+        subject: { kind: "thread", id: thread },
         revision: entry.event.revision ?? document.revision,
       };
     };
     const sends = localUpdates([
       ...(state ? state.workflows : []),
-      ...local.flatMap((entry) =>
-        isTurnEvent(entry.event) ? (localWorkflow(entry, false) ?? []) : [],
-      ),
-      // A refused message or widget move has a destination to send again.
-      // Other gestures restore their own control when speculation ends.
-      ...refused.flatMap((entry) => localWorkflow(entry, true) ?? []),
+      ...local.flatMap((entry) => localWorkflow(entry) ?? []),
     ]);
     const workflows = sends.workflows;
-    // Thread attention is the server's reading, and two local facts adjust it. A
-    // refused send hands a thread the server left with the agent back to the user,
-    // whose Retry it is. And a thread this tab opened, which the server has yet to
-    // read, stands by the record its newest send in flight publishes.
+    // Thread attention is the server's reading, except that a thread this tab opened
+    // before the server has read it stands by the record its newest send in flight
+    // publishes.
     const sendingIn = new Map(
       sends.records.flatMap((item) =>
         item.next_actor === "agent" && item.thread !== null
@@ -1125,9 +1076,6 @@ export function createSemanticApplication({
     const obligated = folded.map((thread): Thread => {
       const served =
         thread.attention === null ? undefined : servedItems.get(thread.attention);
-      const retry = recovery.get(thread.id);
-      if (retry && served?.next_actor !== "user")
-        return { ...thread, attention: `update:${retry}` };
       const sent = sendingIn.get(thread.id);
       return sent && thread.attention !== null && thread.attention !== sent && !served
         ? { ...thread, attention: sent }
@@ -1177,10 +1125,10 @@ export function createSemanticApplication({
       thread: {
         named: threadsNamed,
         collection: { phase, threads },
-        // The threads the gestures this tab's ledger still holds concern, refused ones
-        // included until the reading they restore is drawn, and those the adopted
-        // reading settled (held-news.js, `gesturedOn`).
-        gestured: [...new Set([...unresolved, ...settled].flatMap(threadsOfEntry))],
+        // The threads the gestures this tab's ledger still holds concern, and those
+        // settled by an adopted reading or a refusal until a pass draws that reading
+        // (held-news.js, `gesturedOn`).
+        gestured: [...new Set(trackedEntries.flatMap(threadsOfEntry))],
       },
       // The agent's plan in force, as the server read it (`plans.plan_reading`).
       plan: ready ? (state?.browser.plan ?? null) : null,
@@ -1211,9 +1159,15 @@ export function createSemanticApplication({
     next.authoritative = share(prior.authoritative, next.authoritative);
     // A publication that moves no input of the fold, such as a widget's data or the
     // server's reach, folds nothing: the root already holds what those inputs fold to.
-    // Otherwise the fold is shared against the current reading, so a part whose
-    // contents did not move keeps its identity: that is what an epoch and every
-    // selection compare.
+    // When a fold input is supplied, prune drawn entries from `settled` before checking
+    // whether to fold, then share the new fold against the current reading so unchanged
+    // parts keep their identity.
+    if (drawn.size && FOLD_INPUTS.some((input) => input in changes)) {
+      const active = new Set(next.unresolved.map((item) => item.event.attempt));
+      const remaining = next.settled.filter((item) => !drawn.has(item.event.attempt));
+      if (remaining.length !== next.settled.length) next.settled = remaining;
+      for (const attempt of drawn) if (!active.has(attempt)) drawn.delete(attempt);
+    }
     if (FOLD_INPUTS.some((input) => next[input] !== prior[input]))
       next.effective = share(prior.effective, derive(next));
     next.data = share(prior.data, next.data);
@@ -1436,18 +1390,11 @@ export function createSemanticApplication({
       // it holds stop drawing from the gesture as the log starts drawing them, and an
       // accepted one leaves with it.
       const { unresolved, left } = transition("log", byAttempt(authoritative.events));
-      const settled = [
-        ...prior.settled.filter((item) => !drawn.has(item.event.attempt)),
-        ...left,
-      ];
-      for (const attempt of drawn)
-        if (!unresolved.some((item) => item.event.attempt === attempt))
-          drawn.delete(attempt);
       publish({
         document: document ?? prior.document,
         authoritative,
         unresolved,
-        settled,
+        ...(left.length && { settled: [...prior.settled, ...left] }),
         phase: "ready",
         reach: { reach: "reached" },
       });
@@ -1583,21 +1530,20 @@ export function createSemanticApplication({
     accept(attempt: string, accepted: Event) {
       if (!entry(attempt)) return;
       const { unresolved, left } = transition("accept", new Map([[attempt, accepted]]));
-      // A reading logged it first; it stays gestured unless a pass has drawn that.
-      const settled = left.filter((item) => !drawn.delete(item.event.attempt));
       publish({
         unresolved,
-        ...(settled.length && { settled: [...publisher.peek().settled, ...settled] }),
+        ...(left.length && { settled: [...publisher.peek().settled, ...left] }),
       });
     },
-    // The POST refused `attempt`, or it can no longer be sent. What depends on it goes
-    // with it: every gesture naming it by its pending id (`namesEvent`), such as an undo
-    // of it, a reply to its message or a rewrite written over it, and so on down, since
-    // a rewrite over that rewrite names only the one between. Returns those attempts.
+    // The POST refused `attempt`, or it can no longer be sent. It and every gesture
+    // naming it by its pending id (`namesEvent`) — and so on down, since a rewrite over
+    // that rewrite names only the one between — leave the ledger into `settled`. Returns
+    // the dependent attempts.
     refuse(attempt: string) {
       const refused = entry(attempt);
       if (!refused) return [];
-      const ledger = publisher.peek().unresolved;
+      const prior = publisher.peek();
+      const ledger = prior.unresolved;
       const gone = [refused.localId];
       const dependents: string[] = [];
       for (let grew = true; grew;) {
@@ -1613,35 +1559,24 @@ export function createSemanticApplication({
             grew = true;
           }
       }
-      const { unresolved } = transition("refuse", new Map([[attempt, null]]));
+      const dropped = new Set([attempt, ...dependents]);
+      const left = ledger.filter((item) => dropped.has(item.event.attempt));
+      const unresolved = ledger.filter((item) => !dropped.has(item.event.attempt));
       publish({
-        unresolved: unresolved.filter(
-          (item) => !dependents.includes(item.event.attempt),
-        ),
+        unresolved,
+        settled: [...prior.settled, ...left],
       });
       return dependents;
     },
-    // A document pass drawing these logged events has run. It moves no entry and
-    // publishes nothing: it marks the receipts drawn, so the next adoption lets their
-    // settled entries go (`settled`).
-    present(events: readonly Event[]) {
+    // Record that a document pass drew these attempts without publishing.
+    markDrawn(attempts: Iterable<string>) {
+      const seen = new Set(attempts);
       const { unresolved, settled } = publisher.peek();
-      const attempts = byAttempt(events);
       for (const item of [...settled, ...unresolved])
-        if (attempts.has(item.event.attempt)) drawn.add(item.event.attempt);
+        if (seen.has(item.event.attempt)) drawn.add(item.event.attempt);
     },
     // Whether the page draws `entry` from the gesture, since no adopted reading logs it.
     drawnLocally: (entry: Pick<LedgerEntry, "state">) => DRAWN_LOCALLY.has(entry.state),
-    // Retire `attempt` once it was refused.
-    release(attempt: string) {
-      return publish({
-        unresolved: publisher
-          .peek()
-          .unresolved.filter(
-            (item) => !(item.event.attempt === attempt && item.state === "refused"),
-          ),
-      });
-    },
     // Just before a send, a gesture naming one this tab sent, by its pending id, names
     // it by the id the log gave it once the log has answered, in every field that names
     // an event (`nameAdmitted`): a reply's `parent`, the revision an edit is written over

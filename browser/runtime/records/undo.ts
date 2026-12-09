@@ -443,11 +443,9 @@ export function createUndo({
 }) {
   // The edit this page last discarded, while it can be taken back (`keepDiscard`).
   const discard = createStateAtom<Discard | null>(null);
-  // The attempts of the gestures on their way to the log, less those it refused.
+  // The attempts of the gestures on their way to the log.
   const sendingFrom = (unresolved: ReturnType<typeof readApplication>["unresolved"]) =>
-    unresolved.flatMap((entry) =>
-      entry.state === "refused" ? [] : [entry.event.attempt],
-    );
+    unresolved.map((entry) => entry.event.attempt);
   const sending = () => sendingFrom(readAtom(runtimeAtoms.unresolved));
   // The attempts of the gestures the page can still take back: on their way to the
   // log, on the undo list, or the edit last discarded. One taken back is in none. Null
@@ -520,9 +518,7 @@ export function createUndo({
   // until the drag ends.
   const travelling = (get: AtomRead) => {
     if (dragHeld(get)) return null;
-    const entry = get(runtimeAtoms.unresolved).findLast(
-      ({ state }) => state !== "refused",
-    );
+    const entry = get(runtimeAtoms.unresolved).at(-1);
     if (entry?.event.kind !== "action" || !applicationState.drawnLocally(entry))
       return null;
     const drawn = entry.projection?.kind === "undo" ? null : entry.projection;

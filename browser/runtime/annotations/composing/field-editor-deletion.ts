@@ -17,8 +17,9 @@
  * - Inside a block, a line break goes with the markup carrying it: a hard break's
  *   marker and the next line's markers, or a file's soft break with the joint that
  *   stands for it (`joints`). If a leading escape breaks the joined words, the escape
- *   can go with the break. A hard break left with no words after it goes too, since it
- *   would show as `\`.
+ *   can go with the break. A backslash hard break left with no words after it goes
+ *   too, since it would show as `\`; a space hard break keeps its empty line when
+ *   that line still continues the paragraph (`takeLastAfterBreak`).
  * - Code, a rule, a table and an HTML block are never joined to another block, and a
  *   fence's lines stay whole, so Backspace at the start of code keeps its fence.
  * - A line holding nothing past its markers, as a new item does, goes whole.
@@ -210,6 +211,24 @@ export function createFieldDeletion(
     });
   }
 
+  // Deleting the last character on a line after a hard break: a space break keeps its
+  // empty continuation line when that line still continues the paragraph (`hardBreakBefore`),
+  // while a backslash break goes with the character since an empty line leaves `\` visible.
+  function takeLastAfterBreak(
+    state: EditorState,
+    line: Line,
+    hard: Placement,
+    words: number,
+    end: number,
+  ): Edit[][] {
+    const gone = [{ from: brokenFrom(state, line), to: end }];
+    if (state.sliceDoc(hard.from, line.from - 1).trim()) return [gone];
+    const left = state.update({ changes: { from: words, to: end } }).state;
+    return hardBreakBefore(left, left.doc.lineAt(words))
+      ? [[{ from: hard.from, to: end, insert: state.sliceDoc(hard.from, words) }], gone]
+      : [gone];
+  }
+
   // What Backspace at `at` takes: the edits it would make, in the order tried, of which
   // the first the draft reads as before under is made (`keeps`), and none where none is;
   // true where it takes nothing, and false where CodeMirror's own deletion acts.
@@ -226,14 +245,12 @@ export function createFieldDeletion(
     // without it, and otherwise stays, as between a paragraph and the `---` that would
     // make it a heading.
     if (!block && !line.text.trim() && !state.facet(message) && line.number > 1)
-      return [[{ from: line.from - 1, to: line.to }]];
+      return [[{ from: brokenFrom(state, line), to: line.to }]];
     if (!block) return false;
     if (!parts.first) {
       const hard = hardBreakBefore(state, line);
-      // A hard break with no words after it ends its block and shows as `\`, so the
-      // last character after it goes with it, and the line after joins the one before.
       if (hard && at === parts.end && [...state.sliceDoc(words, at)].length === 1)
-        return [[{ from: brokenFrom(state, line), to: at }]];
+        return takeLastAfterBreak(state, line, hard, words, at);
       if (at > words) return false;
       if (parts.code) return [[{ from: line.from - 1, to: words }]];
       if (parts.marks) return true;
@@ -295,7 +312,7 @@ export function createFieldDeletion(
       at === parts.words &&
       [...state.sliceDoc(at, end)].length === 1
     )
-      return [[{ from: brokenFrom(state, line), to: end }]];
+      return takeLastAfterBreak(state, line, hard, at, end);
     if (at < end || !below) return false;
     if (isCode(block.token)) {
       if (!parts.code || parts.code.last) return true;
@@ -310,6 +327,9 @@ export function createFieldDeletion(
       return [[jointBefore(state, below) ?? { from: line.to, to: next.markers }]];
     }
     if (parts.marks) return true;
+    const breaks = hardBreakBefore(state, below);
+    if (breaks && keeps(state, state.changes({ from: breaks.from, to: below.to })))
+      return [[{ from: breaks.from, to: below.to }]];
     const { held, between } = nextHolding(state, line, true);
     if (!held) return false;
     if (between > gapLines(state))

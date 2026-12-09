@@ -24,6 +24,7 @@ import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import {
   readingOrder,
   readingPlace,
+  sameSegments,
   targetElement,
   targetParts,
   targetSegments,
@@ -623,19 +624,6 @@ export function createAnchorPaint({
     });
   }
 
-  // Whether a passage's segments stand where they stood, which the index reads.
-  const sameSegments = (
-    last: readonly Segment[] | undefined,
-    segments: readonly Segment[],
-  ) =>
-    last?.length === segments.length &&
-    last.every(
-      (segment, at) =>
-        segment.node === segments[at]?.node &&
-        segment.start === segments[at]?.start &&
-        segment.end === segments[at]?.end,
-    );
-
   // Whether a thread's element marks are the elements this pass would mark.
   const sameParts = (marks: readonly Mark[], parts: readonly Element[]) =>
     marks.length === parts.length && marks.every((mark, at) => mark === parts[at]);
@@ -698,9 +686,10 @@ export function createAnchorPaint({
     const remarked =
       marked.size !== last.size ||
       [...marked].some(([id, marks], at) => order[at] !== id || last.get(id) !== marks);
-    const moved = [...passages].some(
-      ([id, { segments }]) => !sameSegments(lastSegments.get(id), segments),
-    );
+    const moved = [...passages].some(([id, { segments }]) => {
+      const stood = lastSegments.get(id);
+      return !stood || !sameSegments(stood, segments);
+    });
     if (remarked || moved) index();
     draftDraws = Boolean(draft.drawing);
     paintPending(draft.resolved);

@@ -712,9 +712,7 @@ function messageView(
       meta,
       " ",
       news
-        ? newsNoticeView(h, { news, primary: true, reflows: false, header: null }).key(
-            "news",
-          )
+        ? newsNoticeView(h, { news, primary: true, reflows: false }).key("news")
         : null,
       h.span.class("lf-msg-control-room").children(controlsView(h, row)),
     );

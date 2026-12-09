@@ -575,11 +575,8 @@ export function createPrimaryReader(
     // stands apart, leaves.
     for (const view of views.values())
       for (const box of boxesOf(view)) if (!placed.has(box)) unplace(box);
-    // Each part draws where it now stands, so what it reads of its own layout is read
-    // in place: a package may hand a new outlet on each render, and a thread drawn out
-    // of the document read no room for its held news beside its first head, its notice
-    // standing at the head's start until a later frame moved it to its place
-    // (thread-card.js, `#retainHeaderSlot`).
+    // Each part draws where it now stands, so the scroller extent `present` keeps for
+    // `#fitAnswer` (thread-card.js) is read in place.
     const draws: Promise<unknown>[] = [];
     for (const { item, view, reading } of drawing) {
       if (view.kind === "thread") {

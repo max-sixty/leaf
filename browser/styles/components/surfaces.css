@@ -573,7 +573,7 @@ summary {
   position: relative;
   min-width: 0;
   anchor-scope: --lf-thread-headline, --lf-thread-message-controls;
-  --lf-thread-notice-room: var(--lf-msg-head-height);
+  --lf-thread-notice-room: 3.5rem;
 }
 
 /* One animated phase feeds every painted part of a message: its ground, and what it
@@ -996,20 +996,9 @@ summary {
     }
   }
 }
-/* Held news and header words spend separate retained allocations. A receipt may
-   change inside its metadata box, but cannot grow underneath the notice. */
-.lf-msg-head > .lf-held-header-item {
-  flex: 0 0 var(--lf-held-header-width);
-  max-inline-size: var(--lf-held-header-width);
-  box-sizing: border-box;
-  overflow: hidden;
-}
-.lf-msg-meta.lf-held-header-item > time {
-  flex-shrink: 0;
-}
 /* Independent controls stand on the first header's line outside message folds, in the
    room the header's end margin keeps for them (below), and a held-news notice stands
-   on the same line from the metadata edge ThreadView retains while news waits. Each is
+   on the same line in the fixed room before the message's own controls. Each is
    a box of its own, anchored to the header. A box spanning the whole line stood over
    the author and time, and axe, which finds what covers words by geometry alone, read
    no contrast for them. Neither arrival nor changing words sizes a message header, its
@@ -1160,40 +1149,22 @@ summary {
 .lf-thread-controls > .lf-thread-meta-actions {
   min-height: var(--lf-thread-action-room);
 }
-/* The notice's start and the visible end of the header's line are the runtime's
-   readings, in the header's own coordinates (thread-card.js, `#retainHeaderSlot`).
-   Its own stacking context paints after the earlier header's clip-path context;
-   the transparent header must not cover the notice's words. */
+/* The notice stands in the fixed room the first header keeps before the message's own
+   controls (above). Its own stacking context paints after the earlier header's
+   clip-path context; the transparent header must not cover the notice's words. */
 .lf-thread-content > .lf-thread-news {
   position: absolute;
   isolation: isolate;
   position-anchor: --lf-thread-headline;
-  inset-inline-start: calc(
-    anchor(left) + var(--lf-thread-news-start, 0px) + var(--lf-sp-2)
+  inset-inline-end: calc(
+    anchor(end) + var(--lf-sp-2) +
+      anchor-size(--lf-thread-message-controls width, calc(-1 * var(--lf-sp-2)))
   );
   inset-block-start: anchor(center);
   translate: 0 -50%;
-  inline-size: max-content;
-  max-inline-size: max(
-    0px,
-    min(
-      calc(
-        anchor-size(width) - var(--lf-thread-news-start, 0px) - 2 * var(--lf-sp-2) -
-          anchor-size(--lf-thread-message-controls width, calc(-1 * var(--lf-sp-2)))
-      ),
-      calc(
-        var(--lf-thread-news-visible-end, anchor-size(width)) -
-          var(--lf-thread-news-start, 0px) - var(--lf-sp-2)
-      )
-    )
-  );
-  box-sizing: border-box;
-  min-width: 0;
+  max-inline-size: var(--lf-thread-notice-room);
   min-height: var(--lf-thread-action-room);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: start;
+  text-align: end;
 }
 /* What a seat holds while it would move the page under the reader (records/thread/held-news.js).
    The row it appears in already stands at the height of the control beside it, the

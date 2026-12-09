@@ -49,7 +49,7 @@ import {
   settlementView,
   nextUnreadView,
 } from "./thread-head.js";
-import { NewsHeader, newsNoticeView } from "./held-news.js";
+import { newsNoticeView } from "./held-news.js";
 import { IN_PANEL } from "./threads-in-panel.js";
 
 
@@ -95,7 +95,6 @@ const ThreadCardProps = Schema.Struct({
   quoteId: Schema.String,
   transcript: Schema.declare((value)                           => isObject(value)),
   ...headControls,
-  newsHeader: Schema.NullOr(NewsHeader),
   // The composer's reply row, where it stands in the thread.
   reply: Schema.NullOr(strictRef(isHTML)),
 });
@@ -299,18 +298,14 @@ export const ThreadCardView = Html.component({
       quoteView(h, props, model),
       transcript,
       props.scrolls ? jump(h, "end") : null,
-      // Beside the first header the notice is a box of its own on that header's line,
-      // anchored to the header beside the controls' box at its end (surfaces.css,
-      // `.lf-thread-content > .lf-thread-news`); its words change in place.
+      // Beside the first header the notice stands in a fixed slot before the message's
+      // own controls, anchored to the header (surfaces.css,
+      // `.lf-thread-content > .lf-thread-news`), so arrival moves neither words nor
+      // controls.
       !line && news
-        ? newsNoticeView(h, {
-            news,
-            primary: false,
-            reflows: true,
-            header: props.newsHeader,
-          }).key("news")
+        ? newsNoticeView(h, { news, primary: false, reflows: true }).key("news")
         : null,
-      !line && (news || settlement)
+      !line && settlement
         ? h.div
             .key("controls")
             .class("lf-thread-controls")

@@ -134,7 +134,7 @@ import { counted } from "../../lib/words.js";
 import { growthIsSeen, whenNone } from "../../dom/geometry.js";
 import { offerAction, pressAttributes } from "../../lib/controls.js";
 import { keeps, keepsText } from "../../lib/keeps.js";
-import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import { Component, Effect, Html, Mount, Stream } from "/vendor/effect-ui.js";
 import { strictRef } from "../../lib/effect-helpers.js";
 import { keys } from "../../dom/keyboard/scopes.js";
 import { focusThread } from "./focus.js";
@@ -454,7 +454,7 @@ export type NewsNotice = { text: string; label: string; open: () => Element | nu
  *  wherever the thread keeps the notice: in its body, on its head line or in a message
  *  part's head (thread-view.js, transcript.js); a surface still drawn without Effect UI
  *  places `newsNotice()`'s node instead. `primary` marks a part's notice and `reflows`
- *  one whose words reflow with its row. It is an inline press that
+ *  marks the notice a thread view draws in `.lf-thread-content`. It is an inline press that
  *  announces news waiting (`data-lf-news`, controls.css), in the accent ink.
  *  It says one count of all
  *  that waits, "2 new", in every placement, which is its accessible name too, so a
@@ -465,24 +465,14 @@ export type NewsNotice = { text: string; label: string; open: () => Element | nu
  *  of facts that drops those past its room and counts them at its end ("1 new reply
  *  +1"), and says "2 new" only where even the first fact doesn't fit, so one piece of
  *  news reads three ways, in the danger ink an error wears. The words have a span of
- *  their own, so a card that holds the notice's room (`data-lf-room`, controls.css)
- *  keeps it at the width of the widest count it says (`NEWS_ROOM`). Where it stands on
- *  a message header's line, `header` gives its owner's readings of that line
- *  (thread-card.js, `#retainHeaderSlot`): lengths from the header's start to where its
- *  words end (`start`) and to where the line stops showing (`end`), and whether it
- *  holds that room (`room`). They draw with the notice, so it stands after the words
- *  from its first frame. */
-export const NewsHeader = Schema.Struct({
-  start: Schema.String,
-  end: Schema.NullOr(Schema.String),
-  room: Schema.Boolean,
-});
-export type NewsHeader = (typeof NewsHeader)["Type"];
+ *  their own, so an inline notice (`reflows`) that holds its room (`data-lf-room`,
+ *  controls.css) stays at the width of the widest count it says (`NEWS_ROOM`) in the
+ *  fixed slot before the first message's controls, or at a summary header's end
+ *  (surfaces.css). */
 export type NewsNoticeProps = {
   readonly news: NewsNotice;
   readonly primary: boolean;
   readonly reflows: boolean;
-  readonly header: NewsHeader | null;
 };
 const noLanding = () => null;
 const isOpen = (value: unknown): value is NewsNotice["open"] =>
@@ -515,7 +505,7 @@ export const PressNews = Mount.make(
 
 export const newsNoticeView = <Msg>(
   h: Html.H<Msg>,
-  { news, primary, reflows, header }: NewsNoticeProps,
+  { news, primary, reflows }: NewsNoticeProps,
 ) =>
   h.button
     .attrs(
@@ -526,11 +516,7 @@ export const newsNoticeView = <Msg>(
     )
     .attr("data-lf-news", "")
     .attr("data-lf-reflow", reflows ? "text" : undefined)
-    .attr("data-lf-room", header?.room ? NEWS_ROOM : undefined)
-    .style({
-      "--lf-thread-news-start": header?.start,
-      "--lf-thread-news-visible-end": header?.end ?? undefined,
-    })
+    .attr("data-lf-room", reflows ? NEWS_ROOM : undefined)
     // Its whole label, under the count it shows, is what the preview reads
     // (annotations/preview.js).
     .prop("lfPreview", () => (news.label ? { detail: [news.label] } : null))

@@ -30,189 +30,63 @@ from leaf.base.sessions import session_record
 from leaf.commands.hook_transport import read_plans
 from leaf.commands.tasks import cmd_status
 from leaf.log.interaction_log import read_interactions
-from leaf.log.projection import AuthoredOrders, folded_positions
 from leaf.pages.hosting import claim_and_start, cmd_stop
 from leaf.pages.render_gate.scheme import rendered_revision
 from leaf.pages.vendoring import cmd_init
-from leaf.records.publishing import cmd_stamp
-from leaf.records.transaction import PageTransaction
-from leaf.serving.served_state.context import read_page
-from leaf.serving.served_state.page import read_served_page
+from leaf.records.publishing import (
+    authored_digest,
+    authored_files,
+    authored_roots,
+    cmd_stamp,
+)
 from leaf.source.render_checks import wait_until_ready
-from leaf_dev import LEAF_COMMAND
+from leaf_dev import LEAF_COMMAND, ROOT
 from leaf_dev.browser import (
     QUOTE_RANGE,
     Window,
     headless_shell,
-    open_threads,
-    panel_view,
     screenshot,
     settle,
     tab,
 )
 from leaf_dev.claude_code_module import claude_code_module
+from leaf_dev.page_fixtures import source_packages
 from leaf_dev.recording import write_gif
 from leaf_dev.serving import PageClient
 
-# Wide enough for the thread card to stand in the rail beside the reading column
-# rather than over the prose.
-GIF_WINDOW = Window((1440, 800))
-# Tall enough to show the whole board with its moved card, and short enough to end
-# above the approval section's heading.
-STILL_WINDOW = Window((1440, 1050))
-# The card a shared link unfurls into: 1.91:1 at the same layout width, rendered
-# natively by Chromium at 1200×630 via `scale` so the thread card stays in the rail
-# and Leaf's floating panel stays at the foot.
+DEMO_SOURCE = ROOT / "examples" / "alert-review.html"
+DEMO_ANCHOR = "never down long enough to act on"
+DEMO_ORIGINAL_SENTENCE = "It was never down long enough to act on."
+DEMO_REVISED_SENTENCE = (
+    "It was never down long enough to act on — the longest blip lasted 25 seconds."
+)
+DEMO_QUESTION = "How long was the longest canary blip?"
+DEMO_WORKING_LINE = "checking canary probe durations"
+DEMO_REPLY = "At most 25 seconds — every blip recovered before a second probe failed."
+
+# 1440 wide sets the queue, chart, and three options side by side; 820 tall shows
+# the sidebar's last group heading whole. The thread card opens over the chart's last
+# hours because a full-width workspace leaves it no side column.
+WINDOW = Window((1440, 820))
+# The 1.91:1 social card laid out at the README still's 1440 width and scaled to
+# 1200×630 natively by Chromium.
 CARD_WINDOW = Window((1440, 756))
 CARD_SCALE = 1200 / 1440
 # What one staged scene is photographed as: the README's light and dark stills,
 # and the card.
 STILLS = (
-    ("session-light", STILL_WINDOW, "light", 1),
-    ("session-dark", STILL_WINDOW, "dark", 1),
+    ("session-light", WINDOW, "light", 1),
+    ("session-dark", WINDOW, "dark", 1),
     ("session-card", CARD_WINDOW, "light", CARD_SCALE),
 )
 
 
-# The board as the document first states it, and the words each card carries. Kept as
-# data rather than as markup so the user's recorded move can be written back into the
-# document the way an agent answers one: same page, the card where they put it.
-CARDS = {
-    "card-dryrun": "Dry-run the backfill",
-    "card-oncall": "Staff the on-call rota",
-    "card-flip": "Flip reads",
-    "card-retire": "Retire the old store",
-}
-COLUMNS = (("col-before", "Before"), ("col-during", "During"), ("col-after", "After"))
-BOARD = {
-    "col-before": ["card-dryrun", "card-oncall"],
-    "col-during": ["card-flip"],
-    "col-after": ["card-retire"],
-}
-
-
-def board_markup(board: dict[str, list[str]]) -> str:
-    return "\n".join(
-        f'  <lf-column id="{column}" label="{label}">\n'
-        + "".join(
-            f'    <lf-card id="{card}" label="{CARDS[card]}"><strong>{CARDS[card]}</strong></lf-card>\n'
-            for card in board[column]
+def revised_demo_source(original: str) -> str:
+    if DEMO_ORIGINAL_SENTENCE not in original:
+        raise RuntimeError(
+            f"{DEMO_SOURCE.name} no longer contains {DEMO_ORIGINAL_SENTENCE!r}"
         )
-        + "  </lf-column>"
-        for column, label in COLUMNS
-    )
-
-
-def folded_board(page_dir: Path) -> dict[str, list[str]]:
-    """The board with the user's move folded in, as the page draws it: the order an
-    agent writes into its next version."""
-    with PageTransaction(page_dir) as page:
-        context = read_page(page_dir, page.events)
-        state, reading, _ = read_served_page(context)
-        assert reading is not None
-        document = reading.documents[state["active"]["revision"]]
-        registry = context.registry
-        assert registry is not None
-        order = folded_positions(
-            "punch-list",
-            "move",
-            registry["lf-board"]["verbs"]["move"]["record"],
-            AuthoredOrders(document.document.by_id, registry),
-            document.projection,
-        )
-        return {column: order[column] for column, _label in COLUMNS}
-
-
-def demo_page(version: int, board: dict[str, list[str]] | None = None) -> str:
-    progressed = version == 2
-    progress = "3 of 4" if progressed else "2 of 4"
-    delta = "<small>+1</small>" if progressed else ""
-    shadow_status = "done" if progressed else "active"
-    rollback_status = "active" if progressed else "planned"
-    shadow_copy = (
-        "Backfill stayed online behind a fixed rate limit; read parity held."
-        if progressed
-        else "Backfill is running behind a fixed rate limit; read parity is being sampled."
-    )
-    rollback_copy = (
-        "Traffic is back on the old service; order counts are being compared."
-        if progressed
-        else "Return traffic to the old service and compare order counts."
-    )
-    phase_two = (
-        "Backfill history online behind a fixed rate limit, then flip reads to the new store."
-        if progressed
-        else "Backfill history, then flip reads to the new store."
-    )
-    return f"""<!doctype html>
-<html lang="en">
-<head>
-<title>Migration plan</title>
-<style>#demo-metrics dl {{ margin: 0; padding: var(--lf-sp-3); border: 1px solid var(--lf-rule); }} #demo-metrics dt {{ color: var(--lf-muted); font: 500 var(--lf-t-6)/1.3 var(--lf-sans); }} #demo-metrics dd {{ margin: 0; font: 600 1.5rem/1.3 var(--lf-sans); }} #demo-metrics dd small {{ font-size: var(--lf-t-6); }}</style>
-</head>
-<body>
-<main class="layout-column">
-<header id="top">
-<hgroup>
-<p>demo · migration rehearsal</p>
-<h1>Migrating billing to the new service</h1>
-</hgroup>
-<p class="lf-lede" id="demo-lede">The rehearsal is running now. This page follows each
-new version as the checks finish.</p>
-</header>
-
-<div id="demo-metrics" class="layout-tiles">
-  <dl id="demo-progress"><dt>checks complete</dt><dd><strong>{progress}</strong> {delta}</dd></dl>
-  <dl id="demo-errors"><dt>error rate</dt><dd><strong>0.08%</strong></dd></dl>
-  <dl id="demo-p95"><dt>p95 latency</dt><dd><strong>181 ms</strong></dd></dl>
-</div>
-
-<section id="phases">
-<h2>Phases</h2>
-<ol>
-  <li id="p1">Dual-write to old and new stores behind a flag.</li>
-  <li id="p2">{phase_two}</li>
-  <li id="p3">Use an online traffic swap, then retire the old store.</li>
-</ol>
-</section>
-
-<section id="rehearsal">
-<h2>Rehearsal progress</h2>
-<ol id="demo-milestones">
-  <li id="demo-ms-baseline"><small>done · 14:02</small>
-    <strong>Capture the baseline</strong> Counts and guardrails recorded.
-  </li>
-  <li id="demo-ms-shadow"><small>{shadow_status} · 14:08</small>
-    <strong>Shadow and backfill</strong> {shadow_copy}
-  </li>
-  <li id="demo-ms-rollback"><small>{rollback_status} · next</small>
-    <strong>Prove rollback</strong> {rollback_copy}
-  </li>
-  <li id="demo-ms-report"><small>planned · last</small>
-    <strong>Publish the rehearsal report</strong>
-  </li>
-</ol>
-</section>
-
-<section id="work">
-<h2>Cutover punch list</h2>
-<p id="work-note">Drag a card to change the plan; your arrangement is saved on this page.</p>
-<lf-board id="punch-list">
-{board_markup(board or BOARD)}
-</lf-board>
-</section>
-<lf-group id="migration-approval-decision" label="Approve the migration plan?">
-<h2 id="migration-approval-decision-h">Approve the migration plan?</h2>
-<p>The rollout sequence and acceptance criteria described above.</p>
-<lf-options id="migration-approval">
-<lf-option id="migration-hold" label="Hold the rollout"><strong>Hold the rollout</strong></lf-option>
-<lf-option id="migration-approve" label="Approve the plan"><strong>Approve the plan</strong></lf-option>
-</lf-options>
-</lf-group>
-</main>
-</body>
-</html>
-"""
+    return original.replace(DEMO_ORIGINAL_SENTENCE, DEMO_REVISED_SENTENCE, 1)
 
 
 def select_text(page: Page, selector: str, text: str) -> None:
@@ -313,7 +187,7 @@ TITLE_ENDS = ("thread_title_generated", "thread_title_failed", "thread_title_ski
 # The title the demo's thread is given. The recording's session is its own, so no
 # hooks module answers its model requests; the recorder stands in for one, as it
 # stands in for the agent, and gives the scene the same title every run.
-DEMO_TITLE = "Keeping the backfill online"
+DEMO_TITLE = "Canary blip duration"
 
 
 def wait_for_title(page_dir: Path) -> None:
@@ -341,7 +215,11 @@ def wait_for_title(page_dir: Path) -> None:
 
 
 def record(
-    page: Page, client: PageClient, waiter: DemoWaiter, page_dir: Path
+    page: Page,
+    client: PageClient,
+    waiter: DemoWaiter,
+    page_dir: Path,
+    original_html: str,
 ) -> tuple[list[Image.Image], list[int]]:
     frames: list[Image.Image] = []
     durations: list[int] = []
@@ -355,49 +233,54 @@ def record(
     # The page's own readiness, not the document's stamp: a gesture taken before the
     # log's replay finishes reads a half-written page.
     wait_for_listening(page, client)
-    live_url = page.url
     shot(1600)
 
-    select_text(page, "#p2", "Backfill history")
-    # The panel's field offers the selected words, quoting them. A press there opens
-    # their comment before typing, then the focused field sends with Mod+Enter.
-    page.locator('.lf-fp-field leaf-text[data-lf-says="selection"]').click()
+    select_text(page, "#ar-canary-decision p", DEMO_ANCHOR)
+    page.keyboard.press("c")
     field = page.locator(".lf-fab-input")
-    field.focus()
-    page.keyboard.insert_text("Can the backfill stay online?")
+    field.wait_for(state="visible")
+    page.keyboard.insert_text(DEMO_QUESTION)
     page.wait_for_function(
         """() => document.querySelector('.lf-composer')?.hasAttribute('data-lf-open')
             && (CSS.highlights.get('lf-pending')?.size ?? 0) > 0"""
     )
-    shot(2300)
+    shot(2200)
 
     field.press("ControlOrMeta+Enter")
-    page.wait_for_selector(".lf-margin-thread")
+    marker = page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').first
+    marker.wait_for(state="visible")
     # The agent takes the comment and says what it is doing, and Leaf titles
     # its thread, before the frame.
     comment_id = next(
         event["id"] for event in waiter.receive() if event["kind"] == "comment"
     )
-    cmd_status(page_dir, comment_id, "running", "answering the backfill question")
+    cmd_status(page_dir, comment_id, "running", DEMO_WORKING_LINE)
     wait_for_title(page_dir)
-    # The working line draws in the thread card and the floating panel.
-    page.locator(".lf-margin-preview").get_by_text(
-        "answering the backfill question"
-    ).wait_for(state="visible")
+    page.locator(".lf-margin-preview").get_by_text(DEMO_WORKING_LINE).wait_for(
+        state="visible"
+    )
     shot(1500)
-    open_threads(page)
-    thread = page.locator(f"{panel_view('threads')} .lf-fp-thread").first
-    thread.wait_for()
-    shot(900)
 
+    live_url = page.url
     post_reply(
         page_dir,
         {"responds": comment_id},
-        "Yes. The fixed rate limit keeps the backfill online.",
+        DEMO_REPLY,
         validate_source=True,
     )
-    (page_dir / "index.html").write_text(demo_page(2), encoding="utf-8")
-    cmd_stamp(page_dir, "Backfill stays online; rehearsal progress is now 3 of 4")
+    # Swap the revision in with its stamp: an index.html written in place first
+    # shows as "Draft after v1" until the stamp lands.
+    candidate = page_dir.parent / "v2"
+    candidate.mkdir()
+    (candidate / "index.html").write_text(
+        revised_demo_source(original_html), encoding="utf-8"
+    )
+    digest = authored_digest(authored_files(*authored_roots(page_dir)))
+    cmd_stamp(
+        page_dir,
+        "Added the longest canary blip duration (25 seconds)",
+        replace=(candidate, digest),
+    )
     waiter.rearm()
     page.wait_for_function(
         "() => document.querySelector('meta[name=lf-revision][data-lf-runtime]')"
@@ -406,64 +289,40 @@ def record(
     if page.url != live_url:
         raise RuntimeError(f"the live page navigated from {live_url} to {page.url}")
     wait_until_ready(page)
-    # The thread opened from Threads shows its answer in its card beside the passage,
-    # where a tab opens threads about a passage until the user chooses the panel.
-    thread.click()
     page.locator(
         ".lf-margin-preview .lf-page-thread .lf-msg[data-lf-author=agent]"
-    ).get_by_text(
-        "Yes. The fixed rate limit keeps the backfill online.", exact=True
-    ).wait_for(state="visible")
+    ).get_by_text(DEMO_REPLY, exact=True).wait_for(state="visible")
     shot(2300)
 
-    page.locator(".lf-margin-preview-close").click()
-    page.locator("#top").scroll_into_view_if_needed()
-    shot(2100)
-
-    # The board's section starts the window, so its cards stand clear of the floating
-    # panel's row: "if needed" leaves a section already in view where it stands, and
-    # with the card's thread just read, the board's top row stood under the panel's.
-    page.locator("#work").evaluate("work => work.scrollIntoView({block: 'start'})")
-    shot(1000)
-    applied_before_move = page.locator("body").get_attribute("data-lf-applied")
-    grip = page.locator("#card-oncall .lf-grip").bounding_box()
-    destination = page.locator("#col-during").bounding_box()
-    assert grip is not None
-    page.mouse.move(grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2)
-    page.mouse.down()
-    assert destination is not None
-    page.mouse.move(
-        destination["x"] + destination["width"] / 2,
-        destination["y"] + destination["height"] / 2,
-        steps=15,
-    )
-    page.mouse.up()
-    page.wait_for_selector("#col-during #card-oncall")
-    # The last frame shows the page once it has applied the server's reading of the
-    # move, so what that reading draws stands in every recording.
+    applied_before_pick = page.locator("body").get_attribute("data-lf-applied")
+    page.locator("lf-option#ar-canary-consecutive").click()
     page.wait_for_function(
         "before => document.body.getAttribute('data-lf-applied') !== before",
-        arg=applied_before_move,
+        arg=applied_before_pick,
     )
+    pick_id = next(
+        event["id"] for event in waiter.receive() if event["kind"] == "action"
+    )
+    cmd_status(page_dir, pick_id, "done")
+    waiter.rearm()
+    # Picking the option closes the thread card; reopen it so the last frame
+    # matches the stills.
+    marker.click()
+    page.locator(
+        ".lf-margin-preview .lf-page-thread .lf-msg[data-lf-author=agent]"
+    ).get_by_text(DEMO_REPLY, exact=True).wait_for(state="visible")
     shot(2400)
-    if "card-oncall" not in folded_board(page_dir)["col-during"]:
-        raise RuntimeError("the board move did not reach the page's current log")
     return frames, durations
 
 
-def shoot_stills(browser, url: str, page_dir: Path, into: Path) -> None:
+def shoot_stills(browser, url: str, into: Path) -> None:
     """The README's session stills and the site's card, off the scene `record`
     has just left, written into `into` beside the GIF.
 
-    Write the saved board arrangement into the document and stamp it, so the
-    stills show the revised plan. The comment watcher remains
-    armed and the floating panel's field invites input. Each shot is a fresh context: viewport and
-    color scheme are context settings, and the diagram palette is read once at load."""
-    (page_dir / "index.html").write_text(
-        demo_page(2, folded_board(page_dir)), encoding="utf-8"
-    )
-    cmd_stamp(page_dir, "On-call staffing moved into During, as the board now reads")
-
+    Each shot is a fresh context: viewport and color scheme are context settings,
+    and the chart palette is read once at load. Clicking the comment marker directly
+    opens the thread card beside the passage without expanding the workspace's
+    compact bottom-right Leaf pill over the footer."""
     client = PageClient(url)
     for name, window, scheme, scale in STILLS:
         with tab(browser, window, scheme, scale=scale) as page:
@@ -477,13 +336,10 @@ def shoot_stills(browser, url: str, page_dir: Path, into: Path) -> None:
                 ")?.content === String(revision)",
                 arg=revision,
             )
-            open_threads(page)
-            page.locator(".lf-fp-thread").first.click()
-            # Its row opens the thread in its card beside the passage.
+            page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').first.click()
             page.wait_for_selector(
                 ".lf-margin-preview .lf-page-thread .lf-msg[data-lf-author=agent]"
             )
-            page.locator("#top").scroll_into_view_if_needed()
             settle(page)
             (into / f"{name}.png").write_bytes(screenshot(page))
 
@@ -510,6 +366,8 @@ def demo_session(scratch: Path):
 
 def capture_demo() -> dict[str, bytes]:
     """Record the demo GIF, README stills, and site card and return their bytes."""
+    original_html = DEMO_SOURCE.read_text(encoding="utf-8")
+    packages = tuple(source_packages(DEMO_SOURCE))
     with (
         tempfile.TemporaryDirectory(prefix="leaf-demo-") as scratch,
         demo_session(Path(scratch)),
@@ -520,9 +378,9 @@ def capture_demo() -> dict[str, bytes]:
         recording = Path(scratch) / "demo"
         recording.mkdir()
         page_dir = Path(scratch) / "page"
-        cmd_init(page_dir, ("reading",))
-        (page_dir / "index.html").write_text(demo_page(1), encoding="utf-8")
-        cmd_stamp(page_dir, "Migration rehearsal started; 2 of 4 checks complete")
+        cmd_init(page_dir, packages)
+        (page_dir / "index.html").write_text(original_html, encoding="utf-8")
+        cmd_stamp(page_dir, "Weekly payments alert review")
         with claim_and_start(page_dir) as started:
             pass
         url = started.url
@@ -530,12 +388,14 @@ def capture_demo() -> dict[str, bytes]:
         try:
             with (
                 headless_shell() as browser,
-                tab(browser, GIF_WINDOW) as page,
+                tab(browser, WINDOW) as page,
             ):
                 page.goto(url)
-                frames, durations = record(page, PageClient(url), waiter, page_dir)
+                frames, durations = record(
+                    page, PageClient(url), waiter, page_dir, original_html
+                )
                 write_gif(frames, durations, recording / "demo.gif")
-                shoot_stills(browser, url, page_dir, recording)
+                shoot_stills(browser, url, recording)
         finally:
             waiter.stop()
             cmd_stop(page_dir)

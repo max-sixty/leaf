@@ -25,13 +25,15 @@ untitled threads once the claimant's inference carrier is ready, so a session's 
 page whose follower starts after `leaf server start` or `leaf page claim` still gets
 model titles.
 The lifetime supervisor runs independently: a page writer holding the transaction
-must never prevent a stop. A failed producer ends the serving process, so its
-lease withdraws the row. The enabled service remains eligible for the existing
-server revival path.
+must never prevent a stop. A failure in row publication is recorded in
+`observations.jsonl` (`row_publication_failed`) and retried on
+`detached.retry_delay`, leaving the serving process up and keeping the last
+published row until a refresh succeeds so a transient or authoring fault cannot
+take the page offline.
 """
 
-import sys
 import time
+import traceback
 from datetime import datetime
 from pathlib import Path
 
@@ -41,12 +43,13 @@ from leaf.agents.presence import (
 )
 from leaf.agents.thread_titles import title_untitled_threads
 from leaf.agents.wake import wake_interrupted, wake_retry_at
+from leaf.base.detached import retry_delay
 from leaf.base.page_memory import memory_of
 from leaf.base.rows import ROW, row_path
 from leaf.base.service import page_claim
 from leaf.base.state import page_key
+from leaf.log.interaction_log import note
 from leaf.serving.served_state.service import PageStateService
-from leaf.serving.server_lifetime import exit_serving
 from leaf.source.page_inputs import page_reading
 
 
@@ -68,21 +71,33 @@ class RowPublisher:
         self.path.parent.mkdir(parents=True, exist_ok=True)
 
     def run(self) -> None:
-        """Publish for this server process's lifetime, withdrawing failed output."""
-        try:
-            while True:
+        """Publish for this server process's lifetime, retrying failures on the
+        canonical backoff ladder so row publication faults never end the server."""
+        failures = 0
+        while True:
+            try:
                 self.refresh()
-                delay = PRESENCE_CACHE_S
-                if self.transition is not None:
-                    delay = min(delay, max(0.0, self.transition - time.time()))
-                time.sleep(delay)
-        except Exception as error:
-            print(
-                f"leaf server: {self.page_dir}: row publication failed: {error}",
-                file=sys.stderr,
-                flush=True,
-            )
-            exit_serving(1)
+            except Exception as error:
+                failures += 1
+                note(
+                    self.page_dir,
+                    {
+                        "source": "server",
+                        "type": "row_publication_failed",
+                        "error": type(error).__name__,
+                        "detail": "".join(traceback.format_exception(error))[
+                            -1000:
+                        ].strip(),
+                        "failures": failures,
+                    },
+                )
+                time.sleep(retry_delay(failures))
+                continue
+            failures = 0
+            delay = PRESENCE_CACHE_S
+            if self.transition is not None:
+                delay = min(delay, max(0.0, self.transition - time.time()))
+            time.sleep(delay)
 
     def refresh(self) -> None:
         """Publish changed own inputs, including activity aging without a tab."""

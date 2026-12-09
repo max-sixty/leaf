@@ -5,11 +5,13 @@ that restart under another copy (`start_follow`)."""
 
 from __future__ import annotations
 
+import contextlib
 import os
 import signal
 import sys
 import threading
 import time
+import traceback
 from pathlib import Path
 from typing import NoReturn
 
@@ -21,24 +23,46 @@ from leaf.base.refusals import Refused
 from leaf.base.schema import ORPHAN_GRACE_SECS
 from leaf.base.server import read_service
 from leaf.base.service import page_claim, page_holder
+from leaf.log.event_log import initialized
+from leaf.log.interaction_log import append_interactions, note
 from leaf.records.transaction import PageTransaction
 
 
-def exit_serving(status: int) -> NoReturn:
+def exit_serving(
+    status: int,
+    page_dir: Path,
+    reason: str,
+    *,
+    detail: str | None = None,
+) -> NoReturn:
     """End the serving process at once, which closes its listening socket, every
     accepted keep-alive socket and its live lease together; a graceful `shutdown()`
     can release the lease while a handler thread still owns an accepted connection.
+
+    Before exiting, it notes a `server_exit` observation in `observations.jsonl`
+    without waiting for the trace's lock, skipping pages whose event log is gone.
 
     That exit runs no exit handler, so the App Servers the process started, each in
     a session of its own, are stopped first (`app_server.stop_private_app_servers`).
     A server that never loaded `app_server` started none, and avoids importing it
     from a copy an in-place update may have replaced."""
+    record: dict[str, object] = {
+        "source": "server",
+        "type": "server_exit",
+        "status": status,
+        "reason": reason,
+    }
+    if detail:
+        record["detail"] = detail
+    with contextlib.suppress(Exception):
+        if initialized(page_dir):
+            append_interactions(page_dir, [record], wait=False)
     if (app_server := sys.modules.get("leaf.agents.app_server")) is not None:
         app_server.stop_private_app_servers()
     os._exit(status)
 
 
-def exit_serving_on_signals() -> None:
+def exit_serving_on_signals(page_dir: Path) -> None:
     """End this serving process through `exit_serving` on SIGINT, SIGTERM or
     SIGHUP, as `server stop` ends it, with status 128 plus the signal's number.
 
@@ -53,7 +77,10 @@ def exit_serving_on_signals() -> None:
     before the threads start."""
     end_if_terminated()
     for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-        signal.signal(signum, lambda signum, _frame: exit_serving(128 + signum))
+        signal.signal(
+            signum,
+            lambda signum, _frame: exit_serving(128 + signum, page_dir, "signal"),
+        )
 
 
 def stop_when_service_ends(page_dir: Path) -> None:
@@ -87,53 +114,84 @@ def stop_when_service_ends(page_dir: Path) -> None:
     copy = LoadedCopy()
     asked: set[str] = set()
     orphaned_at = None
+    last_error: str | None = None
     while True:
-        service = read_service(page_dir)
-        if not service or not service["enabled"]:
-            exit_serving(0)
-        persistent = service["lifetime"] == "persistent"
-        held = page_claim(page_dir)
-        holder = page_holder(page_dir, held, None)
-        handover = "foreign" if isinstance(holder, str) else "owned"
-        if (
-            (persistent or holder is not None)
-            and handover not in asked
-            and copy.replaced()
-        ):
-            asked.add(handover)
-            threading.Thread(
-                target=follow_server,
-                args=(page_dir, service["server_id"]),
-                daemon=True,
-            ).start()
-        if persistent:
-            time.sleep(2.0)
-            continue
-        if holder is not None:
-            orphaned_at = None
-        elif orphaned_at is None:
-            orphaned_at = time.monotonic()
-        elif time.monotonic() - orphaned_at >= ORPHAN_GRACE_SECS:
-            # A transfer may land after the unlocked observation above. Recheck
-            # beside process exit under the page transaction so a new live owner
-            # cannot inherit a server already committed to retiring.
-            try:
-                with PageTransaction(page_dir) as page:
-                    service = read_service(page_dir)
-                    if not service or not service["enabled"]:
-                        exit_serving(0)
-                    if (
-                        service["lifetime"] == "persistent"
-                        or page.holder(None) is not None
-                    ):
-                        orphaned_at = None
-                        continue
-                    exit_serving(0)
-            except FileNotFoundError:
-                # Deleting the page removes its successful-init identity. The
-                # service has nothing left to preserve and must not recreate it.
-                exit_serving(0)
-        time.sleep(min(2.0, ORPHAN_GRACE_SECS))
+        try:
+            service = read_service(page_dir)
+            if not service or not service["enabled"]:
+                exit_serving(
+                    0,
+                    page_dir,
+                    "disabled" if service is not None else "service-removed",
+                )
+            persistent = service["lifetime"] == "persistent"
+            held = page_claim(page_dir)
+            holder = page_holder(page_dir, held, None)
+            handover = "foreign" if isinstance(holder, str) else "owned"
+            if (
+                (persistent or holder is not None)
+                and handover not in asked
+                and copy.replaced()
+            ):
+                asked.add(handover)
+                threading.Thread(
+                    target=follow_server,
+                    args=(page_dir, service["server_id"]),
+                    daemon=True,
+                ).start()
+            if persistent:
+                delay = 2.0
+            else:
+                if holder is not None:
+                    orphaned_at = None
+                elif orphaned_at is None:
+                    orphaned_at = time.monotonic()
+                elif time.monotonic() - orphaned_at >= ORPHAN_GRACE_SECS:
+                    # A transfer may land after the unlocked observation above. Recheck
+                    # beside process exit under the page transaction so a new live owner
+                    # cannot inherit a server already committed to retiring.
+                    try:
+                        with PageTransaction(page_dir) as page:
+                            service = read_service(page_dir)
+                            if not service or not service["enabled"]:
+                                exit_serving(
+                                    0,
+                                    page_dir,
+                                    "disabled"
+                                    if service is not None
+                                    else "service-removed",
+                                )
+                            if (
+                                service["lifetime"] == "persistent"
+                                or page.holder(None) is not None
+                            ):
+                                orphaned_at = None
+                            else:
+                                exit_serving(0, page_dir, "orphaned")
+                    except FileNotFoundError:
+                        # Deleting the page removes its successful-init identity. The
+                        # service has nothing left to preserve and must not recreate it.
+                        exit_serving(0, page_dir, "page-removed")
+                delay = min(2.0, ORPHAN_GRACE_SECS)
+            last_error = None
+        except Exception as error:
+            detail = "".join(traceback.format_exception(error))[-1000:].strip()
+            if detail != last_error:
+                last_error = detail
+                with contextlib.suppress(OSError):
+                    if initialized(page_dir):
+                        note(
+                            page_dir,
+                            {
+                                "source": "server",
+                                "type": "lifetime_check_failed",
+                                "error": type(error).__name__,
+                                "detail": detail,
+                            },
+                            wait=False,
+                        )
+            delay = 2.0
+        time.sleep(delay)
 
 
 def follow_server(page_dir: Path, server_id: str) -> None:

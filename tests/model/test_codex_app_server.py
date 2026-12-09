@@ -42,7 +42,7 @@ def test_a_request_waits_for_its_answer_however_long_it_takes():
     "ending",
     [
         "sys.exit(0)",
-        "from leaf.serving.server_lifetime import exit_serving; exit_serving(0)",
+        "from pathlib import Path; from leaf.serving.server_lifetime import exit_serving; exit_serving(0, Path('.'), 'disabled')",
     ],
 )
 def test_a_private_app_server_stops_when_its_process_exits(tmp_path, ending):

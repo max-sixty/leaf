@@ -195,10 +195,13 @@ function partitionRegions(text, name, from) {
 
 /** Package-scoped theme face sheets built from the canonical kernel component sheets so
  * each bundled theme package stays self-contained (`leaf.source.layer.stylesheet`
- * forbids cross-package `@import`) while sharing one maintained source per rule. */
-const PAGE_SCOPE = ":root, [data-lf-authored]";
-const PROSE_SCOPE = ".reading-prose, .reading-prose [data-lf-authored]";
-const THEME_LIMIT = ".lf-chrome, [data-lf-gen]";
+ * forbids cross-package `@import`) while sharing one maintained source per rule.
+ * Theme scopes stop at `.lf-markdown-body` as well, whose face is Leaf's whatever the
+ * theme (`DRAWN_TEXT`, `layer.py`), matching what a draft's editor draws. */
+const PAGE_SCOPE = ":root, [data-lf-authored]:not(.lf-markdown-body)";
+const PROSE_SCOPE =
+  ".reading-prose, .reading-prose [data-lf-authored]:not(.lf-markdown-body)";
+const THEME_LIMIT = ".lf-chrome, [data-lf-gen], .lf-markdown-body";
 
 export async function styleOutputs() {
   const { readFile } = await import("node:fs/promises");

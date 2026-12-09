@@ -116,7 +116,11 @@ def _words(artifact: RevisionArtifact) -> dict:
                     isinstance(child, turbohtml.Element) and child.tag == "summary"
                 ):
                     child.extract()
-        reading = page_passages(document, artifact.registry, popovers_open=not arrival)
+        # A popover's words, such as a gloss's explanation, count as collapsed: the
+        # reading of everything takes them as plain words of the block holding them.
+        for element in () if arrival else document.tree.select("[popover]"):
+            del element.attrs["popover"]
+        reading = page_passages(document, artifact.registry)
         cuts = [0, *(cut + 1 for cut in sorted(reading.breaks)), len(reading.text) + 1]
         counts = [len(reading.text[a : b - 1].split()) for a, b in pairwise(cuts)]
         read = sum(count for count in counts if count >= _SENTENCE)

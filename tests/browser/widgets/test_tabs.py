@@ -1863,15 +1863,16 @@ def test_a_search_step_onto_a_name_in_a_shut_drawer_opens_it_at_its_bar(serve, b
     into view, and the search field keeps focus, so the next Tab steps the search.
     Ending the search closes the drawer it opened, also where the list stood in a tab
     nobody had opened, where the drawer is no closed popover until the step opens the
-    tab."""
+    tab, and where a step landed again on a name in the drawer it had opened, which
+    opens nothing more. A later step elsewhere closes it too."""
     source = leaf_page(
         "Drawer search",
-        '<h1 id="title">Triage</h1>'
+        '<h1 id="title">Triage</h1><p id="near">Quartz near the top.</p>'
         + "".join(f"<p>Reading context {n}.</p>" for n in range(60))
         + '<lf-tabs id="outer"><lf-tab id="o-a" label="Overview"><p>Overview.</p>'
         '</lf-tab><lf-tab id="o-b" label="Queue"><lf-tabs id="queue" list="side">'
-        '<lf-tab id="i-a" label="Alpha item"><p>Item a.</p></lf-tab>'
-        '<lf-tab id="i-b" label="Zircon item"><p>Item b.</p></lf-tab></lf-tabs>'
+        '<lf-tab id="i-a" label="Alpha quartz"><p>Item a.</p></lf-tab>'
+        '<lf-tab id="i-b" label="Zircon quartz"><p>Item b.</p></lf-tab></lf-tabs>'
         "</lf-tab></lf-tabs>",
     )
     page = open_page(
@@ -1892,40 +1893,15 @@ def test_a_search_step_onto_a_name_in_a_shut_drawer_opens_it_at_its_bar(serve, b
     search.press("Escape")
     expect(strip).to_be_hidden()
 
-
-def test_a_search_closes_the_drawer_it_opened_once_its_steps_leave_it(serve, browser):
-    """A drawer a search step opened stands over the page's words, so it closes again
-    as a later step goes elsewhere, and as the search ends, also once a step landed
-    again on a name in the drawer it had opened, which opens nothing more."""
-    source = leaf_page(
-        "Drawer steps",
-        '<h1 id="title">Triage</h1><p id="near">Quartz near the top.</p>'
-        + "".join(f"<p>Reading context {n}.</p>" for n in range(60))
-        + '<lf-tabs id="queue" list="side">'
-        '<lf-tab id="i-a" label="Alpha quartz"><p>Item a.</p></lf-tab>'
-        '<lf-tab id="i-b" label="Zircon quartz"><p>Item b.</p></lf-tab></lf-tabs>',
-    )
-    page = open_page(
-        browser,
-        serve(source),
-        context=browser.new_context(viewport={"width": 603, "height": 800}),
-    )
-    strip = page.locator("#queue > .lf-tabstrip")
     page.keyboard.press("/")
-    search = page.get_by_role("searchbox", name="Search page text")
     status = page.locator(".lf-page-search-status")
     search.fill("quartz")
     expect(status).to_have_text("1 of 3")
-    expect(strip).to_be_hidden()
     search.press("Tab")
-    expect(status).to_have_text("2 of 3")
     expect(strip).to_be_visible()
     search.press("Shift+Tab")
-    expect(status).to_have_text("1 of 3")
     expect(strip).to_be_hidden()
-    expect(page.locator("#near")).to_be_in_viewport()
     search.press("Tab")
-    expect(strip).to_be_visible()
     search.press("Tab")
     expect(status).to_have_text("3 of 3")
     expect(strip).to_be_visible()

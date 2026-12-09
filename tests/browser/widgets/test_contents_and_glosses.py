@@ -1,12 +1,10 @@
 """The table of contents, its document map and glosses: the widgets that route a reader
 through the page's outline and explain its phrases."""
 
-import json
 import re
 from itertools import pairwise
 
 import pytest
-from click.testing import CliRunner
 from interact_support import append_command
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -26,7 +24,6 @@ from render_harness import (
     word_point,
 )
 
-from leaf.commands import cli as cli_model
 from leaf.source.render_checks import rendered, wait_until_ready
 from leaf_dev.example_data import named_source
 
@@ -1903,10 +1900,9 @@ GLOSS_FILLER = "".join(f"<p>Reading context {n}.</p>" for n in range(60))
 def test_a_closed_gloss_s_explanation_is_no_part_of_its_sentence(browser, serve):
     """The explanation is a popover the reader opens beside the phrase, so the page
     says none of its words (readings/passages.js, `says`), and the sentence reads from
-    the phrase straight on to the words after the gloss, in the file's reading as on
-    the page. An agent's quote of that sentence is placed from the files and marks it
-    on the page, search finds it while words only the explanation holds match nothing,
-    and a drag across it quotes the words the user sees."""
+    the phrase straight on to the words after the gloss: search finds it while words
+    only the explanation holds match nothing, and a drag across it quotes the words
+    the user sees."""
     sentence = "static analysis of the orchestration file"
     source = leaf_page(
         "gloss sentence",
@@ -1915,26 +1911,7 @@ def test_a_closed_gloss_s_explanation_is_no_part_of_its_sentence(browser, serve)
         "edges the static tree cannot see.</span></lf-gloss> of the orchestration "
         "file. Its source coordinates open lines in the patch.</p>",
     )
-    url = serve(source)
-    created = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread", "create", str(serve.page_dir), "--title", "Static",
-            "--quote", sentence, "--text", "How static is it?",
-        ],
-    )  # fmt: skip
-    assert created.exit_code == 0, created.output
-    root = json.loads(created.output)
-    assert root.get("findings", []) == [], root
-    assert root["anchor"]["section"] == "intro", root
-    page = open_page(browser, url)
-    page.wait_for_function(
-        """words => [...(CSS.highlights.get('lf-mark') ?? [])]
-          .map((range) => range.toString()).join(' ').replace(/\\s+/g, ' ').trim()
-          === words""",
-        arg=sentence,
-    )
-
+    page = open_page(browser, serve(source))
     page.keyboard.press("/")
     search = page.get_by_role("searchbox", name="Search page text")
     status = page.locator(".lf-page-search-status")

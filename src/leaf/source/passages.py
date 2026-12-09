@@ -39,8 +39,9 @@ from leaf.source.structure import (
 #
 # A popover's words, such as a gloss's explanation, are none of the words the page
 # says until the reader opens it, so a quote runs across a closed gloss. A reader of
-# everything the page can show, such as the turn-end fork, the repairs it leads to and
-# the count of a page's collapsed words, reads them in place (`popovers_open`).
+# everything the page can show, such as the turn-end fork and the repairs it leads to,
+# reads them where they stand, a block of their own (`popovers_open`), so a quote it
+# takes of the words around them is one the page says.
 #
 # What the file cannot know is what a widget's module will write, and the registry is
 # where that is declared rather than guessed at per widget:
@@ -429,9 +430,9 @@ class _PassageParser:
     pass through the ordinary element reading at the end of their declared owner,
     including retirement, ancestry, and the fences around opaque widgets.
 
-    `popovers_open` reads each popover's words in place, as the page shows them once
-    the reader opens it, for a reader of everything the page can show rather than of
-    the words a quote stands on."""
+    `popovers_open` reads each popover's words where they stand, a block of their own,
+    as the page shows them once the reader opens it, for a reader of everything the
+    page can show rather than of the words a quote stands on."""
 
     def __init__(
         self,
@@ -576,7 +577,12 @@ class _PassageParser:
         if tag in VOID_TAGS:
             return
         entry = self.registry.get(tag) or {}
-        joins = tag in JOINS_WORDS_TAGS or bool(entry.get("inline"))
+        # A popover's words stand apart from the words around it, so where they are read
+        # (`popovers_open`) they make a block of their own, and a quote of the words on
+        # either side is one the reading without them holds.
+        joins = (
+            tag in JOINS_WORDS_TAGS or bool(entry.get("inline"))
+        ) and "popover" not in attrs_d
         block = parent["block"] if parent and joins else self._fresh()
         # An upgrade is opaque unless it keeps its own words (`verbatim`). Descendants
         # keep their own contracts.

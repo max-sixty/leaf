@@ -38,8 +38,8 @@ from leaf.source.render_checks import rendered
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
-# What waits on the user, as On Me counts it (panel/floating-panel.js, `onUserCount`): the
-# queue's own reading, since a gesture's next step can stand in the marks' place.
+# What waits on the user, as On Me counts it (state/queue-api.js, `onUserCountAtom`):
+# the queue's own reading, since a gesture's next step can stand in the marks' place.
 ON_ME = """async () => {
   const {readApplication} = await window.__lfCheckApi();
   window.__lfOnMe = () => {

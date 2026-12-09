@@ -617,3 +617,74 @@ test("holdsDraftWith and writesInWith evaluated before wireInput follow edits an
   focusDestination(input, "move");
   assert.equal(readAtom(writing), true);
 });
+
+test("mounting writingAtom holds a shared dictation atom across a macrotask handoff and cancels once released", async (t) => {
+  const recognizers = [];
+  const previous = globalThis.SpeechRecognition;
+  globalThis.SpeechRecognition = class {
+    aborted = false;
+    start() {
+      recognizers.push(this);
+      this.onstart?.();
+    }
+    stop() {
+      this.onend?.();
+    }
+    abort() {
+      this.aborted = true;
+      this.onend?.();
+    }
+  };
+  t.after(() => {
+    globalThis.SpeechRecognition = previous;
+  });
+
+  const mountBox = (dictationKey) => {
+    const row = document.createElement("div");
+    const input = document.createElement("textarea");
+    input.restartHistory = () => {};
+    input.edit = (text) => {
+      input.value = text;
+    };
+    input.checkVisibility = () => true;
+    row.append(input);
+    const sync = wireInput(input, {
+      hint: "Reply",
+      sends: "send",
+      dictationKey,
+      save: () => {},
+      send: () => {},
+    });
+    document.body.append(row);
+    return { row, input, sync };
+  };
+
+  const first = mountBox("reply:handoff-test");
+  t.after(() => first.row.remove());
+  await drawn();
+  first.row.querySelector(".lf-compose-dictate").click();
+  await drawn();
+  assert.equal(recognizers.length, 1);
+  assert.equal(recognizers[0].aborted, false);
+
+  // Hold via writingAtom (as holdReplyCompositions does), remove surface 1, and cross a
+  // macrotask boundary: the shared dictation atom must stay mounted and listening.
+  const releaseHold = documentRuntime.registry.mount(first.sync.writingAtom);
+  t.after(releaseHold);
+  first.row.remove();
+  await drawn();
+  assert.equal(recognizers[0].aborted, false);
+
+  // Surface 2 mounts on the same key and takes over; releasing the hold keeps listening.
+  const second = mountBox("reply:handoff-test");
+  t.after(() => second.row.remove());
+  await drawn();
+  releaseHold();
+  await drawn();
+  assert.equal(recognizers[0].aborted, false);
+
+  // Removing surface 2 leaves zero subscribers, so Effect's finalizer aborts recognition.
+  second.row.remove();
+  await drawn();
+  assert.equal(recognizers[0].aborted, true);
+});

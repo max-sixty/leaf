@@ -537,9 +537,10 @@ def package_check(package_path: Path, render: bool) -> Reported:
 
     --render also draws each worked example the package's own widgets declare in
     the host's browser, the one `page check --render` finds, presses each control it
-    draws, and reports what the widget quality checks find there. A finding is
-    advice for the widgets' author unless it says a widget fails, as a press that
-    throws does, which exits 1. Prints one object, in the shape `page check` prints.
+    draws, reports what the widget quality checks find there, and saves a screen of
+    each widget it draws under browser.screens. A finding is advice for the widgets'
+    author unless it says a widget fails, as a press that throws does, which exits 1.
+    Prints one object, in the shape `page check` prints.
     """
     from leaf.pages.packages import cmd_package_check
 

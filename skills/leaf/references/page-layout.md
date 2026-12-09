@@ -234,9 +234,7 @@ A `table` widens only to what its columns need, up to that width; breakout follo
 scrolling.
 
 Widgets declaring `height` (such as `lf-chart`) reserve space before drawing; `data-height`
-sets or overrides that reservation for content-sized widgets such as `lf-diagram` (or
-inline `lf-diff` per its author instructions). When a drawing shifts height on draw,
-`page check --render` reports the exact `data-height` to set.
+sets or overrides that reservation for content-sized widgets such as `lf-diagram`.
 
 ## The rail and the margin
 

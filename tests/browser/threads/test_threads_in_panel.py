@@ -282,6 +282,11 @@ def test_a_click_on_either_switch_offers_its_way_back(browser, serve):
     cards.get_by_role("button", name="Open in panel", exact=True).click()
     expect(view).to_be_focused()
     expect(back).to_contain_text("Show on page")
+    back.click()
+    expect(card).to_be_focused()
+    expect(back).to_contain_text("Open in panel")
+    back.click()
+    expect(view).to_be_focused()
 
     page.locator(PANEL).get_by_role("button", name="Show on page", exact=True).click()
     expect(card).to_be_focused()

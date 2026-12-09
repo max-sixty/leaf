@@ -177,7 +177,7 @@ export const mountRoot = <Props, Model, Msg, Events, R>(
     Html.Elements,
     unknown
   >,
-  props: Props,
+  props: Component.PropsInput<Props>,
   container: Element,
   options: { key: string } & Pick<
     BrowserHost.MountOptions<Html.Elements, never, Events>,
@@ -186,20 +186,10 @@ export const mountRoot = <Props, Model, Msg, Events, R>(
 ) =>
   Effect.suspend(() => {
     const devLog = attachedDevToolsLog(container.ownerDocument);
-    const mounted = Renderer.mount<string, Props, Model, Msg, Events, R, Html.Elements>(
-      component,
-      // Works around Effect: a generic `Props` doesn't satisfy `PropsInput`.
-      // `PropsInput` is a conditional type, which TypeScript leaves unevaluated for a
-      // type parameter, so no generic `Props` is assignable to it. Removed by typing
-      // `props` as `Component.PropsInput<Props>`, as Effect's own `BrowserHost.mount`
-      // does, with `mountChrome` passing its first props as `Effect.succeed`.
-      props as Component.PropsInput<Props>,
-      container,
-      {
-        head: false,
-        ...options,
-      },
-    ).pipe(Effect.provide(documentContextFor(container.ownerDocument)));
+    const mounted = Renderer.mount(component, props, container, {
+      head: false,
+      ...options,
+    }).pipe(Effect.provide(documentContextFor(container.ownerDocument)));
     return devLog ? Effect.provideService(mounted, MessageLog, devLog) : mounted;
   });
 
@@ -311,7 +301,7 @@ export function mountChrome<Props, Model, Msg, Events>(
   const { registry } = documentRuntimeFor(container.ownerDocument);
   const initial = registry.get(props);
   const root = Effect.runSync(
-    mountRoot(component, initial, container, {
+    mountRoot(component, Effect.succeed(initial), container, {
       onEmit:
         onEmit &&
         ((event) => {

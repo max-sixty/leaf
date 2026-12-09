@@ -1551,6 +1551,11 @@ export class ThreadView {
     this.#transcript.retire();
   }
 
+  // The thread leaves this view's seat for another surface (replies.js, `release`).
+  releaseReply() {
+    this.#reply?.release();
+  }
+
   dispose() {
     this.#stopWaiting();
     this.#received = null;

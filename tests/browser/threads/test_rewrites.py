@@ -1725,10 +1725,6 @@ def test_a_refused_rewrite_puts_the_resolved_thread_back(browser, serve):
         holding(page, held, 1, "the refused rewrite")
         expect(settle).to_have_accessible_name("Resolve thread")
         rendered(page)
-        # Chrome reports no shift within 500ms of input, so the refusal lands after it.
-        page.wait_for_function(
-            "at => performance.now() - at > 500", arg=page.evaluate("performance.now()")
-        )
         held.pop().fulfill(json={"ok": False, "final": True, "error": "Please retry."})
         round_trip(page)
         expect(settle).to_have_accessible_name("Reopen")

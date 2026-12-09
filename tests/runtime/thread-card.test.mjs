@@ -17,7 +17,9 @@ const wireInput = () =>
     value: () => "",
     button: () => null,
     load() {},
+    closed: () => false,
     cancelDictation() {},
+    writingAtom: Atom.make(false),
   });
 
 /** A card's model with no messages, named `name`. */
@@ -467,4 +469,102 @@ test("a card opened again as the last one fades offers the step into it once sho
   assert.equal(document.activeElement, next);
   assert.equal(preview.element.inert, false);
   assert.equal(offered.at(-1), true);
+});
+
+test("pressing a slotted notice press or row chrome leaves the reply session closed while beginReplyAt holds dictation across remounts", async (t) => {
+  const {
+    beginReplyAt,
+    createReplyView,
+    dismissReply,
+    holdReplyCompositions,
+    replyIsEditing,
+  } = await import("/runtime/records/thread/replies.js");
+
+  let finalized = 0;
+  const sharedDictation = Atom.make((get) => {
+    get.addFinalizer(() => {
+      finalized += 1;
+    });
+    return { active: true };
+  });
+  const writingAtom = Atom.make((get) => get(sharedDictation).active);
+
+  const mountReply = (key) => {
+    let restPress;
+    const view = createReplyView(key, {
+      wireInput: (input) => {
+        restPress = document.createElement("span");
+        restPress.setAttribute("slot", "end");
+        input.append(restPress);
+        return Object.assign(() => {}, {
+          value: () => "",
+          button: () => null,
+          load() {},
+          closed: () => false,
+          cancelDictation() {},
+          writingAtom,
+        });
+      },
+    });
+    document.body.append(view.node);
+    const unmountDictation = documentRuntime.registry.mount(sharedDictation);
+    return {
+      view,
+      restPress,
+      teardown: () => {
+        view.dispose();
+        view.node.remove();
+        unmountDictation();
+      },
+    };
+  };
+
+  // Pressing a slotted field-end control (Show on page, Reopen, Undo) or the outer row
+  // must not begin a reply session.
+  const key = "reply-dictation-begin";
+  const first = mountReply(key);
+  t.after(() => {
+    dismissReply(key);
+    first.teardown();
+  });
+  first.restPress.dispatchEvent(
+    new PointerEvent("pointerdown", { bubbles: true, isPrimary: true }),
+  );
+  first.view.node.dispatchEvent(
+    new PointerEvent("pointerdown", { bubbles: true, isPrimary: true }),
+  );
+  assert.equal(replyIsEditing(readAtom, key), false);
+
+  // Starting dictation calls beginReplyAt(field) before any words arrive, opening the
+  // session so holdReplyCompositions keeps writingAtom mounted across a macrotask handoff.
+  beginReplyAt(first.view.input);
+  assert.equal(replyIsEditing(readAtom, key), true);
+
+  const hold = holdReplyCompositions([{ id: key, root: {} }], async () => null);
+  t.after(() => hold.clearHold());
+  first.teardown();
+  await drawn();
+  assert.equal(finalized, 0);
+
+  const second = mountReply(key);
+  t.after(() => second.teardown());
+  hold.clearHold();
+  await drawn();
+  assert.equal(finalized, 0);
+
+  second.teardown();
+  await drawn();
+  assert.equal(finalized, 1);
+
+  // Pressing the editor itself begins a session.
+  const editorKey = "reply-editor-press";
+  const third = mountReply(editorKey);
+  t.after(() => {
+    dismissReply(editorKey);
+    third.teardown();
+  });
+  third.view.input.dispatchEvent(
+    new PointerEvent("pointerdown", { bubbles: true, isPrimary: true }),
+  );
+  assert.equal(replyIsEditing(readAtom, editorKey), true);
 });

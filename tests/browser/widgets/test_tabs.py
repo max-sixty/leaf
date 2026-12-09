@@ -1863,15 +1863,16 @@ def test_a_search_step_onto_a_name_in_a_shut_drawer_opens_it_at_its_bar(serve, b
     into view, and the search field keeps focus, so the next Tab steps the search.
     Ending the search closes the drawer it opened, also where the list stood in a tab
     nobody had opened, where the drawer is no closed popover until the step opens the
-    tab."""
+    tab, and where a step landed again on a name in the drawer it had opened, which
+    opens nothing more. A later step elsewhere closes it too."""
     source = leaf_page(
         "Drawer search",
-        '<h1 id="title">Triage</h1>'
+        '<h1 id="title">Triage</h1><p id="near">Quartz near the top.</p>'
         + "".join(f"<p>Reading context {n}.</p>" for n in range(60))
         + '<lf-tabs id="outer"><lf-tab id="o-a" label="Overview"><p>Overview.</p>'
         '</lf-tab><lf-tab id="o-b" label="Queue"><lf-tabs id="queue" list="side">'
-        '<lf-tab id="i-a" label="Alpha item"><p>Item a.</p></lf-tab>'
-        '<lf-tab id="i-b" label="Zircon item"><p>Item b.</p></lf-tab></lf-tabs>'
+        '<lf-tab id="i-a" label="Alpha quartz"><p>Item a.</p></lf-tab>'
+        '<lf-tab id="i-b" label="Zircon quartz"><p>Item b.</p></lf-tab></lf-tabs>'
         "</lf-tab></lf-tabs>",
     )
     page = open_page(
@@ -1889,6 +1890,21 @@ def test_a_search_step_onto_a_name_in_a_shut_drawer_opens_it_at_its_bar(serve, b
     expect(toggle).to_be_in_viewport()
     expect(strip.get_by_role("tab", name=re.compile("Zircon"))).to_be_in_viewport()
     expect(search).to_be_focused()
+    search.press("Escape")
+    expect(strip).to_be_hidden()
+
+    page.keyboard.press("/")
+    status = page.locator(".lf-page-search-status")
+    search.fill("quartz")
+    expect(status).to_have_text("1 of 3")
+    search.press("Tab")
+    expect(strip).to_be_visible()
+    search.press("Shift+Tab")
+    expect(strip).to_be_hidden()
+    search.press("Tab")
+    search.press("Tab")
+    expect(status).to_have_text("3 of 3")
+    expect(strip).to_be_visible()
     search.press("Escape")
     expect(strip).to_be_hidden()
 

@@ -227,9 +227,14 @@ class ThreadSeat {
       (thread) => !prior.threads.some(({ key }) => key === thread.key),
     );
     const wanted = new Set(shown.threads.map((thread) => thread.key));
-    // A thread leaving the seat retires its card; any active reply session keeps its
-    // snapshot and shared dictation for the receiving surface (replies.js).
-    for (const [key, view] of this.#views) if (!wanted.has(key)) view.retire();
+    // A thread leaving the seat retires its card and releases its reply, so an active
+    // reply session goes on, with its words, caret and dictation, on the surface that
+    // draws the thread next (replies.js, `release`).
+    for (const [key, view] of this.#views)
+      if (!wanted.has(key)) {
+        view.releaseReply();
+        view.retire();
+      }
     const settled = shown.threads.filter(
       (thread) =>
         thread.surface !== "margin" &&

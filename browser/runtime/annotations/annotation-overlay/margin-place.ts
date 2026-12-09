@@ -83,16 +83,13 @@ export type CardTransition =
   | {
       readonly kind: "stay";
       readonly intent: CardIntent;
-      readonly resolved: ResolvedCard;
       readonly moved: boolean;
       readonly resetPlacement: boolean;
-      readonly clearHeightCap: boolean;
       readonly landing: "none" | "opener";
     }
   | {
       readonly kind: "advance";
       readonly intent: CardIntent;
-      readonly resolved: ResolvedCard;
       readonly moved: boolean;
       readonly landing: "none" | "card" | "opener";
     }
@@ -283,10 +280,8 @@ export function decideCardTransition({
     return {
       kind: "stay",
       intent,
-      resolved,
       moved: resolved.moved,
       resetPlacement: resolved.moved || control.changed,
-      clearHeightCap: resolved.moved,
       landing: posture === "on-opener" && control.changed ? "opener" : "none",
     };
   }
@@ -321,7 +316,6 @@ export function decideCardTransition({
   return {
     kind: "advance",
     intent: advanced,
-    resolved: advancedResolved,
     moved,
     landing:
       posture === "in-card"

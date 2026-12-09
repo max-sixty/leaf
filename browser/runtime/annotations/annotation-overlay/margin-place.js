@@ -101,9 +101,6 @@ import { threadKey } from "../../state/thread/model.js";
 
 
 
-
-
-
 /** Matches an inventory thread item by its logged id, stable root key, or item id. */
 const matchesThread = (candidate      , idOrKey        ) =>
   candidate.thread.id === idOrKey ||
@@ -283,10 +280,8 @@ export function decideCardTransition({
     return {
       kind: "stay",
       intent,
-      resolved,
       moved: resolved.moved,
       resetPlacement: resolved.moved || control.changed,
-      clearHeightCap: resolved.moved,
       landing: posture === "on-opener" && control.changed ? "opener" : "none",
     };
   }
@@ -321,7 +316,6 @@ export function decideCardTransition({
   return {
     kind: "advance",
     intent: advanced,
-    resolved: advancedResolved,
     moved,
     landing:
       posture === "in-card"

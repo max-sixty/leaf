@@ -1178,6 +1178,7 @@ export function createFloatingPanel({
   function openPageField() {
     leavePageModes();
     clearRow();
+    pendingLeaveReply = false;
   }
   // The way back returns the user to the list as they left it, drawn afresh
   // (`returnTo`).
@@ -1269,6 +1270,7 @@ export function createFloatingPanel({
   function close({ handedOn = false } = {}) {
     const before = getTrail().at(-1);
     store.dispatch({ _tag: "Close" });
+    if (handedOn) pendingLeaveReply = false;
     transition(before, { handedOn });
   }
   // A row's press puts away the view it stands in, the menu or a list it leads to, and
@@ -1813,8 +1815,11 @@ export function createFloatingPanel({
     committedOpeningId = store.peek().openingId;
     const leaveReply = pendingLeaveReply;
     pendingLeaveReply = false;
-    if (leaveReply && !getTrail().at(-1)?.thread && !activeSearch())
-      focusDestination(leaf, "return");
+    if (leaveReply && !getTrail().at(-1)?.thread && !activeSearch()) {
+      const at = focused(readAtom);
+      if (!at || at === document.body || renderedUnder(at, editorSeat))
+        focusDestination(leaf, "return");
+    }
     versionsCommands.noteDrawn();
     syncRoom();
     holdRoom({ fit: false });

@@ -594,6 +594,9 @@ export type ThreadOutlets = {
 };
 type CardOutlets = {
   line?: () => HeadLine;
+  onStep?: (delta: -1 | 1) => void;
+  onOpenInPanel?: () => void;
+  onDismiss?: () => void;
   endNewsMoves?: () => boolean;
   standsAtEnd?: () => boolean;
 };
@@ -698,7 +701,7 @@ export class ThreadView {
     reopen: () => this.#settle(true),
   };
 
-  constructor(commands: ThreadCommands, model: ThreadViewModel) {
+  constructor(commands: ThreadCommands, model: ThreadViewModel, node?: HTMLDivElement) {
     this.#latest = model;
     this.#quoted = createStateAtom(model.source);
     this.#commands = commands;
@@ -725,7 +728,7 @@ export class ThreadView {
       reaction: { ...commands.reaction, pressed: () => this.#showNews() },
       edit: this.#rewrites.edit,
     };
-    this.node = document.createElement("div");
+    this.node = node ?? document.createElement("div");
     this.#transcript = new Transcript({
       commands,
       messageCommands: this.#messageCommands,
@@ -736,11 +739,13 @@ export class ThreadView {
       },
     });
     this.#transcriptProps = this.#transcript.props;
-    this.node.tabIndex = -1;
-    this.node.classList.add("lf-page-thread", "lf-ring-overlay", "lf-ui");
-    this.node.dataset.lfRuntime = ""; // readings/passages.js, leafSurface
-    generatedElement(this.node);
-    this.node.dataset.lfOffer = "";
+    if (!node) {
+      this.node.tabIndex = -1;
+      this.node.classList.add("lf-page-thread", "lf-ring-overlay", "lf-ui");
+      this.node.dataset.lfRuntime = ""; // readings/passages.js, leafSurface
+      generatedElement(this.node);
+      this.node.dataset.lfOffer = "";
+    }
   }
 
   // What the container asks of the thread and where it stands its parts
@@ -857,7 +862,7 @@ export class ThreadView {
   // the container stands the reply apart, since as one rewrite gives way to the next, a
   // landing in the panel's field would let go of the height its view holds for a
   // rewrite and take it again in the same press (panel/floating-panel.js, `holdThread`).
-  #handOn: "thread" | "reply" | null = null;
+  #handOn: "thread" | "reply" | "close" | null = null;
   // Counts the paints, so only the latest's reading of its draw runs (`#paint`).
   #paints = 0;
 
@@ -894,10 +899,12 @@ export class ThreadView {
         keep: {
           standIns: [
             () =>
-              this.#handOn === "thread"
-                ? this.node
-                : this.#handOn === "reply" &&
-                  landInThread(this.node.querySelector(SAY_BOX) ?? this.node),
+              this.#handOn === "close"
+                ? this.node.querySelector(".lf-margin-preview-close")
+                : this.#handOn === "thread"
+                  ? this.node
+                  : this.#handOn === "reply" &&
+                    landInThread(this.node.querySelector(SAY_BOX) ?? this.node),
           ],
         },
       });
@@ -911,7 +918,13 @@ export class ThreadView {
     // removes a receipt. This allocation lives with the held view, not its reading.
     if (!lined && model.news && !prior?.news)
       this.#retainHeaderSlot({ observe: false });
-    if (this.#handOn !== "thread")
+    const hidingStep = Boolean(
+      inLine &&
+      inLine.count < 2 &&
+      focused(readAtom)?.matches(".lf-margin-preview-step"),
+    );
+    if (hidingStep) this.#handOn = "close";
+    else if (this.#handOn !== "thread")
       this.#handOn = placing || replyApart ? null : "reply";
     this.#model = model;
     const change = prior && scroller ? threadChange(prior, model) : null;
@@ -1109,6 +1122,15 @@ export class ThreadView {
         return;
       case "RequestedJump":
         this.#jump(event.to);
+        return;
+      case "RequestedStep":
+        this.#outlets.onStep?.(event.delta);
+        return;
+      case "RequestedOpenInPanel":
+        this.#outlets.onOpenInPanel?.();
+        return;
+      case "RequestedDismiss":
+        this.#outlets.onDismiss?.();
     }
   }
 

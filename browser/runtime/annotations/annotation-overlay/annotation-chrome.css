@@ -320,6 +320,9 @@
      stylesheet set would stretch a card held by its foot. The card paints nothing
      itself: its face (`.lf-margin-preview-card`) holds the thread and draws its
      border, fill, and shadow. */
+  .lf-margin-card-host {
+    display: contents;
+  }
   .lf-margin-preview {
     position: fixed;
     pointer-events: auto;

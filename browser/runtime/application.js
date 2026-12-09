@@ -593,7 +593,7 @@ function createApplication({
     // A card draws its thread in the margin's paint, or as a gesture opens it, in the
     // context the margin's reading follows (`annotationReading`), so a change to it
     // draws the card again. The news it holds shows as the margin draws it again.
-    renderMarginThread: (host, thread, outlets) =>
+    renderMarginThread: (host, thread, outlets, node) =>
       renderMarginThread(
         host,
         thread,
@@ -601,6 +601,7 @@ function createApplication({
         inlineView,
         outlets,
         () => marginPresentation?.present() ?? Promise.resolve(),
+        node,
       ),
     marksFor: (id) => anchorPaint.marksFor(id),
     openInPanel: (id) => floatingPanel.openThread(id),
@@ -639,7 +640,8 @@ function createApplication({
     // The thread a margin entry stands for, which a user on it goes on with when the
     // thread leaves the margin.
     threadAt: (node) => overlay?.entryThread(node ?? null) ?? null,
-    travellingTo: anchorTravel.travellingTo,
+    travelling: anchorTravel.travelling,
+    cardThread: () => (overlay ? readAtom(overlay.threadPreview.shownAtom) : null),
     // The margin's own commit, which reply continuity waits for; before the margin
     // mounts there is nothing to wait for.
     marginCommitted: () => marginPresentation?.committed() ?? Promise.resolve(),

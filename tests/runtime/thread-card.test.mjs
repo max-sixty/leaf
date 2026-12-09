@@ -228,12 +228,16 @@ test("a primary reply forwards the field's live hint and accessible name callbac
 test("a thread preview registers its keyboard routes before any conversation is selected", async () => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
+  const { createStateAtom } = await import("/runtime/base/state-atom.js");
+  const inventoryAtom = createStateAtom([]);
   const preview = createThreadPreview({
     inventory: {
       targetFor: () => null,
       entryPoint: () => null,
       entryPlace: () => null,
     },
+    inventoryAtom: inventoryAtom.atom,
+    controlFor: () => null,
     renderMarginThread: () => [],
     placedAt: () => undefined,
     openPageThread() {},
@@ -255,14 +259,18 @@ test("a thread preview registers its keyboard routes before any conversation is 
 test("thread preview shownThreadAtom tracks open, switch without transient null, canonical-ID refresh, and close", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
+  const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const control = document.createElement("button");
   document.body.append(control);
+  const inventoryAtom = createStateAtom([]);
   const preview = createThreadPreview({
     inventory: {
       targetFor: () => null,
       entryPoint: () => null,
       entryPlace: () => null,
     },
+    inventoryAtom: inventoryAtom.atom,
+    controlFor: () => control,
     renderMarginThread: () => [],
     placedAt: () => undefined,
     openPageThread() {},
@@ -280,27 +288,29 @@ test("thread preview shownThreadAtom tracks open, switch without transient null,
     control.remove();
   });
 
-  const makeEntry = (key) => ({ key, title: key });
-  const makeItem = (key, id) => ({
-    id: key,
-    thread: { id, root: { id, about: null, text: id }, messages: [] },
+  const makeItem = (key, id, attempt = key) => ({
+    id: `comment:${key}`,
+    kind: "comment",
+    thread: { id, root: { id, attempt, about: null, text: id }, messages: [] },
+  });
+  const makeEntry = (key, items) => ({
+    key,
+    targetId: "",
+    title: key,
+    choices: [{ key: "comment", kind: "comment", items, text: "" }],
   });
 
   const itemA = makeItem("k-a", "t-a");
   const itemB = makeItem("k-b", "t-b");
   const itemBCanonical = makeItem("k-b", "t-b-server");
+  const entryA = makeEntry("e1", [itemA]);
+  const entryB = makeEntry("e2", [itemB]);
+  const entryBCanonical = makeEntry("e2", [itemBCanonical]);
 
-  preview.show({
-    entry: makeEntry("e1"),
-    choice: { items: [itemA] },
-    control,
-  });
-  preview.show({
-    entry: makeEntry("e2"),
-    choice: { items: [itemB] },
-    control,
-  });
-  preview.refresh(makeEntry("e2"), { items: [itemBCanonical] }, control);
+  inventoryAtom.set([entryA, entryB]);
+  preview.show({ entry: entryA, choice: entryA.choices[0] });
+  preview.show({ entry: entryB, choice: entryB.choices[0] });
+  inventoryAtom.set([entryA, entryBCanonical]);
   preview.close();
 
   assert.deepEqual(seen, ["t-a", "t-b", "t-b-server", null]);
@@ -311,15 +321,31 @@ test("thread preview shownThreadAtom tracks open, switch without transient null,
 test("what the card shows follows it as it opens, hangs from another control and closes", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
+  const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const first = document.createElement("button");
   const second = document.createElement("button");
   document.body.append(first, second);
+  const controlAtom = createStateAtom(first);
+  const item = {
+    id: "comment:k",
+    kind: "comment",
+    thread: { id: "t", root: { id: "t", about: null, text: "t" } },
+  };
+  const entry = {
+    key: "e",
+    targetId: "",
+    title: "e",
+    choices: [{ key: "comment", kind: "comment", items: [item], text: "" }],
+  };
+  const inventoryAtom = createStateAtom([entry]);
   const preview = createThreadPreview({
     inventory: {
       targetFor: () => null,
       entryPoint: () => null,
       entryPlace: () => null,
     },
+    inventoryAtom: inventoryAtom.atom,
+    controlFor: (get) => get(controlAtom.atom),
     renderMarginThread: () => [],
     placedAt: () => undefined,
     openPageThread() {},
@@ -328,7 +354,7 @@ test("what the card shows follows it as it opens, hangs from another control and
   });
   const controls = [];
   const stop = documentRuntime.registry.subscribe(
-    Atom.make((get) => preview.selection(get)?.control ?? null),
+    Atom.make((get) => preview.opener(get)),
     (control) => controls.push(control),
     { immediate: true },
   );
@@ -339,14 +365,8 @@ test("what the card shows follows it as it opens, hangs from another control and
     first.remove();
     second.remove();
   });
-  const entry = { key: "e", title: "e" };
-  const choice = {
-    items: [
-      { id: "k", thread: { id: "t", root: { id: "t", about: null, text: "t" } } },
-    ],
-  };
-  preview.show({ entry, choice, control: first });
-  preview.refresh(entry, choice, second);
+  preview.show({ entry, choice: entry.choices[0] });
+  controlAtom.set(second);
   preview.close();
   assert.deepEqual(controls, [null, first, second, null]);
 });
@@ -357,15 +377,30 @@ test("what the card shows follows it as it opens, hangs from another control and
 test("the entry under an opening card offers the step into it", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
+  const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const { focusDestination } = await import("/runtime/dom/focus.js");
   const control = document.createElement("button");
   document.body.append(control);
+  const item = {
+    id: "comment:k",
+    kind: "comment",
+    thread: { id: "t", root: { id: "t", about: null, text: "t" } },
+  };
+  const entry = {
+    key: "e",
+    targetId: "",
+    title: "e",
+    choices: [{ key: "comment", kind: "comment", items: [item], text: "" }],
+  };
+  const inventoryAtom = createStateAtom([entry]);
   const preview = createThreadPreview({
     inventory: {
       targetFor: () => null,
       entryPoint: () => null,
       entryPlace: () => null,
     },
+    inventoryAtom: inventoryAtom.atom,
+    controlFor: () => control,
     // The thread the card draws, with a stop of its own.
     renderMarginThread: (host) => {
       host.replaceChildren(document.createElement("button"));
@@ -392,14 +427,11 @@ test("the entry under an opening card offers the step into it", async (t) => {
     control.remove();
   });
   focusDestination(control, "move");
-  const choice = {
-    items: [
-      { id: "k", thread: { id: "t", root: { id: "t", about: null, text: "t" } } },
-    ],
-  };
-  preview.show({ entry: { key: "e", title: "e" }, choice, control });
+  preview.show({ entry, choice: entry.choices[0] });
+  await preview.committed();
   assert.equal(offered.at(-1), true);
   preview.close();
+  await preview.committed();
   assert.equal(offered.at(-1), false);
 });
 
@@ -409,15 +441,31 @@ test("the entry under an opening card offers the step into it", async (t) => {
 test("a card opened again as the last one fades offers the step into it once shown", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
+  const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const { focusDestination } = await import("/runtime/dom/focus.js");
   const control = document.createElement("button");
   document.body.append(control);
+  const controlAtom = createStateAtom(control);
+  const item = {
+    id: "comment:k",
+    kind: "comment",
+    thread: { id: "t", root: { id: "t", about: null, text: "t" } },
+  };
+  const entry = {
+    key: "e",
+    targetId: "",
+    title: "e",
+    choices: [{ key: "comment", kind: "comment", items: [item], text: "" }],
+  };
+  const inventoryAtom = createStateAtom([entry]);
   const preview = createThreadPreview({
     inventory: {
       targetFor: () => null,
       entryPoint: () => null,
       entryPlace: () => null,
     },
+    inventoryAtom: inventoryAtom.atom,
+    controlFor: (get) => get(controlAtom.atom),
     renderMarginThread: (host) => {
       host.replaceChildren(document.createElement("button"));
       return [];
@@ -450,22 +498,26 @@ test("a card opened again as the last one fades offers the step into it once sho
     control.remove();
   });
   focusDestination(control, "move");
-  const choice = {
-    items: [
-      { id: "k", thread: { id: "t", root: { id: "t", about: null, text: "t" } } },
-    ],
-  };
-  const entry = { key: "e", title: "e" };
-  preview.show({ entry, choice, control });
+  preview.show({ entry, choice: entry.choices[0] });
+  await preview.committed();
   preview.element.getAnimations = () => [fade];
   preview.close();
+  await preview.committed();
   assert.ok(preview.element.inert, "the card fades out inert");
   // The entry drawn again as the card opens, as a margin's paint draws it, which the
   // card hangs from and the user goes on to.
   const next = document.createElement("button");
   document.body.append(next);
   t.after(() => next.remove());
-  preview.show({ entry, choice, control, prepare: () => next });
+  preview.show({
+    entry,
+    choice: entry.choices[0],
+    prepare: () => {
+      controlAtom.set(next);
+      return next;
+    },
+  });
+  await preview.committed();
   assert.equal(document.activeElement, next);
   assert.equal(preview.element.inert, false);
   assert.equal(offered.at(-1), true);

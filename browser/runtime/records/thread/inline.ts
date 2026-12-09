@@ -182,11 +182,16 @@ class ThreadSeat {
   }
 
   // What the seat draws: its threads' readings, and the news it holds of them.
-  present(model: SeatReading, batch: SeatBatch | null = activeBatch) {
+  present(
+    model: SeatReading,
+    batch: SeatBatch | null = activeBatch,
+    hostNode?: HTMLDivElement,
+  ) {
+    const isMargin = model.surface === "margin";
     // A refused batch hands the user back their previous location when the seat joined
     // it (`retainThreadSeats`); this render hands them their place across itself.
     if (batch && !batch.seats.has(this)) batch.seats.set(this, holdFocus(this.node));
-    const restoreFocus = holdFocus(this.node);
+    const restoreFocus = isMargin ? null : holdFocus(this.node);
     const stoodIn = [...this.#views.values()].find(({ node }) =>
       currentLocationIn(readAtom, node),
     );
@@ -270,7 +275,7 @@ class ThreadSeat {
       if (!view)
         this.#views.set(
           descriptor.key,
-          (view = new ThreadView(this.#commands, descriptor)),
+          (view = new ThreadView(this.#commands, descriptor, hostNode)),
         );
       const resolved = settled.includes(descriptor);
       view.setOutlets(this.#outlets);
@@ -473,14 +478,18 @@ export function renderMarginThread(
   commands: ThreadCommands,
   outlets: ViewOutlets,
   repaint: () => Promise<unknown>,
+  node?: HTMLDivElement,
 ) {
   return seatFor(host, commands, () => null, outlets, repaint)
     .present(
       seatReading([thread], "margin", commands, { ...context, editing: NONE }, false),
+      activeBatch,
+      node,
     )
     .filter(({ descriptor }) => descriptor.key === threadKey(thread))
     .map(({ view }) => ({
       transcript: view.transcript,
+      committed: () => view.committed(),
       settled: () => view.settled(),
       answering: () => view.answering,
       placesEnd: (before: BoxExtent) => view.placesEnd(before),

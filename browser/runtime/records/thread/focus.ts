@@ -185,9 +185,9 @@ export async function replyDestination(
 
 // The thread itself, for a user whose node has no like where it now stands. Another
 // owner that put them on a drawn node meanwhile, as a list keeping its rows does, has
-// placed them already, and a travel taking them to the thread lands them itself
-// (features/anchor-travel.js, `travellingTo`), as when a press on a closed file's marker opens
-// the file and the thread leaves the marker for a seat beside its line. A seat the pass
+// placed them already, and a live travel taking them to a thread lands them itself
+// (features/anchor-travel.js, `travelling`), as when a press on a closed file's marker
+// opens the file or a margin card switches to another thread. A seat the pass
 // drew the thread in is brought into view (`seated`), as when a patch returns the thread
 // to a line far down its diff. Elsewhere the user asked for nothing, so no scroller
 // moves and no tab or disclosure they left closed opens: a thread whose passage the
@@ -196,11 +196,11 @@ async function threadDestination(
   id: string,
   open: OpenThread,
   may: UserIntent,
-  travellingTo: (id: string) => boolean,
+  travelling: () => boolean,
   seated: (id: string) => boolean,
 ) {
   const at = focused(readAtom);
-  if (travellingTo(id) || (at && at !== document.body && drawn(at))) return null;
+  if (travelling() || (at && at !== document.body && drawn(at))) return null;
   const shown = await open(id, { part: "thread", scroll: seated(id), intent: may });
   return shown instanceof Element && focused(readAtom) === shown && may()
     ? shown
@@ -221,11 +221,13 @@ export function holdThreadPlace(
   {
     threadAt,
     seated,
-    travellingTo,
+    travelling,
+    cardThread,
   }: {
     threadAt: (node: Element) => string | null;
     seated: (id: string) => boolean;
-    travellingTo: (id: string) => boolean;
+    travelling: () => boolean;
+    cardThread: () => string | null;
   },
 ) {
   carrying = null;
@@ -244,6 +246,12 @@ export function holdThreadPlace(
       ? drawnThreadId(thread)
       : threadAt(node);
   if (!id) return null;
+  const fromCard = closestAcross(node, ".lf-margin-thread") !== null;
+  const supersededByCard = () => {
+    if (!fromCard) return false;
+    const shown = cardThread();
+    return shown !== null && shown !== id;
+  };
   const intent = retainUserIntent({ source: node });
   const may = destination
     ? mayReplyTo(id, intent)
@@ -253,10 +261,11 @@ export function holdThreadPlace(
   return async () => {
     try {
       return await held.restore(async () => {
+        if (supersededByCard()) return null;
         carried.add(node);
         const control = destination
           ? await replyDestination(id, open, intent, { destination })
-          : await threadDestination(id, open, may, travellingTo, seated);
+          : await threadDestination(id, open, may, travelling, seated);
         // The row itself came along (replies.js), so it is the user's box still.
         if (control === node) carried.delete(node);
         return control;

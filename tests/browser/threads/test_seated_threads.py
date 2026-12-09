@@ -1093,12 +1093,26 @@ def test_a_user_on_a_thread_returning_to_the_diff_goes_with_it(
     expect(
         page.locator("""lf-diff [data-lf-datum='["app.py","new",70]']""")
     ).not_to_be_in_viewport()
+    page.evaluate(
+        """() => {
+          window.__focusMoves = [];
+          document.addEventListener("focusin", (event) => {
+            const target = event.target;
+            window.__focusMoves.push({
+              thread: target?.closest?.(".lf-page-thread")?.getAttribute("data-lf-thread") ?? null,
+              inDiff: Boolean(target?.closest?.("lf-diff")),
+            });
+          }, true);
+        }"""
+    )
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", LONG_SEAT_DIFF)
     told(page)
     expect(inline).to_have_count(1)
     expect(page.locator(".lf-margin-preview")).to_be_hidden()
     expect(inline).to_be_focused()
     expect(inline).to_be_in_viewport()
+    moves = page.evaluate("() => window.__focusMoves")
+    assert len(moves) == 1 and moves[0] == {"thread": root, "inDiff": True}, moves
 
 
 @pytest.mark.parametrize(

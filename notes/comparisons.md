@@ -54,21 +54,26 @@ reader's place. Leaf's case rests on that contract, and on reaching the user's
 own coding agent in Claude Code, Codex, Antigravity or Pi, rather than on the
 general layer.
 
-**Adoption.** In GitHub stars added from November 9 to December 8, tools that run
-and watch agents grew most as a group (herdr 5,615, OpenBot 4,515, Paseo 4,168,
-Agent Autoloop 3,123), and Plannotator grew most of any single tool here, with
-7,135. Plannotator [launched at the turn of the year](https://backnotprop.com/blog/plannotator/)
-as a hook on Claude Code's plan approval, with a `submit_plan` tool in OpenCode,
-so the agent wrote nothing new. Its Inbox of decisions open across agent threads
-is now its most used part: on December 9, 3,792 of the 7,260 computers that
-reported running it ran the Inbox and 1,285 reviewed a plan
-([daily totals](https://ping.plannotator.ai/totals), counted since the ping
-arrived on November 3). Modem's two tools, both Ben Vinegar's, diverged: Hunk, a
-terminal diff viewer, has 10.0k stars, though it added only 204 in those 30 days
-and its npm downloads fell from 45k to 27k a month; Sideshow, a general board for
-agent posts, drew 395 stars in its first month and 7 in those 30 days. The
-general page tools (lavish-axi 297, Sideshow 7, R3 5) are too few to rank.
-Workbench is hosted; its optional MCP package had 43 npm downloads in the month.
+**Adoption.** Plannotator shows the clearest real use among the tools compared:
+from December 2 to 8 an average of 6,081 computers a day reported running it
+([daily totals](https://ping.plannotator.ai/totals), on since November 3), 3,432
+of them its Inbox of decisions open across agent threads (a running Inbox server
+counts each day) and 1,036 ran its plan review. It
+[launched at the turn of the year](https://backnotprop.com/blog/plannotator/) as
+a hook on Claude Code's plan approval, with a `submit_plan` tool in OpenCode,
+reviewing the plan the agent had already written. It added 7,135 GitHub stars from
+November 9 to December 8; the day before, it began asking returning users for a
+star ([v0.28.52](https://github.com/backnotprop/plannotator/releases/tag/v0.28.52)),
+so some of those may have come from existing users.
+Of the five tools compared that added the most stars in that window, three run
+and watch agents (herdr 5,615, OpenBot 4,515, Paseo 4,168).
+Modem's two tools, both Ben Vinegar's, drew similar attention in the 30 days
+from each one's first star (444 stars for [Hunk](https://github.com/modem-dev/hunk), a terminal diff
+viewer, and 395 for Sideshow, a general board for agent posts), then diverged to
+10.0k and 640; Hunk has since slowed (204 stars in the window, npm downloads
+down from 45k to 27k a month). The general page tools (lavish-axi 297 stars in
+the window, Sideshow 7, R3 5) are too few to rank. Workbench is hosted; its
+optional MCP package had 43 npm downloads in the month to December 8.
 
 **What survives a rewrite.** Chopin, Nimbalyst, Crit and Sfora now each state
 what happens to a decision or comment when the agent rewrites its target, and

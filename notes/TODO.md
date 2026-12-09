@@ -30,9 +30,10 @@
 
 ## Backlog
 
-Open work outside "Biggest current challenges" lives in GitHub issues. An open
-issue carries at most one queue label, which tells Tend (`leaf-agent`) whether
-to work it:
+Open work outside "Biggest current challenges" lives in GitHub issues. Whoever
+files or triages an issue weighs it against the current focus (root `AGENTS.md`,
+"Current focus") and labels work outside it `etc`. An open issue carries at most
+one queue label, which tells Tend (`leaf-agent`) whether to work it:
 
 - **No queue label** — active work. Tend triages it on open, attempts a fix, and
   retries stalled work on its weekly sweep.

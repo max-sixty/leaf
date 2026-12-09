@@ -2808,19 +2808,21 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
         },
       }),
     );
-    // An admitted send records the generation's attempt and settles the draft.
+    // An admitted send records the generation's attempt and settles the draft. The
+    // claim is made in the task that runs the command, so the generation has left the
+    // draft's reading by the time it returns, which a widget sending a second action
+    // with it reads (lf-options-addition.js, `#submit`).
     plan.save("New words");
     const attempt = plan.read()?.attempt;
     assert.ok(attempt);
-    assert.equal(
-      await runRecord({
-        verb: "write",
-        detail: { value: "New words" },
-        says: "Wrote plan",
-        attempt,
-      }),
-      "admitted",
-    );
+    const admitted = runRecord({
+      verb: "write",
+      detail: { value: "New words" },
+      says: "Wrote plan",
+      attempt,
+    });
+    assert.equal(plan.read(), null);
+    assert.equal(await admitted, "admitted");
     assert.deepEqual(actions, [
       { verb: "write", detail: { value: "New words" }, says: "Wrote plan", attempt },
     ]);

@@ -149,13 +149,20 @@ class OptionAddition {
         attempt,
       }),
     );
-    const pick = Effect.runPromise(
-      this.record({
-        verb: "choose",
-        detail: { value: [...picked] },
-        says: `Chose “${text}”`,
-      }),
-    );
+    // The add claims its generation in this task, as `runPromise` runs it, and the
+    // claim takes the generation out of the draft's reading. One it didn't claim, as
+    // during a delivery reload, still stands there, and a pick sent then would name an
+    // option the group never gets.
+    const sent = this.draft.read()?.attempt !== attempt;
+    const pick = sent
+      ? Effect.runPromise(
+          this.record({
+            verb: "choose",
+            detail: { value: [...picked] },
+            says: `Chose “${text}”`,
+          }),
+        )
+      : null;
     await Promise.all([add, pick]);
   }
 }

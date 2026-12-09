@@ -24,6 +24,11 @@ Stop hook. Unanswered updates return once in a turn of their own and again on th
 prompt; when nothing was watching (e.g., after an interrupted turn), Leaf delivers a notice
 through session messaging naming the page.
 
+At first handoff, when Claude Desktop offers its built-in Browser pane (`preview_start`
+with `url`, or `browser_repl`), open the keyed URL in a tab beside the chat. Still include
+the URL in the final chat reply (`conversation-loop.md`), and if the pane is unavailable or
+the user declines access, move on with the chat link rather than retrying.
+
 **Session list (`claude agents`)** files a session by the last line of its final chat
 message (`needs input:` under Needs input, `result:` under Completed; prose like "the page
 will pick up comments" reads as in progress). When On Me holds anything, end with

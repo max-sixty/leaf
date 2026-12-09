@@ -42,6 +42,18 @@ decisions that stay in force through rewrites, and live revisions keep the
 reader's place and typed words. With the user's permission, an installed Claude
 artifact can now read local files and run programs.
 
+**The general layer.** On agent-made documents, apps and dashboards in
+general, the labs are ahead and hold what that layer needs: templates (Claude's
+Docs, Slides, Sheets, Data, Whiteboards and Motion; OpenAI's Space, Slides and
+Sites; Gemini's Docs, Sheets and Slides), live data with refresh (Claude Data,
+Space pages, Sheets canvas), storage per artifact, distribution down to
+installable desktop apps, and rendering inside their own agent apps through MCP
+Apps, A2UI 1.0 and the Apps SDK. None states publicly what a rewrite does to a
+recorded decision or an anchor, what waits on whom, or how a revision keeps the
+reader's place. Leaf's case rests on that contract, and on reaching the user's
+own coding agent in Claude Code, Codex, Antigravity or Pi, rather than on the
+general layer.
+
 **What survives a rewrite.** Chopin, Nimbalyst, Crit and Sfora now each state
 what happens to a decision or comment when the agent rewrites its target, and
 none guesses a new location: Chopin's passage update fails, Nimbalyst leaves an

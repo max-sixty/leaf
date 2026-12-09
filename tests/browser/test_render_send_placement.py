@@ -2099,8 +2099,8 @@ def test_send_grows_thread_around_the_words(
         assert frame["opacity"] == 1, reading
         assert frame["pageScroll"] == reading["pageScroll"], reading
     if long not in (True, "scrolled"):
-        assert not card.locator(".lf-thread-transcript").evaluate(
-            "el => el.hasAttribute('data-lf-overflows')"
+        assert card.locator(".lf-thread-transcript").evaluate(
+            "el => el.scrollHeight <= el.clientHeight"
         )
     expect(
         card.get_by_role("button", name="Resolve thread", exact=True)
@@ -2264,7 +2264,10 @@ def test_send_expands_card_outward_from_comment_field(
             animCount: anims.length,
             duration: Number(anims[0]?.effect?.getComputedTiming().duration) || 0,
             sameAnim: anims[0] === window.__beforeAnim,
-            overflows: card.querySelector('.lf-thread-transcript').hasAttribute('data-lf-overflows'),
+            overflows: (() => {
+              const t = card.querySelector('.lf-thread-transcript');
+              return t.scrollHeight > t.clientHeight;
+            })(),
           };
         }"""
         page.evaluate(

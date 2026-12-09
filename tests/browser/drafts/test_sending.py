@@ -1198,16 +1198,22 @@ def test_taking_back_a_widget_s_words_puts_them_back_in_its_box(browser, serve, 
     message's, to the draft Leaf keeps for the widget's verb: an `lf-draft` edit's to
     its editor, which stays shut over the words the undo restores, as a rewrite's does,
     and an added option's to the field it was written in, once the option's pick and
-    then the option are taken back. Resume writing goes to them."""
+    then the option are taken back. Resume writing goes to them.
+
+    An edit's words are a whole body, so undoing two edits in a row leaves the later
+    edit's words, which replaced the earlier ones, rather than both bodies joined."""
     page = open_page(browser, serve(WIDGET_WORDS_PAGE))
     words = "Words the user wrote, then took back."
     if widget == "lf-draft":
-        page.locator("#note .lf-draft-body").click()
         box = page.locator("#note leaf-text")
-        write(box, words)
-        with sending(page, "the edit"):
-            press_draft_control(page, "save", "note")
-        expect(box).to_have_count(0)
+        for saved in ("Words first saved.", words):
+            page.locator("#note .lf-draft-body").click()
+            write(box, saved)
+            with sending(page, "the edit"):
+                press_draft_control(page, "save", "note")
+            expect(box).to_have_count(0)
+        undo(page)
+        expect(page.locator("#note .lf-draft-body")).to_have_text("Words first saved.")
         undo(page)
         expect(page.locator("#note .lf-draft-body")).to_have_text("Saved words.")
         expect(box).to_have_count(0)
@@ -1265,7 +1271,6 @@ const NoteBox = Mount.make(
       });
       const stop = words.watch((value) => (field.value = value ?? ""), {
         input: field,
-        resume: () => ({ where: field, input: () => field }),
       });
       yield* Effect.addFinalizer(() => Effect.sync(stop));
       return Component.noop;
@@ -1309,7 +1314,7 @@ def test_a_package_widget_that_declares_its_words_gets_them_back_on_undo(
     declarations = json.loads(registry_path.read_text())
     declarations["lf-note"] |= {
         "content": "data",
-        "verbs": {"write": {"unit": "widget", "record": {"kind": "body"}}},
+        "verbs": {"write": {"record": {"kind": "body"}}},
         "example": '<lf-note id="note-example"><pre>Saved words.</pre></lf-note>',
     }
     registry_path.write_text(json.dumps(declarations, indent=2))

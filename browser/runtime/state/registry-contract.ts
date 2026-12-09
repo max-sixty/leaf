@@ -20,23 +20,25 @@ export function stampedState(
 }
 
 /** The words the user wrote that an action records, where its verb declares them
- *  (`$verbs`): a body record's `value`, or the detail field a `creates` verb names
- *  (`words`). Read from the definition the action stands under (`meaning.state`),
- *  which admission stamps and a pending action carries from `$states`, so any
- *  package's verb is read the same way. Null for a verb that declares none. */
+ *  (`$verbs`): a body record's `value`, the whole text its unit reads as (`whole`), or
+ *  the detail field a `creates` verb names (`words`), the words of one child. Read
+ *  from the definition the action stands under (`meaning.state`), which admission
+ *  stamps and a pending action carries from `$states`, so any package's verb is read
+ *  the same way. Null for a verb that declares none. */
 export function declaredWords(action: {
   detail: Readonly<Record<string, unknown>>;
   meaning?: { state?: unknown } | undefined;
-}): string | null {
+}): { text: string; whole: boolean } | null {
   const state = action.meaning?.state;
   if (!state || typeof state !== "object") return null;
   const { record, creates } = state as {
     record?: { kind?: unknown } | null;
     creates?: { words?: unknown } | null;
   };
-  const field = record?.kind === "body" ? "value" : creates?.words;
-  const words = typeof field === "string" ? action.detail[field] : undefined;
-  return typeof words === "string" ? words : null;
+  const whole = record?.kind === "body";
+  const field = whole ? "value" : creates?.words;
+  const text = typeof field === "string" ? action.detail[field] : undefined;
+  return typeof text === "string" ? { text, whole } : null;
 }
 
 export function sameStateDefinition(recorded: unknown, current: unknown): boolean {

@@ -83,8 +83,6 @@ class OptionAddition {
       this.draft.watch((value) => sync.load(value ?? ""), {
         input,
         box: () => sync.composition().frame,
-        // Resume writing (`g i`) comes back to the field, which stands in the group.
-        resume: () => ({ where: input, input: () => input }),
       }),
     );
   }

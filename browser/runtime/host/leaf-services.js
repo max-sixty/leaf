@@ -33,7 +33,7 @@ const BoundFile = Schema.Struct({
 });
 
 /** Record an action of the widget's `verb`. `attempt` names the generation of the
- *  verb's draft (`draft(id, verb).read().attempt`) whose words the action records:
+ *  verb's draft (`draft(id, verb).read()?.attempt`) whose words the action records:
  *  Leaf sends it as that generation while the draft still holds it, and otherwise
  *  sends nothing, so words written since stay unsent. The box reads empty while it is
  *  on its way, a refusal gives the words back, the log taking it settles the draft in

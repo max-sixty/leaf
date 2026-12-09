@@ -106,7 +106,12 @@
    reply box, a rewrite's to the message's rewrite, and a widget's action's to the
    widget's draft for its verb, wherever the verb declares the words it records (a body
    record or a created child's words), so any package's widget gets them back with no
-   code of its own. Resume writing goes to them.
+   code of its own. Resume writing goes to them. A body record's words are the whole
+   text its unit reads as, so they come back only to a draft holding no words: undoing
+   two edits in a row leaves the later edit's words, which replaced the earlier ones,
+   rather than a doubled body the user could save without noticing. A created child's
+   words join what the draft holds, as a message's do, since each is an item of its
+   own.
    A comment whose thread goes with it brings the words of that thread's reply box
    along, after its own, so nothing the user wrote is left in a box that no longer
    stands. The log's answer decides the undo, so the words come back with it, in the box
@@ -168,6 +173,7 @@ import { dragHeld } from "../dom/widget-elements.js";
 import { backgroundFlash } from "../dom/motion.js";
 import {
   commentDraft,
+  loadDraft,
   PAGE_DRAFT,
   replyContext,
   rewriteContext,
@@ -372,18 +378,23 @@ function placeOf(event: UndoEvent): UndoPlace | null {
 // a rewrite's to the message's rewrite, written over the words taking it back restores.
 // A reaction that opened a thread writes no words, so it brings only that reply box's.
 // A widget's action gives back the words its verb declares to the widget's draft for
-// that verb, the box they were written in. Null for a deletion, whose words come back
-// on the message, and every other gesture that wrote none.
-function writtenIn(
-  event: UndoEvent,
-): { ctx: string; text: string; payload?: object; under?: string | null } | null {
+// that verb, the box they were written in; a whole body (`whole`) only to a draft
+// holding no words, which `withdraw` reads as the log answers. Null for a deletion,
+// whose words come back on the message, and every other gesture that wrote none.
+function writtenIn(event: UndoEvent): {
+  ctx: string;
+  text: string;
+  payload?: object;
+  under?: string | null;
+  whole?: boolean;
+} | null {
   const text = event.text ?? "";
   switch (event.kind) {
     case "action": {
       const { widget, action, detail, meaning } = event;
       const words = detail ? declaredWords({ detail, meaning }) : null;
       return widget && action && words
-        ? { ctx: widgetDraft(widget, action), text: words }
+        ? { ctx: widgetDraft(widget, action), ...words }
         : null;
     }
     case "comment": {
@@ -579,8 +590,11 @@ export function createUndo({
       if (accepted) {
         notice(`Undone: ${taken}`, { holds: true });
         // The answer brings the reading that holds the withdrawal, in which a
-        // comment's thread is gone unless something stands on the comment.
-        if (written)
+        // comment's thread is gone unless something stands on the comment. A whole
+        // body joined to the words its draft holds, such as a later edit's that an
+        // earlier undo gave back, would read as one doubled body, so those words,
+        // which replaced it, stand alone.
+        if (written && !(written.whole && loadDraft(written.ctx)?.text))
           giveBackWords(
             written.ctx,
             written.text,

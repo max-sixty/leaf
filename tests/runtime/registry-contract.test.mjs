@@ -44,16 +44,17 @@ test("an action's words are where its verb declares them, whatever the widget", 
     state: { origin: "lf-notes", unit: "widget", record, creates, decides: false },
   });
   const detail = { value: "The body typed.", tag: "t-1", label: "A tag typed." };
-  assert.equal(
-    declaredWords({ detail, meaning: stands({ kind: "body" }, null) }),
-    "The body typed.",
-  );
-  assert.equal(
+  // A body is the whole text the unit reads as; a created child's words are one item.
+  assert.deepEqual(declaredWords({ detail, meaning: stands({ kind: "body" }, null) }), {
+    text: "The body typed.",
+    whole: true,
+  });
+  assert.deepEqual(
     declaredWords({
       detail,
       meaning: stands(null, { child: "lf-note-tag", words: "label" }),
     }),
-    "A tag typed.",
+    { text: "A tag typed.", whole: false },
   );
   // A verb that records a value, or that no definition stands behind, declares none.
   assert.equal(

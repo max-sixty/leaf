@@ -392,15 +392,16 @@ def test_a_range_previews_beside_the_line_the_pointer_rests_on(engine, request, 
     dwell = page.evaluate(
         "async () => (await window.__lfCheckApi()).PREVIEW_TIMERS.DWELL"
     )
+    # Hold the clock through the dwell, so however slowly the machine runs, only the
+    # clock's own steps run it, and a dwell the second range began again has not ended.
+    page.clock.pause_at(page.evaluate("Date.now() / 1000") + 1)
     page.evaluate(point)
-    rendered(page)
     page.clock.run_for(dwell // 2)
     # The owner makes the range again on the pointer's next move: the dwell runs on.
     page.evaluate(point)
     page.clock.run_for(dwell - dwell // 2)
-    # Read at once: the clock keeps real time, so a wait would let a dwell the second
-    # range began again run out too.
     assert tip.evaluate("tip => tip.matches(':popover-open')"), "the dwell began again"
+    page.clock.resume()
     rendered(page)
     reading = page.evaluate(
         """() => {
@@ -425,11 +426,15 @@ def test_a_range_previews_beside_the_line_the_pointer_rests_on(engine, request, 
     assert reading["text"] == "Its thread"
     assert reading["gap"] > 0 and reading["left"] == 0, reading
     assert abs(carried - reading["gap"]) < 1, "the scroll left it behind"
-    page.evaluate("async () => (await window.__lfCheckApi()).pointRange(null)")
-    # It waits a dwell, as the pointer may be on its way onto the preview.
-    assert tip.evaluate("tip => tip.matches(':popover-open')"), (
-        "the preview went before the pointer could reach it"
+    # It waits a dwell, as the pointer may be on its way onto the preview. Read in the
+    # task that leaves, since the clock keeps real time and `LINGER` is short.
+    leaving = page.evaluate(
+        """async () => {
+          (await window.__lfCheckApi()).pointRange(null);
+          return document.getElementById('lf-preview').matches(':popover-open');
+        }"""
     )
+    assert leaving, "the preview went before the pointer could reach it"
     dwelt(page, "LINGER")
     expect(tip).to_be_hidden()
 

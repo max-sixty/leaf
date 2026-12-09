@@ -545,6 +545,65 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
             )
 
 
+def test_a_wide_draft_on_a_ui_page_edits_where_it_reads(browser, serve):
+    """On a `ui` page, a widened draft's body drops the reading measure so its lines wrap
+    to the box as its editor does, and `ui-flow.css` stops at `.lf-markdown-body` so
+    headings in the draft keep `prose-face.css` weights and `h4` line height while
+    headings outside the draft keep the compact `ui` scale."""
+    source = (
+        f"{WRAPPED}\n\n## Section two\n\n### Section three\n\n"
+        "#### Subheading four\n\nClosing line under subheading."
+    )
+    url = serve(
+        leaf_page(
+            "UI draft",
+            '<h1 id="page-h1">UI draft</h1>'
+            '<h4 id="page-h4">Page subheading</h4>'
+            f'<lf-draft id="wide-ui" data-width="wide"><pre>{source}</pre></lf-draft>',
+        ),
+        packages=("ui",),
+        reading=False,
+    )
+    page = open_page(browser, url, init_script=MARGIN_EDITOR_ROOTS)
+    draft = page.locator("#wide-ui")
+    measure = page.evaluate(
+        "() => parseFloat(getComputedStyle(document.querySelector('#page-h1')).maxInlineSize)"
+    )
+    assert draft.bounding_box()["width"] > measure
+    weights = page.evaluate("""() => ({
+      pageH1: getComputedStyle(document.querySelector('#page-h1')).fontWeight,
+      pageH4Line: parseFloat(getComputedStyle(document.querySelector('#page-h4')).lineHeight),
+      draftH1: getComputedStyle(document.querySelector('#wide-ui .lf-draft-body h1')).fontWeight,
+      draftH4: getComputedStyle(document.querySelector('#wide-ui .lf-draft-body h4')).fontWeight,
+      draftH4Line: parseFloat(getComputedStyle(document.querySelector('#wide-ui .lf-draft-body h4')).lineHeight),
+      draftPLine: parseFloat(getComputedStyle(document.querySelector('#wide-ui .lf-draft-body p')).lineHeight),
+    })""")
+    assert weights["pageH1"] == "600", weights
+    assert weights["pageH4Line"] < weights["draftPLine"], weights
+    assert weights["draftH1"] == "700", weights
+    assert weights["draftH4"] == "700", weights
+    assert weights["draftH4Line"] == pytest.approx(weights["draftPLine"], abs=0.01), (
+        weights
+    )
+    words = [
+        "enough",
+        "alpha",
+        "bravo",
+        "charlie",
+        "Section",
+        "Subheading",
+        "Closing",
+    ]
+    shown = draft.evaluate(DRAFT_AS_DRAWN, words)
+    draft_control(page, "edit", "wide-ui").click()
+    expect(draft.locator("leaf-text")).to_be_focused()
+    rendered(page)
+    editing = draft.evaluate(DRAFT_AS_DRAWN, words)
+    for key, at in shown.items():
+        tol = 0.01 if key == "height" else 1
+        assert editing[key] == pytest.approx(at, abs=tol), (key, shown, editing)
+
+
 # Wrapped for an editor wider than the draft, as a passage copied from a hard-wrapped
 # file is: a paragraph, a list item and a quote, each across two source lines. Its
 # heading wraps at the box's width, where the reading face would balance its lines.

@@ -690,12 +690,8 @@ export class ThreadView {
       // Its reply box where it stands, in the thread or where its container stands it.
       box: () => this.#reply?.input ?? null,
       home: () => this.node,
-      // Opening a rewrite shows what the thread holds (held-news.js), and unfolds a
-      // summary holding the message, since it opens to be seen.
-      opening: (id) => {
-        this.#showNews();
-        this.#transcript.expandAround(id);
-      },
+      // Opening a rewrite shows what the thread holds (held-news.js).
+      opening: () => this.#showNews(),
     });
     // A press on a reply's reactions is the user acting in this thread, so what the
     // thread holds shows with it (held-news.js).

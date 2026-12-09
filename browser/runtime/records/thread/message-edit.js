@@ -244,9 +244,9 @@ export function openMessageEditIn(thread                , id        ) {
  * `paint(node)` draws the view at `node` again at once;
  * `box` answers the thread's reply box, or null where the reader shows none; `home(node)`
  * answers the drawn thread around message `node`, which the user is on once the
- * editor goes where the box is out of view; `opening(id)` is the reader's own share of
- * a rewrite of `id` opening, such as unfolding the summary that holds it. The message
- * reading carries its owning thread key; the view sends through ThreadActions directly. */
+ * editor goes where the box is out of view; `opening()` runs the reader's own share
+ * when a rewrite opens, such as showing held news. The message reading carries its
+ * owning thread key; the view sends through ThreadActions directly. */
 export function threadRewrites({
   views,
   paint,
@@ -312,7 +312,7 @@ export function threadRewrites({
         message                                                            ,
         view               ,
       ) => {
-        opening(message.id);
+        opening();
         openMessageEdit(message.id, view, message.thread);
       },
       reveal: (message         , caretLine         ) =>

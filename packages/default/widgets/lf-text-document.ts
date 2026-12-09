@@ -2043,6 +2043,7 @@ export const TextDocument = Html.component({
             .el("lf-tabs")
             .attr("id", `${id}--views`)
             // Its members are this document's data readings, not authored page content.
+            // Preview comes first so quotes naming no datum resolve there rather than in Source.
             .attr("data-lf-gen", "1")
             .attr("data-lf-views", "")
             .attr("data-lf-rendered", "")

@@ -100,8 +100,6 @@ WRAPPERS = {
         "</div></lf-pane></main>",
     ),
 }
-# The Layout the press pass reads in (`press-threw`).
-PRESSED_IN = "column"
 
 
 def _finding(check: str, tag: str, id: str = "", **values) -> Finding:
@@ -291,7 +289,7 @@ def _page_findings(
     findings = []
     for layout, url, artifact in served_examples(package, pages):
         unshown, held, outputs, threw = _readings(
-            browser, url, tags, press=layout == PRESSED_IN
+            browser, url, tags, press=layout == "column"
         )
         findings += output_findings(
             outputs,

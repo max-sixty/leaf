@@ -20,7 +20,7 @@ import {
   visualPartProblems,
   visualParts,
 } from "/runtime/check-api.js";
-import { under, upFrom } from "/runtime/lib/shadow-tree.js";
+import { innermostAt, under, upFrom } from "/runtime/lib/shadow-tree.js";
 import { at as locate } from "./locate.js";
 import { openRoots } from "./open-roots.js";
 
@@ -479,17 +479,6 @@ const pressName = (control) => {
   return locate(control);
 };
 
-/** The element a pointer meets at a point in the viewport, inside any open shadow root.
- * @param {number} x @param {number} y */
-const hitAt = (x, y) => {
-  let hit = document.elementFromPoint(x, y);
-  for (;;) {
-    const inner = hit?.shadowRoot?.elementFromPoint(x, y);
-    if (!inner || inner === hit) return hit;
-    hit = inner;
-  }
-};
-
 // The next control in one of `tags`' widgets that the press pass
 // (`render_gate/widget_quality.py`) has yet to press, as the page stands now, or null
 // once none is left. A control is one the user presses directly (`DIRECT_PRESSES`) but
@@ -533,7 +522,7 @@ export function nextPress(tags, pressed) {
       const box = control.getBoundingClientRect();
       const x = box.left + box.width / 2;
       const y = box.top + box.height / 2;
-      if (!under(hitAt(x, y), control)) continue;
+      if (!under(innermostAt(document.elementFromPoint(x, y), x, y), control)) continue;
       const words = !typesText(control)
         ? null
         : control instanceof HTMLInputElement && control.type === "number"

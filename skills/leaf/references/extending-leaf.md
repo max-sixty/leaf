@@ -77,9 +77,11 @@ Run `leaf package check PACKAGE --render` before using a package on a page, and
 and run Leaf's CSS and JS linter (container queries, layout isolation, z-index bounds,
 `:has()` cost, focus/scroll/frame APIs, browser storage, relative time, and widget
 conventions); `package check` also flags unset tokens, and `--render` renders the widget
-in a real browser. Errors block shipping; findings whose code starts `css-` or `js-`
-name a concrete fix to apply before shipping; other render advice is weighed against the
-widget.
+in a real browser. `package check --render` also presses each control its worked examples
+draw, typing words into fields, and fails on a press that throws; Leaf refuses each event
+a press sends, so a control that appears only once Leaf records a press is yours to try.
+Errors block shipping; findings whose code starts `css-` or `js-` name a concrete fix to
+apply before shipping; other render advice is weighed against the widget.
 
 ## Widget components and lifecycle
 

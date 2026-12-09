@@ -106,7 +106,11 @@ def answer_presses(page) -> None:
     refused as final, under a 200, as `answer_reports` refuses a bookkeeping event, so
     the press writes nothing, draws no refusal from the read-only server, and isn't
     sent again; the page changes only as far as the widget changes itself. An error
-    report falls through to the `answer_reports` the reading registered first."""
+    report falls through to the `answer_reports` the reading registered first.
+
+    A press that would take the page elsewhere, as a form with no submit handler does,
+    is answered with no content, which leaves the page where it stands, so the reading
+    keeps what earlier presses found and goes on pressing."""
 
     def press(route):
         event = route.request.post_data_json
@@ -115,7 +119,15 @@ def answer_presses(page) -> None:
         else:
             _refuse(route, event)
 
+    def stay(route):
+        request = route.request
+        if request.is_navigation_request() and request.frame == page.main_frame:
+            route.fulfill(status=204)
+        else:
+            route.fallback()
+
     page.route("**/api/event", press)
+    page.route("**/*", stay)
 
 
 _REFUSED = Refused("a render check records no reading")

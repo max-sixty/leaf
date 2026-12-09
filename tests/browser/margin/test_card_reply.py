@@ -1637,12 +1637,29 @@ def opened_transcript(browser, serve, events):
 
 def test_a_card_that_fits_keeps_no_room_for_a_scrollbar(scrollbar_browser, serve):
     """A transcript that fits keeps no room for a scrollbar, so its words wrap as
-    wide as the draft they were sent from."""
+    wide as the draft they were sent from. When a turn inside a height-capped card
+    grows past the cap without resizing the card, the transcript takes scrollbar room."""
     transcript = opened_transcript(scrollbar_browser, serve, [LONG_THREAD_ROOT])
     reading = transcript.evaluate(CLEARANCE)
     assert not reading["scrolls"], reading
     assert reading["bar"] == 0, reading
     assert reading["sideways"] == 0, reading
+
+    # Cap the card at its current height and grow the turn inside it (as an image load
+    # or an open disclosure does), so the transcript overflows without resizing the card.
+    transcript.evaluate("""list => {
+      const card = list.closest('.lf-margin-preview');
+      card.style.maxHeight = `${Math.ceil(card.getBoundingClientRect().height)}px`;
+      const block = document.createElement('div');
+      block.style.height = '1200px';
+      list.querySelector(':scope > .lf-msg .lf-msg-body').append(block);
+    }""")
+    expect(transcript).to_have_attribute("data-lf-overflows", "")
+    reading = transcript.evaluate(CLEARANCE)
+    assert reading["scrolls"], reading
+    assert reading["bar"] > 0, reading
+    assert reading["sideways"] == 0, reading
+    assert reading["under"] <= 0, reading
 
 
 def test_a_card_that_scrolls_gives_its_scrollbar_room(scrollbar_browser, serve):

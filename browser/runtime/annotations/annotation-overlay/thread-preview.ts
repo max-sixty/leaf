@@ -179,7 +179,6 @@ import { focusPlace, standingAt } from "../../readings/user-place.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { keeps, layoutPx } from "../../lib/keeps.js";
 import { move } from "../../dom/dom-move.js";
-import { afterScript } from "../../base/rendering.js";
 import { enclosingScroller } from "../../readings/scroll-containers.js";
 import { declareOffFlowSurface } from "../../readings/off-flow.js";
 import { chromeRoot, chromeForeground } from "../../base/chrome.js";
@@ -1145,7 +1144,10 @@ export function createThreadPreview({
     active.end = followEnd(
       transcript,
       (before) => active.arriving || Boolean(active.view?.placesEnd(before)),
-      () => afterScript(() => bar()),
+      () =>
+        nextRender(() => {
+          if (active === session) bar();
+        }),
     );
   }
 

@@ -171,8 +171,9 @@ function* regionsAround(
 // sample without asking any geometry; `shown` (below) asks whether the browser draws
 // the host at all, which a region scrolled out of the window still is; `hidden` asks
 // whether the region has bounds to give now, concealed or clipped away entirely.
+const CLOSED_DIALOG = "dialog:not([open]):not(:popover-open)";
 const concealed = (region               ) =>
-  region.host.closest("[hidden], [aria-hidden='true'], dialog:not([open])") !== null ||
+  region.host.closest(`[hidden], [aria-hidden='true'], ${CLOSED_DIALOG}`) !== null ||
   region.body.matches("details:not([open])");
 
 const hidden = (region               ) =>
@@ -398,7 +399,7 @@ export const recentReadingRegion = () => readingRegion(recentRegionId);
 // and a closing dialog, though it still draws as it fades, are not where the user reads.
 // One scrolled out of the window still is.
 const shown = (region                           ) =>
-  region?.host.checkVisibility() && !region.host.closest("dialog:not([open])")
+  region?.host.checkVisibility() && !region.host.closest(CLOSED_DIALOG)
     ? region
     : undefined;
 // A region the reading keys chose for the user (panel/navigation.js, `regionForStep`) is the

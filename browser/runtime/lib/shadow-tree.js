@@ -96,9 +96,8 @@ export function closestAcross(node             , selector        )              
   }
   return null;
 }
-// A hit test stops at a shadow host too: what a point of the viewport finds inside the
-// open shadow trees under `hit`, the element one tree's own hit test found there, down
-// to the innermost.
+// The innermost element at a point of the viewport, descending from `hit` through each
+// open shadow root, since a document's hit test stops at a shadow host.
 export function innermostAt(hit                , x        , y        ) {
   for (
     let inner = hit?.shadowRoot?.elementFromPoint(x, y);

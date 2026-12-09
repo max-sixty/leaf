@@ -24,6 +24,7 @@ import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import {
   readingOrder,
   readingPlace,
+  sameSegments,
   targetElement,
   targetParts,
   targetSegments,
@@ -633,10 +634,15 @@ export function createAnchorPaint({
   // So a presentation that changes no mark keeps its ranges, the index of them (`index`)
   // and the highlight painting them as they stand, and the hover stays bound to them;
   // only a pass that changes a mark, or the order of the threads marked, builds them
-  // again.
+  // again. A live range follows words that move in their text node, as a revision that
+  // writes words ahead of them moves them, but the index finds a piece by the offsets of
+  // its segment, so a pass that moves a passage's segments indexes them again.
   function paint({ readings, draft, action }                  ) {
     const before = outlined();
     const last = new Map(marked);
+    const lastSegments = new Map(
+      [...passages].map(([id, passage]) => [id, passage.segments]),
+    );
     marked.clear();
     passages.clear();
     unmarked.clear();
@@ -680,7 +686,11 @@ export function createAnchorPaint({
     const remarked =
       marked.size !== last.size ||
       [...marked].some(([id, marks], at) => order[at] !== id || last.get(id) !== marks);
-    if (remarked) index();
+    const moved = [...passages].some(([id, { segments }]) => {
+      const stood = lastSegments.get(id);
+      return !stood || !sameSegments(stood, segments);
+    });
+    if (remarked || moved) index();
     draftDraws = Boolean(draft.drawing);
     paintPending(draft.resolved);
     if (remarked) holdOnlyWords();

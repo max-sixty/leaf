@@ -67,24 +67,19 @@
      reduced motion, before presentation or in an engine without intrinsic-size
      interpolation, it goes in the same frame.
 
-   How it is drawn. One Effect UI component (`ThreadMessages`) draws the transcript, its
-   messages, their reaction strips, the steps' faces and the folds' checkpoints, as a
-   child of the thread's view (thread-view.js), which hears its events and gives them to
-   its owner (`Transcript`). The owner reads each
-   message's row from the drawing of it it keeps (messages.js, `MessageHandle`), with the
-   steps' faces and the folds around them, and gives the component the rows as props;
-   which folds stand open is the owner's too, given in each row, so the component
-   holds no state: a fold's press and the browser's find reaching a folded message are
-   events the owner opens or closes the fold on, as it opens one over what the user
-   reads. The component tells the owner of a press it acts on with its events, and the
-   owner acts on the thread. The same component draws one message alone, where a
-   package seats a message as a part of its own (primary-reader.js): `MessageAlone`
-   mounts it into the part's box, whose one child is the message.
+   How it is drawn. One Effect UI component (`ThreadMessages`) owns and draws the
+   transcript — its messages, their reaction strips, the steps' faces, the folds'
+   checkpoints, which folds stand open (`expanded`), and any message currently folding
+   away (`leaving`) — as a child of the thread's view (thread-view.js). A fold's press
+   and the browser's find reaching a folded message update `expanded` directly in
+   `ThreadMessages`; only actions on the owning thread (rewriting a message, opening a
+   to-do, picking a reaction, or pressing New reply) emit to the thread's owner. The same
+   component draws one message alone, where a package seats a message as a part of its
+   own (primary-reader.js): `MessageAlone` mounts it into the part's box, whose one child
+   is the message.
 
    A draw lands a microtask after the owner gives the component new props, so what reads
-   the transcript a presentation leaves waits on the promise of that draw
-   (`Transcript.committed`), as the thread's readings of its first header and its foot
-   do (thread-card.js). */
+   the transcript a presentation leaves waits on the view's draw promise (thread-card.js). */
 import {
   Atom,
   Command,
@@ -151,7 +146,6 @@ import type {
   ThreadViewModel,
   WorkingMessage,
 } from "./thread-card.js";
-import type { MessageRange } from "./summary-ranges.js";
 import type { MessageCommands, MessageRow } from "./messages.js";
 import type { ThreadChange } from "./held-news.js";
 import type { Preview } from "../../base/preview-declaration.js";
@@ -184,7 +178,8 @@ function summaryWords({ text, label }: { text: string; label?: string }) {
 // ---------------------------------------------------------------------------
 
 // Where a message stands in the transcript: the fold covering it and whether it is the
-// fold's last, the id the fold's checkpoint names it by, and whether it is folding away.
+// fold's last (naming its summary id for `--lf-fold-foot`), the id the fold's checkpoint
+// names it by, and whether it is folding away.
 type Place = {
   summary: string | null;
   id: string | null;
@@ -203,6 +198,7 @@ const ALONE: Place = Object.freeze({
 type FaceRow = {
   kind: "face";
   id: string;
+  stepKey: string | null;
   who: string | null | undefined;
   timestamp: string | null;
   words: string;
@@ -215,21 +211,46 @@ type FaceRow = {
 type SummaryRow = {
   kind: "summary";
   id: string;
+  summary: ThreadViewModel["summaries"][number];
   subject: string;
-  html: string | null;
-  anchor: string;
   covered: readonly string[];
   items: readonly { message: string; version: string }[];
   expanded: boolean;
 };
 type Row = { kind: "message"; row: MessageRow; place: Place } | FaceRow | SummaryRow;
+type LeavingRow = {
+  readonly row: Extract<Row, { kind: "message" }>;
+  readonly after: string | null;
+};
+
+/** What a thread's owner passes to `ThreadMessages` to draw a complete transcript. */
+export type TranscriptDrawing = {
+  kind: "transcript";
+  messages: readonly MessageRow[];
+  steps: readonly MessageReading[];
+  summaries: ThreadViewModel["summaries"];
+  working: WorkingMessage | null;
+  awaited: { label: string } | null;
+  surface: string;
+  arrived: boolean;
+  animates: boolean;
+  reveal: { readonly ids: readonly string[]; readonly seq: number };
+};
+export const EMPTY_TRANSCRIPT: TranscriptDrawing = Object.freeze({
+  kind: "transcript",
+  messages: [],
+  steps: [],
+  summaries: [],
+  working: null,
+  awaited: null,
+  surface: "",
+  arrived: false,
+  animates: false,
+  reveal: Object.freeze({ ids: [], seq: 0 }),
+});
+
 type Drawing =
-  | {
-      kind: "transcript";
-      rows: readonly Row[];
-      awaited: { label: string } | null;
-      surface: string;
-    }
+  | TranscriptDrawing
   | { kind: "message"; row: MessageRow; news: NewsNotice | null };
 type ViewCommands = {
   read: Pick<ThreadCommands["read"], "observeMessage"> &
@@ -243,6 +264,9 @@ const isObject = (value: unknown): value is object =>
 // The owner gives the component a new drawing each time it presents one, and the args of
 // a Mount compare as themselves (`Equivalence.strictEqual`).
 const DrawingSchema = Schema.declare((value): value is Drawing => isObject(value));
+const TranscriptDrawingSchema = Schema.declare(
+  (value): value is TranscriptDrawing => isObject(value),
+);
 const CommandsSchema = Schema.declare((value): value is ViewCommands =>
   isObject(value),
 );
@@ -252,6 +276,7 @@ const HandleSchema = strictRef<MessageHandle>(
 const NodesSchema = strictRef<readonly Node[]>((value): value is readonly Node[] =>
   Array.isArray(value),
 );
+const LeavingRowSchema = Schema.declare((value): value is LeavingRow => isObject(value));
 // What read tracking observes (read.js), whose reading each Mount passes as it got it.
 type Observe = (body: Element, reading: never) => () => void;
 const ObserveSchema = strictRef<Observe>(
@@ -262,6 +287,12 @@ const ThreadMessagesProps = Schema.Struct({
   drawing: DrawingSchema,
   commands: CommandsSchema,
 });
+const ThreadMessagesModel = Schema.Struct({
+  id: Schema.Number,
+  expanded: Schema.Array(Schema.String),
+  leaving: Schema.Array(LeavingRowSchema),
+});
+type Model = (typeof ThreadMessagesModel)["Type"];
 const ThreadMessagesMessage = UiSchema.TaggedEnum({
   ClickedEdit: { key: Schema.String },
   ClickedTodo: { todo: Schema.String },
@@ -273,15 +304,15 @@ const ThreadMessagesMessage = UiSchema.TaggedEnum({
   MatchedFold: { id: Schema.String },
   // A message leaving the thread finished folding away.
   FoldedAway: { key: Schema.String },
+  // Incoming transcript props changed: prune retracted folds, apply reveals, and retain
+  // any visible message that left so it can fold away.
+  Synced: { previous: TranscriptDrawingSchema, next: TranscriptDrawingSchema },
 });
 export const ThreadMessagesEvent = UiSchema.TaggedEnum({
   RequestedEdit: { key: Schema.String },
   RequestedTodo: { todo: Schema.String },
   PickedReaction: { key: Schema.String, emoji: Schema.String },
   PressedNewReply: {},
-  Folded: { key: Schema.String },
-  ToggledFold: { id: Schema.String, open: Schema.Boolean },
-  MatchedFold: { id: Schema.String },
 });
 type Msg = (typeof ThreadMessagesMessage)["Type"];
 export type ThreadMessagesEventType = (typeof ThreadMessagesEvent)["Type"];
@@ -403,7 +434,7 @@ const MessageNode = Mount.makeStream(
                 queue,
                 ThreadMessagesMessage.FoldedAway({ key: next.key }),
               );
-            fold = foldBlock(node);
+            fold = showsContents(node) ? foldBlock(node) : null;
             if (!fold) gone();
             else fold.finished.then(gone, () => {});
           }),
@@ -691,6 +722,7 @@ function messageView(
   row: MessageRow,
   place: Place,
   commands: ViewCommands,
+  transcriptId: number,
   news: NewsNotice | null = null,
 ) {
   const meta = h.span.class("lf-msg-meta").children(
@@ -812,7 +844,10 @@ function messageView(
     .attr("data-lf-summary", place.summary ?? undefined)
     .attr("data-lf-summarized", place.summary ? "" : undefined)
     .attr("id", place.id ?? undefined)
-    .attr("style", place.foot ? `--lf-fold-foot: ${place.foot}` : undefined)
+    .attr(
+      "style",
+      place.foot ? `--lf-fold-foot: ${foldAnchor(transcriptId, place.foot)}-foot` : undefined,
+    )
     .attr("inert", place.leaving ? "" : undefined)
     .prop("lfPreview", messagePreview(row.timestamp))
     .onMount(
@@ -911,22 +946,30 @@ function faceView(h: H, face: FaceRow, commands: ViewCommands, surface: string) 
     );
 }
 
+const foldAnchor = (transcriptId: number, summaryId: string) =>
+  `--lf-fold-${transcriptId}-${CSS.escape(summaryId)}`;
+
 // A fold's checkpoint, before the messages it covers. Its press says only what it folds,
 // its arrow whether that shows, and stands in its head's quiet face.
-function summaryView(h: H, summary: SummaryRow, commands: ViewCommands) {
+function summaryView(
+  h: H,
+  summary: SummaryRow,
+  commands: ViewCommands,
+  transcriptId: number,
+) {
   const { expanded } = summary;
   const { observeSummary } = commands.read;
   const checkpoint = h.div.class("lf-summary-checkpoint");
+  const anchor = foldAnchor(transcriptId, summary.id);
+  const html =
+    summary.summary.text || summary.summary.label ? summaryWords(summary.summary) : null;
   return h.section
     .key(`summary:${summary.id}`)
     .class("lf-thread-checkpoint")
     .attr("data-lf-summary-id", summary.id)
     .attr("data-lf-expanded", `${expanded}`)
     .attr("aria-owns", summary.covered.join(" "))
-    .attr(
-      "style",
-      `--lf-fold-head: ${summary.anchor}; --lf-fold-foot: ${summary.anchor}-foot;`,
-    )
+    .attr("style", `--lf-fold-head: ${anchor}; --lf-fold-foot: ${anchor}-foot;`)
     .children(
       (observeSummary
         ? checkpoint.onMount(
@@ -960,23 +1003,209 @@ function summaryView(h: H, summary: SummaryRow, commands: ViewCommands) {
                 .children(h.span.children(summary.subject)),
             ),
         ),
-        summary.html !== null
-          ? h.div.class("lf-summary-text").prop("innerHTML", summary.html)
-          : null,
+        html !== null ? h.div.class("lf-summary-text").prop("innerHTML", html) : null,
       ),
     );
 }
 
+// ---------------------------------------------------------------------------
+// Pure transcript row derivation & fold/leaving state transitions
+// ---------------------------------------------------------------------------
+
+const rowKey = (row: Row) =>
+  row.kind === "message" ? `message:${row.row.key}` : `${row.kind}:${row.id}`;
+
+// The face of a step the work in hand does not speak through: the step, still.
+const stepOf = (message: MessageReading) =>
+  Object.freeze({
+    who: message.by,
+    timestamp: message.timestamp,
+    words: message.body.plainText.trim().replace(/\.$/, ""),
+    live: false,
+    condition: null,
+  });
+
+// Pure layout of messages, summaries, and step/working faces in conversation order.
+// Reads no DOM so `init`, `update`, `onPropsChange`, and Story tests stay pure.
+function deriveRows<M extends { id: string; key: string; sequence: number; version?: string }>(
+  {
+    messages,
+    steps,
+    summaries,
+    working,
+    arrived,
+  }: {
+    messages: readonly M[];
+    steps: readonly MessageReading[];
+    summaries: ThreadViewModel["summaries"];
+    working: WorkingMessage | null;
+    arrived: boolean;
+  },
+  transcriptId: number,
+  expanded: ReadonlySet<string>,
+): Row[] {
+  const ranges = summaryRanges(messages, summaries);
+  const place = facePlaces(ranges);
+  const workingAt = working ? place(working.position) : null;
+  const standing = steps.map((step) => ({ step, at: place(step.sequence) }));
+  const host = working ? standing.findLast(({ at }) => at === workingAt) : undefined;
+  const standingAt = Map.groupBy(standing, ({ at }) => at);
+  const rows: Row[] = [];
+  const pushFace = (
+    id: string,
+    stepKey: string | null,
+    reading: Pick<WorkingMessage, "words" | "live" | "condition"> & {
+      who: string | null | undefined;
+      timestamp: string | null;
+    },
+    feedback: WorkingMessage["feedback"] = null,
+  ) => {
+    rows.push({
+      kind: "face",
+      id,
+      stepKey,
+      who: reading.who,
+      timestamp: reading.timestamp,
+      words: reading.words,
+      live: reading.live,
+      condition: reading.condition,
+      feedback,
+      arrived,
+      tail: false,
+    });
+  };
+  const facesAfter = (at: number, slot: string) => {
+    for (const [index, each] of (standingAt.get(at) ?? []).entries()) {
+      const hosted = each === host ? working : null;
+      const id = index ? `${slot}:${each.step.id}` : slot;
+      pushFace(id, each.step.key, hosted ?? stepOf(each.step), hosted?.feedback ?? null);
+    }
+    if (working && at === workingAt && !host)
+      pushFace("working", null, working, working.feedback);
+  };
+  const coveredId = (key: string) => `lf-msg-${transcriptId}-${key}`;
+  // A step in a thread that opened with a mark, a reaction, stands before every turn.
+  facesAfter(-1, "start");
+  for (const [at, range] of ranges.entries()) {
+    if (range.kind === "message") {
+      rows.push({
+        kind: "message",
+        row: range.message as unknown as MessageRow,
+        place: ALONE,
+      });
+      facesAfter(at, `message:${range.message.key}`);
+      continue;
+    }
+    const { summary, messages: covered } = range;
+    const isExpanded = expanded.has(summary.id);
+    rows.push({
+      kind: "summary",
+      id: summary.id,
+      summary,
+      subject: counted(covered.length, "message"),
+      covered: covered.map(({ key }) => coveredId(key)),
+      items: covered.map(({ id, version }) => ({ message: id, version: version ?? "" })),
+      expanded: isExpanded,
+    });
+    const last = covered.at(-1);
+    for (const message of covered)
+      rows.push({
+        kind: "message",
+        row: message as unknown as MessageRow,
+        place: {
+          summary: summary.id,
+          id: coveredId(message.key),
+          foot: message === last ? summary.id : null,
+          leaving: false,
+          folded: !isExpanded,
+        },
+      });
+    facesAfter(at, `summary:${summary.id}`);
+  }
+  const tail = rows.at(-1);
+  if (tail?.kind === "face") tail.tail = true;
+  return rows;
+}
+
+// Re-insert each leaving message after the last staying row that preceded it (or first).
+function mergeLeaving(rows: Row[], leaving: readonly LeavingRow[]): Row[] {
+  if (!leaving.length) return rows;
+  const after = new Map<string | null, Row[]>();
+  for (const item of leaving) {
+    const bucket = after.get(item.after);
+    if (bucket) bucket.push(item.row);
+    else after.set(item.after, [item.row]);
+  }
+  return [
+    ...(after.get(null) ?? []),
+    ...rows.flatMap((row) => [row, ...(after.get(rowKey(row)) ?? [])]),
+  ];
+}
+
+const sameStrings = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((item, index) => item === b[index]);
+
+function syncModel(
+  model: Model,
+  previous: TranscriptDrawing,
+  next: TranscriptDrawing,
+): Model {
+  const presentSummaries = new Set(next.summaries.map(({ id }) => id));
+  const nextExpanded = model.expanded.filter((id) => presentSummaries.has(id));
+  if (next.reveal.seq !== previous.reveal.seq)
+    for (const id of next.reveal.ids)
+      if (presentSummaries.has(id) && !nextExpanded.includes(id)) nextExpanded.push(id);
+
+  let nextLeaving: readonly LeavingRow[] = model.leaving;
+  if (!next.animates) {
+    if (model.leaving.length) nextLeaving = [];
+  } else {
+    const wanted = new Set(next.messages.map((m) => m.key));
+    const anyLeft = previous.messages.some((m) => !wanted.has(m.key));
+    if (anyLeft || model.leaving.length) {
+      const prevMerged = mergeLeaving(
+        deriveRows(previous, model.id, new Set(model.expanded)),
+        model.leaving,
+      );
+      const staying = new Set(
+        deriveRows(next, model.id, new Set(nextExpanded)).map(rowKey),
+      );
+      const kept: LeavingRow[] = [];
+      let anchor: string | null = null;
+      for (const row of prevMerged) {
+        if (row.kind === "message" && !wanted.has(row.row.key)) {
+          if (!row.place.folded)
+            kept.push({
+              row: row.place.leaving
+                ? row
+                : { ...row, place: { ...row.place, leaving: true } },
+              after: anchor,
+            });
+        } else if (staying.has(rowKey(row))) anchor = rowKey(row);
+      }
+      nextLeaving = kept;
+    }
+  }
+  if (sameStrings(nextExpanded, model.expanded) && nextLeaving === model.leaving)
+    return model;
+  return { ...model, expanded: nextExpanded, leaving: nextLeaving };
+}
+
 function transcriptView(
   h: H,
-  drawing: Extract<Drawing, { kind: "transcript" }>,
+  drawing: TranscriptDrawing,
   commands: ViewCommands,
+  model: Model,
 ) {
+  const rows = mergeLeaving(
+    deriveRows(drawing, model.id, new Set(model.expanded)),
+    model.leaving,
+  );
   return h.div.class("lf-thread-transcript").children(
-    drawing.rows.map((row) => {
+    rows.map((row) => {
       if (row.kind === "face") return faceView(h, row, commands, drawing.surface);
-      if (row.kind === "summary") return summaryView(h, row, commands);
-      return messageView(h, row.row, row.place, commands).attr(
+      if (row.kind === "summary") return summaryView(h, row, commands, model.id);
+      return messageView(h, row.row, row.place, commands, model.id).attr(
         "hidden",
         row.place.folded ? "until-found" : undefined,
       );
@@ -998,41 +1227,66 @@ function transcriptView(
   );
 }
 
+let nextTranscript = 0;
+
 export const ThreadMessages = Html.component({
   name: "ThreadMessages",
   props: ThreadMessagesProps,
-  model: Schema.Struct({}),
+  model: ThreadMessagesModel,
   message: ThreadMessagesMessage,
   events: ThreadMessagesEvent,
 }).make({
-  init: () => ({}),
+  init: ($) => ({
+    id: ++nextTranscript,
+    expanded: $.props.drawing.kind === "transcript" ? [...$.props.drawing.reveal.ids] : [],
+    leaving: [],
+  }),
+  onPropsChange: (props, previous) =>
+    props.drawing.kind === "transcript" &&
+    previous.drawing.kind === "transcript" &&
+    props.drawing !== previous.drawing
+      ? ThreadMessagesMessage.Synced({
+          previous: previous.drawing,
+          next: props.drawing,
+        })
+      : undefined,
   update: {
     ClickedEdit: ($, { key }) => $.emit(ThreadMessagesEvent.RequestedEdit({ key })),
     ClickedTodo: ($, { todo }) => $.emit(ThreadMessagesEvent.RequestedTodo({ todo })),
     ClickedReaction: ($, { key, emoji }) =>
       $.emit(ThreadMessagesEvent.PickedReaction({ key, emoji })),
     ClickedFoldToggle: ($, { id, open }) =>
-      $.emit(ThreadMessagesEvent.ToggledFold({ id, open })).run(
-        LandOnFoldToggle.make({ id }),
-      ),
+      $.evolve({
+        expanded: (list) =>
+          open
+            ? list.includes(id)
+              ? list
+              : [...list, id]
+            : list.filter((each) => each !== id),
+      }).run(LandOnFoldToggle.make({ id })),
     ClickedNewReply: ($) => $.emit(ThreadMessagesEvent.PressedNewReply()),
-    MatchedFold: ($, { id }) => $.emit(ThreadMessagesEvent.MatchedFold({ id })),
-    FoldedAway: ($, { key }) => $.emit(ThreadMessagesEvent.Folded({ key })),
+    MatchedFold: ($, { id }) =>
+      $.model.expanded.includes(id)
+        ? $.model
+        : $.evolve({ expanded: (list) => [...list, id] }),
+    FoldedAway: ($, { key }) =>
+      $.evolve({
+        leaving: (list) => list.filter((item) => item.row.row.key !== key),
+      }),
+    Synced: ($, { previous, next }) => syncModel($.model, previous, next),
   },
   subscriptions: () => [seatFocusSubscription()],
-  view: (h) => {
+  view: (h, model) => {
     const { drawing, commands } = h.props;
     return drawing.kind === "message"
-      ? messageView(h, drawing.row, ALONE, commands, drawing.news)
-      : transcriptView(h, drawing, commands);
+      ? messageView(h, drawing.row, ALONE, commands, model.id, drawing.news)
+      : transcriptView(h, drawing, commands, model);
   },
 });
 
 // ---------------------------------------------------------------------------
-// The owners
+// Stateless helpers for thread surfaces and `MessageAlone`
 // ---------------------------------------------------------------------------
-
-let nextTranscript = 0;
 
 // The component's view in `container`, an empty box its owner keeps, standing until
 // `close`; `heard` hears its events.
@@ -1042,8 +1296,8 @@ const mountMessages = (
   heard: (event: ThreadMessagesEventType) => void,
 ) => mountChrome(ThreadMessages, container, props, { onEmit: heard });
 
-// What a press on one of a reply's reactions sends: the reaction's opposite state there.
-function pickReaction(
+/** What a press on one of a reply's reactions sends: the reaction's opposite state. */
+export function pickReaction(
   commands: Pick<MessageCommands, "reaction">,
   handle: MessageHandle | undefined,
   emoji: string,
@@ -1059,515 +1313,192 @@ function pickReaction(
     );
 }
 
-type DrawnMessage = MessageReading & { handle: MessageHandle };
-type RangeReading = MessageRange<DrawnMessage>;
+/** The last node the transcript shows. Messages a closed fold covers stay hidden in
+ *  place, so the last message alone may show nothing. */
+export function transcriptFoot(node: HTMLElement | null) {
+  if (!node) return null;
+  return (
+    [...node.children].findLast(
+      (child) => !child.matches(".lf-awaited") && showsContents(child),
+    ) ?? null
+  );
+}
+
+/** Newly arrived summaries covering a message the user holds focus on or currently reads
+ *  on screen. Queries only the messages covered by the newly added summaries. */
+export function visibleNewSummaries(
+  priorSummaries: ThreadViewModel["summaries"] | undefined,
+  nextSummaries: ThreadViewModel["summaries"],
+  messages: readonly { id: string; key: string }[],
+  messageNode: (key: string) => HTMLElement | null,
+): string[] {
+  if (!priorSummaries) return [];
+  const prior = new Set(priorSummaries.map(({ id }) => id));
+  const added = nextSummaries.filter(({ id }) => !prior.has(id));
+  if (!added.length) return [];
+  const currentLocation = focused(readAtom);
+  const clips: ClipCache = new Map();
+  // By the key each message keeps as the log acknowledges it, so a message the user sent
+  // is the one drawn as it went.
+  const keys = new Map(messages.map(({ id, key }) => [id, key]));
+  const heldOrRead = (id: string) => {
+    const key = keys.get(id);
+    const node = key === undefined ? null : messageNode(key);
+    return Boolean(
+      node &&
+      (renderedUnder(currentLocation, node) ||
+        (node.isConnected && seenRect(node, clips))),
+    );
+  };
+  return added.filter((summary) => summary.covers.some(heldOrRead)).map(({ id }) => id);
+}
+
+const EMPTY_EXPANDED: ReadonlySet<string> = new Set();
+
+/** Whether held news (held-news.js) would move what the reader sees of the transcript. */
+export function transcriptNewsMoves(
+  node: HTMLElement | null,
+  model: Pick<ThreadViewModel, "messages" | "summaries" | "working">,
+  messageNode: (key: string) => HTMLElement | null,
+  {
+    news,
+    changed,
+    folds,
+    footFold,
+  }: Pick<ThreadChange, "news" | "changed" | "folds" | "footFold">,
+  { followed = null }: { followed?: Element | null } = {},
+) {
+  if (!node) return false;
+  const steps = model.messages.filter((m) => m.progress);
+  const facing = steps.length
+    ? new Map(
+        deriveRows(
+          {
+            messages: model.messages.filter((m) => !m.progress),
+            steps,
+            summaries: model.summaries,
+            working: model.working,
+            arrived: false,
+          },
+          0,
+          EMPTY_EXPANDED,
+        ).flatMap((row) =>
+          row.kind === "face" && row.stepKey ? [[row.stepKey, row.id]] : [],
+        ),
+      )
+    : null;
+  const faceNode = (key: string) => {
+    const face = facing?.get(key);
+    return face
+      ? node.querySelector(`:scope > [data-lf-face="${CSS.escape(face)}"]`)
+      : null;
+  };
+  const summaryNode = (id: string) =>
+    node.querySelector(`:scope > [data-lf-summary-id="${CSS.escape(id)}"]`);
+  const clips: ClipCache = new Map();
+  // Each message and working face owns its lower half-gap as `padding-block-end`
+  // (surfaces.css), so check both the row box and its last visible content child.
+  const afterIsSeen = (el: Element) => {
+    if (growthAfterIsSeen(el, clips)) return true;
+    const content = [...el.children].findLast(
+      (child) => child.getBoundingClientRect().height > 0,
+    );
+    return Boolean(content && growthAfterIsSeen(content, clips));
+  };
+  return (
+    [
+      ...[...changed].flatMap((key) => [faceNode(key), messageNode(key)]),
+      (news.appended || news.settled || news.working) && transcriptFoot(node),
+    ].some((el) => el && el !== followed && afterIsSeen(el)) ||
+    [
+      ...(footFold ? [] : folds.messages).map(
+        (key) => faceNode(key) ?? messageNode(key),
+      ),
+      ...folds.summaries.map((id) => summaryNode(id)),
+    ].some((el) => el && growthIsSeen(el, clips))
+  );
+}
+
 type PendingUnfold = {
   kind: "message" | "face";
   key: string;
   priorSize: number | null;
 };
-const rowKey = (row: Row) =>
-  row.kind === "message" ? `message:${row.row.key}` : `${row.kind}:${row.id}`;
 
-export class Transcript {
-  // The transcript's own element, which the thread's view draws (thread-view.js) and
-  // gives it as the view first draws (`attach`).
-  node: HTMLElement = document.createElement("div");
-
-  #messageCommands;
-  #viewCommands: ViewCommands;
-  #pressedNewReply;
-  #drew;
-  // The promise of the draw the transcript last started (`committed`).
-  #drawn: Promise<void> = Promise.resolve();
-  #model: ThreadViewModel | null = null;
-  #awaited: { label: string } | null = null;
-  #arrived = false;
-  #pendingUnfold: PendingUnfold | null = null;
-  #unfold: Animation | null = null;
-  #handles: Map<string, MessageHandle> = new Map();
-  // The rows the component draws now, by key, and their order, which a message folding
-  // away keeps its place in (`#withFolds`).
-  #rows: Row[] = [];
-  // Each message folding away, by its key: its row as it last drew.
-  #folding: Map<string, Extract<Row, { kind: "message" }>> = new Map();
-  // The face each step is drawn as, by the step's key.
-  #facing: Map<string, string> = new Map();
-  // The folds the user, the browser's find or the transcript itself opened, by
-  // summary id.
-  #expanded: Set<string> = new Set();
-  #id = ++nextTranscript;
-
-  constructor({
-    commands,
-    messageCommands,
-    pressedNewReply,
-    drew,
-  }: {
-    /** The reader's commands; `read` observes what the transcript draws. */
-    commands: Pick<ThreadCommands, "read">;
-    /** What each message acts through. */
-    messageCommands: MessageCommands;
-    /** New reply pressed (thread-card.js). */
-    pressedNewReply: () => void;
-    /** What the thread's view draws the transcript from, which it draws again, and
-     *  that draw's promise (readings/effect-root.js, `ChromeView`). */
-    drew: (props: TranscriptProps) => Promise<void>;
-  }) {
-    this.#messageCommands = messageCommands;
-    this.#pressedNewReply = pressedNewReply;
-    // What the messages it draws report to and register with, which a press on a
-    // reaction shows the thread's held news through (thread-card.js).
-    this.#viewCommands = {
-      read: commands.read,
-      reaction: messageCommands.reaction,
-    };
-    this.#drew = drew;
-  }
-
-  /** The props the thread's view draws the transcript from before it presents any. */
-  get props() {
-    return this.#props(this.#rows);
-  }
-
-  /** The element the view drew the transcript as. */
-  attach(node: HTMLElement) {
-    this.node = node;
-  }
-
-  #props(rows: readonly Row[]): TranscriptProps {
-    return {
-      drawing: {
-        kind: "transcript" as const,
-        rows,
-        awaited: this.#awaited,
-        surface: this.#model?.surface ?? "",
-      },
-      commands: this.#viewCommands,
-    };
-  }
-
-  /** An event of the transcript, which the thread's view hears from it. */
-  heard(event: ThreadMessagesEventType) {
-    switch (event._tag) {
-      case "RequestedEdit":
-        this.#handles.get(event.key)?.openEdit();
-        return;
-      case "RequestedTodo":
-        void this.#messageCommands.showTodo(event.todo);
-        return;
-      case "PickedReaction":
-        pickReaction(this.#messageCommands, this.#handles.get(event.key), event.emoji);
-        return;
-      case "PressedNewReply":
-        this.#pressedNewReply();
-        return;
-      case "Folded":
-        this.#folding.delete(event.key);
-        this.#draw();
-        return;
-      case "ToggledFold":
-        if (event.open) this.#expanded.add(event.id);
-        else this.#expanded.delete(event.id);
-        this.#draw();
-        return;
-      case "MatchedFold":
-        this.#expanded.add(event.id);
-        this.#draw();
-    }
-  }
-
-  // Each message's drawing, in the thread's order: what its rewrites walk.
-  get views() {
-    return (this.#model?.messages ?? []).flatMap(
-      ({ key }) => this.#handles.get(key) ?? [],
-    );
-  }
-
-  // The node a message stands in.
-  messageNode(key: string) {
-    return this.#handles.get(key)?.node ?? null;
-  }
-
-  // The checkpoint a summary stands in.
-  summaryNode(id: string) {
-    return this.node.querySelector(`:scope > [data-lf-summary-id="${CSS.escape(id)}"]`);
-  }
-
-  #faceNode(key: string) {
-    const face = this.#facing.get(key);
-    return face
-      ? this.node.querySelector(`:scope > [data-lf-face="${CSS.escape(face)}"]`)
-      : null;
-  }
-
-  // The last node the transcript shows. The messages a closed fold covers stand in the
-  // transcript hidden, so the last message alone may show nothing.
-  get foot() {
-    return (
-      [...this.node.children].findLast(
-        (node) => !node.matches(".lf-awaited") && showsContents(node),
-      ) ?? null
-    );
-  }
-
-  // Whether held news (held-news.js) would move what the reader sees of the
-  // transcript: a message it changes, or the transcript's end it adds to, with growth
-  // after it in sight, unless that end is `followed`, as by a reply pinned below it; or
-  // a fold that comes or goes over what is in sight, a step's face that goes among
-  // them, but for one at the transcript's foot (`footFold`), which changes only that
-  // end. A step's face changes its words only where the next step takes its place.
-  // Each message and working face owns its lower half-gap as `padding-block-end`
-  // (surfaces.css), so in a panel view whose foot touches that padding, `node.bottom`
-  // equals the view's bottom while its last content child still stands inside the band.
-  // Checking both keeps scroll-anchoring's ceiling at `node.bottom` and the view's
-  // floor below the message's words.
-  newsMoves(
-    {
-      news,
-      changed,
-      folds,
-      footFold,
-    }: Pick<ThreadChange, "news" | "changed" | "folds" | "footFold">,
-    { followed = null }: { followed?: Element | null } = {},
-  ) {
-    const clips: ClipCache = new Map();
-    const afterIsSeen = (node: Element) => {
-      if (growthAfterIsSeen(node, clips)) return true;
-      const content = [...node.children].findLast(
-        (child) => child.getBoundingClientRect().height > 0,
+/** Tracks a single arriving tail row (message or face) so `ThreadView.settled()` can
+ *  unfold it once layout and answer-fit have read its settled height. */
+export function createUnfoldTracker() {
+  let prevKeys = new Set<string>();
+  let hadFace = false;
+  let pending: PendingUnfold | null = null;
+  let animation: Animation | null = null;
+  return {
+    note(
+      drawing: TranscriptDrawing,
+      transcriptNode: HTMLElement | null,
+      unfold: boolean,
+    ) {
+      if (!unfold) pending = null;
+      const rows = deriveRows(drawing, 0, EMPTY_EXPANDED);
+      const added = rows.filter((row) => !prevKeys.has(rowKey(row)));
+      const tail = rows.at(-1);
+      if (added.length) {
+        animation?.cancel();
+        animation = null;
+        if (unfold && tail && added.length === 1 && added[0] === tail) {
+          const priorSize =
+            hadFace && motionPlays() && transcriptNode?.isConnected
+              ? transcriptNode.getBoundingClientRect().height
+              : null;
+          if (tail.kind === "message" && !tail.place.summary)
+            pending = { kind: "message", key: tail.row.key, priorSize };
+          else if (tail.kind === "face")
+            pending = { kind: "face", key: tail.id, priorSize: null };
+          else pending = null;
+        } else pending = null;
+      }
+      prevKeys = new Set(rows.map(rowKey));
+      hadFace = rows.some((row) => row.kind === "face");
+    },
+    play(
+      transcriptNode: HTMLElement | null,
+      messageNode: (key: string) => HTMLElement | null,
+    ) {
+      const next = pending;
+      pending = null;
+      if (!next || !transcriptNode) return;
+      const node =
+        next.kind === "message"
+          ? messageNode(next.key)
+          : transcriptNode.querySelector<HTMLElement>(
+              `:scope > [data-lf-face="${CSS.escape(next.key)}"]`,
+            );
+      if (!node || !showsContents(node)) return;
+      const played = unfoldBlock(
+        node,
+        next.priorSize !== null
+          ? { container: transcriptNode, priorSize: next.priorSize }
+          : null,
       );
-      return Boolean(content && growthAfterIsSeen(content, clips));
-    };
-    return (
-      [
-        ...[...changed].flatMap((key) => [this.#faceNode(key), this.messageNode(key)]),
-        (news.appended || news.settled || news.working) && this.foot,
-      ].some((node) => node && node !== followed && afterIsSeen(node)) ||
-      [
-        ...(footFold ? [] : folds.messages).map(
-          (key) => this.#faceNode(key) ?? this.messageNode(key),
-        ),
-        ...folds.summaries.map((id) => this.summaryNode(id)),
-      ].some((node) => node && growthIsSeen(node, clips))
-    );
-  }
-
-  // Opens the fold holding a message, as a rewrite of it opens to be seen.
-  expandAround(id: string) {
-    const folded = this.#model?.summaries.find(({ covers }) => covers.includes(id));
-    if (!folded) return;
-    this.#expanded.add(folded.id);
-    void this.#draw();
-  }
-
-  /** Draws `model`, a thread's reading (thread-card.js, `threadReading`), with `awaited`
-   * standing after the messages: New reply, with its label (thread-card.js). */
-  present(
-    model: ThreadViewModel,
-    {
-      arrived = false,
-      unfold = false,
-      awaited = null,
-    }: {
-      arrived?: boolean;
-      unfold?: boolean;
-      awaited?: { label: string } | null;
-    } = {},
-  ) {
-    this.#awaited = awaited;
-    this.#arrived = arrived;
-    if (!unfold) this.#pendingUnfold = null;
-    this.#retired = false;
-    const prior = this.#model;
-    const priorSummaries = new Set(prior?.summaries.map(({ id }) => id) ?? []);
-    // Only a summary that was not present before can swallow what the user holds or is
-    // reading, so only the messages it covers are asked, since reading geometry here
-    // forces layout. Being read is being on screen, on whichever surface holds the
-    // thread.
-    const added = model.summaries.filter(({ id }) => !priorSummaries.has(id));
-    if (prior && added.length) {
-      const currentLocation = focused(readAtom);
-      const clips = new Map();
-      // By the key each message keeps as the log acknowledges it, so a message the user
-      // sent is the one drawn as it went.
-      const keys = new Map(model.messages.map(({ id, key }) => [id, key]));
-      const heldOrRead = (id: string) => {
-        const key = keys.get(id);
-        const node = key === undefined ? null : this.messageNode(key);
-        return Boolean(
-          node &&
-          (renderedUnder(currentLocation, node) ||
-            (node.isConnected && seenRect(node, clips))),
-        );
+      if (!played) return;
+      animation = played;
+      if (next.kind === "message") keeps(node, "data-lf-append-tail", "");
+      const release = () => {
+        if (animation === played) animation = null;
+        if (next.kind === "message") keeps(node, "data-lf-append-tail", null);
       };
-      for (const summary of added)
-        if (summary.covers.some(heldOrRead)) this.#expanded.add(summary.id);
-    }
-    this.#model = model;
-    const wanted = new Set(model.messages.map((message) => message.key));
-    for (const key of this.#folding.keys())
-      if (wanted.has(key)) this.#folding.delete(key);
-    const drawn = new Map(
-      this.#rows.flatMap((row) => (row.kind === "message" ? [[row.row.key, row]] : [])),
-    );
-    for (const [key, handle] of this.#handles) {
-      if (wanted.has(key)) continue;
-      const node = this.messageNode(key);
-      const last = drawn.get(key);
-      if (
-        motionPlays() &&
-        !this.#folding.has(key) &&
-        last &&
-        node &&
-        showsContents(node)
-      )
-        this.#folding.set(key, { ...last, place: { ...last.place, leaving: true } });
-      handle.retire();
-    }
-    // A summary that left the thread no longer stands open.
-    const present = new Set(model.summaries.map(({ id }) => id));
-    for (const id of this.#expanded) if (!present.has(id)) this.#expanded.delete(id);
-    this.#draw(unfold);
-  }
-
-  // The rows `#model` gives, drawn, while the transcript stands: a fold finishing after
-  // the thread let go of it draws nothing.
-  #retired = false;
-  #draw(unfold = false): Promise<void> {
-    const model = this.#model;
-    if (!model || this.#retired) return this.#drawn;
-    // A step of the agent's work is drawn only as a face (`faceView`), never as a
-    // message a fold holds, so only the conversation's turns get a drawing.
-    const messages = model.messages
-      .filter((message) => !message.progress)
-      .map((message): DrawnMessage => {
-        let handle = this.#handles.get(message.key);
-        if (!handle) {
-          const key = message.key;
-          handle = new MessageHandle(this.#messageCommands, {
-            committed: () => this.committed(),
-          });
-          this.#handles.set(key, handle);
-        }
-        return { ...message, handle };
-      });
-    const steps = model.messages.filter((message) => message.progress);
-    const ranges = summaryRanges(messages, model.summaries);
-    // Each step's face, and the working message, stands after the range holding the
-    // last message said before its words. The working message speaks through the face
-    // of the newest step standing there, else through a face of its own.
-    const working = model.working;
-    const place = facePlaces(ranges);
-    const workingAt = working ? place(working.position) : null;
-    const standing = steps.map((step) => ({ step, at: place(step.sequence) }));
-    const host = working ? standing.findLast(({ at }) => at === workingAt) : undefined;
-    const priorRows = this.#rows;
-    const hadFace = priorRows.some((row) => row.kind === "face");
-    const facePriorSize =
-      unfold && hadFace && motionPlays() && this.node.isConnected
-        ? this.node.getBoundingClientRect().height
-        : null;
-    const rows: Row[] = [];
-    const facing = new Map<string, string>();
-    const messageRow = (message: DrawnMessage, place: Partial<Place> = {}): Row => ({
-      kind: "message",
-      row: message.handle.present(message, { arrived: this.#arrived }),
-      place: { ...ALONE, ...place },
-    });
-    const face = (
-      id: string,
-      reading: Pick<WorkingMessage, "words" | "live" | "condition"> & {
-        who: string | null | undefined;
-        timestamp: string | null;
-      },
-      feedback: WorkingMessage["feedback"] = null,
-    ) => {
-      rows.push({
-        kind: "face",
-        id,
-        who: reading.who,
-        timestamp: reading.timestamp,
-        words: reading.words,
-        live: reading.live,
-        condition: reading.condition,
-        feedback,
-        arrived: this.#arrived,
-        tail: false,
-      });
-    };
-    // The faces standing after the range at `at`, named for it as `place`. A step keeps
-    // its face while the next one stands where it stood, so its words change in place;
-    // one said after another message is a face of its own.
-    const standingAt = Map.groupBy(standing, ({ at }) => at);
-    const facesAfter = (at: number, place: string) => {
-      const here = standingAt.get(at) ?? [];
-      for (const [index, each] of here.entries()) {
-        const hosted = each === host ? working : null;
-        const id = index ? `${place}:${each.step.id}` : place;
-        face(id, hosted ?? stepOf(each.step), hosted?.feedback ?? null);
-        facing.set(each.step.key, id);
-      }
-      if (working && at === workingAt && !host)
-        face("working", working, working.feedback);
-    };
-    // A step in a thread that opened with a mark, a reaction, stands before every turn.
-    facesAfter(-1, "start");
-    for (const [at, range] of ranges.entries()) {
-      if (range.kind === "message") {
-        rows.push(messageRow(range.message));
-        facesAfter(at, `message:${range.message.key}`);
-        continue;
-      }
-      rows.push(this.#summaryRow(range));
-      const anchor = `--lf-fold-${this.#id}-${CSS.escape(range.summary.id)}`;
-      const last = range.messages.at(-1);
-      for (const message of range.messages)
-        rows.push(
-          messageRow(message, {
-            summary: range.summary.id,
-            id: this.#coveredId(message.key),
-            foot: message === last ? `${anchor}-foot` : null,
-            folded: !this.#expanded.has(range.summary.id),
-          }),
-        );
-      facesAfter(at, `summary:${range.summary.id}`);
-    }
-    const tail = rows.at(-1);
-    if (tail?.kind === "face") tail.tail = true;
-    const prevKeys = new Set(priorRows.map(rowKey));
-    const added = rows.filter((row) => !prevKeys.has(rowKey(row)));
-    if (added.length) {
-      this.#unfold?.cancel();
-      this.#unfold = null;
-      if (unfold && tail && added.length === 1 && added[0] === tail) {
-        if (tail.kind === "message" && !tail.place.folded)
-          this.#pendingUnfold = {
-            kind: "message",
-            key: tail.row.key,
-            priorSize: facePriorSize,
-          };
-        else if (tail.kind === "face")
-          this.#pendingUnfold = { kind: "face", key: tail.id, priorSize: null };
-        else this.#pendingUnfold = null;
-      } else {
-        this.#pendingUnfold = null;
-      }
-    }
-    this.#facing = facing;
-    this.#rows = this.#withFolds(rows);
-    const draw = this.#drew(this.#props(this.#rows));
-    this.#drawn = draw;
-    return draw;
-  }
-
-  /** Unfold a single arriving tail turn once layout and answer-fit have read its
-   *  settled height (thread-card.js). At most one node unfolds per transcript. */
-  unfoldArrival(): void {
-    const pending = this.#pendingUnfold;
-    this.#pendingUnfold = null;
-    if (!pending) return;
-    const node =
-      pending.kind === "message"
-        ? this.messageNode(pending.key)
-        : this.node.querySelector<HTMLElement>(
-            `:scope > [data-lf-face="${CSS.escape(pending.key)}"]`,
-          );
-    if (!node || !showsContents(node)) return;
-    const played = unfoldBlock(
-      node,
-      pending.priorSize !== null
-        ? { container: this.node, priorSize: pending.priorSize }
-        : null,
-    );
-    if (!played) return;
-    this.#unfold = played;
-    if (pending.kind === "message") keeps(node, "data-lf-append-tail", "");
-    const release = () => {
-      if (this.#unfold === played) this.#unfold = null;
-      if (pending.kind === "message") keeps(node, "data-lf-append-tail", null);
-    };
-    played.finished.then(release, release);
-  }
-
-  dropUnfold() {
-    this.#pendingUnfold = null;
-  }
-
-  #coveredId(key: string) {
-    return `lf-msg-${this.#id}-${key}`;
-  }
-
-  #summaryRow(range: Extract<RangeReading, { kind: "summary" }>): SummaryRow {
-    const { summary, messages } = range;
-    return {
-      kind: "summary",
-      id: summary.id,
-      subject: counted(messages.length, "message"),
-      html: summary.text || summary.label ? summaryWords(summary) : null,
-      anchor: `--lf-fold-${this.#id}-${CSS.escape(summary.id)}`,
-      covered: messages.map(({ key }) => this.#coveredId(key)),
-      items: messages.map(({ id, version }) => ({ message: id, version })),
-      expanded: this.#expanded.has(summary.id),
-    };
-  }
-
-  // Each folding message keeps its row after the last row before it that stays, else
-  // first.
-  #withFolds(rows: Row[]) {
-    if (!this.#folding.size) return rows;
-    const staying = new Set(rows.map(rowKey));
-    const after = new Map<string | null, Row[]>();
-    let anchor: string | null = null;
-    for (const row of this.#rows) {
-      const folding =
-        row.kind === "message" ? this.#folding.get(row.row.key) : undefined;
-      if (folding) {
-        const rows = after.get(anchor);
-        if (rows) rows.push(folding);
-        else after.set(anchor, [folding]);
-      } else if (staying.has(rowKey(row))) anchor = rowKey(row);
-    }
-    return [
-      ...(after.get(null) ?? []),
-      ...rows.flatMap((row) => [row, ...(after.get(rowKey(row)) ?? [])]),
-    ];
-  }
-
-  commit(model: ThreadViewModel) {
-    const wanted = new Set(model.messages.map((message) => message.key));
-    for (const [key, handle] of this.#handles)
-      if (!wanted.has(key)) {
-        handle.retire();
-        this.#handles.delete(key);
-      }
-  }
-
-  /** Resolves once the draw the transcript last started has committed, at once where
-   *  none is pending, so what reads the transcript after it reads what that draw left. */
-  committed() {
-    return this.#drawn;
-  }
-
-  retire() {
-    this.#retired = true;
-    this.#pendingUnfold = null;
-    this.#unfold?.cancel();
-    this.#unfold = null;
-    this.#folding.clear();
-    for (const handle of this.#handles.values()) handle.retire();
-  }
+      played.finished.then(release, release);
+    },
+    drop() {
+      pending = null;
+    },
+    retire() {
+      pending = null;
+      animation?.cancel();
+      animation = null;
+    },
+  };
 }
-
-// The face of a step the work in hand does not speak through: the step, still.
-const stepOf = (message: MessageReading) =>
-  Object.freeze({
-    who: message.by,
-    timestamp: message.timestamp,
-    words: message.body.plainText.trim().replace(/\.$/, ""),
-    live: false,
-    condition: null,
-  });
 
 /** One message where a package seats it as a part of its own (primary-reader.js), drawn
  * as every surface draws a message, its thread's notice of news at its head's end.

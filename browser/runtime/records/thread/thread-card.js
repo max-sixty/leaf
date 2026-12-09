@@ -113,6 +113,7 @@ import { documentRuntime } from "../../base/effect-runtime.js";
 import { turns, threadKey } from "../../state/thread/model.js";
 import {
   LISTED_NAME,
+  MessageHandle,
   anchorPlaceWith,
   goneLabel,
   movedOff,
@@ -158,8 +159,16 @@ import { landInThread } from "./landing.js";
 import { threadRewrites } from "./message-edit.js";
 import { authoredTitle } from "../../base/tab-title.js";
 import { readingIsContinuous } from "../../base/reading-continuity.js";
+import { motionPlays } from "../../dom/motion.js";
 import { threadChange } from "./held-news.js";
-import { Transcript } from "./transcript.js";
+import {
+  EMPTY_TRANSCRIPT,
+  createUnfoldTracker,
+  pickReaction,
+  transcriptFoot,
+  transcriptNewsMoves,
+  visibleNewSummaries,
+} from "./transcript.js";
 import { mountChrome,                 } from "../../readings/effect-root.js";
 import {
   drawThreadHead,
@@ -652,10 +661,18 @@ export class ThreadView {
     this.#latest = model;
     this.#reply?.sync();
   }
-  #transcript;
+  #handles                             = new Map();
+  #transcriptNode                     = null;
+  #drawn                = Promise.resolve();
+  #unfold = createUnfoldTracker();
+  #reveal                                                            = {
+    ids: [],
+    seq: 0,
+  };
+  #revealSeq = 0;
+  #pendingReveal           = [];
   #reply                                            = null;
-  // The thread's view, drawn in its node (thread-view.js), from what the transcript last
-  // gave it and the rest of what this view last set.
+  // The thread's view, drawn in its node (thread-view.js), from what this view last set.
   #view                    = null;
   #embedded                                            = null;
   #propsAtom                                ;
@@ -715,7 +732,8 @@ export class ThreadView {
     // it paints at once, and its editor takes or gives back the focus in the same press,
     // so the paint hands no one on (`#paint`).
     this.#rewrites = threadRewrites({
-      views: () => this.#transcript.views,
+      views: () =>
+        this.#model.messages.flatMap(({ key }) => this.#handles.get(key) ?? []),
       paint: () => this.repaint({ placing: true }),
       // Its reply box where it stands, in the thread or where its container stands it.
       box: () => this.#reply?.input ?? null,
@@ -724,7 +742,11 @@ export class ThreadView {
       // summary holding the message, since it opens to be seen.
       opening: (id) => {
         this.#showNews();
-        this.#transcript.expandAround(id);
+        const folded = this.#model.summaries.find(({ covers }) => covers.includes(id));
+        if (folded) {
+          this.#pendingReveal.push(folded.id);
+          this.repaint({ placing: true });
+        }
       },
     });
     // A press on a reply's reactions is the user acting in this thread, so what the
@@ -735,16 +757,10 @@ export class ThreadView {
       edit: this.#rewrites.edit,
     };
     this.node = document.createElement("div");
-    this.#transcript = new Transcript({
-      commands,
-      messageCommands: this.#messageCommands,
-      pressedNewReply: () => this.#showAnswer(),
-      drew: (props) => {
-        this.#transcriptProps = props;
-        return this.#drawView();
-      },
-    });
-    this.#transcriptProps = this.#transcript.props;
+    this.#transcriptProps = {
+      drawing: EMPTY_TRANSCRIPT,
+      commands: { read: commands.read, reaction: this.#messageCommands.reaction },
+    };
     this.#propsAtom = Atom.make(this.#props());
     if (!this.#embedded) {
       this.node.tabIndex = -1;
@@ -783,14 +799,16 @@ export class ThreadView {
     this.#foldedInto = group;
     this.#retirement = retirement;
   }
-  get transcript() {
-    return this.#transcript.node;
-  }
-
   /** Resolves once the draw of the thread's messages this view last started has
    *  committed, as what reads the view after a presentation waits for (inline.js). */
   committed() {
-    return this.#transcript.committed();
+    return this.#drawn;
+  }
+
+  #messageNode = (key        ) => this.#handles.get(key)?.node ?? null;
+
+  #scroller() {
+    return (this.#transcriptNode && this.#outlets.scroller?.(this.#transcriptNode)) ?? null;
   }
 
   get #fold() {
@@ -798,10 +816,10 @@ export class ThreadView {
   }
 
   // The last of the thread a reader can see, after which its news grows: the last
-  // node its transcript shows (transcript.js, `foot`), and none while the thread is
-  // folded. A card folded in its seat's Resolved disclosure draws nothing at all.
+  // node its transcript shows (transcript.js, `transcriptFoot`), and none while the
+  // thread is folded. A card folded in its seat's Resolved disclosure draws nothing at all.
   get #foot() {
-    return this.#fold ? null : this.#transcript.foot;
+    return this.#fold ? null : transcriptFoot(this.#transcriptNode);
   }
 
   // What the thread draws after its messages that its settlement swaps: the reply box
@@ -844,9 +862,10 @@ export class ThreadView {
     if (endNewsMoves) {
       if (news.settled) return false;
       const last = this.#model.messages.at(-1);
-      const list = this.#transcript.node;
+      const list = this.#transcriptNode;
       const follows =
-        list.scrollHeight > list.clientHeight + 0.5 && Boolean(standsAtEnd?.());
+        Boolean(list && list.scrollHeight > list.clientHeight + 0.5) &&
+        Boolean(standsAtEnd?.());
       const atEnd =
         (!news.appended || appendedAtEnd) &&
         !news.summaries &&
@@ -858,7 +877,13 @@ export class ThreadView {
     }
     const followed = pinned && !news.settled ? this.#foot : null;
     return (
-      this.#transcript.newsMoves({ news, changed, folds, footFold }, { followed }) ||
+      transcriptNewsMoves(
+        this.#transcriptNode,
+        this.#model,
+        this.#messageNode,
+        { news, changed, folds, footFold },
+        { followed },
+      ) ||
       Boolean(news.settled && this.#settlementRow && growthIsSeen(this.#settlementRow))
     );
   }
@@ -905,7 +930,7 @@ export class ThreadView {
     const transcript = node.querySelector             (
       ":scope > .lf-thread-view .lf-thread-transcript",
     );
-    if (transcript) this.#transcript.attach(transcript);
+    if (transcript) this.#transcriptNode = transcript;
     return transcript;
   }
 
@@ -953,10 +978,9 @@ export class ThreadView {
         keep: { standIns: [() => this.standIn()] },
       });
       // The transcript's element, which the view drew as it mounted.
-      const transcript = this.node.querySelector             (
+      this.#transcriptNode = this.node.querySelector             (
         ":scope > .lf-thread-view .lf-thread-transcript",
       );
-      if (transcript) this.#transcript.attach(transcript);
     }
     // Capture the current words only when news starts waiting, before its update
     // removes a receipt. This allocation lives with the held view, not its reading.
@@ -973,7 +997,7 @@ export class ThreadView {
       this.#handOn = prior === null || placing || replyApart ? null : "reply";
     this.#model = model;
     const change = prior && scroller ? threadChange(prior, model) : null;
-    const box = scroller?.(this.#transcript.node) ?? null;
+    const box = this.#scroller();
     if (this.#followed && lastTurn(model) !== this.#followed.turn)
       this.#followed = null;
     if (change?.answers && box)
@@ -1038,22 +1062,65 @@ export class ThreadView {
       unread: inLine ? unread : null,
       reply: replyApart ? null : this.#reply.node,
     };
-    this.#transcript.present(model, {
-      arrived: prior !== null,
-      unfold:
-        Boolean(this.#outlets.scroller) &&
-        prior !== null &&
+    const revealed = [
+      ...this.#pendingReveal.splice(0),
+      ...visibleNewSummaries(
+        prior?.summaries,
+        model.summaries,
+        model.messages,
+        this.#messageNode,
+      ),
+    ];
+    if (revealed.length)
+      this.#reveal = { ids: revealed, seq: ++this.#revealSeq };
+    const wanted = new Set(model.messages.map((message) => message.key));
+    for (const [key, handle] of this.#handles)
+      if (!wanted.has(key)) handle.retire();
+    const arrived = prior !== null;
+    const messages = model.messages
+      .filter((message) => !message.progress)
+      .map((message) => {
+        let handle = this.#handles.get(message.key);
+        if (!handle) {
+          handle = new MessageHandle(this.#messageCommands, {
+            committed: () => this.committed(),
+          });
+          this.#handles.set(message.key, handle);
+        }
+        return handle.present(message, { arrived });
+      });
+    const drawing                    = {
+      kind: "transcript",
+      messages,
+      steps: model.messages.filter((message) => message.progress),
+      summaries: model.summaries,
+      working: model.working,
+      awaited: this.#waiting ? { label: this.#waiting.label } : null,
+      surface: model.surface,
+      arrived,
+      animates: motionPlays(),
+      reveal: this.#reveal,
+    };
+    this.#unfold.note(
+      drawing,
+      this.#transcriptNode,
+      Boolean(this.#outlets.scroller) &&
+        arrived &&
         !(prior.news && !model.news) &&
         readingIsContinuous(),
-      awaited: this.#waiting ? { label: this.#waiting.label } : null,
-    });
+    );
+    this.#transcriptProps = {
+      drawing,
+      commands: this.#transcriptProps.commands,
+    };
+    const draw = this.#drawView();
     setChildren(this.replyOutlet, replyApart ? [this.#reply.node] : []);
     // What reads the transcript this paint changes waits for its draw, a microtask later
     // (transcript.js): the room the first header leaves held news, and the user's place.
     // Only the latest paint's reading runs, since each reads the document every paint
     // before it leaves.
     const painted = ++this.#paints;
-    void this.#transcript.committed().then(() => {
+    void draw.then(() => {
       if (painted !== this.#paints || !this.#received) return;
       this.#handOn = null;
       if (!lined && this.#model.news)
@@ -1081,7 +1148,7 @@ export class ThreadView {
   placesEnd(before                                   ) {
     if (this.answering) return true;
     const answer = this.#followed;
-    const scroller = this.#outlets.scroller?.(this.#transcript.node);
+    const scroller = this.#scroller();
     if (!answer || !scroller || scroller.scrollHeight <= before.extent + 0.5)
       return false;
     this.#followed = null;
@@ -1101,19 +1168,19 @@ export class ThreadView {
     // unfolding a single fitting tail turn.
     const settle = (drawn                  )                =>
       drawn.then(() => {
-        const latest = this.#transcript.committed();
+        const latest = this.committed();
         if (drawn !== latest) return settle(latest);
         this.#fitAnswer();
-        const scroller = this.#outlets.scroller?.(this.#transcript.node);
+        const scroller = this.#scroller();
         if (scroller && !this.#waiting && scrollLimit(scroller) <= 0.5) {
-          this.#transcript.unfoldArrival();
+          this.#unfold.play(this.#transcriptNode, this.#messageNode);
           this.#reply?.playShrink();
         } else {
-          this.#transcript.dropUnfold();
+          this.#unfold.drop();
           this.#reply?.cancelShrink();
         }
       });
-    const fitted = settle(this.#transcript.committed());
+    const fitted = settle(this.committed());
     const { [drawThreadHead]: drawHead, line } = this.#outlets;
     if (this.#unreadAsked || (!drawHead && !line)) return fitted;
     this.#unreadAsked = true;
@@ -1156,14 +1223,32 @@ export class ThreadView {
       this.#propsAtom,
       this.#props(),
     );
-    return this.#embedded ? this.#embedded.committed() : this.#view .committed();
+    const draw = this.#embedded ? this.#embedded.committed() : this.#view .committed();
+    this.#drawn = draw;
+    return draw;
   }
 
   // What the view tells this one: a press on its parts, and its transcript's events.
   #heard(event                 ) {
     switch (event._tag) {
       case "EmittedTranscript":
-        this.#transcript.heard(event.event);
+        switch (event.event._tag) {
+          case "RequestedEdit":
+            this.#handles.get(event.event.key)?.openEdit();
+            return;
+          case "RequestedTodo":
+            void this.#messageCommands.showTodo(event.event.todo);
+            return;
+          case "PickedReaction":
+            pickReaction(
+              this.#messageCommands,
+              this.#handles.get(event.event.key),
+              event.event.emoji,
+            );
+            return;
+          case "PressedNewReply":
+            this.#showAnswer();
+        }
         return;
       case "RequestedFirstUnread":
         void this.#commands.read.firstUnread(this.#model.key);
@@ -1183,7 +1268,7 @@ export class ThreadView {
   }
 
   #jump(to                 ) {
-    const box = this.#outlets.scroller?.(this.#transcript.node);
+    const box = this.#scroller();
     if (!box) return;
     focusDestination(wholeThread(this.node), "move");
     if (to === "end") scrollToEnd(box, "smooth");
@@ -1192,23 +1277,23 @@ export class ThreadView {
 
   #answerNode(key        ) {
     return key.startsWith(FACE)
-      ? this.#transcript.node.querySelector(
+      ? this.#transcriptNode?.querySelector(
           `${WORKING}[data-lf-face="${CSS.escape(key.slice(FACE.length))}"]`,
-        )
-      : this.#transcript.messageNode(key);
+        ) ?? null
+      : this.#messageNode(key);
   }
 
   // Read where the box stands at its size, after layout and before the frame is shown.
   #fitAnswer() {
     const unfitted = this.#unfitted;
     this.#unfitted = null;
-    const scroller = this.#outlets.scroller?.(this.#transcript.node);
-    if (!unfitted || !scroller) return;
+    const scroller = this.#scroller();
+    const transcript = this.#transcriptNode;
+    if (!unfitted || !scroller || !transcript) return;
     const { answer, before } = unfitted;
-    const turn = this.#transcript.messageNode(answer.turn);
+    const turn = this.#messageNode(answer.turn);
     if (!turn) return;
-    const working                          =
-      this.#transcript.node.querySelectorAll(WORKING);
+    const working                          = transcript.querySelectorAll(WORKING);
     const work = [...working].find((node) => renderedOrder(turn, node) < 0);
     const message = answer.reply ?? (work ? FACE + work.dataset.lfFace : null);
     if (!message) return;
@@ -1276,7 +1361,7 @@ export class ThreadView {
       if (!glides) return;
       // New reply stands in the transcript once that draw has committed (transcript.js),
       // and the glide reads its ground.
-      void this.#transcript.committed().then(() => {
+      void this.committed().then(() => {
         if (this.#waiting !== next || !turn.isConnected) return;
         // The user's turn stands wholly in sight, between the box's top edge and New
         // reply's ground, its head first where it is taller than that, read where the
@@ -1614,11 +1699,17 @@ export class ThreadView {
   }
 
   commit() {
-    this.#transcript.commit(this.#model);
+    const wanted = new Set(this.#model.messages.map((message) => message.key));
+    for (const [key, handle] of this.#handles)
+      if (!wanted.has(key)) {
+        handle.retire();
+        this.#handles.delete(key);
+      }
   }
 
   retire() {
-    this.#transcript.retire();
+    this.#unfold.retire();
+    for (const handle of this.#handles.values()) handle.retire();
   }
 
   // The thread leaves this view's seat for another surface (replies.js, `release`).

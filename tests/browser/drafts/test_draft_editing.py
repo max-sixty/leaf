@@ -243,10 +243,11 @@ leaf page init ./workshop
 
 Tables seat four."""
 
-# Lines where several of the prose's boxes start or end: a quoted list opening the
-# draft, a list right after it, a quote holding indented code right after that list,
-# and a heading over indented code.
-STACKED = """> - quoted item
+# Lines where several of the prose's boxes start or end: a quoted picture over a quoted
+# list opening the draft, a list right after it, a quote holding indented code right
+# after that list, and a heading over indented code.
+STACKED = """> ![Room layout](/media/051bee487bfb5d13.png)
+> - quoted item
 > - another item
 - outer item
 >     ledger total
@@ -364,7 +365,11 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
 
     The prose draws a run of spaces between words as one space, where the field drew
     each, moving the words after it right on opening. While the caret is away from
-    the run, the field hides all but one of its spaces."""
+    the run, the field hides all but one of its spaces.
+
+    The field's quote was inset only before its words, where the prose's blockquote is
+    inset at both ends, so a quoted picture fit a wider line and stood taller, moving
+    every word below it on opening."""
     url = serve(
         leaf_page(
             "Draft faces",
@@ -498,9 +503,17 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
     ):
         with subtests.test("a draft whose boxes nest", draft=draft_id):
             draft = page.locator(f"#{draft_id}")
+            draft.locator(".lf-draft-body img").evaluate_all(
+                "images => Promise.all(images.map(image => image.decode()))"
+            )
             shown = draft.evaluate(DRAFT_AS_DRAWN, words)
             draft_control(page, "edit", draft_id).click()
             expect(draft.locator("leaf-text")).to_be_focused()
+            page.wait_for_function(
+                "draft => [...window.marginEditorRoots.get(draft.querySelector("
+                "'leaf-text')).querySelectorAll('img.lf-md-picture')].every(i => i.complete)",
+                arg=draft.element_handle(),
+            )
             rendered(page)
             editing = draft.evaluate(DRAFT_AS_DRAWN, words)
             # Within a hundredth of a pixel: Firefox lays the field out a few

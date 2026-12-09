@@ -5,12 +5,14 @@ from playwright.sync_api import expect
 from render_cases_navigation import source_revision
 from render_harness import (
     consume_browser_errors,
+    heard_draft,
     hold_routes,
     leaf_page,
     open_page,
     round_trip,
     shown,
     write,
+    write_draft_elsewhere,
 )
 
 from leaf.log import event_log as events_model
@@ -279,21 +281,9 @@ def test_native_reply_edits_after_semantic_paint_keep_the_first_line(
             expect(editor).to_be_focused()
             # Two tabs writing one draft keep the first write, so the other tab
             # writes over the composing words only once it has heard them.
-            other.evaluate(
-                "async () => { window.draft = (await window.__lfWidgetApi()).draft; }"
-            )
-            other.wait_for_function(
-                "parent => window.draft('reply:' + parent).read()?.text === 'Composing'",
-                arg=parent,
-            )
+            heard_draft(other, "reply:" + parent, "Composing")
         # The other tab's words reach this one through the page's server.
-        other.evaluate(
-            """async parent => {
-              const {draft} = await window.__lfWidgetApi();
-              draft('reply:' + parent).save('First line');
-            }""",
-            parent,
-        )
+        write_draft_elsewhere(other, "reply:" + parent, "First line")
         expect(editor).to_have_js_property("value", "First line")
         if edit == "mirrored-composing":
             expect(editor).to_be_focused()

@@ -81,7 +81,7 @@ export function focusedThreadTarget(get          ) {
 // The thread the user is in, wherever it is drawn — the Threads list, the margin card, a
 // seat on the page — with a control inside one standing in it too. Climbing from the
 // inner focus reaches a seat a widget stages in its shadow tree. A walk asks the same of
-// the node its origin was read from (`threadIn`).
+// the node its origin was read from (records/current-target.js, `threadOf`).
 export const threadIn = (node                         ) =>
   closestAcross(node ?? null, THREAD);
 export const heldThread = (get          ) => threadIn(focused(get));

@@ -263,6 +263,8 @@ export function holdPagePlace(read: typeof heldPlace) {
   heldPlace = read;
 }
 export const heldPagePlace = () => heldPlace()?.focus?.deref() ?? null;
+// The thread drawn around `node`, by its logged id.
+const threadOf = (node: Element | null) => drawnThreadId(closestAcross(node, THREAD));
 
 // `thread` names the thread a current location is in, and the thread an `at` origin
 // let go of.
@@ -311,7 +313,9 @@ export function currentLocationOrigin(): WalkOrigin | null {
 // Last comes the place the panel's hold read as the user stepped in, since what showed
 // it then, such as a margin card, may be put away by the step. The hold keeps the node
 // only weakly, so a card put away may be collected, and the thread the user was in comes
-// from the id the hold read with it.
+// from the id the hold read with it. That id names only a thread drawn in Leaf's chrome
+// (`readPlace`, history.js), so a node still alive, as on a seat in the page's flow,
+// names its own.
 function* locations(): Generator<{
   node: Element | null;
   place: Element | null;
@@ -327,22 +331,23 @@ function* locations(): Generator<{
       yield {
         node,
         place: placeOf(readAtom, node),
-        thread: drawnThreadId(closestAcross(node, THREAD)),
+        thread: threadOf(node),
       };
   const held = heldPlace();
-  if (held)
-    yield {
-      node: held.focus?.deref() ?? null,
-      place: held.place?.deref() ?? null,
-      thread: held.thread?.id ?? null,
-    };
+  if (!held) return;
+  const node = held.focus?.deref() ?? null;
+  yield {
+    node,
+    place: held.place?.deref() ?? null,
+    thread: threadOf(node) ?? held.thread?.id ?? null,
+  };
 }
 
 // DOM adapter for the pure walk-cursor state machine (records/walk-cursor.js): translates
 // let-go, focus changes and user inputs into cursor transitions.
 onLetGo((node) => {
   const place = placeOf(readAtom, node);
-  const thread = drawnThreadId(closestAcross(node, THREAD));
+  const thread = threadOf(node);
   if (place) {
     cursor = onLetGoEvent(
       cursor,

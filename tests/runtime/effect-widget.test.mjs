@@ -1006,6 +1006,75 @@ test("a failure its drawing reported goes with the next draw a set starts", asyn
   }
 });
 
+// A widget whose view throws the one `CANNOT_DRAW` on the value "bad", so every failure
+// has the same reason, and draws any other value.
+const CANNOT_DRAW = new Error("cannot draw bad");
+const Picky = Html.component({
+  name: "Picky",
+  props: Schema.Struct({
+    ...widgetProps,
+    value: Schema.optional(Schema.String),
+  }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) => {
+    if (h.props.value === "bad") throw CANNOT_DRAW;
+    return h.output.children(h.props.value ?? "");
+  },
+});
+
+test("a widget whose draw fails stays failed when its data returns unchanged, and reports the same failure again once it has drawn", async () => {
+  const tag = registerWidget(`lf-effect-${++tags}`, Picky, {
+    decl: {
+      inputs: {
+        data: { source: "source", property: "value", contract: "json/v1" },
+      },
+    },
+  });
+  const src = `picky-${tags}`;
+  await pushData({ [src]: "bad" });
+  const errors = [];
+  const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`, {
+    onError: (/** @type {Event} */ event) => {
+      errors.push(/** @type {ErrorEvent} */ (event).error);
+      event.stopPropagation();
+    },
+  });
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const el = mountedTree.host.querySelector(tag);
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.equal(errors.length, 1);
+
+    // The same value in a new revision is a new reading for the seat, but the box's
+    // props are equal, so the box draws nothing new: the seat stays failed and holds
+    // none of the page's presentation. Not awaited, since a held presentation would
+    // hold the delivery too.
+    void pushData({ [src]: "bad" });
+    await settled();
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.deepEqual(readApplicationPresentation().pending, []);
+    assert.equal(errors.length, 1);
+
+    // Once the widget has drawn, failing with the same reason is a new failure.
+    await pushData({ [src]: "good" });
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(el.hasAttribute("data-lf-rendered"), true);
+    await pushData({ [src]: "bad" });
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.equal(errors.length, 2);
+  } finally {
+    mountedTree.close();
+  }
+});
+
 test("authored(el) treats widget-drawn nodes inside a mounted host as generated and drawAuthored nodes as authored", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Verdict);
   const mountedTree = mountMarkup(

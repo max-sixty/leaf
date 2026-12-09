@@ -60,12 +60,8 @@
      `moveBefore` and loses a selection inside them in every engine.
    - An explicit summary that arrives over a message the user is on or reads stays
      open.
-   - A message that leaves the thread while drawn, as a reply the log refuses does,
-     folds away where it stood (dom/motion.js, `foldBlock`). It leaves the transcript's
-     messages at once: the fold keeps only its pixels, inert and without the names a
-     reader finds a message by, until they have collapsed. Where no fold plays, under
-     reduced motion, before presentation or in an engine without intrinsic-size
-     interpolation, it goes in the same frame.
+   - A message that leaves the thread, as a refused or undone reply does, goes in the
+     same frame.
 
    How it is drawn. One Effect UI component (`ThreadMessages`) draws the transcript, its
    messages, their reaction strips, the steps' faces and the folds' checkpoints, as a
@@ -126,7 +122,7 @@ import {
   showsContents,
 } from "../../dom/geometry.js";
 import { scrollThreadIntoView } from "./reply-landing.js";
-import { foldBlock, motionPlays, unfoldBlock } from "../../dom/motion.js";
+import { motionPlays, unfoldBlock } from "../../dom/motion.js";
 import { voicedNodes } from "../../base/voice.js";
 import { Said, agePreview, clockTime, namesMoment } from "../../state/presence.js";
 import { PresentCopy } from "../../transport/copy-control.js";
@@ -183,9 +179,8 @@ function summaryWords({ text, label }                                  ) {
 // What the owner gives the component
 // ---------------------------------------------------------------------------
 
-// Where a message stands in the transcript: the fold covering it and whether it is the
-// fold's last, the id the fold's checkpoint names it by, and whether it is folding away.
-
+// Where a message stands in the transcript: the fold covering it, the id its
+// checkpoint names it by, and the foot anchor when it is the fold's last message.
 
 
 
@@ -197,7 +192,6 @@ const ALONE        = Object.freeze({
   summary: null,
   id: null,
   foot: null,
-  leaving: false,
   folded: false,
 });
 
@@ -271,15 +265,12 @@ const ThreadMessagesMessage = UiSchema.TaggedEnum({
   ClickedNewReply: {},
   // The browser's find, or Leaf's travel, reached a message a closed fold covers.
   MatchedFold: { id: Schema.String },
-  // A message leaving the thread finished folding away.
-  FoldedAway: { key: Schema.String },
 });
 export const ThreadMessagesEvent = UiSchema.TaggedEnum({
   RequestedEdit: { key: Schema.String },
   RequestedTodo: { todo: Schema.String },
   PickedReaction: { key: Schema.String, emoji: Schema.String },
   PressedNewReply: {},
-  Folded: { key: Schema.String },
   ToggledFold: { id: Schema.String, open: Schema.Boolean },
   MatchedFold: { id: Schema.String },
 });
@@ -303,10 +294,9 @@ const ToggleRef = Html.ref("ThreadMessages.fold", "button");
 // selection after would take. A link keeps its own double click, and a control its own presses. A
 // message a closed fold covers opens its fold when the browser's find reaches it. It
 // wears the arrival tint as it first draws, where its drawing says it arrives
-// (messages.js, `takeArrival`), and folds
-// away while its row says it leaves, saying when it has gone. It tells the message's
-// drawing which element stands for it (messages.js, `MessageHandle.drew`), where a
-// rewrite, the widgets' holder and the thread's readings find the message.
+// (messages.js, `takeArrival`), and tells the message's drawing which element stands
+// for it (messages.js, `MessageHandle.drew`), where a rewrite, the widgets' holder and
+// the thread's readings find the message.
 const MessageNode = Mount.makeStream(
   "ThreadMessages.message",
   {
@@ -315,17 +305,14 @@ const MessageNode = Mount.makeStream(
       handle: HandleSchema,
       editable: Schema.Boolean,
       summary: Schema.NullOr(Schema.String),
-      leaving: Schema.Boolean,
     },
   },
   (node             , args, changes) =>
     Stream.callback     ((queue) =>
       Effect.gen(function* () {
-        let { handle, key, editable } = args;
+        let { handle, key, editable, summary } = args;
         const rewrite = () =>
           Queue.offerUnsafe(queue, ThreadMessagesMessage.ClickedEdit({ key }));
-        let summary                = null;
-        let fold                               = null;
         let tint                                 = null;
         yield* Effect.acquireRelease(
           Effect.sync(() => {
@@ -371,7 +358,6 @@ const MessageNode = Mount.makeStream(
             return () => {
               listening.abort();
               tint?.cancel();
-              fold?.cancel();
               handle.tookAway(node);
             };
           }),
@@ -387,25 +373,6 @@ const MessageNode = Mount.makeStream(
               handle.drew(node);
             }
             ({ key, editable, summary } = next);
-            if (!next.leaving) {
-              fold?.cancel();
-              fold = null;
-              return;
-            }
-            if (fold) return;
-            // A message leaving folds away without the tint it arrived in; `foldBlock`
-            // captures any live unfold pose before cancelling it so folding continues
-            // downward without snapping up to natural height first.
-            tint?.cancel();
-            tint = null;
-            const gone = () =>
-              Queue.offerUnsafe(
-                queue,
-                ThreadMessagesMessage.FoldedAway({ key: next.key }),
-              );
-            fold = foldBlock(node);
-            if (!fold) gone();
-            else fold.finished.then(gone, () => {});
           }),
         ).pipe(Effect.forkScoped);
       }),
@@ -792,7 +759,6 @@ function messageView(
               : null,
           ],
     );
-  const named = !place.leaving;
   return h.div
     .key(`message:${row.key}`)
     .class("lf-msg lf-ui", row.unread && "lf-unread")
@@ -801,9 +767,9 @@ function messageView(
       "data-lf-offer": "",
       "data-lf-author": row.author,
     })
-    .attr("data-lf-message", named ? row.key : undefined)
-    .attr("data-lf-event", named ? row.id : undefined)
-    .attr("data-lf-attempt", named && row.attempt ? row.attempt : undefined)
+    .attr("data-lf-message", row.key)
+    .attr("data-lf-event", row.id)
+    .attr("data-lf-attempt", row.attempt || undefined)
     .attr("aria-busy", row.pending || row.withdrawing ? "true" : undefined)
     .attr("data-lf-withdrawing", row.withdrawing ? "" : undefined)
     .attr("data-lf-failure", row.failure || undefined)
@@ -811,7 +777,6 @@ function messageView(
     .attr("data-lf-summarized", place.summary ? "" : undefined)
     .attr("id", place.id ?? undefined)
     .attr("style", place.foot ? `--lf-fold-foot: ${place.foot}` : undefined)
-    .attr("inert", place.leaving ? "" : undefined)
     .prop("lfPreview", messagePreview(row.timestamp))
     .onMount(
       MessageNode({
@@ -819,7 +784,6 @@ function messageView(
         handle: row.handle,
         editable: row.editable,
         summary: place.summary,
-        leaving: place.leaving,
       }),
     )
     .children(
@@ -1015,7 +979,6 @@ export const ThreadMessages = Html.component({
       ),
     ClickedNewReply: ($) => $.emit(ThreadMessagesEvent.PressedNewReply()),
     MatchedFold: ($, { id }) => $.emit(ThreadMessagesEvent.MatchedFold({ id })),
-    FoldedAway: ($, { key }) => $.emit(ThreadMessagesEvent.Folded({ key })),
   },
   subscriptions: () => [seatFocusSubscription()],
   view: (h) => {
@@ -1084,11 +1047,8 @@ export class Transcript {
   #pendingUnfold                       = null;
   #unfold                   = null;
   #handles                             = new Map();
-  // The rows the component draws now, by key, and their order, which a message folding
-  // away keeps its place in (`#withFolds`).
+  // The rows the component draws now, in transcript order.
   #rows        = [];
-  // Each message folding away, by its key: its row as it last drew.
-  #folding                                                 = new Map();
   // The face each step is drawn as, by the step's key.
   #facing                      = new Map();
   // The folds the user, the browser's find or the transcript itself opened, by
@@ -1159,10 +1119,6 @@ export class Transcript {
         return;
       case "PressedNewReply":
         this.#pressedNewReply();
-        return;
-      case "Folded":
-        this.#folding.delete(event.key);
-        this.#draw();
         return;
       case "ToggledFold":
         if (event.open) this.#expanded.add(event.id);
@@ -1304,33 +1260,16 @@ export class Transcript {
     }
     this.#model = model;
     const wanted = new Set(model.messages.map((message) => message.key));
-    for (const key of this.#folding.keys())
-      if (wanted.has(key)) this.#folding.delete(key);
-    const drawn = new Map(
-      this.#rows.flatMap((row) => (row.kind === "message" ? [[row.row.key, row]] : [])),
-    );
-    for (const [key, handle] of this.#handles) {
-      if (wanted.has(key)) continue;
-      const node = this.messageNode(key);
-      const last = drawn.get(key);
-      if (
-        motionPlays() &&
-        !this.#folding.has(key) &&
-        last &&
-        node &&
-        showsContents(node)
-      )
-        this.#folding.set(key, { ...last, place: { ...last.place, leaving: true } });
-      handle.retire();
-    }
+    for (const [key, handle] of this.#handles) if (!wanted.has(key)) handle.retire();
     // A summary that left the thread no longer stands open.
     const present = new Set(model.summaries.map(({ id }) => id));
     for (const id of this.#expanded) if (!present.has(id)) this.#expanded.delete(id);
     this.#draw(unfold);
   }
 
-  // The rows `#model` gives, drawn, while the transcript stands: a fold finishing after
-  // the thread let go of it draws nothing.
+  // The rows `#model` gives, drawn while the transcript stands: a draw asked for after
+  // the thread let go of it draws nothing, which would present its retired messages
+  // again and re-subscribe their rewrite watches.
   #retired = false;
   #draw(unfold = false)                {
     const model = this.#model;
@@ -1453,7 +1392,7 @@ export class Transcript {
       }
     }
     this.#facing = facing;
-    this.#rows = this.#withFolds(rows);
+    this.#rows = rows;
     const draw = this.#drew(this.#props(this.#rows));
     this.#drawn = draw;
     return draw;
@@ -1510,28 +1449,6 @@ export class Transcript {
     };
   }
 
-  // Each folding message keeps its row after the last row before it that stays, else
-  // first.
-  #withFolds(rows       ) {
-    if (!this.#folding.size) return rows;
-    const staying = new Set(rows.map(rowKey));
-    const after = new Map                      ();
-    let anchor                = null;
-    for (const row of this.#rows) {
-      const folding =
-        row.kind === "message" ? this.#folding.get(row.row.key) : undefined;
-      if (folding) {
-        const rows = after.get(anchor);
-        if (rows) rows.push(folding);
-        else after.set(anchor, [folding]);
-      } else if (staying.has(rowKey(row))) anchor = rowKey(row);
-    }
-    return [
-      ...(after.get(null) ?? []),
-      ...rows.flatMap((row) => [row, ...(after.get(rowKey(row)) ?? [])]),
-    ];
-  }
-
   commit(model                 ) {
     const wanted = new Set(model.messages.map((message) => message.key));
     for (const [key, handle] of this.#handles)
@@ -1552,7 +1469,6 @@ export class Transcript {
     this.#pendingUnfold = null;
     this.#unfold?.cancel();
     this.#unfold = null;
-    this.#folding.clear();
     for (const handle of this.#handles.values()) handle.retire();
   }
 }

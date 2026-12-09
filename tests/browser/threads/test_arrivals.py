@@ -308,52 +308,25 @@ def test_live_agent_reply_unfolds_smoothly_and_reopening_pending_thread_does_not
     expect(view.locator('.lf-msg[aria-busy="true"]')).to_have_count(0)
 
 
-def test_undoing_a_reply_mid_unfold_folds_down_without_snapping_upward(browser, serve):
-    """Undoing a tall reply while `unfoldBlock` is mid-flight starts `foldBlock` from
-    the message's rendered mid-unfold pose instead of snapping up to natural height."""
+def test_undoing_a_sent_reply_removes_it_and_returns_its_words(browser, serve):
+    """Undoing a sent reply removes the message and returns its words to the reply box."""
     url = serve(LONG_PAGE)
     root = panel_comment(serve.page_dir, "Root turn.", {"section": "h-how"})
     page = open_page(browser, url)
-    page.emulate_media(reduced_motion="no-preference")
     open_panel_thread(page, root)
     editor = page.locator(PANEL_REPLY)
     editor.click()
-    write(editor, "A reply to undo while unfolding.")
+    words = "A reply to undo."
+    write(editor, words)
     rendered(page)
 
-    page.evaluate(
-        "() => { window.__lfAnimate = Element.prototype.animate;" + HOLD_MOTION + "}"
-    )
-    with sending(page, "reply to undo mid-unfold"):
+    with sending(page, "reply to undo"):
         page.keyboard.press("Enter")
     expect(page.locator(".lf-floating-panel .lf-msg")).to_have_count(2)
-    page.evaluate(
-        "() => window.__lfHeld.forEach(a => { a.pause(); a.currentTime = 20; })"
-    )
-    mid_card_h = page.locator(".lf-fp-card").bounding_box()["height"]
-    mid_msg_h = (
-        page.locator(".lf-floating-panel .lf-msg").nth(1).bounding_box()["height"]
-    )
 
-    page.evaluate("() => window.__lfHeld.splice(0)")
     page.keyboard.press("Meta+z")
-    page.wait_for_function(
-        "() => document.querySelectorAll('.lf-floating-panel .lf-msg[inert]').length === 1"
-    )
-    page.evaluate(
-        "() => window.__lfHeld.forEach(a => { a.pause(); a.currentTime = 0; })"
-    )
-    fold_card_h = page.locator(".lf-fp-card").bounding_box()["height"]
-    fold_msg_h = page.locator(".lf-floating-panel .lf-msg[inert]").bounding_box()[
-        "height"
-    ]
-    page.evaluate("""() => {
-      Element.prototype.animate = window.__lfAnimate;
-      delete window.__lfAnimate;
-      window.__lfHeld.splice(0).forEach(a => a.finish());
-    }""")
-    assert fold_msg_h == pytest.approx(mid_msg_h, abs=1.5), (mid_msg_h, fold_msg_h)
-    assert fold_card_h == pytest.approx(mid_card_h, abs=1.5), (mid_card_h, fold_card_h)
+    expect(page.locator(".lf-floating-panel .lf-msg")).to_have_count(1)
+    expect(editor).to_have_js_property("value", words)
 
 
 @pytest.mark.watch_shifts

@@ -614,8 +614,8 @@ summary {
    owns its half-gap above and below as `padding-block`, and pulls out horizontally into
    its view's inset (`--lf-transcript-start`, `--lf-transcript-end`) via matching
    negative `margin-inline` and `padding-inline`, so its ordinary `background-color`
-   fills its entire band edge-to-edge and collapses cleanly to 0px during `unfoldBlock`
-   and `foldBlock` (`overflow: clip`) with no painted outset escaping the box. The first
+   fills its entire band edge-to-edge and expands cleanly from 0px during `unfoldBlock`
+   (`overflow: clip`) with no painted outset escaping the box. The first
    message pulls into `--lf-transcript-top` above it; the last message's bottom half-gap
    meets the reply box or panel field flush. What else a transcript holds, a summary and
    the messages it folds, keeps its own ground. The user chose full-band grounds over

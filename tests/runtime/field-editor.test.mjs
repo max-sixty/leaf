@@ -563,6 +563,61 @@ test("Backspace after Return inside a bare URL restores the link and caret", asy
     await checkDraftEdit(source, returnAndBackspace, source);
 });
 
+test("Return touching a hard break promotes it to a paragraph break", async () => {
+  assert.equal(await loadMarkdown(), true);
+  for (const [name, source, action, expected] of [
+    [
+      "second Return splits into two paragraphs",
+      "Alpha. ▏Bravo.",
+      (f) => {
+        pressReturn(f);
+        pressReturn(f);
+      },
+      "Alpha.\n\n▏Bravo.",
+    ],
+    [
+      "Return at a hard break's line end",
+      "Alpha. ▏\\\nBravo.",
+      pressReturn,
+      "Alpha.\n\n▏Bravo.",
+    ],
+    [
+      "Return after a quoted hard break carries >",
+      "> Alpha. \\\n> ▏Bravo.",
+      pressReturn,
+      "> Alpha.\n>\n> ▏Bravo.",
+    ],
+    [
+      "Return before a block-opening marker escapes it",
+      "Alpha.\\\n▏10. Bravo",
+      pressReturn,
+      "Alpha.\n\n▏10\\. Bravo",
+    ],
+  ])
+    await checkDraftEdit(source, action, expected, name);
+  for (const [name, source, from, to, expected] of [
+    [
+      "selection ending at a hard break",
+      "Alpha Beta\\\nGamma",
+      6,
+      10,
+      "Alpha\n\nGamma",
+    ],
+    [
+      "selection of the trailing words after a break",
+      "Alpha\\\nBeta",
+      7,
+      11,
+      "Alpha\n\n",
+    ],
+  ]) {
+    const field = await draftField(source, from, false);
+    field.view.dispatch({ selection: { anchor: from, head: to } });
+    assert.ok(pressReturn(field), name);
+    assert.equal(field.view.state.doc.toString(), expected, name);
+  }
+});
+
 test("Backspace over a hard break keeps the surrounding source when it still reads", async () => {
   assert.equal(await loadMarkdown(), true);
   for (const [source, expected] of [

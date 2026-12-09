@@ -32,10 +32,11 @@
    `dictationKey` to `wireInput` so dictation keeps listening across remounts. When a
    thread moves from one surface to another — diff seat, margin card, or floating panel —
    the receiving surface restores directly from the previous owner's field on mount or
-   adoption and takes focus through the normal thread destination route. A seat its
-   thread leaves outside a thread pass, as when a widget stops drawing it, releases its
-   surface (`release`), so the next pass continues the session where the thread now
-   stands, and puts back there a user who was writing in it. A surface put away, as a
+   adoption and takes focus through the normal thread destination route. A surface its
+   thread leaves outside a thread pass, as a seat a widget stops drawing or the floating
+   panel whose thread the page takes, releases it (`release`), so the next pass
+   continues the session where the thread now stands, and puts back there a user who
+   was writing in it. A surface put away, as a
    closed margin card's is, waits for the next surface on its thread instead. */
 import { REPLY_HINT } from "../../base/voice.js";
 import {
@@ -190,6 +191,17 @@ function remember(surface: ReplySurface) {
 const surfaceOf = (node: Element | null | undefined) => {
   const row = closestAcross(node ?? null, SAY_ROW);
   return (row && rowSurfaces.get(row)) || (node && sendSurfaces.get(node));
+};
+// The thread leaves a surface for another one, so the next thread pass continues an
+// editing session the surface owns where the thread now stands (`holdReplyCompositions`).
+const release = (surface: ReplySurface) => {
+  surface.released = focused(readAtom) === surface.input ? "held" : "left";
+};
+// The thread the reply box under `node` draws leaves it for another surface, as the
+// floating panel's does when the page takes its thread.
+export const releaseReplyIn = (node: Element) => {
+  const surface = surfaceOf(node.querySelector(SAY_ROW));
+  if (surface) release(surface);
 };
 export const replyDraftContext = (node: Element | null) =>
   surfaceOf(node)?.context ?? null;
@@ -585,11 +597,7 @@ export function createReplyView(
     cancelShrink: shrink.cancel,
     // Paint the box again where what its `hint` reads has changed.
     sync: () => sync(),
-    // The thread leaves this surface for another one, so the next thread pass continues
-    // an editing session it owns where the thread now stands (`holdReplyCompositions`).
-    release: () => {
-      made.released = focused(readAtom) === input ? "held" : "left";
-    },
+    release: () => release(made),
     dispose: () => {
       if (made.disposed) return;
       made.disposed = true;

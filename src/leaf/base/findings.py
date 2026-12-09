@@ -2178,6 +2178,10 @@ _TEXT = {
         _EXAMPLES, lambda at, v: f"widget examples could not be drawn: {v['error']}"
     ),
     "example": lambda at, v: f"{at} example: no worked example shows it",
+    "press-threw": _fails(
+        _WORKS,
+        lambda at, v: f"{at}: pressing {json_value(v['control'])} threw: {v['text']}",
+    ),
     "shows-context-keys": lambda at, v: (
         f"{at} shows-context-keys: in a {v['layout']} page, {v['command']} declares"
         " context keys and no"

@@ -1,5 +1,6 @@
 import {
   ADDRESSABLE,
+  DIRECT_PRESSES,
   inChrome,
   isPagePaint,
   opensElsewhere,
@@ -13,11 +14,13 @@ import {
   pageDocument,
   inPage,
   TEXT_BOX,
+  takesLetters,
+  typesText,
   userScrollport,
   visualPartProblems,
   visualParts,
 } from "/runtime/check-api.js";
-import { upFrom } from "/runtime/lib/shadow-tree.js";
+import { innermostAt, under, upFrom } from "/runtime/lib/shadow-tree.js";
 import { at as locate } from "./locate.js";
 import { openRoots } from "./open-roots.js";
 
@@ -410,6 +413,86 @@ export function unshownContextKeys(tags) {
       }
   }
   return found;
+}
+
+// What the press pass leaves unpressed: a link, which takes the user elsewhere rather
+// than doing something on the page, and a media player's own controls.
+const UNPRESSED = "a[href], [role='link'], audio, video";
+// How many controls of one widget the pass presses at most, so a widget whose presses
+// keep drawing controls under new names, as a counter does, ends the pass.
+const PRESSES_PER_WIDGET = 24;
+
+/** What to call a control in a finding: the words it says, up to the first forty. A
+ * field's own words are what it holds, or a select's options, so a field goes by what
+ * names it.
+ * @param {HTMLElement} control */
+const pressName = (control) => {
+  const field = takesLetters(control) || control.localName === "input";
+  for (const said of [
+    control.getAttribute("aria-label"),
+    field ? null : control.textContent,
+    control.getAttribute("title"),
+    control.getAttribute("placeholder"),
+    control.getAttribute("name"),
+  ]) {
+    const words = said?.replace(/\s+/g, " ").trim() ?? "";
+    if (words) return words.length > 40 ? `${words.slice(0, 39)}…` : words;
+  }
+  return locate(control);
+};
+
+// The next control in one of `tags`' widgets that the press pass
+// (`render_gate/widget_quality.py`) has yet to press, as the page stands now, or null
+// once none is left. A control is one the user presses directly (`DIRECT_PRESSES`) but
+// not one `UNPRESSED` names, and belongs to the nearest Leaf widget holding it, as a box
+// does in `heldScrollers`. `pressed` lists each control pressed so far as its widget
+// and its name, so a control drawn again under the same name isn't pressed twice,
+// while a press that replaces a widget's controls, as a confirm does, leaves the new
+// ones to press next. Only a control the user could press now is chosen: shown,
+// enabled, and, once scrolled into view, what a pointer meets at its centre, so nothing
+// such as an open popover covers it. The reading says where to press it, and for a
+// control that takes typed words (`typesText`), words that fit it.
+/** @param {string[]} tags @param {[string, string][]} pressed */
+export function nextPress(tags, pressed) {
+  const own = new Set(tags);
+  const done = new Set(pressed.map(([owner, name]) => `${owner} ${name}`));
+  /** @type {Map<string, number>} */
+  const presses = new Map();
+  for (const [owner] of pressed) presses.set(owner, (presses.get(owner) ?? 0) + 1);
+  for (const root of openRoots(document))
+    for (const control of root.querySelectorAll(DIRECT_PRESSES)) {
+      if (
+        !(control instanceof HTMLElement) ||
+        control.matches(UNPRESSED) ||
+        control.matches(":disabled, [aria-disabled='true']") ||
+        inChrome(control)
+      )
+        continue;
+      /** @type {Element | null} */
+      let holder = control;
+      while (holder && !holder.localName.startsWith("lf-")) holder = upFrom(holder);
+      if (!holder || !own.has(holder.localName)) continue;
+      const owner = locate(holder);
+      const name = pressName(control);
+      if (
+        done.has(`${owner} ${name}`) ||
+        (presses.get(owner) ?? 0) >= PRESSES_PER_WIDGET ||
+        !control.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+      )
+        continue;
+      control.scrollIntoView({ block: "center", inline: "center" });
+      const box = control.getBoundingClientRect();
+      const x = box.left + box.width / 2;
+      const y = box.top + box.height / 2;
+      if (!under(innermostAt(document.elementFromPoint(x, y), x, y), control)) continue;
+      const words = !typesText(control)
+        ? null
+        : control instanceof HTMLInputElement && control.type === "number"
+          ? "1"
+          : "Example";
+      return { tag: holder.localName, id: holder.id, owner, name, x, y, words };
+    }
+  return null;
 }
 
 /** @param {string} style */

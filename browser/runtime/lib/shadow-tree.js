@@ -96,6 +96,17 @@ export function closestAcross(node             , selector        )              
   }
   return null;
 }
+// The innermost element at a point of the viewport, descending from `hit` through each
+// open shadow root, since a document's hit test stops at a shadow host.
+export function innermostAt(hit                , x        , y        ) {
+  for (
+    let inner = hit?.shadowRoot?.elementFromPoint(x, y);
+    hit && inner && inner !== hit;
+    inner = hit.shadowRoot?.elementFromPoint(x, y)
+  )
+    hit = inner;
+  return hit;
+}
 
 // The same step through the tree as rendered: a node slotted into a shadow tree renders
 // inside its slot, so the slot is where it is scrolled and ordered, not its light parent.

@@ -288,9 +288,16 @@ export function createDocumentPass({
     queued.push({ order: rankOf(stage), run: bound });
     if (scheduled) return;
     scheduled = true;
-    // Defer one extra microtask so Effect UI's own flush (queued later in the same
-    // Atom.batch commit loop, the same microtask-flush timing as `afterDraw`) commits
-    // widget seats and chrome views before document stages read their DOM.
+    // Works around Effect: an external pass cannot order itself after Effect UI's microtask flush.
+    // Document stages (`projection:chrome`, `thread`, `annotations`) read DOM committed by
+    // Effect UI views updated in the same `Atom.batch`, but `documentPassAtom` runs inside
+    // `BatchPhase.commit` before later-mounted views queue their microtask flushes, and Effect
+    // UI exposes no external pre-flush hook (`Renderer.onFlush.before` runs inside the flush
+    // microtask). Counting two microtasks runs after flushes queued in the same synchronous
+    // turn as the claim (the same microtask-flush assumption as `afterDraw` in
+    // `readings/effect-root.ts`); a flush queued in a later microtask relies on its seat's own
+    // `presentDocument()` or a later stage claim. Removed by moving the remaining document
+    // stages into Effect UI components/Mounts so they run inside the tree's own commit.
     queueMicrotask(() => queueMicrotask(flush));
   }
 

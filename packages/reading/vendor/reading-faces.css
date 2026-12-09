@@ -1,5 +1,5 @@
 /* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/code-face.css, browser/styles/components/prose-face.css, and browser/styles/components/ui-flow.css by build/styles.mjs. */
-@scope (:root, [data-lf-authored]) to (.lf-chrome, [data-lf-gen]) {
+@scope (:root, [data-lf-authored]:not(.lf-markdown-body)) to (.lf-chrome, [data-lf-gen], .lf-markdown-body) {
 /* The default face of a native control the page writes: Leaf's ui font (tokens.css,
  * `--lf-font-ui`), rather than the document's serif or the browser's 13.33px Arial, as
  * Leaf's own controls take it (control-face.css). It keeps the browser's ink, which goes
@@ -412,7 +412,7 @@
 
 }
 @layer lf-reading-face {
-@scope (:root, [data-lf-authored]) to (.lf-chrome, [data-lf-gen]) {
+@scope (:root, [data-lf-authored]:not(.lf-markdown-body)) to (.lf-chrome, [data-lf-gen], .lf-markdown-body) {
 /* Shared links, inline code, and code-block face.
  *
  * Consumed at build time (`build/styles.mjs`) by the bundled `ui` and `reading` theme

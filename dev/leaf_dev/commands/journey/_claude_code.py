@@ -7,8 +7,9 @@ The suite stands in for Claude Code around Leaf's hooks module, which runs Leaf'
 hooks (`tests/claude_code_driver.mjs`); this runs Claude Code itself,
 in its terminal interface, with this working tree's payload as its plugin
 (`--plugin-dir`) under a throwaway home (`sandbox.claude_home`) whose only content is
-the host's login. `--sandbox` runs the session's shell commands in Claude Code's sandbox, configured
-as the README asks a sandboxed user to configure it.
+the host's login. `--sandbox` runs the session's shell commands in Claude Code's
+sandbox, configured with the settings in `skills/leaf/references/harnesses.md`,
+"Sandboxes".
 The journey is then the user: it types into the session through a tmux pane,
 presses Escape, answers its permission prompts, and sends its comments at the
 journey's user end. It reads the page's log and claim in process, and stops at the
@@ -1185,8 +1186,8 @@ def answering(browser, *, sandbox: bool) -> Generator[tuple[User, Callable]]:
         ]
         settings: dict[str, object] = {"hooks": hooks}
         if sandbox:
-            # The README's settings ("Agent sandboxes"), which let Leaf's sandboxed
-            # commands reach the bridge its hooks keep outside the sandbox.
+            # The "Sandboxes" settings in `skills/leaf/references/harnesses.md`,
+            # which let Leaf's sandboxed commands reach the bridge outside the sandbox.
             settings["sandbox"] = {
                 "enabled": True,
                 "failIfUnavailable": True,

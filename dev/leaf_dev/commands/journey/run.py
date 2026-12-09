@@ -161,7 +161,8 @@ def target_session(
     "--sandbox",
     is_flag=True,
     help="On claude-code or a codex target, run the session's shell commands in its "
-    "harness's sandbox, configured as the README says.",
+    "harness's sandbox, configured with the settings in "
+    'skills/leaf/references/harnesses.md, "Sandboxes".',
 )
 @click.option(
     "--case",

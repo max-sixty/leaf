@@ -47,6 +47,9 @@ lf-draft > .lf-markdown-body {
   initial-value: 0px;
 }
 lf-draft .lf-markdown-body {
+  /* Wrap prose to the host's width (matching the field and `.lf-msg-body` in
+     rendered.css). */
+  --lf-measure: none;
   --lf-draft-line: 1lh;
   & [data-lf-gap] {
     margin-block: calc(attr(data-lf-gap type(<integer>), 0) * var(--lf-draft-line)) 0 !important;

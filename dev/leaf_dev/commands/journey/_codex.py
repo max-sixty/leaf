@@ -426,7 +426,8 @@ def answering(browser, *, sandbox: bool) -> Generator[tuple[User, Callable]]:
             # lets a command write, where a user's is not. And the journey cannot
             # answer Codex's question whether to allow Leaf's MCP tool, so it
             # allows it as a user who answered "always" has. The state home's pages
-            # directory is writable, as the README asks a user to make it.
+            # directory is writable, as `skills/leaf/references/harnesses.md`,
+            # "Sandboxes", has the user make it.
             config += (
                 "[sandbox_workspace_write]\n"
                 "exclude_tmpdir_env_var = true\n"

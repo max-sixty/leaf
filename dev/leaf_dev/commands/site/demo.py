@@ -61,18 +61,23 @@ from leaf_dev.leaf_assets import publish, stage
 from leaf_dev.recording import write_gif
 from leaf_dev.serving import PageClient
 
-GIF_WINDOW = Window((1120, 700))
-# The window the README's representative stills are shot in.
-STILL_WINDOW = Window((1280, 953))
-# The card a shared link unfurls into, shot at the 1.91:1 an unfurler draws rather
-# than cropped from a still, which cut off Leaf's chrome.
-CARD_WINDOW = Window((1200, 630))
+# Wide enough for the thread card to stand in the rail beside the reading column
+# rather than over the prose.
+GIF_WINDOW = Window((1440, 800))
+# Tall enough to show the whole board with its moved card, and short enough to end
+# above the approval section's heading.
+STILL_WINDOW = Window((1440, 1050))
+# The card a shared link unfurls into: 1.91:1 at the same layout width, rendered
+# natively by Chromium at 1200×630 via `scale` so the thread card stays in the rail
+# and Leaf's floating panel stays at the foot.
+CARD_WINDOW = Window((1440, 756))
+CARD_SCALE = 1200 / 1440
 # What one staged scene is photographed as: the README's light and dark stills,
 # and the card.
 STILLS = (
-    ("session-light", STILL_WINDOW, "light"),
-    ("session-dark", STILL_WINDOW, "dark"),
-    ("session-card", CARD_WINDOW, "light"),
+    ("session-light", STILL_WINDOW, "light", 1),
+    ("session-dark", STILL_WINDOW, "dark", 1),
+    ("session-card", CARD_WINDOW, "light", CARD_SCALE),
 )
 
 
@@ -277,13 +282,18 @@ class DemoWaiter:
                 check=True,
                 capture_output=True,
             )
+        return batches[0]["events"]
+
+    def rearm(self) -> None:
+        """Start the next `leaf wait` once the batch is handled, so its `open`
+        declaration does not race with `cmd_status` and clear the working line."""
+        harness = session_harness()
         self.process = subprocess.Popen(
             [*LEAF_COMMAND, "wait", *([] if harness else [str(self.page_dir)])],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
         )
-        return batches[0]["events"]
 
     def stop(self) -> None:
         if self.process.poll() is None:
@@ -370,22 +380,17 @@ def record(
 
     field.press("ControlOrMeta+Enter")
     page.wait_for_selector(".lf-margin-thread")
-    # The agent takes the comment, says what it is doing and waits again, and Leaf
-    # titles its thread, before the frame. The wait ends the moment the comment
-    # arrives, so a frame taken sooner read Ready or Away by how far it had got, and
-    # later ones caught the title on its way.
+    # The agent takes the comment and says what it is doing, and Leaf titles
+    # its thread, before the frame.
     comment_id = next(
         event["id"] for event in waiter.receive() if event["kind"] == "comment"
     )
     cmd_status(page_dir, comment_id, "running", "answering the backfill question")
     wait_for_title(page_dir)
-    # The floating panel's empty field says what the agent is doing, once any passing
-    # notice has had its seat.
-    page.wait_for_function(
-        """() => document.querySelector(
-            '.lf-fp-field leaf-text[data-lf-says="status"]'
-        )?.getAttribute('placeholder')?.includes('answering')"""
-    )
+    # The working line draws in the thread card and the floating panel.
+    page.locator(".lf-margin-preview").get_by_text(
+        "answering the backfill question"
+    ).wait_for(state="visible")
     shot(1500)
     open_threads(page)
     thread = page.locator(f"{panel_view('threads')} .lf-fp-thread").first
@@ -400,6 +405,7 @@ def record(
     )
     (page_dir / "index.html").write_text(demo_page(2), encoding="utf-8")
     cmd_stamp(page_dir, "Backfill stays online; rehearsal progress is now 3 of 4")
+    waiter.rearm()
     page.wait_for_function(
         "() => document.querySelector('meta[name=lf-revision][data-lf-runtime]')"
         "?.content === '2'"
@@ -466,8 +472,8 @@ def shoot_stills(browser, url: str, page_dir: Path, into: Path) -> None:
     cmd_stamp(page_dir, "On-call staffing moved into During, as the board now reads")
 
     client = PageClient(url)
-    for name, window, scheme in STILLS:
-        with tab(browser, window, scheme) as page:
+    for name, window, scheme, scale in STILLS:
+        with tab(browser, window, scheme, scale=scale) as page:
             page.goto(url)
             # Hold the server's state and authored revision before taking the still.
             state = wait_for_listening(page, client)

@@ -20,7 +20,6 @@ const props = {
     commands: { read: { observeMessage: () => () => {} }, reaction: {} },
   },
   news: null,
-  newsHeader: null,
   settlement: null,
   unread: null,
   reply: null,

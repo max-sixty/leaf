@@ -187,7 +187,7 @@ export function nestItems(
 /** Build the Enter, Shift+Enter, and Tab/Shift+Tab block/list editing commands. */
 export function createFieldBlocks(
   { ChangeSet, isolateHistory, insertNewline }: typeof CodeMirror,
-  { message, reading, lineParts, hardBreakBefore, escapedWhere }: FieldReading,
+  { message, reading, lineParts, escapedWhere }: FieldReading,
   joints: FieldPreview["joints"],
 ) {
   // Shift+Enter in a quote or a list item begins a line in each container the caret's
@@ -314,8 +314,9 @@ export function createFieldBlocks(
   // the markers of the containers the caret's line stands in. Among a paragraph's words
   // it writes a hard break, whose backslash the preview hides, in place of any joint the
   // selection touches, keeping the spaces beside it, so Backspace on the new line takes
-  // the break and gives the words back as they stood (`deletionBefore`). At a hard
-  // break it begins the line after it.
+  // the break and gives the words back as they stood (`deletionBefore`). Touching a hard
+  // break, from the spaces before its backslash to the words on the line after it, it
+  // turns the break and selection into a paragraph break.
   // After a paragraph's last words, where a hard break would end its block and show its
   // backslash, it begins a new paragraph, and in a list item the next item
   // (`continueBlocks`). With none of a paragraph's words before the caret, in a
@@ -355,22 +356,53 @@ export function createFieldBlocks(
       });
     const parts = lineParts(state, state.doc.lineAt(from));
     const { block } = parts;
-    // On a line holding no words after a hard break, the break ends its paragraph and a
-    // new one begins, as Return after a paragraph's last words does: a hard break with
-    // no words after it would show as `\`.
-    const broken = hardBreakBefore(state, parts.line);
-    if (from === to && broken && !state.sliceDoc(parts.markers, parts.line.to).trim()) {
-      const carry = parts.containers.map(carried).join("");
-      const insert = `\n${carry.trimEnd()}\n${carry}`;
-      view.dispatch(
-        state.update(
-          {
-            changes: { from: broken.from, to: parts.line.to, insert },
-            selection: { anchor: broken.from + insert.length },
-          },
-          { scrollIntoView: true, userEvent: "input" },
-        ),
+    // A second break beside a hard break would stand alone on its line as `\`.
+    const breakStart = (at: number) => {
+      const l = state.doc.lineAt(at);
+      return (
+        at -
+        trailingIndentation(
+          state.sliceDoc(Math.min(lineParts(state, l).markers, at), at),
+        )
       );
+    };
+    const touched = (pos: number) => {
+      const posLine = state.doc.lineAt(pos);
+      return placed.find(
+        ({ token, from: at, to: end }) =>
+          token.type === "hardbreak" &&
+          at <= posLine.to &&
+          end >= posLine.from &&
+          breakStart(at) <= pos &&
+          pos <= lineParts(state, state.doc.lineAt(end)).words,
+      );
+    };
+    const first = touched(from);
+    const last = from === to ? first : touched(to);
+    if (first || last) {
+      const start = first
+        ? breakStart(first.from)
+        : from -
+          trailingIndentation(state.sliceDoc(Math.min(parts.markers, from), from));
+      const next = last ? lineParts(state, state.doc.lineAt(last.to)) : null;
+      const end = next
+        ? next.words
+        : to + indentation(state.sliceDoc(to, state.doc.lineAt(to).to));
+      const carry = (next ?? parts).containers.map(carried).join("");
+      const insert = `\n${carry.trimEnd()}\n${carry}`;
+      const anchor = start + insert.length;
+      const made = escapedWhere(
+        state,
+        state.changes({ from: start, to: end, insert }),
+        anchor,
+      );
+      if (made)
+        view.dispatch(
+          state.update(
+            { changes: made.changes, selection: { anchor } },
+            { scrollIntoView: true, userEvent: "input" },
+          ),
+        );
       return true;
     }
     if (from === to && block && block.token.type !== "paragraph_open") {
@@ -596,36 +628,16 @@ export function createFieldBlocks(
         b = Math.max(b, jointTo);
         space = " ";
       });
-      // A hard break, with the spaces before it, is a line already: one the range starts
-      // inside goes with the range, and one where it ends stays, the new line after it.
-      const breaks = placed
-        .filter(({ token }) => token.type === "hardbreak")
-        .map(({ from: at, to: end }): [number, number] => [
-          at - trailingIndentation(state.sliceDoc(state.doc.lineAt(at).from, at)),
-          end,
-        ]);
-      a = breaks.find(([at, end]) => at < a && a < end)?.[0] ?? a;
-      const hard = breaks.find(([at, end]) => at <= b && b <= end);
       // The break is the first of `BREAKS` the whole draft reads as one, and the draft
       // reads as before around it (`keeps`): words it leaves at a line's start that
       // would open a block there, as a list's marker, a `#` or a table's row does, keep
       // reading as words, their first mark escaped. Where no break does, Return changes
       // nothing.
-      const rest = hard ? hard[1] : b;
-      const broken = (mark: string) => {
-        const insert = `${space}${mark}\n${prefix}`;
-        return state.changes(
-          hard
-            ? [
-                { from: Math.min(a, hard[0]), to: hard[0] },
-                { from: hard[1], insert },
-              ]
-            : { from: a, to: b, insert },
-        );
-      };
+      const broken = (mark: string) =>
+        state.changes({ from: a, to: b, insert: `${space}${mark}\n${prefix}` });
       for (const mark of BREAKS) {
         const changes = broken(mark);
-        const anchor = changes.mapPos(rest, 1);
+        const anchor = changes.mapPos(b, 1);
         const made = escapedWhere(state, changes, anchor, "", (read) =>
           breaksAt(read, anchor - prefix.length - 1),
         );

@@ -290,6 +290,10 @@ lf-text-document[preview] .lf-text-document-view > lf-tabs {
   border: 0;
   border-radius: 0;
 }
+/* The strip meets the caption's straight rule rather than the frame's rounded top corners. */
+lf-text-document[preview] .lf-text-document-view > lf-tabs > .lf-tabstrip {
+  border-radius: 0;
+}
 lf-text-document[preview] .lf-text-document-view > lf-tabs > lf-tab {
   margin: 0;
   padding: 0;

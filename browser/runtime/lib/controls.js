@@ -315,11 +315,13 @@ const buildAction = (role                , cls         , label         ) => {
     node.textContent = label;
   return node;
 };
+
+
 // A selectable offer's marks as attributes, for a span a view builds itself, such as an
 // Effect UI component's: what `selectableOffer` writes, with the label and the tab
 // stop left to the view.
 export const selectableAttributes = (
-  role        ,
+  role                ,
   cls         ,
   face                 ,
 )                         => ({
@@ -330,7 +332,7 @@ export const selectableAttributes = (
 });
 const selectableOfferElement = (
   node         ,
-  role        ,
+  role                ,
   cls         ,
   face                 ,
 ) => writeAttributes(node, selectableAttributes(role, cls, face));
@@ -348,7 +350,7 @@ const selectableOfferElement = (
 // separate makes selectable control text a visible design decision instead of the
 // behavior of every injected control.
 export const selectableOffer = (
-  role        ,
+  role                ,
   cls         ,
   label         ,
   face                 ,

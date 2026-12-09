@@ -32,6 +32,7 @@ import {
   shadowHost,
   under,
   upFrom,
+  viewHolder,
 } from "../lib/shadow-tree.js";
 import { inUi, inChrome } from "../base/ui-marks.js";
 import {
@@ -1051,27 +1052,41 @@ function runStart(source: Element | null, key: string, last: Element) {
   return first && first !== last && drawnTogether(first, last) ? first : null;
 }
 
+// Whether `part` stands in a non-first view of a generated view holder inside `section`.
+function inSecondaryGeneratedView(part: Element, section: Element): boolean {
+  const view = closestAcross(part, "[data-lf-view]");
+  const holder = view && viewHolder(view);
+  return Boolean(
+    holder?.hasAttribute("data-lf-gen") &&
+    under(holder, section) &&
+    holder.querySelector("[data-lf-view]") !== view,
+  );
+}
+
 // A quote that names no datum and no words beside it, as an agent's does where the
 // page's files don't hold its words (anchor_capture.py), such as words a document's
 // preview draws from its data: where `section`'s own words hold no copy, the one copy
 // its data shows, found in that datum's words as a quote anchored there is. A
-// selection, which stores its neighbours, names a copy outside the data. A widget may
-// hold the same words in a datum a closed box hides, as a document's unchosen Source
-// tab holds its preview's, so the copy the page shows open is the one the quote names,
-// and a hidden copy only where none is open. Two copies either way are words the page
-// shows more than once, so the quote stands on its section. Which datum that is gets
-// asked of every datum in the section, as many as a long diff's lines, so the answer
-// is kept with the anchor until the page's words move (`keptEach`), though each
-// presentation's placement asks again. Opening or closing a box moves no words, so the
-// thread keeps the copy it found until the page's words next change, and travel to it
-// opens the box again.
+// selection, which stores its neighbours, names a copy outside the data. A widget's
+// generated view holder (`data-lf-gen`, such as a Markdown document's Preview and Source
+// tabs) draws one text twice. A quote that names no datum is looked for only in the
+// holder's first view (`inSecondaryGeneratedView`), so travel to it never opens Source; an
+// anchor naming `datum: "source"` still resolves there. Among the remaining datums, the
+// copy the page shows open is the one the quote names, and a hidden copy only where none
+// is open. Two copies either way are words the page shows more than once, so the quote
+// stands on its section. Which datum that is gets asked of every datum in the section,
+// as many as a long diff's lines, so the answer is kept with the anchor until the page's
+// words move (`keptEach`), though each presentation's placement asks again. Opening or
+// closing a box moves no words, so the thread keeps the copy it found until the page's
+// words next change, and travel to it opens the box again.
 const quotedDatum = keptEach((_anchor: Anchor, quote: string, section: Element) => {
   // The datum of each copy, by whether a closed box hides it.
   const open: Element[] = [];
   const closed: Element[] = [];
   for (const part of partsUnder(section)) {
     const copies = quoteCopies(pageText(part), quote);
-    if (copies) (closedOver(part) ? closed : open).push(...Array(copies).fill(part));
+    if (!copies || inSecondaryGeneratedView(part, section)) continue;
+    (closedOver(part) ? closed : open).push(...Array(copies).fill(part));
   }
   const [datum, ...more] = open.length ? open : closed;
   return datum && !more.length ? datum : null;

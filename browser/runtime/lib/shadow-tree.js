@@ -529,6 +529,12 @@ export const closings = (box         , node       )            => {
   else if (hidden !== null && box.hasAttribute("data-lf-view")) found.push("view");
   return found;
 };
+// The view holder (`[data-lf-views]` or `[data-lf-view-members]`) that owns a
+// `[data-lf-view]` member, or null.
+export const viewHolder = (box         )                 =>
+  box.hasAttribute("data-lf-view")
+    ? (box.parentElement?.closest("[data-lf-views], [data-lf-view-members]") ?? null)
+    : null;
 // The closed box that hides `node` until the user opens it (`closings`), `node` itself
 // or one round it. Where closed boxes nest, it is the outermost, the one the page shows.
 export const closedOver = (node      )                 => {

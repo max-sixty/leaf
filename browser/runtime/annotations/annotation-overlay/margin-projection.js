@@ -167,6 +167,8 @@ import { paintTrace } from "../../readings/target-paint.js";
 import { outlineChange } from "../../features/margin-bars.js";
 
 import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
+import { replyIsEditing } from "../../records/thread/replies.js";
+import { threadKey } from "../../state/thread/model.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { draftPreview, threadPreview } from "../../records/thread/messages.js";
 import { draftsAtom } from "../../records/drafts.js";
@@ -1371,30 +1373,37 @@ export function createMarginProjection({
   );
   // A card keeps to its thread, not to the row it hangs from. Where a reading takes the
   // thread out of that row, the card goes after it: to the row it now stands in, as
-  // after a revision rewrote the words it quoted, or, where it stands open outside the
-  // margin, as in a widget's seat, it closes. Only a thread that has gone, as a
-  // resolved one has, gives its place to another (`showNextAtTarget`). Answers whether
-  // it placed the card. The card is already open, so it goes on under either choice
-  // of where threads open (`showPreview`, `card`). In its new row the thread opens as
-  // any opening does, so a reader who had read back in a long transcript lands where
-  // an opening lands; a card session kept across rows lost the quote a revision adds
-  // under the head line. A user in the card whom the thread pass is carrying is that
-  // pass's to place, wherever the thread now stands (records/thread/focus.js,
-  // `carryingThreadPlace`), so for them the card only closes: a render can read the
-  // thread in a row for a moment before its widget seats it again, and opening the card
-  // there would move them off the node the pass carries to that seat.
+  // after a revision rewrote the words it quoted, or, where the thread stands nowhere in
+  // the margin and the user is in the card or editing a reply, it yields (`yieldPreview`);
+  // otherwise it closes. Only a thread that has gone, as a resolved one with no active
+  // reply has, gives its place to another (`showNextAtTarget`). Answers whether it placed
+  // the card. The card is already open, so it goes on under either choice of where threads
+  // open (`showPreview`, `card`). In its new row the thread opens as any opening does, so
+  // a reader who had read back in a long transcript lands where an opening lands; a card
+  // session kept across rows lost the quote a revision adds under the head line. A user
+  // in the card whom the thread pass is carrying is that pass's to place, wherever the
+  // thread now stands (records/thread/focus.js, `carryingThreadPlace`), so for them the
+  // card only closes: a render can read the thread in a row for a moment before its
+  // widget seats it again, and opening the card there would move them off the node the
+  // pass carries to that seat.
   function followCardThread(selected                               ) {
     const id = selected.choice.items.find((item) => item.id === selected.threadItem)
       ?.thread.id;
     const thread = id ? threadNamed(id, readAtom(threadStateAtom)) : undefined;
+    const carrying = carryingThreadPlace(focused(readAtom));
     if (
       id &&
-      !carryingThreadPlace(focused(readAtom)) &&
+      !carrying &&
       threadEntry(id) &&
       openInlineThread(id, { unfold: false, card: true })
     )
       return true;
-    if (!thread || thread.resolved) return false;
+    const editing = Boolean(thread && replyIsEditing(readAtom, threadKey(thread)));
+    if (!thread || (thread.resolved && !editing)) return false;
+    if (!carrying && (currentLocationIn(readAtom, preview) || editing)) {
+      yieldPreview();
+      return true;
+    }
     closePreview();
     return true;
   }
@@ -1421,11 +1430,12 @@ export function createMarginProjection({
     const heldInside = currentLocationIn(readAtom, preview) && !carryingThreadPlace(at);
     closeLayer(() => card.close(), heldInside && (() => land(button)));
   }
-  // A card a window narrowed to phone width gives its thread to where every
-  // route now opens it (`showPreview`), the floating panel, and a user in it goes along:
-  // the reply they are writing restores its editor state, caret, and undo history on mount
-  // (records/thread/replies.js), or the thread itself. A widened window gives it back
-  // (records/thread/destination.js, `returnToPage`).
+  // Hand the open card's thread to its non-card destination (a widget seat or the floating
+  // panel, as last resort), called at phone width or when `followCardThread` yields a
+  // thread that left the margin. A user in the card goes along — a reply in progress
+  // restores its editor state, caret, and undo history on mount (records/thread/replies.js),
+  // or focus lands on the thread itself. Once the page draws the thread's place again, it
+  // returns to a card (records/thread/destination.js, `returnToPage`).
   function yieldPreview() {
     const id = drawnThreadId(card.thread());
     const inCard = currentLocationIn(readAtom, preview);

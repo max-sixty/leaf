@@ -39,8 +39,13 @@ import { keepsHidden, layoutPx } from "../lib/keeps.js";
 import { nextRender } from "../lib/frame-pass.js";
 import { skipped } from "../lib/shadow-tree.js";
 
+// Mounted first in chrome as the module loads, before chrome joins the document, so
+// every margin row paints over the document controls (integration.css). Inserted as
+// chrome's first child once chrome is live, it would restyle all of chrome for the
+// `:first-child` rules chrome's descendants match.
 const home = document.createElement("div");
 home.className = "lf-block-controls";
+chromeRoot.prepend(home);
 // The frames each document control stands in, under its block's sticky headers.
 const cuts = new WeakMap                                           ();
 const makeCut = () => {
@@ -130,7 +135,6 @@ export function standInChrome(
   );
   cuts.set(control, frames);
   placed.set(control, block);
-  if (home.parentNode !== chromeRoot) move(chromeRoot, home, chromeRoot.firstChild);
   const outer = frames[0]?.frame;
   if (outer && outer.parentNode !== home) move(home, outer, null);
   const frame = frames.at(-1)?.frame ?? home;

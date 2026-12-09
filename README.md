@@ -9,14 +9,14 @@ decision, or follow live work in a page you can comment on and change. The agent
 responds by revising the page.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/max-sixty/leaf-assets/1bec32c9a8635182adc1b0157a5f6147fdffc0ee/demo/session-dark.png">
-  <img alt="A Leaf page with an anchored comment, the agent's reply, and a revised plan" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/1bec32c9a8635182adc1b0157a5f6147fdffc0ee/demo/session-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/max-sixty/leaf-assets/4a55e567b953ddb0c09c550981e4369ab38ae354/demo/session-dark.png">
+  <img alt="A Leaf page with an anchored comment, the agent's reply, and a revised plan" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/4a55e567b953ddb0c09c550981e4369ab38ae354/demo/session-light.png">
 </picture>
 
 <details>
 <summary>Watch the comment-and-revision loop</summary>
 
-![A Leaf page receiving a comment, revising the work, and preserving a moved card](https://raw.githubusercontent.com/max-sixty/leaf-assets/1bec32c9a8635182adc1b0157a5f6147fdffc0ee/demo/demo.gif)
+![A Leaf page receiving a comment, revising the work, and preserving a moved card](https://raw.githubusercontent.com/max-sixty/leaf-assets/4a55e567b953ddb0c09c550981e4369ab38ae354/demo/demo.gif)
 
 </details>
 
@@ -32,11 +32,12 @@ configuration is required.
 Users and package authors never need to build Leaf or run a package manager;
 custom widgets are ordinary browser JavaScript.
 
-Install the Leaf plugin, which includes the application, harness integration and
-the Leaf skill. The skill supplies the agent's instructions; copying its directory
-alone does not install the application.
+Install the Leaf plugin, which includes the application, harness integration, and
+Leaf's skills (`leaf` and `leaf-session-review`). The skills supply the agent's
+instructions; copying them alone does not install the application.
 
-Claude Code 2.1.275 or later:
+Claude Code 2.1.275 or later, with hooks modules (an early-access Claude Code
+feature), which Leaf's hooks need:
 
 ```
 /plugin install leaf --marketplace max-sixty/leaf
@@ -49,23 +50,25 @@ codex plugin marketplace add max-sixty/leaf
 codex plugin add leaf@leaf
 ```
 
-Pi (a highly experimental trial, which the rest of these docs don't cover yet):
-
-```
-pi install git:github.com/max-sixty/leaf
-```
-
-Antigravity (desktop app and `agy` CLI):
+Antigravity (Desktop App and `agy` CLI):
 
 ```
 agy plugin install https://github.com/max-sixty/leaf
 ```
 
+Pi (experimental trial):
+
+```
+pi install git:github.com/max-sixty/leaf
+```
+
 Then ask: “Use Leaf to write up the options for this change.” The explicit skill is
 `/leaf [topic]` in Claude Code and Antigravity, `$leaf [topic]` in Codex, and
-`/skill:leaf [topic]` in Pi; without a topic, it
-presents the work already under discussion.
-The result opens in a browser page; its comments return to the same agent task.
+`/skill:leaf [topic]` in Pi; without a topic, it presents the work already under
+discussion. The result opens in a browser page (or a side pane in Antigravity Desktop
+and Codex Desktop), and comments and choices return to the same agent session. See
+[harness support](https://leaf.page/how-it-works/#harnesses) for what each harness
+provides.
 
 <details>
 <summary>Browser and environment requirements</summary>
@@ -78,7 +81,9 @@ index. Render checks and exports use the executable named by
 `LEAF_BROWSER_EXECUTABLE`, `CHROME_PATH`, or `CHROME_BIN`, then installed Google
 Chrome, then the first `google-chrome`, `google-chrome-stable`, `chrome`,
 `chromium`, or `chromium-browser` on `PATH`. A render check of a page last shown in
-Firefox uses the installed Firefox instead, where there is one.
+Firefox uses the installed Firefox instead, where there is one. Claude Code's
+background watch also requires `python3` on `PATH`, and Antigravity Desktop's
+embedded pane requires `node` on `PATH`.
 
 Pages are served on loopback, or on the SSH destination in a session you reached
 over SSH. To open them from another device, such as a phone on your tailnet, set
@@ -92,18 +97,21 @@ host = "laptop.tail1234.ts.net"
 Each new page then listens on every interface, behind its access key, and its URL
 names that host wherever you open it.
 
-In Claude Code, Leaf's hooks module runs Leaf's hooks, and a background Stop hook
-watches the session's pages between turns. The module shows a line above the prompt
-for each page the session owns, with a link, how much waits on you and the first
-item's name, the agent's activity or waiting status, and how many threads hold
-replies you haven't read. While anything
-waits on you, a `more` button lists it under the line. Ctrl+X Tab
-then Enter opens the first page in your browser, or, in a session you reached over
-SSH, copies its link to your clipboard. Hooks modules are an early-access Claude
-Code feature.
+In Claude Code, background `Stop` and `UserPromptSubmit` hooks watch the
+session's pages between turns. If a Leaf hook fails to start, Leaf pauses and
+says so above the prompt; `/reload-plugins` resumes it. While the session holds
+a page, Leaf moves a foreground shell command still running after 90 s to the
+background so your comments reach the agent between its steps.
 
-A page messages its session when input arrives while nothing watches it, as can
-happen after you interrupt a turn. A session that bypasses permissions holds that
+Above the prompt, the hooks module shows a line for each page the session owns, with
+a link, how much waits on you and the first item's name, the agent's status, and how
+many threads hold replies you haven't read. While anything waits on you, a `more`
+button lists it under the line. Press `Ctrl+X Tab` then `Enter` to open the first
+page in your browser, or, in a session you reached over SSH, copy its link to your
+clipboard.
+
+When input arrives while nothing watches a page, as can happen after you interrupt a
+turn, the page messages its session. A session that bypasses permissions holds that
 message for your approval unless Claude Code's `crossSessionInbound` setting is
 `"accept"`.
 
@@ -117,7 +125,7 @@ agent's shell commands do. The sandbox can block access to resources Leaf needs:
 writes to its state in `~/.local/state/leaf`, a port on localhost for the page server, and
 a browser for render checks.
 
-In Claude Code, Leaf's hook starts a bridge outside the sandbox before the first
+In Claude Code, Leaf's hooks module starts a bridge outside the sandbox before a
 `leaf` command, and each sandboxed `leaf` command hands itself to the bridge
 through the sandbox's network proxy. The first time in a session, Claude Code asks
 whether to allow that connection. To allow it without asking, add `127.0.0.1` to Claude Code's settings,
@@ -157,8 +165,7 @@ writable_roots = ["~/.local/state/leaf/pages"]
 
 If you set `XDG_STATE_HOME`, the directory is `$XDG_STATE_HOME/leaf/pages`. Every
 command the sandbox runs can then write every page's files, as it can the task's
-directory. Where a task's sandbox lacks the line, the MCP server's first answer in
-that task gives it to the agent to pass on.
+directory.
 
 Antigravity's terminal sandbox also blocks writes to `~/.local/state/leaf` and localhost
 connections. Leaf's Antigravity plugin declares the same `leaf` MCP server in
@@ -169,20 +176,19 @@ connections. Leaf's Antigravity plugin declares the same `leaf` MCP server in
 
 ## Explore and extend
 
-- [Examples](https://leaf.page/examples/): proposals, editable drafts, release
-  workspaces, and code reviews.
+- [Examples](https://leaf.page/examples/): pages agents built for plan reviews,
+  decisions, editable drafts, code reviews, interactive playgrounds, and live work.
 - [Using a page](https://leaf.page/using/): the floating panel, threads, On Me, and
   the keyboard and touch routes.
 - [How it works](https://leaf.page/how-it-works/): the exchange between agent and
-  page, the event log, revisions, how each status is decided, the keys' exact rules
-  and the browser runtime.
-- [Extending](https://leaf.page/extending/): the widgets a page can use, themes and
-  layouts, then the choice between page-local changes, reusable packages, and
-  Leaf's shared kernel. Your agent can build a widget a task needs and use it in
-  later pages.
-- [Public contracts](skills/leaf/SKILL.md): authoring, serving, and continuing a
-  Leaf page.
+  page, [harness support](https://leaf.page/how-it-works/#harnesses), the event log,
+  revisions, and the browser runtime.
+- [Extending](https://leaf.page/extending/): themes, layouts, packages, and widgets
+  your agent builds for a task and reuses in later pages.
+- [Principles](skills/leaf/SOUL.md) and [Leaf skill](skills/leaf/SKILL.md): what
+  users and authors can count on, and the agent instructions for authoring, serving,
+  and continuing a Leaf page.
 - [Session review](skills/leaf-session-review/SKILL.md): run `/leaf:leaf-session-review`
-  (`$leaf-session-review` in Codex, `/skill:leaf-session-review` in Pi, or ask for the
-  `leaf-session-review` skill in Antigravity) on your local
+  in Claude Code (`$leaf-session-review` in Codex, `/skill:leaf-session-review` in
+  Pi, or ask for the `leaf-session-review` skill in Antigravity) on your local
   sessions to surface improvements to Leaf and to your own Leaf practice.

@@ -70,7 +70,7 @@ def fault_detail(error: BaseException) -> str:
 
 def note_server_fault(
     page_dir: Path, kind: str, error: Exception, last: str | None, **fields: object
-) -> str:
+) -> str | None:
     """Record a `kind` server observation of `error` in `observations.jsonl` unless
     its traceback repeats `last`, so a fault that persists across retries is noted
     once. Like `exit_serving`, it skips a page whose event log is gone and never

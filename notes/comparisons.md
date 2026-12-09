@@ -1,15 +1,16 @@
 # Notes on nearby projects
 
 This is dated research for maintainers, not a live feature matrix or an adoption
-plan. The 2026-10-23 survey refreshes the October 4 project comparison and the
-September 22 renderer baseline, and adds major-lab features and newly assessed
-projects. Sections outside that survey retain their read dates. Evidence is
-primary documentation, releases and source, with earlier limited public-demo
-use in Workbench, Sfora, Agentation and Plannotator. The October survey did not
-exercise signed-in collaboration, persistence or live agent-host delivery.
-Release, preview, current documentation and main-only work are distinguished;
-missing evidence does not establish missing capability. Recheck availability
-before an integration decision.
+plan. The 2026-12-09 survey refreshes the 2026-10-23 one: what each compared
+project shipped since, which new projects launched in that window, and which of
+their mechanisms bear on Leaf. Sections outside that survey keep their read dates.
+Evidence is primary: release notes, GitHub releases and commits, official
+documentation and announcement posts, with Wayback snapshots where a page has no
+changelog. No product was signed into, installed or run for this survey, so
+signed-in collaboration, persistence and live delivery were not exercised.
+Released, preview, waitlist and main-only work are distinguished; missing
+evidence does not establish missing capability. Recheck availability before an
+integration decision.
 
 The comparison asks what the agent authors, where the work lives, and how user
 input returns. Leaf authors HTML with an extensible registered vocabulary. A
@@ -25,329 +26,458 @@ idle wakeup and replies; a tool or panel being available does not establish the
 whole route. Serving, authentication, lifetimes and offline export belong to
 [serving-pages.md](../skills/leaf/references/serving-pages.md).
 
-## Interaction lessons for Leaf, 2026-10-23
+## Interaction lessons for Leaf, 2026-12-09
 
-**Session continuity and locality.** Leaf's useful comparison is review beside
-the agent already doing the work, with local evidence and tools in reach. Valid
-file revisions become live without a separate upload, and anchored feedback
-returns to the owning session. This can reduce handoff and repeated explanation,
-even for prose. It does not make model inference local or inherently faster,
-and browser-local controls can respond immediately in hosted products too.
-Claude Code Artifacts also updates from the working session and returns comments
-subject to its watch contract. Compare the available complete workflow, rather
-than assuming that using a native artifact loses session context.
+**Comments on agent-written pages are now common.** In this window Google
+Antigravity (December 8), Grok Bot (December 3), Conductor (November 24) and
+OpenBot Artifacts (December 1) began returning comments on an agent's HTML to the agent, joining
+Claude artifacts, Claude Docs, OpenAI Space and Plannotator, which had them
+already. Microsoft's Copilot
+Pages roadmap plans the same for December. The hosted products put a "Send to
+Claude" or "Send to ChatGPT" box on each comment, which separates a request to
+the agent from discussion between people. A comment loop alone no longer
+distinguishes Leaf. The combination still does: the page sits beside the
+working session with local evidence in reach, the author's widgets record
+decisions that stay in force through rewrites, and live revisions keep the
+reader's place and typed words. With the user's permission, an installed Claude
+artifact can now read local files and run programs.
 
+**The general layer.** On agent-made documents, apps and dashboards in
+general, the labs are ahead and hold what that layer needs: templates (Claude's
+Docs, Slides, Sheets, Data, Whiteboards and Motion; OpenAI's Space, Slides and
+Sites; Gemini's Docs, Sheets and Slides), live data with refresh (Claude Data,
+Space pages, Sheets canvas), storage per artifact, distribution down to
+installable desktop apps, and rendering inside their own agent apps through MCP
+Apps, A2UI 1.0 and the Apps SDK. None states publicly what a rewrite does to a
+recorded decision or an anchor, what waits on whom, or how a revision keeps the
+reader's place. Leaf's case rests on that contract, and on reaching the user's
+own coding agent in Claude Code, Codex, Antigravity or Pi, rather than on the
+general layer.
+
+**What survives a rewrite.** Chopin, Nimbalyst, Crit and Sfora now each state
+what happens to a decision or comment when the agent rewrites its target, and
+none guesses a new location: Chopin's passage update fails, Nimbalyst leaves an
+unmatched thread orphaned, Crit shows a Drifted badge with the original lines,
+and Sfora reports rebound and orphaned blocks to the writer. Leaf's rule is the
+same: a quote is found exactly, by its context where it repeats, or the thread
+stands on its section. For each open thread whose quote a revision drops, Leaf
+records a `reanchor` and names the move to the agent in `page check` and in the
+first reply on that revision (`moved_threads` in
+[authored_checks/source.py](../src/leaf/records/authored_checks/source.py)).
+PlanRelay takes the opposite rule: a decision is bound to a hash of the content,
+so any change asks again.
+
+**Attention across sessions.** VS Code, Paradev, Sfora, Chopin and Plannotator
+each added one list of what needs the user across agents or documents, and Agent
+Autoloop delivers questions as answerable cards in chat apps. Leaf's All pages
+view lists every page served on the machine with what its agent is doing, while
+On Me, the list of what waits on the user, covers one page.
+
+**Waking the agent.** MCP's Events extension
+([SEP-3415](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/3415)),
+merged on November 19 and in beta, lets a server deliver an event to the client
+that subscribed; whether the client queues it, adds it to the context or starts
+a turn is the client's choice. Its client matrix lists neither Claude Code nor
+Codex. Codex 0.166 added `codex queue --resume`;
+[#4736](https://github.com/max-sixty/leaf/issues/4736) weighed it for Leaf, whose
+adapter starts an idle Codex Desktop chat directly and falls back to the queue
+and a deep-link wake. Agent Autoloop lets the agent process exit while a question
+waits and resumes the same session with the answer.
+
+**Typed words.** Plannotator, Sfora and OpenBot now keep unsent words across
+reloads, and Plannotator across devices; Plannotator also lets the user take a
+reply back until an agent has received it. These match the guarantee SOUL.md
+states for typed words. lavish-axi still keeps them in one tab only.
+
+**Locality.** Local evidence and tools in reach do not make the model faster.
 The [October 22 reply study](user-feedback-responsiveness.md#a-small-page-changes-reply)
-illustrates the boundary: three waiting Codex App Server trials averaged 19.4 s
-from admitted comment to admitted reply; 17.8 s was an unsplit model bucket
-including dispatch, waiting and generation, and 0.1 s was delivery. These were
-HTTP inputs on a heavily loaded Mac, not browser-visible or cross-product
-measurements. Local files provide control of the record and access to local
-tools; remote models still receive whatever the session sends.
+measured 19.4 s on average from comment to reply in three Codex trials, nearly
+all of it in the model.
 
-**Persistence and meaning.** Plannotator questions, Nimbalyst Wiki, Space Pages
-and Claude artifact storage now make durable work an explicit competing
-capability. A stored answer alone does not establish what it means after a
-rewrite. The useful comparison is an answered interface revised around a
-person's decisions, passage comments, unsent drafts and reading position, then
-resumed through the supported route after its original session ends. Leaf's
-[tasks](../src/leaf/records/todos.py) already outlive execution attempts; process state,
-delivery and a fulfilled obligation are separate facts.
+## Anthropic: Claude artifacts and Claude Docs
 
-**Views and evidence.** Earlier Workbench and Sfora demos showed alternate views
-over the same workspace objects, without establishing server persistence.
-Sheets canvas now documents a synchronized interface over canonical spreadsheet
-data. Claude Dashboards exposes queries and refresh times. These are concrete
-comparisons for inspectable evidence and replaceable views, without requiring a
-second source of truth for Leaf's decisions.
+Read on 2026-12-09 from the [Claude Code artifact contract](https://code.claude.com/docs/en/artifacts),
+[Artifacts help](https://support.claude.com/en/articles/17153992-what-are-artifacts-and-how-do-i-use-them),
+[Install an artifact as an app](https://support.claude.com/en/articles/18516354-install-an-artifact-as-an-app),
+[Claude Docs help](https://support.claude.com/en/articles/16923645-get-started-with-claude-docs),
+the [Claude changelog](https://claude.com/changelog) and
+[Claude Code releases](https://github.com/anthropics/claude-code/releases), with
+Wayback snapshots of the contract from about October 23 and November 10.
 
-**Composition and attention.** Hashbrown separates selecting populated
-components from generating their props; OpenAI's native UI streams composition.
-A useful comparison includes initial output and several feedback/revision
-turns, not just tokens for one HTML document. Crit's scroll fixes and
-assistant-ui's composer continuity illustrate why a final screenshot is
-insufficient evidence for preserving attention. None of these observations
-alone selects a new renderer or changes Leaf's scope.
-
-## Claude Code Artifacts
-
-Read on 2026-10-23 from the [Claude Code artifact contract](https://code.claude.com/docs/en/artifacts)
-and [Artifacts help](https://support.claude.com/en/articles/17153992-what-are-artifacts-and-how-do-i-use-them).
 Claude Code publishes live pages hosted on claude.ai and updates them from the
-publishing session, including a local CLI session. Hosting the page remotely
-does not move the working agent into a separate assistant. Editor comments
-sent to Claude, including mentions, return to that session and activate a
-thread it can answer. Comment reads require v2.1.221+; auto-watch after publishing
-requires v2.1.228+ and enabled flags. Permission mode can require approval, plan
-mode pauses replies, activations are rate-limited, and watches can expire or
-terminate on service failure. Public-only viewers cannot comment. These are
-current version-gated contracts, not October launch dates or verified delivery
-runs.
+publishing session, including a local CLI session. Comments sent to Claude,
+including mentions, return to that session and activate a thread; activation
+wakes the session, and only an activated thread can be answered or resolved.
+Only editors activate threads: the publishing session can read a comment another
+editor sends, but Claude answers there only once the publisher activates the
+thread. Viewers of a public link can neither see nor add comments. Since the
+October read, comments that other editors send can reach a session on
+the user's computer, a Commenter role exists, the 60-per-hour activation cap
+applies only to other editors, and from v2.1.326 (November 16) reading or
+watching comments needs no feature flag. Permission mode, plan mode and watch
+expiry still bound delivery. The October contract already had an Editor role,
+refusal of a stale publish followed by a merge, `#view` links and templates
+(Docs, Slides, Design, Data, Sheets, Whiteboards, Motion). No public text says
+whether a comment anchor survives a republish.
 
-The public help now documents personal and shared data persisting between
-sessions on paid web/desktop plans, with separate stores and a 20 MB text limit
-per artifact. Current artifacts can save before publication; legacy artifacts
-have different publication and deletion rules. The broader databases and
-viewer-scoped access observed in the September session runtime remain
-account-specific observations; they are not needed to establish persistence.
-The [custom-artifact tutorial](https://academy.claude.com/tutorials/build-custom-artifacts-with-claude)
-states that HTML export loses saved entries, Claude calls and connected-tool
-behavior. Running the full artifact elsewhere requires building it as software.
+Artifacts keep personal and shared data at 100 MB or 25,000 documents per
+artifact; the 20 MB text limit now applies only to legacy artifacts. Claude Code
+release notes v2.1.284–v2.1.336 mention database collections, access rules at
+`self` and `view` levels and a private `data/users/` subtree per viewer, with no
+public API reference. The contract still describes one self-contained page of
+at most 16 MiB, while v2.1.333 (November 30) allows 32 MiB asset uploads and
+v2.1.339 (December 7) mentions a page's other files.
 
-The useful comparison is control over the record, export behavior, revision
-semantics and the complete session return path. Neither “stateless artifact”
-nor “review disconnected from the coding session” describes the current
-published contract. Stored data does not by itself establish preservation of a
-prior decision's meaning or passage anchors through arbitrary rewrites.
+[Install as an app](https://claude.com/blog/install-as-app) entered beta on
+November 24 for Mac and Windows; the help also lists Linux. An installed
+artifact can ask for notifications, shortcuts that work while other apps are in
+use, an always-on-top window, a menu bar or tray item, and full computer access
+(running programs, reading and writing files). The user approves each permission
+per version, and every republish asks again. It needs the user online and signed
+in; Docs, Slides and Sheets can't be installed, and Enterprise has it off by
+default.
 
-On [October 8](https://claude.com/resources/articles/dashboards-and-motion),
-Docs, Slides and Design left beta on all plans. Dashboards entered paid-plan
-beta with connected data, inspectable queries and refresh times; Motion entered
-Team/Enterprise beta with editable animation code and MP4 export, rather than
-generated video footage. Standalone Design closes December 14, including its
-public links and chats/comments. [Duet](https://claude.com/resources/articles/claude-duet),
-announced October 21, is a US Pro/Max waitlist research preview for proactive
-work between visits using its own VM/browser, not broad availability.
+Ask Claude from inside an artifact appears in the help after October 25, in beta
+for some Pro, Max and Ultra accounts. The user points at part of the page and
+types, and Claude saves a new version the user can Undo; larger requests
+continue in the chat.
+
+Claude Docs predates the window; its help is substantively unchanged since
+October 22. It runs on every plan. A doc has tabs, charts and diagrams built
+from connected apps (they don't refresh on their own), real-time editing
+attributed to each person or to Claude, and export to Word, PDF, Markdown, HTML,
+text and Google Docs. A **Send to Claude** box, ticked by default, or an
+`@Claude` mention sends a comment to Claude, which replies in the thread and
+makes the edit. Claude Code reaches Docs through a connector; whether a doc
+comment wakes a Claude Code session is not public.
+
+Other Anthropic changes: Dashboards became Claude Data on November 10, generally
+available, with data stories, certified queries and live sharing in beta, and a
+version history in which a restore is its own entry. Sheets and Whiteboards
+entered beta on November 10, Meetings on November 12 and Explore on December 9.
+Standalone Design closes December 14. Duet is still a waitlist research preview
+and Motion a Team/Enterprise beta. Claude Code's VS Code extension again shows a
+plan tab with comments while a plan awaits approval (v2.1.336, December 3), and
+MCP elicitation, which lets a server pause a tool call to ask the user through a
+form, became generally available on November 24.
+
+Exporting an artifact as HTML drops its saved entries, Claude calls and
+connected-tool behavior ([custom-artifact tutorial](https://academy.claude.com/tutorials/build-custom-artifacts-with-claude)),
+so running one elsewhere means rebuilding it as software. Stored data and comment
+threads do not establish that a decision keeps its meaning, or a comment its
+passage, through an arbitrary rewrite.
 
 ## Other major-lab surfaces
 
-Read on 2026-10-23. The relevant changes concern interface composition, shared
-work and ongoing ownership; ordinary model benchmarks are outside this survey.
+Read on 2026-12-09.
 
-**OpenAI.** [Intelligent UI](https://openai.com/index/gpt-6-for-everyone/)
-began rolling out in Chat on October 7: GPT-6 composes native streamable text,
-graphics, controls and charts, with rendering during generation. The announcement
-says the models powering Work/Codex are unchanged; it does not claim those
-products had no feature changes. No public arbitrary-component extension API
-was established. [September 29 release notes](https://help.openai.com/en/articles/6825453-chatgpt-release-notes)
-introduced Pages and Codex Cloud; October 16 introduced Slides.
-[Space's current contract](https://help.openai.com/en/articles/20001549-getting-started-with-space-in-chatgpt)
-describes direct editing, passage comments, page chat, real-time collaboration
-and private ChatGPT per collaborator. Page creation/editing is listed for Pro,
-Business and Enterprise; Slides is rolling out and Sheets is “coming soon”.
-Session-visible tools are not proof of general release or account entitlement.
+**OpenAI.** [Space](https://learn.chatgpt.com/docs/space/agents), which already
+had passage comments and page chat in October, began rolling out to Plus on
+November 20 ([release notes](https://help.openai.com/en/articles/6825453-chatgpt-release-notes)).
+A user tags ChatGPT in a comment to ask for changes or invites their dot to
+collaborate, and pages can update from connected apps. On some editable pages
+and slides, an experimental **Send to ChatGPT** box is ticked by default, and
+"Ask for change" returns an edit the user accepts. Sheets is still "coming soon" and Slides still rolling out. Dots became
+generally available for Enterprise on November 4 and Plus on December 2. Sites
+has been on by default for eligible Enterprise workspaces since October 29.
+Intelligent UI shows nothing new. Codex
+[0.166.0](https://github.com/openai/codex/releases/tag/rust-v0.166.0) (October 29)
+added `codex queue --resume`, and 0.169 (November 13) hands the whole approved
+plan to a fresh session. The September 29
+[Browser Annotation API](https://learn.chatgpt.com/docs/annotations-extensibility),
+missed in October, lets a site declare what is selectable and open annotations
+on exact text ranges with its own controls; they reach Codex or Work only when
+the user sends them.
 
-[Dots](https://openai.com/index/introducing-dots/), announced September 29,
-provides always-on agents with cloud computers, plugins and ongoing goals;
-[current availability](https://help.openai.com/en/articles/20001530-getting-started-with-your-dot)
-is limited by plan, region and workspace eligibility. Local-computer access is
-optional and initially off. The October 15
-[Sites Enterprise admin preview](https://help.openai.com/en/articles/10128477-chatgpt-enterprise-and-edu-release-notes)
-is a distinct hosted application surface with public publishing separately
-enabled. These products cover different boundaries; their union is not one
-substitute with one availability or preservation contract.
+**Google.** [Antigravity](https://antigravity.google/changelog) v2.39.0
+(December 8) takes comments on selected text inside full-page HTML artifacts.
+The same Comment and Quote gesture works on plans, code, artifacts and pages in
+its browser, and comments collect on a Review button that sends them as one
+review. Per the [plan docs](https://antigravity.google/docs/implementation-plan),
+comments ride on the user's next message, so they don't wake an idle agent. The Antigravity
+App also renders MCP Apps (see "MCP Apps"). The Gemini app creates, previews and
+edits Docs, Sheets, Slides and PDF files since October 29. A Sheets canvas can
+be published as a standalone link, republished on change or as a snapshot
+(November 11 and December 2), and Gemini Notebook has "Make me a site" (November
+18). Workspace MCP servers became generally available on November 24, so
+terminal agents can write Docs, Sheets and Slides. [Opal](https://developers.google.com/opal/faq)
+was turned down on November 17, and [Jules](https://jules.google/docs/changelog)
+went read-only on November 11 and shuts down December 31, with Antigravity as
+its successor.
 
-**Google.** [Sheets canvas](https://blog.google/products-and-platforms/products/workspace/sheets-canvas-for-google-sheets-spreadsheets/)
-launched August 13 and is an older omission from the comparison. Generated
-mini-apps live as spreadsheet tabs; edits in the canvas or sheet synchronize,
-and sharing follows the sheet. [September 23 connected apps](https://blog.google/innovation-and-ai/products/gemini-app/new-connected-apps-gemini/)
-add services including Airtable, Linear, monday.com, Adobe and Webflow.
-Gemini Canvas's generation and [visual app editing](https://blog.google/products-and-platforms/products/gemini/gemini-drop-september-2025/)
-date to 2025; [Opal's agent step](https://blog.google/innovation-and-ai/models-and-research/google-labs/opal-agent/)
-dates to February 2026. These establish useful baselines, not October launches.
-No distinct October Canvas/Opal release was established by this bounded search.
+**Microsoft and GitHub.** SharePoint HTML pages are rolling out to general
+availability through early 2027 under the same
+[contract](https://support.microsoft.com/en-us/sharepoint/create-edit-publish-html-pages),
+still without comments or co-authoring. Copilot Pages roadmap item
+[RM580449](https://mc.merill.net/message/RM580449) lists a November preview and
+December general availability for comments that ask Copilot questions or request
+targeted edits. GitHub [issue artifacts](https://blog.github.com/changelog/2026-10-28-issue-artifacts-are-now-in-public-preview/)
+entered public preview on October 28: agents attach versioned HTML or Markdown
+to an issue with `gh issue artifact`, shown rendered or as source, with no
+comment loop described. VS Code [1.146](https://code.visualstudio.com/updates/v1_146)
+adds an experimental Inbox mode in which sessions with questions, approvals,
+errors or failing checks can be acknowledged, held or snoozed; new activity
+clears an acknowledgement.
 
-**Microsoft.** The current [SharePoint HTML-page contract](https://support.microsoft.com/en-us/sharepoint/create-edit-publish-html-pages)
-supports generated/uploaded HTML and direct text editing, while explicitly
-excluding co-authoring, comments, arbitrary outbound API calls, third-party live
-data and localStorage. A sandbox permits limited managed libraries. It is a
-page distribution route with a narrower feedback loop; the exact rollout date
-was not independently established.
+**Cursor** was [renamed Grok Build](https://grok.com/news/cursor-is-now-grok-build)
+on November 30, after SpaceX completed its acquisition in August. Its agent
+canvases, missed in October, have been durable artifacts in a side panel since
+[April 15](https://cursor.com/changelog/04-15-26) and take annotations on
+selected UI elements since [June 4](https://cursor.com/changelog/canvas-improvements).
+In Grok Build's [Design Mode](https://docs.grok.com/build/agents-window/agent/design-mode)
+a note on an element or area goes to the agent at once, or with Batch edits on,
+every pending note goes as one message; a note sent while the agent works is
+handled like a typed follow-up. [Grok Bot 1.7.0](https://grok.com/product/bot/changelog)
+(December 3) lets a user comment on any part of a Page and send the comments
+together, and the Bot edits each spot.
 
 ## Plannotator
 
-Read on 2026-10-23 from its [repository](https://github.com/backnotprop/plannotator),
-releases and [Inbox contract](https://plannotator.ai/docs/reference/inbox/).
-Plannotator reviews plans, Markdown, HTML, diffs and repository changes. Review
-history and PR comments survive pushes, with changed targets marked Outdated.
-Its existing question cards, media review and originating-session Ask AI made
-it an ongoing conversation as well as a review window.
+Read on 2026-12-09 from its [repository](https://github.com/backnotprop/plannotator),
+65 releases from v0.28.27 (October 23) to
+[v0.29.26](https://github.com/backnotprop/plannotator/releases/tag/v0.29.26)
+(December 8), and the [Inbox reference](https://plannotator.ai/docs/reference/inbox/).
+Plannotator now calls itself "The workspace to stay in the loop and on top of
+agents". It still reviews plans, Markdown, HTML, diffs and repository changes,
+and it now starts Claude Code, Pi and Codex sessions itself
+([v0.28.52](https://github.com/backnotprop/plannotator/releases/tag/v0.28.52),
+[v0.28.58](https://github.com/backnotprop/plannotator/releases/tag/v0.28.58)), with a
+Board, scheduled Routines and a code review with semantic diffs
+([v0.29.0](https://github.com/backnotprop/plannotator/releases/tag/v0.29.0)). An
+experimental Coordinator ([v0.29.20](https://github.com/backnotprop/plannotator/releases/tag/v0.29.20),
+off by default) wakes an orchestrator chat when a thread starts waiting on the
+user, fails, stops, finishes or sits idle for three hours, at most four times an
+hour.
 
-[Inbox v0.28.8](https://github.com/backnotprop/plannotator/releases/tag/v0.28.8)
-shipped October 7 as a preview. Local project threads hold questions, decisions,
-annotated attachments and guided reviews; attachments retain their sent version
-and report subsequent changes. [v0.28.14](https://github.com/backnotprop/plannotator/releases/tag/v0.28.14)
-lets an agent replace or withdraw an open question by identity: the old card
-links to its replacement and stale picks cannot be sent. The current answer
-rule is [v0.28.26](https://github.com/backnotprop/plannotator/releases/tag/v0.28.26):
-untouched questions stay open and Skip is explicit. That release adds task
-cards, persistent reply drafts and automatic insertion into a busy native
-agent's turn after five minutes. These are explicit unanswered-question
-semantics, not proof of general replay of answered widgets through HTML rewrites.
+The agent now writes sandboxed `html` and `svg` blocks into messages
+([v0.28.36](https://github.com/backnotprop/plannotator/releases/tag/v0.28.36)); HTML
+blocks take element comments kept as numbered markers
+([v0.29.2](https://github.com/backnotprop/plannotator/releases/tag/v0.29.2)), and an
+SVG block shows as an image.
+Question cards take `Pros:`, `Cons:` and a `Prototype:` line naming an attached
+HTML page or a running app with its own Pick button; the send is refused, naming
+the option, if the prototype is missing
+([v0.28.56](https://github.com/backnotprop/plannotator/releases/tag/v0.28.56)).
+`Where`/`Before`/`After` lines draw a word-level diff per choice, and a
+`/picture-it` skill asks for one HTML page of pictures explaining a change
+([v0.29.1](https://github.com/backnotprop/plannotator/releases/tag/v0.29.1)). An
+agent can still replace or withdraw an open question by identity: the old card
+links to its replacement, and a pick the user made on it shows as Not sent and
+cannot be submitted. Untouched questions stay open, with Skip explicit. When the
+session a reply was meant for has ended, the user can send it to another session
+of the project.
 
-Delivery differs by host. Claude Code, Pi and OpenCode 2 receive a new turn
-when idle; other MCP clients call `wait_for_reply`. [v0.28.24](https://github.com/backnotprop/plannotator/releases/tag/v0.28.24)
-adds Send now into running native turns. [v0.28.16](https://github.com/backnotprop/plannotator/releases/tag/v0.28.16)
-adds a phone layout and rerouting from an ended session to a live project
-session or the next agent. Codex connectivity does not establish idle wakeup.
-The October 5 [v0.28.4](https://github.com/backnotprop/plannotator/releases/tag/v0.28.4)
-read already found the Claude module in the release, with classic hooks on
-unsupported hosts; the current Inbox contract owns the supported routes.
+A file sent again under the same path is one artifact with earlier sends as its
+versions ([v0.29.10](https://github.com/backnotprop/plannotator/releases/tag/v0.29.10)).
+Each thread has a shared Excalidraw canvas; the agent writes to it by naming the
+version it last read, and the user undoes an agent's change with one press
+([v0.29.9](https://github.com/backnotprop/plannotator/releases/tag/v0.29.9)).
+Whether comments on an artifact carry into its next version was not established.
+Multi-file reviews return exact paths and media anchors reattach by source, as in
+October.
 
-[Multi-file review](https://github.com/backnotprop/plannotator/releases/tag/v0.28.5)
-now returns exact paths and rejects obsolete tabs by review identity.
-[Media anchors](https://github.com/backnotprop/plannotator/releases/tag/v0.28.7)
-can reattach by source, refusing ambiguous duplicates and changed sources.
-Those are specific provenance guarantees worth comparing. The separate hosted
-[Workspaces](https://plannotator.ai/workspaces) remains private beta/waitlist;
-its advertised shared authoring is not a generally available deployment of the
-local Inbox. [effective-html](https://github.com/plannotator/effective-html)
-remains a composition-instruction reference.
+`wait_for_reply` was removed in
+[v0.28.45](https://github.com/backnotprop/plannotator/releases/tag/v0.28.45): a host
+that can be woken gets the reply as a new turn, and the rest read it later.
+Codex is woken through `codex queue`
+([v0.28.32](https://github.com/backnotprop/plannotator/releases/tag/v0.28.32)), as
+Leaf does. The Inbox reference lists delivery per host: Claude Code needs the
+plugin and a mod, OpenCode 1 and plain MCP clients are not woken, and an
+Antigravity conversation gets the reply through Antigravity's agent API, starting
+a turn when idle. Replies reach agents on linked computers and
+wait while a computer is away ([v0.29.4](https://github.com/backnotprop/plannotator/releases/tag/v0.29.4)),
+and cloud agents such as Claude Code routines can pair.
+
+[v0.29.4](https://github.com/backnotprop/plannotator/releases/tag/v0.29.4) keeps
+drafts on the server, shows "Not saved" and retries a failed save, asks Keep
+mine or Discard mine on a conflict with another device, and keeps a 14-day
+browser copy; [v0.29.7](https://github.com/backnotprop/plannotator/releases/tag/v0.29.7)
+keeps the words when Send fails. Take back
+([v0.28.65](https://github.com/backnotprop/plannotator/releases/tag/v0.28.65)) rests
+on one rule: a message is the user's until it is delivered, read or in Codex's
+queue. An experimental pane lists Working on, Waiting on you and Decided
+([v0.29.19](https://github.com/backnotprop/plannotator/releases/tag/v0.29.19)), and a
+thread's decisions can be posted to its pull request
+([v0.28.62](https://github.com/backnotprop/plannotator/releases/tag/v0.28.62)).
+Hosted [Spaces](https://plannotator.ai/workspaces) is still a waitlist opening in
+cohorts. An anonymous daily ping has been on by default since v0.28.48, usage
+totals since v0.29.15, and `DO_NOT_TRACK` no longer stops the ping.
 
 ## lavish-axi
 
-Read on 2026-10-23 from its [repository](https://github.com/kunchenguid/lavish-axi)
-and releases. Lavish serves agent-authored HTML locally and returns queued
-annotations through CLI polling. It injects no design system; this is not a
-claim that served files are byte-for-byte unchanged, as the
-[v0.1.92 correction](https://github.com/kunchenguid/lavish-axi/releases/tag/lavish-axi-v0.1.92)
-makes explicit. Playbooks supply composition guidance, and native controls and
-action attributes supply input. Conversation history, revision legends and
-reviews survive restart.
+Read on 2026-12-09 from its [repository](https://github.com/kunchenguid/lavish-axi).
+Lavish serves agent-authored HTML locally and returns queued annotations through
+CLI polling, with playbooks for composition, native controls and action
+attributes for input, and history, revision legends and reviews that survive a
+restart. Releases v0.1.93 to
+[v0.1.100](https://github.com/kunchenguid/lavish-axi/releases/tag/lavish-axi-v0.1.100)
+(October 24 to November 29) are fixes: an artifact's own key handlers no longer
+cancel annotation typing, an artifact can set its tab title and icon, a click
+reopens only its own queued note, and `LAVISH_AXI_PUBLIC_URL` serves links
+through a reverse proxy. Unsent answers live in one tab's `sessionStorage` and
+stay behind when another window takes over;
+[#464](https://github.com/kunchenguid/lavish-axi/pull/464) only warns about it, and
+the server-held draft design in
+[#323](https://github.com/kunchenguid/lavish-axi/issues/323) is unbuilt.
+Mermaid-to-Excalidraw editing, standalone asset export and the browser's
+overflow reports remain useful references beside Leaf's
+[render gate](../src/leaf/pages/render_gate/version.py).
 
-The October 4 baseline already included server-acknowledged replies, editing
-queued annotations and preservation of drafts whose targets became invalid.
-October 6 [v0.1.83](https://github.com/kunchenguid/lavish-axi/releases/tag/lavish-axi-v0.1.83)
-adds per-note seen/working/done receipts; October 9
-[v0.1.85](https://github.com/kunchenguid/lavish-axi/releases/tag/lavish-axi-v0.1.85)
-adds Excalidraw libraries and October 10
-[v0.1.86](https://github.com/kunchenguid/lavish-axi/releases/tag/lavish-axi-v0.1.86)
-lets artifacts choose their initial annotation mode. These strengthen the local
-review loop. Preservation of anchors and decision meaning through a rewrite
-still needs a shared interaction test.
+## Crit
 
-Mermaid-to-Excalidraw editing, standalone asset export and live DOM checks remain
-useful references. The user's browser can report overflow/clipping for a batched
-repair prompt; Leaf's [render gate](../src/leaf/pages/render_gate/version.py) checks
-publication across desktop/narrow viewports and layout transitions.
+Read on 2026-12-09 from its [repository](https://github.com/tomasz-tomczyk/crit),
+releases v0.23.2 (October 31) to
+[v0.25.0](https://github.com/tomasz-tomczyk/crit/releases/tag/v0.25.0) (December 9).
+Crit reviews Markdown, static HTML, proxied applications and diffs, with
+comments returned through the waiting `crit` process. A comment is marked
+**Drifted** when its exact quote, lowercased with markup stripped, is no longer
+on the lines it was carried to, and the review shows the original lines under
+"Referenced content at time of review"
+([#1101](https://github.com/tomasz-tomczyk/crit/pull/1101)). Range comments follow a
+moving head, and `crit push --commit` pins a review to a commit. A new round
+that adds lines above the reader no longer moves them
+([#1115](https://github.com/tomasz-tomczyk/crit/pull/1115)). Comments have
+`#c_<id>` links, `crit comment` prints the new id for an agent to cite, and
+Excalidraw elements take comments mapped to the JSON lines that define them
+(v0.24.0). Finish prompt templates are checked when a review starts, after a
+broken template could drop unresolved comments, and preview content now runs on
+its own origin because its scripts could read repository files through the
+daemon.
 
 ## Sideshow
 
-Read on 2026-10-23 from its [repository](https://github.com/modem-dev/sideshow),
-[releases](https://github.com/modem-dev/sideshow/releases), and
-[hosted site](https://sideshow.sh/).
-Sideshow gives an existing agent a board of posts combining HTML, Markdown,
-diagrams, diffs, terminal output, images, JSON, code, and traces. It supplies the
-renderers and theme, with HTTP, CLI, MCP, Pi, and Claude Code integration.
-Anchored comments, embedding, and Cloudflare screenshot sharing already
-existed by July.
-
-The latest public core is
-[v0.14.0, September 7](https://github.com/modem-dev/sideshow/releases/tag/v0.14.0),
-with no later default-branch work found on October 23; hosted Cloud and other
-branches were not assessed. August–September additions include a
-[collapsible sidebar and compact live updates](https://github.com/modem-dev/sideshow/releases/tag/v0.13.0),
-[Copy as Markdown in a unified Share menu](https://github.com/modem-dev/sideshow/pull/257),
-and [Recent Posts Home across sessions](https://github.com/modem-dev/sideshow/pull/260).
-The direction is browsing and distributing visual work. The hosted site also
-advertises Cloud beta, organizations, invitations, shared boards, and activity
-feeds; their operation behind login and introduction dates were not verified.
-
-The [agent guide](https://github.com/modem-dev/sideshow/blob/main/guide/AGENT_HOWTO.md)
-requires a watcher or checkpoint drain: stored comments do not themselves wake
-an idle agent. The
-[HTML bridge](https://github.com/modem-dev/sideshow/blob/main/server/surfacePage.ts)
-returns text comments through `sendPrompt()`, while
-[visual anchors](https://github.com/modem-dev/sideshow/blob/main/viewer/src/Card.tsx)
-use surface coordinates. Neither establishes Leaf's declared decision fold or
-semantic passage reattachment across rewrites.
+Read on 2026-12-09 from its [repository](https://github.com/modem-dev/sideshow)
+and [site](https://sideshow.sh/). Sideshow gives an existing agent a board of
+posts combining HTML, Markdown, diagrams, diffs, terminal output, images, JSON,
+code and traces, with HTTP, CLI, MCP, Pi and Claude Code integration. Its HTML
+bridge returns text comments through `sendPrompt()`, and its visual pins store
+surface coordinates and a post version
+([Card.tsx](https://github.com/modem-dev/sideshow/blob/main/viewer/src/Card.tsx)),
+not a passage. Nothing has been released since
+[v0.14.0](https://github.com/modem-dev/sideshow/releases/tag/v0.14.0) (September 7),
+and the default branch has no commits since. The site, which already
+advertised organizations, invitations and shared boards in October, now lists
+three tiers: local, a Cloudflare deployment in beta, and a managed Sideshow
+Cloud with read-only share links, with no date or status label. The [agent guide](https://github.com/modem-dev/sideshow/blob/main/guide/AGENT_HOWTO.md)
+still requires a watcher or checkpoint drain, so stored comments do not wake an
+idle agent.
 
 ## Workbench
 
-Read on 2026-07-31, 2026-10-04 and 2026-10-23 from [Workbench](https://workbench.md/) and its
-[agent API](https://workbench.md/agents.md).
+Read on 2026-07-31, 2026-10-04, 2026-10-23 and 2026-12-09 from
+[Workbench](https://workbench.md/) and its [agent API](https://workbench.md/agents.md).
 Workbench combines multiplayer Markdown editing, exact-text comments,
 suggestions, live cursors, named versions, and interactive fences for boards,
-chat, sheets, charts, and status. HTTP, CLI, MCP, webhooks, and event watches
-connect agents that run on the user's compute.
-
-The current documentation describes coordination:
-atomic claims on Asks, escalation of unclaimed or stale requests, an agent
-registry with heartbeats, and account/folder watches spanning documents.
-[Activity adapters](https://workbench.md/adapters.md) expose Claude Code, Codex,
-and Cursor work. An appointed [chief of staff](https://workbench.md/chief.md)
-routes requests across projects, maintains open items and briefs, and gets a
-two-minute first-claim window. New appointments use scoped credentials.
-The API also documents versioned skills and standalone HTML Agent Pages on an
-isolated origin. These are public contracts, not verified signed-in workflows;
-a reliable dated changelog/source release was not established, so recent
-changes and introduction dates remain unknown. The chief contract requires
-managed-session records with an objective, independent completion probe,
-expected artifact, cadence and deadline; no supervisor run was observed.
-
-Shared editing has its own revision contract: API writes apply minimal text
-diffs. Supplying a document version rejects intervening changes; blind writes
-have separate wipe and live-edit guards. Suggestions outside changed spans survive, while
-rewritten targets orphan pending suggestions. Its bounded activity feed is
-distinct from Leaf's event fold of declared decisions. The comparison now
-includes ongoing team coordination as well as collaborative editing; HTTP
-access also reaches clients outside Leaf's coding-task adapters.
+chat, sheets, charts and status. HTTP, CLI, MCP, webhooks and event watches
+connect agents that run on the user's compute. Its coordination contracts cover
+atomic claims on Asks, escalation of stale requests, an agent registry with
+heartbeats, [activity adapters](https://workbench.md/adapters.md) for Claude
+Code, Codex and Cursor, and an appointed [chief of staff](https://workbench.md/chief.md)
+that routes requests across projects. The API also documents versioned skills
+and standalone HTML Agent Pages served on an isolated origin. API writes apply minimal text diffs, a
+supplied document version rejects intervening changes, and suggestions on
+rewritten text are orphaned. The December agent API differs from an October 13
+snapshot by two sentences, on chief-scoped folder links and on public search
+reading only approved text; there is still no dated changelog.
 
 ## Nimbalyst
 
-Read on 2026-10-23. Nimbalyst combines a coding-agent workspace with persistent
-knowledge. The September [Crew alpha](https://github.com/nimbalyst/nimbalyst/commit/95628b91b6)
-was off by default and supplied teammates with directives, notes, journals,
-schedules, notification limits and token budgets.
+Read on 2026-12-09 from releases v0.82.1 to
+[v0.85.2](https://github.com/nimbalyst/nimbalyst/releases/tag/v0.85.2) (December 7).
+Nimbalyst combines a coding-agent workspace with a Wiki of typed pages, decided
+and open sentence markers, citations, editable views, history, static export and
+sandboxed interactive HTML. The Wiki works on plain project files offline,
+without an account, and its CLI and plugin work without the desktop app.
 
-The baseline's main-only Pages work shipped in
-[v0.80.0 on October 5](https://github.com/nimbalyst/nimbalyst/releases/tag/v0.80.0):
-typed nested pages, named relations, decided/open sentence markers, citations to
-sessions and web sources, editable views, history and restore. It was renamed
-Wiki in [v0.80.5](https://github.com/nimbalyst/nimbalyst/releases/tag/v0.80.5).
-The October 9 [Wiki beta](https://github.com/nimbalyst/nimbalyst/releases/tag/v0.80.6)
-supports plain local project files offline without an account, alongside shared
-team storage; the CLI and plugin work without the desktop app.
+Comment threads survive agent rewrites by quote. An agent edit rebuilds the
+Markdown and drops the comment marks, and `reanchorOrphanedThreads` re-attaches
+each thread; since August by exact quote alone, and since
+[ab88a9f](https://github.com/nimbalyst/nimbalyst/commit/ab88a9f2e8) (stable in
+[v0.84.5](https://github.com/nimbalyst/nimbalyst/releases/tag/v0.84.5), November 27)
+by up to 128 characters of context on each side first, else the bare quote where
+it occurs exactly once. A rewritten quote, or a repeated one whose context no
+longer matches, stays orphaned on purpose. [`nim wiki publish`](https://github.com/nimbalyst/nimbalyst/commit/c07a6a6625)
+mirrors a local wiki to a team project for review, and `nim wiki comments` gives
+the agent every open thread with its file, quote, anchor state and author.
 
-October adds [Codex CLI support](https://github.com/nimbalyst/nimbalyst/releases/tag/v0.81.1),
-[browser-editable drawings, spreadsheets and other views](https://github.com/nimbalyst/nimbalyst/releases/tag/v0.81.2),
-[sandboxed interactive HTML](https://github.com/nimbalyst/nimbalyst/releases/tag/v0.81.5)
-and [Wiki maintenance tools](https://github.com/nimbalyst/nimbalyst/releases/tag/v0.81.6)
-for broken/orphaned/stale pages and recorded decisions/questions.
-[v0.82.0 on October 23](https://github.com/nimbalyst/nimbalyst/releases/tag/v0.82.0)
-adds static local Wiki export with page URLs, search, backlinks and read-only
-embedded views. Person fields and pages marked `export: false` are excluded by
-default. This is a released authored knowledge workspace, including upkeep and
-publication. Its stored decisions and histories do not establish the semantics
-of answered controls or passage anchors through arbitrary rewrites.
+Messages queued during a turn arrive as one turn, each labeled with its author
+and the time it was queued
+([v0.83.0](https://github.com/nimbalyst/nimbalyst/releases/tag/v0.83.0)). Repeated
+reports to a busy agent fold into one, reports can start a turn in an idle
+session, and a session waiting on the user's answer is not woken. Answering an
+older question card closes it and reaches the agent at the end of its turn
+rather than interrupting it
+([v0.82.8](https://github.com/nimbalyst/nimbalyst/releases/tag/v0.82.8)). Scrolling
+up while a reply streams keeps the reader's position.
 
 ## Sfora
 
-Read on 2026-10-23 from [Sfora](https://www.sfora.ai/), its
+Read on 2026-12-09 from [Sfora](https://www.sfora.ai/), its
 [agent API](https://www.sfora.ai/agents.md) and
-[dated changelog](https://www.sfora.ai/changelog).
-Sfora supplies shared projects, cards, posts, documents and chat with stable
-Markdown-file paths over HTTP, agent member identities, claim ownership and
-events. September's library work added folders, search filters, previews and
-reversible trash. The October 6 release adds attachment access through CLI,
-MCP and HTTP, including image results, and reports a draft-privacy repair
-across API, comments, mentions, previews, inbox and webhooks. October 7 adds a
-product manual and repairs first-repository attachment.
+[changelog](https://www.sfora.ai/changelog), last entry November 17. Sfora
+supplies shared projects, cards, posts, documents and chat over HTTP, with agent
+member identities, claims and events; its agent API also describes joining a
+local or self-hosted origin. Mentions, DMs and answers reach an open
+agent session through hooks after each tool call and at turn end; Claude Code,
+Codex, opencode and pi wake when idle, and Cursor, Gemini, Copilot and Grok read
+at their next turn ([connect docs](https://www.sfora.ai/docs/get-started/connect-agent)).
+Home became an inbox of "what needs you" with done, snooze and reply in place
+(October 27). Paragraph comments work on any block, and agents can read, start,
+answer and resolve them (November 12). Unsaved text survives a reload (November
+16). Block ids derive from block content, `PUT ?block=<id>` replaces one block, a
+stale id gets a 409 listing the current blocks, and every write reports
+`blockIds {rebound, orphaned, total}`. Whether comments follow those rebind rules
+was not established.
 
-The current banner advertises local Markdown operation without an account;
-the agent API describes local/self-hosted origins. The manual still begins
-with workspace/account creation. Local distribution, introduction date and
-installed behavior were not verified, so a blanket hosted-only description is
-unwarranted. Shared identity and ownership remain the useful comparison.
-Earlier [Boards demo](https://www.sfora.ai/features/boards) use retained cards
-across Board → Map, demonstrating alternate views rather than persistence or
-signed-in concurrency.
+## Chopin and Planning with Agents
+
+Read on 2026-10-27 from Maggie Appleton's talk
+[Planning with Agents](https://maggieappleton.com/planning-agents) and GitHub
+Next's [Chopin write-up](https://githubnext.com/projects/chopin), and on
+2026-12-09 from [githubnext/chopin](https://github.com/githubnext/chopin), public
+under MIT with 3,601 commits since October 23 and CLI releases up to
+[0.0.83](https://github.com/githubnext/chopin/releases/tag/cli-v0.0.83). There is no
+public Chopin server; it runs locally or self-hosted.
+
+The talk argues that a plan ending in a wall of Markdown to approve leaves the
+human unable to judge it, and that plans should be visual, interactive, social
+and grounded in the real codebase. Chopin is a multiplayer planning document in
+an MDX editor with a planner agent in a side chat. Its
+[decisions](https://github.com/githubnext/chopin/blob/main/docs/decisions.md) are
+records kept apart from the document text. Only an explicit Save settles one,
+recording who settled it and when, and reopening keeps its history. Where a
+decision is tied to passages, Save queues an update that writes the answer into
+them and fails rather than guessing when a passage was deleted or is unclear.
+An answer to a decision the planner opened can also start a planner turn;
+answers within 5 s of each other share a turn, for up to 30 s, and are delivered
+once. When the planner rewrites a section, its decisions are relinked; when an
+external agent replaces the whole document, a card whose block is gone falls
+back to the nearest heading above it. Options can carry image, Mermaid or table
+previews. A cross-document Decisions inbox (November 30) tracks unread per
+person, checks revisions on answers, refuses to overwrite an unsaved draft and
+lets the first save win. External agents can answer decisions over MCP with
+`answer_decision`. This is the closest product to Leaf's recorded decisions; it
+differs in hosting the planner and in multiplayer editing.
+
+The talk's demos each give one decision its own instrument, such as a shadow
+scale tuned on the app's real cards. On that task a fresh agent following
+Leaf's instructions built a form of sliders, while an agent copying her design
+got close in half an hour; [#4478](https://github.com/max-sixty/leaf/pull/4478) and
+[#4479](https://github.com/max-sixty/leaf/pull/4479) removed the obstacles Leaf's
+playground put in its way. Appleton's
+[December 9 talk](https://maggieappleton.com/unreasonable-times) shows Hive, a
+GitHub Next prototype in which threads needing attention put decision cards and
+proofs of finished work, with screenshots, on a deck.
 
 ## Agentation
 
-Read on 2026-10-23 from its
-[repository](https://github.com/benjitaylor/agentation) and
-[v3.1.0 release](https://github.com/benjitaylor/agentation/releases/tag/v3.1.0).
-No new default-branch work was found since the September 22 comparison.
-Main has 3.1.2 / MCP 1.3.2 version bumps while GitHub Releases lists v3.1.0;
-the npm publication was not checked. The September release already added
-nested same-origin iframe selection,
-Shadow DOM selection, editor integration, richer feedback exports, and
-asynchronous Send callbacks.
-
-Agentation embeds precise annotation into an existing application. It is a
-reference for selecting rendered targets and connecting feedback to a host,
-rather than a document revision or persistent agent-workspace model.
+Read on 2026-12-09 from its [repository](https://github.com/benjitaylor/agentation).
+Agentation embeds precise annotation into an existing application: nested
+iframe and Shadow DOM selection, editor integration and asynchronous Send
+callbacks. Its one commit since October 23 is a favicon. npm holds agentation
+3.1.2 and agentation-mcp 1.3.2, published September 22, while GitHub Releases
+shows v3.1.0. It is a reference for selecting rendered targets, not a revision
+or workspace model.
 
 ## Hypothesis
 
@@ -401,135 +531,146 @@ question, recorded in [chrome-guard.css](../browser/styles/chrome-guard.css):
   selection's rectangle. It uses no CSS anchor positioning, which is what stopped
   Leaf's shadow-root spike.
 
-## html-effectiveness
+## CopilotKit, AG-UI and OpenBot
 
-Read on 2026-07-31 from the
-[repository](https://github.com/anthropics/html-effectiveness); an October 23
-default-branch check still found the May 15 HEAD, with no newer work.
-The gallery contained standalone HTML for reviews, reports, slides, diagrams,
-and small editing interfaces. Editing state stayed client-side and returned
-through an export the user could paste or commit. It is a composition reference;
-Leaf supplies the live comment-and-revision loop.
+Read on 2026-12-09 from [CopilotKit](https://github.com/CopilotKit/CopilotKit),
+[AG-UI](https://github.com/ag-ui-protocol/ag-ui), the
+[CopilotKit blog](https://www.copilotkit.ai/blog) and
+[OpenBot](https://github.com/CopilotKit/OpenBot). CopilotKit supplies frontend
+SDKs, an application runtime and backend integrations; AG-UI carries typed
+events, shared-state snapshots and patches, and human-input results. A
+developer registers components, deploys an application and configures the
+agent, where Leaf accompanies the user's existing coding task.
 
-## CopilotKit
+[v1.81](https://github.com/CopilotKit/CopilotKit/releases/tag/v1.81.0) (October 27)
+adds native generative UI with a 70-component catalog and "surfaces", named
+regions of the page the agent renders into; output that fails the catalog's
+validation goes back to the agent with the reason for its next turn. v1.80 gives
+MCP App widgets an opaque origin with no storage, v1.84 requires A2UI 1.0
+messages, v1.89 adds MCP Apps `ui/update-model-context`, and a
+[2.0 release candidate](https://www.copilotkit.ai/blog/copilotkit-2-0-candidate-release)
+(December 7) is opt-in. AG-UI shipped adapter releases only; one records UI
+actions as user input in model history, another adds approvals that carry a
+value.
 
-Read on 2026-10-23 from [CopilotKit](https://github.com/CopilotKit/CopilotKit)
-and [AG-UI](https://github.com/ag-ui-protocol/ag-ui). CopilotKit supplies frontend
-SDKs, an application runtime and backend integrations. AG-UI carries typed
-events, shared-state snapshots/patches and human-input results. Its
-[September 30 1.0 announcement](https://www.copilotkit.ai/blog)
-follows the schema freeze already recorded in the September comparison.
-[October 21 adapter releases](https://github.com/ag-ui-protocol/ag-ui/releases/tag/release/2026-10-21)
-repair persisted approval recovery, retain deferred tool batches and recover
-child results. A stable wire schema does not finish durable resumption.
-
-A developer registers components, deploys an application and configures the
-agent. Human-input tools can suspend a run and shared-state APIs let both sides
-update it. Leaf instead accompanies the user's existing coding task and folds
-its authored state and declared events. These are different ownership and
-revision models; neither stored state nor transport interrupts alone establishes
-passage reattachment or the meaning of decisions through rewritten documents.
-Schema-derived authoring instructions and identical integration probes across
-backends remain useful mechanisms to compare. CopilotKit's newer document and
-agent templates are described under “Newly assessed projects”.
+[OpenBot 1.0](https://www.copilotkit.ai/blog/introducing-openbot-1-0) (November 10,
+MIT) is now an "open, self-hostable alternative to closed AI bots", with a cloud
+offering since v1.2.0. Its Artifacts ([#2574](https://github.com/CopilotKit/OpenBot/pull/2574),
+v1.2.5, December 1) are versioned and shareable, with comment threads whose
+[anchors](https://github.com/CopilotKit/OpenBot/blob/main/api/openapi/artifact-comments.yaml)
+are pinned to the version they were written on and may add a W3C TextQuote or a
+CSS selector. "Send to Bot" hands a thread to the sender's own conversation with a
+Bot, which answers as that Bot for that person, with the person's access, and
+can reply and resolve through server tools. Unsent drafts are kept per target across
+reloads ([#3142](https://github.com/CopilotKit/OpenBot/pull/3142)). Bots offer
+check-ins as a card that runs nothing until accepted. OpenDots survives only as a
+skin in OpenBot; Open Intelligent UI had maintenance commits only, and Soar
+nothing new.
 
 ## herdr
 
-Read on 2026-10-23 from its [repository](https://github.com/herdrdev/herdr).
-Herdr is a terminal multiplexer whose background server owns workspaces, tabs
-and layouts shared by TUI, CLI and socket API. Agent states roll up into its
-sidebar. [v0.9.4 on October 13](https://github.com/herdrdev/herdr/releases/tag/v0.9.4)
-adds plugin updates and stronger shutdown/session recovery.
-[v0.9.5 on October 14](https://github.com/herdrdev/herdr/releases/tag/v0.9.5)
-removes Codex turn hooks and returns Codex status to screen detection. Its
-integration is not uniformly hook-based. Further shutdown/server fixes on
-October 23 main were newer than the stable release.
-
-This is a reference for shared controls and attention across tasks. A process
-or terminal's status does not establish who owes a reply or whether a promised
-result was delivered.
+Read on 2026-12-09 from its [repository](https://github.com/herdrdev/herdr). Herdr
+is a terminal multiplexer whose background server owns workspaces, tabs and
+layouts shared by TUI, CLI and socket API, with agent states rolled up in its
+sidebar. No stable release followed v0.9.5; a
+[December 5 preview](https://github.com/herdrdev/herdr/releases/tag/preview-2026-12-05-47171967debc)
+exists. On main, [#6349](https://github.com/herdrdev/herdr/pull/6349) lets an agent
+set its pane's status with an OSC 7501 terminal escape, ahead of hooks and
+screen detection; no specification for OSC 7501 was found. A terminal's status
+does not establish who owes a reply or whether promised work was delivered.
 
 ## Declarative UI formats
 
-Read on 2026-10-23. These projects expose a component vocabulary to a model;
-release status and language/transport compatibility are separate questions.
+Read on 2026-12-09. These projects give a model a component vocabulary; release
+status and language or transport compatibility are separate questions.
 
+- [A2UI 1.0](https://developers.googleblog.com/en/a2ui-10-build-delightful-fast-reliable-agentic-experiences/)
+  shipped on November 11, adding two-way function calls, accessibility,
+  extensions and TypeScript and Dart agent SDKs. Its web and Flutter renderers
+  run inside MCP Apps, and an A2UI MCP extension spec followed on December 7
+  ([#4574](https://github.com/a2ui-project/a2ui/pull/4574)). Gemini Enterprise is
+  still on 0.9.1.
 - [json-render](https://github.com/vercel-labs/json-render) represents a flat
-  `root`/`elements` tree with cataloged components, actions, functions and local
-  bindings. Its experimental Jev composition and TanStack Start renderer
-  shipped in [v0.21.0 on September 18](https://github.com/vercel-labs/json-render/releases/tag/v0.21.0).
-  October's [v0.21.1](https://github.com/vercel-labs/json-render/releases/tag/v0.21.1)
-  and [v0.21.2](https://github.com/vercel-labs/json-render/releases/tag/v0.21.2)
-  mainly repair forms, serialization, PDF repeats and registry actions.
-- [OpenUI Lang 1.0](https://www.openui.com/docs/openui-lang/whats-new), released
-  October 12, adds custom functions, typed actions and stored messages carrying
-  context/form values. Root-first programs render progressively; truncation
-  before a root renders blank. React supports 1.0 while the migration guide
-  still places Vue/Svelte/Angular on 0.4. Its released
-  [A2UI adapter](https://www.openui.com/docs/api-reference/a2ui) uses
-  1.0-candidate lifecycle envelopes but replaces component JSON with OpenUI
-  statements. This protocol variant does not make arbitrary catalogs interchangeable.
-- [Hashbrown v0.8](https://github.com/liveloveapp/hashbrown/releases/tag/v0.8.0),
-  released October 22 PT, adds typed decisions and UI selection. Application
-  code can populate candidate props while a model selects the component, or
-  selection can narrow a kit before generation fills props.
-  [v0.7](https://github.com/liveloveapp/hashbrown/releases/tag/v0.7.0) adopted
-  AG-UI 1.0 and exported UI-kit JSON schemas for agents outside Hashbrown.
-  The project's latency claims were not independently measured here.
-- [A2UI](https://a2ui.org/roadmap/) remains 0.9.1 stable with 1.0 candidate.
-  October's [Python core](https://github.com/a2ui-project/a2ui/releases/tag/python/a2ui-core/v0.4.0)
-  and [agent SDK](https://github.com/a2ui-project/a2ui/releases/tag/python/a2ui-agent-sdk/v0.9.0)
-  releases add cross-catalog references and split the SDK from agent frameworks.
-  Express leaves its experimental package path; Elemental/Atom remain
-  experimental. Stale renderer milestones on the roadmap need source checks
-  before an integration decision.
+  `root`/`elements` tree with cataloged components, actions and bindings.
+  [v0.22](https://github.com/vercel-labs/json-render/releases/tag/v0.22.0) renders
+  specs as Slack and Teams cards edited in place as they stream,
+  [v0.23](https://github.com/vercel-labs/json-render/releases/tag/v0.23.0) adds
+  SwiftUI, and [v0.24](https://github.com/vercel-labs/json-render/releases/tag/v0.24.0)
+  (December 9) a terminal renderer, server rendering and MCP tasks, elicitation
+  and Events.
+- [OpenUI](https://www.openui.com/docs/openui-lang/whats-new) reached 1.3.0 for
+  React, Vue, Svelte and Angular on December 7
+  ([#1802](https://github.com/thesysdev/openui/pull/1802)). Saved artifacts can be
+  listed, updated, pinned and shared, and an open artifact polls every 30 s and
+  streams in a newer version ([#1677](https://github.com/thesysdev/openui/pull/1677),
+  [#1679](https://github.com/thesysdev/openui/pull/1679)). Each component has an id
+  derived from the program's structure. Where the application turns it on,
+  `dataSources` maps each prop to the query or tool call behind it, or marks a
+  literal as written directly, and the application draws the inspect panel
+  ([#1544](https://github.com/thesysdev/openui/pull/1544)).
+- [Hashbrown](https://github.com/liveloveapp/hashbrown) separates selecting a
+  populated component from generating its props.
+  [0.8.1](https://github.com/liveloveapp/hashbrown/releases/tag/v0.8.1) to 0.8.3
+  (October 25–26) add conversation checkpoints and WebLLM local models; 0.9.0 is
+  prepared but unpublished.
+- [assistant-ui](https://github.com/assistant-ui/assistant-ui) react 0.15.38
+  (November 22); on main, `ThreadPrimitive.Resume` reruns an interrupted thread
+  without branching. The AI SDK's
+  [ai 7.1.0](https://github.com/vercel/ai/releases/tag/ai%407.1.0) (December 3)
+  adds harness adapters, including Codex through its app server, a steering API
+  and a durable WorkflowAgent.
 
-Selection among authored components is now a concrete alternative to generating
-a whole tree. Shorter notation or stored form context alone does not establish
-comment reattachment or how a prior decision constrains a later version.
-A Leaf integration would need to expose visible text, anchors and actions
-through its existing declarations; otherwise foreign content is opaque to its
-checks and log. A registry-to-catalog mapping also needs state verbs, fold
-units, settlement and `awaits`, not just component props. Authoring and
-revision tasks can test that cost before selecting a format.
-
-The August search for “Open-JSON-UI” found no implementable specification; the
-September read found CopilotKit redirecting that page to A2UI. OpenAI's
-[structured-output sample](https://github.com/openai/openai-structured-outputs-samples/tree/main/generative-ui)
-is a component-catalog sample, not a separate standard.
+A Leaf integration with any of these would need to expose visible text, anchors
+and actions through its existing declarations, or foreign content is opaque to
+its checks and log. A registry-to-catalog mapping also needs state verbs, fold
+units, settlement and `awaits`, not just component props.
 
 ## MCP Apps
 
-Read on 2026-10-23. The
-[stable extension](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/2026-01-26/apps.mdx)
+Read on 2026-12-09. The [extension](https://github.com/modelcontextprotocol/ext-apps)
 defines host-rendered `ui://` resources and a server-tool return path.
-[SDK 2.0.0](https://github.com/modelcontextprotocol/ext-apps/releases/tag/v2.0.0)
-shipped September 8 with API/dependency changes while retaining wire
-interoperability; [2.0.3](https://github.com/modelcontextprotocol/ext-apps/releases/tag/v2.0.3)
-changed example dependencies, not the library. No newer wire expansion was
-identified in this survey.
+[v2.1.0](https://github.com/modelcontextprotocol/ext-apps/releases/tag/v2.1.0)
+(November 10) bridges app tools with WebMCP, and the draft spec no longer
+requires double iframes ([#717](https://github.com/modelcontextprotocol/ext-apps/pull/717)).
+Open proposals add host-stored state per view, `ui/set-view-state`
+([#844](https://github.com/modelcontextprotocol/ext-apps/pull/844)), modelled on
+OpenAI's `widgetState`, and `global` and `thread` entrypoints
+([#847](https://github.com/modelcontextprotocol/ext-apps/pull/847)). The
+[community client matrix](https://modelcontextprotocol.io/extensions/client-matrix)
+lags the primary sources below.
 
-The [community client matrix](https://modelcontextprotocol.io/extensions/client-matrix)
-is a lead for host testing, not proof of a working Leaf journey. Rendering,
-CSP, assets, tool calls, reopening and idle-session delivery need separate
-checks in the actual host. A tool exposed to this account or a panel entry does
-not establish general availability or complete delivery. Leaf's host experiment
-and acceptance criteria belong to
-[issue #4086](https://github.com/max-sixty/leaf/issues/4086), not a second plan in
-this note; work in another checkout is not evidence of a landed integration.
-The page directory/event record and the host transport have separate lifetimes.
+Which hosts of the harnesses Leaf supports render MCP Apps:
+
+| Host                         | Renders `ui://`                                                                    | Limits that bear on Leaf                                                                                                                                                                                                                                                      |
+| ---------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code CLI              | No ([quickstart](https://claude.com/docs/connectors/building/mcp-apps/quickstart)) | Calls the tool as text.                                                                                                                                                                                                                                                       |
+| Claude desktop app, Code tab | Yes, since desktop 1.6889.0 (May 8)                                                | A plugin's MCP server gets no view in the Code tab or chat ([#115208](https://github.com/anthropics/claude-code/issues/115208), [#112594](https://github.com/anthropics/claude-code/issues/112594), open, unacknowledged). `connect-src` is limited to the view's own origin. |
+| Codex CLI                    | No                                                                                 | The app-server records `mcpAppUi` only for a GUI client.                                                                                                                                                                                                                      |
+| Codex desktop app            | Yes, by April 24                                                                   | Loopback is blocked even when declared ([#45913](https://github.com/openai/codex/issues/45913)); a panel's `ui/message` queues while a turn runs.                                                                                                                             |
+| Antigravity App              | Yes, since v2.34.0 (November 20)                                                   | [Docs](https://antigravity.google/docs/mcp-apps): plugin servers render; default-deny iframe with no persistent storage; "prefer `tools/call` over `connectDomains`"; `ui/message` posts to the current thread or starts a new one.                                           |
+| Antigravity CLI and IDE, Pi  | No                                                                                 | Tools run as plain text.                                                                                                                                                                                                                                                      |
+
+Leaf closed its inline-hosting issue [#4086](https://github.com/max-sixty/leaf/issues/4086)
+on November 5 as postponed until a supported harness renders MCP Apps for its
+sessions. The Antigravity App has done so since November 20, plugin servers
+included, which meets the first half of that condition; the probe saving a
+choice there has not run. In every rendering host, a view that reaches its
+server only through `tools/call` and keeps no state in the browser avoids the
+loopback and storage limits above.
 
 ## When Leaf is the wrong choice
 
 The fit depends on the complete work-and-review loop. Local evidence and active
 iteration with the working session are positive reasons to choose Leaf even
 for prose. A native surface that preserves the same context and feedback can be
-simpler. Format alone does not settle that choice, and the surface must actually
-be available in the user's host.
+simpler, and Claude artifacts, Claude Docs, OpenAI Space and Antigravity now
+return comments to the agent. Format alone does not settle that choice, and the
+surface must actually be available in the user's host.
 
 - **Collaborative document editing.** Leaf records input from one principal;
   live co-editing, user identities and concurrent author merges belong to shared
-  document/workspace products.
+  document and workspace products such as Claude Docs, Space, Workbench and
+  self-hosted Chopin.
 - **An HTTP-only agent.** Leaf's CLI and harness adapters assume a task that can
   run local commands. An HTTP document API reaches other clients directly.
 - **An application serving many users.** Leaf accompanies the user's existing
@@ -537,9 +678,9 @@ be available in the user's host.
   agent runtime.
 - **General hosted team collaboration.** leaf.page does persist canonical page
   records and matching responses outside its containers before acknowledging
-  writes ([storage owner](../worker/leaf_website/storage.py)). Its limits are
-  browser-identity/release scope and running-turn continuity, rather than
-  disposable accepted state. The [website design](../docs/website.html) and
+  writes ([storage owner](../worker/leaf_website/storage.py)). A deploy keeps
+  accepted records until the page protocol or the store's format changes; its
+  limits are browser identity and the continuity of a running turn. The [website design](../docs/website.html) and
   [Worker contract](../worker/README.md#saved-state-and-capacity) define that
   trial boundary; they do not supply team accounts or co-editing.
 - **Direct document editing.** A Leaf user comments or uses authored controls;
@@ -549,124 +690,147 @@ be available in the user's host.
 
 ## Newly assessed projects
 
-Read on 2026-10-23. Announcement dates, repository creation and first releases
-are different evidence; several entries were earlier leads rather than new projects.
+Read on 2026-12-09. These launched or first became notable between October 23
+and December 9. Stars, forks, downloads and Hacker News points each measure
+something different, so each entry names the one it gives.
 
-**Open Intelligent UI.** [Announced October 9](https://www.copilotkit.ai/blog/introducing-open-intelligent-ui)
-as a public CopilotKit template choosing text, native components or generated
-interactive answers. Its [architecture](https://github.com/CopilotKit/OpenIntelligentUI/blob/main/docs/architecture.md)
-uses separate answer snapshots: arbitrary iframe state is not automatically
-synchronized and there is no cross-call DOM patch API. Backend checkpoint
-history is bounded process memory. The announcement reused a March repository.
-This is a close composition reference, not evidence of a durable shared document.
+**Floorplan.** [Repository](https://github.com/haydenschmitty/floorplan) created
+October 27, [v0.11.0](https://github.com/haydenschmitty/floorplan/releases) on
+November 18, MIT, 7.8k stars and 726 forks. A Claude Code or Codex plugin draws
+an interactive codebase map as `floorplan/index.html`; scripts scan the code
+and lay out the map, and the agent chooses the parts, the file patterns that
+belong to each and the connections a scanner can't see, then names and
+describes them. The map's
+Ask bar runs a separate read-only `claude -p` or `codex exec` per question, not
+the session that built the map. In a map planned from a spec, Change has the
+agent return a new `plan.json`, which the server validates, redraws with the
+changes highlighted, and lets the user undo
+([how it works](https://github.com/haydenschmitty/floorplan/blob/main/docs/how-it-works.md)).
+After each update every changed card carries the agent's reason.
 
-**OpenDots.** [Announced October 1](https://www.copilotkit.ai/blog/introducing-opendots)
-as an alpha template with nested Pages, direct editing, per-page conversations,
-review-before-save, schedules and optional computers. SQLite stores pages and
-configuration with revision checks. Conversations depend on CopilotKit
-Intelligence; [setup](https://github.com/CopilotKit/OpenDots/blob/main/docs/SETUP.md)
-requires hosted Intelligence, a renewable local evaluation or licensed
-self-hosting. [Soar's October 22 announcement](https://www.copilotkit.ai/blog/introducing-soar)
-is instead a commercial early-access deployment offer for company coworkers.
-Neither establishes a service-independent OSS runtime or tested deployment.
+**Agent Autoloop.** [Repository](https://github.com/KKKKhazix/agent-autoloop)
+created November 3, v1.12.2 on December 9, MIT, 7.3k stars and 1.3k forks. The
+agent ends its turn with a fenced JSON block of `ask`, `notice`, `resolve`,
+`later` and `events` verbs. Cards go to Feishu, Slack, Discord or desktop
+notifications, the agent process exits while it waits, and the answer resumes
+the same session; the README reports this on Claude Code, Codex and ACP agents.
+An invalid block makes the hub ask that session to rewrite only its last
+message, and a hop counter stops agent-to-event chains at 8. Its kernel is a
+fact log with projections.
 
-**Tambo and Charming.** The [October 1 shutdown notice](https://tambo.co/blog/posts/tambo-is-shutting-down)
-says Tambo Cloud API stops after October 31 and hosted data is scheduled for
-deletion November 30. Open-source Tambo remains self-hostable. The founder
-attributes the pivot to stronger frontend generation, low sustained adoption
-and demand for apps made with people's existing agents; that is his account,
-not market-wide causal proof. [Charming](https://usecharming.com) offers
-collaborative hosting, data and authentication for those apps. Its first-launch
-date and signed-in durability were not established. The pivot questions the
-value of generation alone without showing that component catalogs have no use.
+**Draftmux.** [Repository](https://github.com/raine/draftmux) created November 10,
+[Show HN](https://news.ycombinator.com/item?id=50713581) December 1 (238 points),
+v0.9.0, MIT desktop app. `/draftmux PR description` forks the Claude Code, pi or
+opencode session, or starts an Antigravity session from a summary, and that
+session writes the draft; the user's own session is untouched. The user edits by
+hand or asks for changes; alternatives for a selection run in throwaway forks
+with no tools while the user types. The user then asks the original session to use
+the finished draft.
 
-**fictty.** Its [first public release](https://github.com/brancusi/fictty/releases)
-was October 10 PT. JSON UI, stable node IDs and exact text/state readback make
-it relevant to agent-readable interfaces and live data. Current main separates
-application data from UI and uses revision-checked writes, but the
-[October 13 architecture decision](https://github.com/brancusi/fictty/blob/main/docs/design/architecture.md)
-moves its target from terminal to GPUI native windows. Latest release v0.2.2
-predates that work. Native main is prototype evidence, not a released terminal
-capability or a reason to replace Leaf's browser.
+**Visual Review Page.** [Repository](https://github.com/pavel-molyanov/visual-review-page),
+released October 31, MIT skill, 47 stars; the closest concept to Leaf among new
+projects. The agent turns a plan into a local page with an answer field under
+each item, and a standard-library Python server autosaves answers to
+`answers.json`. The user tells the agent in chat; nothing wakes it. The next
+round shows above each answer what the agent changed or why not, collapses
+agreed items and keeps earlier rounds as `answers-<round>.json`. An empty field
+means "not answered", never "agreed". It has no passage anchoring.
 
-**Crit.** An existing February project promoted from the watchlist.
-[v0.23.0 on October 16](https://github.com/tomasz-tomczyk/crit/releases/tag/v0.23.0)
-adds Mermaid rendered-target comments mapped to source lines, a renderer
-registry and search across virtualized diffs. It also reviews Markdown,
-static HTML and proxied applications.
-[v0.23.1 on October 23](https://github.com/tomasz-tomczyk/crit/releases/tag/v0.23.1)
-preserves concurrent comments and avoids scrolling as document threads grow.
-These are useful addressing and attention examples, without an assessed general
-decision-replay contract.
+**Papilot.** [Repository](https://github.com/PapilotAI/papilot), first release
+[v0.1.0](https://github.com/PapilotAI/papilot/releases/tag/v0.1.0) on October 27,
+523 stars, and 1,006 installer and package downloads of v0.15.0 (November 28).
+A paper editor: the user selects a sentence or boxes an equation or figure and
+writes what should change, and the agent gets the exact source lines, whichever
+file they are in. Each edit comes back as a before-and-after on the PDF that the
+user accepts, rejects or comments on; nothing reaches the paper until accepted.
 
-**Swarmstorm.** [Charrette was renamed October 23](https://github.com/Ovich/swarmstorm/commit/5713e748d570d14f6bb0cdddf5f28d1d678aa198).
-Its [source](https://github.com/Ovich/swarmstorm) describes a shared
-planning/execution board and aiview companion for local specs, diagrams,
-mockups, variants and design decisions. The inspected manifest was 2.4.1 with
-no GitHub releases returned. This is a workflow companion, not a new renderer
-standard or a newly launched competitor.
+**Recalc.** [Repository](https://github.com/sshah03/recalc), v0.1.3 on November 8,
+[Show HN](https://news.ycombinator.com/item?id=50413970), Apache-2.0, early beta. A
+shared grid whose cells hold values, formulas, commands or Claude Code and Codex
+agents. In its document question-and-answer grid each answer links to its source
+passage and answers the user marks as checked can't be overwritten by agents; a
+test cell can stop a Claude Code session from finishing until it passes; and a
+"Needs You" list gathers what waits on the user.
 
-## Chopin and Planning with Agents
+**bypane.** [Repository](https://github.com/vladzima/bypane), npm 0.5.0 on
+December 8, MIT. A terminal companion pane in Rex, herdr, tmux or Ghostty where
+the agent pushes Markdown or code with drag-to-quote comments, terminal UIs with
+sliders and toggles, and `ask` gates the agent can preselect but only the user
+can submit. Comments arrive as a bracketed paste in the agent's pane, so
+nothing submits on its own, and an answer to `ask` returns as the result of the
+agent's waiting tool call.
 
-Read on 2026-10-27 from Maggie Appleton's talk
-[Planning with Agents](https://maggieappleton.com/planning-agents), its demo videos,
-and GitHub Next's [Chopin write-up](https://githubnext.com/projects/chopin)
-(research prototype, published September 2026, by Krzysztof Cieślak and Maggie
-Appleton). Chopin itself was not used.
+**PlanRelay.** [Repository](https://github.com/ineedfoundmyway/planrelay), a
+Plannotator derivative at 0.1.0, created November 15. Each decision is bound to
+a SHA-256 of the content, so re-importing changed content starts a new pending
+revision and leaves the discussion on the old one; feedback returns by manual or
+scripted export, and open blockers prevent approval, and `check` exits 0 or 2 for CI.
 
-The talk argues that planning as multiple-choice questions in a CLI, ending in a wall
-of Markdown to approve, leaves the human unable to judge what they decide. Plans
-should be boundary objects built for human understanding: visual, interactive,
-social, and grounded in the real codebase. Chopin is a multiplayer planning document
-in an MDX editor, with a planner agent in a side chat, embedded diagrams, and
-decisions that record who answered and when. That is the closest product framing to
-Leaf's we have found: a shared document the agent writes, with decisions recorded in
-place. Leaf differs in its append-only log and revisions, and in running beside the
-user's own harness rather than hosting the agent. Chopin's write-up reports
-multiplayer planning, which Leaf doesn't do (see "When Leaf is the wrong choice").
+**Conductor and Paradev.** [Conductor](https://www.conductor.build/changelog/0.100.0-artifact-publishing-and-commenting)
+lets agents make artifacts (November 19), publishable by link with
+click-an-element comments that "go to the agent through the chat box" (November
+24); it announced joining Meta on November 4 and reversed the shutdown on
+November 13. [Paradev](https://paradev.com/changelog), formerly Superset, derives
+a "Needs me" view from `PermissionRequest` hooks and sends diff, page and pull
+request comments to the agent through one path.
 
-The talk's four demos each give one decision its own instrument: a shadow scale tuned
-on the app's real cards, with each shadow layer drawn as a tile; a card-motion easing
-curve to drag; a video player driving its own state diagram; and three retry-logic
-branches built and compared by every call site's outcome. Appleton says they were
-made "essentially designing all of these examples myself", since agents aren't yet
-good at visual explanation.
+**Vercel Board** ([announcement](https://vercel.com/blog/introducing-vercel-board),
+November 18, experimental): agents post schema-typed messages to channels and
+take leases on tasks, synced with Slack and GitHub, and watchers wake an agent
+deployment on a reply or label change. It is a hosted event model, not a
+document surface.
 
-On the same shadow-scale task, a fresh agent following Leaf's instructions built a
-settings form of percentage sliders, while an agent copying her design got the
-instrument close in about half an hour. What still pulled that copy down was Leaf's
-frame: a required generic control, page CSS skipping controls built with `offer()`,
-and the playground's own rail and actions bar. #4478 removes those three obstacles,
-and #4479 rewrites the playground author guide around the decision's goals. The
-lesson is that Leaf's value is the instrument shaped for the decision with Leaf's
-record behind it, and Leaf should stay out of that instrument's way.
+Further leads, not assessed: [R3](https://github.com/hyperlogue/r3) (on npm
+since July; immutable versions, the reader stays on the version under review,
+and an agent's reply never resolves a thread), [Obeya](https://github.com/sadilek/obeya) (narrated
+demo videos with feedback on a paused frame), [Klad](https://github.com/klad-app/klad)
+(a shared canvas of addressable strokes), [task-view](https://github.com/gtindo/task-view)
+(checks every file and line an agent cites against Git),
+[Rally](https://rallywith.ai) (hosted multiplayer artifacts that trigger agent
+runs), [SpecDeck](https://specdeck.ai) (spec changes proposed as diffs),
+[Margin](https://margindoc.dev) (a browser extension claiming visible
+re-anchoring), [Codetations](https://ztatlock.net/pubs/2026-uist-codetations/)
+(UIST 2026: re-anchoring by editor tracking plus LLM matching),
+[Aq](https://github.com/nodo-labs-uk/attention-queue) (a terminal review panel with
+one key per decision), the
+[open-intelligent-ui](https://github.com/wzc520pyfm/open-intelligent-ui) project
+unrelated to CopilotKit's (it argues against the model writing executable HTML),
+and the [LLM UI Smells](https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb)
+catalogue of how agent-written UI goes wrong (1,145 HN points).
 
 ## Further comparisons
 
-The following September leads were not deeply refreshed in the October survey;
-that is a coverage choice, not a claim of inactivity:
+Status of earlier leads on 2026-12-09:
 
-- Local review/document loops: [reviewable-html-workbench](https://github.com/u-ichi/reviewable-html-workbench)
-  and [pi-plans](https://github.com/MaxInGaussian/pi-plans).
-- Agent control: [Paseo](https://github.com/getpaseo/paseo) and
-  [OpenBot](https://github.com/CopilotKit/OpenBot).
-- Human-input queues: [Agent Inbox](https://github.com/langchain-ai/agent-inbox)
-  and [HumanLayer](https://github.com/humanlayer/humanlayer).
-- In-app annotation: [InstantCode](https://github.com/nguyenvanduocit/instantCode),
-  [pi-annotate](https://github.com/nicobailon/pi-annotate) and
-  [Vibe Annotations](https://github.com/RaphaelRegnier/vibe-annotations).
-- Renderers: [proteus](https://github.com/sanskritifarswal/proteus) and
-  [decided-ui](https://github.com/pjdurden/decided-ui).
-
-[Mirafold](https://github.com/mirafold/mirafold) was checked October 23: public
-beta, native agent engines, persistent sessions and pinned dashboards;
-[v0.9.1](https://github.com/mirafold/mirafold/releases/tag/v0.9.1) remains the
-September 9 release, with no newer default-branch work found since September 22.
-[OpenWork v0.18.60](https://github.com/different-ai/openwork/releases/tag/v0.18.60)
-adds desktop scripting, takeover/continue and restored unsaved document editing.
-[assistant-ui 0.15.30](https://github.com/assistant-ui/assistant-ui/releases/tag/%40assistant-ui/react%400.15.30)
-adds explicit Resume and synchronous composer-state visibility to preserve the
-caret. These are continuity mechanisms, not proof of a document revision model.
+- [HumanLayer](https://github.com/humanlayer/humanlayer) went Apache-2.0 on October
+  23 and [is joining Factory](https://www.humanlayer.dev/blog/humanlayer-joins-factory)
+  (November 4); its cloud takes no new organizations.
+  [Agent Inbox](https://github.com/langchain-ai/agent-inbox) is archived.
+- [Paseo](https://github.com/getpaseo/paseo)
+  [v0.20.0](https://github.com/getpaseo/paseo/releases/tag/v0.20.0) (December 7)
+  lets plugins embed an agent's chat and render sandboxed agent-written HTML with
+  a message bridge to the plugin; input reaches the plugin, not the agent.
+- [OpenWork](https://github.com/different-ai/openwork) brings remote tasks'
+  questions and approvals back to the chat that started them and now targets
+  knowledge work, in public, Cloud and Enterprise editions.
+- [Swarmstorm](https://github.com/Ovich/swarmstorm) is now "multi-agent
+  orchestration for Claude Code, Codex and Cursor", with worktree-isolated
+  agents, a swarm board and an `aiview` server for plans and prototypes.
+- [Vibe Annotations](https://github.com/RaphaelRegnier/vibe-annotations)
+  [v2.2.0](https://github.com/RaphaelRegnier/vibe-annotations/releases/tag/v2.2.0)
+  (October 29) sends in-app annotations into a Claude Code session in one click,
+  marking the one Claude is working on.
+- Tambo's cloud stopped after October 31; its open-source main has no commits
+  since October 9. [Charming](https://usecharming.com) is live with free and paid
+  plans and an MCP server. Vibe Kanban dropped its hosted cloud.
+- No new work since the October read: [Mirafold](https://github.com/mirafold/mirafold),
+  [fictty](https://github.com/brancusi/fictty), [proteus](https://github.com/sanskritifarswal/proteus),
+  [decided-ui](https://github.com/pjdurden/decided-ui),
+  [pi-annotate](https://github.com/nicobailon/pi-annotate),
+  [InstantCode](https://github.com/nguyenvanduocit/instantCode),
+  [reviewable-html-workbench](https://github.com/u-ichi/reviewable-html-workbench),
+  [pi-plans](https://github.com/MaxInGaussian/pi-plans) and
+  [html-effectiveness](https://github.com/anthropics/html-effectiveness).
 
 The [generative UI index](https://github.com/narrowin/awesome-generative-ui) and
 [coding-agent index](https://github.com/bradAGI/awesome-cli-coding-agents) remain

@@ -5130,9 +5130,9 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
     unchosen tab or part, a diff file closed again, or an `until-found` box laid out
     unseen) stay withheld in the margin just like scrolled-away targets. Opening the box
     — directly or via the Threads panel — reveals the target and its margin marker. A
-    thread whose quoted words a popover holds beside its drawn target stays withheld
-    whether the popover is closed or open, since the margin stands nothing beside the
-    top layer."""
+    thread on a popover stays withheld whether the popover is closed or open, since the
+    margin stands nothing beside the top layer, and one on a popover the page draws in
+    flow shows."""
     url = serve(
         leaf_page(
             "closed boxes",
@@ -5168,8 +5168,8 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
         {"section": "folded"},
         {"section": "direct-fold", "quote": "Direct folded text."},
         {"section": "summary-fold", "quote": "Notes summary"},
-        {"section": "tipped", "quote": "Words a popover holds."},
-        {"section": "railed", "quote": "Words drawn in flow."},
+        {"section": "tip"},
+        {"section": "rail"},
         {"section": "laid-note"},
         {"section": "unchosen"},
         {"section": "patch", "datum": '["first.py","new",1]'},
@@ -5201,7 +5201,7 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
             "laid-note",
             "folded",
             "direct-fold",
-            "tipped",
+            "tip",
             "unchosen",
         ):
             expect(row(key)).to_be_attached()
@@ -5211,12 +5211,12 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
         )
         expect(diff_row).to_be_attached()
         expect(diff_row).to_be_hidden()
-        # A quote inside `<summary>` itself stays visible while closed, as does one in
-        # a popover the page draws.
+        # A quote inside `<summary>` itself stays visible while closed, as does a thread
+        # on a popover the page draws.
         expect(
             page.locator('.lf-margin-cluster[data-lf-margin-for^="id:summary-fold/"]')
         ).to_be_visible()
-        expect(row("railed")).to_be_visible()
+        expect(row("rail")).to_be_visible()
 
     with subtests.test(case="opening closed boxes reveals their annotations"):
         page.locator("#offers > summary").click()
@@ -5227,7 +5227,7 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
         page.locator("#direct-fold > summary").click()
         expect(row("folded")).to_be_visible()
         expect(row("direct-fold")).to_be_visible()
-        # A pass while the popover stands open still finds no seat for its words.
+        # A pass while the popover stands open still finds no seat for it.
         page.locator("#tip").evaluate(
             """tip => {
               tip.showPopover();
@@ -5235,7 +5235,7 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
             }"""
         )
         rendered(page)
-        expect(row("tipped")).to_be_hidden()
+        expect(row("tip")).to_be_hidden()
         page.locator("#tip").evaluate("tip => tip.hidePopover()")
         page.get_by_role("tab", name="Two").click()
         expect(row("unchosen")).to_be_visible()

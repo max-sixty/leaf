@@ -589,10 +589,10 @@ export function createTargetPicker({
 
   // A match out of sight is brought into it where its words start (features/anchor-travel.js,
   // `scrollToPassage`), which opens the boxes closed over it. A popover a step opened,
-  // such as a gloss's card, closes again as a later step goes elsewhere or the search
-  // ends without choosing a match: it stands over the page's words, where a disclosure
-  // left open only lengthens the page. A chosen match keeps its popover open round the
-  // selection. The maintainer may reverse this call.
+  // such as a side list's drawer, closes again as a later step goes elsewhere or the
+  // search ends without choosing a match: it stands over the page's words, where a
+  // disclosure left open only lengthens the page. A chosen match keeps its popover open
+  // round the selection. The maintainer may reverse this call.
   let openedPopover: Element | null = null;
   // Moves with each step shown and each close, so a reveal that finishes late records
   // its popover only while its step still stands.

@@ -850,8 +850,8 @@ def test_an_obligation_and_a_callout_keep_the_column_and_widen_to_what_they_hold
     """A framed holder, a callout, requests its own width on column and sidebar pages:
     its evidence stays inside that frame, and a wide child alone does not widen it. A
     question's section draws no frame, so it takes no width of its own: a wide child stands in the page's flow and the section's box grows
-    round it. Workspace holders and explicitly bounded cells keep the room their
-    containing region grants."""
+    round it. In a workspace, prose, callouts and option lists keep the reading measure,
+    while holders and explicitly bounded cells keep the room their region grants."""
     cells = "<td>p95 latency</td>" * 12
     table = '<table id="{id}-t" data-width="wide"><tr>' + cells + "</tr></table>"
     item = (
@@ -989,9 +989,12 @@ def test_an_obligation_and_a_callout_keep_the_column_and_widen_to_what_they_hold
     )
     resized(workspace, 1726, 900)
     at = workspace.evaluate(measure.replace("'list']", "'list', 'region', 'board']"))
-    for block in ("prose", "ask", "granted-c", "holds", "callout", "list"):
+    # A workspace keeps the reading measure for text and the boxes read as text, while
+    # questions, wide callouts and boards fill their region (page-layout.md).
+    for block in ("prose", "callout", "contained-c", "list"):
+        assert at[block] == {"width": 720, "left": at["region"]["left"]}, (block, at)
+    for block in ("ask", "granted-c", "holds", "board"):
         assert at[block] == at["region"], (block, at)
-    assert at["board"] == at["region"], at
 
     # With no evidence width, a board reaches only its holder: six columns in a narrow
     # cell of the page's grid scroll inside it rather than spread over the next cell.

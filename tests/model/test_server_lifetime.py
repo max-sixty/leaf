@@ -513,7 +513,7 @@ def test_a_server_has_the_copy_put_in_its_place_restart_it(
     class Stopped(BaseException):
         pass
 
-    def stopped(status):
+    def stopped(status, *_args, **_kwargs):
         assert status == 0
         raise Stopped
 
@@ -594,7 +594,7 @@ def test_a_replaced_server_hands_over_again_when_ownership_moves_to_another_shap
     class Stopped(BaseException):
         pass
 
-    def stopped(status):
+    def stopped(status, *_args, **_kwargs):
         assert status == 0
         raise Stopped
 
@@ -751,12 +751,22 @@ missing = [
 assert not missing, f"modules left unloaded after LeafHTTPServer.__init__: {missing}"
 
 # Block importing `app_server` (as happens when an in-place update replaces the copy)
-# and verify `exit_serving` still reaches `os._exit` without raising `ImportError`.
+# and verify `exit_serving` records `server_exit` and reaches `os._exit` without
+# needing any lazy import from `.venv`.
+for mod in ("leaf.log.interaction_log", "leaf.log.event_log"):
+    assert mod in sys.modules, f"{mod} was not preloaded"
 sys.modules["leaf.agents.app_server"] = None
 exited = []
 os._exit = lambda code: exited.append(code)
-server_lifetime.exit_serving(0)
+page_dir = Path(sys.argv[1])
+server_lifetime.exit_serving(0, page_dir, "disabled")
 assert exited == [0]
+from leaf.log.interaction_log import read_interactions
+records = read_interactions(page_dir, types=("server_exit",))
+assert len(records) == 1
+assert records[0]["source"] == "server"
+assert records[0]["status"] == 0
+assert records[0]["reason"] == "disabled"
 """
     result = subprocess.run(
         [sys.executable, "-c", probe, str(page_dir)],
@@ -938,11 +948,6 @@ def test_server_maintenance_needs_no_native_subscription(page_dir, monkeypatch):
 
     monkeypatch.setattr(file_changes, "FileChanges", forbidden)
     publisher = server_rows.RowPublisher(page_dir, "maintenance-test")
-    monkeypatch.setattr(
-        server_rows,
-        "exit_serving",
-        lambda status: pytest.fail(f"row publisher exited with status {status}"),
-    )
 
     class Finished(BaseException):
         pass
@@ -982,7 +987,7 @@ def test_server_maintenance_needs_no_native_subscription(page_dir, monkeypatch):
         assert service is not None
         server_model.write_service(page_dir, {**service, "enabled": False})
 
-    def exited(status):
+    def exited(status, *_args, **_kwargs):
         assert status == 0
         raise Finished
 
@@ -1138,6 +1143,149 @@ def test_server_run_persistent_declines_the_claim_a_harness_session_offers(
     process.send_signal(signal.SIGINT)
     _, error = process.communicate(timeout=STATED_TIMEOUT)
     assert process.returncode == 128 + signal.SIGINT, error
+    exits = read_interactions(page_dir, types=("server_exit",))
+    assert len(exits) == 1
+    assert exits[0]["source"] == "server"
+    assert exits[0]["status"] == 128 + signal.SIGINT
+    assert exits[0]["reason"] == "signal"
+
+
+def test_row_publisher_retries_failures_and_logs_without_exiting(page_dir, monkeypatch):
+    """Row publication errors are recorded in `observations.jsonl` and retried on
+    `detached.retry_delay`, resetting backoff once refresh recovers, without ending
+    the serving process."""
+    from leaf.base import rows
+    from leaf.serving import server_rows
+
+    fixture_service(page_dir, available_loopback_port(), lifetime="persistent")
+    publisher = server_rows.RowPublisher(page_dir, "retry-test")
+    real_refresh = publisher.refresh
+    attempts = itertools.count(1)
+    sleeps: list[float] = []
+
+    class Finished(BaseException):
+        pass
+
+    def flaky_refresh():
+        step = next(attempts)
+        if step <= 2:
+            raise RuntimeError(f"transient rpc #{step}")
+        if step == 3:
+            return real_refresh()
+        raise ValueError("later fault")
+
+    def fake_sleep(seconds):
+        sleeps.append(seconds)
+        if len(sleeps) == 4:
+            raise Finished
+
+    monkeypatch.setattr(publisher, "refresh", flaky_refresh)
+    monkeypatch.setattr(
+        server_rows,
+        "time",
+        SimpleNamespace(monotonic=time.monotonic, time=time.time, sleep=fake_sleep),
+    )
+    with pytest.raises(Finished):
+        publisher.run()
+
+    assert sleeps == [1, 2, presence_model.PRESENCE_CACHE_S, 1]
+    assert rows.ROW.read(publisher.path) is not None
+    logged = read_interactions(page_dir, types=("row_publication_failed",))
+    assert [(row["source"], row["error"], row["failures"]) for row in logged] == [
+        ("server", "RuntimeError", 1),
+        ("server", "RuntimeError", 2),
+        ("server", "ValueError", 1),
+    ]
+    assert "RuntimeError: transient rpc #1" in logged[0]["detail"]
+    assert "flaky_refresh" in logged[0]["detail"]
+    assert "ValueError: later fault" in logged[2]["detail"]
+
+
+def test_server_exit_records_reason_and_never_blocks_or_recreates_page(
+    page_dir, monkeypatch
+):
+    """`stop_when_service_ends` records `server_exit` reasons (`disabled`,
+    `orphaned`) in `observations.jsonl`, survives malformed claim records so a
+    subsequent stop still lands, skips writing into an emptied page directory,
+    and `exit_serving` never blocks when another writer holds the trace lock."""
+    import fcntl
+
+    # 1. Disabled service exits with reason="disabled".
+    fixture_service(page_dir, available_loopback_port(), lifetime="persistent")
+    service = server_model.read_service(page_dir)
+    assert service is not None
+    server_model.write_service(page_dir, {**service, "enabled": False})
+    assert reaper_retires(page_dir, monkeypatch)
+
+    # 2. Unclaimed session service retires with reason="orphaned".
+    fixture_service(page_dir, available_loopback_port(), lifetime="session")
+    assert reaper_retires(page_dir, monkeypatch)
+
+    exits = read_interactions(page_dir, types=("server_exit",))
+    assert [(row["source"], row["status"], row["reason"]) for row in exits] == [
+        ("server", 0, "disabled"),
+        ("server", 0, "orphaned"),
+    ]
+
+    # 3. Malformed claim raising AttributeError (non-string id) does not kill the
+    # lifetime supervisor; it logs `lifetime_check_failed` once across repeated
+    # failing ticks and a subsequent disable still exits cleanly.
+    fixture_service(page_dir, available_loopback_port(), lifetime="persistent")
+    bad_claim = claims_model.CLAIM.file(claims_model.claim_path(page_dir))
+    bad_claim.parent.mkdir(parents=True, exist_ok=True)
+    bad_claim.write_text(
+        json.dumps({"format": claims_model.CLAIM.format, "id": 5, "generation": "g"})
+    )
+    ticks = itertools.count(1)
+
+    def disable_after_malformed_ticks(_seconds):
+        if next(ticks) == 2:
+            current = server_model.read_service(page_dir)
+            assert current is not None
+            server_model.write_service(page_dir, {**current, "enabled": False})
+
+    exited_reasons: list[tuple[int, str]] = []
+
+    class Stopped(BaseException):
+        pass
+
+    def capture_exit(status, _page_dir, reason, **_kwargs):
+        exited_reasons.append((status, reason))
+        raise Stopped
+
+    with monkeypatch.context() as ctx:
+        ctx.setattr(
+            lifetime_model,
+            "time",
+            SimpleNamespace(sleep=disable_after_malformed_ticks),
+        )
+        ctx.setattr(lifetime_model, "exit_serving", capture_exit)
+        with pytest.raises(Stopped):
+            lifetime_model.stop_when_service_ends(page_dir)
+    assert exited_reasons == [(0, "disabled")]
+    check_failures = read_interactions(page_dir, types=("lifetime_check_failed",))
+    assert len(check_failures) == 1
+    assert check_failures[0]["source"] == "server"
+    assert check_failures[0]["error"] == "AttributeError"
+    assert "AttributeError" in check_failures[0]["detail"]
+    claims_model.CLAIM.remove(claims_model.claim_path(page_dir))
+
+    # 4. Contended observations.jsonl lock skips logging instead of blocking exit.
+    trace = page_dir / schema_model.INTERACTIONS_FILE
+    exited: list[int] = []
+    with open(trace, "ab") as held:
+        fcntl.flock(held.fileno(), fcntl.LOCK_EX)
+        monkeypatch.setattr(lifetime_model, "os", SimpleNamespace(_exit=exited.append))
+        lifetime_model.exit_serving(1, page_dir, "serve-ended")
+    assert exited == [1]
+    assert len(read_interactions(page_dir, types=("server_exit",))) == 2
+
+    # 5. Emptied page directory (no events.jsonl) exits without creating observations.jsonl.
+    trace.unlink()
+    (page_dir / cleanup_model.EVENTS_FILE).unlink()
+    server_model.SERVICE.remove(page_dir / "service.json")
+    assert reaper_retires(page_dir, monkeypatch)
+    assert not trace.exists()
 
 
 def test_server_run_temporary_uses_the_browser_harness_boundary(page_dir, spawn):

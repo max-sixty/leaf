@@ -66,7 +66,7 @@ refuses queue connections.
 
 In Codex's `workspace-write` sandbox, run `leaf` through the `leaf` MCP server's `run` tool
 (outside the sandbox). Direct edits to pages in Leaf's state home require its `pages`
-directory in Codex's writable roots ("Agent sandboxes" in `README.md`).
+directory in Codex's writable roots ([Sandboxes](#sandboxes)).
 
 Without the adapter: confirm each batch with `leaf delivery ack <id>` before handling it,
 then run `leaf wait` in unified exec (polled with `write_stdin`) once the batch is handled.
@@ -86,3 +86,38 @@ results here.
 
 Experimental. Pi's extension puts `leaf` on `PATH` and watches after each run; unanswered
 updates return on the next prompt. `pi --print` exits with its run with no later wakes.
+
+## Sandboxes
+
+These settings are the user's to make. When a sandbox blocks `leaf`, tell the user which
+settings below would let it run in your harness, and what each allows; don't edit these
+files yourself.
+
+**Claude Code:** Leaf's hooks module bridges sandboxed `leaf` commands over loopback, and
+Claude Code asks once a session whether to allow that connection. To allow it without
+asking, the user can add `127.0.0.1` to `~/.claude/settings.json`. Every sandboxed command
+can then reach any loopback server, and through Leaf's bridge run `leaf` commands with the
+user's access.
+
+```json
+{ "sandbox": { "network": { "allowedDomains": ["127.0.0.1"] } } }
+```
+
+**Codex:** Leaf's plugin runs a `leaf` MCP server outside the sandbox, and you run `leaf`
+commands through its `run` tool with the user's access. To approve the tool without asking,
+the user can add this to `~/.codex/config.toml`:
+
+```toml
+[plugins."leaf@leaf".mcp_servers.leaf]
+default_tools_approval_mode = "approve"
+```
+
+To let you edit page files, the user can add Leaf's `pages` directory
+(`$XDG_STATE_HOME/leaf/pages` if they set `XDG_STATE_HOME`) to the sandbox's writable
+roots, inside their `[sandbox_workspace_write]` table if they already have one. Every
+sandboxed command can then write every page.
+
+```toml
+[sandbox_workspace_write]
+writable_roots = ["~/.local/state/leaf/pages"]
+```

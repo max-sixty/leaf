@@ -17,7 +17,7 @@ Code's network proxy, which every sandboxed command's `HTTP_PROXY` names: a dire
 connection to 127.0.0.1 or to a Unix socket is refused (measured at Claude Code
 2.1.300). So the bridge listens on 127.0.0.1, the client reaches it through a
 CONNECT tunnel in that proxy, and the proxy admits 127.0.0.1 once the user approves
-it or lists it in `sandbox.network.allowedDomains` (README, "Agent sandboxes"). The
+it or lists it in `sandbox.network.allowedDomains` (`SANDBOX_DOCS`, "Sandboxes"). The
 bridge refuses a request without the token in its record, which only the user's
 own processes can read: neither another user on the machine nor a page in a
 browser can drive it. Codex's sandbox has no such road, so Codex's agent runs a
@@ -80,10 +80,10 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from leaf.base.leases import lock_is_held, release_lease, take_lease
+from leaf.base.machine import SANDBOX_DOCS
 from leaf.base.piped_input import STDIN_PIPED, piped
 from leaf.base.sessions import session_record
 from leaf.base.state import (
-    PLUGIN_ROOT,
     STRING,
     Record,
     described,
@@ -485,7 +485,7 @@ def run(argv: list[str]) -> int:
                 f"Code's sandbox ({refusal}). The sandbox lets a command reach it "
                 "once you approve 127.0.0.1 or add it to "
                 "sandbox.network.allowedDomains "
-                f'("Agent sandboxes" in {PLUGIN_ROOT / "README.md"})',
+                f'("Sandboxes" in {SANDBOX_DOCS})',
                 file=sys.stderr,
             )
             return 1

@@ -91,28 +91,29 @@ def pid_alive(pid: int) -> bool:
     return True
 
 
+SANDBOX_DOCS = PLUGIN_ROOT / "skills/leaf/references/harnesses.md"
+
 # What a harness's sandbox sets in each command it confines, and the way out of it:
 # the sandbox runtime Claude Code runs its shell commands under
-# (`SANDBOX_RUNTIME=1`), which the README's settings let reach Leaf's bridge, and
-# Codex's, which Leaf's plugin leaves through the `run` tool of its MCP server
-# (`mcp_tool.py`). Codex names its macOS sandbox (`CODEX_SANDBOX=seatbelt`) and,
-# on every platform, a sandbox that denies the network
+# (`SANDBOX_RUNTIME=1`), which the settings in `SANDBOX_DOCS` let reach Leaf's
+# bridge, and Codex's, which Leaf's plugin leaves through the `run` tool of its MCP
+# server (`mcp_tool.py`). Codex names its macOS sandbox (`CODEX_SANDBOX=seatbelt`)
+# and, on every platform, a sandbox that denies the network
 # (`CODEX_SANDBOX_NETWORK_DISABLED=1`). Each variable is the harness's own
 # statement, as CLAUDE_PID is, rather than a guess from what a refusal looked like.
 _CODEX_REMEDY = (
     "rerun it with the `run` tool of the `leaf` MCP server, which runs leaf outside "
     "the sandbox; if Codex refuses that call for want of approval, ask the user to "
-    'allow the tool ("Agent sandboxes" in '
-    f"{PLUGIN_ROOT / 'README.md'})"
+    f'allow the tool ("Sandboxes" in {SANDBOX_DOCS})'
 )
 _ANTIGRAVITY_REMEDY = (
     "rerun it with the `run` tool of the `leaf` MCP server, which runs leaf outside "
-    f'the terminal sandbox ("Agent sandboxes" in {PLUGIN_ROOT / "README.md"})'
+    "the terminal sandbox"
 )
 SANDBOX_REMEDIES = {
     "SANDBOX_RUNTIME": (
-        'rerun it outside the sandbox; "Agent sandboxes" in '
-        f"{PLUGIN_ROOT / 'README.md'} says how leaf runs "
+        'rerun it outside the sandbox; "Sandboxes" in '
+        f"{SANDBOX_DOCS} says how leaf runs "
         "from that sandbox without asking"
     ),
     "CODEX_SANDBOX": _CODEX_REMEDY,

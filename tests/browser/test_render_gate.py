@@ -131,9 +131,20 @@ BOUNDED_WORKSPACE_PAGE = leaf_page(
 
 
 # A widget that draws 240px tall two frames after it upgrades, as a diagram draws once
-# its renderer loads. Page CSS keeps a stated height larger than the drawing, as the
-# diagram package's does.
-SKETCH_DECLARATION = {**element_declaration("lf-sketch"), "height": True}
+# its renderer loads, and declares the `data-height` its stylesheet holds its box at
+# until then. Page CSS stands for that stylesheet, and keeps a stated height larger
+# than the drawing, as a package's stylesheet may.
+SKETCH_DECLARATION = element_declaration("lf-sketch")
+SKETCH_DECLARATION["attributes"]["properties"]["data-height"] = {
+    "type": "string",
+    "pattern": "^[1-9][0-9]*$",
+}
+SKETCH_STYLE = (
+    "<style>lf-sketch { display: block }"
+    " html[data-lf-interactive] lf-sketch:not([data-lf-rendered])"
+    " { block-size: attr(data-height px) }"
+    " lf-sketch[data-lf-rendered] { min-block-size: attr(data-height px, 0px) }</style>"
+)
 SKETCH_WIDGET = """
 import { Html, Schema } from '/vendor/effect-ui.js';
 import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
@@ -176,9 +187,7 @@ def test_a_drawing_reports_its_height_where_its_first_box_differed(browser, serv
 <lf-sketch id="exact" data-height="240"></lf-sketch>
 <lf-sketch id="authored"><div style="block-size: 240px"></div></lf-sketch>
 """,
-                head="<style>lf-sketch { display: block }"
-                " lf-sketch[data-lf-rendered]"
-                " { min-block-size: attr(data-lf-height px, 0px) }</style>",
+                head=SKETCH_STYLE,
             ),
             layer_registry={"lf-sketch": SKETCH_DECLARATION},
             layer_widgets={"lf-sketch.js": SKETCH_WIDGET},
@@ -187,7 +196,9 @@ def test_a_drawing_reports_its_height_where_its_first_box_differed(browser, serv
         3_000,
         [],
         then=lambda page, _: findings.extend(
-            render_gate_readings.drawn_height_advice(page)
+            render_gate_readings.drawn_height_advice(
+                page, {"lf-sketch": SKETCH_DECLARATION}
+            )
         ),
     )
     assert completed, findings

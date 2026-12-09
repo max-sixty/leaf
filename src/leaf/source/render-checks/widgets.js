@@ -289,32 +289,39 @@ const ROUNDING = 1;
 const shown = (element) =>
   element.isConnected && !element.closest("[hidden]") && element.checkVisibility();
 
-// `height`'s attribute ($marks in runtime/kernel-registry.json): the stated height a
-// page reserves for a drawing, or empty where it states none.
-const STATED_HEIGHT = "data-lf-height";
+// The attribute in which a page states the height a widget's stylesheet holds its box
+// at before it draws, which each widget that reads it declares.
+const STATED_HEIGHT = "data-height";
 
-// Each drawn element whose tag declares `height` and whose drawing is taller or
-// shorter than the box it first showed before drawing (`undrawnHeights` in driver.js).
-// The drawing's height is the element's box with its paint lifted for one read, since a
-// package may keep a stated height larger than its drawing, as the diagram's does. The
-// box the element holds now is reported beside both, so the finding can say whether
-// what follows moved as it drew or sits below blank room. An element hidden now has no
-// drawing a reader sees, and one its module never marked drawn, such as a file tree
-// held at its stated height for good, has no drawing for that height to estimate.
-export function drawnHeights() {
+// Each drawn element of one of `tags`, the widgets that declare `data-height`, whose
+// drawing is taller or shorter than the box it first showed before drawing
+// (`undrawnHeights` in driver.js). The drawing's height is the element's box with its
+// stated height lifted for one read, since a package's stylesheet may keep a stated
+// height larger than its drawing. The box the element holds now is reported beside
+// both, so the finding can say whether what follows moved as it drew or sits below
+// blank room. An element hidden now has no drawing a reader sees, and one its module
+// never marked drawn, such as a file tree held at its stated height for good, has no
+// drawing for that height to estimate.
+/** @param {string[]} tags */
+export function drawnHeights(tags) {
+  const own = new Set(tags);
   const found = [];
   for (const [element, before] of globalThis.__leafRenderDriver.undrawnHeights()) {
     if (
       !(element instanceof HTMLElement) ||
+      !own.has(element.localName) ||
       !element.hasAttribute("data-lf-rendered") ||
       !shown(element)
     )
       continue;
     const box = element.offsetHeight;
-    const paint = element.getAttribute(STATED_HEIGHT) ?? "";
-    element.removeAttribute(STATED_HEIGHT);
-    const drawn = element.offsetHeight;
-    element.setAttribute(STATED_HEIGHT, paint);
+    const stated = element.getAttribute(STATED_HEIGHT);
+    let drawn = box;
+    if (stated !== null) {
+      element.removeAttribute(STATED_HEIGHT);
+      drawn = element.offsetHeight;
+      element.setAttribute(STATED_HEIGHT, stated);
+    }
     if (Math.abs(drawn - before) < ROUNDING) continue;
     found.push({
       code: "drawn-height",

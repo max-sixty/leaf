@@ -33,6 +33,20 @@ lf-file-editor:not(:has(> [data-lf-gen], > .lf-error), [data-lf-failed])::before
     --lf-file-editor-default-height: max(22rem, 60vh);
   }
 }
+/* Where the runtime runs, an authored `data-height` holds the editor's whole box from
+ * first paint until its seat marks it drawn. Paper lays it out as it stands. */
+@media screen {
+  html[data-lf-interactive]
+    lf-file-editor[data-height]:not(
+      [data-lf-rendered],
+      [data-lf-failed],
+      :has(> .lf-error)
+    ) {
+    box-sizing: border-box;
+    block-size: attr(data-height px);
+    overflow: clip;
+  }
+}
 /* As a pane's body, the editor wears the pane's frame rather than a second one inside
  * it, with no inset or margin of its own. */
 [data-lf-reading-role="pane"] > lf-file-editor {

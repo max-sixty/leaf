@@ -11,12 +11,11 @@
   /** @type {{route: string, probes: Record<string, (...args: unknown[]) => unknown> | null, error: {reason: unknown} | null} | null} */
   let loading = null;
 
-  // The block size each element whose tag declares `height` first shows before its
-  // module marks it drawn (`lf-rendered`), read as the page arrives without holding it.
-  // Delivery paints `height` as `data-lf-height` on each such element, empty where
-  // the page states no height, so every one arrives with the parse. A ResizeObserver
-  // delivers a box after the layout of the frame that paints it. An element first shown
-  // already drawn gets no reading, since it never showed a box before drawing.
+  // The block size each `lf-` element first shows before its module marks it drawn
+  // (`lf-rendered`), read as the page arrives without holding it; the probe asks only
+  // of the widgets it names (`drawnHeights`). A ResizeObserver delivers a box after the
+  // layout of the frame that paints it. An element first shown already drawn gets no
+  // reading, since it never showed a box before drawing.
   /** @type {Map<Element, number>} */
   const undrawn = new Map();
   const shownUndrawn = new ResizeObserver((entries) => {
@@ -33,8 +32,8 @@
     for (const { addedNodes } of records)
       for (const node of addedNodes)
         if (node instanceof Element)
-          for (const element of [node, ...node.querySelectorAll("[data-lf-height]")])
-            if (element.hasAttribute("data-lf-height")) shownUndrawn.observe(element);
+          for (const element of [node, ...node.querySelectorAll("*")])
+            if (element.localName.startsWith("lf-")) shownUndrawn.observe(element);
   };
   // Arrivals are read until the heights are, since Leaf's root draws the body again
   // in place of the parsed one once its widget modules load (records/leaf-root.js),

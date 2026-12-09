@@ -231,6 +231,12 @@ close.
   wrappers and set `--lf-holds-height: 1` on scrolling columns).
 - **Widget width**: set `container-type: inline-size` on the widget and adapt with
   `@container (inline-size < 30rem)` rather than viewport width queries or Layout classes.
+- **Box before drawing**: a widget whose drawing arrives after first paint holds its box
+  from its own stylesheet, under `html[data-lf-interactive]` and until its seat marks it
+  `[data-lf-rendered]` or `[data-lf-failed]`, so nothing below it moves as it draws. To
+  let a page state that height, declare `data-height` in `attributes` and read it with
+  `attr(data-height px)`; `page check --render` then gives the `data-height` that holds
+  a drawing whose height changed as it drew.
 
 ### Reading regions, sticky headers, motion, and notices
 

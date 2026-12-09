@@ -359,7 +359,7 @@ def _render_version_attempt(
         visuals.append(
             evaluate_probe(page, "drawnVisuals", element_declarations(registry))
         )
-        advice.extend(drawn_height_advice(page))
+        advice.extend(drawn_height_advice(page, registry))
         samples.extend(sweep(page, [desktop["width"]], open_tags))
         widths = sweep(page, steps, open_tags)
         samples.extend(widths)

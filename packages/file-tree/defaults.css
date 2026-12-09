@@ -34,6 +34,20 @@ lf-file-tree {
   --trees-git-deleted-color-override: var(--lf-danger-ink);
   --trees-git-renamed-color-override: var(--lf-accent);
 }
+/* Where the runtime runs, an authored `data-height` holds the navigator's whole box
+ * from first paint until its seat marks it drawn. Paper lays it out as it stands. */
+@media screen {
+  html[data-lf-interactive]
+    lf-file-tree[data-height]:not(
+      [data-lf-rendered],
+      [data-lf-failed],
+      :has(> .lf-error)
+    ) {
+    box-sizing: border-box;
+    block-size: attr(data-height px);
+    overflow: clip;
+  }
+}
 /* The navigator's container, which Trees draws its rows in (widget-shadow.css), with
  * the empty state standing in the frame when there are no rows. */
 @scope (lf-file-tree) {

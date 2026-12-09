@@ -1,12 +1,12 @@
-"""Regenerate the public catalog's stills from the live example routes.
+"""Regenerate the public catalog's stills and the README's demo assets.
 
-The public gallery shows a real first viewport for each example, but the site build
-deliberately needs no browser. These JPEGs live under `examples/` in
-max-sixty/leaf-assets (`leaf_dev.leaf_assets`). This command captures them through the
-website's Leaf server with an isolated state home, builds the site from the draft
-assets, whose catalog then names the new stills (`leaf_dev.docs`), then publishes the
-asset commit and moves Leaf's exact pin. Host pages are not part of the captured
-scene.
+The public gallery shows a real first viewport for each example, and the README and
+site card show the demo scene, while the site build deliberately needs no browser.
+The catalog JPEGs live under `examples/` and the demo GIF, README stills, and site
+card live under `demo/` in max-sixty/leaf-assets (`leaf_dev.leaf_assets`). This
+command captures both in isolation, builds the site from the draft assets, then
+publishes one asset commit and moves Leaf's exact pin. Host pages are not part of
+the captured scene.
 
     uv run leaf-dev site previews
 """
@@ -29,6 +29,7 @@ from leaf.pages.hosting import LeafHTTPServer
 from leaf.pages.render_gate.scheme import collect_page_exceptions
 from leaf_dev.browser import Window, headless_shell, load, screenshot, tab
 from leaf_dev.commands.site import _build as site_build
+from leaf_dev.commands.site._demo import capture_demo
 from leaf_dev.example_data import catalog_sources
 from leaf_dev.leaf_assets import pinned_assets, publish, stage
 from leaf_dev.website import SITE
@@ -113,7 +114,7 @@ def bootstrap_assets(target: Path) -> Path:
 
 @click.command("previews")
 def refresh_previews() -> None:
-    """Recapture, publish and repin the catalog previews."""
+    """Recapture, publish and repin the catalog previews and demo assets."""
     captures: dict[str, bytes] = {}
 
     with (
@@ -146,9 +147,11 @@ def refresh_previews() -> None:
                     )
                 captures[target] = output.getvalue()
 
+    demo_files = capture_demo()
+
     with tempfile.TemporaryDirectory(prefix="leaf-assets-") as raw:
-        checkout = stage("examples", captures, Path(raw))
+        checkout = stage({"examples": captures, "demo": demo_files}, Path(raw))
         site_build.build_site(SITE, assets=checkout)
-        revision = publish(checkout, "Refresh generated example previews")
+        revision = publish(checkout, "Refresh generated example previews and demo")
         click.echo(f"  max-sixty/leaf-assets@{revision}")
-    click.echo(f"✓ {len(catalog_sources())} previews")
+    click.echo(f"✓ {len(catalog_sources())} previews and {len(demo_files)} demo files")

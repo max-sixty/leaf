@@ -10,7 +10,7 @@ the tree (`pinned_copy`):
   imported from them, which an example names as an `asset` capture
   (`leaf_dev.example_data`);
 - `demo/` holds the README's recording and stills and the site's card
-  (`leaf_dev.commands.site.demo`);
+  (`leaf_dev.commands.site._demo`, published by `site demo` and `site previews`);
 - `evals/<case>/` holds what an instruction case hands its child
   (`leaf_dev.commands.eval.run`).
 
@@ -161,20 +161,22 @@ def clone(staging: Path) -> Path:
     return path
 
 
-def stage(directory: str, files: dict[str, bytes], staging: Path) -> Path:
-    """Clone the pinned assets into `staging` with `directory`'s files exactly `files`,
-    for a generator to verify before it publishes. A file the pin holds and `files`
-    lacks is removed; one another branch published since the pin is not there to
-    remove. Subdirectories are left alone: `examples/media/` sits inside the previews'
-    `examples/`. Leaf's pin and README continue naming published bytes."""
+def stage(directories: dict[str, dict[str, bytes]], staging: Path) -> Path:
+    """Clone the pinned assets into `staging` with each directory's direct files set
+    to its mapping, for a generator to verify before it publishes. A file the pin
+    holds and its mapping lacks is removed; one another branch published since the pin
+    is not there to remove. Subdirectories are left alone: `examples/media/` sits
+    inside the previews' `examples/`. Leaf's pin and README continue naming published
+    bytes."""
     checkout = clone(staging)
-    target = checkout / directory
-    target.mkdir(parents=True, exist_ok=True)
-    for stale in target.iterdir():
-        if stale.is_file() and stale.name not in files:
-            stale.unlink()
-    for name, content in files.items():
-        (target / name).write_bytes(content)
+    for directory, files in directories.items():
+        target = checkout / directory
+        target.mkdir(parents=True, exist_ok=True)
+        for stale in target.iterdir():
+            if stale.is_file() and stale.name not in files:
+                stale.unlink()
+        for name, content in files.items():
+            (target / name).write_bytes(content)
     return checkout
 
 

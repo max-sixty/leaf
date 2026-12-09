@@ -363,6 +363,29 @@ def test_a_summary_folds_originals_and_reveals_them(browser, serve):
         "The measured result is 18 minutes."
     )
 
+    # Walking up with ArrowUp into a folded user message opens the fold and focuses its editor.
+    expand.click()
+    expect(expand).to_have_attribute("aria-expanded", "false")
+    expect(card.locator(f'.lf-msg[data-lf-event="{middle["id"]}"]')).to_be_hidden()
+    card.locator(".lf-thread-reply leaf-text").click()
+    page.keyboard.press("ArrowUp")
+    latest_editor = card.locator(
+        f'.lf-msg[data-lf-event="{latest["id"]}"] .lf-msg-editor leaf-text'
+    )
+    expect(latest_editor).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    expect(latest_editor).to_have_js_property("selectionStart", 0)
+    page.keyboard.press("ArrowUp")
+    expect(expand).to_have_attribute("aria-expanded", "true")
+    middle_editor = card.locator(
+        f'.lf-msg[data-lf-event="{middle["id"]}"] .lf-msg-editor leaf-text'
+    )
+    expect(middle_editor).to_be_visible()
+    expect(middle_editor).to_be_focused()
+    expect(middle_editor).to_have_js_property(
+        "value", "Does that still hold for the camera?"
+    )
+
 
 def test_previous_progress_messages_can_fold_without_summary_prose(browser, serve):
     """Progress stays available without a digest: the name the agent gave the range

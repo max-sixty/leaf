@@ -1309,28 +1309,70 @@ const Note = Html.component({
 export default defineWidget("lf-note", Note);
 """
 
+# A package's widget whose verb declares the same body record, set from a press of a
+# template rather than typed: it keeps no box for the words.
+STAMP_WIDGET = """\
+import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { RecordAction, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+
+const Message = UiSchema.TaggedEnum({ Stamped: {} });
+
+const Stamp = Html.component({
+  name: "Stamp",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({}),
+  message: Message,
+}).make({
+  init: () => ({}),
+  update: {
+    Stamped: ($) =>
+      $.run(
+        RecordAction.make({
+          verb: "write",
+          detail: { value: "Words from the template." },
+        }).pipe(Command.asNoop),
+      ),
+  },
+  view: (h) =>
+    h.div.children(
+      h.p.class("stamp-saved").children(String(h.props.state?.write?.value ?? "")),
+      h.button
+        .attr("type", "button")
+        .on("click", Message.Stamped())
+        .children("Use the template"),
+    ),
+});
+
+export default defineWidget("lf-stamp", Stamp);
+"""
+
 
 def test_a_package_widget_that_declares_its_words_gets_them_back_on_undo(
     browser, serve, tmp_path, monkeypatch
 ):
     """Leaf keeps a widget's words under the widget and the verb that records them, so
     any package's widget whose verb declares its words gets them back in its box on
-    undo, and Resume writing reaches them, with no code of its own for either."""
+    undo, and Resume writing reaches them, with no code of its own for either. A widget
+    that sets the words from a press keeps no box for them, so undoing that press
+    leaves no draft of words the user never wrote."""
     monkeypatch.chdir(tmp_path)
     package = tmp_path / ".leaf"
-    add_test_widget(package, "lf-note", upgrade=True)
     registry_path = package / "registry.json"
-    declarations = json.loads(registry_path.read_text())
-    declarations["lf-note"] |= {
-        "content": "data",
-        "verbs": {"write": {"record": {"kind": "body"}}},
-        "example": '<lf-note id="note-example"><pre>Saved words.</pre></lf-note>',
-    }
-    registry_path.write_text(json.dumps(declarations, indent=2))
-    (package / "widgets" / "lf-note.js").write_text(NOTE_WIDGET)
+    for tag, module in (("lf-note", NOTE_WIDGET), ("lf-stamp", STAMP_WIDGET)):
+        add_test_widget(package, tag, upgrade=True)
+        declarations = json.loads(registry_path.read_text())
+        declarations[tag] |= {
+            "content": "data",
+            "verbs": {"write": {"record": {"kind": "body"}}},
+            "example": f'<{tag} id="{tag}-example"><pre>Saved words.</pre></{tag}>',
+        }
+        registry_path.write_text(json.dumps(declarations, indent=2))
+        (package / "widgets" / f"{tag}.js").write_text(module)
     url = serve(
         leaf_page(
-            "Note", '<h1>Note</h1><lf-note id="note"><pre>Saved words.</pre></lf-note>'
+            "Note",
+            '<h1>Note</h1><lf-note id="note"><pre>Saved words.</pre></lf-note>'
+            '<lf-stamp id="stamp"><pre>Stamped words.</pre></lf-stamp>',
         ),
         packages=(*EXAMPLE_PACKAGES, "./.leaf"),
     )
@@ -1349,3 +1391,10 @@ def test_a_package_widget_that_declares_its_words_gets_them_back_on_undo(
     page.keyboard.press("g")
     page.keyboard.press("i")
     expect(box).to_be_focused()
+
+    with sending(page, "the template"):
+        page.get_by_role("button", name="Use the template").click()
+    expect(page.locator("#stamp .stamp-saved")).to_have_text("Words from the template.")
+    undo(page)
+    expect(page.locator("#stamp .stamp-saved")).to_have_text("Stamped words.")
+    assert [record["text"] for record in stored_drafts(page).values()] == [words]

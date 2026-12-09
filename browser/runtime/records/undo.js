@@ -105,8 +105,10 @@
    its drawing, go back to its passage's draft or the page's, a reply's to its thread's
    reply box, a rewrite's to the message's rewrite, and a widget's action's to the
    widget's draft for its verb, wherever the verb declares the words it records (a body
-   record or a created child's words), so any package's widget gets them back with no
-   code of its own. Resume writing goes to them.
+   record or a created child's words) and a box watches that draft, so any package's
+   widget that keeps its typed words there gets them back with no code of its own,
+   and one that sets the words from a press gets no draft of words the user never
+   wrote. Resume writing goes to them.
    A comment whose thread goes with it brings the words of that thread's reply box
    along, after its own, so nothing the user wrote is left in a box that no longer
    stands. The log's answer decides the undo, so the words come back with it, in the box
@@ -184,7 +186,7 @@ import { focused } from "../dom/focus.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
 
 
-
+import { hasEditorsForContext,                 } from "./draft-editors.js";
 
 
 
@@ -372,8 +374,10 @@ function placeOf(event           )                   {
 // a rewrite's to the message's rewrite, written over the words taking it back restores.
 // A reaction that opened a thread writes no words, so it brings only that reply box's.
 // A widget's action gives back the words its verb declares to the widget's draft for
-// that verb, the box they were written in. Null for a deletion, whose words come back
-// on the message, and every other gesture that wrote none.
+// that verb, the box they were written in, where a box watches that draft: a widget
+// that sets the words from a press, as a template does, keeps no box for them, and the
+// user wrote none. Null for a deletion, whose words come back on the message, and
+// every other gesture that wrote none.
 function writtenIn(
   event           ,
 )                                                                                {
@@ -382,9 +386,8 @@ function writtenIn(
     case "action": {
       const { widget, action, detail, meaning } = event;
       const words = detail ? declaredWords({ detail, meaning }) : null;
-      return widget && action && words
-        ? { ctx: widgetDraft(widget, action), text: words }
-        : null;
+      const ctx = widget && action ? widgetDraft(widget, action) : null;
+      return ctx && words && hasEditorsForContext(ctx) ? { ctx, text: words } : null;
     }
     case "comment": {
       const { anchor } = event;

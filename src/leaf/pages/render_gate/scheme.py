@@ -88,18 +88,42 @@ def answer_reports(page) -> None:
     a gesture goes unreported either way."""
     bookkeeping = kinds_declaring("bookkeeping")
 
-    refused = Refused("a render check records no reading")
-
     def report(route):
         event = route.request.post_data_json
         if event is None or event["kind"] in bookkeeping:
-            route.fulfill(status=200, json=event_rejection(event or {}, refused)[1])
+            _refuse(route, event)
         elif event["kind"] == "error":
             route.fulfill(status=204)
         else:
             route.continue_()
 
     page.route("**/api/event", report)
+
+
+def answer_presses(page) -> None:
+    """From now on, answer here every event the page sends but an error report, for a
+    reading that presses the page's controls (`widget_quality`). A press's event is
+    refused as final, under a 200, as `answer_reports` refuses a bookkeeping event, so
+    the press writes nothing, draws no refusal from the read-only server, and isn't
+    sent again; the page changes only as far as the widget changes itself. An error
+    report falls through to the `answer_reports` the reading registered first."""
+
+    def press(route):
+        event = route.request.post_data_json
+        if event is not None and event["kind"] == "error":
+            route.fallback()
+        else:
+            _refuse(route, event)
+
+    page.route("**/api/event", press)
+
+
+_REFUSED = Refused("a render check records no reading")
+
+
+def _refuse(route, event: dict | None) -> None:
+    """Answer `event` as refused for good, under a 200 (`answer_reports`)."""
+    route.fulfill(status=200, json=event_rejection(event or {}, _REFUSED)[1])
 
 
 def rendered_revision(url: str, state: dict) -> int:

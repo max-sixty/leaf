@@ -11,43 +11,6 @@
   /** @type {{route: string, probes: Record<string, (...args: unknown[]) => unknown> | null, error: {reason: unknown} | null} | null} */
   let loading = null;
 
-  // The block size each `lf-` element first shows before its module marks it drawn
-  // (`lf-rendered`), read as the page arrives without holding it; the probe asks only
-  // of the widgets it names (`drawnHeights`). A ResizeObserver delivers a box after the
-  // layout of the frame that paints it. An element first shown already drawn gets no
-  // reading, since it never showed a box before drawing.
-  /** @type {Map<Element, number>} */
-  const undrawn = new Map();
-  const shownUndrawn = new ResizeObserver((entries) => {
-    for (const { target, borderBoxSize } of entries) {
-      if (!target.hasAttribute("data-lf-rendered")) {
-        if (!target.checkVisibility()) continue;
-        undrawn.set(target, borderBoxSize[0]?.blockSize ?? 0);
-      }
-      shownUndrawn.unobserve(target);
-    }
-  });
-  /** @param {MutationRecord[]} records */
-  const arrived = (records) => {
-    for (const { addedNodes } of records)
-      for (const node of addedNodes)
-        if (node instanceof Element)
-          for (const element of [node, ...node.querySelectorAll("*")])
-            if (element.localName.startsWith("lf-")) shownUndrawn.observe(element);
-  };
-  // Arrivals are read until the heights are, since Leaf's root draws the body again
-  // in place of the parsed one once its widget modules load (records/leaf-root.js),
-  // and the elements it draws are the ones that draw. A driver evaluated into a page
-  // already drawn (`_ensure_driver`) sees no arrival.
-  const arrivals = new MutationObserver(arrived);
-  arrivals.observe(document, { childList: true, subtree: true });
-  const undrawnHeights = () => {
-    arrived(arrivals.takeRecords());
-    arrivals.disconnect();
-    shownUndrawn.disconnect();
-    return undrawn;
-  };
-
   // The probe module is served beside the page's Leaf entry, so a page served under a
   // revision path loads that revision's probes.
   const resolve = (/** @type {string} */ route) => {
@@ -144,6 +107,5 @@
     requestFrame,
     framePresented,
     renderingState,
-    undrawnHeights,
   });
 })();

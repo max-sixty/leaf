@@ -122,10 +122,6 @@
     "description": "A unified patch, or the changes between two texts of a file, with per-file navigation, commentable source lines and authored inline notes.",
     "attributes": {
       "properties": {
-        "data-height": {
-          "type": "string",
-          "pattern": "^[1-9][0-9]*$"
-        },
         "collapsed": {
           "type": "boolean"
         },
@@ -173,18 +169,12 @@
       }
     },
     "space": "wide",
-    "instructions": "Unbound, write the exact Git patch at column 0 in `<script type=\"text/plain\">` (unescaped) or `<pre>` (`&` escaped before `<` and `>`, writing a space-only context line as `&#32;` so HTML parsing keeps it). Make each hunk's `@@` counts match its lines and keep the leading space on context lines. With `source`, bind a page-owned patch feed or files manifest and leave out the body. To show what changed in one file since an earlier text of it, such as its committed version while the reader edits it, leave out the body and bind `before` to a source holding the earlier text. Bind the current text with `after`, to a source, or with `for`, to a widget holding a `text-document` output such as the file's editor. The diff follows each change of either text, names the file by the current text's `name`, or else the earlier text's, and says when the two are the same. The package's author instructions describe supplying a complete patch or files manifest, and setting the earlier text. Add `collapsed` to start every file closed. Use view=\"file\" beside a separate file navigator to show one file at a time without a second file listing; datum navigation selects and opens its file. Markdown and plain-text files wrap by default; other files scroll sideways. Set `overflow=\"wrap\"` or `overflow=\"scroll\"` to choose one mode for every file in the widget. An inline patch stays readable while its module loads; leave `data-height` off it. Give a height to a bound diff, whose patch arrives after first paint. Add lf-diff-note children beside the body for remarks on particular source lines.",
+    "instructions": "Unbound, write the exact Git patch at column 0 in `<script type=\"text/plain\">` (unescaped) or `<pre>` (`&` escaped before `<` and `>`, writing a space-only context line as `&#32;` so HTML parsing keeps it). Make each hunk's `@@` counts match its lines and keep the leading space on context lines. With `source`, bind a page-owned patch feed or files manifest and leave out the body. To show what changed in one file since an earlier text of it, such as its committed version while the reader edits it, leave out the body and bind `before` to a source holding the earlier text. Bind the current text with `after`, to a source, or with `for`, to a widget holding a `text-document` output such as the file's editor. The diff follows each change of either text, names the file by the current text's `name`, or else the earlier text's, and says when the two are the same. The package's author instructions describe supplying a complete patch or files manifest, and setting the earlier text. Add `collapsed` to start every file closed. Use view=\"file\" beside a separate file navigator to show one file at a time without a second file listing; datum navigation selects and opens its file. Markdown and plain-text files wrap by default; other files scroll sideways. Set `overflow=\"wrap\"` or `overflow=\"scroll\"` to choose one mode for every file in the widget. Add lf-diff-note children beside the body for remarks on particular source lines.",
     "example": "<lf-diff id=\"mount-diff\"><pre>\ndiff --git a/feeders/mount.py b/feeders/mount.py\n--- a/feeders/mount.py\n+++ b/feeders/mount.py\n@@ -1,2 +1,2 @@\n def bracket():\n-    return \"plastic\"\n+    return \"steel\"\n</pre><lf-diff-note file=\"feeders/mount.py\" side=\"new\" at=\"2\">Steel carries the load.</lf-diff-note></lf-diff>"
   },
   "lf-prose-diff": {
     "description": "A rendered Markdown diff between two texts of a document, collapsing long unchanged stretches into disclosures while keeping prose typography and word commenting.",
     "attributes": {
-      "properties": {
-        "data-height": {
-          "type": "string",
-          "pattern": "^[1-9][0-9]*$"
-        }
-      },
       "required": ["id", "before"],
       "oneOf": [{ "required": ["after"] }, { "required": ["for"] }]
     },
@@ -202,17 +192,13 @@
         "property": "afterText"
       }
     },
-    "instructions": "Bind `before` to a `text-document` source holding the earlier Markdown text, and bind the current text with `after` (to a source) or `for` (to a widget holding a `text-document` output such as `lf-file` or `lf-draft`). The widget renders both documents as sanitized Markdown, aligns blocks and tables cleanly, coalesces inline phrase edits, marks formatting-only and link-target edits, and folds long unchanged stretches into native disclosures. Hard-wrapped line reflows produce no diff noise. Reserve `data-height` when content below must hold still while the texts load.",
+    "instructions": "Bind `before` to a `text-document` source holding the earlier Markdown text, and bind the current text with `after` (to a source) or `for` (to a widget holding a `text-document` output such as `lf-file` or `lf-draft`). The widget renders both documents as sanitized Markdown, aligns blocks and tables cleanly, coalesces inline phrase edits, marks formatting-only and link-target edits, and folds long unchanged stretches into native disclosures. Hard-wrapped line reflows produce no diff noise.",
     "example": "<lf-prose-diff id=\"readme-prose-diff\" before=\"readme-before\" after=\"readme-after\"></lf-prose-diff>"
   },
   "lf-call-diff": {
     "description": "A commentable call-tree diff, linked to the `lf-diff` that holds its patch.",
     "attributes": {
       "properties": {
-        "data-height": {
-          "type": "string",
-          "pattern": "^[1-9][0-9]*$"
-        },
         "diff": { "type": "string" }
       },
       "required": ["id", "source", "diff"]
@@ -229,7 +215,7 @@
       "diff": {}
     },
     "instructions": "Set `diff` to the id of the `lf-diff` holding the exact patch. Keep the unchanged items in the tree as landmarks. In a large repository, give each widget one file or entry point. Don't copy the output into markup, add attribute reads as calls, or draw separate before and after diagrams.",
-    "example": "<lf-call-diff id=\"request-calls\" data-height=\"480\" source=\"request-call-diff\" diff=\"request-patch\"></lf-call-diff>"
+    "example": "<lf-call-diff id=\"request-calls\" source=\"request-call-diff\" diff=\"request-patch\"></lf-call-diff>"
   },
   "lf-worktree-diffs": {
     "description": "A supplied set of expandable worktree snapshots, with aggregate change totals and independent diff readers.",

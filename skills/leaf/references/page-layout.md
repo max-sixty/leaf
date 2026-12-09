@@ -233,11 +233,7 @@ A `table` widens only to what its columns need, up to that width; breakout follo
 "Document flow" above, and `page-authoring.md`, "Markup", covers sideways table
 scrolling.
 
-A widget whose vocabulary entry lists `data-height` among its `attributes` holds its box
-at that many CSS pixels until it draws, so nothing below moves: `lf-chart` holds 400px
-without it, and a content-sized widget such as `lf-diagram` (or inline `lf-diff` per its
-author instructions) holds a box only where `data-height` gives one. When a drawing shifts
-height on draw, `page check --render` reports the exact `data-height` to set.
+`data-height` on `lf-chart` or `lf-diagram` sets its drawing's height in CSS pixels.
 
 ## The rail and the margin
 

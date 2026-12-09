@@ -30,21 +30,6 @@ lf-diff[data-lf-rendered] {
 lf-diff[data-lf-rendered] > pre {
   display: none !important;
 }
-/* Where the runtime runs, an authored `data-height` holds a diff's box from first paint
- * until its seat marks it drawn, so nothing below it moves when a bound patch or text
- * arrives. Paper lays it out as it stands. */
-@media screen {
-  html[data-lf-interactive]
-    :is(lf-diff, lf-prose-diff, lf-call-diff)[data-height]:not(
-      [data-lf-rendered],
-      [data-lf-failed],
-      :has(> .lf-error)
-    ) {
-    box-sizing: border-box;
-    block-size: attr(data-height px);
-    overflow: clip;
-  }
-}
 
 /* CallDiff is literal review evidence rather than a second diagram language. Its
  * unchanged rows hold the mental map still while additions and removals carry the

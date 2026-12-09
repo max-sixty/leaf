@@ -3,10 +3,6 @@
     "description": "An optional keyboard-accessible file navigator, drawn with Pierre Trees, from a file-list source or another widget's declared files output.",
     "attributes": {
       "properties": {
-        "data-height": {
-          "type": "string",
-          "pattern": "^[1-9][0-9]*$"
-        },
         "aria-label": { "type": "string", "minLength": 1 }
       },
       "required": ["id"],

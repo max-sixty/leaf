@@ -2042,7 +2042,9 @@ export const TextDocument = Html.component({
       ? [
           h
             .el("lf-tabs")
-            .attr("id", `${id}--views`)
+            // Its `lf-` id keeps the generated holder out of commentable targets while
+            // still keying reload persistence in `viewsOf`.
+            .attr("id", `lf-views-${id}`)
             // Its members are this document's data readings, not authored page content.
             // Preview comes first so quotes naming no datum resolve there rather than in Source.
             .attr("data-lf-gen", "1")
@@ -2068,9 +2070,8 @@ export const TextDocument = Html.component({
                     return h.span
                       .key(tab)
                       .ref(TabBtnRef.at(tab))
-                      .attrs(selectableAttributes("lf-tab-btn"))
+                      .attrs(selectableAttributes("tab", "lf-tab-btn"))
                       .attr("id", tabElId)
-                      .attr("role", "tab")
                       .attr("aria-selected", selected ? "true" : "false")
                       .attr("aria-controls", panelId)
                       .attr("tabindex", selected ? "0" : "-1")
@@ -2079,7 +2080,6 @@ export const TextDocument = Html.component({
                       .children(
                         h.span
                           .class("lf-tab-name")
-                          .attr("data-lf-authored", "")
                           .children(
                             tabLabel,
                             h.span.class("lf-tab-mark").attr("aria-hidden", "true"),

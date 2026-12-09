@@ -281,7 +281,6 @@ type PlacementSession = {
   view: ThreadView | null;
   held: HeldNews | null;
   transcript: HTMLElement | null;
-  bar: ((recount?: boolean) => void) | null;
   end: EndKeeper | null;
   side: ReturnType<typeof commentPlacement>;
   reading: { input: number; scroll: number } | null;
@@ -1109,45 +1108,16 @@ export function createThreadPreview({
     },
   ];
 
-  // The card's transcript is attached once `ThreadCardView` commits and recounted on each
-  // update.
+  // The card's transcript is attached once `ThreadCardView` commits.
   function syncPreviewTranscript(active: PlacementSession, transcript: HTMLElement) {
-    if (transcript === active.transcript) {
-      active.bar?.(true);
-      return;
-    }
+    if (transcript === active.transcript) return;
     active.transcript = transcript;
     keeps(transcript, "data-lf-reflow", "append");
     keeps(transcript, "data-lf-scroll", "margin-thread");
-    let decided = "";
-    let width = -1;
-    const bar = (recount = false) => {
-      const overflows = scrollLimit(transcript) > 0;
-      const wide = transcript.offsetWidth;
-      if (
-        !recount &&
-        wide === width &&
-        overflows === transcript.hasAttribute("data-lf-overflows")
-      )
-        return;
-      width = wide;
-      const shown = [
-        ...transcript.querySelectorAll<HTMLElement>(":scope > .lf-msg"),
-      ].filter((message) => !message.hidden).length;
-      const shape = `${wide} ${shown}`;
-      if (overflows || shape !== decided)
-        keeps(transcript, "data-lf-overflows", overflows ? "" : null);
-      decided = shape;
-    };
-    active.bar = bar;
     active.end?.stop();
     active.end = followEnd(
       transcript,
       (before) => active.arriving || Boolean(active.view?.placesEnd(before)),
-      () =>
-        nextRender(() => {
-          if (active === session) bar();
-        }),
     );
   }
 
@@ -1295,7 +1265,6 @@ export function createThreadPreview({
           share === null ? "" : layoutPx(share),
         );
     }
-    active.bar?.();
     if (reading?.latest) {
       showArrival(active, thread, reading.transcript);
       // Sync `followEnd`'s baseline while `active.arriving` is still true so the first
@@ -1627,7 +1596,6 @@ export function createThreadPreview({
       view: null,
       held: null,
       transcript: null,
-      bar: null,
       end: null,
       side: commentPlacement(),
       reading: null,

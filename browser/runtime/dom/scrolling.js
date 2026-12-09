@@ -922,8 +922,7 @@ export function keepFoot(box             )             {
 // new end, as Chromium's scroll anchoring does when the node it holds still stands
 // below the growth, such as the end of an answer whose picture loads.
 //
-// The keeper reads the box at each of its size readings, calling `onCheck` (where
-// supplied) after each `check()` records the new extent. An owner that sees what the box
+// The keeper reads the box at each of its size readings. An owner that sees what the box
 // holds change asks it to read the box at once (`check`), as readings/bounds.js does for a log:
 // text grows a box without resizing any box a size observer reports, as text appended
 // to a `<pre>` log does, and a log emptied and refilled in two steps is clamped to its
@@ -936,7 +935,6 @@ export function keepFoot(box             )             {
 export function followEnd(
   box         ,
   yields                                 = () => false,
-  onCheck             ,
 )            {
   let stood                                                     = null;
   const stand = ({ extent, limit }           ) => {
@@ -997,7 +995,6 @@ export function followEnd(
         scrollToEnd(box);
     }
     stand(extentNow());
-    onCheck?.();
   };
   const stopWatching = watchHeld(box, check);
   const scrolled = () => {

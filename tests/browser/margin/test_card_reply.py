@@ -713,8 +713,8 @@ def test_a_card_send_grows_the_card_down_past_what_the_user_read(browser, serve)
     assert rest[:3] == pytest.approx(stood, abs=1), (stood, rest)
     assert rest[3] > stood[2] + 10, (stood, rest)
     assert rest_height > stood_height + 10, (stood_height, rest_height)
-    assert not preview.locator(".lf-thread-transcript").evaluate(
-        "el => el.hasAttribute('data-lf-overflows')"
+    assert preview.locator(".lf-thread-transcript").evaluate(
+        "el => el.scrollHeight <= el.clientHeight"
     )
 
 
@@ -1654,7 +1654,6 @@ def test_a_card_that_fits_keeps_no_room_for_a_scrollbar(scrollbar_browser, serve
       block.style.height = '1200px';
       list.querySelector(':scope > .lf-msg .lf-msg-body').append(block);
     }""")
-    expect(transcript).to_have_attribute("data-lf-overflows", "")
     reading = transcript.evaluate(CLEARANCE)
     assert reading["scrolls"], reading
     assert reading["bar"] > 0, reading
@@ -1692,16 +1691,20 @@ def test_a_card_that_scrolls_gives_its_scrollbar_room(scrollbar_browser, serve):
           const width = picture.getBoundingClientRect().width;
           const rest = list.scrollHeight - picture.getBoundingClientRect().height;
           const ratio = (list.clientHeight + 6 - rest) / (width + gutter);
-          let changes = 0;
-          new MutationObserver((records) => (changes += records.length)).observe(
-            list, {attributeFilter: ['data-lf-overflows']});
+          let flips = 0;
+          let lastBar = list.offsetWidth - list.clientWidth;
           picture.style.aspectRatio = `1 / ${ratio}`;
           let frames = 20;
           const step = () => {
+            const bar = list.offsetWidth - list.clientWidth;
+            if (bar !== lastBar) {
+              flips += 1;
+              lastBar = bar;
+            }
             if (frames--) return requestAnimationFrame(step);
             list.scrollLeft = list.scrollWidth;
             done({
-              changes,
+              flips,
               shrink: ratio * gutter,
               fits: list.scrollHeight <= list.clientHeight,
               sideways: list.scrollLeft,
@@ -1712,7 +1715,7 @@ def test_a_card_that_scrolls_gives_its_scrollbar_room(scrollbar_browser, serve):
     )
     assert reading["shrink"] > 6, reading
     assert reading["fits"], reading
-    assert reading["changes"] <= 1, reading
+    assert reading["flips"] <= 1, reading
     assert reading["sideways"] == 0, reading
 
 

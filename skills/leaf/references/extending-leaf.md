@@ -193,7 +193,10 @@ Read page structure and obligations from `Source` via `readPageSource`, `sourceB
 `readObligations(get, regionId)`, `readThreads(get, regionId)`, and `sourceText` inside
 atoms/queries, and use `says`, `named`, `data-body.js`, or `phrasing` inside `Mount`s
 and `Command`s so generated `data-lf-gen` chrome is excluded. Mark generated words that
-speak as page content with `data-lf-said`.
+speak as page content with `data-lf-said`. When a widget renders a generated view holder
+(`data-lf-gen` on a `[data-lf-views]` or `[data-lf-view-members]` element), page search
+reads only its active view. Quotes that name no datum resolve only in its first view,
+while explicit `datum` anchors still resolve in any view.
 
 ## Keyboard commands, focus, and input
 

@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess
+from pathlib import Path
 
 import pytest
 from browser.test_widget_quality import (
@@ -33,8 +34,13 @@ def test_bundled_widgets_meet_the_widget_quality_checks(browser, package):
     assert findings == [], "\n".join(str(finding) for finding in findings)
 
 
-def test_package_check_render_reports_findings_as_advice(tmp_path, headless_shell):
-    """The report names actionable content-growth and context-key advice, and exits 0."""
+def test_package_check_render_reports_advice_and_saves_screens(
+    tmp_path, headless_shell
+):
+    """The report names actionable content-growth and context-key advice, and exits 0.
+    It saves a screen of each widget the worked examples draw in each Layout, and of
+    their arrival preferring the dark scheme, so the author sees each widget without
+    making a page; a widget no example draws gets none."""
     package = tmp_path / "package"
     for widget in (
         "lf-bare",
@@ -75,10 +81,29 @@ def test_package_check_render_reports_findings_as_advice(tmp_path, headless_shel
     assert ran.returncode == 0, ran.stderr
     report = json.loads(ran.stdout)
     assert report["status"] == 0
+    screens = report["browser"].pop("screens")
     assert report["browser"] == {
         "asked": ["widget quality"],
         "ran": ["widget quality"],
         "browser": headless_shell,
+    }
+    into = Path(screens["directory"])
+    shows = {screen["file"]: screen["shows"] for screen in screens["files"]}
+    assert sorted(path.name for path in into.iterdir()) == sorted(shows)
+    drawn = ["lf-pinned", "lf-declared", "lf-sideways", "lf-roomy", "lf-shallow"]
+    drawn += ["lf-keyed", "lf-badged"]
+    assert shows == {
+        **{
+            f"{tag}-{layout}.png": (
+                f"the first <{tag}> the worked examples draw, in the {layout} layout"
+            )
+            for tag in drawn
+            for layout in ("column", "workspace")
+        },
+        "dark-column-1.png": (
+            "the worked examples on arrival, in the column layout, preferring the"
+            " dark scheme; every other screen prefers light"
+        ),
     }
     findings = report["findings"]
     assert {f["severity"] for f in findings} == {"advice"}, findings

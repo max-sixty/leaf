@@ -12,11 +12,13 @@ leaf page check <page> --render
 
 The check reads desktop at the user's recent window size (or `1280x720` beforehand, named
 in `browser.desktop`) and saves screenshots at desktop, widest-window, and phone widths
-(up to eight down each width, plus before each layout breakpoint). Inspect the end of a
-longer page yourself, checking every capture for illegible drawing labels, lone tiles,
-pins covering headings, and summaries arriving too late on a phone. Test recorded actions
-in a disposable copy [served without an agent claim](serving-pages.md#page-lifetime) so
-test gestures stay out of the user's page.
+(up to eight down each width, plus before each layout breakpoint), in the color scheme of
+the user's browser (or light beforehand), with one desktop screenshot in the other
+scheme. Inspect the end of a longer page yourself, checking every capture for illegible
+drawing labels, lone tiles, pins covering headings, and summaries arriving too late on a
+phone. Test recorded actions in a disposable copy
+[served without an agent claim](serving-pages.md#page-lifetime) so test gestures stay out
+of the user's page.
 
 Decide whether a fresh reader (such as a subagent given only the user's request, saved
 screens, and served page — without your notes) should review before handoff: use one for

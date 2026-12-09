@@ -26,6 +26,7 @@ from interact_support import (
     state_json,
 )
 from model.test_user_views import report as user_view_report
+from PIL import Image, ImageStat
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_layout import (
@@ -219,12 +220,16 @@ def test_a_render_check_reads_the_desktop_in_the_users_window(
     serve, headless_shell, monkeypatch
 ):
     """With a browser's report of its window on the page, `page check --render`
-    reads the desktop, its screens included, at that window and says so; pinned, as
-    the suite and evals pin it, it reads the fixed laptop window."""
+    reads the desktop, its screens included, at that window and says so, and draws
+    them preferring the scheme that browser drew the page in, with one desktop screen
+    preferring the other; pinned, as the suite and evals pin it, it reads the fixed
+    laptop window preferring light. The page takes the `reading` theme, which draws
+    in either scheme."""
     serve(LONG_PAGE)
     d = serve.page_dir
     window = user_view_report()
     window["viewport"] = {"width": 1000, "height": 640}
+    window["color_scheme"] = "dark"
     user_views.observe_user_view(d, window)
 
     def desktop(**pin):
@@ -236,16 +241,34 @@ def test_a_render_check_reads_the_desktop_in_the_users_window(
             env=unnamed_browser() | {"LEAF_BROWSER_EXECUTABLE": headless_shell} | pin,
         )
         browser = json.loads(ran.stdout)["browser"]
-        names = {screen["file"] for screen in browser["screens"]["files"]}
-        return browser["desktop"], names
+        into = Path(browser["screens"]["directory"])
+        shows = {
+            screen["file"]: screen["shows"] for screen in browser["screens"]["files"]
+        }
+        drawn = {
+            name: "dark" if lightness(into / name) < 128 else "light" for name in shows
+        }
+        return browser["desktop"], shows, drawn
 
     monkeypatch.delenv(PIN_VARIABLE)
-    read, names = desktop()
+    read, shows, drawn = desktop()
     assert read == {"width": 1000, "height": 640, "from": "the user's window"}
-    assert "desktop-1000px-1.png" in names, names
-    read, names = desktop(**{PIN_VARIABLE: "fixed"})
+    assert drawn == {
+        **dict.fromkeys(shows, "dark"),
+        "light-1000px-1.png": "light",
+    }, drawn
+    assert drawn["desktop-1000px-1.png"] == drawn["phone-390px-1.png"] == "dark"
+    assert shows["light-1000px-1.png"] == (
+        "desktop, preferring the light scheme; every other screen prefers dark"
+    )
+    read, shows, drawn = desktop(**{PIN_VARIABLE: "fixed"})
     assert (read["width"], read["height"]) == (1280, 720), read
-    assert "desktop-1280px-1.png" in names, names
+    assert drawn == {**dict.fromkeys(shows, "light"), "dark-1280px-1.png": "dark"}
+
+
+def lightness(screen: Path) -> float:
+    """The mean lightness of a screen, from 0 for black to 255 for white."""
+    return ImageStat.Stat(Image.open(screen).convert("L")).mean[0]
 
 
 def test_a_desktop_at_the_widest_window_keeps_its_own_screens(

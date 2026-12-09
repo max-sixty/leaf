@@ -22,6 +22,7 @@ from leaf.pages.render_gate.command import (
     WidgetQuality,
     desktop_viewport,
     user_engine,
+    user_scheme,
 )
 from leaf.pages.render_gate.messages import message_check
 from leaf.pages.validation.command import check_page
@@ -418,6 +419,29 @@ def test_the_render_check_draws_in_the_engine_of_the_last_reported_browser(
     assert user_engine(tmp_path) == "chromium"
 
 
+def test_the_render_check_draws_in_the_scheme_of_the_last_reported_browser(
+    tmp_path, monkeypatch
+):
+    """`page check` prefers the scheme the reader's browser drew the page in, so an
+    author whose reader reads dark sees the page dark, and light before any report,
+    past an agent's own browser, and when the caller pins the check."""
+    monkeypatch.delenv(PIN_VARIABLE)
+    now = datetime(2026, 12, 8, tzinfo=UTC)
+    monkeypatch.setattr(user_views, "_now", lambda: now)
+    assert user_scheme(tmp_path) == "light"
+    dark = report()
+    dark["color_scheme"] = "dark"
+    user_views.observe_user_view(tmp_path, dark)
+    assert user_scheme(tmp_path) == "dark"
+    now += timedelta(minutes=1)
+    driven = report(session="b" * 32)
+    driven["identity"]["browser"]["webdriver"] = True
+    user_views.observe_user_view(tmp_path, driven)
+    assert user_scheme(tmp_path) == "dark"
+    monkeypatch.setenv(PIN_VARIABLE, "fixed")
+    assert user_scheme(tmp_path) == "light"
+
+
 def test_a_handover_whose_arrivals_only_swing_ends_at_its_bound():
     """A page whose arrivals left swing between two counts at every reading, as they
     do where each arrival makes way for the next, never progresses, so its readiness
@@ -497,7 +521,7 @@ def test_a_resize_notice_fails_only_when_a_complete_confirmation_repeats_it(
         monkeypatch.setattr(
             render_gate_model,
             "_render_version_attempt",
-            lambda browser, url, desktop, served_timeout_ms=None, implementations=None, declaration_sources=None, page_code=None: (
+            lambda browser, url, desktop, served_timeout_ms=None, implementations=None, declaration_sources=None, page_code=None, scheme="light": (
                 left.pop(0)
             ),
         )

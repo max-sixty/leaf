@@ -1,7 +1,8 @@
-"""The screens `page check --render` saves for the author to read.
+"""The screens `page check --render` and `package check --render` save for the author
+to read.
 
 The gate's findings say what is broken; they cannot say whether the page reads well,
-which is the author's judgment of a picture. The check captures a fresh desktop
+which is the author's judgment of a picture. The page check captures a fresh desktop
 arrival, then resizes that desktop through selected expansion views: the widest
 window the sweep reaches, followed by the widths where the page's arrangement is
 at its tightest before it changes or its margin content changes. These are resized
@@ -15,11 +16,25 @@ captures show the box that changed. An independent desktop arrival walks the fir
 eight open obligations with `m` from the top, opening the view that holds each one;
 this keeps the walk's opened disclosures out of the expansion views. `m` walks
 everything waiting on the user, so a thread or a handed-back widget action it stops
-at on the way gets no screen. The screens go to one directory per page under the
-state home's screens/, which the check names; a check writes a fresh directory
-beside it and then puts it in its place, so a reader never meets half of one check's
-screens and half of another's. The page directory is the page's record, and a file
-there would count as activity on the page.
+at on the way gets no screen.
+
+Every screen is drawn in a browser preferring the reader's color scheme
+(`command.user_scheme`) but one: a fresh desktop arrival preferring the other, so an
+author sees the page in both without a second reading. A page that declares one
+scheme draws in it either way.
+
+The package check draws a screen of each widget its worked examples show, in each
+Layout it reads them in. It has no reader to follow, so it draws them at the fixed
+window preferring light, and adds the first page's arrival preferring dark
+(`save_example_screens`). The examples' page composes only Leaf's own layer and the
+package, so that arrival is drawn dark only where the package's theme declares both
+schemes.
+
+The screens go to one directory per page or package under the state home's screens/,
+which the check names; a check writes a fresh directory beside it and then puts it in
+its place, so a reader never meets half of one check's screens and half of another's
+(`_fresh_screens`). The page directory is the page's record, and a file there would
+count as activity on the page.
 
 A screen is the window as the reader sees it, fixed chrome included, scrolled by most
 of a window at a time, because the document is the page's scroller and a full-page
@@ -27,6 +42,7 @@ capture would draw the floating panel in the wrong place."""
 
 import shutil
 import tempfile
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 
@@ -40,6 +56,7 @@ from leaf.pages.render_gate.scheme import (
     unready_finding,
 )
 from leaf.source.render_checks import (
+    RENDER_VIEWPORT,
     PageNotReady,
     asked_again,
     open_render_context,
@@ -52,6 +69,7 @@ from leaf.source.render_checks import (
 PHONE = {"width": 390, "height": 844}
 # How far down a long page the screens go.
 MOST_SCREENS = 8
+OTHER_SCHEME = {"light": "dark", "dark": "light"}
 
 
 class ScreenFailed(Exception):
@@ -63,17 +81,18 @@ class ScreenFailed(Exception):
         self.findings = findings
 
 
-def _open(browser, url: str, viewport: dict, phone: bool):
-    """A context and its page, ready at `viewport`, opened as a phone where `phone`.
-    A page that is not ready there, or that reports an error on its way to ready, as
-    a widget whose module fails only on a phone does, raises `ScreenFailed`. The render
-    reading found the page ready and quiet at the desktop window, so its author needs
-    to know where it was not."""
-    which = "phone" if phone else "desktop"
+def _open(
+    browser, url: str, viewport: dict, scheme: str, which: str, phone: bool = False
+):
+    """A context and its page, ready at `viewport` in `scheme`, opened as a phone
+    where `phone`, for the screens `which` names. A page that is not ready there, or
+    that reports an error on its way to ready, as a widget whose module fails only on
+    a phone does, raises `ScreenFailed`. The render reading found the page ready and
+    quiet at the desktop window, so its author needs to know where it was not."""
     context = open_render_context(
         browser,
         viewport=viewport,
-        color_scheme="light",
+        color_scheme=scheme,
         is_mobile=phone,
         has_touch=phone,
         reduced_motion="reduce",
@@ -94,9 +113,7 @@ def _open(browser, url: str, viewport: dict, phone: bool):
         raise ScreenFailed(
             [
                 unready_finding(
-                    PageNotReady(
-                        error.stage, f"opened for the {which} screens, {error}"
-                    )
+                    PageNotReady(error.stage, f"opened for the {which}, {error}")
                 )
             ]
         ) from error
@@ -108,8 +125,7 @@ def _open(browser, url: str, viewport: dict, phone: bool):
                     found,
                     values={
                         **found.values,
-                        "text": f"opened for the {which} screens, "
-                        + found.values["text"],
+                        "text": f"opened for the {which}, " + found.values["text"],
                     },
                 )
                 for found in errors
@@ -119,14 +135,16 @@ def _open(browser, url: str, viewport: dict, phone: bool):
     return context, page
 
 
-def _down_the_page(page, into: Path, stem: str) -> tuple[list[Path], int]:
-    """The page's first screens, and how many screens the whole page takes."""
+def _down_the_page(
+    page, into: Path, stem: str, most: int = MOST_SCREENS
+) -> tuple[list[Path], int]:
+    """The page's first `most` screens, and how many screens the whole page takes."""
     height = page.viewport_size["height"]
     tall = page.evaluate("document.documentElement.scrollHeight")
     step = int(height * 0.85)
     total = 1 + max(0, tall - height + step - 1) // step
     shots = []
-    for k in range(min(MOST_SCREENS, total)):
+    for k in range(min(most, total)):
         page.evaluate("top => window.scrollTo(0, top)", k * step)
         rendered(page)
         shot = into / f"{stem}-{k + 1}.png"
@@ -180,9 +198,9 @@ def _obligations_in_turn(page, into: Path) -> tuple[list[Path], bool]:
 
 
 def page_files(kind: str, page_dir: Path) -> Path:
-    """The state home's directory of `kind` files for one page, the same for every
-    command that writes them: named for the page, and keyed so that two pages of one
-    name keep apart."""
+    """The state home's directory of `kind` files for one page or package, the same
+    for every command that writes them: named for the directory, and keyed so that
+    two of one name keep apart."""
     return state_home() / kind / f"{page_dir.name}-{page_key(page_dir)[:12]}"
 
 
@@ -191,31 +209,51 @@ def screens_dir(page_dir: Path) -> Path:
     return page_files("screens", page_dir)
 
 
-def save_screens(
-    browser, url: str, reading, page_dir: Path, desktop: dict
-) -> tuple[Path, list[tuple[Path, str]]]:
-    """Save the screens for `reading`'s page, replacing the last check's, with the
-    desktop and wide screens at the `desktop` window's height; return their directory
-    and each file with what it shows. Raises `ScreenFailed` where the page fails when
-    opened for a screen (`_open`)."""
-    final = screens_dir(page_dir)
+@contextmanager
+def _fresh_screens(final: Path):
+    """A fresh directory beside `final` to take screens into, which replaces `final`
+    once the block ends. A raise in the block removes it and leaves `final` as it
+    was."""
     final.parent.mkdir(exist_ok=True)
-    # A raise while taking the screens removes this directory as the block ends.
     # After the rename below, the block finds no directory here and removes nothing.
     with tempfile.TemporaryDirectory(
         dir=final.parent, prefix=f".{final.name}-"
     ) as fresh:
-        into = Path(fresh)
-        saved = []
+        yield Path(fresh)
+        if final.exists():
+            shutil.rmtree(final)
+        Path(fresh).rename(final)
 
-        def whole(page, name, label):
+
+# Scroll the first element `s` selects to the window's top, and say whether there is one.
+SCROLL_TO = """(s) => {
+  const found = document.querySelector(s);
+  found?.scrollIntoView({block: 'start'});
+  return Boolean(found);
+}"""
+
+
+def save_screens(
+    browser, url: str, reading, page_dir: Path, desktop: dict, scheme: str
+) -> tuple[Path, list[tuple[Path, str]]]:
+    """Save the screens for `reading`'s page, replacing the last check's, in `scheme`
+    but for one desktop screen in the other, with the desktop and wide screens at the
+    `desktop` window's height; return their directory and each file with what it
+    shows. Raises `ScreenFailed` where the page fails when opened for a screen
+    (`_open`)."""
+    final = screens_dir(page_dir)
+    other = OTHER_SCHEME[scheme]
+    saved = []
+    with _fresh_screens(final) as into:
+
+        def whole(page, name, label, most=MOST_SCREENS):
             width = page.viewport_size["width"]
-            shots, total = _down_the_page(page, into, f"{name}-{width}px")
-            if total > len(shots):
+            shots, total = _down_the_page(page, into, f"{name}-{width}px", most)
+            if total > len(shots) and most > 1:
                 label = f"{label}, the first {len(shots)} of the page's {total} screens"
             saved.extend((shot, label) for shot in shots)
 
-        context, page = _open(browser, url, desktop, False)
+        context, page = _open(browser, url, desktop, scheme, "desktop screens")
         try:
             obligation_shots, more = _obligations_in_turn(page, into)
             obligation_label = (
@@ -228,7 +266,7 @@ def save_screens(
                 )
         finally:
             context.close()
-        context, page = _open(browser, url, desktop, False)
+        context, page = _open(browser, url, desktop, scheme, "desktop screens")
         try:
             whole(page, "desktop", "desktop")
             saved.extend((shot, obligation_label) for shot in obligation_shots)
@@ -239,22 +277,84 @@ def save_screens(
                 whole(page, "widest", "resized desktop, the widest window")
             for width, selector, said in reading.arrangement:
                 settle_at(page, width, desktop["height"])
-                page.evaluate(
-                    "(s) => document.querySelector(s)?.scrollIntoView({block: 'start'})",
-                    selector,
-                )
+                page.evaluate(SCROLL_TO, selector)
                 rendered(page)
                 shot = into / f"{width}px-arrangement.png"
                 page.screenshot(path=shot)
                 saved.append((shot, f"resized desktop, the tightest before {said}"))
         finally:
             context.close()
-        context, page = _open(browser, url, PHONE, True)
+        context, page = _open(browser, url, desktop, other, f"{other} desktop screen")
+        try:
+            whole(
+                page,
+                other,
+                f"desktop, preferring the {other} scheme;"
+                f" every other screen prefers {scheme}",
+                1,
+            )
+        finally:
+            context.close()
+        context, page = _open(browser, url, PHONE, scheme, "phone screens", phone=True)
         try:
             whole(page, "phone", "phone")
         finally:
             context.close()
-        if final.exists():
-            shutil.rmtree(final)
-        into.rename(final)
+    return final, [(final / shot.name, label) for shot, label in saved]
+
+
+def save_example_screens(browser, package: Path) -> tuple[Path, list[tuple[Path, str]]]:
+    """Save a screen of each of `package`'s own widgets at the first one its worked
+    examples draw, in each Layout a page of examples takes
+    (`widget_quality.example_pages`), and the first page's arrival preferring the
+    dark scheme, replacing the last check's; return their directory and each file
+    with what it shows. A package has no reader whose window or scheme the check
+    could follow, so the rest are drawn at the fixed window preferring the light
+    scheme. Raises `ScreenFailed` where a page of examples fails when opened for a
+    screen (`_open`)."""
+    from leaf.pages.render_gate.widget_quality import served_examples, worked_examples
+
+    package = package.resolve()
+    tags, pages = worked_examples(package)
+    final = page_files("screens", package)
+    saved = []
+    taken = set()
+    with _fresh_screens(final) as into:
+        for k, (layout, url, _) in enumerate(served_examples(package, pages)):
+            which = f"screens of the worked examples in the {layout} layout"
+            context, page = _open(browser, url, RENDER_VIEWPORT, "light", which)
+            try:
+                for tag in tags:
+                    if (tag, layout) in taken or not page.evaluate(SCROLL_TO, tag):
+                        continue
+                    taken.add((tag, layout))
+                    rendered(page)
+                    shot = into / f"{tag}-{layout}.png"
+                    page.screenshot(path=shot)
+                    saved.append(
+                        (
+                            shot,
+                            f"the first <{tag}> the worked examples draw,"
+                            f" in the {layout} layout",
+                        )
+                    )
+            finally:
+                context.close()
+            if k == 0:
+                context, page = _open(
+                    browser, url, RENDER_VIEWPORT, "dark", f"dark {which}"
+                )
+                try:
+                    shots, _ = _down_the_page(page, into, f"dark-{layout}", 1)
+                    saved.extend(
+                        (
+                            shot,
+                            "the worked examples on arrival, in the"
+                            f" {layout} layout, preferring the dark scheme;"
+                            " every other screen prefers light",
+                        )
+                        for shot in shots
+                    )
+                finally:
+                    context.close()
     return final, [(final / shot.name, label) for shot, label in saved]

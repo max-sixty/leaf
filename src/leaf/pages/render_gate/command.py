@@ -84,6 +84,19 @@ def user_engine(page_dir: Path) -> str:
     return "firefox" if "Gecko/" in agent and "Firefox/" in agent else "chromium"
 
 
+def user_scheme(page_dir: Path) -> str:
+    """The color scheme the browser that last reported viewing the page drew it in,
+    so the check draws the page as its reader sees it, and `light` for a page no
+    browser has shown in the last day and for a caller that pins the check
+    (`PIN_VARIABLE`). A browser preferring the scheme a page was drawn in draws it in
+    that scheme again, whichever schemes the page declares
+    (`runtime/base/color-scheme.ts`)."""
+    if _pinned():
+        return "light"
+    view = _reader_view(page_dir)
+    return "light" if view is None else view["color_scheme"]
+
+
 def _reader_view(page_dir: Path) -> dict | None:
     """The view of the browser that last reported showing the page to its reader, or
     None where none has in the last day. A browser a script drives says so
@@ -200,15 +213,23 @@ class BrowserCheck:
             assert self.desktop is not None
             reading["desktop"] = self.desktop.json()
         if self.screens is not None:
-            into, saved = self.screens
             reading["screens"] = {
-                "directory": str(into),
-                "files": [{"file": shot.name, "shows": label} for shot, label in saved],
+                **_screens_json(self.screens),
                 "next": (
                     'before handover, follow page-checkpoints.md, "Pre-handover review"'
                 ),
             }
         return reading
+
+
+def _screens_json(screens: tuple[Path, list[tuple[Path, str]]]) -> dict:
+    """The saved screens as a check prints them: their directory, and each file with
+    what it shows."""
+    into, saved = screens
+    return {
+        "directory": str(into),
+        "files": [{"file": shot.name, "shows": label} for shot, label in saved],
+    }
 
 
 def browser_check(
@@ -220,11 +241,11 @@ def browser_check(
     screens: bool = True,
 ) -> BrowserCheck:
     """Serve the candidate source once and, in one browser, the one `user_engine`
-    chooses, run the page's own code (`page_code` says which run and which errors fail
-    it), then the render invariants at the desktop window `desktop_viewport` chooses,
-    saving the screens
-    the author reads where `screens` asks, including when there are findings. Page code
-    that fails ends the check before the render reading.
+    chooses, drawing in the scheme `user_scheme` chooses, run the page's own code
+    (`page_code` says which run and which errors fail it), then the render invariants
+    at the desktop window `desktop_viewport` chooses, saving the screens the author
+    reads where `screens` asks, including when there are findings. Page code that
+    fails ends the check before the render reading.
 
     A screen is taken of a ready page. A render reading that stopped early
     (`RenderReading.complete`), or that reported the page never got ready
@@ -240,10 +261,12 @@ def browser_check(
         if wanted
     ]
     desktop = desktop_viewport(page_dir) if render else None
+    scheme = user_scheme(page_dir)
 
     def read(browser, url: str):
         if not render:
-            return run_page_code(browser, url) if page_code else None, None, None
+            code = run_page_code(browser, url, scheme) if page_code else None
+            return code, None, None
         assert desktop is not None
         # The render's page takes the page-code reading, so the page loads once for
         # both.
@@ -252,6 +275,7 @@ def browser_check(
             browser,
             url,
             desktop=desktop.viewport,
+            scheme=scheme,
             implementations=artifact.implementations,
             declaration_sources=artifact.declaration_sources,
             page_code=errors,
@@ -264,7 +288,9 @@ def browser_check(
         )
         if screens and ready:
             try:
-                saved = save_screens(browser, url, reading, page_dir, desktop.viewport)
+                saved = save_screens(
+                    browser, url, reading, page_dir, desktop.viewport, scheme
+                )
             except ScreenFailed as failed:
                 reading = replace(
                     reading, findings=[*reading.findings, *failed.findings]
@@ -289,15 +315,19 @@ def browser_check(
 
 @dataclass(frozen=True, slots=True)
 class WidgetQuality:
-    """What `package check --render` read of the package's `widgets`: its findings
-    and the browser that drew the worked examples. A finding is advice for the
+    """What `package check --render` read of the package's `widgets`: its findings,
+    the browser that drew the worked examples, and the screens of them
+    (`screens.save_example_screens`), None where the examples could not be drawn or
+    a page of them failed when opened for a screen. A finding is advice for the
     widgets' author, apart from invalid output contracts and examples the page could
-    not draw (`unreadable-examples`), which fail the check, and a browser that couldn't
-    read them (`findings.Finding.unread`), which leaves the gate unrun."""
+    not draw (`unreadable-examples`) or that failed when opened for a screen, which
+    fail the check, and a browser that couldn't read them
+    (`findings.Finding.unread`), which leaves the gate unrun."""
 
     widgets: int
     browser: str | None = None
     findings: tuple[Finding, ...] = ()
+    screens: tuple[Path, list[tuple[Path, str]]] | None = None
 
     @property
     def status(self) -> int:
@@ -307,14 +337,18 @@ class WidgetQuality:
         """The browser reading, in the shape `BrowserCheck.json` gives it."""
         unread = any(f.unread for f in self.findings)
         ran = [] if unread else ["widget quality"]
-        return {"asked": ["widget quality"], "ran": ran, "browser": self.browser}
+        reading = {"asked": ["widget quality"], "ran": ran, "browser": self.browser}
+        if self.screens is not None:
+            reading["screens"] = _screens_json(self.screens)
+        return reading
 
 
 def widget_quality(package: Path) -> WidgetQuality:
     """Read the widget quality checks (`widget_quality`) of the package's own
-    widgets in the host's browser."""
+    widgets in the host's browser, then save the screens of them its author reads."""
     from playwright.sync_api import Error as PlaywrightError
 
+    from leaf.pages.render_gate.screens import save_example_screens
     from leaf.pages.render_gate.widget_quality import (
         UnreadablePage,
         own_tags,
@@ -323,17 +357,23 @@ def widget_quality(package: Path) -> WidgetQuality:
 
     def read(browser):
         try:
-            return widget_findings(browser, package)
+            findings = widget_findings(browser, package)
+            try:
+                return findings, save_example_screens(browser, package)
+            except ScreenFailed as failed:
+                return [*findings, *failed.findings], None
         except UnreadablePage as error:
-            return [Finding("unreadable-examples", values={"error": str(error)})]
+            return [Finding("unreadable-examples", values={"error": str(error)})], None
         except PlaywrightError as error:
-            return [Finding("browser-error", values={"error": str(error).strip()})]
+            return [
+                Finding("browser-error", values={"error": str(error).strip()})
+            ], None
 
     widgets = len(own_tags(package))
     try:
-        findings, browser_name = run_in_browser(read)
+        (findings, saved), browser_name = run_in_browser(read)
     except NoBrowser as error:
         return WidgetQuality(
             widgets, findings=(Finding("no-browser", values={"error": str(error)}),)
         )
-    return WidgetQuality(widgets, browser_name, findings=tuple(findings))
+    return WidgetQuality(widgets, browser_name, tuple(findings), saved)

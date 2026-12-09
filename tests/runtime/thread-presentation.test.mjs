@@ -71,6 +71,7 @@ const wireInput = () =>
     value: () => "",
     button: () => null,
     load() {},
+    closed: () => false,
     cancelDictation() {},
     writingAtom: Atom.make(false),
   });

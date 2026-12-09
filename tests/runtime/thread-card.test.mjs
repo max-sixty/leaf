@@ -17,6 +17,7 @@ const wireInput = () =>
     value: () => "",
     button: () => null,
     load() {},
+    closed: () => false,
     cancelDictation() {},
     writingAtom: Atom.make(false),
   });
@@ -468,4 +469,93 @@ test("a card opened again as the last one fades offers the step into it once sho
   assert.equal(document.activeElement, next);
   assert.equal(preview.element.inert, false);
   assert.equal(offered.at(-1), true);
+});
+
+test("pressing a row control or returning focus from it to the editor opens a reply session held across remounts", async (t) => {
+  const { createReplyView, dismissReply, holdReplyCompositions, replyIsEditing } =
+    await import("/runtime/records/thread/replies.js");
+  const { focusDestination } = await import("/runtime/dom/focus.js");
+
+  let finalized = 0;
+  const sharedDictation = Atom.make((get) => {
+    get.addFinalizer(() => {
+      finalized += 1;
+    });
+    return { active: true };
+  });
+  const writingAtom = Atom.make((get) => get(sharedDictation).active);
+
+  const mountReply = (key) => {
+    let mic;
+    const view = createReplyView(key, {
+      wireInput: (input) => {
+        mic = document.createElement("button");
+        input.after(mic);
+        return Object.assign(() => {}, {
+          value: () => "",
+          button: () => null,
+          load() {},
+          closed: () => false,
+          cancelDictation() {},
+          writingAtom,
+        });
+      },
+    });
+    document.body.append(view.node);
+    const unmountDictation = documentRuntime.registry.mount(sharedDictation);
+    return {
+      view,
+      mic,
+      teardown: () => {
+        view.dispose();
+        view.node.remove();
+        unmountDictation();
+      },
+    };
+  };
+
+  // Path 1: pointer press on a row control (such as Dictate) opens the session before any
+  // words arrive, so holdReplyCompositions keeps writingAtom mounted across a macrotask.
+  const pointerKey = "reply-control-pointer";
+  const first = mountReply(pointerKey);
+  t.after(() => {
+    dismissReply(pointerKey);
+    first.teardown();
+  });
+  assert.equal(replyIsEditing(readAtom, pointerKey), false);
+  first.mic.dispatchEvent(
+    new PointerEvent("pointerdown", { bubbles: true, isPrimary: true }),
+  );
+  assert.equal(replyIsEditing(readAtom, pointerKey), true);
+
+  const hold = holdReplyCompositions([{ id: pointerKey, root: {} }], async () => null);
+  t.after(() => hold.clearHold());
+  first.teardown();
+  await drawn();
+  assert.equal(finalized, 0);
+
+  const second = mountReply(pointerKey);
+  t.after(() => second.teardown());
+  hold.clearHold();
+  await drawn();
+  assert.equal(finalized, 0);
+
+  second.teardown();
+  await drawn();
+  assert.equal(finalized, 1);
+
+  // Path 2: opening focus and Tab onto a row control stay out of a session until focus
+  // returns from that control to the editor (as keyboard dictation activation does).
+  const keyKey = "reply-control-keyboard";
+  const kb = mountReply(keyKey);
+  t.after(() => {
+    dismissReply(keyKey);
+    kb.teardown();
+  });
+  focusDestination(kb.view.input, "move");
+  assert.equal(replyIsEditing(readAtom, keyKey), false);
+  focusDestination(kb.mic, "step");
+  assert.equal(replyIsEditing(readAtom, keyKey), false);
+  focusDestination(kb.view.input, "return");
+  assert.equal(replyIsEditing(readAtom, keyKey), true);
 });

@@ -365,8 +365,9 @@ export const beginReplyAt = (node                ) => {
 };
 
 // Focus arriving in a reply surface records its Send control identity and adopts an
-// existing session, words in the box, or an explicit Tab into the row; any other caret
-// begins nothing (header).
+// existing session, words in the box, an explicit Tab into the row, or a return to the
+// editor from one of the row's own controls (such as activating Dictate by keyboard);
+// any other caret begins nothing (header).
 onCurrentLocation((node, cause, left) => {
   const surface = surfaceOf(node);
   if (!surface || surface.disposed) return;
@@ -374,7 +375,12 @@ onCurrentLocation((node, cause, left) => {
   if (
     isSessionOpen(surface.context) ||
     surface.input.value !== "" ||
-    (cause === "step" && surfaceOf(left) !== surface)
+    (cause === "step" && surfaceOf(left) !== surface) ||
+    (cause === "return" &&
+      node === surface.input &&
+      surfaceOf(left) === surface &&
+      left !== surface.input &&
+      !surface.sync.closed(readAtom))
   )
     beginIn(surface);
 });
@@ -541,7 +547,9 @@ export function createReplyView(
   carryState(state.owner, made);
   sync();
 
-  const begin = () => beginIn(made);
+  const begin = () => {
+    if (!sync.closed(readAtom)) beginIn(made);
+  };
   const stopMirror = mirrorDraft(input, sync, draftCtx, {
     retained: true,
     mirrored: true,
@@ -553,7 +561,7 @@ export function createReplyView(
       onChange();
     },
   });
-  input.addEventListener("pointerdown", begin);
+  row.addEventListener("pointerdown", begin);
   input.addEventListener("input", shrink.cancel);
 
   return {
@@ -568,7 +576,7 @@ export function createReplyView(
       made.disposed = true;
       shrink.cancel();
       stopMirror();
-      input.removeEventListener("pointerdown", begin);
+      row.removeEventListener("pointerdown", begin);
       input.removeEventListener("input", shrink.cancel);
       state.surfaces.delete(made);
       unmountState();

@@ -853,9 +853,10 @@ def test_a_reply_box_whose_thread_returns_to_the_diff_takes_the_user_back(
 def test_a_reply_dictated_on_the_diff_keeps_listening_as_its_thread_moves(
     browser, serve
 ):
-    """The user dictates a reply on the diff line, and the patch moves the thread to
-    its margin card and back. Dictation stays active across remounts and writes what
-    it hears into the thread's reply box wherever it stands."""
+    """The user starts dictating from an unfocused reply on the diff line, and the patch
+    moves the thread to its margin card before the first spoken words arrive and back
+    afterwards. Dictation stays active across both remounts and writes what it hears into
+    the thread's reply box wherever it stands."""
     url, root = seated_thread(serve, "diff", 2)
     page = open_page(browser, url, init_script=FAKE_RECOGNITION)
     resized(page, 1440, 900)
@@ -864,13 +865,11 @@ def test_a_reply_dictated_on_the_diff_keeps_listening_as_its_thread_moves(
         ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply"
     )
     row.scroll_into_view_if_needed()
-    row.locator("leaf-text").focus()
     row.locator(".lf-compose-dictate").click()
     page.wait_for_function("() => window.lfRecognizers.length === 1")
     heard = """words => window.lfRecognizers[0].onresult({
       results: [[{ transcript: words }]],
     })"""
-    page.evaluate(heard, "Half a")
     page_data_model.cmd_data_set(
         serve.page_dir, "review-patch", SEAT_DIFF + "@@ -9 +9 @@\n-old = 1\n+new = 1\n"
     )

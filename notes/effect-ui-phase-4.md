@@ -32,7 +32,19 @@ delete the local seam once released:
   and `records/thread/anchor-placement.ts`'s settle-on-read once chrome and widgets read
   Effect UI atoms directly.
 
-## 3. Post-cutover simplifications (maintainer decisions)
+## 3. Port the margin card with one owner of the user's place
+
+Port `thread-preview.ts` and `margin-projection.ts`
+(`browser/runtime/annotations/annotation-overlay/`) to Effect UI around one owner of
+the user's place at a target: the passage, the thread, and whether focus is in the card
+or beside it. The owner computes the place from the page's reading and the gesture.
+The card's content and the focus are both drawn from that place, and focus moves once,
+as an `HtmlCommand`, after the place is decided. Today several pieces each pick the
+thread the card shows next and where focus goes, each by its own rule, and the user
+loses their place wherever two rules disagree. The maintainer approved this design.
+#7564 lists the pieces that decide today and the cases the port must pass.
+
+## 4. Post-cutover simplifications (maintainer decisions)
 
 - **Host attributes from widgets**: let widgets report host attributes to their `Seat`
   (as `WidgetOutput` reports outputs), retiring the `:has()` host-styling convention.

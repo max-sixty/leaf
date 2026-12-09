@@ -136,9 +136,11 @@ const standsOpen = (id: string) => {
 // thread stands, its margin card or Threads put up for it, with the draft, caret, and
 // undo history restored on mount (replies.js). From anywhere else on the thread or its
 // marker they land on the thread itself, since the node they had focused has no like
-// there, wherever the open thread stands: the seat the pass drew it in, or its margin
-// card or Threads put up for it, as when a revision moves the words its card quoted to
-// another row.
+// there, wherever the page draws the open thread: the seat the pass drew it in, or its
+// margin card, as when a revision moves the words its card quoted to another row. The
+// pass puts up no view of the thread outside the page, in the primary reader or
+// floating panel, which would undo a route that has just shown another thread there or
+// hold a thread whose passage the page hides as the last resort.
 //
 // Read before the pass (`holdThreadPlace`): the node the user is on in a drawn thread,
 // or on a node standing for one, as a margin marker does (`threadAt`), or the one a
@@ -190,8 +192,8 @@ export async function replyDestination(
 // the file and the thread leaves the marker for a seat beside its line. A seat the pass
 // drew the thread in is brought into view (`seated`), as when a patch returns the thread
 // to a line far down its diff. Elsewhere the user asked for nothing, so no scroller
-// moves and no tab or disclosure they left closed opens: a thread whose passage the
-// page now hides opens in the floating panel.
+// moves and no tab or disclosure they left closed opens, and a thread the page no
+// longer shows leaves the user to the surface that closed (`reader: "page"`).
 async function threadDestination(
   id: string,
   open: OpenThread,
@@ -201,7 +203,12 @@ async function threadDestination(
 ) {
   const at = focused(readAtom);
   if (travellingTo(id) || (at && at !== document.body && drawn(at))) return null;
-  const shown = await open(id, { part: "thread", scroll: seated(id), intent: may });
+  const shown = await open(id, {
+    part: "thread",
+    reader: "page",
+    scroll: seated(id),
+    intent: may,
+  });
   return shown instanceof Element && focused(readAtom) === shown && may()
     ? shown
     : null;
@@ -209,9 +216,9 @@ async function threadDestination(
 
 const carried = new WeakSet<Element>();
 let carrying: CarriedPlace | null = null;
-// The same admission the step lands the user by (`may`), so a surface that defers to the
-// pass is one the pass will land them from. A thread's new place, such as a seat, can
-// appear later in the pass than the close of the card that showed it.
+// The same admission the step lands the user by (`may`). A thread's new place, such as
+// a seat, can appear later in the pass than the close of the card that showed it, so
+// the close defers whenever the open thread still stands.
 export const carryingThreadPlace = (node: Element | null | undefined) => {
   const place = carrying;
   return Boolean(place && place.node === node && place.may());

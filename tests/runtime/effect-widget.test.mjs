@@ -672,6 +672,55 @@ test("a widget whose view or update fails keeps its authored children beside .lf
   }
 });
 
+// A widget whose shared `reads` atom throws as it is first read.
+const BrokenReading = Html.component({
+  name: "BrokenReading",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+  reads: {
+    facts: UiAtom.share(
+      Atom.make(() => {
+        throw new Error("cannot read facts");
+      }),
+      { name: "broken-reading" },
+    ),
+  },
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) =>
+    h.div.children(
+      String(h.reads.facts),
+      h.props.children?.length ? drawAuthored(h, h.props.children) : null,
+    ),
+});
+
+test("a widget whose reads atom throws on mount fails alone beside .lf-error and reports the failure", async () => {
+  const tag = registerWidget(`lf-effect-${++tags}`, BrokenReading);
+  const errors = [];
+  const onError = (/** @type {Event} */ event) => {
+    errors.push(/** @type {ErrorEvent} */ (event).error);
+    event.stopPropagation();
+  };
+  const mountedTree = mountMarkup(
+    `<${tag} id="reading-${tags}"><p>authored</p></${tag}>`,
+    { onError },
+  );
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const el = mountedTree.host.querySelector(tag);
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.equal(el.querySelector("p")?.textContent, "authored");
+    assert.match(el.querySelector(".lf-error")?.textContent ?? "", /cannot read facts/);
+    assert.equal(errors.length, 1);
+    assert.match(String(errors[0]), /cannot read facts/);
+  } finally {
+    mountedTree.close();
+  }
+});
+
 test("a Mount that moves an atom a widget reads during first draw updates the one standing widget cleanly", async () => {
   const note = createStateAtom("first");
   let mountedCount = 0;

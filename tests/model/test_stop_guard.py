@@ -775,6 +775,89 @@ def _idle(page_dir):
     return CliRunner().invoke(cli_model.cli, ["page", "close", str(page_dir)])
 
 
+def _started_move(page_dir):
+    """A delivered move the running turn has started and not answered."""
+    asked = append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "sketch both?"}
+    )
+    receive_through(page_dir, last_deliverable_seq(page_dir))
+    assert _start(page_dir, asked["id"], "sketching both").exit_code == 0
+    return asked
+
+
+@pytest.mark.parametrize(
+    ("background", "held"),
+    [([], True), ([{"id": "b1", "type": "local_agent"}], False), (None, False)],
+)
+def test_stop_holds_a_started_move_once_when_no_background_work_carries_it(
+    claimed, printing, capsys, background, held
+):
+    """A start the turn wrote stands for work a later turn takes up, which only
+    background work wakes. Where the harness says none runs on past the turn, as a
+    `--print` run whose Stop lists no `background_tasks`, the start holds nothing:
+    Stop asks once for the answer rather than a fresh start, and lets the repeated
+    Stop end the turn. Work listed, or no word at all, lets the turn end over it."""
+    lease = _watched(claimed)
+    asked = _started_move(claimed)
+    payload = {"hook_event_name": "Stop", "session_id": "s1"}
+    if background is not None:
+        payload["background_tasks"] = background
+    hooks_model.cmd_hook("claude-code", payload)
+    output = capsys.readouterr().out
+    if not held:
+        assert output == ""
+        lease.close()
+        return
+    reason = continued(output)
+    assert "1 acknowledged user update with no answer" in reason
+    assert f"`leaf thread reply {delivered_ref(claimed, asked['id'])}`" in reason
+    assert "lapsed" not in reason
+    hooks_model.cmd_hook("claude-code", {**payload, "stop_hook_active": True})
+    assert capsys.readouterr().out == ""
+    lease.close()
+
+
+def test_a_hosted_turn_is_held_once_over_its_own_start(claimed, capsys):
+    """leaf.page's host runs nothing of the session past its turn, and no later
+    turn comes to answer a move the turn started, so Stop holds that turn once for
+    the answer, where it would otherwise end and the host receipt the move failed."""
+    record_claim(claimed, harness="embedded", app_server=os.getpid())
+    _started_move(claimed)
+    stop = {"hook_event_name": "Stop", "session_id": "s1"}
+    hooks_model.cmd_hook("codex", stop)
+    reason = json.loads(capsys.readouterr().out)["reason"]
+    assert "1 acknowledged user update with no answer" in reason
+    assert "lapsed" not in reason
+    hooks_model.cmd_hook("codex", {**stop, "stop_hook_active": True})
+    assert capsys.readouterr().out == ""
+
+
+def test_a_harness_silent_on_background_work_lets_the_turn_end_over_its_start(
+    page_dir, codex_loop, capsys
+):
+    """A harness whose Stop says nothing of background work, as local Codex's
+    doesn't, may hand the move to a background agent the hook can't see, so the
+    turn that started it ends over the start."""
+    codex_loop(page_dir)
+    sessions_model.prompt_turn("codex-thread", "active")
+    waiter = _watched(page_dir)
+    adapter = adapter_lease("codex-thread")
+    try:
+        _started_move(page_dir)
+        hooks_model.cmd_hook(
+            "codex",
+            {
+                "hook_event_name": "Stop",
+                "session_id": "codex-thread",
+                "turn_id": "active",
+            },
+        )
+        assert capsys.readouterr().out == ""
+    finally:
+        adapter.close()
+        leases_model.release_lease(waiter)
+
+
 def test_a_move_the_turn_started_lets_that_turn_end(claimed, printing, capsys):
     """A start on a delivered move is the agent's answer for now: the move reads
     Working, with the start's line beside it. Work longer than a few minutes goes to

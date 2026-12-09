@@ -348,28 +348,10 @@ const takeOut = (element: Element, nodes: readonly Node[]) => {
   for (const node of nodes) if (node.parentNode === element) element.removeChild(node);
 };
 
-/** The work of `Adopt`, which a Mount that adds its own bookkeeping, as a thread's
- *  retained words (transcript.ts) do, runs on its element: it keeps the nodes each of
- *  `changes` names as `element`'s leading children, in order, and takes out each node a
- *  change stops naming. As the Mount ends it hands every node it still holds to
- *  `release`, which by default takes it out too. `placing` hears each change before it
- *  places anything. A node that can't stand there, as an attribute or one holding the
- *  element, ends the Mount, as a widget's failure reports it, unless `failed` hears it,
- *  and the nodes after it stay out. */
-export const adoptNodes = (
+const adoptNodes = (
   element: Element,
   changes: Stream.Stream<{ readonly nodes: readonly Node[] }>,
-  {
-    release = (nodes) => takeOut(element, nodes),
-    placing,
-    placed,
-    failed,
-  }: {
-    release?: (nodes: readonly Node[]) => void;
-    placing?: (nodes: readonly Node[]) => void;
-    placed?: (nodes: readonly Node[]) => void;
-    failed?: (error: unknown) => void;
-  } = {},
+  failed: (error: unknown) => void,
 ) => {
   // Each node an arg names, and what it put in the element: itself, or a fragment's
   // children, which leave the fragment as they are placed.
@@ -379,7 +361,6 @@ export const adoptNodes = (
     (node.nodeType === node.DOCUMENT_FRAGMENT_NODE ? [...node.childNodes] : [node]);
   return Stream.runForEach(changes, ({ nodes }) =>
     Effect.sync(() => {
-      placing?.(nodes);
       const next = new Map(nodes.map((node) => [node, placedBy(node)] as const));
       takeOut(
         element,
@@ -387,20 +368,14 @@ export const adoptNodes = (
       );
       held = next;
       const ordered = [...next.values()].flat();
-      if (!failed) {
-        leadChildren(element, ordered);
-        placed?.(ordered);
-        return;
-      }
       try {
         leadChildren(element, ordered);
-        placed?.(ordered);
       } catch (error) {
         failed(error);
       }
     }),
   ).pipe(
-    Effect.ensuring(Effect.sync(() => release([...held.values()].flat()))),
+    Effect.ensuring(Effect.sync(() => takeOut(element, [...held.values()].flat()))),
     Effect.as(Component.noop),
   );
 };
@@ -417,7 +392,5 @@ export const Adopt = Mount.make(
   "Adopt",
   { args: { nodes: Nodes }, beforeCommit: true },
   (element: Element, _args, changes) =>
-    adoptNodes(element, changes, {
-      failed: (error) => queueMicrotask(() => reportError(error)),
-    }),
+    adoptNodes(element, changes, (error) => queueMicrotask(() => reportError(error))),
 );

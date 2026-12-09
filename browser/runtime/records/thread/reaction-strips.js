@@ -4,8 +4,8 @@
    (controls.css). Its trigger stands with the message's other controls at its head.
 
    The view of a thread's messages draws both (transcript.js), the strip with
-   `reactionStrip` and the trigger with `reactionTrigger`, from the reply's row
-   (messages.js, `MessageHandle.present`), and hears a reaction pressed as the message
+   `reactionStrip` and the trigger with `reactionTrigger`, from the reply's reading
+   (messages.js, `messageReading`), and hears a reaction pressed as the message
    `picked` makes. The list's opening and closing belong to the reaction controller
    (annotations/reactions.js), which the strip's Mount registers the strip and its trigger
    with (`ReactionList`): the view writes `popover` as an attribute and leaves the list's
@@ -21,7 +21,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
-import { strictRef } from "../../lib/effect-helpers.js";
+import { callbackRef } from "../../lib/effect-helpers.js";
 
 
 
@@ -34,10 +34,6 @@ import { strictRef } from "../../lib/effect-helpers.js";
 
 
 
-
-// The controller's callbacks, compared as themselves (`Equivalence.strictEqual`).
-const Callback =                                          () =>
-  strictRef   ((value)             => typeof value === "function");
 
 // The strip registers with the reaction controller once its draw has committed, with its
 // list and the trigger its message's head drew (`TriggerRef`, by the list's id), and
@@ -53,8 +49,8 @@ const ReactionList = Mount.make(
   {
     args: {
       palette: Schema.String,
-      register: Callback                                     (),
-      pressed: Schema.NullOr(Callback            ()),
+      register: callbackRef                                     (),
+      pressed: Schema.NullOr(callbackRef            ()),
     },
   },
   (strip             , args, changes) =>

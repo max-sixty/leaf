@@ -862,6 +862,29 @@ def test_one_unchanged_rewrite_stands_open_in_a_thread_across_its_readers(
         expect(thanks.locator(".lf-msg-editor leaf-text")).to_be_focused()
         expect(workspace.locator(".lf-msg-editor")).to_have_count(0)
         expect(message.locator(".lf-msg-text")).to_have_text("Fit the north bracket.")
+    with subtests.test("changed words follow when the card closes"):
+        preview = page.locator(".lf-margin-preview")
+        card = preview.locator(f'.lf-msg[data-lf-event="{mine}"]')
+        close = preview.locator(".lf-margin-preview-close")
+        card.locator(".lf-msg-text").dblclick()
+        expect(card.locator(".lf-msg-editor leaf-text")).to_be_focused()
+        close.click()
+        expect(preview).to_be_hidden()
+        expect(card).to_have_count(0)
+        expect(message.locator(".lf-msg-editor")).to_have_count(0)
+
+        marker.click()
+        card.locator(".lf-msg-text").dblclick()
+        expect(card.locator(".lf-msg-editor leaf-text")).to_be_focused()
+        page.keyboard.type(" Changed.")
+        close.click()
+        expect(preview).to_be_hidden()
+        expect(card).to_have_count(0)
+        expect(message.locator(".lf-msg-editor leaf-text")).to_have_js_property(
+            "value", "Fit the north bracket. Changed."
+        )
+        message.get_by_role("button", name="Discard").click()
+        expect(message.locator(".lf-msg-editor")).to_have_count(0)
 
 
 def test_a_discarded_rewrite_comes_back(browser, serve):

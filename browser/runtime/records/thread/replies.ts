@@ -48,6 +48,7 @@ import {
 } from "../drafts.js";
 import {
   captureDraftEditing,
+  carryFieldState,
   draftEditingStands,
   mirrorDraft,
 } from "../draft-editors.js";
@@ -167,14 +168,9 @@ const liveSurface = (context: string) => {
     : ([...state.surfaces].find(available) ?? null);
 };
 
-function carryState(source: ReplySurface | null, target: ReplySurface) {
-  if (source && source !== target && source.input.value === target.input.value)
-    target.input.restore?.(source.input);
-}
-
 function adopt(context: string, surface: ReplySurface) {
   const state = readAtom(replyStateAtom(context));
-  carryState(state.owner, surface);
+  carryFieldState(state.owner?.input, surface.input);
   state.owner = surface;
   setSessionOpen(context, true);
   remember(surface);
@@ -374,7 +370,7 @@ export function replyControlDestination(node: Element | null) {
     const target = surfaceOf(thread?.querySelector(SAY_ROW));
     if (!target) return null;
     if (isSessionOpen(target.context)) adopt(target.context, target);
-    else carryState(surface, target);
+    else carryFieldState(surface.input, target.input);
     return part === "input" ? target.input : target.sync.button();
   };
 }
@@ -567,7 +563,7 @@ export function createReplyView(
   const unmountState = documentRuntime.registry.mount(replyStateAtom(draftCtx));
   const state = readAtom(replyStateAtom(draftCtx));
   state.surfaces.add(made);
-  carryState(state.owner, made);
+  carryFieldState(state.owner?.input, made.input);
   sync();
 
   // Only a press on the editor itself begins a session; slotted field-end presses

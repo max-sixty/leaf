@@ -1,6 +1,6 @@
 /* What a summary arriving in a drawn thread asks of the messages there
-   (records/thread/transcript.js, `present`): whether the user holds or reads one it
-   folds, which it asks of the messages it covers alone. */
+   (records/thread/held-news.js, `keptOpenSummaries`): whether the user holds or reads
+   one it folds, which it asks of the messages it covers alone. */
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -8,7 +8,7 @@ import { servedThread } from "../served.mjs";
 
 const { readThreadRecords } = await import("/runtime/state/thread/model.js");
 const { messageReading } = await import("/runtime/records/thread/messages.js");
-const { Transcript } = await import("/runtime/records/thread/transcript.js");
+const { HeldNews } = await import("/runtime/records/thread/held-news.js");
 const { ThreadView } = await import("/runtime/records/thread/thread-card.js");
 
 const NO_DOCUMENT = {
@@ -37,14 +37,14 @@ const wireInput = () =>
   });
 
 test("a summary arriving asks only the messages it folds, however long the thread", async (t) => {
-  const { messageNode } = Transcript.prototype;
+  const { getBoundingClientRect } = Element.prototype;
   let asked = 0;
-  Transcript.prototype.messageNode = function (key) {
-    asked += 1;
-    return messageNode.call(this, key);
+  Element.prototype.getBoundingClientRect = function () {
+    if (this.matches?.(".lf-msg")) asked += 1;
+    return getBoundingClientRect.call(this);
   };
   t.after(() => {
-    Transcript.prototype.messageNode = messageNode;
+    Element.prototype.getBoundingClientRect = getBoundingClientRect;
   });
   const ask = async (length) => {
     const messages = Array.from({ length }, (_, index) => ({
@@ -67,7 +67,8 @@ test("a summary arriving asks only the messages it folds, however long the threa
       working: null,
       news: null,
       settlement: null,
-      source: { id: "m0", anchor: null, root: {} },
+      source: { id: "m0", anchor: null, root: {}, msgs: [] },
+      reread: () => model(summaries),
     });
     const view = new ThreadView(
       {
@@ -78,12 +79,26 @@ test("a summary arriving asks only the messages it folds, however long the threa
       model([]),
     );
     document.body.replaceChildren(view.node);
-    view.present(model([]));
+    const held = new HeldNews(
+      view.node,
+      () => ({ node: view.node, newsMoves: () => false }),
+      () => Promise.resolve(),
+    );
+    const first = held.prepare({ threads: [model([])], ready: true, gestured: [] });
+    view.present(first.reading.threads[0]);
+    first.commit(view.committed());
     await drawn();
     asked = 0;
-    view.present(model([{ id: "s1", covers: ["m1", "m2"], text: "Two replies" }]));
+    const second = held.prepare({
+      threads: [model([{ id: "s1", covers: ["m1", "m2"], text: "Two replies" }])],
+      ready: true,
+      gestured: [],
+    });
     const counted = asked;
+    view.present(second.reading.threads[0]);
+    second.commit(view.committed());
     await drawn();
+    held.dispose();
     view.dispose();
     return counted;
   };

@@ -812,7 +812,7 @@ function scheduleRowLayout() {
 // `hidden` or `open`, which the page's observer hears (`heardPage`). A row's pointed
 // line or quoted words can also sit inside a closed box while its anchor target itself
 // is drawn, as when the target is a closed `<details>` or a section holding one, or a
-// paragraph whose gloss keeps its explanation in a closed popover. A row stands beside
+// side list whose shut drawer holds the quoted name. A row stands beside
 // the page alone: one whose target or words an open popover or modal holds, over the
 // page in the top layer, is withheld too, since no lane or carrier the margin stands in
 // reaches an anchor there (dom/css-anchors.js, `anchorReaches`). A popover hidden while

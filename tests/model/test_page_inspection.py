@@ -178,16 +178,18 @@ def test_inspection_counts_prose_words_apart_from_collapsed_ones(page_dir):
             f'<p id="r">{words(12, "r")}</p>\n'
             f'<details id="source"><summary>The rule</summary>'
             f"<blockquote>{words(15, 's')}</blockquote></details>\n"
-            f'<p id="later" hidden>{words(12, "h")}</p>',
+            f'<p id="later" hidden>{words(12, "h")}</p>\n'
+            f'<p id="g">{words(12, "g")} <span popover>{words(12, "e")}</span></p>',
         )
     )
     report = cmd_inspect(page_dir, compare_to=1)
     # The table's sentence-long cell counts as prose; its short cells and the closed
-    # disclosure's summary are scanned; the code counts nothing.
-    assert report["words"]["shown"] == 14 + 12 + 13 + 12
+    # disclosure's summary are scanned; the code counts nothing; a popover's words, as
+    # a gloss's explanation, are collapsed until the reader opens it.
+    assert report["words"]["shown"] == 14 + 12 + 13 + 12 + 12
     assert report["comparison"]["words"] == {
-        "shown": 12 + 13 + 12,
-        "collapsed": 15 + 12,
+        "shown": 12 + 13 + 12 + 12,
+        "collapsed": 15 + 12 + 12,
         "scanned": len("Key Meaning gap The rule".split()),
     }
 

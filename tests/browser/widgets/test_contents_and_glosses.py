@@ -1,10 +1,12 @@
 """The table of contents, its document map and glosses: the widgets that route a reader
 through the page's outline and explain its phrases."""
 
+import json
 import re
 from itertools import pairwise
 
 import pytest
+from click.testing import CliRunner
 from interact_support import append_command
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -15,16 +17,17 @@ from render_harness import (
     dwelt,
     leaf_page,
     open_page,
-    open_threads,
     preview_parts,
     resized,
     scroll_settled,
+    select,
     show_changes,
     told,
+    word_point,
 )
 
+from leaf.commands import cli as cli_model
 from leaf.source.render_checks import rendered, wait_until_ready
-from leaf_dev.browser import choose_threads_in_panel
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -1897,78 +1900,58 @@ def test_a_nested_platform_control_does_not_pin_its_gloss(browser, serve):
 GLOSS_FILLER = "".join(f"<p>Reading context {n}.</p>" for n in range(60))
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_comment_on_a_gloss_reopens_its_explanation(request, serve, engine):
-    """The explanation is the author's words in a popover, so a comment can rest on
-    it like any passage. Following that comment from its thread (Show on page) opens
-    the card as a press on its phrase does: the phrase comes into view and the card
-    stands at it, though the phrase stood out of the window. A durable thread cannot
-    point to words the page then keeps closed, or holds out of view."""
-    tip = "A thin, end-to-end path through the real system."
+def test_a_closed_gloss_s_explanation_is_no_part_of_its_sentence(browser, serve):
+    """The explanation is a popover the reader opens beside the phrase, so the page
+    says none of its words (readings/passages.js, `says`), and the sentence reads from
+    the phrase straight on to the words after the gloss, in the file's reading as on
+    the page. An agent's quote of that sentence is placed from the files and marks it
+    on the page, search finds it while words only the explanation holds match nothing,
+    and a drag across it quotes the words the user sees."""
+    sentence = "static analysis of the orchestration file"
     source = leaf_page(
-        "gloss comment",
-        f"""
-<h1>Rollout</h1>{GLOSS_FILLER}
-<p>Start with a <lf-gloss id="gloss-path">walking skeleton<span popover>{tip}</span></lf-gloss>.</p>
-""",
+        "gloss sentence",
+        '<h1>Call view</h1><p id="intro">The call view is a scoped <lf-gloss>static '
+        "analysis<span popover>CallDiff is syntax-derived. Runtime scheduling can add "
+        "edges the static tree cannot see.</span></lf-gloss> of the orchestration "
+        "file. Its source coordinates open lines in the patch.</p>",
     )
-    page = open_page(
-        request.getfixturevalue(engine), serve(source, anchored=[("gloss-path", tip)])
+    url = serve(source)
+    created = CliRunner().invoke(
+        cli_model.cli,
+        [
+            "thread", "create", str(serve.page_dir), "--title", "Static",
+            "--quote", sentence, "--text", "How static is it?",
+        ],
+    )  # fmt: skip
+    assert created.exit_code == 0, created.output
+    root = json.loads(created.output)
+    assert root.get("findings", []) == [], root
+    assert root["anchor"]["section"] == "intro", root
+    page = open_page(browser, url)
+    page.wait_for_function(
+        """words => [...(CSS.highlights.get('lf-mark') ?? [])]
+          .map((range) => range.toString()).join(' ').replace(/\\s+/g, ' ').trim()
+          === words""",
+        arg=sentence,
     )
-    bubble = page.locator("#gloss-path [popover]")
 
-    expect(bubble).to_be_hidden()
-    choose_threads_in_panel(page)
-    open_threads(page)
-    page.locator(".lf-fp-thread").click()
-    page.locator(".lf-fp-head").get_by_role("button", name="Show on page").click()
-    expect(bubble).to_be_in_viewport()
-    expect(page.locator("#gloss-path")).to_be_in_viewport()
-
-
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_search_step_onto_a_gloss_s_words_opens_its_card_at_its_phrase(
-    request, serve, engine
-):
-    """Search counts a gloss's explanation, and a step onto it opens the card as a
-    press on the phrase does: the phrase comes into view and the card stands at it,
-    while the search field keeps focus. Firefox holds a card whose phrase is out of view
-    at the window's edge, so the phrase is asked too. The card closes as the next step
-    goes elsewhere, and as the search ends."""
-    source = leaf_page(
-        "gloss search",
-        f"""
-<h1>Rollout</h1><p id="near">Quartzite near the top.</p>{GLOSS_FILLER}
-<p>Start with a <lf-gloss id="gloss-path">walking skeleton<span popover>A thin
-path through the quartzite system.</span></lf-gloss>.</p>{GLOSS_FILLER}
-""",
-    )
-    page = open_page(request.getfixturevalue(engine), serve(source))
-    phrase = page.locator("#gloss-path")
-    card = page.locator("#gloss-path [popover]")
     page.keyboard.press("/")
     search = page.get_by_role("searchbox", name="Search page text")
     status = page.locator(".lf-page-search-status")
-    search.fill("quartzite")
-    expect(status).to_have_text("1 of 2")
-    expect(card).to_be_hidden()
-
-    search.press("Tab")
-    expect(status).to_have_text("2 of 2")
-    expect(card).to_be_in_viewport()
-    expect(phrase).to_be_in_viewport()
-    expect(search).to_be_focused()
-
-    search.press("Shift+Tab")
-    expect(status).to_have_text("1 of 2")
-    expect(card).to_be_hidden()
-    expect(page.locator("#near")).to_be_in_viewport()
-
-    search.press("Tab")
-    expect(card).to_be_in_viewport()
+    search.fill(sentence)
+    expect(status).to_have_text("1 of 1")
+    search.fill("runtime scheduling")
+    expect(status).to_have_text("0 of 0")
     search.press("Escape")
     expect(status).to_be_hidden()
-    expect(card).to_be_hidden()
+
+    intro = page.locator("#intro")
+    start, end = word_point(intro, "static"), word_point(intro, "file")
+    select(page, (start["x"], start["y"]), (end["x"], end["y"]))
+    page.locator(".lf-fab-input").click()
+    expect(page.locator("#lf-composer-quote")).to_have_text(
+        re.compile(rf"^“{sentence}\.?”$")
+    )
 
 
 # Whether `card` takes a press in the window: the middle of what of it the window holds
@@ -2028,20 +2011,3 @@ end-to-end path through the real system.</span></lf-gloss>.</p>{GLOSS_FILLER}
         )
         assert apart < 16, f"the card stands {apart}px from its phrase"
     expect(mark).to_have_attribute("aria-expanded", "true")
-
-
-def test_a_search_that_lands_again_on_a_card_it_opened_still_closes_it(browser, serve):
-    """On pr-walkthrough a step lands again on a card's words that an earlier step
-    opened, which opens nothing more: the search still closes the card it opened as it
-    ends."""
-    page = open_page(browser, serve(named_source("pr-walkthrough")))
-    card = page.locator("lf-gloss [popover]", has_text="subprocess")
-    page.keyboard.press("/")
-    search = page.get_by_role("searchbox", name="Search page text")
-    search.fill("subprocess")
-    expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
-    expect(card).to_be_in_viewport()
-    search.press("Tab")
-    expect(card).to_be_in_viewport()
-    search.press("Escape")
-    expect(card).to_be_hidden()

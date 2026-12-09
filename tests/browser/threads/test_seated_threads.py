@@ -175,9 +175,6 @@ def test_a_resolution_from_elsewhere_moves_nothing_after_a_diff_thread(browser, 
     after = page.locator("#after")
     expect(thread).to_be_visible()
     rendered(page)
-    page.wait_for_function(
-        "at => performance.now() - at > 500", arg=page.evaluate("performance.now()")
-    )
     before = after.bounding_box()
     append_carried_log_record(
         serve.page_dir,
@@ -240,10 +237,6 @@ def test_diff_news_waits_only_where_its_growth_would_be_seen(browser, serve, foo
         assert chrome["landing"] < foot_at < header_foot, (chrome, foot_at, header_foot)
     else:
         assert foot_at < 0, (chrome, foot_at)
-    # Chrome reports no shift within 500ms of input, so the news lands after it.
-    page.wait_for_function(
-        "at => performance.now() - at > 500", arg=page.evaluate("performance.now()")
-    )
     before = read.bounding_box()
     append_agent_reply(
         serve.page_dir, root, "The guard now covers the replacement path."

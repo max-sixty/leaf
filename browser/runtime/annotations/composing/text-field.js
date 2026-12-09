@@ -31,16 +31,17 @@
  *
  * A field that edits words where they are shown, as a draft's does over its body, is
  * marked `file`, before its editor builds: its words read as the Markdown file the
- * body shows, so it draws a line break inside a paragraph as a space, and Return among
- * a paragraph's words writes a hard break, which the body draws as a line too
+ * body shows, so it draws a line break inside a paragraph as a space, Return splits a
+ * paragraph or list item (falling back to a hard break inside inline markup such as
+ * emphasis or a link), and Shift+Enter writes a hard break directly
  * (field-editor-preview.js, `joints`; field-editor-blocks.js, `newLine`). It draws each heading at its level's size and a
  * table in the table's type, as the body's reading face does (prose-face.css), and a
  * quote and a code block at the theme's insets, as the body does (rendered.css).
  *
  * Every line of the source is a row, and every blank line a row of the words' height,
- * so each Return shows a line, and Return on a blank line or before a paragraph's
- * first words leaves the caret with a blank line on each side, where the words typed
- * next stand as a paragraph of their own (`newLine`). The user chose this for how
+ * so each Return shows a line, Return at the start of a paragraph pushes it down a
+ * blank line, and Return at the start of a heading or other non-paragraph block opens
+ * a blank line above it (`newLine`). The user chose this for how
  * dependable it is: a line's height follows from the words alone, so no caret move,
  * click or selection lays a run out again. A body the field edits in place draws its
  * blocks by the same rule: a line of space for each source line it draws nothing for,

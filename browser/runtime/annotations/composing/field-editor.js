@@ -193,7 +193,7 @@ function fieldEditor(
       { key: "Enter", run: (view) => field.returned() && newLine(view) },
       {
         key: "Shift-Enter",
-        run: (view) => !view.state.facet(message) && newLine(view),
+        run: (view) => !view.state.facet(message) && newLine(view, true),
       },
       { key: "Shift-Enter", run: (view) => continueBlocks(view) },
       // Tab in a list item nests it (`nestItems`), and stays in the field where

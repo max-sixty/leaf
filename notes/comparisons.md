@@ -54,6 +54,22 @@ reader's place. Leaf's case rests on that contract, and on reaching the user's
 own coding agent in Claude Code, Codex, Antigravity or Pi, rather than on the
 general layer.
 
+**Adoption.** In GitHub stars added from November 9 to December 8, tools that run
+and watch agents grew most as a group (herdr 5,615, OpenBot 4,515, Paseo 4,168,
+Agent Autoloop 3,123), and Plannotator grew most of any single tool here, with
+7,135. Plannotator [launched at the turn of the year](https://backnotprop.com/blog/plannotator/)
+as a hook on Claude Code's plan approval, with a `submit_plan` tool in OpenCode,
+so the agent wrote nothing new. Its Inbox of decisions open across agent threads
+is now its most used part: on December 9, 3,792 of the 7,260 computers that
+reported running it ran the Inbox and 1,285 reviewed a plan
+([daily totals](https://ping.plannotator.ai/totals), counted since the ping
+arrived on November 3). Modem's two tools, both Ben Vinegar's, diverged: Hunk, a
+terminal diff viewer, has 10.0k stars, though it added only 204 in those 30 days
+and its npm downloads fell from 45k to 27k a month; Sideshow, a general board for
+agent posts, drew 395 stars in its first month and 7 in those 30 days. The
+general page tools (lavish-axi 297, Sideshow 7, R3 5) are too few to rank.
+Workbench is hosted; its optional MCP package had 43 npm downloads in the month.
+
 **What survives a rewrite.** Chopin, Nimbalyst, Crit and Sfora now each state
 what happens to a decision or comment when the agent rewrites its target, and
 none guesses a new location: Chopin's passage update fails, Nimbalyst leaves an

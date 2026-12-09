@@ -57,6 +57,8 @@ from render_harness import (
     LONG_PAGE,
     PANEL,
     SAID_PAGE,
+    SELECTED_ANCHOR,
+    WORD_AT,
     _traffic,
     available_commands,
     clocked,
@@ -7610,6 +7612,64 @@ def test_a_passage_running_into_a_shadow_tree_previews_by_the_line_pointed_at(
     above = 0 <= line["top"] - (box["y"] + box["height"]) <= 12
     assert below or above, (box, line)
     assert abs(box["x"] - line["left"]) <= 12, (box, line)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_drag_across_a_shadow_stages_edge_quotes_the_words_on_both_sides(
+    engine, request, serve
+):
+    """A drag from the page's words into the words a widget draws in its shadow stage,
+    up out of a stage into the page's words, or over a stage from the words before it
+    to the words after it, quotes the page's words it covers and the widget's: an end
+    inside the stage moves out to the widget's edge, as an end in a formula does, so the
+    quote takes the whole widget, and it detaches, as a quote across a widget's fence
+    does. Each engine's own range holds one side of a drag into a stage, Chromium's the
+    side it began in and Firefox's the other; neither holds a word of a drag up from
+    below a file tree's rows; and Firefox reports a drag over a stage as a caret."""
+    url = serve(
+        leaf_page(
+            "Across the edge",
+            '<div id="both"><p>The first line of the passage ends here.</p>'
+            '<lf-late-stage id="late"><p>Its second line stands inside the widget.</p>'
+            '</lf-late-stage><p id="after">The third line follows it.</p></div>'
+            '<p id="files">The files this change touches are listed here.</p>'
+            '<lf-file-tree id="tree" source="project"></lf-file-tree>',
+        ),
+        packages=("file-tree",),
+        layer_registry={"lf-late-stage": LATE_STAGE},
+        layer_widgets={"lf-late-stage.js": STAGED_ON_CONNECT},
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir, "project", {"files": [{"path": "README.md"}]}
+    )
+    page = open_page(request.getfixturevalue(engine), url)
+    expect(page.get_by_role("treeitem", name="README.md")).to_be_visible()
+    page.wait_for_function("() => document.getElementById('late').shadowRoot")
+    whole = "passage ends here. Its second line stands inside the widget."
+
+    # Up from the empty space below the tree's rows, inside its stage, to the words
+    # above it. The rows are buttons, whose words the user can't select. With words
+    # after the tree, Chromium would put a press there in those words instead.
+    listed = page.evaluate(WORD_AT, ["files", "listed"])
+    tree = page.locator("#tree").bounding_box()
+    select(
+        page,
+        (tree["x"] + tree["width"] / 2, tree["y"] + tree["height"] - 40),
+        (listed["x"] + 1, listed["y"]),
+    )
+    anchor = page.evaluate(SELECTED_ANCHOR)
+    assert anchor and anchor["quote"] == "listed here.", anchor
+
+    passage = page.evaluate(WORD_AT, ["both", "passage"])
+    for end, quote in [
+        (page.evaluate(WORD_AT, ["after", "third"]), f"{whole} The third"),
+        (page.evaluate(WORD_AT, ["late", "second"]), whole),
+    ]:
+        page.evaluate("getSelection().removeAllRanges()")
+        select(page, (passage["x"] + 1, passage["y"]), (end["right"] - 1, end["y"]))
+        anchor = page.evaluate(SELECTED_ANCHOR)
+        assert anchor and anchor["quote"] == quote, anchor
+        assert anchor.get("detached"), anchor
 
 
 @pytest.mark.parametrize("staged", [False, True], ids=["page", "shadow"])

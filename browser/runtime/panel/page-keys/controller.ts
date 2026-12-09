@@ -35,7 +35,6 @@ import { readAtom } from "../../base/state-atom.js";
 import { focusPlace } from "../../readings/user-place.js";
 import { landForKey } from "../../dom/scrolling.js";
 import { readLeavingKeys } from "../../base/field-keys.js";
-import { authoredScope } from "../../readings/passages.js";
 
 export function mountKeyboard({
   goToSequenceActive,
@@ -120,24 +119,10 @@ export function mountKeyboard({
   // Leaf's own, and before the page's listeners on the document and the window, which
   // hear only a key Leaf leaves. So a key keeps the order a widget's own listener would
   // give it: the focused element's handling comes first, then Leaf's command there, then
-  // a page-wide shortcut. A key aimed inside an authored document, the page's `body` or
-  // a message's body (`authoredScope`), whose default is already prevented by then is
-  // its author's, as lib/controls.js reads a role-button press, so a widget that answers a
-  // letter itself and prevents it keeps it from Leaf's page command, in the page or in a
-  // message the panel shows. The event's path, fixed as it was dispatched, says where
-  // the key was aimed even where that answer redrew or removed the element. Read again
-  // here, it would act at wherever that code had moved focus, such as the trigger a
-  // page's menu hands focus back to. The rest of Leaf's chrome stands outside both, so
-  // its keys stay Leaf's whatever a page listener prevents, and a key aimed at `body`
-  // itself was read in capture.
+  // a page-wide shortcut. Any key whose default is already prevented by then stays with
+  // the handler that prevented it. A key aimed at `body` itself was read in capture.
   document.documentElement.addEventListener("keydown", (ev) => {
-    if (ev.target === document.body) return;
-    const authored =
-      ev.defaultPrevented &&
-      ev
-        .composedPath()
-        .some((node) => node instanceof Element && authoredScope(node) === node);
-    if (!authored) press(ev);
+    if (ev.target !== document.body && !ev.defaultPrevented) press(ev);
   });
   // A row that `waits` is what Leaf does with a key only once nothing else has taken
   // it, as Escape lets go of a control in the page (panel/page-keys/page.js), so it is read

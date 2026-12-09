@@ -176,7 +176,6 @@ interface Window {
 interface HTMLElementTagNameMap {
   "leaf-floating-panel": HTMLElement;
   "leaf-text": import("../runtime/annotations/composing/text-field.js").LeafTextElement;
-  "leaf-margin-cluster": import("../runtime/annotations/annotation-overlay/margin-cluster-view.js").MarginClusterViewElement;
 }
 
 // The events Leaf dispatches with a detail, by where they are heard.

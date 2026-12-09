@@ -468,7 +468,7 @@ async function boot() {
     });
     if (!offlineInteractive) {
       items.buildBulkAnswers();
-      items.syncObligations();
+      repaint();
     }
     await settlePageInterface();
     landFragment();

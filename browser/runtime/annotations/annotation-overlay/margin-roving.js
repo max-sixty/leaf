@@ -55,8 +55,6 @@ import { rowArrows } from "../../lib/keys.js";
 
 
 
-
-
 export function clusterMarginEntries(host                            ) {
   if (!host) return [];
   const controls = host.querySelectorAll             (".lf-margin-entry");

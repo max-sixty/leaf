@@ -12,6 +12,8 @@ from interact_support import (
 )
 from render_harness import (
     consume_browser_errors,
+    hold_routes,
+    holding,
 )
 
 from leaf_dev import startup, website
@@ -97,6 +99,54 @@ def test_failed_reload_retains_the_script_bytes_the_browser_received(browser, ca
     assert capfd.readouterr().err == ""
     page.reload()
     assert capfd.readouterr().err == ""
+
+
+def test_the_reply_watch_imports_the_check_api_only_once_the_document_has_parsed(
+    browser,
+):
+    """A reload with the reply clock running still starts the runtime: the watch's
+    check API import waits for the parse, since a runtime module that reads the
+    document while the parser is in the head fails for the whole page."""
+    origin = "https://site-verifier.test"
+    page = browser.new_page()
+    page.add_init_script(
+        "sessionStorage.setItem('leaf-visible-reply-started', String(Date.now()))"
+    )
+    website.observe_startup(page)
+    requested = []
+
+    def check_api(route):
+        requested.append(route.request.url)
+        route.fulfill(
+            content_type="text/javascript",
+            body="window.__bodyAtCheckApi = document.body !== null;"
+            "export const readApplication = () => ({});"
+            "export const watchSemantic = () => () => {};",
+        )
+
+    page.route(f"{origin}/runtime/check-api.js", check_api)
+    page.route(
+        f"{origin}/runtime/sentinel.js",
+        lambda route: route.fulfill(content_type="text/javascript", body=""),
+    )
+    page.route(
+        f"{origin}/page/",
+        lambda route: route.fulfill(
+            content_type="text/html",
+            body='<!doctype html><html><head><script data-lf-server data-lf-entry="/leaf.js"></script>'
+            f'<script src="{origin}/held.js"></script></head><body><p>Authored</p></body></html>',
+        ),
+    )
+    with hold_routes(page.context, f"{origin}/held.js") as held:
+        page.goto(f"{origin}/page/", wait_until="commit")
+        holding(page, held, 1, "the script the head waits on")
+        # The parser waits on the held script inside the head. A module requested after
+        # the watch saw the server script reaches the route behind any import it made.
+        page.evaluate(f"import('{origin}/runtime/sentinel.js')")
+        assert requested == []
+        held.pop().fulfill(content_type="text/javascript", body="")
+    page.wait_for_function("window.__bodyAtCheckApi !== undefined")
+    assert page.evaluate("window.__bodyAtCheckApi") is True
 
 
 def test_the_agent_response_clock_waits_until_the_reply_is_on_screen(browser):

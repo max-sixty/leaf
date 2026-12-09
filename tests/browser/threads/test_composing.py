@@ -81,11 +81,12 @@ def test_a_refused_page_comment_respects_newer_reading_input(browser, serve):
 
 
 @pytest.mark.parametrize("surface", ["margin", "page"])
-def test_a_refused_reply_folds_away_and_its_words_return_whole(browser, serve, surface):
-    """A reply the log refuses leaves the thread at once and folds away where it
-    stood, and the card gives its room back as it folds. The words come back to the
-    reply box whole, grown as typing grows it, rather than into the room held from
-    before Send (browser/AGENTS.md, "The page holds still under the user's aim")."""
+def test_a_refused_reply_leaves_immediately_and_its_words_return_whole(
+    browser, serve, surface
+):
+    """A reply the log refuses leaves the thread immediately. The words come back to the
+    reply box whole, grown as typing grows it, rather than into the room held from before
+    Send (browser/AGENTS.md, "The page holds still under the user's aim")."""
     if surface == "margin":
         url = serve(PANEL_PAGE)
         panel_comment(serve.page_dir, "Check the capacity.", {"section": "how-cap"})
@@ -101,18 +102,6 @@ def test_a_refused_reply_folds_away_and_its_words_return_whole(browser, serve, s
     box = card.locator(".lf-thread-reply leaf-text")
     box.scroll_into_view_if_needed()
     expect(box).to_be_visible()
-    # Freeze the fold as it starts, so the reading covers its interval rather than
-    # racing its duration. The fold is the animation that collapses the message's
-    # block size: the message's arrival transition can still be playing beside it.
-    card.evaluate("""node => new MutationObserver(() => {
-        const folding = node.querySelector('.lf-msg[inert]');
-        const animation = folding?.getAnimations().find(played =>
-            played.effect.getKeyframes().some(frame => 'blockSize' in frame));
-        if (!animation || animation === window.retirement) return;
-        window.retirement = animation;
-        animation.pause();
-        animation.currentTime = 0;
-    }).observe(node, {subtree: true, attributeFilter: ['inert']})""")
     held = []
 
     def hold(route):
@@ -151,21 +140,7 @@ def test_a_refused_reply_folds_away_and_its_words_return_whole(browser, serve, s
         },
     )
     expect(box).to_have_js_property("value", words)
-    folding = card.locator(".lf-msg[inert]")
-    expect(folding).to_have_count(1)
     expect(sent).to_have_count(0)
-    assert folding.evaluate(
-        "node => node.matches(':not([data-lf-event], [data-lf-message])')"
-    )
-    page.evaluate(
-        "() => window.retirement.currentTime ="
-        " window.retirement.effect.getTiming().duration / 2"
-    )
-    one_frame(page)
-    assert 0 < folding.evaluate("node => node.getBoundingClientRect().height")
-    assert whole()
-    page.evaluate("() => window.retirement.play()")
-    expect(folding).to_have_count(0)
     rendered(page)
     assert whole()
     page.unroute("**/api/event", hold)

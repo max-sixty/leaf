@@ -4186,10 +4186,9 @@ def test_misplaced_boxes_checks_page_overflow_but_not_an_authored_scroller(
     page.close()
 
     assert scroller_short > 1, "the authored scroller fits, so it proves nothing"
-    ats = [finding["at"] for finding in misplaced]
-    assert not [at for at in ats if at.startswith("<span")], misplaced
-    assert not [at for at in ats if "leaf-margin-cluster" in at], misplaced
-    assert "<div id=root-spill>" in ats, misplaced
+    assert [finding["at"] for finding in misplaced] == ["<div id=root-spill>"], (
+        misplaced
+    )
     assert overflow > 1, "the true page spill did not reach the root scrollport"
 
 

@@ -39,8 +39,8 @@
    The chrome is a binding badge, not a page position, so its controls do not become
    the walk's origin. The user is on an obligation when their current location is in
    its place (`obligationHolding`, records/current-target.js) or on its On Me card
-   (`ON_CARD`), on a thread stop when they are in its thread (`threadIn`), and on an
-   action handed back when they are in its widget.
+   (`ON_CARD`), on a thread stop when they are in its thread (`currentLocationOrigin`,
+   records/current-target.js), and on an action handed back when they are in its widget.
 
    With nothing waiting on the user, a press of `m` or Shift+`m` says so in the panel's
    seat (transport/notifications.js, `notice`), as every walk with nothing to step through does
@@ -114,8 +114,6 @@ import {
   type Queues,
 } from "../state/queue-api.js";
 import { carriesObligation, emptyOnList, itemNoun } from "../state/queues.js";
-import { threadIn } from "../records/thread/focus.js";
-import { drawnThreadId } from "../records/thread/selectors.js";
 import { partOver, resolveThreadPlace } from "../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
@@ -496,7 +494,7 @@ export function createQueueWalk({
     origin: Origin | null = currentLocationOrigin(),
   ) {
     if (origin?.kind !== "current-location") return null;
-    const thread = drawnThreadId(threadIn(origin.node));
+    const thread = origin.thread;
     const shown = cardItem(origin);
     const { list } = stops;
     return (

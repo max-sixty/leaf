@@ -20,7 +20,7 @@ import {
   whenApplicationPresented,
   whenDocumentPresented,
 } from "/runtime/state/semantic-state.js";
-import { createStateAtom } from "/runtime/base/state-atom.js";
+import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { createProjectionPresentation } from "/runtime/records/projection/presentation.js";
@@ -44,9 +44,11 @@ const action = (seq) => ({
 let log = [action(1)];
 const grow = () => [...log, action(log.length + 1)];
 let taken = 0;
-// A reading whose log holds `events`, each in force, restating `restated` since.
-const reading = (events, restated = []) => {
+// A reading whose log holds `events`, each in force (unless `stands` is false),
+// restating `restated` since.
+const reading = (events, restated = [], { stands = true } = {}) => {
   log = events;
+  const inForce = stands ? events : [];
   return servedState({
     taken: ++taken,
     events,
@@ -66,10 +68,10 @@ const reading = (events, restated = []) => {
                 value: "decide",
                 restated,
                 rank: null,
-                stands: true,
+                stands,
               })),
-              actions: events.map((event) => event.id),
-              desired: events.slice(-1).map((event) => event.id),
+              actions: inForce.filter((e) => e.kind === "action").map((e) => e.id),
+              desired: inForce.slice(-1).map((e) => e.id),
             },
           },
         },
@@ -160,18 +162,20 @@ test("a publication inside an outer Atom batch is claimed and sealed before the 
   assert.deepEqual(seen, [SEALED_OWING, PRESENTED]);
 });
 
-test("inside an outer Atom batch, the region reads as owed as soon as the publication returns", async () => {
+test("inside an outer Atom batch, the publication stays unsealed until the batch drains", async () => {
   await start();
   let inside;
   Atom.batch(() => {
     applicationState.adopt(reading(log, ["choice"]));
-    // What a synchronous reader of the region, as a widget's report is, reads here.
+    // While the outer batch is still collecting, the publication is open so no reader
+    // can mistake the page for presented before dirty stages claim at batch commit.
     inside = {
       ...presented(),
       presented: applicationRegionsPresented([REGION]),
     };
   });
-  assert.deepEqual(inside, { ...SEALED_OWING, presented: false });
+  assert.deepEqual(inside, { sealed: false, owed: false, presented: false });
+  assert.deepEqual(presented(), SEALED_OWING);
   await whenApplicationPresented();
 });
 
@@ -328,4 +332,44 @@ test("a publication that moves nothing the region paints owes it no paint", asyn
   // The reading reads the phase, but going offline leaves everything it holds as it was.
   const unchanged = await observe(() => applicationState.setPhase("offline"));
   assert.deepEqual(unchanged, [PRESENTED]);
+});
+
+test("Page Map's provenance rows and reported mark follow restating and reporting, and leave with them", async () => {
+  const { createAnnotationInventory, inventoryReading } =
+    await import("/runtime/features/annotation-inventory.js");
+  const choice = await start();
+  const inventory = createAnnotationInventory({
+    openThread() {},
+    goToObligation() {},
+  });
+  const originIds = () =>
+    inventory
+      .collect(inventoryReading(readAtom))
+      .flatMap((entry) => entry.items)
+      .filter((item) => item.id.startsWith("state-origin:"))
+      .map((item) => item.id);
+
+  applicationState.adopt(reading(log, ["choice"]));
+  await whenApplicationPresented();
+  assert.ok(originIds().includes("state-origin:restated:choice"));
+
+  applicationState.adopt(reading(log, []));
+  await whenApplicationPresented();
+  assert.equal(originIds().includes("state-origin:restated:choice"), false);
+
+  const reported = {
+    ...action(log.length + 1),
+    kind: "report",
+    id: `r${log.length + 1}`,
+  };
+  const withReport = [...log, reported];
+  applicationState.adopt(reading(withReport));
+  await whenApplicationPresented();
+  assert.equal(choice.getAttribute("data-lf-reported"), "1");
+  assert.ok(originIds().includes("state-origin:reported:choice"));
+
+  applicationState.adopt(reading(withReport, [], { stands: false }));
+  await whenApplicationPresented();
+  assert.equal(choice.hasAttribute("data-lf-reported"), false);
+  assert.equal(originIds().includes("state-origin:reported:choice"), false);
 });

@@ -11,15 +11,8 @@
    summary folds.
    The transcript draws each complete message (transcript.js), so no container
    extracts or reparents its header.
-   Where the container gives no head line, independent controls stand on the first
-   header line, in the room the line keeps at its end, and a held-news notice stands on
-   the same line after the header's words, each a box of its own anchored to the
-   header, so no box stands over the words. That line reserves a notice's minimum hit
-   area from its first paint; the metadata edge measured before news arrives is
-   retained while it waits, including when its workflow receipt goes.
-   Each message header text item keeps its allocated width while news waits, so a later
-   receipt grows only inside its own clipped box. The first notice may use spare
-   room for its new receipt without moving the author or time already shown.
+   Where the container gives no head line, the view draws the notice and `.lf-thread-controls`
+   as siblings anchored to the first header (surfaces.css, `.lf-thread-controls`).
 
    Each container places the thread's controls and chooses where a send and a
    settlement land (`ViewOutlets`). The panel draws the thread's held news, settlement
@@ -42,8 +35,8 @@
    whole thread does, folds and working message included (transcript.js), around them
    its head's controls and its reply box. The card owns its native root and generated
    descendants, and the container can place its reply box apart. A failed candidate is
-   restored by presenting its committed descriptor again. It owns title gesture policy,
-   outgoing fold paint and local draft repaint. Surfaces receive whole-thread geometry
+   restored by presenting its committed descriptor again. It owns title gesture policy
+   and local draft repaint. Surfaces receive whole-thread geometry
    readings rather than descendant nodes. It decides nothing by the reading's surface,
    which read tracking reports (transcript.js) and which ranks where a message's
    authored widgets stand (`threadReading`).
@@ -106,7 +99,7 @@
    and over a column kept clear of words for the chevrons, which took its width from
    every message. */
 import { Atom } from "/vendor/effect-ui.js";
-import { nextRender, sizeObserver } from "../../lib/frame-pass.js";
+import { nextRender } from "../../lib/frame-pass.js";
 import { focusDestination, focused, currentLocationIn } from "../../dom/focus.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 
@@ -121,8 +114,7 @@ import {
   threadPassage,
 } from "./messages.js";
 import { generatedElement } from "../../dom/widget-elements.js";
-import { measure } from "../../lib/shown-box.js";
-import { keeps, layoutPx } from "../../lib/keeps.js";
+import { keeps } from "../../lib/keeps.js";
 import { setChildren } from "../../dom/dom-children.js";
 import { createReplyView, dismissReply } from "./replies.js";
 import {
@@ -151,7 +143,7 @@ import {
 import { leafSays, REOPEN_HINT, REPLY_HINT } from "../../base/voice.js";
 import { documentRuntimeFor } from "../../base/effect-runtime.js";
 import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
-import { carried, growthIsSeen, shownRect } from "../../dom/geometry.js";
+import { carried, growthIsSeen } from "../../dom/geometry.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { scrollThreadIntoView, pinnedReply } from "./reply-landing.js";
 import { landInThread } from "./landing.js";
@@ -311,14 +303,6 @@ const STOPPED = new Set(["stopped", "quiet"]);
 // key each is drawn under there.
 const WORKING = ".lf-thread-working";
 const FACE = "face:";
-// A first header's words, which a held-news notice stands after: everything it holds
-// but the message's own controls at its end.
-const words = (header             )                => {
-  const children                          = header.querySelectorAll(
-    ":scope > :not(.lf-msg-control-room)",
-  );
-  return [...children];
-};
 function workingMessage(
   thread              ,
   messages                           ,
@@ -611,9 +595,6 @@ const replyBox = () => {
   return box;
 };
 
-// The thread's content region, in its view, where no head line stands in the thread.
-const CONTENT = ":scope > .lf-thread-view > .lf-thread-content";
-
 // The settlement as the view draws it: Reopen on a resolved thread, naming who resolved
 // it, and Resolve on an open one; `settle` is what its press does, by pointer or key.
 const settlementProps = (
@@ -662,17 +643,6 @@ export class ThreadView {
   #transcriptProps                 ;
   #viewProps                                             = null;
   #received                         = null;
-  #headerSlot
-
-
-
-
-           = null;
-  #observedHeader                 = null;
-  // Where the notice stands on the first header's line, as `#retainHeaderSlot` last
-  // read it.
-  #newsHeader                    = null;
-  #sizes = sizeObserver(() => this.#retainHeaderSlot());
   #outlets              = {};
            replyOutlet = replyBox();
   // The words the thread is about, ahead of its messages, as they last read
@@ -772,17 +742,6 @@ export class ThreadView {
     if (this.#received) this.#paint(this.#received, placing);
   }
 
-  // The seat owns placement, including while the card's outgoing pixels still fold
-  // outside its Resolved disclosure. Landing and held news read that same placement.
-  #foldedInto                            = null;
-  #retirement                          = null;
-  setFoldedInto(
-    group                           ,
-    retirement                          = null,
-  ) {
-    this.#foldedInto = group;
-    this.#retirement = retirement;
-  }
   get transcript() {
     return this.#transcript.node;
   }
@@ -793,8 +752,11 @@ export class ThreadView {
     return this.#transcript.committed();
   }
 
+  // The seat places a resolved card directly inside its Resolved disclosure. Landing
+  // and held news read that closed disclosure from the DOM parent.
   get #fold() {
-    return this.#foldedInto && !this.#foldedInto.open ? this.#foldedInto : null;
+    const group = this.node.parentElement;
+    return group?.matches(".lf-resolved-threads:not([open])") ? group : null;
   }
 
   // The last of the thread a reader can see, after which its news grows: the last
@@ -811,12 +773,6 @@ export class ThreadView {
   get #settlementRow() {
     if (this.#fold) return null;
     return this.node.querySelector(THREAD_SAY_ROW);
-  }
-
-  ownsMessage(id        ) {
-    return (
-      this.#model.id === id || this.#model.messages.some((message) => message.id === id)
-    );
   }
 
   // HeldNews compares readings; this owner decides whether their changed regions
@@ -929,8 +885,6 @@ export class ThreadView {
     // A margin card's head line, which the view draws with the thread's parts among
     // the card's own (`CardOutlets`, `line`).
     const inLine = line?.() ?? null;
-    // Whether the container gives the thread a head line, outside it or in it.
-    const lined = Boolean(drawHead || inLine);
     const replyApart = Boolean(reply?.outlet);
     // The view mounts as the thread is first presented, once the container has said
     // where its parts stand: whether its head line stands in the thread decides where
@@ -958,10 +912,6 @@ export class ThreadView {
       );
       if (transcript) this.#transcript.attach(transcript);
     }
-    // Capture the current words only when news starts waiting, before its update
-    // removes a receipt. This allocation lives with the held view, not its reading.
-    if (!lined && model.news && !prior?.news)
-      this.#retainHeaderSlot({ observe: false });
     const hidingStep = Boolean(
       prior &&
       inLine &&
@@ -1033,7 +983,6 @@ export class ThreadView {
       scrolls: Boolean(scroller),
       ...this.#quoteProps(),
       news: drawHead ? null : (model.news ?? null),
-      newsHeader: this.#newsHeader,
       settlement: drawHead ? null : settlement,
       unread: inLine ? unread : null,
       reply: replyApart ? null : this.#reply.node,
@@ -1048,17 +997,12 @@ export class ThreadView {
       awaited: this.#waiting ? { label: this.#waiting.label } : null,
     });
     setChildren(this.replyOutlet, replyApart ? [this.#reply.node] : []);
-    // What reads the transcript this paint changes waits for its draw, a microtask later
-    // (transcript.js): the room the first header leaves held news, and the user's place.
-    // Only the latest paint's reading runs, since each reads the document every paint
-    // before it leaves.
+    // What runs after the transcript commits waits for its draw, a microtask later
+    // (transcript.js). Only the latest paint's callback runs.
     const painted = ++this.#paints;
     void this.#transcript.committed().then(() => {
       if (painted !== this.#paints || !this.#received) return;
       this.#handOn = null;
-      if (!lined && this.#model.news)
-        measure(this.node, () => this.#retainHeaderSlot());
-      else this.#releaseHeaderSlot();
       // In-flow page seats draw arrivals at settled height immediately so scroll
       // anchoring and send landings keep the page still; cancel any reply-row shrink too.
       if (!this.#outlets.scroller) this.#reply?.cancelShrink();
@@ -1142,7 +1086,6 @@ export class ThreadView {
       scrolls: false,
       ...this.#quoteProps(),
       news: null,
-      newsHeader: null,
       settlement: null,
       unread: null,
       reply: null,
@@ -1334,133 +1277,6 @@ export class ThreadView {
     this.repaint();
   };
 
-  #releaseHeaderSlot() {
-    if (this.#observedHeader) this.#sizes.unobserve(this.#observedHeader);
-    this.#observedHeader = null;
-    this.#releaseHeaderItems();
-    this.#placeNotice(null);
-  }
-
-  // The notice's readings go to the view, which draws them with the notice; a paint
-  // under way draws them with the rest of what it sets.
-  #placeNotice(header                   ) {
-    const was = this.#newsHeader;
-    if (
-      was === header ||
-      (was &&
-        header &&
-        was.start === header.start &&
-        was.end === header.end &&
-        was.room === header.room)
-    )
-      return;
-    this.#newsHeader = header;
-    if (!this.#viewProps) return;
-    this.#viewProps = { ...this.#viewProps, newsHeader: header };
-    void this.#drawView();
-  }
-
-  #releaseHeaderItems() {
-    for (const { node } of this.#headerSlot?.items ?? []) {
-      node.classList.toggle("lf-held-header-item", false);
-      node.style.removeProperty("--lf-held-header-width");
-    }
-    this.#headerSlot = null;
-  }
-
-  #retainHeaderSlot({ observe = true } = {}) {
-    const news = this.#model.news;
-    if (observe && !news) {
-      this.#releaseHeaderSlot();
-      return;
-    }
-    const content = this.node.querySelector(CONTENT);
-    const first = content?.querySelector(
-      ":scope > .lf-thread-transcript > :nth-child(1 of .lf-msg, .lf-thread-checkpoint)",
-    );
-    const header                                 =
-      first?.querySelector(":scope > .lf-summary-checkpoint > .lf-summary-header") ??
-      first?.querySelector(":scope > .lf-msg-head");
-    if (!header) {
-      this.#releaseHeaderSlot();
-      return;
-    }
-    const box = header.getBoundingClientRect();
-    if (!box.width) return;
-    const allocates = header.classList.contains("lf-msg-head");
-    if (observe && this.#observedHeader !== header) {
-      if (this.#observedHeader) this.#sizes.unobserve(this.#observedHeader);
-      this.#sizes.observe(header);
-      this.#observedHeader = header;
-    }
-    let slot = this.#headerSlot;
-    if (!slot || slot.header !== header || slot.boxWidth !== box.width || !news) {
-      // A new width is a user reflow. Read its unconstrained allocation on an
-      // invisible copy, without transient writes to real words.
-      const resizing = allocates && slot?.header === header;
-      let reading = header;
-      if (resizing) {
-        reading = header.cloneNode(true);
-        Object.assign(reading.style, {
-          position: "absolute",
-          visibility: "hidden",
-          inlineSize: layoutPx(box.width),
-          margin: "0",
-          anchorName: "none",
-        });
-        for (const node of words(reading)) {
-          node.classList.toggle("lf-held-header-item", false);
-          node.style.removeProperty("--lf-held-header-width");
-        }
-        header.after(reading);
-      } else this.#releaseHeaderItems();
-      const originals = words(header)[Symbol.iterator]();
-      const items = [];
-      for (const measured of words(reading)) {
-        const original = originals.next();
-        if (original.done) break;
-        items.push({
-          node: original.value,
-          width: measured.getBoundingClientRect().width,
-        });
-      }
-      if (resizing) reading.remove();
-      slot = { header, items, boxWidth: box.width, held: observe };
-      this.#headerSlot = slot;
-      for (const { node, width } of allocates ? items : []) {
-        // Keep the author's current width before the first held render, while
-        // its receipt can still take unused room on that first presentation.
-        if (!observe && node.classList.contains("lf-msg-meta")) continue;
-        node.classList.toggle("lf-held-header-item", true);
-        node.style.setProperty("--lf-held-header-width", layoutPx(width));
-      }
-    }
-    if (observe && !slot.held) {
-      for (const item of allocates ? slot.items : []) {
-        if (item.node.classList.contains("lf-msg-meta"))
-          item.width = Math.max(item.width, item.node.getBoundingClientRect().width);
-        item.node.classList.toggle("lf-held-header-item", true);
-        item.node.style.setProperty("--lf-held-header-width", layoutPx(item.width));
-      }
-      slot.held = true;
-    }
-    // The notice's readings are lengths from the header's start: where the words end,
-    // which the notice starts after, and where the header's line stops showing, which
-    // it stops before (surfaces.css, `.lf-thread-content > .lf-thread-news`). While
-    // news stands, the notice holds the room of the widest count it says, so later news
-    // never narrows or widens it under the pointer.
-    const right = Math.max(
-      box.left,
-      ...slot.items.map(({ node }) => node.getBoundingClientRect().right),
-    );
-    const shown = news ? shownRect(header, new Map()) : null;
-    this.#placeNotice({
-      start: layoutPx(right - box.left),
-      end: shown ? layoutPx(Math.max(0, shown.right - box.left)) : null,
-      room: Boolean(news),
-    });
-  }
-
   // The words the thread is about, over its to-dos and messages, where its container
   // asks for them or the page leaves them unmarked (`ThreadOutlets`, `quote`), in three
   // lines: where they still stand on the page, the container's way there goes to
@@ -1532,8 +1348,7 @@ export class ThreadView {
   // Reopening lands in the reply on every card, even as the view keeps the pressed
   // button, wherever the thread stands its reply box and its settlement, as the
   // floating panel stands them apart. A page thread also moves into or out of its
-  // seat's Resolved disclosure (inline.js), so keep its destination in view once the
-  // departing pixels finish.
+  // seat's Resolved disclosure (inline.js), so keep its destination in view.
   #prepareThreadLanding = () => {
     const reopening = this.#model.resolved;
     const head =
@@ -1551,11 +1366,7 @@ export class ThreadView {
         this.node,
       available: () => this.node.isConnected,
     });
-    return async () => {
-      // The summary is semantically available at once, but a long departing card
-      // still puts it below the viewport. Keep this gesture's original authority
-      // while its pixels leave; a later user move still vetoes the landing.
-      await this.#retirement?.catch(() => {});
+    return () => {
       const place = this.#fold?.querySelector(":scope > summary") ?? this.node;
       const places = [place, ...apart];
       if (!mayLand() || !places.some((at) => currentLocationIn(readAtom, at)))
@@ -1629,8 +1440,6 @@ export class ThreadView {
   dispose() {
     this.#stopWaiting();
     this.#received = null;
-    this.#sizes.disconnect();
-    this.#releaseHeaderSlot();
     this.#quoteEffect?.();
     this.#quoteEffect = null;
     this.#quoted.dispose();

@@ -38,7 +38,6 @@ test("a press on a message asks its owner for what the press means", () =>
       emoji: "👍",
     });
     s.send({ _tag: "ClickedNewReply" }).emitted({ _tag: "PressedNewReply" });
-    s.send({ _tag: "FoldedAway", key: "m3" }).emitted({ _tag: "Folded", key: "m3" });
   }));
 
 test("a fold's press asks its owner to open or close it and puts the user back on the press", () =>

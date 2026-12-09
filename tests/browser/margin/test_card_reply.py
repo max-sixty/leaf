@@ -713,8 +713,8 @@ def test_a_card_send_grows_the_card_down_past_what_the_user_read(browser, serve)
     assert rest[:3] == pytest.approx(stood, abs=1), (stood, rest)
     assert rest[3] > stood[2] + 10, (stood, rest)
     assert rest_height > stood_height + 10, (stood_height, rest_height)
-    assert not preview.locator(".lf-thread-transcript").evaluate(
-        "el => el.hasAttribute('data-lf-overflows')"
+    assert preview.locator(".lf-thread-transcript").evaluate(
+        "el => el.scrollHeight <= el.clientHeight"
     )
 
 
@@ -1546,7 +1546,7 @@ def test_the_thread_card_s_transcript_is_its_scroller_when_it_opens(browser, ser
     scroller = """async () => {
       const regions = await window.__lfCheckApi();
       const list = document.querySelector('.lf-margin-preview .lf-thread-transcript');
-      const box = regions.effectiveScroller('lf-margin-preview');
+      const box = regions.effectiveScroller(document.getElementById('lf-margin-preview'));
       return list && box === list ? 'transcript'
         : box === document.scrollingElement ? 'page' : box?.className;
     }"""
@@ -1637,12 +1637,28 @@ def opened_transcript(browser, serve, events):
 
 def test_a_card_that_fits_keeps_no_room_for_a_scrollbar(scrollbar_browser, serve):
     """A transcript that fits keeps no room for a scrollbar, so its words wrap as
-    wide as the draft they were sent from."""
+    wide as the draft they were sent from. When a turn inside a height-capped card
+    grows past the cap without resizing the card, the transcript takes scrollbar room."""
     transcript = opened_transcript(scrollbar_browser, serve, [LONG_THREAD_ROOT])
     reading = transcript.evaluate(CLEARANCE)
     assert not reading["scrolls"], reading
     assert reading["bar"] == 0, reading
     assert reading["sideways"] == 0, reading
+
+    # Cap the card at its current height and grow the turn inside it (as an image load
+    # or an open disclosure does), so the transcript overflows without resizing the card.
+    transcript.evaluate("""list => {
+      const card = list.closest('.lf-margin-preview');
+      card.style.maxHeight = `${Math.ceil(card.getBoundingClientRect().height)}px`;
+      const block = document.createElement('div');
+      block.style.height = '1200px';
+      list.querySelector(':scope > .lf-msg .lf-msg-body').append(block);
+    }""")
+    reading = transcript.evaluate(CLEARANCE)
+    assert reading["scrolls"], reading
+    assert reading["bar"] > 0, reading
+    assert reading["sideways"] == 0, reading
+    assert reading["under"] <= 0, reading
 
 
 def test_a_card_that_scrolls_gives_its_scrollbar_room(scrollbar_browser, serve):
@@ -1675,16 +1691,20 @@ def test_a_card_that_scrolls_gives_its_scrollbar_room(scrollbar_browser, serve):
           const width = picture.getBoundingClientRect().width;
           const rest = list.scrollHeight - picture.getBoundingClientRect().height;
           const ratio = (list.clientHeight + 6 - rest) / (width + gutter);
-          let changes = 0;
-          new MutationObserver((records) => (changes += records.length)).observe(
-            list, {attributeFilter: ['data-lf-overflows']});
+          let flips = 0;
+          let lastBar = list.offsetWidth - list.clientWidth;
           picture.style.aspectRatio = `1 / ${ratio}`;
           let frames = 20;
           const step = () => {
+            const bar = list.offsetWidth - list.clientWidth;
+            if (bar !== lastBar) {
+              flips += 1;
+              lastBar = bar;
+            }
             if (frames--) return requestAnimationFrame(step);
             list.scrollLeft = list.scrollWidth;
             done({
-              changes,
+              flips,
               shrink: ratio * gutter,
               fits: list.scrollHeight <= list.clientHeight,
               sideways: list.scrollLeft,
@@ -1695,7 +1715,7 @@ def test_a_card_that_scrolls_gives_its_scrollbar_room(scrollbar_browser, serve):
     )
     assert reading["shrink"] > 6, reading
     assert reading["fits"], reading
-    assert reading["changes"] <= 1, reading
+    assert reading["flips"] <= 1, reading
     assert reading["sideways"] == 0, reading
 
 

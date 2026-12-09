@@ -2,13 +2,7 @@
 // reading-position state appears at rest. `motion` plays nothing before
 // `data-lf-presented`, and theme transitions use the same presentation stamp.
 //
-// After presentation, changes that remove a visible unit use a short fold. The semantic
-// state is true at the start of the fold, while the old pixels collapse so the eye can
-// follow them. Reconciliation, not the originating press, owns the fold because the same
-// change can arrive from another tab or the agent. A resolved thread leaves the
-// open-thread vocabulary at once, folds in place, then moves under the resolved
-// disclosure. A message leaving a thread, as a reply the log refuses does, folds where
-// it stood (records/thread/transcript.js), and the thread gives its room back as it folds.
+// After presentation, a decided `lf-suggestion` slot folds away through `foldBlock`.
 //
 // Code that measures layout once a change has drawn—such as `holdUserPlace`
 // (readings/user-place.js), `#fitAnswer` (records/thread/thread-card.js), and
@@ -167,24 +161,12 @@ const COLLAPSED_BLOCK: Keyframe = {
   overflow: "clip",
 };
 
-const activeUnfolds = new WeakMap<Element, Animation>();
-const trackUnfold = (el: Element, played: Animation | null) => {
-  if (!played) return null;
-  activeUnfolds.set(el, played);
-  const release = () => {
-    if (activeUnfolds.get(el) === played) activeUnfolds.delete(el);
-  };
-  played.finished.then(release, release);
-  return played;
-};
-
 // Give a block's room back from its ordinary CSS shape, over the time room takes to
 // go back (`--lf-motion-fold`, styles/tokens.css). Native intrinsic-size
 // interpolation supplies the starting height, and the other lengths start at their
 // underlying stylesheet values. No measured box or temporary inline styles survive
 // the effect. `display` keeps an already-retired slot drawn until its pixels finish;
 // semantic retirement is still true from the first frame.
-// Clip without creating a scroller, so a folding thread's title stays sticky to its list.
 // Where intrinsic interpolation is missing (Firefox), `auto` would jump
 // discretely half way. There the effect first holds the block at `auto`, reads that
 // height and restarts from it in pixels, all before the next frame. The pixels live
@@ -193,64 +175,22 @@ const trackUnfold = (el: Element, played: Animation | null) => {
 // drawn by an inline `display` that the effect's end or cancellation removes, whether
 // the retirement rule hides it already or only once the settlement paints; that rule
 // then hides it again.
-// When retiring also replaces adjacent UI, the container's prior allocation supplies
-// the starting room: its final composition may replace an editor with a disclosure.
-// Account for that difference in the retiring block's size, so the first
-// frame preserves the container's old size and one fold gives back the net room.
-// Unlike trailing margins, this room cannot collapse against a live neighbor's gap.
-// The caller measures only the container before composing; this owner reads the new
-// allocation, so consumers share the geometry rule.
-export function foldBlock(
-  el: HTMLElement,
-  allocation: { container: Element; priorSize: number } | null = null,
-) {
+export function foldBlock(el: HTMLElement) {
   if (!motionPlays()) return null;
   const ms = motionTime("--lf-motion-fold", el);
-  const adjustment = allocation
-    ? allocation.priorSize - allocation.container.getBoundingClientRect().height
-    : 0;
-  const activeUnfold = activeUnfolds.get(el);
-  if (
-    activeUnfold &&
-    (activeUnfold.playState === "running" || activeUnfold.playState === "paused")
-  ) {
-    // Capture live mid-unfold geometry before cancelling so folding continues downward
-    // from the rendered pose instead of snapping up to natural height first.
-    const style = getComputedStyle(el);
-    const start: Keyframe = {
-      display: "block",
-      overflow: "clip",
-      opacity: style.opacity,
-    };
-    for (const key of Object.keys(COLLAPSED_BLOCK))
-      if (key !== "overflow" && key !== "minBlockSize")
-        start[key] = style[key as keyof CSSStyleDeclaration] as string;
-    start.blockSize = `${Math.max(0, parseFloat(style.blockSize) + adjustment)}px`;
-    activeUnfolds.delete(el);
-    activeUnfold.cancel();
-    return motion(
-      el,
-      [start, { ...COLLAPSED_BLOCK, display: "block", opacity: 0 }],
-      ms,
-    );
-  }
   const native = CSS.supports("block-size", "calc-size(auto, size)");
   const frames = (blockSize: string) => [
     { blockSize, display: "block", overflow: "clip", opacity: 1 },
     { ...COLLAPSED_BLOCK, display: "block", opacity: 0 },
   ];
-  const played = motion(
-    el,
-    frames(native ? `calc-size(auto, size + ${adjustment}px)` : "auto"),
-    ms,
-  );
+  const played = motion(el, frames(native ? "calc-size(auto, size)" : "auto"), ms);
   if (!played || native) return played;
   const drawn = getComputedStyle(el).display;
   const prior = el.style.getPropertyValue("display");
   el.style.display = drawn === "none" ? "block" : drawn;
   const release = () => el.style.setProperty("display", prior);
   played.finished.then(release, release);
-  const size = Math.max(0, parseFloat(getComputedStyle(el).blockSize) + adjustment);
+  const size = Math.max(0, parseFloat(getComputedStyle(el).blockSize));
   const effect = played.effect;
   if (effect instanceof KeyframeEffect) effect.setKeyframes(frames(`${size}px`));
   return played;
@@ -267,11 +207,6 @@ export function unfoldBlock(
   allocation: { container: Element; priorSize: number } | null = null,
 ) {
   if (!motionPlays()) return null;
-  const prev = activeUnfolds.get(el);
-  if (prev) {
-    activeUnfolds.delete(el);
-    prev.cancel();
-  }
   const ms = motionTime("--lf-motion-fold", el);
   if (allocation) {
     const adjustment =
@@ -281,24 +216,18 @@ export function unfoldBlock(
     const start = Math.max(0, natural + adjustment);
     if (natural - start < 1) return null;
     if (start >= 1)
-      return trackUnfold(
+      return motion(
         el,
-        motion(
-          el,
-          [
-            { blockSize: `${start}px`, overflow: "clip" },
-            { blockSize: `${natural}px`, overflow: "clip" },
-          ],
-          ms,
-        ),
-      );
-    return trackUnfold(
-      el,
-      motion(
-        el,
-        [COLLAPSED_BLOCK, { blockSize: `${natural}px`, overflow: "clip" }],
+        [
+          { blockSize: `${start}px`, overflow: "clip" },
+          { blockSize: `${natural}px`, overflow: "clip" },
+        ],
         ms,
-      ),
+      );
+    return motion(
+      el,
+      [COLLAPSED_BLOCK, { blockSize: `${natural}px`, overflow: "clip" }],
+      ms,
     );
   }
   const native = CSS.supports("block-size", "calc-size(auto, size)");
@@ -306,10 +235,7 @@ export function unfoldBlock(
     ? "calc-size(auto, size)"
     : `${parseFloat(getComputedStyle(el).blockSize)}px`;
   if (!native && !(parseFloat(target) > 0)) return null;
-  return trackUnfold(
-    el,
-    motion(el, [COLLAPSED_BLOCK, { blockSize: target, overflow: "clip" }], ms),
-  );
+  return motion(el, [COLLAPSED_BLOCK, { blockSize: target, overflow: "clip" }], ms);
 }
 
 /** Play a transient WAAPI animation that leaves nothing filled once it ends, tracked in

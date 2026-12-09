@@ -295,13 +295,13 @@ sheet.replaceSync(`
   .lf-md-link { color: var(--lf-accent); text-decoration: underline var(--lf-link-underline);
     text-underline-offset: var(--lf-link-underline-offset); }
   /* A quote and a list item are boxes around their lines (field-editor-preview.js, \`box\`), as
-     the message's blockquote and li are, so their words stand where the message's do at
-     every level of nesting. An item stands one list inset in, under the platform's own
-     list marker, as in the message, so it is the same bullet or number at the same
-     place: the inset is the item's margin, as it is its list's padding in the message,
+     the message's blockquote and li are, so their words stand and wrap where the
+     message's do at every level of nesting: a quote is inset at both ends, as a
+     blockquote is. An item stands one list inset in, under the platform's own list
+     marker, as in the message, so it is the same bullet or number at the same place: the inset is the item's margin, as it is its list's padding in the message,
      since the platform draws the marker outside the item's border. */
   .lf-md-quote { border-inline-start: var(--lf-quote-rule); font-style: var(--lf-quote-style);
-    padding-inline-start: var(--lf-quote-inset); color: var(--lf-muted); }
+    padding-inline: var(--lf-quote-inset); color: var(--lf-muted); }
   .lf-md-item { margin-inline-start: var(--lf-list-inset); }
   /* The source's markers that open a line stand in the insets before its words, each as
      wide as its container's rule and inset, so each stands beside the rule it draws,

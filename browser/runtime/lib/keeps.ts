@@ -78,20 +78,14 @@ export function keepsOnOne(name: string) {
 // An attribute a set of elements wears, as a mark stands on each box an element shows
 // through: the returned call gives it to each element `next` names, with the value it
 // names, and takes it off every other element an earlier call gave it to, writing only
-// what changes, and answers every element that wore it before the call or wears it
-// after. It must be the attribute's only writer: it finds what to take the attribute
-// off by what it gave it to, not by a query of the page.
+// what changes. It must be the attribute's only writer: it finds what to take the
+// attribute off by what it gave it to, not by a query of the page.
 export function keepsOnEach(name: string) {
   let on: ReadonlyMap<Element, unknown> = new Map();
   return (next: ReadonlyMap<Element, unknown>) => {
-    const reached = new Set(on.keys());
-    for (const element of reached) if (!next.has(element)) keeps(element, name, null);
-    for (const [element, value] of next) {
-      keeps(element, name, value);
-      reached.add(element);
-    }
+    for (const element of on.keys()) if (!next.has(element)) keeps(element, name, null);
+    for (const [element, value] of next) keeps(element, name, value);
     on = next;
-    return reached;
   };
 }
 

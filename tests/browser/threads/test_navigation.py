@@ -646,7 +646,7 @@ def test_back_reopens_a_card_on_the_side_it_opened_on(browser, serve):
         " behavior: 'instant'})"
     )
     scroll_settled(page)
-    page.locator("leaf-margin-cluster").first.click()
+    page.locator(".lf-margin-cluster").first.click()
     card = page.locator(".lf-margin-preview")
     expect(card).to_have_attribute("data-lf-thread-placement", re.compile(r".+"))
     side = card.get_attribute("data-lf-thread-placement")
@@ -671,7 +671,7 @@ def test_a_marker_opens_a_thread_holding_a_reply_where_the_user_stands(browser, 
     url = serve(LONG_PAGE, anchored=[("p3", "Paragraph 3.")])
     page = open_page(browser, url)
     resized(page, 1400, 900)
-    marker = page.locator("leaf-margin-cluster").first
+    marker = page.locator(".lf-margin-cluster").first
     card = page.locator(".lf-margin-preview")
     reply = card.locator(".lf-thread-reply leaf-text")
     marker.click()

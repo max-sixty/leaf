@@ -263,7 +263,11 @@ export function holdPagePlace(read                  ) {
   heldPlace = read;
 }
 export const heldPagePlace = () => heldPlace()?.focus?.deref() ?? null;
+// The thread drawn around `node`, by its logged id.
+const threadOf = (node                ) => drawnThreadId(closestAcross(node, THREAD));
 
+// `thread` names the thread a current location is in, and the thread an `at` origin
+// let go of.
 
 
 
@@ -284,10 +288,10 @@ let flightHandle
 // user sees before it (`stepFrom`); an `enter` origin starts inside its region, from
 // either direction.
 // A selected tab enters its panel instead of being on an obligation it may hold. Each
-// names the element it was read from, `node`, which is in a thread's view where the
-// user is in that thread; `place` is null for a thread with no place on the page.
+// names the element it was read from, `node`, and the thread the user is in, `thread`;
+// `place` is null for a thread with no place on the page.
 export function currentLocationOrigin()                    {
-  for (const [node, place] of locations()) {
+  for (const { node, place, thread } of locations()) {
     // A thread or an obligation with no page place, such as a general thread open in the
     // panel or a to-do on the whole page on its On card, is still where a user in it is.
     if (place?.isConnected || closestAcross(node, PLACELESS)) {
@@ -295,7 +299,7 @@ export function currentLocationOrigin()                    {
       const panel = tab?.ariaControlsElements?.[0];
       return panel
         ? { node, place: panel, kind: "enter" }
-        : { node, place, kind: "current-location" };
+        : { node, place, kind: "current-location", thread };
     }
   }
   return null;
@@ -307,25 +311,43 @@ export function currentLocationOrigin()                    {
 // unless inert content holds it, as a card Escape put away holds its reply's caret while
 // it fades: the user has left it, and a walk from there would find them still on it.
 // Last comes the place the panel's hold read as the user stepped in, since what showed
-// it then, such as a margin card, may be put away by the step.
-function* locations()                                       {
+// it then, such as a margin card, may be put away by the step. The hold keeps the node
+// only weakly, so a card put away may be collected, and the thread the user was in comes
+// from the id the hold read with it. That id names only a thread drawn in Leaf's chrome
+// (`readPlace`, history.js), so a node still alive, as on a seat in the page's flow,
+// names its own.
+function* locations()
+
+
+
+   {
   const at = focused(readAtom);
   const caret = userCaret()?.element;
   for (const node of [
     at === document.body ? null : at,
     caret && !excludedByInert(caret) ? caret : null,
   ])
-    if (node) yield [node, placeOf(readAtom, node)];
+    if (node)
+      yield {
+        node,
+        place: placeOf(readAtom, node),
+        thread: threadOf(node),
+      };
   const held = heldPlace();
-  const node = held?.focus?.deref();
-  if (held && node) yield [node, held.place?.deref() ?? null];
+  if (!held) return;
+  const node = held.focus?.deref() ?? null;
+  yield {
+    node,
+    place: held.place?.deref() ?? null,
+    thread: threadOf(node) ?? held.thread?.id ?? null,
+  };
 }
 
 // DOM adapter for the pure walk-cursor state machine (records/walk-cursor.js): translates
 // let-go, focus changes and user inputs into cursor transitions.
 onLetGo((node) => {
   const place = placeOf(readAtom, node);
-  const thread = drawnThreadId(closestAcross(node, THREAD));
+  const thread = threadOf(node);
   if (place) {
     cursor = onLetGoEvent(
       cursor,

@@ -935,7 +935,7 @@ export function createMarginProjection({
     }
   }
 
-  const clusterViews = createMarginClusterViews({
+  const createCluster = createMarginClusterViews({
     activateContribution: activateContributionControl,
     // A contribution's hand-off can land on a row its draw just made, which stays
     // unpainted until layout gives it a place, so such a row is laid out first.
@@ -1070,9 +1070,8 @@ export function createMarginProjection({
       if (host) host.lfEntry = entry;
       if (!host) {
         const optionsId = `lf-margin-options-${++optionsOrdinal}`;
-        const created = clusterViews.createPage(entry, targetFor(entry), optionsId);
+        const created = createCluster(entry, targetFor(entry), optionsId);
         host = created;
-        created.lfEntry = entry;
         created.more.onclick = () => {
           const openNow = openKey() !== created.lfEntry.key;
           setOptionsOpen(created.lfEntry, openNow, {
@@ -1119,7 +1118,6 @@ export function createMarginProjection({
       // Insert in inventory order; the theme keeps the row unpainted and measurable
       // until the layout pass assigns its anchored posture.
       if (!host.isConnected) move(toolbar, host, toolbarAfter(order));
-      host.lfEntry = entry;
       host.lfTarget = targetFor(entry);
       marker.lfEntry = entry;
       const expanded = openKey() === entry.key && (openOwner() ?? true);
@@ -1138,12 +1136,8 @@ export function createMarginProjection({
       drawnHosts.push(host);
       roving.noteRowsChanged();
       const focus = {
-        focusedPrimary: Boolean(
-          host.primary && currentLocationIn(readAtom, host.primary),
-        ),
-        focusedOption: Boolean(
-          host.options && currentLocationIn(readAtom, host.options),
-        ),
+        focusedPrimary: currentLocationIn(readAtom, host.primary),
+        focusedOption: currentLocationIn(readAtom, host.options),
         focusedToggle: focused(readAtom) === more,
         // The entry the user is on, by its contribution's key, across the projection
         // that may replace its control (dom/focus-holds.js, keyed `holdFocus`).
@@ -1241,22 +1235,16 @@ export function createMarginProjection({
           };
           return;
         case "stay":
-          card.setIntent(decision.intent, {
-            resetPlacement: decision.resetPlacement,
-            clearHeightCap: decision.clearHeightCap,
-          });
-          postBatch = () => {
-            if (decision.moved)
-              retirePreviewDisclosure(prevIntent, decision.intent.entryKey);
-            if (decision.landing === "opener") {
-              const opener = card.opener(readAtom);
-              if (opener) focusDestination(opener, "return");
-            }
-            previewChanged();
-          };
-          return;
         case "advance":
-          card.setIntent(decision.intent);
+          card.setIntent(
+            decision.intent,
+            decision.kind === "stay"
+              ? {
+                  resetPlacement: decision.resetPlacement,
+                  clearHeightCap: decision.moved,
+                }
+              : undefined,
+          );
           postBatch = () => {
             if (decision.moved)
               retirePreviewDisclosure(prevIntent, decision.intent.entryKey);

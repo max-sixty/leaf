@@ -174,12 +174,10 @@ import { elementBorderFrame } from "../../dom/element-axes.js";
 import { focusDestination, onCurrentLocation, focused } from "../../dom/focus.js";
 import { holdFocus } from "../../dom/focus-holds.js";
 import { inputCount, tabStops, typesText } from "../../dom/focus-targets.js";
-import { openLayer } from "../../dom/focus-layers.js";
 import { focusPlace, standingAt } from "../../readings/user-place.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { keeps, layoutPx } from "../../lib/keeps.js";
 import { move } from "../../dom/dom-move.js";
-import { registerReadingRegion } from "../../readings/reading-regions.js";
 import { enclosingScroller } from "../../readings/scroll-containers.js";
 import { declareOffFlowSurface } from "../../readings/off-flow.js";
 import { chromeRoot, chromeForeground } from "../../base/chrome.js";
@@ -234,7 +232,6 @@ import {
 } from "../../records/thread/thread-view.js";
 import { HeldNews } from "../../records/thread/held-news.js";
 import { dismissReply, replyIsEditing } from "../../records/thread/replies.js";
-import { IN_PANEL } from "../../records/thread/threads-in-panel.js";
 import {
   keepThreadLanding,
   showReturnTurn,
@@ -272,8 +269,6 @@ const isFunction = (value         )                                         =>
 
 /** Mechanical placement and transcript bookkeeping for one open conversation, keyed by
  *  `threadKey`. Semantic card state lives in `cardIntent` and derives via `resolveCard`. */
-
-
 
 
 
@@ -549,20 +544,17 @@ const MarginCard = Html.component({
       .attr("part", "card")
       .attr("role", "dialog")
       .attr("aria-label", active?.ariaLabel ?? undefined)
+      .attr("data-lf-scroll-host", "margin-thread")
       .attr("hidden", active === null ? "" : undefined)
       .attr("inert", fading ? "" : undefined)
       .attr("data-lf-grows", shown?.grows ? "" : undefined)
-      .onMount(
-        CardSurfaceMount({ fading, keys: h.props.keys }).pipe(Mount.map((msg) => msg)),
-      )
+      .onMount(CardSurfaceMount({ fading, keys: h.props.keys }))
       .children(
         h.div
           .key("grip")
           .class("lf-ui lf-surface-grip")
           .prop("lfPreview", DRAG_PREVIEW)
-          .onMount(
-            CardGripMount({ bounds: h.props.bounds }).pipe(Mount.map((msg) => msg)),
-          ),
+          .onMount(CardGripMount({ bounds: h.props.bounds })),
         h.div
           .key("face")
           .class("lf-margin-preview-card")
@@ -689,7 +681,6 @@ export function createThreadPreview({
   let session                          = null;
   let fadingView                    = null;
   let dismiss = () => {};
-  let previewRegionMounted = false;
   let carryPlaced                      = null;
   const disposeFadingView = () => {
     fadingView?.dispose();
@@ -921,12 +912,9 @@ export function createThreadPreview({
       }));
     view.setOutlets({
       line: () => ({
-        head: "lf-margin-thread-controls",
-        heading: "lf-margin-thread-title",
         title,
         index: shown.index,
         count: shown.choice.items.length,
-        openInPanelDetail: `${IN_PANEL} from now on`,
       }),
       onStep: (delta) => stepPreviewThread(delta),
       onOpenInPanel: () => {
@@ -1119,55 +1107,17 @@ export function createThreadPreview({
     },
   ];
 
-  // The card's transcript is attached once `ThreadCardView` commits and recounted on each
-  // update.
+  // The card's transcript is attached once `ThreadCardView` commits.
   function syncPreviewTranscript(active                  , transcript             ) {
-    if (transcript === active.transcript) {
-      active.bar?.(true);
-      return;
-    }
-    active.stopRegion?.();
-    active.stopRegion = null;
+    if (transcript === active.transcript) return;
     active.transcript = transcript;
     keeps(transcript, "data-lf-reflow", "append");
+    keeps(transcript, "data-lf-scroll", "margin-thread");
     active.end?.stop();
     active.end = followEnd(
       transcript,
       (before) => active.arriving || Boolean(active.view?.placesEnd(before)),
     );
-    active.bar = null;
-    if (previewRegionMounted) attachTranscriptRegion(active, transcript);
-  }
-
-  function attachTranscriptRegion(active                  , transcript             ) {
-    if (active.stopRegion) return;
-    let decided = "";
-    let width = -1;
-    const bar = (recount = false) => {
-      const overflows = scrollLimit(transcript) > 0;
-      const wide = transcript.offsetWidth;
-      if (
-        !recount &&
-        wide === width &&
-        overflows === transcript.hasAttribute("data-lf-overflows")
-      )
-        return;
-      width = wide;
-      const shown = [
-        ...transcript.querySelectorAll             (":scope > .lf-msg"),
-      ].filter((message) => !message.hidden).length;
-      const shape = `${wide} ${shown}`;
-      if (overflows || shape !== decided)
-        keeps(transcript, "data-lf-overflows", overflows ? "" : null);
-      decided = shape;
-    };
-    active.bar = bar;
-    active.stopRegion = registerReadingRegion({
-      id: THREAD_CARD,
-      host: preview,
-      body: transcript,
-      onReach: () => bar(),
-    });
   }
 
   const placementDriver = floatingPlacement({
@@ -1220,7 +1170,7 @@ export function createThreadPreview({
     active.positionResult?.resolve(false);
     cancelRender(active.positionFrame);
     placementDriver.supersede();
-    active.stopRegion?.();
+    if (active.transcript) keeps(active.transcript, "data-lf-scroll", null);
     active.end?.stop();
     active.held?.dispose();
     if (disposeView) {
@@ -1314,7 +1264,6 @@ export function createThreadPreview({
           share === null ? "" : layoutPx(share),
         );
     }
-    active.bar?.();
     if (reading?.latest) {
       showArrival(active, thread, reading.transcript);
       // Sync `followEnd`'s baseline while `active.arriving` is still true so the first
@@ -1646,8 +1595,6 @@ export function createThreadPreview({
       view: null,
       held: null,
       transcript: null,
-      bar: null,
-      stopRegion: null,
       end: null,
       side: commentPlacement(),
       reading: null,
@@ -1729,7 +1676,6 @@ export function createThreadPreview({
       input: inputCount(),
       scroll: active.transcript.scrollTop,
     };
-    openLayer(preview);
     return placedThreadPreview(active);
   }
 
@@ -1751,8 +1697,6 @@ export function createThreadPreview({
       };
       if (resetPlacement || clearHeightCap)
         forgetThreadPreviewPlacement(active, clearHeightCap);
-    } else {
-      openLayer(preview);
     }
     cardIntent.set(next);
     void cardView.committed().then(() => {
@@ -1796,9 +1740,6 @@ export function createThreadPreview({
       },
     });
     move(chromeRoot, host, chromeForeground);
-    previewRegionMounted = true;
-    const active = session;
-    if (active?.transcript) attachTranscriptRegion(active, active.transcript);
   }
 
   return {
@@ -1841,7 +1782,6 @@ export function createThreadPreview({
         threadCardPlace(shown.entry, shown.item.thread, control).place,
       );
     },
-    committed: () => cardView.committed(),
     mount,
   };
 }

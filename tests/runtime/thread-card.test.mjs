@@ -453,10 +453,10 @@ test("the entry under an opening card offers the step into it", async (t) => {
   });
   focusDestination(control, "move");
   preview.show({ entry, choice: entry.choices[0] });
-  await preview.committed();
+  await drawn();
   assert.equal(offered.at(-1), true);
   preview.close();
-  await preview.committed();
+  await drawn();
   assert.equal(offered.at(-1), false);
 });
 
@@ -521,10 +521,10 @@ test("a card opened again as the last one fades offers the step into it once sho
   });
   focusDestination(control, "move");
   preview.show({ entry, choice: entry.choices[0] });
-  await preview.committed();
+  await drawn();
   preview.element.getAnimations = () => [fade];
   preview.close();
-  await preview.committed();
+  await drawn();
   assert.ok(preview.element.inert, "the card fades out inert");
   // The entry drawn again as the card opens, as a margin's paint draws it, which the
   // card hangs from and the user goes on to.
@@ -539,7 +539,7 @@ test("a card opened again as the last one fades offers the step into it once sho
       return next;
     },
   });
-  await preview.committed();
+  await drawn();
   assert.equal(document.activeElement, next);
   assert.equal(preview.element.inert, false);
   assert.equal(offered.at(-1), true);

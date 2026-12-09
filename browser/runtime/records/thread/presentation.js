@@ -3,18 +3,19 @@
    This owner receives records and narrow view capabilities. It never reads delivery,
    assembles protocol events, or imports state application. It reads the published fold
    for every textual/geometry view. It is an epoch presenter: the publication claims its
-   region and the pass paints it, after the projection whose provenance words its
-   passages resolve over. Its presentation ticket commits the thread surfaces
-   together with the primary reader's preparation, and stands until the widgets of the
-   messages that reader drew are presented, which no surface's drawing waits for. Surface
-   callbacks nominate outlets during preparation; their seats, composer and ownership
-   commit together after every required member is ready. The region's reading holds
-   everything of Leaf's the paint draws from (`readRegion`), so a change to any of it
-   claims the region, and the paint, before and after it waits for preparation, draws
-   from that reading alone. When each message was said its drawing follows itself
-   (transcript.js, `SaidTime`). A caller that must wait for a paint before it places a
-   thread claims it through `present`, and so does placement as it places a thread or
-   the comment box again after a script (anchor-placement.js, `hearPlaced`).
+   region, and the pass paints it once Effect UI has drawn the widgets, so the provenance
+   words each widget's Seat draws are on the page before the thread's passages resolve.
+   Its presentation ticket commits the thread surfaces together with the primary reader's
+   preparation, and stands until the widgets of the messages that reader drew are
+   presented, which no surface's drawing waits for. Surface callbacks nominate outlets
+   during preparation; their seats, composer and ownership commit together after every
+   required member is ready. The region's reading holds everything of Leaf's the paint
+   draws from (`readRegion`), so a change to any of it claims the region, and the paint,
+   before and after it waits for preparation, draws from that reading alone. When each
+   message was said its drawing follows itself (transcript.js, `SaidTime`). A caller that
+   must wait for a paint before it places a thread claims it through `present`, and so
+   does placement as it places a thread or the comment box again after a script
+   (anchor-placement.js, `hearPlaced`).
    The pass paints no other owner's region: what it decides about a thread reaches the
    margin as readings the margin's paint follows (records/thread/anchor-placement.js `placedAt`,
    surfaces.js `claimed`), so a commit that moves one has the margin
@@ -37,7 +38,7 @@ import {
   retainThreadSeats,
   surfaceContext,
 } from "./inline.js";
-import { regionPresenter, whenWidgetsPresented } from "../../state/semantic-state.js";
+import { documentStage, whenWidgetsPresented } from "../../state/semantic-state.js";
 import { sameFields } from "../../base/snapshot.js";
 import { runtimeAtoms } from "../../state/context.js";
 import { settlementsWith } from "../../readings/passages.js";
@@ -163,8 +164,8 @@ export function createThreadPresentation({
       }
     return editing                       ;
   }).pipe(Atom.withEquality                     (sameSet));
-  // The region's reading, each field one value the paint draws from, so a reading that
-  // leaves every one as it was claims nothing (`regionPresenter`). A publication claims
+  // The stage's reading, each field one value the paint draws from, so a reading that
+  // leaves every one as it was claims nothing (`documentStage`). A publication claims
   // the region as it moves the threads and the page's phase, which the collection
   // carries, the document shown and the settlements that take words off it, which
   // placement reads, or a part of the surface context (inline.js, `surfaceContext`).
@@ -193,7 +194,7 @@ export function createThreadPresentation({
     saved: get(savedAtom),
   });
 
-  const presenter = regionPresenter({
+  const presenter = documentStage({
     region: "thread",
     reading: readRegion,
     paint: (reading, current) => renderReading(reading, current),

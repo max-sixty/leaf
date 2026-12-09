@@ -1636,8 +1636,13 @@ const ViewPicture = Mount.makeStream(
         let committed: CompletedViewer | null = null;
         let applying = false;
         let applied: InspectionView | null | undefined;
+        // The canvas size the last fit filled. A hidden canvas has none, so a fit asked
+        // for there waits for `resized` to bring the canvas back.
+        let fitted: { width: number; height: number } | null = null;
         const fit = (shown: CompletedViewer) => {
           const { clientWidth: width, clientHeight: height } = canvas;
+          fitted = width ? { width, height } : null;
+          if (!fitted) return;
           const view = args.view;
           applying = true;
           try {
@@ -1787,8 +1792,8 @@ const ViewPicture = Mount.makeStream(
           }
           if (!committed) return prepare();
           if (
-            committed.viewer.clientWidth === canvas.offsetWidth &&
-            committed.viewer.clientHeight === canvas.offsetHeight
+            fitted?.width === canvas.clientWidth &&
+            fitted.height === canvas.clientHeight
           )
             return;
           committed.resize();

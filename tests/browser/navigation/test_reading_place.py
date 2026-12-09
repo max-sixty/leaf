@@ -90,6 +90,51 @@ def test_restoring_a_reading_start_paints_its_continuation_before_the_frame(
     assert restored == {"top": 0, "more": True}
 
 
+def test_a_dialog_popover_exposes_its_reading_region_only_while_open(browser, serve):
+    """A `<dialog popover>` opened with `showPopover()` never carries `[open]`, so
+    reading-region visibility checks `:popover-open` as well as `[open]`."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Dialog popover region",
+                '<dialog id="pop" popover>'
+                '<div id="pop-list" style="height:100px;overflow-y:auto">'
+                '<div style="height:600px">Items</div></div></dialog>',
+            )
+        ),
+    )
+    page.evaluate(
+        "() => document.getElementById('pop-list').setAttribute('data-lf-scroll', 'list')"
+    )
+    reading = """async () => {
+      const api = await window.__lfCheckApi();
+      const body = document.getElementById('pop-list');
+      return {
+        behavior: api.regionScrollBehavior(body),
+        scroller: api.effectiveScroller(body) === body ? 'body' : 'page',
+        listed: api.unconcealedReadingRegions().some((r) => r.body === body),
+      };
+    }"""
+    assert page.evaluate(reading) == {
+        "behavior": "flow",
+        "scroller": "page",
+        "listed": False,
+    }
+    page.evaluate("() => document.getElementById('pop').showPopover()")
+    assert page.evaluate(reading) == {
+        "behavior": "bounded",
+        "scroller": "body",
+        "listed": True,
+    }
+    page.evaluate("() => document.getElementById('pop').hidePopover()")
+    assert page.evaluate(reading) == {
+        "behavior": "flow",
+        "scroller": "page",
+        "listed": False,
+    }
+
+
 # Authored controls distinguish resuming Tab at the reading from restarting at the top.
 READING_CONTROLS_PAGE = LONG_PAGE.replace(
     '<h1 id="t">', '<button id="first-control">First control</button><h1 id="t">'

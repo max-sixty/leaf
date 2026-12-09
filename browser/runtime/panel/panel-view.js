@@ -1018,10 +1018,13 @@ const stageView = (
   selection                                                                ,
 ) => {
   const { body } = stage;
+  // Mark each view with `data-lf-scroll` (readings/reading-regions.js) so a landing
+  // inside it scrolls the view rather than the page beneath the fixed panel.
   const base = h.div
     .key(stage.openingKey)
     .class("lf-fp-view")
     .attr("tabindex", "-1")
+    .attr("data-lf-scroll", "panel-view")
     .attr("data-lf-nomination", stage.nomination ?? undefined)
     .attr("data-lf-route", stage.route)
     .attr("data-lf-thread", stage.threadId ?? undefined)

@@ -950,6 +950,36 @@ def test_a_widget_in_a_message_keeps_a_key_it_answers(browser, serve):
     assert page.evaluate("() => [window.played, window.ran]") == [1, []]
 
 
+def test_a_chrome_handler_that_prevents_a_key_keeps_it_from_page_commands(
+    browser, serve
+):
+    """A chrome element that handles a key with preventDefault() keeps it from Leaf's
+    page commands, while an unhandled key on the same element still reaches them."""
+    page = open_page(browser, serve(LONG_PAGE))
+    page.evaluate("""() => {
+      const control = document.createElement('button');
+      control.id = 'chrome-key-target';
+      control.type = 'button';
+      control.textContent = 'Chrome control';
+      window.handled = 0;
+      control.addEventListener('keydown', (event) => {
+        if (event.key !== 'd' && event.key !== 'Escape') return;
+        event.preventDefault();
+        window.handled += 1;
+      });
+      document.querySelector('.lf-chrome').append(control);
+      window.ran = [];
+      document.addEventListener('lf-command-invoked', (e) => window.ran.push(e.detail.id));
+      control.focus();
+    }""")
+    page.keyboard.press("d")
+    page.keyboard.press("Escape")
+    assert page.evaluate("() => [window.handled, window.ran]") == [2, []]
+    assert page.evaluate("() => document.activeElement?.id") == "chrome-key-target"
+    page.keyboard.press("j")
+    assert page.evaluate("() => [window.handled, window.ran]") == [2, ["scroll.down"]]
+
+
 def test_a_native_control_keeps_its_keys_from_the_widget_around_it(
     browser, serve, subtests
 ):

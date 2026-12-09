@@ -73,6 +73,17 @@ welcome.
 Coherent new features can be tried before every product detail is settled, as long
 as any architectural problem they leave stays easy to fix.
 
+## Current focus
+
+The current focus says which work comes first. It is improving and simplifying
+Leaf's core, alongside the move of the browser runtime onto idiomatic Effect
+("Responsiveness"). Work that makes the core better and simpler, or makes widgets
+and packages easier to write, comes first. Small refinements to existing widgets
+matter less. A change that needs a complication in the core is unlikely to land
+unless the case can be used to make the core better. Weigh new work and new issues
+against this focus; `notes/TODO.md`, "Backlog", says how an issue's label records
+the weighing.
+
 ## The maintainer decides
 
 Make the improvements the repository's goals and code already justify, and take a

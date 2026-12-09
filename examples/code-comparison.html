@@ -80,7 +80,9 @@
       .treatment {
         display: grid;
         grid-template-columns: minmax(0, 1fr);
+        gap: var(--lf-sp-2);
         min-width: 0;
+        padding: var(--lf-sp-3);
         font: var(--lf-font-ui);
         border: 1px solid var(--lf-rule);
         border-radius: var(--lf-r);
@@ -94,12 +96,7 @@
 
       .treatment > label {
         justify-self: stretch;
-        padding: var(--lf-sp-3) var(--lf-sp-3) 0;
         font: var(--lf-font-title);
-      }
-
-      .treatment > .code-candidate {
-        padding: var(--lf-sp-3);
       }
 
       #code-reader-feedback {

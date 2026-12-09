@@ -716,7 +716,7 @@ def test_monitoring_regions_share_one_collaboration_layer(browser, serve):
     state ahead of it. A check comment still returns to its region without creating an
     event merely because the user navigated there."""
     example = named_source("live-progress")
-    quote = "1,998 / 1,999 rows"
+    quote = "1,998 rows"
     url = serve(example, anchored=[("lp-check-finance", quote)])
     page = open_page(browser, live_url(url))
 
@@ -5863,7 +5863,7 @@ def test_a_block_leaving_the_viewport_keeps_its_focused_comment(browser, serve):
     expect(field).to_be_visible()
     expect(field).to_be_focused()
     label = field.get_attribute("aria-label")
-    assert label and label.startswith("Comment on “checks passing 4 of 5")
+    assert label and label.startswith("Comment on “Checks passing 4 of 5")
     draft = "Why does the remaining check need a decision?"
     write(field, draft)
     resized(page, 420, 850)

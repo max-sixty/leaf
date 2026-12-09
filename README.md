@@ -9,14 +9,14 @@ decision, or follow live work in a page you can comment on and change. The agent
 responds by revising the page.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/max-sixty/leaf-assets/4a55e567b953ddb0c09c550981e4369ab38ae354/demo/session-dark.png">
-  <img alt="A Leaf page with an anchored comment, the agent's reply, and a revised plan" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/4a55e567b953ddb0c09c550981e4369ab38ae354/demo/session-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/max-sixty/leaf-assets/95d8274ce0bb1e5b2e7ea29ce9d18ae8b0cdef4a/demo/session-dark.png">
+  <img alt="A Leaf page with an anchored comment, the agent's reply, and a revised plan" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/95d8274ce0bb1e5b2e7ea29ce9d18ae8b0cdef4a/demo/session-light.png">
 </picture>
 
 <details>
 <summary>Watch the comment-and-revision loop</summary>
 
-![A Leaf page receiving a comment, revising the work, and preserving a moved card](https://raw.githubusercontent.com/max-sixty/leaf-assets/4a55e567b953ddb0c09c550981e4369ab38ae354/demo/demo.gif)
+![A Leaf page receiving a comment, revising the work, and preserving a moved card](https://raw.githubusercontent.com/max-sixty/leaf-assets/95d8274ce0bb1e5b2e7ea29ce9d18ae8b0cdef4a/demo/demo.gif)
 
 </details>
 
@@ -26,15 +26,15 @@ private copy, or [explore the examples](https://leaf.page/examples/):
 <table>
   <tr>
     <td width="33%" valign="top">
-      <a href="https://leaf.page/examples/notification-playground/"><img alt="Interactive deployment notification playground with live presets and sliders" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/4a55e567b953ddb0c09c550981e4369ab38ae354/examples/example-notification-playground.jpg"></a><br>
+      <a href="https://leaf.page/examples/notification-playground/"><img alt="Interactive deployment notification playground with live presets and sliders" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/95d8274ce0bb1e5b2e7ea29ce9d18ae8b0cdef4a/examples/example-notification-playground.jpg"></a><br>
       <strong>Playgrounds</strong> — tune parameters against live candidates
     </td>
     <td width="33%" valign="top">
-      <a href="https://leaf.page/examples/alert-review/"><img alt="On-call alert review workspace with queue sidebar, chart, and option cards" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/4a55e567b953ddb0c09c550981e4369ab38ae354/examples/example-alert-review.jpg"></a><br>
+      <a href="https://leaf.page/examples/alert-review/"><img alt="On-call alert review workspace with queue sidebar, chart, and option cards" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/95d8274ce0bb1e5b2e7ea29ce9d18ae8b0cdef4a/examples/example-alert-review.jpg"></a><br>
       <strong>Workspaces</strong> — triage queues with charts and decisions
     </td>
     <td width="33%" valign="top">
-      <a href="https://leaf.page/examples/pr-walkthrough/"><img alt="Pull request review page with findings, status pills, and approval decision" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/4a55e567b953ddb0c09c550981e4369ab38ae354/examples/example-pr-walkthrough.jpg"></a><br>
+      <a href="https://leaf.page/examples/pr-walkthrough/"><img alt="Pull request review page with findings, status pills, and approval decision" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/95d8274ce0bb1e5b2e7ea29ce9d18ae8b0cdef4a/examples/example-pr-walkthrough.jpg"></a><br>
       <strong>Code reviews</strong> — narrative beside the exact diff
     </td>
   </tr>

@@ -70,7 +70,6 @@ import {
 } from "/vendor/effect-ui.js";
 import { noop, strictRef } from "../lib/effect-helpers.js";
 import { closeNativeLayer, nativeLayers, showNativeLayer } from "../dom/layer-stack.js";
-import { registerReadingRegion } from "../readings/reading-regions.js";
 import { holdUserPlace } from "../readings/user-place.js";
 import { nextRender } from "../lib/frame-pass.js";
 import { blockAt, says } from "../readings/passages.js";
@@ -641,10 +640,12 @@ export const PageMap = Html.component({
         hasEntries,
         first: stops[0] ?? null,
       }),
+      // `data-lf-scroll` registers the list as a reading region hosted by `dialog` so
+      // `holdUserPlace` keeps the user's row still across sheet re-renders.
       h.div
         .class("lf-page-map-list")
         .onMount(Walk({ stops: stops.map(({ key }) => key), walk: model.walk }))
-        .attr("data-lf-scroll", "")
+        .attr("data-lf-scroll", "page-map")
         .children(groups.map((group) => groupView(h, group, headings, query))),
       h.p
         .class("lf-rows-empty")
@@ -670,15 +671,7 @@ dialog.className = "lf-ui lf-page-map-dialog";
 const mapStands = (get: AtomRead) =>
   nativeLayers(get).some(({ root }) => root === dialog);
 dialog.setAttribute("aria-label", "Page Map");
-// While the map stands its list scrolls on its own, so it is a reading region then, as
-// the command reference's list is: the list is what scrolls a row, and what keeps the
-// row the user is on where it stood as the sheet re-renders (readings/user-place.js,
-// `holdUserPlace`).
-let stopListReading: (() => void) | null = null;
-dialog.addEventListener("close", () => {
-  stopListReading?.();
-  stopListReading = null;
-});
+dialog.setAttribute("data-lf-scroll-host", "page-map");
 
 export function createPageMapDialog({
   inventory,
@@ -698,12 +691,10 @@ export function createPageMapDialog({
   let actions = new Map<string, Action>();
   let target: Element | null = null;
   let trackedOffers = new Set<ContributionSource>();
-  // The component, and the nodes its first draw made that the owner reads: the list,
-  // which scrolls, and the search, where focus goes when a refresh takes the row the
-  // user was on.
+  // The component, and the search input its first draw made, where focus goes when a
+  // refresh takes the row the user was on.
   let view: ChromeView<typeof PageMapMessage.Type> | null = null;
   let viewProps: Atom.Writable<typeof PageMapProps.Type> | null = null;
-  let list: HTMLElement = dialog;
   let search: HTMLElement = dialog;
   // The Map is a row of the page's controls while it has entries, which a keyboard
   // reaches by `g P` (page-keys/go-to-sequence.js). Beside the rail, whose markers show
@@ -870,14 +861,7 @@ export function createPageMapDialog({
     const openedFrom = invoker ?? focused(readAtom);
     target = entry ? targetFor(entry) : null;
     const fresh = !dialog.open;
-    if (fresh) {
-      openLayer(dialog, openedFrom);
-      stopListReading ??= registerReadingRegion({
-        id: "lf-region:page-map",
-        host: dialog,
-        body: list,
-      });
-    }
+    if (fresh) openLayer(dialog, openedFrom);
     deriveSheet();
     const index = entry
       ? entries.findIndex((candidate) => candidate.key === entry.key)
@@ -947,7 +931,6 @@ export function createPageMapDialog({
       onEmit: heard,
       keep: { standIns: [() => search] },
     });
-    list = dialog.querySelector<HTMLElement>(".lf-page-map-list") ?? dialog;
     search = dialog.querySelector<HTMLElement>(".lf-page-map-search input") ?? dialog;
   }
 

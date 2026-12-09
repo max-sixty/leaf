@@ -29,8 +29,8 @@
    another takes the id the other held. The watch is this module's own: reach's watch
    of the same mark (dom/reach.js) starts once the page has presented and gives back a
    keyboard stop where a box leaves, which a reading in the middle of a task would do
-   to a box a script is only moving. The runtime registers its own regions directly
-   (`registerReadingRegion`).
+   to a box a script is only moving. A region no box wears a mark for registers
+   directly (`registerReadingRegion`).
 
    A region's id has to name it in the next document too, since that is where a revision
    restores its place, so it is composed from the id of an element that holds the region
@@ -50,13 +50,12 @@
    a composition change with the same
    watchers, as `before` and `after`, retaining only scrollers inside that composition
    when regions become hidden or visible. Hidden connected regions remain registered and
-   return null bounds. A region whose body is a closed `<details>` is concealed though
-   its summary shows: none of what it holds does, so there is no place in it to read.
+   return null bounds. A region whose body is a closed `<details>` or whose host stands
+   inside a closed `<dialog>` is concealed: none of what it holds shows, so there is no
+   place in it to read.
    Cleanup removes live DOM bindings, so a replacement can reclaim an id.
 
-   The reach pass paints continuation at the body's scroll edges. An owner can supply
-   `onReach()` to read the body on the same scroll and size observations, as a thread
-   card decides there whether its transcript shows its scrollbar (thread-preview.js).
+   The reach pass paints continuation at the body's scroll edges.
 
    A region can show one subject of several in turn, as a trace's saved tree shows one
    checkpoint's elements at a time. Its owner calls `showReadingSubject(body, subject)`
@@ -173,7 +172,7 @@ function* regionsAround(
 // the host at all, which a region scrolled out of the window still is; `hidden` asks
 // whether the region has bounds to give now, concealed or clipped away entirely.
 const concealed = (region               ) =>
-  region.host.closest("[hidden], [aria-hidden='true']") !== null ||
+  region.host.closest("[hidden], [aria-hidden='true'], dialog:not([open])") !== null ||
   region.body.matches("details:not([open])");
 
 const hidden = (region               ) =>
@@ -204,9 +203,7 @@ export function registerReadingRegion({
   id,
   host,
   body,
-  onReach = undefined,
 }
-
 
 
 
@@ -224,7 +221,7 @@ export function registerReadingRegion({
     width: null,
     away: false,
   };
-  const stopReaching = reachReadingScroller(body, onReach);
+  const stopReaching = reachReadingScroller(body);
   regions.set(id, region);
   byHost.set(host, [...(byHost.get(host) ?? []), region]);
   byBody.set(body, [...(byBody.get(body) ?? []), region]);
@@ -397,10 +394,13 @@ onCurrentLocation((node) => {
 // `landAtReading`), puts the user back in the region of the block it lands on.
 onLanding((at) => actedAt(at, true));
 export const recentReadingRegion = () => readingRegion(recentRegionId);
-// A region hidden from layout — a closed panel's list, a pane in a tab not shown — is not
-// where the user reads. One scrolled out of the window still is.
+// A region hidden from layout — a closed panel's list or a pane in a tab not shown —
+// and a closing dialog, though it still draws as it fades, are not where the user reads.
+// One scrolled out of the window still is.
 const shown = (region                           ) =>
-  region?.host.checkVisibility() ? region : undefined;
+  region?.host.checkVisibility() && !region.host.closest("dialog:not([open])")
+    ? region
+    : undefined;
 // A region the reading keys chose for the user (panel/navigation.js, `regionForStep`) is the
 // one they acted in, as a wheel there makes it, so a walk goes on from it. It stays the
 // keys' choice rather than the user's until the user next acts, which the keys read to
@@ -473,8 +473,8 @@ export function effectiveScroller(regionOrNode              )          {
 // than search for one. The document's for everything the document holds — and the
 // panel's own list for a widget an agent put in a reply, which is scrolled by that and
 // by nothing else. A drag naming the wrong one sits at the edge waiting for a scroll
-// that never comes. The list answers here as any region does: the panel registers it as
-// its bounded reading region (`registerReadingRegion`).
+// that never comes. The list answers here as any region does: the panel's view marks
+// itself with `data-lf-scroll` (`panel/panel-view.ts`).
 export const scrollerFor = (el                         ) => {
   const region = containingReadingRegionFor(el);
   return region ? effectiveScroller(region) : pageScroller;

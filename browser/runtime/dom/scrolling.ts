@@ -922,7 +922,8 @@ export type EndKeeper = {
 // new end, as Chromium's scroll anchoring does when the node it holds still stands
 // below the growth, such as the end of an answer whose picture loads.
 //
-// The keeper reads the box at each of its size readings. An owner that sees what the box
+// The keeper reads the box at each of its size readings, calling `onCheck` (where
+// supplied) after each `check()` records the new extent. An owner that sees what the box
 // holds change asks it to read the box at once (`check`), as readings/bounds.js does for a log:
 // text grows a box without resizing any box a size observer reports, as text appended
 // to a `<pre>` log does, and a log emptied and refilled in two steps is clamped to its
@@ -935,6 +936,7 @@ export type EndKeeper = {
 export function followEnd(
   box: Element,
   yields: (before: BoxExtent) => boolean = () => false,
+  onCheck?: () => void,
 ): EndKeeper {
   let stood: (BoxExtent & { top: number; end: boolean }) | null = null;
   const stand = ({ extent, limit }: BoxExtent) => {
@@ -995,6 +997,7 @@ export function followEnd(
         scrollToEnd(box);
     }
     stand(extentNow());
+    onCheck?.();
   };
   const stopWatching = watchHeld(box, check);
   const scrolled = () => {

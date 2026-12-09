@@ -179,7 +179,7 @@ import { focusPlace, standingAt } from "../../readings/user-place.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { keeps, layoutPx } from "../../lib/keeps.js";
 import { move } from "../../dom/dom-move.js";
-import { registerReadingRegion } from "../../readings/reading-regions.js";
+import { afterScript } from "../../base/rendering.js";
 import { enclosingScroller } from "../../readings/scroll-containers.js";
 import { declareOffFlowSurface } from "../../readings/off-flow.js";
 import { chromeRoot, chromeForeground } from "../../base/chrome.js";
@@ -283,7 +283,6 @@ type PlacementSession = {
   held: HeldNews | null;
   transcript: HTMLElement | null;
   bar: ((recount?: boolean) => void) | null;
-  stopRegion: (() => void) | null;
   end: EndKeeper | null;
   side: ReturnType<typeof commentPlacement>;
   reading: { input: number; scroll: number } | null;
@@ -548,6 +547,7 @@ const MarginCard = Html.component({
       .attr("part", "card")
       .attr("role", "dialog")
       .attr("aria-label", active?.ariaLabel ?? undefined)
+      .attr("data-lf-scroll-host", "margin-thread")
       .attr("hidden", active === null ? "" : undefined)
       .attr("inert", fading ? "" : undefined)
       .attr("data-lf-grows", shown?.grows ? "" : undefined)
@@ -684,7 +684,6 @@ export function createThreadPreview({
   let session: PlacementSession | null = null;
   let fadingView: ThreadView | null = null;
   let dismiss = () => {};
-  let previewRegionMounted = false;
   let carryPlaced: (() => void) | null = null;
   const disposeFadingView = () => {
     fadingView?.dispose();
@@ -1118,21 +1117,9 @@ export function createThreadPreview({
       active.bar?.(true);
       return;
     }
-    active.stopRegion?.();
-    active.stopRegion = null;
     active.transcript = transcript;
     keeps(transcript, "data-lf-reflow", "append");
-    active.end?.stop();
-    active.end = followEnd(
-      transcript,
-      (before) => active.arriving || Boolean(active.view?.placesEnd(before)),
-    );
-    active.bar = null;
-    if (previewRegionMounted) attachTranscriptRegion(active, transcript);
-  }
-
-  function attachTranscriptRegion(active: PlacementSession, transcript: HTMLElement) {
-    if (active.stopRegion) return;
+    keeps(transcript, "data-lf-scroll", "margin-thread");
     let decided = "";
     let width = -1;
     const bar = (recount = false) => {
@@ -1154,12 +1141,12 @@ export function createThreadPreview({
       decided = shape;
     };
     active.bar = bar;
-    active.stopRegion = registerReadingRegion({
-      id: THREAD_CARD,
-      host: preview,
-      body: transcript,
-      onReach: () => bar(),
-    });
+    active.end?.stop();
+    active.end = followEnd(
+      transcript,
+      (before) => active.arriving || Boolean(active.view?.placesEnd(before)),
+      () => afterScript(() => bar()),
+    );
   }
 
   const placementDriver = floatingPlacement({
@@ -1212,7 +1199,7 @@ export function createThreadPreview({
     active.positionResult?.resolve(false);
     cancelRender(active.positionFrame);
     placementDriver.supersede();
-    active.stopRegion?.();
+    if (active.transcript) keeps(active.transcript, "data-lf-scroll", null);
     active.end?.stop();
     active.held?.dispose();
     if (disposeView) {
@@ -1639,7 +1626,6 @@ export function createThreadPreview({
       held: null,
       transcript: null,
       bar: null,
-      stopRegion: null,
       end: null,
       side: commentPlacement(),
       reading: null,
@@ -1788,9 +1774,6 @@ export function createThreadPreview({
       },
     });
     move(chromeRoot, host, chromeForeground);
-    previewRegionMounted = true;
-    const active = session;
-    if (active?.transcript) attachTranscriptRegion(active, active.transcript);
   }
 
   return {

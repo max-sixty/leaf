@@ -1546,7 +1546,7 @@ def test_the_thread_card_s_transcript_is_its_scroller_when_it_opens(browser, ser
     scroller = """async () => {
       const regions = await window.__lfCheckApi();
       const list = document.querySelector('.lf-margin-preview .lf-thread-transcript');
-      const box = regions.effectiveScroller('lf-margin-preview');
+      const box = regions.effectiveScroller(document.getElementById('lf-margin-preview'));
       return list && box === list ? 'transcript'
         : box === document.scrollingElement ? 'page' : box?.className;
     }"""

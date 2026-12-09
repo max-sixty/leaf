@@ -26,43 +26,30 @@ import {
 // light children: a drag from prose into a typeset formula (readings/formulas.js) takes the
 // whole formula. Firefox's legacy Range is wrong there: a drag across a formula came
 // back holding only the words after it. A caret in such a root moves out as a range
-// round its host, so it is collapsed again: as a range it read as words the user had
-// selected, and a click on a formula in a label opened a comment rather than pressing
-// the label.
+// round its host, so it is collapsed again (`isCaret`): as a range it read as words the
+// user had selected, and a click on a formula in a label opened a comment rather than
+// pressing the label.
 //
-// A Range holds both its ends in one tree, so where the selection's ends stand in two,
-// as a drag from the page's prose into a `shadow` widget's words leaves them, an end in
-// a declared root moves out to its host's edge too, and the range takes in the whole
-// widget, as it does a whole formula. The legacy Range holds only one side of such a
-// selection, or nothing, and Firefox can report it as a caret, so only a range in one
-// tree is collapsed for a caret.
-//
-// The roots handed over are the declared ones whose hosts stand in the document's tree,
-// and of those only the roots the selection's ends stand in, which the platform names
-// by the hosts it moves the ends out to when handed none (`declaredRootAt`). So the
-// capture, which runs on every key, wheel step and press, costs two answers from the
-// platform however many stages the page holds.
+// A Range holds both its ends in one tree, so the one root handed over is a declared
+// root both of the selection's ends stand in, which the platform names by the host it
+// moves them out to when handed none (`declaredRootAt`). So the capture, which runs on
+// every key, wheel step and press, costs at most two answers from the platform however
+// many stages the page holds. Where the ends stand in two trees, as a drag from the
+// page's prose into a `shadow` widget's words leaves them, the end in the widget's root
+// moves out to its host's edge, and the range takes in the whole widget, as it does a
+// whole formula. The legacy Range holds only one side of such a selection, or nothing.
 export function pageRange(sel           ) {
   const [outer] = sel.getComposedRanges({ shadowRoots: [] });
   if (!outer) throw new Error("pageRange reads a selection that holds a range");
-  const shadowRoots = [
-    ...new Set([
-      declaredRootAt(outer.startContainer, outer.startOffset, false),
-      declaredRootAt(outer.endContainer, outer.endOffset, true),
-    ]),
-  ].filter((root) => root !== null);
-  const [composed = outer] = shadowRoots.length
-    ? sel.getComposedRanges({ shadowRoots })
-    : [];
-  const oneTree =
-    composed.startContainer.getRootNode() === composed.endContainer.getRootNode();
-  const { startContainer, startOffset, endContainer, endOffset } = oneTree
-    ? composed
-    : outer;
+  const root = declaredRootAt(outer.startContainer, outer.startOffset, false);
+  const [ends = outer] =
+    root && root === declaredRootAt(outer.endContainer, outer.endOffset, true)
+      ? sel.getComposedRanges({ shadowRoots: [root] })
+      : [];
   const range = document.createRange();
-  range.setStart(startContainer, startOffset);
-  range.setEnd(endContainer, endOffset);
-  if (sel.type === "Caret" && oneTree) range.collapse(true);
+  range.setStart(ends.startContainer, ends.startOffset);
+  range.setEnd(ends.endContainer, ends.endOffset);
+  if (isCaret(sel, outer)) range.collapse(true);
   return range;
 }
 
@@ -78,6 +65,19 @@ const declaredRootAt = (node      , offset        , end         ) => {
   const host = edgeAt(node, offset, end);
   return host && declaredRoot(host);
 };
+// Whether the selection is a caret, read from `range`, a composed range of it. A caret
+// in a shadow root the platform was not handed comes back as a range round the root's
+// host, so a caret reads as a range that is collapsed or that runs from just before one
+// element to just after it. The platform's type alone can't say it: Firefox also reports
+// "Caret" for a drag that runs from the page into a shadow tree, or over one.
+function isCaret(selection           , range               ) {
+  if (selection.type !== "Caret") return false;
+  const host = edgeAt(range.startContainer, range.startOffset, false);
+  return (
+    range.collapsed ||
+    (!!host && host === edgeAt(range.endContainer, range.endOffset, true))
+  );
+}
 
 // Where the user's caret stands, or null with no selection. The caret is the
 // selection's moving end, wherever a click, caret browsing or Shift and an arrow put it
@@ -159,20 +159,10 @@ function directedEnds(
   const end               = [range.endContainer, range.endOffset];
   return selectionBackward(selection) ? [end, start] : [start, end];
 }
-// Whether the selection is a caret inside a closed shadow tree, which `drawnRange` reads
-// as a range round the tree's host. The platform's own range is collapsed (`type`), and
-// the drawn one stands at the two edges of one element with no open root. The type
-// alone can't say it: Firefox also reports "Caret" for a selection that runs from the
-// page into a shadow tree, whose own range can't hold both ends.
-function closedCaret(selection           , range             ) {
-  const host = edgeAt(range.startContainer, range.startOffset, false);
-  return (
-    !!host &&
-    !host.shadowRoot &&
-    host === edgeAt(range.endContainer, range.endOffset, true) &&
-    selection.type === "Caret"
-  );
-}
+// Whether the selection is a caret inside a closed shadow tree. `drawnRange` hands over
+// every open root, so a caret it still reads as a range stands in a closed one.
+const closedCaret = (selection           , range             ) =>
+  !range.collapsed && isCaret(selection, range);
 // Characters that draw nothing, so a letter made of one has no box to measure or keep:
 // the zero-width space, the joiners, the word joiner and the zero-width no-break space
 // that leads an age's words (age.js).

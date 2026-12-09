@@ -3,7 +3,13 @@
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import panel_comment
-from render_harness import SELECTED_ANCHOR, consume_browser_errors, open_page, select
+from render_harness import (
+    SELECTED_ANCHOR,
+    WORD_AT,
+    consume_browser_errors,
+    open_page,
+    select,
+)
 
 LONG = " + ".join(f"a_{{{n}}} x^{{{n}}}" for n in range(1, 31))
 FORMULAS = leaf_page(
@@ -14,20 +20,6 @@ FORMULAS = leaf_page(
     "J(X) = \\frac{\\int_K^X c(x)\\,dx}{X - K}</code></pre>"
     f'<p id="series">The series runs <code class="language-math">{LONG}</code>.</p>',
 )
-
-# Where a word of the paragraph stands, for a drag to start or end on.
-WORD = """([word]) => {
-  const p = document.getElementById("cost");
-  for (const node of p.childNodes) {
-    const at = node.nodeType === Node.TEXT_NODE ? node.data.indexOf(word) : -1;
-    if (at < 0) continue;
-    const range = document.createRange();
-    range.setStart(node, at);
-    range.setEnd(node, at + word.length);
-    const box = range.getBoundingClientRect();
-    return {x: box.x, right: box.right, y: box.y + box.height / 2};
-  }
-}"""
 
 
 def test_a_formula_is_drawn_as_mathml_and_quoted_by_its_latex(browser, serve):
@@ -57,9 +49,9 @@ def test_a_formula_is_drawn_as_mathml_and_quoted_by_its_latex(browser, serve):
         " return p.scrollWidth <= p.clientWidth; }"
     )
 
-    start = page.evaluate(WORD, ["costs"])
+    start = page.evaluate(WORD_AT, ["cost", "costs"])
     formula = page.locator("#cost code").bounding_box()
-    end = page.evaluate(WORD, ["cached"])
+    end = page.evaluate(WORD_AT, ["cost", "cached"])
     for x, quote in [
         (formula["x"] + formula["width"] / 2, "costs c(x) = h x + c_0"),
         (end["right"] - 1, "costs c(x) = h x + c_0 cached"),

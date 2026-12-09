@@ -24,7 +24,7 @@ from leaf.base.schema import ORPHAN_GRACE_SECS
 from leaf.base.server import read_service
 from leaf.base.service import page_claim, page_holder
 from leaf.log.event_log import initialized
-from leaf.log.interaction_log import append_interactions, note
+from leaf.log.interaction_log import append_interactions
 from leaf.records.transaction import PageTransaction
 
 
@@ -74,22 +74,24 @@ def note_server_fault(
     """Record a `kind` server observation of `error` in `observations.jsonl` unless
     its traceback repeats `last`, so a fault that persists across retries is noted
     once. Like `exit_serving`, it skips a page whose event log is gone and never
-    waits on the trace's lock. Returns the traceback for the caller's next `last`."""
+    waits on the trace's lock. Returns the caller's next `last`: the traceback once
+    noted, or `last` again when the write failed (another writer held the lock), so
+    the next retry tries to note it."""
     detail = fault_detail(error)
-    if detail != last:
-        with contextlib.suppress(OSError):
-            if initialized(page_dir):
-                note(
-                    page_dir,
-                    {
-                        "source": "server",
-                        "type": kind,
-                        "error": type(error).__name__,
-                        "detail": detail,
-                        **fields,
-                    },
-                    wait=False,
-                )
+    if detail == last:
+        return last
+    record = {
+        "source": "server",
+        "type": kind,
+        "error": type(error).__name__,
+        "detail": detail,
+        **fields,
+    }
+    try:
+        if initialized(page_dir):
+            append_interactions(page_dir, [record], wait=False)
+    except OSError:
+        return last
     return detail
 
 

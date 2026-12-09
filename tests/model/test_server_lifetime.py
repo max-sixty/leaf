@@ -1201,6 +1201,23 @@ def test_row_publisher_retries_failures_and_logs_without_exiting(page_dir, monke
     assert "ValueError: later fault" in logged[2]["detail"]
 
 
+def test_server_fault_noted_on_a_later_retry_when_the_trace_lock_is_held(page_dir):
+    """A fault whose first record finds another writer holding the trace's lock is
+    noted on the next retry rather than treated as already noted."""
+    import fcntl
+
+    fixture_service(page_dir, available_loopback_port(), lifetime="persistent")
+    error = ValueError("persistent fault")
+    trace = page_dir / schema_model.INTERACTIONS_FILE
+    with open(trace, "ab") as held:
+        fcntl.flock(held.fileno(), fcntl.LOCK_EX)
+        last = lifetime_model.note_server_fault(page_dir, "probe_failed", error, None)
+    assert last is None
+    last = lifetime_model.note_server_fault(page_dir, "probe_failed", error, last)
+    lifetime_model.note_server_fault(page_dir, "probe_failed", error, last)
+    assert len(read_interactions(page_dir, types=("probe_failed",))) == 1
+
+
 def test_server_exit_records_reason_and_never_blocks_or_recreates_page(
     page_dir, monkeypatch
 ):

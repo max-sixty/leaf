@@ -299,6 +299,7 @@ export function createMarginProjection({
   const card = createThreadPreview({
     inventory,
     inventoryAtom: inventoryAtom.atom,
+    marginDrawn,
     controlFor: (get, entry, { accompanies }) => {
       get(optionsOpen.atom);
       get(marginDrawn);
@@ -684,7 +685,9 @@ export function createMarginProjection({
   }
 
   function visibleMarginEntries() {
-    return pageInventory().flatMap((entry) => clusterMarginEntries(hosts.get(entry.key)));
+    return pageInventory().flatMap((entry) =>
+      clusterMarginEntries(hosts.get(entry.key)),
+    );
   }
 
   // A generated reading control has one exact meaning even when its target holds other

@@ -247,6 +247,7 @@ const isFunction = (value         )                                         =>
 
 
 
+
 const MarginCardProps = Schema.Struct({
   shown: Schema.NullOr(
     Schema.declare((value)                          => isObject(value)),
@@ -403,20 +404,17 @@ const CardGripMount = Mount.makeStream(
     ),
 );
 
-const ObserveFaceMount = Mount.makeStream(
-  "MarginCard.face",
-  {},
-  (face             ) =>
-    Stream.callback      ((queue) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          const observer = sizeObserver(() => Queue.offerUnsafe(queue, undefined));
-          observer.observe(face);
-          return observer;
-        }),
-        (observer) => Effect.sync(() => observer.disconnect()),
-      ).pipe(Effect.asVoid),
-    ),
+const ObserveFaceMount = Mount.makeStream("MarginCard.face", {}, (face             ) =>
+  Stream.callback      ((queue) =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const observer = sizeObserver(() => Queue.offerUnsafe(queue, undefined));
+        observer.observe(face);
+        return observer;
+      }),
+      (observer) => Effect.sync(() => observer.disconnect()),
+    ).pipe(Effect.asVoid),
+  ),
 );
 
 // Renders ThreadView into the Effect UI-drawn `.lf-page-thread` before the draw commits,
@@ -563,6 +561,7 @@ function cardAriaLabel(entry       , item      ) {
 export function createThreadPreview({
   inventory,
   inventoryAtom,
+  marginDrawn,
   controlFor,
   renderMarginThread,
   placedAt = placedThread,
@@ -570,6 +569,7 @@ export function createThreadPreview({
   openInPanel,
   onClose,
 }
+
 
 
 
@@ -826,6 +826,7 @@ export function createThreadPreview({
             count: shown.choice.items.length,
             ariaLabel: cardAriaLabel(shown.entry, shown.item),
             grows: Boolean(shown.intent.origin),
+            paint: marginDrawn ? get(marginDrawn) : 0,
           }
         : null,
       keys: cardKeys,
@@ -1267,8 +1268,8 @@ export function createThreadPreview({
             const box =
               (liveShown &&
                 liveControl &&
-                threadCardPlace(liveShown.entry, liveShown.item.thread, liveControl).place
-                  ?.clear) ??
+                threadCardPlace(liveShown.entry, liveShown.item.thread, liveControl)
+                  .place?.clear) ??
               element.getBoundingClientRect();
             return new DOMRect(box.left, box.top, box.width, box.height);
           },
@@ -1560,7 +1561,7 @@ export function createThreadPreview({
       origin: sameThread ? (prevIntent?.origin ?? origin) : origin,
     };
     active.preparing = true;
-    let preparedControl                 = null;
+    let preparedControl                ;
     try {
       cardIntent.set(nextIntent);
       preparedControl = prepare ? prepare() : openerControl(readAtom);
@@ -1680,11 +1681,18 @@ export function createThreadPreview({
     schedulePosition: scheduleThreadPreviewPosition,
     focusTarget,
     thread: () => previewList.querySelector             (".lf-page-thread"),
-    replying: () => {
+    replying: () =>
+      under(focused(readAtom), preview) &&
+      Boolean(closestAcross(focused(readAtom), REPLY_BOX)),
+    hasPlacement: () => {
       const shown = readAtom(shownCardAtom);
-      return Boolean(shown && replyIsEditing(readAtom, shown.threadKey));
+      const control = openerControl(readAtom);
+      return Boolean(
+        shown &&
+          control &&
+          threadCardPlace(shown.entry, shown.item.thread, control).place,
+      );
     },
-    hasPlacement: () => preview.hasAttribute("data-lf-thread-placement"),
     committed: () => cardView.committed(),
     mount,
   };

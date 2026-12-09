@@ -264,6 +264,8 @@ export function holdPagePlace(read: typeof heldPlace) {
 }
 export const heldPagePlace = () => heldPlace()?.focus?.deref() ?? null;
 
+// `thread` names the thread a current location is in, and the thread an `at` origin
+// let go of.
 export type WalkOrigin = {
   node: Element | null;
   place: Element | null;
@@ -284,10 +286,10 @@ let flightHandle: {
 // user sees before it (`stepFrom`); an `enter` origin starts inside its region, from
 // either direction.
 // A selected tab enters its panel instead of being on an obligation it may hold. Each
-// names the element it was read from, `node`, which is in a thread's view where the
-// user is in that thread; `place` is null for a thread with no place on the page.
+// names the element it was read from, `node`, and the thread the user is in, `thread`;
+// `place` is null for a thread with no place on the page.
 export function currentLocationOrigin(): WalkOrigin | null {
-  for (const [node, place] of locations()) {
+  for (const { node, place, thread } of locations()) {
     // A thread or an obligation with no page place, such as a general thread open in the
     // panel or a to-do on the whole page on its On card, is still where a user in it is.
     if (place?.isConnected || closestAcross(node, PLACELESS)) {
@@ -295,7 +297,7 @@ export function currentLocationOrigin(): WalkOrigin | null {
       const panel = tab?.ariaControlsElements?.[0];
       return panel
         ? { node, place: panel, kind: "enter" }
-        : { node, place, kind: "current-location" };
+        : { node, place, kind: "current-location", thread };
     }
   }
   return null;
@@ -307,18 +309,33 @@ export function currentLocationOrigin(): WalkOrigin | null {
 // unless inert content holds it, as a card Escape put away holds its reply's caret while
 // it fades: the user has left it, and a walk from there would find them still on it.
 // Last comes the place the panel's hold read as the user stepped in, since what showed
-// it then, such as a margin card, may be put away by the step.
-function* locations(): Generator<[Element, Element | null]> {
+// it then, such as a margin card, may be put away by the step. The hold keeps the node
+// only weakly, so a card put away may be collected, and the thread the user was in comes
+// from the id the hold read with it.
+function* locations(): Generator<{
+  node: Element | null;
+  place: Element | null;
+  thread: string | null;
+}> {
   const at = focused(readAtom);
   const caret = userCaret()?.element;
   for (const node of [
     at === document.body ? null : at,
     caret && !excludedByInert(caret) ? caret : null,
   ])
-    if (node) yield [node, placeOf(readAtom, node)];
+    if (node)
+      yield {
+        node,
+        place: placeOf(readAtom, node),
+        thread: drawnThreadId(closestAcross(node, THREAD)),
+      };
   const held = heldPlace();
-  const node = held?.focus?.deref();
-  if (held && node) yield [node, held.place?.deref() ?? null];
+  if (held)
+    yield {
+      node: held.focus?.deref() ?? null,
+      place: held.place?.deref() ?? null,
+      thread: held.thread?.id ?? null,
+    };
 }
 
 // DOM adapter for the pure walk-cursor state machine (records/walk-cursor.js): translates

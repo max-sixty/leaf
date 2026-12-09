@@ -167,7 +167,12 @@ def test_a_walked_thread_leaves_through_what_holds_it(browser, serve):
 
 def test_the_thread_walk_goes_on_from_the_place_the_panel_holds(browser, serve):
     """Stepping into the panel from a thread keeps the user in that thread on the page,
-    so `t` pressed in On Me goes on to the next thread rather than back into it."""
+    so `t` pressed in On Me goes on to the next thread rather than back into it.
+
+    The panel holds the margin card it was entered from only weakly, and the step puts
+    that card away, so the walk reads the thread from the id the hold kept. A collection
+    forced before the press makes that the only path, whatever the collector's timing.
+    """
     url = serve(
         INLINE_PAGE, anchored=[("p", "bold text"), ("p2", "neighbouring block")]
     )
@@ -191,6 +196,7 @@ def test_the_thread_walk_goes_on_from_the_place_the_panel_holds(browser, serve):
     expect(threads[0]).to_be_focused()
     panel_control(page, "queue").click()
     panel_settled(page, view="queue")
+    page.context.new_cdp_session(page).send("HeapProfiler.collectGarbage")
     page.keyboard.press("t")
     expect(threads[1]).to_be_focused()
 
@@ -2748,3 +2754,4 @@ def test_real_pointer_click_on_view_handled_button_deduplicates_with_invoke(
         ["probe.toggle", "close", None],
         ["probe.inner-run", "Inner run", None],
     ]
+

@@ -317,13 +317,19 @@ const seatExternalAtom = Atom.family(
     const boundInputs = boundInputsFor(node, outputScope);
     const dataBody = decl?.content === "data" ? sourceDataBody(node) : null;
 
+    // Structural equality keeps the reference `Seat` holds as its current snapshot when a
+    // recomputation changes nothing, so `externalChanged()` reports only a real change.
     return Atom.make((get): DerivedExternal => {
       const rawState = decl?.verbs && id ? widgetStateWith(get, id) : undefined;
       const state: WidgetState | undefined =
         rawState && replay > 0 ? Equal.byReferenceUnsafe({ ...rawState }) : rawState;
+      // A stored `null` means the holder shows no view; only `undefined` (no selection
+      // yet) falls back to the authored opening view.
+      const storedView = decl?.views && id ? readActiveView(get, id) : undefined;
       const activeView = decl?.views
-        ? ((id ? readActiveView(get, id) : undefined) ??
-          initialViewId(id, node.children, decl.views.members))
+        ? storedView !== undefined
+          ? storedView
+          : initialViewId(id, node.children, decl.views.members)
         : undefined;
       const waitingData = awaitsDataAttrs(tag, node.attrs, get);
 
@@ -369,7 +375,7 @@ const seatExternalAtom = Atom.family(
         waitingData,
         quietWords,
       });
-    });
+    }).pipe(Atom.withEquality(Equal.equals));
   },
 );
 

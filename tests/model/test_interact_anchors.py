@@ -2217,22 +2217,35 @@ def test_an_unhonored_edit_outlives_a_republish(page_dir):
 def test_words_a_widget_shows_apart_are_quotable_like_any_other_passage(page_dir):
     """Words a widget shows apart from the sentence are still the page's, so the anchor
     pass can find them and this has to offer them: the option's chip band opens the
-    element, and the gloss's explanation, a popover until opened, closes it."""
+    element."""
+    published(page_dir)
+    result = comment(page_dir, "--quote", "risk: low Backfill first", "--text", "x")
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["anchor"]["section"] == "backfill-first"
+
+
+def test_a_quote_runs_across_a_popover_whose_words_are_no_passage(page_dir):
+    """A gloss's explanation is a popover, which the page shows only once the reader
+    opens it, so the page says none of its words (readings/passages.js, `says`): a
+    quote runs from the phrase to the words after the gloss, and a quote of the
+    explanation names no passage. The popover still stands on the page, so a thread can
+    name an element inside it."""
     (page_dir / "index.html").write_text(
         PAGE.replace(
             "</section>",
-            '  <lf-gloss id="k-visits">Traffic<span popover>312 daily visits</span></lf-gloss>\n'
-            "</section>",
+            '  <p id="traffic">Watch <lf-gloss>traffic<span popover><em id="visits">'
+            "312 daily visits</em></span></lf-gloss> each week.</p>\n</section>",
         )
     )
     published(page_dir)
-    for quote, section in (
-        ("risk: low Backfill first", "backfill-first"),
-        ("Traffic 312 daily visits", "k-visits"),
-    ):
-        result = comment(page_dir, "--quote", quote, "--text", "x")
-        assert result.exit_code == 0, result.output
-        assert json.loads(result.output)["anchor"]["section"] == section
+    across = comment(page_dir, "--quote", "Watch traffic each week.", "--text", "x")
+    assert unplaced(across) is None
+    assert json.loads(across.output)["anchor"]["section"] == "traffic"
+    explained = comment(page_dir, "--quote", "312 daily visits", "--text", "x")
+    assert unplaced(explained) == 0
+    named = comment(page_dir, "--section", "visits", "--text", "x")
+    assert named.exit_code == 0, named.output
+    assert json.loads(named.output)["anchor"] == {"section": "visits"}
 
 
 def test_a_decision_retires_its_losing_slot_from_comments_reach(page_dir):

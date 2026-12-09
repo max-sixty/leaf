@@ -15,14 +15,32 @@ from `Effect-TS/effect` as `browser/AGENTS.md`, "Renderers", says a request goes
 delete the local seam once released:
 
 - **`dom.js`**: HTML5 MathML namespace creation (`MATHML`, `inMath`, `fits`,
-  `definitionURL`) and minimal `replaceData` text updates preserving selections. The
-  live-DOM equality guard in `setAttr` goes with a Leaf change instead (its ledger entry).
+  `definitionURL`) and minimal `replaceData` text updates preserving selections.
 - **`sharedRun.js` & `kernel.js`**: `byBound` WeakMap for `tree.drawn`, `dirty.byPath`
   for `renderAbove()` so lookups stay `O(depth)` instead of scanning every reader/dirty
   node, and `born.length = from` in `settle()` so settled lazy children do not retain
   removed nodes.
 - **`effect-ui-atom-batch.patch`**: backport of `Effect-TS/effect#11585` (`Atom.batch`
   leaving unobserved lazy atoms stale until read).
+
+### Watch: a `reads` atom that throws after mount
+
+Leaf adds no workaround for this and has not filed it upstream. Raise it with
+`Effect-TS/effect` only once a real widget hits it, because a synchronous `throw` inside a
+pure `Atom.make` getter may count as a programmer defect, not an Effect bug.
+
+On mount, `UiAtom` sends a throwing `reads` getter to the widget's own failure
+(`data-lf-failed`, `.lf-error`, and a failure report naming the widget), as
+`tests/runtime/effect-widget.test.mjs` checks. In effect 4.2.1, a throw while the
+widget is already watching the atom behaves differently, for two reasons:
+
+- `Atom.batch` rethrows the first failed rebuild to whatever code wrote the state, so it
+  surfaces as an uncaught page error. Neither `widget-seat.ts` nor `effect-widget.ts`
+  is on the stack, and the widget reports nothing.
+- `Node.build()` calls `dropUnread(reads)` after a failed read, which detaches every
+  parent atom the getter had not read yet. For example, if `lf-tabs`' `TabFacts` throws
+  before it reads `comparisonChanges`, `TabFacts` unsubscribes from `comparisonState.atom`
+  rather than recovering.
 
 ## 2. Consolidate chrome roots and retire legacy runtime owners
 
@@ -32,7 +50,19 @@ delete the local seam once released:
   and `records/thread/anchor-placement.ts`'s settle-on-read once chrome and widgets read
   Effect UI atoms directly.
 
-## 3. Post-cutover simplifications (maintainer decisions)
+## 3. Port the margin card with one owner of the user's place
+
+Port `thread-preview.ts` and `margin-projection.ts`
+(`browser/runtime/annotations/annotation-overlay/`) to Effect UI around one owner of
+the user's place at a target: the passage, the thread, and whether focus is in the card
+or beside it. The owner computes the place from the page's reading and the gesture.
+The card's content and the focus are both drawn from that place, and focus moves once,
+as an `HtmlCommand`, after the place is decided. Today several pieces each pick the
+thread the card shows next and where focus goes, each by its own rule, and the user
+loses their place wherever two rules disagree. The maintainer approved this design.
+#7564 lists the pieces that decide today and the cases the port must pass.
+
+## 4. Post-cutover simplifications (maintainer decisions)
 
 - **Host attributes from widgets**: let widgets report host attributes to their `Seat`
   (as `WidgetOutput` reports outputs), retiring the `:has()` host-styling convention.

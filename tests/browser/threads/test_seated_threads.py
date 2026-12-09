@@ -385,11 +385,16 @@ def blurs(box):
 
 
 def seated_thread(
-    serve, kind, messages, annotations="overlay", line='["app.py","new",1]'
+    serve,
+    kind,
+    messages,
+    annotations="overlay",
+    line='["app.py","new",1]',
+    patch=SEAT_DIFF,
 ):
     """A thread of `messages` turns on a page seat (`task`, `verdict`) or on a diff
-    `line` (`diff`, drawn inside the widget's shadow tree), and the page's URL. A diff
-    page draws its margin as `annotations` says."""
+    `line` of `patch` (`diff`, drawn inside the widget's shadow tree), and the page's
+    URL. A diff page draws its margin as `annotations` says."""
     if kind == "diff":
         url = serve(
             leaf_page(
@@ -398,7 +403,7 @@ def seated_thread(
                 f'source="review-patch"></lf-diff>{SEAT_FILLER}',
             ).replace("<body>", f'<body data-annotations="{annotations}">', 1)
         )
-        page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
+        page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
         anchor = {
             "section": "patch",
             "datum": line,
@@ -853,9 +858,12 @@ def test_a_reply_box_whose_thread_returns_to_the_diff_takes_the_user_back(
 def test_a_reply_dictated_on_the_diff_keeps_listening_as_its_thread_moves(
     browser, serve
 ):
-    """The user dictates a reply on the diff line, and the patch moves the thread to
-    its margin card and back. Dictation stays active across remounts and writes what
-    it hears into the thread's reply box wherever it stands."""
+    """The user starts dictating from an unfocused reply on the diff line; before the
+    first spoken words arrive, the agent resolves the thread and the patch moves it off
+    the diff to its margin card, then back afterwards. Because starting dictation opens
+    the reply session, the resolved thread stays on the page, dictation stays active
+    across both remounts, and spoken words land in the thread's reply box wherever it
+    stands."""
     url, root = seated_thread(serve, "diff", 2)
     page = open_page(browser, url, init_script=FAKE_RECOGNITION)
     resized(page, 1440, 900)
@@ -864,13 +872,16 @@ def test_a_reply_dictated_on_the_diff_keeps_listening_as_its_thread_moves(
         ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply"
     )
     row.scroll_into_view_if_needed()
-    row.locator("leaf-text").focus()
     row.locator(".lf-compose-dictate").click()
     page.wait_for_function("() => window.lfRecognizers.length === 1")
     heard = """words => window.lfRecognizers[0].onresult({
       results: [[{ transcript: words }]],
     })"""
-    page.evaluate(heard, "Half a")
+    append_carried_log_record(
+        serve.page_dir,
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+    )
+    told(page)
     page_data_model.cmd_data_set(
         serve.page_dir, "review-patch", SEAT_DIFF + "@@ -9 +9 @@\n-old = 1\n+new = 1\n"
     )
@@ -1037,6 +1048,13 @@ def test_resume_writing_a_reply_its_seat_still_draws_leaves_a_way_back(browser, 
     expect(box).not_to_be_focused()
 
 
+# A patch whose 70th line stands well below the window while its top shows.
+LONG_SEAT_DIFF = (
+    "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -0,0 +1,80 @@\n"
+    + "".join(f"+line_{n} = {n}\n" for n in range(1, 81))
+)
+
+
 @pytest.mark.parametrize("focus_route", ["close", "marker"])
 def test_a_user_on_a_thread_returning_to_the_diff_goes_with_it(
     browser, serve, focus_route
@@ -1044,13 +1062,18 @@ def test_a_user_on_a_thread_returning_to_the_diff_goes_with_it(
     """The user focuses the margin card's Close, or on the thread's margin marker,
     when the patch comes back and the thread takes its seat on the diff line again.
     The node they focused goes with the margin's copy of the thread; they land on
-    the thread where it now stands."""
-    url, root = seated_thread(serve, "diff", 2)
+    the thread where it now stands, which the page brings into view from the diff's
+    top, so the keys they press next act on a thread they can see."""
+    url, root = seated_thread(
+        serve, "diff", 2, line='["app.py","new",70]', patch=LONG_SEAT_DIFF
+    )
     page = open_page(browser, url)
     resized(page, 1440, 900)
     inline = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
     page_data_model.cmd_data_set(
-        serve.page_dir, "review-patch", SEAT_DIFF + "@@ -9 +9 @@\n-old = 1\n+new = 1\n"
+        serve.page_dir,
+        "review-patch",
+        LONG_SEAT_DIFF + "@@ -90 +90 @@\n-old = 1\n+new = 1\n",
     )
     told(page)
     expect(inline).to_have_count(0)
@@ -1066,11 +1089,16 @@ def test_a_user_on_a_thread_returning_to_the_diff_goes_with_it(
         expect(marker).to_be_visible()
         marker.focus()
         expect(marker).to_be_focused()
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
+    # Without a scroll, the seat would stand below the window.
+    expect(
+        page.locator("""lf-diff [data-lf-datum='["app.py","new",70]']""")
+    ).not_to_be_in_viewport()
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", LONG_SEAT_DIFF)
     told(page)
     expect(inline).to_have_count(1)
     expect(page.locator(".lf-margin-preview")).to_be_hidden()
     expect(inline).to_be_focused()
+    expect(inline).to_be_in_viewport()
 
 
 @pytest.mark.parametrize(

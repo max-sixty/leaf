@@ -12,7 +12,6 @@ from leaf.pages.render_gate.readings import (
     _page_findings,
     _PageContext,
     arrangement_changes,
-    drawn_height_advice,
     open_widgets,
     preview_shift_advice,
     settle_at,
@@ -94,8 +93,9 @@ def _render_page(
     implementations=None,
     declaration_sources=None,
     page_code=None,
+    scheme="light",
 ):
-    """Read and report the browser gate on one page at `viewport` in the light scheme:
+    """Read and report the browser gate on one page at `viewport` in `scheme`:
     the findings that refuse the version, the ResizeObserver loop notices its retry
     policy judges (`version.render_version`), and whether every reading completed.
 
@@ -106,7 +106,7 @@ def _render_page(
     from playwright.sync_api import Error as PlaywrightError
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-    page = open_render_page(browser, viewport=viewport, color_scheme="light")
+    page = open_render_page(browser, viewport=viewport, color_scheme=scheme)
     stand_in_other_leaves(page)
     opened_pages.append(page)
     page._leaf_probe_timeout_ms = served_timeout_ms
@@ -297,9 +297,10 @@ def _render_version_attempt(
     implementations=None,
     declaration_sources=None,
     page_code=None,
+    scheme: str = "light",
 ) -> tuple[RenderReading, list]:
     """Everything wrong with a served version that only a browser can see, read on one
-    page loaded at the `desktop` viewport in the light scheme: a
+    page loaded at the `desktop` viewport in `scheme`: a
     console error (a widget failing soft is one, since the page reports it),
     a page error, a request that 404s,
     an upgrade module that never defines its declared element,
@@ -312,8 +313,7 @@ def _render_version_attempt(
     moves the page again, a settled holder whose mark or still-showing slot words
     disagree with the log's decision, and an SVG paint token that does not resolve to
     valid paint; and as advice, an attribute a module left on a widget that its entry
-    never declared (a file's reading sees one writer, and this is the other), a
-    drawing whose height differs from the box it showed before drawing, and a
+    never declared (a file's reading sees one writer, and this is the other), and a
     page-local `<form method="dialog">` whose controls shift their bar or sibling
     candidate controls when toggled. Then, resizing
     that loaded page through every width from 360px to 1920px (`readings.sweep`), it
@@ -357,7 +357,6 @@ def _render_version_attempt(
         visuals.append(
             evaluate_probe(page, "drawnVisuals", element_declarations(registry))
         )
-        advice.extend(drawn_height_advice(page))
         samples.extend(sweep(page, [desktop["width"]], open_tags))
         widths = sweep(page, steps, open_tags)
         samples.extend(widths)
@@ -382,6 +381,7 @@ def _render_version_attempt(
             implementations=implementations,
             declaration_sources=declaration_sources,
             page_code=page_code,
+            scheme=scheme,
         )
     except PlaywrightError:
         for page in opened_pages:
@@ -405,12 +405,13 @@ def render_version(
     served_timeout_ms: int | None = None,
     desktop: dict = RENDER_VIEWPORT,
     *,
+    scheme: str = "light",
     implementations=None,
     declaration_sources=None,
     page_code: list | None = None,
 ) -> RenderReading:
-    """Read a version at the `desktop` window, confirming a complete attempt that
-    reports a ResizeObserver loop notice. Advice is the first attempt's:
+    """Read a version at the `desktop` window in `scheme`, confirming a complete
+    attempt that reports a ResizeObserver loop notice. Advice is the first attempt's:
     it refuses nothing, so a confirmation has nothing to say about it.
 
     `page_code`, where given, is a list the first attempt's page fills with its
@@ -446,6 +447,7 @@ def render_version(
                 implementations=implementations,
                 declaration_sources=declaration_sources,
                 page_code=page_code,
+                scheme=scheme,
             )
         except PlaywrightError as error:
             failure = Finding("gate-failed", values={"error": str(error).strip()})

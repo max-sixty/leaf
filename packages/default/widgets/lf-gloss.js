@@ -1,16 +1,17 @@
 /* Compiled from lf-gloss.ts by build/typescript.mjs; edit that file. */ /* lf-gloss: a brief explanation at the phrase that needs it.
  *
  * The authored phrase and its popover card are drawn directly inside `<lf-gloss>` via
- * `Contents` and `drawSource`, so the user selects, quotes and comments on the
- * explanation as on the phrase, and print places the explanation after the phrase. A
- * gloss with no popover child draws the phrase alone.
+ * `Contents` and `drawSource`, and print places the explanation after the phrase. A
+ * gloss with no popover child draws the phrase alone. The card is a popover, whose words
+ * the page doesn't say (readings/passages.js, `says`): a quote or a search of the
+ * sentence runs from the phrase straight on to the words after the gloss, and a
+ * comment on words in the open card carries no passage.
  *
  * Pointing reads; pressing acts. A pointer resting on the phrase, keyboard focus on it
  * and a finger holding it read the explanation as the phrase's preview (`lfPreview`).
- * A press pins the explanation's own card open, where its words can be selected and
- * commented on, and a second press puts it away. The phrase is the visible affordance;
- * a proxy button (`.lf-gloss-mark`) gives Tab, Enter, and Space their native route, and
- * its description is the card.
+ * A press pins the explanation's own card open, and a second press puts it away. The
+ * phrase is the visible affordance; a proxy button (`.lf-gloss-mark`) gives Tab, Enter,
+ * and Space their native route, and its description is the card.
  *
  * Single-tree Effect UI: `Gloss` parses `props.children` (`SourceNode[]`) for the phrase
  * and `[popover]` card, setting `.lf-gloss-popover lf-popover`, `role="note"`, and

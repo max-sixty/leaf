@@ -268,19 +268,6 @@ const bundles = {
   //   (`definitionURL`). Removed by Effect UI creating MathML in its namespace (not
   //   filed).
   //
-  // Works around Effect: Effect UI rewrites attributes the live DOM already holds.
-  //   `dom.js`: Effect UI writes attributes whenever virtual old and new values differ,
-  //   even when the live DOM already holds the target value (costing a style pass,
-  //   reloading frames/media, and triggering `tests/write_watch.js` on browser-owned
-  //   attributes such as `<details open>` or `style`). The seam adds a live-DOM
-  //   equality guard in `setAttr` after popover bookkeeping and URL checks (covering
-  //   `style` as well as ordinary attributes). Effect UI compares each draw with the
-  //   last, not with the live DOM, once it owns the nodes, so a rewrite happens only
-  //   where something besides the view writes the attribute too: the browser, for an
-  //   `open` drawn with `.attr` rather than `.open()`, or a module painting DOM that a
-  //   later draw restates. Removed by drawing those through the view and letting
-  //   `tests/write_watch.js` accept a write that restates the live value.
-  //
   // Works around Effect: a text write collapses every selection in the node.
   //   `dom.js`: Effect UI writes a text node's new words as its whole `data`, which
   //   collapses every Range in the node to its start: the user's selection in words a
@@ -364,12 +351,6 @@ const bundles = {
               "return node.namespaceURI === SVG ? attrs : canonicalAttrs(attrs);",
               "return node.namespaceURI === SVG || node.namespaceURI === MATHML ? attrs : canonicalAttrs(attrs);",
               "Effect UI MathML normalizeAttrs",
-            ],
-            [
-              '      if (normalized !== "style" || element.style === undefined || element.getAttribute("style") === (previous ?? null)) {',
-              "      if (element.getAttribute(normalized) === (value ?? null)) return;\n" +
-                '      if (normalized !== "style" || element.style === undefined || element.getAttribute("style") === (previous ?? null)) {',
-              "Effect UI attribute writes",
             ],
             [
               "node.data = text;",

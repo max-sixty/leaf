@@ -544,17 +544,25 @@ REWORDED_PAGE = leaf_page(
 )
 
 
-def test_a_card_quotes_the_words_a_revision_rewrote_under_its_head_line(browser, serve):
+@pytest.mark.parametrize("reader", ["beside", "in-card"])
+def test_a_card_quotes_the_words_a_revision_rewrote_under_its_head_line(
+    browser, serve, reader
+):
     """A card's bracket marks the words its thread is about, so the card quotes none,
     until a revision rewrites them and leaves the thread on their section. The bracket
     then marks the whole section, so the card quotes the words, marked as changed,
     between its head line and its opening message, as the floating panel's view
-    does."""
+    does. A user reading in the card stays on the thread in it as it moves."""
     comment = _comment_on("plan", quote="Manual review first.")
     page = open_page(browser, live_url(serve(REWORDED_PAGE, events=[comment])))
     resized(page, 1440, 900)
-    assert open_where_the_user_stands(page, "plan") is True
     card = page.locator(".lf-margin-preview")
+    thread = card.locator(".lf-page-thread")
+    if reader == "in-card":
+        page.keyboard.press("t")
+        expect(thread).to_be_focused()
+    else:
+        assert open_where_the_user_stands(page, "plan") is True
     head = card.locator(".lf-thread-quote-head")
     expect(card.locator(".lf-msg").first).to_be_visible()
     expect(head).to_be_hidden()
@@ -568,6 +576,12 @@ def test_a_card_quotes_the_words_a_revision_rewrote_under_its_head_line(browser,
     # The card keeps to its thread as the revision moves it to its section's row
     # (margin-projection.js, `followCardThread`).
     expect(card).to_be_visible()
+    if reader == "in-card":
+        # The thread pass places the user it carries wherever the thread now stands
+        # (records/thread/focus.js, `holdThreadPlace`), with the card's ring on them.
+        expect(thread).to_be_focused()
+        ring = current_location_ring(page)
+        assert ring and "lf-margin-preview-card" in ring["who"], ring
     # The bracket says where the words stood, so the label names no place.
     expect(head.locator(".lf-quote-label")).to_have_text("Changed")
     expect(head.locator(".lf-thread-quote")).to_have_text("Manual review first.")

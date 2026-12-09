@@ -13,10 +13,11 @@ strings that might become CSS. Words are the page's text reading
 (`passages.page_passages`), counted in blocks of a sentence or more, so a table
 of short cells, a heading or code costs those counts nothing, while a table cell that
 holds paragraphs counts as they would. They split into those a reader sees on arrival
-and those a closed `<details>` or `hidden` holds, so collapsed supporting material,
-such as a quoted source, costs the shown count nothing. The words a reader sees on
-arrival in shorter blocks, such as headings, labels and short cells, are counted
-apart, so a page of tables shows its size beside its prose.
+and those a closed `<details>`, `hidden` or a popover holds, so collapsed supporting
+material, such as a quoted source or a gloss's explanation, costs the shown count
+nothing. The words a reader sees on arrival in shorter blocks, such as headings,
+labels and short cells, are counted apart, so a page of tables shows its size beside
+its prose.
 
 This is a static source inventory, not network transfer or CSS coverage. Styles made
 by JavaScript, including widget template strings, are outside it. Browser views
@@ -90,8 +91,8 @@ _SENTENCE = 12
 def _words(artifact: RevisionArtifact) -> dict:
     """The words of the page's text reading that sit in blocks of a sentence or more:
     `shown` on arrival, and `collapsed` in a closed `<details>`, other than its
-    `<summary>`, or under `hidden`; and `scanned`, those on arrival in shorter
-    blocks."""
+    `<summary>`, under `hidden` or in a popover; and `scanned`, those on arrival in
+    shorter blocks."""
     markup = artifact.html.decode("utf-8")
 
     def prose(*, arrival: bool) -> tuple[int, int]:
@@ -115,6 +116,14 @@ def _words(artifact: RevisionArtifact) -> dict:
                     isinstance(child, turbohtml.Element) and child.tag == "summary"
                 ):
                     child.extract()
+        # A popover's words, such as a gloss's explanation, count as collapsed: the
+        # reading of everything moves each popover out of its sentence into a block of
+        # its own, so its words count as a block and the sentence's as it shows them.
+        body = None if arrival else document.tree.select_one("body")
+        while body and (popover := document.tree.select_one("[popover]")):
+            del popover.attrs["popover"]
+            body.append(popover)
+            popover.wrap(turbohtml.Element("div"))
         reading = page_passages(document, artifact.registry)
         cuts = [0, *(cut + 1 for cut in sorted(reading.breaks)), len(reading.text) + 1]
         counts = [len(reading.text[a : b - 1].split()) for a, b in pairwise(cuts)]

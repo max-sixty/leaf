@@ -125,7 +125,9 @@ over the shipped examples, and `_render_version_attempt`'s docstring lists what 
 reads. Its desktop is the window of the browser that last reported viewing the page,
 or a fixed laptop window (`render_gate.command.desktop_viewport`), and the sweep and
 screens use that window's height. It draws in that browser's engine where the host has
-it, Firefox, and in Chromium otherwise (`render_gate.command.user_engine`).
+it, Firefox, and in Chromium otherwise (`render_gate.command.user_engine`), and prefers
+the color scheme that browser drew the page in, or light
+(`render_gate.command.user_scheme`).
 The suite uses Chromium's headless shell, and for the Firefox launch, Playwright's own
 Firefox driven as an installed one; the end-to-end render-check tests cover the launches
 the command uses.
@@ -146,7 +148,8 @@ Every check behind `page check` reports a record (`findings.py` owns its fields 
 words), and the browser probes return those records rather than sentences.
 
 A render reading gets screens for its author to read, including when it reports
-findings (`pages/render_gate/screens.py`). A screen is taken of a ready page. A reading that
+findings, and `package check --render` gets screens of the widgets its worked examples
+draw (`pages/render_gate/screens.py`). A screen is taken of a ready page. A reading that
 stopped early, as at a page that cannot start, or that found the page never got ready,
 gets none, because the page would be no readier for a screen. A page that is not ready
 when the check opens it for a screen, as one whose module fails only on a phone, fails

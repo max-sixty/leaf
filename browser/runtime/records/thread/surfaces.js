@@ -274,7 +274,7 @@ export function registerThreadSeat(
   };
 }
 
-/** Synchronously rescue any seated composer or live reply editors under `node` before
+/** Synchronously clear seated threads and rescue any seated composer under `node` before
  *  `node` leaves the document (e.g. during Effect UI root teardown). */
 export function releaseThreadSeats(node      ) {
   if (registrations.size === 0) return;

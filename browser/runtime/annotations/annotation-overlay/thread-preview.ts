@@ -476,11 +476,15 @@ const ObserveFaceMount = Mount.makeStream("MarginCard.face", {}, (face: HTMLElem
   ),
 );
 
-// Works around Effect: MarginCard still mounts the imperative ThreadView/ThreadSeat
-// inside a Mount and passes a `paint` invalidation counter on `ShownCardProps` because
-// `renderMarginThread` reads margin-side context (`surfaceContext`, `heldNews`) outside
-// props. Removed by drawing `ThreadCardView` directly as a child component of
-// `MarginCard` with that context in its props when chrome roots consolidate.
+// Works around Effect: the card's thread redraws on a counter prop.
+// `MarginCard` needs `ThreadView` to repaint when margin-side context (`surfaceContext`,
+// `heldNews`) moves without changing the thread record, and renders the imperative
+// `ThreadView`/`ThreadSeat` inside a `beforeCommit: true` Mount so `.lf-page-thread`
+// sits inside `.lf-margin-thread` before `HtmlCommand.focus(ThreadRef)` runs.
+// Effect UI's guide advises against counter props (which replay on remount) and mounts
+// that build child views imperatively, keeping a child's work in its own props and state.
+// Removed by drawing `ThreadCardView` directly as a child component of `MarginCard` with
+// the margin's reading context in its props when chrome roots consolidate.
 const MarginThreadMount = Mount.make(
   "MarginCard.thread",
   {

@@ -169,7 +169,6 @@ import { annotationsHidden, annotationsHiddenAtom } from "../annotation-layer.js
 import { repaint } from "../../dom/repaint.js";
 import { chromeRoot, chromeForeground } from "../../base/chrome.js";
 import { arrivalOf, declareSide } from "../../records/current-target.js";
-import { drawnThreadId } from "../../records/thread/selectors.js";
 import { standsIn, visualAt } from "../../readings/anchor-resolution.js";
 import { paintTrace } from "../../readings/target-paint.js";
 import { outlineChange } from "../../features/margin-bars.js";
@@ -1171,14 +1170,12 @@ export function createMarginProjection({
     keepsHidden(nav, nextInventory.length === 0);
     keeps(nav, "aria-label", `Page Map, ${counted(nextInventory.length, "location")}`);
 
-    let resolvedOpener: Element | null = null;
     const checkControl = (
       entry: Entry,
       options: { accompanies: boolean; forced: boolean },
     ): { state: ControlState; changed: boolean } => {
       const control = openerControlFor(entry, options);
       if (options.accompanies) {
-        resolvedOpener = control;
         return {
           state: control ? "ready" : "unavailable",
           changed: control !== prevOpener,
@@ -1195,7 +1192,6 @@ export function createMarginProjection({
         return { state: "needs-unfold", changed: false };
       if (!control || (!away && !control.checkVisibility() && !options.forced))
         return { state: "unavailable", changed: false };
-      resolvedOpener = control;
       return { state: "ready", changed: control !== prevOpener };
     };
     const liveTarget = prevTarget?.isConnected ? prevTarget : null;
@@ -1238,8 +1234,7 @@ export function createMarginProjection({
             unfoldOpenThreadOwner(decision.entry);
           };
           return;
-        case "stay": {
-          const opener = resolvedOpener;
+        case "stay":
           card.setIntent(decision.intent, {
             resetPlacement: decision.resetPlacement,
             clearHeightCap: decision.clearHeightCap,
@@ -1247,25 +1242,26 @@ export function createMarginProjection({
           postBatch = () => {
             if (decision.moved)
               retirePreviewDisclosure(prevIntent, decision.intent.entryKey);
-            if (decision.landing === "opener" && opener)
-              focusDestination(opener, "return");
+            if (decision.landing === "opener") {
+              const opener = card.opener(readAtom);
+              if (opener) focusDestination(opener, "return");
+            }
             previewChanged();
           };
           return;
-        }
-        case "advance": {
-          const opener = resolvedOpener;
+        case "advance":
           card.setIntent(decision.intent);
           postBatch = () => {
             if (decision.moved)
               retirePreviewDisclosure(prevIntent, decision.intent.entryKey);
             if (decision.landing === "card") card.focusThread();
-            else if (decision.landing === "opener" && opener)
-              focusDestination(opener, "return");
+            else if (decision.landing === "opener") {
+              const opener = card.opener(readAtom);
+              if (opener) focusDestination(opener, "return");
+            }
             previewChanged();
           };
           return;
-        }
       }
     });
     if (postBatch) (postBatch as () => void)();
@@ -1482,21 +1478,18 @@ export function createMarginProjection({
   // the reply they are writing restores its editor state, caret, and undo history on mount
   // (records/thread/replies.js), or the thread itself. A widened window gives it back
   // (records/thread/destination.js, `returnToPage`).
-  function yieldPreview(threadId?: string) {
-    const id =
-      threadId ?? card.selection(readAtom)?.threadId ?? drawnThreadId(card.thread());
+  function yieldPreview(threadId: string) {
     const inCard = currentLocationIn(readAtom, preview);
     const replying = card.replying();
     const intent = retainUserIntent();
     closePreview(() => {});
-    if (id)
-      void openPageThread(id, {
-        part: replying ? "reply" : "thread",
-        focus: inCard,
-        travel: false,
-        scroll: false,
-        intent,
-      });
+    void openPageThread(threadId, {
+      part: replying ? "reply" : "thread",
+      focus: inCard,
+      travel: false,
+      scroll: false,
+      intent,
+    });
   }
   function retirePreviewDisclosure(
     previous: CardIntent | null,

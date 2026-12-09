@@ -742,6 +742,8 @@ const SeatHostMount = Mount.makeStream(
           }
         };
 
+        // A failure that stands across readings, such as a module that failed to load,
+        // is heard again with each one and reported only the first time.
         const reportOnce = (cause         ) => {
           const reason = Cause.isCause(cause) ? Cause.squash(cause) : cause;
           if (reason === reportedError) return;
@@ -941,7 +943,6 @@ const SeatHostMount = Mount.makeStream(
             recordPrimitives(sentPrimitives, ext.primitiveSnapshots);
             if (seenFirst) {
               hasError = false;
-              reportedError = null;
               if (softFailure) setSoftFailure(null);
               if (decl?.visual) {
                 void afterDraw(() => {
@@ -963,10 +964,14 @@ const SeatHostMount = Mount.makeStream(
     ),
 );
 
-// Notify `SeatHostMount` when `Component.lazy` fails to import a widget module.
+// Tell `SeatHostMount` that `Component.lazy` failed to import the widget's module, for
+// each reading the seat draws (`ext`). `SeatHostMount` clears the seat's failure as a
+// new reading arrives, since a draw that failed may succeed on it. The module fails
+// again, and a seat that heard no failure for the new reading would wait for a box that
+// never draws, holding the page's presentation.
 const SeatLoadFailedMount = Mount.make(
   "leaf/SeatLoadFailed",
-  { args: { bridge: BridgeRef, cause: Schema.Any } },
+  { args: { bridge: BridgeRef, cause: Schema.Any, ext: ExtRef } },
   (_node         , _initial, changes) =>
     Stream.runForEach(changes, ({ bridge, cause }) =>
       Effect.sync(() => bridge.onFailure(cause)),
@@ -1062,7 +1067,7 @@ const SeatInner = Html.component({
                 node.tag,
                 result.cause,
                 authoredChildren,
-                SeatLoadFailedMount({ bridge, cause: result.cause }),
+                SeatLoadFailedMount({ bridge, cause: result.cause, ext }),
               )
             : drawInertAuthored(h, node, authoredChildren, ext.activeView),
       });

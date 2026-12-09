@@ -36,7 +36,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
-import { defineTestWidget } from "./test-widgets.mjs";
+import { defineTestWidget, registerTestWidgetSource } from "./test-widgets.mjs";
 import { leafServices } from "/runtime/host/leaf-services.js";
 import { mounted, setMounted } from "/runtime/host/mounted.js";
 import { draft } from "/runtime/records/draft-delivery.js";
@@ -46,6 +46,7 @@ import { freshKey, mountTree, walkSource } from "/runtime/readings/authored-tree
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   applicationState,
+  readApplicationPresentation,
   whenApplicationPresented,
 } from "/runtime/state/semantic-state.js";
 import { readKeptMembers, tabStore } from "/runtime/state/tab-store.js";
@@ -122,7 +123,8 @@ function capturedDocument() {
   };
 }
 
-/** Register `tag` in Leaf's registry and define `component` for single-tree `Seat`. */
+/** Register `tag` in Leaf's registry and define `component` for single-tree `Seat`, or
+ *  serve `component` as the module's source where it is a string. */
 function registerWidget(tag, component, { decl = {}, options = {} } = {}) {
   registrySnapshot.$modules[tag] = `widgets/${tag}.js`;
   registrySnapshot[tag] = decl;
@@ -132,7 +134,8 @@ function registerWidget(tag, component, { decl = {}, options = {} } = {}) {
     );
   }
   adoptRegistry(snapshotRegistry());
-  defineTestWidget(tag, component, options);
+  if (typeof component === "string") registerTestWidgetSource(tag, component);
+  else defineTestWidget(tag, component, options);
   return tag;
 }
 
@@ -669,6 +672,41 @@ test("a widget whose view or update fails keeps its authored children beside .lf
   } finally {
     mountedFaulty.host.removeEventListener("error", onUpdateError);
     mountedFaulty.close();
+  }
+});
+
+test("a widget whose module fails to load stays failed, reported once, and leaves the page presented as its reading changes", async () => {
+  // It declares a verb, so its reading holds its state and a state arriving changes it.
+  const tag = registerWidget(
+    `lf-effect-${++tags}`,
+    'throw new Error("module failed to load");',
+    { decl: { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } } },
+  );
+  const id = `unloadable-${tags}`;
+  const errors = [];
+  const mountedTree = mountMarkup(`<${tag} id="${id}"><p>authored</p></${tag}>`, {
+    onError: (/** @type {Event} */ event) => {
+      errors.push(/** @type {ErrorEvent} */ (event).error);
+      event.stopPropagation();
+    },
+  });
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const el = mountedTree.host.querySelector(tag);
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+
+    // A new reading lets a failed draw try again, but a module that failed to load stays
+    // failed, so the seat keeps its failure and holds none of the page's presentation.
+    pushWidgetState({ [id]: "ship" });
+    await settled();
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.deepEqual(readApplicationPresentation().pending, []);
+    assert.equal(el.querySelector("p")?.textContent, "authored");
+    assert.equal(errors.length, 1);
+    assert.match(String(errors[0]), /module failed to load/);
+  } finally {
+    mountedTree.close();
   }
 });
 

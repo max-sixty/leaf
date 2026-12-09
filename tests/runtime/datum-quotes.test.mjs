@@ -126,7 +126,7 @@ test("a quote naming no datum in a generated view holder stays on its first view
     '<main><lf-parts id="parts" data-lf-views="parts">' +
     '<lf-part id="part-essay" data-lf-view="" hidden="">' +
     '<div id="essay-doc">' +
-    '<lf-tabs id="essay-doc--views" data-lf-gen="1" data-lf-views="" data-lf-view-members="lf-tab">' +
+    '<lf-tabs id="lf-views-essay-doc" data-lf-gen="1" data-lf-views="" data-lf-view-members="lf-tab">' +
     '<div role="tablist"></div>' +
     '<lf-tab id="essay-doc--preview" data-lf-view="">' +
     '<div data-lf-projection="essay-doc" data-lf-datum="preview"><p>Shared line with code.</p></div>' +

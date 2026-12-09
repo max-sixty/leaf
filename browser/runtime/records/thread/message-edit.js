@@ -13,9 +13,10 @@
      words, in this tab and in every other.
    - That an editor stands open is disclosure, this document's mechanical state, held
      here by message id. One view of the message draws it: the one it was opened in,
-     or, once that view goes with changed words, another mounted view or the next view
-     of the message, which takes the editor as a replacement node takes words and caret.
-     An unchanged editor closes when its view goes. A view in another tab draws the
+     or, once that view goes while the editor holds changed words or focus, another
+     mounted view or the next view of the message, which takes the editor as a
+     replacement node takes words and caret. An unchanged editor without focus closes
+     when its view goes. A view in another tab draws the
      message as it was, since nothing the user did there asked it to change. A thread
      holds one open editor whose words are the message's own: opening another closes
      it, as ↑ to an earlier message does. One whose words the user changed stays open
@@ -124,7 +125,7 @@ import { discardDraft, sendDraft } from "../draft-delivery.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { messageWithId } from "./selectors.js";
 import { caretAtKey, fieldCaret } from "../../dom/focus-targets.js";
-import { focusDestination } from "../../dom/focus.js";
+import { focusDestination, focused } from "../../dom/focus.js";
 import { seenRect } from "../../dom/geometry.js";
 import { revealEditor } from "./reply-landing.js";
 import { landInThread, landSent } from "./landing.js";
@@ -242,12 +243,14 @@ export function claimReleasedRewrite(id        , surface        ) {
   return true;
 }
 
-/** The surface drawing `id`'s editor unmounted; if the user changed its words, another
- *  mounted view or the next view of `id` takes it, otherwise the unchanged editor closes. */
+/** The surface drawing `id`'s editor unmounted; if the user changed its words or kept
+ *  focus in it, another mounted view or the next view of `id` takes it, otherwise the
+ *  unchanged unfocused editor closes. */
 export function releaseRewrite(id        , surface        ) {
   const state = readAtom(rewriteOwnerAtom(id));
   if (state?.owner !== surface) return;
-  if (isUnchanged(id)) {
+  const held = focused(readAtom) === lastInputs.get(id);
+  if (!held && isUnchanged(id)) {
     closeRewrite(id, { discard: true });
     return;
   }

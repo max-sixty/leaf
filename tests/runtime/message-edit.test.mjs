@@ -151,3 +151,38 @@ test("a discard made while no undo list is held is ordered once the list arrives
   assert.equal(takes().press?.command, null);
   clearDraft(rewriteContext("between"));
 });
+
+test("an unchanged rewrite survives surface release while focused and closes when unfocused", () => {
+  const id = "held-unchanged";
+  const node = document.createElement("div");
+  const actions = document.createElement("span");
+  document.body.append(node, actions);
+  editing.openRewrite(id, "surface-a", "thread-1");
+  const editor = editing.attachRewriteEditor(node, actions, {
+    id,
+    wireInput,
+    said: () => "Original words",
+    base: () => "revision-1",
+    send: () => {},
+    land: () => {},
+    saved: () => {},
+    previous: () => null,
+    reveal: () => {},
+    onClose: ({ discard: shouldDiscard }) =>
+      editing.closeRewrite(id, { discard: shouldDiscard }),
+  });
+  try {
+    editor.enter(false);
+    editing.releaseRewrite(id, "surface-a");
+    assert.equal(editing.claimReleasedRewrite(id, "surface-b"), true);
+
+    document.body.focus();
+    editing.releaseRewrite(id, "surface-b");
+    assert.equal(editing.claimReleasedRewrite(id, "surface-c"), false);
+  } finally {
+    editor.dispose();
+    editing.closeRewrite(id, { discard: true });
+    node.remove();
+    actions.remove();
+  }
+});

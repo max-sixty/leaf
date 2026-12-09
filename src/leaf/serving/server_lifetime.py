@@ -62,6 +62,37 @@ def exit_serving(
     os._exit(status)
 
 
+def fault_detail(error: BaseException) -> str:
+    """The last 1,000 characters of `error`'s traceback, as a server observation
+    records it."""
+    return "".join(traceback.format_exception(error))[-1000:].strip()
+
+
+def note_server_fault(
+    page_dir: Path, kind: str, error: Exception, last: str | None, **fields: object
+) -> str:
+    """Record a `kind` server observation of `error` in `observations.jsonl` unless
+    its traceback repeats `last`, so a fault that persists across retries is noted
+    once. Like `exit_serving`, it skips a page whose event log is gone and never
+    waits on the trace's lock. Returns the traceback for the caller's next `last`."""
+    detail = fault_detail(error)
+    if detail != last:
+        with contextlib.suppress(OSError):
+            if initialized(page_dir):
+                note(
+                    page_dir,
+                    {
+                        "source": "server",
+                        "type": kind,
+                        "error": type(error).__name__,
+                        "detail": detail,
+                        **fields,
+                    },
+                    wait=False,
+                )
+    return detail
+
+
 def exit_serving_on_signals(page_dir: Path) -> None:
     """End this serving process through `exit_serving` on SIGINT, SIGTERM or
     SIGHUP, as `server stop` ends it, with status 128 plus the signal's number.
@@ -175,21 +206,9 @@ def stop_when_service_ends(page_dir: Path) -> None:
                 delay = min(2.0, ORPHAN_GRACE_SECS)
             last_error = None
         except Exception as error:
-            detail = "".join(traceback.format_exception(error))[-1000:].strip()
-            if detail != last_error:
-                last_error = detail
-                with contextlib.suppress(OSError):
-                    if initialized(page_dir):
-                        note(
-                            page_dir,
-                            {
-                                "source": "server",
-                                "type": "lifetime_check_failed",
-                                "error": type(error).__name__,
-                                "detail": detail,
-                            },
-                            wait=False,
-                        )
+            last_error = note_server_fault(
+                page_dir, "lifetime_check_failed", error, last_error
+            )
             delay = 2.0
         time.sleep(delay)
 

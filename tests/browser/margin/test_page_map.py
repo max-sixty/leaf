@@ -1169,7 +1169,8 @@ def test_a_page_drawing_its_own_annotations_keeps_page_map_and_the_at_work_bar(
     page's thread, and a bar beside its block says the agent is at work there."""
     url = serve(
         leaf_page(
-            "Page-owned threads", '<h1 id="t">Plan</h1><p id="b">Beta reads one way.</p>'
+            "Page-owned threads",
+            '<h1 id="t">Plan</h1><p id="b">Beta reads one way.</p>',
         ).replace("<body>", '<body data-annotations="page">', 1)
     )
     comment = append_command(

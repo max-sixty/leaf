@@ -128,8 +128,17 @@
         note(found.applied, event.id, now);
       save();
     };
+    // A runtime module reads the document when it is evaluated, as the runtime's own
+    // deferred entry does once the document has parsed, so the check API is imported
+    // no sooner: a module that fails evaluation stays failed for the page, and the
+    // runtime's entry then fails on it too.
     const watchApplied = () => {
-      if (!watch || watch.applied || !document.querySelector("script[data-lf-server]"))
+      if (
+        !watch ||
+        watch.applied ||
+        document.readyState === "loading" ||
+        !document.querySelector("script[data-lf-server]")
+      )
         return;
       watch.applied = runtimeModule("check-api").then((checks) => {
         apply(checks.readApplication());
@@ -140,7 +149,9 @@
     mutations.observe(document, { attributes: true, childList: true, subtree: true });
     adopt(document.documentElement);
     record();
-    watchApplied();
+    if (document.readyState === "loading")
+      document.addEventListener("DOMContentLoaded", watchApplied, { once: true });
+    else watchApplied();
   }
 
   // The thread a node is drawn in: a card's, or the one the panel's view stands for

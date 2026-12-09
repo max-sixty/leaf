@@ -514,8 +514,6 @@ function createApplication({
   // (features/annotation-inventory.js, `inventoryReading`), where what the thread pass
   // decides about each thread reaches it; and the settlements, which take words, and the
   // room round them, off the page. A draw reads each as it stands, as the reading does.
-  // The marks the projection's chrome paints it reads from their nodes, once that region
-  // has committed (`DOCUMENT_STAGES`).
   const annotationReading = (get: AtomRead) => ({
     ...inventoryReading(get),
     settled: settlementsWith(get),

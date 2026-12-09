@@ -17,8 +17,8 @@ import { authoredRank } from "../../lib/rank.js";
    publisher before its content modules render. Page revisions and thread markup use the
    same boundary, so presentation never becomes a semantic input.
 
-   `authoredStatesAtom` holds the one typed initial condition per owner. Provenance
-   origins compare those same typed values through `state/projection/model.js`; a body's
+   `projectionOriginsAtom` compares the document's typed authored initial conditions
+   against the effective projection through `state/projection/model.js`; a body's
    Markdown source is never reconstructed from its rendered words.
 
    The complete initial value, by record kind:
@@ -37,7 +37,6 @@ import { authoredRank } from "../../lib/rank.js";
    container and its members have one owner (Python's `projection.container_owner`).
    Other attributes and record kinds coexist, including scalar state on a member or
    container. */
-export const authoredStatesAtom = selectPart((root) => root.document.authored).atom;
 export const projectionOriginsAtom = selectPart((root) =>
   projectionOrigins(root.document.authored, root.effective.projection),
 ).atom;

@@ -53,8 +53,7 @@ import {
 import { focusedVisualPart } from "../state/visual-parts.js";
 import { draftAnchor, draftSends, draftsAtom } from "../records/drafts.js";
 import { putAwayDraftsAtom } from "../records/draft-editors.js";
-import { projectionOrigins } from "../state/projection/model.js";
-import { authoredStatesAtom } from "../records/projection/authored.js";
+import { projectionOriginsAtom } from "../records/projection/authored.js";
 import { currentProjectionAtom } from "../records/projection/state.js";
 import { notice } from "../transport/notifications.js";
 import { claimedThreadsAtom } from "../records/thread/surfaces.js";
@@ -179,12 +178,12 @@ export type PageMapCommands = {
  * resolved one keeps its row, and those a widget seats; where placement puts each
  * thread and saved draft, which the thread pass decides (`placed`); the drafts, and
  * those the user put away, which the margin marks; the obligations, the to-dos among
- * them; the projection, and the authored state its provenance is read against; the
- * workflows, those in progress, and the revision shown; what the page calls its agent;
- * and the comparison's changes, the version they are against, the one whose card stands
- * open and the stamp of the version shown, which a change's row says
- * (features/version.js, `Comparing`). A row's line that says how long ago something was
- * is worded as its preview reads it (`says`), so the clock moves none of this. */
+ * them; the projection and its derived provenance origins; the workflows, those in
+ * progress, and the revision shown; what the page calls its agent; and the comparison's
+ * changes, the version they are against, the one whose card stands open and the stamp of
+ * the version shown, which a change's row says (features/version.js, `Comparing`). A
+ * row's line that says how long ago something was is worded as its preview reads it
+ * (`says`), so the clock moves none of this. */
 export const inventoryReading = (get: AtomRead) => ({
   threads: get(threadStateAtom),
   replies: get(replySessionsAtom),
@@ -194,7 +193,7 @@ export const inventoryReading = (get: AtomRead) => ({
   putAway: get(putAwayDraftsAtom),
   obligations: get(obligationsAtom),
   projection: get(currentProjectionAtom),
-  authored: get(authoredStatesAtom),
+  origins: get(projectionOriginsAtom),
   workflows: get(runtimeAtoms.workflows),
   inProgress: get(inProgressAtom),
   revision: get(runtimeAtoms.revision),
@@ -852,7 +851,7 @@ export function createAnnotationInventory({
       });
     }
 
-    for (const origin of projectionOrigins(reading.authored, projection)) {
+    for (const origin of reading.origins) {
       const target = elementById(origin.unit);
       if (!target) continue;
       // A gesture the agent still owes an answer to stands under its workflow row, which

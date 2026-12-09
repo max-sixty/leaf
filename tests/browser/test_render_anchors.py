@@ -73,6 +73,7 @@ from render_harness import (
     http_error_console,
     leaf_page,
     long_press,
+    margins_laid_out,
     open_page,
     panel_menu,
     panel_settled,
@@ -5332,6 +5333,13 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
     expect(row("card-two")).to_be_hidden()
     active_marker = row("card-three").locator(".lf-margin-marker")
     expect(active_marker).to_be_visible()
+    # The arriving card slides in tilted unless the steps came faster than its motion, as
+    # they do on a fast machine, and the margin places the marker by the card it measures.
+    # So read the marker once the card has landed and a margin pass has measured it there.
+    page.wait_for_function(
+        "() => !document.querySelector('lf-deck .lf-deck-drawing[data-lf-deck-flying]')"
+    )
+    margins_laid_out(page)
     active_card = page.locator("#card-three").bounding_box()
     assert active_marker.bounding_box()["y"] >= active_card["y"] - 2
 

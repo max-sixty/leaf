@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { Atom } from "/vendor/effect-ui.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
 import {
@@ -70,7 +71,9 @@ const wireInput = () =>
     value: () => "",
     button: () => null,
     load() {},
+    closed: () => false,
     cancelDictation() {},
+    writingAtom: Atom.make(false),
   });
 // What a view of a thread asks of the page, as the runtime hands it.
 const surfaceView = {

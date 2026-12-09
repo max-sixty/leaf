@@ -72,6 +72,7 @@ from leaf.records.transaction import PageTransaction
 from leaf.serving.server_lifetime import (
     exit_serving,
     exit_serving_on_signals,
+    fault_detail,
     stop_when_service_ends,
 )
 from leaf.source.layer import other_serving_leaf, payload_provenance
@@ -800,7 +801,7 @@ def cmd_serve(
         except BaseException as error:
             # exit_serving skips the interpreter's exception report.
             traceback.print_exc()
-            detail = "".join(traceback.format_exception(error))[-1000:].strip()
+            detail = fault_detail(error)
         exit_serving(1, page_dir, "serve-ended", detail=detail)
     finally:
         held.close()

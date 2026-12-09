@@ -675,15 +675,11 @@ describe("effect-ui bundle adaptations", () => {
     host.remove();
   });
 
-  test("dom creates MathML namespaces with HTML5 integration points and skips redundant attribute writes", async () => {
+  test("dom creates MathML namespaces with HTML5 integration points", async () => {
     const { AtomRegistry, BrowserHost, Effect, Exit, Html, Schema, Scope } = ui;
     const reg = AtomRegistry.make();
     const MathView = Html.component({
       name: "MathView",
-      props: Schema.Struct({
-        openAttr: Schema.Boolean,
-        styleText: Schema.String,
-      }),
       model: Schema.Null,
       message: Schema.Never,
     }).make({
@@ -764,24 +760,13 @@ describe("effect-ui bundle adaptations", () => {
                     .children(h.el("mn").attr("id", "mn1").children("2")),
                 ),
             ),
-          h
-            .el("details")
-            .attr("id", "d1")
-            .attr("open", h.props.openAttr ? "" : undefined)
-            .children(h.el("summary").children("More")),
-          h.div.attr("id", "s1").attr("style", h.props.styleText).children("styled"),
         ),
     });
     const host = globalThis.document.createElement("div");
     globalThis.document.body.append(host);
     const scope = Scope.makeUnsafe();
-    const mounted = Effect.runSync(
-      BrowserHost.mountEffect(
-        MathView,
-        { openAttr: false, styleText: "color: blue" },
-        host,
-        { head: false },
-      ).pipe(
+    Effect.runSync(
+      BrowserHost.mountEffect(MathView, undefined, host, { head: false }).pipe(
         Effect.provideService(AtomRegistry.AtomRegistry, reg),
         Scope.provide(scope),
       ),
@@ -808,47 +793,6 @@ describe("effect-ui bundle adaptations", () => {
       ),
       "MathML definitionURL case must be preserved",
     );
-
-    // Live DOM already holding target open / absent open / style skips DOM writes.
-    const d1 = host.querySelector("#d1");
-    d1.setAttribute("open", "");
-    let redundantSets = 0;
-    const origSet = d1.setAttribute.bind(d1);
-    d1.setAttribute = (name, value) => {
-      if (name === "open") redundantSets++;
-      return origSet(name, value);
-    };
-    mounted.setProps({ openAttr: true, styleText: "color: blue" });
-    await flush();
-    assert.equal(redundantSets, 0, "setAttr must skip redundant setAttribute");
-
-    d1.removeAttribute("open");
-    let redundantRemoves = 0;
-    const origRemove = d1.removeAttribute.bind(d1);
-    d1.removeAttribute = (name) => {
-      if (name === "open") redundantRemoves++;
-      return origRemove(name);
-    };
-    mounted.setProps({ openAttr: false, styleText: "color: blue" });
-    await flush();
-    assert.equal(redundantRemoves, 0, "setAttr must skip redundant removeAttribute");
-
-    const s1 = /** @type {HTMLElement} */ (host.querySelector("#s1"));
-    s1.setAttribute("style", "color: red");
-    let styleWrites = 0;
-    const origStyleSet = s1.setAttribute.bind(s1);
-    s1.setAttribute = (name, value) => {
-      if (name === "style") styleWrites++;
-      return origStyleSet(name, value);
-    };
-    const origSetProp = s1.style.setProperty.bind(s1.style);
-    s1.style.setProperty = (...args) => {
-      styleWrites++;
-      return origSetProp(...args);
-    };
-    mounted.setProps({ openAttr: false, styleText: "color: red" });
-    await flush();
-    assert.equal(styleWrites, 0, "setAttr must skip redundant style attribute writes");
 
     Effect.runSync(Scope.close(scope, Exit.void));
     host.remove();

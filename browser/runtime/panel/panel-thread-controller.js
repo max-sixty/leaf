@@ -35,6 +35,7 @@ import { ON_CARD } from "../records/obligations/view-elements.js";
 import { openingPart } from "../records/thread/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { placedThread } from "../records/thread/placement.js";
+import { releaseReplyIn } from "../records/thread/replies.js";
 
 
 
@@ -674,9 +675,10 @@ export function createPanelThreadController({
       // where they read. Declining (`request.page` false) leaves any open view standing
       // so a last-resort fallback transitions directly or stays put on the same thread.
       // Once the page commits to showing a thread, Leaf calls again with `request.page`
-      // set; the panel then closes its thread view so only one thread stands open, keeping
-      // the reply session alive (`handedOn`) so the page's fresh reply editor restores
-      // its editor state, caret, and undo history (records/thread/replies.js).
+      // set; the panel then closes its thread view so only one thread stands open, and
+      // where the page took the thread shown here, releases its reply and keeps the
+      // session alive (`handedOn`), so the user goes on writing in the page's reply box,
+      // with its words, caret and undo history (records/thread/replies.js, `release`).
       // Where the user lands in it is the route's (`request.part`), which Leaf's
       // destinations take them to once it is drawn: the reply, a message, or the thread
       // itself, the view, where the `t` walk goes on from.
@@ -686,7 +688,10 @@ export function createPanelThreadController({
         const top = getTrail().at(-1);
         const shown = threadOf(top, readAtom(threadStateAtom))?.key === thread.key;
         if (page) {
-          if (top?.thread) close({ handedOn: shown });
+          if (top?.thread) {
+            if (shown) releaseReplyIn(replyOutlet);
+            close({ handedOn: shown });
+          }
           return false;
         }
         if (

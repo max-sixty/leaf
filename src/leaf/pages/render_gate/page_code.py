@@ -2,9 +2,9 @@
 
 Wherever a page carries what only a browser can judge (`browser_judged`, which says
 what that is and why), the check runs the exact candidate once: through upgrade,
-authoritative presentation, and one rendering frame after it, in the light scheme, at
-the render viewport, or with `--render` on the render check's page, at its desktop
-window (`PageCode`).
+authoritative presentation, and one rendering frame after it, in the reader's color
+scheme (`command.user_scheme`), at the render viewport, or with `--render` on the
+render check's page, at its desktop window (`PageCode`).
 
 A thread message takes the same run before it posts, where
 `browser_judged.places_judged_widget` selects its markup (`messages.py`).
@@ -173,15 +173,15 @@ def _form_encoded(text: str) -> str:
     return quote_plus(text, safe="*").replace("~", "%7E")
 
 
-def run_page_code(browser, url: str) -> list[Finding]:
+def run_page_code(browser, url: str, scheme: str = "light") -> list[Finding]:
     """Every error the served page reports while it upgrades and first presents, in a
-    page of its own.
+    page of its own, drawn in `scheme`.
 
     Returns the reports, each in the words the runtime gave it, then any stage the page
     never reached; [] is a pass."""
     from playwright.sync_api import Error as PlaywrightError
 
-    page = open_render_page(browser, viewport=RENDER_VIEWPORT, color_scheme="light")
+    page = open_render_page(browser, viewport=RENDER_VIEWPORT, color_scheme=scheme)
     code = PageCode(page)
     try:
         page.goto(asked_again(url))

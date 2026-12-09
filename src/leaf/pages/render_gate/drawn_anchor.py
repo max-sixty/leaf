@@ -80,8 +80,8 @@ def _visuals(page, url: str) -> dict[str, dict]:
 
 def _drawn_snapshot(page_dir: Path, snapshot: PageSnapshot, read):
     """What `read`, given the open page and its URL, finds on `snapshot` as drawn, or
-    None where no browser could read the page. The page is drawn as the render check
-    draws it, in the reader's window and engine where a browser has shown it to them
+    None where no browser could read the page. The page is drawn in the reader's
+    window and engine where a browser has shown it to them
     (`command.desktop_viewport`, `command.user_engine`), with the work it holds back
     until the reader nears it started."""
     viewport = desktop_viewport(page_dir).viewport

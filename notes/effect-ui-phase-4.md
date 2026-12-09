@@ -15,14 +15,32 @@ from `Effect-TS/effect` as `browser/AGENTS.md`, "Renderers", says a request goes
 delete the local seam once released:
 
 - **`dom.js`**: HTML5 MathML namespace creation (`MATHML`, `inMath`, `fits`,
-  `definitionURL`) and minimal `replaceData` text updates preserving selections. The
-  live-DOM equality guard in `setAttr` goes with a Leaf change instead (its ledger entry).
+  `definitionURL`) and minimal `replaceData` text updates preserving selections.
 - **`sharedRun.js` & `kernel.js`**: `byBound` WeakMap for `tree.drawn`, `dirty.byPath`
   for `renderAbove()` so lookups stay `O(depth)` instead of scanning every reader/dirty
   node, and `born.length = from` in `settle()` so settled lazy children do not retain
   removed nodes.
 - **`effect-ui-atom-batch.patch`**: backport of `Effect-TS/effect#11585` (`Atom.batch`
   leaving unobserved lazy atoms stale until read).
+
+### Watch: a `reads` atom that throws after mount
+
+Leaf adds no workaround for this and has not filed it upstream. Raise it with
+`Effect-TS/effect` only once a real widget hits it, because a synchronous `throw` inside a
+pure `Atom.make` getter may count as a programmer defect, not an Effect bug.
+
+On mount, `UiAtom` sends a throwing `reads` getter to the widget's own failure
+(`data-lf-failed`, `.lf-error`, and a failure report naming the widget), as
+`tests/runtime/effect-widget.test.mjs` checks. In effect 4.2.1, a throw while the
+widget is already watching the atom behaves differently, for two reasons:
+
+- `Atom.batch` rethrows the first failed rebuild to whatever code wrote the state, so it
+  surfaces as an uncaught page error. Neither `widget-seat.ts` nor `effect-widget.ts`
+  is on the stack, and the widget reports nothing.
+- `Node.build()` calls `dropUnread(reads)` after a failed read, which detaches every
+  parent atom the getter had not read yet. For example, if `lf-tabs`' `TabFacts` throws
+  before it reads `comparisonChanges`, `TabFacts` unsubscribes from `comparisonState.atom`
+  rather than recovering.
 
 ## 2. Consolidate chrome roots and retire legacy runtime owners
 

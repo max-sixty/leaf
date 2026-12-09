@@ -77,9 +77,10 @@ Run `leaf package check PACKAGE --render` before using a package on a page, and
 and run Leaf's CSS and JS linter (container queries, layout isolation, z-index bounds,
 `:has()` cost, focus/scroll/frame APIs, browser storage, relative time, and widget
 conventions); `package check` also flags unset tokens, and `--render` renders the widget
-in a real browser. Errors block shipping; findings whose code starts `css-` or `js-`
-name a concrete fix to apply before shipping; other render advice is weighed against the
-widget.
+in a real browser and saves a screen of each widget its worked examples draw, in a
+reading column and a workspace pane (`browser.screens`). Errors block shipping;
+findings whose code starts `css-` or `js-` name a concrete fix to apply before
+shipping; other render advice is weighed against the widget.
 
 ## Widget components and lifecycle
 
@@ -279,8 +280,9 @@ Read public tokens from `browser/styles/tokens.css` and `$public-styling`: set
 `--lf-border`), keep `--lf-ground` on solid surfaces, use `--lf-font-ui`,
 `--lf-font-small`, `--lf-sp-1`..`--lf-sp-5`, `--lf-r`, `--lf-measure`, and declare box
 contracts (`--lf-block-frame`, `--lf-holds-edge`, `--lf-focus-box`) where they apply.
-Disable interactive hover/active styling under `[data-lf-exhibit]` and check dark mode
-in a browser.
+Disable interactive hover/active styling under `[data-lf-exhibit]`. Check both schemes
+on a page whose theme declares both, such as `reading`, in the screens
+`page check --render` saves ([page-checkpoints.md](page-checkpoints.md#pre-handover-review)).
 
 ### Leaf's chrome
 

@@ -3,6 +3,7 @@
 import re
 
 import pytest
+from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_layout import AIMED, DRAFT_MARK
 from render_cases_navigation import (
@@ -29,6 +30,7 @@ from render_harness import (
     write,
 )
 
+from browser.threads import thread_row
 from leaf.log import event_log as events_model
 from leaf.source.render_checks import rendered
 from leaf_dev.example_data import named_source
@@ -1522,8 +1524,9 @@ def test_the_panel_only_hides_targets_in_the_lane_it_paints(browser, serve):
 
 def test_page_search_skips_hidden_words_but_reaches_disclosures(browser, serve):
     """Search counts rendered words and words its travel can reveal, not hidden data:
-    a closed popover's words count, and stepping onto one opens the popover, but not
-    words a style or attribute beside a fold or popover still hides once it opens."""
+    a closed disclosure's or an unchosen tab's words count, and stepping onto one opens
+    it, but not words a style or attribute beside a fold still hides once it opens, nor
+    a popover's, which the page doesn't say."""
     page = open_page(
         browser,
         serve(
@@ -1547,85 +1550,88 @@ def test_page_search_skips_hidden_words_but_reaches_disclosures(browser, serve):
     search = page.get_by_role("searchbox", name="Search page text")
     search.fill("needle")
     status = page.locator(".lf-page-search-status")
-    expect(status).to_have_text("1 of 5")
+    expect(status).to_have_text("1 of 4")
     search.press("Tab")
-    expect(status).to_have_text("2 of 5")
+    expect(status).to_have_text("2 of 4")
     search.press("Tab")
-    expect(status).to_have_text("3 of 5")
+    expect(status).to_have_text("3 of 4")
     expect(page.locator("#fold")).not_to_have_attribute("hidden")
-    wait_for_search_mark(page, matches=5)
+    wait_for_search_mark(page, matches=4)
     search.press("Tab")
-    expect(status).to_have_text("4 of 5")
+    expect(status).to_have_text("4 of 4")
     expect(page.locator("#details")).to_have_attribute("open", "")
-    search.press("Tab")
-    expect(status).to_have_text("5 of 5")
-    expect(page.locator("#pop")).to_be_visible()
-    # A dialog that is a popover opens as one, so its own controls can close it, and
-    # takes no focus from the field.
-    assert page.locator("#pop").evaluate("pop => pop.matches(':popover-open')")
+    expect(page.locator("#pop")).to_be_hidden()
     expect(search).to_be_focused()
     search.fill("copper copper")
     expect(status).to_have_text("1 of 1")
 
 
-def test_a_search_step_into_a_popover_holding_its_own_close_control_lands(
-    browser, serve
-):
+def comment_on_element(page_dir, thread_id: str, section: str) -> None:
+    """A user's thread on the element `section`, which travel from its row reaches."""
+    append_carried_log_record(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "id": thread_id,
+            "text": "About this.",
+            "anchor": {"section": section},
+        },
+    )
+
+
+def test_travel_into_a_popover_holding_its_own_close_control_lands(browser, serve):
     """A popover may hold the control that closes it (`popovertargetaction="hide"`),
     which names it as an opener would. A control the popover holds is no box it opens
-    beside, so a step onto the popover's words lands the box holding the popover."""
+    beside, so travel to an element in the popover opens it and lands the box holding
+    the popover. A dialog that is a popover opens as one, so that Close can close
+    it."""
     filler = "".join(f"<p>Reading context {n}.</p>" for n in range(60))
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "Self-closing popover",
-                f"<h1>Notes</h1>{filler}"
-                '<p id="holder">Note <span id="note" popover>needle inside'
-                ' <button popovertarget="note" popovertargetaction="hide">Close'
-                "</button></span></p>",
-            )
-        ),
+    url = serve(
+        leaf_page(
+            "Self-closing popover",
+            f"<h1>Notes</h1>{filler}"
+            '<div id="holder">Note <dialog id="note" popover><p id="inside">Inside'
+            ' the note.</p><button popovertarget="note" popovertargetaction="hide">'
+            "Close</button></dialog></div>",
+        )
     )
-    page.keyboard.press("/")
-    search = page.get_by_role("searchbox", name="Search page text")
-    search.fill("needle")
-    expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
+    comment_on_element(serve.page_dir, "t-note", "inside")
+    page = open_page(browser, url)
+    thread_row(page, "t-note").click()
     expect(page.locator("#note")).to_be_visible()
+    assert page.locator("#note").evaluate("note => note.matches(':popover-open')")
     expect(page.locator("#holder")).to_be_in_viewport()
 
 
-def test_a_search_step_into_a_menu_whose_submenu_names_it_back_lands(browser, serve):
+def test_travel_into_a_menu_whose_submenu_names_it_back_lands(browser, serve):
     """A menu's item names its submenu and the submenu's Back names the menu, so with
-    both open each popover's opener stands in the other. A step onto words the menu
-    scrolls out of its view lands them inside the menu, the openers leading to no box
-    in the page."""
+    both open each popover's opener stands in the other. Travel to an element the menu
+    scrolls out of its view lands it inside the menu, the openers leading to no box in
+    the page."""
     filler = "".join(f"<p>Reading context {n}.</p>" for n in range(60))
     lines = "".join(f"<p>Menu line {n}.</p>" for n in range(20))
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "Menu and submenu",
-                f"<h1>Menus</h1>{filler}"
-                '<div id="menu" popover="manual" style="max-height: 160px">'
-                '<button popovertarget="submenu">More</button>'
-                f'{lines}<p id="far">needle in the menu</p></div>'
-                '<div id="submenu" popover="manual" style="margin-top: 0">'
-                '<button popovertarget="menu">Back</button><p>Submenu.</p></div>',
-            )
-        ),
+    url = serve(
+        leaf_page(
+            "Menu and submenu",
+            f"<h1>Menus</h1>{filler}"
+            '<div id="menu" popover="manual" style="max-height: 160px">'
+            '<button popovertarget="submenu">More</button>'
+            f'{lines}<p id="far">Far in the menu.</p></div>'
+            '<div id="submenu" popover="manual" style="margin-top: 0">'
+            '<button popovertarget="menu">Back</button><p>Submenu.</p></div>',
+        )
     )
+    comment_on_element(serve.page_dir, "t-far", "far")
+    page = open_page(browser, url)
     page.evaluate(
         """() => {
           document.getElementById('menu').showPopover();
           document.getElementById('submenu').showPopover();
         }"""
     )
-    page.keyboard.press("/")
-    search = page.get_by_role("searchbox", name="Search page text")
-    search.fill("needle")
-    expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
+    thread_row(page, "t-far").click()
     expect(page.locator("#far")).to_be_in_viewport()
 
 

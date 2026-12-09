@@ -5,7 +5,6 @@ export interface RenderDriver {
   requestFrame(): number;
   framePresented(requested: number): boolean;
   renderingState(): ReturnType<NonNullable<HTMLScriptElement["lfRenderingState"]>>;
-  undrawnHeights(): Map<Element, number>;
 }
 declare global {
   interface CustomElementConstructor {

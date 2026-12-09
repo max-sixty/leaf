@@ -3670,6 +3670,33 @@ def select(page, start, end, steps=8):
     page.mouse.up()
 
 
+# What the page's comment capture reads of the selection (dom/native-selection.js,
+# `pageRange`): the anchor it would quote, or null where the selection is a caret.
+SELECTED_ANCHOR = """async () => {
+  const { anchorForRange, pageRange } = await window.__lfCheckApi();
+  const range = pageRange(getSelection());
+  return range.collapsed ? null : anchorForRange(range);
+}"""
+
+# Where a word first stands among the words of the element with an id, or of the shadow
+# root that element hosts, for a drag to start or end on: its left and right edges and
+# the middle of its line. A stylesheet's text is no word.
+WORD_AT = """([id, word]) => {
+  const holder = document.getElementById(id);
+  const walker = document.createTreeWalker(
+    holder.shadowRoot ?? holder, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const at = node.data.indexOf(word);
+    if (at < 0 || node.parentElement?.localName === "style") continue;
+    const range = document.createRange();
+    range.setStart(node, at);
+    range.setEnd(node, at + word.length);
+    const box = range.getBoundingClientRect();
+    return {x: box.x, right: box.right, y: box.y + box.height / 2};
+  }
+}"""
+
+
 def select_words(page, passage):
     """Triple-click a passage's words, which is not the same point as its box.
 

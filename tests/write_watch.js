@@ -272,8 +272,7 @@
     // has brought the body to what a revision that takes those words into the page's
     // source then has Leaf's root draw there: Effect UI sets the body's markup where its
     // last drawing of the body differs, and the module's painting is no part of that
-    // drawing (runtime/records/leaf-root.js, `markdownBody`). Effect UI writes an
-    // attribute only where it differs (build/vendor.mjs), so only the markup restates.
+    // drawing (runtime/records/leaf-root.js, `markdownBody`).
     (what, node) => what === "children" && is(node, "div.lf-markdown-body"),
     // A repeated live announcement replaces its text node so assistive technology
     // hears a fresh arrival even when the words match the previous announcement.

@@ -27,11 +27,8 @@ and includes modified files' preimages for expanding hidden lines:
 git diff <base>...<head> | leaf package run diff patch_manifest.py | leaf data set <page> review-patch
 ```
 
-Rerun the pipeline to refresh the open page. Reserve measured `data-height` on a
-`source` diff when content below must hold still (`page check --render` reports the
-drawn height); leave `data-height` off an inline `<pre>` patch.
-`references/authoring-evidence.md`, "Source files and media", owns when evidence follows
-a source and when it keeps a snapshot.
+Rerun the pipeline to refresh the open page. `references/authoring-evidence.md`, "Source
+files and media", owns when evidence follows a source and when it keeps a snapshot.
 
 ## Comparing against an earlier text
 

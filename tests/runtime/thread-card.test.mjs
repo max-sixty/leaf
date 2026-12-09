@@ -225,10 +225,39 @@ test("a primary reply forwards the field's live hint and accessible name callbac
   }
 });
 
+const previewCommands = {
+  reply: { wireInput, actions: {} },
+  read: {
+    observeMessage: () => () => {},
+    observeFeedback: () => () => {},
+    observeSummary: () => () => {},
+    firstUnread: () => Promise.resolve(),
+    afterPass: () => {},
+  },
+  reaction: { registerSurface: () => () => {} },
+  settlement: {},
+  openThread() {},
+  showTodo() {},
+};
+
+const previewThread = (id, attempt = id) => ({
+  id,
+  root: { id, attempt, about: null, text: id, author: "user" },
+  anchor: null,
+  title: null,
+  resolved: null,
+  msgs: [],
+  turns: [],
+  obligations: [],
+  summaries: [],
+  unread: [],
+  workflows: [],
+});
+
 test("a thread preview registers its keyboard routes before any conversation is selected", async () => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
-  const { createStateAtom, invalidation } = await import("/runtime/base/state-atom.js");
+  const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const inventoryAtom = createStateAtom([]);
   const preview = createThreadPreview({
     inventory: {
@@ -237,9 +266,8 @@ test("a thread preview registers its keyboard routes before any conversation is 
       entryPlace: () => null,
     },
     inventoryAtom: inventoryAtom.atom,
-    marginDrawn: invalidation(),
     controlFor: () => null,
-    renderMarginThread: () => [],
+    threadCommands: previewCommands,
     placedAt: () => undefined,
     openPageThread() {},
     openInPanel() {},
@@ -260,7 +288,7 @@ test("a thread preview registers its keyboard routes before any conversation is 
 test("thread preview shownThreadAtom tracks open, switch without transient null, canonical-ID refresh, and close", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
-  const { createStateAtom, invalidation } = await import("/runtime/base/state-atom.js");
+  const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const control = document.createElement("button");
   document.body.append(control);
   const inventoryAtom = createStateAtom([]);
@@ -271,9 +299,8 @@ test("thread preview shownThreadAtom tracks open, switch without transient null,
       entryPlace: () => null,
     },
     inventoryAtom: inventoryAtom.atom,
-    marginDrawn: invalidation(),
     controlFor: () => control,
-    renderMarginThread: () => [],
+    threadCommands: previewCommands,
     placedAt: () => undefined,
     openPageThread() {},
     openInPanel() {},
@@ -293,7 +320,7 @@ test("thread preview shownThreadAtom tracks open, switch without transient null,
   const makeItem = (key, id, attempt = key) => ({
     id: `comment:${key}`,
     kind: "comment",
-    thread: { id, root: { id, attempt, about: null, text: id }, messages: [] },
+    thread: previewThread(id, attempt),
   });
   const makeEntry = (key, items) => ({
     key,
@@ -323,7 +350,7 @@ test("thread preview shownThreadAtom tracks open, switch without transient null,
 test("what the card shows follows it as it opens, hangs from another control and closes", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
-  const { createStateAtom, invalidation } = await import("/runtime/base/state-atom.js");
+  const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const first = document.createElement("button");
   const second = document.createElement("button");
   document.body.append(first, second);
@@ -331,7 +358,7 @@ test("what the card shows follows it as it opens, hangs from another control and
   const item = {
     id: "comment:k",
     kind: "comment",
-    thread: { id: "t", root: { id: "t", about: null, text: "t" } },
+    thread: previewThread("t"),
   };
   const entry = {
     key: "e",
@@ -347,9 +374,8 @@ test("what the card shows follows it as it opens, hangs from another control and
       entryPlace: () => null,
     },
     inventoryAtom: inventoryAtom.atom,
-    marginDrawn: invalidation(),
     controlFor: (get) => get(controlAtom.atom),
-    renderMarginThread: () => [],
+    threadCommands: previewCommands,
     placedAt: () => undefined,
     openPageThread() {},
     openInPanel() {},
@@ -380,14 +406,14 @@ test("what the card shows follows it as it opens, hangs from another control and
 test("the entry under an opening card offers the step into it", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
-  const { createStateAtom, invalidation } = await import("/runtime/base/state-atom.js");
+  const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const { focusDestination } = await import("/runtime/dom/focus.js");
   const control = document.createElement("button");
   document.body.append(control);
   const item = {
     id: "comment:k",
     kind: "comment",
-    thread: { id: "t", root: { id: "t", about: null, text: "t" } },
+    thread: previewThread("t"),
   };
   const entry = {
     key: "e",
@@ -403,13 +429,8 @@ test("the entry under an opening card offers the step into it", async (t) => {
       entryPlace: () => null,
     },
     inventoryAtom: inventoryAtom.atom,
-    marginDrawn: invalidation(),
     controlFor: () => control,
-    // The thread the card draws, with a stop of its own.
-    renderMarginThread: (host) => {
-      host.replaceChildren(document.createElement("button"));
-      return [];
-    },
+    threadCommands: previewCommands,
     placedAt: () => undefined,
     openPageThread() {},
     openInPanel() {},
@@ -445,7 +466,7 @@ test("the entry under an opening card offers the step into it", async (t) => {
 test("a card opened again as the last one fades offers the step into it once shown", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
-  const { createStateAtom, invalidation } = await import("/runtime/base/state-atom.js");
+  const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const { focusDestination } = await import("/runtime/dom/focus.js");
   const control = document.createElement("button");
   document.body.append(control);
@@ -453,7 +474,7 @@ test("a card opened again as the last one fades offers the step into it once sho
   const item = {
     id: "comment:k",
     kind: "comment",
-    thread: { id: "t", root: { id: "t", about: null, text: "t" } },
+    thread: previewThread("t"),
   };
   const entry = {
     key: "e",
@@ -469,12 +490,8 @@ test("a card opened again as the last one fades offers the step into it once sho
       entryPlace: () => null,
     },
     inventoryAtom: inventoryAtom.atom,
-    marginDrawn: invalidation(),
     controlFor: (get) => get(controlAtom.atom),
-    renderMarginThread: (host) => {
-      host.replaceChildren(document.createElement("button"));
-      return [];
-    },
+    threadCommands: previewCommands,
     placedAt: () => undefined,
     openPageThread() {},
     openInPanel() {},

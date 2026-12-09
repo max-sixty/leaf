@@ -39,9 +39,9 @@
 
    An open panel card shows appended messages immediately when no composition is
    active: its idle reply row and later cards may move, while existing messages keep
-   their place. The margin's floating card is a seat whose growth moves the edge it
-   does not hold, so news at the thread's end shows at once where that edge keeps still
-   what the user is on, and waits otherwise (thread-preview.js, `endNewsMoves`);
+   their place. The margin's floating card grows at the edge it does not hold, so news
+   at the thread's end shows at once where that edge keeps still what the user is on,
+   and waits otherwise (thread-preview.js, `endNewsMoves`);
    everything else waits, but a settlement, which keeps the editor it interrupts
    (thread-card.js, `newsMoves`). An answer ending the step before it is such an
    appended message where that step's face stands at the thread's end, as the agent's
@@ -667,8 +667,8 @@ export class HeldNews {
   ) {
     this.#seat = seat;
     this.#view = view;
-    // A seat taken off the page, as the margin card's when it steps to another thread,
-    // draws nothing again: its views would take back controls the live one now holds.
+    // A seat taken off the page draws nothing again: its views would take back controls
+    // the live one now holds.
     this.#changed = () => (seat.isConnected ? changed() : null);
     holders.add(this);
   }

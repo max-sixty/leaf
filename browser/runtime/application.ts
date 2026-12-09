@@ -18,7 +18,6 @@ import {
   setPresentationFailureReporter,
   whenApplicationRegionsPresented,
   presentDocument,
-  pageClaimedAtom,
   regionPresenter,
 } from "./state/semantic-state.js";
 import { announce } from "./transport/notifications.js";
@@ -42,7 +41,6 @@ import { createThreadPresentation } from "./records/thread/presentation.js";
 import { createThreadDestinations } from "./records/thread/destination.js";
 import { createThreadActions } from "./records/thread/actions.js";
 import { createReadTracking } from "./records/thread/read.js";
-import { renderMarginThread, surfaceContext } from "./records/thread/inline.js";
 import { showHeld } from "./records/thread/held-news.js";
 import {
   composeThread as openThreadComposer,
@@ -515,17 +513,12 @@ function createApplication({
   // What the margin draws from of Leaf's, read through `get` (semantic-state.js,
   // `regionPresenter`): what the inventory collects from
   // (features/annotation-inventory.js, `inventoryReading`), where what the thread pass
-  // decides about each thread reaches it; the context a card's thread draws by
-  // (records/thread/inline.js, `surfaceContext`); the page's claim, which a thread's
-  // heading reads while its title is on its way (records/thread/messages.js,
-  // `threadHeadingWords`); and the settlements, which take words, and the room round
-  // them, off the page. A draw reads each as it stands, as the reading does. The marks
-  // the projection's chrome paints it reads from their nodes, once that region has
-  // committed (`DOCUMENT_STAGES`).
+  // decides about each thread reaches it; and the settlements, which take words, and the
+  // room round them, off the page. A draw reads each as it stands, as the reading does.
+  // The marks the projection's chrome paints it reads from their nodes, once that region
+  // has committed (`DOCUMENT_STAGES`).
   const annotationReading = (get: AtomRead) => ({
     ...inventoryReading(get),
-    ...surfaceContext(get),
-    pageClaimed: get(pageClaimedAtom),
     settled: settlementsWith(get),
   });
   type AnnotationReading = ReturnType<typeof annotationReading>;
@@ -590,19 +583,7 @@ function createApplication({
     leavePageMap: (...args) => pageMapDialog.leavePageMap(...args),
     openPageMap: (...args) => pageMapDialog.openPageMap(...args),
     pageMapDialogContains: (...args) => pageMapDialog.pageMapDialogContains(...args),
-    // A card draws its thread in the margin's paint, or as a gesture opens it, in the
-    // context the margin's reading follows (`annotationReading`), so a change to it
-    // draws the card again. The news it holds shows as the margin draws it again.
-    renderMarginThread: (host, thread, outlets, node) =>
-      renderMarginThread(
-        host,
-        thread,
-        surfaceContext(readAtom),
-        inlineView,
-        outlets,
-        () => marginPresentation?.present() ?? Promise.resolve(),
-        node,
-      ),
+    threadCommands: inlineView,
     marksFor: (id) => anchorPaint.marksFor(id),
     openInPanel: (id) => floatingPanel.openThread(id),
   });

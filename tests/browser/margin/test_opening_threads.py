@@ -1896,3 +1896,51 @@ def test_revision_moving_a_quoted_thread_keeps_transcript_scroll_and_focus(
     assert page.evaluate("() => window.__focusMoves") == []
     scrolled_after = transcript.evaluate("list => list.scrollTop")
     assert abs(scrolled_after - scrolled_before) <= 1, (scrolled_before, scrolled_after)
+
+
+def test_closed_margin_card_with_draft_reply_stays_closed_on_agent_reply(
+    browser, serve
+):
+    """Closing a margin card while typing a reply puts the card away without releasing
+    the reply to another surface, so an arriving agent reply never reopens the card."""
+    root = {
+        "id": "b" * 32,
+        "kind": "comment",
+        "author": "user",
+        "revision": 1,
+        "text": "Check this passage.",
+        "anchor": {"section": "plan", "quote": "Manual review first."},
+    }
+    page = open_page(browser, live_url(serve(REWORDED_PAGE, events=[root])))
+    card = page.locator(".lf-margin-preview")
+    page.keyboard.press("t")
+    expect(card).to_be_visible()
+    reply = text_field(card.locator(".lf-thread-reply"))
+    reply.click()
+    write(reply, "Unsent draft words")
+    # Closing via the card's Close button is a press inside `.lf-page-thread`, so the
+    # reply session stays open while the card is put away.
+    card.locator(".lf-margin-preview-close").click()
+    expect(card).to_be_hidden()
+    # Wait for the closing fade to finish and dispose the closed card's view before
+    # the next reading arrives.
+    page.wait_for_function(
+        "() => !document.querySelector('.lf-margin-preview .lf-page-thread')"
+    )
+
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "parent": root["id"],
+            "text": "Noted — updating shortly.",
+        },
+    )
+    told(page)
+    # Wait for any continuation pass (`replyHold.finish` -> `openPageThread`) and its
+    # paint to finish before reading the absence once (`tests/AGENTS.md`, "Absences").
+    rendered(page)
+    assert card.is_hidden()

@@ -250,7 +250,7 @@ export function createMarginProjection({
   leavePageMap,
   openPageMap,
   pageMapDialogContains,
-  renderMarginThread,
+  threadCommands,
   marksFor,
   openInPanel,
 }
@@ -310,13 +310,12 @@ export function createMarginProjection({
   const card = createThreadPreview({
     inventory,
     inventoryAtom: inventoryAtom.atom,
-    marginDrawn,
     controlFor: (get, entry, options) => {
       get(optionsOpen.atom);
       get(marginDrawn);
       return openerControlFor(entry, options);
     },
-    renderMarginThread,
+    threadCommands,
     openPageThread,
     openInPanel,
     onClose: closedPreview,

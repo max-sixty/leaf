@@ -922,19 +922,17 @@ def test_regions_inside_a_bounded_pane_body_flow_within_the_body_that_scrolls(
 
 
 def test_a_release_page_is_wide_and_keeps_the_log_on_its_newest_line(browser, serve):
-    """A sidebar page of body and track: the lede starts at the page's edge and keeps
-    the reading measure, as does the status callout, every other region of the body
-    shares the body's two edges and every region of the track its content edges,
-    leaving room for focus rings inside the track, and the
-    checks table's box fills its panel. On a narrow
-    window the track stacks under the body, and the bounded log opens on its newest
-    line. Paper shows the log whole."""
+    """A sidebar dashboard of body and sticky decision track: the header and metrics span
+    the page, the body's full-width status banner and evidence share the body's edges,
+    the decision rail stays short enough not to scroll at desktop height, and the checks
+    table fills its section. On a narrow window the rail stacks under the body, and the
+    bounded log opens on its newest line. Paper shows the log whole."""
     example = named_source("live-progress")
     context = browser.new_context(viewport={"width": 1600, "height": 1000})
     page = open_page(browser, live_url(serve(example)), context=context)
-    body = ["lp-status", "lp-traffic", "lp-log"]
-    rail = ["lp-steps", "lp-checks", "lp-release"]
-    ids = [*body, *rail, "lp-checks-table", "lp-lede", "lp-current-state"]
+    body = ["lp-current-state", "lp-checks", "lp-log"]
+    rail = ["lp-rollback-region", "lp-release"]
+    ids = [*body, *rail, "lp-status", "lp-checks-table", "lp-lede"]
     boxes = f"""() => {{
       const read = Object.fromEntries({ids!r}.map(id =>
         [id, document.getElementById(id).getBoundingClientRect().toJSON()]));
@@ -950,6 +948,8 @@ def test_a_release_page_is_wide_and_keeps_the_log_on_its_newest_line(browser, se
       read.track = {{
         right: trackBox.right,
         width: trackBox.width,
+        clientHeight: track.clientHeight,
+        scrollHeight: track.scrollHeight,
         contentWidth: trackBox.width - parseFloat(trackStyle.paddingLeft)
           - parseFloat(trackStyle.paddingRight),
         contentRight: trackBox.right - parseFloat(trackStyle.paddingRight),
@@ -961,20 +961,22 @@ def test_a_release_page_is_wide_and_keeps_the_log_on_its_newest_line(browser, se
     page_box = wide["main"]
     assert page_box["width"] > 1080, "the page should take the room past the wide width"
     assert wide["lp-lede"]["left"] == pytest.approx(page_box["left"], abs=1)
-    assert wide["lp-lede"]["width"] <= 720 + 1
-    assert wide["lp-current-state"]["left"] == pytest.approx(page_box["left"], abs=1)
-    assert wide["lp-current-state"]["width"] == pytest.approx(720, abs=1)
+    assert wide["lp-status"]["left"] == pytest.approx(page_box["left"], abs=1)
+    assert wide["lp-status"]["right"] == pytest.approx(page_box["right"], abs=1)
     for track in (body, rail):
         for edge in ("left", "right"):
             assert {round(wide[i][edge]) for i in track} == {
                 round(wide[track[0]][edge])
             }
-    assert wide["lp-status"]["left"] == pytest.approx(page_box["left"], abs=1)
+    assert wide["lp-current-state"]["left"] == pytest.approx(page_box["left"], abs=1)
     assert wide["track"]["right"] == pytest.approx(page_box["right"], abs=1)
-    assert wide["lp-steps"]["right"] == pytest.approx(
+    assert wide["track"]["scrollHeight"] <= wide["track"]["clientHeight"] + 1, (
+        "the decision rail should stay compact and avoid nested scrolling on desktop"
+    )
+    assert wide["lp-rollback-region"]["right"] == pytest.approx(
         wide["track"]["contentRight"], abs=1
     )
-    assert wide["lp-log"]["right"] < wide["lp-steps"]["left"]
+    assert wide["lp-log"]["right"] < wide["lp-rollback-region"]["left"]
     assert wide["lp-checks-table"]["width"] > wide["lp-checks"]["width"] - 48
     listing = page.locator("#lp-live-log pre")
     assert listing.evaluate(
@@ -987,10 +989,10 @@ def test_a_release_page_is_wide_and_keeps_the_log_on_its_newest_line(browser, se
 
     resized(page, 560, 900)
     narrow = page.evaluate(boxes)
-    assert narrow["lp-steps"]["top"] >= narrow["lp-log"]["bottom"]
-    assert narrow["lp-checks"]["top"] >= narrow["lp-steps"]["bottom"]
+    assert narrow["lp-rollback-region"]["top"] >= narrow["lp-log"]["bottom"]
+    assert narrow["lp-release"]["top"] >= narrow["lp-rollback-region"]["bottom"]
     assert narrow["track"]["width"] == narrow["lp-log"]["width"]
-    assert narrow["lp-steps"]["width"] == narrow["track"]["contentWidth"]
+    assert narrow["lp-rollback-region"]["width"] == narrow["track"]["contentWidth"]
 
     page.emulate_media(media="print")
     assert listing.evaluate("pre => getComputedStyle(pre).maxHeight") == "none"
@@ -1461,70 +1463,67 @@ def test_monitoring_evidence_moves_without_stealing_position_or_the_summary(
     incorporated = current
     revisions = (
         (
-            (
-                "The production canary is paused at 25%. Customer checkout is healthy, but\n"
-                "        finance export is one row short and must reconcile before traffic expands."
-            ),
-            (
-                "Finance export parity now passes. The production release is expanding from\n"
-                "        the 25% canary to all checkout traffic."
-            ),
+            "Replacing stable <code>checkout-v1</code> · last observed 14:24:44",
+            "Expanding to 100% traffic · last observed 14:25:10",
         ),
         (
-            "<strong>Paused at 25%</strong>",
-            "<strong>Promoting to 100%</strong>",
+            "<strong>Paused at 25%.</strong>",
+            "<strong>Promoting to 100%.</strong>",
         ),
         (
             (
-                "Automatic promotion stopped when the finance-parity check failed. The candidate\n"
-                "        remains live for canary traffic while Ledger traces a partial-refund fixture\n"
-                "        mismatch; the exact failing producer is not yet established."
+                "Automatic promotion stopped when the finance-parity check failed "
+                "(1,998 of 1,999 expected rows — missing order <code>co_18427</code> "
+                "in <code>partially_refunded</code> state). Customer checkout is "
+                "healthy, and <code>checkout-v2</code> stays live at 25% while "
+                "<code>ledger</code> traces a partial-refund fixture mismatch; the "
+                "exact failing producer is not yet established."
             ),
             (
-                "The rebuilt export contains every expected order. Traffic is increasing\n"
-                "        while the observer keeps the release checks active."
+                "The rebuilt export contains every expected order. Traffic is increasing "
+                "while the observer keeps the release checks active."
             ),
         ),
         (
-            '<dl id="lp-k-traffic" class="lf-metric"><dt>candidate traffic</dt><dd><strong>25%</strong></dd></dl>',
-            '<dl id="lp-k-traffic" class="lf-metric"><dt>target traffic</dt><dd><strong>100%</strong></dd></dl>',
+            '<dl id="lp-k-traffic" class="lf-metric"><dt>Candidate traffic</dt><dd><strong>25%</strong> <small>paused canary</small></dd></dl>',
+            '<dl id="lp-k-traffic" class="lf-metric"><dt>Target traffic</dt><dd><strong>100%</strong> <small>expanding</small></dd></dl>',
         ),
         (
-            '<dl id="lp-k-checks" class="lf-metric"><dt>checks passing</dt><dd><strong>4 of 5</strong></dd></dl>',
-            '<dl id="lp-k-checks" class="lf-metric"><dt>checks passing</dt><dd><strong>5 of 5</strong></dd></dl>',
+            '<dl id="lp-k-checks" class="lf-metric"><dt>Checks passing</dt><dd><strong>4 of 5</strong> <small>finance parity failing</small></dd></dl>',
+            '<dl id="lp-k-checks" class="lf-metric"><dt>Checks passing</dt><dd><strong>5 of 5</strong> <small>all checks green</small></dd></dl>',
         ),
         (
-            '<li id="lp-step-checks"><small class="lf-tag danger">blocked · now</small>',
-            '<li id="lp-step-checks"><small class="lf-tag ok">done · 14:25</small>',
+            '<small class="lf-tag danger">blocked · now</small>',
+            '<small class="lf-tag ok">done · 14:25</small>',
         ),
         (
-            (
-                "<strong>Pass release checks</strong> Finance export has 1,998 of 1,999\n"
-                "            expected rows."
-            ),
-            "<strong>Pass release checks</strong> All five production checks pass.",
+            "Finance export has 1,998 of 1,999 expected rows.",
+            "All five production checks pass.",
         ),
         (
-            '<li id="lp-step-promote"><small class="lf-tag">planned</small>',
-            '<li id="lp-step-promote"><small class="lf-tag warn">active · now</small>',
+            '<li id="lp-step-promote" class="lp-step"><span class="lp-step-num">4</span><div class="lp-step-head"><strong>Expand to 100%</strong><small class="lf-tag">planned</small>',
+            '<li id="lp-step-promote" class="lp-step"><span class="lp-step-num">4</span><div class="lp-step-head"><strong>Expand to 100%</strong><small class="lf-tag warn">active · now</small>',
         ),
         (
             "Four checks pass. One blocks promotion.",
             "All five checks pass. Promotion is running.",
         ),
         (
-            '<span class="release-check-result" data-status="fail">Fail</span>',
-            '<span class="release-check-result" data-status="pass">Pass</span>',
+            '<span class="lf-tag danger release-check-result" data-status="fail">Fail</span>',
+            '<span class="lf-tag ok release-check-result" data-status="pass">Pass</span>',
         ),
         (
-            "<code>1,998</code> / <code>1,999</code> rows",
-            "<code>1,999</code> / <code>1,999</code> rows",
+            '<td align="right">1,998 rows</td>',
+            '<td align="right">1,999 rows</td>',
         ),
     )
     # The example's line wrapping is layout, not content: match each passage across
     # whatever whitespace the source wraps it with.
     for before, after in revisions:
-        pattern = r"\s+".join(map(re.escape, before.split())).replace("><", r">\s*<")
+        pattern = r"\s+".join(map(re.escape, before.split()))
+        pattern = re.sub(r">(?!$)", r"\\s*>\\s*", pattern)
+        pattern = re.sub(r">$", r"\\s*>", pattern)
+        pattern = re.sub(r"(?<!^)<", r"\\s*<", pattern)
         incorporated, count = re.subn(
             pattern, lambda _, after=after: after, incorporated, count=1
         )
@@ -1535,12 +1534,12 @@ def test_monitoring_evidence_moves_without_stealing_position_or_the_summary(
         "Pass finance parity and promote checkout-v2",
     )
     wait_for_revision(page, stamp["version"])
-    expect(page.locator("#lp-lede")).to_contain_text("expanding")
+    expect(page.locator("#lp-lede")).to_contain_text("Expanding")
     expect(page.locator("#lp-current-state")).to_contain_text("Promoting to 100%")
     expect(page.locator("#lp-k-traffic dd strong")).to_have_text("100%")
     expect(page.locator("#lp-k-checks dd strong")).to_have_text("5 of 5")
-    expect(page.locator("#lp-step-checks > small")).to_have_text("done · 14:25")
-    expect(page.locator("#lp-step-promote > small")).to_have_text("active · now")
+    expect(page.locator("#lp-step-checks small")).to_have_text("done · 14:25")
+    expect(page.locator("#lp-step-promote small")).to_have_text("active · now")
     expect(page.locator("#lp-checks-note")).to_have_text(
         "All five checks pass. Promotion is running."
     )

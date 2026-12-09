@@ -191,8 +191,8 @@ lf-playground:not([controls="toolbar"]) > .lf-playground-split {
       padding: 12px 18px;
     }
     /* Split the docked footer (Reset and Show instruction left, Submit right) outside a
-       full-height workspace; in a workspace the rail reaches the viewport foot, where a
-       bottom-left control sits under the folded floating panel leaf at desktop widths. */
+       full-height workspace; full-height workspaces keep actions clustered right, where
+       the folded leaf currently sits bottom-right over Submit (#8982). */
     @container lf-playground-rail not style(--lf-full-height: 1) {
       &
         > .lf-playground-rail

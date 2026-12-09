@@ -4,255 +4,628 @@
     <title>Release page: checkout v2 canary</title>
     <meta
       name="description"
-      content="Follow an active checkout release through its current state, rollout steps, named checks, live log, rollback evidence, release notes, and code changes."
+      content="Follow an active checkout release through its current state, named checks, rollout steps, traffic ramp, live log, rollback decision, and code changes."
     />
     <style>
-      #lp-current-state > strong {
+      #lp-header {
+        display: grid;
+        gap: var(--lf-sp-3);
+        padding-block-end: var(--lf-sp-3);
+        border-block-end: 1px solid var(--lf-rule);
+      }
+
+      .lp-title-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--lf-sp-2) var(--lf-sp-3);
+      }
+
+      .lp-title-row h1 {
+        margin-block: 0;
+      }
+
+      #lp-lede {
+        margin-block: var(--lf-sp-1) 0;
+        color: var(--lf-muted);
+      }
+
+      /* The four numbers stand in one row where the header holds them and two by two
+         where it doesn't, never three and one. */
+      #lp-status {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+
+      @media (width < 46rem) {
+        #lp-status {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      #lp-status dd small {
         display: block;
-        margin-bottom: var(--lf-sp-1);
-        font: 650 var(--lf-t-3) / 1.2 var(--lf-sans);
+        margin-block-start: 2px;
+        margin-inline-start: 0;
+        color: var(--lf-muted);
       }
 
-      #lp-release-facts {
-        margin-block: var(--lf-sp-3);
+      #lp-body {
+        display: grid;
+        gap: var(--lf-sp-4);
+        align-content: start;
+        container-type: inline-size;
       }
 
-      #lp-checks-table {
-        margin-top: var(--lf-sp-2);
-        font-size: var(--lf-t-5);
+      #lp-current-state {
+        margin: 0;
+        max-inline-size: none;
       }
 
-      /* A check's verdict stands under its name, so the table is two columns and
-         fits the rail at its narrowest. */
-      .release-check-result {
-        display: block;
-        font: 650 var(--lf-t-6) / 1.2 var(--lf-sans);
+      #lp-current-state p {
+        margin: 0;
       }
 
-      .release-check-result[data-status="pass"] {
+      #lp-current-state p + p {
+        margin-block-start: var(--lf-sp-2);
+      }
+
+      .lp-section-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--lf-sp-1) var(--lf-sp-3);
+        margin-block-end: var(--lf-sp-2);
+      }
+
+      .lp-section-head h2 {
+        margin: 0;
+      }
+
+      .lp-section-meta {
+        margin: 0;
+        color: var(--lf-muted);
+        font: var(--lf-font-small);
+      }
+
+      #lp-checks-table,
+      #lp-owners {
+        margin: 0;
+        inline-size: 100%;
+      }
+
+      #lp-checks-table td,
+      #lp-owners th[scope="row"] {
+        white-space: nowrap;
+      }
+
+      #lp-checks-table tr.check-fail {
+        background: color-mix(in oklch, var(--lf-danger-tint) 45%, transparent);
+      }
+
+      #lp-checks-table tr.check-fail th[scope="row"] {
+        box-shadow: inset 3px 0 0 var(--lf-danger);
+        padding-inline-start: var(--lf-sp-2);
+      }
+
+      #lp-checks-table tr.check-fail th,
+      #lp-checks-table tr.check-fail td {
+        border-block-color: color-mix(in oklch, var(--lf-danger) 30%, var(--lf-rule));
+      }
+
+      #lp-checks-table tr.check-fail .lf-tag.danger {
+        background: var(--lf-danger-tint);
+        border: 1px solid color-mix(in oklch, var(--lf-danger) 40%, transparent);
+      }
+
+      .lp-progress-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+        gap: var(--lf-sp-4);
+        align-items: start;
+      }
+
+      @container (width < 42rem) {
+        .lp-progress-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+
+      #lp-release-steps {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+      }
+
+      .lp-step {
+        display: grid;
+        grid-template-columns: 1.5rem minmax(0, 1fr);
+        gap: 0 var(--lf-sp-2);
+        padding-block: var(--lf-sp-2);
+        border-block-start: 1px solid var(--lf-rule);
+      }
+
+      .lp-step:first-child {
+        border-block-start: 0;
+        padding-block-start: 0;
+      }
+
+      .lp-step-num {
+        display: inline-grid;
+        place-items: center;
+        inline-size: 1.4rem;
+        block-size: 1.4rem;
+        border-radius: 999px;
+        border: 1px solid var(--lf-border);
+        font: var(--lf-font-fine);
+        font-weight: 600;
+        color: var(--lf-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .lp-step.step-done .lp-step-num {
+        border-color: var(--lf-ok);
+        background: var(--lf-ok-tint);
         color: var(--lf-ok-ink);
       }
 
-      .release-check-result[data-status="fail"] {
+      .lp-step.step-blocked .lp-step-num {
+        border-color: var(--lf-danger);
+        background: var(--lf-danger-tint);
         color: var(--lf-danger-ink);
       }
 
-      #lp-log-note,
-      #lp-checks-note {
-        margin-top: 0;
-        color: var(--lf-muted);
-        font-family: var(--lf-sans);
-        font-size: var(--lf-t-5);
+      .lp-step-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--lf-sp-1) var(--lf-sp-2);
       }
 
-      #lp-code-changes {
-        margin-top: var(--lf-sp-3);
+      .lp-step-detail {
+        grid-column: 2;
+        margin: var(--lf-sp-1) 0 0;
+        color: var(--lf-ink-2);
+        font: var(--lf-font-small);
       }
-      /* The four numbers stand in one row where the body holds them and two by two
-         where it doesn't, never three and one. */
-      #lp-status-room {
-        container-type: inline-size;
+
+      #lp-live-log {
+        --lf-bound: 16lh;
       }
-      #lp-status {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+
+      #lp-rail .layout-track {
+        display: grid;
+        gap: var(--lf-sp-3);
+        align-content: start;
       }
-      @container (width >= 40rem) {
-        #lp-status {
-          grid-template-columns: repeat(4, minmax(0, 1fr));
-        }
+
+      #lp-rollback-region {
+        padding: var(--lf-sp-3);
+        border: 1px solid var(--lf-border);
+        border-radius: var(--lf-r);
+        background: var(--lf-card);
+        --lf-block-frame: 1;
+        --lf-ground: var(--lf-card);
+      }
+
+      #lp-rollback-region h2 {
+        margin-block-start: 0;
+      }
+
+      #lp-rollback-region > p {
+        color: var(--lf-ink-2);
+      }
+
+      #lp-release-facts {
+        margin: 0;
+        padding-block: var(--lf-sp-2);
+        border-block: 1px solid var(--lf-rule);
+      }
+
+      .lp-disclosure {
+        border-block-end: 1px solid var(--lf-rule);
+        padding-block: var(--lf-sp-2);
+      }
+
+      .lp-disclosure summary {
+        cursor: pointer;
+        font-weight: 600;
+      }
+
+      .lp-disclosure ol,
+      .lp-disclosure ul {
+        margin-block: var(--lf-sp-2) 0;
+        padding-inline-start: 1.25rem;
+        display: grid;
+        gap: var(--lf-sp-1);
+      }
+
+      #lp-release-notes {
+        margin-block-end: var(--lf-sp-2);
+        border-block-start: 1px solid var(--lf-rule);
       }
     </style>
   </head>
   <body>
     <main class="layout-sidebar">
-      <header>
-        <hgroup>
-          <p>release · production · checkout-v2</p>
-          <h1>Checkout v2 release</h1>
-        </hgroup>
-        <p class="lf-lede" id="lp-lede">
-          The production canary is paused at 25%. Customer checkout is healthy, but
-          finance export is one row short and must reconcile before traffic expands.
-        </p>
-        <p id="lp-tags">
-          <span class="lf-tag warn">Paused at 25%</span>
-          <span class="lf-tag danger">Finance export failing</span>
-          <span class="lf-tag ok">Checkout healthy</span>
-        </p>
+      <header id="lp-header">
+        <div class="lp-title-row">
+          <hgroup id="lp-title">
+            <p>Production release · checkout-v2</p>
+            <h1>Checkout v2 release</h1>
+            <p id="lp-lede">
+              Replacing stable <code>checkout-v1</code> · last observed 14:24:44
+            </p>
+          </hgroup>
+          <span class="lf-tag warn">Paused at 25% canary</span>
+        </div>
+
+        <div class="layout-tiles" id="lp-status">
+          <dl id="lp-k-traffic" class="lf-metric">
+            <dt>Candidate traffic</dt>
+            <dd><strong>25%</strong> <small>paused canary</small></dd>
+          </dl>
+          <dl id="lp-k-checks" class="lf-metric">
+            <dt>Checks passing</dt>
+            <dd><strong>4 of 5</strong> <small>finance parity failing</small></dd>
+          </dl>
+          <dl id="lp-k-latency" class="lf-metric">
+            <dt>p95 latency</dt>
+            <dd><strong>184 ms</strong> <small>below 300 ms</small></dd>
+          </dl>
+          <dl id="lp-k-observed" class="lf-metric">
+            <dt>Last observation</dt>
+            <dd><strong>14:24:44</strong> <small>hold until 14:32</small></dd>
+          </dl>
+        </div>
       </header>
 
       <div id="lp-body">
-        <div id="lp-status-room">
-          <div class="layout-tiles" id="lp-status">
-            <dl id="lp-k-traffic" class="lf-metric">
-              <dt>candidate traffic</dt>
-              <dd><strong>25%</strong></dd>
-            </dl>
-            <dl id="lp-k-checks" class="lf-metric">
-              <dt>checks passing</dt>
-              <dd><strong>4 of 5</strong></dd>
-            </dl>
-            <dl id="lp-k-latency" class="lf-metric">
-              <dt>p95 latency</dt>
-              <dd><strong>184 ms</strong></dd>
-            </dl>
-            <dl id="lp-k-observed" class="lf-metric">
-              <dt>last observation</dt>
-              <dd><strong>14:24:44</strong></dd>
-            </dl>
-          </div>
-        </div>
         <aside class="lf-callout warn" id="lp-current-state">
-          <strong>Paused at 25%</strong>
           <p>
-            Automatic promotion stopped when the finance-parity check failed. The
-            candidate remains live for canary traffic while Ledger traces a
-            partial-refund fixture mismatch; the exact failing producer is not yet
-            established.
+            <strong>Paused at 25%.</strong> Automatic promotion stopped when the
+            finance-parity check failed (1,998 of 1,999 expected rows — missing order
+            <code>co_18427</code> in <code>partially_refunded</code> state). Customer
+            checkout is healthy, and <code>checkout-v2</code> stays live at 25% while
+            <code>ledger</code> traces a partial-refund fixture mismatch; the exact
+            failing producer is not yet established.
           </p>
           <p id="lp-hold-policy">
             <strong>Hold until 14:32.</strong> Escalate to Finance at 14:30; roll back
             sooner if a customer guardrail fails.
           </p>
-          <lf-group
-            id="lp-rollback-region"
-            label="Roll back now, or hold for Ledger's trace?"
-          >
-            <h3>Roll back now, or hold for Ledger's trace?</h3>
-            <lf-options id="lp-rollback">
-              <lf-option id="lp-rollback-now" label="Roll back to checkout-v1">
-                <strong>Roll back to checkout-v1</strong> Returns all traffic from
-                checkout-v2 to the stable release without repairing the missing finance
-                row.
-              </lf-option>
-              <lf-option id="lp-rollback-hold" label="Hold at 25% until 14:32">
-                <strong>Hold at 25% until 14:32</strong> Keeps canary traffic on
-                checkout-v2 while Ledger traces the partial-refund fixture.
-              </lf-option>
-            </lf-options>
-          </lf-group>
         </aside>
-        <section id="lp-traffic">
-          <h2>Candidate traffic since deploy</h2>
-          <lf-chart id="lp-traffic-chart" data-height="220">
-            <pre>
-{
-  ariaLabel: "Share of checkout traffic on checkout-v2: 5% at 7 seconds, 10% at 23 seconds, then 25% from 35 seconds through the last observation at 163 seconds",
-  marginBottom: 40,
-  x: {label: "seconds since deploy", ticks: 5},
-  y: {grid: true, label: "share of checkout traffic (%)", domain: [0, 30]},
-  marks: [
-    Plot.lineY(
-      [
-        {second: 0, share: 0},
-        {second: 7, share: 5},
-        {second: 23, share: 10},
-        {second: 35, share: 25},
-        {second: 138, share: 25},
-        {second: 158, share: 25},
-        {second: 163, share: 25},
-      ],
-      {x: "second", y: "share", curve: "step-after", stroke: "var(--lf-series-1)", strokeWidth: 2},
-    ),
-    Plot.ruleY([0]),
-  ],
-}
-</pre>
-          </lf-chart>
-        </section>
-        <section id="lp-log">
-          <h2>Run log</h2>
-          <p id="lp-log-note">
-            Example snapshot ending at 14:24:44. New events append without moving a user
-            who has scrolled back.
-          </p>
-          <lf-text-document
-            id="lp-live-log"
-            source="release-log"
-            data-bound="end"
-          ></lf-text-document>
-        </section>
-      </div>
-      <aside id="lp-rail">
-        <div class="layout-track">
-          <section id="lp-steps">
-            <h2 id="lp-steps-heading">Release steps</h2>
-            <ol id="lp-release-steps">
-              <li id="lp-step-build">
-                <small class="lf-tag ok">done · 14:18</small>
-                <strong>Build and verify the candidate</strong> Image signed and
-                provenance recorded.
-              </li>
-              <li id="lp-step-canary">
-                <small class="lf-tag ok">done · 14:22</small>
-                <strong>Deploy the 25% canary</strong> Candidate serving production
-                checkout traffic.
-              </li>
-              <li id="lp-step-checks">
-                <small class="lf-tag danger">blocked · now</small>
-                <strong>Pass release checks</strong> Finance export has 1,998 of 1,999
-                expected rows.
-              </li>
-              <li id="lp-step-promote">
-                <small class="lf-tag">planned</small> <strong>Expand to 100%</strong>
-              </li>
-              <li id="lp-step-observe">
-                <small class="lf-tag">planned</small>
-                <strong>Observe and complete</strong>
-              </li>
-            </ol>
-          </section>
-          <section id="lp-checks">
-            <h2>Checks</h2>
-            <p id="lp-checks-note">Four checks pass. One blocks promotion.</p>
+
+        <section id="lp-checks">
+          <div class="lp-section-head">
+            <h2>Release checks</h2>
+            <p class="lp-section-meta" id="lp-checks-note">
+              Four checks pass. One blocks promotion.
+            </p>
+          </div>
+          <div class="lf-scroll">
             <table id="lp-checks-table">
               <thead>
                 <tr>
                   <th>Check</th>
-                  <th>Observed / required</th>
+                  <th>Status</th>
+                  <th align="right">Observed</th>
+                  <th align="right">Required</th>
                 </tr>
               </thead>
               <tbody>
                 <tr id="lp-check-errors">
-                  <th scope="row">
-                    Error rate
-                    <span class="release-check-result" data-status="pass">Pass</span>
-                  </th>
-                  <td><code>0.08%</code> / below <code>0.50%</code></td>
+                  <th scope="row">Error rate</th>
+                  <td>
+                    <span class="lf-tag ok release-check-result" data-status="pass"
+                      >Pass</span
+                    >
+                  </td>
+                  <td align="right">0.08%</td>
+                  <td align="right">Below 0.50%</td>
                 </tr>
                 <tr id="lp-check-latency">
-                  <th scope="row">
-                    p95 latency
-                    <span class="release-check-result" data-status="pass">Pass</span>
-                  </th>
-                  <td><code>184 ms</code> / below <code>300 ms</code></td>
+                  <th scope="row">p95 latency</th>
+                  <td>
+                    <span class="lf-tag ok release-check-result" data-status="pass"
+                      >Pass</span
+                    >
+                  </td>
+                  <td align="right">184 ms</td>
+                  <td align="right">Below 300 ms</td>
                 </tr>
                 <tr id="lp-check-orders">
-                  <th scope="row">
-                    Order parity
-                    <span class="release-check-result" data-status="pass">Pass</span>
-                  </th>
-                  <td><code>2,000</code> / <code>2,000</code></td>
+                  <th scope="row">Order parity</th>
+                  <td>
+                    <span class="lf-tag ok release-check-result" data-status="pass"
+                      >Pass</span
+                    >
+                  </td>
+                  <td align="right">2,000</td>
+                  <td align="right">2,000</td>
                 </tr>
-                <tr id="lp-check-finance">
-                  <th scope="row">
-                    Finance export
-                    <span class="release-check-result" data-status="fail">Fail</span>
-                  </th>
-                  <td><code>1,998</code> / <code>1,999</code> rows</td>
+                <tr id="lp-check-finance" class="check-fail">
+                  <th scope="row">Finance export</th>
+                  <td>
+                    <span class="lf-tag danger release-check-result" data-status="fail"
+                      >Fail</span
+                    >
+                  </td>
+                  <td align="right">1,998 rows</td>
+                  <td align="right">1,999 rows</td>
                 </tr>
                 <tr id="lp-check-rollback">
-                  <th scope="row">
-                    Rollback target
-                    <span class="release-check-result" data-status="pass">Pass</span>
-                  </th>
-                  <td>3 batches / final delta 0</td>
+                  <th scope="row">Rollback target</th>
+                  <td>
+                    <span class="lf-tag ok release-check-result" data-status="pass"
+                      >Pass</span
+                    >
+                  </td>
+                  <td align="right">3 batches</td>
+                  <td align="right">Final delta 0</td>
                 </tr>
               </tbody>
             </table>
+          </div>
+        </section>
+
+        <div class="lp-progress-grid">
+          <section id="lp-steps">
+            <div class="lp-section-head">
+              <h2 id="lp-steps-heading">Release steps</h2>
+              <p class="lp-section-meta">Step 3 of 5 blocked</p>
+            </div>
+            <ol id="lp-release-steps">
+              <li id="lp-step-build" class="lp-step step-done">
+                <span class="lp-step-num">1</span>
+                <div class="lp-step-head">
+                  <strong>Build and verify the candidate</strong>
+                  <small class="lf-tag ok">done · 14:18</small>
+                </div>
+                <p class="lp-step-detail">Image signed and provenance recorded.</p>
+              </li>
+              <li id="lp-step-canary" class="lp-step step-done">
+                <span class="lp-step-num">2</span>
+                <div class="lp-step-head">
+                  <strong>Deploy the 25% canary</strong>
+                  <small class="lf-tag ok">done · 14:22</small>
+                </div>
+                <p class="lp-step-detail">
+                  Candidate serving production checkout traffic.
+                </p>
+              </li>
+              <li id="lp-step-checks" class="lp-step step-blocked">
+                <span class="lp-step-num">3</span>
+                <div class="lp-step-head">
+                  <strong>Pass release checks</strong>
+                  <small class="lf-tag danger">blocked · now</small>
+                </div>
+                <p class="lp-step-detail">
+                  Finance export has 1,998 of 1,999 expected rows.
+                </p>
+              </li>
+              <li id="lp-step-promote" class="lp-step">
+                <span class="lp-step-num">4</span>
+                <div class="lp-step-head">
+                  <strong>Expand to 100%</strong>
+                  <small class="lf-tag">planned</small>
+                </div>
+              </li>
+              <li id="lp-step-observe" class="lp-step">
+                <span class="lp-step-num">5</span>
+                <div class="lp-step-head">
+                  <strong>Observe and complete</strong>
+                  <small class="lf-tag">planned</small>
+                </div>
+              </li>
+            </ol>
           </section>
+
+          <section id="lp-traffic">
+            <div class="lp-section-head">
+              <h2>Candidate traffic since deploy</h2>
+              <p class="lp-section-meta">Held at 25% since 35s</p>
+            </div>
+            <lf-chart id="lp-traffic-chart" data-height="215">
+              <pre>
+(() => {
+  const data = [
+    { second: 0, share: 0, note: "Canary started (14:22:01)" },
+    { second: 7, share: 5, note: "Ramped to 5% (14:22:08)" },
+    { second: 23, share: 10, note: "Ramped to 10% (14:22:24)" },
+    { second: 35, share: 25, note: "Ramped to 25% (14:22:36)" },
+    { second: 138, share: 25, note: "Held at 25% (14:24:19)" },
+    { second: 158, share: 25, note: "Held at 25% (14:24:39)" },
+    { second: 163, share: 25, note: "Last observation (14:24:44)" },
+  ];
+  return {
+    ariaLabel:
+      "Share of checkout traffic on checkout-v2: 5% at 7 seconds, 10% at 23 seconds, then 25% from 35 seconds, paused at 61 seconds, through the last observation at 163 seconds",
+    marginTop: 22,
+    marginRight: 20,
+    marginBottom: 38,
+    marginLeft: 44,
+    x: {
+      label: "Seconds since deploy",
+      domain: [0, 170],
+      ticks: width &lt; 320 ? [0, 60, 120, 160] : [0, 30, 60, 90, 120, 150],
+      tickFormat: (d) => `${d}s`,
+    },
+    y: {
+      grid: true,
+      label: "Checkout traffic",
+      domain: [0, 32],
+      ticks: [0, 10, 20, 30],
+      tickFormat: (d) => `${d}%`,
+    },
+    marks: [
+      Plot.ruleY([0]),
+      Plot.ruleX([61], {
+        stroke: "var(--lf-warn)",
+        strokeDasharray: "4 3",
+        strokeWidth: 1.5,
+      }),
+      Plot.text([{ second: 61, share: 30.5, label: "Paused at 61s" }], {
+        x: "second",
+        y: "share",
+        text: "label",
+        textAnchor: "start",
+        dx: 6,
+        fill: "var(--lf-warn-ink)",
+        fontSize: 11,
+        fontWeight: 600,
+      }),
+      Plot.areaY(data, {
+        x: "second",
+        y: "share",
+        curve: "step-after",
+        fill: "var(--lf-series-1)",
+        fillOpacity: 0.14,
+      }),
+      Plot.lineY(data, {
+        x: "second",
+        y: "share",
+        curve: "step-after",
+        stroke: "var(--lf-series-1)",
+        strokeWidth: 2,
+      }),
+      Plot.dot(data, {
+        x: "second",
+        y: "share",
+        r: 3.5,
+        fill: "var(--lf-series-1)",
+        stroke: "var(--lf-paper)",
+        strokeWidth: 1.5,
+        tip: true,
+        title: (d) => `${d.second}s since deploy\n${d.share}% traffic\n${d.note}`,
+      }),
+    ],
+  };
+})()
+              </pre>
+            </lf-chart>
+          </section>
+        </div>
+
+        <section id="lp-log">
+          <div class="lp-section-head">
+            <h2>Run log</h2>
+            <p class="lp-section-meta" id="lp-log-note">
+              Snapshot ending at 14:24:44 · follows newest lines unless you scroll back
+            </p>
+          </div>
+          <lf-text-document
+            id="lp-live-log"
+            source="release-log"
+            label="release-log"
+            data-bound="end"
+          ></lf-text-document>
+        </section>
+
+        <section id="lp-release-owners">
+          <div class="lp-section-head">
+            <h2>Release owners</h2>
+            <p class="lp-section-meta">5 roles</p>
+          </div>
+          <div class="lf-scroll">
+            <table id="lp-owners">
+              <thead>
+                <tr>
+                  <th>Owner</th>
+                  <th>State</th>
+                  <th>Current work</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr id="lp-agent-deployer">
+                  <th scope="row"><code>deployer</code></th>
+                  <td><span class="lf-tag warn">waiting</span></td>
+                  <td>Holding promotion at 25% while finance parity is red.</td>
+                </tr>
+                <tr id="lp-agent-ledger">
+                  <th scope="row"><code>ledger</code></th>
+                  <td><span class="lf-tag warn">working</span></td>
+                  <td>
+                    Reconciling <code>co_18427</code> against the candidate export.
+                  </td>
+                </tr>
+                <tr id="lp-agent-finance">
+                  <th scope="row"><code>finance</code></th>
+                  <td><span class="lf-tag danger">blocked</span></td>
+                  <td>Waiting for the missing export row before signing off.</td>
+                </tr>
+                <tr id="lp-agent-observer">
+                  <th scope="row"><code>observer</code></th>
+                  <td><span class="lf-tag">idle</span></td>
+                  <td>Ready to watch the release after promotion.</td>
+                </tr>
+                <tr id="lp-agent-builder">
+                  <th scope="row"><code>builder</code></th>
+                  <td><span class="lf-tag ok">done</span></td>
+                  <td>Signed the candidate and recorded its provenance.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="lp-code-changes">
+          <div class="lp-section-head">
+            <h2>Code changes</h2>
+            <p class="lp-section-meta">2 files · +18 −4</p>
+          </div>
+          <details class="lp-disclosure" id="lp-release-notes">
+            <summary>Release notes · 3 changes</summary>
+            <ul>
+              <li>Keep partial-refund state through checkout retries.</li>
+              <li>Write refund adjustments to the finance export.</li>
+              <li>Add parity checks before production promotion.</li>
+            </ul>
+          </details>
+          <lf-diff id="lp-release-diff" source="release-patch" collapsed>
+            <lf-diff-note
+              id="lp-note-refund-export"
+              file="services/checkout/refunds.py"
+              side="new"
+              at="48"
+              >Writes partial-refund adjustments to <code>finance_export</code>;
+              <code>ledger</code> has not yet established whether this producer or a
+              downstream fixture caused the missing
+              <code>co_18427</code> row.</lf-diff-note
+            >
+          </lf-diff>
+        </section>
+      </div>
+
+      <aside id="lp-rail">
+        <div class="layout-track">
+          <lf-group id="lp-rollback-region">
+            <h2>Roll back now, or hold for Ledger’s trace?</h2>
+            <p>
+              Customer guardrails are green at 25% canary (0.08% errors, 184 ms p95),
+              while Finance export is missing order <code>co_18427</code>
+              (<code>partially_refunded</code>). Escalate to Finance at 14:30; policy
+              hold ends at 14:32 unless a customer guardrail fails sooner.
+            </p>
+            <lf-options id="lp-rollback">
+              <lf-option id="lp-rollback-now" label="Roll back to checkout-v1">
+                <small class="lf-tag warn">immediate</small>
+                <strong>Roll back to <code>checkout-v1</code></strong>
+                Returns all traffic from <code>checkout-v2</code> to the stable release
+                without repairing the missing finance row.
+              </lf-option>
+              <lf-option id="lp-rollback-hold" label="Hold at 25% until 14:32">
+                <small class="lf-tag">policy window</small>
+                <strong>Hold at 25% until 14:32</strong>
+                Keeps canary traffic on <code>checkout-v2</code> while Ledger traces the
+                partial-refund fixture.
+              </lf-option>
+            </lf-options>
+          </lf-group>
+
           <section id="lp-release">
-            <h2>Release</h2>
             <dl class="lf-facts" id="lp-release-facts">
               <dt>Environment</dt>
               <dd>Production</dd>
@@ -260,59 +633,19 @@
               <dd><code>checkout-v2</code></dd>
               <dt>Stable</dt>
               <dd><code>checkout-v1</code></dd>
-              <dt>Observed</dt>
-              <dd>14:24:44</dd>
+              <dt>Escalate</dt>
+              <dd>Finance at 14:30</dd>
+              <dt>Hold limit</dt>
+              <dd>14:32</dd>
             </dl>
-            <details id="lp-release-notes">
-              <summary>Release notes · 3 changes</summary>
-              <ul>
-                <li>Keep partial-refund state through checkout retries.</li>
-                <li>Write refund adjustments to the finance export.</li>
-                <li>Add parity checks before production promotion.</li>
-              </ul>
-            </details>
-            <details id="lp-release-owners">
-              <summary>Release owners · 5</summary>
-              <ul id="lp-owners">
-                <li id="lp-agent-deployer">
-                  <strong>deployer</strong>
-                  <span class="lf-tag">waiting</span> Holding promotion at 25% while
-                  finance parity is red.
-                </li>
-                <li id="lp-agent-ledger">
-                  <strong>ledger</strong>
-                  <span class="lf-tag">working</span> Reconciling
-                  <code>co_18427</code> against the candidate export.
-                </li>
-                <li id="lp-agent-finance">
-                  <strong>finance</strong>
-                  <span class="lf-tag warn">blocked</span> Waiting for the missing
-                  export row before signing off.
-                </li>
-                <li id="lp-agent-observer">
-                  <strong>observer</strong>
-                  <span class="lf-tag">idle</span> Ready to watch the release after
-                  promotion.
-                </li>
-                <li id="lp-agent-builder">
-                  <strong>builder</strong>
-                  <span class="lf-tag ok">done</span> Signed the candidate and recorded
-                  its provenance.
-                </li>
-              </ul>
-            </details>
 
-            <details id="lp-rollback-procedure">
+            <details class="lp-disclosure" id="lp-rollback-procedure">
               <summary>Rollback procedure · 3 steps</summary>
               <ol>
                 <li>Route new checkout sessions to <code>checkout-v1</code>.</li>
                 <li>Drain the candidate after active sessions finish.</li>
                 <li>Verify order counts and finance-export isolation.</li>
               </ol>
-            </details>
-            <details id="lp-code-changes">
-              <summary>Code changes · 2 files, +18 −4</summary>
-              <lf-diff id="lp-release-diff" source="release-patch"></lf-diff>
             </details>
           </section>
         </div>

@@ -234,7 +234,6 @@ import {
 } from "../../records/thread/thread-view.js";
 import { HeldNews } from "../../records/thread/held-news.js";
 import { dismissReply, replyIsEditing } from "../../records/thread/replies.js";
-import { IN_PANEL } from "../../records/thread/threads-in-panel.js";
 import {
   keepThreadLanding,
   showReturnTurn,
@@ -552,17 +551,13 @@ const MarginCard = Html.component({
       .attr("hidden", active === null ? "" : undefined)
       .attr("inert", fading ? "" : undefined)
       .attr("data-lf-grows", shown?.grows ? "" : undefined)
-      .onMount(
-        CardSurfaceMount({ fading, keys: h.props.keys }).pipe(Mount.map((msg) => msg)),
-      )
+      .onMount(CardSurfaceMount({ fading, keys: h.props.keys }))
       .children(
         h.div
           .key("grip")
           .class("lf-ui lf-surface-grip")
           .prop("lfPreview", DRAG_PREVIEW)
-          .onMount(
-            CardGripMount({ bounds: h.props.bounds }).pipe(Mount.map((msg) => msg)),
-          ),
+          .onMount(CardGripMount({ bounds: h.props.bounds })),
         h.div
           .key("face")
           .class("lf-margin-preview-card")
@@ -921,12 +916,9 @@ export function createThreadPreview({
       }));
     view.setOutlets({
       line: () => ({
-        head: "lf-margin-thread-controls",
-        heading: "lf-margin-thread-title",
         title,
         index: shown.index,
         count: shown.choice.items.length,
-        openInPanelDetail: `${IN_PANEL} from now on`,
       }),
       onStep: (delta) => stepPreviewThread(delta),
       onOpenInPanel: () => {

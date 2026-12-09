@@ -50,6 +50,7 @@ import {
   nextUnreadView,
 } from "./thread-head.js";
 import { NewsHeader, newsNoticeView } from "./held-news.js";
+import { IN_PANEL } from "./threads-in-panel.js";
 
 
 const isObject = (value         )                  =>
@@ -59,13 +60,9 @@ const isObject = (value         )                  =>
 // The thread's view
 // ---------------------------------------------------------------------------
 
-/** The margin card's head line (thread-card.js, `CardOutlets`, `line`): the classes of
- *  its box (`head`) and of its title (`heading`), the words of that title
- *  (messages.js, `threadHeadingWords`), the thread's position in its row (`index` of
- *  `count`), and the detail shown in Open in panel's preview. */
-
-
-
+/** The margin card's head line (thread-card.js, `CardOutlets`, `line`): the title words
+ *  (messages.js, `threadHeadingWords`) and the thread's position in its row (`index` of
+ *  `count`). */
 
 
 
@@ -333,8 +330,10 @@ export const ThreadCardView = Html.component({
               .key("line")
               .class("lf-thread-line")
               .children(
-                h.div.class(line.head).children(
-                  h.h2.class(line.heading).children(viewHeadingNodes(h, line.title)),
+                h.div.class("lf-margin-thread-controls").children(
+                  h.h2
+                    .class("lf-margin-thread-title")
+                    .children(viewHeadingNodes(h, line.title)),
                   h.span.class("lf-thread-meta-actions").children(
                     news ? headNewsView(h, news) : null,
                     nextUnreadView(
@@ -390,7 +389,9 @@ export const ThreadCardView = Html.component({
                     )
                       .key("expand")
                       .attr("data-lf-carry", "expand")
-                      .prop("lfPreview", () => ({ detail: [line.openInPanelDetail] }))
+                      .prop("lfPreview", () => ({
+                        detail: [`${IN_PANEL} from now on`],
+                      }))
                       .on("click", ThreadCardMessage.ClickedOpenInPanel()),
                     settle,
                     actionPress(

@@ -53,9 +53,7 @@ import type { CurrentLocationCause } from "../../dom/focus.js";
 import type { Command } from "../../dom/keyboard/bindings.js";
 import type { createMarginClusterViews } from "./margin-cluster-view.js";
 
-export type MarginHost = ReturnType<
-  ReturnType<typeof createMarginClusterViews>["createPage"]
->;
+export type MarginHost = ReturnType<ReturnType<typeof createMarginClusterViews>>;
 
 export function clusterMarginEntries(host: Element | null | undefined) {
   if (!host) return [];

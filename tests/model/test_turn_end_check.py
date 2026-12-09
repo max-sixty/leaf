@@ -269,6 +269,39 @@ def test_an_ask_about_a_passage_quotes_it_and_says_where_the_files_miss(
     assert "finds 'the retry budget' nowhere" in context
 
 
+def test_an_ask_quoting_a_sentence_round_a_gloss_from_the_fork_s_text_places(
+    claimed, capsys
+):
+    """The fork reads a gloss's explanation on a line of its own, apart from the
+    sentence it sits in, so the sentence's words it quotes are words the page says
+    with the explanation shut, and the ask's thread stands on them."""
+    source = claimed / "index.html"
+    source.write_text(
+        source.read_text().replace(
+            "</main>",
+            '<p id="scope">A scoped <lf-gloss>static analysis<span popover>CallDiff '
+            "is syntax-derived.</span></lf-gloss> of the orchestration file.</p></main>",
+        )
+    )
+    activate_source(claimed)
+    page = claimed.resolve()
+    hook(capsys, "UserPromptSubmit")
+    question = asked()
+    lines = question["prompt"].splitlines()
+    at = lines.index("CallDiff is syntax-derived.")
+    assert lines[at - 1 : at + 2 : 2] == [
+        "A scoped static analysis",
+        "of the orchestration file.",
+    ]
+    answer = json.loads(reply(page, "How static is it"))
+    answer["asks"][0]["passage"] = lines[at - 1]
+    [record] = take_answer("s1", json.dumps(answer), question["basis"])["wrote"]
+    assert record["anchor"]["section"] == "scope"
+    assert "Leaf's reading of the page's files finds" not in hook(
+        capsys, "PostToolBatch"
+    )
+
+
 def test_an_ask_with_listable_answers_is_a_choice_the_user_presses(claimed, capsys):
     """Where the fork's message holds a choice of the answers the agent's reply
     offered, as `threads.md` has the agent ask ("Ask for a pick"), Leaf posts it as

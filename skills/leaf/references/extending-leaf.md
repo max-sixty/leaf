@@ -78,9 +78,12 @@ and run Leaf's CSS and JS linter (container queries, layout isolation, z-index b
 `:has()` cost, focus/scroll/frame APIs, browser storage, relative time, and widget
 conventions); `package check` also flags unset tokens, and `--render` renders the widget
 in a real browser and saves a screen of each widget its worked examples draw, in a
-reading column and a workspace pane (`browser.screens`). Errors block shipping;
-findings whose code starts `css-` or `js-` name a concrete fix to apply before
-shipping; other render advice is weighed against the widget.
+reading column and a workspace pane (`browser.screens`). `package check --render` also
+presses each control its worked examples draw, typing words into fields, and fails on a
+press that throws; Leaf refuses each event a press sends, so a control that appears only
+once Leaf records a press is yours to try. Errors block shipping; findings whose code
+starts `css-` or `js-` name a concrete fix to apply before shipping; other render advice
+is weighed against the widget.
 
 ## Widget components and lifecycle
 
@@ -231,6 +234,10 @@ close.
   wrappers and set `--lf-holds-height: 1` on scrolling columns).
 - **Widget width**: set `container-type: inline-size` on the widget and adapt with
   `@container (inline-size < 30rem)` rather than viewport width queries or Layout classes.
+- **Box before drawing**: a widget that needs a box before its drawing arrives holds it
+  from its own stylesheet, on screen and only while its module is yet to draw, so the
+  box comes free once it draws or fails and paper lays it out as it stands:
+  `@media screen { html[data-lf-interactive] lf-tag:not([data-lf-rendered], [data-lf-failed], :has(> .lf-error)) { box-sizing: border-box; block-size: …; overflow: clip; } }`.
 
 ### Reading regions, sticky headers, motion, and notices
 

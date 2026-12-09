@@ -12,7 +12,6 @@ from leaf.pages.render_gate.readings import (
     _page_findings,
     _PageContext,
     arrangement_changes,
-    drawn_height_advice,
     open_widgets,
     preview_shift_advice,
     settle_at,
@@ -314,8 +313,7 @@ def _render_version_attempt(
     moves the page again, a settled holder whose mark or still-showing slot words
     disagree with the log's decision, and an SVG paint token that does not resolve to
     valid paint; and as advice, an attribute a module left on a widget that its entry
-    never declared (a file's reading sees one writer, and this is the other), a
-    drawing whose height differs from the box it showed before drawing, and a
+    never declared (a file's reading sees one writer, and this is the other), and a
     page-local `<form method="dialog">` whose controls shift their bar or sibling
     candidate controls when toggled. Then, resizing
     that loaded page through every width from 360px to 1920px (`readings.sweep`), it
@@ -359,7 +357,6 @@ def _render_version_attempt(
         visuals.append(
             evaluate_probe(page, "drawnVisuals", element_declarations(registry))
         )
-        advice.extend(drawn_height_advice(page))
         samples.extend(sweep(page, [desktop["width"]], open_tags))
         widths = sweep(page, steps, open_tags)
         samples.extend(widths)

@@ -26,14 +26,13 @@ page whose follower starts after `leaf server start` or `leaf page claim` still 
 model titles.
 The lifetime supervisor runs independently: a page writer holding the transaction
 must never prevent a stop. A failure in row publication is recorded in
-`observations.jsonl` (`row_publication_failed`) and retried on
-`detached.retry_delay`, leaving the serving process up and keeping the last
-published row until a refresh succeeds so a transient or authoring fault cannot
-take the page offline.
+`observations.jsonl` (`row_publication_failed`), once while its traceback repeats
+(`server_lifetime.note_server_fault`), and retried on `detached.retry_delay`,
+leaving the serving process up and keeping the last published row until a refresh
+succeeds so a transient or authoring fault cannot take the page offline.
 """
 
 import time
-import traceback
 from datetime import datetime
 from pathlib import Path
 
@@ -48,8 +47,8 @@ from leaf.base.page_memory import memory_of
 from leaf.base.rows import ROW, row_path
 from leaf.base.service import page_claim
 from leaf.base.state import page_key
-from leaf.log.interaction_log import note
 from leaf.serving.served_state.service import PageStateService
+from leaf.serving.server_lifetime import note_server_fault
 from leaf.source.page_inputs import page_reading
 
 
@@ -74,26 +73,23 @@ class RowPublisher:
         """Publish for this server process's lifetime, retrying failures on the
         canonical backoff ladder so row publication faults never end the server."""
         failures = 0
+        last_error = None
         while True:
             try:
                 self.refresh()
             except Exception as error:
                 failures += 1
-                note(
+                last_error = note_server_fault(
                     self.page_dir,
-                    {
-                        "source": "server",
-                        "type": "row_publication_failed",
-                        "error": type(error).__name__,
-                        "detail": "".join(traceback.format_exception(error))[
-                            -1000:
-                        ].strip(),
-                        "failures": failures,
-                    },
+                    "row_publication_failed",
+                    error,
+                    last_error,
+                    failures=failures,
                 )
                 time.sleep(retry_delay(failures))
                 continue
             failures = 0
+            last_error = None
             delay = PRESENCE_CACHE_S
             if self.transition is not None:
                 delay = min(delay, max(0.0, self.transition - time.time()))

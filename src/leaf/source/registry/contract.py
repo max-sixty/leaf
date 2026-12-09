@@ -19,7 +19,7 @@ from leaf.base.schema import (
     INPUT_BINDINGS,
     WIDGET_NAME,
 )
-from leaf.source.registry.kernel import kernel_marks, verb_writers
+from leaf.source.registry.kernel import verb_writers
 
 
 def same_state_definition(recorded, current) -> bool:
@@ -84,16 +84,13 @@ def authored_inert(
 ) -> str | None:
     """Why an occurrence's authored override of the mark `key` means nothing on its
     element, or None where it holds. A width means nothing on an element that takes
-    none of its own (`flow`, where its `flow` holds); otherwise the override
-    holds where its `authored_on` says, and the condition it fails is the reason
-    (`content`, a block in the page's flow, which `main`, `body` and `html` aren't;
-    `declared`, a tag declaring the mark). Delivery paints only an override that holds
+    none of its own (`flow`, where its `flow` holds); otherwise the override holds
+    only on a block in the page's flow, which `main`, `body` and `html` aren't
+    (`content`). Delivery paints only an override that holds
     (`revision_delivery.mark_declared`), and `page check` names the rest."""
     if key == "space" and holds_for(attrs, declaration.get("flow")):
         return "flow"
-    condition = kernel_marks()[key]["authored_on"]
-    holds = content if condition == "content" else bool(declaration.get(key))
-    return None if holds else condition
+    return None if content else "content"
 
 
 def is_element_name(name: str) -> bool:

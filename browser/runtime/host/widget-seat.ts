@@ -648,7 +648,12 @@ const SeatHostMount = Mount.makeStream(
         let boxSettled = false;
         let boxGen = 0;
         let rendered = false;
-        let hasError = false;
+        // A failure the box or its module reported stands until the box starts a new
+        // attempt (`handleBoxChanged`), not until a new reading arrives: a reading that
+        // leaves the box's props equal starts none, and a module that failed to load
+        // never draws. An input error belongs to the reading (`currentExt.inputError`).
+        let drawFailed = false;
+        const failed = () => drawFailed || currentExt.inputError !== null;
         let softFailure: HTMLDivElement | null = null;
         let emittedStatus: SeatStatus = "loading";
         let emittedSoftFailure: HTMLDivElement | null = null;
@@ -674,7 +679,7 @@ const SeatHostMount = Mount.makeStream(
 
         const publishStatus = (): boolean => {
           const nextStatus: SeatStatus =
-            softFailure || hasError
+            softFailure || failed()
               ? "failed"
               : currentExt.waitingData
                 ? "loading"
@@ -714,7 +719,7 @@ const SeatHostMount = Mount.makeStream(
           for (const complete of bridge.openHolds)
             if (!producerHolds.has(complete))
               producerHolds.set(complete, ownerConnected ? holdRendering() : null);
-          const drawing = !boxSettled && !currentExt.waitingData && !hasError;
+          const drawing = !boxSettled && !currentExt.waitingData && !failed();
           if (drawing || bridge.openHolds.size > 0) {
             if (ownerConnected) {
               if (drawing) readyHold ??= holdRendering();
@@ -727,7 +732,12 @@ const SeatHostMount = Mount.makeStream(
             release?.(activeHost.isConnected ? "settle" : "cancel");
             return;
           }
-          if (boxSettled && !hasError && !currentExt.waitingData) rendered = true;
+          if (boxSettled && !failed() && !currentExt.waitingData) {
+            rendered = true;
+            // The seat has drawn, so a failure from here on is a new one, even with
+            // the reason already reported.
+            reportedError = null;
+          }
           const flippedRendered = publishStatus();
           const ticket = activeTicket;
           activeTicket = null;
@@ -748,6 +758,9 @@ const SeatHostMount = Mount.makeStream(
           }
         };
 
+        // Report each failure once until the seat next draws: an input error is heard
+        // again with each reading that still carries it, and a retried draw can fail
+        // with the reason it failed with before.
         const reportOnce = (cause: unknown) => {
           const reason = Cause.isCause(cause) ? Cause.squash(cause) : cause;
           if (reason === reportedError) return;
@@ -758,7 +771,7 @@ const SeatHostMount = Mount.makeStream(
 
         const handleFailure = (cause: unknown) => {
           if (disposed) return;
-          hasError = true;
+          drawFailed = true;
           boxSettled = false;
           rendered = false;
           reportOnce(cause);
@@ -772,7 +785,7 @@ const SeatHostMount = Mount.makeStream(
           void afterDraw(() => {
             if (disposed || gen !== boxGen) return;
             boxSettled = true;
-            if (!hasError && !currentExt.waitingData) {
+            if (!failed() && !currentExt.waitingData) {
               void presentDocument();
               if (decl?.visual && activeHost.isConnected) layoutChanged(activeHost);
             }
@@ -782,7 +795,10 @@ const SeatHostMount = Mount.makeStream(
 
         const handleBoxChanged = (mounted: boolean) => {
           if (disposed) return;
-          if (mounted) return scheduleBoxSettle();
+          if (mounted) {
+            drawFailed = false;
+            return scheduleBoxSettle();
+          }
           boxGen++;
           boxSettled = false;
           rendered = false;
@@ -847,7 +863,7 @@ const SeatHostMount = Mount.makeStream(
                 const next = documentRuntime.registry.get(latestAtom);
                 return next !== currentExt && !next.waitingData && !next.inputError;
               },
-              isRendered: () => rendered && !softFailure && !hasError,
+              isRendered: () => rendered && !softFailure && !failed(),
             });
             placesFailure(activeHost, (box) => {
               activeHost.append(box);
@@ -946,8 +962,6 @@ const SeatHostMount = Mount.makeStream(
             latestAtom = externalAtom;
             recordPrimitives(sentPrimitives, ext.primitiveSnapshots);
             if (seenFirst) {
-              hasError = false;
-              reportedError = null;
               if (softFailure) setSoftFailure(null);
               if (decl?.visual) {
                 void afterDraw(() => {
@@ -957,10 +971,7 @@ const SeatHostMount = Mount.makeStream(
             } else {
               seenFirst = true;
             }
-            if (ext.inputError !== null) {
-              hasError = true;
-              reportOnce(ext.inputError);
-            }
+            if (ext.inputError !== null) reportOnce(ext.inputError);
             if (ext.waitingData) rendered = false;
             syncReadiness();
           }),

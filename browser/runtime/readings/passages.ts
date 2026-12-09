@@ -15,12 +15,13 @@
    The readings are intentionally different:
 
    - `says` is what the rendered page tells the user. It includes module-generated
-     words declared as part of the page. A behavior module reads
+     words declared as part of the page, and leaves out an authored popover's words,
+     which stand apart until shown (`POPOVER`). A behavior module reads
      authored or user-facing words with `says`, never raw `textContent`.
    - `wrote` is what the author placed in the version. It excludes generated runtime
      and widget words and is appropriate for version comparison.
-   - `named` is `wrote` less a popover's words, which stand apart until shown: the
-     words that name an element, as a heading names its section.
+   - `named` is `wrote` less a popover's words: the words that name an element, as a
+     heading names its section.
 
    Both are bounded by the root they are handed. `.lf-ui` says the runtime built a node
    rather than the author, and a reading rooted at the document takes that straight.
@@ -563,8 +564,12 @@ const NO_CONTEXT: ReadingContext = Object.freeze({
 // only a class or an id is settled by one match.
 const GEN = "[data-lf-gen]";
 const ISLAND = "[data-lf-markdown-words]";
-// A popover's words, such as a gloss's explanation, stand apart from the words around
-// them until shown, so they name nothing (`named`), though the author wrote them.
+// An authored popover's words, such as a gloss's explanation, stand apart from the words
+// around them until shown, so the page says none of them (`says`) and a quote runs
+// across the popover, as Python's reading of the file does (passages.py), and they name
+// nothing (`named`), though the author wrote them. A popover a module draws, as a side
+// list's tab strip is, is its own apparatus, whose declared labels the page says
+// wherever they show.
 const POPOVER = "[popover]";
 const OWN = `[${AUTHORED}]`;
 const MARKS = [UI_MARKS, GENERATED, ISLAND, POPOVER, OWN].join(", ");
@@ -675,7 +680,7 @@ function enter(
     silenced: ctx.silenced || silent,
     markedGen,
     generated,
-    popover: ctx.popover || (marked && inFrame && el.matches(POPOVER)),
+    popover: ctx.popover || (marked && inFrame && !generated && el.matches(POPOVER)),
     gen: explicitGen
       ? el
       : explicitOwn
@@ -733,16 +738,16 @@ const segmentIn = (node: Text, ctx: ReadingContext, breakBefore: boolean): Segme
   gen: ctx.gen,
   breakBefore,
 });
-// Which text each named reading keeps. `says` skips the runtime's own words and whatever
-// is silenced; `wrote` skips everything an upgrade generated, a declared label included;
-// `named`, the words that name an element, is `wrote` less a popover's (`POPOVER`), as
-// Python's name text is (passages.py, `_text`).
-// `unsilenced` is `says` with nothing silenced, for the one reader asking whether words
+// Which text each named reading keeps. `says` skips the runtime's own words, whatever
+// is silenced and an authored popover's words (`POPOVER`); `wrote` skips everything an
+// upgrade generated, a declared label included; `named`, the words that name an element,
+// is `wrote` less a popover's, as Python's name text is (passages.py, `_text`).
+// `unsilenced` skips only the runtime's own words, for the one reader asking whether words
 // the page silences are still on screen (render-checks, `retiredSlots`). Like every
 // reading its chrome is bounded at the root's frame, so chrome above that widget is not
 // its apparatus: a settled slot under a bare `.lf-ui` ancestor still shows its words.
 const READINGS = {
-  says: (ctx) => !ctx.chrome && !ctx.silenced,
+  says: (ctx) => !ctx.chrome && !ctx.silenced && !ctx.popover,
   wrote: (ctx) => !ctx.generated,
   named: (ctx) => !ctx.generated && !ctx.popover,
   unsilenced: (ctx) => !ctx.chrome,
@@ -860,7 +865,8 @@ function walk(
   // A declared tree handed in as the root reads where its host stands, its tree-local
   // facts starting over as they do when the walk crosses into it; the document starts
   // with nothing over it. A popover counts from below the root, so a heading inside
-  // one is still named by its words (`named`), as Python reads a name's own subtree.
+  // one is still named by its words (`named`), as Python reads a name's own subtree,
+  // and a gloss's card says its own words (`says`) where its preview reads them.
   const host = shadowHost(root);
   if (isElement(root))
     enterElement(root, entered ?? { ...contextAt(root, frame), popover: false });
@@ -2462,7 +2468,9 @@ export const elementReading = (
 // left out where it stands, marked with how far through the words and the outline the
 // walk had come, and a line break waiting there for a word waits past a stretch for the
 // frame's reading to carry (`flatCollected`). A stretch's walk starts in `entered`, the
-// context the walk holding it reached it in (`Mark`), which the page reads.
+// context the walk holding it reached it in (`Mark`), which the page reads; another root's
+// starts in the context the page reads it in, a popover over it included, so a part read
+// alone says what the whole says there.
 function collect(
   root: Element,
   marksPieces: boolean,
@@ -2474,8 +2482,7 @@ function collect(
   const keeps = READINGS.says;
   let breakBefore = false;
   const outline = outlineFold();
-  const start =
-    entered ?? (inPage(root) ? { ...contextAt(root, null), popover: false } : null);
+  const start = entered ?? (inPage(root) ? contextAt(root, null) : null);
   if (start)
     walk(
       root,
@@ -2525,12 +2532,12 @@ function collect(
     entered: start,
   };
 }
-// Whether two contexts open the same walk of `says` below them, which a popover's mark
-// leaves alone.
+// Whether two contexts open the same walk of `says` below them.
 const sameContext = (a: ReadingContext, b: ReadingContext) => {
   if (
     a.chrome !== b.chrome ||
     a.silenced !== b.silenced ||
+    a.popover !== b.popover ||
     a.generated !== b.generated ||
     a.gen !== b.gen ||
     a.block !== b.block ||

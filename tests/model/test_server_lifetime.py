@@ -1151,9 +1151,9 @@ def test_server_run_persistent_declines_the_claim_a_harness_session_offers(
 
 
 def test_row_publisher_retries_failures_and_logs_without_exiting(page_dir, monkeypatch):
-    """Row publication errors are recorded in `observations.jsonl` and retried on
-    `detached.retry_delay`, resetting backoff once refresh recovers, without ending
-    the serving process."""
+    """Row publication errors are recorded in `observations.jsonl`, once while
+    their traceback repeats, and retried on `detached.retry_delay`, resetting
+    backoff once refresh recovers, without ending the serving process."""
     from leaf.base import rows
     from leaf.serving import server_rows
 
@@ -1176,7 +1176,7 @@ def test_row_publisher_retries_failures_and_logs_without_exiting(page_dir, monke
 
     def fake_sleep(seconds):
         sleeps.append(seconds)
-        if len(sleeps) == 4:
+        if len(sleeps) == 5:
             raise Finished
 
     monkeypatch.setattr(publisher, "refresh", flaky_refresh)
@@ -1188,7 +1188,7 @@ def test_row_publisher_retries_failures_and_logs_without_exiting(page_dir, monke
     with pytest.raises(Finished):
         publisher.run()
 
-    assert sleeps == [1, 2, presence_model.PRESENCE_CACHE_S, 1]
+    assert sleeps == [1, 2, presence_model.PRESENCE_CACHE_S, 1, 2]
     assert rows.ROW.read(publisher.path) is not None
     logged = read_interactions(page_dir, types=("row_publication_failed",))
     assert [(row["source"], row["error"], row["failures"]) for row in logged] == [
@@ -1199,6 +1199,23 @@ def test_row_publisher_retries_failures_and_logs_without_exiting(page_dir, monke
     assert "RuntimeError: transient rpc #1" in logged[0]["detail"]
     assert "flaky_refresh" in logged[0]["detail"]
     assert "ValueError: later fault" in logged[2]["detail"]
+
+
+def test_server_fault_noted_on_a_later_retry_when_the_trace_lock_is_held(page_dir):
+    """A fault whose first record finds another writer holding the trace's lock is
+    noted on the next retry rather than treated as already noted."""
+    import fcntl
+
+    fixture_service(page_dir, available_loopback_port(), lifetime="persistent")
+    error = ValueError("persistent fault")
+    trace = page_dir / schema_model.INTERACTIONS_FILE
+    with open(trace, "ab") as held:
+        fcntl.flock(held.fileno(), fcntl.LOCK_EX)
+        last = lifetime_model.note_server_fault(page_dir, "probe_failed", error, None)
+    assert last is None
+    last = lifetime_model.note_server_fault(page_dir, "probe_failed", error, last)
+    lifetime_model.note_server_fault(page_dir, "probe_failed", error, last)
+    assert len(read_interactions(page_dir, types=("probe_failed",))) == 1
 
 
 def test_server_exit_records_reason_and_never_blocks_or_recreates_page(

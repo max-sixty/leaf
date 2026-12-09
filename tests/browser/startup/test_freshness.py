@@ -213,12 +213,12 @@ def test_a_presence_read_crossing_freshness_returns_to_the_current_lease(
     lease_path = waiter_lease_path(serve.page_dir, None)
     assert lease_path is not None
     with take_wait_lease(lease_path) as lease:
-        page = open_page(browser, url)
+        page = open_page(browser, url, init_script=COUNT_ASKS)
         runtime = page.evaluate_handle("""async () =>
           (await window.__lfCheckApi()).readApplication""")
         assert runtime.evaluate("read => read().authoritative.listening") is True
         # Let the freshness reader observe the original held lease too.
-        page.wait_for_timeout(700)
+        looked_since(page)
         crossed = []
 
         def crossing(route):

@@ -163,7 +163,7 @@ Leaf's event log, and keep view-only UI state tab-local.
 | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | User choices, ratings, moves, edits   | `verbs` in `registry.json` + `RecordAction` / `TakeBack`; draw from `h.props.state`                                                                                   |
 | Questions waiting on the user         | `awaits` in `registry.json` (puts the question on On Me)                                                                                                              |
-| Unsent text                           | `draft(ctx)` + `wireInput`                                                                                                                                            |
+| Unsent text                           | `draft(id, verb)` + `wireInput`; `RecordAction` with the draft's `attempt` sends it                                                                                   |
 | Tab-local UI view (fold, filter, tab) | `kept: ["name"]` in `defineWidget` options + `Kept.set({ id, name, scope }, value)`, `data-lf-open-key` on `<details>`, or `views` (`h.props.activeView` + `viewsOf`) |
 | Bound structured data                 | `$data.contracts` + `inputs` in `registry.json` -> declared prop directly on `h.props` (by `property` or input name)                                                  |
 | Relative ages (`"12m ago"`)           | Draw `<lf-age datetime="…">` directly; derive other time checks from `Clock` Atom                                                                                     |
@@ -175,6 +175,13 @@ Declare child-member id sets on `"markup"` or `"members"` containers with
 `record: { kind: "attribute", attr }`. For bound structured data, key projected rows
 with `.key(id)`, `data-lf-datum`, and `data-lf-identity`; `Seat` commits rendered output
 automatically.
+
+A verb whose action records words the user types declares them, as `record:
+{ kind: "body" }` or `creates.words`, and the widget keeps those words in
+`draft(id, verb)` while the user writes. Record the verb with
+`attempt: draft(id, verb).read().attempt`: Leaf sends that generation, empties the
+box while it travels, gives the words back on a refusal, and gives them back to the
+box when the user takes the action back, with no code of the widget's own.
 
 ### Coordination and server commands
 

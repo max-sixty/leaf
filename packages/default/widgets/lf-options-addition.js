@@ -1,11 +1,12 @@
 /* Compiled from lf-options-addition.ts by build/typescript.mjs; edit that file. */ /* The option the author did not list: its draft, the `add` and `choose` bound to that
  * draft generation, and the inline-Markdown markup of each `add` in force.
  *
- * The field is an editor Leaf hosts (`wireInput`, `draft`), which builds its own nodes
- * around the box, so a Mount builds it inside the cell the group's view draws
- * (`AddField`), and records the add and its pick through `RecordAction` itself: the
- * draft hears how the send went, and gives the words back to the box if the log
- * refuses it. */
+ * The field is an editor Leaf hosts (`wireInput`) on the draft Leaf keeps for `add`
+ * (`draft`), which builds its own nodes around the box, so a Mount builds it inside
+ * the cell the group's view draws (`AddField`), and records the add, as the draft's
+ * generation, and its pick through `RecordAction` itself: the draft hears how the send
+ * went, and gives the words back to the box if the log refuses it or the user takes the
+ * option back. */
 import { Component, Effect, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import { draft, pageLinks, whileConnected, wireInput } from "/runtime/widget-api.js";
 import { RecordAction } from "/runtime/effect-widget.js";
@@ -49,7 +50,7 @@ class OptionAddition {
     this.host = host;
     this.args = args;
     this.record = record;
-    this.draft = draft(`option:${host.id}`);
+    this.draft = draft(host.id, "add");
     const input = (this.input = offer("leaf-text"));
     input.name = "option";
     input.setAttribute("aria-label", ANOTHER);
@@ -74,7 +75,7 @@ class OptionAddition {
       busy: () => !this.args.canChoose,
       hasContent: (raw) => Boolean(raw.trim()),
       save: () => this.remember(),
-      send: (text, _raw, owns) => this.#submit(text, owns),
+      send: (text) => this.#submit(text),
     }));
     form.append(box);
     sync();
@@ -129,41 +130,35 @@ class OptionAddition {
     );
   }
 
-  /* The draft's attempt names the option, so a resend after reload names the same one
-   * and the log answers it as the same `add`. The pick is absolute state and needs no
-   * such identity. A refused `add` answers the draft at once: its words go back to the
-   * box while the pick behind it is still in the wire, and the door refuses that pick
-   * too, since it names no option the group holds. */
-  async #submit(text        , owns               ) {
-    await this.draft.send(owns, (attempt, payload) => {
-      const { host } = this;
-      if (!this.args.canAdd || !this.args.canChoose) return null;
-      const option = `${host.id}-option-${attempt}`;
-      const picked = new Set(this.args.multiple ? this.#draftChoice(payload) : []);
-      picked.add(option);
-      const add = Effect.runPromise(
-        this.record({
-          verb: "add",
-          detail: { option, text },
-          says: `Added “${text}”`,
-          attempt,
-        }),
-      );
-      const pick = Effect.runPromise(
-        this.record({
-          verb: "choose",
-          detail: { value: [...picked] },
-          says: `Chose “${text}”`,
-        }),
-      );
-      return add.then(async (added) =>
-        added === "admitted"
-          ? (await pick) === "admitted"
-          : added === "refused"
-            ? false
-            : null,
-      );
-    });
+  /* The generation of the draft holding the words names the option, so a resend after
+   * reload names the same one and the log answers it as the same `add`, which sends
+   * that generation: words written since stay in the box. The pick is absolute state
+   * and needs no such identity. A refused `add` answers the draft at once: its words go
+   * back to the box while the pick behind it is still in the wire, and the door refuses
+   * that pick too, since it names no option the group holds. */
+  async #submit(text        ) {
+    const generation = this.draft.read();
+    if (!generation || !this.args.canAdd || !this.args.canChoose) return;
+    const { attempt, payload } = generation;
+    const option = `${this.host.id}-option-${attempt}`;
+    const picked = new Set(this.args.multiple ? this.#draftChoice(payload) : []);
+    picked.add(option);
+    const add = Effect.runPromise(
+      this.record({
+        verb: "add",
+        detail: { option, text },
+        says: `Added “${text}”`,
+        attempt,
+      }),
+    );
+    const pick = Effect.runPromise(
+      this.record({
+        verb: "choose",
+        detail: { value: [...picked] },
+        says: `Chose “${text}”`,
+      }),
+    );
+    await Promise.all([add, pick]);
   }
 }
 

@@ -1,10 +1,11 @@
 """What a comment or reply send leaves behind: a held send yielding to later gestures
 and drafts, a refusal or an undo returning the words, and the spoken acknowledgement."""
 
+import json
 import re
 
 import pytest
-from interact_support import append_carried_log_record
+from interact_support import add_test_widget, append_carried_log_record
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -20,6 +21,7 @@ from render_cases_navigation import (
     pending_text,
 )
 from render_harness import (
+    EXAMPLE_PACKAGES,
     LONG_PAGE,
     consume_browser_errors,
     draft_control,
@@ -48,7 +50,7 @@ from render_harness import (
 
 from browser.threads import PANEL_REPLY, open_panel_thread, seed_panel_threads
 from leaf.log import event_log as events_model
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import PANEL_THREAD, text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -104,7 +106,7 @@ def test_a_draft_send_owns_the_editor_until_its_response(browser, serve):
     write(draft.locator("leaf-text"), sent)
     press_draft_control(page, "save", "draft-ops")
     expect(draft.locator(".lf-draft-face")).to_have_attribute("aria-busy", "true")
-    assert stored_draft_text(page, "edit:draft-ops") == sent
+    assert stored_draft_text(page, "widget:edit:draft-ops") == sent
     expect(draft.locator(".lf-draft-body")).to_have_text(sent)
     expect(draft).to_have_css("opacity", "1")
     expect(draft).to_have_css("cursor", "progress")
@@ -118,7 +120,7 @@ def test_a_draft_send_owns_the_editor_until_its_response(browser, serve):
 
     page.evaluate("window.releaseDraftSend()")
     expect(draft.locator(".lf-draft-face")).not_to_have_attribute("aria-busy", "true")
-    until_draft_settled(page, "edit:draft-ops")
+    until_draft_settled(page, "widget:edit:draft-ops")
     events = [
         event
         for event in events_model.read_events(serve.page_dir)
@@ -743,13 +745,13 @@ def test_a_first_answer_leaves_a_later_sends_words_masked(held_events, serve):
     held.pop(0).continue_()
     holding(page, held, 1, "the second reply send, once the first is answered")
 
-    # What a widget asks of a draft box, through the public helper surface. The boxes
-    # alone would not say this: nothing repaints one when a mask is lifted, so the
-    # offer stands unseen until some view of this thread is next built and reads it.
+    # What the draft offers a box that reads it (`loadDraft`). The boxes alone would not
+    # say this: nothing repaints one when a mask is lifted, so the offer stands unseen
+    # until some view of this thread is next built and reads it.
     offered = page.evaluate(
         """async (ctx) => {
-          const api = await window.__lfWidgetApi();
-          return api.draft(ctx).read()?.text ?? null;
+          const api = await window.__lfCheckApi();
+          return api.loadDraft(ctx)?.text ?? null;
         }""",
         f"reply:{root['id']}",
     )
@@ -1178,3 +1180,158 @@ def test_resume_writing_opens_the_shut_box_an_undo_gives_words_back_to(
     )
     expect(box).to_be_focused()
     expect(box).to_have_js_property("value", words)
+
+
+WIDGET_WORDS_PAGE = leaf_page(
+    "Widget words",
+    "<h1>Widget words</h1>"
+    '<lf-draft id="note"><pre>Saved words.</pre></lf-draft>'
+    '<lf-group id="ship"><h2>Ship it now?</h2>'
+    '<lf-options id="pick"><lf-option id="pick-a">Ship it</lf-option>'
+    '<lf-option id="pick-b">Hold it</lf-option></lf-options></lf-group>',
+)
+
+
+@pytest.mark.parametrize("widget", ["lf-draft", "lf-options"])
+def test_taking_back_a_widget_s_words_puts_them_back_in_its_box(browser, serve, widget):
+    """Undo takes back to draft the words a widget's gesture recorded, as it takes a
+    message's, to the draft Leaf keeps for the widget's verb: an `lf-draft` edit's to
+    its editor, which stays shut over the words the undo restores, as a rewrite's does,
+    and an added option's to the field it was written in, once the option's pick and
+    then the option are taken back. Resume writing goes to them."""
+    page = open_page(browser, serve(WIDGET_WORDS_PAGE))
+    words = "Words the user wrote, then took back."
+    if widget == "lf-draft":
+        page.locator("#note .lf-draft-body").click()
+        box = page.locator("#note leaf-text")
+        write(box, words)
+        with sending(page, "the edit"):
+            press_draft_control(page, "save", "note")
+        expect(box).to_have_count(0)
+        undo(page)
+        expect(page.locator("#note .lf-draft-body")).to_have_text("Saved words.")
+        expect(box).to_have_count(0)
+    else:
+        box = text_field(
+            page.locator("#pick .lf-another"), name="Another option", exact=True
+        )
+        write(box, words)
+        with sending(page, "the added option"):
+            page.keyboard.press("Enter")
+        expect(page.locator("#pick lf-option[data-lf-added]")).to_have_count(1)
+        expect(box).to_have_js_property("value", "")
+        # Out of the field, whose ⌘Z takes back its own typing.
+        page.keyboard.press("Escape")
+        undo(page)
+        undo(page)
+        expect(page.locator("#pick lf-option[data-lf-added]")).to_have_count(0)
+        expect(box).to_have_js_property("value", words)
+    assert [record["text"] for record in stored_drafts(page).values()] == [words]
+    page.locator("body").focus()
+    page.keyboard.press("g")
+    page.keyboard.press("i")
+    expect(box).to_be_focused()
+    expect(box).to_have_js_property("value", words)
+
+
+# A package's own widget whose verb declares the words it records (a body record): a
+# box kept in the draft Leaf keeps for that verb, and Save recording the verb with the
+# draft's generation. It holds no code for undo.
+NOTE_WIDGET = """\
+import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
+import { draft } from "/runtime/widget-api.js";
+import { RecordAction, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+
+const NoteBox = Mount.make(
+  "test/NoteBox",
+  { args: { id: Schema.String } },
+  (box, { id }) =>
+    Effect.gen(function* () {
+      const record = yield* RecordAction;
+      const words = draft(id, "write");
+      const field = box.querySelector("textarea");
+      field.value = words.read()?.text ?? "";
+      field.addEventListener("input", () => words.save(field.value));
+      box.querySelector("button").addEventListener("click", () => {
+        const generation = words.read();
+        if (generation)
+          void Effect.runPromise(
+            record({
+              verb: "write",
+              detail: { value: generation.text },
+              attempt: generation.attempt,
+            }),
+          );
+      });
+      const stop = words.watch((value) => (field.value = value ?? ""), {
+        input: field,
+        resume: () => ({ where: field, input: () => field }),
+      });
+      yield* Effect.addFinalizer(() => Effect.sync(stop));
+      return Component.noop;
+    }),
+);
+
+const Note = Html.component({
+  name: "Note",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div.children(
+      h.p.class("note-saved").children(String(h.props.state?.write?.value ?? "")),
+      h.div
+        .onMount(NoteBox({ id: h.props.id ?? "" }))
+        .children(
+          h.textarea.attr("aria-label", "Note"),
+          h.button.attr("type", "button").children("Save"),
+        ),
+    ),
+});
+
+export default defineWidget("lf-note", Note);
+"""
+
+
+def test_a_package_widget_that_declares_its_words_gets_them_back_on_undo(
+    browser, serve, tmp_path, monkeypatch
+):
+    """Leaf keeps a widget's words under the widget and the verb that records them, so
+    any package's widget whose verb declares its words gets them back in its box on
+    undo, and Resume writing reaches them, with no code of its own for either."""
+    monkeypatch.chdir(tmp_path)
+    package = tmp_path / ".leaf"
+    add_test_widget(package, "lf-note", upgrade=True)
+    registry_path = package / "registry.json"
+    declarations = json.loads(registry_path.read_text())
+    declarations["lf-note"] |= {
+        "content": "data",
+        "verbs": {"write": {"unit": "widget", "record": {"kind": "body"}}},
+        "example": '<lf-note id="note-example"><pre>Saved words.</pre></lf-note>',
+    }
+    registry_path.write_text(json.dumps(declarations, indent=2))
+    (package / "widgets" / "lf-note.js").write_text(NOTE_WIDGET)
+    url = serve(
+        leaf_page(
+            "Note", '<h1>Note</h1><lf-note id="note"><pre>Saved words.</pre></lf-note>'
+        ),
+        packages=(*EXAMPLE_PACKAGES, "./.leaf"),
+    )
+    page = open_page(browser, url)
+    box = page.get_by_role("textbox", name="Note")
+    words = "Words the user wrote, then took back."
+    write(box, words)
+    with sending(page, "the note"):
+        page.get_by_role("button", name="Save").click()
+    expect(page.locator("#note .note-saved")).to_have_text(words)
+    expect(box).to_have_js_property("value", "")
+    undo(page)
+    expect(page.locator("#note .note-saved")).to_have_text("Saved words.")
+    expect(box).to_have_js_property("value", words)
+    page.locator("body").focus()
+    page.keyboard.press("g")
+    page.keyboard.press("i")
+    expect(box).to_be_focused()

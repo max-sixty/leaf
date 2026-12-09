@@ -40,6 +40,7 @@ import {
   settleDraft,
   tellDraft,
   unmaskSentAttempt,
+  widgetDraft,
 } from "./drafts.js";
 import { firstEditorForContext, shownIn, watchDraft } from "./draft-editors.js";
 
@@ -133,10 +134,11 @@ const onceUnmasked = (attempt        , then            ) => {
   else then();
 };
 
-// An action the sender waits on: a widget edit, an added option. Its dispatch paints the
-// projected outcome before the delivery it returns resolves, so the words are already
-// shown in the document by the time this awaits them. The caller's own control shows
-// the wait.
+// An action the sender waits on: a rewrite, or a widget's action sending its verb's
+// draft, such as an edit or an added option (host/leaf-services.js, `RecordAction`).
+// Its dispatch paints the projected outcome before the delivery it returns resolves,
+// so the words are already shown in the document by the time this awaits them. The
+// caller's own control shows the wait.
 export async function sendDraft   (
   ctx        ,
   owns               ,
@@ -366,24 +368,27 @@ export function keepRefusedWords(attempts                   ) {
   };
 }
 
-// A package's draft: the functions above bound to one context, which the package API
-// exports in their place (widget-api.js). Its types offer none of what only Leaf's own
-// boxes pass: a reply the draft holds (`held`), and a mirror's options.
-export const draft = (ctx        ) => ({
-  read: () => loadDraft(ctx),
-  save: (text        , payload               ) => saveDraft(ctx, text, payload),
-  clear: () => clearDraft(ctx),
-  discard: () => discardDraft(ctx),
-  watch: (
-    callback                                                        ,
-    options
+// A package's draft: the words widget `widget` writes for its verb `verb`, kept where
+// Leaf names them (`widgetDraft`), with the functions above bound to them, which the
+// package API exports in their place (widget-api.js). The widget sends a generation by
+// recording the verb with its attempt (host/leaf-services.js, `RecordAction`), and
+// taking that action back gives the words the verb declares back here
+// (records/undo.js). Its types offer none of what only Leaf's own boxes pass: a reply
+// the draft holds (`held`), and a mirror's options.
+export const draft = (widget        , verb        ) => {
+  const ctx = widgetDraft(widget, verb);
+  return {
+    read: () => loadDraft(ctx),
+    save: (text        , payload               ) => saveDraft(ctx, text, payload),
+    clear: () => clearDraft(ctx),
+    discard: () => discardDraft(ctx),
+    watch: (
+      callback                                                        ,
+      options
 
 
 
-     ,
-  ) => watchDraft(ctx, callback, options),
-  send:    (
-    owns               ,
-    deliver                                                                            ,
-  ) => sendDraft(ctx, owns, deliver),
-});
+       ,
+    ) => watchDraft(ctx, callback, options),
+  };
+};

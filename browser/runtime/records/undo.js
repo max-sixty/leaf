@@ -103,7 +103,10 @@
    Taking back what the user wrote puts it to draft rather than discarding it, since no
    redo brings it back (`writtenIn`; records/draft-delivery.js, `giveBackWords`): a comment's words, and
    its drawing, go back to its passage's draft or the page's, a reply's to its thread's
-   reply box, and a rewrite's to the message's rewrite, and Resume writing goes to them.
+   reply box, a rewrite's to the message's rewrite, and a widget's action's to the
+   widget's draft for its verb, wherever the verb declares the words it records (a body
+   record or a created child's words), so any package's widget gets them back with no
+   code of its own. Resume writing goes to them.
    A comment whose thread goes with it brings the words of that thread's reply box
    along, after its own, so nothing the user wrote is left in a box that no longer
    stands. The log's answer decides the undo, so the words come back with it, in the box
@@ -169,7 +172,9 @@ import {
   replyContext,
   rewriteContext,
   threadDraft,
+  widgetDraft,
 } from "./drafts.js";
+import { declaredWords } from "../state/registry-contract.js";
 import { giveBackWords, keepDiscardsWith } from "./draft-delivery.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { threadKey } from "../state/thread/model.js";
@@ -211,7 +216,11 @@ import {                createStateAtom, readAtom } from "../base/state-atom.js"
 
 
 
-/** The fields a withdrawal reads, shared by an admitted event and a locally drawn gesture. */
+
+
+/** The fields a withdrawal reads, shared by an admitted event and a locally drawn
+ *  gesture, with the definition an action stands under (`declaredWords`), which
+ *  admission stamps and a drawn action carries from its widget's registry. */
 
 
 
@@ -362,13 +371,21 @@ function placeOf(event           )                   {
 // the reply box of the thread it opened (`under`); a reply's to its thread's reply box;
 // a rewrite's to the message's rewrite, written over the words taking it back restores.
 // A reaction that opened a thread writes no words, so it brings only that reply box's.
-// Null for a deletion, whose words come back on the message, and every other gesture
-// that wrote none.
+// A widget's action gives back the words its verb declares to the widget's draft for
+// that verb, the box they were written in. Null for a deletion, whose words come back
+// on the message, and every other gesture that wrote none.
 function writtenIn(
   event           ,
 )                                                                                {
   const text = event.text ?? "";
   switch (event.kind) {
+    case "action": {
+      const { widget, action, detail, meaning } = event;
+      const words = detail ? declaredWords({ detail, meaning }) : null;
+      return widget && action && words
+        ? { ctx: widgetDraft(widget, action), text: words }
+        : null;
+    }
     case "comment": {
       const { anchor } = event;
       const thread = threadNamed(event.id, readAtom(threadStateAtom));
@@ -493,16 +510,23 @@ export function createUndo({
   // newest gesture, which may be one another tab made since. It goes by its pending id,
   // the name the page draws it under until a reading logs it and the ledger renames
   // once the log answers (state/pending/model.js, `nameAdmitted`), as the widget's own
-  // Undo names it. None while a drag is held, since the widget draws nothing until the
-  // drag ends.
+  // Undo names it, and carries the definition its drawing stands under, as an admitted
+  // action does (`writtenIn`). None while a drag is held, since the widget draws nothing
+  // until the drag ends.
   const travelling = (get          ) => {
     if (dragHeld(get)) return null;
     const entry = get(runtimeAtoms.unresolved).findLast(
       ({ state }) => state !== "refused",
     );
-    return entry?.event.kind === "action" && applicationState.drawnLocally(entry)
-      ? { ...entry.event, id: entry.localId, ts: entry.timestamp }
-      : null;
+    if (entry?.event.kind !== "action" || !applicationState.drawnLocally(entry))
+      return null;
+    const drawn = entry.projection?.kind === "undo" ? null : entry.projection;
+    return {
+      ...entry.event,
+      id: entry.localId,
+      ts: entry.timestamp,
+      meaning: { state: drawn?.e.meaning.state },
+    };
   };
   // The discard while it is the user's newest gesture: each other gesture on the list
   // was logged by the reading the page held when it was made, or was on its way from

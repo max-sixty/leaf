@@ -101,7 +101,7 @@ export {
   stack,
   executeCommand,
 } from "./dom/keyboard/dispatch.js";
-export { draftHasContent, draftsWaiting } from "./records/drafts.js";
+export { draftHasContent, draftsWaiting, loadDraft } from "./records/drafts.js";
 export { captureDraftEditing } from "./records/draft-editors.js";
 export { focused, onCurrentLocation } from "./dom/focus.js";
 export { holdFocus } from "./dom/focus-holds.js";

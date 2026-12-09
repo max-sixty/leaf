@@ -2897,8 +2897,7 @@ def test_press_owned_native_height_flow_is_credited(browser):
 def test_press_owned_size_flow_crosses_a_shadow_boundary(browser, seated):
     """A press-owned fold inside a widget's shadow root carries the page's reading after
     the widget's host, and a control absolutely positioned in a later line of that root,
-    after the press's own rendering has ended, as a resolved thread's fold in a diff runs
-    on once the server's reading lands. A control positioned against the window isn't
+    after the press's own rendering has ended. A control positioned against the window isn't
     carried by that flow, so a script moving it by the fold's travel still fails."""
     line = "position:relative" if seated else ""
     seat = "top:0" if seated else "top:400px"

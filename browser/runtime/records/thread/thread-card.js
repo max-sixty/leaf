@@ -42,8 +42,8 @@
    whole thread does, folds and working message included (transcript.js), around them
    its head's controls and its reply box. The card owns its native root and generated
    descendants, and the container can place its reply box apart. A failed candidate is
-   restored by presenting its committed descriptor again. It owns title gesture policy,
-   outgoing fold paint and local draft repaint. Surfaces receive whole-thread geometry
+   restored by presenting its committed descriptor again. It owns title gesture policy
+   and local draft repaint. Surfaces receive whole-thread geometry
    readings rather than descendant nodes. It decides nothing by the reading's surface,
    which read tracking reports (transcript.js) and which ranks where a message's
    authored widgets stand (`threadReading`).
@@ -772,17 +772,6 @@ export class ThreadView {
     if (this.#received) this.#paint(this.#received, placing);
   }
 
-  // The seat owns placement, including while the card's outgoing pixels still fold
-  // outside its Resolved disclosure. Landing and held news read that same placement.
-  #foldedInto                            = null;
-  #retirement                          = null;
-  setFoldedInto(
-    group                           ,
-    retirement                          = null,
-  ) {
-    this.#foldedInto = group;
-    this.#retirement = retirement;
-  }
   get transcript() {
     return this.#transcript.node;
   }
@@ -793,8 +782,11 @@ export class ThreadView {
     return this.#transcript.committed();
   }
 
+  // The seat places a resolved card directly inside its Resolved disclosure. Landing
+  // and held news read that closed disclosure from the DOM parent.
   get #fold() {
-    return this.#foldedInto && !this.#foldedInto.open ? this.#foldedInto : null;
+    const group = this.node.parentElement;
+    return group?.matches(".lf-resolved-threads:not([open])") ? group : null;
   }
 
   // The last of the thread a reader can see, after which its news grows: the last
@@ -1526,8 +1518,7 @@ export class ThreadView {
   // Reopening lands in the reply on every card, even as the view keeps the pressed
   // button, wherever the thread stands its reply box and its settlement, as the
   // floating panel stands them apart. A page thread also moves into or out of its
-  // seat's Resolved disclosure (inline.js), so keep its destination in view once the
-  // departing pixels finish.
+  // seat's Resolved disclosure (inline.js), so keep its destination in view.
   #prepareThreadLanding = () => {
     const reopening = this.#model.resolved;
     const head =
@@ -1545,11 +1536,7 @@ export class ThreadView {
         this.node,
       available: () => this.node.isConnected,
     });
-    return async () => {
-      // The summary is semantically available at once, but a long departing card
-      // still puts it below the viewport. Keep this gesture's original authority
-      // while its pixels leave; a later user move still vetoes the landing.
-      await this.#retirement?.catch(() => {});
+    return () => {
       const place = this.#fold?.querySelector(":scope > summary") ?? this.node;
       const places = [place, ...apart];
       if (!mayLand() || !places.some((at) => currentLocationIn(readAtom, at)))

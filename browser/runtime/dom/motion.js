@@ -2,12 +2,7 @@
 // reading-position state appears at rest. `motion` plays nothing before
 // `data-lf-presented`, and theme transitions use the same presentation stamp.
 //
-// After presentation, a change that removes a visible unit may use a short fold
-// (`foldBlock`). The semantic state is true at the start of the fold, while the old
-// pixels collapse so the eye can follow them. Reconciliation, not the originating press,
-// owns the fold because the same change can arrive from another tab or the agent. A
-// resolved thread leaves the open-thread vocabulary at once, folds in place, then moves
-// under the resolved disclosure.
+// After presentation, a decided `lf-suggestion` slot folds away through `foldBlock`.
 //
 // Code that measures layout once a change has drawn—such as `holdUserPlace`
 // (readings/user-place.js), `#fitAnswer` (records/thread/thread-card.js), and
@@ -172,7 +167,6 @@ const COLLAPSED_BLOCK           = {
 // underlying stylesheet values. No measured box or temporary inline styles survive
 // the effect. `display` keeps an already-retired slot drawn until its pixels finish;
 // semantic retirement is still true from the first frame.
-// Clip without creating a scroller, so a folding thread's title stays sticky to its list.
 // Where intrinsic interpolation is missing (Firefox), `auto` would jump
 // discretely half way. There the effect first holds the block at `auto`, reads that
 // height and restarts from it in pixels, all before the next frame. The pixels live
@@ -181,39 +175,22 @@ const COLLAPSED_BLOCK           = {
 // drawn by an inline `display` that the effect's end or cancellation removes, whether
 // the retirement rule hides it already or only once the settlement paints; that rule
 // then hides it again.
-// When retiring also replaces adjacent UI, the container's prior allocation supplies
-// the starting room: its final composition may replace an editor with a disclosure.
-// Account for that difference in the retiring block's size, so the first
-// frame preserves the container's old size and one fold gives back the net room.
-// Unlike trailing margins, this room cannot collapse against a live neighbor's gap.
-// The caller measures only the container before composing; this owner reads the new
-// allocation, so consumers share the geometry rule.
-export function foldBlock(
-  el             ,
-  allocation                                                   = null,
-) {
+export function foldBlock(el             ) {
   if (!motionPlays()) return null;
   const ms = motionTime("--lf-motion-fold", el);
-  const adjustment = allocation
-    ? allocation.priorSize - allocation.container.getBoundingClientRect().height
-    : 0;
   const native = CSS.supports("block-size", "calc-size(auto, size)");
   const frames = (blockSize        ) => [
     { blockSize, display: "block", overflow: "clip", opacity: 1 },
     { ...COLLAPSED_BLOCK, display: "block", opacity: 0 },
   ];
-  const played = motion(
-    el,
-    frames(native ? `calc-size(auto, size + ${adjustment}px)` : "auto"),
-    ms,
-  );
+  const played = motion(el, frames(native ? "calc-size(auto, size)" : "auto"), ms);
   if (!played || native) return played;
   const drawn = getComputedStyle(el).display;
   const prior = el.style.getPropertyValue("display");
   el.style.display = drawn === "none" ? "block" : drawn;
   const release = () => el.style.setProperty("display", prior);
   played.finished.then(release, release);
-  const size = Math.max(0, parseFloat(getComputedStyle(el).blockSize) + adjustment);
+  const size = Math.max(0, parseFloat(getComputedStyle(el).blockSize));
   const effect = played.effect;
   if (effect instanceof KeyframeEffect) effect.setKeyframes(frames(`${size}px`));
   return played;

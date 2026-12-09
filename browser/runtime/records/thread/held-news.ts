@@ -6,7 +6,7 @@
    shows when a gesture takes the user to it. A hidden tab ends that reading. Returning reveals its held
    news and its first refreshed reading through the shared reading-continuity owner;
    keyboard blur alone leaves the reading protected. The ordinary message arrival
-   tint and retirement fold explain the changed layout without withholding its words.
+   tint explains the changed layout without withholding its words.
 
    A seat draws its threads in the page's flow (inline.js: a widget's seat, or a widget's
    outlet such as a diff line's), so whatever the agent adds to a thread grows the page

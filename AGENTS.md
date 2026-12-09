@@ -409,5 +409,11 @@ fix adds another branch or flag, ask first whether the approach is wrong.
   pre-commit and pytest skip, and both landing paths run it too (`tests/AGENTS.md`,
   "Selecting checks").
 - Land through a GitHub pull request (squash-merges to `main`; use `wt merge` only when
-  asked). An inherited failing check blocks nothing; Tend follows
+  asked). Tend reviews each pull request and merges one it approves if CI has passed by
+  the time it approves. If CI is still running then, Tend lands the pull request later
+  only when a bot pushed its head. Otherwise the pull request stays open, and the
+  session that opened it merges it (`gh pr merge --squash`) once Tend has approved its
+  current head and CI passes. A Tend review that comments instead of approving holds the
+  merge until its finding is fixed, or, for a change the maintainer decides, until they
+  approve. An inherited failing check blocks nothing; Tend follows
   `.claude/skills/running-tend/SKILL.md`.

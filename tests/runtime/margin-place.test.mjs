@@ -237,3 +237,61 @@ test("decideCardTransition decides both next thread and focus landing for stay, 
   });
   assert.deepEqual(yieldedNarrow, { kind: "yield", threadId: "t1" });
 });
+
+test("decideCardTransition yields a detached thread while the user is in the card or editing a reply", () => {
+  const base = {
+    prev: intentFor("e1", "t1", 0),
+    carriedByPass: false,
+    inventory: [],
+    targetThreadIds: [],
+    claimed: new Set(),
+    room: true,
+    accompaniesOnMove: () => false,
+    controlFor: readyControl(false),
+  };
+
+  assert.deepEqual(
+    decideCardTransition({
+      ...base,
+      posture: "in-card",
+      standing: { id: "t1", resolved: false },
+    }),
+    { kind: "yield", threadId: "t1" },
+  );
+  assert.deepEqual(
+    decideCardTransition({
+      ...base,
+      posture: "elsewhere",
+      standing: { id: "t1", resolved: false },
+      editing: true,
+    }),
+    { kind: "yield", threadId: "t1" },
+  );
+  assert.deepEqual(
+    decideCardTransition({
+      ...base,
+      posture: "in-card",
+      standing: { id: "t1", resolved: true },
+      editing: true,
+    }),
+    { kind: "yield", threadId: "t1" },
+  );
+  assert.deepEqual(
+    decideCardTransition({
+      ...base,
+      posture: "in-card",
+      carriedByPass: true,
+      standing: { id: "t1", resolved: true },
+      editing: true,
+    }),
+    { kind: "close", landing: "none" },
+  );
+  assert.deepEqual(
+    decideCardTransition({
+      ...base,
+      posture: "elsewhere",
+      standing: { id: "t1", resolved: false },
+    }),
+    { kind: "close", landing: "none" },
+  );
+});

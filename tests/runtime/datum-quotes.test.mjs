@@ -115,6 +115,72 @@ test("a quote naming no datum stands in the one datum its section shows", () => 
   assert.equal(twice.status, "fallback");
 });
 
+// A widget's generated view holder (`[data-lf-gen][data-lf-views]`, as a Markdown
+// document's Preview and Source tabs) draws one text twice. A quote naming no datum
+// resolves in the holder's first view even when an outer tab hides the document or Source
+// is open, falls back to the section for text only Source shows, and leaves an explicit
+// `datum: "source"` anchor intact.
+test("a quote naming no datum in a generated view holder stays on its first view", () => {
+  Object.assign(registry, { $layer: { generation: "datum-quote-generated-views" } });
+  document.body.innerHTML =
+    '<main><lf-parts id="parts" data-lf-views="parts">' +
+    '<lf-part id="part-essay" data-lf-view="" hidden="">' +
+    '<div id="essay-doc">' +
+    '<lf-tabs id="essay-doc--views" data-lf-gen="1" data-lf-views="" data-lf-view-members="lf-tab">' +
+    '<div role="tablist"></div>' +
+    '<lf-tab id="essay-doc--preview" data-lf-view="">' +
+    '<div data-lf-projection="essay-doc" data-lf-datum="preview"><p>Shared line with code.</p></div>' +
+    "</lf-tab>" +
+    '<lf-tab id="essay-doc--source" data-lf-view="" hidden="">' +
+    '<pre data-lf-projection="essay-doc" data-lf-datum="source">Shared line with `code`.\nShared line with code.</pre>' +
+    "</lf-tab>" +
+    "</lf-tabs></div></lf-part></lf-parts></main>";
+  const preview = document.querySelector('[data-lf-datum="preview"]');
+  const source = document.querySelector('[data-lf-datum="source"]');
+  const previewTab = document.querySelector("#essay-doc--preview");
+  const sourceTab = document.querySelector("#essay-doc--source");
+
+  const resolved = resolveAnchor({
+    section: "essay-doc",
+    quote: "Shared line with code.",
+  });
+  assert.equal(
+    resolved?.kind,
+    "passage",
+    "outer closed part still resolves to preview",
+  );
+  assert.equal(resolved.datumElement, preview);
+
+  // Raw Markdown syntax that matches only Source must fall back to the section instead of
+  // binding to Source and flipping the document out of Preview.
+  const rawOnly = resolveAnchor({
+    section: "essay-doc",
+    quote: "Shared line with `code`.",
+  });
+  assert.equal(rawOnly?.kind, "element");
+  assert.equal(rawOnly.status, "fallback");
+
+  // Even when Source is currently open and Preview hidden, an unnamed quote still names
+  // the primary reading rather than pinning to Source.
+  previewTab.setAttribute("hidden", "");
+  sourceTab.removeAttribute("hidden");
+  const whileOnSource = resolveAnchor({
+    section: "essay-doc",
+    quote: "Shared line with code.",
+  });
+  assert.equal(whileOnSource?.kind, "passage");
+  assert.equal(whileOnSource.datumElement, preview);
+
+  // An anchor that explicitly names `datum: "source"` still resolves to Source.
+  const explicitSource = resolveAnchor({
+    section: "essay-doc",
+    datum: "source",
+    quote: "Shared line with `code`.",
+  });
+  assert.equal(explicitSource?.kind, "passage");
+  assert.equal(explicitSource.datumElement, source);
+});
+
 // How many times `read` asks a text node outside `datum` for its words.
 /** @param {Element} datum @param {() => void} read */
 const readsOutside = (datum, read) => {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  declaredWords,
   sameStateDefinition,
   stampedState,
 } from "../../browser/runtime/state/registry-contract.js";
@@ -34,4 +35,30 @@ test("a verb's stamped state answers only the event its writer sends", () => {
     null,
   );
   assert.equal(stampedState(registry, "lf-other", { ...event, kind: "action" }), null);
+});
+
+// A package's widget, whose tag Leaf knows nothing of: the words an undo gives back
+// come from what its verbs declare, as the definition the action stands under says.
+test("an action's words are where its verb declares them, whatever the widget", () => {
+  const stands = (record, creates) => ({
+    state: { origin: "lf-notes", unit: "widget", record, creates, decides: false },
+  });
+  const detail = { value: "The body typed.", tag: "t-1", label: "A tag typed." };
+  assert.equal(
+    declaredWords({ detail, meaning: stands({ kind: "body" }, null) }),
+    "The body typed.",
+  );
+  assert.equal(
+    declaredWords({
+      detail,
+      meaning: stands(null, { child: "lf-note-tag", words: "label" }),
+    }),
+    "A tag typed.",
+  );
+  // A verb that records a value, or that no definition stands behind, declares none.
+  assert.equal(
+    declaredWords({ detail, meaning: stands({ kind: "value", attr: "value" }, null) }),
+    null,
+  );
+  assert.equal(declaredWords({ detail }), null);
 });

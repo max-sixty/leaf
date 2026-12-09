@@ -220,7 +220,9 @@ export function advanceCardIntent(
 
 /** Single decision owner for what an open margin card shows and where focus lands after a
  *  reading: stay (in place or moved to another row), advance to the next thread at the
- *  same passage/target, unfold a folded owner, yield to the floating panel, or close. */
+ *  same passage/target, unfold a folded owner, yield to the floating panel (at phone width
+ *  or when a thread leaves the margin while the user is in the card or editing a reply),
+ *  or close. */
 export function decideCardTransition({
   prev,
   posture,
@@ -229,6 +231,7 @@ export function decideCardTransition({
   targetThreadIds,
   claimed,
   standing,
+  editing = false,
   room,
   accompaniesOnMove,
   controlFor,
@@ -240,6 +243,7 @@ export function decideCardTransition({
   targetThreadIds: readonly string[];
   claimed: { readonly has: (id: string) => boolean };
   standing: { readonly id: string; readonly resolved: unknown } | null;
+  editing?: boolean;
   room: boolean;
   accompaniesOnMove: (entry: Entry) => boolean;
   controlFor: (
@@ -288,8 +292,12 @@ export function decideCardTransition({
   }
 
   const isClaimed = Boolean(standing && claimed.has(standing.id));
-  if (isClaimed || (standing && !standing.resolved))
-    return { kind: "close", landing: isClaimed ? "none" : closeLanding };
+  if (isClaimed) return { kind: "close", landing: "none" };
+  if (standing && (!standing.resolved || editing)) {
+    if (!carriedByPass && (posture === "in-card" || editing))
+      return { kind: "yield", threadId: standing.id };
+    return { kind: "close", landing: closeLanding };
+  }
 
   const advanced = advanceCardIntent(prev, inventory, targetThreadIds, claimed);
   const advancedResolved = advanced ? resolveCard(advanced, inventory, claimed) : null;

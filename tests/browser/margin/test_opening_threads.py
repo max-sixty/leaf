@@ -5,6 +5,7 @@ import re
 from time import monotonic
 
 import pytest
+from click.testing import CliRunner
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -56,7 +57,9 @@ from browser.margin import (
     put_card_away,
     seeded_thread,
 )
+from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
+from leaf.records import page_data as page_data_model
 from leaf.source import render_checks as render_checks_model
 from leaf.source.render_checks import rendered
 from leaf_dev.browser import PANEL_THREAD, text_field
@@ -593,6 +596,132 @@ def test_a_card_quotes_the_words_a_revision_rewrote_under_its_head_line(
     assert actions and quote and opening
     assert actions["y"] + actions["height"] <= quote["y"]
     assert quote["y"] + quote["height"] <= opening["y"]
+
+
+@pytest.mark.parametrize("posture", ["replying", "resolved-reply", "reading"])
+def test_a_card_in_use_survives_a_bound_file_edit_detaching_its_anchor(
+    browser, serve, posture
+):
+    """When a live edit to a bound Markdown document rewrites the quoted words a margin
+    card stands on, Leaf hands the thread to the floating panel with focus and any reply
+    in progress intact — including a reply whose thread was resolved first. Re-anchoring
+    an open thread onto the replacement words returns it to a card on Preview."""
+    url = live_url(
+        serve(
+            leaf_page(
+                "Live draft review",
+                '<h1>Review</h1><lf-text-document id="essay" source="draft" '
+                'preview="markdown" label="essay.md"></lf-text-document>',
+            )
+        )
+    )
+    original = (
+        "Opening sentence.\n\n"
+        "Keeping conversations shorter lowers cached token reads.\n\n"
+        "Closing sentence lets reads climb.\n"
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "draft", original)
+    page = open_page(browser, url)
+    resized(page, 1440, 900)
+    doc = page.locator("#essay")
+    preview_tab = doc.get_by_role("tab", name="Preview", exact=True)
+    expect(preview_tab).to_have_attribute("aria-selected", "true")
+
+    # Select a sentence inside the Markdown preview and create a comment (recording a
+    # preview datum anchor with prefix and suffix).
+    paragraph = doc.locator(
+        ".lf-text-document-preview p", has_text="Keeping conversations"
+    )
+    paragraph.click(click_count=3)
+    expect(page.locator(".lf-fab-input")).to_be_visible()
+    page.locator(".lf-fab-input").click()
+    write(page.locator(".lf-composer leaf-text"), "Tighten this sentence.")
+    with sending(page, "the comment on the markdown preview"):
+        page.keyboard.press("ControlOrMeta+Enter")
+
+    comment = [
+        event
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ][-1]
+    assert comment["anchor"]["datum"] == "preview"
+    card = page.locator(".lf-margin-preview")
+    expect(card).to_be_visible()
+    reply_box = text_field(card, name="Reply", exact=True)
+    press_visible(page, reply_box)
+    expect(card.locator("leaf-text")).to_be_focused()
+    if posture == "reading":
+        page.keyboard.press("Escape")
+        expect(card.locator(".lf-page-thread")).to_be_focused()
+    else:
+        page.keyboard.type("and then think of options for ")
+        expect(card.locator("leaf-text")).to_have_js_property(
+            "value", "and then think of options for "
+        )
+        if posture == "resolved-reply":
+            events_model.append_event(
+                serve.page_dir,
+                {
+                    "kind": "resolve",
+                    "author": "agent",
+                    "agent": "Codex",
+                    "parent": comment["id"],
+                },
+            )
+            told(page)
+            expect(card).to_be_visible()
+            expect(card.locator("leaf-text")).to_be_focused()
+
+    # An external edit replaces the quoted sentence in the bound file, detaching the
+    # thread from the margin while the user is in the card.
+    updated = original.replace(
+        "Keeping conversations shorter lowers cached token reads.",
+        "Labs made large investments to train models at longer context windows.",
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "draft", updated)
+    told(page)
+
+    panel_thread = page.locator(PANEL_THREAD)
+    expect(panel_thread).to_be_visible()
+    expect(preview_tab).to_have_attribute("aria-selected", "true")
+    if posture == "reading":
+        expect(panel_thread).to_be_focused()
+        return
+
+    panel_reply = panel_field(page)
+    expect(panel_reply).to_be_focused()
+    expect(panel_reply).to_have_js_property("value", "and then think of options for ")
+    page.keyboard.type("the next sentence")
+    expect(panel_reply).to_have_js_property(
+        "value", "and then think of options for the next sentence"
+    )
+    if posture == "resolved-reply":
+        return
+
+    # Moving the thread onto the replacement sentence returns it to Preview, never Source.
+    moved = CliRunner().invoke(
+        cli_model.cli,
+        [
+            "thread",
+            "reply",
+            str(serve.page_dir),
+            comment["id"],
+            "--section",
+            "essay",
+            "--quote",
+            "Labs made large investments to train models at longer context windows.",
+            "--text",
+            "Updated the sentence.",
+        ],
+    )
+    assert moved.exit_code == 0, moved.output
+    told(page)
+    expect(preview_tab).to_have_attribute("aria-selected", "true")
+    expect(card).to_be_visible()
+    expect(card.locator("leaf-text")).to_be_focused()
+    expect(card.locator("leaf-text")).to_have_js_property(
+        "value", "and then think of options for the next sentence"
+    )
 
 
 def test_one_information_margin_entry_does_not_raise_a_preview(browser, serve):

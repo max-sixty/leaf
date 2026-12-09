@@ -174,6 +174,7 @@ import { paintTrace } from "../../readings/target-paint.js";
 import { outlineChange } from "../../features/margin-bars.js";
 
 import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
+import { replyIsEditing } from "../../records/thread/replies.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { draftPreview, threadPreview } from "../../records/thread/messages.js";
 import { draftsAtom } from "../../records/drafts.js";
@@ -1016,6 +1017,7 @@ export function createMarginProjection({
       : transferThreadFocus || (prevOpener !== null && at === prevOpener)
         ? "on-opener"
         : "elsewhere";
+    const prevReplying = card.replying();
     const carriedByPass = carryingThreadPlace(at);
     const forcedKey = prevIntent?.forced ? prevIntent.entryKey : null;
     transferThreadFocus = false;
@@ -1210,13 +1212,18 @@ export function createMarginProjection({
         targetThreadIds: liveTarget ? threadIdsAt(readAtom, liveTarget) : [],
         claimed: readAtom(claimedThreadsAtom),
         standing: threadNamed(prevIntent.threadKey, readAtom(threadStateAtom)) ?? null,
+        editing: replyIsEditing(readAtom, prevIntent.threadKey),
         room,
         accompaniesOnMove: (entry) => !threadMarginEntry(entry)?.checkVisibility(),
         controlFor: checkControl,
       });
       switch (decision.kind) {
         case "yield":
-          postBatch = () => yieldPreview(decision.threadId);
+          postBatch = () =>
+            yieldPreview(decision.threadId, {
+              inCard: prevPosture === "in-card",
+              replying: prevReplying,
+            });
           return;
         case "close":
           postBatch = () =>
@@ -1472,14 +1479,16 @@ export function createMarginProjection({
     const heldInside = currentLocationIn(readAtom, preview) && !carryingThreadPlace(at);
     closeLayer(() => card.close(), heldInside && (() => land(button)));
   }
-  // A card a window narrowed to phone width gives its thread to where every
-  // route now opens it (`showPreview`), the floating panel, and a user in it goes along:
-  // the reply they are writing restores its editor state, caret, and undo history on mount
-  // (records/thread/replies.js), or the thread itself. A widened window gives it back
-  // (records/thread/destination.js, `returnToPage`).
-  function yieldPreview(threadId        ) {
-    const inCard = currentLocationIn(readAtom, preview);
-    const replying = card.replying();
+  // Hand the open card's thread to its non-card destination (the floating panel as last
+  // resort) when `decideCardTransition` yields it. A user in the card goes along: a reply
+  // in progress restores its editor state, caret, and undo history on mount
+  // (records/thread/replies.js), or focus lands on the thread itself. Once the page draws
+  // the thread's place again, it returns to a card (records/thread/destination.js,
+  // `returnToPage`).
+  function yieldPreview(
+    threadId        ,
+    { inCard, replying }                                        ,
+  ) {
     const intent = retainUserIntent();
     closePreview(() => {});
     void openPageThread(threadId, {

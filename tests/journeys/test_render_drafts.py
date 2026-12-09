@@ -77,7 +77,7 @@ def test_one_draft_edit_is_what_every_tab_of_the_page_shows(browser, serve, one_
     # The body the other tab is left looking at is the log's, which is what closing the
     # box in front of it was for: lf-draft holds its drawing while an editor is open.
     expect(second_draft.locator(".lf-draft-body")).to_have_text(edited)
-    assert stored_draft_settled(second, "edit:draft-ops")
+    assert stored_draft_settled(second, "widget:edit:draft-ops")
 
     # A second edit, with only the first tab's box open. The words arriving here are
     # the fact to consume before reading an absence: the drafts read carrying them is
@@ -85,13 +85,13 @@ def test_one_draft_edit_is_what_every_tab_of_the_page_shows(browser, serve, one_
     discarded = "This tab discards these words."
     first_draft.locator(".lf-draft-body").dblclick()
     write(first_draft.locator("leaf-text"), discarded)
-    heard_draft(second, "edit:draft-ops", discarded)
+    heard_draft(second, "widget:edit:draft-ops", discarded)
     assert second_draft.locator("leaf-text").count() == 0, (
         "the second tab opened an editor for a keystroke nobody made there"
     )
     cancel_draft(first)
-    until_draft_settled(second, "edit:draft-ops")
-    heard_draft(second, "edit:draft-ops", None)
+    until_draft_settled(second, "widget:edit:draft-ops")
+    heard_draft(second, "widget:edit:draft-ops", None)
     second_draft.locator(".lf-draft-body").dblclick()
     expect(second_draft.locator("leaf-text")).to_have_js_property("value", edited)
 
@@ -278,7 +278,7 @@ def test_an_empty_draft_survives_reload_and_a_live_revision(browser, serve):
     draft = page.locator("#draft-ops")
     draft.locator(".lf-draft-body").dblclick()
     write(draft.locator("leaf-text"), "")
-    assert stored_draft_text(page, "edit:draft-ops") == ""
+    assert stored_draft_text(page, "widget:edit:draft-ops") == ""
 
     d = serve.page_dir
     stamp_page(d, JOURNEY_V2, "v2")
@@ -314,12 +314,12 @@ def test_an_empty_draft_survives_reload_and_a_live_revision(browser, serve):
     expect(draft.locator(".lf-draft-face")).to_have_attribute("aria-busy", "true")
     expect(draft.locator("leaf-text")).to_have_count(0)
     expect(draft.locator(".lf-draft-body")).to_have_text("")
-    assert stored_draft_text(page, "edit:draft-ops") == ""
+    assert stored_draft_text(page, "widget:edit:draft-ops") == ""
 
     page.evaluate("window.lfFailDraft = false")
     wait_for_revision(page, 2)
     expect(page.locator("#draft-ops .lf-draft-body")).to_have_text("")
-    until_draft_settled(page, "edit:draft-ops")
+    until_draft_settled(page, "widget:edit:draft-ops")
     events = [e for e in events_model.read_events(d) if e["kind"] == "action"]
     assert events[-1]["action"] == "edit"
     assert events[-1]["detail"] == {"value": ""}

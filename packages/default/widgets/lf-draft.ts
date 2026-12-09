@@ -100,8 +100,13 @@ const DraftMessage = UiSchema.TaggedEnum({
   KeptTools: {},
   PointedAtTools: {},
   LeftTools: {},
-  // The words the user saves, as the prose will read them.
-  StartedSave: { text: Schema.String, named: Schema.optional(Schema.String) },
+  // The words the user saves, as the prose will read them, and the generation of the
+  // draft that holds them (`attempt`), which the save sends.
+  StartedSave: {
+    text: Schema.String,
+    named: Schema.optional(Schema.String),
+    attempt: Schema.optional(Schema.String),
+  },
   CompletedSave: {},
   RefusedSave: {},
 });
@@ -114,8 +119,6 @@ const readingOf = (state: WidgetState | undefined) => {
     throw new Error("A draft reading must contain its Markdown text");
   return { saved: edit.value, available: edit.available };
 };
-
-const draftKeyOf = (id: string | undefined) => `edit:${id ?? ""}`;
 
 const hostOf = (node: Element) => {
   const host = node.closest("lf-draft");
@@ -167,7 +170,7 @@ const PaintBody = Mount.makeStream(
 type EditArgs = {
   saved: string;
   available: boolean;
-  draft: string;
+  id: string;
   instanceKey: string;
   editing: boolean;
   submitted: string | null;
@@ -216,7 +219,7 @@ class DraftEditing {
     this.#tools = tools;
     // The unsent edit. Deleting every character is an unsent edit too, so only a
     // missing record means none is pending.
-    this.#edit = draft(args.draft);
+    this.#edit = draft(args.id, "edit");
     this.#arming = restArming(() => this.#tools, {
       point: () => send(DraftMessage.PointedAtTools()),
       arm: () => this.#keepTools(),
@@ -489,7 +492,14 @@ class DraftEditing {
     const { saved } = this.#args;
     const text = editor.value;
     if (text === saved) return this.#close(true);
-    this.#send(DraftMessage.StartedSave({ text, named: this.#named() }));
+    const attempt = this.#edit.read()?.attempt;
+    this.#send(
+      DraftMessage.StartedSave({
+        text,
+        named: this.#named(),
+        ...(attempt && { attempt }),
+      }),
+    );
     this.#close(false);
   }
 }
@@ -511,7 +521,7 @@ const EditDraft = Mount.makeStream(
     args: {
       saved: Schema.String,
       available: Schema.Boolean,
-      draft: Schema.String,
+      id: Schema.String,
       instanceKey: Schema.String,
       editing: Schema.Boolean,
       submitted: Schema.NullOr(Schema.String),
@@ -618,7 +628,7 @@ export const Draft = Html.component({
   // the first `text` the draft holds is already theirs.
   init: ($) => ({
     editing: false,
-    held: draft(draftKeyOf($.props.id)).read()?.text ?? null,
+    held: draft($.props.id ?? "", "edit").read()?.text ?? null,
     submitted: null,
     failed: false,
     typing: false,
@@ -651,13 +661,13 @@ export const Draft = Html.component({
     KeptTools: ($) => $.evolve({ typing: false, pointed: false }),
     PointedAtTools: ($) => $.evolve({ pointed: true }),
     LeftTools: ($) => $.evolve({ pointed: false }),
-    StartedSave: ($, { text, named }) =>
+    StartedSave: ($, { text, named, attempt }) =>
       $.evolve({ submitted: text, failed: false }).run(
         RecordAction.make({
-          draft: draftKeyOf($.props.id),
           verb: "edit",
           detail: { value: text },
           says: `Edited ${named ?? "the draft"}`,
+          ...(attempt && { attempt }),
         }).pipe(
           Command.map((delivery) =>
             delivery === "refused"
@@ -682,7 +692,6 @@ export const Draft = Html.component({
     if (h.props.exhibit) return h.div.class("lf-draft-face").children(body);
     const { editing, submitted, failed, typing, pointed } = model;
     const id = h.props.id ?? "";
-    const draftKey = draftKeyOf(id);
     const instanceKey = `${h.props.scope ?? "page"}:${id}`;
     return h.div
       .class("lf-draft-face")
@@ -695,7 +704,7 @@ export const Draft = Html.component({
           EditDraft({
             saved,
             available,
-            draft: draftKey,
+            id,
             instanceKey,
             editing,
             submitted,

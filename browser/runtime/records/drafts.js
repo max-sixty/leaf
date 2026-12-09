@@ -9,7 +9,8 @@
    - each thread reply;
    - the selection composer, including its anchor, mode and drawing;
    - a thread's first message and replies;
-   - an `lf-draft` edit.
+   - the words a widget's verb will record, such as an `lf-draft` edit or an option
+     written into `lf-options` (`widgetDraft`).
 
    Companion single-owner modules:
 
@@ -647,7 +648,8 @@ function heardWrite(
 // - `reply`: a thread's reply box, under the thread's key (`threadKey`, a first
 //   message's attempt until the log names the thread);
 // - `rewrite`: a rewrite of a message, under that message's id (thread/message-edit.js).
-// Any other draft, such as a widget's edit, is a value rather than a message.
+// Any other draft is a value rather than a message: the words a widget's verb will
+// record (`widgetDraft`).
 const PREFIX                            = {
   page: "page:",
   comment: "composer:",
@@ -659,6 +661,13 @@ export const isSavedPageDraft = (ctx        ) => ctx.startsWith(PREFIX.page);
 export const commentContext = (key        ) => PREFIX.comment + key;
 export const replyContext = (key        ) => PREFIX.reply + key;
 export const rewriteContext = (id        ) => PREFIX.rewrite + id;
+// The words a widget's verb will record, while the user writes them, are kept under
+// the widget's id and the verb, named here rather than by the widget, so taking the
+// action back can give its words back to the box they were written in
+// (records/undo.js, `writtenIn`). The prefix keeps a verb named like a message part,
+// such as `reply`, out of the message drafts; a verb name holds no colon, so the
+// context names one widget and verb.
+export const widgetDraft = (widget        , verb        ) => `widget:${verb}:${widget}`;
 
 
 

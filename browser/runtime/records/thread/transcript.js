@@ -439,7 +439,6 @@ const MessageBody = Mount.make(
         failure: Schema.NullOr(Schema.String),
       }),
       holds: Schema.NullOr(NodesSchema),
-      take: Schema.Number,
     },
   },
   (body             , _args, changes) => {
@@ -767,7 +766,6 @@ function messageView(
         holds: row.editor
           ? [row.editor.node, ...(row.editor.drawing ? [row.editor.drawing] : [])]
           : null,
-        take: 0,
       }),
     )
     .children(

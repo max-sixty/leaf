@@ -813,12 +813,6 @@ export class ThreadView {
     return this.node.querySelector(THREAD_SAY_ROW);
   }
 
-  ownsMessage(id        ) {
-    return (
-      this.#model.id === id || this.#model.messages.some((message) => message.id === id)
-    );
-  }
-
   // HeldNews compares readings; this owner decides whether their changed regions
   // would move visible words. Existing-message changes retain the hold. A pinned reply
   // can absorb growth at the thread's end, but cannot absorb changes above it or

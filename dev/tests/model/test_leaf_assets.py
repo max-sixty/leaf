@@ -105,7 +105,7 @@ def test_a_publication_keeps_what_others_published_since_its_pin(tmp_path, monke
         monkeypatch.setattr(leaf_assets, "README", source / "README.md")
         staging = tmp_path / f"staging-{name}"
         staging.mkdir()
-        checkout = leaf_assets.stage(directory, files, staging)
+        checkout = leaf_assets.stage({directory: files}, staging)
         publisher(checkout)
         return checkout
 

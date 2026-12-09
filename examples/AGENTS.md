@@ -15,8 +15,8 @@ own sentences around the gestures it shares with other pages
 
 When a change adds or removes an example or changes its first screen, run
 `uv run --frozen leaf-dev site previews` once the examples are ready, and again after a
-later merge or fix that changes a first screen; `uv run leaf-dev site demo` does the
-same for the README's recording and the site's card.
+later merge or fix that changes a first screen. The command also re-records the
+README's demo and the site's card; `uv run leaf-dev site demo` re-records only those.
 
 ## Fixtures and the corpus
 

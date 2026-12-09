@@ -117,9 +117,13 @@ def _words(artifact: RevisionArtifact) -> dict:
                 ):
                     child.extract()
         # A popover's words, such as a gloss's explanation, count as collapsed: the
-        # reading of everything takes them as plain words of the block holding them.
-        for element in () if arrival else document.tree.select("[popover]"):
-            del element.attrs["popover"]
+        # reading of everything moves each popover out of its sentence into a block of
+        # its own, so its words count as a block and the sentence's as it shows them.
+        body = None if arrival else document.tree.select_one("body")
+        while body and (popover := document.tree.select_one("[popover]")):
+            del popover.attrs["popover"]
+            body.append(popover)
+            popover.wrap(turbohtml.Element("div"))
         reading = page_passages(document, artifact.registry)
         cuts = [0, *(cut + 1 for cut in sorted(reading.breaks)), len(reading.text) + 1]
         counts = [len(reading.text[a : b - 1].split()) for a, b in pairwise(cuts)]

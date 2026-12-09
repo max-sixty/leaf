@@ -551,11 +551,8 @@ export function createAnnotationInventory({
     };
   }
 
-  function marginThreadItem(thread: ThreadRecord): string;
-  function marginThreadItem(thread: ThreadRecord | null | undefined): string | null;
-  function marginThreadItem(thread: ThreadRecord | null | undefined) {
-    return thread ? `comment:${threadKey(thread)}` : null;
-  }
+  const marginThreadItem = (thread: ThreadRecord): string =>
+    `comment:${threadKey(thread)}`;
 
   let entries: readonly InventoryEntry[] = Object.freeze([]);
   // Each entry by its key, with the group it was made from.
@@ -1111,7 +1108,6 @@ export function createAnnotationInventory({
     sourceItem,
     workflowReceipt,
     targetPath,
-    threadItem: marginThreadItem,
     threadIdsAt,
     activate: (item: AnnotationItem, route?: { travel?: boolean }) =>
       sourceItem(item)?.activate(route),

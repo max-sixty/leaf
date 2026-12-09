@@ -37,7 +37,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
-import { defineTestWidget } from "./test-widgets.mjs";
+import { defineTestWidget, registerTestWidgetSource } from "./test-widgets.mjs";
 import { leafServices } from "/runtime/host/leaf-services.js";
 import { mounted, setMounted } from "/runtime/host/mounted.js";
 import { draft } from "/runtime/records/draft-delivery.js";
@@ -47,6 +47,7 @@ import { freshKey, mountTree, walkSource } from "/runtime/readings/authored-tree
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   applicationState,
+  readApplicationPresentation,
   whenApplicationPresented,
 } from "/runtime/state/semantic-state.js";
 import { readKeptMembers, tabStore } from "/runtime/state/tab-store.js";
@@ -123,7 +124,8 @@ function capturedDocument() {
   };
 }
 
-/** Register `tag` in Leaf's registry and define `component` for single-tree `Seat`. */
+/** Register `tag` in Leaf's registry and define `component` for single-tree `Seat`, or
+ *  serve `component` as the module's source where it is a string. */
 function registerWidget(tag, component, { decl = {}, options = {} } = {}) {
   registrySnapshot.$modules[tag] = `widgets/${tag}.js`;
   registrySnapshot[tag] = decl;
@@ -133,7 +135,8 @@ function registerWidget(tag, component, { decl = {}, options = {} } = {}) {
     );
   }
   adoptRegistry(snapshotRegistry());
-  defineTestWidget(tag, component, options);
+  if (typeof component === "string") registerTestWidgetSource(tag, component);
+  else defineTestWidget(tag, component, options);
   return tag;
 }
 
@@ -673,6 +676,41 @@ test("a widget whose view or update fails keeps its authored children beside .lf
   }
 });
 
+test("a widget whose module fails to load stays failed, reported once, and leaves the page presented as its reading changes", async () => {
+  // It declares a verb, so its reading holds its state and a state arriving changes it.
+  const tag = registerWidget(
+    `lf-effect-${++tags}`,
+    'throw new Error("module failed to load");',
+    { decl: { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } } },
+  );
+  const id = `unloadable-${tags}`;
+  const errors = [];
+  const mountedTree = mountMarkup(`<${tag} id="${id}"><p>authored</p></${tag}>`, {
+    onError: (/** @type {Event} */ event) => {
+      errors.push(/** @type {ErrorEvent} */ (event).error);
+      event.stopPropagation();
+    },
+  });
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const el = mountedTree.host.querySelector(tag);
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+
+    // A new reading lets a failed draw try again, but a module that failed to load stays
+    // failed, so the seat keeps its failure and holds none of the page's presentation.
+    pushWidgetState({ [id]: "ship" });
+    await settled();
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.deepEqual(readApplicationPresentation().pending, []);
+    assert.equal(el.querySelector("p")?.textContent, "authored");
+    assert.equal(errors.length, 1);
+    assert.match(String(errors[0]), /module failed to load/);
+  } finally {
+    mountedTree.close();
+  }
+});
+
 // A widget whose shared `reads` atom throws as it is first read.
 const BrokenReading = Html.component({
   name: "BrokenReading",
@@ -1014,6 +1052,75 @@ test("a failure its drawing reported goes with the next draw a set starts", asyn
     assert.equal(el.querySelectorAll(".lf-error").length, 1);
   } finally {
     mountedTree.host.removeEventListener("error", onError);
+    mountedTree.close();
+  }
+});
+
+// A widget whose view throws the one `CANNOT_DRAW` on the value "bad", so every failure
+// has the same reason, and draws any other value.
+const CANNOT_DRAW = new Error("cannot draw bad");
+const Picky = Html.component({
+  name: "Picky",
+  props: Schema.Struct({
+    ...widgetProps,
+    value: Schema.optional(Schema.String),
+  }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) => {
+    if (h.props.value === "bad") throw CANNOT_DRAW;
+    return h.output.children(h.props.value ?? "");
+  },
+});
+
+test("a widget whose draw fails stays failed when its data returns unchanged, and reports the same failure again once it has drawn", async () => {
+  const tag = registerWidget(`lf-effect-${++tags}`, Picky, {
+    decl: {
+      inputs: {
+        data: { source: "source", property: "value", contract: "json/v1" },
+      },
+    },
+  });
+  const src = `picky-${tags}`;
+  await pushData({ [src]: "bad" });
+  const errors = [];
+  const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`, {
+    onError: (/** @type {Event} */ event) => {
+      errors.push(/** @type {ErrorEvent} */ (event).error);
+      event.stopPropagation();
+    },
+  });
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const el = mountedTree.host.querySelector(tag);
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.equal(errors.length, 1);
+
+    // The same value in a new revision is a new reading for the seat, but the box's
+    // props are equal, so the box draws nothing new: the seat stays failed and holds
+    // none of the page's presentation. Not awaited, since a held presentation would
+    // hold the delivery too.
+    void pushData({ [src]: "bad" });
+    await settled();
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.deepEqual(readApplicationPresentation().pending, []);
+    assert.equal(errors.length, 1);
+
+    // Once the widget has drawn, failing with the same reason is a new failure.
+    await pushData({ [src]: "good" });
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(el.hasAttribute("data-lf-rendered"), true);
+    await pushData({ [src]: "bad" });
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.equal(errors.length, 2);
+  } finally {
     mountedTree.close();
   }
 });

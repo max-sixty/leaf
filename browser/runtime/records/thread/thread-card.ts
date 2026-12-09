@@ -594,6 +594,9 @@ export type ThreadOutlets = {
 };
 type CardOutlets = {
   line?: () => HeadLine;
+  onStep?: (delta: -1 | 1) => void;
+  onOpenInPanel?: () => void;
+  onDismiss?: () => void;
   endNewsMoves?: () => boolean;
   standsAtEnd?: () => boolean;
 };
@@ -654,7 +657,8 @@ export class ThreadView {
   // The thread's view, drawn in its node (thread-view.js), from what the transcript last
   // gave it and the rest of what this view last set.
   #view: ChromeView | null = null;
-  #propsAtom: Atom.Writable<ThreadCardProps> | null = null;
+  #embedded: { committed: () => Promise<void> } | null = null;
+  #propsAtom: Atom.Writable<ThreadCardProps>;
   #transcriptProps: TranscriptProps;
   #viewProps: Omit<ThreadCardProps, "transcript"> | null = null;
   #received: ThreadViewModel | null = null;
@@ -698,7 +702,12 @@ export class ThreadView {
     reopen: () => this.#settle(true),
   };
 
-  constructor(commands: ThreadCommands, model: ThreadViewModel) {
+  constructor(
+    commands: ThreadCommands,
+    model: ThreadViewModel,
+    options: { embedded?: { committed: () => Promise<void> } } = {},
+  ) {
+    this.#embedded = options.embedded ?? null;
     this.#latest = model;
     this.#quoted = createStateAtom(model.source);
     this.#commands = commands;
@@ -736,11 +745,14 @@ export class ThreadView {
       },
     });
     this.#transcriptProps = this.#transcript.props;
-    this.node.tabIndex = -1;
-    this.node.classList.add("lf-page-thread", "lf-ring-overlay", "lf-ui");
-    this.node.dataset.lfRuntime = ""; // readings/passages.js, leafSurface
-    generatedElement(this.node);
-    this.node.dataset.lfOffer = "";
+    this.#propsAtom = Atom.make(this.#props());
+    if (!this.#embedded) {
+      this.node.tabIndex = -1;
+      this.node.classList.add("lf-page-thread", "lf-ring-overlay", "lf-ui");
+      this.node.dataset.lfRuntime = ""; // readings/passages.js, leafSurface
+      generatedElement(this.node);
+      this.node.dataset.lfOffer = "";
+    }
   }
 
   // What the container asks of the thread and where it stands its parts
@@ -857,12 +869,56 @@ export class ThreadView {
   // the container stands the reply apart, since as one rewrite gives way to the next, a
   // landing in the panel's field would let go of the height its view holds for a
   // rewrite and take it again in the same press (panel/floating-panel.js, `holdThread`).
-  #handOn: "thread" | "reply" | null = null;
+  #handOn: "thread" | "reply" | "close" | null = null;
   // Counts the paints, so only the latest's reading of its draw runs (`#paint`).
   #paints = 0;
 
   present(model: ThreadViewModel) {
-    return this.#paint(model);
+    return this.#paint(model, false);
+  }
+
+  /** Reactive `ThreadCardProps` atom for a parent Effect UI view drawing
+   *  `ThreadCardView` directly as a child (`embedded`). */
+  get propsAtom(): Atom.Atom<ThreadCardProps> {
+    return this.#propsAtom;
+  }
+
+  /** Declarative host attributes for `.lf-page-thread`. */
+  hostAttrs() {
+    return {
+      id: this.#model.id,
+      resolved: this.#model.resolved,
+      attempt: this.#model.attempt || null,
+      ariaLabel: `Thread, ${excerptWords(this.#model.name, LISTED_NAME)}`,
+    };
+  }
+
+  /** Forward an event emitted by a parent-drawn `ThreadCardView` (`embedded`). */
+  heard(event: ThreadCardEvent) {
+    this.#heard(event);
+  }
+
+  /** Bind the `.lf-page-thread` element and its drawn `.lf-thread-transcript` when a
+   *  parent Effect UI view draws `ThreadCardView` directly (`embedded`). */
+  attach(node: HTMLDivElement) {
+    this.node = node;
+    const transcript = node.querySelector<HTMLElement>(
+      ":scope > .lf-thread-view .lf-thread-transcript",
+    );
+    if (transcript) this.#transcript.attach(transcript);
+    return transcript;
+  }
+
+  /** Focus stand-in when a redraw retires the focused control inside this thread.
+   *  A fresh view's first paint keeps `#handOn` null so switching cards in a parent
+   *  chrome root leaves focus placement to the parent's `HtmlCommand.focus`. */
+  standIn() {
+    return this.#handOn === "close"
+      ? this.node.querySelector(".lf-margin-preview-close")
+      : this.#handOn === "thread"
+        ? this.node
+        : this.#handOn === "reply" &&
+          landInThread(this.node.querySelector(SAY_BOX) ?? this.node);
   }
 
   #paint(model: ThreadViewModel, placing = false) {
@@ -880,7 +936,7 @@ export class ThreadView {
     // where its parts stand: whether its head line stands in the thread decides where
     // the transcript stands, and the transcript's element, which the container's box
     // that scrolls it may be, is drawn once (`ThreadOutlets`, `scroller`).
-    if (!this.#view) {
+    if (!this.#embedded && !this.#view) {
       this.#viewProps = {
         ...this.#emptyView(),
         line: inLine,
@@ -888,18 +944,13 @@ export class ThreadView {
       };
       // A draw that takes away the control the user is on hands them on (`#handOn`),
       // which is the card's own act and one the list holding the card defers to.
-      this.#propsAtom = Atom.make(this.#props());
+      documentRuntimeFor(this.node.ownerDocument).registry.set(
+        this.#propsAtom,
+        this.#props(),
+      );
       this.#view = mountChrome(ThreadCardView, this.node, this.#propsAtom, {
         onEmit: (event) => this.#heard(event),
-        keep: {
-          standIns: [
-            () =>
-              this.#handOn === "thread"
-                ? this.node
-                : this.#handOn === "reply" &&
-                  landInThread(this.node.querySelector(SAY_BOX) ?? this.node),
-          ],
-        },
+        keep: { standIns: [() => this.standIn()] },
       });
       // The transcript's element, which the view drew as it mounted.
       const transcript = this.node.querySelector<HTMLElement>(
@@ -911,8 +962,15 @@ export class ThreadView {
     // removes a receipt. This allocation lives with the held view, not its reading.
     if (!lined && model.news && !prior?.news)
       this.#retainHeaderSlot({ observe: false });
-    if (this.#handOn !== "thread")
-      this.#handOn = placing || replyApart ? null : "reply";
+    const hidingStep = Boolean(
+      prior &&
+      inLine &&
+      inLine.count < 2 &&
+      focused(readAtom)?.matches(".lf-margin-preview-step"),
+    );
+    if (hidingStep) this.#handOn = "close";
+    else if (this.#handOn !== "thread")
+      this.#handOn = prior === null || placing || replyApart ? null : "reply";
     this.#model = model;
     const change = prior && scroller ? threadChange(prior, model) : null;
     const box = scroller?.(this.#transcript.node) ?? null;
@@ -937,18 +995,21 @@ export class ThreadView {
     //   controls, and the notice beside the first message's head. A foot row of its own
     //   drew resolved threads unlike open ones.
     // Its id names the surface too (`drawnThreadId`).
-    keeps(this.node, "data-lf-thread", model.id);
-    keeps(this.node, "data-lf-resolved", model.resolved ? "" : null);
-    keeps(this.node, "data-lf-attempt", model.attempt || null);
-    // A card is itself where a send or a walk stands the user, so it carries the
-    // thread's name, cut short: an untitled thread's name is its first message, which
-    // the card reads next, and said whole in the name it was heard twice.
-    keeps(this.node, "role", "group");
-    keeps(this.node, "aria-label", `Thread, ${excerptWords(model.name, LISTED_NAME)}`);
-    // A thread whose reply stands elsewhere ends with its messages, so it grows only at
-    // its foot, the growing tail of the region holding it, as the panel's view is
-    // (tests/shift_watch.js).
-    keeps(this.node, "data-lf-append-tail", replyApart ? "" : null);
+    if (!this.#embedded) {
+      const host = this.hostAttrs();
+      keeps(this.node, "data-lf-thread", host.id);
+      keeps(this.node, "data-lf-resolved", host.resolved ? "" : null);
+      keeps(this.node, "data-lf-attempt", host.attempt);
+      // A card is itself where a send or a walk stands the user, so it carries the
+      // thread's name, cut short: an untitled thread's name is its first message, which
+      // the card reads next, and said whole in the name it was heard twice.
+      keeps(this.node, "role", "group");
+      keeps(this.node, "aria-label", host.ariaLabel);
+      // A thread whose reply stands elsewhere ends with its messages, so it grows only at
+      // its foot, the growing tail of the region holding it, as the panel's view is
+      // (tests/shift_watch.js).
+      keeps(this.node, "data-lf-append-tail", replyApart ? "" : null);
+    }
     const settlement = model.settlement
       ? settlementProps(model, model.settlement, this.#settlePress)
       : null;
@@ -1090,12 +1151,12 @@ export class ThreadView {
 
   // Draws the view again, and gives that draw's promise.
   #drawView() {
-    if (!this.#view || !this.#propsAtom) return Promise.resolve();
+    if (!this.#embedded && !this.#view) return Promise.resolve();
     documentRuntimeFor(this.node.ownerDocument).registry.set(
       this.#propsAtom,
       this.#props(),
     );
-    return this.#view.committed();
+    return this.#embedded ? this.#embedded.committed() : this.#view!.committed();
   }
 
   // What the view tells this one: a press on its parts, and its transcript's events.
@@ -1109,6 +1170,15 @@ export class ThreadView {
         return;
       case "RequestedJump":
         this.#jump(event.to);
+        return;
+      case "RequestedStep":
+        this.#outlets.onStep?.(event.delta);
+        return;
+      case "RequestedOpenInPanel":
+        this.#outlets.onOpenInPanel?.();
+        return;
+      case "RequestedDismiss":
+        this.#outlets.onDismiss?.();
     }
   }
 
@@ -1567,7 +1637,6 @@ export class ThreadView {
     this.retire();
     this.#view?.close();
     this.#view = null;
-    this.#propsAtom = null;
     this.#reply?.dispose();
     this.#reply = null;
   }

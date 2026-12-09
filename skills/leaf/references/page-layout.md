@@ -233,8 +233,7 @@ A `table` widens only to what its columns need, up to that width; breakout follo
 "Document flow" above, and `page-authoring.md`, "Markup", covers sideways table
 scrolling.
 
-Widgets declaring `height` (such as `lf-chart`) reserve space before drawing; `data-height`
-sets or overrides that reservation for content-sized widgets such as `lf-diagram`.
+A widget that takes `data-height` says in its instructions what the height sets.
 
 ## The rail and the margin
 

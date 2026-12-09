@@ -30,7 +30,6 @@ export type MarkableElement = {
 type MarkSpec = {
   readonly attribute: string;
   readonly authored?: string;
-  readonly authored_on?: "content" | "declared";
   readonly message: boolean;
   readonly presence?: boolean;
   readonly role?: Readonly<Record<string, string>>;
@@ -87,20 +86,16 @@ const layoutNames = (classAttr: string | undefined): string[] =>
 const hasPageLayout = (classAttr: string | undefined): boolean =>
   layoutNames(classAttr).some((name) => PAGE_LAYOUTS.has(name));
 
+// Why an authored override means nothing on its element, or null where it holds
+// (`registry.contract.authored_inert`).
 const authoredInert = (
   key: string,
-  mark: MarkSpec,
   declaration: WidgetDeclaration | undefined,
   attrs: Readonly<Record<string, string>>,
   content: boolean,
-): string | null => {
+): "flow" | "content" | null => {
   if (key === "space" && holdsForAttrs(attrs, declaration?.flow)) return "flow";
-  const condition = mark.authored_on;
-  const holds =
-    condition === "content"
-      ? content
-      : Boolean(declaration?.[key as keyof WidgetDeclaration]);
-  return holds ? null : (condition ?? null);
+  return content ? null : "content";
 };
 
 const ownMarks = (
@@ -119,9 +114,7 @@ const ownMarks = (
       declaration?.[key as keyof WidgetDeclaration],
     );
     const authored = mark.authored;
-    const inert = authored
-      ? authoredInert(key, mark, declaration, attrs, content)
-      : null;
+    const inert = authored ? authoredInert(key, declaration, attrs, content) : null;
     if (inert === "flow") continue;
     let value: string;
     if (authored && Object.hasOwn(attrs, authored) && !inert) {

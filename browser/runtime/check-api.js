@@ -107,7 +107,13 @@ export { focused, onCurrentLocation } from "./dom/focus.js";
 export { holdFocus } from "./dom/focus-holds.js";
 export { handBack, releaseFocus } from "./dom/focus-layers.js";
 export { ringBox } from "./dom/focus-paint.js";
-export { fieldCaret, fieldMoved, takesLetters, tabStops } from "./dom/focus-targets.js";
+export {
+  fieldCaret,
+  fieldMoved,
+  takesLetters,
+  tabStops,
+  typesText,
+} from "./dom/focus-targets.js";
 export { setChildren } from "./dom/dom-children.js";
 export { selectionAnchor } from "./annotations/composing/capture.js";
 // A range's owner's word of where the pointer rests, as a passage mark's is.
@@ -166,7 +172,7 @@ export { readWidget } from "./records/pending/dispatch.js";
 export { replaySeat } from "./host/widget-seat.js";
 export { recordInteraction } from "./transport/interaction-log.js";
 export { bringBackSurfaceOf } from "./readings/off-flow.js";
-export { TEXT_BOX, WORKS } from "./dom/control-selectors.js";
+export { DIRECT_PRESSES, TEXT_BOX, WORKS } from "./dom/control-selectors.js";
 export { readingReturn, completeReadingReturn } from "./base/reading-continuity.js";
 
 export { servedElements } from "./features/version.js";

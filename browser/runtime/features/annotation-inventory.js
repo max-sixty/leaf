@@ -551,11 +551,8 @@ export function createAnnotationInventory({
     };
   }
 
-
-
-  function marginThreadItem(thread                                 ) {
-    return thread ? `comment:${threadKey(thread)}` : null;
-  }
+  const marginThreadItem = (thread              )         =>
+    `comment:${threadKey(thread)}`;
 
   let entries                            = Object.freeze([]);
   // Each entry by its key, with the group it was made from.
@@ -1111,7 +1108,6 @@ export function createAnnotationInventory({
     sourceItem,
     workflowReceipt,
     targetPath,
-    threadItem: marginThreadItem,
     threadIdsAt,
     activate: (item                , route                       ) =>
       sourceItem(item)?.activate(route),

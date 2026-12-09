@@ -1102,12 +1102,8 @@ _TEXT = {
     "allocation-value": _refuses(
         _LAYS_OUT,
         lambda at, v: (
-            f"{_bearing(at, v, json_value(v['value']))} has an invalid value; expected "
-            + (
-                "a whole number of CSS pixels"
-                if v["allowed"] is None
-                else f"one of {', '.join(v['allowed'])}"
-            )
+            f"{_bearing(at, v, json_value(v['value']))} has an invalid value; expected"
+            f" one of {', '.join(v['allowed'])}"
         ),
     ),
     "unnamed-card": lambda at, v: (
@@ -1122,8 +1118,6 @@ _TEXT = {
             " inside that needs the room",
             "content": "only a block inside body, other than main, takes it, so put"
             " it on the block that needs it",
-            "declared": "only a widget that draws into a box of a stated height"
-            " takes it",
         }[v["holds"]]
     ),
     "css-syntax": _refuses(
@@ -2184,6 +2178,10 @@ _TEXT = {
         _EXAMPLES, lambda at, v: f"widget examples could not be drawn: {v['error']}"
     ),
     "example": lambda at, v: f"{at} example: no worked example shows it",
+    "press-threw": _fails(
+        _WORKS,
+        lambda at, v: f"{at}: pressing {json_value(v['control'])} threw: {v['text']}",
+    ),
     "shows-context-keys": lambda at, v: (
         f"{at} shows-context-keys: in a {v['layout']} page, {v['command']} declares"
         " context keys and no"

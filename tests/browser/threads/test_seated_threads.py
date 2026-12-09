@@ -175,9 +175,6 @@ def test_a_resolution_from_elsewhere_moves_nothing_after_a_diff_thread(browser, 
     after = page.locator("#after")
     expect(thread).to_be_visible()
     rendered(page)
-    page.wait_for_function(
-        "at => performance.now() - at > 500", arg=page.evaluate("performance.now()")
-    )
     before = after.bounding_box()
     append_carried_log_record(
         serve.page_dir,
@@ -240,10 +237,6 @@ def test_diff_news_waits_only_where_its_growth_would_be_seen(browser, serve, foo
         assert chrome["landing"] < foot_at < header_foot, (chrome, foot_at, header_foot)
     else:
         assert foot_at < 0, (chrome, foot_at)
-    # Chrome reports no shift within 500ms of input, so the news lands after it.
-    page.wait_for_function(
-        "at => performance.now() - at > 500", arg=page.evaluate("performance.now()")
-    )
     before = read.bounding_box()
     append_agent_reply(
         serve.page_dir, root, "The guard now covers the replacement path."
@@ -1093,12 +1086,26 @@ def test_a_user_on_a_thread_returning_to_the_diff_goes_with_it(
     expect(
         page.locator("""lf-diff [data-lf-datum='["app.py","new",70]']""")
     ).not_to_be_in_viewport()
+    page.evaluate(
+        """() => {
+          window.__focusMoves = [];
+          document.addEventListener("focusin", (event) => {
+            const target = event.target;
+            window.__focusMoves.push({
+              thread: target?.closest?.(".lf-page-thread")?.getAttribute("data-lf-thread") ?? null,
+              inDiff: Boolean(target?.closest?.("lf-diff")),
+            });
+          }, true);
+        }"""
+    )
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", LONG_SEAT_DIFF)
     told(page)
     expect(inline).to_have_count(1)
     expect(page.locator(".lf-margin-preview")).to_be_hidden()
     expect(inline).to_be_focused()
     expect(inline).to_be_in_viewport()
+    moves = page.evaluate("() => window.__focusMoves")
+    assert len(moves) == 1 and moves[0] == {"thread": root, "inDiff": True}, moves
 
 
 @pytest.mark.parametrize(

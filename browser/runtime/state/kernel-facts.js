@@ -48,7 +48,6 @@ const { description: _description, ...declaredMarks } = kernel.$marks;
 
 
 
-
 export const marks                                                                  =
   declaredMarks;
 

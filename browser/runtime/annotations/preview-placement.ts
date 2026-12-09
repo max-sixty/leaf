@@ -93,6 +93,7 @@ import { holds } from "../lib/rect.js";
 import { aimableAt } from "../dom/widget-elements.js";
 import { atLayoutPrecision, keeps, layoutPx } from "../lib/keeps.js";
 import {
+  innermostAt,
   isElement,
   isHTML,
   renderedParent,
@@ -771,14 +772,8 @@ function keepsAccess(el: Element) {
 
 // What a point of the page finds beneath the preview, through every shadow tree there.
 export function hitAt(tip: Element, x: number, y: number) {
-  let hit = document.elementsFromPoint(x, y).find((el) => !tip.contains(el)) ?? null;
-  for (
-    let inner = hit?.shadowRoot?.elementFromPoint(x, y);
-    hit && inner && inner !== hit;
-    inner = hit.shadowRoot?.elementFromPoint(x, y)
-  )
-    hit = inner;
-  return hit;
+  const hit = document.elementsFromPoint(x, y).find((el) => !tip.contains(el));
+  return innermostAt(hit ?? null, x, y);
 }
 
 // A range a press acts on, as a thread's passage mark is, has no element of its own for

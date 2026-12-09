@@ -188,10 +188,10 @@ export async function replyDestination(
 // The thread itself, for a user whose node has no like where it now stands. Another
 // owner that put them on a drawn node meanwhile, as a list keeping its rows does, has
 // placed them already, and a travel taking them to the thread lands them itself
-// (features/anchor-travel.js, `travellingTo`), as when a press on a closed file's marker opens
-// the file and the thread leaves the marker for a seat beside its line. A seat the pass
-// drew the thread in is brought into view (`seated`), as when a patch returns the thread
-// to a line far down its diff. Elsewhere the user asked for nothing, so no scroller
+// (features/anchor-travel.js, `travellingTo`), as when a press on a closed file's marker
+// opens the file and the thread leaves the marker for a seat beside its line. A seat the
+// pass drew the thread in is brought into view (`seated`), as when a patch returns the
+// thread to a line far down its diff. Elsewhere the user asked for nothing, so no scroller
 // moves and no tab or disclosure they left closed opens, and a thread the page no
 // longer shows leaves the user to the surface that closed (`reader: "page"`).
 async function threadDestination(
@@ -251,10 +251,14 @@ export function holdThreadPlace(
       ? drawnThreadId(thread)
       : threadAt(node);
   if (!id) return null;
+  // Margin card transitions (staying, moving rows, advancing, or closing) belong to the
+  // margin card's place owner (`margin-place.js`); the thread pass carries a non-reply
+  // user out of a margin card only when a widget seat claims the thread.
+  const fromCard = closestAcross(node, ".lf-margin-thread") !== null;
   const intent = retainUserIntent({ source: node });
   const may = destination
     ? mayReplyTo(id, intent)
-    : restrictUserIntent(intent, () => standsOpen(id));
+    : restrictUserIntent(intent, () => standsOpen(id) && (!fromCard || seated(id)));
   const carry = { node, may };
   carrying = carry;
   return async () => {

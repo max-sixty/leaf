@@ -133,10 +133,10 @@ export function elementBox(el: Element) {
 //
 // Paper prints a shut panel open too, but a box laid out for a sheet is not the room
 // the user will see: the screen alone holds an undrawn widget at its stated height
-// (layouts.css), and a measurement stands for good. So a box on paper is no box, and a
-// widget paper reached is observed afresh once the page is back on screen, since the
-// browser reports only a change from the size it last delivered and the screen may lay
-// the box out at the size paper did.
+// (its package's stylesheet), and a measurement stands for good. So a box on paper is
+// no box, and a widget paper reached is observed afresh once the page is back on
+// screen, since the browser reports only a change from the size it last delivered and
+// the screen may lay the box out at the size paper did.
 const measurements: WeakMap<Element, () => void> = new WeakMap();
 const paper = matchMedia("print");
 const onPaper: Set<Element> = new Set();

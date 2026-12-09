@@ -106,12 +106,7 @@
    reply box, a rewrite's to the message's rewrite, and a widget's action's to the
    widget's draft for its verb, wherever the verb declares the words it records (a body
    record or a created child's words), so any package's widget gets them back with no
-   code of its own. Resume writing goes to them. A whole replacement text, a rewrite's
-   or a body record's, comes back only to a draft holding no words: undoing two
-   rewrites or edits in a row leaves the later one's words, which replaced the earlier
-   ones, rather than both joined into a doubled text the user could save without
-   noticing. Any other words join what the draft holds, since each is a message or
-   item of its own.
+   code of its own. Resume writing goes to them.
    A comment whose thread goes with it brings the words of that thread's reply box
    along, after its own, so nothing the user wrote is left in a box that no longer
    stands. The log's answer decides the undo, so the words come back with it, in the box
@@ -377,23 +372,18 @@ function placeOf(event: UndoEvent): UndoPlace | null {
 // a rewrite's to the message's rewrite, written over the words taking it back restores.
 // A reaction that opened a thread writes no words, so it brings only that reply box's.
 // A widget's action gives back the words its verb declares to the widget's draft for
-// that verb, the box they were written in. A rewrite's words and a body record's are
-// a whole replacement text (`whole`). Null for a deletion, whose words come back on
-// the message, and every other gesture that wrote none.
-function writtenIn(event: UndoEvent): {
-  ctx: string;
-  text: string;
-  payload?: object;
-  under?: string | null;
-  whole?: boolean;
-} | null {
+// that verb, the box they were written in. Null for a deletion, whose words come back
+// on the message, and every other gesture that wrote none.
+function writtenIn(
+  event: UndoEvent,
+): { ctx: string; text: string; payload?: object; under?: string | null } | null {
   const text = event.text ?? "";
   switch (event.kind) {
     case "action": {
       const { widget, action, detail, meaning } = event;
       const words = detail ? declaredWords({ detail, meaning }) : null;
       return widget && action && words
-        ? { ctx: widgetDraft(widget, action), ...words }
+        ? { ctx: widgetDraft(widget, action), text: words }
         : null;
     }
     case "comment": {
@@ -414,7 +404,6 @@ function writtenIn(event: UndoEvent): {
         ? {
             ctx: rewriteContext(event.message),
             text,
-            whole: true,
             ...(typeof event.base === "string" && { payload: { over: event.base } }),
           }
         : null;
@@ -599,7 +588,6 @@ export function createUndo({
             written.under && !threadNamed(event.id, readAtom(threadStateAtom))
               ? written.under
               : null,
-            written.whole,
           );
         if (event.attempt) gestures.delete(event.attempt);
       }

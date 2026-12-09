@@ -255,23 +255,18 @@ export function sendMessage(
 // as the passage and mode of a comment begun since, taking only a drawing it lacks; one
 // holding nothing takes the words'. A new generation, so the log's record of the send
 // settles nothing here (`drafts.py`). They are the user's newest unsent words, so
-// Resume writing goes to their end, wherever the box stands. A whole replacement text
-// (`whole`), a rewrite's or a body record's, comes back only to a draft holding nothing
-// of its own: joined to words written since, it would read as one doubled text
-// (records/undo.js).
+// Resume writing goes to their end, wherever the box stands.
 export function giveBackWords(
   ctx        ,
   text        ,
   payload               ,
   under                = null,
-  whole = false,
 ) {
   const current = activeDraftRecord(ctx);
   // Any text counts here, whitespace included, so a box the user has begun keeps
   // what they typed and its own payload, such as the passage of a comment begun since.
   const own =
     current && (current.text || field(current.payload, "drawing")) ? current : null;
-  if (whole && own) return;
   const reply = under === null ? null : activeDraftRecord(under);
   const drawing = field(payload, "drawing");
   // Giving back nothing, as a reaction with no reply begun under it does, leaves the

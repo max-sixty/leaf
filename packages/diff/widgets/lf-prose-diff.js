@@ -4,7 +4,7 @@
  *
  * Inputs reuse the existing `text-document` contract (`before` + `after` or `for`, the
  * same bindings `lf-diff` accepts), so a prose diff can compare two snapshots or follow
- * a live editor (`lf-file` / `lf-draft`) with no new data contract.
+ * a live editor (`lf-file-editor` / `lf-draft`) with no new data contract.
  *
  * Markdown rendering (`markdownFileFragment`) is async and lazy; `RenderDiff` runs it
  * inside an Effect UI Mount, holds initial presentation via `HoldPresentation`, diffs

@@ -79,8 +79,8 @@ Each boundary below stays imperative unless its revisit condition fires:
 - **Two distinct oversight duties:**
   - _Active-change watch:_ judge each in-flight PR and prototype against
     `browser/AGENTS.md`, "Renderers" (including its "Before a port is repeated across
-    views…" check), and the item's `Keep:` constraints below—not just against line counts
-    or the active work list.
+    views…" check), and the item's `Keep:` constraints below, rather than against the
+    active work list.
   - _Checkpoint census:_ at each checkpoint below, run a fresh, context-blind
     whole-codebase audit before refreshing this file. Do not rely on the active-change
     watch to spot untouched code.
@@ -90,6 +90,14 @@ Each boundary below stays imperative unless its revisit condition fires:
   finished its item (`browser/AGENTS.md`, "Renderers", "Before a port is repeated across
   views…"). The PR's tests prove the interaction through its observable completion, not
   a frame count or a fixed timer.
+- **Judge a change by whether it makes the code canonical:** a change is progress when
+  it leaves each fact and behavior with one owner in Effect's own form (state in a
+  `Model` or an Atom, services in a `Layer`, nodes owned by the tree that draws them)
+  and deletes the path it replaces. Line counts are only a first screen for that
+  question: a change that adds much more code than its item expected, or removes much
+  less than it claims, is checked for an old path kept beside the new one or an owner
+  left in place, and fixed or brought to the maintainer if it has either. Past that
+  screen, no review, option or stopping point turns on a line count.
 - **Rotate sessions at checkpoints:** Start fresh implementer and overseer sessions after
   each checkpoint refresh rather than carrying heavily compacted multi-week transcripts
   across stages.
@@ -101,8 +109,15 @@ Each boundary below stays imperative unless its revisit condition fires:
 Thread cards and modal dialogs both depend on runtime systems that read live DOM
 synchronously (focus, open layers, drawn outlets, keyboard scopes), while Effect UI
 commits on a microtask. Porting these shared systems before Stage 3 lets views retire
-their old owners without keeping imperative handles or adapter layers. Items without a
-`Waits on:` note can start once any dependency they name lands. Where an item needs an
+their old owners without keeping imperative handles or adapter layers. The maintainer
+chose this order: one owner for where a thread is drawn, then the comment box's editing
+session, then held news's release with its focus handoff, each landing on its own and
+deleting the path it replaces, before Stage 3 redraws the thread cards on them. A widget
+declares which of its outlets currently offers a thread; that decision approves the
+package contract change, and widgets that offer an outlet only in some states change
+with it. The direct-card proof (branch `proof-diff-direct-thread-cards`) stays the
+target design for the cards and is kept for reference. Items without a `Waits on:`
+note can start once any dependency they name lands. Where an item needs an
 Effect module not yet exported by `build/entries/effect-ui/entry.mjs` (`PubSub`,
 `Schedule`, `FiberHandle`), land that export in the first PR that uses it so
 review can confirm nothing smaller works (runtime and packages share `/vendor/effect-ui.js`,
@@ -133,12 +148,13 @@ making new exports "other growth" under `AGENTS.md`, "Growing the package interf
 - **Scroll reach (`dom/reach.ts`) and DOM-anchored `bound.host` services
   (`host/widget-seat.ts`, `host/leaf-services.ts`)**: two remainders from retiring live
   element identity. `dom/reach.ts` still writes lent `tabindex` and scroll continuation
-  marks onto Effect-owned `.lf-scroll` / `[data-lf-scroll]` nodes; two routes remove that
-  second writer without repeating wiring in widgets—attach a `Mount` by node fact in
-  `drawElement` (as `CodeBlock` and `DeclaredShadow` do), or rely on the browser's own
-  keyboard-focusable scrollers (Chrome 130–132+ and Firefox ship them; needs the
-  maintainer to raise the Chrome 125 floor). `makeSeatLayer`'s `bound.host` remains for
-  DOM-anchored services (`ComposeThread`, datum-targeted `ThreadAction`, message-scoped
+  marks onto Effect-owned `.lf-scroll` / `[data-lf-scroll]` nodes. Leaf's browser floor
+  is Chrome 132 (the maintainer's call), whose keyboard-focusable scrollers reach a
+  scroll area without a lent stop, as Firefox's do (Safari has none), so delete the lent
+  `tabindex` and state the floor in `dom/reach.ts`'s header. Whatever writing to drawn
+  nodes remains, such as the continuation marks, moves into a `Mount` attached by node
+  fact in `drawElement` (as `CodeBlock` and `DeclaredShadow` do), so no widget repeats
+  the wiring. `makeSeatLayer`'s `bound.host` remains for DOM-anchored services (`ComposeThread`, datum-targeted `ThreadAction`, message-scoped
   `Navigate`, and `Navigate({ obligation })`'s `within` check); replace the `let bound`
   cell with a `Deferred` completed by `SeatHostMount` or retire host anchoring alongside
   placement and composition. _Keep:_ value provenance keyed by scoped id across keyed
@@ -158,18 +174,17 @@ making new exports "other growth" under `AGENTS.md`, "Growing the package interf
   reader has moved elsewhere. The layer stack moves a Leaf modal under an open authored
   popover to keep the popover open (`dom/layer-stack.ts`); letting the browser close it
   instead is this item's call on a rare path (the reader reopens the popover; drafts and
-  a surviving focus destination are kept), which the maintainer may reverse. _Waits on:_
-  maintainer decision on Stage 2 systems-first ordering. _Keep:_ focus restoration
-  across redraws and closed layers without clearing held news on incidental focus
-  returns.
+  a surviving focus destination are kept), which the maintainer may reverse. _Keep:_
+  focus restoration across redraws and closed layers without clearing held news on
+  incidental focus returns.
 - **Unified `KeyScopes` service and Mount** (`dom/keyboard/scopes.ts` `DeclareKeys` /
   `standKeys` / `keys`, `effect-widget.ts` `Contribute`, `base/command-declaration.ts`,
   `panel/page-map-dialog.ts`, `panel/page-keys/command-reference.ts`): provide one root `KeyScopes` `Context.Service` (or
   `shares`/`collects` provider) in `readings/effect-root.ts` backing one typed Mount
   shared by chrome, controls, and `Contribute`, dropping `Schema.Any` casts, per-scope
-  `MutationObserver`s, and sync `refs.lookup`. _Waits on:_ maintainer decision on Stage 2
-  systems-first ordering and on `?` command-reference scope; independent review or
-  maintainer approval ("other growth") if exporting a public service on
+  `MutationObserver`s, and sync `refs.lookup`. _Waits on:_ maintainer decision on `?`
+  command-reference scope; independent review or maintainer approval ("other growth")
+  if exporting a public service on
   `/runtime/effect-widget.js` or expanding `Contribute`. _Keep:_ Leaf's central register
   (command catalog, hint badges, `aria-keyshortcuts`, shadow-DOM scope climbing, Escape
   ladder), host-element promotion, `keys.also`, widget field validation, and optional
@@ -181,8 +196,8 @@ making new exports "other growth" under `AGENTS.md`, "Growing the package interf
   slots/imperative methods and `Adopt` with a `ComposerField` component (CodeMirror 6
   `Mount.makeStream`, light-DOM slots, `data-lf-*` attrs) and `AnchoredComposer` /
   `ReactionPalette` in the chrome root so seats stop reparenting `.lf-fab-bar`.
-  _Waits on:_ maintainer decision on Stage 2 systems-first ordering, plus review or
-  maintainer approval if replacing `wireInput` changes the public package interface.
+  If replacing `wireInput` changes the public package interface, that part needs review
+  or maintainer approval ("other growth").
   Replies already draw a fresh field per surface, restored from the one before
   (`restore(from)`, #8877, where the maintainer accepted that an input-method conversion
   in progress during a seat move is committed as typed); the floating composer still
@@ -204,9 +219,9 @@ the same change.
   `inline.ts`, `primary-reader.ts`, `held-news.ts`, `message-edit.ts`, `threads.ts`,
   `annotation-overlay/thread-preview.ts`): replace `ThreadView`, `ThreadSeat`,
   `ResolvedThreads`, `PrimaryReader`, and `threadInputAtom` handoff on top of Stage 2's
-  placement and composition owners (package outlet contract decided in Open maintainer
-  decisions; `ThreadCards`' keyed composition, which `lf-diff` uses, can change
-  internally; `ThreadPart`'s nominated outlets wait on it). Owners deleted: `ThreadView`
+  placement and composition owners (a widget declares which of its outlets currently
+  offers a thread, as Stage 2 says; `ThreadCards`' keyed composition, which `lf-diff`
+  uses, can change internally; `ThreadPart`'s nominated outlets wait on it). Owners deleted: `ThreadView`
   (its view state into the thread's `Model`; its nodes, animations, callbacks and root
   handles exist only for the imperative owner and go with it), `ThreadSeat`'s splice of
   per-thread roots into outlets other roots drew (`records/thread/surfaces.ts`
@@ -390,11 +405,6 @@ Ranked below core runtime work (`AGENTS.md`, "Current focus").
 
 ## Open maintainer decisions
 
-- **Port shared systems (Stage 2) before finishing thread cards and dialogs** (_blocks:_
-  Stage 2 systems items and Stage 3 start): port placement, composition session,
-  held-news/focus, layers, and keyboard first (recommended; includes a package contract
-  letting widgets compose keyed thread children rather than nominating DOM outlets), vs
-  land the direct-card proof with adapters, vs stop moving thread surfaces.
 - **Command reference (`?`) scope** (_blocks:_ Stage 2 `KeyScopes`): list every surface's
   keys (keeps closed-surface registration in `PageMap` and `CommandReference`) vs list
   only what works where `?` was pressed.
@@ -418,10 +428,10 @@ Ranked below core runtime work (`AGENTS.md`, "Current focus").
 
 ## Next checkpoint
 
-**Trigger:** Reassess when Stage 2's items without a `Waits on:` note have landed, when
-the maintainer decides the Stage 2 shared-systems question, or after six transition PRs
-since this refresh—whichever arrives first—and at the end of
-every stage thereafter.
+**Trigger:** The maintainer has decided the Stage 2 shared-systems question and six
+transition PRs have landed since the last refresh, so this checkpoint is due. After it,
+reassess at the end of every stage, or after six transition PRs since the last refresh,
+whichever arrives first.
 
 **Checkpoint procedure (run by the overseer before starting the next stage):**
 

@@ -676,6 +676,10 @@ const OverridesRef = strictRef<DrawOverrides | undefined>(
   (v): v is DrawOverrides | undefined => v === undefined || typeof v === "object",
 );
 const HoldsRef = objRef<ReadonlySet<PromiseLike<unknown>>>();
+// Each failure by reference: Effect's `Equal` finds two Causes of same-message Errors
+// equal, which would keep a retried draw's failure from reaching `reportOnce`, and
+// leave it to the runtime's logger to report (base/effect-runtime.ts).
+const FailureCauseRef = strictRef<unknown>((_v): _v is unknown => true);
 const SoftFailureRecord = Schema.NullOr(
   Schema.Struct({
     message: Schema.String,
@@ -712,7 +716,7 @@ const SeatInnerEvent = UiSchema.TaggedEnum({
 const SeatModel = Schema.Struct({
   box: SeatBoxPhaseSchema,
   rendered: Schema.Boolean,
-  failureCause: Schema.Any,
+  failureCause: FailureCauseRef,
   softFailure: SoftFailureRecord,
   replay: Schema.Number,
 });
@@ -766,7 +770,7 @@ const SeatHostMount = Mount.makeStream(
       box: SeatBoxPhaseSchema,
       status: SeatStatusSchema,
       holds: HoldsRef,
-      failureCause: Schema.Any,
+      failureCause: FailureCauseRef,
       hasSoftFailure: Schema.Boolean,
     },
   },

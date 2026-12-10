@@ -802,9 +802,7 @@ def test_a_draft_shows_each_blank_line_as_its_body_does(browser, serve):
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_blank_lines_between_list_items_sit_at_the_plain_margin(
-    engine, request, serve
-):
+def test_blank_lines_between_list_items_sit_at_the_plain_margin(engine, request, serve):
     """Unindented blank lines between list items stand outside `.lf-md-item` at the
     plain margin (so typing a letter there does not jump left), while an indented
     Shift+Enter continuation line stays aligned under its item and exits cleanly on

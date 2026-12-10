@@ -100,6 +100,7 @@ export function createFieldDeletion(
       while (last > line.number && !state.doc.line(last).length) last--;
       return last;
     };
+    let unwrappedLast                = null;
     if (owner && isBlockPlacement(owner, "blockquote_open") && block) {
       const dropMark = (l      , [a, b]                  , trimBefore         ) => ({
         from: trimBefore ? a - trailingIndentation(l.text.slice(0, a - l.from)) : a,
@@ -112,22 +113,18 @@ export function createFieldDeletion(
         changes.unshift(dropMark(l, mark, true));
       }
       const last = trimEmpty(lastLine(state, block));
+      unwrappedLast = last;
       for (let n = line.number + 1; n <= Math.min(last + 1, state.doc.lines); n++) {
         const l = state.doc.line(n);
         const mark = markerOn(owner, l);
-        if (!mark) {
-          if (n === last && l.from < l.to)
-            changes.push({ from: l.from, to: l.from + 1, insert: l.text.slice(0, 1) });
-          continue;
-        }
+        if (!mark) continue;
         const afterBlock = n > last;
         if (afterBlock && state.sliceDoc(mark[1], l.to).trim()) break;
         changes.push(dropMark(l, mark, afterBlock));
       }
     }
-    let itemLast                = null;
     if (owner && item(owner)) {
-      itemLast = trimEmpty(
+      unwrappedLast = trimEmpty(
         state.doc.lineAt(
           Math.max(
             owner.from,
@@ -140,7 +137,7 @@ export function createFieldDeletion(
       );
       const outer = containers.filter((c) => c !== owner);
       const limit = owner.token.lfSource.indent;
-      for (let n = line.number + 1; n <= itemLast; n++) {
+      for (let n = line.number + 1; n <= unwrappedLast; n++) {
         const l = state.doc.line(n);
         const start = opened(l, outer);
         const rest = l.text.slice(start - l.from);
@@ -148,9 +145,18 @@ export function createFieldDeletion(
         let cut = 0;
         while (cut < lead.length && columns(lead.slice(0, cut)) < limit) cut++;
         if (cut > 0) changes.push({ from: start, to: start + cut });
-        else if (n === itemLast && l.from < l.to)
-          changes.push({ from: l.from, to: l.from + 1, insert: l.text.slice(0, 1) });
       }
+    }
+    if (unwrappedLast !== null && unwrappedLast > line.number) {
+      const tail = state.doc.line(unwrappedLast);
+      // Include a lazy continuation line at the unwrapped block's end so `keeps` checks
+      // only blocks outside this span (`narrowed` strips this no-op before dispatch).
+      if (tail.from < tail.to && (changes.at(-1)?.to ?? 0) < tail.from)
+        changes.push({
+          from: tail.from,
+          to: tail.from + 1,
+          insert: tail.text.slice(0, 1),
+        });
     }
     const carry = containers
       .filter((c) => c !== owner)
@@ -158,8 +164,8 @@ export function createFieldDeletion(
       .join("")
       .trimEnd();
     const afterEnd =
-      itemLast !== null
-        ? state.doc.line(itemLast).to
+      unwrappedLast !== null
+        ? state.doc.line(unwrappedLast).to
         : block && block.token.type !== "code_block"
           ? state.doc.line(lastLine(state, block)).to
           : line.to;

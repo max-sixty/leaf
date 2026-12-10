@@ -76,7 +76,7 @@ const lastRead                                                                  
   placed: [],
 };
 /** @param message the reading (lib/markdown.js, `renderMarkdown`) */
-export const readSource = (source        , message         ) => {
+const readSource = (source        , message         ) => {
   if (lastRead.source === source && lastRead.message === message)
     return lastRead.placed;
   const placed = BARE.test(source.slice(source.lastIndexOf("\n") + 1))
@@ -478,7 +478,9 @@ export function createFieldReading({
   // marks, and a line in a container holding nothing past its markers is bare.
   function lineParts(state             , line      ) {
     const { placed } = state.field(reading);
-    const containers = placed.filter(container).filter(holding(state.doc, placed, line));
+    const containers = placed
+      .filter(container)
+      .filter(holding(state.doc, placed, line));
     const block = placed.find(
       (c) => LEAF.test(c.token.type) && c.from <= line.from && line.from < c.to,
     );

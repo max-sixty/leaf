@@ -2026,3 +2026,70 @@ def test_shift_tab_unformats_depth_one_and_stops_at_draft_margin(
     expect(editor).to_have_js_property("value", "- Bring a mug\n\nMeet in the hall")
     page.keyboard.press("Tab")
     expect(draft_control(page, "save", "notes")).to_be_focused()
+
+
+def test_mod_s_saves_in_an_open_draft_and_leaves_the_browser_shortcut_outside(
+    browser, serve
+):
+    """Mod+s saves and closes an open draft from its editor while preventing the
+    browser's Save Page shortcut, and leaves that shortcut intact when the draft is
+    closed or focus stands elsewhere."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Draft Mod+s save",
+                '<h1>Draft</h1><button id="outside" type="button">Outside</button>'
+                '<lf-draft id="note"><pre>Initial words.</pre></lf-draft>',
+            )
+        ),
+    )
+    page.evaluate(
+        """() => {
+          window.observedS = [];
+          window.addEventListener(
+            "keydown",
+            (event) => {
+              if (event.key.toLowerCase() === "s") window.observedS.push(event);
+            },
+            { capture: true },
+          );
+        }"""
+    )
+
+    def last_prevented() -> bool:
+        return page.evaluate(
+            "() => { const ev = window.observedS.pop(); return ev ? ev.defaultPrevented : null; }"
+        )
+
+    draft = page.locator("#note")
+    editor = draft.locator("leaf-text")
+    edit = draft_control(page, "edit", "note")
+
+    # Outside the draft and on a closed draft: leave browser Save Page untouched.
+    page.locator("#outside").click()
+    page.keyboard.press("Meta+s")
+    assert last_prevented() is False
+
+    page.keyboard.press("Tab")
+    expect(edit).to_be_focused()
+    page.keyboard.press("Meta+s")
+    assert last_prevented() is False
+    expect(editor).to_have_count(0)
+
+    # Inside the open editor: Mod+s saves, closes, and prevents browser Save Page.
+    page.keyboard.press("Enter")
+    expect(editor).to_be_focused()
+    write(editor, "Saved with Mod+s.")
+    with sending(page, "the Mod+s save"):
+        page.keyboard.press("Meta+s")
+    assert last_prevented() is True
+    expect(editor).to_have_count(0)
+    expect(draft).to_be_focused()
+    expect(draft.locator(".lf-draft-body")).to_have_text("Saved with Mod+s.")
+    edits = [
+        e["detail"]["value"]
+        for e in events_model.read_events(serve.page_dir)
+        if e.get("action") == "edit"
+    ]
+    assert edits == ["Saved with Mod+s."]

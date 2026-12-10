@@ -527,8 +527,8 @@ const EditDraft = Mount.makeStream(
 
 const draftKeys = (editing: boolean, failed: boolean): DrawnKeys<DraftMsg> => ({
   title: "On a draft",
-  // The open editor holds these keys too, so Mod+Enter and Escape save from inside it
-  // rather than reaching the editor.
+  // The open editor holds these keys too, so they act from inside it rather than
+  // reaching the editor or the browser.
   also: ".lf-draft-edit",
   ...(editing ? { escape: "inner" as const } : {}),
   rows: [
@@ -542,7 +542,7 @@ const draftKeys = (editing: boolean, failed: boolean): DrawnKeys<DraftMsg> => ({
     {
       id: "draft.save",
       reach: "in an open draft editor",
-      keys: ["Mod+Enter", "Escape"],
+      keys: ["Mod+s", "Mod+Enter", "Escape"],
       control: Mark.at("save"),
       decision: true,
       title: failed ? "Retry" : "Save",

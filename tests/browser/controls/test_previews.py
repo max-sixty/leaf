@@ -4435,35 +4435,41 @@ def test_a_preview_stands_clear_of_a_delegated_focus_box_ring(browser, serve):
           const fold = document.getElementById('fold');
           const foldBox = fold.getBoundingClientRect();
           const tip = document.getElementById('lf-preview').getBoundingClientRect();
-          const { COMMENT_GAP, markRoom } = await window.__lfOverlayApi();
-          const room = markRoom(fold, foldBox, COMMENT_GAP);
+          const { attachmentClearance } = await window.__lfOverlayApi();
+          const { room } = attachmentClearance(fold);
           return {
             gap: tip.left - field.right,
             tipLeft: tip.left,
             fieldRight: field.right,
+            clearsRight: foldBox.right + room.right >= field.right - 0.5,
             clearsTop: foldBox.top - room.top <= field.top + 0.5,
             clearsBottom: foldBox.bottom + room.bottom >= field.bottom - 0.5,
           };
         }"""
     )
     assert beside["gap"] == pytest.approx(6, abs=0.5), beside
-    assert beside["clearsTop"] and beside["clearsBottom"], beside
+    assert beside["clearsRight"] and beside["clearsTop"] and beside["clearsBottom"], (
+        beside
+    )
 
     tab_onto(page.locator("#tall-top"))
     expect(page.locator(PREVIEW)).to_be_visible()
     rendered(page)
     inside = page.evaluate(
-        """() => {
+        """async () => {
           const el = document.getElementById('tall-top');
           const btn = el.getBoundingClientRect();
           const ring = parseFloat(getComputedStyle(el).getPropertyValue('--lf-band-room'));
           const carrier = document.getElementById('tall-carrier').getBoundingClientRect();
           const tip = document.getElementById('lf-preview').getBoundingClientRect();
+          const { attachmentClearance } = await window.__lfOverlayApi();
+          const { room } = attachmentClearance(el);
           return {
             belowBtn: tip.top - (btn.bottom + ring),
             insideCarrier: tip.bottom < carrier.bottom,
+            commentInsideCarrier: btn.bottom + room.bottom < carrier.bottom - 50,
           };
         }"""
     )
-    assert inside["insideCarrier"], inside
+    assert inside["insideCarrier"] and inside["commentInsideCarrier"], inside
     assert inside["belowBtn"] == pytest.approx(6, abs=0.5), inside

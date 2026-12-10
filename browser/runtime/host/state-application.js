@@ -12,6 +12,7 @@
    mechanical landing. After adoption, the draw, optional interface installation and the
    canonical document proof all finish before that landing; declining stale focus never
    retracts accepted truth. */
+import { Effect, Semaphore } from "/vendor/effect-ui.js";
 import {
   applicationState,
   whenDocumentPresented,
@@ -74,25 +75,22 @@ export function createStateApplication({
   // Whether an adopted reading is still being presented, which Undo's key reads through
   // `get`, so the key follows it as the presentation ends.
   const stateApplying = createStateAtom(false);
-  let admission = Promise.resolve();
+  const admission = Semaphore.makeUnsafe(1);
   // Every answer handed in through any door, a state read or a gesture's POST, while
   // it is still being prepared or applied. Until one is adopted or dropped,
   // `runtime.state` is the state before it, so whoever asks what the page already
   // has asks `stateInHand`.
   const inHand = new Set                ();
 
-  async function runSerialized   (operation                      ) {
-    const prior = admission;
-    const { promise, resolve: release }                             =
-      Promise.withResolvers();
-    admission = promise;
-    await prior;
-    try {
-      return await operation();
-    } finally {
-      release();
-    }
-  }
+  const runSerialized =    (operation                  )             =>
+    Effect.runPromise(
+      admission.withPermit(
+        Effect.tryPromise({
+          try: operation,
+          catch: (error) => error,
+        }),
+      ),
+    );
 
   async function receiveState(state                ) {
     inHand.add(state);

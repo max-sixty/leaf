@@ -45,6 +45,8 @@
    work. Code running inside a sample's child page reports to the child's own
    disposable log, not the page that embeds it. */
 
+import { Effect, Schema } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { defineOwn } from "../base/snapshot.js";
 import { whenNotTyping } from "../dom/focus.js";
 import { exceptionText } from "../lib/exception.js";
@@ -77,19 +79,16 @@ const { layer: layerGeneration, release, probe, runtime: runtimeIdentity } = DEL
 // True when the source has a different document, false when it does not, and undefined
 // when the probe could not be read or names no layer, which settles nothing and leaves
 // the question open for the next foreign answer.
-async function sourceMovedOn() {
+const sourceMovedOn                                     = Effect.gen(function* () {
   if (!probe) return true;
-  let response;
-  try {
-    response = await fetch(probe, { cache: "no-store" });
-  } catch {
-    return undefined;
-  }
-  if (!response.ok) return undefined;
+  const response = yield* Effect.tryPromise((signal) =>
+    fetch(probe, { cache: "no-store", signal }),
+  ).pipe(Effect.orElseSucceed(() => null));
+  if (!response?.ok) return undefined;
   if (!sameRuntime(response)) return true;
   const generation = response.headers.get("Leaf-Layer");
   return generation ? generation !== layerGeneration : undefined;
-}
+});
 
 // A reload Leaf asks for, as a delivery that moved on and a revision that needs a fresh
 // document do, rather than the user. The document going hands the one it loads the
@@ -151,14 +150,13 @@ function reloadNow(message        ) {
 // probe is in the air at a time, so a burst of refusals costs one. Waiting lasts as long
 // as the disagreement does, so it is a held error (errors.js) rather than a passing
 // notice: raised once, it stands until an answer from this delivery is admitted.
-let asking = false;
+const probeHandle = documentRuntime.makeHandle("delivery probe");
 const holdWaiting = holdingError();
 function reloadDelivery(message        ) {
-  if (layerReloading || asking) return;
-  asking = true;
-  void (async () => {
-    try {
-      const moved = await sourceMovedOn();
+  if (layerReloading) return;
+  probeHandle.run(
+    Effect.gen(function* () {
+      const moved = yield* sourceMovedOn;
       if (moved === undefined) return;
       if (!moved) {
         // The answers stay refused, which is the offline reading this page already knows
@@ -168,10 +166,9 @@ function reloadDelivery(message        ) {
         return;
       }
       reloadNow(message);
-    } finally {
-      asking = false;
-    }
-  })();
+    }),
+    { onlyIfMissing: true },
+  );
 }
 
 // Whether an answer comes from a server running this document's runtime. A website
@@ -312,40 +309,31 @@ export function completeState(answer             , held      )                 {
   };
 }
 
+const FileSnapshotRef = Schema.declare(
+  (value)                              => typeof value === "object" && value !== null,
+);
+
 // An answer `admitResponse` refused: it came from another delivery, and whether the page
 // reloads is already settled there. Each caller says what that means for its request.
-export class LayerRefused extends Error {}
+export class LayerRefused extends Schema.TaggedError
+
+
+ ()("LayerRefused", {
+  message: Schema.String,
+}) {}
 
 /** The structured HTTP failure produced by requestJson, including a file conflict. */
-export class RequestError extends Error {
-  status        ;
-  body        ;
-  current                                ;
-  said                    ;
-
-  constructor(
-    message        ,
-    {
-      status,
-      body,
-      cause,
-      current,
-      said,
-    }
+export class RequestError extends Schema.TaggedError
 
 
-
-
-
-     ,
-  ) {
-    super(message, { cause });
-    this.status = status;
-    this.body = body;
-    this.current = current;
-    this.said = said;
-  }
-}
+ ()("RequestError", {
+  message: Schema.String,
+  status: Schema.Number,
+  body: Schema.String,
+  cause: Schema.optional(Schema.Any),
+  current: Schema.optional(Schema.UndefinedOr(FileSnapshotRef)),
+  said: Schema.optional(Schema.UndefinedOr(Schema.String)),
+}) {}
 
 // The page's JSON requests beside the event door and the state reads: the layer's
 // headers out, the answer admitted, and the JSON read off the text so an error page a
@@ -361,7 +349,9 @@ export async function requestJson   (
 )             {
   const response = await fetch(url, { ...init, headers: layerHeaders(init.headers) });
   if (!admitResponse(response))
-    throw new LayerRefused(`Leaf's layer changed while requesting ${what}`);
+    throw new LayerRefused({
+      message: `Leaf's layer changed while requesting ${what}`,
+    });
   const text = await response.text();
   const failed = (
     message        ,
@@ -371,7 +361,8 @@ export async function requestJson   (
 
       = {},
   ) =>
-    new RequestError(message, {
+    new RequestError({
+      message,
       status: response.status,
       body: text,
       cause,
@@ -391,9 +382,17 @@ export async function requestJson   (
   // `said` is the server's own words for the refusal, where it gave any.
   if (!response.ok) {
     const refusal                                         = answer;
-    throw failed(refusal?.error ?? `${what}: HTTP ${response.status}`, undefined, {
-      current: refusal && "current" in refusal ? refusal.current : undefined,
-      said: refusal?.error,
+    const said = typeof refusal?.error === "string" ? refusal.error : undefined;
+    const current =
+      refusal &&
+      "current" in refusal &&
+      typeof refusal.current === "object" &&
+      refusal.current !== null
+        ? refusal.current
+        : undefined;
+    throw failed(said ?? `${what}: HTTP ${response.status}`, undefined, {
+      current,
+      said,
     });
   }
   return answer;

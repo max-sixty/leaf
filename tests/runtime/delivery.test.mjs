@@ -95,12 +95,49 @@ test("drain() starts the first POST synchronously in the calling task", async (t
   });
 
   handle = ledger.enqueue({ kind: "comment", text: "immediate" });
-  const draining = delivery.drain();
+  delivery.drain();
   order.push("after-drain-call");
-  await draining;
 
-  assert.deepEqual(order, ["post-sync", "after-drain-call"]);
   assert.equal((await handle.answer).attempt, handle.event.attempt);
+  assert.deepEqual(order, ["post-sync", "after-drain-call"]);
+});
+
+test("concurrent drain() calls share one active drain fiber and serialize queued gestures", async (t) => {
+  const { ledger, delivery } = setupDelivery(t);
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const gates = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/interaction") return new Response(null, { status: 204 });
+    assert.equal(path, "/api/event");
+    inFlight += 1;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    const body = JSON.parse(String(init?.body));
+    const gate = Promise.withResolvers();
+    gates.push(gate);
+    await gate.promise;
+    inFlight -= 1;
+    const accepted = admittedEvent(body.attempt);
+    return Response.json({
+      ok: true,
+      state: servedState({ taken: ++seq, reading: `r-${seq}`, events: [accepted] }),
+    });
+  });
+
+  const first = ledger.enqueue({ kind: "comment", text: "one" });
+  const second = ledger.enqueue({ kind: "comment", text: "two" });
+  delivery.drain();
+  delivery.drain();
+  assert.equal(gates.length, 1);
+  gates[0].resolve(undefined);
+  await setImmediate();
+  assert.equal(gates.length, 2);
+  gates[1].resolve(undefined);
+  const [firstAnswer, secondAnswer] = await Promise.all([first.answer, second.answer]);
+  assert.equal(maxInFlight, 1);
+  assert.equal(firstAnswer.attempt, first.event.attempt);
+  assert.equal(secondAnswer.attempt, second.event.attempt);
 });
 
 test("transient network and 503 failures hold an error and retry on TestClock until accepted", async (t) => {
@@ -373,6 +410,6 @@ test("an unexpected defect in delivery fails fast, clears held errors, and does 
   // Drop the wedged entry and confirm a subsequent gesture still drains.
   ledger.refuse(first);
   second = ledger.enqueue({ kind: "comment", text: "after-defect" });
-  await delivery.drain();
+  delivery.drain();
   assert.equal((await second.answer).attempt, second.event.attempt);
 });

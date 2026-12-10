@@ -58,12 +58,13 @@ import {
  * one in no other item), or null where the selection is in no list item. Touch has
  * no Tab: typing the spaces nests an item there, as it does anywhere. */
 export function nestItems(
-  source        ,
+  doc      ,
   placed              ,
   from        ,
   to        ,
   deeper         ,
 ) {
+  const source = doc.toString();
   const starts = [0];
   for (let at = source.indexOf("\n"); at !== -1; at = source.indexOf("\n", at + 1))
     starts.push(at + 1);
@@ -73,7 +74,7 @@ export function nestItems(
     return at === -1 ? source.length : at;
   };
   const { groups, items } = readLists(placed);
-  const end = (item           ) => Math.min(source.length, itemEnd(placed, item));
+  const end = (item           ) => Math.min(source.length, itemEnd(placed, item, doc));
   const within = (c           , at        ) => c.from <= at && at < c.to;
   const first = lineStart(from);
   const last = to > from && lineStart(to) === to ? lineStart(to - 1) : lineStart(to);
@@ -217,7 +218,7 @@ export function createFieldBlocks(
     const { from, to } = state.selection.main;
     const line = state.doc.lineAt(from);
     const all = placed.filter(container);
-    const holds = holding(placed, line);
+    const holds = holding(state.doc, placed, line);
     const containers = all.filter(holds);
     const inner = containers.at(-1);
     if (!inner) return false;
@@ -542,7 +543,7 @@ export function createFieldBlocks(
       if (edge !== from) return actAt(edge);
     }
     const line = state.doc.lineAt(from);
-    const holds = holding(placed, line);
+    const holds = holding(state.doc, placed, line);
     const containers = placed.filter(container).filter(holds);
     const inner = containers.at(-1);
     const prefix = containers.map(carried).join("");
@@ -686,7 +687,7 @@ export function createFieldBlocks(
       if (state.readOnly) return false;
       const { from, to } = state.selection.main;
       const { placed } = state.field(reading);
-      const changes = nestItems(state.doc.toString(), placed, from, to, deeper);
+      const changes = nestItems(state.doc, placed, from, to, deeper);
       if (!changes?.length) return Boolean(changes) && deeper;
       view.dispatch(
         state.update({

@@ -183,10 +183,12 @@ export function readLists(placed: PlacedTokens) {
   return { groups, items };
 }
 
-// A list item's reading takes in the blank lines after its blocks, but words typed on
-// one stand outside it: it ends with its last block, or its last item's marker line.
-export const itemEnd = (placed: PlacedTokens, item: Placement) =>
-  Math.max(
+// A list item's reading takes in the blank lines after its blocks, but unindented blank
+// lines stand outside it while lines carrying its indent (such as a pending Shift+Enter
+// continuation or empty second paragraph) stay inside: it ends after its last block (or
+// marker line) and any trailing lines indented to its content column.
+export function itemEnd(placed: PlacedTokens, item: Placement, doc: Text) {
+  let end = Math.max(
     ...placed
       .filter(
         ({ token, from, to }) =>
@@ -194,6 +196,31 @@ export const itemEnd = (placed: PlacedTokens, item: Placement) =>
       )
       .map((b) => (b.token.type === ITEM ? b.from + 1 : b.to)),
   );
+  const limit = Math.min(item.to, doc.length);
+  const required = placed
+    .filter(
+      (c): c is ItemPlacement =>
+        isBlockPlacement(c, "list_item_open") &&
+        c.token.level <= item.token.level &&
+        c.from <= item.from &&
+        item.to <= c.to,
+    )
+    .reduce((sum, c) => sum + c.token.lfSource.indent, 0);
+  const outerQuotes = placed.filter(
+    (c): c is QuotePlacement =>
+      isBlockPlacement(c, "blockquote_open") &&
+      c.token.level < item.token.level &&
+      c.from <= item.from &&
+      item.to <= c.to,
+  );
+  eachLine(doc, end, limit, (line) => {
+    const start = opened(line, outerQuotes);
+    const rest = doc.sliceString(start, line.to);
+    if (columns(rest.slice(0, indentation(rest))) >= required)
+      end = Math.min(item.to, line.to + 1);
+  });
+  return end;
+}
 
 // A code block's lines as its reading holds them, and the number of the source line
 // holding the first: the line after a fence's own, or the fence's own where words stand
@@ -311,10 +338,11 @@ export const item = (c: Placement | undefined): c is ItemPlacement =>
 // Whether a quote or list item, as the renderer reads it, holds a line (`itemEnd`).
 // An item ends at its parsed end or before, so one ending earlier needs no reading of
 // its end, which scans the draft.
-export const holding = (placed: PlacedTokens, line: Line) => (c: Placement) =>
-  c.from <= line.from &&
-  line.from < c.to &&
-  (!item(c) || line.from < itemEnd(placed, c));
+export const holding =
+  (doc: Text, placed: PlacedTokens, line: Line) => (c: Placement) =>
+    c.from <= line.from &&
+    line.from < c.to &&
+    (!item(c) || line.from < itemEnd(placed, c, doc));
 export const markerOn = (c: ContainerPlacement, l: Line) =>
   c.markers.find(([a]) => a >= l.from && a <= l.to);
 // Where the markers that open a line end.
@@ -450,7 +478,7 @@ export function createFieldReading({
   // marks, and a line in a container holding nothing past its markers is bare.
   function lineParts(state: EditorState, line: Line) {
     const { placed } = state.field(reading);
-    const containers = placed.filter(container).filter(holding(placed, line));
+    const containers = placed.filter(container).filter(holding(state.doc, placed, line));
     const block = placed.find(
       (c) => LEAF.test(c.token.type) && c.from <= line.from && line.from < c.to,
     );
@@ -459,12 +487,21 @@ export function createFieldReading({
       block && isCode(block.token) ? codeLine(state, block, line, containers) : null;
     const startsHere = (c: Placement) =>
       state.doc.lineAt(c.from).number === line.number;
+    const first = Boolean(block && (code ? code.first : startsHere(block)));
     let own = null as [number, number] | null;
     const consider = (range: [number, number] | undefined) => {
       if (range && (!own || range[0] > own[0])) own = range;
     };
-    for (const c of containers) if (startsHere(c)) consider(markerOn(c, line));
-    const first = Boolean(block && (code ? code.first : startsHere(block)));
+    const innermost = containers.at(-1);
+    for (const c of containers)
+      if (
+        startsHere(c) ||
+        (block &&
+          startsHere(block) &&
+          c === innermost &&
+          isBlockPlacement(c, "blockquote_open"))
+      )
+        consider(markerOn(c, line));
     // A heading's `#` opens its line. A setext heading's underline is a line of marks,
     // the marker that opens the heading though it stands below its words.
     const heading = block && isBlockPlacement(block, "heading_open") ? block : null;
@@ -482,7 +519,16 @@ export function createFieldReading({
       consider([box.from, box.to]);
       words = box.to + indentation(state.sliceDoc(box.to, line.to));
     }
-    if (code) words = code.words;
+    if (code) {
+      words = code.words;
+      if (first && block?.token.type === "code_block") {
+        const prefix = carriedLine(containers).slice(1);
+        const codeStart = line.text.startsWith(prefix)
+          ? Math.max(markers, line.from + prefix.length)
+          : markers;
+        if (codeStart < words) consider([codeStart, words]);
+      }
+    }
     // A hard break's backslash and a heading's closing marks end the line's words.
     let end = line.to;
     if (!code) {
@@ -569,7 +615,7 @@ export function createFieldReading({
   function codeAt(state: EditorState, at: number) {
     const { placed } = state.field(reading);
     const line = state.doc.lineAt(at);
-    const holds = holding(placed, line);
+    const holds = holding(state.doc, placed, line);
     const fence = placed.find((c) => isCode(c.token) && holds(c));
     if (!fence) return null;
     const markers = fence.markers ?? [];
@@ -608,9 +654,10 @@ export function createFieldReading({
   // - The blocks beside the lines the changes touch read as they did: each block ending
   //   above the first of them, a list, quote or item as much as a paragraph, keeps its
   //   kind, depth and lines, and each ending below the last still ends there, of the
-  //   same kind and depth. One starting below them keeps its start too, unless it is
-  //   what is left of a block that held part of those lines, as the paragraph's lines
-  //   after one that Delete joins to a heading above.
+  //   same kind and depth. A block newly ending above or starting below them is allowed
+  //   when it is what is left of a block that started above or ended below those lines,
+  //   as when unwrapping an item or quote paragraph ends or splits its enclosing container
+  //   or Delete joins a paragraph's first line to a heading above.
   // - The draft shows no character it didn't, except those the user put, `typed`, and
   //   those they spell, as `©` for `&copy;`.
   // - It shows each character it showed, except those the changes take from the source
@@ -639,7 +686,7 @@ export function createFieldReading({
     if (endA < 0) return true;
     // Each block beside the lines from `from` to `to`, as its kind, depth and end, and
     // its start where it starts outside them: those ending above, those starting below,
-    // and those starting among them or above and ending below.
+    // and those starting above or ending below while reaching into the edited lines.
     const beside = (
       placed: Placement[],
       text: Text,
@@ -648,33 +695,44 @@ export function createFieldReading({
       place: (at: number) => number,
     ) => {
       const [first, last] = [text.lineAt(from).from, text.lineAt(to).to];
+      const blank = blankLines(text, placed);
       const above: string[] = [];
+      const starts: string[] = [];
       const below: string[] = [];
       const ends: string[] = [];
       for (const { token, from: a, to } of placed) {
         if (!(LEAF.test(token.type) || CONTAINER.test(token.type)) || a >= text.length)
           continue;
         // A list or quote ends at its last line that holds anything, though the parser
-        // gives it the blank lines after.
-        let b = to;
-        while (b <= text.length && b > a + 1 && !text.lineAt(b - 1).text.trim())
+        // gives it the blank lines after (including blank lines inside outer quotes).
+        let b = Math.min(to, text.length);
+        while (b > a + 1 && blank(text.lineAt(b - 1).number))
           b = text.lineAt(b - 1).from;
-        const kind = `${token.type} ${token.level} ${place(Math.min(b, text.length))}`;
+        const kind = `${token.type} ${token.level} ${place(b)}`;
         if (b <= first) above.push(`${kind} ${a}`);
         else if (b > last + 1 && a > last) below.push(`${kind} ${place(a)}`);
-        else if (b > last + 1) ends.push(kind);
+        else {
+          if (a < first) starts.push(`${token.type} ${token.level} ${a}`);
+          if (b > last + 1) ends.push(kind);
+        }
       }
-      return { above: above.join(), below, ends };
+      return { above, starts, below, ends };
     };
     const was = beside(state.field(reading).placed, state.doc, startA, endA, (at) =>
       at > endA ? changes.mapPos(at) : at,
     );
     const is = beside(readSource(source, inMessage), doc, startB, endB, (at) => at);
-    if (was.above !== is.above) return false;
     const take = (list: string[], entry: string) => {
       const at = list.indexOf(entry);
       return at >= 0 && list.splice(at, 1).length > 0;
     };
+    // A block ending above that didn't before is what is left of one that started there,
+    // as when removing an item or quote marker ends or splits its enclosing container.
+    for (const entry of is.above) {
+      const [type, level, , start] = entry.split(" ");
+      if (!take(was.above, entry) && !take(was.starts, `${type} ${level} ${start}`))
+        return false;
+    }
     // A block starting below that didn't is what is left of one that ended there.
     for (const entry of is.below)
       if (
@@ -682,8 +740,19 @@ export function createFieldReading({
         !take(was.ends, entry.slice(0, entry.lastIndexOf(" ")))
       )
         return false;
-    for (const entry of is.ends) if (!take(was.ends, entry)) return false;
-    if (was.below.length || was.ends.length) return false;
+    // Joining a plain paragraph back into a list item above can reunite that list with
+    // a matching list immediately below (`was.below`), keeping every item below intact.
+    const takeBelow = (kind: string) => {
+      const at = was.below.findIndex((e) => e.slice(0, e.lastIndexOf(" ")) === kind);
+      return at >= 0 && was.below.splice(at, 1).length > 0;
+    };
+    for (const entry of is.ends)
+      if (
+        !take(was.ends, entry) &&
+        !(LIST.test(entry.split(" ")[0] ?? "") && takeBelow(entry))
+      )
+        return false;
+    if (was.above.length || was.below.length || was.ends.length) return false;
     const before = shownCharacters(state.doc.toString(), inMessage);
     const after = shownCharacters(source, inMessage);
     // The characters of source text and those it shows, as `©` for `&copy;`.

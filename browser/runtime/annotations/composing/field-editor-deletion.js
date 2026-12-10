@@ -7,9 +7,10 @@
  * (`#Title`, `-second item`, a stray `\`). Inline markup the preview shows at the
  * caret, as a revealed `**`, is edited as the characters it is.
  * - Backspace at the start of a block's words takes the marker opening the block, the
- *   innermost first: a heading's `#` (a setext heading's underline), a task's box, an
- *   item's marker, a quote's `>` with the rest of its first paragraph's, which leaves
- *   the quote whole (`unwrap`). With no marker left it joins the block to the one
+ *   innermost first: a heading's `#` (a setext heading's underline), an indented code
+ *   block's indent, a task's box, an item's marker (turning the item into a plain
+ *   paragraph), or a quote's `>` with the rest of its paragraph's and the blank quote
+ *   lines beside it (`unwrap`). With no marker left it joins the block to the one
  *   before, after taking one at a time the blank lines the field draws as lines.
  *   Delete at the end of a block's words does the same to the block after it, the
  *   blank lines first. On a blank line between blocks, either key takes the line where
@@ -34,17 +35,18 @@
  */
 import { isBlockPlacement } from "../../lib/markdown.js";
 import {
-  BREAKS,
-  breaksAt,
   carried,
+  columns,
   differing,
   endOfContinuation,
+  indentation,
   isCode,
   item,
+  itemEnd,
   lastLine,
   markerOn,
   opened,
-  readSource,
+  trailingIndentation,
 
 
 
@@ -63,15 +65,15 @@ export function createFieldDeletion(
   { message, reading, lineParts, hardBreakBefore, nextHolding, keeps }              ,
   jointBefore                             ,
 ) {
-  // A block's opening marker goes: a heading's `#` with its closing marks, and a quote's
-  // `>` with those of each line of the block's first paragraph and of the blank line
-  // after it, so the paragraph leaves the quote whole and the blank line parts it from
-  // what stays quoted. A setext heading's underline goes with its line. A line the
-  // paragraph above would then take in as its own words (`keeps`) stands apart from it:
-  // an item's after a hard break, on a line of its own in the item above, as a rich
-  // editor keeps a line whose bullet goes in its list; any other, and an item's where
-  // no break the whole draft reads as one fits, after a blank line. Where none of these
-  // keeps the draft, as for an item's words that would read as a rule, the marker
+  // A block's opening marker goes: a heading's `#` with its closing marks, an indented
+  // code block's indent, an item's marker (lifting the whole item and its child blocks
+  // out a level), and a quote's `>` with those of each line of the paragraph it opens
+  // and the blank quote lines directly beside it, so the paragraph leaves the quote
+  // whole and stays parted from what stays quoted. A setext heading's underline goes
+  // with its line. A line the block above would otherwise take in as its own words
+  // (`keeps`) stands apart after a blank line, and a multi-line indented code block's
+  // first line parts from the remaining code lines below. Where none of these keeps the
+  // draft, as for a heading's words that would read as a rule (`# ___`), the marker
   // stays.
   function unwrap(
     state             ,
@@ -81,7 +83,10 @@ export function createFieldDeletion(
     const [from] = own;
     if (from > line.to) {
       const underline = state.doc.lineAt(from);
-      return [[{ from: underline.from - 1, to: underline.to }]];
+      return [
+        [{ from: underline.from - 1, to: underline.to }],
+        [{ from: underline.from - 1, to: underline.to, insert: "\n" }],
+      ];
     }
     const heading = block && isBlockPlacement(block, "heading_open") ? block : null;
     const owner = containers.find((c) => markerOn(c, line)?.[0] === from);
@@ -90,14 +95,61 @@ export function createFieldDeletion(
       heading && own === heading.markers[0] ? heading.markers[1] : undefined;
     if (close && close[0] < close[1])
       changes.push({ from: parts.end, to: Math.max(parts.end, close[1]) });
+    const trimEmpty = (endLine        ) => {
+      let last = endLine;
+      while (last > line.number && !state.doc.line(last).length) last--;
+      return last;
+    };
     if (owner && isBlockPlacement(owner, "blockquote_open") && block) {
-      const last = lastLine(state, block);
+      const dropMark = (l      , [a, b]                  , trimBefore         ) => ({
+        from: trimBefore ? a - trailingIndentation(l.text.slice(0, a - l.from)) : a,
+        to: b,
+      });
+      for (let n = line.number - 1; n >= 1; n--) {
+        const l = state.doc.line(n);
+        const mark = markerOn(owner, l);
+        if (!mark || state.sliceDoc(mark[1], l.to).trim()) break;
+        changes.unshift(dropMark(l, mark, true));
+      }
+      const last = trimEmpty(lastLine(state, block));
       for (let n = line.number + 1; n <= Math.min(last + 1, state.doc.lines); n++) {
         const l = state.doc.line(n);
         const mark = markerOn(owner, l);
-        if (!mark) continue;
-        if (n > last && state.sliceDoc(mark[1], l.to).trim()) break;
-        changes.push({ from: mark[0], to: mark[1] });
+        if (!mark) {
+          if (n === last && l.from < l.to)
+            changes.push({ from: l.from, to: l.from + 1, insert: l.text.slice(0, 1) });
+          continue;
+        }
+        const afterBlock = n > last;
+        if (afterBlock && state.sliceDoc(mark[1], l.to).trim()) break;
+        changes.push(dropMark(l, mark, afterBlock));
+      }
+    }
+    let itemLast                = null;
+    if (owner && item(owner)) {
+      itemLast = trimEmpty(
+        state.doc.lineAt(
+          Math.max(
+            owner.from,
+            Math.min(
+              itemEnd(state.field(reading).placed, owner, state.doc),
+              state.doc.length,
+            ) - 1,
+          ),
+        ).number,
+      );
+      const outer = containers.filter((c) => c !== owner);
+      const limit = owner.token.lfSource.indent;
+      for (let n = line.number + 1; n <= itemLast; n++) {
+        const l = state.doc.line(n);
+        const start = opened(l, outer);
+        const rest = l.text.slice(start - l.from);
+        const lead = rest.slice(0, indentation(rest));
+        let cut = 0;
+        while (cut < lead.length && columns(lead.slice(0, cut)) < limit) cut++;
+        if (cut > 0) changes.push({ from: start, to: start + cut });
+        else if (n === itemLast && l.from < l.to)
+          changes.push({ from: l.from, to: l.from + 1, insert: l.text.slice(0, 1) });
       }
     }
     const carry = containers
@@ -105,26 +157,21 @@ export function createFieldDeletion(
       .map(carried)
       .join("")
       .trimEnd();
-    const apart = [changes, [...changes, { from: line.from, insert: `${carry}\n` }]];
-    const above =
-      line.number > 1 ? lineParts(state, state.doc.line(line.number - 1)) : null;
-    if (
-      !owner ||
-      !item(owner) ||
-      above?.block?.token.type !== "paragraph_open" ||
-      hardBreakBefore(state, line) ||
-      !above.containers.some((c) => item(c) && c !== owner && c.from !== owner.from)
-    )
-      return apart;
-    const broken = BREAKS.map((mark) => [
-      ...changes,
-      { from: above.end, to: above.line.to, insert: mark },
-    ]).find((edits) => {
-      const made = state.changes(edits);
-      const read = readSource(made.apply(state.doc).toString(), state.facet(message));
-      return breaksAt(read, made.mapPos(above.line.to, 1)) && keeps(state, made);
-    });
-    return broken ? [broken, ...apart] : apart;
+    const afterEnd =
+      itemLast !== null
+        ? state.doc.line(itemLast).to
+        : block && block.token.type !== "code_block"
+          ? state.doc.line(lastLine(state, block)).to
+          : line.to;
+    const before = { from: line.from, insert: `${carry}\n` };
+    // Order `before` ahead of marker removal at `line.from` so `mapPos(head, 1)` keeps
+    // a caret at the line's start with the unwrapped words rather than on the blank line.
+    const candidates           = [changes, [before, ...changes]];
+    if (afterEnd < state.doc.length) {
+      const after = { from: afterEnd, insert: `\n${carry}` };
+      candidates.push([...changes, after], [before, ...changes, after]);
+    }
+    return candidates;
   }
 
   // Where taking `line` away starts: at the line break before it, and where that break

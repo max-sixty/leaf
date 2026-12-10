@@ -802,6 +802,71 @@ def test_a_draft_shows_each_blank_line_as_its_body_does(browser, serve):
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_blank_lines_between_list_items_sit_at_the_plain_margin(
+    engine, request, serve
+):
+    """Unindented blank lines between list items stand outside `.lf-md-item` at the
+    plain margin (so typing a letter there does not jump left), while an indented
+    Shift+Enter continuation line stays aligned under its item and exits cleanly on
+    double Return."""
+    url = serve(
+        leaf_page(
+            "List blank lines",
+            "<h1>List blank lines</h1>"
+            '<lf-draft id="loose"><pre>\n\n- \n- Bring a mug\n\n\n- Meet in the hall</pre></lf-draft>'
+            '<lf-draft id="tight"><pre>- Alpha\n- Bravo</pre></lf-draft>',
+        )
+    )
+    page = open_page(
+        request.getfixturevalue(engine), url, init_script=MARGIN_EDITOR_ROOTS
+    )
+    measure = """el => [...window.marginEditorRoots.get(el).querySelectorAll('.cm-line')].map(line => ({
+      text: line.textContent,
+      left: Math.round(line.getBoundingClientRect().left),
+      inItem: Boolean(line.closest('.lf-md-item')),
+    }))"""
+
+    draft_control(page, "edit", "loose").click()
+    loose = page.locator("#loose leaf-text")
+    expect(loose).to_be_focused()
+    rendered(page)
+    rows = loose.evaluate(measure)
+    assert len(rows) == 6, rows
+    plain_left = rows[0]["left"]
+    item_left = rows[2]["left"]
+    assert item_left > plain_left + 10, rows
+    # Blank lines 4 and 5 between "- Bring a mug" and "- Meet in the hall" are plain.
+    for idx in (3, 4):
+        assert not rows[idx]["inItem"], (idx, rows)
+        assert abs(rows[idx]["left"] - plain_left) <= 1, (idx, rows)
+    # Typing on blank line 4 keeps that exact left coordinate.
+    loose.evaluate("f => f.setSelectionRange(18, 18)")
+    page.keyboard.insert_text("Note")
+    rendered(page)
+    after = loose.evaluate(measure)
+    assert abs(after[3]["left"] - plain_left) <= 1, (rows, after)
+    page.keyboard.press("Escape")
+
+    # Shift+Enter inside a tight item opens an indented continuation line; Enter twice exits.
+    draft_control(page, "edit", "tight").click()
+    tight = page.locator("#tight leaf-text")
+    expect(tight).to_be_focused()
+    rendered(page)
+    tight.evaluate("f => f.setSelectionRange(7, 7)")
+    page.keyboard.press("Shift+Enter")
+    rendered(page)
+    cont = tight.evaluate(measure)
+    assert cont[1]["inItem"], cont
+    assert abs(cont[1]["left"] - cont[0]["left"]) <= 1, cont
+    page.keyboard.press("Enter")
+    page.keyboard.press("Enter")
+    rendered(page)
+    exited = tight.evaluate(measure)
+    assert not exited[2]["inItem"], exited
+    assert abs(exited[2]["left"] - plain_left) <= 1, (plain_left, exited)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_arrow_keys_visit_every_blank_line_of_a_draft(engine, request, serve):
     """Up from a draft's last line visits every line on the way to its first, each
     blank line among them."""

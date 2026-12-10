@@ -329,10 +329,7 @@ registerHooks({
       const mapped = withTypescriptSource(new URL(specifier, context.parentURL).href);
       if (mapped) return { url: mapped, shortCircuit: true };
     }
-    const resolved = next(specifier, {
-      ...context,
-      conditions: [...context.conditions, "production"],
-    });
+    const resolved = next(specifier, context);
     const mapped = withTypescriptSource(resolved.url);
     if (mapped) return { url: mapped, shortCircuit: true };
     return resolved;

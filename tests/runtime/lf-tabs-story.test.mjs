@@ -304,7 +304,7 @@ const asked = (counts) => ({
   words: "",
   ...counts,
 });
-const facts = (given, where = { side: true, down: true }) =>
+const facts = (given, where = { side: true }) =>
   rowFacts(panel("item", given), { agent: "Claude", ...where });
 
 test("a queue's row says whose turn its question is, on its line or in its name", () => {
@@ -355,22 +355,16 @@ test("a queue's row says whose turn its question is, on its line or in its name"
     description: "To answer",
   });
   // Horizontal tabs also surface On Me waiting state without reserving an answer line.
-  assert.deepEqual(
-    pick(facts({ onMe: true }, { side: false, down: false })),
-    {
-      answer: "",
-      waiting: true,
-      description: "To answer",
-    },
-  );
-  assert.deepEqual(
-    pick(facts({ onMe: false }, { side: false, down: false })),
-    {
-      answer: "",
-      waiting: false,
-      description: "",
-    },
-  );
+  assert.deepEqual(pick(facts({ onMe: true }, { side: false })), {
+    answer: "",
+    waiting: true,
+    description: "To answer",
+  });
+  assert.deepEqual(pick(facts({ onMe: false }, { side: false })), {
+    answer: "",
+    waiting: false,
+    description: "",
+  });
 });
 
 test("a row says its group, its summary where it doesn't show it, and its changes", () => {
@@ -380,7 +374,7 @@ test("a row says its group, its summary where it doesn't show it, and its change
   assert.equal(facts(row).summarized, true);
   // Along a row the tab shows only its name, and only a side list names groups.
   assert.equal(
-    facts(row, { side: false, down: false }).description,
+    facts(row, { side: false }).description,
     "Latency since Monday. 2 changes",
   );
   // A face shows in place of the name and the summary, so the description says the

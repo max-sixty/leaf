@@ -448,8 +448,8 @@ def test_a_strip_marks_its_open_tab_by_the_way_it_runs(browser, serve):
         assert column["filled"] and column["contoured"], column
         assert column["rule"] == 0 and column["nameRule"] == 0, column
         resized(page, 390, 800)
-        # Below 44rem both a page of parts and a side list keep their vertical column
-        # inside the overlay popover drawer.
+        # Below 44rem both page-level side views and a framed side list keep their
+        # vertical column inside the overlay popover drawer.
         page.locator(f"{strip} > .lf-tabbar .lf-tabbar-toggle").click()
         drawer = page.locator(f"{strip} > .lf-tabstrip").evaluate(mark)
         assert drawer["flow"] == "column", drawer
@@ -486,11 +486,11 @@ def test_a_strip_marks_its_open_tab_by_the_way_it_runs(browser, serve):
 def test_wide_evidence_in_a_part_takes_the_room_it_would_on_a_page_of_its_own(
     browser, serve, layout
 ):
-    """A part of a page of parts is laid out as a page of its own Layout, so a `wide` or
-    `available` table in it takes the box and the column widths, measured from the
-    part's edge, that its twin takes on a page with that Layout as wide as the part:
-    at a desktop window, and on a phone. A boxed set's panel draws a frame, so the same
-    table there stays inside it. Each table has twelve columns, so on a column page,
+    """Each Layout-holding view in a views shell is laid out as a page of its own Layout,
+    so a `wide` or `available` table in it takes the box and the column widths, measured
+    from the view's edge, that its twin takes on a page with that Layout as wide as the
+    view: at a desktop window, and on a phone. A boxed set's panel draws a frame, so the
+    same table there stays inside it. Each table has twelve columns, so on a column page,
     where a table granted room takes what its columns need, it needs the room."""
 
     def tables(where):
@@ -708,26 +708,26 @@ def test_a_workspace_inside_views_flows_when_its_view_or_root_font_is_narrow(
     assert half["headPos"] == "static", half
     assert not half["barVisible"], half
 
-    # 943×720 (< 59rem): leaves 703px (< 44rem); the workspace flows and the part grows
-    # to match with no clipping or desync.
+    # 943×720 (< 59rem): leaves 703px (< 44rem); the workspace flows under the pinned
+    # views header without stacking a second sticky header, and grows with no clipping.
     resized(page, 943, 720)
     edge = state(page)
     assert edge["fullHeight"] == "", edge
-    assert edge["headPos"] == "sticky", edge
+    assert edge["headPos"] == "static", edge
     assert edge["partHeight"] >= 1200, edge
     assert not edge["barVisible"], edge
 
-    # 800×720 (50rem): parts column stays beside the part (50rem >= 44rem), leaving the
-    # part ~592px (< 44rem). The workspace flows and the part matches its full height.
+    # 800×720 (50rem): side rail stays beside the view (50rem >= 44rem), leaving the
+    # view ~592px (< 44rem). The workspace flows under the pinned views header cleanly.
     resized(page, 800, 720)
     mid = state(page)
     assert mid["fullHeight"] == "", mid
-    assert mid["headPos"] == "sticky", mid
+    assert mid["headPos"] == "static", mid
     assert mid["partHeight"] >= 1200, mid
     assert not mid["barVisible"], mid
 
     # Padded `main` (e.g. `padding-inline: 32px`): at 1000×720 the shell is 62.5rem but
-    # `main`'s content width is 936px (< 59rem), leaving 696px (< 44rem) for the part.
+    # `main`'s content width is 936px (< 59rem), leaving 696px (< 44rem) for the view.
     padded_source = leaf_page(
         "Release check",
         body,
@@ -739,12 +739,12 @@ def test_a_workspace_inside_views_flows_when_its_view_or_root_font_is_narrow(
     resized(padded_page, 1000, 720)
     padded = state(padded_page)
     assert padded["fullHeight"] == "", padded
-    assert padded["headPos"] == "sticky", padded
+    assert padded["headPos"] == "static", padded
     assert padded["partHeight"] >= 1200, padded
     assert not padded["barVisible"], padded
 
-    # 730×600 at 20px root font (36.5rem < 44rem): both parts and workspace use `rem`,
-    # so parts collapses to its thin bar and the workspace flows under it.
+    # 730×600 at 20px root font (36.5rem < 44rem): both side rail and workspace use `rem`,
+    # so the side rail collapses to its thin bar and the workspace flows under it.
     zoomed_source = leaf_page(
         "Release check",
         body,

@@ -82,7 +82,7 @@
         "views": { "data-lf-views": "", "data-lf-view-members": "lf-tab" },
         "view-col": { "data-lf-layout-shell": "" },
         "col-box": { "data-lf-layout-box": "" },
-        "view-plain": { "data-lf-layout-shell": "" },
+        "view-plain": {},
         "boxed": { "data-lf-views": "", "data-lf-view-members": "lf-tab" },
         "tab-plain": {}
       }

@@ -225,21 +225,18 @@ export function computeDeclaredMarks(
             hasDirectLayout = true;
           }
           if (Object.hasOwn(childMarks, KERNEL_MARKS.views.attribute)) {
-            const viewLayouts: MarkableElement[] = [];
+            const viewLayouts: [MarkableElement, MarkableElement][] = [];
             for (const view of child.children) {
               if (typeof view === "string") continue;
               for (const box of view.children) {
                 if (typeof box === "string") continue;
-                if (hasPageLayout(box.attrs.class)) viewLayouts.push(box);
+                if (hasPageLayout(box.attrs.class)) viewLayouts.push([view, box]);
               }
             }
             if (viewLayouts.length > 0) {
               hasViews = true;
-              for (const view of child.children) {
-                if (typeof view === "string") continue;
+              for (const [view, box] of viewLayouts) {
                 result.get(view)![PAGE_PAINT_ATTRIBUTE.layoutShell] = "";
-              }
-              for (const box of viewLayouts) {
                 result.get(box)![PAGE_PAINT_ATTRIBUTE.layoutBox] = "";
               }
             }

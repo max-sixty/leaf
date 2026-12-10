@@ -1638,7 +1638,7 @@ def test_a_workspace_view_fills_the_window_from_first_paint(browser, serve):
 
 
 def test_the_list_of_parts_stays_in_reach_in_every_window(browser, serve, subtests):
-    """A page of parts keeps its list where the keyboard and the eye can reach it,
+    """Side-rail page views keep their list where the keyboard and the eye can reach it,
     whatever window it is in. They run on one page, the window resized for each."""
     page = open_page(browser, serve(ROOT_PARTS_PAGE))
     tabs = page.locator("#root-parts")
@@ -1753,8 +1753,8 @@ def test_the_list_of_parts_stays_in_reach_in_every_window(browser, serve, subtes
 
 
 def test_each_part_s_row_says_where_its_question_stands(browser, serve):
-    """A page of parts' list marks each part's obligations as a queue's rows do, so the
-    reader sees from the list which parts they have answered: On Me's symbol at the end
+    """Side-rail page views mark each tab's obligations as a queue's rows do, so the
+    reader sees from the list which views they have answered: On Me's symbol at the end
     of the name's line while one waits on them, whose turn it is once they comment on
     it, a check with the answer's words once they answer it through its widget, and On
     Me's symbol again when an undo reopens it. A part that asks nothing reserves no
@@ -2180,10 +2180,8 @@ def test_an_anchored_on_me_thread_marks_its_side_tab_waiting(browser, serve):
 
 
 @pytest.mark.watch_shifts
-def test_page_search_badges_matching_tabs_and_parts_and_tracks_the_active_match(
-    browser, serve
-):
-    """Live page search badges matching tabs (row strip) and parts (vertical down list)
+def test_page_search_badges_matching_tabs_and_tracks_the_active_match(browser, serve):
+    """Live page search badges matching tabs (row strip and side list)
     via PageSearch, moves the active badge across hidden panels as Tab steps,
     keeps tab accessible names intact, and clears on Escape."""
     source = leaf_page(
@@ -2214,7 +2212,7 @@ def test_page_search_badges_matching_tabs_and_parts_and_tracks_the_active_match(
     rendered(page)
 
     parts_strip = page.locator("#page-parts > .lf-tabstrip")
-    expect(parts_strip).to_have_attribute("data-lf-down", "")
+    expect(page.locator("#page-parts")).to_have_attribute("list", "side")
     parts_tabs = parts_strip.locator(".lf-tab-btn")
     inner_tabs = page.locator("#demo-tabs > .lf-tabstrip .lf-tab-btn")
     expect(parts_tabs).to_have_count(2)
@@ -2342,7 +2340,9 @@ def test_views_shell_pins_header_on_desktop_and_scrolls_it_on_phones(browser, se
         '<lf-tab id="work-tab" label="Queue"><div id="work" class="layout-workspace">'
         '<div id="work-body"><p>Workspace queue.</p></div></div></lf-tab>'
         f'<lf-tab id="essay-tab" label="Essay"><article class="layout-column">'
-        f"<h2>Essay</h2>{body}</article></lf-tab></lf-tabs>",
+        f"<h2>Essay</h2>{body}</article></lf-tab>"
+        '<lf-tab id="notes-tab" label="Notes"><p id="bare-note">Bare view.</p></lf-tab>'
+        "</lf-tabs>",
         layout=None,
     )
     page = open_page(browser, serve(source))
@@ -2355,21 +2355,21 @@ def test_views_shell_pins_header_on_desktop_and_scrolls_it_on_phones(browser, se
       const work = document.getElementById('work').getBoundingClientRect();
       const scroller = document.scrollingElement;
       return {
-        headBottom: Math.round(head.bottom),
-        stripTop: Math.round(strip.top),
-        stripBottom: Math.round(strip.bottom),
-        workTop: Math.round(work.top),
+        headBottom: head.bottom,
+        stripTop: strip.top,
+        stripBottom: strip.bottom,
+        workTop: work.top,
         workBottom: Math.round(work.bottom),
         window: innerHeight,
         scrolls: scroller.scrollHeight - scroller.clientHeight,
       };
     }""")
-    assert ws["stripTop"] == pytest.approx(ws["headBottom"], abs=1), ws
-    assert ws["workTop"] == pytest.approx(ws["stripBottom"], abs=1), ws
+    assert ws["stripTop"] == pytest.approx(ws["headBottom"], abs=0.5), ws
+    assert ws["workTop"] == pytest.approx(ws["stripBottom"], abs=0.5), ws
     assert ws["workBottom"] == ws["window"], ws
     assert ws["scrolls"] <= 0, ws
 
-    # Switching to the scrolling column view keeps header pinned and strip stuck beneath it.
+    # Switching to the scrolling column view keeps header pinned with no subpixel slit.
     page.get_by_role("tab", name="Essay").click()
     page.evaluate("scrollTo({top: 400, behavior: 'instant'})")
     scroll_settled(page)
@@ -2379,15 +2379,24 @@ def test_views_shell_pins_header_on_desktop_and_scrolls_it_on_phones(browser, se
       return {
         headPos: getComputedStyle(head).position,
         headTop: Math.round(head.getBoundingClientRect().top),
-        headBottom: Math.round(head.getBoundingClientRect().bottom),
-        stripTop: Math.round(strip.getBoundingClientRect().top),
+        headBottom: head.getBoundingClientRect().bottom,
+        stripTop: strip.getBoundingClientRect().top,
       };
     }""")
     assert scrolled["headPos"] == "sticky", scrolled
     assert scrolled["headTop"] == 0, scrolled
-    assert scrolled["stripTop"] == pytest.approx(scrolled["headBottom"], abs=1), scrolled
+    assert scrolled["stripTop"] == pytest.approx(scrolled["headBottom"], abs=0.5), (
+        scrolled
+    )
+
+    # A bare view without a Layout child keeps inline padding instead of touching the edge.
+    page.get_by_role("tab", name="Notes").click()
+    expect(page.locator("#bare-note")).to_be_visible()
+    bare_left = page.locator("#bare-note").bounding_box()["x"]
+    assert bare_left >= 16, bare_left
 
     # Below 44rem the header scrolls off and only the tab strip sticks at the top.
+    page.get_by_role("tab", name="Essay").click()
     resized(page, 540, 800)
     page.evaluate("scrollTo({top: 400, behavior: 'instant'})")
     scroll_settled(page)
@@ -2412,7 +2421,7 @@ def test_narrow_side_list_keeps_panel_flush_and_toggle_still_on_press(browser, s
     label and chevron still under the pointer."""
     source = leaf_page(
         "Narrow side views",
-        '<header><h1>Screen review</h1></header>'
+        "<header><h1>Screen review</h1></header>"
         '<lf-tabs id="views" list="side">'
         '<lf-tab id="short-tab" label="Short"><div class="layout-column">'
         "<h2>Short</h2><p>One brief paragraph.</p></div></lf-tab>"
@@ -2461,3 +2470,43 @@ def test_narrow_side_list_keeps_panel_flush_and_toggle_still_on_press(browser, s
         before_chev,
         down_chev,
     )
+
+    # That press opened the narrow drawer; check it stays inset from the window edge.
+    drawer = page.locator("#views > .lf-tabstrip")
+    expect(drawer).to_be_visible()
+    assert drawer.bounding_box()["x"] >= 5, drawer.bounding_box()
+
+
+def test_side_views_keep_reading_place_across_workspace_round_trips(browser, serve):
+    """Switching from a scrolled column view to a workspace view and back keeps the
+    exact reading place with zero header-height drift."""
+    paragraphs = "".join(
+        f'<p id="p-{n}">Paragraph {n} with enough prose to keep reading down the column.</p>'
+        for n in range(1, 50)
+    )
+    source = leaf_page(
+        "Place round trip",
+        "<header><h1>Release</h1><p>Status summary.</p></header>"
+        '<lf-tabs id="views" list="side">'
+        f'<lf-tab id="read-tab" label="Read"><article class="layout-column">'
+        f"<h2>Read</h2>{paragraphs}</article></lf-tab>"
+        '<lf-tab id="work-tab" label="Work"><div class="layout-workspace">'
+        "<div><p>Workspace body.</p></div></div></lf-tab>"
+        "</lf-tabs>",
+        layout=None,
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 1280, 800)
+    page.evaluate("scrollTo({top: 900, behavior: 'instant'})")
+    scroll_settled(page)
+    before = page.evaluate("Math.round(scrollY)")
+    assert before == 900
+
+    for _ in range(2):
+        page.get_by_role("tab", name="Work").click()
+        expect(page.locator("#work-tab")).to_be_visible()
+        page.get_by_role("tab", name="Read").click()
+        expect(page.locator("#read-tab")).to_be_visible()
+        scroll_settled(page)
+        after = page.evaluate("Math.round(scrollY)")
+        assert after == pytest.approx(before, abs=2), (before, after)

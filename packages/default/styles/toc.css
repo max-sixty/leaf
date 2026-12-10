@@ -13,7 +13,7 @@
  *
  * The spine owns its own fixed placement in the column's start gutter (`position: fixed`,
  * `inset-inline-start: auto`, shifted into the gutter by a negative start margin). Static
- * inline placement lands it beside a page's parts column as well as a standalone column
+ * inline placement lands it beside a side-rail view list as well as a standalone column
  * without core knowing about `lf-toc`, and fixed positioning holds it still through scroll
  * and macOS overscroll bounce. Rejected: placing the spine inside `.layout-sidebar > aside`,
  * which required core narrow-track overflow, stacking and fixed-track exceptions for one
@@ -293,7 +293,7 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
 /* In a reading column (`--lf-allocates-space: 1`, outside a sidebar) with room in its start
  * gutter (`width >= 55rem`, giving at least 80px beside the 720px column) on a screen at
  * least 30rem tall under a mouse, the map fixes itself into the gutter. `inset-inline-start: auto`
- * retains the column's static start edge (including inside `<lf-part>` and `<lf-tab>`),
+ * retains the column's static start edge (including inside `<lf-tab>`),
  * and the negative start margin shifts the 40px spine to `--lf-sp-4 + --lf-focus-region-room`
  * (32px) from the enclosing shell's start edge. Being fixed, it holds still through scroll
  * and rubber-band overscroll and adds no flow height to short or single-heading sections.

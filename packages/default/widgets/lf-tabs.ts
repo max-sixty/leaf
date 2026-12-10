@@ -347,12 +347,11 @@ export const TabFacts = UiAtom.family(
         );
         root = firstTabs !== undefined && matchesSelf(firstTabs);
       }
-      const down = key.side;
       const pageViews = root && main?.marks?.["data-lf-layout-shell"] === "views";
       const members = memberNodesOf(key.children);
       const panels: TabsPanel[] = members.map((node) => {
         const held = readObligations(get, node);
-        const items = down && held?.asks ? held.all : null;
+        const items = key.side && held?.asks ? held.all : null;
         return {
           id: node.attrs.id ?? "",
           label: node.attrs.label ?? "",
@@ -577,7 +576,6 @@ function opened(
   model: TabsModel,
   opts: {
     side: boolean;
-    root: boolean;
     flow: boolean;
     activeView: string | null | undefined;
   },
@@ -617,12 +615,7 @@ const unasked = { onUser: 0, onAgent: 0, open: 0, total: 0, words: "" };
  *  state where the answer line leaves it out. */
 export function rowFacts(
   panel: TabsPanel,
-  {
-    side,
-    down,
-    agent,
-    matches = 0,
-  }: { side: boolean; down: boolean; agent: string; matches?: number },
+  { side, agent, matches = 0 }: { side: boolean; agent: string; matches?: number },
 ) {
   const { onUser, onAgent, open, total, words } = panel.asked ?? unasked;
   const answered = total > 0 && open === 0;
@@ -630,7 +623,7 @@ export function rowFacts(
   const turn = onUser ? "To answer" : onAgent ? `On ${agent}` : "Open";
   const answer = answered ? (only ? words : "") : total && !onUser ? turn : "";
   const group = side ? panel.group : null;
-  const summarized = down && panel.face === null && panel.summary !== null;
+  const summarized = side && panel.face === null && panel.summary !== null;
   const said = panel.face === null && Boolean(answer);
   const answeredProgress = `${total - open} of ${total} answered`;
   const { changes } = panel;
@@ -712,7 +705,7 @@ function stepPanelId(
 function tabKeys(
   panels: readonly TabsPanel[],
   open: string | null,
-  down: boolean,
+  side: boolean,
   model: TabsModel,
 ): DrawnKeys<TabsMessage> {
   const { focused } = model;
@@ -753,7 +746,7 @@ function tabKeys(
         : []),
       {
         id: "tab.previous",
-        keys: down ? [back, "ArrowUp"] : [back],
+        keys: side ? [back, "ArrowUp"] : [back],
         title: "Previous tab",
         repeat: true,
         travels: true,
@@ -761,7 +754,7 @@ function tabKeys(
       },
       {
         id: "tab.next",
-        keys: down ? [ahead, "ArrowDown"] : [ahead],
+        keys: side ? [ahead, "ArrowDown"] : [ahead],
         title: "Next tab",
         repeat: true,
         travels: true,
@@ -809,14 +802,13 @@ const Tab = (
   open: boolean,
   facts: {
     side: boolean;
-    down: boolean;
     agent: string;
     matches: number;
     activeMatch: boolean;
   },
 ) => {
   const { answer, answered, summarized, waiting, description } = rowFacts(panel, facts);
-  const { down, matches, activeMatch } = facts;
+  const { side, matches, activeMatch } = facts;
   return h.span
     .key(`tab:${panel.id}`)
     .ref(TabRef.at(panel.id))
@@ -841,7 +833,7 @@ const Tab = (
           panel.face === null
             ? panel.label
             : h.span.class("lf-tab-face").prop("innerHTML", panel.face),
-          down ? null : h.span.class("lf-tab-mark").attr("aria-hidden", "true"),
+          side ? null : h.span.class("lf-tab-mark").attr("aria-hidden", "true"),
         ),
       summarized
         ? h.span
@@ -1087,11 +1079,11 @@ export const TabSet = Html.component({
   update: {
     PressedTab: ($, { id, pointer }) => {
       const side = $.props.attrs?.list === "side";
-      const { panels, root, flow } = $.reads.facts;
+      const { panels, flow } = $.reads.facts;
       const next = opened(
         panels,
         $.model,
-        { side, root, flow, activeView: $.props.activeView },
+        { side, flow, activeView: $.props.activeView },
         id,
         "press",
         pointer,
@@ -1100,11 +1092,11 @@ export const TabSet = Html.component({
     },
     SteppedToTab: ($, { id }) => {
       const side = $.props.attrs?.list === "side";
-      const { panels, root, flow } = $.reads.facts;
+      const { panels, flow } = $.reads.facts;
       const next = opened(
         panels,
         $.model,
-        { side, root, flow, activeView: $.props.activeView },
+        { side, flow, activeView: $.props.activeView },
         id,
         "step",
         false,
@@ -1118,11 +1110,11 @@ export const TabSet = Html.component({
     LeftDrawer: ($) => ($.model.drawerOpen ? $.run(HideDrawer.make()) : $.model),
     RevealedPanel: ($, { id }) => {
       const side = $.props.attrs?.list === "side";
-      const { panels, root, flow } = $.reads.facts;
+      const { panels, flow } = $.reads.facts;
       const next = opened(
         panels,
         $.model,
-        { side, root, flow, activeView: $.props.activeView },
+        { side, flow, activeView: $.props.activeView },
         id,
         "reveal",
         false,
@@ -1149,187 +1141,182 @@ export const TabSet = Html.component({
     const side = props.attrs?.list === "side";
     const { panels, root, flow, label, agent } = h.reads.facts;
     const { search } = h.reads;
-    const down = side;
     const members = memberNodesOf(props.children);
-      const openId = resolveEffectiveOpen(model.open, props.activeView, members);
+    const openId = resolveEffectiveOpen(model.open, props.activeView, members);
 
-      const tab = (panel: TabsPanel, index: number) => {
-        const matches = search.open ? (search.counts[index] ?? 0) : 0;
-        const activeMatch = search.open && search.active === index;
-        return Tab(h, panel, panel.id === openId, {
-          side,
-          down,
-          agent,
-          matches,
-          activeMatch,
-        });
-      };
+    const tab = (panel: TabsPanel, index: number) => {
+      const matches = search.open ? (search.counts[index] ?? 0) : 0;
+      const activeMatch = search.open && search.active === index;
+      return Tab(h, panel, panel.id === openId, {
+        side,
+        agent,
+        matches,
+        activeMatch,
+      });
+    };
 
-      const tabs = side
-        ? runsOf(panels).map((run) =>
-            h.div
-              .key(`run:${run.panels[0]!.panel.id}`)
-              .class("lf-tab-run")
-              .attr("role", "none")
+    const tabs = side
+      ? runsOf(panels).map((run) =>
+          h.div
+            .key(`run:${run.panels[0]!.panel.id}`)
+            .class("lf-tab-run")
+            .attr("role", "none")
+            .children(
+              run.group
+                ? h.span
+                    .key("group")
+                    .class("lf-tab-group lf-rows-head")
+                    .attr("aria-hidden", "true")
+                    .attr("data-lf-gen", "1")
+                    .attr("data-lf-said", "")
+                    .children(run.group)
+                : null,
+              run.panels.map(({ panel, index }) => tab(panel, index)),
+            ),
+        )
+      : panels.map(tab);
+
+    const activeIndex =
+      openId === null ? -1 : panels.findIndex((panel) => panel.id === openId);
+    const activePanel = activeIndex >= 0 ? panels[activeIndex] : panels[0];
+    const activeFacts = activePanel ? rowFacts(activePanel, { side, agent }) : null;
+    const stripId = side ? model.stripId : undefined;
+
+    const bar = side
+      ? h.div
+          .key("bar")
+          .ref(BarRef)
+          .attrs(offerAttributes("div", "lf-tabbar"))
+          .attr("data-lf-root-header", flow ? "" : undefined)
+          .children(
+            h.button
+              .attrs(pressAttributes("word", "lf-tabbar-toggle"))
+              .attr("popovertarget", stripId)
+              .attr("aria-expanded", "false")
+              .attr("aria-description", activeFacts?.description || undefined)
               .children(
-                run.group
+                iconSvg(h, "sidebar", "lf-tabbar-icon"),
+                side && activePanel?.group
                   ? h.span
                       .key("group")
-                      .class("lf-tab-group lf-rows-head")
-                      .attr("aria-hidden", "true")
-                      .attr("data-lf-gen", "1")
-                      .attr("data-lf-said", "")
-                      .children(run.group)
+                      .class("lf-tabbar-group")
+                      .children(activePanel.group)
                   : null,
-                run.panels.map(({ panel, index }) => tab(panel, index)),
+                side && activePanel?.group
+                  ? h.span
+                      .key("sep")
+                      .class("lf-tabbar-sep")
+                      .attr("aria-hidden", "true")
+                      .children("·")
+                  : null,
+                h.span
+                  .key("label")
+                  .class("lf-tabbar-label")
+                  .children(activePanel?.label ?? ""),
+                activeFacts?.waiting
+                  ? h.span
+                      .key("on-me")
+                      .class("lf-tabbar-on-me")
+                      .attr("aria-hidden", "true")
+                      .children(Icon(h, "on-me", "lf-tab-on-me-icon"))
+                  : null,
+                panels.length > 0 && activeIndex >= 0
+                  ? h.span
+                      .key("count")
+                      .class("lf-tabbar-count")
+                      .children(`${activeIndex + 1} / ${panels.length}`)
+                  : null,
+                iconSvg(h, "down", "lf-tabbar-chevron"),
               ),
+            panels.length > 1
+              ? h.span.class("lf-tabbar-steps").children(
+                  actionPress(h, "symbol", "lf-tabbar-step", "Previous tab", {
+                    action: "previous",
+                  }).on("click", () =>
+                    TabsMessage.PressedTab({
+                      id: stepPanelId(panels, openId, -1)!,
+                      pointer: false,
+                    }),
+                  ),
+                  actionPress(h, "symbol", "lf-tabbar-step", "Next tab", {
+                    action: "next",
+                  }).on("click", () =>
+                    TabsMessage.PressedTab({
+                      id: stepPanelId(panels, openId, 1)!,
+                      pointer: false,
+                    }),
+                  ),
+                )
+              : null,
           )
-        : panels.map(tab);
+      : null;
 
-      const activeIndex =
-        openId === null ? -1 : panels.findIndex((panel) => panel.id === openId);
-      const activePanel = activeIndex >= 0 ? panels[activeIndex] : panels[0];
-      const activeFacts = activePanel
-        ? rowFacts(activePanel, { side, down, agent })
-        : null;
-      const stripId = down ? model.stripId : undefined;
+    const baseStrip = h.div
+      .ref(StripRef)
+      .attrs(offerAttributes("div", side ? "lf-tabstrip lf-popover" : "lf-tabstrip"))
+      .attr("id", stripId)
+      .attr("popover", side ? "auto" : undefined)
+      .attr("role", "tablist")
+      .attr("aria-label", label || undefined)
+      .attr("aria-orientation", model.vertical ? "vertical" : undefined)
+      .attr("data-lf-page-views", root ? "" : undefined)
+      .attr("data-lf-scroll", side && model.holds ? "list" : "")
+      .attr("data-lf-root-header", flow && !side ? "" : undefined)
+      .attr("data-lf-selection-travel", model.travel ? "" : undefined)
+      .onMount(Contribute({ keys: tabKeys(panels, openId, side, model) }))
+      .children(
+        Edge(h, "start"),
+        tabs,
+        Edge(h, "end"),
+        h.span
+          .key("selection")
+          .ref(SelectionRef)
+          .class("lf-tab-selection")
+          .attr("aria-hidden", "true")
+          .onMount(TrackStrip({})),
+      );
 
-      const bar = down
-        ? h.div
-            .key("bar")
-            .ref(BarRef)
-            .attrs(offerAttributes("div", "lf-tabbar"))
-            .attr("data-lf-root-header", flow ? "" : undefined)
-            .children(
-              h.button
-                .attrs(pressAttributes("word", "lf-tabbar-toggle"))
-                .attr("popovertarget", stripId)
-                .attr("aria-expanded", "false")
-                .attr("aria-description", activeFacts?.description || undefined)
-                .children(
-                  iconSvg(h, "sidebar", "lf-tabbar-icon"),
-                  side && activePanel?.group
-                    ? h.span
-                        .key("group")
-                        .class("lf-tabbar-group")
-                        .children(activePanel.group)
-                    : null,
-                  side && activePanel?.group
-                    ? h.span
-                        .key("sep")
-                        .class("lf-tabbar-sep")
-                        .attr("aria-hidden", "true")
-                        .children("·")
-                    : null,
-                  h.span
-                    .key("label")
-                    .class("lf-tabbar-label")
-                    .children(activePanel?.label ?? ""),
-                  activeFacts?.waiting
-                    ? h.span
-                        .key("on-me")
-                        .class("lf-tabbar-on-me")
-                        .attr("aria-hidden", "true")
-                        .children(Icon(h, "on-me", "lf-tab-on-me-icon"))
-                    : null,
-                  panels.length > 0 && activeIndex >= 0
-                    ? h.span
-                        .key("count")
-                        .class("lf-tabbar-count")
-                        .children(`${activeIndex + 1} / ${panels.length}`)
-                    : null,
-                  iconSvg(h, "down", "lf-tabbar-chevron"),
-                ),
-              panels.length > 1
-                ? h.span.class("lf-tabbar-steps").children(
-                    actionPress(h, "symbol", "lf-tabbar-step", "Previous tab", {
-                      action: "previous",
-                    }).on("click", () =>
-                      TabsMessage.PressedTab({
-                        id: stepPanelId(panels, openId, -1)!,
-                        pointer: false,
-                      }),
-                    ),
-                    actionPress(h, "symbol", "lf-tabbar-step", "Next tab", {
-                      action: "next",
-                    }).on("click", () =>
-                      TabsMessage.PressedTab({
-                        id: stepPanelId(panels, openId, 1)!,
-                        pointer: false,
-                      }),
-                    ),
-                  )
-                : null,
-            )
-        : null;
+    const stripWithToggle = side
+      ? baseStrip.on("toggle", ({ open }) => TabsMessage.DrawerChanged({ open }))
+      : baseStrip;
 
-      const baseStrip = h.div
-        .ref(StripRef)
-        .attrs(offerAttributes("div", down ? "lf-tabstrip lf-popover" : "lf-tabstrip"))
-        .attr("id", stripId)
-        .attr("popover", down ? "auto" : undefined)
-        .attr("role", "tablist")
-        .attr("aria-label", label || undefined)
-        .attr("aria-orientation", model.vertical ? "vertical" : undefined)
-        .attr("data-lf-page-views", root ? "" : undefined)
-        .attr("data-lf-scroll", side && model.holds ? "list" : "")
-        .attr("data-lf-root-header", flow && !side ? "" : undefined)
-        .attr("data-lf-down", down ? "" : undefined)
-        .attr("data-lf-selection-travel", model.travel ? "" : undefined)
-        .onMount(Contribute({ keys: tabKeys(panels, openId, down, model) }))
-        .children(
-          Edge(h, "start"),
-          tabs,
-          Edge(h, "end"),
-          h.span
-            .key("selection")
-            .ref(SelectionRef)
-            .class("lf-tab-selection")
-            .attr("aria-hidden", "true")
-            .onMount(TrackStrip({})),
-        );
-
-      const stripWithToggle = down
-        ? baseStrip.on("toggle", ({ open }) => TabsMessage.DrawerChanged({ open }))
-        : baseStrip;
-
-      // On a Leaf page (`props.activeView` present), let `activeView` drive panel
-      // `hidden` so `OpenPanel`'s `viewsOf(host).show(open)` captures the leaving
-      // panel's reading place while it is still visible, then flips visibility through
-      // `activeViewAtom` and restores the incoming panel's place in `afterDraw`.
-      const shownPanelId =
-        props.activeView && members.some((m) => (m.attrs.id ?? "") === props.activeView)
-          ? props.activeView
-          : openId;
-      const authoredPanels = (props.children ?? []).map((child) => {
-        if (!isMemberNode(child)) return drawSource(h, child);
-        const panelId = child.attrs.id ?? "";
-        const isOpen = panelId === shownPanelId;
-        const authoredLabelledBy = child.attrs["aria-labelledby"];
-        const labelledBy =
-          !authoredLabelledBy || authoredLabelledBy.startsWith("lf-tab-")
-            ? tabId(panelId)
-            : authoredLabelledBy;
-        return drawSource(h, child, {
-          attrs: {
-            "data-lf-view": "",
-            hidden: isOpen ? undefined : "",
-            "data-lf-scroll": side ? "panel" : "",
-            role: "tabpanel",
-            "aria-label": child.attrs.label ?? undefined,
-            "aria-labelledby": labelledBy,
-            tabindex: isOpen ? "0" : "-1",
-          },
-        });
+    // On a Leaf page (`props.activeView` present), let `activeView` drive panel
+    // `hidden` so `OpenPanel`'s `viewsOf(host).show(open)` captures the leaving
+    // panel's reading place while it is still visible, then flips visibility through
+    // `activeViewAtom` and restores the incoming panel's place in `afterDraw`.
+    const shownPanelId =
+      props.activeView && members.some((m) => (m.attrs.id ?? "") === props.activeView)
+        ? props.activeView
+        : openId;
+    const authoredPanels = (props.children ?? []).map((child) => {
+      if (!isMemberNode(child)) return drawSource(h, child);
+      const panelId = child.attrs.id ?? "";
+      const isOpen = panelId === shownPanelId;
+      const authoredLabelledBy = child.attrs["aria-labelledby"];
+      const labelledBy =
+        !authoredLabelledBy || authoredLabelledBy.startsWith("lf-tab-")
+          ? tabId(panelId)
+          : authoredLabelledBy;
+      return drawSource(h, child, {
+        attrs: {
+          "data-lf-view": "",
+          hidden: isOpen ? undefined : "",
+          "data-lf-scroll": side ? "panel" : "",
+          role: "tabpanel",
+          "aria-label": child.attrs.label ?? undefined,
+          "aria-labelledby": labelledBy,
+          tabindex: isOpen ? "0" : "-1",
+        },
       });
+    });
 
-      return contents(h, [
-        bar,
-        model.travel
-          ? stripWithToggle.on("scroll", () => TabsMessage.ScrolledStrip())
-          : stripWithToggle,
-        ...authoredPanels,
-      ]);
+    return contents(h, [
+      bar,
+      model.travel
+        ? stripWithToggle.on("scroll", () => TabsMessage.ScrolledStrip())
+        : stripWithToggle,
+      ...authoredPanels,
+    ]);
   },
 });
 

@@ -1,11 +1,10 @@
 /* Compiled from content-layout.ts by build/typescript.mjs; edit that file. */ /* CSS owns the document's flow, wrapping sidebars and exhibit containment. This
  * document owner reads the sticky header height shared with landing geometry and
  * notifies annotation geometry after the document's native layout has changed. */
-import { afterScript } from "../base/rendering.js";
 import { setRuntimeRootStyle, removeRuntimeRootStyle } from "../state/root-state.js";
 import { nextFrame, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { repaint } from "../dom/repaint.js";
-import { LAYOUT, layoutChanged } from "../lib/widget-events.js";
+import { layoutChanged } from "../lib/widget-events.js";
 import { layoutBox, pageDocument } from "./passages.js";
 import { pageControlsChanged } from "../base/page-controls.js";
 import { elementFrame } from "../dom/element-frame.js";
@@ -73,9 +72,6 @@ export function openDocumentLayout({
     },
     { capture: true },
   );
-  document.addEventListener(LAYOUT, (event) => {
-    if (event.target !== pageDocument()) afterScript(settleDocumentLayout);
-  });
   window.addEventListener("resize", scheduleDocumentLayout);
   readDocumentLayout();
 }
@@ -156,11 +152,11 @@ const head = () => {
   const header = layoutHeader();
   const value =
     header && getComputedStyle(header).position === "sticky"
-      ? `${Math.ceil(header.getBoundingClientRect().height)}px`
+      ? `${header.getBoundingClientRect().height}px`
       : "";
   if (root.style.getPropertyValue(HEAD) === value) return false;
   if (value) setRuntimeRootStyle(root, HEAD, value);
   else removeRuntimeRootStyle(root, HEAD);
   return true;
 };
-const readDocumentHeaders = () => ({ changed: head() });
+export const readDocumentHeaders = () => ({ changed: head() });

@@ -678,7 +678,7 @@ def _mark_layout_boxes(tree, marks: Mapping) -> None:
             has_direct_layout = True
         if "data-lf-views" in marks[child]:
             view_layouts = [
-                box
+                (view, box)
                 for view in child.children
                 if view in marks
                 for box in view.children
@@ -686,10 +686,8 @@ def _mark_layout_boxes(tree, marks: Mapping) -> None:
             ]
             if view_layouts:
                 has_views = True
-                for view in child.children:
-                    if view in marks:
-                        marks[view]["data-lf-layout-shell"] = ""
-                for box in view_layouts:
+                for view, box in view_layouts:
+                    marks[view]["data-lf-layout-shell"] = ""
                     marks[box]["data-lf-layout-box"] = ""
     if has_views:
         marks[main]["data-lf-layout-shell"] = "views"

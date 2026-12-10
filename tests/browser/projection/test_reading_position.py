@@ -187,7 +187,7 @@ def test_a_revision_keeps_the_paragraph_under_a_focused_stuck_tab(browser, serve
 def test_a_box_fixed_in_the_window_rides_every_scroll_and_an_anchored_one_does_not(
     browser, serve
 ):
-    """A box fixed in the window, as a page of parts' column is, stands over whatever
+    """A box fixed in the window stands over whatever
     the page scrolls to, so it names no place in it, as a stuck sticky box doesn't. A
     fixed box anchored to the page's words, as the inline thread card is, moves with
     them, so a reply focused in it still marks where the reader is, as does a fixed

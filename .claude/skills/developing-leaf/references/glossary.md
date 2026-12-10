@@ -149,7 +149,7 @@ or an obligation (it stays ordinary English for a list item or a row of a list),
 | **Sidebar page** | A content frame on `layout-sidebar`, as wide as the window up to a cap, with the body beside its `aside` when both fit |
 | **Margin sidebar** | An `aside > .layout-track` beside a `.layout-column` body in `.layout-sidebar`: supporting material in the left margin where both fit, stacked otherwise |
 | **Workspace** | A page on `main.layout-workspace`, which keeps task regions together |
-| **Page views** | Top-level views directly in a Layout-less `main` (`page-layout.md`, "Page views"), where each member holds its own page Layout |
+| **Page views** | Top-level panels of a view holder directly in a Layout-less `main` (`page-layout.md`, "Page views"), where a panel's child holds its own page Layout. Not a panel **view** |
 | **Full-height** | A workspace that exactly fills the window, where the window is large enough (`--lf-full-height: 1` on `main`); the web calls it a full-height or app-shell layout |
 | **Pane** | One reading region, usually in a workspace: an optional header, exactly one body element, an optional footer |
 | **Reading region** | A stable place on the page that navigation and reading-position recovery use |

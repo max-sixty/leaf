@@ -46,22 +46,23 @@ under `main`, and put each view's Layout class on a child inside its view:
   <header>
     <h1>Floating comment panel</h1>
   </header>
-  <lf-tabs id="views"> <!-- default top bar, or list="side" for a side rail -->
-    <lf-tab id="try" label="Try" summary="The panel, live">
+  <lf-tabs id="views">
+    <!-- default top bar, or list="side" for a side rail with summaries -->
+    <lf-tab id="try" label="Try">
       <div class="layout-workspace">…</div>
     </lf-tab>
-    <lf-tab id="proposal" label="Proposal" summary="What changes and why">
+    <lf-tab id="proposal" label="Proposal">
       <article class="layout-column">…</article>
     </lf-tab>
   </lf-tabs>
 </main>
 ```
 
-Keep `main` to its `header` (one full-width row pinned over the views on desktop) and
-the view set. Use the default top bar when a view itself holds a side rail or sidebar,
-and `list="side"` when the views form a status rail showing summaries, On Me marks, or
-`group` headings. Give each view its own heading (and column views their own contents
-outline).
+Put the page's title and lede in `<header>` (one full-width row pinned over the views on
+desktop) directly before the view set. Use the default top bar when a view itself holds a
+side rail or sidebar, and `list="side"` when the views form a status rail showing
+`summary` subtitles, On Me marks, or `group` headings. Give each view its own heading
+(and column views their own contents outline).
 
 Where text can't say what a list entry should show, such as a file's name in code type
 over a coloured diffstat, open any tab with a `<template>` holding that markup. The list

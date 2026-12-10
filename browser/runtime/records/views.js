@@ -15,6 +15,7 @@ import {
   registerViewReveal,
 } from "../base/view-reveals.js";
 import { setScroll } from "../dom/arrivals.js";
+import { focused } from "../dom/focus.js";
 import { visibleBand } from "../dom/geometry.js";
 import { pageScroller } from "../dom/scrolling.js";
 import { reveal } from "../dom/widget-elements.js";
@@ -360,7 +361,7 @@ const holds = (member         , fragment        ) => {
 
 const inPageFlow = (holder         ) =>
   holder.hasAttribute(marks.flow.attribute) ||
-  (Boolean(holder.parentElement?.hasAttribute(PAGE_PAINT_ATTRIBUTE.layoutShell)) &&
+  (holder.parentElement?.getAttribute(PAGE_PAINT_ATTRIBUTE.layoutShell) === "views" &&
     isPageViews(holder));
 
 const placeKey = (holder         , member         ) =>
@@ -390,12 +391,10 @@ function open(holder         , member         , from        ) {
     behavior: "instant",
   });
   if (place) restorePlace(place);
-  const active = document.activeElement;
-  if (
-    active instanceof HTMLElement &&
-    under(active, holder) &&
-    !under(active, member)
-  )
+  // On short windows (< 30rem) where a side rail isn't sticky, resetting scroll above
+  // can push the focused tab out of view; bring it back without disturbing sticky strips.
+  const active = focused(readAtom);
+  if (active instanceof HTMLElement && under(active, holder) && !under(active, member))
     scrollIntoView(active, { block: "nearest" });
 }
 

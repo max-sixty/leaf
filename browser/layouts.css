@@ -59,34 +59,40 @@
     container-type: inline-size;
   }
   /* A Layout-less `main` holding page-level views (`data-lf-layout-shell="views"`):
-   * each view member is itself a `data-lf-layout-shell` size container whose child
-   * carries a page Layout (`data-lf-layout-box`), so `100cqi` and every `@container`
-   * query answer for the open view's own track width. The leading header sits as one
+   * each view member carrying a page Layout (`data-lf-layout-box`) is itself a
+   * `data-lf-layout-shell` size container, so `100cqi` and every `@container` query
+   * answer for the open view's own track width. The leading header sits as one
    * full-width row above the views (like a workspace's header, keeping `--lf-measure:
-   * none`). When the open view holds a workspace at desktop size, `main` locks to the
-   * viewport height as a flex column so the header and view strip stay clear of the
-   * workspace panes with no double scrolling. */
+   * none`) and pins on desktop while the views flow or fill the remaining height below
+   * it. */
   [data-lf-layout-shell="views"] {
     --lf-views-top: var(--lf-top);
     display: flex;
     flex-direction: column;
     min-block-size: var(--lf-view-height);
   }
-  [data-lf-layout-shell="views"] > header {
-    flex: none;
+  :is([data-lf-layout-shell="views"], [data-lf-layout-box].layout-workspace) > header {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: var(--lf-sp-1) var(--lf-sp-3);
+    --lf-measure: none;
+    --lf-block-frame: 1;
+  }
+  :is([data-lf-layout-shell="views"], [data-lf-layout-box].layout-workspace)
+    > header
+    > * {
+    margin-block: 0;
+  }
+  [data-lf-layout-shell="views"] > header {
+    flex: none;
     padding: var(--lf-sp-2) var(--lf-col-pad);
     margin: 0;
     background: var(--lf-paper);
     border-block-end: 1px solid var(--lf-border);
-    --lf-measure: none;
-    --lf-block-frame: 1;
   }
-  [data-lf-layout-shell="views"] > header > * {
-    margin-block: 0;
+  [data-lf-layout-shell="views"] > :not([data-lf-views], header) {
+    padding-inline: var(--lf-col-pad);
   }
   [data-lf-layout-shell="views"] > [data-lf-views] {
     flex: 1 0 auto;
@@ -94,26 +100,13 @@
   }
   @media screen and (height >= 30rem) {
     @container lf-shell (width >= 44rem) {
-      main[data-lf-layout-shell="views"]:has(
-          > [data-lf-views] > [data-lf-layout-shell]:not([hidden]) > .layout-workspace
-        ) {
-        block-size: var(--lf-view-height);
-        --lf-full-height: 1;
+      [data-lf-layout-shell="views"] > header {
+        position: sticky;
+        top: var(--lf-views-top);
+        z-index: 3;
       }
-      @container not style(--lf-full-height: 1) {
-        [data-lf-layout-shell="views"] > header {
-          position: sticky;
-          top: var(--lf-views-top);
-          z-index: 3;
-        }
-        [data-lf-layout-shell="views"] > [data-lf-views] {
-          --lf-top: calc(var(--lf-views-top) + var(--lf-layout-head-h, 0px));
-        }
-      }
-      @container style(--lf-full-height: 1) {
-        [data-lf-layout-shell="views"] > [data-lf-views] {
-          flex: 1 1 0;
-        }
+      [data-lf-layout-shell="views"] > [data-lf-views] {
+        --lf-top: calc(var(--lf-views-top) + var(--lf-layout-head-h, 0px));
       }
     }
   }
@@ -657,15 +650,7 @@
     --lf-measure: none;
   }
   [data-lf-layout-box].layout-workspace > header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--lf-sp-1) var(--lf-sp-3);
     padding-block: 0 var(--lf-sp-2);
-    --lf-block-frame: 1;
-  }
-  [data-lf-layout-box].layout-workspace > header > * {
-    margin-block: 0;
   }
   /* A body that is not itself a pane is a reading region of the Layout's own
    * (readings/reading-regions.js, `syncLayoutRegion`). */
@@ -734,7 +719,7 @@
     /* Held workspaces fill their container and restore their top gutter over the flowing
      * rule above by source order alone. Each view shell is its own container, so a
      * workspace inside a side-rail view holds automatically once its view track reaches
-     * 44rem. */
+     * 44rem, sizing to the height left below the pinned views header and any top bar. */
     @container (width >= 44rem) {
       [data-lf-layout-box].layout-workspace {
         --lf-full-height: 1;
@@ -745,12 +730,32 @@
         padding-block-end: 0;
         box-sizing: border-box;
       }
-      @container style(--lf-full-height: 1) {
-        [data-lf-layout-shell] > [data-lf-layout-box].layout-workspace {
-          flex: 1 1 0;
-          min-block-size: 0;
-          block-size: 100%;
-          padding-block-end: var(--lf-sp-2);
+      [data-lf-layout-shell="views"] [data-lf-layout-box].layout-workspace {
+        block-size: calc(100dvh - var(--lf-top));
+        padding-block-end: var(--lf-sp-2);
+      }
+    }
+    /* When a page-views header is already pinned above a narrower flowing workspace
+     * (44-59rem beside a side rail), keep the workspace's inner header in flow instead
+     * of stacking a second sticky header or counting `--lf-layout-head-h` twice. */
+    @container lf-shell (width >= 44rem) {
+      @container not style(--lf-full-height: 1) {
+        [data-lf-layout-shell="views"]
+          > header
+          ~ [data-lf-views]
+          [data-lf-layout-box].layout-workspace
+          > header {
+          position: static;
+          padding-block: 0 var(--lf-sp-2);
+          background: transparent;
+          box-shadow: none;
+        }
+        [data-lf-layout-shell="views"]
+          > header
+          ~ [data-lf-views]
+          [data-lf-layout-box].layout-workspace
+          > :not(header) {
+          --lf-top: var(--lf-workspace-top);
         }
       }
     }

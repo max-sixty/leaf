@@ -410,7 +410,7 @@ const runsElsewhere = (
   return ownsLeafInvocation(get, row) || controls.some((each) => each != null);
 };
 const shadow = (get          , quick          = get(quickShortcutsAtom)) => {
-  const claims                                   = [];
+  const claims                                                  = [];
   let activation
 
 
@@ -421,7 +421,7 @@ const shadow = (get          , quick          = get(quickShortcutsAtom)) => {
     ) => {
       const binding = request[0];
       return (
-        claims.some((claim) => claim(binding)) ||
+        claims.some((claim) => claim(binding, get)) ||
         (request.length === 3 &&
           activation !== null &&
           activation.claims(binding) &&
@@ -671,7 +671,7 @@ export function dispatchKey(ev               , waiting          = false) {
       if (
         !nearer.takes(binding) &&
         scope.onMiss &&
-        (!scope.claims || scope.claims(binding))
+        (!scope.claims || scope.claims(binding, readAtom))
       ) {
         if (!ev.repeat) scope.onMiss(binding);
         ev.preventDefault();

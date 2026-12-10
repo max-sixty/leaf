@@ -1462,12 +1462,13 @@ def test_first_draft_save_and_refusal_keep_the_local_editor_controls(browser, se
     consume_browser_errors(page, http_error_console(400))
 
 
-def test_draft_controls_survive_hiding_annotations_and_escape_discards(browser, serve):
+def test_draft_controls_survive_hiding_annotations_and_escape_saves(browser, serve):
     """Editing operations stay in their box while the annotation layer is hidden.
 
-    The toolbar offers Save and Discard, and Escape discards as the button does, so a
-    closed box holds no unsent words. The box's Copy control copies the Markdown source
-    the box shows, the open editor's while it stands."""
+    The toolbar offers Save and Discard: Escape saves changed edits and closes an
+    unchanged editor without saving, while Discard throws unsent edits away. The box's
+    Copy control copies the Markdown source the box shows, the open editor's while it
+    stands."""
     context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
     page = open_page(
         browser,
@@ -1500,20 +1501,29 @@ def test_draft_controls_survive_hiding_annotations_and_escape_discards(browser, 
     copy.click()
     assert page.evaluate("navigator.clipboard.readText()") == "Unsent `source`."
     draft_control(page, "save", "local").focus()
-    page.keyboard.press("Escape")
+    with sending(page, "the escape save"):
+        page.keyboard.press("Escape")
     expect(editor).to_have_count(0)
-    expect(edit).to_be_focused()
-    edit.press("Enter")
-    expect(editor).to_have_js_property("value", "Saved **source**.")
+    expect(draft).to_be_focused()
+    expect(draft.locator(".lf-draft-body")).to_have_text("Unsent source.")
+    edit.click()
+    expect(editor).to_have_js_property("value", "Unsent `source`.")
     write(editor, "Changed again.")
     press_draft_control(page, "cancel", "local")
     expect(edit).to_be_focused()
     edit.click()
-    expect(editor).to_have_js_property("value", "Saved **source**.")
+    expect(editor).to_have_js_property("value", "Unsent `source`.")
     page.keyboard.press("Escape")
+    expect(edit).to_be_focused()
     copy.click()
-    assert page.evaluate("navigator.clipboard.readText()") == "Saved **source**."
+    assert page.evaluate("navigator.clipboard.readText()") == "Unsent `source`."
     expect(editor).to_have_count(0)
+    edits = [
+        e["detail"]["value"]
+        for e in events_model.read_events(serve.page_dir)
+        if e.get("action") == "edit"
+    ]
+    assert edits == ["Unsent `source`."]
 
 
 def test_a_discarded_draft_edit_comes_back(browser, serve):
@@ -1521,8 +1531,11 @@ def test_a_discarded_draft_edit_comes_back(browser, serve):
     it loses nothing for good: ⌘Z takes it back as it takes back any gesture of the
     user's, opening the draft again on the discarded words and sending nothing. The
     discard's notice offers that Undo at the panel field's end, and leaves once the
-    words are back. After a newer gesture, ⌘Z takes that one back first, then the
-    discard. Discarding words the draft already says leaves nothing to take back."""
+    words are back. Clicking straight back into the freshly discarded editor and
+    pressing ⌘Z restores the discarded words too, while typing first hands ⌘Z back to
+    the editor. Multiple discards come back in LIFO order, and after a newer gesture
+    ⌘Z takes that one back first, then the discard. Discarding words the draft already
+    says leaves nothing to take back."""
     url = serve(
         leaf_page(
             "Discarded draft",
@@ -1560,8 +1573,8 @@ def test_a_discarded_draft_edit_comes_back(browser, serve):
     expect_panel_says(page, "Undone: discarded an edit of the draft")
     expect_panel_says(page, "Edit discarded", says=False)
 
-    # By keyboard: Escape, then ⌘Z from the Edit control it lands on.
-    page.keyboard.press("Escape")
+    # Discard, then ⌘Z from the Edit control it lands on.
+    press_draft_control(page, "cancel", "note")
     expect(editor).to_have_count(0)
     expect(edit).to_be_focused()
     page.keyboard.press("ControlOrMeta+z")
@@ -1569,9 +1582,25 @@ def test_a_discarded_draft_edit_comes_back(browser, serve):
     expect(editor).to_have_js_property("value", typed)
     assert edits() == []
 
-    # A newer gesture takes ⌘Z, so ⌘Z takes that one back first, then the discard.
-    page.keyboard.press("Escape")
+    # Clicking straight back into the freshly discarded editor and pressing ⌘Z restores
+    # the discarded edit; typing first keeps ⌘Z inside the editor for local undo.
+    press_draft_control(page, "cancel", "note")
+    page.locator("#note .lf-draft-body").click()
+    expect(editor).to_be_focused()
+    expect(editor).to_have_js_property("value", "Saved words.")
+    page.keyboard.press("ControlOrMeta+z")
+    expect(editor).to_be_focused()
+    expect(editor).to_have_js_property("value", typed)
+
+    press_draft_control(page, "cancel", "note")
+    page.locator("#note .lf-draft-body").click()
+    page.keyboard.type(" Fresh")
+    page.keyboard.press("ControlOrMeta+z")
+    expect(editor).to_have_js_property("value", "Saved words.")
+    press_draft_control(page, "cancel", "note")
     expect(editor).to_have_count(0)
+
+    # A newer gesture takes ⌘Z, so ⌘Z takes that one back first, then the discard.
     other = page.locator("#other leaf-text")
     draft_control(page, "edit", "other").click()
     write(other, "Other words, saved.")
@@ -1586,8 +1615,23 @@ def test_a_discarded_draft_edit_comes_back(browser, serve):
     expect(editor).to_be_focused()
     expect(editor).to_have_js_property("value", typed)
 
-    write(editor, "Saved words.")
+    # Stacked discards come back in LIFO order.
+    press_draft_control(page, "cancel", "note")
+    draft_control(page, "edit", "other").click()
+    write(other, "Second discarded edit.")
+    press_draft_control(page, "cancel", "other")
+    page.keyboard.press("ControlOrMeta+z")
+    expect(other).to_be_focused()
+    expect(other).to_have_js_property("value", "Second discarded edit.")
+    write(other, "Other words.")
     page.keyboard.press("Escape")
+    expect(other).to_have_count(0)
+    page.keyboard.press("ControlOrMeta+z")
+    expect(editor).to_be_focused()
+    expect(editor).to_have_js_property("value", typed)
+
+    write(editor, "Saved words.")
+    press_draft_control(page, "cancel", "note")
     expect(editor).to_have_count(0)
     assert "history.undo" not in available_commands(page)
 
@@ -1925,7 +1969,8 @@ def test_pointer_cancel_returns_draft_room_without_delaying_reading_or_focus(
     expect(editor).to_be_focused()
     assert draft.evaluate("d=>d.getAnimations().length") == 0
     page.keyboard.insert_text("\n" * 8)
-    page.keyboard.press("Escape")
+    draft_control(page, "cancel", "copy").focus()
+    page.keyboard.press("Enter")
     expect(editor).to_have_count(0)
     assert draft.evaluate("d=>d.getAnimations().length") == 0
     # Restoring prose taller than the edited text clips inside the tweening box.

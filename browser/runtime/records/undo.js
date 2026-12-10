@@ -121,23 +121,26 @@
    comment does (`keepRefusedWords`), which carried it under whatever was sent from
    that box next.
 
-   A box's Discard or Escape throws its changed words away (records/draft-delivery.js, `discardDraft`),
-   a gesture of the user's that never reaches the log, so this page keeps it, the
-   latest only, until the document reloads (`keepDiscard`). ⌘Z takes it back while it
-   is the user's newest gesture: while every other gesture the page can take back was
-   logged by the reading the page held when it was made, or was on its way from this
-   page then. So a newer gesture, in this tab or another, takes ⌘Z from it until that
-   gesture is taken back, a list that arrives after it, as one does between versions,
-   is ordered the same way, and no clock decides.
-   Taking it back gives its words back to their draft, as taking a message back does,
-   and puts the user in its box where Resume writing opens it, which is tinted
-   (`takeDiscard`). Its notice, "Edit discarded", offers ⌘Z's press by the rule above
-   (`offerUndo`), and under a finger the menu's Undo row takes it. Those are the one
-   way back: after a newer gesture, the user takes that one back first (the user's
-   decision). Rejected, by the user: Restore discarded edit (`g D`), which took the
-   discard back past any newer gesture, a second route to one result with a row of its
-   own under a phone's Navigate; and, while only a rewrite's Escape discarded, a timed
-   Undo chip after the discard, a target the user cannot learn (transport/notifications.js). */
+   A box's Discard (or a rewrite's Escape) throws its changed words away
+   (records/draft-delivery.js, `discardDraft`), a gesture of the user's that never reaches
+   the log, so this page keeps a stack of discarded edits (`keepDiscard`). ⌘Z takes the
+   newest discard back while it is the user's newest gesture: while every other gesture
+   the page can take back was logged by the reading the page held when it was made, or
+   was on its way from this page then. So a newer gesture, in this tab or another, takes
+   ⌘Z from it until that gesture is taken back, a list that arrives after it, as one does
+   between versions, is ordered the same way, and no clock decides. Inside a freshly
+   reopened, untouched editor for that same draft, text entry yields ⌘Z to undo
+   (`restoresDiscardIn`, records/thread/landing.js), so clicking back into a box whose
+   words just vanished and pressing ⌘Z brings them back. Taking it back gives its words
+   back to their draft, as taking a message back does, and puts the user in its box where
+   Resume writing opens it, which is tinted (`takeDiscard`). Its notice, "Edit
+   discarded", offers ⌘Z's press by the rule above (`offerUndo`), and under a finger the
+   menu's Undo row takes it. Those are the one way back: after a newer gesture, the user
+   takes that one back first (the user's decision). Rejected, by the user: Restore
+   discarded edit (`g D`), which took the discard back past any newer gesture, a second
+   route to one result with a row of its own under a phone's Navigate; and, while only a
+   rewrite's Escape discarded, a timed Undo chip after the discard, a target the user
+   cannot learn (transport/notifications.js). */
 import { notice } from "../transport/notifications.js";
 import {
   applicationState,
@@ -174,13 +177,19 @@ import { backgroundFlash } from "../dom/motion.js";
 import {
   commentDraft,
   PAGE_DRAFT,
+  readActiveDraft,
   replyContext,
   rewriteContext,
   threadDraft,
   widgetDraft,
 } from "./drafts.js";
+import { editorForField } from "./draft-editors.js";
 import { declaredWords } from "../state/registry-contract.js";
-import { giveBackWords, keepDiscardsWith } from "./draft-delivery.js";
+import {
+  checkRestoresDiscardWith,
+  giveBackWords,
+  keepDiscardsWith,
+} from "./draft-delivery.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { threadKey } from "../state/thread/model.js";
 import { inChrome } from "../base/ui-marks.js";
@@ -441,23 +450,23 @@ export function createUndo({
 
 
  ) {
-  // The edit this page last discarded, while it can be taken back (`keepDiscard`).
-  const discard = createStateAtom                (null);
+  // The edits discarded on this page, newest last (`keepDiscard`).
+  const discards = createStateAtom                    ([]);
   // The attempts of the gestures on their way to the log.
   const sendingFrom = (unresolved                                                  ) =>
     unresolved.map((entry) => entry.event.attempt);
-  const sending = () => sendingFrom(readAtom(runtimeAtoms.unresolved));
+  const sending = () => new Set(sendingFrom(readAtom(runtimeAtoms.unresolved)));
   // The attempts of the gestures the page can still take back: on their way to the
-  // log, on the undo list, or the edit last discarded. One taken back is in none. Null
+  // log, on the undo list, or in the discard stack. One taken back is in none. Null
   // between versions, when the page holds no undo list.
   function takeableWith(get          ) {
     const view = get(runtimeAtoms.view);
     if (!view) return null;
-    const discarded = get(discard.atom);
+    const discarded = get(discards.atom);
     return new Set([
       ...view.undo.map(({ event }) => event.attempt),
       ...sendingFrom(get(runtimeAtoms.unresolved)),
-      ...(discarded ? [discarded.attempt] : []),
+      ...discarded.map(({ attempt }) => attempt),
     ]);
   }
   const takeable = () => takeableWith(readAtom);
@@ -529,11 +538,11 @@ export function createUndo({
       meaning: { state: drawn?.e.meaning.state },
     };
   };
-  // The discard while it is the user's newest gesture: each other gesture on the list
-  // was logged by the reading the page held when it was made, or was on its way from
+  // The newest discard while it is the user's newest gesture: each other gesture on the
+  // list was logged by the reading the page held when it was made, or was on its way from
   // this page then (`keepDiscard`).
   const newestDiscard = (get          ) => {
-    const held = get(discard.atom);
+    const held = get(discards.atom).at(-1);
     const view = get(runtimeAtoms.view);
     if (!held || !view) return null;
     const { seq, attempts } = held.before;
@@ -728,7 +737,7 @@ export function createUndo({
   async function takeDiscard(held         ) {
     const intent = retainUserIntent();
     const taken = takes(readAtom, held);
-    discard.set(null);
+    discards.set(discards.peek().filter((entry) => entry.attempt !== held.attempt));
     giveBackWords(held.ctx, held.text, held.payload);
     notice(`Undone: ${taken}`, { holds: true });
     await resumeDraft(held.ctx, { intent });
@@ -760,8 +769,7 @@ export function createUndo({
     stands: (get) => takeableWith(get)?.has(attempt) ?? true,
   });
 
-  // A box's Discard or Escape is a gesture of the user's (the header), kept until
-  // another takes its place or the document reloads.
+  // A box's Discard (or a rewrite's Escape) is a gesture of the user's (the header).
   function keepDiscard({ at, ...discarded }           ) {
     const attempt = randomId();
     // What it was an edit of, read while its box stands: a rewrite's message, else the
@@ -775,20 +783,29 @@ export function createUndo({
     // log has read through none of it.
     const before = {
       seq: runtime.lastEventSeq ?? 0,
-      attempts: new Set(sending()),
+      attempts: sending(),
     };
-    discard.set({
-      ...discarded,
-      kind: "discard",
-      attempt,
-      ts: saidNow(),
-      before,
-      message,
-      widget,
-    });
+    discards.set([
+      ...discards.peek(),
+      {
+        ...discarded,
+        kind: "discard",
+        attempt,
+        ts: saidNow(),
+        before,
+        message,
+        widget,
+      },
+    ]);
     notice("Edit discarded", { press: offerUndo(attempt) });
   }
   keepDiscardsWith(keepDiscard);
+  checkRestoresDiscardWith((get, node) => {
+    const held = newestDiscard(get);
+    if (!held || !node) return false;
+    const editor = editorForField(node);
+    return editor?.ctx === held.ctx && !readActiveDraft(get, held.ctx);
+  });
 
   // The last thing the user did to this page, put back, on the platform's undo chord
   // rather than a letter, the user's decision: an undo can change what is out of view,

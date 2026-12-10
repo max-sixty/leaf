@@ -71,7 +71,7 @@ export type DeclaredScope = {
   el?: Element;
   says?: Cell<string>;
   at?: (get: AtomRead) => boolean;
-  claims?: ((binding: string) => boolean) | null | undefined;
+  claims?: ((binding: string, get: AtomRead) => boolean) | null | undefined;
   escape?: "inner" | "outer" | undefined;
   liveInCommandReference?: boolean | undefined;
   validated?: boolean;

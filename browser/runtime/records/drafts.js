@@ -109,7 +109,13 @@ import { anchorKey } from "../base/anchor-coordinate.js";
 import { DRAFT_FORMAT } from "../state/kernel-facts.js";
 import { readNavigationKind } from "./document-arrival.js";
 import { notice } from "../transport/notifications.js";
-import { createStateAtom, readAtom } from "../base/state-atom.js";
+import {
+  createStateAtom,
+  invalidate,
+  invalidation,
+  readAtom,
+
+} from "../base/state-atom.js";
 
 
 
@@ -188,15 +194,20 @@ export const PAGE_DRAFT = "general";
 // What a draft holds changes only where this document's copy of it or its sending
 // mask (`sentAttempts`) changes, so each of those maps tells the drafts list of every
 // change it records (`listDraft`).
+// Moves whenever any draft copy or sending mask changes, for callers that read a
+// draft's presence reactively (`readActiveDraft`).
+const draftCacheChanged = invalidation();
 class ListingMap    extends Map            {
   set(ctx        , value   ) {
     super.set(ctx, value);
     listDraft(ctx);
+    invalidate(draftCacheChanged);
     return this;
   }
   delete(ctx        ) {
     const had = super.delete(ctx);
     listDraft(ctx);
+    if (had) invalidate(draftCacheChanged);
     return had;
   }
 }
@@ -794,6 +805,10 @@ const unsettledDraftRecord = (ctx        ) => {
 export const activeDraftRecord = (ctx        ) => {
   const record = unsettledDraftRecord(ctx);
   return sentAttempts.get(ctx) === record?.attempt ? null : record;
+};
+export const readActiveDraft = (get          , ctx        ) => {
+  get(draftCacheChanged);
+  return activeDraftRecord(ctx);
 };
 // Sending hides a generation's words while its result stands on screen, but does
 // not end its editor's lifetime: refusal still owes those words that same editor.

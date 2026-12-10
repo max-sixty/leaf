@@ -9,7 +9,9 @@
  * Editing controls belong to the box, as marks on a small toolbar hovering over its
  * edge at the right, the top edge for a pointer and the bottom under a finger
  * (draft.css): Edit (a pencil) and Copy at rest, Save, Discard and Copy while editing.
- * Copy copies the Markdown source the box shows.
+ * Copy copies the Markdown source the box shows. Escape saves changed words, as a press
+ * away does, so a stray back swipe sends a turn as a stray tap does (Max's decision).
+ * Discard has no key, and ⌘Z takes a discard back (records/undo.js).
  *
  * Single-tree Effect UI: `Draft` reads `widgetProps` (`id`, `state`, `exhibit`, `scope`),
  * publishes its `text` output via `WidgetOutput`, declares its keyboard commands via
@@ -126,19 +128,6 @@ const hostOf = (node: Element) => {
   return host;
 };
 
-// Stable per-instance keep callbacks so `Contribute` sees equal `keep` references across
-// renders and Android's back gesture saves the open editor synchronously.
-const openSaves = new Map<string, () => void>();
-const keepCallbacks = new Map<string, () => void>();
-const keepFor = (instanceKey: string): (() => void) => {
-  let cb = keepCallbacks.get(instanceKey);
-  if (!cb) {
-    cb = () => openSaves.get(instanceKey)?.();
-    keepCallbacks.set(instanceKey, cb);
-  }
-  return cb;
-};
-
 // Carry a rendered caret into source; a padding press has no caret to transfer.
 function caretAt(body: HTMLElement, x: number, y: number): Caret | null {
   const pos = document.caretPositionFromPoint(x, y);
@@ -171,7 +160,6 @@ type EditArgs = {
   saved: string;
   available: boolean;
   id: string;
-  instanceKey: string;
   editing: boolean;
   submitted: string | null;
   failed: boolean;
@@ -333,17 +321,11 @@ class DraftEditing {
   }
 
   show(args: EditArgs) {
-    const prevKey = this.#args.instanceKey;
     this.#args = args;
-    if (prevKey !== args.instanceKey && this.#editor) {
-      openSaves.delete(prevKey);
-      openSaves.set(args.instanceKey, () => this.#save());
-    }
     if (this.#editor) this.#editor.readOnly = !args.available;
   }
 
   close() {
-    openSaves.delete(this.#args.instanceKey);
     clearTimeout(this.#rests);
     this.#returnMotion?.cancel();
     this.#stopPressAway?.();
@@ -386,7 +368,6 @@ class DraftEditing {
       this.#send(DraftMessage.TypedInEditor());
     });
     this.#editor = editor;
-    openSaves.set(this.#args.instanceKey, () => this.#save());
     this.#watch();
     this.#room.append(editor);
     this.#send(DraftMessage.OpenedEditor({ text: editor.value }));
@@ -439,7 +420,6 @@ class DraftEditing {
   #close(discard: boolean) {
     const editor = this.#editor;
     if (!editor) return;
-    openSaves.delete(this.#args.instanceKey);
     const before = this.#cancelSize;
     this.#cancelSize = null;
     const native = CSS.supports("block-size", "calc-size(auto, size)");
@@ -522,7 +502,6 @@ const EditDraft = Mount.makeStream(
       saved: Schema.String,
       available: Schema.Boolean,
       id: Schema.String,
-      instanceKey: Schema.String,
       editing: Schema.Boolean,
       submitted: Schema.NullOr(Schema.String),
       failed: Schema.Boolean,
@@ -546,14 +525,10 @@ const EditDraft = Mount.makeStream(
     ),
 );
 
-const draftKeys = (
-  instanceKey: string,
-  editing: boolean,
-  failed: boolean,
-): DrawnKeys<DraftMsg> => ({
+const draftKeys = (editing: boolean, failed: boolean): DrawnKeys<DraftMsg> => ({
   title: "On a draft",
-  // The open editor holds these keys too, so Mod+Enter saves from inside it rather
-  // than reaching the editor as a line.
+  // The open editor holds these keys too, so Mod+Enter and Escape save from inside it
+  // rather than reaching the editor.
   also: ".lf-draft-edit",
   ...(editing ? { escape: "inner" as const } : {}),
   rows: [
@@ -567,7 +542,7 @@ const draftKeys = (
     {
       id: "draft.save",
       reach: "in an open draft editor",
-      keys: ["Mod+Enter"],
+      keys: ["Mod+Enter", "Escape"],
       control: Mark.at("save"),
       decision: true,
       title: failed ? "Retry" : "Save",
@@ -575,11 +550,10 @@ const draftKeys = (
     {
       id: "draft.cancel",
       reach: "in an open draft editor",
-      keys: ["Escape"],
+      keys: [],
       control: Mark.at("cancel"),
       decision: true,
       title: "Discard",
-      keep: keepFor(instanceKey),
     },
   ],
 });
@@ -692,12 +666,11 @@ export const Draft = Html.component({
     if (h.props.exhibit) return h.div.class("lf-draft-face").children(body);
     const { editing, submitted, failed, typing, pointed } = model;
     const id = h.props.id ?? "";
-    const instanceKey = `${h.props.scope ?? "page"}:${id}`;
     return h.div
       .class("lf-draft-face")
       .attr("data-lf-gen", "1")
       .attr("aria-busy", submitted !== null ? "true" : undefined)
-      .onMount(Contribute({ keys: draftKeys(instanceKey, editing, failed) }))
+      .onMount(Contribute({ keys: draftKeys(editing, failed) }))
       .children(
         body,
         h.div.class("lf-draft-room").onMount(
@@ -705,7 +678,6 @@ export const Draft = Html.component({
             saved,
             available,
             id,
-            instanceKey,
             editing,
             submitted,
             failed,

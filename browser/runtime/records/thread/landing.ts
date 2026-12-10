@@ -35,6 +35,7 @@ import {
 import { pageScope } from "../../dom/keyboard/register.js";
 import { TEXT_ENTRY } from "../../dom/keyboard/text-entry.js";
 import { beginReplyAt, dismissReplyAt, replyDraftContext } from "./replies.js";
+import { restoresDiscardIn } from "../draft-delivery.js";
 import { notice } from "../../transport/notifications.js";
 import { closestAcross, under } from "../../lib/shadow-tree.js";
 import {
@@ -107,7 +108,14 @@ pageScope("text entry", {
   title: "In a text box",
   root: (get) => focused(get),
   at: inBox,
-  claims: (binding) => takesLetters(focused(readAtom)) && TEXT_ENTRY(binding),
+  claims: (binding, get) => {
+    const active = focused(get);
+    return (
+      takesLetters(active) &&
+      TEXT_ENTRY(binding) &&
+      !(binding === "Mod+z" && restoresDiscardIn(get, active))
+    );
+  },
   rows: [
     {
       id: "text.leave",

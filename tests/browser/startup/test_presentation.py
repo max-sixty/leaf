@@ -261,6 +261,21 @@ export default defineWidget('lf-feed', FeedLinks);
     api.evaluate("link => { link.href = 'https://example.com/again'; }")
     expect(api).to_have_attribute("data-lf-external", "")
     expect(api).to_have_attribute("target", "_self")
+    page.evaluate("""() => {
+      const imgLink = document.createElement('a');
+      imgLink.id = 'dyn-img-external';
+      imgLink.href = 'https://example.com/logo';
+      imgLink.innerHTML = '<img alt="Logo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">';
+      const iconText = document.createElement('a');
+      iconText.id = 'dyn-icon-label';
+      iconText.href = 'https://example.com/docs';
+      iconText.innerHTML = '<svg width="12" height="12"></svg> Docs';
+      document.querySelector('#deployments').append(imgLink, iconText);
+    }""")
+    expect(page.locator("#dyn-icon-label")).to_have_attribute("data-lf-external", "")
+    expect(page.locator("#dyn-img-external")).not_to_have_attribute(
+        "data-lf-external", ""
+    )
 
 
 @pytest.mark.parametrize("initial_motion", ["no-preference", "reduce"])

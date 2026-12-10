@@ -1942,6 +1942,9 @@ def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
             thAlign: cs('#ui-table th').textAlign,
             tdBorderStyle: cs('#ui-table td').borderBottomStyle,
             tdPadTop: cs('#ui-table td').paddingTop,
+            tdFirstPadLeft: cs('#ui-table td:first-child').paddingLeft,
+            tdLastPadRight: cs('#ui-table td:last-child').paddingRight,
+            proseFirstPadLeft: parseFloat(cs('#prose-table td:first-child').paddingLeft),
             treeMarginPad: [tree.marginTop, tree.paddingTop],
             asciiWhiteSpace: cs('#ascii-pre').whiteSpace,
             proseTableDisplay: cs('#prose-table').display,
@@ -1956,6 +1959,9 @@ def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
     assert ui_styles["thAlign"] == "start", ui_styles
     assert ui_styles["tdBorderStyle"] == "solid", ui_styles
     assert ui_styles["tdPadTop"] == "6px", ui_styles
+    assert ui_styles["tdFirstPadLeft"] == "10px", ui_styles
+    assert ui_styles["tdLastPadRight"] == "10px", ui_styles
+    assert ui_styles["proseFirstPadLeft"] < 10, ui_styles
     assert ui_styles["treeMarginPad"] == ["0px", "0px"], ui_styles
     assert ui_styles["asciiWhiteSpace"] == "pre", ui_styles
     assert ui_styles["proseTableDisplay"] == "block", ui_styles

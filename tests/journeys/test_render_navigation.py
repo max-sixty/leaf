@@ -2213,6 +2213,10 @@ def test_an_external_link_wears_its_mark_and_opens_where_its_author_says(
   aria-describedby="source-note">other leaf</a>.</p>
 <span id="source-note" hidden>curated source</span>
 <p>Return to <a id="fragment" href="#top">the heading</a>.</p>
+<p>
+  <a id="img-external" href="{destination}"><img alt="Logo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="16" height="16"></a>
+  <a id="icon-label-external" href="{destination}"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/></svg> Docs</a>
+</p>
 <svg viewBox="0 0 40 20" aria-label="map"><a id="svg-external" href="{destination}">
   <text x="0" y="15">map</text>
 </a></svg>
@@ -2239,6 +2243,10 @@ def test_an_external_link_wears_its_mark_and_opens_where_its_author_says(
     assert "data:image/svg+xml" in mark["mask"]
     expect(page.locator("#fragment")).not_to_have_attribute("data-lf-external", "")
     expect(page.locator("#svg-external")).not_to_have_attribute("data-lf-external", "")
+    expect(page.locator("#img-external")).not_to_have_attribute("data-lf-external", "")
+    expect(page.locator("#icon-label-external")).to_have_attribute(
+        "data-lf-external", ""
+    )
 
     external.click()
     expect(page).to_have_url(f"{other_url}/")

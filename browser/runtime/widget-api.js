@@ -38,7 +38,6 @@ export { onUserInput } from "./dom/focus-targets.js";
 export { retainUserIntent } from "./dom/user-intent.js";
 export { scrollIntoView } from "./readings/landing-scroll.js";
 export { scrollersOf } from "./readings/scroll-containers.js";
-export { move } from "./dom/dom-move.js";
 export { setChildLists, setRenderedChildren } from "./dom/dom-children.js";
 export { langForPath } from "./state/registry.js";
 
@@ -50,10 +49,6 @@ export { readPageSource } from "./records/leaf-root.js";
 // `nameOf(get, thing)`: the name Leaf gives an element, the page, a thread or an
 // obligation, in words.
 export { nameOf } from "./panel/names.js";
-// `titledElement(get, heading)`: the element a heading titles, its hgroup and the
-// section or article that opens with it, which a count per heading counts under that
-// heading.
-export { titledElementWith as titledElement } from "./readings/addressable-names.js";
 // What a place on the page previews: its name, first parts, state and conversations.
 export { placePreview } from "./annotations/place-preview.js";
 // `anchorLabel(get, anchor, about)`: the name Threads, the margin, and reactions give a

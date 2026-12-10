@@ -90,9 +90,6 @@ Each boundary below stays imperative unless its revisit condition fires:
 Work in this stage removes blind spots and self-contained runtime debt without depending
 on the open shared-systems and thread-surface decisions.
 
-- **Remove unused `widget-api.ts` exports** (`browser/runtime/widget-api.ts`): delete
-  unused `move` and `titledElement` (remaining legacy exports retire under
-  `browser/AGENTS.md`, "Renderers", as their Stage 3 and 4 callers port).
 - **Clean up `Seat` lifecycle and constrain widget `R`** (`host/widget-seat.ts`,
   `effect-widget.ts`, `records/widget-loader.ts`, `readings/widget-primitives.ts`): move
   seat lifecycle out of `beforeCommit` `SeatHostMount` and mutable `SeatBridge`

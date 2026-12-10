@@ -42,7 +42,7 @@
  * responses and remains pending after navigation starts until the old document is
  * discarded.
  */
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Effect, Exit } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { holdRendering } from "../base/rendering.js";
@@ -97,6 +97,7 @@ import { raiseError } from "../transport/errors.js";
 import { reportPageError } from "../transport/layer-client.js";
 import { gesture, notice } from "../transport/notifications.js";
 import {
+  VersionLoadError,
   buildChangeRedline,
   changedSince,
   diffWith,
@@ -219,8 +220,8 @@ function rawSourceTemplate(html: string): string | null {
  *  templates (including `shadowrootmode="closed"`) stay readable as `<template>` children,
  *  `<pre>`/`<textarea>` keep leading newlines (parsed once), and no scripts or custom
  *  elements run. */
-async function authoredDocument(url: string) {
-  const response = await fetch(url);
+async function authoredDocument(url: string, signal?: AbortSignal) {
+  const response = await fetch(url, signal ? { signal } : undefined);
   if (!response.ok) throw new Error(`couldn't load ${url} (${response.status})`);
   const html = await response.text();
   const parsed = new DOMParser().parseFromString(html, "text/html");
@@ -240,6 +241,14 @@ async function authoredDocument(url: string) {
   }
   return parsed;
 }
+
+const authoredDocumentEffect = (
+  url: string,
+): Effect.Effect<Document, VersionLoadError> =>
+  Effect.tryPromise({
+    try: (signal) => authoredDocument(url, signal),
+    catch: (cause) => new VersionLoadError({ message: `couldn't load ${url}`, cause }),
+  });
 
 const revisionDocuments = new Map<number, Promise<Document>>();
 function revisionDocument(revision: ServedRevision) {
@@ -397,11 +406,9 @@ const diffPaired = new Map<Element, number | null>();
 // nothing either: what the user reads there is its module's rendering, not the source
 // words the two versions hold.
 const diffWordsOf: Map<Element, ComparisonWords> = new Map();
-// The comparison request that owns the page. Every request takes the next number and every
-// stop takes one too, so a base whose document lands after the user has moved on is
-// dropped rather than painted over the base they are on now. Reachable because each
-// press of Compare is one fetch, and the presses come faster than the network.
-let diffRequest = 0;
+// Single-slot fiber handle owning the active comparison fetch and rendering hold.
+// Replacing or clearing interrupts any superseded comparison and aborts its fetches.
+const comparisonHandle = documentRuntime.makeHandle("version comparison");
 
 const currentVersionSource = (): VersionSource => currentPageSource();
 
@@ -488,16 +495,6 @@ export function closeChangeCard() {
   comparisonState.set(Object.freeze({ ...current, opened: null }));
 }
 
-// In-flight preparation hold for `showComparison`, so async comparison marks (like tab
-// diff chips) land as part of the gesture that asked for them (`base/rendering.js`,
-// `holdRendering`), and a stop or newer comparison cancels any prior hold immediately.
-let diffHold: ReturnType<typeof holdRendering> | null = null;
-function releaseDiffHold(phase: "settle" | "cancel") {
-  const hold = diffHold;
-  diffHold = null;
-  hold?.(phase);
-}
-
 // Whether the comparison is active and what against, or which base a stopped one is
 // waiting on — the only thing that decides it, the marks and the paint being renderings
 // rather than a second copy.
@@ -508,8 +505,7 @@ function setDiff(
   changes: readonly Change[] = NO_CHANGES,
 ) {
   if (!on) {
-    diffRequest++; // a stop outranks a comparison still on its way
-    releaseDiffHold("cancel");
+    comparisonHandle.clear();
     if (pendingBase === null) leavePageMode("comparison");
     diffWordsOf.clear();
     diffPaired.clear();
@@ -532,10 +528,10 @@ function setDiff(
 // The one way a comparison starts, from a row's Compare, from the return notice's Show
 // changes (host/since-seen.js), or from an activation putting back the one it dropped. It states a base rather than toggling
 // one — the toggle is each press's own reading of it. Everything touching the live page
-// happens in one synchronous stretch after the single await: presses can ask for a
-// comparison faster than one arrives, and a marking pass that could interleave with the
-// next one's would leave two bases' marks in place under a picker naming one of them.
-export async function showComparison(base: ComparisonBase) {
+// happens in one synchronous stretch after `loadBase`: presses can ask for a comparison
+// faster than one arrives, and interrupting the prior fiber aborts its fetches and cancels
+// its rendering hold immediately.
+export function showComparison(base: ComparisonBase) {
   // Claim the shared page-mode slot before starting the comparison so any other page
   // mode exits and open views yield (`dom/page-modes.js`).
   enterPageMode("comparison", () => endComparison({ spoken: false }));
@@ -545,66 +541,70 @@ export async function showComparison(base: ComparisonBase) {
   // on a different row. One presentation says both, so the picker never passes through
   // an unlit state it is about to leave.
   setDiff(false, null, base);
-  const mine = ++diffRequest;
-  const wanted = () => mine === diffRequest;
-  const hold = holdRendering();
-  diffHold = hold;
-  let loaded;
-  try {
-    loaded = await loadBase(base, wanted, authoredDocument);
-  } catch {
-    if (wanted()) {
+  const fail = () =>
+    Effect.sync(() => {
       const current = comparisonState.peek();
       if (current.pendingBase !== null)
         comparisonState.set(Object.freeze({ ...current, pendingBase: null }));
       leavePageMode("comparison");
       raiseError(`Couldn't load ${base.name}`);
-    }
-    if (diffHold === hold) releaseDiffHold("cancel");
-    else hold("cancel");
-    return;
-  }
-  if (!loaded || !wanted()) {
-    if (diffHold === hold) releaseDiffHold("cancel");
-    else hold("cancel");
-    return;
-  }
-  const diff = diffWith(
-    loaded.doc,
-    loaded.baseAuthored,
-    loaded.baseDocument,
-    currentVersionSource(),
-  );
-  commitDiff(diff);
-  setDiff(true, base, null, diff.changes);
-  if (diffHold === hold) releaseDiffHold("settle");
-  else hold("settle");
-  // A notice about the comparison, which the page field's standing words say as it
-  // starts ("5 changes since v2", panel/field-controller.ts, `standing`), so it shows where
-  // they don't, as on the folded leaf, and while this comparison stands.
-  const n = diff.changes.length;
-  notice(
-    n ? `${counted(n, "change")} since ${base.name}` : `No changes since ${base.name}`,
-    { about: "comparison", stands: (get) => get(comparisonBaseAtom) === base },
+    });
+  comparisonHandle.run(
+    Effect.scoped(
+      Effect.gen(function* () {
+        yield* Effect.acquireRelease(
+          Effect.sync(() => holdRendering()),
+          (hold, exit) =>
+            Effect.sync(() => hold(Exit.isSuccess(exit) ? "settle" : "cancel")),
+        );
+        const loaded = yield* loadBase(base, authoredDocumentEffect);
+        const diff = diffWith(
+          loaded.doc,
+          loaded.baseAuthored,
+          loaded.baseDocument,
+          currentVersionSource(),
+        );
+        commitDiff(diff);
+        setDiff(true, base, null, diff.changes);
+        return diff.changes.length;
+      }),
+    ).pipe(
+      Effect.tap((n) =>
+        Effect.sync(() => {
+          // A notice about the comparison, which the page field's standing words say as it
+          // starts ("5 changes since v2", panel/field-controller.ts, `standing`), so it shows where
+          // they don't, as on the folded leaf, and while this comparison stands.
+          notice(
+            n
+              ? `${counted(n, "change")} since ${base.name}`
+              : `No changes since ${base.name}`,
+            { about: "comparison", stands: (get) => get(comparisonBaseAtom) === base },
+          );
+        }),
+      ),
+      Effect.asVoid,
+      Effect.catch(fail),
+      Effect.catchDefect(fail),
+    ),
   );
 }
 
 /** How many changes a comparison with `base` would mark, read without marking any, for
- * the revision being read when the count is in; null once `wanted` says it is moot. */
-export async function changesSince(base: ComparisonBase, wanted: () => boolean) {
-  while (wanted()) {
-    const revision = runtime.currentRevision;
-    const current = () => wanted() && runtime.currentRevision === revision;
-    const loaded = await loadBase(base, current, authoredDocument);
-    if (loaded && current())
-      return diffWith(
-        loaded.doc,
-        loaded.baseAuthored,
-        loaded.baseDocument,
-        currentVersionSource(),
-      ).changes.length;
-  }
-  return null;
+ * the revision being read when the count is in. */
+export function changesSince(base: ComparisonBase) {
+  return Effect.gen(function* () {
+    while (true) {
+      const revision = runtime.currentRevision;
+      const loaded = yield* loadBase(base, authoredDocumentEffect);
+      if (runtime.currentRevision === revision)
+        return diffWith(
+          loaded.doc,
+          loaded.baseAuthored,
+          loaded.baseDocument,
+          currentVersionSource(),
+        ).changes.length;
+    }
+  });
 }
 
 // A press that ends a comparison says so, as `g H` does when it hides annotations, so a

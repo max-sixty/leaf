@@ -61,7 +61,7 @@ import { targetPickerHintLayer } from "./runtime/annotations/composing/target-pi
 import { setAnchoringReady } from "./runtime/readings/anchor-resolution.js";
 import { refuseBareText } from "./runtime/readings/passages.js";
 import { aimLayer } from "./runtime/readings/target-paint.js";
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Effect } from "/vendor/effect-ui.js";
 import { attachDevTools } from "./runtime/readings/effect-root.js";
 import { documentRuntime } from "./runtime/base/effect-runtime.js";
 import { THREAD_PARAM, createThreadAddress } from "./runtime/records/thread/address.js";
@@ -426,11 +426,19 @@ async function boot() {
     // checks nor takes geometry on the path that gives the reader the page.
     if (!offlineInteractive)
       nextFrame(() =>
-        setTimeout(() => {
-          void import("./runtime/panel/user-view.js")
-            .then(({ observeUserView }) => observeUserView())
-            .catch(() => {});
-        }, 0),
+        documentRuntime.fork(
+          Effect.yieldNow.pipe(
+            Effect.andThen(
+              Effect.tryPromise(() =>
+                import("./runtime/panel/user-view.js").then(({ observeUserView }) =>
+                  observeUserView(),
+                ),
+              ),
+            ),
+            Effect.ignore,
+          ),
+          "observe user view",
+        ),
       );
     void arriving(() => whenArrived().then(landFragment));
     if (offlineInteractive) {

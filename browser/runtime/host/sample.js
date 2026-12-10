@@ -91,6 +91,8 @@
  * `clipboard-write`, which would let any script an author puts in a sample write the
  * user's clipboard on a press. A failed allocation or admission retires the
  * allocation before `ready` rejects. */
+import { Effect } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { RequestError, requestJson } from "../transport/layer-client.js";
 import { pageUrl, runtime } from "../state/context.js";
 import { dressFor, registerSampleDress } from "../dom/dress.js";
@@ -462,20 +464,27 @@ export function mountSample(
   // while `rendered`.
   let counted                      = null;
   // A block's deadline for its document's arrival out of view (`SIZING_MS`).
-  let sizing                                           ;
+  let sizing                          ;
   let overdue = false;
   function arrive() {
     const stage = destroyed ? null : (active?.arrival ?? null);
     const heightOwed = stage === "drawing" && !asWindow && !near.asked();
     if (!heightOwed) {
-      clearTimeout(sizing);
+      sizing?.();
       sizing = undefined;
       overdue = false;
     } else
-      sizing ??= setTimeout(() => {
-        overdue = true;
-        arrive();
-      }, SIZING_MS);
+      sizing ??= documentRuntime.fork(
+        Effect.sleep(SIZING_MS).pipe(
+          Effect.andThen(
+            Effect.sync(() => {
+              overdue = true;
+              arrive();
+            }),
+          ),
+        ),
+        "sample sizing deadline",
+      );
     const counts =
       stage === "loading" ||
       (stage === "drawing" &&

@@ -4,7 +4,7 @@
    An unallocated document has no view to report; normal observation resumes when
    its viewport has room. A document id is deliberately not stored: duplicated tabs
    must never share a lease. */
-import { Effect } from "/vendor/effect-ui.js";
+import { Effect, Schedule } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { describeFailure } from "../lib/exception.js";
 import { pageIdentity } from "../state/page-identity.js";
@@ -144,7 +144,7 @@ export async function readCurrentUserView() {
 
 export function observeUserView() {
   if (offlineInteractive) return;
-  let cancelPending: (() => void) | null = null;
+  const pendingHandle = documentRuntime.makeHandle("user view report");
   let checks: ReturnType<typeof readChecks> | null = null;
   let checkedBasis: string | null = null;
   let lastSent: string | null = null;
@@ -207,23 +207,13 @@ export function observeUserView() {
   }
 
   function schedule() {
-    cancelPending?.();
-    cancelPending = documentRuntime.fork(
-      Effect.sleep(QUIET_MS).pipe(
-        Effect.andThen(
-          Effect.sync(() => {
-            cancelPending = null;
-            report();
-          }),
-        ),
-      ),
-      "user view report",
+    pendingHandle.run(
+      Effect.sleep(QUIET_MS).pipe(Effect.andThen(Effect.sync(() => report()))),
     );
   }
 
   document.addEventListener("visibilitychange", () => {
-    cancelPending?.();
-    cancelPending = null;
+    pendingHandle.clear();
     report({ keepalive: document.visibilityState === "hidden" });
   });
   window.addEventListener("pagehide", () => {
@@ -240,19 +230,15 @@ export function observeUserView() {
   onMotionPreferenceChange(schedule);
   for (const preference of [darkPreference, coarsePointer])
     preference.addEventListener("change", schedule);
+  const runHeartbeat = Effect.sync(() => {
+    if (document.visibilityState !== "hidden") report({ inspect: true });
+  }).pipe(
+    Effect.catchDefect((defect) =>
+      Effect.sync(() => reportCarried(defect, "user view heartbeat")),
+    ),
+  );
   documentRuntime.fork(
-    Effect.gen(function* () {
-      while (true) {
-        yield* Effect.sleep(REPORT_MS);
-        yield* Effect.sync(() => {
-          try {
-            if (document.visibilityState !== "hidden") report({ inspect: true });
-          } catch (error) {
-            reportCarried(error, "user view heartbeat");
-          }
-        });
-      }
-    }),
+    Effect.schedule(runHeartbeat, Schedule.spaced(REPORT_MS)).pipe(Effect.asVoid),
     "user view heartbeat",
   );
   // Let the presented frame paint before importing or measuring checks.

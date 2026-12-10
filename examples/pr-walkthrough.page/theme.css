@@ -11,6 +11,7 @@ section > lf-pr-brief:last-child {
 }
 .pr-brief > header > :is(h3, p),
 .pr-description > h4,
+.pr-checks,
 .pr-observed {
   margin: 0;
 }
@@ -26,9 +27,6 @@ section > lf-pr-brief:last-child {
 .pr-description {
   padding-inline-start: var(--lf-sp-3);
   border-inline-start: 2px solid var(--lf-rule);
-}
-.pr-checks {
-  width: 100%;
 }
 .pr-observed {
   color: var(--lf-muted);

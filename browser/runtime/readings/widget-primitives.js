@@ -65,24 +65,20 @@ export const DrawingScope = Html.component({
   parts: () => ({}),
 });
 
-export const PresentationReport = Schema.Literals([
-  "mounted",
-  "presented",
-  "arrived",
-  "failed",
-]);
+export const PresentationReport = Schema.Literals(["mounted", "presented", "arrived"]);
 
 
-/** Share provider mounted by `Seat` collecting box state (`"mounted"` / `"failed"`)
- *  and active `HoldPresentation` reports from the seated widget subtree. */
+/** Share provider mounted by `Seat` collecting live `"mounted"` status and active
+ *  `HoldPresentation` reports from the seated widget subtree. */
 export const WidgetPresentation = Html.component({
   name: "leaf/WidgetPresentation",
   model: Schema.Null,
   message: Schema.Never,
   shares: {
     schema: Schema.Array(PresentationReport),
-    value: ({ collected }) => collected,
-    collects: { schema: PresentationReport },
+    value: ({ collected }) =>
+      collected.filter((report)                               => report !== null),
+    collects: { schema: Schema.NullOr(PresentationReport) },
   },
 }).make({
   init: () => null,
@@ -224,8 +220,7 @@ export function wrapSeatedBox(tag        , Inner                         ) {
       presentation: {
         provider: WidgetPresentation,
         optional: true,
-        report: (model) =>
-          model.hasFailure ? ("failed"         ) : ("mounted"         ),
+        report: (model) => (model.hasFailure ? null : ("mounted"         )),
       },
     },
   }).make({

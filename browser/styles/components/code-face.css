@@ -106,15 +106,3 @@ kbd {
   background: var(--lf-chip);
   padding: 1px 5px;
 }
-
-/* A page of parts' header shares the sidebar's width and height with its list of parts.
-   Placed in the theme tier (`lf-theme.lf-reading-face`) so unthemed pages and `@layer base`
-   author rules stay untouched while both `ui` and `reading` keep sidebar titles compact. */
-@container style(--lf-parts-title: 1) {
-  :where(h1) {
-    font-size: var(--lf-t-3);
-    line-height: 1.25;
-    letter-spacing: normal;
-    margin: 0 0 12px;
-  }
-}

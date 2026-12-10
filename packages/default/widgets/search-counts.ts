@@ -1,5 +1,5 @@
 /* Shared package-internal derived page-search counter for navigation widgets (`lf-toc`,
- * `lf-tabs` / `lf-parts`).
+ * `lf-tabs`).
  *
  * Wraps `PageSearch` (`/runtime/effect-widget.js`) in a pure 3-atom `UiAtom.family`
  * graph per scope handle:

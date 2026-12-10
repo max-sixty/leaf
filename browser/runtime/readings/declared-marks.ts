@@ -121,9 +121,9 @@ const ownMarks = (
       value = attrs[authored]!;
     } else if (declared) {
       if (key === "views" && typeof declared === "object" && declared !== null) {
-        const viewDecl = declared as { members: string; parts?: unknown };
+        const viewDecl = declared as { members: string };
         painted[PAGE_PAINT_ATTRIBUTE.viewMembers] = viewDecl.members;
-        value = viewDecl.parts ? "parts" : "";
+        value = "";
       } else {
         value = declared === true || mark.presence ? "" : String(declared);
       }
@@ -216,7 +216,7 @@ export function computeDeclaredMarks(
         mainMarks[PAGE_PAINT_ATTRIBUTE.layoutBox] = "";
       } else {
         let hasDirectLayout = false;
-        let hasParts = false;
+        let hasViews = false;
         for (const child of main.children) {
           if (typeof child === "string") continue;
           const childMarks = result.get(child)!;
@@ -224,17 +224,28 @@ export function computeDeclaredMarks(
             childMarks[PAGE_PAINT_ATTRIBUTE.layoutBox] = "";
             hasDirectLayout = true;
           }
-          if (childMarks[KERNEL_MARKS.views.attribute] === "parts") {
-            hasParts = true;
-            for (const part of child.children) {
-              if (typeof part === "string") continue;
-              if (hasPageLayout(part.attrs.class)) {
-                result.get(part)![PAGE_PAINT_ATTRIBUTE.layoutBox] = "part";
+          if (Object.hasOwn(childMarks, KERNEL_MARKS.views.attribute)) {
+            const viewLayouts: MarkableElement[] = [];
+            for (const view of child.children) {
+              if (typeof view === "string") continue;
+              for (const box of view.children) {
+                if (typeof box === "string") continue;
+                if (hasPageLayout(box.attrs.class)) viewLayouts.push(box);
+              }
+            }
+            if (viewLayouts.length > 0) {
+              hasViews = true;
+              for (const view of child.children) {
+                if (typeof view === "string") continue;
+                result.get(view)![PAGE_PAINT_ATTRIBUTE.layoutShell] = "";
+              }
+              for (const box of viewLayouts) {
+                result.get(box)![PAGE_PAINT_ATTRIBUTE.layoutBox] = "";
               }
             }
           }
         }
-        if (hasParts) mainMarks[PAGE_PAINT_ATTRIBUTE.layoutShell] = "parts";
+        if (hasViews) mainMarks[PAGE_PAINT_ATTRIBUTE.layoutShell] = "views";
         else if (hasDirectLayout) mainMarks[PAGE_PAINT_ATTRIBUTE.layoutShell] = "";
       }
     }

@@ -41,7 +41,7 @@
      `region`, so `lf-toc` and any other regional consumer reuse the same placement without
      re-resolving anchors. Because the queues' `on_user` already groups conversational
      questions onto their unanswered page widget via `also` while keeping independent
-     thread widgets separate, regional counts (`lf-tally`, `lf-tabs`, `lf-parts`,
+     thread widgets separate, regional counts (`lf-tally`, `lf-tabs`,
      `lf-deck`, `lf-toc`, and `Navigate`) agree with the panel badge and On Me list.
      `user` and `places` are among the names threads.ts's header keeps public for a
      package that draws its own markers.

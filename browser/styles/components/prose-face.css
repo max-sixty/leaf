@@ -298,23 +298,6 @@ hgroup > :is(h1, h2, h3):not(:first-child) {
   margin-top: 10px;
 }
 
-/* A page of parts' header shares the column's height with its list of parts. */
-@container style(--lf-parts-title: 1) {
-  p,
-  ul,
-  ol,
-  dl,
-  blockquote {
-    font-size: var(--lf-t-5);
-    line-height: 1.45;
-  }
-  h1 {
-    font-size: var(--lf-t-3);
-    line-height: 1.25;
-    letter-spacing: normal;
-  }
-}
-
 figure {
   margin: var(--lf-figure-margin-block) 0;
 }

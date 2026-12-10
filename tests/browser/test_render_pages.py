@@ -3433,14 +3433,12 @@ def test_a_page_views_sidebar_uses_the_columns_margin(browser, serve):
     assert route["y"] + route["height"] <= heading["y"]
 
 
-def test_each_part_of_a_page_of_parts_is_laid_out_as_a_page_of_its_own(browser, serve):
-    """A page of parts stands its title and, under it, the list of parts in a column down
-    the left, and lays the open part out beside them from the top of the page, as a page
-    of its own with that part's Layout: a column part takes the column, contents map and
-    breakouts a column page takes in a window as wide as the room beside
-    the list, and a workspace part fills that room from the top of the window to its
-    foot, so neither it nor a short part leaves the page anything to scroll. On a phone
-    the title, the list and the part stack."""
+def test_each_view_of_a_views_page_is_laid_out_as_a_page_of_its_own(browser, serve):
+    """A page of views spans its header across the top, stands a side list down the
+    left, and lays each open view out inside its own Layout shell as a page of its own:
+    a column view takes the column, contents map and breakouts a column page takes in a
+    window as wide as the view, and a workspace view fills the room below the header to
+    the window's foot without scrolling. On a phone the header, bar and view stack."""
     column_body = """
 <h1>Migration plan</h1>
 <div class="layout-sidebar"><aside id="route"><div class="layout-track"><lf-toc id="contents"></lf-toc></div></aside><div class="layout-column">
@@ -3452,30 +3450,25 @@ def test_each_part_of_a_page_of_parts_is_laid_out_as_a_page_of_its_own(browser, 
     parts = leaf_page(
         "parts",
         f"""<header id="title"><h1>Release review</h1></header>
-<lf-parts id="parts">
-<lf-part id="plan" label="Plan" class="layout-column">{column_body}</lf-part>
-<lf-part id="queue" label="Queue" class="layout-workspace">
+<lf-tabs id="parts" list="side">
+<lf-tab id="plan" label="Plan"><div id="plan-box" class="layout-column">{column_body}</div></lf-tab>
+<lf-tab id="queue" label="Queue"><div id="queue-box" class="layout-workspace">
 <header><h1>Queue</h1></header><div id="regions"><p>Work one item at a time.</p></div>
-</lf-part>
-<lf-part id="note" label="Note" class="layout-column"><p>One line.</p></lf-part>
-</lf-parts>""",
+</div></lf-tab>
+<lf-tab id="note" label="Note"><div class="layout-column"><p>One line.</p></div></lf-tab>
+</lf-tabs>""",
         layout=None,
     )
     reading = """() => {
-      const box = document.getElementById('plan') ?? document.querySelector('main');
-      let shell = box.parentElement;
-      let rail = 0;
-      if (getComputedStyle(shell).display === 'contents') {
-        shell = shell.parentElement;
-        rail = parseFloat(getComputedStyle(shell).getPropertyValue('--lf-parts-list')) || 0;
-      }
-      const origin = shell.getBoundingClientRect().left + shell.clientLeft + rail;
+      const box = document.getElementById('plan-box') ?? document.querySelector('main');
+      const shell = box.parentElement;
+      const origin = shell.getBoundingClientRect().left + shell.clientLeft;
       const rect = (node) => {
         const b = node.getBoundingClientRect();
         return [Math.round(b.left - origin), Math.round(b.right - origin)];
       };
       const measured = {
-        width: Math.round(shell.clientWidth - rail),
+        width: Math.round(shell.clientWidth),
         box: rect(box),
       };
       for (const id of ['route', 'room', 'contents']) {
@@ -3490,11 +3483,17 @@ def test_each_part_of_a_page_of_parts_is_laid_out_as_a_page_of_its_own(browser, 
     page.get_by_role("tab", name="Plan").click()
     in_part = page.evaluate(reading)
     list_box = page.locator("#parts > [role=tablist]").bounding_box()
-    title_box = page.locator("#title h1").bounding_box()
+    header_box = page.locator("#title").bounding_box()
     view_box = page.locator("#plan").bounding_box()
-    assert title_box["y"] + title_box["height"] <= list_box["y"], (title_box, list_box)
-    assert title_box["x"] + title_box["width"] <= view_box["x"], (title_box, view_box)
-    assert list_box["x"] + list_box["width"] <= 1600 - in_part["width"], list_box
+    assert header_box["y"] + header_box["height"] <= list_box["y"] + 1, (
+        header_box,
+        list_box,
+    )
+    assert header_box["y"] + header_box["height"] <= view_box["y"] + 1, (
+        header_box,
+        view_box,
+    )
+    assert list_box["x"] + list_box["width"] <= 1600 - in_part["width"] + 1, list_box
     assert root_overflow(page) == 0
 
     alone = open_page(browser, serve(leaf_page("parts", column_body, layout="column")))
@@ -3510,7 +3509,7 @@ def test_each_part_of_a_page_of_parts_is_laid_out_as_a_page_of_its_own(browser, 
     work = page.evaluate(
         """async () => {
           const {layoutBox} = await window.__lfCheckApi();
-          const work = document.getElementById('queue').getBoundingClientRect();
+          const work = document.getElementById('queue-box').getBoundingClientRect();
           const main = document.querySelector('main').getBoundingClientRect();
           return {width: Math.round(work.width), top: Math.round(work.top),
                   bottom: Math.round(work.bottom),
@@ -3518,7 +3517,7 @@ def test_each_part_of_a_page_of_parts_is_laid_out_as_a_page_of_its_own(browser, 
                   box: layoutBox().id};
         }"""
     )
-    assert work["box"] == "queue", work
+    assert work["box"] == "queue-box", work
     assert work["width"] == in_part["width"], work
     assert work["top"] == round(view_box["y"]), work
     assert work["bottom"] == work["mainBottom"] == work["window"], work

@@ -143,13 +143,13 @@ or an obligation (it stays ordinary English for a list item or a row of a list),
 | **Page** | `body` less Leaf's own elements (`.lf-chrome, [data-lf-runtime]`), the root of authored content (`readings/passages.js` `pageDocument`, `inPage`) |
 | **Content frame** | `body > main`, the box a page Layout arranges and its reading column when its scroll behavior is `flow` |
 | **Layout** | A shipped class (`layouts.css`, the `lf-layouts` cascade layer) that arranges the box it is on: a page Layout on the content frame only, `layout-tiles` on any block |
-| **Frame** | A box whose size comes from outside it, such as `main`, a root tab panel, a part, a pane or a cell of a Layout, or any box declaring `--lf-block-frame`. It sets its children's width and trims their outer margins |
+| **Frame** | A box whose size comes from outside it, such as `main`, a root tab panel, a pane or a cell of a Layout, or any box declaring `--lf-block-frame`. It sets its children's width and trims their outer margins |
 | **Text** and **surface** | How a block uses its frame's width. Text (a paragraph, list item, quote, caption, heading, or a block given the column) keeps the reading measure. Every other block is a surface and takes the width its frame allows: `wide` up to `--lf-wide`, `available` all of it |
 | **Bounded block** | A block that keeps its own height and scrolls inside it (`bound`, `data-bound`), which makes it a reading region |
 | **Sidebar page** | A content frame on `layout-sidebar`, as wide as the window up to a cap, with the body beside its `aside` when both fit |
 | **Margin sidebar** | An `aside > .layout-track` beside a `.layout-column` body in `.layout-sidebar`: supporting material in the left margin where both fit, stacked otherwise |
 | **Workspace** | A page on `main.layout-workspace`, which keeps task regions together |
-| **Part** | One `lf-part` of a page of parts, listed down the window's left edge under the page's title (`page-layout.md`, "A page of parts"). Not a **view**, which is Leaf's panel's |
+| **Page views** | Top-level views directly in a Layout-less `main` (`page-layout.md`, "Page views"), where each member holds its own page Layout |
 | **Full-height** | A workspace that exactly fills the window, where the window is large enough (`--lf-full-height: 1` on `main`); the web calls it a full-height or app-shell layout |
 | **Pane** | One reading region, usually in a workspace: an optional header, exactly one body element, an optional footer |
 | **Reading region** | A stable place on the page that navigation and reading-position recovery use |

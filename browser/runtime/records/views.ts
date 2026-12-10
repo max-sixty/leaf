@@ -22,6 +22,7 @@ import { keeps } from "../lib/keeps.js";
 import { under } from "../lib/shadow-tree.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
 import { afterDraw } from "../readings/effect-root.js";
+import { scrollIntoView } from "../readings/landing-scroll.js";
 import { capturePlace, restorePlace } from "../readings/reading-place.js";
 import { preserveReadingRegions } from "../readings/reading-regions.js";
 import { marks } from "../state/kernel-facts.js";
@@ -171,7 +172,7 @@ const keepView = (
 function markViews(holder: Element) {
   const declaration = registry[holder.localName]?.views;
   if (!declaration) return;
-  keeps(holder, marks.views.attribute, declaration.parts ? "parts" : "");
+  keeps(holder, marks.views.attribute, "");
   keeps(holder, PAGE_PAINT_ATTRIBUTE.viewMembers, declaration.members);
 }
 
@@ -359,7 +360,8 @@ const holds = (member: Element, fragment: string) => {
 
 const inPageFlow = (holder: Element) =>
   holder.hasAttribute(marks.flow.attribute) ||
-  (holder.getAttribute(marks.views.attribute) === "parts" && isPageViews(holder));
+  (Boolean(holder.parentElement?.hasAttribute(PAGE_PAINT_ATTRIBUTE.layoutShell)) &&
+    isPageViews(holder));
 
 const placeKey = (holder: Element, member: Element) =>
   `${PLACE_KEY}${holder.id}:${member.id}`;
@@ -388,6 +390,13 @@ function open(holder: Element, member: Element, from: number) {
     behavior: "instant",
   });
   if (place) restorePlace(place);
+  const active = document.activeElement;
+  if (
+    active instanceof HTMLElement &&
+    under(active, holder) &&
+    !under(active, member)
+  )
+    scrollIntoView(active, { block: "nearest" });
 }
 
 export function entryView(url: URL, mayReveal: () => boolean) {

@@ -2680,18 +2680,18 @@ gallery/
 
             <section id="bg-parts">
               <hgroup>
-                <p class="bg-feature-elements">lf-parts · lf-part</p>
+                <p class="bg-feature-elements">lf-tabs · lf-tab</p>
                 <h3>
-                  <strong>Parts</strong
+                  <strong>Page views</strong
                   ><span class="bg-feature-detail"
-                    >: a page of parts with Layouts of their own</span
+                    >: tabs with Layouts of their own</span
                   >
                 </h3>
               </hgroup>
               <p id="bg-parts-guide">
-                A page whose parts want different Layouts, here a workspace to try and a
-                column to read, lists them down its left under the page's title. The
-                window below is such a page.
+                A Layout-less <code>main</code> holding <code>lf-tabs</code> lets each
+                tab carry its own Layout on a child element, here a workspace to try and
+                a column to read beside a side list under the page's pinned header.
               </p>
               <ul id="bg-parts-steps">
                 <li>
@@ -2699,40 +2699,34 @@ gallery/
                   and the workspace each take the room beside the list, which stays put.
                 </li>
                 <li>
-                  Narrow the window below <code>44rem</code>: the title scrolls away and
+                  Narrow the window below <code>44rem</code>: the header scrolls away and
                   the list collapses to a sticky bar with steppers and a drawer over the
-                  part.
+                  view.
                 </li>
               </ul>
-              <lf-sample id="bg-parts-sample" label="page of parts" window>
+              <lf-sample id="bg-parts-sample" label="page views" window>
                 <template id="bg-parts-page" data-sample class="bg-parts-sample">
                   <header><h1>Trail planner</h1></header>
-                  <lf-parts id="bg-parts-list">
-                    <lf-part
-                      id="bg-part-try"
-                      label="Try"
-                      summary="Pick a route"
-                      class="layout-workspace"
-                    >
-                      <header><h2>Routes</h2></header>
-                      <div>
-                        <p>Ridge loop, eleven kilometres, three hours of climbing.</p>
+                  <lf-tabs id="bg-parts-list" list="side">
+                    <lf-tab id="bg-part-try" label="Try" summary="Pick a route">
+                      <div class="layout-workspace">
+                        <header><h2>Routes</h2></header>
+                        <div>
+                          <p>Ridge loop, eleven kilometres, three hours of climbing.</p>
+                        </div>
                       </div>
-                    </lf-part>
-                    <lf-part
-                      id="bg-part-notes"
-                      label="Notes"
-                      summary="Why these routes"
-                      class="layout-column"
-                    >
-                      <h2>Notes</h2>
-                      <p>
-                        The ridge loop keeps to the trail the rangers reopened in May.
-                      </p>
-                      <p>The valley route stays below the snow line all year.</p>
-                      <p>Both start at the shelter and end at the covered terrace.</p>
-                    </lf-part>
-                  </lf-parts>
+                    </lf-tab>
+                    <lf-tab id="bg-part-notes" label="Notes" summary="Why these routes">
+                      <article class="layout-column">
+                        <h2>Notes</h2>
+                        <p>
+                          The ridge loop keeps to the trail the rangers reopened in May.
+                        </p>
+                        <p>The valley route stays below the snow line all year.</p>
+                        <p>Both start at the shelter and end at the covered terrace.</p>
+                      </article>
+                    </lf-tab>
+                  </lf-tabs>
                 </template>
               </lf-sample>
             </section>

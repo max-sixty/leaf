@@ -2,18 +2,18 @@
  * UI component (runtime/effect-widget.js).
  *
  * What it draws (single-tree Effect UI):
- * - The component draws the strip of tabs (and thin-width bar for side lists and page
- *   parts) directly beside the authored `<lf-tab>` / `<lf-part>` children via `Contents`
- *   and `drawSource`, with no wrapper elements, so the strip comes first in reading and
- *   focus order and every panel attribute (`data-lf-view`, `hidden`, `data-lf-scroll`,
- *   `role`, `aria-label`, `aria-labelledby`, `tabindex`) is declarative.
- *   In a page of parts (`lf-parts`), each `<lf-part>` carries its own Layout directly.
+ * - The component draws the strip of tabs (and thin-width bar for side lists) directly
+ *   beside the authored `<lf-tab>` children via `Contents` and `drawSource`, with no
+ *   wrapper elements, so the strip comes first in reading and focus order and every panel
+ *   attribute (`data-lf-view`, `hidden`, `data-lf-scroll`, `role`, `aria-label`,
+ *   `aria-labelledby`, `tabindex`) is declarative. Under a Layout-less `<main>`, each
+ *   `<lf-tab>` acts as a `data-lf-layout-shell` size container for its child page Layout.
  * - The keys on a tab (`Contribute`) are the strip's own scope, so they apply where focus
  *   is on a tab and never in a panel.
  * - `TabFacts` derives reactive page structure (`root`, `flow`, strip `label`, `agent`),
- *   per-panel version comparison change counts, and (for vertical lists) per-panel
- *   obligation state (`readObligations(get, panelSource)`, `answerWords`) purely over
- *   `Source` without mutating host attributes or classes.
+ *   per-panel version comparison change counts, and per-panel obligation state
+ *   (`readObligations(get, panelSource)`, with `answerWords` on vertical lists) purely
+ *   over `Source` without mutating host attributes or classes.
  * - `OpenPanel`, `ShowTab`, `FocusDrawer`, `HideDrawer`, and `PageStrip` handle runtime
  *   focus, scrolling, `viewsOf(host).show(open)`, and reveal highlights on the committed
  *   DOM. `TrackStrip` subscribes to `viewsOf(host).reveals` and measures strip geometry.
@@ -78,9 +78,7 @@ import {
 
 } from "./search-counts.js";
 
-// The tags this component draws under: a tab set, and a page's parts (lf-parts.js).
-const SETS = "lf-tabs, lf-parts";
-const LAYOUT_BOX_CLASS = /\blayout-(?:column|sidebar|workspace)\b/;
+const SETS = "lf-tabs";
 const EMPTY_CHILDREN                        = Object.freeze([]);
 
 // A panel's obligations, where the list runs down beside the panels and the panel's
@@ -180,22 +178,11 @@ let nextStripId = 0;
 // Pure Source helpers (panels, initial open selection, page navigation status)
 // ---------------------------------------------------------------------------
 
-const isPartsHost = (props           , defaultParts         )          =>
-  defaultParts ||
-  (props.children ?? []).some(
-    (child) => typeof child !== "string" && child.tag === "lf-part",
-  );
+const isMemberNode = (node            )                        =>
+  typeof node !== "string" && node.tag === "lf-tab";
 
-const isMemberNode = (node            , parts         )                        =>
-  typeof node !== "string" && node.tag === (parts ? "lf-part" : "lf-tab");
-
-const memberNodesOf = (
-  children                                   ,
-  parts         ,
-)                  =>
-  (children ?? []).filter((child)                         =>
-    isMemberNode(child, parts),
-  );
+const memberNodesOf = (children                                   )                  =>
+  (children ?? []).filter((child)                         => isMemberNode(child));
 
 const sourceContainsId = (node               , targetId        )          => {
   if (node.attrs.id === targetId) return true;
@@ -311,19 +298,17 @@ const panelFaceMarkup = (panel               )                => {
 
 
 
-
 const factsKeyCache = new WeakMap                                                 ();
 
-function factsKeyFor(props           , defaultParts         )              {
+function factsKeyFor(props           )              {
   const children = props.children ?? EMPTY_CHILDREN;
   const attrs = props.attrs ?? {};
   const id = props.id ?? attrs.id ?? "";
   const side = attrs.list === "side";
-  const parts = isPartsHost(props, defaultParts);
   const flowPage = attrs.flow === "page";
   const ariaLabel = attrs["aria-label"] ?? "";
   const labelAttr = attrs.label ?? "";
-  const signature = `${id}\0${side ? 1 : 0}\0${parts ? 1 : 0}\0${flowPage ? 1 : 0}\0${ariaLabel}\0${labelAttr}`;
+  const signature = `${id}\0${side ? 1 : 0}\0${flowPage ? 1 : 0}\0${ariaLabel}\0${labelAttr}`;
   let bySig = factsKeyCache.get(children);
   if (!bySig) {
     bySig = new Map();
@@ -334,7 +319,6 @@ function factsKeyFor(props           , defaultParts         )              {
     key = Equal.byReferenceUnsafe({
       id,
       side,
-      parts,
       flowPage,
       ariaLabel,
       labelAttr,
@@ -349,7 +333,6 @@ export const TabFacts = UiAtom.family(
   (key             ) =>
     Atom.make((get)                => {
       const pageNodes = readPageSource(get);
-      const tag = key.parts ? "lf-parts" : "lf-tabs";
       const main = pageNodes.find(
         (node)                        =>
           typeof node !== "string" && node.tag === "main",
@@ -358,27 +341,18 @@ export const TabFacts = UiAtom.family(
         key.id ? node.attrs.id === key.id : node.children === key.children;
       let root = false;
       if (main) {
-        if (key.parts) {
-          const isDirectChild = main.children.some(
-            (child) =>
-              typeof child !== "string" &&
-              child.tag === "lf-parts" &&
-              matchesSelf(child),
-          );
-          root = isDirectChild && !LAYOUT_BOX_CLASS.test(main.attrs.class ?? "");
-        } else {
-          const firstTabs = main.children.find(
-            (child)                         =>
-              typeof child !== "string" && child.tag === "lf-tabs",
-          );
-          root = firstTabs !== undefined && matchesSelf(firstTabs);
-        }
+        const firstTabs = main.children.find(
+          (child)                         =>
+            typeof child !== "string" && child.tag === "lf-tabs",
+        );
+        root = firstTabs !== undefined && matchesSelf(firstTabs);
       }
-      const down = key.side || (key.parts && root);
-      const members = memberNodesOf(key.children, key.parts);
+      const down = key.side;
+      const pageViews = root && main?.marks?.["data-lf-layout-shell"] === "views";
+      const members = memberNodesOf(key.children);
       const panels              = members.map((node) => {
-        const held = down ? readObligations(get, node) : null;
-        const items = held?.asks ? held.all : null;
+        const held = readObligations(get, node);
+        const items = down && held?.asks ? held.all : null;
         return {
           id: node.attrs.id ?? "",
           label: node.attrs.label ?? "",
@@ -394,7 +368,7 @@ export const TabFacts = UiAtom.family(
         };
       });
 
-      const located = findInSource(pageNodes, tag, key.id, key.children);
+      const located = findInSource(pageNodes, "lf-tabs", key.id, key.children);
       let label = located
         ? nameOf(get, located.node)
         : key.ariaLabel.trim() || key.labelAttr.trim();
@@ -416,7 +390,7 @@ export const TabFacts = UiAtom.family(
       return {
         panels,
         root,
-        flow: key.parts ? root : key.flowPage,
+        flow: key.flowPage || pageViews,
         label,
         agent: agentName(get),
       };
@@ -546,8 +520,8 @@ export const ShowTab = Command.make(
     }),
 );
 
-/** Move focus into a thin side list or page of parts' open overlay drawer to the active
- *  tab and bring it into view inside the drawer. */
+/** Move focus into a thin side list's open overlay drawer to the active tab and bring it
+ *  into view inside the drawer. */
 export const FocusDrawer = Command.make(
   "FocusDrawer",
   { args: { id: Schema.NullOr(Schema.String) } },
@@ -566,7 +540,7 @@ export const FocusDrawer = Command.make(
     }),
 );
 
-/** Close a thin side list or page of parts' open popover drawer. */
+/** Close a thin side list's open popover drawer. */
 export const HideDrawer = Command.make("HideDrawer", {}, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
@@ -606,7 +580,6 @@ function opened(
 
 
 
-
    ,
   id        ,
   how                     ,
@@ -622,11 +595,10 @@ function opened(
         ? opts.activeView
         : (ids[0] ?? null);
   const from = currentOpen === null ? -1 : ids.indexOf(currentOpen);
-  const down = opts.side || (opts.parts && opts.root);
   const travel =
     to === from
       ? model.travel
-      : !down && pointer && from >= 0 && Math.abs(to - from) === 1;
+      : !opts.side && pointer && from >= 0 && Math.abs(to - from) === 1;
   const command = OpenPanel.make({
     opens: panels[to]?.id ?? null,
     left: panels[from]?.id ?? null,
@@ -1012,22 +984,20 @@ const searchScopeCache = new WeakMap
 
  ();
 
-function searchScopeFor(props           , defaultParts         )                 {
+function searchScopeFor(props           )                 {
   const children = props.children;
   if (!children?.length) return EMPTY_SEARCH_SCOPE;
-  const parts = isPartsHost(props, defaultParts);
   const holderId = props.id ?? props.attrs?.id ?? "";
-  const key = `${holderId}\0${parts ? 1 : 0}`;
   let byKey = searchScopeCache.get(children);
   if (!byKey) {
     byKey = new Map();
     searchScopeCache.set(children, byKey);
   }
-  let scope = byKey.get(key);
+  let scope = byKey.get(holderId);
   if (!scope) {
-    const panelIds = memberNodesOf(children, parts).map((node) => node.attrs.id ?? "");
+    const panelIds = memberNodesOf(children).map((node) => node.attrs.id ?? "");
     scope = Equal.byReferenceUnsafe({ holderId, panelIds });
-    byKey.set(key, scope);
+    byKey.set(holderId, scope);
   }
   return scope;
 }
@@ -1070,126 +1040,117 @@ export const TabSearch = createSearchCountsFamily({
 });
 
 // ---------------------------------------------------------------------------
-// The component factory (`TabSet` for `lf-tabs`, `PartsSet` for `lf-parts`)
+// The component (`TabSet` for `lf-tabs`)
 // ---------------------------------------------------------------------------
 
-export function createTabSet(defaultParts         ) {
-  return Html.component({
-    name: defaultParts ? "PartsSet" : "TabSet",
-    props: TabsProps,
-    model: TabsModel,
-    message: TabsMessage,
-    reads: {
-      facts: {
-        provider: TabFacts,
-        select: (_model, props) => factsKeyFor(props, defaultParts),
-      },
-      search: {
-        provider: TabSearch,
-        select: (_model, props) => searchScopeFor(props, defaultParts),
-      },
+export const TabSet = Html.component({
+  name: "TabSet",
+  props: TabsProps,
+  model: TabsModel,
+  message: TabsMessage,
+  reads: {
+    facts: {
+      provider: TabFacts,
+      select: (_model, props) => factsKeyFor(props),
     },
-  }).make({
-    init: ($) => {
-      const { props } = $;
-      const parts = isPartsHost(props, defaultParts);
-      const members = memberNodesOf(props.children, parts);
-      const id = props.id ?? props.attrs?.id ?? "";
-      const initialOpen = resolveInitialPanel(id, members, props.activeView);
-      const stripId = `lf-tabstrip-${++nextStripId}`;
-      const rtl = props.attrs?.dir === "rtl";
-      return $.set({
-        open: initialOpen,
-        focused: null,
-        stripId,
-        travel: false,
-        vertical: false,
-        holds: false,
-        rtl,
-        drawerOpen: false,
-      }).run(
-        OpenPanel.make({
-          opens: initialOpen,
-          left: null,
-          how: "arrival",
-          flow: false,
-        }),
+    search: {
+      provider: TabSearch,
+      select: (_model, props) => searchScopeFor(props),
+    },
+  },
+}).make({
+  init: ($) => {
+    const { props } = $;
+    const members = memberNodesOf(props.children);
+    const id = props.id ?? props.attrs?.id ?? "";
+    const initialOpen = resolveInitialPanel(id, members, props.activeView);
+    const stripId = `lf-tabstrip-${++nextStripId}`;
+    const rtl = props.attrs?.dir === "rtl";
+    return $.set({
+      open: initialOpen,
+      focused: null,
+      stripId,
+      travel: false,
+      vertical: false,
+      holds: false,
+      rtl,
+      drawerOpen: false,
+    }).run(
+      OpenPanel.make({
+        opens: initialOpen,
+        left: null,
+        how: "arrival",
+        flow: false,
+      }),
+    );
+  },
+  update: {
+    PressedTab: ($, { id, pointer }) => {
+      const side = $.props.attrs?.list === "side";
+      const { panels, root, flow } = $.reads.facts;
+      const next = opened(
+        panels,
+        $.model,
+        { side, root, flow, activeView: $.props.activeView },
+        id,
+        "press",
+        pointer,
       );
+      return next ? $.set(next.model).run(next.command) : $.model;
     },
-    update: {
-      PressedTab: ($, { id, pointer }) => {
-        const parts = isPartsHost($.props, defaultParts);
-        const side = $.props.attrs?.list === "side";
-        const { panels, root, flow } = $.reads.facts;
-        const next = opened(
-          panels,
-          $.model,
-          { side, parts, root, flow, activeView: $.props.activeView },
-          id,
-          "press",
-          pointer,
-        );
-        return next ? $.set(next.model).run(next.command) : $.model;
-      },
-      SteppedToTab: ($, { id }) => {
-        const parts = isPartsHost($.props, defaultParts);
-        const side = $.props.attrs?.list === "side";
-        const { panels, root, flow } = $.reads.facts;
-        const next = opened(
-          panels,
-          $.model,
-          { side, parts, root, flow, activeView: $.props.activeView },
-          id,
-          "step",
-          false,
-        );
-        return next ? $.set(next.model).run(next.command) : $.model;
-      },
-      DrawerChanged: ($, { open }) => {
-        const next = $.evolve({ drawerOpen: open });
-        return open ? next.run(FocusDrawer.make({ id: $.model.open })) : next;
-      },
-      LeftDrawer: ($) => ($.model.drawerOpen ? $.run(HideDrawer.make()) : $.model),
-      RevealedPanel: ($, { id }) => {
-        const parts = isPartsHost($.props, defaultParts);
-        const side = $.props.attrs?.list === "side";
-        const { panels, root, flow } = $.reads.facts;
-        const next = opened(
-          panels,
-          $.model,
-          { side, parts, root, flow, activeView: $.props.activeView },
-          id,
-          "reveal",
-          false,
-        );
-        return next ? $.set(next.model).run(next.command) : $.model;
-      },
-      FocusedTab: ($, { id }) =>
-        $.model.focused === id ? $.model : $.evolve({ focused: id }),
-      PressedStripEdge: ($, { to }) => $.run(PageStrip.make({ to })),
-      ScrolledStrip: ($) => ($.model.travel ? $.evolve({ travel: false }) : $.model),
-      EndedTravel: ($) => ($.model.travel ? $.evolve({ travel: false }) : $.model),
-      ResizedStrip: ($, { vertical, holds, thin, rtl }) => {
-        const parts = isPartsHost($.props, defaultParts);
-        const side = $.props.attrs?.list === "side";
-        const { root } = $.reads.facts;
-        const down = side || (parts && root);
-        const measured = $.evolve({ travel: false, vertical, holds, rtl });
-        const commands = [
-          ...(!thin && down ? [HideDrawer.make()] : []),
-          ...($.model.open !== null ? [ShowTab.make({ id: $.model.open })] : []),
-        ];
-        return commands.length ? measured.run(...commands) : measured;
-      },
+    SteppedToTab: ($, { id }) => {
+      const side = $.props.attrs?.list === "side";
+      const { panels, root, flow } = $.reads.facts;
+      const next = opened(
+        panels,
+        $.model,
+        { side, root, flow, activeView: $.props.activeView },
+        id,
+        "step",
+        false,
+      );
+      return next ? $.set(next.model).run(next.command) : $.model;
     },
-    view: (h, model) => {
-      const props = h.props;
-      const parts = isPartsHost(props, defaultParts);
-      const side = props.attrs?.list === "side";
-      const { panels, root, flow, label, agent } = h.reads.facts;
-      const { search } = h.reads;
-      const down = side || (parts && root);
-      const members = memberNodesOf(props.children, parts);
+    DrawerChanged: ($, { open }) => {
+      const next = $.evolve({ drawerOpen: open });
+      return open ? next.run(FocusDrawer.make({ id: $.model.open })) : next;
+    },
+    LeftDrawer: ($) => ($.model.drawerOpen ? $.run(HideDrawer.make()) : $.model),
+    RevealedPanel: ($, { id }) => {
+      const side = $.props.attrs?.list === "side";
+      const { panels, root, flow } = $.reads.facts;
+      const next = opened(
+        panels,
+        $.model,
+        { side, root, flow, activeView: $.props.activeView },
+        id,
+        "reveal",
+        false,
+      );
+      return next ? $.set(next.model).run(next.command) : $.model;
+    },
+    FocusedTab: ($, { id }) =>
+      $.model.focused === id ? $.model : $.evolve({ focused: id }),
+    PressedStripEdge: ($, { to }) => $.run(PageStrip.make({ to })),
+    ScrolledStrip: ($) => ($.model.travel ? $.evolve({ travel: false }) : $.model),
+    EndedTravel: ($) => ($.model.travel ? $.evolve({ travel: false }) : $.model),
+    ResizedStrip: ($, { vertical, holds, thin, rtl }) => {
+      const side = $.props.attrs?.list === "side";
+      const measured = $.evolve({ travel: false, vertical, holds, rtl });
+      const commands = [
+        ...(!thin && side ? [HideDrawer.make()] : []),
+        ...($.model.open !== null ? [ShowTab.make({ id: $.model.open })] : []),
+      ];
+      return commands.length ? measured.run(...commands) : measured;
+    },
+  },
+  view: (h, model) => {
+    const props = h.props;
+    const side = props.attrs?.list === "side";
+    const { panels, root, flow, label, agent } = h.reads.facts;
+    const { search } = h.reads;
+    const down = side;
+    const members = memberNodesOf(props.children);
       const openId = resolveEffectiveOpen(model.open, props.activeView, members);
 
       const tab = (panel           , index        ) => {
@@ -1312,7 +1273,7 @@ export function createTabSet(defaultParts         ) {
         .attr("aria-orientation", model.vertical ? "vertical" : undefined)
         .attr("data-lf-page-views", root ? "" : undefined)
         .attr("data-lf-scroll", side && model.holds ? "list" : "")
-        .attr("data-lf-root-header", flow && !parts ? "" : undefined)
+        .attr("data-lf-root-header", flow && !side ? "" : undefined)
         .attr("data-lf-down", down ? "" : undefined)
         .attr("data-lf-selection-travel", model.travel ? "" : undefined)
         .onMount(Contribute({ keys: tabKeys(panels, openId, down, model) }))
@@ -1341,7 +1302,7 @@ export function createTabSet(defaultParts         ) {
           ? props.activeView
           : openId;
       const authoredPanels = (props.children ?? []).map((child) => {
-        if (!isMemberNode(child, parts)) return drawSource(h, child);
+        if (!isMemberNode(child)) return drawSource(h, child);
         const panelId = child.attrs.id ?? "";
         const isOpen = panelId === shownPanelId;
         const authoredLabelledBy = child.attrs["aria-labelledby"];
@@ -1369,10 +1330,7 @@ export function createTabSet(defaultParts         ) {
           : stripWithToggle,
         ...authoredPanels,
       ]);
-    },
-  });
-}
-
-export const TabSet = createTabSet(false);
+  },
+});
 
 export default defineWidget("lf-tabs", TabSet);

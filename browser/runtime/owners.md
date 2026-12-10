@@ -118,7 +118,7 @@ where a package answers with the browser's own call instead.
 | Whether the reader or layout chose a box's scroll position                                            | `dom/scrolling.js` `chosenSince`, `placeKept`                                          |
 | The authored body, excluding Leaf's runtime surfaces                                                  | `readings/passages.js` `pageDocument`, `inPage`                                        |
 | Whether focus stands on something in the page, which focus on the body doesn't                        | `readings/passages.js` `focusInPage`                                                   |
-| The box the page's Layout arranges, the shell it stands in (its parent), and a page of parts' views   | `readings/passages.js` `layoutBox`, `layoutParts`                                      |
+| The box the page's Layout arranges, and the shell it stands in (its parent)                           | `readings/passages.js` `layoutBox`                                                     |
 | Whether a place is already shown, which every nearest landing asks first, and the room a landing has  | `readings/landing-scroll.js` `alreadyShown`, `landingRoom`                             |
 | Bring something into view without scrolling the page around it, or only inside one box (its `within`) | `readings/landing-scroll.js` `scrollIntoView` (_lint_)                                 |
 | Move a box to its end, or by an amount                                                                | `dom/scrolling.js` `scrollToEnd`, `moveScrollerBy` (_lint_)                            |

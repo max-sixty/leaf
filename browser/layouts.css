@@ -58,127 +58,67 @@
   [data-lf-layout-shell] {
     container-type: inline-size;
   }
-  /* A page of parts: a `main` that carries no Layout and holds the page's parts
-   * (`data-lf-layout-shell="parts"`, `data-lf-views="parts"`, lf-parts.js), each a member
-   * carrying its own Layout directly (above). Live from 44rem up, a proportional column
-   * down the left (`--lf-parts-list`) holds what the page writes before the parts, its
-   * title, and under it the parts' list (its `tablist`); the open part takes the rest of
-   * the width from the top of the page. Title and list both stand fixed in the window,
-   * the list anchored below the title; the grid keeps their column's width. A title too
-   * tall to leave the list 8rem, a few names' room, scrolls on its own, so neither stands
-   * out of reach in a short window. The list reaches the window's foot, as the open part
-   * does, where a narrow window puts the floating panel's row over the column, and
-   * scrolls on its own where it holds more names than that leaves it, a height it holds
-   * on purpose (`--lf-holds-height`), as a sticking block does. The package that draws
-   * the parts sets only how the list looks (the default package's tabs.css, "A page's
-   * parts"), where `main` carries `data-lf-layout-shell="parts"`. In a `main` that
-   * carries a Layout, which `page check` advises against (`parts-in-layout`), the parts
-   * draw as a strip of tabs inside that Layout.
-   * So the column stands still whichever part is open
-   * and wherever it is read, the rubber band at the page's end included: every engine
-   * holds a fixed box still through overscroll, while Firefox and Chrome move a stuck
-   * sticky one with the page (notes/browser-support.md). The runtime reads a box fixed
-   * in the window as riding along with every scroll, as a stuck one (dom/geometry.js,
-   * `stuckBox`). The page is at least the window's height, from first paint and before
-   * the list is drawn, so a short part leaves nothing to scroll and a full-height
-   * workspace takes the whole window. The holder itself draws nothing while beside the
-   * parts, and each part carries its own Layout directly. Below 44rem, `main` stays
-   * ordinary block flow so the title scrolls away above the parts holder (which keeps its
-   * own box for `anchor-scope` and sticky bar/drawer positioning; a non-popover tablist
-   * from another package still sticks over the part). Before the module upgrades the
-   * holder, the desktop column holds only the title.
-   *
-   * What the page writes before the parts is whatever `main` holds besides the parts'
-   * holder, which the authoring contract keeps to the page's header (page-layout.md,
-   * "A page of parts"). */
-  @property --lf-parts-list {
-    syntax: "<length>";
-    inherits: true;
-    initial-value: 0px;
+  /* A Layout-less `main` holding page-level views (`data-lf-layout-shell="views"`):
+   * each view member is itself a `data-lf-layout-shell` size container whose child
+   * carries a page Layout (`data-lf-layout-box`), so `100cqi` and every `@container`
+   * query answer for the open view's own track width. The leading header sits as one
+   * full-width row above the views (like a workspace's header, keeping `--lf-measure:
+   * none`). When the open view holds a workspace at desktop size, `main` locks to the
+   * viewport height as a flex column so the header and view strip stay clear of the
+   * workspace panes with no double scrolling. */
+  html:has(> body > main[data-lf-layout-shell="views"]) {
+    --lf-top-covered: calc(
+      var(--lf-head-room) + var(--lf-root-headers, 0px) + var(--lf-layout-head-h, 0px)
+    );
   }
-  @media screen {
-    html[data-lf-interactive]
-      body
-      > main[data-lf-layout-shell="parts"]
-      > :not([data-lf-views="parts"]) {
-      margin: 0;
-      padding: var(--lf-sp-4) var(--lf-col-pad) var(--lf-sp-3);
-      /* It heads the column, and what it holds is set as the column's text
-       * (prose-face.css, idioms.css). The property inherits, so everything in it can ask. */
-      --lf-parts-title: 1;
-    }
+  [data-lf-layout-shell="views"] {
+    --lf-views-top: var(--lf-top);
+    display: flex;
+    flex-direction: column;
+    min-block-size: var(--lf-view-height);
+  }
+  [data-lf-layout-shell="views"] > header {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--lf-sp-1) var(--lf-sp-3);
+    padding: var(--lf-sp-2) var(--lf-col-pad);
+    margin: 0;
+    background: var(--lf-paper);
+    border-block-end: 1px solid var(--lf-border);
+    --lf-measure: none;
+    --lf-block-frame: 1;
+  }
+  [data-lf-layout-shell="views"] > header > * {
+    margin-block: 0;
+  }
+  [data-lf-layout-shell="views"] > [data-lf-views] {
+    flex: 1 0 auto;
+    min-block-size: 0;
+  }
+  @media screen and (height >= 30rem) {
     @container lf-shell (width >= 44rem) {
-      html[data-lf-interactive] body > main[data-lf-layout-shell="parts"] {
-        --lf-parts-list: clamp(12rem, 26cqi, 15rem);
-        display: grid;
-        grid-template-columns: var(--lf-parts-list) minmax(0, 1fr);
-        grid-template-rows: auto minmax(0, 1fr);
-        align-items: start;
-        box-sizing: border-box;
-        min-block-size: calc(100dvh - var(--lf-head-room));
-        > :not([data-lf-views="parts"]) {
-          grid-column: 1;
-          grid-row: 1;
-          anchor-name: --lf-parts-title;
-          position: fixed;
-          top: var(--lf-top);
-          box-sizing: border-box;
-          inline-size: var(--lf-parts-list);
-          max-block-size: calc(100dvh - var(--lf-head-room) - 8rem);
-          overflow-y: auto;
-          --lf-holds-height: 1;
-          /* Room for a focus ring at its foot, where it scrolls, taken from the list's
-           * top padding, which the list's package sets. */
-          padding: var(--lf-sp-4) 20px var(--lf-focus-ring-room);
-          border-inline-end: 1px solid var(--lf-rule);
+      main[data-lf-layout-shell="views"]:has(
+          > [data-lf-views] > [data-lf-layout-shell]:not([hidden]) > .layout-workspace
+        ) {
+        block-size: var(--lf-view-height);
+        --lf-full-height: 1;
+      }
+      @container not style(--lf-full-height: 1) {
+        [data-lf-layout-shell="views"] > header {
+          position: sticky;
+          top: var(--lf-views-top);
+          z-index: 3;
+        }
+        [data-lf-layout-shell="views"] > [data-lf-views] {
+          --lf-top: calc(var(--lf-views-top) + var(--lf-layout-head-h, 0px));
         }
       }
-      html[data-lf-interactive]
-        body
-        > main[data-lf-layout-shell="parts"]
-        > [data-lf-views="parts"] {
-        display: contents;
-        & > :not([data-lf-gen]) {
-          grid-column: 2;
-          grid-row: 1 / -1;
+      @container style(--lf-full-height: 1) {
+        [data-lf-layout-shell="views"] > [data-lf-views] {
+          flex: 1 1 0;
         }
-        & > :not([data-lf-gen], [hidden]) {
-          align-self: stretch;
-        }
-      }
-      html[data-lf-interactive]
-        body
-        > main[data-lf-layout-shell="parts"]
-        > [data-lf-views="parts"]
-        > [role="tablist"] {
-        grid-column: 1;
-        grid-row: 2;
-        position: fixed;
-        position-anchor: --lf-parts-title;
-        top: anchor(bottom, var(--lf-top));
-        inline-size: var(--lf-parts-list);
-        box-sizing: border-box;
-        border-inline-end: 1px solid var(--lf-rule);
-        align-self: start;
-        block-size: calc(100dvh - var(--lf-head-room) - anchor-size(height, 0px));
-        min-block-size: 0;
-        overflow-x: hidden;
-        overflow-y: auto;
-        --lf-holds-height: 1;
-      }
-    }
-    @container lf-shell (width < 44rem) {
-      html[data-lf-interactive]
-        body
-        > main[data-lf-layout-shell="parts"]
-        > [data-lf-views="parts"]
-        > [role="tablist"]:not([popover]) {
-        position: sticky;
-        --lf-head-inset: 0px;
-        top: var(--lf-top);
-        z-index: 2;
-        overflow-x: auto;
-        overflow-y: hidden;
       }
     }
   }
@@ -320,15 +260,6 @@
     --lf-room-length: calc(var(--lf-shell-width) - 2 * var(--lf-col-pad));
     --lf-free-start: max(0px, (var(--lf-room-length) - 100%) / 2);
     --lf-free-end: var(--lf-free-start);
-  }
-  /* A column part is a grid item in `main`'s parts track at >= 44rem; `stretch` keeps
-   * short parts at the full column measure (capped by `.layout-column`'s `max-inline-size`)
-   * instead of shrink-wrapping to their widest line, while `--lf-shell-width` subtracts
-   * the fixed parts column (`0px` below 44rem and on paper). */
-  [data-lf-layout-box="part"].layout-column {
-    --lf-shell-width: calc(100cqi - var(--lf-parts-list));
-    inline-size: -moz-available;
-    inline-size: stretch;
   }
   /* A flow is a box whose blocks stand in the flow around it, so they share its room:
    * a section, an article or a disclosure (`details`), as HTML writes a document's
@@ -501,11 +432,7 @@
   .layout-sidebar {
     box-sizing: border-box;
     inline-size: 100%;
-    padding-inline: clamp(
-      var(--lf-col-pad),
-      calc((100cqi - var(--lf-parts-list)) * 0.04),
-      64px
-    );
+    padding-inline: clamp(var(--lf-col-pad), 4cqi, 64px);
     padding-block: var(--lf-page-pad-start) var(--lf-page-pad-end);
     --lf-measure: var(--lf-col);
     --lf-allocates-space: 1;
@@ -721,12 +648,9 @@
     padding-inline: var(--lf-workspace-gutter);
     padding-block: var(--lf-sp-2) var(--lf-page-pad-end);
   }
-  [data-lf-layout-box="part"].layout-workspace {
-    container-type: inline-size;
-  }
   @media screen {
     html[data-lf-live][data-lf-layout~="workspace"]
-      [data-lf-layout-box=""].layout-workspace
+      [data-lf-layout-box].layout-workspace
       > :not(header, footer) {
       margin-block-end: 0;
     }
@@ -812,10 +736,12 @@
     }
   }
   @media screen and (height >= 30rem) {
-    /* Held workspaces fill the window and restore their top gutter over the flowing
-     * rule above by source order alone. A part holds at a wider `main` (below). */
+    /* Held workspaces fill their container and restore their top gutter over the flowing
+     * rule above by source order alone. Each view shell is its own container, so a
+     * workspace inside a side-rail view holds automatically once its view track reaches
+     * 44rem. */
     @container (width >= 44rem) {
-      [data-lf-layout-box=""].layout-workspace {
+      [data-lf-layout-box].layout-workspace {
         --lf-full-height: 1;
         display: flex;
         flex-direction: column;
@@ -824,18 +750,13 @@
         padding-block-end: 0;
         box-sizing: border-box;
       }
-    }
-    /* A workspace part stands beside the 15rem parts column (`--lf-parts-list` caps at
-     * 15rem once 26cqi >= 15rem), so the part itself holds 44rem once `main` is 59rem. */
-    @container (width >= 59rem) {
-      [data-lf-layout-box="part"].layout-workspace {
-        --lf-full-height: 1;
-        display: flex;
-        flex-direction: column;
-        block-size: var(--lf-view-height);
-        padding-block-start: var(--lf-sp-2);
-        padding-block-end: 0;
-        box-sizing: border-box;
+      @container style(--lf-full-height: 1) {
+        [data-lf-layout-shell] > [data-lf-layout-box].layout-workspace {
+          flex: 1 1 0;
+          min-block-size: 0;
+          block-size: 100%;
+          padding-block-end: var(--lf-sp-2);
+        }
       }
     }
     /* Held, the root workspace reaches the window's foot, short only by the gap it keeps
@@ -843,7 +764,8 @@
      * stands over a document's end. Where it flows, it ends as a document does. */
     @container lf-shell (width >= 44rem) {
       html[data-lf-live][data-lf-layout~="workspace"]
-        [data-lf-layout-box=""].layout-workspace {
+        body
+        > main[data-lf-layout-box].layout-workspace {
         block-size: calc(100dvh - var(--lf-head-room));
         padding-block-end: var(--lf-sp-2);
       }

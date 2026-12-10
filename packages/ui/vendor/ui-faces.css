@@ -484,15 +484,6 @@ kbd {
   background: var(--lf-chip);
   padding: 1px 5px;
 }
-
-@container style(--lf-parts-title: 1) {
-  :where(h1) {
-    font-size: var(--lf-t-3);
-    letter-spacing: normal;
-    margin: 0 0 12px;
-    line-height: 1.25;
-  }
-}
 /* Flow and editorial prose face.
  *
  * Consumed at build time (`build/styles.mjs`) by `packages/reading` (the whole sheet)
@@ -665,23 +656,6 @@ hgroup:has(> p:first-child + h3) {
 
 hgroup > :is(h1, h2, h3):not(:first-child) {
   margin-top: 10px;
-}
-
-/* A page of parts' header shares the column's height with its list of parts. */
-@container style(--lf-parts-title: 1) {
-  p,
-  ul,
-  ol,
-  dl,
-  blockquote {
-    font-size: var(--lf-t-5);
-    line-height: 1.45;
-  }
-  h1 {
-    font-size: var(--lf-t-3);
-    line-height: 1.25;
-    letter-spacing: normal;
-  }
 }
 
 figure {
@@ -920,18 +894,6 @@ kbd {
   border: 1px solid var(--lf-border);
   background: var(--lf-chip);
   padding: 1px 5px;
-}
-
-/* A page of parts' header shares the sidebar's width and height with its list of parts.
-   Placed in the theme tier (`lf-theme.lf-reading-face`) so unthemed pages and `@layer base`
-   author rules stay untouched while both `ui` and `reading` keep sidebar titles compact. */
-@container style(--lf-parts-title: 1) {
-  :where(h1) {
-    font-size: var(--lf-t-3);
-    line-height: 1.25;
-    letter-spacing: normal;
-    margin: 0 0 12px;
-  }
 }
 
 /* A table keeps room under its content for an overlay scrollbar's track. */

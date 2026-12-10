@@ -1109,25 +1109,26 @@ export const focusInPage = (at: Element | null) => {
 const isLayoutBox = (box: Element) => box.hasAttribute(PAGE_PAINT_ATTRIBUTE.layoutBox);
 // Read off `main`'s children rather than by `:scope >`, which walks every element under
 // `main` to find one of its children, several times for each keystroke.
-const partsOf = (main: Element) =>
-  [...main.children].find((child) => child.matches('[data-lf-views="parts"]')) ?? null;
-const partNodesOf = (parts: Element | null): Element[] =>
-  parts ? [...authoredHolder(parts).children] : [];
+const layoutBoxesIn = (shell: Element): Element[] => {
+  const boxes: Element[] = [];
+  for (const child of shell.children) {
+    if (isLayoutBox(child)) boxes.push(child);
+    else if (child.hasAttribute("data-lf-views")) {
+      for (const view of authoredHolder(child).children) {
+        if (!view.hasAttribute(PAGE_PAINT_ATTRIBUTE.layoutShell)) continue;
+        for (const box of view.children) {
+          if (isLayoutBox(box)) boxes.push(box);
+        }
+      }
+    }
+  }
+  return boxes;
+};
 export const layoutBox = () => {
   const main = document.querySelector("body > main");
   if (!main || isLayoutBox(main)) return main;
-  const shell = main.getAttribute(PAGE_PAINT_ATTRIBUTE.layoutShell);
-  if (shell === null) return main;
-  const boxes = shell === "parts" ? partNodesOf(partsOf(main)) : [...main.children];
-  return boxes.find((box) => box.checkVisibility() && isLayoutBox(box)) ?? main;
-};
-// A page of parts' views: the parts a `main` with no Layout of its own shows one at a
-// time (layouts.css, "A page of parts"), or null on any other page.
-export const layoutParts = () => {
-  const main = document.querySelector("body > main");
-  return main?.getAttribute(PAGE_PAINT_ATTRIBUTE.layoutShell) === "parts"
-    ? partsOf(main)
-    : null;
+  if (!main.hasAttribute(PAGE_PAINT_ATTRIBUTE.layoutShell)) return main;
+  return layoutBoxesIn(main).find((box) => box.checkVisibility()) ?? main;
 };
 
 // A caller may name no node, as one given a query that missed: its scope is the page.

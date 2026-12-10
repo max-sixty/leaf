@@ -7,10 +7,6 @@
       content="A release plan, its evidence, and the working queue presented as a page of parts."
     />
     <style>
-      main > header {
-        --lf-block-frame: 1;
-      }
-
       /* The cohort queue beside its detail, stacked in a narrow window. */
       #part-workbench-regions {
         display: grid;
@@ -37,8 +33,9 @@
         </p>
       </header>
 
-      <lf-parts id="root-parts">
-        <lf-part id="plan-part" label="Plan" class="layout-column">
+      <lf-tabs id="root-parts" list="side">
+        <lf-tab id="plan-part" label="Plan">
+          <div class="layout-column">
           <section id="part-plan-return">
             <h2>Rollout plan</h2>
             <p>
@@ -102,9 +99,11 @@
               observation period. Retiring it is a later release with its own plan.
             </p>
           </section>
-        </lf-part>
+          </div>
+        </lf-tab>
 
-        <lf-part id="evidence-part" label="Evidence" class="layout-column">
+        <lf-tab id="evidence-part" label="Evidence">
+          <div class="layout-column">
           <section id="part-evidence-summary">
             <h2>Rehearsal results</h2>
             <p>
@@ -199,9 +198,11 @@
               </p>
             </details>
           </section>
-        </lf-part>
+          </div>
+        </lf-tab>
 
-        <lf-part id="workbench-part" label="Workbench" class="layout-column">
+        <lf-tab id="workbench-part" label="Workbench">
+          <div class="layout-column">
           <section id="part-workbench">
             <header>
               <hgroup>
@@ -339,14 +340,17 @@ observe --cohort staff</code></pre>
               </lf-pane>
             </div>
           </section>
-        </lf-part>
-        <lf-part id="summary-part" label="Summary" class="layout-column">
+          </div>
+        </lf-tab>
+        <lf-tab id="summary-part" label="Summary">
+          <div class="layout-column">
           <section id="part-release-summary">
             <h2>Release decision</h2>
             <p>Advance only after the evidence meets every rollout gate.</p>
           </section>
-        </lf-part>
-      </lf-parts>
+          </div>
+        </lf-tab>
+      </lf-tabs>
     </main>
   </body>
 </html>

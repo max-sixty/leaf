@@ -301,38 +301,17 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
  * (within `css-page-layer-z-index`'s `-1..5` limit and below Leaf's chrome
  * `--lf-z-page-paint`), holding that level with `step-end` while the labels fade out so
  * they never clip behind a breakout mid-fade. */
-/* A part carries its Layout directly rather than wrapping a size container, so on a
- * page of parts (any widget declaring `views.parts`, painted `data-lf-views="parts"`),
- * the spine needs 55rem beside the 15rem parts column (70rem total on `main`) and offsets
- * past that 15rem rail. */
 @media screen and (hover: hover) and (pointer: fine) and (height >= 30rem) {
-  @scope (html[data-lf-interactive]) {
-    @scope (body > main[data-lf-layout-shell="parts"] > [data-lf-views="parts"]) {
-      @container lf-shell (width >= 44rem) {
-        @container (width < 70rem) {
-          :scope {
-            --lf-toc-no-spine: 1;
-          }
-        }
-        @container (width >= 70rem) {
-          :scope {
-            --lf-toc-parts-rail: 15rem;
-          }
-        }
-      }
-    }
-  }
-  @container style(--lf-allocates-space: 1) and (not style(--lf-wide-page)) and (not style(--lf-toc-no-spine: 1)) {
+  @container style(--lf-allocates-space: 1) and (not style(--lf-wide-page)) {
     @container (width >= 55rem) and style(--lf-track-beside: 0) {
       lf-toc {
-        --lf-toc-height: calc(var(--lf-view-height) - 2 * var(--lf-sp-4));
+        --lf-toc-height: calc(100dvh - var(--lf-top) - 2 * var(--lf-sp-4));
         position: fixed;
         top: calc(var(--lf-top) + var(--lf-sp-4));
         inset-inline-start: auto;
         margin-block: 0;
         margin-inline: calc(
-            var(--lf-sp-4) + var(--lf-focus-region-room) -
-              (100cqi - var(--lf-toc-parts-rail, 0px) - var(--lf-col)) / 2
+            var(--lf-sp-4) + var(--lf-focus-region-room) - (100cqi - var(--lf-col)) / 2
           )
           0;
         inline-size: 40px;

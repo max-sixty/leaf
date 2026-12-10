@@ -7,11 +7,6 @@
       content="Six before-and-after captures of a console change, one screen per part, each with its finding and a question to merge it or send it back."
     />
     <style>
-      /* The title column draws its paragraphs' margins as its own inset. */
-      main > header {
-        --lf-block-frame: 1;
-      }
-
       /* The capture line names how each pair was taken, under the question. */
       .capture-facts {
         color: var(--lf-muted);
@@ -32,14 +27,14 @@
         </p>
       </header>
 
-      <lf-parts id="parts-cases">
-        <lf-part
+      <lf-tabs id="parts-cases" list="side">
+        <lf-tab
           id="parts-run-list"
           label="Run list"
           summary="Status column after Run; the other columns kept their order"
-          class="layout-column"
         >
-          <lf-group
+          <div class="layout-column">
+            <lf-group
             id="parts-run-list-ask"
             label="Does the run list's Status column look right?"
           >
@@ -81,15 +76,16 @@
               >
             </lf-options>
           </lf-group>
-        </lf-part>
+          </div>
+        </lf-tab>
 
-        <lf-part
+        <lf-tab
           id="parts-run-list-dark"
           label="Run list, dark"
           summary="Badges on the dark palette's tints; each word readable"
-          class="layout-column"
         >
-          <lf-group
+          <div class="layout-column">
+            <lf-group
             id="parts-run-list-dark-ask"
             label="Do the badges read in the dark scheme?"
           >
@@ -131,15 +127,16 @@
               >
             </lf-options>
           </lf-group>
-        </lf-part>
+          </div>
+        </lf-tab>
 
-        <lf-part
+        <lf-tab
           id="parts-run-page"
           label="Run page"
           summary="Failed badge centred on the title since the 16:05 re-capture"
-          class="layout-column"
         >
-          <lf-group
+          <div class="layout-column">
+            <lf-group
             id="parts-run-page-ask"
             label="Does the failed badge sit right beside the run's title?"
           >
@@ -182,15 +179,16 @@
               >
             </lf-options>
           </lf-group>
-        </lf-part>
+          </div>
+        </lf-tab>
 
-        <lf-part
+        <lf-tab
           id="parts-run-list-phone"
           label="Run list at 390 px"
           summary="Duration cut off at the right edge; choose the fix"
-          class="layout-column"
         >
-          <lf-group
+          <div class="layout-column">
+            <lf-group
             id="parts-run-list-phone-ask"
             label="How should the run list fit a 390 px phone?"
           >
@@ -239,15 +237,16 @@
               >
             </lf-options>
           </lf-group>
-        </lf-part>
+          </div>
+        </lf-tab>
 
-        <lf-part
+        <lf-tab
           id="parts-overview"
           label="Overview"
           summary="Recent-run rows 4 px taller through the shared table; I'd keep them"
-          class="layout-column"
         >
-          <lf-group
+          <div class="layout-column">
+            <lf-group
             id="parts-overview-ask"
             label="Keep Overview's recent-run rows 4 px taller?"
           >
@@ -292,15 +291,16 @@
               >
             </lf-options>
           </lf-group>
-        </lf-part>
+          </div>
+        </lf-tab>
 
-        <lf-part
+        <lf-tab
           id="parts-notification-settings"
           label="Notification settings"
           summary="Unchanged: the two captures are identical"
-          class="layout-column"
         >
-          <lf-group
+          <div class="layout-column">
+            <lf-group
             id="parts-notification-settings-ask"
             label="Is the notification form really unchanged?"
           >
@@ -343,8 +343,9 @@
               >
             </lf-options>
           </lf-group>
-        </lf-part>
-      </lf-parts>
+          </div>
+        </lf-tab>
+      </lf-tabs>
     </main>
   </body>
 </html>

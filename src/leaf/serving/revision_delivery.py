@@ -593,7 +593,7 @@ def _declared_marks(element, declaration: Mapping, registry: Mapping) -> dict:
         if key == "views":
             # Only the browser evaluates view selectors, including before modules.
             marks["data-lf-view-members"] = declared["members"]
-            value = "parts" if declared.get("parts") else ""
+            value = ""
         marks[mark["attribute"]] = value
         if role := mark.get("role", {}).get(value):
             aria_label = element_name(element, registry) or None
@@ -656,10 +656,12 @@ def _panes(element, marks: Mapping) -> str | None:
 
 
 def _mark_layout_boxes(tree, marks: Mapping) -> None:
-    """Paint `data-lf-layout-box` (`""` on `main` or a direct child of a `main` carrying
-    no page Layout; `"part"` on a part under such a `main`'s `data-lf-views="parts"`
-    holder) and `data-lf-layout-shell` (`""` for direct Layout children, `"parts"` for a
-    parts holder). Mirrored in `browser/runtime/readings/declared-marks.ts`."""
+    """Paint `data-lf-layout-box` on each page Layout box (`main`, a direct child of a
+    Layout-less `main`, or a child of a view inside a direct `data-lf-views` holder of
+    a Layout-less `main`) and `data-lf-layout-shell` on each Layout-less container
+    holding them (`"views"` on `main` for view-level Layouts, `""` on `main` for direct
+    Layout children and on each such view). Mirrored in
+    `browser/runtime/readings/declared-marks.ts`."""
     main = tree.select_one("body > main")
     if main is None:
         return
@@ -667,20 +669,30 @@ def _mark_layout_boxes(tree, marks: Mapping) -> None:
         marks[main]["data-lf-layout-box"] = ""
         return
     has_direct_layout = False
-    has_parts = False
+    has_views = False
     for child in main.children:
         if child not in marks:
             continue
         if has_page_layout(child):
             marks[child]["data-lf-layout-box"] = ""
             has_direct_layout = True
-        if marks[child].get("data-lf-views") == "parts":
-            has_parts = True
-            for part in child.children:
-                if part in marks and has_page_layout(part):
-                    marks[part]["data-lf-layout-box"] = "part"
-    if has_parts:
-        marks[main]["data-lf-layout-shell"] = "parts"
+        if "data-lf-views" in marks[child]:
+            view_layouts = [
+                box
+                for view in child.children
+                if view in marks
+                for box in view.children
+                if box in marks and has_page_layout(box)
+            ]
+            if view_layouts:
+                has_views = True
+                for view in child.children:
+                    if view in marks:
+                        marks[view]["data-lf-layout-shell"] = ""
+                for box in view_layouts:
+                    marks[box]["data-lf-layout-box"] = ""
+    if has_views:
+        marks[main]["data-lf-layout-shell"] = "views"
     elif has_direct_layout:
         marks[main]["data-lf-layout-shell"] = ""
 

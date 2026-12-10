@@ -510,30 +510,7 @@
     },
     "owners": ["lf-tabs"],
     "flow": true,
-    "instructions": "In a side-list queue, write each tab's `summary` and `group` as `page-layout.md`, \"A workspace\", says. Keep ids distinct across tabs, which share the page's id space."
-  },
-  "lf-parts": {
-    "description": "A page made of parts, each laid out by a Layout of its own and shown one at a time, listed down the window's left edge under the page's title.",
-    "content": "members",
-    "views": { "members": "lf-part", "parts": true },
-    "instructions": "Place it as `page-layout.md`, \"A page of parts\", says, putting each part's Layout class directly on its `lf-part` (such as `class=\"layout-column\"` or `class=\"layout-workspace\"`). Put the main current part first. History, threads and versions belong to the whole page. When current work no longer needs a part, remove it, moving any passage an open thread or an unretracted decision is anchored to into a `details` in the relevant part.",
-    "example": "<header>\n  <h1>Retry storm</h1>\n</header>\n<lf-parts id=\"parts\">\n  <lf-part id=\"part-decide\" label=\"Decide\" summary=\"Ship the retry cap?\" class=\"layout-workspace\">\n    <p id=\"decide-intro\">Compare the two caps.</p>\n  </lf-part>\n  <lf-part id=\"part-background\" label=\"Background\" class=\"layout-column reading-prose\">\n    <p id=\"storm-history\">The storm started with the 2.3 release.</p>\n  </lf-part>\n</lf-parts>"
-  },
-  "lf-part": {
-    "description": "One labeled part of a page, carrying its own Layout class directly.",
-    "attributes": {
-      "properties": {
-        "label": {
-          "type": "string"
-        },
-        "summary": {
-          "type": "string"
-        }
-      },
-      "required": ["id", "label"]
-    },
-    "owners": ["lf-parts"],
-    "instructions": "Put the part's Layout class (`layout-column`, `layout-sidebar`, or `layout-workspace`) directly on the `lf-part`. Its `summary` shows under its label in the list, so the user can tell the parts apart before opening one; start it with what the part holds unless the label already says so. Keep ids distinct across parts, which share the page's id space."
+    "instructions": "In a side-list queue, write each tab's `summary` and `group` as `page-layout.md`, \"A workspace\", says. In page-level views (an `lf-tabs` directly under a Layout-less `main`), place each tab's Layout (`layout-column`, `layout-sidebar`, or `layout-workspace`) on a child element inside `lf-tab`. Keep ids distinct across tabs, which share the page's id space."
   },
   "lf-draft": {
     "description": "A block of text the user owns and can rewrite in place, with recorded revision history.",

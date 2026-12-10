@@ -19,8 +19,8 @@ export function drawingWidget(node: Node): Element | null {
 }
 
 // A container stands in `root`'s own drawing where no `.lf-ui` chrome or nested widget
-// host stands between them, nor an authored child of `root` itself (e.g. `<lf-part>`
-// inside `<lf-parts>`), which isn't a generated wrapper.
+// host stands between them, nor an authored child of `root` itself (e.g. `<lf-tab>`
+// inside `<lf-tabs>`), which isn't a generated wrapper.
 const drawnBy = (container: Element, root: Element): boolean => {
   if (container.classList.contains("lf-ui")) return false;
   for (let at = container.parentElement; at && at !== root; at = at.parentElement) {

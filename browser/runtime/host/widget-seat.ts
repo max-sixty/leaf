@@ -633,6 +633,10 @@ const SoftFailureBoxRef = strictRef<HTMLDivElement>(
   (v): v is HTMLDivElement => v instanceof Element,
 );
 const SoftFailureRef = Schema.NullOr(SoftFailureBoxRef);
+// Each failure by reference: Effect's `Equal` finds two Causes of same-message Errors
+// equal, which would keep a retried draw's failure from reaching `reportOnce`, and
+// leave it to the runtime's logger to report (base/effect-runtime.ts).
+const FailureCauseRef = strictRef<unknown>((_v): _v is unknown => true);
 const SoftFailureRecord = Schema.NullOr(
   Schema.Struct({ box: SoftFailureBoxRef, ext: ExtRef }),
 );
@@ -665,7 +669,7 @@ const SeatInnerEvent = UiSchema.TaggedEnum({
 const SeatModel = Schema.Struct({
   box: SeatBoxPhaseSchema,
   rendered: Schema.Boolean,
-  failureCause: Schema.Any,
+  failureCause: FailureCauseRef,
   softFailure: SoftFailureRecord,
   replay: Schema.Number,
 });
@@ -716,7 +720,7 @@ const SeatHostMount = Mount.makeStream(
       drawing: Schema.NullOr(Schema.String),
       box: SeatBoxPhaseSchema,
       status: SeatStatusSchema,
-      failureCause: Schema.Any,
+      failureCause: FailureCauseRef,
       softFailure: SoftFailureRef,
     },
   },

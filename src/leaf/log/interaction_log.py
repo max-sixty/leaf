@@ -36,15 +36,22 @@ leaf.page's Worker admits it by too (`admit_batch`). The reader skips malformed 
 deduplicates retries and reports sequence gaps before selection. Stored ts belongs
 to the host clock; observed_at and monotonic_ms belong to one browser tab.
 
-A page's trace keeps entered values, draft text and selections for debugging, with no
-limit on its size; only a password field's characters stay out, also after a
-show-password toggle, except in a closed shadow root (`transport/interaction-log.js`).
-The user chose this over recording only the structural fields leaf.page's
-Worker keeps, and over recording nothing unless the user turns it on.
+A page's trace keeps entered values, draft text and selections for debugging;
+only a password field's characters stay out, also after a show-password toggle,
+except in a closed shadow root (`transport/interaction-log.js`). The user chose
+this over recording only the structural fields leaf.page's Worker keeps, and
+over recording nothing unless the user turns it on.
+
+Once `observations.jsonl` reaches `MAX_OBSERVATIONS_BYTES`, the writer renames
+it into `observations/` under its lock and compresses it off-lock to a `.jsonl.gz`
+archive, preserving every record. `read_interactions` reads archived chunks and
+the live file together without taking the writer lock, retrying if a rotation
+changes `observations/` mid-read so a chunk is neither missed nor read twice.
 """
 
 import contextlib
 import fcntl
+import gzip
 import json
 import os
 import re
@@ -56,12 +63,31 @@ from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path
 
-from leaf.base.schema import INTERACTIONS_FILE
+from leaf.base.schema import INTERACTIONS_ARCHIVE_DIR, INTERACTIONS_FILE
 from leaf.base.state import aware_instant, kernel_protocol, now_iso
+
+MAX_OBSERVATIONS_BYTES = 20 * 1024 * 1024
 
 BATCH_SCHEMA = json.loads(
     Path(__file__).with_name("interaction-batch.schema.json").read_text()
 )
+
+
+def _compress_archive(archive_dir: Path, pending: Path, token: str) -> None:
+    """Compress a rotated `.jsonl` chunk off-lock, leaving `pending` intact on error."""
+    tmp = archive_dir / f".leaf-{token}.tmp"
+    try:
+        compressed = gzip.compress(pending.read_bytes(), compresslevel=6)
+        descriptor = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(compressed)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(tmp, pending.with_name(pending.name + ".gz"))
+        pending.unlink(missing_ok=True)
+    except OSError:
+        with contextlib.suppress(OSError):
+            tmp.unlink(missing_ok=True)
 
 
 def append_interactions(
@@ -77,12 +103,33 @@ def append_interactions(
     stamp = now_iso()
     records = [{"ts": stamp, **record} for record in records]
     data = "".join(jsonl_line(record) + "\n" for record in records).encode()
-    descriptor = os.open(
-        page_dir / INTERACTIONS_FILE, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600
-    )
-    with os.fdopen(descriptor, "wb") as stream:
-        fcntl.flock(stream.fileno(), fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
-        stream.write(data)
+    path = page_dir / INTERACTIONS_FILE
+    rotated: tuple[Path, Path, str] | None = None
+    while True:
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        with os.fdopen(descriptor, "wb") as stream:
+            fcntl.flock(stream.fileno(), fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+            fd_stat = os.fstat(stream.fileno())
+            try:
+                path_ino = os.stat(path).st_ino
+            except FileNotFoundError:
+                path_ino = None
+            if path_ino != fd_stat.st_ino:
+                continue
+            stream.write(data)
+            stream.flush()
+            if os.fstat(stream.fileno()).st_size >= MAX_OBSERVATIONS_BYTES:
+                archive_dir = page_dir / INTERACTIONS_ARCHIVE_DIR
+                archive_dir.mkdir(mode=0o700, exist_ok=True)
+                token = secrets.token_hex(4)
+                instant = aware_instant(stamp) or datetime.now(UTC)
+                prefix = instant.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
+                pending = archive_dir / f"{prefix}-{token}.jsonl"
+                os.replace(path, pending)
+                rotated = (archive_dir, pending, token)
+            break
+    if rotated is not None:
+        _compress_archive(*rotated)
     return records
 
 
@@ -242,6 +289,61 @@ def _type_pattern(types: tuple[str, ...]) -> re.Pattern[bytes]:
     return re.compile(rb'"type"\s*:\s*"(?:' + alts + rb')"')
 
 
+def _archive_names(archive_dir: Path) -> list[str]:
+    try:
+        return sorted(
+            entry.name
+            for entry in archive_dir.iterdir()
+            if entry.name.endswith((".jsonl.gz", ".jsonl"))
+        )
+    except FileNotFoundError:
+        return []
+
+
+def _trace_lines(page_dir: Path, pattern: re.Pattern[bytes] | None) -> list[bytes]:
+    """Read archived chunks and the live trace as one consistent snapshot, retrying
+    if a rotation changes `observations/` while reading."""
+    archive_dir = page_dir / INTERACTIONS_ARCHIVE_DIR
+    live_path = page_dir / INTERACTIONS_FILE
+    while True:
+        before = _archive_names(archive_dir)
+        gz_names = {name for name in before if name.endswith(".jsonl.gz")}
+        selected = [
+            name for name in before if name in gz_names or f"{name}.gz" not in gz_names
+        ]
+        raw_lines: list[bytes] = []
+        changed = False
+        for name in selected:
+            try:
+                data = (archive_dir / name).read_bytes()
+                if name.endswith(".jsonl.gz"):
+                    data = gzip.decompress(data)
+            except (FileNotFoundError, EOFError, OSError):
+                if _archive_names(archive_dir) != before:
+                    changed = True
+                    break
+                continue
+            raw_lines.extend(
+                line
+                for line in data.split(b"\n")
+                if line and (pattern is None or pattern.search(line))
+            )
+        if changed:
+            continue
+        try:
+            live_data = live_path.read_bytes()
+        except FileNotFoundError:
+            live_data = b""
+        if _archive_names(archive_dir) != before:
+            continue
+        raw_lines.extend(
+            line
+            for line in live_data.split(b"\n")
+            if line and (pattern is None or pattern.search(line))
+        )
+        return raw_lines
+
+
 def read_interactions(
     page_dir: Path,
     *,
@@ -277,19 +379,10 @@ def read_interactions(
         if (gaps or not want or "event" in want)
         else []
     )
-    path = page_dir / INTERACTIONS_FILE
-    if path.exists():
-        obs_types = tuple(sorted(want - {"event"})) if (not gaps and want) else ()
-        if not gaps and want and not obs_types:
-            raw_lines: list[bytes] = []
-        else:
-            pattern = _type_pattern(obs_types) if obs_types else None
-            raw_lines = [
-                line
-                for line in path.read_bytes().split(b"\n")
-                if line and (pattern is None or pattern.search(line))
-            ]
-        for line in raw_lines:
+    obs_types = tuple(sorted(want - {"event"})) if (not gaps and want) else ()
+    if gaps or not want or obs_types:
+        pattern = _type_pattern(obs_types) if obs_types else None
+        for line in _trace_lines(page_dir, pattern):
             try:
                 lines.append(json.loads(line))
             except (json.JSONDecodeError, UnicodeDecodeError):

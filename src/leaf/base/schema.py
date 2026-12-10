@@ -596,6 +596,7 @@ DATA_DIR = "data"
 PACKAGES_DIR = "packages"
 # The diagnostic request and interaction trace (`interaction_log.py`).
 INTERACTIONS_FILE = "observations.jsonl"
+INTERACTIONS_ARCHIVE_DIR = "observations"
 PREVIEW_FILE = "preview.json"
 USER_VIEWS_FILE = "user-views.json"
 USER_VIEWS_LOCK = "user-views.lock"
@@ -637,7 +638,14 @@ PAGE_STATE_FILES = (
     *SESSION_FILES,
 )
 PAGE_OWNED_FILES = ("index.html", *PAGE_STATE_FILES)
-PAGE_OWNED_DIRS = ("revisions", MEDIA_DIR, DATA_DIR, "page", PACKAGES_DIR)
+PAGE_OWNED_DIRS = (
+    "revisions",
+    MEDIA_DIR,
+    DATA_DIR,
+    "page",
+    PACKAGES_DIR,
+    INTERACTIONS_ARCHIVE_DIR,
+)
 # A revision's and a version's file name, without `.html`.
 REVISION_NAME = r"r(?P<revision>[1-9][0-9]*)-[a-f0-9]{16}"
 VERSION_NAME = r"v(?P<version>[1-9][0-9]*)"

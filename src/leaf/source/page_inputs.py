@@ -31,6 +31,7 @@ from leaf.base.schema import (
     DATA_DIR,
     DRAFTS_FILE,
     DRAFTS_LOCK,
+    INTERACTIONS_ARCHIVE_DIR,
     INTERACTIONS_FILE,
     SESSION_FILES,
     USER_VIEWS_FILE,
@@ -48,7 +49,14 @@ from leaf.source.file_bindings import bound_paths, observed
 # `drafts.json` is the user's typing, which tabs hear on their own (`drafts.py`) and
 # the agent never reads.
 UNWATCHED = frozenset(
-    {INTERACTIONS_FILE, USER_VIEWS_FILE, USER_VIEWS_LOCK, DRAFTS_FILE, DRAFTS_LOCK}
+    {
+        INTERACTIONS_FILE,
+        INTERACTIONS_ARCHIVE_DIR,
+        USER_VIEWS_FILE,
+        USER_VIEWS_LOCK,
+        DRAFTS_FILE,
+        DRAFTS_LOCK,
+    }
 )
 # The page's trees stamped entry by entry: the authored `page/` tree and `data/`.
 TREES = ("page", DATA_DIR)
@@ -70,8 +78,10 @@ def page_input(page_dir: Path, path: Path) -> bool:
         return False
     if STAGED.fullmatch(path.name):
         return False
+    if record_name(parts[0]) in UNWATCHED:
+        return False
     if len(parts) == 1:
-        return record_name(parts[0]) not in UNWATCHED
+        return True
     return parts[0] in TREES or len(parts) == 2
 
 
@@ -93,7 +103,11 @@ def page_roots(page_dir: Path) -> set[Path]:
     except FileNotFoundError:
         return roots
     for entry in entries:
-        if entry.is_dir() and not STAGED.fullmatch(entry.name):
+        if (
+            entry.is_dir()
+            and not STAGED.fullmatch(entry.name)
+            and entry.name not in UNWATCHED
+        ):
             roots.add(entry)
             if entry.name in TREES:
                 roots.update(

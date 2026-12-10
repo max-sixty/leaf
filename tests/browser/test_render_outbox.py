@@ -43,6 +43,7 @@ from render_harness import (
     Traffic,
     _traffic,
     available_commands,
+    await_browser_errors,
     clocked,
     consume_browser_errors,
     draft_control,
@@ -1069,10 +1070,7 @@ def test_an_accepted_event_is_not_retried_when_its_state_cannot_render(browser, 
         expect(page.locator("#sug-in-card lf-old")).to_be_visible()
     # The expectation can receive the console event before the fixture's separate
     # collector receives its callback. Let that same event reach the collector.
-    for _ in range(200):
-        if console_finding(reported.value) in page.lf_errors:
-            break
-        page.wait_for_timeout(25)
+    await_browser_errors(page, lambda errors: console_finding(reported.value) in errors)
     errors = take_browser_errors(page)
     assert [
         error for error in errors if not is_problem(error, http_error_console(400))

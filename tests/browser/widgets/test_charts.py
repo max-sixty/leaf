@@ -775,6 +775,13 @@ def waited_out(page):
     dwelt(page, "DWELL", "HOLD")
 
 
+def touch(cdp, kind, at=None):
+    """Send one touch event through Chromium's DevTools session `cdp`, with a finger
+    at `at` or, for an end, none."""
+    points = [{"x": at[0], "y": at[1]}] if at else []
+    cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
+
+
 def column(page, chart, week, height=0.15):
     """A point over `week`'s column of `chart`, `height` of the way down its drawing."""
     ticks = page.locator(f"#{chart} [data-lf-plot='x-axis tick label'] text")
@@ -1053,12 +1060,8 @@ def test_a_finger_held_on_a_chart_reads_the_point_under_it(browser, serve):
     expect(page.locator("#hours svg[role=img]")).to_be_visible()
     cdp = context.new_cdp_session(page)
 
-    def touch(kind, at=None):
-        points = [{"x": at[0], "y": at[1]}] if at else []
-        cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
-
     start = column(page, "hours", "w2")
-    touch("touchStart", start)
+    touch(cdp, "touchStart", start)
     waited_out(page)
     expect(preview).to_be_hidden()
     assert long_press(page, {"x": start[0], "y": start[1]}) is False
@@ -1070,19 +1073,19 @@ def test_a_finger_held_on_a_chart_reads_the_point_under_it(browser, serve):
     # read, which keeps the reading until the next column takes its place.
     end = column(page, "hours", "w1")
     for step in range(1, 7):
-        touch("touchMove", (start[0] + (end[0] - start[0]) * step / 6, start[1]))
+        touch(cdp, "touchMove", (start[0] + (end[0] - start[0]) * step / 6, start[1]))
         if step == 3:
             expect(preview).to_be_visible()
     expect(preview.locator(".lf-preview-word")).to_have_text("week w1")
     assert said(page) == ["week w1", "kind fixes", "hours 9"]
-    touch("touchEnd")
+    touch(cdp, "touchEnd")
     render_checks_model.rendered(page)
     expect(preview).to_be_visible()
     assert said(page) == ["week w1", "kind fixes", "hours 9"]
     expect(ring).to_be_visible()
     heading = page.locator("#t").bounding_box()
-    touch("touchStart", (heading["x"] + 10, heading["y"] + heading["height"] / 2))
-    touch("touchEnd")
+    touch(cdp, "touchStart", (heading["x"] + 10, heading["y"] + heading["height"] / 2))
+    touch(cdp, "touchEnd")
     expect(preview).to_be_hidden()
     expect(ring).to_be_hidden()
 
@@ -1273,24 +1276,19 @@ def test_a_finger_that_slides_onto_a_point_after_the_long_press_presses_nothing(
     )
     cdp = context.new_cdp_session(page)
 
-    def touch(kind, at=None):
-        points = [{"x": at[0], "y": at[1]}] if at else []
-        cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
-
     box = dots.nth(0).bounding_box()
     point = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     # Plot's pointer reads a point within 40 px of the finger.
     away = (point[0] + 42, point[1])
-    touch("touchStart", away)
-    page.wait_for_timeout(600)
+    touch(cdp, "touchStart", away)
     long_press(page, {"x": away[0], "y": away[1]})
     # Whatever the press drew has drawn before the preview is read as absent.
     render_checks_model.rendered(page)
     expect(preview).to_be_hidden()
-    touch("touchMove", (point[0] + 38, point[1]))
+    touch(cdp, "touchMove", (point[0] + 38, point[1]))
     expect(preview).to_be_visible()
     assert said(page) == ["First"]
-    touch("touchEnd")
+    touch(cdp, "touchEnd")
     render_checks_model.rendered(page)
     expect(preview).to_be_visible()
     assert page.evaluate("window.lfClicks") == 0, "the release pressed"
@@ -1724,7 +1722,6 @@ def test_a_focused_point_s_reading_returns_as_its_box_scrolls_it_back(
     expect(chart).to_be_focused()
     page.keyboard.press("End")
     expect(preview.locator(".lf-preview-word")).to_have_text("Higher")
-    page.wait_for_timeout(300)
     page.evaluate(
         """() => {
           const box = document.getElementById('box');
@@ -1843,17 +1840,12 @@ def test_a_held_reading_kept_in_a_gap_stays_as_the_window_resizes(browser, serve
     expect(page.locator("#hours svg[role=img]")).to_be_visible()
     cdp = context.new_cdp_session(page)
 
-    def touch(kind, at=None):
-        points = [{"x": at[0], "y": at[1]}] if at else []
-        cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
-
     start = column(page, "hours", "w2")
-    touch("touchStart", start)
-    page.wait_for_timeout(600)
+    touch(cdp, "touchStart", start)
     long_press(page, {"x": start[0], "y": start[1]})
     expect(preview).to_be_visible()
     for step in range(1, 5):
-        touch("touchMove", (start[0] - 20 * step, start[1]))
+        touch(cdp, "touchMove", (start[0] - 20 * step, start[1]))
     waited_out(page)
     assert said(page) == ["week w2", "kind fixes", "hours 14"]
     size = page.viewport_size
@@ -1861,7 +1853,7 @@ def test_a_held_reading_kept_in_a_gap_stays_as_the_window_resizes(browser, serve
     waited_out(page)
     assert said(page) == ["week w2", "kind fixes", "hours 14"]
     expect(ring).to_be_visible()
-    touch("touchEnd")
+    touch(cdp, "touchEnd")
 
 
 def test_a_tap_after_a_hold_takes_the_reading_and_its_ring_away(browser, serve):
@@ -1875,20 +1867,15 @@ def test_a_tap_after_a_hold_takes_the_reading_and_its_ring_away(browser, serve):
     expect(page.locator("#hours svg[role=img]")).to_be_visible()
     cdp = context.new_cdp_session(page)
 
-    def touch(kind, at=None):
-        points = [{"x": at[0], "y": at[1]}] if at else []
-        cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
-
     start = column(page, "hours", "w2")
-    touch("touchStart", start)
-    page.wait_for_timeout(600)
+    touch(cdp, "touchStart", start)
     long_press(page, {"x": start[0], "y": start[1]})
     expect(preview).to_be_visible()
-    touch("touchEnd")
+    touch(cdp, "touchEnd")
     render_checks_model.rendered(page)
     expect(preview).to_be_visible()
-    touch("touchStart", start)
-    touch("touchEnd")
+    touch(cdp, "touchStart", start)
+    touch(cdp, "touchEnd")
     expect(preview).to_be_hidden()
     expect(ring).to_be_hidden()
     assert page.evaluate("document.getElementById('hours').lfPreview()") is None
@@ -1905,18 +1892,13 @@ def test_a_second_hold_on_the_same_point_reads_it_again(browser, serve):
     expect(page.locator("#hours svg[role=img]")).to_be_visible()
     cdp = context.new_cdp_session(page)
 
-    def touch(kind, at=None):
-        points = [{"x": at[0], "y": at[1]}] if at else []
-        cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
-
     start = column(page, "hours", "w2")
     for _ in range(2):
-        touch("touchStart", start)
-        page.wait_for_timeout(600)
+        touch(cdp, "touchStart", start)
         long_press(page, {"x": start[0], "y": start[1]})
         expect(preview).to_be_visible()
         assert said(page) == ["week w2", "kind fixes", "hours 14"]
-        touch("touchEnd")
+        touch(cdp, "touchEnd")
         render_checks_model.rendered(page)
         expect(preview).to_be_visible()
         expect(ring).to_be_visible()

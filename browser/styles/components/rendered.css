@@ -234,9 +234,11 @@ leaf-text.lf-fab-input,
  * Plain author frames use `:first-child` and `:last-child`. Authored outlets
  * (`[data-lf-authored]`) and quiet-word hosts (`[data-lf-quiet]`, plus `lf-old` /
  * `lf-new` during the synchronous fold before `MutationObserver` removes `.lf-quiet`)
- * skip generated chrome placed before or after authored blocks; widgets that mix
+ * skip generated chrome placed before or after authored blocks and propagate
+ * `--lf-frame-start` / `--lf-frame-end` through bare wrappers. Widgets that mix
  * generated chrome directly beside authored blocks without an outlet (`lf-option` in
- * `options.css`, `lf-card` in `board.css`) declare the same trim on their own selector.
+ * `options.css`, `lf-card` in `board.css`) trim direct edge blocks in their own
+ * stylesheets without propagating `--lf-frame-start` / `--lf-frame-end` past chrome.
  *
  * Each parent selector stands as its own comma branch rather than inside `:is(...) >`
  * and avoids `[data-lf-rendered] >`: Gecko's Stylo engine skips its ancestor Bloom

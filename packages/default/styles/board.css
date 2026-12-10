@@ -217,7 +217,11 @@ lf-card {
   --lf-block-frame: 1;
 }
 /* Trim the first and last authored blocks' outer margins inside a framed card even when
- * a leading grip/quiet provenance span or trailing Move controls stand beside them. */
+ * a leading grip/quiet provenance span or trailing Move controls stand beside them.
+ * Bundled packages stay on `$public-styling`, so this trims direct edge children without
+ * writing private `--lf-frame-start` / `--lf-frame-end`: a bare wrapper (`<div>` /
+ * `<section>`) placed directly beside generated chrome keeps its inner block margin
+ * unless `lf-card` moves its authored children into a `[data-lf-authored]` outlet. */
 @container (style(--lf-block-frame: 1) or style(--lf-block-frame: trim)) and (not style(--lf-holds-edge: 1)) {
   lf-card
     > :where(:not(.lf-ui, [data-lf-gen], [popover], script, style, template)):nth-child(

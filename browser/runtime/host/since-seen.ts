@@ -54,7 +54,7 @@
    Only the page itself takes part: a sample or other framed page is part of the page
    around it, and a reader of a hosted copy, who has no private page until they act
    (transport/layer-client.js), neither records nor is told. */
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Effect } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { LIVE_ROOT, runtimeAtoms } from "../state/context.js";
@@ -107,9 +107,10 @@ export function createSinceSeen({
   tabStore.set(HANDOFF_KEY, null);
   // The newest revision this tab has posted, so a blur and the hide after it send once.
   let posted = 0;
-  // Counts arrivals, so a count in flight answers only the arrival that started it, and
-  // its notice stands only until the next (transport/notifications.js, `stands`).
+  // Counts arrivals, so a notice stands only until the next arrival
+  // (transport/notifications.js, `stands`). `tellHandle` aborts any prior count in flight.
   const arrival = createStateAtom(0);
+  const tellHandle = documentRuntime.makeHandle("since-seen count");
 
   const takesPart = (hasState: boolean) =>
     window === window.top && LIVE_ROOT && sessionIsActive() && hasState;
@@ -126,31 +127,36 @@ export function createSinceSeen({
   // The notice of what changed since `since`, said once the count of the revision
   // being read is in, and only while no later arrival has come, nothing is marked
   // meanwhile and the page still holds changes since that version.
-  async function tell(since: Version, mine: number) {
+  function tell(since: Version, mine: number) {
     const holds = (get: AtomRead) =>
       mine === get(arrival.atom) &&
       !get(selectedBaseAtom) &&
       comparableAt(since.revision, get(runtimeAtoms.revision));
-    await whenDocumentPresented();
-    const n = await changesSince(revisionBase(since), () => holds(readAtom)).catch(
-      () => null,
+    tellHandle.run(
+      Effect.gen(function* () {
+        yield* Effect.promise(() => whenDocumentPresented());
+        if (!holds(readAtom)) return;
+        const n = yield* changesSince(revisionBase(since));
+        if (n && holds(readAtom))
+          notice(`${counted(n, "change")} since v${since.version}`, {
+            background: true,
+            stands: holds,
+            press: {
+              action: "show-changes",
+              // Versions' Compare key, `g V v`, which compares the version Versions opens
+              // at, this one. While Versions stands, its `v` compares whichever version
+              // the user is on, so the press names no command and shows no keys there.
+              get command() {
+                return versionsShown(readAtom)
+                  ? null
+                  : "panel.floating.versions.compare";
+              },
+              run: () => showComparison(revisionBase(since)),
+              stands: holds,
+            },
+          });
+      }).pipe(Effect.ignore),
     );
-    if (n && holds(readAtom))
-      notice(`${counted(n, "change")} since v${since.version}`, {
-        background: true,
-        stands: holds,
-        press: {
-          action: "show-changes",
-          // Versions' Compare key, `g V v`, which compares the version Versions opens
-          // at, this one. While Versions stands, its `v` compares whichever version
-          // the user is on, so the press names no command and shows no keys there.
-          get command() {
-            return versionsShown(readAtom) ? null : "panel.floating.versions.compare";
-          },
-          run: () => showComparison(revisionBase(since)),
-          stands: holds,
-        },
-      });
   }
 
   function present() {
@@ -161,6 +167,7 @@ export function createSinceSeen({
       arriving = false;
       const mine = arrival.peek() + 1;
       arrival.set(mine);
+      tellHandle.clear();
       const latestSeen = newestSeen(seen);
       const since = versionAt(latestSeen, versions);
       sawLast(since);
@@ -170,7 +177,7 @@ export function createSinceSeen({
         latestSeen.revision < current &&
         comparableAt(since.revision, current)
       )
-        void tell(since, mine);
+        tell(since, mine);
     }
     if ((shown?.revision ?? 0) < current) shown = active;
   }
@@ -197,9 +204,16 @@ export function createSinceSeen({
   // Focus moving into a frame of this page blurs the window but keeps the user here,
   // which `hasFocus` answers once the move is done.
   addEventListener("blur", () =>
-    setTimeout(() => {
-      if (!document.hasFocus()) leave();
-    }),
+    documentRuntime.fork(
+      Effect.yieldNow.pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            if (!document.hasFocus()) leave();
+          }),
+        ),
+      ),
+      "since-seen blur",
+    ),
   );
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") leave();

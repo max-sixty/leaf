@@ -49,7 +49,7 @@
    included (panel/box-motion-controller.js, `GESTURES`). A notice of the user's own command is
    one; each other moment's producer gives it, news as it arrives rather than when its
    notice shows. */
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Effect } from "/vendor/effect-ui.js";
 import { el } from "../lib/elements.js";
 import { documentRuntime, documentRuntimeFor } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
@@ -109,18 +109,15 @@ type NoticeSeat = {
   kind: "notice";
   background: Background | null;
   holding: boolean;
-  timer: ReturnType<typeof setTimeout>;
   stopWatching: (() => void) | null;
 };
-type StepSeat = {
-  kind: "step";
-  timer: ReturnType<typeof setTimeout>;
-};
+type StepSeat = { kind: "step" };
 type Seat = IdleSeat | NoticeSeat | StepSeat;
 
-// The seat holds at most one occupant (`idle`, `notice`, or `step`). Each active
-// occupant owns its timer and premise watch, released together by `leaveSeat`.
+// The seat holds at most one occupant (`idle`, `notice`, or `step`). One fiber handle
+// owns the active occupant's timer, released with its premise watch by `leaveSeat`.
 let seat: Seat = { kind: "idle" };
+const seatTimer = documentRuntime.makeHandle("notice seat");
 const waitingBackground: Background[] = [];
 let userContext = false;
 const stepping = createStateAtom(false);
@@ -198,13 +195,12 @@ function premisesHold(
 function leaveSeat(requeueBackground: boolean) {
   const previous = seat;
   seat = { kind: "idle" };
+  seatTimer.clear();
   if (previous.kind === "notice") {
-    clearTimeout(previous.timer);
     previous.stopWatching?.();
     if (requeueBackground && previous.background)
       queueBackground(previous.background, true);
   } else if (previous.kind === "step") {
-    clearTimeout(previous.timer);
     stepping.set(false);
   }
 }
@@ -216,10 +212,17 @@ export function announce(msg: Words | (() => Words)) {
   // read as they are said: after the gesture's frame has laid the page out, so the
   // reading lays out nothing in the gesture's own task.
   if (liveEl.firstChild) liveEl.replaceChildren();
-  setTimeout(() => {
-    if (liveEl.firstChild) liveEl.replaceChildren();
-    liveEl.append(wordsText(typeof msg === "function" ? msg() : msg).trim());
-  }, 30);
+  documentRuntime.fork(
+    Effect.sleep(30).pipe(
+      Effect.andThen(
+        Effect.sync(() => {
+          if (liveEl.firstChild) liveEl.replaceChildren();
+          liveEl.append(wordsText(typeof msg === "function" ? msg() : msg).trim());
+        }),
+      ),
+    ),
+    "announce",
+  );
 }
 
 // A widget's words for a listener (`ANNOUNCE`, lib/widget-events.js), said here: the
@@ -262,14 +265,19 @@ function showNotice(
     kind: "notice",
     background,
     holding: false,
-    timer: setTimeout(() => {
-      if (seat !== current) return;
-      if (stays) current.holding = true;
-      else retireNotice();
-    }, NOTICE_MS),
     stopWatching: null,
   };
   seat = current;
+  seatTimer.run(
+    Effect.sleep(NOTICE_MS).pipe(
+      Effect.andThen(
+        Effect.sync(() => {
+          if (stays) current.holding = true;
+          else retireNotice();
+        }),
+      ),
+    ),
+  );
   presentNotice(msg, true, press, about, Boolean(background));
   if (!background) gesture("notice");
   const premises = [stands, press?.stands].filter((premise) => premise != null);
@@ -425,16 +433,17 @@ function yieldNotice() {
 export const answeringStepAtom: Atom.Atom<boolean> = stepping.atom;
 export function answerStep() {
   if (seat.kind === "notice") yieldNotice();
-  else if (seat.kind === "step") clearTimeout(seat.timer);
-  const current: StepSeat = {
-    kind: "step",
-    timer: setTimeout(() => {
-      if (seat !== current) return;
-      leaveSeat(false);
-      drainBackground();
-    }, NOTICE_MS),
-  };
-  seat = current;
+  seat = { kind: "step" };
+  seatTimer.run(
+    Effect.sleep(NOTICE_MS).pipe(
+      Effect.andThen(
+        Effect.sync(() => {
+          leaveSeat(false);
+          drainBackground();
+        }),
+      ),
+    ),
+  );
   stepping.set(true);
 }
 

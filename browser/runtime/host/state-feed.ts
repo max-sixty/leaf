@@ -66,69 +66,65 @@ class NewsLookError extends Schema.TaggedError<
 // waits on a frame and on whatever a module does during one — and an ear that waited
 // for that would stop hearing. The page would then go silent for a reason none of its
 // news is about, which is a wedge rather than a delay: nothing else would ever ask.
-const readStateEffect = (
-  abandonSignal?: AbortSignal,
-): Effect.Effect<{
+const readState = async (
+  signal?: AbortSignal,
+): Promise<{
   state: CompletedState | null;
   fault: string | null;
-}> =>
-  Effect.acquireUseRelease(
-    Effect.sync(() => countTraffic("asked")),
-    () =>
-      Effect.gen(function* () {
-        if (offlineInteractive) {
-          const state = yield* Effect.promise(() => offlineState());
-          return { state, fault: null };
-        }
-        const held = heldReading();
-        // Coalescing bounds concurrency; this bounds its other dimension. A server that
-        // stops answering cannot own the page's single read slot. Network absence is a
-        // completed answer so the offline authored page stays honest; malformed JSON or
-        // state decoding escapes so the caller retains the recovery boundary.
-        const res = yield* Effect.tryPromise((signal) =>
-          fetch(pageUrl("api/state"), {
-            headers: layerHeaders(heldHeaders(held)),
-            signal: globalThis.AbortSignal.any([
-              globalThis.AbortSignal.timeout(STATE_READ_TIMEOUT_MS),
-              signal,
-              ...(abandonSignal ? [abandonSignal] : []),
-            ]),
-          }),
-        ).pipe(Effect.orElseSucceed(() => null));
-        if (!res || !admitResponse(res)) return NOTHING;
-        // A refusal is not state: the server answers a missing key with error-shaped JSON
-        // at 401. A live server refusing the key and a dead one both leave the page
-        // unreachable from here; the page status says which, since only the refused key has a
-        // recourse the user takes (`runtime.keyRefused`). A gateway answering for a server
-        // behind it that isn't there, such as the website's edge while a container starts,
-        // is no answer either. Any other failure is the live server's own, which names
-        // itself (http.py, `_answer`): the page says that fault rather than calling the
-        // server offline, and asks again as it would of an absent one.
-        if (!res.ok) {
-          if (res.status === 401 || NO_SERVER_BEHIND.has(res.status)) return NOTHING;
-          const answer = yield* Effect.tryPromise(() => res.json()).pipe(
-            Effect.orElseSucceed(() => null),
-          );
-          return { state: null, fault: answer?.error ?? `HTTP ${res.status}` };
-        }
-        // Receiving headers does not complete delivery: the body can still be lost.
-        // Keep transport failure separate from parsing a fully delivered answer.
-        const text = yield* Effect.tryPromise(() => res.text()).pipe(
-          Effect.orElseSucceed(() => null),
-        );
-        if (text === null) return NOTHING;
-        const state: StateAnswer = JSON.parse(text);
-        return { state: completeState(state, held), fault: null };
-      }),
+}> => {
+  countTraffic("asked");
+  try {
+    if (offlineInteractive) return { state: await offlineState(), fault: null };
+    const held = heldReading();
+    // Coalescing bounds concurrency; this bounds its other dimension. A server that
+    // stops answering cannot own the page's single read slot. Network absence is a
+    // completed answer so the offline authored page stays honest; malformed JSON or
+    // state decoding escapes so the caller retains the recovery boundary.
+    let res: Response;
+    try {
+      res = await fetch(pageUrl("api/state"), {
+        headers: layerHeaders(heldHeaders(held)),
+        signal: globalThis.AbortSignal.any([
+          globalThis.AbortSignal.timeout(STATE_READ_TIMEOUT_MS),
+          ...(signal ? [signal] : []),
+        ]),
+      });
+    } catch {
+      return NOTHING;
+    }
+    if (!admitResponse(res)) return NOTHING;
+    // A refusal is not state: the server answers a missing key with error-shaped JSON
+    // at 401. A live server refusing the key and a dead one both leave the page
+    // unreachable from here; the page status says which, since only the refused key has a
+    // recourse the user takes (`runtime.keyRefused`). A gateway answering for a server
+    // behind it that isn't there, such as the website's edge while a container starts,
+    // is no answer either. Any other failure is the live server's own, which names
+    // itself (http.py, `_answer`): the page says that fault rather than calling the
+    // server offline, and asks again as it would of an absent one.
+    if (!res.ok) {
+      if (res.status === 401 || NO_SERVER_BEHIND.has(res.status)) return NOTHING;
+      const answer = await res.json().catch(() => null);
+      return { state: null, fault: answer?.error ?? `HTTP ${res.status}` };
+    }
+    // Receiving headers does not complete delivery: the body can still be lost.
+    // Keep transport failure separate from parsing a fully delivered answer.
+    let text: string;
+    try {
+      text = await res.text();
+    } catch {
+      return NOTHING;
+    }
+    const state: StateAnswer = JSON.parse(text);
+    return { state: completeState(state, held), fault: null };
+  } finally {
     // Heard once the read has ended whichever way: the body in hand, or nothing.
-    () => Effect.sync(() => countTraffic("heard")),
-  );
+    countTraffic("heard");
+  }
+};
 
 // A read whose rejection is observed here rather than wherever it is finally awaited.
 function buffer(abandonSignal?: AbortSignal) {
-  return Effect.runPromise(readStateEffect(abandonSignal)).catch((error) => ({
-    error,
-  }));
+  return readState(abandonSignal).catch((error) => ({ error }));
 }
 
 // Start the page's first read without leaving a rejection unobserved while widget
@@ -375,13 +371,13 @@ export function createStateFeed({
         Effect.gen(function* () {
           for (;;) {
             const returned = readingReturn();
-            const outcome = yield* readStateEffect(abandonment.signal).pipe(
+            const outcome = yield* Effect.tryPromise({
+              try: (signal) =>
+                readState(globalThis.AbortSignal.any([signal, abandonment.signal])),
+              catch: (error) => error,
+            }).pipe(
               Effect.map((answer) => ({ ok: true as const, answer })),
-              Effect.catchCauseIf(
-                (cause) => !Cause.hasInterruptsOnly(cause),
-                (cause) =>
-                  Effect.succeed({ ok: false as const, error: Cause.squash(cause) }),
-              ),
+              Effect.catch((error) => Effect.succeed({ ok: false as const, error })),
             );
             if (!outcome.ok) {
               failed(outcome.error);

@@ -769,6 +769,14 @@ const SeatHostMount = Mount.makeStream(
           reportFailure(activeHost, reason);
         };
 
+        // On mount, `UiAtom` routes a throwing `reads` getter here (widget shows
+        // `.lf-error` and reports the failure). After mount in `effect` 4.2.1, a throw
+        // inside a pure `Atom.make` getter behaves differently: `Atom.batch` rethrows to
+        // the state writer as an uncaught page error (skipping this boundary), and
+        // `Node.build()` calls `dropUnread(reads)`, detaching unread parent atoms rather
+        // than recovering. Leaf adds no workaround and files nothing upstream until a
+        // real widget hits this, since a throw in a pure `Atom.make` getter may count as
+        // a programmer defect.
         const handleFailure = (cause         ) => {
           if (disposed) return;
           drawFailed = true;

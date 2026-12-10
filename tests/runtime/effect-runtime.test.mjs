@@ -140,11 +140,13 @@ test("createDocumentRuntime.makeHandle starts synchronously, uses async schedule
   const handle = runtime.makeHandle("slot");
   const order = [];
   let aborted = false;
+  const afterYield = Promise.withResolvers();
   handle.run(
     Effect.gen(function* () {
       order.push("started");
       yield* Effect.yieldNow;
       order.push("after-yield");
+      afterYield.resolve();
       yield* Effect.tryPromise(
         (signal) =>
           new Promise((_, reject) => {
@@ -158,7 +160,7 @@ test("createDocumentRuntime.makeHandle starts synchronously, uses async schedule
   );
   order.push("after-run");
   queueMicrotask(() => order.push("microtask"));
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  await afterYield.promise;
   assert.deepEqual(order, ["started", "after-run", "microtask", "after-yield"]);
 
   // A fiber that dies with a defect routes to the central reporter with its label,

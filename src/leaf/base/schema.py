@@ -348,7 +348,6 @@ FACTS: dict[str, dict] = {
         "type": "object",
         "properties": {
             "members": {"type": "string", "minLength": 1},
-            "parts": {"const": True},
         },
         "required": ["members"],
         "additionalProperties": False,

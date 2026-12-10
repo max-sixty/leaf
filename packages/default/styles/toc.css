@@ -13,7 +13,7 @@
  *
  * The spine owns its own fixed placement in the column's start gutter (`position: fixed`,
  * `inset-inline-start: auto`, shifted into the gutter by a negative start margin). Static
- * inline placement lands it beside a page's parts column as well as a standalone column
+ * inline placement lands it beside a side-rail view list as well as a standalone column
  * without core knowing about `lf-toc`, and fixed positioning holds it still through scroll
  * and macOS overscroll bounce. Rejected: placing the spine inside `.layout-sidebar > aside`,
  * which required core narrow-track overflow, stacking and fixed-track exceptions for one
@@ -293,7 +293,7 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
 /* In a reading column (`--lf-allocates-space: 1`, outside a sidebar) with room in its start
  * gutter (`width >= 55rem`, giving at least 80px beside the 720px column) on a screen at
  * least 30rem tall under a mouse, the map fixes itself into the gutter. `inset-inline-start: auto`
- * retains the column's static start edge (including inside `<lf-part>` and `<lf-tab>`),
+ * retains the column's static start edge (including inside `<lf-tab>`),
  * and the negative start margin shifts the 40px spine to `--lf-sp-4 + --lf-focus-region-room`
  * (32px) from the enclosing shell's start edge. Being fixed, it holds still through scroll
  * and rubber-band overscroll and adds no flow height to short or single-heading sections.
@@ -301,38 +301,17 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
  * (within `css-page-layer-z-index`'s `-1..5` limit and below Leaf's chrome
  * `--lf-z-page-paint`), holding that level with `step-end` while the labels fade out so
  * they never clip behind a breakout mid-fade. */
-/* A part carries its Layout directly rather than wrapping a size container, so on a
- * page of parts (any widget declaring `views.parts`, painted `data-lf-views="parts"`),
- * the spine needs 55rem beside the 15rem parts column (70rem total on `main`) and offsets
- * past that 15rem rail. */
 @media screen and (hover: hover) and (pointer: fine) and (height >= 30rem) {
-  @scope (html[data-lf-interactive]) {
-    @scope (body > main[data-lf-layout-shell="parts"] > [data-lf-views="parts"]) {
-      @container lf-shell (width >= 44rem) {
-        @container (width < 70rem) {
-          :scope {
-            --lf-toc-no-spine: 1;
-          }
-        }
-        @container (width >= 70rem) {
-          :scope {
-            --lf-toc-parts-rail: 15rem;
-          }
-        }
-      }
-    }
-  }
-  @container style(--lf-allocates-space: 1) and (not style(--lf-wide-page)) and (not style(--lf-toc-no-spine: 1)) {
+  @container style(--lf-allocates-space: 1) and (not style(--lf-wide-page)) {
     @container (width >= 55rem) and style(--lf-track-beside: 0) {
       lf-toc {
-        --lf-toc-height: calc(var(--lf-view-height) - 2 * var(--lf-sp-4));
+        --lf-toc-height: calc(100dvh - var(--lf-top) - 2 * var(--lf-sp-4));
         position: fixed;
         top: calc(var(--lf-top) + var(--lf-sp-4));
         inset-inline-start: auto;
         margin-block: 0;
         margin-inline: calc(
-            var(--lf-sp-4) + var(--lf-focus-region-room) -
-              (100cqi - var(--lf-toc-parts-rail, 0px) - var(--lf-col)) / 2
+            var(--lf-sp-4) + var(--lf-focus-region-room) - (100cqi - var(--lf-col)) / 2
           )
           0;
         inline-size: 40px;

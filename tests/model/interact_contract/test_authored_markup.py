@@ -253,29 +253,31 @@ def test_the_root_names_the_layout_of_a_child_of_a_main_without_one():
     assert structure_model.page_layout(beside_hidden, {}) == "column"
 
 
-def test_the_root_names_the_layouts_of_a_page_of_parts():
-    """Which part opens is the browser's, so every part's Layout goes across, and a box
-    at a part's depth under any other child names none."""
+def test_the_root_names_the_layouts_of_page_views():
+    """Which view opens is the browser's, so every view's child Layout goes across,
+    while a boxed tab set with no child Layouts or a box at the same depth under a
+    non-views child names none."""
     registry = {
-        "lf-parts": {
-            "views": {"members": "lf-part", "parts": True},
-        },
         "lf-tabs": {
             "views": {"members": "lf-tab"},
         },
     }
-    parts = structure_model.SourceDocument(
-        '<main><header><h1>Review</h1></header><lf-parts id="parts">'
-        '<lf-part id="try" label="Try" class="layout-workspace"></lf-part>'
-        '<lf-part id="read" label="Read" class="layout-column"></lf-part>'
-        "</lf-parts></main>"
+    views = structure_model.SourceDocument(
+        '<main><header><h1>Review</h1></header><lf-tabs id="views">'
+        '<lf-tab id="try" label="Try"><div class="layout-workspace"></div></lf-tab>'
+        '<lf-tab id="read" label="Read"><article class="layout-column"></article></lf-tab>'
+        "</lf-tabs></main>"
     )
-    tabs = structure_model.SourceDocument(
-        '<main><lf-tabs id="tabs"><lf-tab id="one" label="One" class="layout-workspace">'
-        "</lf-tab></lf-tabs></main>"
+    plain_tabs = structure_model.SourceDocument(
+        '<main><lf-tabs id="tabs"><lf-tab id="one" label="One">'
+        "<p>Plain.</p></lf-tab></lf-tabs></main>"
     )
-    assert structure_model.page_layout(parts, registry) == "workspace column"
-    assert structure_model.page_layout(tabs, registry) is None
+    non_views = structure_model.SourceDocument(
+        '<main><section><div><div class="layout-workspace"></div></div></section></main>'
+    )
+    assert structure_model.page_layout(views, registry) == "workspace column"
+    assert structure_model.page_layout(plain_tabs, registry) is None
+    assert structure_model.page_layout(non_views, registry) is None
 
 
 SAMPLE_DOCUMENT_CASES = [

@@ -312,8 +312,8 @@ def test_parts_switch_without_moving_the_list_and_follow_history(browser, serve)
             "selector => document.querySelector(selector).getBoundingClientRect().top",
             panel,
         )
-        title = page.locator("main > header").bounding_box()["y"]
-        assert top == pytest.approx(title, abs=1)
+        header = page.locator("main > header").bounding_box()
+        assert top == pytest.approx(header["y"] + header["height"], abs=1)
 
     expect(plan).to_have_attribute("aria-selected", "true")
     assert settled() == 0
@@ -436,7 +436,7 @@ def test_a_strip_marks_its_open_tab_by_the_way_it_runs(browser, serve):
         ruleInk: foot.backgroundColor === name.color,
         lastRow: rows.at(-1), rows: rows.length,
         ground: getComputedStyle(strip).backgroundColor,
-        frame: getComputedStyle(strip.closest('lf-tabs, lf-parts')).backgroundColor,
+        frame: getComputedStyle(strip.closest('lf-tabs')).backgroundColor,
         height: strip.getBoundingClientRect().height,
         reserved: parseFloat(getComputedStyle(strip).minBlockSize)};
     }"""
@@ -448,8 +448,8 @@ def test_a_strip_marks_its_open_tab_by_the_way_it_runs(browser, serve):
         assert column["filled"] and column["contoured"], column
         assert column["rule"] == 0 and column["nameRule"] == 0, column
         resized(page, 390, 800)
-        # Below 44rem both a page of parts and a side list keep their vertical column
-        # inside the overlay popover drawer.
+        # Below 44rem both page-level side views and a framed side list keep their
+        # vertical column inside the overlay popover drawer.
         page.locator(f"{strip} > .lf-tabbar .lf-tabbar-toggle").click()
         drawer = page.locator(f"{strip} > .lf-tabstrip").evaluate(mark)
         assert drawer["flow"] == "column", drawer
@@ -486,11 +486,11 @@ def test_a_strip_marks_its_open_tab_by_the_way_it_runs(browser, serve):
 def test_wide_evidence_in_a_part_takes_the_room_it_would_on_a_page_of_its_own(
     browser, serve, layout
 ):
-    """A part of a page of parts is laid out as a page of its own Layout, so a `wide` or
-    `available` table in it takes the box and the column widths, measured from the
-    part's edge, that its twin takes on a page with that Layout as wide as the part:
-    at a desktop window, and on a phone. A boxed set's panel draws a frame, so the same
-    table there stays inside it. Each table has twelve columns, so on a column page,
+    """Each Layout-holding view in a views shell is laid out as a page of its own Layout,
+    so a `wide` or `available` table in it takes the box and the column widths, measured
+    from the view's edge, that its twin takes on a page with that Layout as wide as the
+    view: at a desktop window, and on a phone. A boxed set's panel draws a frame, so the
+    same table there stays inside it. Each table has twelve columns, so on a column page,
     where a table granted room takes what its columns need, it needs the room."""
 
     def tables(where):
@@ -516,27 +516,20 @@ def test_wide_evidence_in_a_part_takes_the_room_it_would_on_a_page_of_its_own(
         else ""
     )
     parts = leaf_page(
-        "Evidence in a part",
-        '<header><h1>Evidence</h1></header><lf-parts id="parts">'
-        f'<lf-part id="compare" label="Compare" class="layout-{layout}">'
-        f'{content}</lf-part><lf-part id="notes" label="Notes" class="layout-column">'
-        "<p>Notes.</p></lf-part></lf-parts>",
+        "Evidence in a view",
+        '<header><h1>Evidence</h1></header><lf-tabs id="parts" list="side">'
+        f'<lf-tab id="compare-tab" label="Compare"><div id="compare" class="layout-{layout}">'
+        f'{content}</div></lf-tab><lf-tab id="notes" label="Notes"><div class="layout-column">'
+        "<p>Notes.</p></div></lf-tab></lf-tabs>",
         head=head,
         layout=None,
     )
     alone = leaf_page("Evidence on a page", content, head=head, layout=layout)
     measure = """() => {
       const box = document.getElementById('compare') ?? document.querySelector('main');
-      let shell = box.parentElement;
-      let rail = 0;
-      while (shell && getComputedStyle(shell).display === 'contents') {
-        shell = shell.parentElement;
-      }
-      if (shell && shell !== box.parentElement) {
-        rail = parseFloat(getComputedStyle(shell).getPropertyValue('--lf-parts-list')) || 0;
-      }
-      const origin = shell.getBoundingClientRect().left + shell.clientLeft + rail;
-      return {width: Math.round(shell.clientWidth - rail), ...Object.fromEntries(
+      const shell = box.parentElement;
+      const origin = shell.getBoundingClientRect().left + shell.clientLeft;
+      return {width: Math.round(shell.clientWidth), ...Object.fromEntries(
         ['prose', 'in-wide', 'in-available', 'boxed-open', 'boxed-wide',
          'boxed-available'].map(id => {
           const el = document.getElementById(id), box = el.getBoundingClientRect();
@@ -660,24 +653,24 @@ def test_a_side_list_longer_than_the_window_keeps_its_tab_and_open_item_in_view(
     )
 
 
-def test_a_workspace_inside_parts_flows_when_its_part_or_root_font_is_narrow(
+def test_a_workspace_inside_views_flows_when_its_view_or_root_font_is_narrow(
     browser, serve
 ):
-    """A workspace part (`<lf-part class="layout-workspace">`) reads `main`'s content
-    width in `rem` against the 59rem threshold (15rem parts column + 44rem workspace),
-    so it flows whenever the part is below 44rem (whether from window size, root font
-    size, or page padding on `main`) and grows with its body without clipping."""
+    """A workspace view (`<lf-tab><div class="layout-workspace">`) queries its own
+    `<lf-tab data-lf-layout-shell>` container natively against `44rem`, so it flows
+    whenever the view is below 44rem (whether from window size, root font size, or page
+    padding on `main`) and grows with its body without clipping."""
     body = (
         "<header><h1>Release check</h1></header>"
-        '<lf-parts id="root-parts">'
-        '<lf-part id="ws-part" label="Board" class="layout-workspace">'
+        '<lf-tabs id="root-parts" list="side">'
+        '<lf-tab id="ws-tab" label="Board"><div id="ws-part" class="layout-workspace">'
         '<header id="ws-head"><h2>Board</h2></header>'
         '<div id="ws-body" style="height: 1200px">Tall workspace body</div>'
-        "</lf-part>"
-        '<lf-part id="notes-part" label="Notes" class="layout-column">'
+        "</div></lf-tab>"
+        '<lf-tab id="notes-part" label="Notes"><div class="layout-column">'
         "<h2>Notes</h2><p>Context.</p>"
-        "</lf-part>"
-        "</lf-parts>"
+        "</div></lf-tab>"
+        "</lf-tabs>"
     )
     source = leaf_page("Release check", body, layout=None)
     page = open_page(browser, serve(source))
@@ -688,51 +681,53 @@ def test_a_workspace_inside_parts_flows_when_its_part_or_root_font_is_narrow(
           const part = document.getElementById("ws-part");
           const head = document.getElementById("ws-head");
           const bar = document.querySelector("#root-parts > .lf-tabbar");
+          const rect = part.getBoundingClientRect();
           return {
-            partHeight: Math.round(part.getBoundingClientRect().height),
+            partHeight: Math.round(rect.height),
+            partBottom: Math.round(rect.bottom),
             fullHeight: getComputedStyle(part).getPropertyValue("--lf-full-height").trim(),
             headPos: getComputedStyle(head).position,
             barVisible: bar ? getComputedStyle(bar).display !== "none" : false,
           };
         }""")
 
-    # 1280×720: part is 1040px (>= 44rem), so workspace holds full-height cleanly.
+    # 1280×720: view is 1040px (>= 44rem), so workspace holds full-height cleanly.
     resized(page, 1280, 720)
     wide = state(page)
     assert wide["fullHeight"] == "1", wide
-    assert wide["partHeight"] == 720, wide
+    assert wide["partBottom"] == 720, wide
     assert wide["headPos"] == "static", wide
     assert not wide["barVisible"], wide
 
-    # 944×720 (59rem): the 15rem parts column (border inside its box) leaves 704px
-    # (44rem), so the workspace holds full-height cleanly.
+    # 944×720 (59rem): the 15rem side rail leaves 704px (44rem), so the workspace holds
+    # full-height cleanly to the window's foot.
     resized(page, 944, 720)
     half = state(page)
     assert half["fullHeight"] == "1", half
-    assert half["partHeight"] == 720, half
+    assert half["partBottom"] == 720, half
     assert half["headPos"] == "static", half
     assert not half["barVisible"], half
 
-    # 943×720 (< 59rem): leaves 703px (< 44rem); the workspace flows and the part grows
-    # to match with no clipping or desync.
+    # 943×720 (< 59rem): leaves 703px (< 44rem); the workspace flows under the pinned
+    # views header without stacking a second sticky header, and grows with no clipping.
     resized(page, 943, 720)
     edge = state(page)
     assert edge["fullHeight"] == "", edge
-    assert edge["headPos"] == "sticky", edge
+    assert edge["headPos"] == "static", edge
     assert edge["partHeight"] >= 1200, edge
     assert not edge["barVisible"], edge
 
-    # 800×720 (50rem): parts column stays beside the part (50rem >= 44rem), leaving the
-    # part ~592px (< 44rem). The workspace flows and the part matches its full height.
+    # 800×720 (50rem): side rail stays beside the view (50rem >= 44rem), leaving the
+    # view ~592px (< 44rem). The workspace flows under the pinned views header cleanly.
     resized(page, 800, 720)
     mid = state(page)
     assert mid["fullHeight"] == "", mid
-    assert mid["headPos"] == "sticky", mid
+    assert mid["headPos"] == "static", mid
     assert mid["partHeight"] >= 1200, mid
     assert not mid["barVisible"], mid
 
     # Padded `main` (e.g. `padding-inline: 32px`): at 1000×720 the shell is 62.5rem but
-    # `main`'s content width is 936px (< 59rem), leaving 696px (< 44rem) for the part.
+    # `main`'s content width is 936px (< 59rem), leaving 696px (< 44rem) for the view.
     padded_source = leaf_page(
         "Release check",
         body,
@@ -744,12 +739,12 @@ def test_a_workspace_inside_parts_flows_when_its_part_or_root_font_is_narrow(
     resized(padded_page, 1000, 720)
     padded = state(padded_page)
     assert padded["fullHeight"] == "", padded
-    assert padded["headPos"] == "sticky", padded
+    assert padded["headPos"] == "static", padded
     assert padded["partHeight"] >= 1200, padded
     assert not padded["barVisible"], padded
 
-    # 730×600 at 20px root font (36.5rem < 44rem): both parts and workspace use `rem`,
-    # so parts collapses to its thin bar and the workspace flows under it.
+    # 730×600 at 20px root font (36.5rem < 44rem): both side rail and workspace use `rem`,
+    # so the side rail collapses to its thin bar and the workspace flows under it.
     zoomed_source = leaf_page(
         "Release check",
         body,

@@ -37,11 +37,8 @@ from leaf.source.structure import (
     SourceDocument,
     element_attrs,
     enclosing_widgets,
-    is_parts_holder,
     layout_boxes,
     layout_names,
-    page_layout_names,
-    shown_children,
     shown_in,
 )
 
@@ -297,33 +294,6 @@ def attribute_slot_errors(
                 )
             )
     return errors
-
-
-def parts_errors(document: SourceDocument, registry: dict) -> list[Finding]:
-    """A page's parts (`views.parts`) written directly in `main` lay the page out
-    themselves, each part carrying its own Layout, so `main` carries none. With a
-    Layout on `main`, both arrange the page. It renders with nothing out of reach, so
-    the render check passes it."""
-    main = document.tree.select_one("body > main")
-    if main is None:
-        return []
-    findings: list[Finding] = []
-    layouts = page_layout_names(main)
-    for holder in shown_children(main):
-        if not is_parts_holder(holder.tag, registry):
-            continue
-        if layouts:
-            findings.append(
-                Finding(
-                    "parts-in-layout",
-                    element_at(holder.tag, element_attrs(holder).get("id", "")),
-                    {
-                        "line": document.line_of(holder),
-                        "layout": f"layout-{layouts[0]}",
-                    },
-                )
-            )
-    return findings
 
 
 def _asking_widget_groups(document: SourceDocument, registry: dict):
@@ -711,7 +681,6 @@ def instance_errors(document: SourceDocument, registry: dict) -> list[Finding]:
     lf_elements = document.lf_elements
     return (
         widget_errors(lf_elements, registry)
-        + parts_errors(document, registry)
         + declared_data_bindings(lf_elements, registry)[1]
         + pane_advice(document, registry)
         + group_advice(document, registry)

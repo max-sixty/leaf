@@ -744,7 +744,7 @@ flowchart TD
                 <li><a href="#sidebar-page">Sidebar pages</a></li>
                 <li><a href="#workspace">Workspace</a></li>
                 <li><a href="#tiles">Tiles</a></li>
-                <li><a href="#page-tabs">Tabs and parts</a></li>
+                <li><a href="#page-tabs">Tabs and page views</a></li>
                 <li><a href="#narrow">Narrow windows</a></li>
               </ul>
             </nav>
@@ -1658,7 +1658,7 @@ flowchart TD
             </p>
           </section>
           <section id="page-tabs">
-            <h2>Tabs and parts</h2>
+            <h2>Tabs and page views</h2>
             <p id="page-tabs-what">
               An <code>lf-tabs</code> at the top of a page creates tabs like the ones on
               this page. Their tab strip stays at the window's top while the page
@@ -1666,14 +1666,15 @@ flowchart TD
               page's width, Layout, threads, and version history.
             </p>
             <p id="page-parts">
-              When different parts of the work need different layouts,
-              <code>lf-parts</code> holds an <code>lf-part</code> for each. Each part
-              carries its own Layout class directly; <code>main</code> itself carries no
-              Layout. For example, one part can hold an interactive workspace and
-              another a proposal read in a column. Parts share the page’s history,
-              threads, and On Me list. The
+              When different views of the work need different layouts, place
+              <code>lf-tabs</code> directly inside a Layout-less <code>main</code> (with
+              top tabs by default, or <code>list="side"</code> for a full-bleed side
+              rail) and put each view's Layout class on a child inside its
+              <code>lf-tab</code>. For example, one tab can hold an interactive
+              workspace and another a proposal read in a column. Views share the page’s
+              history, threads, and On Me list. The
               <a
-                href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/page-layout.md#a-page-of-parts"
+                href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/page-layout.md#page-views"
                 >page-layout reference</a
               >
               gives the markup.

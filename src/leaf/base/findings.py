@@ -1507,12 +1507,6 @@ _TEXT = {
         _SHOWS,
         lambda at, v: f"{_line(at, v)}: loose text between its members isn't allowed",
     ),
-    "parts-in-layout": lambda at, v: (
-        f"{_line(at, v)}: stands in a <main> that carries {v['layout']}, so its"
-        " parts draw as a strip of tabs inside that Layout rather than as a page of"
-        " parts; a page of parts needs a <main> with no Layout, since each part"
-        ' carries its own (page-layout.md, "A page of parts")'
-    ),
     "pane-ends": lambda at, v: (
         f"{_line(at, v)}: `reading-role` {v['role']} holds more than one direct"
         " <header> or <footer>; its grid sets each one after the first beside it, in a"

@@ -3,7 +3,7 @@
 ## Layouts
 
 A Layout is a class that arranges the box it is on. Put one on `main`, on a child of a
-Layout-less `main`, or directly on each part in a page of parts ("A page of parts"):
+Layout-less `main`, or on a child inside each view of a page-level view set ("Page views"):
 
 | Class              | The page                                                            |
 | ------------------ | ------------------------------------------------------------------- |
@@ -20,8 +20,7 @@ One arranges a block's children:
 Content standing beside `main` in `body` (such as site-wide chrome) takes no Layout,
 gutter, or `data-width`; lay it out with your own CSS, and keep the page's title and a
 Layout's `header` and `footer` inside `main`. A workspace's `main` still fills the
-window, so anything beside it scrolls the page; a page of parts fixes its title and list
-at the window's top, so it takes nothing beside `main`.
+window, so anything beside it scrolls the page.
 
 On a column page, boards, diagrams, and diffs declare their own width, and any other
 block can break out with `data-width` ("Bounds and widths"). On a sidebar page, each
@@ -36,42 +35,40 @@ narrow its grid track; to widen or remove prose capping, set `--lf-measure` in `
 The page's `<style>` comes after the Layout, so ordinary rules can change a track share,
 gap, or order. Use a Layout where one fits; otherwise write your own grid or flex rules.
 
-## A page of parts
+## Page views
 
-Write one set of parts, such as `lf-parts`, in a `main` that carries no Layout, and put
-each part's Layout class directly on that `lf-part`:
+When a page's views need different Layouts — such as a workspace beside a reading
+column — omit the Layout class on `main`, put one view set (such as `lf-tabs`) directly
+under `main`, and put each view's Layout class on a child inside its view:
 
 ```html
 <main>
   <header>
     <h1>Floating comment panel</h1>
   </header>
-  <lf-parts id="parts">
-    <lf-part id="try" label="Try" summary="The panel, live" class="layout-workspace">
-      …
-    </lf-part>
-    <lf-part
-      id="proposal"
-      label="Proposal"
-      summary="What changes and why"
-      class="layout-column"
-    >
-      …
-    </lf-part>
-  </lf-parts>
+  <lf-tabs id="views">
+    <!-- default top bar, or list="side" for a side rail with summaries -->
+    <lf-tab id="try" label="Try">
+      <div class="layout-workspace">…</div>
+    </lf-tab>
+    <lf-tab id="proposal" label="Proposal">
+      <article class="layout-column">…</article>
+    </lf-tab>
+  </lf-tabs>
 </main>
 ```
 
-`main` holds only the page's `header` (kept to the page title) and the parts. Leaf places
-the header and part list in a fixed left column and gives the open part the rest of the
-window width. Give each part its own heading (and column parts their own contents
-outline).
+Put the page's title and lede in `<header>` (one full-width row pinned over the views on
+desktop) directly before the view set. Use the default top bar when a view itself holds a
+side rail or sidebar, and `list="side"` when the views form a status rail showing
+`summary` subtitles, On Me marks, or `group` headings. Give each view its own heading
+(and column views their own contents outline).
 
 Where text can't say what a list entry should show, such as a file's name in code type
-over a coloured diffstat, open the part, or a tab in any list, with a `<template>`
-holding that markup. The list shows it in place of the label and summary, which stay
-the name and description everything else reads. Keep links and controls out of it,
-since the entry is itself a control.
+over a coloured diffstat, open any tab with a `<template>` holding that markup. The list
+shows it in place of the label and summary, which stay the name and description
+everything else reads. Keep links and controls out of it, since the entry is itself a
+control.
 
 ## Document flow
 

@@ -123,8 +123,8 @@ test("a quote naming no datum stands in the one datum its section shows", () => 
 test("a quote naming no datum in a generated view holder stays on its first view", () => {
   Object.assign(registry, { $layer: { generation: "datum-quote-generated-views" } });
   document.body.innerHTML =
-    '<main><lf-parts id="parts" data-lf-views="parts">' +
-    '<lf-part id="part-essay" data-lf-view="" hidden="">' +
+    '<main><lf-tabs id="parts" data-lf-views="">' +
+    '<lf-tab id="part-essay" data-lf-view="" hidden="">' +
     '<div id="essay-doc">' +
     '<lf-tabs id="lf-views-essay-doc" data-lf-gen="1" data-lf-views="" data-lf-view-members="lf-tab">' +
     '<div role="tablist"></div>' +
@@ -134,7 +134,7 @@ test("a quote naming no datum in a generated view holder stays on its first view
     '<lf-tab id="essay-doc--source" data-lf-view="" hidden="">' +
     '<pre data-lf-projection="essay-doc" data-lf-datum="source">Shared line with `code`.\nShared line with code.</pre>' +
     "</lf-tab>" +
-    "</lf-tabs></div></lf-part></lf-parts></main>";
+    "</lf-tabs></div></lf-tab></lf-tabs></main>";
   const preview = document.querySelector('[data-lf-datum="preview"]');
   const source = document.querySelector('[data-lf-datum="source"]');
   const previewTab = document.querySelector("#essay-doc--preview");

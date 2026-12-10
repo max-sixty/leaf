@@ -59,11 +59,7 @@
   /* The one paragraph a user is guaranteed to read, so it is set as one: larger than the
      body, looser, and in the ink the body isn't. `min(var(--lf-t-3), 1.18em)` keeps
      reading's 20px lede on 17px body while scaling proportionally to ~16.5px on ui's
-     14px body (below its 20px h1) and ~18.9px on unthemed 16px pages. In a page of
-     parts' header (layouts.css, "A page of parts") it takes the size the face sets the
-     prose around it (prose-face.css), or the browser's without the face, since set
-     larger it ran three or four words to a line and left the list of parts a strip at
-     the window's foot. */
+     14px body (below its 20px h1) and ~18.9px on unthemed 16px pages. */
   h1 + .lf-lede {
     margin-block-start: 12px;
   }
@@ -72,12 +68,6 @@
     font-size: min(var(--lf-t-3), 1.18em);
     line-height: 1.5;
     margin: 0 0 10px;
-  }
-  @container style(--lf-parts-title: 1) {
-    .lf-lede {
-      font-size: revert-layer;
-      line-height: revert-layer;
-    }
   }
 
   /* A callout's tint carries its emphasis. Its prose keeps the page's own size, and the

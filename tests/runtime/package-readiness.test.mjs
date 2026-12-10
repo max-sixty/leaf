@@ -60,7 +60,7 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
   const { viewsOf } = await import("/runtime/effect-widget.js");
   adoptRegistry({
     "lf-package-views": {
-      views: { members: ".view", parts: true },
+      views: { members: ".view" },
     },
   });
   const holders = ["opening", "keeping"].map((id) => {
@@ -88,7 +88,7 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
     assert.deepEqual(openingViews.members, [first, second, third]);
     assert.equal(opening.outerHTML, before);
     openingViews.show(first);
-    assert.equal(opening.getAttribute("data-lf-views"), "parts");
+    assert.equal(opening.getAttribute("data-lf-views"), "");
     assert.equal(apparatus.hasAttribute("data-lf-view"), false);
     assert.equal(former.hasAttribute("data-lf-view"), false);
     assert.equal(former.hasAttribute("hidden"), false);

@@ -234,21 +234,19 @@ def test_a_side_lists_open_panel_rings_its_whole_cell(browser, serve):
     assert all(min(widths) >= 1 for widths in edges.values()), edges
 
 
-def test_an_open_part_wears_a_tab_panels_ring_on_its_own_edge(browser, serve):
-    """A part is a tab panel under another tag, so it is ringed as one is: inset from
-    its border box, whose start edge here is the rule between the list and the part.
-
-    The holder draws that ring while it lays out as `display: contents`, so the ring
-    reading must still find and measure it: a cover over the run is reported."""
-    para = "<p>" + "Words that fill the part's measure. " * 30 + "</p>"
+def test_a_page_view_wears_a_tab_panels_ring_on_its_own_edge(browser, serve):
+    """A page view in a side-list `<lf-tabs>` is ringed on its own panel border box,
+    inset from the rule between the list and the view, and a cover over the run is
+    reported."""
+    para = "<p>" + "Words that fill the view's measure. " * 30 + "</p>"
     url = serve(
         leaf_page(
-            "Parts",
-            '<h1>Parts</h1><lf-parts id="parts">'
-            f'<lf-part id="first" label="First" class="layout-column">{para}'
-            "</lf-part>"
-            '<lf-part id="second" label="Second" class="layout-column">'
-            "<p>Second.</p></lf-part></lf-parts>",
+            "Views",
+            '<header><h1>Views</h1></header><lf-tabs id="views" list="side">'
+            f'<lf-tab id="first" label="First"><div class="layout-column">{para}'
+            "</div></lf-tab>"
+            '<lf-tab id="second" label="Second"><div class="layout-column">'
+            "<p>Second.</p></div></lf-tab></lf-tabs>",
             layout=None,
         )
     )

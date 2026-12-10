@@ -2027,30 +2027,6 @@ def test_pane_grammar_advises_on_misplaced_slots_and_split_content(page_dir):
     ]
 
 
-def test_a_page_of_parts_advises_against_a_main_that_carries_a_layout(page_dir):
-    """A page's parts arrange the page themselves, each part carrying its own Layout
-    directly. Under a `main` with a Layout of its own they draw as a strip of tabs inside
-    it, which works, so `page check` passes the page and says what it draws; the same
-    parts under a `main` with none draw no advice."""
-    parts = (
-        '<lf-parts id="parts"><lf-part id="read" label="Read" class="layout-column">'
-        "<p>Words.</p></lf-part></lf-parts>"
-    )
-    (page_dir / "index.html").write_text(
-        PAGE.replace("<main>", '<main class="layout-column">' + parts)
-    )
-    status, findings = check_findings(page_dir)
-    assert status == 0
-    [advice] = found(
-        findings, "parts-in-layout", "<lf-parts id=parts>", layout="layout-column"
-    )
-    assert advice.severity == "advice"
-    (page_dir / "index.html").write_text(PAGE.replace("<main>", "<main>" + parts))
-    status, findings = check_findings(page_dir)
-    assert status == 0
-    assert not found(findings, "parts-in-layout")
-
-
 def test_sidebar_layout_advises_on_missing_aside_and_misplaced_track(page_dir):
     """`.layout-sidebar` sizes its sidebar from a direct `<aside>` child, and
     `.layout-track` sticks only as a direct child of that `<aside>`."""

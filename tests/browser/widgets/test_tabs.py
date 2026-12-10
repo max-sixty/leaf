@@ -1598,23 +1598,23 @@ def test_root_tab_targets_remain_global(browser, serve):
     pane_scroll_behavior(page, page.locator("#queue-pane"), "flow")
 
 
-def test_a_workspace_part_fills_the_window_from_first_paint(browser, serve):
-    """A page of parts whose opening part is a workspace gives that workspace the
-    window's height before the runtime upgrades the parts, so nothing grows or moves
-    when it does. The part and the page reach the window's foot with no band below
-    them."""
+def test_a_workspace_view_fills_the_window_from_first_paint(browser, serve):
+    """A page of views whose opening view holds a workspace gives that workspace the
+    remaining window height before the runtime upgrades `<lf-tabs>`, so nothing grows
+    or moves when it does. The workspace and the page reach the window's foot with no
+    band below them."""
     source = leaf_page(
-        "Workspace part",
-        '<header><h1>Review</h1></header><lf-parts id="parts">'
-        '<lf-part id="work" label="Work" class="layout-workspace">'
-        "<p>Work here.</p></lf-part>"
-        '<lf-part id="notes" label="Notes" class="layout-column"><p>Notes.</p>'
-        "</lf-part></lf-parts>",
+        "Workspace view",
+        '<header><h1>Review</h1></header><lf-tabs id="parts" list="side">'
+        '<lf-tab id="work-tab" label="Work"><div id="work" class="layout-workspace">'
+        "<p>Work here.</p></div></lf-tab>"
+        '<lf-tab id="notes" label="Notes"><div class="layout-column"><p>Notes.</p>'
+        "</div></lf-tab></lf-tabs>",
         layout=None,
     )
     page = browser.new_page(viewport={"width": 1280, "height": 720})
-    with hold_routes(page, "**/widgets/lf-parts.js") as boot:
-        with page.expect_request("**/widgets/lf-parts.js"):
+    with hold_routes(page, "**/widgets/lf-tabs.js") as boot:
+        with page.expect_request("**/widgets/lf-tabs.js"):
             page.goto(serve(source), wait_until="commit")
         page.locator("#work").wait_for(state="visible")
         displayed(page)
@@ -1638,7 +1638,7 @@ def test_a_workspace_part_fills_the_window_from_first_paint(browser, serve):
 
 
 def test_the_list_of_parts_stays_in_reach_in_every_window(browser, serve, subtests):
-    """A page of parts keeps its list where the keyboard and the eye can reach it,
+    """Side-rail page views keep their list where the keyboard and the eye can reach it,
     whatever window it is in. They run on one page, the window resized for each."""
     page = open_page(browser, serve(ROOT_PARTS_PAGE))
     tabs = page.locator("#root-parts")
@@ -1753,8 +1753,8 @@ def test_the_list_of_parts_stays_in_reach_in_every_window(browser, serve, subtes
 
 
 def test_each_part_s_row_says_where_its_question_stands(browser, serve):
-    """A page of parts' list marks each part's obligations as a queue's rows do, so the
-    reader sees from the list which parts they have answered: On Me's symbol at the end
+    """Side-rail page views mark each tab's obligations as a queue's rows do, so the
+    reader sees from the list which views they have answered: On Me's symbol at the end
     of the name's line while one waits on them, whose turn it is once they comment on
     it, a check with the answer's words once they answer it through its widget, and On
     Me's symbol again when an undo reopens it. A part that asks nothing reserves no
@@ -1763,20 +1763,20 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
 
     def part(key):
         return (
-            f'<lf-part id="part-{key}" label="{key.title()}" class="layout-column">'
+            f'<lf-tab id="part-{key}" label="{key.title()}"><div class="layout-column">'
             f"<h2>{key.title()}</h2>"
             f'<lf-group id="{key}-ask" label="Pick the {key} route">'
             f'<lf-options id="{key}"><lf-option id="{key}-alpha">Alpha</lf-option>'
             f'<lf-option id="{key}-beta">Beta</lf-option></lf-options></lf-group>'
-            "</lf-part>"
+            "</div></lf-tab>"
         )
 
     source = leaf_page(
-        "Parts to answer",
-        '<header><h1>Route review</h1></header><lf-parts id="parts">'
+        "Views to answer",
+        '<header><h1>Route review</h1></header><lf-tabs id="parts" list="side">'
         + "".join(part(key) for key in ("untouched", "answered", "sent", "reopened"))
-        + '<lf-part id="part-notes" label="Notes" class="layout-column">'
-        "<p>Nothing to decide here.</p></lf-part></lf-parts>",
+        + '<lf-tab id="part-notes" label="Notes"><div class="layout-column">'
+        "<p>Nothing to decide here.</p></div></lf-tab></lf-tabs>",
         layout=None,
     )
     page = open_page(browser, serve(source))
@@ -2180,16 +2180,14 @@ def test_an_anchored_on_me_thread_marks_its_side_tab_waiting(browser, serve):
 
 
 @pytest.mark.watch_shifts
-def test_page_search_badges_matching_tabs_and_parts_and_tracks_the_active_match(
-    browser, serve
-):
-    """Live page search badges matching tabs (row strip) and parts (vertical down list)
+def test_page_search_badges_matching_tabs_and_tracks_the_active_match(browser, serve):
+    """Live page search badges matching tabs (row strip and side list)
     via PageSearch, moves the active badge across hidden panels as Tab steps,
     keeps tab accessible names intact, and clears on Escape."""
     source = leaf_page(
-        "Search tabs and parts",
-        '<lf-parts id="page-parts">'
-        '<lf-part id="part-a" label="Overview" class="layout-column">'
+        "Search nested tabs",
+        '<lf-tabs id="page-parts" list="side">'
+        '<lf-tab id="part-a" label="Overview"><div class="layout-column">'
         "<h1>Overview</h1>"
         '<lf-tabs id="demo-tabs">'
         '<lf-tab id="tab-a" label="First">'
@@ -2202,19 +2200,19 @@ def test_page_search_badges_matching_tabs_and_parts_and_tracks_the_active_match(
         "<p>copper three</p>"
         "</lf-tab>"
         "</lf-tabs>"
-        "</lf-part>"
-        '<lf-part id="part-b" label="Details" class="layout-column">'
+        "</div></lf-tab>"
+        '<lf-tab id="part-b" label="Details"><div class="layout-column">'
         "<h1>Details</h1>"
         "<p>copper four</p>"
-        "</lf-part>"
-        "</lf-parts>",
+        "</div></lf-tab>"
+        "</lf-tabs>",
         layout=None,
     )
     page = open_page(browser, serve(source))
     rendered(page)
 
     parts_strip = page.locator("#page-parts > .lf-tabstrip")
-    expect(parts_strip).to_have_attribute("data-lf-down", "")
+    expect(page.locator("#page-parts")).to_have_attribute("list", "side")
     parts_tabs = parts_strip.locator(".lf-tab-btn")
     inner_tabs = page.locator("#demo-tabs > .lf-tabstrip .lf-tab-btn")
     expect(parts_tabs).to_have_count(2)
@@ -2292,3 +2290,263 @@ def test_page_search_badges_matching_tabs_and_parts_and_tracks_the_active_match(
     page.keyboard.press("Escape")
     expect(field).not_to_be_visible()
     expect(page.locator(".lf-tab-matches[data-lf-tab-matches]")).to_have_count(0)
+
+
+def test_horizontal_tabs_mark_waiting_on_me_without_growing_the_strip(browser, serve):
+    """Horizontal `<lf-tabs>` shows the On Me symbol inline beside labels whose panel
+    waits on the user without growing the single-row strip height, and clears the mark
+    once answered."""
+    source = leaf_page(
+        "Horizontal On Me",
+        '<header><h1>Review</h1></header><lf-tabs id="views">'
+        '<lf-tab id="ask-tab" label="Decide"><div class="layout-column">'
+        '<lf-group id="route-ask" label="Pick a route">'
+        '<lf-options id="route"><lf-option id="route-a">Alpha</lf-option>'
+        '<lf-option id="route-b">Beta</lf-option></lf-options></lf-group>'
+        "</div></lf-tab>"
+        '<lf-tab id="notes-tab" label="Notes"><div class="layout-column">'
+        "<p>Nothing waiting here.</p></div></lf-tab></lf-tabs>",
+        layout=None,
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 1200, 800)
+    decide = page.get_by_role("tab", name="Decide")
+    notes = page.get_by_role("tab", name="Notes")
+
+    expect(decide.locator(".lf-tab-on-me")).to_be_visible()
+    expect(notes.locator(".lf-tab-on-me")).to_have_count(0)
+    expect(decide).to_have_accessible_description("To answer")
+    # Single-row height matches a tab without an On Me icon.
+    assert decide.bounding_box()["height"] == pytest.approx(
+        notes.bounding_box()["height"], abs=1
+    )
+
+    with sending(page, "horizontal tab pick"):
+        page.locator("#route .lf-pick").first.click()
+    expect(decide.locator(".lf-tab-on-me")).to_have_count(0)
+    expect(decide).to_have_accessible_description("")
+
+
+def test_views_shell_pins_header_on_desktop_and_scrolls_it_on_phones(browser, serve):
+    """A Layout-less `main` holding horizontal `<lf-tabs>` with mixed per-view Layouts
+    pins its header on desktop (`>= 44rem` and height `>= 30rem`) so the tab strip
+    sticks beneath it on scrolled column views and workspace views fill the exact
+    remaining viewport height; below `44rem` the header scrolls off."""
+    body = "".join(f"<p>Essay paragraph {n}.</p>" for n in range(60))
+    source = leaf_page(
+        "Mixed page views",
+        '<header id="page-head"><h1>Launch review</h1></header>'
+        '<lf-tabs id="views">'
+        '<lf-tab id="work-tab" label="Queue"><div id="work" class="layout-workspace">'
+        '<div id="work-body"><p>Workspace queue.</p></div></div></lf-tab>'
+        f'<lf-tab id="essay-tab" label="Essay"><article class="layout-column">'
+        f"<h2>Essay</h2>{body}</article></lf-tab>"
+        '<lf-tab id="notes-tab" label="Notes"><p id="bare-note">Bare view.</p></lf-tab>'
+        "</lf-tabs>",
+        layout=None,
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 1280, 800)
+
+    # Opening workspace view fills the viewport beneath the header + strip without scrolling.
+    ws = page.evaluate("""() => {
+      const head = document.getElementById('page-head').getBoundingClientRect();
+      const strip = document.querySelector('#views > .lf-tabstrip').getBoundingClientRect();
+      const work = document.getElementById('work').getBoundingClientRect();
+      const scroller = document.scrollingElement;
+      return {
+        headBottom: head.bottom,
+        stripTop: strip.top,
+        stripBottom: strip.bottom,
+        workTop: work.top,
+        workBottom: Math.round(work.bottom),
+        window: innerHeight,
+        scrolls: scroller.scrollHeight - scroller.clientHeight,
+      };
+    }""")
+    assert ws["stripTop"] == pytest.approx(ws["headBottom"], abs=0.5), ws
+    assert ws["workTop"] == pytest.approx(ws["stripBottom"], abs=0.5), ws
+    assert ws["workBottom"] == ws["window"], ws
+    assert ws["scrolls"] <= 0, ws
+
+    # Switching to the scrolling column view keeps header pinned with no subpixel slit.
+    page.get_by_role("tab", name="Essay").click()
+    page.evaluate("scrollTo({top: 400, behavior: 'instant'})")
+    scroll_settled(page)
+    scrolled = page.evaluate("""() => {
+      const head = document.getElementById('page-head');
+      const strip = document.querySelector('#views > .lf-tabstrip');
+      return {
+        headPos: getComputedStyle(head).position,
+        headTop: Math.round(head.getBoundingClientRect().top),
+        headBottom: head.getBoundingClientRect().bottom,
+        stripTop: strip.getBoundingClientRect().top,
+      };
+    }""")
+    assert scrolled["headPos"] == "sticky", scrolled
+    assert scrolled["headTop"] == 0, scrolled
+    assert scrolled["stripTop"] == pytest.approx(scrolled["headBottom"], abs=0.5), (
+        scrolled
+    )
+
+    # A bare view without a Layout child keeps inline padding instead of touching the edge.
+    page.get_by_role("tab", name="Notes").click()
+    expect(page.locator("#bare-note")).to_be_visible()
+    bare_left = page.locator("#bare-note").bounding_box()["x"]
+    assert bare_left >= 16, bare_left
+
+    # Below 44rem the header scrolls off and only the tab strip sticks at the top.
+    page.get_by_role("tab", name="Essay").click()
+    resized(page, 540, 800)
+    page.evaluate("scrollTo({top: 400, behavior: 'instant'})")
+    scroll_settled(page)
+    phone = page.evaluate("""() => {
+      const head = document.getElementById('page-head');
+      const strip = document.querySelector('#views > .lf-tabstrip');
+      return {
+        headPos: getComputedStyle(head).position,
+        headBottom: Math.round(head.getBoundingClientRect().bottom),
+        stripTop: Math.round(strip.getBoundingClientRect().top),
+      };
+    }""")
+    assert phone["headPos"] == "static", phone
+    assert phone["headBottom"] <= 0, phone
+    assert phone["stripTop"] == 0, phone
+
+
+def test_narrow_side_list_keeps_panel_flush_and_toggle_still_on_press(browser, serve):
+    """Below 44rem on a tall viewport whose open view is shorter than the window,
+    the views grid keeps the open panel flush under `.lf-tabbar` with no blank band
+    or vertical shift across tab switches, and pressing `.lf-tabbar-toggle` holds its
+    label and chevron still under the pointer."""
+    source = leaf_page(
+        "Narrow side views",
+        "<header><h1>Screen review</h1></header>"
+        '<lf-tabs id="views" list="side">'
+        '<lf-tab id="short-tab" label="Short"><div class="layout-column">'
+        "<h2>Short</h2><p>One brief paragraph.</p></div></lf-tab>"
+        '<lf-tab id="taller-tab" label="Taller"><div class="layout-column">'
+        "<h2>Taller</h2>"
+        + "".join(f"<p>Paragraph {n}.</p>" for n in range(10))
+        + "</div></lf-tab></lf-tabs>",
+        layout=None,
+    )
+    page = open_page(
+        browser,
+        serve(source),
+        context=browser.new_context(viewport={"width": 543, "height": 996}),
+    )
+    bar = page.locator("#views > .lf-tabbar")
+    toggle = bar.locator(".lf-tabbar-toggle")
+    expect(bar).to_be_visible()
+
+    for tab_id, switch_next in (("#short-tab", True), ("#taller-tab", False)):
+        bar_box = bar.bounding_box()
+        panel_box = page.locator(tab_id).bounding_box()
+        assert panel_box["y"] == pytest.approx(
+            bar_box["y"] + bar_box["height"], abs=1
+        ), (tab_id, bar_box, panel_box)
+        if switch_next:
+            bar.get_by_role("button", name="Next tab").click()
+            expect(page.locator("#taller-tab")).to_be_visible()
+
+    # Holding pointerdown on the wide bar toggle must not scale/shift its contents sideways.
+    before_label = toggle.locator(".lf-tabbar-label").bounding_box()
+    before_chev = toggle.locator(".lf-tabbar-chevron").bounding_box()
+    tog_box = toggle.bounding_box()
+    page.mouse.move(
+        tog_box["x"] + tog_box["width"] - 10, tog_box["y"] + tog_box["height"] / 2
+    )
+    page.mouse.down()
+    rendered(page)
+    down_label = toggle.locator(".lf-tabbar-label").bounding_box()
+    down_chev = toggle.locator(".lf-tabbar-chevron").bounding_box()
+    page.mouse.up()
+    assert down_label["x"] == pytest.approx(before_label["x"], abs=0.5), (
+        before_label,
+        down_label,
+    )
+    assert down_chev["x"] == pytest.approx(before_chev["x"], abs=0.5), (
+        before_chev,
+        down_chev,
+    )
+
+    # That press opened the narrow drawer; check it stays inset from the window edge.
+    drawer = page.locator("#views > .lf-tabstrip")
+    expect(drawer).to_be_visible()
+    assert drawer.bounding_box()["x"] >= 5, drawer.bounding_box()
+
+
+def test_side_views_keep_reading_place_across_workspace_round_trips(browser, serve):
+    """Switching from a scrolled column view to a workspace view and back keeps the
+    exact reading place with zero header-height drift."""
+    paragraphs = "".join(
+        f'<p id="p-{n}">Paragraph {n} with enough prose to keep reading down the column.</p>'
+        for n in range(1, 50)
+    )
+    source = leaf_page(
+        "Place round trip",
+        "<header><h1>Release</h1><p>Status summary.</p></header>"
+        '<lf-tabs id="views" list="side">'
+        f'<lf-tab id="read-tab" label="Read"><article class="layout-column">'
+        f"<h2>Read</h2>{paragraphs}</article></lf-tab>"
+        '<lf-tab id="work-tab" label="Work"><div class="layout-workspace">'
+        "<div><p>Workspace body.</p></div></div></lf-tab>"
+        "</lf-tabs>",
+        layout=None,
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 1280, 800)
+    page.evaluate("scrollTo({top: 900, behavior: 'instant'})")
+    scroll_settled(page)
+    before = page.evaluate("Math.round(scrollY)")
+    assert before == 900
+
+    for _ in range(2):
+        page.get_by_role("tab", name="Work").click()
+        expect(page.locator("#work-tab")).to_be_visible()
+        page.get_by_role("tab", name="Read").click()
+        expect(page.locator("#read-tab")).to_be_visible()
+        scroll_settled(page)
+        after = page.evaluate("Math.round(scrollY)")
+        assert after == pytest.approx(before, abs=2), (before, after)
+
+    # When a view holder's tab strip is in flow (such as an unpinned strip or a custom
+    # view widget), returning to a previously scrolled view while focus sits in the strip
+    # must keep its restored reading place rather than scrolling back up to the focused tab.
+    in_flow_paragraphs = "".join(
+        f'<p id="ip-{n}">Paragraph {n} with enough prose to keep reading down the column.'
+        + (' <a id="go-work" href="#work-tab">Jump to Work</a>' if n == 20 else "")
+        + "</p>"
+        for n in range(1, 50)
+    )
+    in_flow_source = leaf_page(
+        "In-flow strip place",
+        "<header><h1>Release</h1></header>"
+        '<lf-tabs id="views" list="side">'
+        f'<lf-tab id="read-tab" label="Read"><article class="layout-column">'
+        f"<h2>Read</h2>{in_flow_paragraphs}</article></lf-tab>"
+        '<lf-tab id="work-tab" label="Work"><div class="layout-column">'
+        "<h2>Work</h2><p>Short view.</p></div></lf-tab>"
+        "</lf-tabs>",
+        layout=None,
+        head="<style>#views > .lf-tabstrip { position: static; }</style>",
+    )
+    in_flow_page = open_page(browser, serve(in_flow_source))
+    resized(in_flow_page, 1280, 300)
+    in_flow_page.locator("#go-work").scroll_into_view_if_needed()
+    scroll_settled(in_flow_page)
+    saved_y = in_flow_page.evaluate("Math.round(scrollY)")
+    assert saved_y >= 500, saved_y
+    in_flow_page.locator("#go-work").click()
+    expect(in_flow_page.locator("#work-tab")).to_be_visible()
+    scroll_settled(in_flow_page)
+    # Now at the top of Work with the in-flow strip visible, step back to Read by keyboard.
+    work_tab = in_flow_page.get_by_role("tab", name="Work")
+    work_tab.focus()
+    expect(work_tab).to_be_focused()
+    in_flow_page.keyboard.press("ArrowUp")
+    expect(in_flow_page.locator("#read-tab")).to_be_visible()
+    scroll_settled(in_flow_page)
+    in_flow_after = in_flow_page.evaluate("Math.round(scrollY)")
+    assert in_flow_after == pytest.approx(saved_y, abs=2), (saved_y, in_flow_after)

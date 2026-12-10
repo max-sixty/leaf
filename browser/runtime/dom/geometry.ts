@@ -509,8 +509,8 @@ export function headerCuts(item: Element, clips: ClipCache = new Map()) {
     }));
 }
 // The sticky box holding `node` while it is stuck, or the box fixed in the window
-// holding it, else null. A box fixed in the window, as a page of parts' column is
-// (layouts.css), stands there wherever the page is scrolled, so it is always stuck; a
+// holding it, else null. A box fixed in the window, as the contents spine is
+// (toc.css), stands there wherever the page is scrolled, so it is always stuck; a
 // fixed box anchored to the page's words, as the inline thread card is
 // (annotations/annotation-overlay/floating.js), or held by a transformed box around it, moves with
 // what holds it as the page scrolls, so it is not. A

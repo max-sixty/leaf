@@ -93,7 +93,10 @@ import {
 } from "./runtime/panel/page-keys/command-reference.js";
 import { paintKeys } from "./runtime/dom/keyboard/scopes.js";
 import { mountRepaint, repaint } from "./runtime/dom/repaint.js";
-import { openDocumentLayout } from "./runtime/readings/content-layout.js";
+import {
+  openDocumentLayout,
+  readDocumentHeaders,
+} from "./runtime/readings/content-layout.js";
 import { declareReading, releaseFocus } from "./runtime/dom/focus-layers.js";
 import { focusDestination, focused } from "./runtime/dom/focus.js";
 import { drawn } from "./runtime/dom/focus-targets.js";
@@ -467,6 +470,9 @@ async function boot() {
   // that named it would hold it, and every node a revision has since removed, for as
   // long as the page stands.
   async function startPage(captured: typeof initialDocument) {
+    // Measure any sticky page header before widget modules fetch so workspace views
+    // fill the exact remaining viewport height from first paint.
+    readDocumentHeaders();
     const [upgraded] = await Promise.all([
       upgradeWidgets({
         initialDocument: captured,

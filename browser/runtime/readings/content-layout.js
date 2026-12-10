@@ -5,13 +5,12 @@ import { setRuntimeRootStyle, removeRuntimeRootStyle } from "../state/root-state
 import { nextFrame, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { repaint } from "../dom/repaint.js";
 import { layoutChanged } from "../lib/widget-events.js";
-import { layoutBox, layoutParts, pageDocument } from "./passages.js";
+import { layoutBox, pageDocument } from "./passages.js";
 import { pageControlsChanged } from "../base/page-controls.js";
 import { elementFrame } from "../dom/element-frame.js";
 import { carriedBox } from "../dom/element-axes.js";
 import { shellRight } from "../dom/geometry.js";
 import { syncLayoutRegion } from "./reading-regions.js";
-import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { inChrome } from "../base/ui-marks.js";
 
 let documentLayoutOpen = false;
@@ -129,24 +128,6 @@ export const railStands = (main                 = layoutBox()) => {
 const cardWindow = matchMedia("(width > 40rem)");
 export const windowHoldsCard = () => cardWindow.matches;
 
-// A page of parts' title scrolls within its fixed column. Declare that
-// surface alongside the layout, so reach need not discover it by scanning content.
-// CSS anchors its list below the title (layouts.css, "A page of parts").
-const title = () => {
-  const parts = layoutParts();
-  let marked = false;
-  for (
-    let node = parts?.previousElementSibling;
-    node;
-    node = node.previousElementSibling
-  ) {
-    if (!node.hasAttribute(PAGE_PAINT_ATTRIBUTE.scrollSurface)) {
-      node.toggleAttribute(PAGE_PAINT_ATTRIBUTE.scrollSurface, true);
-      marked = true;
-    }
-  }
-  return marked;
-};
 // The header a Layout sticks over its body, as a workspace does where the window is
 // too small to be its screen (layouts.css, "Workspace"): what the body stands under is
 // the header's height, which no CSS can read, so it is written here for the body's
@@ -155,23 +136,27 @@ const title = () => {
 const HEAD = "--lf-layout-head-h";
 // Read off the box's children rather than by `:scope >`, which walks every element under
 // the box to find one of its children (passages.js, `partsOf`).
-const layoutHeader = () =>
-  [...(layoutBox()?.children ?? [])].find((child) => child.localName === "header") ??
-  null;
+const layoutHeader = () => {
+  const viewsMain = pageDocument()?.querySelector("main[data-lf-layout-shell='views']");
+  const viewsHead = viewsMain
+    ? ([...viewsMain.children].find((child) => child.localName === "header") ?? null)
+    : null;
+  if (viewsHead && getComputedStyle(viewsHead).position === "sticky") return viewsHead;
+  return (
+    [...(layoutBox()?.children ?? [])].find((child) => child.localName === "header") ??
+    null
+  );
+};
 const head = () => {
-  const body = document.body;
+  const root = document.documentElement;
   const header = layoutHeader();
   const value =
     header && getComputedStyle(header).position === "sticky"
-      ? `${Math.ceil(header.getBoundingClientRect().height)}px`
+      ? `${header.getBoundingClientRect().height}px`
       : "";
-  if (body.style.getPropertyValue(HEAD) === value) return false;
-  if (value) setRuntimeRootStyle(body, HEAD, value);
-  else removeRuntimeRootStyle(body, HEAD);
+  if (root.style.getPropertyValue(HEAD) === value) return false;
+  if (value) setRuntimeRootStyle(root, HEAD, value);
+  else removeRuntimeRootStyle(root, HEAD);
   return true;
 };
-const readDocumentHeaders = () => {
-  const titled = title();
-  const headed = head();
-  return { changed: titled || headed };
-};
+export const readDocumentHeaders = () => ({ changed: head() });

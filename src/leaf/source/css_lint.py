@@ -885,7 +885,7 @@ def lint_css(
         # each element it asks such a `:has()` of, and on each write to an attribute some
         # `:has()` reads walks back from a flagged element through every earlier sibling
         # and restyles each one some `:has()` names as its subject. Asked of every child
-        # of `main`, as `:where(main > *):has(~ [data-lf-views="parts"])` would ask it,
+        # of `main`, as `:where(main > *):has(~ [data-lf-views])` would ask it,
         # it makes each focus move restyle every block before the focused one; a style
         # query on `main` answers the same question for far less.
         if want("css-has-sibling-subject"):

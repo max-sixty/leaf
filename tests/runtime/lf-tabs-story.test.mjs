@@ -24,7 +24,6 @@ import {
   TrackStrip,
   rowFacts,
 } from "../../packages/default/widgets/lf-tabs.js";
-import "../../packages/default/widgets/lf-parts.js";
 
 /** @param {string} id @param {object} [more] */
 const panel = (id, more = {}) => ({
@@ -41,10 +40,10 @@ const panel = (id, more = {}) => ({
 
 const defaultPanels = ["one", "two", "three"].map((id) => panel(id));
 
-/** @param {any[]} panels @param {boolean} parts */
-const memberNodes = (panels, parts = false) =>
+/** @param {any[]} panels */
+const memberNodes = (panels) =>
   panels.map((p) => ({
-    tag: parts ? "lf-part" : "lf-tab",
+    tag: "lf-tab",
     key: p.id,
     attrs: { id: p.id, label: p.label, ...(p.group ? { group: p.group } : {}) },
     children: [],
@@ -53,7 +52,6 @@ const memberNodes = (panels, parts = false) =>
 /** @param {object} given */
 const buildStoryInputs = (given = {}) => {
   const panels = given.panels ?? defaultPanels;
-  const parts = given.parts ?? false;
   const side = given.side ?? false;
   const widgetProps = {
     id: "tabs",
@@ -61,7 +59,7 @@ const buildStoryInputs = (given = {}) => {
       id: "tabs",
       ...(side ? { list: "side" } : {}),
     },
-    children: memberNodes(panels, parts),
+    children: memberNodes(panels),
     activeView: given.initialOpen ?? "one",
   };
   const facts = {
@@ -270,7 +268,7 @@ test("a thin side list's popover drawer opens, steps, and closes on Tab or widen
     { side: true },
   ));
 
-test("a root page of parts closes its thin drawer when widened back to a side rail", () =>
+test("a root side list closes its thin drawer when widened back to a side rail", () =>
   tell(
     (s) => {
       s.send(TabsMessage.DrawerChanged({ open: true }))
@@ -288,7 +286,7 @@ test("a root page of parts closes its thin drawer when widened back to a side ra
         .resolve(HideDrawer, Component.noop)
         .resolve(ShowTab, Component.noop);
     },
-    { parts: true, root: true, flow: true },
+    { side: true, root: true, flow: true },
   ));
 
 test("a press naming no panel the set holds opens nothing", () =>
@@ -306,7 +304,7 @@ const asked = (counts) => ({
   words: "",
   ...counts,
 });
-const facts = (given, where = { side: true, down: true }) =>
+const facts = (given, where = { side: true }) =>
   rowFacts(panel("item", given), { agent: "Claude", ...where });
 
 test("a queue's row says whose turn its question is, on its line or in its name", () => {
@@ -356,6 +354,17 @@ test("a queue's row says whose turn its question is, on its line or in its name"
     waiting: true,
     description: "To answer",
   });
+  // Horizontal tabs also surface On Me waiting state without reserving an answer line.
+  assert.deepEqual(pick(facts({ onMe: true }, { side: false })), {
+    answer: "",
+    waiting: true,
+    description: "To answer",
+  });
+  assert.deepEqual(pick(facts({ onMe: false }, { side: false })), {
+    answer: "",
+    waiting: false,
+    description: "",
+  });
 });
 
 test("a row says its group, its summary where it doesn't show it, and its changes", () => {
@@ -365,7 +374,7 @@ test("a row says its group, its summary where it doesn't show it, and its change
   assert.equal(facts(row).summarized, true);
   // Along a row the tab shows only its name, and only a side list names groups.
   assert.equal(
-    facts(row, { side: false, down: false }).description,
+    facts(row, { side: false }).description,
     "Latency since Monday. 2 changes",
   );
   // A face shows in place of the name and the summary, so the description says the
@@ -502,8 +511,8 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
 test("TabSearch counts matches across inactive panels, nested sets, shadow trees, and streaming slices", (t) => {
   const main = document.createElement("main");
   main.innerHTML =
-    '<lf-parts id="page-parts">' +
-    '<lf-part id="part-a" label="Overview">' +
+    '<lf-tabs id="page-parts" list="side">' +
+    '<lf-tab id="part-a" label="Overview">' +
     '<p id="a-prose">copper intro</p>' +
     '<lf-tabs id="inner-tabs">' +
     '<div data-lf-gen="1"><span class="lf-tab-name" id="strip-label">First copper</span></div>' +
@@ -511,9 +520,9 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
     '<lf-tab id="tab-2" label="Second" data-lf-view hidden><p id="t2-p">plain</p></lf-tab>' +
     '<lf-tab id="tab-3" label="Third" data-lf-view hidden><div id="t3-host"></div></lf-tab>' +
     "</lf-tabs>" +
-    "</lf-part>" +
-    '<lf-part id="part-b" label="Details" data-lf-view hidden><p id="b-prose">copper detail</p></lf-part>' +
-    "</lf-parts>" +
+    "</lf-tab>" +
+    '<lf-tab id="part-b" label="Details" data-lf-view hidden><p id="b-prose">copper detail</p></lf-tab>' +
+    "</lf-tabs>" +
     '<lf-tabs id="other-tabs">' +
     '<lf-tab id="o1" label="Other"><p>nothing</p></lf-tab>' +
     "</lf-tabs>";
@@ -551,7 +560,7 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
       holderId: host.id,
       panelIds: [...host.querySelectorAll(selector)].map((el) => el.id),
     });
-  const partsAtom = TabSearch.family(scope(partsEl, ":scope > lf-part"));
+  const partsAtom = TabSearch.family(scope(partsEl, ":scope > lf-tab"));
   const innerAtom = TabSearch.family(scope(innerEl, ":scope > lf-tab"));
   const otherAtom = TabSearch.family(scope(otherEl, ":scope > lf-tab"));
   const unsub = [

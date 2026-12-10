@@ -1580,8 +1580,8 @@ def test_a_constrained_target_carries_its_row_through_scroll(
     carries the row in the first frame after every scroll with no pass to reseat it.
 
     Sticky constraints can belong to the target or an ancestor, and a fixed target
-    stays put through the document's scroll. A fixed scroller, such as a page of parts'
-    title column, stays put too, and its row rides what its own scroll carries. Chromium
+    stays put through the document's scroll. A fixed scroller stays put too, and its
+    row rides what its own scroll carries. Chromium
     also reads the compositor's frames, which only it traces; Firefox and WebKit check
     the rectangles after each scroll.
     """

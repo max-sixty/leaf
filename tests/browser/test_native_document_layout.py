@@ -372,7 +372,7 @@ def test_growth_above_the_window_moves_nothing_read_in_a_sidebar_track(
     assert moved["moved"] == pytest.approx(0, abs=0.5), moved
 
 
-@pytest.mark.parametrize("shell", ["body", "part"])
+@pytest.mark.parametrize("shell", ["body", "view"])
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_stuck_sidebar_track_keeps_its_place_to_the_page_end(
     request, serve, engine, shell
@@ -380,8 +380,8 @@ def test_a_stuck_sidebar_track_keeps_its_place_to_the_page_end(
     """A sidebar page's stuck track stays where it sticks to the document's end, even
     one reaching the window's foot, as the contents map does, so its start stays in
     view through the last of the scroll. That holds for a sidebar that is `main` and
-    for one that is a part's. A footer, the sidebar's or one the page writes after the
-    sidebar, stops the track, so it never stands over the footer."""
+    for one inside a page view. A footer, the sidebar's or one the page writes after
+    the sidebar, stops the track, so it never stands over the footer."""
     follow_ups = "".join(f"<p>Follow-up {n} to check.</p>" for n in range(80))
     body = "".join(f"<p>Body paragraph {n} of the review.</p>" for n in range(200))
     regions = (
@@ -393,9 +393,9 @@ def test_a_stuck_sidebar_track_keeps_its_place_to_the_page_end(
         if shell == "body"
         else leaf_page(
             "sidebar track end",
-            '<header><h1>Release review</h1></header><lf-parts id="parts">'
-            '<lf-part id="plan" label="Plan" class="layout-sidebar">'
-            f"{regions}</lf-part></lf-parts>",
+            '<header><h1>Release review</h1></header><lf-tabs id="views" list="side">'
+            '<lf-tab id="plan" label="Plan">'
+            f'<div class="layout-sidebar">{regions}</div></lf-tab></lf-tabs>',
             layout=None,
         )
     )

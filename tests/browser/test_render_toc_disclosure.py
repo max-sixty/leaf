@@ -671,28 +671,28 @@ def test_a_resting_contents_spine_yields_to_an_available_breakout_and_lifts_over
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_single_heading_parts_keep_their_contents_in_the_window(request, serve, engine):
-    """A single-heading part works in both fixed-spine and sidebar-outline forms, holds
-    still through scroll, and stays within the window on arrival without adding a page
-    scrollbar."""
+def test_single_heading_views_keep_their_contents_in_the_window(request, serve, engine):
+    """A single-heading page view works in both fixed-spine and sidebar-outline forms,
+    clears the pinned desktop header, holds still through scroll, and stays within the
+    window on arrival without adding a page scrollbar."""
     source = leaf_page(
-        "single-heading parts",
-        '<header><h1>Study</h1></header><lf-parts id="parts">'
-        '<lf-part id="short-spine" label="Short spine" class="layout-column">'
+        "single-heading views",
+        '<header><h1>Study</h1></header><lf-tabs id="views" list="side">'
+        '<lf-tab id="short-spine" label="Short spine"><div class="layout-column">'
         '<lf-toc id="toc-short-spine"></lf-toc>'
         '<h2 id="h-short">Only one heading</h2>'
-        "<p>Short paragraph.</p></lf-part>"
-        '<lf-part id="hidden-spine" label="Hidden spine" class="layout-column">'
+        "<p>Short paragraph.</p></div></lf-tab>"
+        '<lf-tab id="hidden-spine" label="Hidden spine"><div class="layout-column">'
         '<lf-toc id="toc-hidden-spine"></lf-toc>'
         "<p>Intro before details.</p>"
         '<details id="hidden-details"><summary>More</summary>'
         '<h2 id="h-hidden">Hidden single heading</h2>'
-        '<div style="height: 1200px"></div></details></lf-part>'
-        '<lf-part id="outline-part" label="Outline part" class="layout-sidebar">'
+        '<div style="height: 1200px"></div></details></div></lf-tab>'
+        '<lf-tab id="outline-part" label="Outline part"><div class="layout-sidebar">'
         '<aside><div class="layout-track">'
         '<lf-toc id="toc-outline"></lf-toc></div></aside>'
         '<article class="layout-column"><h2 id="h-outline">Only outline heading</h2>'
-        f"<p>{'Paragraph. ' * 250}</p></article></lf-part></lf-parts>",
+        f"<p>{'Paragraph. ' * 250}</p></article></div></lf-tab></lf-tabs>",
         layout=None,
     )
     page = open_page(request.getfixturevalue(engine), live_url(serve(source)))
@@ -703,6 +703,7 @@ def test_single_heading_parts_keep_their_contents_in_the_window(request, serve, 
             """id => {
               const tocEl = document.getElementById(id);
               const toc = tocEl.getBoundingClientRect();
+              const header = document.querySelector('main > header').getBoundingClientRect();
               const labels = Array.from(
                 document.querySelectorAll(`#${id} .lf-toc-labels a`)
               ).map(link => ({
@@ -714,6 +715,7 @@ def test_single_heading_parts_keep_their_contents_in_the_window(request, serve, 
                 scrollHeight: document.documentElement.scrollHeight,
                 innerHeight: window.innerHeight,
                 position: getComputedStyle(tocEl).position,
+                headerBottom: header.bottom,
                 tocWidth: toc.width,
                 tocTop: toc.top,
                 tocHeight: toc.height,
@@ -727,7 +729,7 @@ def test_single_heading_parts_keep_their_contents_in_the_window(request, serve, 
     short = read_spine("toc-short-spine")
     assert short["position"] == "fixed", short
     assert short["tocWidth"] <= 64, short
-    assert short["tocTop"] == pytest.approx(24, abs=1), short
+    assert short["tocTop"] == pytest.approx(short["headerBottom"] + 24, abs=1), short
     assert short["tocHeight"] >= 700, short
     assert short["scrollHeight"] == short["innerHeight"], short
     assert short["tocBottom"] <= short["innerHeight"], short
@@ -756,7 +758,9 @@ def test_single_heading_parts_keep_their_contents_in_the_window(request, serve, 
     expect(hidden_heading).to_have_attribute("aria-current", "location")
     page.evaluate("window.scrollTo(0, 300)")
     after_scroll = read_spine("toc-hidden-spine")
-    assert after_scroll["tocTop"] == pytest.approx(24, abs=1), after_scroll
+    assert after_scroll["tocTop"] == pytest.approx(
+        after_scroll["headerBottom"] + 24, abs=1
+    ), after_scroll
     assert after_scroll["labels"] == [
         {"text": "Hidden spine", "off": False, "current": None},
         {"text": "Hidden single heading", "off": False, "current": "location"},

@@ -1080,21 +1080,17 @@ def has_page_layout(box) -> bool:
     return bool(page_layout_names(box))
 
 
-def is_parts_holder(tag: str, registry: Mapping) -> bool:
-    """Whether `tag` declares a page-of-parts view holder (`views.parts`)."""
+def is_views_holder(tag: str, registry: Mapping) -> bool:
+    """Whether `tag` declares a view holder (`views`)."""
     entry = registry.get(tag)
-    return bool(
-        isinstance(entry, Mapping)
-        and isinstance(entry.get("views"), Mapping)
-        and entry["views"].get("parts")
-    )
+    return bool(isinstance(entry, Mapping) and isinstance(entry.get("views"), Mapping))
 
 
 def layout_boxes(document: SourceDocument, registry: Mapping) -> list:
     """The document's shown Layout boxes (`_mark_layout_boxes` in
     `revision_delivery.py`). When `main` carries a page Layout, `main` alone is one;
     otherwise `main` (for any non-page `layout-` name), its shown children, and each
-    shown part of a `views.parts` holder."""
+    shown Layout child inside a view of a direct `views` holder."""
     main = document.tree.select_one("body > main")
     if main is None:
         return []
@@ -1102,10 +1098,12 @@ def layout_boxes(document: SourceDocument, registry: Mapping) -> list:
         return [main]
     boxes = [main, *shown_children(main)]
     boxes += [
-        part
+        box
         for holder in shown_children(main)
-        if is_parts_holder(holder.tag, registry)
-        for part in shown_children(holder)
+        if is_views_holder(holder.tag, registry)
+        for view in shown_children(holder)
+        for box in shown_children(view)
+        if has_page_layout(box)
     ]
     return boxes
 

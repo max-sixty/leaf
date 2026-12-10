@@ -1,6 +1,6 @@
 /* Block and list editing commands for a field's editor: Return (`newLine`),
  * Shift+Enter container continuation (`continueBlocks`), and Tab/Shift+Tab list
- * nesting (`nestItems`, `nest`).
+ * nesting and container outdenting (`nestItems`, `nest`).
  *
  * Each command reads the draft through the same Markdown renderer that sends or paints
  * it (`field-editor-reading.js`), so a new line, a continued container, or a nested
@@ -40,7 +40,7 @@ import {
   type StateTarget,
 } from "./field-editor-reading.js";
 import type { FieldPreview } from "./field-editor-preview.js";
-import type { ChangeSpec, Line, Text } from "@codemirror/state";
+import type { ChangeSet, ChangeSpec, EditorState, Line, Text } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type * as CodeMirror from "/vendor/codemirror.esm.js";
 
@@ -189,9 +189,14 @@ export function nestItems(
 
 /** Build the Enter, Shift+Enter, and Tab/Shift+Tab block/list editing commands. */
 export function createFieldBlocks(
-  { ChangeSet, isolateHistory, insertNewline }: typeof CodeMirror,
+  { ChangeSet, EditorSelection, isolateHistory, insertNewline }: typeof CodeMirror,
   { message, reading, lineParts, hardBreakBefore, escapedWhere }: FieldReading,
   joints: FieldPreview["joints"],
+  unwrapContainers: (
+    state: EditorState,
+    from: number,
+    to: number,
+  ) => { changes: ChangeSet; narrowed: ChangeSet } | null,
 ) {
   // Shift+Enter in a quote or a list item begins a line in each container the caret's
   // line stands in, as the preview reads the draft (`livePreview`), which is how the
@@ -685,20 +690,40 @@ export function createFieldBlocks(
     (view) => {
       const { state } = view;
       if (state.readOnly) return false;
-      const { from, to } = state.selection.main;
+      const { anchor, head, from, to } = state.selection.main;
       const { placed } = state.field(reading);
       const changes = nestItems(state.doc, placed, from, to, deeper);
-      if (!changes?.length) return Boolean(changes) && deeper;
-      view.dispatch(
-        state.update({
-          changes,
-          scrollIntoView: true,
-          userEvent: deeper ? "indent.more" : "indent.less",
-          // One press is one step of undo, never joined to the typing around it.
-          annotations: isolateHistory.of("full"),
-        }),
-      );
-      return true;
+      if (changes?.length) {
+        view.dispatch(
+          state.update({
+            changes,
+            scrollIntoView: true,
+            userEvent: deeper ? "indent.more" : "indent.less",
+            // One press is one step of undo, never joined to the typing around it.
+            annotations: isolateHistory.of("full"),
+          }),
+        );
+        return true;
+      }
+      if (deeper) return Boolean(changes);
+      const unwrapped = unwrapContainers(state, from, to);
+      if (unwrapped) {
+        // Stay after a blank line inserted at a line's start (`before`), and before one
+        // inserted at a line's end (`after`), keeping caret and selection on the words.
+        const map = (pos: number) =>
+          unwrapped.changes.mapPos(pos, pos === state.doc.lineAt(pos).from ? 1 : -1);
+        view.dispatch(
+          state.update({
+            changes: unwrapped.narrowed,
+            selection: EditorSelection.range(map(anchor), map(head)),
+            scrollIntoView: true,
+            userEvent: "indent.less",
+            annotations: isolateHistory.of("full"),
+          }),
+        );
+        return true;
+      }
+      return !state.facet(message);
     };
 
   return { newLine, continueBlocks, nest };

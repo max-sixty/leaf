@@ -1,5 +1,5 @@
 /* Compiled from field-editor-deletion.ts by build/typescript.mjs; edit that file. */ /* Edge Backspace and Delete commands over hidden Markdown block markers, hard breaks,
- * and blank gaps.
+ * and blank gaps, plus container unwrapping (`unwrapContainers`, shared with Shift+Tab).
  *
  * Keys at the edge of a line's shown words act on what the field shows there: a block,
  * its marker and the lines around it, never the source characters the preview hides or
@@ -51,6 +51,7 @@ import {
 
 
 
+
 } from "./field-editor-reading.js";
 
 
@@ -60,11 +61,21 @@ import {
 const whole = (c           ) =>
   c.token.type !== "paragraph_open" && c.token.type !== "heading_open";
 
-/** Build the Backspace and Delete edge-deletion handler (`deleteAtEdge`). */
+/** Build the Backspace/Delete edge-deletion handler (`deleteAtEdge`) and container
+ * unwrapping (`unwrapContainers`, shared with Shift+Tab). */
 export function createFieldDeletion(
   { message, reading, lineParts, hardBreakBefore, nextHolding, keeps }              ,
   jointBefore                             ,
 ) {
+  const deindent = (l      , outer                      , limit        ) => {
+    const start = opened(l, outer);
+    const rest = l.text.slice(start - l.from);
+    const lead = rest.slice(0, indentation(rest));
+    let cut = 0;
+    while (cut < lead.length && columns(lead.slice(0, cut)) < limit) cut++;
+    return { start, cut };
+  };
+
   // A block's opening marker goes: a heading's `#` with its closing marks, an indented
   // code block's indent, an item's marker (lifting the whole item and its child blocks
   // out a level), and a quote's `>` with those of each line of the paragraph it opens
@@ -78,6 +89,10 @@ export function createFieldDeletion(
   function unwrap(
     state             ,
     parts                                       ,
+    stop         = parts.words,
+    owner                                 = parts.containers.find(
+      (c) => markerOn(c, parts.line)?.[0] === parts.own[0],
+    ),
   )           {
     const { line, own, block, containers } = parts;
     const [from] = own;
@@ -89,8 +104,7 @@ export function createFieldDeletion(
       ];
     }
     const heading = block && isBlockPlacement(block, "heading_open") ? block : null;
-    const owner = containers.find((c) => markerOn(c, line)?.[0] === from);
-    const changes         = [{ from, to: parts.words }];
+    const changes         = [{ from, to: stop }];
     const close =
       heading && own === heading.markers[0] ? heading.markers[1] : undefined;
     if (close && close[0] < close[1])
@@ -138,12 +152,7 @@ export function createFieldDeletion(
       const outer = containers.filter((c) => c !== owner);
       const limit = owner.token.lfSource.indent;
       for (let n = line.number + 1; n <= unwrappedLast; n++) {
-        const l = state.doc.line(n);
-        const start = opened(l, outer);
-        const rest = l.text.slice(start - l.from);
-        const lead = rest.slice(0, indentation(rest));
-        let cut = 0;
-        while (cut < lead.length && columns(lead.slice(0, cut)) < limit) cut++;
+        const { start, cut } = deindent(state.doc.line(n), outer, limit);
         if (cut > 0) changes.push({ from: start, to: start + cut });
       }
     }
@@ -432,5 +441,58 @@ export function createFieldDeletion(
       return true;
     };
 
-  return { deleteAtEdge };
+  // Unwrap the innermost list item or blockquote holding `line` by one level: a depth-1
+  // list item un-bullets whole (or de-indents from a second paragraph onward), and a
+  // blockquote un-quotes the paragraph or block it holds.
+  function unwrapAt(state             , line      ) {
+    const parts = lineParts(state, line);
+    const inner = parts.containers.at(-1);
+    if (!inner) return null;
+    const startLine = parts.block ? state.doc.lineAt(parts.block.from) : line;
+    const startParts =
+      startLine.number === line.number ? parts : lineParts(state, startLine);
+    let own                  ;
+    let stop        ;
+    if (item(inner) && startLine.number !== state.doc.lineAt(inner.from).number) {
+      const outer = startParts.containers.filter((c) => c !== inner);
+      const { start, cut } = deindent(startLine, outer, inner.token.lfSource.indent);
+      if (cut <= 0) return null;
+      own = [start, start + cut];
+      stop = start + cut;
+    } else {
+      const mark = markerOn(inner, startLine);
+      if (!mark) return null;
+      own = mark;
+      stop =
+        !startParts.block || startParts.block.token.type === "paragraph_open"
+          ? startParts.words
+          : mark[1];
+    }
+    const made = unwrap(state, { ...startParts, own }, stop, inner)
+      .map((edits) => state.changes(edits))
+      .find((candidate) => keeps(state, candidate));
+    return made ? { start: startLine.number, changes: made } : null;
+  }
+
+  // Unwrap every container covered by `[from, to]` by one level, bottom-up so earlier
+  // line numbers stay stable and one undo step reverses the whole press.
+  function unwrapContainers(state             , from        , to        ) {
+    const first = state.doc.lineAt(from).number;
+    const last =
+      to > from && state.doc.lineAt(to).from === to
+        ? state.doc.lineAt(to - 1).number
+        : state.doc.lineAt(to).number;
+    let cur = state;
+    let full = state.changes([]);
+    for (let n = last; n >= first; n--) {
+      const step = unwrapAt(cur, cur.doc.line(n));
+      if (!step) continue;
+      full = full.compose(step.changes);
+      cur = cur.update({ changes: step.changes }).state;
+      n = step.start;
+    }
+    return full.empty ? null : { changes: full, narrowed: narrowed(state, full) };
+  }
+
+  return { deleteAtEdge, unwrapContainers };
 }

@@ -22,8 +22,8 @@
  * write. The constructs come from the renderer that sends the message
  * (`markdownTokens`), never from a second grammar, so the preview and the message agree
  * on what is a link, a heading or code, Shift+Enter and pasted code continue the quotes
- * and list items the message will hold, and Tab and Shift+Tab nest a list item and take
- * it out a level.
+ * and list items the message will hold, and Tab nests a list item while Shift+Tab takes
+ * an item or quote out a level (down to plain text, stopping at the margin in `file` mode).
  * A fence is left as a code span is, by typing its marks, wherever the code's last line
  * ends, and the next words go below it (field-editor-settling.js, `fenceBreak`). Down from the
  * draft's last line leaves it too, and leaves the indented code a body reads

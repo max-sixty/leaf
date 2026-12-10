@@ -78,14 +78,7 @@
    to a nested-state selector or a generated internal box rather than the tag's base rule.
    Widgets with `content: markup` or `members` can admit authored flow; data-only,
    empty, and inline widgets do not automatically owe a frame declaration.
-
-   The shared style query trims the outer margins of the first non-generated child and
-   the last child inside a frame, and of a widget's outlet that only generated children
-   follow. It ignores chrome and widget apparatus (`.lf-ui, [data-lf-gen]`) there because
-   a positioned pick mark or clipped spoken word must not become the visible content edge.
-   The trim follows the
-   edge down through each first or last child, so a wrapper needs no declaration; a box
-   that draws its own inset declares its own frame and trims its own edge the same way.
+   The block-flow frames section below defines how edge trimming and propagation work.
 
    Put a layout grant in a selector strong enough to override the withheld base rule.
    A screen rule that refines a base rule by one class of weight spells that weight
@@ -143,12 +136,13 @@
  * tier (code-face.css, prose-face.css).
  *
  * Which child is at the edge is a question about the page's own blocks, and `:first-child`
- * is the DOM's answer to it. The two are the same only where no module has written
- * anything. A widget's drawn box is prepended to its children, a quiet word for a
- * screen reader is placed before an element's words, and an option's block reference
- * follows its words, and each would take the trim off the block the user sees. So the
- * start edge skips generated children, as the end edge does in a widget's outlet
- * (rendered.css).
+ * / `:last-child` are the DOM's answers to it. The two are the same only where no module
+ * has written anything. A widget's drawn box is prepended to its children, a quiet word
+ * for a screen reader is placed before an element's words, and an option's block reference
+ * follows its words, and each would take the trim off the block the user sees. So both
+ * edges skip generated children on widget outlets, quiet-word hosts, and widgets that mix
+ * generated controls directly beside authored children (rendered.css, options.css,
+ * board.css), while ordinary author frames use plain `:first-child` and `:last-child`.
  * The markers are chrome and widget apparatus (`.lf-ui, [data-lf-gen]`), excluding
  * projected datums (`[data-lf-projection]`): datums are visible content blocks even though
  * `GENERATED` (base/ui-marks.js) keeps them out of authored `wrote` text. That also

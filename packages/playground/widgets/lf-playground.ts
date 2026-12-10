@@ -1697,7 +1697,13 @@ const drawDetailCard = (
       "data-lf-detail-card": "",
       ...(!hasLabel && title ? { "aria-labelledby": `${cardId}-title` } : {}),
     },
-    children: [head, ...(drawSource(h, card.children) as unknown[])],
+    children: [
+      head,
+      h.div
+        .key("detail-body")
+        .attr("data-lf-authored", "")
+        .children(drawSource(h, card.children) as never),
+    ],
   });
 };
 

@@ -187,31 +187,32 @@ empty container of its own beside the chrome that still mounts separately, and e
 later port joins it.
 
 - **Composition root, services, configuration and internal buses** (`application.ts`,
-  `browser/leaf.ts`, `host/mounted.ts`, `host/leaf-services.ts`, `check-api.ts`,
-  `threads.ts`, `widget-api.ts`, `base/effect-runtime.ts`, `readings/effect-root.ts`,
-  `stage-integration.ts`, `state/context.ts`, `state/registry.ts`, `state/presence.ts`,
-  `state/tab-store.ts`, `state/widget-reading.ts`, `state/widget-output.ts`,
-  `base/state-atom.ts`, `base/page-controls.ts`, `dom/page-modes.ts`, the background
-  owners in `host/` and `transport/`, and the sites the Checkpoint step 2 greps find for
-  `new CustomEvent(`, `Scope.makeUnsafe` and listener registries). Owners deleted:
-  - the object graph: `createApplication`'s forward-declared `let` owners and `...args`
-    forwarders; `setMounted`/`mounted()`, read by `check-api.ts`, `threads.ts`,
-    `widget-api.ts` `holdPlace`, and the Command services `OpenThread`, `ComposeThread`,
-    `ThreadAction`, `RecordAction`, `TakeBack` and `Navigate`; `browser/leaf.ts`'s
-    hand-sequenced boot (chrome `append`s, `.mount()` calls, `presentPage`/`startPage`);
-    and `Announce`'s window `CustomEvent`;
-  - side-effect setters: `setDefectReporter`, `setPresentationFailureReporter`,
+  `browser/leaf.ts`, `host/app-services.ts`, `host/leaf-services.ts`, `host/widget-seat.ts`,
+  `check-api.ts`, `threads.ts`, `widget-api.ts`, `base/effect-runtime.ts`,
+  `readings/effect-root.ts`, `stage-integration.ts`, `state/context.ts`,
+  `state/registry.ts`, `state/presence.ts`, `state/tab-store.ts`,
+  `state/widget-reading.ts`, `state/widget-output.ts`, `base/state-atom.ts`,
+  `base/page-controls.ts`, `dom/page-modes.ts`, the background owners in `host/` and
+  `transport/`, and the sites the Checkpoint step 2 greps find for `new CustomEvent(`,
+  `Scope.makeUnsafe` and listener registries). Owners deleted:
+  - the object graph: `createApplication`'s forward-declared Stage 3 `let` owners and
+    `...args` forwarders (`application.ts`), call-time lookups (`host/app-services.ts`'s
+    `getService` and `widget-api.ts`'s `Context.getOption` over `documentContextFor`, read by
+    `check-api.ts`, `threads.ts`, `widget-api.ts` `holdPlace`, `host/widget-seat.ts`, and
+    the Command services `OpenThread`, `ComposeThread`, `ThreadAction`, `RecordAction`,
+    `TakeBack` and `Navigate`; readers will `yield*` services from the one root's
+    `Component.provide`), and `browser/leaf.ts`'s hand-sequenced boot (chrome `append`s,
+    `.mount()` calls, `presentPage`/`startPage`);
+  - side-effect setters: `setDefectReporter`,
     `installStageIntegration`, `installLayerStyleIntegration`, `installMoveSelection`,
     and the `let` holes in `records/current-target.ts` (`holdPagePlace`),
     `records/draft-delivery.ts`, `dom/focus-layers.ts` (`declareReading`,
-    `declareRelease`), `dom/focus.ts` (`declareFocusPlace`), `dom/keyboard/scopes.ts`
-    (`projectControlShortcuts`) and `records/projection/data.ts` (`constructed`, which
-    throws until set);
+    `declareRelease`), `dom/focus.ts` (`declareFocusPlace`), and
+    `dom/keyboard/scopes.ts` (`projectControlShortcuts`);
   - the hand-run runtime: `documentRuntime`'s `MixedScheduler("async")`, `fork` and
     `makeHandle` (six handles start at import), and the `Scope.makeUnsafe()` contexts
     built with `Effect.runSync(Layer.buildWithScope(…))` (`base/effect-runtime.ts`,
-    `readings/effect-root.ts` `documentContexts`, `host/leaf-services.ts`
-    `staticServices`), whose document Scope nothing closes;
+    `readings/effect-root.ts` `documentContexts`), whose document Scope nothing closes;
   - import-time configuration: `state/context.ts` (`offlineInteractive`,
     `annotationMode`, `DELIVERY`, `PAGE_ROOT`, `SHARE_ROOT`, and the `runtime` getter
     object, with its mutable `sessionReference`, `keyRefused` and `registry`, beside
@@ -221,14 +222,10 @@ later port joins it.
   - `state/presence.ts`'s module clock (`clockSkew`, `calibrated`, `pinned`, `atClock`);
   - background owners started as module singletons: `transport/interaction-log.ts`'s
     queue and capture listeners, `transport/layer-client.ts`'s module flags
-    (`leafReloading`, `layerReloading`, `sessionMode`, `agentStopped`, `layerKnown`),
-    `host/live-leaves.ts`, `host/since-seen.ts`, `host/state-feed.ts`'s
-    `visibilitychange` listener, and `host/sample-child.ts`'s `commands` and `observers`
-    tables, which a sample's commands and cancellation register into;
-  - internal event buses: `lf-session-active` (also sent for a cross-tab
-    broadcast, and counted by `dev/leaf_dev/website.js`), `lf-reading-continuity` with
-    its `generation` token (`base/reading-continuity.ts`), and `lf-tick`, which only
-    probes and tests hear;
+    (`leafReloading`, `layerReloading`, `sessionModeAtom`, `agentStopped`, `layerKnown`),
+    `host/live-leaves.ts`'s `pagesHandle`, `host/since-seen.ts`, `host/state-feed.ts`'s
+    probe-only `ticksAtom` (beside `Clock`), and `host/sample-child.ts`'s `commands` and
+    `observers` tables, which a sample's commands and cancellation register into;
   - listener sets beside an atom for the same fact: `dom/focus-targets.ts`
     `keyboardFocusReaders` (the fact is `document.hasFocus()` with focus off an iframe,
     so a derived atom, not `Atom.windowFocusSignal`), `dom/page-modes.ts` (`active`,
@@ -238,11 +235,11 @@ later port joins it.
     `state/tab-store.ts` `keptAtoms` (a memo under the `Kept` family), and
     `state/widget-reading.ts` `selections`.
 
-  The idiomatic form: each owner a `Context.Service` built by `Layer.effect`,
+  The idiomatic form: each remaining owner a `Context.Service` built by `Layer.effect`,
   `yield*`ing what it needs ("Writing Effect services" in
   `node_modules/effect/AGENTS.md`), provided on the root by `Component.provide`
   (`02_composition/20_providing-layers.ts`, `70_project-structure.ts`) and launched
-  once; background loops as `Layer.effectDiscard`; configuration as `Context.Reference`;
+  once; configuration as `Context.Reference`;
   calibrated time as a `Clock` Layer, so tests use `TestClock`; Leaf's Command services
   capturing what they need in `toLayer` (`01_basics/LLMS.md`); runtime news as an atom
   or a `PubSub` service; per-key state as `Atom.family` with `Atom.keepAlive`. Page
@@ -252,7 +249,7 @@ later port joins it.
   to destinations, `application.ts`), so start with one complete interaction whose port
   shows which way the dependency should run, and convert an owner whose cycle runs
   through a surface still painted outside the trees when Stage 3 ports that surface.
-  Runtime tests that set a global this item removes (`setMounted`, `adoptRegistry`)
+  Runtime tests that set a global a subsequent item removes (`adoptRegistry`)
   provide a test Layer instead in the same change. _Keep:_ pre-module scripts,
   `dom/geometry.ts` `ClipCache`, the `data-annotations="page"` overlay opt-out (an
   optional Layer or `Component.lazy`), the offline export, the authored tree mounting
@@ -262,9 +259,9 @@ later port joins it.
   (`state/widget-output.ts`), the public `Clock` share widgets read, the roots'
   `MixedScheduler("sync")` (Effect UI's documented way to run Subscriptions and deferred
   Commands in the asking task, which `HtmlScheduler` posts to a later one), what browser
-  tests read through the check API (`check-api.ts`, which then reads the services rather
-  than a `mounted()` global), and public DOM `CustomEvent`s (`lf-hold`, `lf-layout`,
-  `lf-preview`, `lf-walk`, `lf-command-invoked`, `lf-presentation`,
+  tests read through the check API (`check-api.ts`, reading the application services
+  and Continuity/Clock/Session atoms without `mounted()`), and public DOM `CustomEvent`s
+  (`lf-hold`, `lf-layout`, `lf-preview`, `lf-walk`, `lf-command-invoked`, `lf-presentation`,
   `lf-startup-failed`).
 
 - **Remaining post-draw owners** (`records/widget-loader.ts`): `widget-loader.ts`'s

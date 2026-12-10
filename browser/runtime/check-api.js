@@ -174,7 +174,13 @@ export { replaySeat } from "./host/widget-seat.js";
 export { recordInteraction } from "./transport/interaction-log.js";
 export { bringBackSurfaceOf } from "./readings/off-flow.js";
 export { DIRECT_PRESSES, TEXT_BOX, WORKS } from "./dom/control-selectors.js";
-export { readingReturn, completeReadingReturn } from "./base/reading-continuity.js";
+export {
+  readingIsContinuous,
+  readingReturn,
+  completeReadingReturn,
+  watchReadingContinuity,
+} from "./base/reading-continuity.js";
+export { onClockTick } from "./host/state-feed.js";
 
 export { servedElements } from "./features/version.js";
 export { versionPicker } from "./features/version-picker.js";
@@ -182,13 +188,19 @@ export { colourableAs, colouredAs } from "./readings/syntax.js";
 
 export { pageRange } from "./dom/native-selection.js";
 export { leavesOffered } from "./host/live-leaves.js";
-// The mounted application's routes under Leaf's widget services, with every option they
-// take: the render gate opens each thread that holds markup without moving focus or
-// the page (`openThread`).
-export { mounted } from "./host/mounted.js";
+// The mounted application's Effect services, with every option they take: the render
+// gate opens each thread that holds markup without moving focus or the page.
 export { leafServices } from "./host/leaf-services.js";
+export { provideDocumentLayer } from "./readings/effect-root.js";
+export {
+  CommandDispatch,
+  getService,
+  PageNavigation,
+  ThreadActions,
+  WidgetProjection,
+} from "./host/app-services.js";
 import { readAtom,               } from "./base/state-atom.js";
-import { mounted } from "./host/mounted.js";
+import { CommandDispatch, getService } from "./host/app-services.js";
 
 import { widgetDescriptorFor } from "./records/widget-descriptors.js";
 import { applicationState } from "./state/semantic-state.js";
@@ -210,6 +222,6 @@ export const dispatchWidget = (owner         , command               ) => {
     throw new Error(
       `leaf: <${owner.localName}>#${owner.id || "(missing id)"} has no captured widget descriptor`,
     );
-  const delivery = mounted().dispatchWidget(descriptor, command);
+  const delivery = getService(CommandDispatch).dispatchWidget(descriptor, command);
   return delivery ? immutable({ reading: readWidget(owner), delivery }) : null;
 };

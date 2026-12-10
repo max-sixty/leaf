@@ -21,9 +21,11 @@
    follows only what the reading read. Code that reads once, outside a reactive query (as
    a `Command`, `Mount`, or preview does), passes `readAtom` in `get`'s place. Its owner's
    form without `get` is the runtime's own. */
+import { Context, Option } from "/vendor/effect-ui.js";
 import { deferredArrival } from "./readings/presentation.js";
 import { growthIsSeen } from "./dom/geometry.js";
-import { mounted } from "./host/mounted.js";
+import { documentContextFor } from "./readings/effect-root.js";
+import { MarginLayout } from "./host/app-services.js";
 import { holdPlace as holdReadingPlace } from "./readings/user-place.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { PresentCopy as presentCopy } from "./transport/copy-control.js";
@@ -64,7 +66,10 @@ export function holdPlace(
   column: Element,
   standIn?: (node: Element) => Element | null | undefined,
 ) {
-  return holdReadingPlace(column, standIn, mounted().flushMarginLayout);
+  const flush = Option.getOrUndefined(
+    Context.getOption(documentContextFor(document), MarginLayout),
+  );
+  return holdReadingPlace(column, standIn, flush);
 }
 // Hearing each move of the user's current location with its cause
 // (`onCurrentLocation`), following the primary pointer's press (`onPress`), and hearing

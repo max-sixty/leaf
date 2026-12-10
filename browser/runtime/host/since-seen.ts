@@ -59,10 +59,10 @@ import { documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { LIVE_ROOT, runtimeAtoms } from "../state/context.js";
 import {
-  onReadingInterrupted,
   readingIsContinuous,
+  watchReadingContinuity,
 } from "../base/reading-continuity.js";
-import { sessionIsActive } from "../transport/layer-client.js";
+import { onSessionActive, sessionIsActive } from "../transport/layer-client.js";
 import { whenDocumentPresented } from "../state/semantic-state.js";
 import { tabStore } from "../state/tab-store.js";
 import { notice } from "../transport/notifications.js";
@@ -193,13 +193,11 @@ export function createSinceSeen({
     }
   }
 
-  onReadingInterrupted(() => {
-    arriving = true;
+  watchReadingContinuity((continuous) => {
+    if (!continuous) arriving = true;
+    present();
   });
-  // Continuity, session activation, and focus return on document and window events
-  // rather than atoms; the state's readers are atoms, which the subscription follows.
-  document.addEventListener("lf-reading-continuity", present);
-  document.addEventListener("lf-session-active", present);
+  onSessionActive(present);
   addEventListener("focus", present);
   // Focus moving into a frame of this page blurs the window but keeps the user here,
   // which `hasFocus` answers once the move is done.

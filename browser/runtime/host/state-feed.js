@@ -22,7 +22,7 @@
    leave the candidate sequence unresolved; authored content stays readable while
    state-dependent controls remain unavailable. */
 
-import { Cause, Effect, Schedule, Schema } from "/vendor/effect-ui.js";
+import { Atom, Cause, Effect, Schedule, Schema } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { countTraffic } from "../transport/traffic.js";
 import { activityTransitionDue, tickClock } from "../state/presence.js";
@@ -42,12 +42,25 @@ import {
   heldReading,
   layerHeaders,
   admitResponse,
+  onSessionActive,
   reportCarried,
   sessionIsActive,
 } from "../transport/layer-client.js";
 
 
 
+
+const ticksAtom = Atom.make(0).pipe(Atom.keepAlive);
+
+export function onClockTick(listener            ) {
+  return documentRuntime.registry.subscribe(ticksAtom, () => {
+    try {
+      listener();
+    } catch (error) {
+      documentRuntime.reportDefect(error, "Clock listener failed");
+    }
+  });
+}
 
 class NewsLookError extends Schema.TaggedError
 
@@ -268,7 +281,7 @@ export function createStateFeed({
     // A repaint through a reading paint has already reported its own failure.
     await tickClock(reportCarried);
     if (stateApplying()) return;
-    document.dispatchEvent(new Event("lf-tick"));
+    documentRuntime.registry.update(ticksAtom, (n) => n + 1);
   }
 
   // What the page does with an answer that brought no state, and the server's `fault`
@@ -559,7 +572,7 @@ export function createStateFeed({
         .catch((error) => reportCarried(error, `return presentation failed`));
       listen();
     });
-    document.addEventListener("lf-session-active", listen);
+    onSessionActive(listen);
     // The ear opens after the first answer or startup fault. A successful read holds
     // a freshness token, so an unchanged page is not asked for twice; a failed read
     // releases its slot for recovery on the shared clock.

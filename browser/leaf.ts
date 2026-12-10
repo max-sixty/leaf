@@ -186,6 +186,7 @@ async function boot() {
   if (!attached) provideDocumentLayer(document, seatLayer);
 
   const app = mountApplication({ initialDocument, annotationRenderer });
+  provideDocumentLayer(document, app.layer);
   const {
     version,
     floatingPanel,

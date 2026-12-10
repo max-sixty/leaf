@@ -18,7 +18,7 @@ import turbohtml
 
 from leaf.base.files import latest_revision
 from leaf.base.findings import Rejected, note
-from leaf.records.markup_checks.markup import repair_errors
+from leaf.records.authored_checks.documents import message_static_stages
 from leaf.source.browser_judged import places_judged_widget
 from leaf.source.capture_refusals import ArtifactError
 from leaf.source.revision_artifact import capture_artifact
@@ -66,14 +66,18 @@ def message_check(page_dir: Path, kind: str, markup: str) -> None:
     places, and the message page holds none of the sections the page's threads are
     about, so a run over the log would read the version that placed each of those
     threads, to quote the element the thread is about (`thread.gone_element`)."""
-    if repair_errors(SourceDocument(markup, fragment=True)):
-        # Markup the HTML parser repairs, such as a widget a `<pre>` closed along
-        # with the paragraph Markdown drew around it, is the markup gate's to
-        # refuse, showing the HTML Markdown drew, where a run would report only
-        # the widget the repair emptied.
-        return
     layer = read_page_registry(page_dir)
     if layer is None:
+        return
+    fragment = SourceDocument(markup, fragment=True)
+    if any(
+        finding.refuses
+        for stage in message_static_stages(fragment, layer.registry)
+        for finding in stage
+    ):
+        # Markup the static gate already refuses is that gate's to report with its
+        # own drawn-HTML lines, where a browser run would report only the downstream
+        # failure in the widget.
         return
     document = message_page(markup)
     try:

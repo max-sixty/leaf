@@ -165,6 +165,7 @@ def served_reading(
     state = read_served_page(
         _fold(documents, events, registry=registry, presence=presence, data=data),
         view_revision=view_revision,
+        include_history=True,
     ).state
     sent = answer(state, held, FOLDED_PAGE)
     assert (error := served_state_error(sent, ("Reading", "Tail"))) is None, error

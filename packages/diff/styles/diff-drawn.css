@@ -324,6 +324,7 @@
     user-select: none;
   }
   span.lf-diff-line-number {
+    padding-inline: var(--lf-diff-head-inset) 1ch;
     background: transparent;
     color: var(--lf-code-muted);
   }
@@ -376,7 +377,7 @@
      background), because the rows pass underneath it.
      Screen only: paper has no scroll to pin against. And only where the view says the
      page's own scroller is the one underneath (`data-lf-pinned`) — a diff in a reply
-     scrolls in the panel's list rather than in the document. */
+     scrolls inside a faded thread transcript with a top jump button. */
   @media screen {
     :scope[data-lf-rendered] .lf-diff-body[data-lf-pinned] .lf-diff-file {
       --lf-diff-top-outer: var(--lf-top);

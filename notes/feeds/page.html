@@ -336,18 +336,20 @@ Pages authored rose 18% to 212. Median first reply held at about a minute.</pre>
               the harness, not to Leaf.
             </li>
             <li id="gap-wake">
-              <strong>The wake exists.</strong> A press on a page whose background job
-              has gone idle resumes that job with
-              <code>claude --bg --resume</code> (<code>resume_claude_code_job</code> in
-              <code>harnesses/claude_code.py</code>). Approving a card hours later
-              therefore already reaches the agent that wrote it, on Claude Code. Codex
-              and Pi have no equivalent.
+              <strong>The wake exists.</strong> A live session's watcher hands it a
+              press on every harness, and a session gone idle is woken: a Claude Code
+              background job resumes with <code>claude --bg --resume</code>,
+              Antigravity's Desktop App through <code>agentapi send-message</code>, and
+              the Codex desktop app starts or wakes the chat. Approving a card hours
+              later therefore already reaches the agent that wrote it, except in a
+              sandboxed Antigravity CLI session, which takes it at the user's next
+              prompt, or a Pi session that has ended.
             </li>
             <li id="gap-view">
               <strong>No cross-page list.</strong> All pages lists each live page's
               agent status: Working, Awaits, No session. Each page's row publishes
-              counts, On Me's among them, but none of On Me's items, and a page with no
-              running server drops out of the list.
+              counts and the names of On Me's rows, but no item's identity or controls,
+              and a page with no running server drops out of the list.
             </li>
           </ul>
         </section>
@@ -527,13 +529,15 @@ Pages authored rose 18% to 212. Median first reply held at about a minute.</pre>
               human-input queues.
             </li>
             <li id="ev-rows">
-              <code>server_rows.py</code>: a row is
-              <code>{title, session_cwd, activity, on_user, threads}</code>:
-              <code>activity.counts</code> counts updates the agent owes,
-              <code>on_user</code> the rows On Me holds and <code>threads</code> the
-              open and unread threads, with no item from On Me.
-              <code>presence.other_leaves</code> keeps only rows whose server is live
-              and whose page isn't closed.
+              <code>served_state/service.py</code>: a row is
+              <code
+                >{title, session_cwd, activity, on_user, on_user_names, threads}</code
+              >: <code>activity.counts</code> counts updates the agent owes,
+              <code>on_user</code> the rows On Me holds,
+              <code>on_user_names</code> their names in order and
+              <code>threads</code> the open and unread threads, with no item's identity
+              or controls. <code>presence.other_leaves</code> keeps only rows whose
+              server is live and whose page isn't closed.
             </li>
             <li id="ev-wake">
               <code>harnesses/claude_code.py</code>,

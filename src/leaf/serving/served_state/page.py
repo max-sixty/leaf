@@ -34,10 +34,13 @@ def read_served_page(
     publication: dict | None = None,
     source_error: str | None = None,
     view_revision: int | None = None,
+    include_history: bool = False,
 ) -> ServedPage:
     """The whole answer."""
     active = context.active
-    projected = project_browser_state(context, view_revision)
+    projected = project_browser_state(
+        context, view_revision, include_history=include_history
+    )
     browser, reading = projected if projected is not None else (None, None)
     work = context.work
     state = {

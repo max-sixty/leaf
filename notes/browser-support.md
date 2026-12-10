@@ -117,7 +117,7 @@ the new anchor on 2026-10-26, without a transition or `transitionrun` event;
 Chromium 153.0.8010.12 interpolated its position and width. Instant selection
 is an accepted visual difference: the selected label, panel, keyboard routes
 and nested strips remain usable. Recheck by opening `code-comparison` with
-`leaf-dev probe --firefox --motion no-preference`, selecting the adjacent tab
+`leaf-dev probe --browser firefox --motion no-preference`, selecting the adjacent tab
 with the pointer and inspecting `.lf-tab-selection` across animation frames.
 The Chromium behavior and interruption contract are covered by
 `test_pointer_tab_underline_moves_without_delaying_the_view` in
@@ -144,8 +144,8 @@ its padding changed, it lays the row out again and drops another card's shift,
 on 2026-10-26 in a plain grid with no Leaf code as well. A forced layout in the
 middle of the options render, between its insertions of key badges and marks,
 therefore left a card whose chips wrap a chip line or two below its neighbours on
-load, until a resize; `lf-options.js` reads computed style only when a surface
-shows an option's consequence for that reason. The test's `firefox_browser` case
+load, until a resize; `lf-options.ts` reads no layout while it renders for that
+reason. The test's `firefox_browser` case
 catches a render that splits the row's first layout again.
 
 ### A recomputed length less a percentage counts as a change in Chromium
@@ -202,10 +202,10 @@ Safari 26.1 on the iOS simulator answered the same way. Playwright Chromium
 on every element below the root and read it there, shadow trees included.
 
 So each highlight rule names the elements holding the words it paints: a
-suggestion's rules name its slot and every element in it (`browser/base.css`), a text
+suggestion's rules name its slot and every element in it (`browser/elements.css`), a text
 document's name its rows (`packages/default/styles/text-document.css`), and the comment
 marks name each element the runtime marks as holding marked words
-(`browser/runtime/lib/keeps.js`, `holdWords`). Slotted words
+(`browser/runtime/lib/keeps.ts`, `holdWords`). Slotted words
 are styled from their light parent: on 2026-11-14 a rule naming the host painted
 slotted words in all three Playwright engines, one naming the slot painted them only
 in Chromium, and one naming an element between the slot and the shadow root painted
@@ -330,7 +330,7 @@ Firefox 159.0 (build 1572) kept one set. Writes through the new set still reach 
 element (deleting the state stopped the match), so only reads go wrong: a write that
 skips a state `has` reports absent never deletes it, and in a floating panel's field
 `:state(more-above)` stayed on a one-line draft. Holding the set itself keeps it
-whole, so the text field holds it (`annotations/composing/text-field.js`, `#states`) and every
+whole, so the text field holds it (`annotations/composing/text-field.ts`, `#states`) and every
 read and write goes through that. An element that only adds and deletes needs no such
 hold.
 
@@ -342,7 +342,7 @@ garbage for a few event-loop turns, and compare `internals.states.has(name)` wit
 ### Font style in syntax highlights
 
 `lf-text-document` colours its source with CSS custom highlights
-(`packages/default/widgets/lf-text-document.js`, `RunColours`), and `::highlight()`
+(`packages/default/widgets/lf-text-document.ts`, `RunColours`), and `::highlight()`
 carries only properties that don't change layout (css-highlight-api-1), so a token keeps
 its theme colour but not its font style: a comment, italic in a code block, `lf-code`
 and a diff, stands upright in a text document. This is the specification, not an engine
@@ -355,7 +355,7 @@ rule setting it on a range of monospace text, read by eye or from a screenshot.
 
 ### Intrinsic block retirement motion
 
-`browser/runtime/dom/motion.js` (`foldBlock`) animates block retirement for a decided
+`browser/runtime/dom/motion.ts` (`foldBlock`) animates block retirement for a decided
 block suggestion with `calc-size()`. Where
 intrinsic-size interpolation is missing it folds from the block's measured pixel
 height, and where `display` can't be animated it keeps an already-retired slot
@@ -364,7 +364,7 @@ needed both on 2026-10-25 and folded the same curve as Chromium. On 2026-11-20
 Playwright Firefox 159.0 (build 1572) still lacked both `calc-size()` and
 `interpolate-size` (`CSS.supports`), while WebKit 27.2 (build 2388) reported
 both, so it takes the native path; its folds were not watched.
-lf-draft's return from its editor (`packages/default/widgets/lf-draft.js`)
+lf-draft's return from its editor (`packages/default/widgets/lf-draft.ts`)
 still needs `calc-size()`: its end height is known only after the close lays
 out, and reading it then would clamp a reader at the document foot. In Firefox
 it returns in one frame, an accepted visual difference.
@@ -385,9 +385,7 @@ the feature. WebKit implemented `interpolate-size`
 [supports](https://github.com/WebKit/standards-positions/issues/348) it.
 Recheck those bugs; when Firefox ships both, delete the fallback branch and the
 `display` hold. `test_a_decided_change_folds_away_rather_than_vanishing` in
-`tests/browser/widgets/test_suggestions.py` and
-`test_inline_retirement_is_resolved_before_its_pixels_finish` in
-`tests/journeys/threads/test_resolving.py` run in both engines.
+`tests/browser/widgets/test_suggestions.py` runs in both engines.
 
 ### Evidence disclosure motion
 
@@ -402,8 +400,8 @@ changing this enhancement.
 
 ### Browser dictation in comment boxes
 
-`browser/runtime/annotations/composing/dictation.js` offers dictation when
-`SpeechRecognition` or `webkitSpeechRecognition` exists. Browsers without it
+The comment box offers dictation when `SpeechRecognition` or
+`webkitSpeechRecognition` exists (`browser/runtime/annotations/composing/input.ts`). Browsers without it
 keep typing and Send. Interface availability does not establish microphone
 permission or access to the recognition service.
 On 2026-10-11, Chrome 155 began listening but synthetic microphone audio ended
@@ -415,7 +413,7 @@ Recheck with real speech in the affected browser.
 ### Find-in-page scrolling to folded content
 
 Widgets fold content with `hidden="until-found"`, which Leaf's own travel reveals
-too (`runtime/dom/widget-elements.js`, `reveal`). WebKit's reported gap is that finding a match reveals folded content without
+too (`runtime/dom/widget-elements.ts`, `reveal`). WebKit's reported gap is that finding a match reveals folded content without
 scrolling to the match. [WebKit 304174](https://webkit.org/b/304174) remained
 open when checked on 2026-10-22; this is published evidence, not a local Safari
 reproduction. Recheck native find-in-page on text inside a fold, such as a diff file
@@ -452,27 +450,6 @@ document in the first frame after the press. Recheck by deleting the rule's
 `content-visibility: visible` and running that arm: once it passes in Firefox, the
 rule can go.
 
-### Asking another widget to act before Safari 26.2
-
-Safari ships invoker commands and `CommandEvent` from 26.2, by caniuse's
-`wf-invoker-commands` data; current Chrome and Edge, and Firefox from 144, have both.
-In an earlier
-Safari, a drop, an arrow move or a destination tap on a board card that shows a
-question's pick asks the question nothing: `lf-board.js` (`#ask`) throws
-`CommandEvent is not defined`, the board lets go of the gesture, the card goes back to
-the column its question's pick names, and the page reports the error. An authored
-`<button commandfor command="--…">` does nothing there either. Everything else works:
-the card stands where the pick puts it and follows a pick made in the question, every
-other card moves as before, and the question takes picks from its own options.
-
-Leaf accepts the gap rather than shimming the command: a shim would be a second
-implementation of the platform's request, kept until Safari before 26.2 leaves use.
-On 2026-11-26 Playwright Chromium reproduced the failure with `CommandEvent` deleted,
-and the board took a later grab. The iOS simulator's Safari couldn't confirm it that
-day, since a board page never finished upgrading there on main either. Recheck with
-`uv run leaf-dev probe PAGE --browser ios` on a page with a shown card, reading
-`typeof CommandEvent`: once the simulator's Safari is 26.2 or later, the entry can go.
-
 ### A root's touch-action in Firefox
 
 Draw mode states `touch-action: pinch-zoom` on `html` and Capture area
@@ -507,8 +484,8 @@ attribute no rule reads.
 
 An opaque sample's sandbox isolates DOM and storage, but authored JavaScript's
 native focus and reveal calls can still move focus or scroll its containing
-page. Leaf contains its own placements through `browser/runtime/dom/focus.js`,
-`dom/keyboard/layer-stack.js`, `readings/landing-scroll.js` and `annotations/editor-view.js`; this is a
+page. Leaf contains its own placements through `browser/runtime/dom/focus.ts`,
+`dom/layer-stack.ts`, `readings/landing-scroll.ts` and `annotations/editor-view.ts`; this is a
 cooperative runtime contract, not a security boundary for authored scripts.
 Chrome 155 and Chromium 153.0.8010.12 allowed autonomous child focus transfers
 on 2026-10-09. On 2026-10-10, typing into an already focused offscreen native
@@ -518,7 +495,7 @@ child message handler; separately type into an offscreen focused child editor.
 
 ### Percentage scroll margins in Chromium
 
-What Leaf calls near the window (`browser/runtime/dom/geometry.js`, `nearObserver`), which
+What Leaf calls near the window (`browser/runtime/dom/geometry.ts`, `nearObserver`), which
 decides where anchored controls stand in layout and when a live sample's page starts
 (`whenNear`), is an IntersectionObserver with `rootMargin: "100%"` and a
 `scrollMargin` in pixels. A percentage there misreads in Chromium: on 2026-11-11, on a
@@ -539,7 +516,7 @@ Playwright WebKit 26.6 revealed an editor's selection written inside its
 `focus` event, before the platform finished its focus steps, although the focus
 call prevented scrolling, and the reveal crossed a sample's frame: on
 2026-10-25 the containing page scrolled 1,386px to a sample's editor. Chromium
-153 kept the page still. `LeafEditorView` in `browser/runtime/annotations/editor-view.js`
+153 kept the page still. `LeafEditorView` in `browser/runtime/annotations/editor-view.ts`
 writes the caret after native focus returns when its own `focus()` moved focus,
 and inside the focus event only for arrivals that bypass it, such as Tab;
 whether WebKit reveals those across a frame is unverified. Recheck
@@ -559,21 +536,21 @@ own; `user-select: all` selected the whole label at once. Chromium 156.0.8078.4
 and Firefox 157.0, build 1555, selected part of the label, a word and the
 paragraph. A drag beginning outside still extends into the button in all three.
 So a control whose label is the page's own words is a span with a role
-(`selectableOffer`, `browser/runtime/lib/controls.js`), and one with a
+(`selectableOffer`, `browser/runtime/lib/controls.ts`), and one with a
 button's role takes Enter and Space there (`ROLE_BUTTON_OFFER`),
 on a page with Leaf or without it. Recheck with that button and a double click
 on one of its words, reading `getSelection().toString()`.
 
 ### Sample document admission and native navigation
 
-`browser/runtime/host/sample.js` admits the initial document with a credentialless
+`browser/runtime/host/sample.ts` admits the initial document with a credentialless
 HEAD and the server's `Leaf-Document` header. The parent cannot inspect the
 opaque child's destination to prove it receives that same response or distinguish
 a failed reload from departure to a non-Leaf document. The native destination remains visible;
 Reset is the recovery route. The current contract is
 [Live samples](../skills/leaf/references/live-samples.md).
 
-Departure fault handling in `browser/runtime/prepaint.js` is checked in
+Departure fault handling in `browser/runtime/prepaint.ts` is checked in
 Chromium and Firefox; Safari's ordering of navigation and request cancellation
 remains unverified. A press during a slow navigation can report aborted loads
 before that navigation commits. Recheck canceled departure and slow navigation
@@ -595,11 +572,11 @@ Firefox renders such a frame anyway: on 2026-11-22, in Playwright's Firefox 159.
 opaque frame 300 px below the window ran 600 animation frames in 5 s, where Chromium
 159.0.8154.6 ran none. Leaf counts what a sample's page does after loading only while
 its frame shows, except that a block's page counts until it arrives or a deadline
-passes, since its arrival sets the frame's height (`browser/runtime/host/sample.js`), and
+passes, since its arrival sets the frame's height (`browser/runtime/host/sample.ts`), and
 `page check --render` scrolls each frame still waiting into view
 (`src/leaf/source/render_checks.py`, `start_near_work`). A sample the reader saw as it started
 holds the page's presentation, or the jump that showed it, only while they still see
-its frame (`browser/runtime/host/sample.js`). Recheck with
+its frame (`browser/runtime/host/sample.ts`). Recheck with
 `tests/journeys/startup/test_hosting.py`,
 `test_a_chart_in_a_sample_off_screen_waits_for_the_reader_and_a_check_shows_it`,
 whose first assertion fails once Chromium draws the chart out of view.
@@ -633,8 +610,9 @@ The frame-edge rules in `browser/base.css` traverse bare wrappers,
 skip generated apparatus and stop at declared rows. Native `margin-trim`
 cannot replace that behavior across the checked engines: on 2026-10-08,
 Chrome 155 trimmed block-flow margins but left flex and grid item margins;
-a generated child could prevent trimming the authored paragraph. Playwright
-Chromium 153.0.8010.12 and Firefox 155 did not accept the property.
+a generated child could prevent trimming the authored paragraph. On 2026-12-10
+Playwright Chromium 159.0.8154.6 and WebKit 27.2 accepted `margin-trim: block`;
+Firefox 159.0 did not.
 Recheck wrapper and row behavior, not just parser support, against
 `test_block_margins_follow_density_frames_and_the_column_on_one_page` and
 `test_a_row_at_a_frame_edge_holds_the_trim_by_declaring_it` in
@@ -722,7 +700,7 @@ column's properties non-inheriting and passing them down with `inherit`.
 
 ### State-preserving content reordering
 
-`browser/runtime/dom/dom-move.js` uses `moveBefore` for retained nodes within one
+`browser/runtime/dom/dom-move.ts` uses `moveBefore` for retained nodes within one
 composed root. In engines without it, ordinary insertion restores focus and
 caret but still blurs the descendant and reloads an iframe. Playwright WebKit
 26.6 lacked the API on 2026-10-10, and WebKit 27.2 (build 2388) still lacked it on
@@ -741,7 +719,7 @@ Recheck with a focused input moved into a hidden parent and back out.
 
 Chromium 158.0.8127.18 kept `:hover` on a node moved while the pointer was over
 it, and on the ancestors it left, on 2026-11-14. The comment box moves this way
-between a widget's outlet and its home (`annotations/composing/surface.js`, `seatFab` and
+between a widget's outlet and its home (`annotations/composing/surface.ts`, `seatFab` and
 `restoreFab`), so once the user has pointed at the box in an outlet and put it
 away, those nodes match `:hover` until the pointer crosses them again. The
 effect seen so far is in tooling: `leaf-dev probe` and `stills` wait for the
@@ -762,14 +740,14 @@ with a shadow root unloaded every iframe in that shadow tree, leaving it
 connected with a null `contentWindow`, even when the host had no children to
 remove; `textContent = ""` did the same when it had some. Removing each child
 with `remove()` kept the frames, as Chromium 153.0.8010.12 and Firefox 155.0
-did for all three. `shadowStage` (`browser/runtime/dom/shadow-stage.js`) removes a host's
+did for all three. `shadowStage` (`browser/runtime/dom/shadow-stage.ts`) removes a host's
 light children child by child, the one place a widget clears its host, since a thread
 outlet in a stage can hold a frame. Recheck with `test_a_diff_revision_leaves_a_line_thread_where_it_stands`
 in `tests/browser/widgets/test_diffs.py`.
 
 ### Area capture rendering
 
-`browser/runtime/host/page-image.js` reconstructs the DOM with SnapDOM.
+`browser/runtime/host/page-image.ts` reconstructs the DOM with SnapDOM.
 Accepted differences include text wrapping, native form controls and a live
 sample editor's missing placeholder text. Other cross-origin frames keep
 placeholders. SnapDOM's reported missing images produce an attachment notice,
@@ -784,7 +762,7 @@ installed engine. The anchored capture and live-sample journeys in
 
 ### Naming a shadow-tree box from the document
 
-`browser/runtime/dom/css-anchors.js` names boxes through document `::part()` rules.
+`browser/runtime/dom/css-anchors.ts` names boxes through document `::part()` rules.
 Boxes deeper than the first shadow tree anchor through their host: Playwright
 Firefox 155 failed to anchor through re-exported `exportparts` on 2026-10-14.
 WebKit 26.6 failed to resolve a typed `attr()` anchor name inside `::part()`, so
@@ -798,10 +776,10 @@ name read through `attr()` before lifting those limits.
 A thread card opened by a click keeps no ring in Firefox however the user then
 types, so nothing marks the card the thread keys act on. Playwright Chromium
 156.0.8078.4 matched `:focus-visible` on the clicked thread at the next key, Shift
-included; Playwright Firefox 157.0 never did, on 2026-11-02. `dom/focus.js`
+included; Playwright Firefox 157.0 never did, on 2026-11-02. `dom/focus.ts`
 (`visibleFocus`) follows the browser's answer, and the open card is the only thread
 keys reach; a key pressed after scrolling it away lets go of it
-(`panel/page-keys/controller.js`).
+(`panel/page-keys/controller.ts`).
 Recheck with a probe on
 `review-a-plan`: click the first margin marker, press Shift, and read whether the
 card's `.lf-page-thread` matches `:focus-visible`.
@@ -809,8 +787,8 @@ card's `.lf-page-thread` matches `:focus-visible`.
 ### A keyboard caret in Safari
 
 Safari has no caret browsing, so a keyboard user there can't put the caret on words
-that take no focus. `K` (`annotations/preview.js`, `here`) can't read at a caret there, and the
-keyboard can't select words to comment on (`browser.caret` in `panel/page-keys/page.js`).
+that take no focus. `K` (`annotations/preview.ts`, `here`) can't read at a caret there, and the
+keyboard can't select words to comment on (`browser.caret` in `panel/page-keys/page.ts`).
 Safari's Tab, as Playwright WebKit runs it, stops only at text fields and elements with
 their own `tabindex`, so Leaf's own keys move a keyboard user there: walks, Go-to and
 arrows in the panel's lists. A pointer and a finger's hold read every preview.
@@ -818,7 +796,7 @@ arrows in the panel's lists. A pointer and a finger's hold read every preview.
 These reach an age's clock time without a caret, the same in every engine:
 
 - An age an author wrote in the page takes a Go-to hint, which lands on it and shows
-  its time (`go-to-sequence.js`, `pageAges`). An age a widget wrote takes none, so
+  its time (`go-to-sequence.ts`, `pageAges`). An age a widget wrote takes none, so
   three in the examples have no keyboard route in Safari: the command hub's atlas
   tree and each of its workers' "Last heard", and the PR walkthrough's brief.
 - A row of Threads or of an On list, reached by arrows, names its age's time in the
@@ -843,7 +821,7 @@ in a paragraph's text, press F7 and then ArrowRight, and read whether
 ### A control's own arrows after focus leaves it in Chromium and WebKit
 
 A key pressed at a control the user has scrolled away from lets go of it first
-(`panel/page-keys/controller.js`), and Chromium and WebKit still apply a radio's, slider's
+(`panel/page-keys/controller.ts`), and Chromium and WebKit still apply a radio's, slider's
 or select's own arrows at the control the key was aimed at: a radio's ArrowDown
 checked the next radio and scrolled the page back to it, a slider's ArrowRight
 stepped its value, and a closed select's ArrowDown kept focus and scrolled the page
@@ -854,7 +832,7 @@ blurs the focused element, Playwright Chromium 159.0.8154.6 (build 1255) and Web
 27.2 (build 2388) each checked the next radio and left focus on it, stepped the
 slider, and left focus on the select, while Firefox 159.0 (build 1572) did none of
 these; that page didn't scroll the controls away first. The controller withholds
-those arrows in every engine (dom/focus-targets.js, `controlNavigationKeys`), so the arrow that
+those arrows in every engine (dom/focus-targets.ts, `controlNavigationKeys`), so the arrow that
 lets go scrolls nothing. Recheck on a plain page holding two radios of one name, the
 first checked and focused, whose capturing `keydown` listener on the document blurs
 the focused element: the gap is closed in an engine when ArrowDown leaves the first
@@ -862,13 +840,11 @@ radio checked there.
 
 ### A stuck sticky box bounces with the page
 
-Firefox on macOS bounced a sticky column with trackpad overscroll on
-2026-10-20, and the contents map's stuck track on 2026-11-26. The page-of-parts
-column uses fixed positioning in `browser/layouts.css` to stay still; other
-root-sticky boxes, the contents map's track among them, still bounce. Recheck with
-a native trackpad fling at the document's top and end; headless Playwright
-supplies no overscroll. If engines hold sticky boxes still, the column can return
-to sticky positioning.
+Firefox on macOS bounces a root-sticky box with trackpad overscroll (2026-10-20,
+2026-11-26). The contents map stands fixed (`packages/default/styles/toc.css`) and
+holds still; Layout's sticky boxes (`browser/layouts.css`) still bounce. Recheck with
+a native trackpad fling at the document's top and end; headless Playwright supplies
+no overscroll.
 
 ### An anchor inside an SVG foreignObject in Chromium
 
@@ -877,7 +853,7 @@ its `anchor()` fallback, so a key chip, aim, mark or margin row there stood at
 -9999px, off the window. Playwright Chromium 158.0.8127.18 (build 1254) did so
 on 2026-11-12; Firefox 159.0 (build 1572) and WebKit 27.2 (build 2388) placed
 the box on the element, and all three placed it on the drawing's `<svg>`.
-`anchorElement` in `browser/runtime/dom/css-anchors.js` anchors such an element
+`anchorElement` in `browser/runtime/dom/css-anchors.ts` anchors such an element
 through the drawing in every engine, as it does the drawing's own shapes, with
 the box's insets measured from the drawing. A scroller inside the drawing's HTML
 doesn't move the drawing, so a mark or composer against a target in it stays
@@ -899,11 +875,11 @@ bounding box. Firefox Nightly 160 reads it too, behind
 enabled in Nightly; bug 2059841 tracks enabling it in release, with no
 milestone, blocked on bugs 2055371, 2057633 and 2060883.
 
-`anchorBox` in `browser/runtime/dom/css-anchors.js` measures that laid-out box from
+`anchorBox` in `browser/runtime/dom/css-anchors.ts` measures that laid-out box from
 offsets wherever `anchorDropsTransforms()` finds the engine drops transforms, so
 pins, rows, key chips, the design label, floating cards and previews stand on a
 widened table (translated) and on a reveal.js slide (translated and scaled), and the
-block controls (`readInsets` in `browser/runtime/records/block-controls.js`) add the
+block controls (`readInsets` in `browser/runtime/records/block-controls.ts`) add the
 size difference to their far edges. An engine that keeps transforms, the
 Nightly pref included, fails that check, and none of this runs. Offsets are
 whole pixels, so a mark can stand up to a pixel off. The walk runs when a box is
@@ -961,9 +937,9 @@ entry and the reason in the stylesheet.
 On 2026-11-03, Playwright WebKit 27.2 (build 2370) sent a `scrollend` on each
 frame of a PageDown's or Space's animation, 12 for one PageDown, where Chromium
 156 and Firefox 157 send one as the scroll lands. So in WebKit one keypress makes
-a scroll sequence per frame (`dom/arrivals.js`, `watchScrollEnds`), and each reader
+a scroll sequence per frame (`dom/arrivals.ts`, `watchScrollEnds`), and each reader
 of a scroll's end runs on every frame of it. A Leaf step pressed during such a
-scroll waits for it to end (`dom/scrolling.js`, `afterBrowserScroll`), which in
+scroll waits for it to end (`dom/scrolling.ts`, `afterBrowserScroll`), which in
 WebKit is the first frame's end, so the step moves from where that frame left
 the page and the rest of the browser's move is lost, or the step is: Space and
 then `d` 40 ms later ended at 651 px, and PageDown and then `d` at 720, PageDown
@@ -975,7 +951,7 @@ means the gap has closed.
 
 ### Native reveal bounded to its scroller
 
-`scrollIntoView(node, {within})` in `browser/runtime/readings/landing-scroll.js` reveals
+`scrollIntoView(node, {within})` in `browser/runtime/readings/landing-scroll.ts` reveals
 an item without moving the containing page. On 2026-10-14, Playwright Firefox
 155's native `scrollIntoView({container: "nearest"})` also moved an outer
 scroller when a horizontal strip's edge extended just beyond its band.
@@ -1004,13 +980,13 @@ handler and an `overflow-anchor: none` animation cancelled in it, as Leaf's
 Leaf's cases passed 48 of 48 even under `--cpu-throttle 8`.
 
 In Leaf, PageDown pressed while a walk glides, `t` to a thread card or `m` to an
-obligation, lands the glide (dom/scrolling.js, `landForKey`) and leaves the key to
+obligation, lands the glide (dom/scrolling.ts, `landForKey`) and leaves the key to
 the browser. On that runner
 Chromium dropped the step in 3 to 10 of 108 such presses in each dispatch. The
 user's press is then ignored, and a second press steps as usual. Left as it is: the
 press must fall inside the glide's 140ms on a starved machine. A correction would
 mean Leaf stepping the page itself, and a script can't read the native step's
-distance (dom/scrolling.js header). The glide matrix in
+distance (dom/scrolling.ts header). The glide matrix in
 `tests/journeys/navigation/test_reading_place.py` reports a walk-then-PageDown case
 (`t` or `m`) in Chromium as an expected failure only once its other assertions pass,
 Leaf left the press unprevented, and the press left the page where the walk landed,
@@ -1051,14 +1027,14 @@ In Leaf the root drops its scroll padding while the user writes in a floating
 box (`base.css`, `data-lf-floating-editor`), so only a caret outside the window
 is revealed, and each key that lands in the same frame adds another reveal's
 scroll; #5417 accepted that overshoot. Tab pressed in the frame `t` sets off
-in lands the walk's glide first (dom/scrolling.js, `landForKey`), and Chromium then
+in lands the walk's glide first (dom/scrolling.ts, `landForKey`), and Chromium then
 reveals the thread card's next control where the card stood before the landing,
 scrolling the page on past where the walk leaves it; the glide matrix in
 `tests/journeys/navigation/test_reading_place.py` holds that case as known.
 Leaf's own readers ask where the glides land instead of reading an anchored box
-after a landing (readings/scroll-containers.js, `seenAhead`), and a reading of the whole
+after a landing (readings/scroll-containers.ts, `seenAhead`), and a reading of the whole
 scene, as a hint map's, waits until the rendering update after a script's scroll
-(dom/arrivals.js, `scrollDrawn`). Recheck the three calls in
+(dom/arrivals.ts, `scrollDrawn`). Recheck the three calls in
 Chromium; a 90px scroll means the gap has closed, and the matrix's known case
 then passes.
 
@@ -1077,8 +1053,8 @@ Playwright Chromium 159.0.8154.6 (build 1255) on 2026-11-21. Playwright Firefox
 takes an anchor from none, drops one, or changes only its insets.
 
 In Leaf it reaches a floating surface whose placement moves it from one
-anchor's plane to another's (floating.js), such as a thread card that an answer
-grows against a pane's foot. floating.js reads where an answer stands the box
+anchor's plane to another's (floating.ts), such as a thread card that an answer
+grows against a pane's foot. floating.ts reads where an answer stands the box
 from the answer (`clientBox`), not off the box. `tests/shift_watch.js` reads the
 box in an animation frame callback, where the offset shows. A CDP screencast of
 such a card showed no frame at the offset spot, so with no user-visible effect
@@ -1089,7 +1065,7 @@ callback means the gap has closed.
 
 Playwright Chromium 153.0.8010.12 rejected `overflow-clip-margin: calc(2px + 5px)`
 on 2026-10-26, leaving the computed margin `0px`, while Playwright Firefox accepted
-it. A text field's clip margin (`annotations/composing/text-field.js`, `.lf-field`)
+it. A text field's clip margin (`annotations/composing/text-field.ts`, `.lf-field`)
 therefore uses a plain `2px` length rather than a `calc(...)` expression. Recheck by
 setting the calc value on an element and reading
 `getComputedStyle(element).overflowClipMargin`; once it reads `7px`, `calc()` can be
@@ -1190,9 +1166,9 @@ stretch. On 2026-11-02, before a long text document's runs were sized to their l
 while `elementFromPoint` there found line 11,041, the box showed line 11,035 onwards
 with no comment mark, and the run was still skipped 1.5 s later. Setting the run
 `content-visibility: visible` drew line 11,000 where it was reported. So travel draws
-the box it lands in for the jump and releases it two frames later (`features/anchor-travel.js`,
+the box it lands in for the jump and releases it two frames later (`features/anchor-travel.ts`,
 `drawForLanding`), and the hit-test finds the line because its run is drawn. Runs are
-sized to the lines their rows fill (`lf-text-document.js`, `sizeRuns`), but long
+sized to the lines their rows fill (`lf-text-document.ts`, `sizeRuns`), but long
 tokens, which Firefox also breaks after a slash, fill more lines than that: with the
 run left skipped, a jump past them stopped 104 px short and a second scroll followed.
 `test_a_long_text_document_draws_the_lines_in_view_and_keeps_the_rest_whole` covers it
@@ -1228,7 +1204,7 @@ remembered size only while `contain-intrinsic-size` has `auto`, and removes it a
 ResizeObserver timing once `auto` is gone; no engine does either. On 2026-11-02 a long
 text document narrowed from 718 to 460 px after its last runs were drawn left End
 240 px short in Chromium, 1,700 px in Firefox and 1,834 px in WebKit. So when its line
-length changes, `lf-text-document.js` (`sizeRuns`) resolves each drawn, skipped run's
+length changes, `lf-text-document.ts` (`sizeRuns`) resolves each drawn, skipped run's
 style once as `hidden` without `auto`, then takes both back in the same task, and End
 and a drag to the bottom land in all three. The forgetting rests on that uniform but
 unspecified behaviour: should an engine keep the height through that resolution, or
@@ -1251,7 +1227,7 @@ rows after it count from 1, also once the box comes into view. The same move mad
 out of view, then each box's last row moved to the head of the next with `moveBefore`)
 drew no number on the moved row in the third box and numbered the rows after it from
 1; with `insertBefore`, every row read its line. A text document moves a row only onto
-the end of a run or into a run a split has just made (`lf-text-document.js`,
+the end of a run or into a run a split has just made (`lf-text-document.ts`,
 `regroup`). Recheck by running that reproduction: once the moved row reads its line
 number, a text document may move rows to a run's head again.
 
@@ -1269,7 +1245,7 @@ read unlocks. On 2026-11-16, 20,000 `div` rows in such a fold, shown again
 after `display: none`, took 20 ms of style and 46 ms of the layout the read forced in
 Chromium (a trace's `UpdateLayoutTree` and `Layout`), and 6.5 ms for the whole read
 with no Leaf sheets. Page search's first read inside a fold pays it for the
-whole fold (`readings/passage-search.js`, `searchableWords`). Leaf leaves it for now, since the
+whole fold (`readings/passage-search.ts`, `searchableWords`). Leaf leaves it for now, since the
 container gives a narrow column and a widget's `100cqi` the shell's width. Rewriting
 the two `lf-shell` size queries would cost less than giving up the container and may
 lift it in Chromium, though not in Firefox; it is untested on a Leaf page, where the
@@ -1294,18 +1270,23 @@ to 330 ms; 25 to 45 in Chromium), and 2.1 million when a page of 30 documents of
 
 Leaf keeps its own writes off the rows while a page loads: a listing states its slot
 restart from the first paint (`text-document.css`), and a closed tab's document draws
-after the page presents (`lf-text-document.js`, `drawLater`). Two restyles still reach
+after the page presents (`lf-text-document.ts`, `drawLater`). Two restyles still reach
 every row in Firefox. A newly started Firefox restyles every page on each
 `font-info-updated` in its first seconds, 1.4 s each on the page of 30 documents. And
 Gecko answers an insertion into an element whose children a `+`, `~` or
 `:nth-*(… of …)` selector has been matched against by restyling every later
-sibling's subtree. The frame-edge trims in `reading.css` are matched against every
-element, as are `.lf-inspection-body :is(h2, h3) + *` (`chrome.css`) and the reading
-theme's `.eyebrow + :is(h1, h2, h3)` against every heading, so a paragraph added at
-the top of `main` restyled the whole page: 280 to 310 ms over 97,000 rows, and 24 ms
-with the trims written as `:first-child` and `:last-child` and the two sibling rules
-taken out. The first is Firefox's to change. The eyebrow rules (`reading.css`) now end at an
-`hgroup` or a heading's place in it, and rewriting the others is open (#5194).
+sibling's subtree. Previously, unkeyed frame-edge trims in `rendered.css`,
+`.lf-inspection-body :is(h2, h3) + *` (`chrome.css`), and the reading theme's
+`.eyebrow + :is(h1, h2, h3)` matched broadly enough that a paragraph added at the top of
+`main` restyled the whole page: 280 to 310 ms over 97,000 rows, and 24 ms with the trims
+written as `:first-child` and `:last-child` and the two sibling rules taken out. The
+first is Firefox's to change. The eyebrow rules (`reading.css`) now end at an `hgroup`
+or a heading's place in it, and the frame-edge trims (`rendered.css`, `options.css`,
+`board.css`) now use `:first-child` and `:last-child` outside outlets, quiet-word hosts,
+and individual widget selectors (keeping `:nth-*(… of …)` out of `:is()` parents and
+off `[data-lf-rendered]` so Stylo's ancestor Bloom filter fast-rejects them on `main`
+and inside page-wrapping widgets); rewriting `.lf-inspection-body :is(h2, h3) + *`
+(`chrome.css`) remains open (#5194).
 
 To recheck, build a `pre` of 97,000 `div` rows in runs of 128 with
 `content-visibility: auto`, each row numbered by a `::before` counter, let it paint,
@@ -1326,7 +1307,7 @@ firing `beforematch`, and WebKit scrolls to it; Chromium 156 does none of this. 
 disclosure opened above it, landed it 471 px down in Firefox, at the offset the entry
 was left at, where Chromium landed it at 59. A closed tab was `hidden="until-found"`
 then; it is plain `hidden` now, which neither engine reveals, and Firefox still
-restores the offset. So `browser/runtime/records/history.js` places
+restores the offset. So `browser/runtime/records/history.ts` places
 the page before the browser applies the traversal, reading what is hidden before the
 browser reveals it. In the rendering update after the traversal's `popstate`
 (`traversalApplied`), it scrolls the first block on screen back to where its
@@ -1336,34 +1317,16 @@ and Firefox. To recheck, intercept a traversal with `scroll: "manual"`, scroll i
 handler, and read the offset after `popstate`; once Firefox keeps the handler's offset
 and neither engine reveals or scrolls to the target, that step can go.
 
-### Forward to a same-document entry names no destination in Playwright's Firefox
-
-In Playwright's Firefox 159.0 (build 1572, macOS), after Back from a same-document
-entry a followed fragment link added, `navigation.entries()` no longer lists that
-entry, and Forward to it fires a `traverse` navigate event whose `destination.key` is
-empty and `destination.index` is -1; once applied, `navigation.currentEntry` is null.
-Stock Firefox 160.0 (macOS) and Chromium 156 name the entry. Observed 2026-11-21 on
-the installed test engine, and 2026-11-22 in stock Firefox 160 through Marionette;
-disposition: no longer reproduces. On 2026-11-22 a probe of the same steps in build
-1572 (`leaf-dev probe --browser firefox`, a followed fragment link, Back, Forward)
-named Forward's destination, `key` set and `index` 1, and returned the record history
-wrote to it, and `browser/runtime/records/history.js` now reads an entry's record from
-`destination.getState()` rather than by key.
-`tests/browser/navigation/test_threads.py::test_back_and_forward_show_the_thread_each_entry_names`
-asserts focus after Forward in Chromium and Firefox. To recheck, follow a fragment
-link, go Back, and read `destination.key` and `destination.getState()` in Forward's
-`navigate` event.
-
 ### Firefox drops focus as it applies a same-document traversal
 
 Stock Firefox 160.0 (macOS) blurs the focused element, leaving focus on `body`, as it
 applies a same-document traversal, in the task that fires `popstate`, though Leaf
 intercepts the traversal with `focusReset: "manual"`. Leaf returns the user's place
-before the browser applies the traversal (`records/history.js`), so after Forward to a
+before the browser applies the traversal (`records/history.ts`), so after Forward to a
 followed link's target, focus was on `body` rather than on the target, and the next
 command started from the top of the page. Observed 2026-11-22 through Marionette;
 disposition: corrected, since Back and Forward are a path users take often:
-`records/history.js` puts focus back on the node the return placed it on once the traversal
+`records/history.ts` puts focus back on the node the return placed it on once the traversal
 has applied. To recheck, log `focusout` during Forward in stock Firefox: a
 `focusout` with no script on its stack just before `popstate` is the drop.
 
@@ -1375,7 +1338,7 @@ Chromium headless shell 156.0.8078.4, Firefox 157 and WebKit 27.2 all ship it. O
 2026-11-05 it answered correctly at a range's edges and inside a shadow tree passed in
 `shadowRoots`, which it needs in every engine. Two things keep a thread's passage
 marks from using it to say which mark the pointer is on
-(`browser/runtime/annotations/anchor-paint.js`, `markHit`):
+(`browser/runtime/annotations/anchor-paint.ts`, `markHit`):
 
 - Its cost grows with the ranges the page's highlights hold, every one of them read
   on each call. At the last of a paragraph's marks, one call took 20 µs at 32 and
@@ -1391,7 +1354,7 @@ So `markHit` takes the caret lookup's text node and offset, reads the one or two
 characters' boxes around the offset, and finds the marks covering that character in
 an index of the marks' live ranges, the ones the highlight paints. After a change to
 the page's words, anchor placement places again only the threads whose quotes the
-page's index of quotes says changed (readings/passages.js, `quotesChanged`), and the index reads
+page's index of quotes says changed (readings/passages.ts, `quotesChanged`), and the index reads
 again only those threads' ranges. Recheck by timing
 `highlightsFromPoint` over a mark on pages of 32 and 512 marks, and at a point under a
 covering box; once its cost holds still and every engine names nothing under a cover,
@@ -1435,7 +1398,7 @@ on a Leaf page the hint one does:
 </script>
 ```
 
-The preview (`browser/runtime/annotations/preview.js`, `open`) is one popover a warm switch hides
+The preview (`browser/runtime/annotations/preview.ts`, `open`) is one popover a warm switch hides
 and shows again by its next target in one task, so two targets with the same words in
 turn would stand the second preview by the first. Where a new source comes with the
 words the last one had, it moves the preview to the other side of a sibling, its
@@ -1466,7 +1429,7 @@ link previews (line 1849), sends a click when the touch ends, however long it wa
 2496–2502). Safari uses context menus, so its click after a long hold is UIKit's tap
 recognizer's to give, which WebKit sets no duration on.
 
-So a held finger reads a preview (`browser/runtime/annotations/preview.js`, the hold) at
+So a held finger reads a preview (`browser/runtime/annotations/preview.ts`, the hold) at
 `contextmenu` where the engine sends it, and after 500 ms, UIKit's default for a long
 press, where `GestureEvent` says the engine is WebKit, which exposes it in desktop
 Safari too, where only a touch starts a hold and no touch comes; the touch's end is
@@ -1474,7 +1437,7 @@ cancelled there as everywhere, which stops WebKit's own click. The cost: on iOS 
 held past 500 ms reads rather than presses whatever the user set in Touch
 Accommodations, which no page can read. To recheck, hold a finger on an element with a
 `contextmenu` listener in Safari on an iPhone or the simulator; once it logs, drop the
-timer and `holdsUntold` in `annotations/preview.js`.
+timer and `holdsUntold` in `annotations/preview.ts`.
 
 ### Two spellings of position-visibility
 
@@ -1548,7 +1511,7 @@ Firefox are both 163 or later, delete `drawsHiddenTopLayer`, its observer and th
 ### A stroked line's box in Chromium
 
 Leaf stands the ⌥ aim on a drawing's part only where the part's box has area
-(`placement` in `browser/runtime/readings/target-paint-geometry.js`, from `shownBox`).
+(`placement` in `browser/runtime/readings/target-paint-geometry.ts`, from `shownBox`).
 Chromium measures an SVG shape's box by its geometry alone, without its stroke, so a
 part drawn as one straight stroked line, such as a bar matplotlib draws with
 `ax.plot(…, lw=6)`, is 0px tall: on 2026-11-17, HeadlessChrome 158.0.8127.18
@@ -1568,7 +1531,7 @@ or not, with `true` or `plaintext-only`. On 2026-11-18, Playwright Firefox 159.0
 (Playwright 1.65.0) kept "abcd" after two Backspaces in such a host, and "ab" in the
 same host inside `body`; HeadlessChrome 158.0.8127.18 gave "ab" in both, and a
 `textarea` after `body` gave "ab" in both engines. A text field's box before
-CodeMirror loads (`annotations/composing/text-field.js`, `#rest`) is a textarea for this,
+CodeMirror loads (`annotations/composing/text-field.ts`, `#rest`) is a textarea for this,
 which edits the same way in every engine. CodeMirror deletes from the keyboard by its own commands, but
 `document.execCommand("delete")` on a selection in a loaded panel editor still
 returns false and deletes nothing in Firefox; standing the chrome inside `body`
@@ -1579,7 +1542,7 @@ pressing Backspace twice.
 ### Pretty line breaking in Firefox
 
 The reading face breaks a paragraph's lines with `text-wrap-style: pretty`
-(`browser/styles/components/reading.css`, `p`), so a paragraph doesn't end on one
+(`browser/styles/components/prose-face.css`, `p`), so a paragraph doesn't end on one
 word alone. Firefox doesn't accept the value and breaks greedily, as it did before,
 so a paragraph there can still end on one word. On
 2026-11-26 the installed Firefox 160.0.1 and Playwright Firefox 159.0 (build 1572)
@@ -1610,14 +1573,12 @@ sections: load 849.4 to 791.2 ms, reply 36.9 to 29.3 ms).
 
 `browser/runtime/stage-integration.ts` therefore inserts the shared theme as a `<style
 data-lf-gen="1">` sibling before each shadow stage's content, keeping `marksSheet` in
-`adoptedStyleSheets`, and `browser/runtime/effect-widget.ts` mounts shadow Effect UI
-widgets into a `<div style="display: contents">` sibling so Effect UI clears only its
-own container. `<style>` cascades before `adoptedStyleSheets`, so renderer-owned sheets
+`adoptedStyleSheets`. `<style>` cascades before `adoptedStyleSheets`, so renderer-owned sheets
 still cascade after the theme. Recheck by adopting one constructed `CSSStyleSheet` in
 `browser/runtime/stage-integration.ts` and running a bench page with many declared shadow
 stages — `uv run leaf-dev bench diffs --read cpu --sizes 64,256 --rounds 3 --base`: once load and interaction CPU
-no longer regress at 256 sections, `stage-integration.ts` can adopt one shared sheet again
-and shadow widgets can mount directly into `shadowRoot`.
+no longer regress at 256 sections, `stage-integration.ts` can adopt one shared sheet
+again.
 
 ### `text-decoration: line-through` on MathML in Firefox
 

@@ -46,7 +46,10 @@ another client makes. This one stays connected for a single start, so it reads p
 and answers none, which delays only another client's no-owner answer, and only while
 this one is connected. Whatever a later app changes before the start goes out, a frame
 that isn't a JSON object included, raises `DesktopUnavailable`, whose message the
-adapter logs as it queues the delivery instead.
+adapter logs as it queues the delivery instead. A version the router doesn't know reads
+as `no-client-found`, as a chat with no owner does, so a chat a window shows whose input
+arrives as queued messages is the sign to reread the method table in the app's
+`app.asar`, beside `thread-follower-start-turn`.
 
 Rejected: running the app on a server Leaf can also reach, through its
 `CODEX_APP_SERVER_WS_URL`, which `notes/codex-integration.md` weighs. It reaches every

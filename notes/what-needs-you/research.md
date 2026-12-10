@@ -2,8 +2,7 @@
 
 Research gathered 2026-09-29 behind the obligations, to-dos and On lists, whose contracts now
 live in `obligations.py`, `todos.py` and `served_state/queues.py`, and behind the plan outline
-(`plans.py`). It still informs the open TODO entries on when the agent asks before
-ending its own to-do and on independent jobs.
+(`plans.py`). It also informs the plan for independent jobs (`notes/threads.md`).
 
 ## Empirical: how threads and Asks are actually used (55 real pages, 169 threads, Jul–Sep 2026)
 
@@ -97,7 +96,7 @@ already flow to Asks. The seam between threads and Asks is the other gap.
 
 Implications:
 
-- Resolve must stop settling owed work, and a request's closing event cannot be tied to its thread: results land in version notes, sibling threads, and other sessions.
+- A request's closing event cannot be tied to its thread: results land in version notes, sibling threads, and other sessions, so Resolve can't be what settles owed work.
 - A promise must hand the turn to "agent owes work", never to the user.
 - Reading is a sound receipt for results and answers, not for anything that still asks the user something.
 - A prose answer needs a path to close its Ask; the agent asked the user to "press the Ask" three times.
@@ -110,8 +109,7 @@ Implications:
 1. **Three (or four) independent axes.** Whose move (turn / ball-in-court), what is owed to
    whom (commitment ledger), is it finished and who says so (closure), have I seen it
    (read). Gerrit keeps attention set ⟂ unresolved flag; Reviewable keeps "unreplied" ⟂
-   "resolved"; Zendesk Pending/On-hold (turn) ⟂ Solved/Closed (lifecycle). Leaf's Resolve
-   fuses closure + settles obligations + clears turn + hides — hence "agent forgets → lost".
+   "resolved"; Zendesk Pending/On-hold (turn) ⟂ Solved/Closed (lifecycle).
 2. **The performer reports, the customer closes.** Winograd/Flores conversation-for-action
    (request→promise→report completion→declare satisfaction), Camunda delegation
    (delegate `resolveTask` sends it back to owner for review; only owner `complete`s),
@@ -124,8 +122,7 @@ Implications:
    reply is where _review_ goes missing.
 4. **Named terminal outcomes; dismiss ≠ done.** WS-HumanTask: Completed / Exited ("no
    longer interested") / Obsolete (skipped); MCP elicitation: accept / decline / cancel
-   ("prompt again later"); ServiceNow "No longer required". Leaf's Resolve over "please also
-   do X" is a Withdraw nobody chose.
+   ("prompt again later"); ServiceNow "No longer required".
 5. **State derived from typed moves, not optional flags.** Linear derives session state from
    the _kind_ of the last agent activity (elicitation → awaitingInput, response → complete);
    Intercom Fin classifies on whether the last agent message was an answer or a question;

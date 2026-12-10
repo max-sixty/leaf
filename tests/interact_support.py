@@ -902,7 +902,9 @@ def route_answer_error(url: str, body: bytes) -> str | None:
 
 def page_state(d):
     events = events_model.read_events(d)
-    return served_page.read_served_page(read_page(d, events)).state
+    return served_page.read_served_page(
+        read_page(d, events), include_history=True
+    ).state
 
 
 def claim_page(page_dir: Path) -> None:

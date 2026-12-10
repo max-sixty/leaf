@@ -345,6 +345,41 @@ def test_a_messages_render_check_parses_none_of_the_pages_versions(
     assert captured == [0, 0]
 
 
+def test_message_check_skips_browser_for_static_body_errors(
+    tmp_path, initialized_page, monkeypatch
+):
+    """Markup the static message gate already refuses — a `<pre>` CommonMark split at a
+    blank line, a `<script type="text/plain">` data-widget body, or an invalid attribute
+    — is that gate's to report; `message_check` skips the browser run instead of waiting
+    on Chrome and reporting a downstream widget error."""
+    page_dir = initialized_page(tmp_path / "page", ("ui", "diff"))
+    ran = []
+    monkeypatch.setattr(
+        render_gate_command,
+        "browser_check",
+        lambda *args, **kwargs: ran.append((args, kwargs)),
+    )
+    split_pre = (
+        '<lf-diff id="split"><pre>\n'
+        "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1,3 +1,3 @@\n"
+        " first\n<p>-old<br />\n+new</p>\n</pre></lf-diff>"
+    )
+    script_body = (
+        '<lf-diff id="scripted"><script type="text/plain">\n'
+        "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-a\n+b\n"
+        "</script></lf-diff>"
+    )
+    bad_attr = (
+        '<lf-diff id="bad-attr" overflow="bogus"><pre>\n'
+        "diff --git a/a.py b/a.py\n--- a/a.py\n+++ a/a.py\n@@ -1 +1 @@\n-a\n+b\n"
+        "</pre></lf-diff>"
+    )
+    message_check(page_dir, "reply", split_pre)
+    message_check(page_dir, "reply", script_body)
+    message_check(page_dir, "reply", bad_attr)
+    assert ran == []
+
+
 def test_the_render_check_reads_the_desktop_in_the_last_reported_window(
     tmp_path, monkeypatch
 ):

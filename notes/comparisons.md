@@ -19,11 +19,11 @@ user decisions carry into later revisions unless explicitly retracted. These
 contracts live in [page-storage.md](../src/leaf/page-storage.md)
 and [extending-leaf.md](../skills/leaf/references/extending-leaf.md).
 
-Delivery belongs to the harness adapter. The owning
-[Claude Code](../skills/leaf/references/harnesses.md#claude-code) and
-[Codex](../skills/leaf/references/harnesses.md#codex) contracts define queued input,
-idle wakeup and replies; a tool or panel being available does not establish the
-whole route. Serving, authentication, lifetimes and offline export belong to
+Delivery belongs to each harness's watcher
+([Session lifetime, "Watchers"](../src/leaf/session-lifetime.md#watchers));
+[harnesses.md](../skills/leaf/references/harnesses.md) holds the agent's side for
+Claude Code, Codex, Antigravity and Pi. A tool or panel being available does not
+establish the whole route. Serving, authentication, lifetimes and offline export belong to
 [serving-pages.md](../skills/leaf/references/serving-pages.md).
 
 ## Interaction lessons for Leaf, 2026-12-09
@@ -101,8 +101,8 @@ that subscribed; whether the client queues it, adds it to the context or starts
 a turn is the client's choice. Its client matrix lists neither Claude Code nor
 Codex. Codex 0.166 added `codex queue --resume`;
 [#4736](https://github.com/max-sixty/leaf/issues/4736) weighed it for Leaf, whose
-adapter starts an idle Codex Desktop chat directly and falls back to the queue
-and a deep-link wake. Agent Autoloop lets the agent process exit while a question
+adapter starts a turn in a Codex Desktop chat a window has opened, and otherwise
+falls back to the queue and a deep-link wake. Agent Autoloop lets the agent process exit while a question
 waits and resumes the same session with the answer.
 
 **Typed words.** Plannotator, Sfora and OpenBot now keep unsent words across
@@ -111,7 +111,7 @@ reply back until an agent has received it. These match the guarantee SOUL.md
 states for typed words. lavish-axi still keeps them in one tab only.
 
 **Locality.** Local evidence and tools in reach do not make the model faster.
-The [October 22 reply study](user-feedback-responsiveness.md#a-small-page-changes-reply)
+The [October 22 reply study](leaf-run-sessions.md#where-reply-time-goes)
 measured 19.4 s on average from comment to reply in three Codex trials, nearly
 all of it in the model.
 
@@ -523,7 +523,7 @@ counted on its own sidebar tab.
 
 Leaf's anchor carries the same `quote`, `prefix` and `suffix`, but matches the quote
 exactly ([events.md](../src/leaf/events.md), "Anchors"; `findQuote` in
-`browser/runtime/readings/passages.js`). It takes the occurrence whose context matches
+`browser/runtime/readings/quote-search.ts`). It takes the occurrence whose context matches
 exactly, or the quote's only occurrence. A thread on repeated text with no deciding
 context, or on words a revision rewrote, stands on its section, and a revision that
 drops the section detaches it. Approximate matching suits Hypothesis, where a page changes
@@ -697,13 +697,9 @@ surface must actually be available in the user's host.
 - **An application serving many users.** Leaf accompanies the user's existing
   task; application frameworks provide deployment and an application-owned
   agent runtime.
-- **General hosted team collaboration.** leaf.page does persist canonical page
-  records and matching responses outside its containers before acknowledging
-  writes ([storage owner](../worker/leaf_website/storage.py)). A deploy keeps
-  accepted records until the page protocol or the store's format changes; its
-  limits are browser identity and the continuity of a running turn. The [website design](../docs/website.html) and
-  [Worker contract](../worker/README.md#saved-state-and-capacity) define that
-  trial boundary; they do not supply team accounts or co-editing.
+- **General hosted team collaboration.** leaf.page keeps one visitor's pages across
+  deploys but has no team accounts or co-editing
+  ([website design](../docs/website.html), **Private sessions**).
 - **Direct document editing.** A Leaf user comments or uses authored controls;
   unrestricted editing calls for an editor. A one-off answer or a finished
   deck can likewise be simpler in its native surface when no local review or
@@ -826,7 +822,10 @@ Status of earlier leads on 2026-12-09:
 - [HumanLayer](https://github.com/humanlayer/humanlayer) went Apache-2.0 on October
   23 and [is joining Factory](https://www.humanlayer.dev/blog/humanlayer-joins-factory)
   (November 4); its cloud takes no new organizations.
-  [Agent Inbox](https://github.com/langchain-ai/agent-inbox) is archived.
+  [Agent Inbox](https://github.com/langchain-ai/agent-inbox), LangChain's queue of
+  agent interrupts to accept, edit, respond to or ignore, is archived.
+- affectUI (React components for AI products): its Pro license bars porting source
+  into Leaf, and on 2026-10-20 the maintainer declined its suggestion keys and tray.
 - [Paseo](https://github.com/getpaseo/paseo)
   [v0.20.0](https://github.com/getpaseo/paseo/releases/tag/v0.20.0) (December 7)
   lets plugins embed an agent's chat and render sandboxed agent-written HTML with
@@ -856,63 +855,3 @@ Status of earlier leads on 2026-12-09:
 The [generative UI index](https://github.com/narrowin/awesome-generative-ui) and
 [coding-agent index](https://github.com/bradAGI/awesome-cli-coding-agents) remain
 search leads rather than evaluated integration candidates.
-
-## Explainer animation
-
-Read on 2026-08-29 from documentation and published packages. This is a separate
-package-design lead, not evidence that an animation dependency is ready to adopt.
-
-| Project                                                    | Authoring model observed                                                                                                                     | Relevance to Leaf                                                                                                                                                       |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Remotion](https://www.remotion.dev/)                      | React components evaluated by frame, with a Studio and render pipeline; first-party [agent skills](https://www.remotion.dev/docs/ai/skills). | Standalone branded video, captions and mixed media.                                                                                                                     |
-| [Manim Community](https://docs.manim.community/en/stable/) | Python mathematical scenes rendered to video.                                                                                                | Standalone mathematical and algorithmic explanations.                                                                                                                   |
-| [Markdy](https://markdy.com/docs/)                         | Browser nodes, groups, flows and beats, with layout and edge routing.                                                                        | An animated-diagram authoring reference. On the read date, `@markdy/cli@1.1.1` could not install because `@markdy/compat` was missing from npm; retest before adoption. |
-| [Elucim](https://elucim.com/)                              | JSON or YAML scenes with SVG and mathematical primitives, timelines and state machines.                                                      | A browser explanation model to evaluate on a real authored example.                                                                                                     |
-
-The useful common idea is separating semantic states from motion between them.
-A Leaf package experiment can test that model without first building video export,
-autoplay policy, or a broad animation framework.
-
-## affectUI
-
-Read on 2026-10-15, with catalog counts refreshed October 23, from the [site](https://www.affectui.com/), its
-[`llms.txt`](https://www.affectui.com/llms.txt), the
-[license](https://www.affectui.com/license) and the free items'
-[repository](https://github.com/flohoeller/affectui). affectUI listed 119
-React 19 items for AI products, each one `.tsx` file whose styles sit in a CSS string,
-installed through the shadcn CLI or an MCP server. 40 items were MIT; the other 79
-were Pro, a one-time purchase of their source. Pro's license excluded a public
-repository and "a page builder, design tool or similar product for others", which
-rules out porting Pro source into Leaf. Every Pro item's live preview, keyboard map
-and motion notes were public.
-
-The CSS ports without React: folds animate `grid-template-rows` from `1fr` to `0fr`,
-one easing, `cubic-bezier(0.22, 1, 0.36, 1)`, runs throughout and is nearly the
-floating panel's, and each item honors `prefers-reduced-motion`. Colors are hex
-values per component rather than shared tokens.
-
-Patterns Leaf lacked on the read date:
-
-- **A plan drawn as a plan.** Agent Plan keeps a run's steps in order in one card,
-  done ones ticked and the current one timed, under "Running · 1 of 5". Leaf has
-  since drawn the agent's plan (`leaf task plan`) in the floating panel, disclosed
-  from its progress at the foot of On <agent>, each goal with its steps done and each
-  step's state in place (#3195). Tool Call
-  Card has no Leaf counterpart: tool calls belong to the harness's transcript.
-- **Answering in a list row.** Agent Inbox and Decision Inbox put Approve and Reject
-  in each row, with status and a live clock on the agent's rows. Leaf's floating
-  panel's On view already answers inline.
-- **Keys and stepping for suggestions.** Inline Diff binds Y and N at the current
-  change, steps between changes, and offers Reject all beside Accept all.
-- **A tray container.** A white card inside a gray tray, with status and actions on
-  the tray and key hints inside the buttons ("Deny Esc").
-- **Motion references** for the floating panel's motion pass: Number Ticker for
-  counts and Blur Crossfade for content swaps.
-
-Two of its behaviors conflict with Leaf's guarantees. An answered row confirms and
-then folds away, carrying the next row under the pointer, where Leaf keeps an
-answered item in place until its view closes. And toasts stack in a corner, where
-Leaf's notices take the status line's seat.
-
-On 2026-10-20 the user decided Leaf takes nothing further from affectUI: neither the
-suggestion keys nor the tray, and no Pro purchase.

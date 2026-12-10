@@ -258,6 +258,7 @@ class PageStateService:
                 publication=self.publication,
                 source_error=source_error,
                 view_revision=view_revision,
+                include_history=True,
             ).state
             state = {
                 "layer": served_page.served_layer_identity(context, view_revision),

@@ -325,6 +325,7 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
     if path == "/api/news":
         return news_route(endpoint)
     if path == "/api/pages":
+        endpoint.housekeeping = True
         return endpoint.json_body(endpoint.source.other_pages())
     if path == "/api/drafts":
         return endpoint.json_body(endpoint.source.drafts())
@@ -520,6 +521,7 @@ def write_draft_route(endpoint: RouteEndpoint) -> Response:
 
 
 def observe_user_view_route(endpoint: RouteEndpoint) -> Response:
+    endpoint.housekeeping = True
     # Captured render previews are instruments, not the user's reading.
     if not endpoint.source.writable:
         return endpoint.content(204, "text/plain", b"")
@@ -538,6 +540,7 @@ def observe_user_view_route(endpoint: RouteEndpoint) -> Response:
 
 
 def record_interactions(endpoint: RouteEndpoint) -> Response:
+    endpoint.housekeeping = True
     try:
         batch = admit_batch(endpoint.posted)
     except ValueError as error:

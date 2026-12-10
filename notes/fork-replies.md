@@ -1,24 +1,11 @@
-# Answering thread messages from a fork
+# Forks of a Claude Code session
 
-The goal, the user's on 2026-10-31: when the user asks a question or continues a
-thread, and the answer needs no tool calls, the reply arrives fast enough that they
-stay in the thread, whether the agent's session is idle or busy. Today the median
-first reply takes 17 s when the session is idle and 21 s when it is busy, and the real
-answer 48 s and 100 s ([waits on real pages](leaf-run-sessions.md#waits-on-real-pages)).
-
-On main, `src/leaf/agents/forks.py` holds the rules of the working line a fork posts beside
-the session's delivery of a thread message, and `hooks/claude-code.ts`
-makes the fork Leaf's Python asks for (`src/leaf/agents/carrier.py`). How it works' Forks tab (`docs/how-it-works.html`)
-explains what is built. This note holds the research behind it: what Claude Code lets
-a hooks module fork, measured, and how well the fork judges what to answer. The main thread is the session's own
-conversation, as against the forks and subagents made from it.
-
-On 2026-11-05 the user took answering out of this fork. A `$.model.fork` fork can't
-call tools, so it now posts only the agent's working line, while the session gets each
-message as it gets any input, and the message reads On it once the line stands. The
-session decides who does the work, and spawns a subagent that answers in the thread
-where the work can run beside its own (`src/leaf/agents/forks.py`'s header says why the
-session, not Leaf, decides). The measurements below are of the fork that answered.
+The research behind Leaf's forks of the user's Claude Code session: what Claude Code
+lets a hooks module fork, measured, and how the line fork does on real pages.
+`src/leaf/agents/forks.py` holds the line fork's rules, `src/leaf/agents/carrier.py`
+the forks' shared helpers, and How it works' Forks tab (`docs/how-it-works.html`)
+explains the design. The main thread is the session's own conversation, as against the
+forks and subagents made from it.
 
 ## What a hooks module can fork
 
@@ -71,24 +58,16 @@ reported the row and treated its question as answered.
 
 ## Costs and limits
 
-- From send to reply, on recorded thread messages (below): under the shipped prompt
-  a median 12 s for a reply and 6 s for a hand-over; the first prompt's replies took
-  17 s. Most of it is output, a median 829 tokens, 77% of them thinking at the
-  session's xhigh effort. Short side answers of 200–300 tokens took 4.5–6 s (above).
-  Reading the context from cache or writing it cold changed the time little. The
-  follower's look and two `leaf` processes add 0.12–0.62 s each under load
-  ([Leaf's share](user-feedback-responsiveness.md#a-small-page-changes-reply)).
+- A fork's time follows its output, most of it thinking at the session's effort.
+  Short side answers of 200–300 tokens took 4.5–6 s (above). Reading the context from
+  cache or writing it cold changed the time little. The follower's look and two `leaf`
+  processes add 0.12–0.62 s each under load
+  ([Leaf's process overhead](leaf-run-sessions.md#what-each-surface-lets-leaf-control)).
 - While the main thread's cache entry lives, each fork reads the context from it and
   pays the main thread's last request uncached, 14–19k tokens in the runs above.
-- A handed-over message reaches the main thread one fork decision later. An idle
-  session wakes that much later; a busy one notices only if a tool boundary falls
-  inside that wait.
-- The fork answers from the main thread's last request, with the same model, and
-  has no tools. A forked subagent (`$.agent.spawn`) could also answer questions
-  that need a look at files, with its writes denied at `tool.call`, and would keep
-  a transcript the main thread could be pointed at.
 - Claude Code only. The Leaf side is harness-neutral: Pi's extension could resend
-  its session (`turn_end_check.py`). A local Codex task offers Leaf no way to fork it.
+  its session (#6547). A Codex `thread/fork` read only 0–27% of the conversation from
+  cache on its first turn, so Leaf runs no forks in Codex (#6547).
 - `$.model.fork` has nothing to fork in a new process until the main thread's first
   request, and after `/clear` (its doc comment). After a compaction it resends the
   compacted conversation, and after Claude Code's away summary the conversation as it
@@ -97,99 +76,22 @@ reported the row and treated its question as answered.
   gh-needs-me, session `cfdfabd1`, 19 November). A forked subagent starts from the
   transcript instead, so it would cover a new process.
 
-## How well the fork judges
-
-Thread messages replayed at the moment each arrived: a copy of the session's transcript
-cut there, resumed under `claude -p` with every tool denied, given the prompt
-`forks.line_prompt` builds from the page log cut at the message. Each case was
-labelled from what the session did next before any fork ran. The first set holds 25
-messages from 15 sessions (Oct 20–30), 15 idle and 10 mid-turn; the fresh set 15 from
-15 other sessions (mostly Oct 10–19), 9 idle and 6 mid-turn. By those labels only 8 of
-the 40 were answerable from the conversation alone, though the fork rightly answered
-several more whose answer the conversation already held, where the session looked
-anyway.
-
-| Prompt and cases                      | Answered right | Answered wrong | Handed over right | Handed over, could have answered |
-| ------------------------------------- | -------------- | -------------- | ----------------- | -------------------------------- |
-| first wording, first set (25)         | 10             | 4              | 10                | 1                                |
-| shipped wording, first set (15 rerun) | 6              | 0              | 6                 | 3                                |
-| shipped wording, fresh set (15)       | 7              | 1              | 7                 | 0                                |
-
-No reply promised work. The first wording's four wrong answers:
-
-- Three worked an answer out instead of finding it: the rule "answer only when the
-  conversation holds everything the answer needs" let the fork count quoted code,
-  page text and its own earlier explanations as everything, and state inferences as
-  facts. One invented that CI finds Chrome through `CHROME_BIN`; one said a theme
-  reached the panel only partly where the session checked and found it reached both;
-  one swapped the pointer and touch figures for a card's controls.
-- One explained a decision the user had just made on the page's open ask. A reply
-  settles the thread and a settled message wakes no idle session, so the decision
-  would have gone unrecorded.
-
-The shipped wording hands over when the fork would have to work the answer out for a
-case the session never looked at, and when the user answers or decides something the
-session asked. It was written after those four and rerun on 15 of the first set, so
-that row is in-sample; it costs three hand-overs the session would have answered from
-its conversation. The fresh set is out of sample: one wrong answer in eight replies
-(95% interval about 0.3–53%), so the replays show the wording isn't unsafe without
-pinning its error rate down. That wrong answer repeated a survey's claim in the
-conversation ("notes aren't deleted when their design lands"), which the session then
-checked against git history and found mostly false; a clause handing over "when the
-user questions a claim the conversation makes" would have caught it and the earlier
-theme case, and is untested.
-
-Under the shipped wording a reply took a median 12 s on the fresh set (5–18 s) and a
-hand-over 6 s (4–10 s). Every replay wrote the context cold. The replays cost $126.
-
-The replay differs from a live fork: it resumes a transcript copy rather than resending
-the session's exact last request, without plugins, MCP servers or hooks, writes the
-whole context cold, rebuilds page data from today's page directory, and assumes xhigh
-effort. Each case ran once, and one agent labelled and scored them all. The scripts and
-per-case records are in `~/.tmp/leaf.forked-replies/replay/` on the machine that ran
-them.
-
 ## Forks on real pages
 
-From 1 to 5 November, 58 thread messages on 26 pages (`leaf-dev logs response-times`, whose
-`fork_*` and `delivered` rows read this). Forks ran on 40: they answered 6, with the
-agent's first words a median 10.6 s after sending; handed 27 to the session, a median
-3.2 s after sending; and failed on 7. The session's own first words on those 27 came a
-median 35 s after sending, 140 s at p90, and the thread showed nothing from the agent
-until then. The session opened 26 of them with a line, and each time the fork's reason
-(`why` in its `fork_outcome` record) had already named the same work, such as "needs a
-new survey of real pages' event counts" against the session's "Surveying real pages'
-log lengths and growth".
+From 1 to 5 November, forks ran on 40 of 58 thread messages on 26 pages
+(`leaf-dev logs response-times`, whose `fork_*` and `delivered` rows read this) and
+failed on 7. All 7 failures were `nothing-to-fork`, which Claude Code 2.1.318 returns
+when it holds no main-thread request to resend. Each came after the session had sent
+none for 1.8 to 23 hours, and after one of these since its last: a compaction (3),
+Claude Code's away summary (2), or a restart of Claude Code (1 shown by a version
+change, 1 presumed). A fork after 5.9 idle hours with none of them succeeded.
 
-All 7 failures were `nothing-to-fork`, which Claude Code 2.1.318 returns when it holds
-no main-thread request to resend. Each came after the session had sent none for 1.8 to
-23 hours, and after one of these since its last: a compaction (3), Claude Code's away
-summary (2), or a restart of Claude Code (1 shown by a version change, 1 presumed). A
-fork after 5.9 idle hours with none of them succeeded. Each of those sessions was idle,
-so the hand-over's nudge woke it in about 2 s, and a failure cost only the answer a fork
-might have given.
-
-From 6 to 9 November, under the fork that only writes the line, 19 thread messages on
-5 pages: 9 got the line, the 7 of them `logs response-times` times a median 2.4 s after
-sending (1.9–5.3 s); 1 failed `nothing-to-fork`; 1 got an answer from a session still
-running the module it started with on 4 November; and 8, all on one session, got no
-line. That session's pages follower had run since 4 November from its worktree's
-checkout, which moved past two protocol bumps (41 to 42 on 5 November, 43 on 8
-November), while the session's hooks ran the checkout's newer Leaf, which reads the
-follower's lane lease, written at 41, as no one's (`leases.lease_speaks_here`; checked
-on 9 November). Twice the follower, still at 41, kept a message back and listed it, and
-the fork's step, under the newer Leaf, found it not kept back and asked no fork, so its
-bound ran out with no line ("no answer within 30 s"). One came while the session ran a 70 s
-foreground poll, and the user saw the agent's first words after 64 s. Nothing recorded
-why the other 6 had no fork. The follower now ends once the session's hooks would run
-another Leaf than its own, and the module starts it again (`hooks.cmd_pages`); the
-page now notes where a follower runs (`follower`) and each fork Leaf asks for
-(`fork_asked`), which `leaf-dev logs timeline` reads.
+From 6 to 9 November, the line fork's lines that `logs response-times` times went in a
+median 2.4 s after sending (1.9–5.3 s, 7 lines).
 
 A message no fork answered reads Delivered until the session's first model call ends, a
 median 14 s and 41 s at p90. In 12 of 14 idle sessions that call posted the one-line
 reply `conversation-loop.md` asks for first, so the wait is the thinking before it:
 0.5–6k output tokens at xhigh, about 95 a second. On a busy session a message first
 waits for the next tool boundary, a median 16 s and 99 s at p90; the longest were
-foreground commands (a `sleep 280`, benchmark scripts). The hold made 6 of 26 busy
-hand-overs miss a boundary, adding 42 s across all of them.
+foreground commands (a `sleep 280`, benchmark scripts).

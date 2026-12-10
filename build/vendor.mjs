@@ -129,7 +129,7 @@ const bindTo = (filter, target) => ({
  * Leaf's edits to CodeMirror, which every bundle holding CodeMirror's core applies:
  * the runtime's, for its composers, and the file editor's own.
  */
-const codemirrorAdaptations = [
+const codemirrorAdaptations = (fullViewport = false) => [
   // The view's wrapping estimates must refresh when the content width changes.
   // CodeMirror compares the width with the previous measure's, so a composer that
   // widens by less than a character per measure never refreshes them, leaving the
@@ -158,8 +158,8 @@ const codemirrorAdaptations = [
   // CodeMirror 6.44.2.
   {
     file: /@codemirror\/view\/dist\/index\.js$/,
-    edit: (source) =>
-      seam(
+    edit: (source) => {
+      let edited = seam(
         seam(
           source,
           "Math.abs(contentWidth - oldContentWidth) > oracle.charWidth",
@@ -175,7 +175,33 @@ const codemirrorAdaptations = [
             }
             cur = cur.assignedSlot || cur.parentNode;`,
         "CodeMirror scroll walk",
-      ),
+      );
+      // The runtime's editor draws the whole document. A draft's editor stands in the
+      // page's flow in place of a body the page drew whole. CodeMirror, which has no
+      // option for this, draws only the lines near the window and stands an estimated
+      // height in for the rest, so opening a draft scrolled past its top would move the
+      // words on screen by the estimate's error. The file editor's bundle keeps
+      // CodeMirror's viewport for the long files it scrolls in a box of its own.
+      // CodeMirror 6.44.2.
+      if (fullViewport)
+        edited = seam(
+          seam(
+            seam(
+              edited,
+              "    getViewport(bias, scrollTarget) {",
+              "    getViewport(bias, scrollTarget) {\n        return new Viewport(0, this.state.doc.length);",
+              "CodeMirror full viewport",
+            ),
+            "    viewportIsAppropriate({ from, to }, bias = 0) {",
+            "    viewportIsAppropriate({ from, to }, bias = 0) {\n        return from == 0 && to == this.state.doc.length;",
+            "CodeMirror full viewport check",
+          ),
+          "    ensureLineGaps(current, mayMeasure) {",
+          "    ensureLineGaps(current, mayMeasure) {\n        return [];",
+          "CodeMirror full viewport line gaps",
+        );
+      return edited;
+    },
   },
   // CodeMirror's style-mod provider expands its selectors and mounts its sheets,
   // and has no cascade-layer option. Wrap each module's rules once generated, so
@@ -672,7 +698,7 @@ const bundles = {
     banner: {
       js: `/*! CodeMirror ${version("@codemirror/view")} — MIT — https://codemirror.net */`,
     },
-    adapt: codemirrorAdaptations,
+    adapt: codemirrorAdaptations(true),
   }),
 
   // The file editor's own CodeMirror: the core the runtime's bundle holds, with the
@@ -688,7 +714,7 @@ const bundles = {
     banner: {
       js: `/*! CodeMirror ${version("@codemirror/view")} — MIT — https://codemirror.net */`,
     },
-    adapt: codemirrorAdaptations,
+    adapt: codemirrorAdaptations(false),
   }),
 
   // The browser's anchored-positioning primitive. Floating UI's DOM package leaves

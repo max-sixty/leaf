@@ -31,8 +31,7 @@
    the rule names both. It outranks the idiom's rules at any weight (idioms.css), and
    weighs less than the frame's edge trims (rendered.css), so they still take a first
    or last list's margin. */
-:where(.lf-ui) dl.lf-facts,
-:where(.lf-popover) dl.lf-facts {
+:where(.lf-ui dl.lf-facts, .lf-popover dl.lf-facts) {
   margin-block: 10px;
 }
 :where(.lf-ui) dl.lf-facts dt,

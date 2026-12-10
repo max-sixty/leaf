@@ -130,3 +130,39 @@ test("a refused reading leaves its messages' widgets unfound, and an adopted one
   }
   await showing;
 });
+
+test("concurrent state admissions serialize and release the permit on failure", async () => {
+  const events = [];
+  const gate = Promise.withResolvers();
+  let calls = 0;
+  const serialized = createStateApplication({
+    prepareActivation: async (state) => {
+      const id = ++calls;
+      return {
+        revision: state.active.revision,
+        activates: () => true,
+        install: async () => {
+          events.push(`start:${id}`);
+          if (id === 1) {
+            await gate.promise;
+            events.push(`fail:${id}`);
+            throw new Error("install failed");
+          }
+          events.push(`done:${id}`);
+          return null;
+        },
+      };
+    },
+    accountPending: () => {},
+  });
+
+  const first = serialized.receiveState(reading());
+  const second = serialized.receiveState(reading());
+  await settle();
+  assert.deepEqual(events, ["start:1"]);
+
+  gate.resolve();
+  await assert.rejects(first, /install failed/);
+  await second;
+  assert.deepEqual(events, ["start:1", "fail:1", "start:2", "done:2"]);
+});

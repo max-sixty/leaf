@@ -12,6 +12,7 @@
    mechanical landing. After adoption, the draw, optional interface installation and the
    canonical document proof all finish before that landing; declining stale focus never
    retracts accepted truth. */
+import { Effect, Semaphore } from "/vendor/effect-ui.js";
 import {
   applicationState,
   whenDocumentPresented,
@@ -25,7 +26,7 @@ import { countTraffic } from "../transport/traffic.js";
 import { holdUserPlace } from "../readings/user-place.js";
 import { observeServerNow } from "../state/presence.js";
 import { announce, gesture, notice } from "../transport/notifications.js";
-import { markStateApplied, settlePageInterface } from "../readings/presentation.js";
+import { markStateApplied, announcePageInterface } from "../readings/presentation.js";
 import {
   loadMessageMarkdown,
   authoredChange,
@@ -74,25 +75,22 @@ export function createStateApplication({
   // Whether an adopted reading is still being presented, which Undo's key reads through
   // `get`, so the key follows it as the presentation ends.
   const stateApplying = createStateAtom(false);
-  let admission = Promise.resolve();
+  const admission = Semaphore.makeUnsafe(1);
   // Every answer handed in through any door, a state read or a gesture's POST, while
   // it is still being prepared or applied. Until one is adopted or dropped,
   // `runtime.state` is the state before it, so whoever asks what the page already
   // has asks `stateInHand`.
   const inHand = new Set                ();
 
-  async function runSerialized   (operation                      ) {
-    const prior = admission;
-    const { promise, resolve: release }                             =
-      Promise.withResolvers();
-    admission = promise;
-    await prior;
-    try {
-      return await operation();
-    } finally {
-      release();
-    }
-  }
+  const runSerialized =    (operation                  )             =>
+    Effect.runPromise(
+      admission.withPermit(
+        Effect.tryPromise({
+          try: operation,
+          catch: (error) => error,
+        }),
+      ),
+    );
 
   async function receiveState(state                ) {
     inHand.add(state);
@@ -233,12 +231,12 @@ export function createStateApplication({
       stateApplying.set(true);
       try {
         if (installed) await installed.draw();
-        // Optional interface preparation joins imports and installation, without
-        // pretending to be a semantic renderer. Adoption already claimed every document
-        // region for this epoch, and thread widgets joining the document reopen the
-        // ones they change. Waiting for that proof is what replaces naming the renderers
-        // and the order they run in.
-        if (installed) await settlePageInterface();
+        // Page scripts and widgets rebind to the installed revision when
+        // `lf-page-interface` fires. Adoption already claimed every document region for
+        // this epoch, and thread widgets joining the document reopen the ones they
+        // change, so waiting for the document's presentation replaces naming the
+        // renderers and the order they run in.
+        if (installed) announcePageInterface();
         await whenDocumentPresented();
         // Version-owned mechanical landing follows proof and reports its own failures;
         // it cannot turn accepted truth into a refusal or strand proved receipts.

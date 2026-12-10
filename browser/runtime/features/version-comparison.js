@@ -31,6 +31,7 @@
  * over splicing the old words into the live blocks, which moves the text under
  * a press and cannot show a block the hunk took out, and over two columns.
  */
+import { Effect, Schema } from "/vendor/effect-ui.js";
 import { diffArrays } from "/vendor/jsdiff.esm.js";
 import { inChrome } from "../base/ui-marks.js";
 import { queryAllUnder } from "../dom/shadow.js";
@@ -189,22 +190,43 @@ function diffBlocks(root         )                      {
   );
 }
 
+export class VersionLoadError extends Schema.TaggedError
+
+
+ ()("VersionLoadError", {
+  message: Schema.String,
+  cause: Schema.optional(Schema.Unknown),
+}) {}
+
 /** What a comparison folds of one revision at a log boundary, as `/api/view` answers it:
  * its document projection. */
-async function baseReading(
+function baseReading(
   baseRevision        ,
   throughSeq        ,
-)                            {
-  const params = new URLSearchParams({
-    revision: String(baseRevision),
-    through_seq: String(throughSeq),
+)                                                                   {
+  const failed = (cause          ) =>
+    new VersionLoadError({
+      message: `couldn't project revision r${baseRevision}`,
+      cause,
+    });
+  return Effect.gen(function* () {
+    const params = new URLSearchParams({
+      revision: String(baseRevision),
+      through_seq: String(throughSeq),
+    });
+    const res = yield* Effect.tryPromise({
+      try: (signal) => fetch(pageUrl(`api/view?${params}`), { signal }),
+      catch: failed,
+    });
+    // The reading is another revision's, so only its server is held to this document's.
+    if (!admitReading(res))
+      return yield* new LayerRefused({ message: "Leaf changed while comparing" });
+    if (!res.ok) return yield* failed();
+    return yield* Effect.tryPromise({
+      try: () => res.json()                             ,
+      catch: failed,
+    });
   });
-  const res = await fetch(pageUrl(`api/view?${params}`));
-  // The reading is another revision's, so only its server is held to this document's.
-  if (!admitReading(res))
-    throw new LayerRefused({ message: "Leaf changed while comparing" });
-  if (!res.ok) throw new Error(`couldn't project revision r${baseRevision}`);
-  return await res.json();
 }
 
 // The longest run of `after` that keeps the order `before` gave the same units:
@@ -805,29 +827,36 @@ export function diffWith(
 }
 
 // A base's document and the server's projection of it at the log this tab has applied,
-// which `diffWith` reads. Null once `wanted` says a later press made it moot.
-export async function loadBase(
+// which `diffWith` reads. Interrupting the fiber aborts any in-flight fetches.
+export function loadBase(
   base                ,
-  wanted               ,
-  fetchDocument                                    ,
+  fetchDocument                                                            ,
 ) {
-  const documentRequest = fetchDocument(base.url);
-  while (true) {
-    const throughSeq = runtime.lastEventSeq;
-    if (throughSeq === null)
-      throw new Error("A comparison requires an accepted log reading");
-    const [doc, { document: baseDocument }] = await Promise.all([
-      documentRequest,
-      baseReading(base.revision, throughSeq),
-    ]);
-    if (!wanted()) return null;
-    if (runtime.lastEventSeq !== throughSeq) continue;
+  const noReading = () =>
+    new VersionLoadError({ message: "A comparison requires an accepted log reading" });
+  return Effect.gen(function* () {
+    let throughSeq = runtime.lastEventSeq;
+    if (throughSeq === null) return yield* noReading();
+    const [doc, initialView] = yield* Effect.all(
+      [fetchDocument(base.url), baseReading(base.revision, throughSeq)],
+      { concurrency: 2 },
+    );
+    let baseDocument = initialView.document;
+    while (runtime.lastEventSeq !== throughSeq) {
+      throughSeq = runtime.lastEventSeq;
+      if (throughSeq === null) return yield* noReading();
+      ({ document: baseDocument } = yield* baseReading(base.revision, throughSeq));
+    }
     // Typed authored state reads the source, which formatting leaves alone: it formats
     // a copy (`paintedSource`), with the renderer loaded here.
     const baseAuthored = stageAuthoredStates(doc);
-    await loadDeclaredMarkdown(pageDocument(doc));
+    yield* Effect.tryPromise({
+      try: () => loadDeclaredMarkdown(pageDocument(doc)),
+      catch: (cause) =>
+        new VersionLoadError({ message: `couldn't load ${base.name}`, cause }),
+    });
     return { doc, baseDocument, baseAuthored };
-  }
+  });
 }
 
 // ---------- what a change replaced ----------

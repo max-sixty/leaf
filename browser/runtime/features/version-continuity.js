@@ -1243,7 +1243,7 @@ export function createVersionContinuity({
         // The comparison the handoff carried, chosen as the document arrived, unless
         // the user has chosen another since.
         if (handoff?.comparison && selectedBase() === handoff.comparison)
-          void showComparison(handoff.comparison);
+          showComparison(handoff.comparison);
       });
     return {
       arrival,

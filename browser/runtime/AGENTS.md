@@ -85,27 +85,23 @@ browser returns to the server's state.
 
 A value only one component reads and writes lives in that component's `model`, drawn
 under a key that changes when the value should reset, as the menu's head keeps the line
-counts it first measured (`MenuStatus`, `panel/menu-view.ts`). A value of Leaf's own
-that several components read, or a presenter or another caller outside them, is read
-through a selector of the state or, where none covers it, held in a state atom
-(`base/state-atom.js`), and a value derived from those is computed where it is read. A
-reader of such a value takes `get`, and a reading made once passes it `readAtom`, so a
-reader has one name for both. Code that
-changes such a value publishes the state or sets the atom and calls no renderer. Code
-that needs the DOM a change leads to waits on the presentation promises
-`state/semantic-state.js` gives, and decides no renderer's order. A fact the browser
-holds, such as the selection or a field's caret, is kept in no atom: a reading asks the
-DOM for it after reading its invalidation through `get` (`base/state-atom.js`,
-"Invalidations"), so a press reads it as it stands.
+counts it first measured (`MenuStatus`, `panel/menu-view.ts`). A value several components
+or owners read is a selection of `applicationState` (`selectPart`) or an Effect Atom, and
+a value derived from those is an atom that reads them through `get` (`Atom.make((get) =>
+…)`, with `Atom.family` for one atom per key). Read such a value inside the component or
+atom that draws or derives from it; `readAtom`, a one-time read outside both, stays only
+in owners that `../../notes/effect-ui-transition.md` retires. Code that changes such a
+value publishes the state or sets the atom and calls no renderer, and work that needs the
+DOM the change leads to runs in a component as `../AGENTS.md`, "Renderers", says.
 
 Focus, scroll position, selection, open disclosures, a drag and layout stay out of the
-log and live on their DOM node, so code that replaces a node carries them to its
-replacement by the key the replacement uses. A revision draws its source in the
-page's tree, which keeps each node whose key the revision keeps (`records/leaf-root.js`),
-and `records/carry.js` carries what an element with an authored id holds where the
-revision replaces the element. Delay the revision
-only for a gesture in progress that has no value to carry, such as an open composer
-(`features/version.js`).
+log and out of atoms and live on their DOM node; a reading that follows one reads its
+invalidation through `get` (`base/state-atom.ts`, "Invalidations"). Code that replaces a
+node carries them to its replacement by the key the replacement uses. A revision draws
+its source in the page's tree, which keeps each node whose key the revision keeps
+(`records/leaf-root.js`), and `records/carry.js` carries what an element with an authored
+id holds where the revision replaces the element. Delay the revision only for a gesture
+in progress that has no value to carry, such as an open composer (`features/version.js`).
 
 State kept for one press, open view or connection lives in one record that starts and
 ends with it (`pressRecords` in `dom/press.js` for a press), one record per phase where
@@ -148,13 +144,6 @@ path. Code outside the page waits on `pageReadiness`, through `wait_until_ready`
 Python, rather than combining the readiness stamps itself.
 
 ## Working on the runtime
-
-An Effect UI view draws a change a microtask after the call that asked for it, so code
-that reads what a draw leaves waits on that draw's promise (`readings/effect-root.ts`).
-A view's owner reads state through selections (`selectPart`) that return exactly what the
-view draws and passes their answers as props, so the view draws again only when an
-answer changes; a Mount that runs a writer which reads state runs it again from a
-subscription to what the writer reads.
 
 A runtime or bundled widget module is TypeScript (`../../build/AGENTS.md` says how one
 is compiled and served). Checks:

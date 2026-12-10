@@ -8,13 +8,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { indexSourceById, walkSource } from "/runtime/readings/authored-tree.js";
 import {
   PAGE_OUTPUT_SCOPE,
   registerWidgetMeta,
   setSourceIndex,
-  widgetMeta,
+  widgetMetaAtom,
 } from "/runtime/state/widget-output.js";
 import { stageAuthoredStates } from "/runtime/records/projection/authored.js";
 import { stageWidgetDescriptors } from "/runtime/records/widget-descriptors.js";
@@ -66,7 +67,9 @@ registerWidgetMeta("lf-test-words", {
   },
 });
 await import("../../packages/default/widgets/lf-options.js");
-const { answered } = /** @type {{ answered: Function }} */ (widgetMeta("lf-options"));
+const { answered } = /** @type {{ answered: Function }} */ (
+  readAtom(widgetMetaAtom("lf-options"))
+);
 
 const MARKUP =
   '<lf-options id="one"><lf-option id="a" selected>A</lf-option>' +

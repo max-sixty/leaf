@@ -437,8 +437,7 @@ function hearReading({ store, version, drafts }: DraftsReading) {
 // server also sends on the words waiting for it.
 export function hearDrafts({ store, version }: DraftsNews) {
   writeWaiting();
-  if (draftsReadHandle.active || (store === heard.store && version <= heard.version))
-    return;
+  if (store === heard.store && version <= heard.version) return;
   if (version === 0) return hearReading({ store, version, drafts: {} });
   readDrafts();
 }
@@ -467,7 +466,7 @@ function readDrafts() {
 // out wait behind it, the latest in place of any that waited before them, so a
 // keystroke costs this document a map write and the server a request for each answer
 // it gives. An exported page has no server, so its drafts last as long as its tab.
-const writing = new Map<string, DraftRecord>();
+const writing = new Set<string>();
 /** @param expect the generations the write may replace, null for none */
 async function postDraft(
   context: string,
@@ -506,7 +505,7 @@ function writeDraft(ctx: string) {
         const copy = draftCache.get(ctx);
         if (!copy || copy.durable || offlineInteractive) return;
         const sent = copy.record;
-        writing.set(ctx, sent);
+        writing.add(ctx);
         draftCache.set(ctx, { ...copy, ours: new Set([...copy.ours, sent.attempt]) });
         const answer = yield* Effect.tryPromise((signal) =>
           postDraft(ctx, [copy.stored], sent, false, signal),

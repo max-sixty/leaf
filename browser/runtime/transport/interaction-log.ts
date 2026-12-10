@@ -3,7 +3,7 @@
    Every observation is bounded; oversized content records an omission. Rows carry
    the document's monotonic clock and visibility. A session names
    one document lifetime, so only rows in that session share a browser clock. */
-import { Effect, Schema } from "/vendor/effect-ui.js";
+import { Effect, Schedule, Schema } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { TEXT_BOX } from "../dom/control-selectors.js";
 import { DELIVERY, PAGE_ROOT } from "../state/context.js";
@@ -199,11 +199,10 @@ function schedule() {
   if (url === null || !queue.length) return;
   flushHandle.run(
     Effect.gen(function* () {
-      let delay = 250;
       while (queue.length > 0) {
-        yield* Effect.sleep(delay);
+        yield* Effect.sleep(250);
         if (!queue.length) break;
-        delay = yield* flushOnce(url);
+        yield* flushOnce(url).pipe(Effect.retry(Schedule.spaced(2000)), Effect.ignore);
       }
     }),
     { onlyIfMissing: true },
@@ -288,9 +287,10 @@ function post(
   });
 }
 
-const flushOnce = (destination: string): Effect.Effect<number> =>
+const flushOnce = (destination: string): Effect.Effect<void, unknown> =>
   Effect.suspend(() => {
     const { count, body } = batch(0, 100_000);
+    if (!count) return Effect.void;
     inFlightCount = count;
     return Effect.gen(function* () {
       // Tied to the document: if the page leaves first, the closeout sends the oldest
@@ -306,14 +306,12 @@ const flushOnce = (destination: string): Effect.Effect<number> =>
           `Leaf interaction log rejected ${count} records: ${response.status}`,
         );
         queue.splice(0, count);
-        return 250;
+        return;
       }
       if (!response.ok)
         return yield* new InteractionPostError({ status: response.status });
       queue.splice(0, count);
-      return 250;
     }).pipe(
-      Effect.orElseSucceed(() => 2000),
       Effect.ensuring(
         Effect.sync(() => {
           inFlightCount = 0;

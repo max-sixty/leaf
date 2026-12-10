@@ -540,18 +540,15 @@ export function retains(
 
 // ---------- the page root ----------
 
-
-
-
-
-let page              = null;
+let pageTree                                      = null;
 const EMPTY_SOURCE                        = sealed([]);
 export const pageSourceAtom = Atom.make                       (EMPTY_SOURCE).pipe(
   Atom.keepAlive,
 );
 
 /** The current page's live `SourceNode[]` tree (one-shot read). */
-export const currentPageSource = ()                        => page?.nodes ?? [];
+export const currentPageSource = ()                        =>
+  documentRuntime.registry.get(pageSourceAtom);
 
 /** The current page's live `SourceNode[]` tree, read reactively through `get`. */
 export const readPageSource = (get          )                        =>
@@ -561,8 +558,7 @@ export const readPageSource = (get          )                        =>
 export function mountPage(nodes                       ) {
   setSourceIndex(PAGE_OUTPUT_SCOPE, indexSourceById(nodes));
   documentRuntime.registry.set(pageSourceAtom, nodes);
-  const tree = mountTree(document.body, nodes, () => reloadAt(new URL(location.href)));
-  page = { tree, nodes };
+  pageTree = mountTree(document.body, nodes, () => reloadAt(new URL(location.href)));
 }
 
 /** The tree a revision to `nextNodes` draws, and whether drawing it keeps an element the
@@ -570,8 +566,8 @@ export function mountPage(nodes                       ) {
  *  markup inside one whose source node is unchanged; `reviseSource` keeps a prior key
  *  only beneath kept ancestors. */
 export function planRevision(nextNodes                       , roots       ) {
-  if (!page) throw new Error("leaf: the page's root stands nowhere");
-  const nodes = reviseSource(page.nodes, nextNodes, roots);
+  if (!pageTree) throw new Error("leaf: the page's root stands nowhere");
+  const nodes = reviseSource(currentPageSource(), nextNodes, roots);
   const kept = new Set               ();
   const keys = new Set         ();
   const visit = (list                       ) => {
@@ -600,15 +596,14 @@ export function planRevision(nextNodes                       , roots       ) {
 /** Draw a planned revision's tree on the live page and resolve once Effect UI commits
  *  and `document:revision` presents. */
 export async function revisePage(nodes                       ) {
-  if (!page) throw new Error("leaf: the page's root stands nowhere");
-  const current = page;
+  if (!pageTree) throw new Error("leaf: the page's root stands nowhere");
+  const tree = pageTree;
   const region = attachApplicationPresentation("document:revision");
   try {
     const ticket = region.present();
-    current.nodes = nodes;
     setSourceIndex(PAGE_OUTPUT_SCOPE, indexSourceById(nodes));
     documentRuntime.registry.set(pageSourceAtom, nodes);
-    current.tree.revise(nodes);
+    tree.revise(nodes);
     await afterDraw(() => {});
     ticket.resolve(undefined);
     await ticket.ready;

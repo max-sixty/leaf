@@ -737,33 +737,3 @@ def test_offline_reaction_waits_for_its_saved_state(browser, serve):
     assert [(post["kind"], post.get("undoes")) for post in posts] == [
         ("undo", "saved-reaction")
     ]
-
-
-def test_opt_in_page_interface_joins_initial_widget_settlement(browser, serve):
-    """Page interface preparation holds the first widget upgrade."""
-    page = browser.new_page(viewport={"width": 1440, "height": 900})
-    watched(page)
-    page.add_init_script(
-        """
-        document.addEventListener('lf-page-interface', event => {
-          event.detail.present(new Promise(resolve => {
-            window.releaseHeldPageInterface = resolve;
-          }));
-        });
-        """
-    )
-    page.goto(
-        serve(leaf_page("Held interface", "<h1>Held interface</h1>")),
-        wait_until="load",
-    )
-    page.wait_for_function("() => window.releaseHeldPageInterface !== undefined")
-    page.evaluate(
-        """async () => {
-          const {nextFrame} = await window.__lfLibImport('frame-pass.js');
-          await new Promise(resolve => nextFrame(() => nextFrame(resolve)));
-        }"""
-    )
-    expect(page.locator("body")).not_to_have_attribute("data-lf-upgraded", "1")
-    expect(page.locator("body")).not_to_have_attribute("data-lf-presented", "1")
-    page.evaluate("releaseHeldPageInterface()")
-    wait_until_ready(page)

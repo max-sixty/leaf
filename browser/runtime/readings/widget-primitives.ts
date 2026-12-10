@@ -1,7 +1,6 @@
 /* Widget primitives shared by `effect-widget.ts` (the public widget API) and
    `host/widget-seat.ts` (Leaf's `Seat`). */
 import {
-  Atom,
   Cause,
   Command as UiCommand,
   Component,
@@ -14,7 +13,6 @@ import {
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { invalidate, invalidation } from "../base/state-atom.js";
 import { contents, strictRef } from "../lib/effect-helpers.js";
 import { describeFailure } from "../lib/exception.js";
 import { drawSource, SourceNodes, type SourceNode } from "./authored-tree.js";
@@ -243,7 +241,3 @@ export function wrapSeatedBox(tag: string, Inner: Component.Mountable.Any) {
 }
 
 export type SeatedBoxComponent = ReturnType<typeof wrapSeatedBox>;
-
-const metaVersions = Atom.family((_tag: string) => invalidation());
-export const metaVersion = (tag: string) => metaVersions(tag);
-export const invalidateMetaVersion = (tag: string) => invalidate(metaVersions(tag));

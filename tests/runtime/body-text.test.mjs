@@ -298,7 +298,8 @@ test("Markdown body readings share file dialect, safe destinations and native st
 
 test("a draft's answer reads its words as its body draws them, as a file", async () => {
   const { loadMarkdown, paintMarkdown } = await import("/runtime/lib/markdown.js");
-  const { widgetMeta } = await import("/runtime/state/widget-output.js");
+  const { readAtom } = await import("/runtime/base/state-atom.js");
+  const { widgetMetaAtom } = await import("/runtime/state/widget-output.js");
   assert.equal(await loadMarkdown(), true);
   await import("../../packages/default/widgets/lf-draft.js");
   const source = "Title\n=====\n\nRun:\n\n    make";
@@ -307,7 +308,7 @@ test("a draft's answer reads its words as its body draws them, as a file", async
   const collapsed = (text) => text.replace(/\s+/g, " ").trim();
   assert.equal(collapsed(body.textContent), "Title Run: make");
   assert.equal(
-    collapsed(widgetMeta("lf-draft").answerWords(source)),
+    collapsed(readAtom(widgetMetaAtom("lf-draft")).answerWords(source)),
     collapsed(body.textContent),
   );
 });

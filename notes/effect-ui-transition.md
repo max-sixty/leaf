@@ -116,7 +116,8 @@ making new exports "other growth" under `AGENTS.md`, "Growing the package interf
   that typed `Layer` (replacing `Announce`'s `CustomEvent`) so its `Command.Service`
   layers stop calling `mounted()`; replace the `runtime` getter facade beside
   `runtimeAtoms` (`state/context.ts`), custom registries, internal `CustomEvent` buses,
-  and manual WeakMap caches (`application.ts`, `state/tab-store.ts`) with
+  and manual WeakMap caches (`application.ts`, `state/tab-store.ts`, plus
+  `records/drafts.ts`'s per-draft `writing` set) with
   `Atom.family`/`Atom.map`/`PubSub`/`Context.Service`. Some owners depend on each other
   in both directions (the overlay takes an open-thread action and hands its thread
   preview back to destinations, `application.ts`), so start with one complete interaction
@@ -140,21 +141,6 @@ making new exports "other growth" under `AGENTS.md`, "Growing the package interf
   the `Source` node while keeping the `Seat` (so key by scoped id, not by node);
   readings that anchor on words a widget drew; and author or third-party mutation of the
   page (`readings/passages.ts`, `margin-layout.ts`), which the DOM really decides.
-- **Transport fibers, timers, cancellation, and typed errors** (`host/delivery.ts`,
-  `host/state-feed.ts`, `host/live-leaves.ts`, `features/version.ts`,
-  `transport/layer-client.ts`, `transport/notifications.ts`,
-  `transport/interaction-log.ts`, `records/drafts.ts`, `host/since-seen.ts`,
-  `host/sample.ts`, `leaf.ts`): replace uncleaned `setInterval` (`state-feed.ts`), raw
-  `setTimeout` timers, manual `Effect.sleep` retries and string `"retry"` errors, manual
-  concurrency flags, unaborted generation-counter `fetch` (`version.ts`), module-global
-  `AbortController`s, and plain `Error` subclasses with `Schedule` + `Effect.retry`,
-  `Queue` + scoped workers, `FiberHandle`, abort-signal `Effect.tryPromise`, and
-  `Schema.TaggedError`. The same item retires `host/delivery.ts`'s `Effect.runPromise`
-  outside `documentRuntime` (which `close()` can't interrupt), the promise-chain mutex in
-  `host/state-application.ts`, and the counted semaphore in `host/sample.ts` (keeping
-  its bound on concurrent sample loads). _Keep:_ the synchronous `keepalive` and
-  `/api/state` boundaries listed in "Kept outside Effect UI by design", receipt-ordered
-  Send before Undo, and delivery's race against admission.
 - **Manual state-owner change tracking** (`base/snapshot.ts`,
   `state/semantic-application.ts` `FOLD_INPUTS`/`semanticEpoch`,
   `state/semantic-state.ts`, plus `share()` callers in `host/data.ts`,
@@ -184,27 +170,6 @@ making new exports "other growth" under `AGENTS.md`, "Growing the package interf
   `earlyPendingTasks` and `pendingPublish` stay with the Stage 3 scheduler item.
   _Keep:_ focus preserved deepest-first across a `Seat` redraw, and every completion
   signal a caller awaits today.
-- **Small cuts with no user-visible change:** the `lf-page-interface` promise collector
-  (`readings/presentation.ts` `settlePageInterface`, whose `detail.present` only tests
-  call; keep the event); `page.nodes` beside `pageSourceAtom` as two current values of
-  the page's source (`records/leaf-root.ts`; keep `tree.revise`, which draws the
-  revision); the widget metadata Map plus per-tag epoch (`state/widget-output.ts`) as
-  one atom family; the quick-shortcuts preference's cached variable, CustomEvent and
-  invalidation atom (`dom/keyboard/bindings.ts`) as one atom; the identical language
-  detection in `lf-code` and `lf-text-document`; the unused snapshot `round` argument
-  (`base/snapshot.ts`); and the stale `lazy.js` mount-order comment
-  (`records/widget-loader.ts`).
-- **SVG `href` precedence** (`readings/authored-tree.ts`): the attribute conversion lets
-  an `xlink:href` written after `href` override it, so an icon or link with both can
-  draw the wrong target; explicit `href` wins regardless of order.
-- **Guidance that prescribes the forms this file retires** (`browser/runtime/AGENTS.md`,
-  "One writer for each fact"): it tells new code to take `readAtom` for a one-shot
-  reading outside a tree and to wait on the presentation promises after a change, so
-  agents following it write new owners of the kind this roadmap deletes. Rewrite those
-  passages so new code reads inside a component or atom, and a gesture that moves the
-  user returns a post-commit `HtmlCommand` (`focus`, `scrollIntoView`, `measure`), with
-  this file listing the older sites. The frame-pass rule stays until the render-gate
-  decision below; `lf-hold`, `keeps.js` and `ErrorEvent` are contracts of their own.
 - **Placement, layer stack, focus handoff, and `state/kept.ts`**
   (`records/thread/anchor-placement.ts`, `dom/focus.ts`, `dom/layer-stack.ts`,
   `state/kept.ts` and its callers `details-shelf.ts`, `anchor-controls.ts`,

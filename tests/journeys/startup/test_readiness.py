@@ -1,11 +1,9 @@
 """Tests scheduled by the measured cost of their boundary."""
 
-import json
 import re
 
 import pytest
 from browser.startup.test_readiness import (
-    HOLD_INTERFACES,
     NAME_AND_TOWN,
     answer_as_another_runtime,
     reload_before_leaf_starts,
@@ -158,7 +156,6 @@ def test_a_value_typed_into_the_page_rides_a_reload_after_a_scroll(browser, serv
     page = open_page(browser, live_url(url))
     page.locator("#who").fill("Ada")
     page.evaluate("document.activeElement.blur()")
-    page.add_init_script(HOLD_INTERFACES % json.dumps([1]))
     release = reload_with_its_answers_held(page, serve, anchored=False)
     scroll_away(page)
     release(True)

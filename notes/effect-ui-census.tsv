@@ -127,7 +127,6 @@ bus	browser/runtime/host/leaf-services.ts	staticServices	1
 bus	browser/runtime/host/sample.ts	mountSample	1
 bus	browser/runtime/host/state-feed.ts	createStateFeed	1
 bus	browser/runtime/readings/presentation.ts	markPageUpgraded	1
-bus	browser/runtime/readings/presentation.ts	markStateApplied	1
 bus	browser/runtime/records/thread/message-edit.ts	openMessageEditIn	1
 bus	browser/runtime/records/thread/message-edit.ts	openWalkedRewrite	1
 bus	browser/runtime/transport/copy-control.ts	wireCopy	2
@@ -144,11 +143,13 @@ chrome-root	browser/runtime/records/thread/thread-card.ts	ThreadView	1
 draw-wait	browser/runtime/annotations/annotation-overlay/composing/floating-response.ts	createFloatingResponsePlacement	1
 draw-wait	browser/runtime/annotations/annotation-overlay/margin-cluster-view.ts	createMarginClusterViews	1
 draw-wait	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection	1
-draw-wait	browser/runtime/annotations/annotation-overlay/thread-preview.ts	createThreadPreview	1
+draw-wait	browser/runtime/annotations/annotation-overlay/thread-preview.ts	createThreadPreview	6
 draw-wait	browser/runtime/annotations/composing/input.ts	wireInput	1
 draw-wait	browser/runtime/annotations/composing/surface.ts	createResponseSurface	2
 draw-wait	browser/runtime/annotations/composing/text-field.ts	LeafText	1
+draw-wait	browser/runtime/annotations/preview.ts	drawFace	1
 draw-wait	browser/runtime/annotations/preview.ts	mountPreviews	1
+draw-wait	browser/runtime/application.ts	createApplication	2
 draw-wait	browser/runtime/base/presentation.ts	createPresentationCoordinator	1
 draw-wait	browser/runtime/dom/dom-move.ts	move	1
 draw-wait	browser/runtime/dom/widget-elements.ts	reveal	1
@@ -163,6 +164,8 @@ draw-wait	browser/runtime/host/state-application.ts	createStateApplication	2
 draw-wait	browser/runtime/host/widget-seat.ts	SeatHostMount	5
 draw-wait	browser/runtime/host/widget-seat.ts	createSeatFocusHook	1
 draw-wait	browser/runtime/host/widget-seat.ts	handlePendingTask	2
+draw-wait	browser/runtime/panel/page-inspection.ts	openPageInspection	1
+draw-wait	browser/runtime/panel/page-map-dialog.ts	createPageMapDialog	1
 draw-wait	browser/runtime/readings/anchor-resolution.ts	revealAddressed	1
 draw-wait	browser/runtime/readings/effect-root.ts	keepAcross	2
 draw-wait	browser/runtime/readings/effect-root.ts	mountChrome	2
@@ -170,10 +173,12 @@ draw-wait	browser/runtime/records/projection/presentation.ts	createProjectionPre
 draw-wait	browser/runtime/records/thread/folding.ts	landGesture	1
 draw-wait	browser/runtime/records/thread/folding.ts	settleThread	1
 draw-wait	browser/runtime/records/thread/held-news.ts	HeldNews	1
-draw-wait	browser/runtime/records/thread/inline.ts	ThreadSeat	2
+draw-wait	browser/runtime/records/thread/inline.ts	ThreadSeat	4
 draw-wait	browser/runtime/records/thread/presentation.ts	createThreadPresentation	1
+draw-wait	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	2
 draw-wait	browser/runtime/records/thread/read.ts	createReadTracking	1
 draw-wait	browser/runtime/records/thread/reply-landing.ts	sendLanding	1
+draw-wait	browser/runtime/records/thread/thread-card.ts	ThreadView	5
 draw-wait	browser/runtime/records/undo.ts	createUndo	1
 draw-wait	browser/runtime/records/views.ts	show	1
 draw-wait	browser/runtime/records/widget-loader.ts	mountInitialDocument	1

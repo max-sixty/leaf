@@ -21,10 +21,10 @@ import { parseSync } from "oxc-parser";
 const root = process.argv[2];
 const named = JSON.parse(readFileSync(0, "utf8"));
 
-// Event names heard or sent outside the runtime: the package interface's
-// (`lib/widget-events.ts`, and those bundled packages hear), the page's (the public DOM
-// CustomEvents `notes/effect-ui-transition.md` keeps), and one Leaf dispatches as the
-// browser would.
+// Leaf's event names heard or sent outside the runtime: the package interface's
+// (`lib/widget-events.ts`, and those bundled packages hear) and the page's (the public
+// DOM CustomEvents `notes/effect-ui-transition.md` keeps). A bus is an event under any
+// other `lf-` name; the platform's own events carry no such prefix.
 const OPEN_EVENTS = new Set([
   "lf-hold",
   "lf-layout",
@@ -37,11 +37,10 @@ const OPEN_EVENTS = new Set([
   "lf-command-invoked",
   "lf-presentation",
   "lf-startup-failed",
-  "beforematch",
 ]);
 
 // The calls that open an Effect UI owner: what runs inside one, or in a function of the
-// module one refers to, has the lifetime Effect UI gives it, whatever it does there.
+// module only owners reach, has the lifetime Effect UI gives it, whatever it does there.
 const EFFECT_OWNERS =
   /^(Html\.component|Component\.\w+|Mount\.\w+|Command\.\w+|Subscription\.\w+|Layer\.\w+)$/;
 const DRAW_WAITS = new Set(["afterDraw", "keepAcross", "holdFocus", "holdRendering"]);
@@ -53,7 +52,8 @@ const STAGES = new Set([
   "attachWidgetPresentation",
 ]);
 const RUNS = /^Effect\.run(Sync|Fork|Promise|Callback)(Exit)?$/;
-const REGISTRY = /(^|\.)registry$/;
+// The document runtime's atom registry, as a callee or receiver reads after imports.
+const REGISTRY = /^(documentRuntime|documentRuntimeFor\(.*\))\.registry$/s;
 const SELECTIONS = /^(applicationState\.select|selectPart)$/;
 const COLLECTIONS = /^(Set|Map|WeakMap|WeakSet)$/;
 // The methods that hand each member of a collection, or of an array copied from one, to
@@ -295,38 +295,94 @@ for (const file of modules) {
   // whose `subscribe` is the registry's.
   const isSelection = (node) =>
     node.type === "CallExpression" && SELECTIONS.test(canonical(node.callee));
-  // The module's names for its atom registry and its selections, and the names its
-  // Effect UI owners refer to, among them the functions they run.
+  // The names the module binds to an atom registry or a selection: a variable, one
+  // destructured from the document runtime, or a parameter by its default or its
+  // `AtomRegistry` type.
+  const isRegistrySource = (node) =>
+    REGISTRY.test(canonical(node)) ||
+    isSelection(node) ||
+    (node.type === "CallExpression" &&
+      canonical(node.callee) === "AtomRegistry.make") ||
+    (node.type === "YieldExpression" &&
+      node.delegate &&
+      canonical(node.argument) === "AtomRegistry.AtomRegistry");
   const registries = new Set();
-  const lent = new Set();
   walk(program, (node) => {
-    if (
-      node.type === "VariableDeclarator" &&
-      node.id.type === "Identifier" &&
-      node.init &&
-      (REGISTRY.test(canonical(node.init)) ||
-        isSelection(node.init) ||
-        (node.init.type === "CallExpression" &&
-          canonical(node.init.callee) === "AtomRegistry.make"))
-    )
-      registries.add(node.id.name);
-    if (isEffectOwner(node))
-      for (const argument of node.arguments)
-        walk(argument, (inner) => inner.type === "Identifier" && lent.add(inner.name));
+    const [bound, source] =
+      node.type === "VariableDeclarator"
+        ? [node.id, node.init]
+        : node.type === "AssignmentPattern"
+          ? [node.left, node.right]
+          : [];
+    if (bound?.type === "Identifier" && source && isRegistrySource(source))
+      registries.add(bound.name);
+    // `const { registry } = documentRuntimeFor(doc)`.
+    if (bound?.type === "ObjectPattern" && source)
+      for (const property of bound.properties)
+        if (
+          property.key?.name === "registry" &&
+          REGISTRY.test(`${canonical(source)}.registry`)
+        )
+          registries.add(...names(property.value));
+    const annotated = node.type === "Identifier" && node.typeAnnotation?.typeAnnotation;
+    if (annotated && text(annotated) === "AtomRegistry.AtomRegistry")
+      registries.add(node.name);
   });
   const isRegistry = (node) =>
     REGISTRY.test(canonical(node)) ||
     isSelection(node) ||
     (node.type === "Identifier" && registries.has(node.name));
-  const insideEffectOwner = (above) =>
-    above.some(
-      (node) =>
-        isEffectOwner(node) ||
-        (node.type === "FunctionDeclaration" && lent.has(node.id?.name)) ||
-        (node.type === "VariableDeclarator" &&
-          FUNCTIONS.has(node.init?.type) &&
-          lent.has(node.id.name)),
-    );
+
+  // The functions an Effect UI owner runs: those the module neither exports nor refers to
+  // anywhere but inside an owner's arguments or inside another such function, so a
+  // helper an imperative caller can also reach stays outside.
+  const functions = new Map();
+  walk(program, (node) => {
+    if (
+      (node.type === "FunctionDeclaration" ||
+        (node.type === "VariableDeclarator" && FUNCTIONS.has(node.init?.type))) &&
+      node.id?.type === "Identifier"
+    )
+      functions.set(node.id.name, node);
+  });
+  const exported = new Set();
+  for (const statement of program.body)
+    if (statement.type === "ExportNamedDeclaration" && statement.declaration)
+      for (const node of [
+        statement.declaration,
+        ...(statement.declaration.declarations ?? []),
+      ])
+        if (node.id?.type === "Identifier") exported.add(node.id.name);
+  const references = new Map();
+  walk(program, (node, above) => {
+    const parent = above.at(-1);
+    if (
+      node.type !== "Identifier" ||
+      !functions.has(node.name) ||
+      functions.get(node.name).id === node ||
+      (parent?.type === "MemberExpression" &&
+        parent.property === node &&
+        !parent.computed) ||
+      (parent?.key === node && !parent.computed && !parent.shorthand)
+    )
+      return;
+    references.set(node.name, [...(references.get(node.name) ?? []), above]);
+  });
+  const runsOwned = (node, owned) =>
+    isEffectOwner(node) ||
+    (owned.has(node.id?.name) && functions.get(node.id.name) === node);
+  const owned = new Set([...references.keys()].filter((name) => !exported.has(name)));
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const name of owned)
+      if (
+        references.get(name).some((above) => !above.some((n) => runsOwned(n, owned)))
+      ) {
+        owned.delete(name);
+        changed = true;
+      }
+  }
+  const insideEffectOwner = (above) => above.some((node) => runsOwned(node, owned));
   const types = localTypes(program);
 
   // The callback collections the module declares, with what each name is asked to do:
@@ -434,7 +490,7 @@ for (const file of modules) {
         made === "CustomEvent" || made === "Event"
           ? eventName(file, node.arguments[0])
           : null;
-      if (name !== null && !OPEN_EVENTS.has(name)) add("bus", node, above);
+      if (name?.startsWith("lf-") && !OPEN_EVENTS.has(name)) add("bus", node, above);
       return;
     }
     if (node.type === "MemberExpression" && canonical(node.object) === "ManagedRuntime")
@@ -460,7 +516,11 @@ for (const file of modules) {
       (name === "get" && receiver && isRegistry(receiver))
     ) {
       if (!insideEffectOwner(above)) add("atom-read", node, above);
-    } else if (DRAW_WAITS.has(name) || /^when\w*Presented$/.test(name ?? ""))
+    } else if (
+      DRAW_WAITS.has(name) ||
+      /^when\w*Presented$/.test(name ?? "") ||
+      (name === "committed" && member && !node.arguments.length)
+    )
       add("draw-wait", node, above);
     else if (
       canonical(node.callee) === "Scope.makeUnsafe" ||

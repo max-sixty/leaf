@@ -469,9 +469,8 @@ guide per job, listed in `node_modules/effect/AGENTS.md`). Leaf's own code, its 
 ports and Effect's source show how Leaf works now and how Effect is built, not how
 Effect's users write the job. Where code a change touches is awkward to work with, move
 it toward that form rather than working around it; root `AGENTS.md`, "Responsiveness",
-says how the move weighs against speed. The transition's goals, staged roadmap, open
-maintainer decisions, and reassessment checkpoints live in
-`../notes/effect-ui-transition.md`.
+says how the move weighs against speed. The transition's goal, order and open
+maintainer decisions live in `../notes/effect-ui-transition.md`.
 
 The aim is Leaf code that a reader who knows Effect UI recognizes as an ordinary Effect
 UI app, and a port that falls short of that form isn't finished, whatever it saves. A

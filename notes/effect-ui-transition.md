@@ -34,8 +34,9 @@ The move is finished when:
 ## How the work proceeds
 
 - **The census measures progress.** CI regenerates it on every PR, from any session,
-  and refuses a PR that adds sites of any class against its base. A PR that retires entries rewrites the inventory
-  with `--write`, so its diff shows what it retired. A line count only screens for an old
+  refuses a PR that adds sites of an enforced class against its base, and prints growth
+  in the reviewed classes for its reviewer. A PR that retires entries rewrites the
+  inventory with `--write`, so its diff shows what it retired. A line count only screens for an old
   path kept beside a new one.
 - **A transition PR moves one interaction whole**: the user's act, the state it changes
   and what it draws, all in Effect UI, retiring the census entries that decided it
@@ -44,9 +45,7 @@ The move is finished when:
 - **Tests are the behavior contract.** A port keeps the tests of the area it touches
   passing. Where a test asserts a mechanism the port removes rather than what the user
   gets, the PR rewrites it to the outcome and names the behavior in its commit
-  (`AGENTS.md`, "Stage"). Known cases: the same-element and zero-blur assertions in
-  `tests/browser/threads/test_arrivals.py` and `test_seated_threads.py` (a move draws a
-  fresh field, the maintainer's pick), `contributionEntries()` in
+  (`AGENTS.md`, "Stage"). Known cases: `contributionEntries()` in
   `tests/runtime/effect-widget.test.mjs`, the `invalidateDom` count in
   `project-data.test.mjs`, and `claimedThreadsAtom` in `thread-surfaces.test.mjs`. An
   item's _Test first_ names a guarantee no test checks yet; its PR adds the test before
@@ -58,8 +57,9 @@ The move is finished when:
 - **The watch reviews each transition PR** for the entries it retires, ownership moved
   rather than removed (a rename, or a registry relocated where the census can't see
   it), changed tests, and idiom against the guides, and sends findings with file and
-  line and an order: before merge or follow-up. The implementer tells the watch when it
-  opens or updates one and merges after the watch has answered on that head. A PR from
+  line and an order: before merge or follow-up. The implementer opens a transition PR as
+  a draft, which GitHub won't merge, tells the watch, and marks it ready once the watch
+  has answered on its head. A PR from
   any session that edits the census's `KEPT` or `named` lists, or whose inventory diff
   retires entries, says for each whether the code was deleted or only reclassified.
 - **The maintainer decides** trade-offs a user would see, on the watch's page.

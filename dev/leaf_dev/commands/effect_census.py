@@ -7,23 +7,27 @@ identity is its class, module and declaration, so it survives moving lines and e
 inside the declaration, and a site in another declaration is another entry; the count
 makes a site added beside others in one large factory show too.
 
-The classes the check enforces are calls of the old architecture's own APIs, under any
-import alias:
+The classes the check enforces are calls whose API the scanner identifies, under any
+import alias: the old architecture's own functions and methods, the document runtime's
+atom registry, and Leaf's event names:
 
 - `chrome-root`: `mountChrome`, a root an imperative owner mounts for its surface.
-- `atom-pump`: `subscribe` on the atom registry or a selection of the application's
-  state, outside an Effect UI component, Mount, Command, Subscription or Layer, or a
-  function one of them refers to: code following state to drive a view or the DOM.
+- `atom-pump`: `subscribe` on the document runtime's atom registry (or a name the module
+  binds to it, to `AtomRegistry.make()` or to the `AtomRegistry` service) or on a
+  selection of the application's state, outside an Effect UI component, Mount, Command,
+  Subscription or Layer and the functions only they reach: code following state to
+  drive a view or the DOM.
 - `atom-read`: `readAtom` or the registry's `get` outside those owners: code reading
   state to decide what to draw.
-- `draw-wait`: a wait on Effect UI's flush or the document pass (`afterDraw`,
-  `when*Presented`) or a hold around a draw (`holdFocus`, `keepAcross`, `holdRendering`).
+- `draw-wait`: a wait on Effect UI's flush, a chrome root's commit or the document pass
+  (`afterDraw`, `.committed()`, `when*Presented`) or a hold around a draw (`holdFocus`,
+  `keepAcross`, `holdRendering`).
 - `hand-runtime`: an Effect run by hand (`Effect.run*`, `Scope.makeUnsafe`,
   `ManagedRuntime`, `documentRuntime`'s `fork` and `makeHandle`) rather than launched
   from a Layer.
 - `stage`: a registration with or claim on the document pass (`documentStage`,
   `documentPass.stage`, `presentDocument`, `attach*Presentation`).
-- `bus`: an `Event` or `CustomEvent` dispatched under a name only Leaf's runtime and its
+- `bus`: an `Event` or `CustomEvent` under an `lf-` name only Leaf's runtime and its
   tests hear.
 
 The classes a reviewer judges, whose growth the check reports without refusing it:
@@ -36,19 +40,20 @@ The classes a reviewer judges, whose growth the check reports without refusing i
   still declares it.
 
 `effect_census.mjs` reads the sites out of each module; `KEPT` drops the boundaries the
-roadmap keeps outside Effect UI and false matches. `notes/effect-ui-census.tsv` holds the
+roadmap keeps outside Effect UI. `notes/effect-ui-census.tsv` holds the
 census of main. The old architecture can't grow: the pre-commit hook runs `--check`,
 which refuses a change that leaves an enforced class with more sites than its baseline,
 reports the reviewed classes that grew, and asks a change that retires or moves entries
 to rewrite the file with `--write`, so its diff shows what it retired. The baseline is
-the file as committed at `EFFECT_CENSUS_BASE`, a revision CI sets to a pull request's
-base (none where the base has no file yet), or else the file in the tree. Without an
+the runtime at `EFFECT_CENSUS_BASE` (a pull request's base in CI, else `HEAD`), read by
+this tree's scanner, so a change to the scanner reads both sides alike. Without an
 option, the command prints the census.
 """
 
 import json
 import os
 import subprocess
+import tempfile
 from collections import Counter
 from pathlib import Path
 
@@ -60,10 +65,9 @@ INVENTORY = "notes/effect-ui-census.tsv"
 HEADER = ("class", "file", "declaration", "sites")
 RUNTIME = "browser/runtime"
 
-# The boundaries `notes/effect-ui-transition.md` keeps outside Effect UI by design
-# ("Kept outside Effect UI by design"), and any false match, each with its reason: a
-# module, or a module and declaration where the boundary is one function of a module
-# that holds more.
+# The boundaries `notes/effect-ui-transition.md` keeps outside Effect UI ("Kept outside
+# Effect UI"), each with its reason: a module, or a module and declaration where the
+# boundary is one function of a module that holds more.
 KEPT = frozenset(
     {
         # Pre-module boot scripts, which run before ES modules load.
@@ -366,19 +370,18 @@ def parse(text: str) -> Counter[Entry]:
     return entries
 
 
-def committed_at(revision: str) -> Counter[Entry] | None:
-    """The census as committed at `revision`, or None where it has none yet."""
-    git = ("git", "-C", str(ROOT))
-    known = subprocess.run(
-        [*git, "rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}"],
-        capture_output=True,
+def census_at(revision: str) -> Counter[Entry]:
+    """The census of the runtime at `revision`, read by this tree's scanner."""
+    archive = subprocess.run(
+        ["git", "-C", str(ROOT), "archive", revision, RUNTIME], capture_output=True
     )
-    if known.returncode:
-        raise click.ClickException(f"EFFECT_CENSUS_BASE names no commit: {revision}")
-    shown = subprocess.run(
-        [*git, "show", f"{revision}:{INVENTORY}"], capture_output=True, text=True
-    )
-    return parse(shown.stdout) if shown.returncode == 0 else None
+    if archive.returncode:
+        raise click.ClickException(
+            f"No runtime at EFFECT_CENSUS_BASE {revision}: {archive.stderr.decode()}"
+        )
+    with tempfile.TemporaryDirectory() as tree:
+        subprocess.run(["tar", "-x", "-C", tree], input=archive.stdout, check=True)
+        return census(Path(tree))
 
 
 def growth(baseline: Counter[Entry], current: Counter[Entry]) -> dict[str, str]:
@@ -423,9 +426,7 @@ def effect_census(check: bool, write: bool) -> None:
         return
     inventory = ROOT / INVENTORY
     committed = parse(inventory.read_text()) if inventory.exists() else None
-    base = os.environ.get("EFFECT_CENSUS_BASE")
-    baseline = committed_at(base) if base else committed
-    grown = growth(baseline, current) if baseline is not None else {}
+    grown = growth(census_at(os.environ.get("EFFECT_CENSUS_BASE") or "HEAD"), current)
     enforced = "".join(lines for kind, lines in grown.items() if kind in ENFORCED)
     reviewed = "".join(lines for kind, lines in grown.items() if kind not in ENFORCED)
     if reviewed:
@@ -440,8 +441,8 @@ def effect_census(check: bool, write: bool) -> None:
             "it:\n\n" + enforced + "\nFix an unported surface in its existing "
             "owner without a new bridge; if the fix needs one, move that interaction "
             'into its parent component (notes/effect-ui-transition.md, "How the work '
-            'proceeds"). If this is a false match, say so in the PR and add the '
-            "declaration to KEPT in dev/leaf_dev/commands/effect_census.py with a reason."
+            'proceeds"). If a match is false, correct the rule that made it in '
+            "dev/leaf_dev/commands/effect_census.mjs."
         )
     if write:
         inventory.write_text(render(current))

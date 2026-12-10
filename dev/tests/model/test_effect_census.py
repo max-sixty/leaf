@@ -1,6 +1,6 @@
-"""The census of the runtime's old architecture refuses growth in an enforced class,
-against the committed census or a base revision's, reports growth in a reviewed one, and
-records a retired or moved entry only once rewritten."""
+"""The census of the runtime's old architecture refuses growth in an enforced class past
+the base revision's runtime, reports growth in a reviewed one, and records a retired or
+moved entry only once rewritten."""
 
 import subprocess
 
@@ -10,14 +10,24 @@ from leaf_dev.commands import effect_census
 
 OWNER = """\
 import { Mount } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { readAtom as current } from "../base/state-atom.js";
-export function createOwner(registry, atom) {
-  registry.subscribe(atom, () => current(atom));
+export function createOwner(atom) {
+  documentRuntime.registry.subscribe(atom, () => current(atom));
 }
-const follow = (registry, atom) => registry.subscribe(atom, () => {});
-export const Follow = Mount.make("Follow", {}, follow);
+const follow = (atom) => documentRuntime.registry.subscribe(atom, () => {});
+export const Follow = Mount.make("Follow", {}, () => follow(1));
+const shared = (atom) => documentRuntime.registry.subscribe(atom, () => {});
+export const Shared = Mount.make("Shared", {}, () => shared(1));
+export const unshared = () => shared(2);
+const cache = new Map();
+export const cached = (key) => cache.get(key);
+export const changed = (input) => input.dispatchEvent(new Event("change"));
 """
-MORE = "export function pumpMore(registry, atom) {\n  registry.subscribe(atom, () => {});\n}\n"
+MORE = (
+    "export function pumpMore(atom) {\n"
+    "  documentRuntime.registry.subscribe(atom, () => {});\n}\n"
+)
 LISTENERS = """\
 const heard = new Set<() => void>();
 export const hear = (listener: () => void) => {
@@ -33,30 +43,45 @@ def run(option):
 
 
 def runtime(root, monkeypatch):
+    """A runtime of one module, committed as the base the census compares with."""
     monkeypatch.setattr(effect_census, "ROOT", root)
+    monkeypatch.delenv("EFFECT_CENSUS_BASE", raising=False)
     module = root / "browser/runtime/owner.ts"
     module.parent.mkdir(parents=True)
     (root / "notes").mkdir()
     module.write_text(OWNER)
+    for arguments in (
+        ("init", "-q"),
+        ("add", "."),
+        ("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base"),
+    ):
+        subprocess.run(["git", "-C", root, *arguments], check=True, capture_output=True)
     return module
 
 
 def test_the_census_refuses_additions_and_records_retirements(tmp_path, monkeypatch):
     module = runtime(tmp_path, monkeypatch)
     assert run("--write").exit_code == 0
-    # A subscription a Mount runs, inline or through a function it refers to, has the
-    # Mount's lifetime, so it isn't one; a read under an import's alias is.
-    assert (tmp_path / effect_census.INVENTORY).read_text().splitlines()[1:] == [
+    # A subscription a Mount runs, inline or through a function only it refers to, has
+    # the Mount's lifetime, so it isn't one, while a helper an imperative caller also
+    # reaches is; a read under an import's alias is one, and a Map's `get` and a
+    # platform event aren't.
+    inventory = tmp_path / effect_census.INVENTORY
+    assert inventory.read_text().splitlines()[1:] == [
         "atom-pump\tbrowser/runtime/owner.ts\tcreateOwner\t1",
+        "atom-pump\tbrowser/runtime/owner.ts\tshared\t1",
         "atom-read\tbrowser/runtime/owner.ts\tcreateOwner\t1",
     ]
     assert run("--check").exit_code == 0
 
+    # Growth past the base's runtime is refused, even once the census records it.
     module.write_text(OWNER + MORE)
     for option in ("--check", "--write"):
         added = run(option)
         assert added.exit_code == 1
         assert "browser/runtime/owner.ts\tpumpMore\t+1" in added.output
+    inventory.write_text(effect_census.render(effect_census.census(tmp_path)))
+    assert "pumpMore\t+1" in run("--check").output
 
     # Renaming the owner moves its entry, which the rewritten census records.
     module.write_text(OWNER.replace("createOwner", "makeOwner"))
@@ -72,27 +97,3 @@ def test_the_census_refuses_additions_and_records_retirements(tmp_path, monkeypa
     assert heard.exit_code == 0
     assert "Check by review" in heard.output
     assert "browser/runtime/owner.ts\theard\t+1" in heard.output
-
-
-def test_a_base_revision_refuses_an_addition_the_committed_census_admits(
-    tmp_path, monkeypatch
-):
-    module = runtime(tmp_path, monkeypatch)
-    assert run("--write").exit_code == 0
-
-    def git(*arguments):
-        subprocess.run(
-            ["git", "-C", tmp_path, *arguments], check=True, capture_output=True
-        )
-
-    git("init", "-q")
-    git("add", ".")
-    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base")
-    monkeypatch.setenv("EFFECT_CENSUS_BASE", "HEAD")
-
-    module.write_text(OWNER + MORE)
-    inventory = tmp_path / effect_census.INVENTORY
-    inventory.write_text(effect_census.render(effect_census.census(tmp_path)))
-    added = run("--check")
-    assert added.exit_code == 1
-    assert "pumpMore\t+1" in added.output

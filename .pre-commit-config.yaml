@@ -82,6 +82,8 @@ repos:
         language: system
         entry: uv run leaf-dev effect-census --check
         pass_filenames: false
+        # Prints the reviewed classes' growth, which passes, for the PR's reviewer.
+        verbose: true
         files: '^(browser/runtime/.*\.ts|notes/effect-ui-census\.tsv|dev/leaf_dev/commands/effect_census\.(py|mjs))$'
       # Claude Code re-attaches only a skill's first 20,000 characters after a
       # compaction, so past that a session loses the skill's tail without knowing.

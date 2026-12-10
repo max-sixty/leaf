@@ -2464,13 +2464,13 @@ def test_opening_a_draft_with_formulas_moves_nothing_until_the_caret_enters_one(
     page.keyboard.press("Escape")
     expect(editor).to_have_count(0)
 
-    # Clicking directly on a rendered inline or display formula in view mode opens edit
-    # mode with the caret inside that formula and its raw source revealed.
+    # Modifier-clicking directly on a rendered inline or display formula in view mode
+    # opens edit mode with the caret inside that formula and its raw source revealed.
     inline_el = draft.locator(".lf-draft-body code.language-math").nth(1)
     inline_el.evaluate("el => el.scrollIntoView({ block: 'center' })")
     scroll_settled(page)
     ib = inline_el.bounding_box()
-    page.mouse.click(ib["x"] + ib["width"] / 2, ib["y"] + ib["height"] / 2)
+    _mod_click(page, ib["x"] + ib["width"] / 2, ib["y"] + ib["height"] / 2)
     expect(editor).to_be_focused()
     rendered(page)
     assert draft.evaluate(counts)["inline"] == idle["inline"] - 1
@@ -2481,7 +2481,7 @@ def test_opening_a_draft_with_formulas_moves_nothing_until_the_caret_enters_one(
     disp_el.evaluate("el => el.scrollIntoView({ block: 'center' })")
     scroll_settled(page)
     db = disp_el.bounding_box()
-    page.mouse.click(db["x"] + db["width"] / 2, db["y"] + db["height"] / 2)
+    _mod_click(page, db["x"] + db["width"] / 2, db["y"] + db["height"] / 2)
     expect(editor).to_be_focused()
     rendered(page)
     assert draft.evaluate(counts)["display"] == idle["display"] - 1

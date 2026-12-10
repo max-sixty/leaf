@@ -241,6 +241,8 @@ run in a second implementer session.
 - **Back after a full reload** (blocks history and views): restoring only the route,
   drafts, component state and browser scroll would drop `records/history.ts`'s
   reconstruction of the reading place, selection, caret and panel row.
+- **Deferred:** whether the published site emits pre-JS static HTML for `docs/` and
+  `leaf.page` (`dev/leaf_dev/commands/site/_build.py`).
 
 ## Upstream Effect defects
 

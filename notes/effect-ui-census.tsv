@@ -237,7 +237,6 @@ listener-set	browser/runtime/lib/queued-work.ts	jobObservers	1
 listener-set	browser/runtime/readings/passages.ts	hearers	1
 listener-set	browser/runtime/readings/presentation.ts	askingAllNear	1
 listener-set	browser/runtime/readings/presentation.ts	nearing	1
-listener-set	browser/runtime/readings/reading-regions.ts	layoutRegions	1
 listener-set	browser/runtime/readings/reading-regions.ts	transitionWatchers	1
 listener-set	browser/runtime/records/draft-editors.ts	draftEditors	1
 listener-set	browser/runtime/records/thread/anchor-placement.ts	createAnchorPlacement	1

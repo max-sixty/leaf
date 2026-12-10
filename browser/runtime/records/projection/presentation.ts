@@ -24,6 +24,9 @@ export function createProjectionPresentation() {
   // keeps that reading until its next projection completes. Current document readiness
   // belongs to the presentation coordinator, whose document:revision region holds the
   // revision (records/leaf-root.js), rather than to erasing and restoring this count.
+  // The selection compares coverage records structurally (`Equal.equals`), so a
+  // presentation that moves no widget event, such as a thread's repaint, waits for
+  // nothing and walks no log.
   const covered = selectPart((root) =>
     root.phase === "waiting" || root.authoritative === null
       ? null

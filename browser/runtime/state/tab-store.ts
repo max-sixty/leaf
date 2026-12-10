@@ -10,8 +10,7 @@
    bytes: a file editor that keeps a draft for each file writes only the draft the
    user is typing in. The member's own key says which entries the record holds. Any
    other value is kept whole under the member's key. */
-import { Atom, UiAtom } from "/vendor/effect-ui.js";
-import { share } from "../base/snapshot.js";
+import { Atom, Equal, UiAtom } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../base/state-atom.js";
 
 export const tabStore: LeafStore = window.lfStorage.tabStore;
@@ -82,7 +81,7 @@ const writeStored = (
   }
   const entries = Object.keys(after).filter((entry) => after[entry] !== undefined);
   for (const entry of entries)
-    if (after[entry] !== before?.[entry])
+    if (!Equal.equals(after[entry], before?.[entry]))
       tabStore.set(at(entry), JSON.stringify(after[entry]));
   const had =
     before && Object.keys(before).filter((each) => before[each] !== undefined);
@@ -131,10 +130,10 @@ const keptAtom = ({
       (get) => get(backing),
       (ctx, next) => {
         const prev = ctx.get(backing);
-        const shared = share(prev, stripUndefined(next));
-        if (Object.is(shared, prev)) return;
-        writeStored(resolvedTag, id, name, prev, shared, resolvedScope);
-        ctx.set(backing, shared);
+        const cleaned = stripUndefined(next);
+        if (Equal.equals(prev, cleaned)) return;
+        writeStored(resolvedTag, id, name, prev, cleaned, resolvedScope);
+        ctx.set(backing, cleaned);
       },
     );
     keptAtoms.set(mapKey, existing);

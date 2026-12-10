@@ -47,7 +47,6 @@
 
 import { Effect, Schema } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { defineOwn } from "../base/snapshot.js";
 import { whenNotTyping } from "../dom/focus.js";
 import { exceptionText } from "../lib/exception.js";
 import { countTraffic } from "./traffic.js";
@@ -261,9 +260,20 @@ function changedList(
   return order.map((key) => (sent.has(key) ? sent.get(key) : kept.get(key)));
 }
 
+// Give `object` its own data property `key`, defined rather than assigned: a JSON field
+// named `__proto__` is an own property, and assigning it would set the object's
+// prototype instead.
+const defineOwn = (object: Record<string, unknown>, key: string, value: unknown) =>
+  Object.defineProperty(object, key, {
+    value,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+
 // The held reading with each change applied in turn. Only the objects and lists on a
-// change's path are copied, so every record the changes leave alone is the very one the
-// held reading had, which is what lets the publisher and the folds after it skip it.
+// change's path are copied, so every record the changes leave alone keeps its identity
+// and skips deep equality work on publication.
 function patched<T>(reading: T, patch: readonly Change[]): T {
   const copies: Set<unknown> = new Set();
   const copy = (value: unknown): Container => {

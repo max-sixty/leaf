@@ -232,9 +232,12 @@ export function setPresentationFailureReporter(
 }
 export const reportPresentationError = (reason         ) =>
   reportPresentationFailure(reason);
+const semanticReading = applicationState.select((root) => ({
+  effective: root.effective,
+  data: root.data,
+  phase: root.phase,
+  revision: root.document.revision,
+}));
 export const watchSemantic = (
   callback                                                       ,
-) =>
-  applicationState
-    .select((root) => root.semanticEpoch)
-    .subscribe(() => callback(readApplication()));
+) => semanticReading.subscribe(() => callback(readApplication()));

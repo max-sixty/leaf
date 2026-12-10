@@ -39,7 +39,6 @@ import {
 import { documentRuntime } from "../base/effect-runtime.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { holdRendering } from "../base/rendering.js";
-import { share } from "../base/snapshot.js";
 import { readAtom } from "../base/state-atom.js";
 import { isWidgetHost, MESSAGE_BODY } from "../base/ui-marks.js";
 import { drawingWidget } from "../base/widget-roots.js";
@@ -904,10 +903,9 @@ const SeatHostMount = Mount.makeStream(
           for (const report of reports) {
             if (report && typeof report === "object") Object.assign(merged, report);
           }
-          const next = share(lastOutputs, merged);
-          if (next === lastOutputs) return;
-          lastOutputs = next;
-          producer.publish(next);
+          if (lastOutputs && Equal.equals(lastOutputs, merged)) return;
+          lastOutputs = merged;
+          producer.publish(merged);
           for (const capture of activeOutputCaptures) capture();
           // Keep the producer's presentation region open through the consumer flush that
           // `producer.publish` just queued so data-delivery readiness includes derived

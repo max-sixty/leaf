@@ -18,9 +18,8 @@
    - `createPanelStore(doc)` holds `PanelUiState` in one state atom (`createStateAtom`)
      inside `documentRuntimeFor(doc).registry` (so `documentRuntime.close()` resets it
      cleanly), exposing `atom`, `trailAtom`, `peek()`, and `dispatch()`. */
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
-import { share } from "../base/snapshot.js";
 import { createStateAtom } from "../base/state-atom.js";
 import type { DrawnThreadHead } from "../records/thread/thread-head.js";
 import {
@@ -257,8 +256,9 @@ export function reducePanel(state: PanelUiState, action: PanelAction): PanelUiSt
     }
     case "SetThreadHead": {
       if (action.openingId !== state.openingId) return state;
-      const reading = share(state.threadHead, action.head);
-      return reading === state.threadHead ? state : { ...state, threadHead: reading };
+      return Equal.equals(state.threadHead, action.head)
+        ? state
+        : { ...state, threadHead: action.head };
     }
     case "ToggleOpenItem":
       if (state.trail.at(-1)?.view !== "queue") return state;

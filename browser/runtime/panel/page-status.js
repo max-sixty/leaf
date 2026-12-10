@@ -6,7 +6,7 @@
  * reading. Provisional interface readiness gives a status without establishing that
  * announcement baseline; saved state or a failed read does.
  */
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import { pageStatus, statusModel } from "../state/activity-words.js";
 import { keeps } from "../lib/keeps.js";
 import { el } from "../lib/elements.js";
@@ -14,7 +14,6 @@ import { runtimeAtoms, runtimeResource } from "../state/context.js";
 import { chromeRoot } from "../base/chrome.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import {                createStateAtom } from "../base/state-atom.js";
-import { share } from "../base/snapshot.js";
 import { announce, gesture } from "../transport/notifications.js";
 import { agentAtom, reachAtom } from "../state/semantic-state.js";
 import { UPGRADE } from "../readings/presentation.js";
@@ -51,10 +50,9 @@ function computeStatus(get          ) {
   return { status, model: statusModel(status, get(queuesAtom), get(agentAtom)) };
 }
 
-let lastStatusEntry                     = null;
 export const statusEntryAtom                                = Atom.make(
-  (get) => (lastStatusEntry = share(lastStatusEntry, computeStatus(get))),
-);
+  computeStatus,
+).pipe(Atom.withEquality(Equal.equals));
 
 // ---------- the tab's icon ----------
 // The judgment's third seat. A user keeps a leaf in a tab for days and looks at six of

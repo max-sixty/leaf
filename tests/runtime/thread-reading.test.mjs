@@ -5,9 +5,7 @@ import { servedReading, servedThread, servedWorkflow } from "../served.mjs";
 
 const { foldThreads, moved, readThreadRecords } =
   await import("/runtime/state/thread/model.js");
-// Publication shares each reading against the last (base/snapshot.js), which is what
-// keeps an unchanged record the object a reader already holds.
-const { share } = await import("/runtime/base/snapshot.js");
+const { Equal } = await import("/vendor/effect-ui.js");
 const { threadAttention } = await import("/runtime/records/thread/workflow.js");
 const { threadName, prepareAuthoredMessage, messageReading, threadPassage, movedOff } =
   await import("/runtime/records/thread/messages.js");
@@ -121,32 +119,31 @@ test("a thread's unread is the server reading less what this tab is acknowledgin
   assert.deepEqual(current.unread, [{ message: "root", version: "root" }]);
 });
 
-test("a published reading keeps the record of every thread nothing it reads has changed", () => {
+test("a published reading compares equal for every thread nothing it reads has changed", () => {
   const threads = ["a", "b", "c"].map((id) =>
     servedThread([agent(id, { kind: "comment" })]),
   );
   const workflows = threads.map(({ id }) =>
     servedWorkflow({ id: `w-${id}`, input: id, message: id, thread: id }),
   );
-  const read = (...args) => share(first, readThreadRecords(...args));
   const first = readThreadRecords(threads, NO_DOCUMENT, new Map(), workflows);
-  // The same inputs, or new lists holding the same records, keep every record.
+  // The same inputs, or new lists holding the same records, compare equal.
   assert.deepEqual(
-    read([...threads], NO_DOCUMENT, new Map(), [...workflows]).map(
-      (record, at) => record === first[at],
+    readThreadRecords([...threads], NO_DOCUMENT, new Map(), [...workflows]).map(
+      (record, at) => Equal.equals(record, first[at]),
     ),
     [true, true, true],
   );
   // A new thread, and a workflow that moved on in another, change only theirs.
   const added = servedThread([agent("d", { kind: "comment" })]);
   const moving = { ...workflows[1], seen: true };
-  const next = read([...threads, added], NO_DOCUMENT, new Map(), [
+  const next = readThreadRecords([...threads, added], NO_DOCUMENT, new Map(), [
     workflows[0],
     moving,
     workflows[2],
   ]);
   assert.deepEqual(
-    next.slice(0, 3).map((record, at) => record === first[at]),
+    next.slice(0, 3).map((record, at) => Equal.equals(record, first[at])),
     [true, false, true],
   );
   assert.deepEqual(next[1].workflows, [moving]);
@@ -179,19 +176,16 @@ test("a published reply to a thread changes its own message and the reactions it
   const thread = servedThread([root, first, liked, second]);
   const [before] = readThreadRecords([thread], reacting, new Map(), []);
   const third = agent("third", { seq: 5 });
-  const [after] = share(
-    [before],
-    readThreadRecords(
-      [{ ...thread, msgs: [...thread.msgs, third] }],
-      reacting,
-      new Map(),
-      [],
-    ),
+  const [after] = readThreadRecords(
+    [{ ...thread, msgs: [...thread.msgs, third] }],
+    reacting,
+    new Map(),
+    [],
   );
   // The new message is the agent's latest now, which moves the one that was; every
-  // other message keeps the record it had, the reaction in force on one included.
+  // other message compares equal to before, the reaction in force on one included.
   assert.deepEqual(
-    after.msgs.map((message, at) => message === before.msgs[at]),
+    after.msgs.map((message, at) => Equal.equals(message, before.msgs[at])),
     [true, true, true, false, false],
   );
   assert.deepEqual(
@@ -292,19 +286,16 @@ test("marking one thread read publishes that thread's record anew, and no other"
     servedThread([agent(id, { kind: "comment" })], { unread: { [id]: id } }),
   );
   const before = readThreadRecords(threads, NO_DOCUMENT, new Map(), [], [], []);
-  const after = share(
-    before,
-    readThreadRecords(
-      threads,
-      NO_DOCUMENT,
-      new Map(),
-      [],
-      [],
-      [{ message: "a", version: "a" }],
-    ),
+  const after = readThreadRecords(
+    threads,
+    NO_DOCUMENT,
+    new Map(),
+    [],
+    [],
+    [{ message: "a", version: "a" }],
   );
   assert.deepEqual(
-    after.map((record, at) => record === before[at]),
+    after.map((record, at) => Equal.equals(record, before[at])),
     [false, true, true],
   );
   assert.deepEqual(

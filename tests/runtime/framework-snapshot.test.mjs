@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom, AtomRegistry } from "/vendor/effect-ui.js";
-import {
-  createApplicationPublisher,
-  share,
-} from "../../browser/runtime/base/snapshot.js";
+import { createApplicationPublisher } from "../../browser/runtime/base/snapshot.js";
 
 test("publisher replaces one immutable reading before subscribers run", () => {
   const activity = { state: "waiting" };
@@ -13,7 +10,6 @@ test("publisher replaces one immutable reading before subscribers run", () => {
     authoritative: { activity, through: 0 },
     unresolved: [],
     effective: { decision: "open" },
-    semanticEpoch: 0,
   };
   const registry = AtomRegistry.make();
   const publisher = createApplicationPublisher(initial, { registry });
@@ -21,19 +17,18 @@ test("publisher replaces one immutable reading before subscribers run", () => {
   const delivery = publisher.select((state) => state.unresolved.length);
   const seen = [];
   const dispose = decision.subscribe((value) =>
-    seen.push([value, registry.get(delivery.atom), publisher.peek().semanticEpoch]),
+    seen.push([value, registry.get(delivery.atom)]),
   );
   const pending = {
     ...initial,
     unresolved: [{ attempt: "choose-a" }],
     effective: { decision: "a" },
-    semanticEpoch: 1,
   };
 
   assert.equal(publisher.publish(pending), pending);
   assert.deepEqual(seen, [
-    ["open", 0, 0],
-    ["a", 1, 1],
+    ["open", 0],
+    ["a", 1],
   ]);
   assert.equal(publisher.peek().authoritative.activity, activity);
   assert.throws(() => {
@@ -50,12 +45,12 @@ test("publisher replaces one immutable reading before subscribers run", () => {
   assert.equal(seen.length, 2);
   assert.equal(registry.get(delivery.atom), 0);
   dispose();
-  publisher.publish({ ...initial, semanticEpoch: 2 });
+  publisher.publish({ ...initial, document: { revision: 2 } });
   assert.equal(seen.length, 2);
   assert.equal(registry.get(decision.atom), "open");
 });
 
-test("publisher shares unchanged subtrees, so a selection hears only its own part move", () => {
+test("publisher skips no-op publishes and selections hear only their own part move", () => {
   const initial = {
     document: { revision: 1 },
     authoritative: {},
@@ -64,7 +59,6 @@ test("publisher shares unchanged subtrees, so a selection hears only its own par
       thread: { collection: { threads: [{ id: "t1", words: ["hello"] }] } },
       widgets: new Map([["board", { state: { column: "todo" } }]]),
     },
-    semanticEpoch: 0,
   };
   const registry = AtomRegistry.make();
   const publisher = createApplicationPublisher(initial, { registry });
@@ -78,6 +72,25 @@ test("publisher shares unchanged subtrees, so a selection hears only its own par
   pair.subscribe((value) => heard.push(["pair", value]));
   const initialThread = registry.get(thread.atom);
   const initialPair = registry.get(pair.atom);
+
+  let changes = 0;
+  const noop = publisher.publish(
+    {
+      document: { revision: 1 },
+      authoritative: {},
+      unresolved: [],
+      effective: {
+        thread: { collection: { threads: [{ id: "t1", words: ["hello"] }] } },
+        widgets: new Map([["board", { state: { column: "todo" } }]]),
+      },
+    },
+    () => {
+      changes += 1;
+    },
+  );
+  assert.equal(noop, publisher.peek());
+  assert.equal(changes, 0);
+
   publisher.publish({
     ...initial,
     effective: {
@@ -102,109 +115,6 @@ test("publisher shares unchanged subtrees, so a selection hears only its own par
   );
 });
 
-test("sharing a list keeps each item the prior list holds, wherever it moved", () => {
-  const items = [{ id: "a" }, { id: "b" }, { id: "c" }];
-  const added = { id: "new" };
-  const shared = share(items, [added, ...items.toReversed()]);
-  assert.deepEqual(
-    shared.map((item) => items.includes(item)),
-    [false, true, true, true],
-  );
-  assert.equal(shared[0], added);
-  // An item equal to the one that stood at its place, but a new object, is the
-  // prior's.
-  const [first] = share(items, [{ id: "a" }]);
-  assert.equal(first, items[0]);
-});
-
-// A reading's records arrive as new objects, and one a list loses or gains, such as an
-// obligation leaving the user's, shifts each record after it to its neighbour's place.
-test("sharing a list keeps each record equal to the prior one of its name", () => {
-  const records = [
-    { id: "a", status: "open" },
-    { id: "b", status: "open" },
-    { id: "c", status: "open" },
-  ];
-  const fresh = () => structuredClone(records);
-  /** @param {unknown[]} next */
-  const priorOf = (next) =>
-    share(records, next).map((record) => records.indexOf(record));
-
-  const lost = fresh().slice(1);
-  lost[1].status = "answered";
-  assert.deepEqual(priorOf(lost), [1, -1], "a record that changed is the new one");
-  const gained = fresh();
-  gained.splice(1, 0, { id: "new", status: "open" });
-  assert.deepEqual(priorOf(gained), [0, -1, 1, 2]);
-  assert.deepEqual(priorOf(fresh().toReversed()), [2, 1, 0]);
-  // Records named by the event each holds, as the server's patch names them.
-  const held = records.map((event) => ({ event }));
-  const reread = structuredClone(held).toReversed();
-  assert.deepEqual(
-    share(held, reread).map((record) => held.indexOf(record)),
-    [2, 1, 0],
-  );
-
-  // A list whose records go by no names, or share one, is compared place by place.
-  const unnamed = [{ text: "x" }, { id: "b" }];
-  assert.equal(share(unnamed, [{ text: "x" }])[0], unnamed[0]);
-  const twice = [
-    { id: "a", status: "open" },
-    { id: "b", status: "open" },
-  ];
-  const [one, other] = share(twice, [
-    { id: "a", status: "open" },
-    { id: "a", status: "open" },
-  ]);
-  assert.equal(one, twice[0]);
-  assert.notEqual(other, one, "two places stay two objects");
-});
-
-// The fold puts one obligation record in the inventory and again in its thread and On Me,
-// and a reader may look a record up in one and find it in another by identity.
-test("a record the next reading holds in several places is one object in all of them", () => {
-  const answered = { id: "w", answer: { value: ["a"], event: null } };
-  const prior = {
-    all: [answered],
-    attention: { id: "u", answer: { value: ["a"], event: null } },
-  };
-  // A record that changed is one object wherever it stands.
-  const changed = { id: "w", answer: { value: ["a"], event: { id: "e1" } } };
-  const moved = share(prior, { all: [changed], attention: changed });
-  assert.equal(moved.attention, moved.all[0]);
-  assert.deepEqual(moved.attention, changed);
-  // An unchanged record keeps its identity in every place, one it is new to included,
-  // whether the fold made it again or handed on the published one, and wherever it
-  // moved in its list.
-  for (const same of [structuredClone(answered), answered]) {
-    const kept = share(prior, { all: [same], attention: same });
-    assert.equal(kept.all[0], answered);
-    assert.equal(kept.attention, answered);
-  }
-  const shifted = share(
-    { all: [prior.attention, answered], attention: prior.attention },
-    { all: [answered], attention: answered },
-  );
-  assert.equal(shifted.attention, answered);
-  // A constant empty list handed to several places is no record: each place keeps the
-  // empty list it held, so a reading equal to the last is the last.
-  const NONE = Object.freeze([]);
-  const emptied = { a: [], b: { list: [] } };
-  assert.equal(share(emptied, { a: NONE, b: { list: NONE } }), emptied);
-});
-
-test("sharing keeps a JSON field named __proto__ an own field", () => {
-  const prior = JSON.parse('{"kept": {"a": 1}, "__proto__": {"x": 1}}');
-  const next = JSON.parse('{"kept": {"a": 1}, "__proto__": {"x": 2}}');
-  const shared = share(prior, next);
-  assert.equal(Object.getPrototypeOf(shared), Object.prototype);
-  assert.ok(Object.hasOwn(shared, "__proto__"));
-  assert.deepEqual(Object.getOwnPropertyDescriptor(shared, "__proto__").value, {
-    x: 2,
-  });
-  assert.equal(shared.kept, prior.kept);
-});
-
 test("publisher secures collection keys, members and selected descendants", () => {
   const key = { id: "thread" };
   const collection = new Map([[key, { words: ["kept"] }]]);
@@ -216,7 +126,6 @@ test("publisher secures collection keys, members and selected descendants", () =
       authoritative: {},
       unresolved: [],
       effective: {},
-      semanticEpoch: 0,
     },
     { registry },
   );
@@ -256,7 +165,6 @@ test("publisher selections back Effect Atoms in the supplied registry, stay sele
     authoritative: { agent: "Claude" },
     unresolved: [],
     effective: { count: 1, unrelated: 0 },
-    semanticEpoch: 0,
   };
   const publisher = createApplicationPublisher(initial, { registry });
   const countPart = publisher.select((root) => root.effective.count);
@@ -279,7 +187,6 @@ test("publisher selections back Effect Atoms in the supplied registry, stay sele
         publisher.publish({
           ...publisher.peek(),
           effective: { count: 3, unrelated: 1 },
-          semanticEpoch: 2,
         });
       }
     },
@@ -291,7 +198,6 @@ test("publisher selections back Effect Atoms in the supplied registry, stay sele
   publisher.publish({
     ...initial,
     effective: { count: 1, unrelated: 1 },
-    semanticEpoch: 1,
   });
   assert.equal(childRuns, 1);
   assert.deepEqual(atomSeen, ["n=2"]);
@@ -301,7 +207,6 @@ test("publisher selections back Effect Atoms in the supplied registry, stay sele
   const settled = publisher.publish({
     ...publisher.peek(),
     effective: { count: 2, unrelated: 1 },
-    semanticEpoch: 1,
   });
   assert.deepEqual(atomSeen, ["n=2", "n=4", "n=6"]);
   assert.equal(settled.effective.count, 3);
@@ -317,7 +222,6 @@ test("an Effect subscriber that publishes again reads the newest root, and one t
     authoritative: null,
     unresolved: [],
     effective: { count: 1, label: "one" },
-    semanticEpoch: 0,
   };
   const publisher = createApplicationPublisher(initial, { registry });
   const count = publisher.select((root) => root.effective.count);
@@ -325,12 +229,11 @@ test("an Effect subscriber that publishes again reads the newest root, and one t
 
   const observed = [];
   const stopSub = count.subscribe((value) => {
-    observed.push([value, publisher.peek().semanticEpoch]);
+    observed.push([value, publisher.peek().effective.label]);
     if (value === 2) {
       publisher.publish({
         ...publisher.peek(),
         effective: { count: 3, label: "three" },
-        semanticEpoch: 2,
       });
       // Read again after a nested publish, a selection says the newest root.
       assert.equal(registry.get(count.atom), 3);
@@ -340,13 +243,12 @@ test("an Effect subscriber that publishes again reads the newest root, and one t
   const settled = publisher.publish({
     ...initial,
     effective: { count: 2, label: "two" },
-    semanticEpoch: 1,
   });
   assert.equal(settled.effective.count, 3);
   assert.deepEqual(observed, [
-    [1, 0],
-    [2, 1],
-    [3, 2],
+    [1, "one"],
+    [2, "two"],
+    [3, "three"],
   ]);
   stopSub();
 
@@ -358,7 +260,6 @@ test("an Effect subscriber that publishes again reads the newest root, and one t
       publisher.publish({
         ...publisher.peek(),
         effective: { count: 6, label: "six" },
-        semanticEpoch: 5,
       }),
     /subscriber failed/,
   );
@@ -373,7 +274,6 @@ test("publisher selection does not cache a throwing derivation", () => {
     authoritative: null,
     unresolved: [],
     effective: { bad: true },
-    semanticEpoch: 0,
   };
   const publisher = createApplicationPublisher(initial, { registry });
   let runs = 0;
@@ -385,7 +285,7 @@ test("publisher selection does not cache a throwing derivation", () => {
   assert.throws(() => registry.get(risky.atom), /boom/);
   assert.throws(() => registry.get(risky.atom), /boom/);
   assert.equal(runs, 2);
-  publisher.publish({ ...initial, effective: { bad: false }, semanticEpoch: 1 });
+  publisher.publish({ ...initial, effective: { bad: false } });
   assert.equal(registry.get(risky.atom), "ok");
   assert.equal(registry.get(risky.atom), "ok");
   assert.equal(runs, 3);

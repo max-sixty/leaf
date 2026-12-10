@@ -140,6 +140,7 @@ import {
   Atom,
   Component,
   Effect,
+  Equal,
   Html,
   HtmlCommand,
   Mount,
@@ -872,7 +873,7 @@ export function createThreadPreview({
         (a !== null &&
           b !== null &&
           a.shown.threadKey === b.shown.threadKey &&
-          a.shown.item.thread === b.shown.item.thread &&
+          Equal.equals(a.shown.item.thread, b.shown.item.thread) &&
           a.shown.index === b.shown.index &&
           a.shown.choice.items.length === b.shown.choice.items.length &&
           a.context === b.context &&

@@ -6,10 +6,10 @@
    starts a website session, or polls for updates. Page controls own identity values.
    This module loads only when About opens.
 
-   The dialog's contents are one Effect UI component (`PageInspection`), which the
-   owner mounts into the native dialog it keeps (readings/effect-root.ts) at each
-   opening and closes as the dialog closes, so each opening starts from its own
-   capture. Its props are what the owner captured as About opened: the rows of the
+   The dialog and its contents are one Effect UI component (`PageInspection`), drawn as
+   a lazy child of the document's root while `aboutOpening` holds an opening
+   (`document-root.js`), so each opening starts from its own capture. Its props are
+   what the owner captured as About opened: the rows of the
    page's controls that copy a text, the tab's reading, the revision whose source the
    page's server can read (none in an export or a public preview), the observations
    whose place on the page was found, and whether a Show on page found its place gone
@@ -48,14 +48,9 @@ import { noop } from "../lib/effect-helpers.js";
 import { offlineInteractive, pageUrl, runtime } from "../state/context.js";
 import { PresentCopy, WatchCopy } from "../transport/copy-control.js";
 import { pageControls } from "../base/page-controls.js";
-import {
-  closeLayer,
-  handBack,
-  openLayer,
-  openerOf,
-} from "../dom/focus-layers.js";
+import { closeLayer, handBack, openLayer, openerOf } from "../dom/focus-layers.js";
 import { focusDestination } from "../dom/focus.js";
-import { showNativeLayer, closeNativeLayer } from "../dom/layer-stack.js";
+import { closeNativeLayer, nativeLayers } from "../dom/layer-stack.js";
 import { requestJson, sessionIsActive } from "../transport/layer-client.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
@@ -144,8 +139,7 @@ const inspectSource = InspectSource.toLayer(({ revision }) =>
         { signal },
         "Page diagnostics",
       ),
-    catch: (error) =>
-      `Source inspection unavailable: ${describeFailure(error)}`,
+    catch: (error) => `Source inspection unavailable: ${describeFailure(error)}`,
   }),
 );
 
@@ -336,11 +330,7 @@ const Observations =                        (
   ),
 ];
 
-const BrowserReading = (
-  h   ,
-  view             ,
-  located                          ,
-) => {
+const BrowserReading = (h   , view             , located                          ) => {
   if (!("viewport" in view)) return [h.p.children(view.unavailable)];
   const checks = view.checks?.reading.checks;
   return [
@@ -351,11 +341,7 @@ const BrowserReading = (
     ),
     h.details.children(
       h.summary.class("lf-disclosure-marker").children("Rendering environment"),
-      CopyableText(
-        h,
-        "rendering environment",
-        JSON.stringify(view.identity, null, 2),
-      ),
+      CopyableText(h, "rendering environment", JSON.stringify(view.identity, null, 2)),
     ),
     view.unavailable ? h.p.children(view.unavailable) : null,
     view.readiness
@@ -444,9 +430,7 @@ const SourceSections = (
               ]
             : []),
           h.details.children(
-            h.summary
-              .class("lf-disclosure-marker")
-              .children("Selected layer CSS"),
+            h.summary.class("lf-disclosure-marker").children("Selected layer CSS"),
             Metrics(h, source.css.layer),
             SourceRows(h, source.css, "layer"),
           ),
@@ -462,9 +446,7 @@ const SourceSections = (
           Files: source.javascript.page.files,
         }),
         h.details.children(
-          h.summary
-            .class("lf-disclosure-marker")
-            .children("JavaScript sources"),
+          h.summary.class("lf-disclosure-marker").children("JavaScript sources"),
           h.dl.children(
             source.javascript.sources.flatMap((script) => [
               h.dt.children(h.code.children(`${script.path}:${script.line}`)),
@@ -529,9 +511,7 @@ const SourceView = (
               ),
             ),
           h.details.children(
-            h.summary
-              .class("lf-disclosure-marker")
-              .children("Structured report"),
+            h.summary.class("lf-disclosure-marker").children("Structured report"),
             CopyableText(
               h,
               "Structured diagnostics",
@@ -587,8 +567,7 @@ export const PageInspectionNoDeps = Html.component({
     const result = h.queries.source;
     const loading =
       revision !== null && (AsyncResult.isInitial(result) || result.waiting);
-    const source =
-      !loading && AsyncResult.isSuccess(result) ? result.value : null;
+    const source = !loading && AsyncResult.isSuccess(result) ? result.value : null;
     const failure =
       revision === null
         ? UNAVAILABLE
@@ -601,9 +580,8 @@ export const PageInspectionNoDeps = Html.component({
     return h.dialog
       .class("lf-ui lf-inspection-dialog")
       .attr("aria-label", "About this page")
-      .onMount(
-        StandAbout({}).pipe(Mount.map(() => PageInspectionMessage.Opened())),
-      )
+      .modal(true)
+      .onMount(StandAbout({}).pipe(Mount.map(() => PageInspectionMessage.Opened())))
       .children(
         h.div.class("lf-inspection-view").children(
           h.div.class("lf-dialog-head").children(
@@ -636,9 +614,7 @@ export const PageInspectionNoDeps = Html.component({
           // beside its press; Leaf's copy control still owns the clipboard and announcement.
           model.copied
             ? h.p.children(
-                h.span.children(
-                  model.copied === "success" ? COPIED : NOT_COPIED,
-                ),
+                h.span.children(model.copied === "success" ? COPIED : NOT_COPIED),
                 " ",
                 model.copied === "error"
                   ? h.button
@@ -708,6 +684,7 @@ export const About = Html.component({
 
 // The dialog About stands in while it is open, which its view draws (`StandAbout`).
 let dialog                           = null;
+let dialogOpeningKey                = null;
 // Where each located observation was found as About opened. The captured node itself,
 // so a later redraw can't retarget an old observation.
 let destinations = new WeakMap                               ();
@@ -742,9 +719,7 @@ async function showOnPage(observation             ) {
   scrollIntoView(target, { block: "center", behavior: scrollBehavior() });
 }
 
-export async function openPageInspection(
-  intent                                     ,
-) {
+export async function openPageInspection(intent                                     ) {
   const resolver = offlineInteractive
     ? null
     : await import("/checks/locate.js").catch(() => null);
@@ -792,24 +767,30 @@ let openings = 0;
 // and shows as a modal as it is drawn, so the view can put the user on Close; Escape
 // asks to close it, and its close, however it comes, ends the opening, which takes the
 // view and its request away. A close a reopening overtook leaves the new opening.
-const StandAbout = Mount.make("About.stand", {}, (element                   ) =>
+export const StandAbout = Mount.make("About.stand", {}, (element                   ) =>
   Effect.acquireRelease(
     Effect.sync(() => {
       dialog = element;
       const opening = documentRuntime.registry.get(aboutOpening);
+      const openingKey = opening?.key ?? null;
+      dialogOpeningKey = openingKey;
       const cancel = (event       ) => {
         event.preventDefault();
-        dismiss();
+        dismiss(true, openingKey);
       };
       const closed = () => {
         if (element.open) return;
-        if (documentRuntime.registry.get(aboutOpening)?.key === opening?.key)
+        if (
+          openingKey !== null &&
+          documentRuntime.registry.get(aboutOpening)?.key === openingKey
+        )
           documentRuntime.registry.set(aboutOpening, null);
       };
       element.addEventListener("cancel", cancel);
       element.addEventListener("close", closed);
-      openLayer(element);
-      showNativeLayer(element);
+      const opener =
+        nativeLayers().findLast((entry) => entry.root === element)?.opener ?? null;
+      openLayer(element, opener);
       return () => {
         element.removeEventListener("cancel", cancel);
         element.removeEventListener("close", closed);
@@ -818,17 +799,26 @@ const StandAbout = Mount.make("About.stand", {}, (element                   ) =>
     (release) =>
       Effect.sync(() => {
         release();
-        if (dialog === element) dialog = null;
+        if (dialog === element) {
+          dialog = null;
+          dialogOpeningKey = null;
+        }
       }),
   ).pipe(Effect.as(undefined)),
 );
 
-function dismiss(returnFocus = true) {
+function dismiss(returnFocus = true, key = dialogOpeningKey) {
   const standing = dialog;
   if (!standing) return;
   const returnTo = openerOf(standing);
   closeLayer(
-    () => closeNativeLayer(standing),
+    () => {
+      if (key !== null)
+        documentRuntime.registry.update(aboutOpening, (opening) =>
+          opening?.key === key ? null : opening,
+        );
+      closeNativeLayer(standing);
+    },
     () => {
       if (returnFocus) handBack(returnTo);
     },

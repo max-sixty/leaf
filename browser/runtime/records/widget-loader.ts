@@ -118,7 +118,7 @@ export async function prepareDocument(captured: InitialSource) {
 }
 
 /** Remove `<template id="lf-source">`, warm declared widget modules in parallel, and
- *  mount the single `AuthoredTree` directly into `document.body`. */
+ *  publish the page's initial source to `LeafDocument` (`document-root.js`). */
 export async function mountInitialDocument(captured: InitialSource) {
   warmWidgetModules(captured.fragment);
   captured.template?.remove();
@@ -155,7 +155,7 @@ export async function upgradeWidgets({
   // Authored `<pre>`, `<code class="language-math">`, and opaque custom elements dress
   // via `CodeBlock` / `OpaqueMount` and report completion through `pending-task` (awaited
   // by `whenApplicationPresented`); only authored `<script>`s can insert undressed blocks
-  // outside `AuthoredTree`.
+  // outside `LeafDocument`.
   if (initialDocument.scripts.length) await dressCode(scope);
   await whenApplicationPresented();
   reachScrollers(scope);

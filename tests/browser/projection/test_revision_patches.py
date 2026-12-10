@@ -31,15 +31,17 @@ def test_a_revision_leaves_root_attributes_it_does_not_change_untouched(browser,
     """Authored `html` and `body` attributes both revisions write stay where they are.
 
     A body class taken off and put back restyles the whole document, so a revision
-    that changes only the page's words writes nothing to either root. An empty custom
-    property reads back as "", and stays declared all the same. A shorthand written
-    with `var()` reads back as "" longhand by longhand, and arrives whole all the same,
-    whether the author wrote it or a script wrote it beside the author's own; and the
-    author's text still ends the attribute, so a `calc(` it leaves open closes there."""
+    that changes only the page's words writes nothing to either root and keeps script
+    styles on `body`. An empty custom property reads back as "", and stays declared
+    all the same. When a revision changes the author's `body` `style`, the new `style`
+    attribute replaces what was there as on every other element (dropping a script's
+    inline style beside it), a shorthand written with `var()` arrives whole, and an
+    unclosed `calc(` still closes at the end of the author's text."""
     empty = '<body class="live-second" data-live-body="second" style="--live-body: 2'
     page = open_page(
         browser, live_url(serve(LIVE_V2.replace(empty, f"{empty}; --live-empty: ")))
     )
+    page.evaluate("document.body.style.borderTop = '2px solid var(--lf-ink)'")
     page.evaluate(
         """() => {
           window.__lfRootWrites = [];
@@ -68,9 +70,9 @@ def test_a_revision_leaves_root_attributes_it_does_not_change_untouched(browser,
     expect(page).to_have_title("Live again")
     assert page.evaluate("window.__lfRootWrites") == []
     assert page.evaluate("[...document.body.style].includes('--live-empty')")
+    assert page.evaluate("getComputedStyle(document.body).borderTopWidth") == "2px"
 
-    # A revision newly declaring an empty property or a `var()` shorthand puts it on.
-    page.evaluate("document.body.style.borderTop = '2px solid var(--lf-ink)'")
+    # A revision rewriting `body`'s authored `style` replaces the attribute cleanly.
     (serve.page_dir / "index.html").write_text(
         LIVE_V2.replace(
             "<title>Live second</title>", "<title>Live more</title>"
@@ -84,7 +86,7 @@ def test_a_revision_leaves_root_attributes_it_does_not_change_untouched(browser,
     expect(page).to_have_title("Live more")
     assert page.evaluate("[...document.body.style].includes('--live-added')")
     assert page.evaluate("getComputedStyle(document.body).outlineWidth") == "5px"
-    assert page.evaluate("getComputedStyle(document.body).borderTopWidth") == "2px"
+    assert page.evaluate("getComputedStyle(document.body).borderTopWidth") == "0px"
     assert page.evaluate("getComputedStyle(document.body).minWidth") == "2px"
 
 

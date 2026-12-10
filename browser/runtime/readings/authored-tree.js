@@ -1,5 +1,5 @@
-/* Compiled from authored-tree.ts by build/typescript.mjs; edit that file. */ /* Authored markup represented as immutable `Source` values and drawn as one Effect UI
-   tree (`AuthoredTree`), shared by the page body (`records/leaf-root.ts`) and agent
+/* Compiled from authored-tree.ts by build/typescript.mjs; edit that file. */ /* Authored markup represented as immutable `Source` values (`drawNodes`), drawn by the
+   document's root (`document-root.ts`), isolated test trees (`AuthoredTree`), and agent
    thread messages (`records/thread/messages.ts`).
 
    The source. Authored HTML (`<template id="lf-source">.content` on boot, or detached
@@ -30,12 +30,10 @@ import {
   AtomRegistry,
   Component,
   Effect,
-  Exit,
   Html,
   Mount,
   Renderer,
   Schema,
-  Scope,
   Stream,
   Subscription,
   UiAtom,
@@ -58,7 +56,7 @@ import {
 
 import { computeDeclaredMarks,                      } from "./declared-marks.js";
 import { dressBlock } from "./code-dressing.js";
-import { mountRoot } from "./effect-root.js";
+import { mountScopedRoot } from "./effect-root.js";
 import { SeatFeature, SeatFlush,                    } from "./seat.js";
 
 
@@ -631,25 +629,6 @@ const AuthoredTree = Html.component({
   view: (h) => Contents(h, { slots: { content: drawNodes(h, h.reads.nodes) } }),
 });
 
-const mountAuthoredRoot = (
-  container         ,
-  tree        ,
-  failed                           = () => {},
-) => {
-  const scope = Scope.makeUnsafe();
-  container.replaceChildren();
-  Effect.runSync(
-    mountRoot(AuthoredTree, { tree }, container, {
-      key: tree,
-      fallback: (failure, h) => {
-        queueMicrotask(() => failed(failure.cause));
-        return h.span;
-      },
-    }).pipe(Scope.provide(scope)),
-  );
-  return () => void Effect.runFork(Scope.close(scope, Exit.void));
-};
-
 let trees = 0;
 
 /** Mount an isolated `AuthoredTree` drawing `nodes` directly as `container`'s children. */
@@ -661,7 +640,11 @@ export function mountTree(
   const tree = `tree-${++trees}`;
   const sourceAtom = treeSourceAtom(tree);
   documentRuntime.registry.set(sourceAtom, nodes);
-  const close = mountAuthoredRoot(container, tree, failed);
+  container.replaceChildren();
+  const close = mountScopedRoot(AuthoredTree, { tree }, container, {
+    key: tree,
+    failed,
+  });
   return {
     revise: (next                       ) => {
       documentRuntime.registry.set(sourceAtom, next);

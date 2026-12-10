@@ -5,16 +5,8 @@
  * (base/page-controls.js) whose press copies its text, derived from the state reading where
  * it is read, so a presentation follows the reading. */
 import { pageIdentity } from "../state/page-identity.js";
-import {
-  SHARE_ROOT,
-  runtime,
-  runtimeAtoms,
-  shareUrl,
-} from "../state/context.js";
-import {
-  PAGE_CONTROL_RANK,
-  registerPageControl,
-} from "../base/page-controls.js";
+import { SHARE_ROOT, runtime, runtimeAtoms, shareUrl } from "../state/context.js";
+import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 
 import { retainUserIntent } from "../dom/user-intent.js";
 import { raiseError } from "../transport/errors.js";
@@ -134,9 +126,7 @@ function previewDiagnostics(preview                                       ) {
     ...(identity.layer?.fingerprint
       ? [`layer fingerprint: ${identity.layer.fingerprint}`]
       : []),
-    ...(runtime.currentRevision
-      ? [`revision: ${runtime.currentRevision}`]
-      : []),
+    ...(runtime.currentRevision ? [`revision: ${runtime.currentRevision}`] : []),
     `event sequence: ${runtime.lastEventSeq ?? 0}`,
     `url: ${identity.url}`,
   ].join("\n");
@@ -178,9 +168,7 @@ function layerIdentity(identity                                 ) {
 const layerShown = (get          ) => {
   get(runtimeAtoms.state);
   const identity = pageIdentity();
-  return Boolean(
-    identity.layer && !identity.preview && layerIdentity(identity),
-  );
+  return Boolean(identity.layer && !identity.preview && layerIdentity(identity));
 };
 function layerDiagnostics() {
   const identity = pageIdentity();
@@ -194,9 +182,7 @@ function layerDiagnostics() {
     ...(fingerprint ? [`fingerprint: ${fingerprint}`] : []),
     `generation: ${identity.layer?.generation}`,
     ...runtimeLines(),
-    ...(runtime.currentRevision
-      ? [`revision: ${runtime.currentRevision}`]
-      : []),
+    ...(runtime.currentRevision ? [`revision: ${runtime.currentRevision}`] : []),
     `url: ${identity.url}`,
   ].join("\n");
 }

@@ -394,7 +394,7 @@ async function boot() {
           }),
     controls: version.captureControls,
   });
-  // Mount the single `AuthoredTree` directly into `document.body` before arrival
+  // Draw the authored `<body>` contents before arrival
   // restoration runs so `#fragment` targets and carried/reloaded form controls exist.
   await mountInitialDocument(initialDocument);
   // The document's one arrival (records/document-arrival.js; records/history.js,

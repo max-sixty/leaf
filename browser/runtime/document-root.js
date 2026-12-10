@@ -1,5 +1,5 @@
-/* Compiled from document-root.ts by build/typescript.mjs; edit that file. */ /* The document's one Effect UI root, mounted over `<html>` (proof: one root for the
-   authored page and Leaf's chrome).
+/* Compiled from document-root.ts by build/typescript.mjs; edit that file. */ /* The document's one Effect UI root, mounted over `<html>` for the authored page and
+   Leaf's chrome.
 
    It draws two siblings after the `<head>` it leaves alone (`head: false`): the authored
    `<body>`, wearing the attributes the author wrote on it and holding the page's
@@ -12,11 +12,11 @@
    rides inside the drawn chrome as one node the view doesn't draw (`Adopt`), as a
    third-party library's element rides in a Mount. Each chrome surface ported to Effect
    UI draws here as a child component, after it. */
-import { Effect, Html, Schema, Scope, UiAtom } from "/vendor/effect-ui.js";
+import { Html, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { chromeRoot } from "./base/chrome.js";
 import { contents } from "./lib/effect-helpers.js";
 import { drawNodes, seatFocusSubscription } from "./readings/authored-tree.js";
-import { Adopt, mountRoot } from "./readings/effect-root.js";
+import { Adopt, mountScopedRoot } from "./readings/effect-root.js";
 import { pageBodyAttributesAtom, pageSourceAtom } from "./state/page-source.js";
 import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
@@ -57,13 +57,13 @@ const LeafDocument = Html.component({
         .attr("data-lf-annotations-hidden", h.reads.hidden ? "" : undefined)
         .onMount(Adopt({ nodes: [chromeRoot] }))
         .children(
-          (h.reads.about
-            ? AboutView(h         , {
+          h.reads.about
+            ? AboutView(h, {
                 key: String(h.reads.about.key),
                 props: h.reads.about.props,
-                fallback: () => []         ,
+                fallback: () => contents(h, []),
               })
-            : null)         ,
+            : null,
         ),
     ]),
 });
@@ -72,14 +72,9 @@ const LeafDocument = Html.component({
  *  `failed` hears a root that fails. */
 export function mountDocument(failed                          ) {
   const parsed = document.body;
-  Effect.runSync(
-    mountRoot(LeafDocument, {}, document.documentElement, {
-      key: "document",
-      fallback: (failure, h) => {
-        queueMicrotask(() => failed(failure.cause));
-        return h.span;
-      },
-    }).pipe(Scope.provide(Scope.makeUnsafe())),
-  );
+  mountScopedRoot(LeafDocument, {}, document.documentElement, {
+    key: "document",
+    failed,
+  });
   parsed?.remove();
 }

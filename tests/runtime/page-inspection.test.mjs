@@ -14,6 +14,7 @@ import {
   PageInspectionNoDeps,
   RefetchSource,
   SelectReport,
+  StandAbout,
 } from "/runtime/panel/page-inspection.js";
 import { PresentCopy, WatchCopy } from "/runtime/transport/copy-control.js";
 
@@ -95,7 +96,9 @@ const copies = (s) => {
 /** @template T @param {object} given @param {(s: any) => T} steps @returns {T} */
 const scene = (given, steps) =>
   Effect.gen(function* () {
-    return steps(yield* HtmlScene.make(PageInspectionNoDeps, given));
+    const s = yield* HtmlScene.make(PageInspectionNoDeps, given);
+    s.expectMount(StandAbout({}));
+    return steps(s);
   }).pipe(Effect.scoped, Effect.runSync);
 
 test("the modal opens with the user on Close", () =>

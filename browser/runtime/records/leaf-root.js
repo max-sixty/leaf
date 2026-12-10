@@ -1,13 +1,14 @@
-/* Compiled from leaf-root.ts by build/typescript.mjs; edit that file. */ /* Leaf's root: the page's body drawn as one Effect UI tree (`readings/authored-tree.ts`),
-   reconciling incoming `Source` revisions directly by key and reference equality, and
-   running authored scripts into `<head>` after first commit.
+/* Compiled from leaf-root.ts by build/typescript.mjs; edit that file. */ /* Leaf's root: the page's body source (`SourceNode[]`) kept in `pageSourceAtom` for the
+   document root (`document-root.ts`) via `readings/authored-tree.ts`, reconciling
+   incoming `Source` revisions directly by key and reference equality, and running
+   authored scripts into `<head>` after first commit.
 
    Delivery emits `<template id="lf-source">` as `<body>`'s single child, holding all
    authored body markup plus executable `<head>` scripts. Boot walks that template into
-   immutable `SourceNode[]`, removes the template, mounts `AuthoredTree` directly into
-   `<body>` (no wrapper node, no body wipe, no pre-boot carry), waits for rendered widget
-   modules, and runs extracted authored scripts in `<head>` with `async = false` while
-   holding `pageReadiness`.
+   immutable `SourceNode[]`, removes the template, sets `pageSourceAtom` +
+   `pageBodyAttributesAtom` before `mountDocument` draws `<body>` and `.lf-chrome`,
+   waits for rendered widget modules, and runs extracted authored scripts in `<head>` with
+   `async = false` while holding `pageReadiness`.
 
    Revisions match incoming `SourceNode[]` directly against the live `SourceNode[]`
    (`reviseSource`), preserving unchanged subtree references (`Equal.byReferenceUnsafe`)

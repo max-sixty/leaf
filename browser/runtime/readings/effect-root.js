@@ -1,7 +1,8 @@
-/* Compiled from effect-root.ts by build/typescript.mjs; edit that file. */ /* The mount every Effect UI view Leaf draws stands on: the authored tree, which draws
-   the document and every widget in it (readings/authored-tree.ts), and a surface of the runtime's own chrome, which mounts
-   into a node the runtime made, as the Page Map mounts into its dialog
-   (panel/page-map-dialog.ts). A view of the chrome is `mountChrome`'s, driven by a props
+/* Compiled from effect-root.ts by build/typescript.mjs; edit that file. */ /* The mount every Effect UI view Leaf draws stands on: the document's root
+   (`document-root.ts`), which draws the body and chrome, isolated test trees
+   (`readings/authored-tree.ts`), and a chrome root `mountChrome` mounts into a node the
+   runtime made, as the Page Map mounts into its dialog (panel/page-map-dialog.ts). A
+   view of the chrome is `mountChrome`'s, driven by a props
    atom (`Atom.Atom<Props>`): it runs `mountRoot` for a view whose runtime requirements
    live in the shared document context (`AtomRegistry` plus any entry-supplied document
    layers such as `Seat`), under a scope of its own, and reports a root that
@@ -157,7 +158,7 @@ export async function attachDevTools   (
 )                {
   const context = await Effect.runPromise(composeDocumentContext(doc, layer));
   // `DevTools.layer()` appends its overlay iframe to `document.body`, which Leaf mounts
-  // `AuthoredTree` directly into (clearing body on mount and hiding it during pause).
+  // `LeafDocument` directly into `<body>`, clearing or hiding the body during pause.
   // Move the iframe beside `chromeRoot` on `<html>` via `move` (`moveBefore`) so its
   // mounted overlay survives without reloading and stays visible during Time travel.
   const frame = doc.body?.querySelector             (
@@ -200,6 +201,40 @@ export const mountRoot =                               (
       },
     ).pipe(Effect.provide(documentContextFor(container.ownerDocument))),
   );
+
+/** Synchronously mount a root component whose requirements live in the shared document
+ *  context under a dedicated scope, forwarding failures to `failed` and returning a
+ *  teardown callback. */
+export function mountScopedRoot                           (
+  component
+
+
+
+
+
+
+
+
+   ,
+  props                             ,
+  container         ,
+  {
+    key,
+    failed = () => {},
+  }                                                                  ,
+)             {
+  const scope = Scope.makeUnsafe();
+  Effect.runSync(
+    mountRoot(component, props, container, {
+      key,
+      fallback: (failure, h) => {
+        queueMicrotask(() => failed(failure.cause));
+        return h.span;
+      },
+    }).pipe(Scope.provide(scope)),
+  );
+  return () => void Effect.runFork(Scope.close(scope, Exit.void));
+}
 
 /** Works around Effect: a root's owner hears no commit of its draws.
  *  Runs `then` once the draw a `setProps` or `send` just started has committed, where

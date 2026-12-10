@@ -572,14 +572,18 @@
   // CodeMirror's measure puts back the scroll its height map anchors, which the browser
   // clamps at the editor's end; Effect UI's controlled-input value setter restores
   // `scrollLeft` and `scrollTop` after restoring selection on a focused input (such as
-  // Escape clearing a focused search box), including when both offsets are zero; and a
+  // Escape clearing a focused search box) and its `keepingScroll` wrapper restores window
+  // scroll around `.modal()`/`.popover()` when focus moves, including when both offsets
+  // are zero; and a
   // landing or a glide stops a scroll the browser drives, which this watch can't see
   // (dom/arrivals.js, `stopWhereItStands`).
   const EXPECTED_SCROLLS = [
     (by) => /vendor\/(?:codemirror|file-editor)\./.test(by[0]),
     (by, box) =>
       /vendor\/effect-ui\.js:/.test(by[0]) &&
-      (box.localName === "input" || box.localName === "textarea"),
+      (box.localName === "input" ||
+        box.localName === "textarea" ||
+        box === document.scrollingElement),
     (by) => /^stopWhereItStands\b.*\bruntime\/dom\/arrivals\.js:/.test(by[0]),
   ];
   // Run one scroll write to `box`, `options` saying how it moves.

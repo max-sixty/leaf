@@ -45,7 +45,7 @@ const hidden = createStateAtom(false);
 export const annotationsHiddenAtom = hidden.atom;
 export const annotationsHidden = hidden.peek;
 
-// Proof: the document's root draws the fact on the chrome's root (document-root.js).
+// The document's root draws the attribute on the chrome's root (document-root.js).
 documentRuntime.registry.subscribe(hidden.atom, (on) => {
   tabStore.set(ANNOTATIONS_KEY, on ? "hidden" : null);
 });

@@ -14,7 +14,6 @@ import {
   Compartment,
   Decoration,
   EditorState,
-  Prec,
   StateEffect,
   StateField,
   Transaction,
@@ -409,9 +408,7 @@ export function createEditor(
     label = "File contents",
     description = "Changes save automatically. If the file changes elsewhere, review both versions before saving.",
     onChange,
-    onSave,
   }
-
 
 
 
@@ -492,18 +489,6 @@ export function createEditor(
               allowInlineDiffs: true,
               gutter: false,
             }),
-        Prec.highest(
-          keymap.of([
-            {
-              key: "Mod-s",
-              run: () => {
-                onSave?.();
-                return true;
-              },
-              stopPropagation: true,
-            },
-          ]),
-        ),
         EditorView.domEventHandlers({
           scroll() {
             centred = -1;

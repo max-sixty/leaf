@@ -653,7 +653,7 @@ export function createFieldController({
         {
           id: "comment.page.draft",
           touch: false,
-          keys: ["Mod+s"],
+          keys: ["Mod+Shift+s"],
           title: (get) => (sync.empty(get) ? "restore draft" : "save draft"),
           when: (get) => !stanceHolds(get),
           run: () => {

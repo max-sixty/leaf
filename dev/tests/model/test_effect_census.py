@@ -15,11 +15,11 @@ import { readAtom as current } from "../base/state-atom.js";
 export function createOwner(atom) {
   documentRuntime.registry.subscribe(atom, () => current(atom));
 }
-const follow = (atom) => documentRuntime.registry.subscribe(atom, () => {});
-export const Follow = Mount.make("Follow", {}, () => follow(1));
+export const Follow = Mount.make("Follow", {}, () =>
+  documentRuntime.registry.subscribe(1, () => {}),
+);
 const shared = (atom) => documentRuntime.registry.subscribe(atom, () => {});
 export const Shared = Mount.make("Shared", {}, () => shared(1));
-export const unshared = () => shared(2);
 const cache = new Map();
 export const cached = (key) => cache.get(key);
 export const changed = (input) => input.dispatchEvent(new Event("change"));
@@ -62,10 +62,9 @@ def runtime(root, monkeypatch):
 def test_the_census_refuses_additions_and_records_retirements(tmp_path, monkeypatch):
     module = runtime(tmp_path, monkeypatch)
     assert run("--write").exit_code == 0
-    # A subscription a Mount runs, inline or through a function only it refers to, has
-    # the Mount's lifetime, so it isn't one, while a helper an imperative caller also
-    # reaches is; a read under an import's alias is one, and a Map's `get` and a
-    # platform event aren't.
+    # A subscription inside a Mount's call has the Mount's lifetime, so it isn't one,
+    # while a helper outside it is; a read under an import's alias is one, and a Map's
+    # `get` and a platform event aren't.
     inventory = tmp_path / effect_census.INVENTORY
     assert inventory.read_text().splitlines()[1:] == [
         "atom-pump\tbrowser/runtime/owner.ts\tcreateOwner\t1",

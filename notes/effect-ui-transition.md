@@ -19,8 +19,8 @@ matters.
 The move is finished when:
 
 - `uv run leaf-dev effect-census` reports nothing. Its inventory,
-  `notes/effect-ui-census.tsv`, lists every owner and bridge of the old architecture in
-  `browser/runtime/`: roots an imperative owner mounts, imperative code that reads or
+  `notes/effect-ui-census.tsv`, lists the owners and bridges of the old architecture it
+  recognizes in `browser/runtime/`: roots an imperative owner mounts, imperative code that reads or
   follows atoms to drive a view, draw waits and focus repair, runtimes and scopes run by
   hand, document-pass stages, internal event buses, setter-wired services, listener sets,
   and the module state named in the generator's `named` list. The bundled-widgets item
@@ -59,7 +59,8 @@ The move is finished when:
   it), changed tests, and idiom against the guides, and sends findings with file and
   line and an order: before merge or follow-up. The implementer opens a transition PR as
   a draft, which GitHub won't merge, tells the watch, and marks it ready once the watch
-  has answered on its head. A PR from
+  has cleared its head; a later push returns it to draft until the watch clears that
+  head too. A PR from
   any session that edits the census's `KEPT` or `named` lists, or whose inventory diff
   retires entries, says for each whether the code was deleted or only reclassified.
 - **The maintainer decides** trade-offs a user would see, on the watch's page.

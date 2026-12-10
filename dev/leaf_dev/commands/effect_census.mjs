@@ -39,8 +39,8 @@ const OPEN_EVENTS = new Set([
   "lf-startup-failed",
 ]);
 
-// The calls that open an Effect UI owner: what runs inside one, or in a function of the
-// module only owners reach, has the lifetime Effect UI gives it, whatever it does there.
+// The calls that open an Effect UI owner: what runs inside one has the lifetime Effect UI
+// gives it, whatever it does there.
 const EFFECT_OWNERS =
   /^(Html\.component|Component\.\w+|Mount\.\w+|Command\.\w+|Subscription\.\w+|Layer\.\w+)$/;
 const DRAW_WAITS = new Set(["afterDraw", "keepAcross", "holdFocus", "holdRendering"]);
@@ -287,7 +287,9 @@ for (const file of modules) {
           !node.computed &&
           node.property.type === "Identifier"
         ? `${canonical(node.object)}.${node.property.name}`
-        : text(node);
+        : node.type === "CallExpression"
+          ? `${canonical(node.callee)}(${node.arguments.map(text).join(", ")})`
+          : text(node);
   const isEffectOwner = (node) =>
     node.type === "CallExpression" && EFFECT_OWNERS.test(canonical(node.callee));
 
@@ -333,56 +335,7 @@ for (const file of modules) {
     isSelection(node) ||
     (node.type === "Identifier" && registries.has(node.name));
 
-  // The functions an Effect UI owner runs: those the module neither exports nor refers to
-  // anywhere but inside an owner's arguments or inside another such function, so a
-  // helper an imperative caller can also reach stays outside.
-  const functions = new Map();
-  walk(program, (node) => {
-    if (
-      (node.type === "FunctionDeclaration" ||
-        (node.type === "VariableDeclarator" && FUNCTIONS.has(node.init?.type))) &&
-      node.id?.type === "Identifier"
-    )
-      functions.set(node.id.name, node);
-  });
-  const exported = new Set();
-  for (const statement of program.body)
-    if (statement.type === "ExportNamedDeclaration" && statement.declaration)
-      for (const node of [
-        statement.declaration,
-        ...(statement.declaration.declarations ?? []),
-      ])
-        if (node.id?.type === "Identifier") exported.add(node.id.name);
-  const references = new Map();
-  walk(program, (node, above) => {
-    const parent = above.at(-1);
-    if (
-      node.type !== "Identifier" ||
-      !functions.has(node.name) ||
-      functions.get(node.name).id === node ||
-      (parent?.type === "MemberExpression" &&
-        parent.property === node &&
-        !parent.computed) ||
-      (parent?.key === node && !parent.computed && !parent.shorthand)
-    )
-      return;
-    references.set(node.name, [...(references.get(node.name) ?? []), above]);
-  });
-  const runsOwned = (node, owned) =>
-    isEffectOwner(node) ||
-    (owned.has(node.id?.name) && functions.get(node.id.name) === node);
-  const owned = new Set([...references.keys()].filter((name) => !exported.has(name)));
-  for (let changed = true; changed;) {
-    changed = false;
-    for (const name of owned)
-      if (
-        references.get(name).some((above) => !above.some((n) => runsOwned(n, owned)))
-      ) {
-        owned.delete(name);
-        changed = true;
-      }
-  }
-  const insideEffectOwner = (above) => above.some((node) => runsOwned(node, owned));
+  const insideEffectOwner = (above) => above.some(isEffectOwner);
   const types = localTypes(program);
 
   // The callback collections the module declares, with what each name is asked to do:

@@ -532,6 +532,7 @@ named	browser/runtime/transport/layer-client.ts	layerReloading	1
 named	browser/runtime/transport/layer-client.ts	leafReloading	1
 named	browser/runtime/transport/layer-client.ts	sessionMode	1
 named	browser/runtime/transport/notifications.ts	liveEl	1
+named	browser/runtime/transport/traffic.ts	watchPendingTraffic	1
 setter	browser/runtime/base/view-reveals.ts	registerViewReveal	1
 setter	browser/runtime/dom/dom-move.ts	installMoveSelection	1
 setter	browser/runtime/dom/focus-layers.ts	declareReading	1

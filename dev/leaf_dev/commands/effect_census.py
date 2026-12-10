@@ -14,9 +14,9 @@ atom registry, and Leaf's event names:
 - `chrome-root`: `mountChrome`, a root an imperative owner mounts for its surface.
 - `atom-pump`: `subscribe` on the document runtime's atom registry (or a name the module
   binds to it, to `AtomRegistry.make()` or to the `AtomRegistry` service) or on a
-  selection of the application's state, outside an Effect UI component, Mount, Command,
-  Subscription or Layer and the functions only they reach: code following state to
-  drive a view or the DOM.
+  selection of the application's state, outside the call that makes an Effect UI
+  component, Mount, Command, Subscription or Layer: code following state to drive a
+  view or the DOM. A subscription a Mount runs belongs inside the Mount's call.
 - `atom-read`: `readAtom` or the registry's `get` outside those owners: code reading
   state to decide what to draw.
 - `draw-wait`: a wait on Effect UI's flush, a chrome root's commit or the document pass
@@ -247,6 +247,7 @@ NAMED = (
     ("lib/markdown.ts", "paintMarkdown markdownReady"),
     # Remaining chrome shells.
     ("records/media.ts", "loading showing preparing requested"),
+    ("transport/traffic.ts", "watchPendingTraffic"),
     ("annotations/design.ts", "inspectEl legendRoot createDesignMode.paintLegend"),
     ("annotations/composing/aim.ts", "createAim.paintInspect"),
     ("transport/copy-control.ts", "copyControl"),
@@ -362,14 +363,6 @@ def render(entries: Counter[Entry]) -> str:
     return "".join("\t".join(row) + "\n" for row in rows)
 
 
-def parse(text: str) -> Counter[Entry]:
-    entries: Counter[Entry] = Counter()
-    for line in text.splitlines()[1:]:
-        kind, file, declaration, sites = line.split("\t")
-        entries[kind, file, declaration] = int(sites)
-    return entries
-
-
 def census_at(revision: str) -> Counter[Entry]:
     """The census of the runtime at `revision`, read by this tree's scanner."""
     archive = subprocess.run(
@@ -425,13 +418,12 @@ def effect_census(check: bool, write: bool) -> None:
         click.echo(render(current), nl=False)
         return
     inventory = ROOT / INVENTORY
-    committed = parse(inventory.read_text()) if inventory.exists() else None
     grown = growth(census_at(os.environ.get("EFFECT_CENSUS_BASE") or "HEAD"), current)
     enforced = "".join(lines for kind, lines in grown.items() if kind in ENFORCED)
     reviewed = "".join(lines for kind, lines in grown.items() if kind not in ENFORCED)
     if reviewed:
         click.echo(
-            "Check by review: this change grows the old architecture's heuristic "
+            "Check by review: this change grows the old architecture's reviewed "
             "classes, which the check doesn't refuse:\n" + reviewed,
             err=True,
         )
@@ -446,7 +438,7 @@ def effect_census(check: bool, write: bool) -> None:
         )
     if write:
         inventory.write_text(render(current))
-    elif committed != current:
+    elif not inventory.exists() or inventory.read_text() != render(current):
         raise click.ClickException(
             f"The census no longer matches {INVENTORY}, as when the runtime retires "
             "entries or moves them. Run `uv run leaf-dev effect-census --write` so this "

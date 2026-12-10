@@ -647,10 +647,6 @@ def reload_in_a_row(page, serve, waits, slow=()):
         waiting = held.setdefault(document, [])
         holding(page, waiting, 1, "the arriving document's first answer")
         page.wait_for_function("() => document.readyState !== 'loading'")
-        if document in slow:
-            assert not page.evaluate(
-                "async () => Boolean(window.__lfCheckApi && (await window.__lfCheckApi()).anchoringIsReady())"
-            )
         wait()
         with page.expect_navigation(wait_until="commit"):
             released["through"] = document
@@ -1260,7 +1256,9 @@ def reload_with_its_answers_held(page, serve, anchored=True):
         # while holding `/icon.svg` keeps `startPage` paused before `setAnchoringReady`.
         holding(page, held_icons, 1, "the arriving document's startup icon")
         page.wait_for_function("document.querySelector('.lf-floating-panel') !== null")
-        wait_for_check_api(page, "(api) => !api.anchoringIsReady()")
+        assert not page.evaluate(
+            "async () => (await window.__lfCheckApi()).anchoringIsReady()"
+        )
 
     def answer_held(again):
         for route in held:

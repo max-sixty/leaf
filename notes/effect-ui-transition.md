@@ -90,12 +90,6 @@ Each boundary below stays imperative unless its revisit condition fires:
 Work in this stage removes blind spots and self-contained runtime debt without depending
 on the open shared-systems and thread-surface decisions.
 
-- **Enable Effect UI dev checks in Node runtime tests** (`tests/runtime/dom.mjs`
-  `registerHooks`): drop `"production"` in `dom.mjs` so `#ui/dev` (`devOn.js`) and
-  `#ui/hot` run across `pnpm run test:runtime` and CI, fixing any surfaced invariant
-  violations across the full runtime suite. _Keep:_ `"production"` in `build/vendor.mjs`
-  for shipped browser bundles and the `file === BUNDLE ? EFFECT_UI` single-copy mapping in
-  `dom.mjs`.
 - **Remove unused `widget-api.ts` exports** (`browser/runtime/widget-api.ts`): delete
   unused `move` and `titledElement` (remaining legacy exports retire under
   `browser/AGENTS.md`, "Renderers", as their Stage 3 and 4 callers port).
@@ -165,9 +159,11 @@ making new exports "other growth" under `AGENTS.md`, "Growing the package interf
   `state/semantic-state.ts`, plus `share()` callers in `host/data.ts`,
   `host/widget-seat.ts`, `state/tab-store.ts`, `panel/page-status.ts`,
   `panel/panel-state.ts`, and `features/annotation-inventory.ts`): replace `FOLD_INPUTS`,
-  `semanticEpoch`, written fold atoms, and `share()` with derived selections and Effect
-  equality (`share()` deletes completely once Stage 3 retires `annotation-inventory.ts`'s
-  `documentStage` path).
+  `semanticEpoch`, written fold atoms, and `share()` with equality on what each view
+  reads (`share()` deletes completely once Stage 3 retires `annotation-inventory.ts`'s
+  `documentStage` path). _Keep:_ equality on what each view reads rather than a
+  multi-layer derived-atom graph (Effect Atom 4.2.x lets a deeper atom read a stale
+  parent in a diamond, so avoid one-atom-per-reading chains).
 - **Placement, layer stack, focus handoff, and `state/kept.ts`**
   (`records/thread/anchor-placement.ts`, `dom/focus.ts`, `dom/layer-stack.ts`,
   `state/kept.ts` and its callers `details-shelf.ts`, `anchor-controls.ts`,
@@ -233,8 +229,9 @@ the same change.
   `mountChrome` sites (`FloatingPanelView`, `PageMap`, `CommandReference`,
   `PageInspection`, `PreviewFace`, `MarginCard`, `BoxHint`, `CompositionFrame`,
   `ThreadCardView`, `ThreadMessage`) into one chrome root—keeping the merge of `PageMap`,
-  `CommandReference`, and `PageInspection` parked until after the thread and margin
-  steps—and port the remaining imperative shells and `keys()` callers:
+  `CommandReference`, and `PageInspection` parked until after Stage 2's layer stack,
+  focus handoff, and `KeyScopes`—and port the remaining imperative shells and `keys()`
+  callers:
   - Media lightbox (`records/media.ts`, imperative `<dialog>` + `keys()` -> `MediaViewer`
     with `h.dialog.modal(open)` + lazy PhotoSwipe Mount). _Keep:_ `showNativeLayer` modal
     handling and offline-export inclusion.

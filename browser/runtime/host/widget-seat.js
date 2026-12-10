@@ -631,6 +631,7 @@ const makeSeatLayer = (identity                ) => {
           bound = null;
           disposed = true;
           holds.clear();
+          syncOpenHolds();
         }
       };
     },

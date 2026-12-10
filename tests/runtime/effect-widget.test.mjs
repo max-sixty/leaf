@@ -3923,3 +3923,58 @@ test("Seat shows soft failures from PendingTaskEvent rejections and drawn projec
     mountedTree.close();
   }
 });
+
+test("removing a held Seat and remounting the same identity without a hold renders cleanly", async () => {
+  const Held = Html.component({
+    name: "HeldReuse",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    subscriptions: ({ props }) =>
+      Object.hasOwn(props.attrs ?? {}, "data-hold")
+        ? [HoldPresentation("still-loading")]
+        : [],
+    view: (h) => h.span.class("face").children(h.props.id),
+  });
+  const tag = registerWidget(`lf-held-reuse-${++tags}`, Held);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const makeNode = (hold) => ({
+    tag,
+    key: "reuse-key",
+    attrs: hold ? { id: "reuse", "data-hold": "" } : { id: "reuse" },
+    children: [],
+  });
+  const tree = mountTree(host, [makeNode(true)]);
+  try {
+    await settled();
+    const first = host.querySelector(tag);
+    assert.equal(first?.hasAttribute("data-lf-rendered"), false);
+    assert.equal(
+      readApplicationPresentation().pending.includes("widget:reuse:render"),
+      true,
+    );
+
+    // Unmount and commit the removal before remounting the exact same tag, id, and key.
+    tree.revise([]);
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(host.querySelector(tag), null);
+
+    tree.revise([makeNode(false)]);
+    await settled();
+    const remounted = host.querySelector(tag);
+    assert.equal(remounted?.hasAttribute("data-lf-rendered"), true);
+    assert.equal(
+      readApplicationPresentation().pending.includes("widget:reuse:render"),
+      false,
+    );
+    await whenApplicationPresented();
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});

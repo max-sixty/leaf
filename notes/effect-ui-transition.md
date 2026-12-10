@@ -268,17 +268,23 @@ later port joins it.
   `lf-startup-failed`).
 
 - **Remaining post-draw owners** (`host/widget-seat.ts`, `records/widget-loader.ts`):
-  `SettleBox` (`host/widget-seat.ts`) still uses `afterDraw` (`Promise.resolve().then`)
-  to settle once `Seat`'s initial mount flush finishes committing child `Mount`s
-  (`PendingTaskEvent`) and widget `Subscription`s (`HoldPresentation`), because ordinary
-  `Command`s (`Command.d.ts`) do not document waiting for commit or child `Mount`s and
-  `Renderer.onFlush` skips the initial flush that started its `Mount`. Replacing it waits
-  on an Effect UI commit/subscription settlement guarantee. `widget-loader.ts`'s
-  `dressCode(scope)` after authored `<head>` scripts run stays until a path that dresses
-  script-created blocks replaces it. _Keep:_ focus preserved deepest-first across a
-  `Seat` redraw, every completion signal a caller awaits today (installation after code
-  is dressed, script-created blocks included), and a failure shown where the user looks
-  and reported as a page error.
+  `SettleBox`, its `afterDraw` (`Promise.resolve().then`), `seatOpenHoldsAtom`,
+  `HoldsCleared`, and `HoldPresentation`'s `Subscription` route on `PresentationHost`
+  (`host/widget-seat.ts`) stay as the next step in this item. The idiomatic form follows
+  Effect UI's `report`/`collects` ownership channel (`10_who-owns-the-state.ts`, where
+  `collects.onChange` fires once a render pass finishes and a report leaves when its
+  sender unmounts): `Seat` starts unrendered, widgets report whether their first usable
+  drawing exists and what they still hold via `report`, and `Seat` latches `rendered` for
+  that instance (accepting a delayed first drawing, then a later hold that keeps the
+  first drawing styled, while leaving the box-commit notification where it triggers
+  layout). A descendant's DOM `pending-task` no longer gates `data-lf-rendered`, so a
+  widget whose first drawing depends on one carries it in its own `report` (`pending-task`
+  keeps presentation readiness, inspection and failure reporting at the DOM boundary).
+  `widget-loader.ts`'s `dressCode(scope)` after authored `<head>` scripts run stays until a
+  path that dresses script-created blocks replaces it. _Keep:_ focus preserved
+  deepest-first across a `Seat` redraw, every completion signal a caller awaits today
+  (installation after code is dressed, script-created blocks included), and a failure
+  shown where the user looks and reported as a page error.
 
 - **Registrations from Mounts** (`dom/arrivals.ts` `watchArrivals`, `watchOwner`,
   `frameFor`): `watchArrivals` registers runtime state from marks on nodes Effect UI

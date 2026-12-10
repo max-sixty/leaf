@@ -65,6 +65,7 @@ from render_harness import (
     pane_scroll_behavior,
     panel_control,
     panel_settled,
+    press_draft_control,
     primed,
     refuse,
     reported_browser_errors,
@@ -2222,7 +2223,7 @@ def test_a_refused_draft_keeps_newer_authoritative_words_under_its_editor(
 
     expect(draft.locator("leaf-text")).to_have_js_property("value", "Local C")
     expect(draft.locator(".lf-draft-body")).to_have_text("Remote B")
-    page.keyboard.press("Escape")
+    press_draft_control(page, "cancel", "note-cli")
     expect(draft.locator("leaf-text")).to_have_count(0)
     expect(draft.locator(".lf-draft-body")).to_have_text("Remote B")
     assert [event["detail"]["value"] for event in actions(serve.page_dir)] == [
@@ -2505,7 +2506,7 @@ def test_a_withdrawal_reaches_a_draft_whose_editor_stands_and_keeps_its_words(
     expect(editor).to_have_js_property("value", "Rewritten.")
     expect(editor).to_be_focused()
 
-    two.keyboard.press("Escape")
+    press_draft_control(two, "cancel", "note-cli")
     expect(editor).to_have_count(0)
     assert two.locator(body).inner_text() == authored
 

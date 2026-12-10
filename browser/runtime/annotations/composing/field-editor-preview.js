@@ -21,6 +21,7 @@ import {
   eachLine,
   indentation,
   isCode,
+  itemEnd,
   lastLine,
   opened,
   readLists,
@@ -598,7 +599,8 @@ export function createFieldPreview(
           at - trailingIndentation(head.text.slice(0, at - head.from)),
           after(head.from, token.level),
         );
-        eachLine(state.doc, head.to + 1, to, (each) =>
+        const stop = itemEnd(placed, placement, state.doc);
+        eachLine(state.doc, head.to + 1, stop, (each) =>
           leads.push([each.from, token.level]),
         );
         const kind =
@@ -611,7 +613,7 @@ export function createFieldPreview(
         boxes.push(
           box(
             head.from,
-            to,
+            stop,
             token.level,
             shown
               ? { class: "lf-md-item" }
@@ -623,7 +625,7 @@ export function createFieldPreview(
                 },
           ),
         );
-        held.push({ from: head.from, to, level: token.level, kind: "item" });
+        held.push({ from: head.from, to: stop, level: token.level, kind: "item" });
         opening.push({
           from: start,
           to: end,

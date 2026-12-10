@@ -884,16 +884,16 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
     ["a heading's marker", "Para.\n\n# Title", 9, "⌫", "Para.\n\nTitle"],
     ["then the gap", "Para.\n\n# Title", 9, "⌫⌫", "Para.Title"],
     ["from the line's start", "Para.\n\n# Title", 7, "⌫", "Para.\n\nTitle"],
-    // An item's line stays in the item above, on a line of its own.
+    // Backspace un-bullets an item into a plain paragraph, then joins it above.
     [
       "an item's marker",
       LIST,
       LIST.indexOf("second"),
       "⌫",
-      "Intro.\n\n- first item\\\nsecond item\n- third item",
+      "Intro.\n\n- first item\n\nsecond item\n- third item",
     ],
     [
-      "then the break",
+      "then the gap",
       LIST,
       LIST.indexOf("second"),
       "⌫⌫",
@@ -904,27 +904,112 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
       "1. one\n2. two\n3. three",
       10,
       "⌫",
-      "1. one\\\ntwo\n3. three",
+      "1. one\n\ntwo\n\n3. three",
     ],
     ["a heading's below a paragraph", "Para.\n# Title", 8, "⌫", "Para.\n\nTitle"],
     ["then typing joins its words", "Para.\n# Title", 8, "⌫Q", "Para.\n\nQTitle"],
-    ["after a backslash that shows", "- A\\\n- B", 7, "⌫", "- A\\\\\\\nB"],
-    ["then joins it", "- A\\\n- B", 7, "⌫⌫", "- A\\\\B"],
+    [
+      "a heading directly above a paragraph",
+      "# Title\nBody.",
+      2,
+      "⌫",
+      "Title\n\nBody.",
+    ],
+    [
+      "a heading between two paragraphs",
+      "Para.\n# Title\nBody.",
+      8,
+      "⌫",
+      "Para.\n\nTitle\n\nBody.",
+    ],
+    [
+      "a setext heading above a paragraph",
+      "Title\n===\nBody.",
+      0,
+      "⌫",
+      "Title\n\nBody.",
+    ],
+    [
+      "a quoted heading above a paragraph",
+      "> # Title\n> Body.",
+      4,
+      "⌫",
+      "> Title\n>\n> Body.",
+    ],
+    [
+      "an item heading above a paragraph",
+      "- # Title\n  Body.",
+      4,
+      "⌫",
+      "- Title\n\n  Body.",
+    ],
+    ["loose bullet item 2nd", "- A\n\n- B", 7, "⌫", "- A\n\nB"],
+    ["loose bullet item middle of 3", "- A\n\n- B\n\n- C", 7, "⌫", "- A\n\nB\n\n- C"],
+    ["bullet after empty bullet", "- \n- B", 5, "⌫", "- \nB"],
+    ["bullet after empty bullet twice", "- \n- B", 5, "⌫⌫", "B"],
+    ["nested bullet un-bullets into parent item", "- A\n  - B", 8, "⌫", "- A\n\n  B"],
+    [
+      "multi-line bullet un-indents continuation",
+      "- A\n- B1\n  B2",
+      6,
+      "⌫",
+      "- A\n\nB1\nB2",
+    ],
+    ["trailing-newline bullet item 2nd", "- A\n- B\n", 6, "⌫", "- A\n\nB\n"],
+    [
+      "item holding nested child lifts both",
+      "- A\n- B\n  - C",
+      6,
+      "⌫",
+      "- A\n\nB\n- C",
+    ],
+    [
+      "item holding second paragraph lifts both",
+      "- A\n- B\n\n  more",
+      6,
+      "⌫",
+      "- A\n\nB\n\nmore",
+    ],
+    [
+      "nested item holding child lifts both",
+      "- A\n  - x\n  - y\n    - z",
+      14,
+      "⌫",
+      "- A\n  - x\n\n  y\n  - z",
+    ],
+    ["Home then Backspace keeps caret before words", "- A\n- B", 4, "⌫x", "- A\n\nxB"],
+    ["empty 2nd para in item at EOF", "- A\n\n  ", 7, "⌫", "- A\n"],
+    [
+      "Shift+Enter then Enter twice mid-list",
+      "- A  \n  \n- B",
+      8,
+      "↵↵",
+      "- A\n\n\n- B",
+    ],
+    [
+      "loose task item 2nd strips box then bullet",
+      "- [ ] A\n\n- [ ] B",
+      15,
+      "⌫⌫",
+      "- [ ] A\n\nB",
+    ],
+    ["after a backslash that shows", "- A\\\n- B", 7, "⌫", "- A\\\n\nB"],
+    ["then joins it", "- A\\\n- B", 7, "⌫⌫", "- A\\B"],
     [
       "after a link's address",
       "- https://x.io/a\n- B",
       19,
       "⌫",
-      "- https://x.io/a  \nB",
+      "- https://x.io/a\n\nB",
     ],
     [
       "after words that read alone as a heading",
       "- [ ] # H\\\n- B",
       13,
       "⌫",
-      "- [ ] # H\\\\\\\nB",
+      "- [ ] # H\\\n\nB",
     ],
-    ["not where the words would read as a rule", "- a\n- ___", 6, "⌫", "- a\n- ___"],
+    ["not where the words would read as a rule", "# ___", 2, "⌫", "# ___"],
     ["a heading's closing marks with it", "# Title #", 2, "⌫", "Title"],
     [
       "a quote's, with its first paragraph's",
@@ -943,7 +1028,59 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
     ["the innermost marker first", "> - item", 4, "⌫", "> item"],
     ["a task's box", "- [ ] task", 6, "⌫", "- task"],
     ["an item's above a paragraph", "- B\n\nC", 2, "⌫", "B\n\nC"],
-    ["a paragraph in a quote joins the one before", "> a\n>\n> b", 8, "⌫", "> ab"],
+    ["a later paragraph in a quote un-quotes first", "> a\n>\n> b", 8, "⌫", "> a\n\nb"],
+    ["then joins the paragraph before", "> a\n>\n> b", 8, "⌫⌫", "> ab"],
+    ["quote middle para un-quotes", "> A\n>\n> B\n>\n> C", 8, "⌫", "> A\n\nB\n\n> C"],
+    [
+      "quote multi-line 2nd para un-quotes whole",
+      "> A\n>\n> B1\n> B2\n>\n> C",
+      8,
+      "⌫",
+      "> A\n\nB1\nB2\n\n> C",
+    ],
+    [
+      "nested quote 2nd para strips inner",
+      "> > A\n> >\n> > B",
+      14,
+      "⌫",
+      "> > A\n>\n> B",
+    ],
+    [
+      "nested quote 2nd para twice strips outer",
+      "> > A\n> >\n> > B",
+      14,
+      "⌫⌫",
+      "> > A\n\nB",
+    ],
+    ["nested quote with lazy continuation", "> > Deep\nNext", 4, "⌫", "> Deep\nNext"],
+    ["quote empty middle line un-quotes", "> A\n> \n> B", 6, "⌫", "> A\n\n> B"],
+    ["quoted tight list item 2nd", "> - A\n> - B", 10, "⌫", "> - A\n>\n> B"],
+    ["quoted loose list item 2nd", "> - A\n>\n> - B", 12, "⌫", "> - A\n>\n> B"],
+    [
+      "quoted multi-line list item 2nd",
+      "> - A\n> - B1\n>   B2",
+      10,
+      "⌫",
+      "> - A\n>\n> B1\n> B2",
+    ],
+    ["indented code first line un-indents", "    code", 4, "⌫", "code"],
+    [
+      "indented code after para un-indents",
+      "Para.\n\n    code",
+      11,
+      "⌫",
+      "Para.\n\ncode",
+    ],
+    ["indented code multi-line parts line 1", "    a\n    b", 4, "⌫", "a\n\n    b"],
+    ["indented code empty clears", "    ", 4, "⌫", ""],
+    ["quoted indented code un-indents", ">     code", 6, "⌫", "> code"],
+    [
+      "quoted fence first code line keeps fence",
+      "> ```\n> x\n> ```",
+      8,
+      "⌫",
+      "> ```\n> x\n> ```",
+    ],
     ["a blank line the field draws goes first", "a\n\n\n\nb", 5, "⌫", "a\n\n\nb"],
     ["a new item goes whole", "- second\n- ", 11, "⌫", "- second"],
     ["an empty item above goes whole", "- \n\nWords", 4, "⌫", "Words"],
@@ -966,7 +1103,7 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
       LIST,
       SECOND,
       "⌦",
-      "Intro.\n\n- first item\n- second item\\\nthird item",
+      "Intro.\n\n- first item\n- second item\n\nthird item",
     ],
     [
       "then joins it",
@@ -1315,7 +1452,7 @@ async function checkGeneratedEdit(n, next, label) {
   const quote = "> ".repeat(Math.floor(next() * 3));
   const before = next() < 0.5 ? "" : "Before **words**.\n\n";
   const after = next() < 0.5 ? "" : "\n\nAfter `words`.";
-  switch (n % 4) {
+  switch (n % 5) {
     case 0: {
       const image = next() < 0.5 ? "!" : "";
       const amp = next() < 0.5 ? "&" : "&amp;";
@@ -1362,6 +1499,32 @@ async function checkGeneratedEdit(n, next, label) {
       const marker = ["", "- ", "10. "][Math.floor(next() * 3)];
       const source = `${before}${quote}${marker}https://example.org/${a}▏${tail}${after}`;
       await checkDraftEdit(source, shiftReturnAndBackspace, source, label);
+      break;
+    }
+    case 4: {
+      // Un-bulleting a tight or loose item (with optional nested child) or un-quoting a
+      // later paragraph lifts it with the caret before its words.
+      const gap = next() < 0.5 ? "\n" : `\n${quote.trimEnd()}\n`;
+      if (next() < 0.5) {
+        const child = next() < 0.5 ? "" : `\n${quote}  - ${c}`;
+        const liftedChild = child ? `\n${quote}- ${c}` : "";
+        const opener = next() < 0.5 ? "▏- " : "- ▏";
+        await checkDraftEdit(
+          `${before}${quote}- ${a}${gap}${quote}${opener}${b}${child}${after}`,
+          (field) => field.press("Backspace"),
+          `${before}${quote}- ${a}\n${quote.trimEnd()}\n${quote}▏${b}${liftedChild}${after}`,
+          label,
+        );
+      } else {
+        const outer = "> ".repeat(1 + Math.floor(next() * 2));
+        const kept = outer.slice(0, -2);
+        await checkDraftEdit(
+          `${before}${outer}${a}\n${outer.trimEnd()}\n${outer}▏${b}${after}`,
+          (field) => field.press("Backspace"),
+          `${before}${outer}${a}\n${kept.trimEnd()}\n${kept}▏${b}${after}`,
+          label,
+        );
+      }
       break;
     }
   }

@@ -517,7 +517,7 @@ def test_resume_writing_reveals_page_editor_from_a_covering_panel_and_keeps_back
         browser,
         serve(leaf_page("Resume travel", '<h1 id="top">Resume travel</h1>' + body)),
     )
-    page.locator("#editable .lf-draft-body").click()
+    page.locator('#editable [data-lf-draft-action="edit"]').click()
     edit = page.locator("#editable .lf-draft-edit")
     write(edit, "Last edit")
     page.keyboard.press("Home")
@@ -643,7 +643,7 @@ def test_resume_writing_opens_words_whose_box_is_gone_as_a_comment_on_the_page(
     page = open_page(browser, url, context=context)
     write(page_comment(page), "A page-wide thought.")
     page.keyboard.press("Escape")
-    page.locator("#editable .lf-draft-body").click()
+    page.locator('#editable [data-lf-draft-action="edit"]').click()
     write(page.locator("#editable .lf-draft-edit"), "An unsent edit.")
     stamp_page(
         serve.page_dir, source.replace(edited, "<p>The rest of the page.</p>"), "cut"
@@ -687,7 +687,7 @@ def test_words_whose_box_is_gone_join_what_another_device_wrote_on_the_page(
     page = open_page(browser, url, context=context)
     write(page_comment(page), "A page-wide thought.")
     page.keyboard.press("Escape")
-    page.locator("#editable .lf-draft-body").click()
+    page.locator('#editable [data-lf-draft-action="edit"]').click()
     write(page.locator("#editable .lf-draft-edit"), "An unsent edit.")
     stamp_page(
         serve.page_dir, source.replace(edited, "<p>The rest of the page.</p>"), "cut"
@@ -734,7 +734,7 @@ def test_an_older_version_leaves_words_its_box_is_missing_from_where_they_are(
     stamp_page(serve.page_dir, older.replace("<p>The page.</p>", edited), "add")
     context = browser.new_context()
     page = open_page(browser, live_url(first), context=context)
-    page.locator("#editable .lf-draft-body").click()
+    page.locator('#editable [data-lf-draft-action="edit"]').click()
     write(page.locator("#editable .lf-draft-edit"), "An unsent edit.")
     page = open_page(browser, first, pin=True, context=context)
     expect(page.locator("#editable")).to_have_count(0)

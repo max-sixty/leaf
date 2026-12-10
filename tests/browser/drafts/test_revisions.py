@@ -106,7 +106,7 @@ def test_foreign_edits_replay_in_order_under_a_live_draft(browser, serve):
     """
     page = open_page(browser, serve(JOURNEY_V1))
     draft = page.locator("#draft-ops")
-    draft.locator(".lf-draft-body").dblclick()
+    draft.locator('[data-lf-draft-action="edit"]').click()
     editor = draft.locator("leaf-text")
     write(editor, "Local unsent words.")
 
@@ -243,7 +243,7 @@ def test_executable_revision_preserves_each_editor_identity(browser, serve, kind
     elif kind == "seated":
         _seat, editor = open_seat_box(page, "#seat-root")
     elif kind in {"edit", "edit-unchanged"}:
-        page.locator("#draft-root .lf-draft-body").click()
+        page.locator('#draft-root [data-lf-draft-action="edit"]').click()
         editor = page.locator("#draft-root leaf-text")
     elif kind == "option":
         editor = page.locator("#options-root .lf-another leaf-text")
@@ -533,7 +533,7 @@ def test_in_place_revision_restores_the_current_generated_editor(browser, serve,
     original = editing_revision_source("same-module")
     page = open_page(browser, live_url(serve(original)))
     if kind == "edit":
-        page.locator("#draft-root .lf-draft-body").click()
+        page.locator('#draft-root [data-lf-draft-action="edit"]').click()
         editor = page.locator("#draft-root leaf-text")
         revised = original.replace(
             "Current editable text.", "A revised authored draft body."
@@ -565,7 +565,7 @@ def test_a_mechanical_revision_failure_leaves_accepted_publication_ready(
 ):
     original = editing_revision_source("same-module")
     page = open_page(browser, live_url(serve(original)))
-    page.locator("#draft-root .lf-draft-body").click()
+    page.locator('#draft-root [data-lf-draft-action="edit"]').click()
     editor = page.locator("#draft-root leaf-text")
     write(editor, "The actual editor keeps these unsent words.")
     before = editing_read(editor)
@@ -670,7 +670,7 @@ def test_a_fresh_revision_caret_failure_does_not_strand_deferred_arrivals(
 ):
     original = editing_revision_source("before")
     page = open_page(browser, live_url(serve(original)))
-    page.locator("#draft-root .lf-draft-body").click()
+    page.locator('#draft-root [data-lf-draft-action="edit"]').click()
     editor = page.locator("#draft-root leaf-text")
     write(editor, "Fresh words preserve exact original draft attempt.")
     editor.evaluate("el=>el.setSelectionRange(4,9,'backward')")

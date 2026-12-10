@@ -1,14 +1,15 @@
-/* Drafts read as Markdown, their controls marks on a small toolbar that hovers in the
-   box's top-right corner, so the box is its prose at rest and its editor while
-   editing, and neither grows nor narrows for its controls. The frame holds focus, and
-   print retains saved prose. On screen it keeps the reading measure as its prose does
-   (base.css), its outer width the measure. */
+/* Drafts read as Markdown, their controls marks on a small toolbar seated on the box's
+   top border at the right (sticking as tall blocks scroll), so the box is its prose at
+   rest and its editor while editing, line 1 stays clear, and neither grows nor narrows
+   for its controls. The frame holds focus, and print retains saved prose. On screen it
+   keeps the reading measure as its prose does (base.css), its outer width the measure. */
 lf-draft {
   display: block;
+  --lf-draft-pad-block: 10px;
   --lf-draft-inset: 14px;
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
-  padding: 10px var(--lf-draft-inset);
+  padding: var(--lf-draft-pad-block) var(--lf-draft-inset);
   margin: 12px 0;
   background: var(--lf-card);
   font-size: max(var(--lf-entry-floor), 1em);
@@ -145,6 +146,17 @@ lf-draft > pre {
   lf-draft:has(.lf-draft-edit) {
     border-color: var(--lf-muted);
   }
+  /* Holding ⌘ (Ctrl off a Mac) over a hovered editable draft arms its frame and Edit
+     mark to promise direct-to-word entry without changing cursor or layout. */
+  lf-draft:has(.lf-draft-face[data-lf-armed]) {
+    border-color: var(--lf-ok);
+  }
+  .lf-draft-face[data-lf-armed] .lf-draft-tools {
+    border-color: var(--lf-ok);
+  }
+  .lf-draft-face[data-lf-armed] [data-lf-draft-action="edit"] {
+    color: var(--lf-ok);
+  }
   lf-draft:has(.lf-draft-face[aria-busy="true"]) {
     cursor: progress;
   }
@@ -158,39 +170,57 @@ lf-draft > pre {
   lf-draft:has(.lf-draft-edit:state(ready)) .lf-draft-body {
     display: none;
   }
-  /* The toolbar is Leaf's mark toolbar (integration.css, `.lf-mark-bar`), in the seat a
-     code block's lone Copy takes, inside the box's top-right corner: Edit and Copy at
+  /* The toolbar is Leaf's mark toolbar (integration.css, `.lf-mark-bar`), centred on
+     the box's top border at the right and sticky along its scroller: Edit and Copy at
      rest, Save, Discard and Copy while editing, Copy keeping the last seat, and a
-     refused save's status before them. A pointer sees it while over the box or a key
-     is in it, and the open editor and a draft that asks for an edit (`required`)
-     always, since there Edit is the way to answer, until the user types. While it
-     shows it covers the first line's last words, the editor's too: the user chose one
-     seat for every block's marks over keeping the edited line clear by standing the
-     toolbar on the top border. So typing puts it away at once (`data-lf-typing`,
-     lf-draft.js), as a document editor's block handles go, since the user asked that
-     it not cover the words they type. The pointer coming to its corner shows it again
-     (`data-lf-pointed`), and it takes presses once the pointer has rested there, as a
-     composer's Send over its last line does, so a press aimed at the first line's end
-     places the caret rather than pressing a Discard that has only begun to show. Focus
-     leaving the editor, or a refused save's status, shows it and gives its presses
-     back. Rejected: the open editor showing it always, which covered the first line's
-     end through all the typing; showing it again at any pointer move over the box,
-     which a nudge of the mouse brought back over the line being typed, standing there
-     before it took presses; and taking presses as soon as the pointer moves, which
-     pressed Discard under a press meant for the words. A finger sees it always, so it stands on the bottom border there: in the
-     corner, its finger-wide reach would take every press meant for the first line's
-     end. */
+     refused save's status before them. Seating it on the top border leaves line 1's
+     words unobstructed before scrolling, and sticky positioning keeps Edit, Save and
+     Discard in reach on tall drafts without adding row height or script positioning.
+     A pointer sees it while over the box or when focus is in it, and the open editor
+     and a required draft show it at rest until the user types. Typing puts it away at
+     once (`data-lf-typing`, lf-draft.js) so a stuck toolbar never covers scrolled words
+     while typing; the pointer coming to it brings it back (`data-lf-pointed`) and arms
+     presses once it rests there (`lib/rest-arming.js`), and focus leaving the editor or
+     a refused save brings it back at once. As a pane's direct body, the pane clips at
+     the draft's edge, so the toolbar seats inside the top-right corner there and sticks
+     inside the pane's scrollport. Under a finger, the toolbar always shows on the
+     bottom border, where its finger-wide reach stays clear of words. */
   /* It stacks over the Copy of a code block that opens the draft's words, which takes
-     the same seat (integration.css, `.lf-code-copy`, at z-index 1) and stands after
+     the same corner (integration.css, `.lf-code-copy`, at z-index 1) and stands after
      the toolbar in the tree, so the draft's own marks take the corner's presses. */
   .lf-draft-tools {
-    position: absolute;
+    /* A mark bar holds 20px `.lf-mark-action` faces inside a 1px hairline (`controls.css`). */
+    --lf-draft-bar: 22px;
+    grid-area: 1 / 1;
+    align-self: start;
+    justify-self: end;
+    position: sticky;
+    --lf-head-inset: max(var(--lf-clear), var(--lf-landing-room));
+    top: calc(var(--lf-top) + var(--lf-head-inset));
     z-index: 2;
-    /* Measured from the box's outer edge, past its 1px border, as a code block's is. */
-    inset-block-start: calc(var(--lf-block-control-inset) - 1px);
-    inset-inline-end: calc(var(--lf-block-control-inset) - 1px);
+    /* Centred on the 1px top border, `--lf-clear` inside the right inner edge; negative
+       block margins sum with `--lf-draft-bar` to zero so row 1 never grows, even on an
+       empty draft. */
+    margin-block-start: calc(
+      -1 * var(--lf-draft-pad-block) - 0.5px - var(--lf-draft-bar) / 2
+    );
+    margin-block-end: calc(var(--lf-draft-pad-block) + 0.5px - var(--lf-draft-bar) / 2);
+    margin-inline-end: calc(var(--lf-clear) - var(--lf-draft-inset));
     opacity: 0;
     transition: opacity var(--lf-motion-disclosure);
+  }
+  /* A pane clips its direct body at the pane's rounded edge, and a full-height pane
+     body scrolls itself, so keep the toolbar inside the top-right corner and restart
+     its sticky slot at the scrollport's top. */
+  [data-lf-reading-role="pane"] > lf-draft {
+    --lf-top-start: 0px;
+  }
+  [data-lf-reading-role="pane"] > lf-draft .lf-draft-tools {
+    margin-block-start: calc(var(--lf-clear) - var(--lf-draft-pad-block));
+    margin-block-end: calc(
+      var(--lf-draft-pad-block) - var(--lf-clear) - var(--lf-draft-bar)
+    );
+    margin-inline-end: calc(var(--lf-clear) - var(--lf-draft-inset));
   }
   .lf-draft-status {
     align-self: center;
@@ -222,7 +252,11 @@ lf-draft > pre {
       padding-block-end: max(10px, var(--lf-aim-floor) / 2);
     }
     .lf-draft-tools {
+      position: absolute;
+      --lf-head-inset: initial;
       inset-block: auto 0;
+      inset-inline-end: calc(var(--lf-block-control-inset) - 1px);
+      margin: 0;
       translate: 0 calc(50% + 0.5px);
       opacity: 1;
     }

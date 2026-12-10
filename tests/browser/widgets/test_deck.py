@@ -405,7 +405,7 @@ def test_an_answer_saves_the_open_draft_before_the_card_moves_on(browser, serve)
     any press away from the editor does, and the deck moves on with nothing lost."""
     page = open_page(browser, serve(DRAFT_DECK_PAGE))
     open_card(page, "reply-ask")
-    page.locator("#reply-draft .lf-draft-body").click()
+    page.locator('#reply-draft [data-lf-draft-action="edit"]').click()
     editor = page.locator("#reply-draft leaf-text")
     expect(editor).to_be_focused()
     page.keyboard.press("End")

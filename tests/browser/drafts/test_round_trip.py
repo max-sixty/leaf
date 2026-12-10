@@ -92,7 +92,7 @@ def test_page_round_trip(browser, serve):
     # indentation.
     draft = page.locator("#draft-ops")
     assert draft.locator(".lf-draft-body").inner_text() == DRAFT_DRAWN
-    draft.locator(".lf-draft-body").dblclick()
+    draft.locator('[data-lf-draft-action="edit"]').click()
     write(draft.locator("leaf-text"), DRAFT_EDITED)
     press_draft_control(page, "save", "draft-ops")
     expect(draft.locator(".lf-draft-body")).to_have_text(DRAFT_EDITED)
@@ -191,7 +191,7 @@ def test_a_comment_inside_a_widget_stays_out_of_what_the_widget_reads(
     expect(
         page.locator("[data-lf-margin-for]:not([data-lf-margin-for=draft-ops])")
     ).to_have_count(0)
-    page.locator("#draft-ops .lf-draft-body").dblclick()
+    page.locator('#draft-ops [data-lf-draft-action="edit"]').click()
     assert (
         page.locator("#draft-ops leaf-text").evaluate("el => el.value") == DRAFT_TEXT
     ), "the user's editor opened on text the runtime had written into"
@@ -275,7 +275,7 @@ def test_text_alignment_keeps_every_character_and_each_saved_edit_is_logged(
         "Run the migration after the backup. It takes two minutes.",
     ]
     for text in edits:
-        draft.locator(".lf-draft-body").dblclick()
+        draft.locator('[data-lf-draft-action="edit"]').click()
         write(draft.locator("leaf-text"), text)
         press_draft_control(page, "save", "draft-ops")
         round_trip(page)

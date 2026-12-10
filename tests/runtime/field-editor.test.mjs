@@ -681,6 +681,144 @@ test("Return splits blocks and headings with a blank line; Shift+Enter writes a 
       },
       "Title\n===\nIntro.▏\n\nBody.",
     ],
+    [
+      "Return at a table's end opens a spaced paragraph",
+      "| a | b |\n| - | - |\n| 1 | 2 |▏",
+      pressReturn,
+      "| a | b |\n| - | - |\n| 1 | 2 |\n\n▏",
+    ],
+    [
+      "Return after a quoted closing fence leaves a quote gap",
+      "> ```\n> x\n> ```▏",
+      pressReturn,
+      "> ```\n> x\n> ```\n>\n> ▏",
+    ],
+    [
+      "Return after a closing fence in a list item leaves a gap",
+      "- ```\n  x\n  ```▏",
+      pressReturn,
+      "- ```\n  x\n  ```\n\n  ▏",
+    ],
+    [
+      "Shift+Enter at a paragraph's end continues the paragraph on the next line",
+      "Alpha.▏\n\nBeta.",
+      (f) => {
+        f.press("Shift-Enter");
+        f.type("Two");
+      },
+      "Alpha.  \nTwo▏\n\nBeta.",
+    ],
+    [
+      "Shift+Enter at a paragraph's end then typo and Backspace stays on the new line",
+      "Alpha.▏\n\nBeta.",
+      (f) => {
+        f.press("Shift-Enter");
+        f.type("T");
+        f.press("Backspace");
+        f.type("Z");
+      },
+      "Alpha.  \nZ▏\n\nBeta.",
+    ],
+    [
+      "Backspace on the only character after a mid-paragraph space break keeps the paragraph whole",
+      "A  \nT▏\nmore",
+      (f) => f.press("Backspace"),
+      "A▏\nmore",
+    ],
+    [
+      "Shift+Enter at a paragraph's end escapes block marks typed on the new line",
+      "Alpha.▏\n\nBeta.",
+      (f) => {
+        f.press("Shift-Enter");
+        f.type("=");
+      },
+      "Alpha.  \n\\=▏\n\nBeta.",
+    ],
+    [
+      "Shift+Enter at a paragraph's end then Backspace restores the line",
+      "Alpha.▏\n\nBeta.",
+      (f) => {
+        f.press("Shift-Enter");
+        f.press("Backspace");
+      },
+      "Alpha.▏\n\nBeta.",
+    ],
+    [
+      "Shift+Enter at a paragraph's end then Return promotes to a paragraph break",
+      "Alpha.▏\n\nBeta.",
+      (f) => {
+        f.press("Shift-Enter");
+        pressReturn(f);
+      },
+      "Alpha.\n\n▏\n\nBeta.",
+    ],
+    [
+      "Shift+Enter before a directly following list falls back to a paragraph gap",
+      "Intro:▏\n- a",
+      (f) => {
+        f.press("Shift-Enter");
+        f.type("T");
+      },
+      "Intro:\n\nT▏\n\n- a",
+    ],
+    [
+      "Shift+Enter at a list item's end adds a tight line inside the item",
+      "- Alpha.▏\n- Beta.",
+      (f) => {
+        f.press("Shift-Enter");
+        f.type("Two");
+      },
+      "- Alpha.  \n  Two▏\n- Beta.",
+    ],
+    [
+      "Shift+Enter at a list item's end then Backspace restores the tight list",
+      "- Alpha.▏\n- Beta.",
+      (f) => {
+        f.press("Shift-Enter");
+        f.press("Backspace");
+      },
+      "- Alpha.▏\n- Beta.",
+    ],
+    [
+      "Shift+Enter at a list item's end then Delete from line end restores the tight list",
+      "- Alpha.▏\n- Beta.",
+      (f) => {
+        f.press("Shift-Enter");
+        f.view.dispatch({ selection: { anchor: "- Alpha.".length } });
+        f.press("Delete");
+      },
+      "- Alpha.▏\n- Beta.",
+    ],
+    [
+      "Shift+Enter at a list item's end then Return opens a second paragraph in the item",
+      "- Alpha.▏\n- Beta.",
+      (f) => {
+        f.press("Shift-Enter");
+        pressReturn(f);
+      },
+      "- Alpha.\n\n  ▏\n- Beta.",
+    ],
+    [
+      "Shift+Enter at a quoted paragraph's end continues the quote paragraph",
+      "> Alpha.▏\n>\n> Beta.",
+      (f) => {
+        f.press("Shift-Enter");
+        f.type("Two");
+      },
+      "> Alpha.  \n> Two▏\n>\n> Beta.",
+    ],
+    [
+      "authored trailing spaces on a single blank gap before a paragraph still part typed words",
+      "Alpha.  \n▏\nBeta.",
+      (f) => f.type("Zed"),
+      "Alpha.  \n\nZed▏\n\nBeta.",
+    ],
+    [
+      "authored trailing spaces on a single blank gap before a heading still part typed words",
+      "Alpha.  \n▏\n# Title",
+      (f) => f.type("Zed"),
+      "Alpha.  \n\nZed▏\n\n# Title",
+    ],
   ])
     await checkDraftEdit(source, action, expected, name);
   for (const [name, source, from, to, expected] of [
@@ -740,7 +878,8 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
       "Alpha one two.",
     ],
     ["Return at a joint, then Backspace", "Alpha\none two.", 5, "⏎⌫", "Alpha one two."],
-    ["a typed line, then Backspace", "", 0, "Alpha⏎one⌫⌫⌫⌫", "Alpha"],
+    ["a typed line, then Backspace", "", 0, "Alpha↵one⌫⌫⌫⌫", "Alpha"],
+    ["a tight line, then Backspace", "", 0, "Alpha⏎one⌫⌫⌫⌫", "Alpha"],
     // Backspace takes a block's marker, then joins it to the block before.
     ["a heading's marker", "Para.\n\n# Title", 9, "⌫", "Para.\n\nTitle"],
     ["then the gap", "Para.\n\n# Title", 9, "⌫⌫", "Para.Title"],

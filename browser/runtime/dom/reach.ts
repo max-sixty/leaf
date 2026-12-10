@@ -1,5 +1,8 @@
-/* Keyboard reachability, containment, the sticky-header slot, and continuation paint for
-   scrollable page and shadow content. */
+/* Sticky-header slots and continuation paint for scrollable page and shadow content.
+
+   Leaf's browser floor is Chrome 132 (notes/browser-support.md): Chrome 132+ and Firefox
+   make overflowing scroll areas keyboard-focusable natively, so this module lends no
+   `tabindex` for overflow (Safari's gap is recorded in notes/browser-support.md). */
 
 import {
   isElement,
@@ -11,8 +14,6 @@ import {
 } from "../lib/shadow-tree.js";
 import { stageOf, watchArrivals, watchScrolls } from "./arrivals.js";
 import { elementsIn } from "../base/elements-in.js";
-import { holdsTabStop } from "./focus-targets.js";
-import { wearsLentStop } from "./focus.js";
 import { TEXT_BOX } from "./control-selectors.js";
 import { scrollsBy, userScrollport } from "./geometry.js";
 import { afterScript } from "../base/rendering.js";
@@ -33,10 +34,9 @@ type ScrollStyle = Pick<
 // Scroll owners opt into reach: the page's markup with the `lf-scroll` class, and code,
 // Leaf's or a package's, with `data-lf-scroll`, a name a page's own CSS can't reach by
 // accident. Their CSS owns overflow, including changes at breakpoints; the shared rule
-// contains positioned descendants. Style discovery measures only these surfaces. Stop
-// eligibility still checks the rendered controls inside them. A reading region's body
-// is one: a module's wears the mark with the region's name (readings/reading-regions.js), and
-// registration marks the runtime's own.
+// contains positioned descendants. Style discovery measures only these surfaces. A
+// reading region's body is one: a module's wears the mark with the region's name
+// (readings/reading-regions.js), and registration marks the runtime's own.
 const SCROLL_SURFACE = ".lf-scroll, [data-lf-scroll]";
 const seenDeclarations: WeakMap<
   Element,
@@ -65,69 +65,18 @@ function watchAncestorStyles(scope: Scope) {
   });
 }
 let watchingSurfaces = false;
-// until-found retains its own box, unlike its skipped descendants. That hidden
-// box cannot be inspected, so its apparent overflow earns no keyboard stop.
-const overflows = (el: Element) =>
-  !el.hasAttribute("hidden") &&
-  (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight);
-// Each candidate with the `tabindex` its author gave it, or null for none. The pass
-// writes only the stop it lends, `0`, and takes back only that, to the author's value:
-// a box that stops scrolling is the box it was before, not one a click can now focus.
-// A box focus.js has lent a `-1` for an arrival goes back to that `-1`, which focus.js
-// takes back on the blur.
-const mayScroll = new Map<Element, string | null>();
-// A control beside a scroller can require its stop even when its contents fit.
-// Keep that request with the owner of the stop so a later layout pass cannot
-// take it back as though it were a stop this pass had lent for overflow.
-const claimedStops = new WeakSet<Element>();
-// Keep the borrowed state with the lending owner. Consumers of authored working
-// regions must never infer a region from this layout-dependent keyboard stop.
-const LENT = PAGE_PAINT_ATTRIBUTE.lentReachStop;
-function lendStop(el: Element) {
-  if (!el.hasAttribute(LENT) && el.getAttribute("tabindex") === "0") return;
-  keeps(el, LENT, "");
-  keeps(el, "tabindex", 0);
-}
-export function claimReachStop(el: Element) {
-  if (claimedStops.has(el)) return;
-  const prior = mayScroll.get(el);
-  const authored = prior === undefined ? el.getAttribute("tabindex") : prior;
-  if (authored !== null) return;
-  claimedStops.add(el);
-  lendStop(el);
-}
-
-export function releaseReachStop(el: Element) {
-  if (!claimedStops.has(el)) return;
-  claimedStops.delete(el);
-  if (el.getAttribute("tabindex") !== "0") {
-    keeps(el, LENT, null);
-    return;
-  }
-  if (mayScroll.has(el) && overflows(el) && !holdsTabStop(el)) lendStop(el);
-  else returnStop(el, null);
-}
-// Takes back the stop this pass lent: to `-1` where focus.js has lent one for an
-// arrival, which it takes back on the blur, and otherwise to the author's value. A `0`
-// without the pass's mark is another owner's, such as the open panel of a tab set.
-function returnStop(el: Element, authored: string | null) {
-  if (!el.hasAttribute(LENT)) return;
-  keeps(el, LENT, null);
-  if (el.getAttribute("tabindex") === "0")
-    keeps(el, "tabindex", wearsLentStop(el) ? -1 : authored);
-}
-// The same measurement spent on the eye. Scrolling is the layer's honest degrade for a
-// box whose content is wider than the room it was given — a diagram at the size it was
-// drawn, a board's columns, a line of code — and on a platform that draws overlay
-// scrollbars the only sign of it is a bar the platform hides until it is used. Measured:
-// a twelve-node flowchart in a tab panel showed seven, cut 356px of 1026 at every window
-// width from 1200 to 1920, with nothing on the page saying so. A user can guess that a
-// line of code continues; nobody can guess a graph does.
+// Continuation cues for overflowing sideways scrollers. Scrolling is the layer's honest
+// degrade for a box whose content is wider than the room it was given — a diagram at the
+// size it was drawn, a board's columns, a line of code — and on a platform that draws
+// overlay scrollbars the only sign of it is a bar the platform hides until it is used.
+// Measured: a twelve-node flowchart in a tab panel showed seven, cut 356px of 1026 at
+// every window width from 1200 to 1920, with nothing on the page saying so. A user can
+// guess that a line of code continues; nobody can guess a graph does.
 //
-// `paintReach` already asks whether each candidate has something out of sight whenever
-// layout moves it. The scroll listener adds which side still has content beyond it. The
-// marks sit on the composed box like the stop above, so authored, package, and theme
-// scrollers follow the same rule without separate declarations.
+// `paintReach` asks whether each candidate has something out of sight whenever layout
+// moves it. The scroll listener adds which side still has content beyond it. The marks
+// sit on the composed box, so authored, package, and theme scrollers follow the same
+// rule without separate declarations.
 //
 // Across the box and not down it, which is the axis every reading of a cut takes: a box
 // cut off below its container is usually cut on purpose — a collapsed disclosure, a
@@ -139,8 +88,8 @@ function returnStop(el: Element, authored: string | null) {
 // resize observation moves nothing and cannot feed itself. Among declared surfaces,
 // computed `overflow-x` decides which can scroll sideways. `overflow-x: visible`
 // computes to `auto` beside vertical scrolling, but the mark still requires measured
-// horizontal overflow. A board reached through its controls needs no container stop,
-// but still needs the cue when its columns are cut.
+// horizontal overflow. A board reached through its controls still needs the cue when its
+// columns are cut.
 const sideways = new Map<Element, string>();
 // A reading region is the narrower vertical case. Ordinary vertical overflow is often
 // intentional and self-explanatory (a text box, disclosure, or the document itself),
@@ -310,11 +259,6 @@ function sweep(root: Scope) {
 
 function forgetSurface(el: Element) {
   seenDeclarations.delete(el);
-  const authored = mayScroll.get(el);
-  if (authored !== undefined) {
-    mayScroll.delete(el);
-    if (!claimedStops.has(el)) returnStop(el, authored);
-  }
   sideways.delete(el);
   waiting.delete(el);
   keeps(el, PAGE_PAINT_ATTRIBUTE.scrolls, null);
@@ -337,53 +281,24 @@ function paintSlot(el: Element, style: ScrollStyle) {
 function classify(el: Element, style: ScrollStyle) {
   asked.add(el);
   paintSlot(el, style);
-  if (!userScrollport(style.overflowX) && sideways.delete(el)) {
-    keeps(el, PAGE_PAINT_ATTRIBUTE.scrollDirection, null);
-    keeps(el, PAGE_PAINT_ATTRIBUTE.moreBefore, null);
-    keeps(el, PAGE_PAINT_ATTRIBUTE.moreAfter, null);
-  }
-  // The rest is for a box the user can scroll. One that no longer is gives back the
-  // stop this pass lent it.
-  if (
-    el.hasAttribute("hidden") ||
-    (!userScrollport(style.overflowX) && !userScrollport(style.overflowY))
-  ) {
-    const authored = mayScroll.get(el);
-    if (authored === undefined) return;
-    mayScroll.delete(el);
-    if (!claimedStops.has(el)) returnStop(el, authored);
+  // `hidden="until-found"` keeps a measurable box in Firefox whose apparent overflow is
+  // not shown, and a text box scrolls a value the user is writing and already knows
+  // continues; neither wears sideways continuation marks.
+  const scrollsSideways =
+    !el.hasAttribute("hidden") &&
+    userScrollport(style.overflowX) &&
+    !el.matches(TEXT_BOX);
+  if (!scrollsSideways) {
+    if (sideways.delete(el)) {
+      keeps(el, PAGE_PAINT_ATTRIBUTE.scrollDirection, null);
+      keeps(el, PAGE_PAINT_ATTRIBUTE.moreBefore, null);
+      keeps(el, PAGE_PAINT_ATTRIBUTE.moreAfter, null);
+    }
     if (!watched(el)) unwatchReach(el);
     return;
   }
-  // A text box is out of the continuation marks for its own reason: it scrolls a
-  // value its user is writing and already knows continues.
-  if (userScrollport(style.overflowX) && !el.matches(TEXT_BOX)) {
-    if (!sideways.has(el)) {
-      watchReach(el);
-    }
-    sideways.set(el, style.direction);
-  }
-  // A box that already carries a stop of its own is somewhere the user can be put,
-  // whoever put it there; this pass neither adds to it nor takes it away.
-  if (!mayScroll.has(el)) {
-    if (
-      "tabIndex" in el &&
-      typeof el.tabIndex === "number" &&
-      el.tabIndex >= 0 &&
-      !claimedStops.has(el)
-    )
-      return;
-    mayScroll.set(
-      el,
-      wearsLentStop(el) || claimedStops.has(el) ? null : el.getAttribute("tabindex"),
-    );
-  }
-  // The box itself, not the page's: a candidate's own resize is exactly the moment
-  // its answer can change, and asking it there is one observation per candidate
-  // rather than a sweep per layout pass. Watching body instead read the old width —
-  // the observation arrives after the frame that resized, and axe was already
-  // looking.
-  watchReach(el);
+  if (!sideways.has(el)) watchReach(el);
+  sideways.set(el, style.direction);
 }
 // What a box holds moves its overflow as much as its own size does, and can move
 // without it: text rewrapping at a new width inside a pane of fixed height, frames a
@@ -430,14 +345,12 @@ function release(node: Element) {
     reachSizes.unobserve(node);
 }
 const watched = (el: Element) =>
-  mayScroll.has(el) || sideways.has(el) || downwards.has(el) || waiting.has(el);
-// Re-read each candidate after layout moves it. A user who widens the window is owed
-// the stop's removal as much as its arrival: a box that fits carries nothing to scroll
-// to, and a tab stop on it is a press that goes nowhere. A delivery names the boxes that
-// resized, so only those candidates, and the candidates holding a resized child, are
-// read again (`paintReach`), and a keystroke that resizes one widget's box reads no
-// other widget's. `tabIndex` and the paint attributes move no box, which keeps the pass
-// safe inside ResizeObserver delivery.
+  sideways.has(el) || downwards.has(el) || waiting.has(el);
+// Re-read each candidate after layout moves it. A delivery names the boxes that resized,
+// so only those candidates, and the candidates holding a resized child, are read again
+// (`paintReach`), and a keystroke that resizes one widget's box reads no other widget's.
+// The paint attributes move no box, which keeps the pass safe inside ResizeObserver
+// delivery.
 const reachSizes = sizeObserver((entries) =>
   paintReach(
     entries.flatMap(({ target }) => {
@@ -446,10 +359,9 @@ const reachSizes = sizeObserver((entries) =>
     }),
   ),
 );
-// A pixel of tolerance, where the stop takes any overflow at all: the stop is owed
-// wherever the keyboard cannot reach something, and a fade drawn for sub-pixel rounding
-// is a promise of more with nothing behind it. scrollLeft follows the inline direction:
-// it starts at zero and becomes negative in a right-to-left scroller.
+// A pixel of tolerance so a fade drawn for sub-pixel rounding never promises more with
+// nothing behind it. scrollLeft follows the inline direction: it starts at zero and
+// becomes negative in a right-to-left scroller.
 function paintSidewaysReach(el: Element, readStyle: boolean = false) {
   // An allocating owner can resize a pane before its image or table owner fits the
   // contents. Like vertical reading cues, read the completed layout for this script.
@@ -475,7 +387,6 @@ function paintSidewaysReach(el: Element, readStyle: boolean = false) {
 }
 function gone(el: Element) {
   if (el.isConnected) return false;
-  mayScroll.delete(el);
   sideways.delete(el);
   downwards.delete(el);
   waiting.delete(el);
@@ -484,19 +395,19 @@ function gone(el: Element) {
   return true;
 }
 // A box that stands in skipped content keeps what it last wore until it is drawn: measuring
-// it would force that content's style, and a box on no screen is no stop and shows no
-// edge. The reading and sideways edge paints ask it themselves, since a reading region
-// is painted as it registers, and a block can register in a hidden panel (readings/bounds.js).
+// it would force that content's style, and a box on no screen shows no edge. The reading
+// and sideways edge paints ask it themselves, since a reading region is painted as it
+// registers, and a block can register in a hidden panel (readings/bounds.js).
 const unpainted = (el: Element) => gone(el) || skipped(el);
-// The nodes whose layout or controls may have changed since the last paint, named by
-// whatever heard the change: a size delivery, a sweep and the root it swept, or a
-// widget's layout signal. The paint reads them and the candidates around them as
-// rendered, slots included, and no other.
+// The nodes whose layout may have changed since the last paint, named by whatever heard
+// the change: a size delivery, a sweep and the root it swept, or a widget's layout
+// signal. The paint reads them and the candidates around them as rendered, slots
+// included, and no other.
 const owed = new Set<Node>();
 function paintReach(changed: Iterable<Node>) {
   for (const node of changed) owed.add(node);
   // A retained widget can resize its scroller through several intermediate boxes in
-  // one script. Lend or return its keyboard stop from the final box only.
+  // one script. Read continuation marks from the final box only.
   afterScript(paintReachNow);
 }
 function paintReachNow() {
@@ -505,8 +416,8 @@ function paintReachNow() {
   for (const node of due)
     if (isElement(node) && waiting.has(node) && !unpainted(node))
       due.push(...sweep(node));
-  // A box's overflow and stop can change with what it holds, so each candidate around a
-  // changed node is read again too; a candidate elsewhere holds nothing that changed.
+  // A box's overflow can change with what it holds, so each candidate around a changed
+  // node is read again too; a candidate elsewhere holds nothing that changed.
   const boxes = new Set<Element>();
   const climbed = new Set<Node>();
   for (const node of due)
@@ -514,25 +425,8 @@ function paintReachNow() {
       climbed.add(at);
       if (isElement(at) && watched(at)) boxes.add(at);
     }
-  // A box holding a scroller that takes a stop holds a stop, so an outer box's answer
-  // waits on its inner boxes': the deepest are asked first, and each box is written once.
-  const depths = new Map<Element, number>();
-  const depth = (el: Element): number => {
-    let levels = depths.get(el);
-    if (levels === undefined) {
-      const up = renderedParent(el);
-      levels = up ? depth(up) + 1 : 1;
-      depths.set(el, levels);
-    }
-    return levels;
-  };
-  for (const el of [...boxes].sort((a, b) => depth(b) - depth(a))) {
+  for (const el of boxes) {
     if (unpainted(el)) continue;
-    const authored = mayScroll.get(el);
-    if (authored !== undefined && !claimedStops.has(el)) {
-      if (overflows(el) && !holdsTabStop(el)) lendStop(el);
-      else returnStop(el, authored);
-    }
     if (sideways.has(el)) paintSidewaysReach(el);
     if (downwards.has(el)) paintReadingReach(el);
   }

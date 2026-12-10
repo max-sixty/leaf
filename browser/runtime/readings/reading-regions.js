@@ -27,9 +27,9 @@
    heard only at the watch's delivery would be a region none of those knew. A reading
    of the marks is one batch, which decides its departures first, so a box that replaces
    another takes the id the other held. The watch is this module's own: reach's watch
-   of the same mark (dom/reach.js) starts once the page has presented and gives back a
-   keyboard stop where a box leaves, which a reading in the middle of a task would do
-   to a box a script is only moving. A region no box wears a mark for registers
+   of the same mark (dom/reach.js) starts once the page has presented and clears a box's
+   scroll marks where it leaves, which a reading in the middle of a task would do to a
+   box a script is only moving. A region no box wears a mark for registers
    directly (`registerReadingRegion`).
 
    A region's id has to name it in the next document too, since that is where a revision

@@ -316,7 +316,9 @@ def test_the_g_chord_reaches_the_all_leaves_panel(browser, serve, live_leaf):
     expect(page.locator(CHIPS)).to_have_count(0)
 
 
-def test_a_box_that_starts_scrolling_after_it_arrives_takes_a_stop(browser, serve):
+def test_a_box_that_starts_scrolling_after_it_arrives_gets_reach_marks_and_focus(
+    browser, serve
+):
     """A declared scroll surface (`class="lf-scroll"`) that starts scrolling after the page
     loads is reachable, shows its edge mark, and starts the sticky-header slot again, as
     it does when the page loads with it scrolling: whether a shorter window, a narrower container, or a page script made
@@ -382,14 +384,12 @@ def test_a_box_that_starts_scrolling_after_it_arrives_takes_a_stop(browser, serv
     boxes["insert"] = page.locator("#by-insert")
     for box in boxes.values():
         expect(box).to_have_attribute("data-lf-more-after", "")
-        expect(box).to_have_attribute("tabindex", "0")
         expect(box).to_have_attribute("data-lf-scrolls", "")
 
     resized(page, 1200, 900)
     window_box = boxes["window"]
     expect(window_box).not_to_have_attribute("data-lf-scrolls", "")
     expect(window_box).not_to_have_attribute("data-lf-more-after", "")
-    expect(window_box).not_to_have_attribute("tabindex", "0")
 
     rendered(page)
 
@@ -416,8 +416,11 @@ def test_a_box_that_starts_scrolling_after_it_arrives_takes_a_stop(browser, serv
         ),
         context=browser.new_context(viewport={"width": 1600, "height": 900}),
     )
-    expect(page.locator("#side")).to_have_css("position", "sticky")
-    expect(page.locator("#side")).to_have_attribute("tabindex", "0")
+    side = page.locator("#side")
+    expect(side).to_have_css("position", "sticky")
+    assert side.evaluate("el => el.scrollHeight > el.clientHeight")
+    page.keyboard.press("Tab")
+    expect(side).to_be_focused()
 
 
 def test_c_leaves_an_item_its_own_scroller_has_taken_away(browser, serve):

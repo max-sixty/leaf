@@ -1807,9 +1807,14 @@ def test_resizing_closed_code_sections_does_not_lay_out_each_hidden_section(
     assert not forced, {"hidden-section layouts": len(forced), "first": forced[0]}
 
 
-def test_code_copy_releases_only_its_own_scroll_stop(browser, serve):
+def test_code_copy_releases_its_claimed_stop_while_overflow_stays_keyboard_reachable(
+    browser, serve
+):
     source = "wide-source-" * 30
-    markup = f'<pre id="source" style="white-space: pre"><code>{source}</code></pre>'
+    markup = (
+        '<button id="before">Before</button>'
+        f'<pre id="source" style="white-space: pre"><code>{source}</code></pre>'
+    )
     page = open_page(
         browser,
         live_url(serve(leaf_page("Code stop", markup))),
@@ -1817,11 +1822,16 @@ def test_code_copy_releases_only_its_own_scroll_stop(browser, serve):
     pre = page.locator("#source")
     control = page.locator(".lf-chrome .lf-code-copy")
     expect(control).to_have_count(1)
+    expect(pre).to_have_attribute("tabindex", "0")
     assert pre.evaluate("el => el.scrollWidth > el.clientWidth")
     pre.evaluate("(el, text) => el.replaceChildren(text)", source)
     expect(control).to_have_count(0)
     assert pre.evaluate("el => el.scrollWidth > el.clientWidth")
-    expect(pre).to_have_attribute("tabindex", "0")
+    expect(pre).not_to_have_attribute("tabindex", "0")
+    expect(pre).not_to_have_attribute("data-lf-lent-reach-stop", "")
+    page.locator("#before").focus()
+    page.keyboard.press("Tab")
+    expect(pre).to_be_focused()
 
 
 def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(

@@ -4,6 +4,7 @@
 export { marginSpot } from "./margin-layout.js";
 export { floatingPlacement, floatingUi, floatingSelections } from "./floating.js";
 export {
+  attachmentClearance,
   commentBoundary,
   COMMENT_GAP,
   subjectGap,

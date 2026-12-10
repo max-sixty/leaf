@@ -199,6 +199,7 @@ import {
   cardMeasure,
   cardMinimum,
   COMMENT_GAP,
+  commentMarkSpan,
   attachmentClearance,
   commentAttachment,
   commentReference,
@@ -1333,7 +1334,7 @@ export function createThreadPreview({
       element: cluster,
       clear: box,
       extent: box,
-      room: markRoom(cluster, box, COMMENT_GAP),
+      room: markRoom(cluster, box, COMMENT_GAP, commentMarkSpan()),
     };
   }
 

@@ -2,9 +2,9 @@
 
 Track unresolved browser failures, accepted visual differences, and missing
 capabilities that still require a fallback or constrain Leaf's implementation.
-Coverage includes Chrome, Edge, Firefox, Safari, their mobile versions and
-embedded browsers where Leaf is used. This is a list of known gaps, not a claim
-that every other feature has been tested across those browsers.
+Coverage includes Chrome (floor: Chrome 132), Edge, Firefox, Safari, their mobile
+versions and embedded browsers where Leaf is used. This is a list of known gaps, not a
+claim that every other feature has been tested across those browsers.
 
 ## Recording and assessing a gap
 
@@ -1627,3 +1627,21 @@ The red tint, and a display formula's red left border, still mark it as deleted.
 Playwright Chromium 159.0.8154.6 (build 1255) struck through each row of a stacked
 fraction separately. Left as it is. Recheck with `uv run leaf-dev probe … --browser
 firefox` on an `lf-prose-diff` whose after-text drops a display `\frac`.
+
+### Keyboard-focusable scrollers in Safari and negative-`tabindex` shadow hosts in Chromium
+
+Under Leaf's Chrome 132 browser floor, `browser/runtime/dom/reach.ts` lends no
+`tabindex="0"` for overflow and relies on Chrome 132+ and Firefox making scrollable
+containers keyboard-focusable natively.
+
+- **Safari:** WebKit has no native keyboard-focusable scrollers, so Option+Tab skips an
+  overflowing table, diagram, or pane body that holds no control of its own (document
+  code blocks still take Tab through `claimReachStop` in `dom/focus.ts`). Accepted under
+  the maintainer's Chrome 132 floor decision; clicking into the box and using arrow keys
+  still scrolls it.
+- **Chromium shadow-host edge case:** on 2026-12-10 in Playwright Chromium 159 (build
+  1255), Tab skipped an overflowing scroller whose only focusable descendant sat inside
+  an open shadow root hosted on an element with `tabindex="-1"`, whereas Playwright
+  Firefox 159 (build 1572) focused the scroller. Clicking into the box and using arrow
+  keys still scrolls it. Left as it is. Recheck by tabbing into a narrow `overflow-x:
+  auto` container holding a `<span tabindex="-1">` shadow host with a `<button>` inside.

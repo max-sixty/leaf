@@ -134,6 +134,8 @@ interface Element {
   readonly updateComplete?: Promise<unknown>;
   /** Canonical SourceElement this live element was drawn from (`readings/authored-tree.js`). */
   lfSourceNode?: unknown;
+  /** True on a live widget host `<tag>` mounted by `Seat` (`host/widget-seat.js`). */
+  lfWidgetHost?: boolean;
   cloneNode(deep?: boolean): Element;
   /** Package-owned address resolution for generated content (readings/anchor-resolution.js). */
   lfDataDatum?(key: string, options?: { outdated?: boolean }): Element | null;

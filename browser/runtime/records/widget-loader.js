@@ -1,13 +1,16 @@
 /* Compiled from widget-loader.ts by build/typescript.mjs; edit that file. */ /* Registry loading, dynamic widget imports, and initial single-tree page mount +
    presentation. */
-import { Component,           } from "/vendor/effect-ui.js";
+import { Component } from "/vendor/effect-ui.js";
 import { reachScrollers } from "../dom/reach.js";
 import { watchRootHeaders } from "../dom/root-headers.js";
 import { loadShadowRules } from "../dom/shadow.js";
 
 import { dressCode } from "../readings/code-dressing.js";
 import { afterDraw } from "../readings/effect-root.js";
-import { wrapSeatedBox } from "../readings/widget-primitives.js";
+import {
+  wrapSeatedBox,
+
+} from "../readings/widget-primitives.js";
 import {
   offlineInteractive,
   runtimeModule,
@@ -54,14 +57,6 @@ export async function loadWidgetDependencies(scope       ) {
 
 
 
-
-
-
-
-
-
-
-
 // Cache one `Component.lazy` descriptor per widget tag (relying on the two-line `lazy.js`
 // mount-order fix in `build/vendor.mjs` so async mounts run post-commit on connected DOM
 // nodes). The fulfilled ES module's `export default` is the sole component authority.
@@ -70,7 +65,7 @@ const lazyWidgets = new Map                       ();
 export const lazyWidgetFor = (tag        )                => {
   let lazy = lazyWidgets.get(tag);
   if (!lazy) {
-    lazy = Component.lazy(tag, async () => {
+    lazy = Component.lazy(tag, async ()                              => {
       const mod = await import(widgetUrl(tag));
       const Inner = mod?.default                                       ;
       if (!Inner) {
@@ -78,8 +73,8 @@ export const lazyWidgetFor = (tag        )                => {
           `leaf: widget module /widgets/${tag}.js must export defineWidget(...) as default`,
         );
       }
-      return wrapSeatedBox(tag, Inner)         ;
-    })         ;
+      return wrapSeatedBox(tag, Inner);
+    });
     lazyWidgets.set(tag, lazy);
   }
   return lazy;

@@ -72,10 +72,10 @@ the roadmap.
   _Revisit when:_ the platform reports every top-layer opening, with its source, across
   shadow roots.
 - **Late lifecycle events for authored scripts (`records/leaf-root.ts`
-  `runHeadScripts`)**: authored scripts run after the page's tree commits, when
-  `DOMContentLoaded` and `load` have fired, so while they run
-  `document.addEventListener` and `window.addEventListener` are swapped to give a
-  listener for those events one late delivery. _Revisit when:_ authored scripts run
+  `runHeadScripts`)**: authored scripts run after the page's tree commits, so while
+  they run `document.addEventListener` and `window.addEventListener` are swapped to give
+  a listener for `DOMContentLoaded` or `load` one late delivery once that event has
+  fired. _Revisit when:_ authored scripts run
   before the page's tree commits.
 - **Raw `/api/state` poll adoption** (`host/state-feed.ts` `readState`): full
   `Schema.decode` of trusted server polls adds linear work per poll without catching
@@ -177,7 +177,7 @@ Three facts bound the idiomatic forms below. The page tree and the chrome are se
 roots: a provider in one can't `collect` reports from the other, and a stateful Layer
 provided to each builds two instances. So state both roots read (where a thread stands,
 the outlets widgets offer, key rows, contributions) lives in one document-lifetime atom
-or service that the composition root gives both roots, written from the Mount or view
+or service that the composition root gives both roots, written from the Mount or Command
 that declares it and withdrawn when that unmounts. `HtmlCommand.focus` resolves a ref
 only within the component that issues it, so a gesture that lands somewhere else writes
 where it lands, and the component that draws that place focuses it once it draws, if the
@@ -232,8 +232,7 @@ later port joins it.
   - listener sets beside an atom for the same fact: `dom/focus-targets.ts`
     `keyboardFocusReaders` (the fact is `document.hasFocus()` with focus off an iframe,
     so a derived atom, not `Atom.windowFocusSignal`), `dom/page-modes.ts` (`active`,
-    `modeYields`, `leaveYields`), `state/widget-output.ts` `outputObservers`, and
-    `base/page-controls.ts` (`rows`, `revision`, fed by
+    `modeYields`, `leaveYields`), and `base/page-controls.ts` (`rows`, `revision`, fed by
     `panel/page-keys/touch-controls.ts` `presses` and `stance`);
   - a second Atom API and hand-built families: `base/state-atom.ts` `createStateAtom`,
     `state/tab-store.ts` `keptAtoms` (a memo under the `Kept` family), and
@@ -348,15 +347,16 @@ later port joins it.
   marks and those claimed stops, moves for authored nodes into a `Mount` attached by
   node fact in `drawElement` (as `CodeBlock` and `DeclaredShadow` do); scrollers a
   widget draws in its own view (`lf-board`'s `.lf-board-scroll`, the file editor's) keep
-  shared discovery until Stage 4's widget channels give them a Mount, so no widget
-  repeats the wiring meanwhile. `makeSeatLayer`'s `bound.host` remains for DOM-anchored
-  services (`ComposeThread`, datum-targeted `ThreadAction`, message-scoped `Navigate`, and
-  `Navigate({ obligation })`'s `within` check); replace the `let bound` cell with a
-  `Deferred` completed by `SeatHostMount` or retire host anchoring alongside placement
-  and composition. _Keep:_ keyboard reach to every scroll area, zoomable image and
-  authored code block; value provenance keyed by scoped id across keyed revisions,
-  readings that anchor on words a widget drew, and author or third-party DOM mutations
-  (`readings/passages.ts`, `margin-layout.ts`).
+  shared discovery while `data-lf-scroll` is how a package declares a scroll box
+  (`skills/leaf/references/extending-leaf.md`), so no widget repeats the wiring.
+  `makeSeatLayer`'s `bound.host` remains for DOM-anchored services (`ComposeThread`,
+  datum-targeted `ThreadAction`, message-scoped `Navigate`, and
+  `Navigate({ obligation })`'s `within` check); replace the `let bound` cell with a `Deferred` completed by
+  `SeatHostMount` or retire host anchoring alongside placement and composition. _Keep:_
+  keyboard reach to every scroll area, zoomable image and authored code block; value
+  provenance keyed by scoped id across keyed revisions, readings that anchor on words a
+  widget drew, and author or third-party DOM mutations (`readings/passages.ts`,
+  `margin-layout.ts`).
 
 - **Where a thread is drawn** (first of the thread systems:
   `records/thread/surfaces.ts`, `records/thread/destination.ts`,
@@ -387,8 +387,8 @@ later port joins it.
   (`destination.ts` header), a page widget's registered primary reader asked first
   (`PrimaryReader`, which the feature gallery's `lf-conversation-workspace` registers),
   the margin listing a thread no widget seats, a seat's held news, a seat's Resolved
-  disclosure opening for a resolved thread, and a missing outlet id reported once
-  (`refusedSeatOwners`).
+  disclosure opening for a resolved thread, and a missing widget instance id reported
+  once per widget (`refusedSeatOwners`).
 
 - **Editing and composition session** (second of the thread systems:
   `annotations/composing/input.ts`, `selection.ts`, `surface.ts`, `text-field.ts`,
@@ -419,7 +419,10 @@ later port joins it.
     and its document listeners; and `reactions.ts`'s chips built and repainted by hand;
   - the reply session's own owner: `replies.ts`'s `replyStateAtom` (each context's
     owning surface, its surfaces, and the editing it captures across a revision),
-    `rowSurfaces` and `sendSurfaces`, which the composer's Model takes over;
+    `rowSurfaces` and `sendSurfaces`. The session itself (its owning surface and the
+    editing captured across a revision, caret and undo included) becomes
+    document-lifetime state keyed by context, since it outlives any interval with no
+    mounted surface, and each field's Model holds only that field's state;
   - drafts: `records/drafts.ts`'s `draftListeners`/`listenToDraft`/`tellDraft` beside
     `draftsAtom`, `draftCache` and the per-draft `writing` set;
     `records/draft-editors.ts`'s `draftEditors`, `editorsByContext`, `editorsByField`,
@@ -802,18 +805,19 @@ document scheduler item holds what remains once the surfaces have moved.
   `viewMembers` querying children by selector, the chosen view read from `location.hash`
   and `tabStore`, and `activeViewAtom` keyed only by a holder's `id`; and
   `view-reveals.ts`'s `revealHandler`/`registerViewReveal` setter, its listener sets and
-  `activeViewExit`/`claimViewExit`/`finishViewExit`. The idiomatic form: `?thread=` as
-  search state written with replacement (`Router.patchSearch`, which replaces by
-  default, `08_routing/10_routing.ts`; `Atom.searchParam` pushes a new entry after a
-  500 ms delay, so it doesn't fit), keeping the entry's state and other URL fields; the
-  open view as an atom a widget reads through `widgetProps.activeView` and changes
-  through a Command service, so a reveal is a change of that atom; and what Back brings
-  back per component through `restore` (`05_state/70_history-restore.ts`). It follows
-  the panel's state into its `Model` ("Panel and status shells" above). _Keep:_ Back
-  returning the reading place by landmark, focus and caret by carry key, the selection
-  and the panel's list row, across reloads and revisions, which Effect's Router doesn't
-  restore, so a Leaf layer over it stays; the URL fragment per view; and views in
-  holders without an `id`.
+  `activeViewExit`/`claimViewExit`/`finishViewExit`. The idiomatic form: `?thread=`
+  written by Leaf's history layer as a Command service that replaces the current entry,
+  keeps its other `history.state`, waits out a navigation in flight and drops a rename
+  once the reader has moved to another entry (`Router.patchSearch` writes fresh router
+  state, and `Atom.searchParam` pushes a new entry after a 500 ms delay, so neither
+  fits); the open view as an atom a widget reads through `widgetProps.activeView` and
+  changes through a Command service, so a reveal is a change of that atom; and what Back
+  brings back per component through `restore` (`05_state/70_history-restore.ts`). It
+  follows the panel's state into its `Model` ("Panel and status shells" above). _Keep:_
+  Back returning the reading place by landmark, focus and caret by carry key, the
+  selection and the panel's list row, across reloads and revisions, which Effect's
+  Router doesn't restore, so a Leaf layer over it stays; the URL fragment per view; and
+  views in holders without an `id`.
 
 - **Document scheduler and legacy reactive owners** (`base/presentation.ts`,
   `state/semantic-state.ts`, `state/semantic-application.ts`, `dom/repaint.ts`,
@@ -1069,8 +1073,9 @@ Ranked below core runtime work (`AGENTS.md`, "Current focus").
   Back restores the reading place by landmark, the passage selection, the caret and the
   panel's list row across reloads and revisions, which Effect's Router doesn't, so a
   Leaf layer stays over it (`records/history.ts`). Restoring the route, drafts,
-  component state and the browser's own scroll instead would let that layer go; a
-  reader returning across a changed document might find the passage or row again by
+  component state and the browser's own scroll instead would remove the layer's
+  exact-place reconstruction after a reload, leaving entry naming and navigation order;
+  a reader returning across a changed document might find the passage or row again by
   hand. Typed words and the editing position during a live revision stay either way
   (`SOUL.md`).
 - **No-JS `--runtime` export painter** (_deferred cutover polish_): decide whether

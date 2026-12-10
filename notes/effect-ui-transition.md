@@ -819,7 +819,10 @@ document scheduler item holds what remains once the surfaces have moved.
     `deferredArrival`/`afterArrival`/`whenArrived`, `nearing`/`askingAllNear` with
     `whenNear`/`startNearWork`, and `firstAnswer`);
   - `Seat`'s `liveSeats` table, `SeatHostMount`'s copies of its Model's args,
-    `unseatedTasks`, and `syncReadiness`/`readyHold`/`producerHolds`,
+    `unseatedTasks` (alongside `lib/failure.ts`'s `stages`, `shown`, and imperative
+    `.lf-error` box for `OpaqueMount` and `shadowStage`, where failures show in the
+    view that draws the element once those move onto Effect boundaries), and
+    `syncReadiness`/`readyHold`/`producerHolds`,
     `earlyPendingTasks` and `pendingPublish`, which tell inspection a connected widget
     still has work, so they go only once the render-gate decision's delayed-widget
     demonstration passes;
@@ -912,9 +915,8 @@ Ranked below core runtime work (`AGENTS.md`, "Current focus").
   `lf*` properties onto the host, `lfPreview`, `lfParts`, `lfElementsFor`,
   `lfRevealDatum`, the `drawn` events widgets dispatch for data they just rendered
   (`ReportDrawn` in `lf-call-diff`, and `lf-text-document`, `lf-diff`, `lf-prose-diff`,
-  `lf-trace`), `failSoft(el)` alongside `host/widget-seat.ts`'s `placesFailure` registration
-  (`placers`, leaving `lib/failure.ts`'s imperative `.lf-error` box for `shadowStage` and
-  `handlePendingTask`'s unseated owners unless those move onto Effect boundaries), `lf-draft`'s
+  `lf-trace`), `failSoft(el)` alongside `lib/failure.ts`'s `placers` table and
+  `host/widget-seat.ts`'s `placesFailure` registration, `lf-draft`'s
   `lf-error` and the `ErrorEvent`s
   `lf-timeline` and `lf-text-document` dispatch, `lf-board`'s `lf-announce` on `window`
   (`AnnounceGrab`, since `Announce` carries words alone), `elementById` beside

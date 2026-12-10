@@ -1,93 +1,29 @@
-/* Compiled from presentation.ts by build/typescript.mjs; edit that file. */ /* The origin marks Leaf paints on page widgets, whatever the widget's own module renders.
+/* Compiled from presentation.ts by build/typescript.mjs; edit that file. */ /* Page-level projection coverage stamp and authored DOM signature helper.
 
-   Each widget's Seat renders its own state and declarative settlement marks (`data-lf-state`,
-   `data-lf-retired`). This module's `projection:chrome` region paints the page-level
-   restated, user-override and reported origin marks (`paintStateOrigins`), and stamps
-   `document.body` with how many log events the projection covers once every widget they
-   touch has painted; a waiter outside the page reads that stamp to know the page has
-   caught up. */
-import { projectionOriginsAtom } from "./authored.js";
-
+   Each widget's `Seat` renders its own state, declarative settlement marks (`data-lf-state`,
+   `data-lf-retired`), and provenance origin marks (`data-lf-restated`,
+   `data-lf-user-override`, `data-lf-reported`) directly inside its Effect UI tree. This
+   module stamps `document.body` with how many log events the projection covers once every
+   widget they touch has painted; a waiter outside the page reads that stamp to know the
+   page has caught up. */
 import {
   applicationState,
-  documentStage,
   selectPart,
   whenProjectionRegionsPresented,
 } from "../../state/semantic-state.js";
-import { authored, elementById } from "../../readings/passages.js";
+import { afterDraw } from "../../readings/effect-root.js";
+import { authored } from "../../readings/passages.js";
 import { isPagePaint } from "../../readings/declared-marks.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
-import { keeps, keepsOnEach } from "../../lib/keeps.js";
-import { inChrome } from "../../base/ui-marks.js";
-
-
-
-
-// Paint each unit's origin mark, through each origin attribute's writer
-// (lib/keeps.js, `keepsOnEach`). A widget in Leaf's chrome, as one in a thread's
-// message is, wears no user or reported mark.
-function paintStateOrigins(
-  origins                                                             ,
-  paint                                                ,
-) {
-  const wearing                                       = {
-    restated: new Map(),
-    user: new Map(),
-    reported: new Map(),
-  };
-  for (const { origin, unit } of origins) {
-    const target = elementById(unit);
-    if (!target || (origin !== "restated" && inChrome(target))) continue;
-    wearing[origin].set(target, "1");
-  }
-  paint.restated(wearing.restated);
-  paint.user(wearing.user);
-  paint.reported(wearing.reported);
-}
-
-const answered = selectPart((root) => root.authoritative !== null).atom;
-const phase = selectPart((root) => root.phase).atom;
-
-// What the region paints: the projection origins comparing widget states against authored
-// initial values. Until the server's first state or the offline fallback arrives, and
-// while the page waits on the server, the page cannot know which actions are available,
-// so there is nothing to paint; widget controllers already show each widget's authored state.
-const reading = (get          ) =>
-  get(answered) && get(phase) !== "waiting"
-    ? { origins: get(projectionOriginsAtom) }
-    : null;
+import { keeps } from "../../lib/keeps.js";
 
 export function createProjectionPresentation() {
-  // The stage claims a paint when its reading changes, before the coordinator seals
-  // which stages the pass must paint (`documentStage`). So its previous paint cannot
-  // stand for a new reading while thread widget markup is still joining the document;
-  // the pass paints it afterwards. It repaints for nothing else but `presentDocument`,
-  // which a caller that changed the document calls. If painting throws, the region stays
-  // unpainted and the error reaches the application's error boundary; the next claim
-  // tries the current state again. The coverage stamp below waits for the regions its
-  // coverage needs rather than for this stage.
-  const originPaint = {
-    restated: keepsOnEach(PAGE_PAINT_ATTRIBUTE.restated),
-    user: keepsOnEach(PAGE_PAINT_ATTRIBUTE.userOverride),
-    reported: keepsOnEach(PAGE_PAINT_ATTRIBUTE.reported),
-  };
-  documentStage({
-    region: "projection:chrome",
-    reading,
-    paint: (painting) => {
-      paintStateOrigins(painting.origins, originPaint);
-    },
-  });
-
   // The stamp keeps the last complete coverage. It waits only for the widgets whose
-  // events it covers to paint, so another widget's preparation cannot hold it back.
-  // A live revision keeps that reading until its next projection completes. Current
-  // document readiness belongs to the presentation coordinator, whose document:revision
-  // region holds the revision (records/leaf-root.js), rather than to erasing and
-  // restoring this count.
-  // Publication keeps the coverage records while no event joins the log (base/snapshot.js,
-  // `share`), so a presentation that moves no widget event, such as a thread's repaint,
-  // waits for nothing and walks no log.
+  // events it covers (both owner and member unit) to paint, plus one Effect UI flush so
+  // declarative origin marks on already-settled Seats have committed. A live revision
+  // keeps that reading until its next projection completes. Current document readiness
+  // belongs to the presentation coordinator, whose document:revision region holds the
+  // revision (records/leaf-root.js), rather than to erasing and restoring this count.
   const covered = selectPart((root) =>
     root.phase === "waiting" || root.authoritative === null
       ? null
@@ -102,12 +38,15 @@ export function createProjectionPresentation() {
       if (record.coordinate === null) return [];
       const e = record.event;
       const target = projection.classified.get(e.kind === "undo" ? e.undoes : e.id);
-      return !target || target.terminal ? [] : record.coordinate.slice(0, 1);
+      return !target || target.terminal ? [] : record.coordinate.slice(0, 2);
     });
     void whenProjectionRegionsPresented(widgets, () => latest === records).then(
       (outcome) => {
-        if (outcome === "presented")
-          keeps(document.body, PAGE_PAINT_ATTRIBUTE.applied, String(records.length));
+        if (outcome !== "presented") return;
+        void afterDraw(() => {
+          if (latest === records)
+            keeps(document.body, PAGE_PAINT_ATTRIBUTE.applied, String(records.length));
+        });
       },
     );
   });

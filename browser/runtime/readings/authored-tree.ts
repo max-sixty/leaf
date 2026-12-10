@@ -45,7 +45,7 @@ import { elementDeclarations, upgrades } from "../state/registry.js";
 import { PAGE_OUTPUT_SCOPE, type OutputScope } from "../state/widget-output.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
 import { computeDeclaredMarks, type MarkableElement } from "./declared-marks.js";
-import { dressCode } from "./code-dressing.js";
+import { dressCodeBlock } from "./code-dressing.js";
 import { mountRoot } from "./effect-root.js";
 
 export type DeclaredShadowSpec = Readonly<{
@@ -531,9 +531,9 @@ const CodeBlock = Mount.make(
   "leaf/CodeBlock",
   { args: { markup: Schema.String } },
   (element: Element, _args, changes) =>
-    Stream.runForEach(changes, () => Effect.sync(() => void dressCode(element))).pipe(
-      Effect.as(Component.noop),
-    ),
+    Stream.runForEach(changes, () =>
+      Effect.sync(() => void dressCodeBlock(element)),
+    ).pipe(Effect.as(Component.noop)),
 );
 
 /** Attaches a declared shadow root (`<template shadowrootmode>`) directly to its host
@@ -570,13 +570,17 @@ const DeclaredShadow = Mount.make(
   },
 );
 
-/** Populates an undeclared custom element once via `setHTMLUnsafe` without diffing inside. */
+/** Populates an undeclared custom element once via `setHTMLUnsafe` without diffing inside,
+ *  and dresses any code or formula blocks it contains. */
 const OpaqueMount = Mount.make(
   "leaf/OpaqueMount",
   { args: { markup: Schema.String } },
   (element: Element, args) =>
     Effect.sync(() => {
-      if (args.markup) element.setHTMLUnsafe(args.markup);
+      if (args.markup) {
+        element.setHTMLUnsafe(args.markup);
+        void dressCodeBlock(element);
+      }
       return Component.noop;
     }),
 );

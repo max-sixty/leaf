@@ -57,50 +57,31 @@ test("repeating an identical failure leaves its box in place across every placem
   showFailure(host, new Error("different failure"), "line 1");
   assert.equal(host.firstElementChild?.className, "lf-error");
 
-  // Custom placer path: skips re-invoking the placer while its box stands in place,
-  // and re-invokes on recovery, new message, or new placer registration.
+  // Declarative placer path: receives plain FailureDetails instead of a DOM box, and
+  // stops receiving once its cleanup runs or a later registration replaces it.
   const placedHost = document.createElement("test-widget");
-  let calls = 0;
-  let active = null;
-  placesFailure(placedHost, (box) => {
-    calls += 1;
-    active?.remove();
-    active = box;
-    placedHost.append(box);
-    return true;
+  const seen = [];
+  const stopPlacer = placesFailure(placedHost, (failure) => {
+    seen.push(failure);
   });
-  showFailure(placedHost, new Error("placed failure"));
-  const placedBox = active;
-  showFailure(placedHost, new Error("placed failure"));
-  assert.equal(calls, 1);
-  assert.equal(active, placedBox);
-
-  active.remove();
-  showFailure(placedHost, new Error("placed failure"));
-  assert.equal(calls, 2);
-  assert.notEqual(active, placedBox);
+  showFailure(placedHost, new Error("placed failure"), "line 1");
+  assert.deepEqual(seen, [
+    { message: "<test-widget> failed: placed failure", source: "line 1" },
+  ]);
+  assert.equal(placedHost.childNodes.length, 0);
 
   let secondPlacerCalls = 0;
-  placesFailure(placedHost, (box) => {
+  placesFailure(placedHost, () => {
     secondPlacerCalls += 1;
-    active?.remove();
-    active = box;
-    placedHost.append(box);
-    return true;
   });
   showFailure(placedHost, new Error("placed failure"));
+  assert.equal(seen.length, 1);
   assert.equal(secondPlacerCalls, 1);
 
-  // A placer that does not attach the box to a parent is still called on repeats.
-  const detachedHost = document.createElement("test-widget");
-  let detachedCalls = 0;
-  placesFailure(detachedHost, () => {
-    detachedCalls += 1;
-    return true;
-  });
-  showFailure(detachedHost, new Error("handled elsewhere"));
-  showFailure(detachedHost, new Error("handled elsewhere"));
-  assert.equal(detachedCalls, 2);
+  // An earlier cleanup does not clear a newer registration.
+  stopPlacer();
+  showFailure(placedHost, new Error("still placed"));
+  assert.equal(secondPlacerCalls, 2);
 
   // Shadow stage path: keeps the exact box and data-lf-failed until restaged.
   const stagedHost = document.createElement("test-widget");
@@ -126,10 +107,8 @@ test("an owner that registers its failure placer on every connection keeps one",
   const host = document.createElement("test-widget");
   const asked = [];
   for (const connection of ["first", "second"])
-    placesFailure(host, (box) => {
+    placesFailure(host, () => {
       asked.push(connection);
-      host.append(box);
-      return true;
     });
   showFailure(host, new Error("failed"));
   assert.deepEqual(asked, ["second"]);

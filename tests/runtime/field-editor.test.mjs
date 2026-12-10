@@ -1414,6 +1414,92 @@ test("a key taking a message's blank line replaces only that line", async () => 
   }
 });
 
+test("Shift+Tab un-bullets depth-1 items, un-quotes blockquotes, and stops at the margin in file drafts", async () => {
+  const step = async (marked, message = false) => {
+    const hasSel = marked.includes("«");
+    const anchor = hasSel ? marked.indexOf("«") : marked.indexOf("▏");
+    const head = hasSel ? marked.indexOf("»") - 1 : anchor;
+    const text = marked.replace(/[▏«»]/g, "");
+    const field = await draftField(text, anchor, message);
+    if (hasSel) field.view.dispatch({ selection: { anchor, head } });
+    const handled = field.press("Shift-Tab");
+    const out = field.view.state.doc.toString();
+    const sel = field.view.state.selection.main;
+    const shown = sel.empty
+      ? `${out.slice(0, sel.head)}▏${out.slice(sel.head)}`
+      : `${out.slice(0, sel.from)}«${out.slice(sel.from, sel.to)}»${out.slice(sel.to)}`;
+    return { handled, shown, undo: () => field.type("↶") };
+  };
+  const cases = [
+    ["single depth-1 bullet end", "- one▏", false, true, "one▏"],
+    ["single depth-1 bullet col0", "▏- one", false, true, "▏one"],
+    [
+      "ordered middle item inserts after gap",
+      "1. A\n2. B▏\n3. C",
+      false,
+      true,
+      "1. A\n\nB▏\n\n3. C",
+    ],
+    [
+      "ordered middle item col0",
+      "1. A\n▏2. B\n3. C",
+      false,
+      true,
+      "1. A\n\n▏B\n\n3. C",
+    ],
+    ["nested item outdents first", "- A\n  - B▏", false, true, "- A\n- B▏"],
+    [
+      "task item un-bullets whole",
+      "- [ ] A\n- [ ] Buy ▏milk",
+      false,
+      true,
+      "- [ ] A\n\nBuy ▏milk",
+    ],
+    ["empty bullet", "- ▏", false, true, "▏"],
+    [
+      "2nd paragraph in item lifts with child",
+      "- A\n\n  B▏\n  - C",
+      false,
+      true,
+      "- A\n\nB▏\n- C",
+    ],
+    ["empty 2nd paragraph in item", "- A\n\n  ▏", false, true, "- A\n\n▏"],
+    ["quote single", "> A▏", false, true, "A▏"],
+    ["quote nested steps one level", "> > A▏", false, true, "> A▏"],
+    ["quote continuation line 2", "> A\n> B▏", false, true, "A\nB▏"],
+    ["quote lazy line 2 end", "> > Deep\nNext▏", false, true, "> Deep\nNext▏"],
+    ["quote lazy line 2 col0", "> > Deep\n▏Next", false, true, "> Deep\n▏Next"],
+    ["quote empty middle line", "> A\n> ▏\n> B", false, true, "> A\n▏\n> B"],
+    [
+      "quoted list item exits list first",
+      "> - A\n> - B▏",
+      false,
+      true,
+      "> - A\n>\n> B▏",
+    ],
+    ["heading in list keeps #", "- # Title▏", false, true, "# Title▏"],
+    [
+      "multi-line item selection",
+      "1. «A\n2. B»\n3. C",
+      false,
+      true,
+      "«A\n\nB»\n\n3. C",
+    ],
+    ["multi-line quote selection", "> «A\n>\n> B»", false, true, "«A\n\nB»"],
+    ["file draft stops at plain margin", "plain▏", false, true, "plain▏"],
+    ["message depth-1 bullet un-bullets", "- one▏", true, true, "one▏"],
+    ["message plain text lets focus leave", "plain▏", true, false, "plain▏"],
+  ];
+  for (const [name, marked, message, handled, expected] of cases) {
+    const got = await step(marked, message);
+    assert.equal(got.handled, handled, `${name}: handled`);
+    assert.equal(got.shown, expected, `${name}: result`);
+    const plainBefore = marked.replace(/[▏«»]/g, "");
+    if (expected.replace(/[▏«»]/g, "") !== plainBefore)
+      assert.equal(got.undo(), plainBefore, `${name}: one undo`);
+  }
+});
+
 // A seeded fuzzer over generated drafts and the keys a user presses in them. Each key
 // keeps what the field promises: it throws nothing, one Undo gives back the words
 // before it, and a body's saved words show as the field's did and save again unchanged.
@@ -1503,25 +1589,33 @@ async function checkGeneratedEdit(n, next, label) {
     }
     case 4: {
       // Un-bulleting a tight or loose item (with optional nested child) or un-quoting a
-      // later paragraph lifts it with the caret before its words.
+      // later paragraph lifts it with the caret preserved (Backspace at start, or
+      // Shift+Tab at start or end of the words).
       const gap = next() < 0.5 ? "\n" : `\n${quote.trimEnd()}\n`;
+      const shiftTab = next() < 0.5;
+      const key = (field) => field.press(shiftTab ? "Shift-Tab" : "Backspace");
       if (next() < 0.5) {
         const child = next() < 0.5 ? "" : `\n${quote}  - ${c}`;
         const liftedChild = child ? `\n${quote}- ${c}` : "";
-        const opener = next() < 0.5 ? "▏- " : "- ▏";
+        const atEnd = shiftTab && next() < 0.5;
+        const opener = atEnd ? "- " : next() < 0.5 ? "▏- " : "- ▏";
+        const body = atEnd ? `${b}▏` : b;
+        const expectedBody = atEnd ? `${b}▏` : `▏${b}`;
         await checkDraftEdit(
-          `${before}${quote}- ${a}${gap}${quote}${opener}${b}${child}${after}`,
-          (field) => field.press("Backspace"),
-          `${before}${quote}- ${a}\n${quote.trimEnd()}\n${quote}▏${b}${liftedChild}${after}`,
+          `${before}${quote}- ${a}${gap}${quote}${opener}${body}${child}${after}`,
+          key,
+          `${before}${quote}- ${a}\n${quote.trimEnd()}\n${quote}${expectedBody}${liftedChild}${after}`,
           label,
         );
       } else {
         const outer = "> ".repeat(1 + Math.floor(next() * 2));
         const kept = outer.slice(0, -2);
+        const atEnd = shiftTab && next() < 0.5;
+        const body = atEnd ? `${b}▏` : `▏${b}`;
         await checkDraftEdit(
-          `${before}${outer}${a}\n${outer.trimEnd()}\n${outer}▏${b}${after}`,
-          (field) => field.press("Backspace"),
-          `${before}${outer}${a}\n${kept.trimEnd()}\n${kept}▏${b}${after}`,
+          `${before}${outer}${a}\n${outer.trimEnd()}\n${outer}${body}${after}`,
+          key,
+          `${before}${outer}${a}\n${kept.trimEnd()}\n${kept}${body}${after}`,
           label,
         );
       }

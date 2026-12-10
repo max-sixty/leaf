@@ -1920,3 +1920,35 @@ def test_pointer_cancel_returns_draft_room_without_delaying_reading_or_focus(
     page.keyboard.insert_text("\n" * 8)
     press_draft_control(page, "cancel", "copy")
     assert draft.evaluate("d=>d.getAnimations().length") == 0
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_shift_tab_unformats_depth_one_and_stops_at_draft_margin(
+    engine, request, serve
+):
+    """Shift+Tab in an lf-draft un-bullets a depth-1 item and then stops at the left
+    margin instead of blurring backward onto preceding controls, while Tab on plain text
+    still reaches Save."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "Draft Shift+Tab",
+                '<h1>Draft</h1><button id="before-draft" type="button">Before</button>'
+                '<lf-draft id="notes"><pre>- Bring a mug\n- Meet in the hall</pre></lf-draft>',
+            )
+        ),
+    )
+    draft_control(page, "edit", "notes").click()
+    editor = page.locator("#notes leaf-text")
+    expect(editor).to_be_focused()
+    editor.evaluate("el => el.setSelectionRange(el.value.length, el.value.length)")
+    page.keyboard.press("Shift+Tab")
+    expect(editor).to_be_focused()
+    expect(editor).to_have_js_property("value", "- Bring a mug\n\nMeet in the hall")
+    page.keyboard.press("Shift+Tab")
+    expect(editor).to_be_focused()
+    expect(page.locator("#before-draft")).not_to_be_focused()
+    expect(editor).to_have_js_property("value", "- Bring a mug\n\nMeet in the hall")
+    page.keyboard.press("Tab")
+    expect(draft_control(page, "save", "notes")).to_be_focused()

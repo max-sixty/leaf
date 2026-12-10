@@ -2468,7 +2468,7 @@ function fileRows(
             .class("lf-diff-rows")
             .attr(
               "style",
-              `--lf-diff-digits: ${digits}ch; --lf-diff-gutter: calc(${2 * digits + 2}ch + 28px);`,
+              `--lf-diff-digits: ${digits}ch; --lf-diff-gutter: calc(${2 * digits + 2}ch + ${opener ? "28px" : "var(--lf-diff-head-inset)"});`,
             )
             .children(rows),
         ),
@@ -3601,9 +3601,7 @@ const DiffHost = Html.component({
         singleFile: attrs.view === "file",
         collapsed: Object.hasOwn(attrs, "collapsed"),
         overflow,
-        // A page diff's file header pins at `--lf-top`, the top of the page's box that
-        // scrolls it; one an agent sent in a reply scrolls inside the panel's own list,
-        // which declares no such edge.
+        // Pin file headers only on the page (`styles/diff-drawn.css`).
         pinned: (props.surface ?? "page") !== "message",
         commentable,
         seatDatums,

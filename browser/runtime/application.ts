@@ -837,7 +837,7 @@ function createApplication({
         return readActiveComposition(get, region);
       },
       get commentable() {
-        return !offlineInteractive && Boolean(regionId);
+        return !offlineInteractive && readPageSourceIndex(get).has(regionId);
       },
     });
     const entry: CachedRegionReading = {

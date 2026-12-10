@@ -10,9 +10,9 @@ A package leans on Leaf only through the package interface: the keys of an eleme
 declaration, the widget protocol, Leaf's own elements, the data contracts Leaf's
 packages declare, the public modules and the names each exports, and the styling names
 `$public-styling` in `kernel-registry.json` declares (and the idiom classes in
-`browser/registry.json`), with the rules for using all of these. The public modules are
-those `$public-modules` lists outside the library: Leaf's own (`widget-api.js`,
-`effect-widget.js`) and the dependencies Leaf serves (Effect UI). Another author's
+`browser/registry.json`), with the rules for using all of these. The public modules
+outside the library are listed under `$public-modules` in `kernel-registry.json` (Leaf's
+own runtime modules and the vendored dependencies Leaf serves). Another author's
 package has nothing else, so bundled widgets use nothing else.
 
 Where a name's work is to keep a look, first paint or behaviour exactly as it was,

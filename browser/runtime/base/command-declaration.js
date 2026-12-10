@@ -107,7 +107,7 @@ const isPlainObject = (value        ) => {
  *  by `.key` (so `Row.at(id)` stays equal across renders, though each render's call
  *  returns a fresh object that `Equal.equals` finds unequal to the last), and functions
  *  or DOM nodes by identity. Removed by an `at` whose refs for one key are equal, as
- *  one on a shared prototype implementing `Equal` would be (not filed). */
+ *  one on a shared prototype implementing `Equal` would be (Effect-TS/effect#11759). */
 export function sameDrawn(a         , b         )          {
   if (Object.is(a, b)) return true;
   if (isElementRef(a) && isElementRef(b)) return a.key === b.key;

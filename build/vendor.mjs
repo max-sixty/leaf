@@ -265,8 +265,8 @@ const bundles = {
   //   `dom.js`: Effect UI creates SVG elements in the SVG namespace but omits MathML
   //   (creating `<math>` and its descendants as XHTML). The seam adds HTML5 MathML
   //   namespace creation, `fits`, and case-preserving MathML attribute normalization
-  //   (`definitionURL`). Removed by Effect UI creating MathML in its namespace (not
-  //   filed).
+  //   (`definitionURL`). Removed by Effect UI creating MathML in its namespace
+  //   (Effect-TS/effect#11760).
   //
   // Works around Effect: a text write collapses every selection in the node.
   //   `dom.js`: Effect UI writes a text node's new words as its whole `data`, which
@@ -274,7 +274,9 @@ const bundles = {
   //   live revision kept goes, when the revision rewrites other words of the same text
   //   node (runtime/records/leaf-root.js). The seam writes only the run between the
   //   words the two share at either end (`replaceData`), so a selection on either side
-  //   stays put. Removed by Effect UI writing only the changed run (not filed).
+  //   stays put. Removed by Effect UI writing only the changed run, or by a Leaf design
+  //   that preserves selections across live revisions without the seam (not filed; React
+  //   and Vue overwrite text nodes the same way).
   //
   // Works around Effect: dirty and reader lookups scan the whole tree.
   //   `sharedRun.js` & `kernel.js`: Effect UI finds dirty ancestors by scanning every
@@ -288,11 +290,11 @@ const bundles = {
   //   ancestors and bound-child readers (not filed).
   //
   // Works around Effect: Atom.batch rebuilds kept-alive atoms nothing reads.
-  //   `effect-ui-atom-batch.patch`: verbatim backport of Effect-TS/effect#11585, the
-  //   draft fix for Effect-TS/effect#11584, so `Atom.batch` leaves unobserved lazy atoms
-  //   stale until read while still rebuilding observed atoms and atoms written during
-  //   the batch (`Atom.fn` / `Atom.fnSync`). Removed by an Effect release that carries
-  //   Effect-TS/effect#11585.
+  //   `effect-ui-atom-batch.patch`: local fix for Effect-TS/effect#11584 (carrying the
+  //   change from Effect-TS/effect#11585, closed unmerged while #11584 settles the
+  //   intended behavior), so `Atom.batch` leaves unobserved lazy atoms stale until read
+  //   while still rebuilding observed atoms and atoms written during the batch (`Atom.fn`
+  //   / `Atom.fnSync`). Removed by an Effect release that fixes Effect-TS/effect#11584.
   //
   // Works around Effect: a settled lazy child keeps removed nodes alive.
   //   `kernel.js` `settle`: `Kernel.settle` mounts a settled child outside any draw, so

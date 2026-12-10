@@ -54,8 +54,10 @@
 
    It stands `GAP` clear of a range's line, and of the marks round a box, which a focus
    ring, the aim or a comment's mark draws there, on each side as far as they reach, as a
-   thread's card does (readings/mark-room.js, `markRoom`); further clear of a box a
-   finger holds, which covers what is under it.
+   thread's card does (readings/mark-room.js, `markRoom`), and of any edge of a delegated
+   focus box (`--lf-focus-box`, dom/focus-paint.js `focusBox`) that a preview would
+   otherwise cross or crowd; further clear of a box a finger holds, which covers what is
+   under it.
 
    Decisions: a preview says its words whole, wrapping where they run long. It finds its
    neighbours by a few hit tests in the room it would take.
@@ -84,11 +86,13 @@ import {
   clippedContents,
   clippedRect,
   lined,
+  markedBox,
   shownBox,
   shownParts,
   shownWindow,
   userScrollport,
 } from "../dom/geometry.js";
+import { focusBox } from "../dom/focus-paint.js";
 import { holds } from "../lib/rect.js";
 import { aimableAt } from "../dom/widget-elements.js";
 import { atLayoutPrecision, keeps, layoutPx } from "../lib/keeps.js";
@@ -398,12 +402,32 @@ export function anchorVisible(
   return Boolean(clips(anchor.box, anchor.source, new Map()));
 }
 
+const previewGap = (target: Target, route: Route) =>
+  target instanceof Range ? GAP.line : route === "hold" ? GAP.hold : GAP.box;
+
+// The box and band width of an enclosing focus ring delegated by `subject` (`--lf-focus-box`),
+// or null when `subject` wears its own ring. A preview standing beside `subject` clears any
+// edge of that ring it would otherwise cross or crowd, without pushing across an open space
+// inside a large focus carrier such as an expanded fold.
+function focusRing(subject: Element | undefined): { box: Box; band: number } | null {
+  const carrier = subject ? focusBox(subject) : null;
+  const box = carrier ? markedBox(carrier) : null;
+  if (!carrier || !box) return null;
+  const style = getComputedStyle(carrier);
+  const band = Math.max(
+    0,
+    parseFloat(style.getPropertyValue("--lf-band-w")) ||
+      parseFloat(style.getPropertyValue("--lf-focus-ring-w")) ||
+      0,
+  );
+  return { box, band };
+}
+
 // What the preview keeps clear of: the anchor box, as far out as the marks round it
 // reach, and its gap past that.
 export function clearBox(anchor: Anchor, target: Target, route: Route): Box {
   const { box, subject } = anchor;
-  const gap =
-    target instanceof Range ? GAP.line : route === "hold" ? GAP.hold : GAP.box;
+  const gap = previewGap(target, route);
   const marks = subject ? markRoom(subject, box, gap) : null;
   const past = (side: "left" | "top" | "right" | "bottom") =>
     Math.max(0, marks?.[side] ?? 0) + gap;
@@ -461,6 +485,65 @@ export function placePreview(options: {
   const sourceSize = { width: sourceWidth, height: sourceHeight };
   const width = tip.getBoundingClientRect().width;
   const height = atLayoutPrecision(wholeHeight(body));
+  const { rooms } = faceLines(body, reading);
+  const least = Math.min(...rooms, height);
+  // When `anchor.subject` delegates its focus ring to an enclosing box (`--lf-focus-box`),
+  // clear any edge of that ring the preview would cross or crowd, and keep placements
+  // inside a tall carrier off its ring strips (`towardSubject`).
+  const gap = previewGap(target, route);
+  const ring = focusRing(anchor.subject);
+  const cleared: Box = !ring
+    ? clear
+    : {
+        top:
+          clear.top > ring.box.top - gap && clear.top - least < ring.box.top + ring.band
+            ? ring.box.top - gap
+            : clear.top,
+        bottom:
+          clear.bottom < ring.box.bottom + gap &&
+          clear.bottom + least > ring.box.bottom - ring.band
+            ? ring.box.bottom + gap
+            : clear.bottom,
+        left:
+          clear.left > ring.box.left - gap &&
+          clear.left - width < ring.box.left + ring.band
+            ? ring.box.left - gap
+            : clear.left,
+        right:
+          clear.right < ring.box.right + gap &&
+          clear.right + width > ring.box.right - ring.band
+            ? ring.box.right + gap
+            : clear.right,
+      };
+  const ringStrips: readonly Box[] =
+    ring && ring.band > 0
+      ? [
+          {
+            left: ring.box.left,
+            right: ring.box.right,
+            top: ring.box.top,
+            bottom: ring.box.top + ring.band,
+          },
+          {
+            left: ring.box.left,
+            right: ring.box.right,
+            top: ring.box.bottom - ring.band,
+            bottom: ring.box.bottom,
+          },
+          {
+            left: ring.box.left,
+            right: ring.box.left + ring.band,
+            top: ring.box.top,
+            bottom: ring.box.bottom,
+          },
+          {
+            left: ring.box.right - ring.band,
+            right: ring.box.right,
+            top: ring.box.top,
+            bottom: ring.box.bottom,
+          },
+        ]
+      : [];
   // What it is about stays in view: the box it stands by, and what its declaration
   // names (`about`), as a margin entry's passage or a time's message.
   const about = reading.about?.isConnected
@@ -472,9 +555,9 @@ export function placePreview(options: {
     at.box.top >= room.top - 0.5;
   const rowRoom = (y: Placement["y"]) =>
     y === "below"
-      ? room.bottom - clear.bottom
+      ? room.bottom - cleared.bottom
       : y === "above"
-        ? clear.top - room.top
+        ? cleared.top - room.top
         : room.bottom - box.top;
   // By the box's start or end edge, slid in along it until the window holds it, still
   // across the box, so the same side builds the same place from the same geometry.
@@ -488,9 +571,9 @@ export function placePreview(options: {
       : x === "right"
         ? slid(box.right - width)
         : x === "after"
-          ? clear.right
+          ? cleared.right
           : x === "before"
-            ? clear.left - width
+            ? cleared.left - width
             : Math.min(
                 Math.max(room.left + (room.width - width) / 2, box.left - width + 1),
                 box.right - 1,
@@ -519,7 +602,7 @@ export function placePreview(options: {
     placeAt(
       y,
       x,
-      y === "below" ? clear.bottom : y === "above" ? clear.top : box.top,
+      y === "below" ? cleared.bottom : y === "above" ? cleared.top : box.top,
       rowRoom(y),
       leftOf(x),
     );
@@ -559,8 +642,6 @@ export function placePreview(options: {
     placements.push(...toward.map((x) => placement("top", x)));
   }
   placements.push(...rows.map((y) => placement(y, "center")));
-  const { rooms } = faceLines(body, reading);
-  const least = Math.min(...rooms, height);
   // How many whole lines a room holds.
   const linesIn = (space: number) =>
     rooms.reduce((most, need, at) => (need <= space ? at + 1 : most), 0);
@@ -675,18 +756,15 @@ export function placePreview(options: {
   // How far a place may grow from its edge before it meets what it is about.
   function towardSubject(at: Placement) {
     let until = Infinity;
-    for (const [subject, clearing] of [
-      [clear, 0],
-      [about, 0],
-    ] as const) {
+    for (const subject of [cleared, about, ...ringStrips]) {
       if (!subject || subject.left >= at.box.right || at.box.left >= subject.right)
         continue;
       if (at.y === "above") {
         if (subject.top >= at.from) continue;
-        until = Math.min(until, Math.max(0, at.from - subject.bottom - clearing));
+        until = Math.min(until, Math.max(0, at.from - subject.bottom));
       } else {
         if (subject.bottom <= at.from) continue;
-        until = Math.min(until, Math.max(0, subject.top - clearing - at.from));
+        until = Math.min(until, Math.max(0, subject.top - at.from));
       }
     }
     return until;

@@ -4392,3 +4392,66 @@ def test_a_margin_markers_preview_stands_its_gap_past_the_ring_of_what_it_marks(
     )
     assert seen["across"], f"the preview stands beside the decision: {seen}"
     assert seen["clear"] == pytest.approx(6, abs=0.5), seen
+
+
+def test_a_preview_stands_clear_of_a_delegated_focus_box_ring(browser, serve):
+    """A control inside a `--lf-focus-box` carrier (such as a trailing button inside a
+    search field) delegates its focus ring to the enclosing box. When neighbors above
+    and below push its preview beside the control, the preview stands its gap past the
+    carrier's ring rather than straddling it — while a tall focus carrier still lets a
+    preview stand inside its open room below a top control."""
+    url = serve(
+        leaf_page(
+            "Delegated focus box preview",
+            '<div style="width: 360px; margin: 120px 0 0 80px">'
+            '<button id="above" style="display: block; width: 100%; height: 32px;'
+            ' margin-bottom: 4px">Above</button>'
+            '<div id="field" class="carrier" style="display: flex; align-items: center;'
+            " justify-content: flex-end; gap: 4px; padding: 4px 12px; border: 1px solid #999;"
+            ' --lf-ring-at: var(--lf-focus-ring-inset)">'
+            '<input id="q" type="search" aria-label="Filter" style="flex: 1">'
+            '<button id="fold" aria-label="Expand all files"'
+            ' style="--lf-focus-box: .carrier; --lf-ring-at: var(--lf-focus-ring-inset)">▼</button>'
+            "</div>"
+            '<button id="below" style="display: block; width: 100%; height: 32px;'
+            ' margin-top: 4px">Below</button>'
+            "</div>"
+            '<div id="tall-carrier" style="width: 360px; height: 260px; margin: 40px 0 0 80px;'
+            ' border: 1px solid #999; padding: 8px">'
+            '<button id="tall-top" aria-label="Top action"'
+            ' style="--lf-focus-box: #tall-carrier">▼</button>'
+            "</div>",
+        )
+    )
+    page = open_page(browser, url)
+    resized(page, 1200, 900)
+    tab_onto(page.locator("#fold"))
+    expect(page.locator(PREVIEW)).to_be_visible()
+    rendered(page)
+    beside = page.evaluate(
+        """() => {
+          const field = document.getElementById('field').getBoundingClientRect();
+          const tip = document.getElementById('lf-preview').getBoundingClientRect();
+          return { gap: tip.left - field.right, tipLeft: tip.left, fieldRight: field.right };
+        }"""
+    )
+    assert beside["gap"] == pytest.approx(6, abs=0.5), beside
+
+    tab_onto(page.locator("#tall-top"))
+    expect(page.locator(PREVIEW)).to_be_visible()
+    rendered(page)
+    inside = page.evaluate(
+        """() => {
+          const el = document.getElementById('tall-top');
+          const btn = el.getBoundingClientRect();
+          const ring = parseFloat(getComputedStyle(el).getPropertyValue('--lf-band-room'));
+          const carrier = document.getElementById('tall-carrier').getBoundingClientRect();
+          const tip = document.getElementById('lf-preview').getBoundingClientRect();
+          return {
+            belowBtn: tip.top - (btn.bottom + ring),
+            insideCarrier: tip.bottom < carrier.bottom,
+          };
+        }"""
+    )
+    assert inside["insideCarrier"], inside
+    assert inside["belowBtn"] == pytest.approx(6, abs=0.5), inside

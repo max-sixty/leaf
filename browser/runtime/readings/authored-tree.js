@@ -351,7 +351,7 @@ export function walkSource(
     surface,
   );
 
-  // Stamp pane scroll marks (`watchPanes`) and external links (`opensElsewhere`) onto
+  // Stamp pane scroll marks and external links (`opensElsewhere`) onto
   // `declaredMarks` in the same pass, then freeze bottom-up with `inExhibit` top-down.
   const freezeNode = (
     node               ,

@@ -1,9 +1,9 @@
 /* Compiled from focus.ts by build/typescript.mjs; edit that file. */ /* The live current-location state machine: placing focus with cause (`focusDestination`),
    observing focus moves across open shadow roots (`watchCurrentLocationIn`,
    `onCurrentLocation`, `focused`, `currentLocationIn`), lending temporary tab stops
-   (`wearsLentStop`), holding label presses (`recoveredLabelFocus`), deferring tab-panel
-   presses, tracking press-led modality (`pressLed`, `inputInFrame`), and tracking recent
-   place input (`declareFocusPlace`, `recentPlaceInput`).
+   (`claimReachStop`, `releaseReachStop`), holding label presses (`recoveredLabelFocus`),
+   deferring tab-panel presses, tracking press-led modality (`pressLed`, `inputInFrame`),
+   and tracking recent place input (`declareFocusPlace`, `recentPlaceInput`).
 
    This module is the one reader of where the user is. Every other reader asks it: a
    reading that follows where they are calls `focused` through `get`, and a reader of
@@ -35,6 +35,8 @@
    they are typing in whenever a render replaced it. Rejected: merging the placement
    count and `inputCount` into one, which would void a hold on every keystroke. */
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
+import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+import { keeps } from "../lib/keeps.js";
 import { MODIFIER_KEYS, TAB_STOP } from "./control-selectors.js";
 import { eventSource } from "../base/pointer.js";
 import {
@@ -207,9 +209,27 @@ const placed =    (cause                , move         )    => {
 // would not take focus is disabled, inert or hidden, and a stop would not change that.
 const lendable = (node         ) => drawn(node) && !node.matches(TAB_STOP);
 
-// The elements wearing a stop lent here, which is no part of what their author wrote.
+// The elements wearing a `-1` stop lent for an arrival, and the elements wearing a `0`
+// stop claimed by a control beside non-focusable content (`code-copy.js`, `media.js`).
+// Neither is part of what the author wrote.
 const lent = new WeakSet         ();
-export const wearsLentStop = (element         ) => lent.has(element);
+const claimedStops = new WeakSet         ();
+const LENT_STOP = PAGE_PAINT_ATTRIBUTE.lentReachStop;
+
+export function claimReachStop(el         ) {
+  if (claimedStops.has(el)) return;
+  if (!lent.has(el) && el.getAttribute("tabindex") !== null) return;
+  claimedStops.add(el);
+  keeps(el, LENT_STOP, "");
+  keeps(el, "tabindex", 0);
+}
+
+export function releaseReachStop(el         ) {
+  if (!claimedStops.delete(el)) return;
+  keeps(el, LENT_STOP, null);
+  if (el.getAttribute("tabindex") === "0")
+    keeps(el, "tabindex", lent.has(el) ? -1 : null);
+}
 
 // Run `leave` once, when the user moves off `element` within the document. A window
 // losing system focus blurs the element too, but leaves it the document's focused
@@ -230,10 +250,10 @@ function whenLeft(element         , leave               ) {
 
 function lendStop(destination         , options              ) {
   if (destination.hasAttribute("tabindex")) return;
-  // Only the `-1` lent here is taken back: a box that came to scroll meanwhile wears
-  // the reach pass's stop (reach.js), which is that pass's to take. Taking it back
-  // while the element is still focused makes it unfocusable under the user, and the
-  // browser drops them to the body.
+  // Only the `-1` lent here is taken back: a code block or zoomable image may have
+  // claimed `0` meanwhile (`claimReachStop`), which is that claim's to take back.
+  // Taking `-1` back while the element is still focused makes it unfocusable under the
+  // user, and the browser drops them to the body.
   const giveBack = () => {
     lent.delete(destination);
     if (destination.getAttribute("tabindex") === "-1")
@@ -500,9 +520,7 @@ const cause = (node                , left          = null)                 =>
 // from it.
 // Rejected: keeping the panel as where the user is. A panel holds most of a page that
 // has one, so a press almost anywhere made `c` comment on the whole panel, with no ring
-// to show it. Rejected too: passing on the stop reach.js lends an overflowing box in the
-// same way. A widget's scrollport wears that stop, as a diff's code does, and a press on
-// a widget's contents is what puts the user in its keys (keyboard/scopes.js).
+// to show it.
 const TAB_PANEL = "[role='tabpanel']";
 // Whether a placement or a key moved the user during the press under way.
 let takenOver = false;

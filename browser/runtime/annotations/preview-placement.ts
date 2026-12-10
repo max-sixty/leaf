@@ -756,8 +756,8 @@ function steps(from: number, to: number) {
 // What a preview must leave reachable where it can: everything whose access the user
 // must keep, whichever owner routes a gesture there, so the question is what the user
 // reaches, not what Leaf's gestures take. That is what the page works
-// (dom/control-selectors.js, `WORKS`); anything focusable, as a stop Leaf lends code that
-// overflows or a tab panel, which `WORKS` leaves to its own gestures; anything that
+// (dom/control-selectors.js, `WORKS`); anything focusable, as a code block's claimed
+// stop or a tab panel, which `WORKS` leaves to its own gestures; anything that
 // scrolls; anything embedding a document, whose controls no hit test out here finds;
 // and whatever previews, which a pointer reads. It is wider than what takes the
 // pointer (`aimableAt`), since a press must still reach a region the pointer only reads.

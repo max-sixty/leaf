@@ -95,10 +95,10 @@ const PRESS_SELECTORS = [
   "summary",
   "[role='scrollbar']",
 ];
-// Reach lends a mechanical tab stop to overflowing prose (`lentReachStop`). That stop
-// does not turn its content into an authored interactive region. A tab panel's stop
-// lets the reader reach and scroll its contents; the panel itself has no press to
-// protect from a thread mark inside those contents.
+// Code-copy (`<pre>`) and zoomable images (`<img>`) claim a mechanical tab stop
+// (`lentReachStop`, dom/focus.js). That stop does not turn its content into an authored
+// interactive region. A tab panel's stop lets the reader reach and scroll its contents;
+// the panel itself has no press to protect from a thread mark inside those contents.
 const TAB_STOP_REGION = `[tabindex]:not([tabindex='-1']):not([${RUNTIME_PAINT_ATTRIBUTE.lentReachStop}]):not([role='tabpanel'])`;
 const REGION_SELECTORS = [
   TAB_STOP_REGION,

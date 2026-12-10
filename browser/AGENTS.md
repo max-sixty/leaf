@@ -321,11 +321,12 @@ reached like the page around it.
 
 - **A necessary scroller works like part of the document.** It passes scrolling on at
   its edges, except at a bounded task or a modal. Wheel and touch keep moving through
-  content, and pan and zoom need a deliberate control. It has a keyboard route, visible
-  bounds and visible focus (`reachScrollers` in `runtime/dom/reach.js`). An object taken
-  out of flow for inspection restores the selection and the document position on
-  return. Checks: the reach tests and the axe sweep; `/ui-sweep` reviews scroll
-  chaining.
+  content, and pan and zoom need a deliberate control. It has visible bounds and visible
+  focus (`reachScrollers` in `runtime/dom/reach.js` paints sticky-header slots and
+  continuation marks; native keyboard-focusable scrollers under Leaf's Chrome 132 floor
+  supply the Tab route, `notes/browser-support.md`). An object taken out of flow for
+  inspection restores the selection and the document position on return. Checks: the
+  reach tests; `/ui-sweep` reviews scroll chaining.
 
 ## Styles and layouts
 

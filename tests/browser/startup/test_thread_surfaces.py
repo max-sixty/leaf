@@ -234,10 +234,12 @@ export default defineWidget('lf-test-surface', TestSurface);
           } else if (phase === 'moved') {
             const main = document.querySelector('main');
             for (const [, outlet] of widget.savedOutlets) main.append(outlet);
-            await (await window.__lfCheckApi()).mounted().invalidateDom();
+            const { getService, WidgetProjection } = await window.__lfCheckApi();
+            await getService(WidgetProjection).invalidateDom();
           } else if (phase === 'detached') {
             for (const [, outlet] of widget.savedOutlets) outlet.remove();
-            await (await window.__lfCheckApi()).mounted().invalidateDom();
+            const { getService, WidgetProjection } = await window.__lfCheckApi();
+            await getService(WidgetProjection).invalidateDom();
           }
         }""",
         failure,

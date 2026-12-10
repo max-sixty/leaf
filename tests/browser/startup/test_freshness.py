@@ -491,6 +491,7 @@ def test_a_pending_offline_paint_does_not_block_a_recovery_read(browser, serve):
           // finishes.
           customElements.define('lf-pending-paint', class extends HTMLElement {
             #drawn = null;
+            #stop = null;
             #paint = () => {
               if (this.#drawn === window.probeVersion) return;
               this.#drawn = window.probeVersion;
@@ -499,10 +500,13 @@ def test_a_pending_offline_paint_does_not_block_a_recovery_read(browser, serve):
             };
             connectedCallback() {
               this.#paint();
-              document.addEventListener('lf-tick', this.#paint);
+              void window.__lfCheckApi().then(({ onClockTick }) => {
+                if (this.isConnected) this.#stop = onClockTick(this.#paint);
+              });
             }
             disconnectedCallback() {
-              document.removeEventListener('lf-tick', this.#paint);
+              this.#stop?.();
+              this.#stop = null;
             }
           });
           document.body.append(document.createElement('lf-pending-paint'));

@@ -1086,7 +1086,7 @@ def _composition(
 ) -> LayerComposition:
     """The layer `roots` produce: its registry validated as every reader composes it,
     then the vocabulary `vocabulary_of` composes, whose stamping reads the registry
-    as valid, its modules checked for private kernel and cross-package imports, and
+    as valid, its modules checked for private kernel and unavailable imports, and
     its sheets and browser files read."""
     from leaf.source.registry.validation import incoming_registry
     from leaf.source.resource_urls import (
@@ -1118,17 +1118,13 @@ def _composition(
         for root in roots
         if root.resolve() != ASSETS.resolve()
     }
-    default_files = next(
-        (
-            files
-            for root, files in root_files.items()
-            if paths_same(root, DEFAULT_PACKAGE)
-        ),
-        {},
-    )
-    # Every module path an import in the layer names.
+    available = set(kernel_modules)
+    # Every module path an import in the layer names. Each composed root may import
+    # from itself, earlier roots in composition order (starting with the mandatory
+    # `default` package), and public kernel modules.
     imported = set()
     for own_files in root_files.values():
+        available |= own_files.keys()
         for path, module in own_files.items():
             if module.suffix not in JAVASCRIPT_SUFFIXES:
                 continue
@@ -1143,18 +1139,14 @@ def _composition(
                         f"{module} imports private kernel module {specifier!r}; "
                         "use /runtime/widget-api.js"
                     )
-                if (
-                    target not in own_files
-                    and target not in default_files
-                    and target not in kernel_modules
-                ):
+                if target not in available:
                     public = kernel_registry()["$public-modules"]
                     allowed = ", ".join(
                         [*public["paths"], *(f"{p}*.js" for p in public["prefixes"])]
                     )
                     raise Refused(
-                        f"{module} imports {specifier!r}, which is neither in its "
-                        f"own package, the default package, nor the kernel's "
+                        f"{module} imports {specifier!r}, which is not provided by "
+                        f"this package, any earlier composed package, or the kernel "
                         f"(public modules: {allowed})"
                     )
     # A module named as a widget's is loaded because its tag is declared or because

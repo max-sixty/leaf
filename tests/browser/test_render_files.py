@@ -816,6 +816,12 @@ def test_file_editor_adopted_text_starts_undo_history_and_save_retries(
     widget = page.locator("lf-file-editor")
     editor = widget.get_by_role("textbox", name="File contents", exact=True)
     expect(editor).to_have_attribute("aria-readonly", "false")
+    expect(editor).to_have_attribute("aria-keyshortcuts", "Meta+s Control+s")
+    page.keyboard.press("?")
+    expect(
+        page.locator(".lf-command-reference [role=option]", has_text="Save")
+    ).to_be_visible()
+    page.keyboard.press("Escape")
 
     def receipt(text):
         return page.expect_response(

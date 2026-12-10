@@ -17,6 +17,7 @@ import {
   documentRuntime,
   documentRuntimeFor,
 } from "/runtime/base/effect-runtime.js";
+import { watchReadingContinuity } from "/runtime/base/reading-continuity.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import {
   PAGE_CONTROL_RANK,
@@ -42,8 +43,8 @@ import {
 } from "/runtime/state/semantic-state.js";
 
 test("createDocumentRuntime starts fibers synchronously, routes defects centrally, and cancels all fibers on close", async () => {
-  const runtime = createDocumentRuntime();
   const defects = [];
+  const runtime = createDocumentRuntime();
   runtime.setDefectReporter((error, label) => defects.push({ error, label }));
 
   const order = [];
@@ -133,8 +134,8 @@ test("createDocumentRuntime starts fibers synchronously, routes defects centrall
 });
 
 test("createDocumentRuntime.makeHandle starts synchronously, uses async scheduler, routes defects, and interrupts on close", async () => {
-  const runtime = createDocumentRuntime();
   const defects = [];
+  const runtime = createDocumentRuntime();
   runtime.setDefectReporter((error, label) => defects.push({ error, label }));
 
   const handle = runtime.makeHandle("slot");
@@ -188,6 +189,40 @@ test("createDocumentRuntime.makeHandle starts synchronously, uses async schedule
   runtime.close();
   assert.equal(closedAborted, true);
   assert.equal(defects.length, 1);
+});
+
+test("documentRuntime.reportDefect routes errors cleanly and continuity subscribers stay isolated from sibling listeners", (t) => {
+  const defects = [];
+  t.after(
+    documentRuntime.setDefectReporter((error, label) => defects.push({ error, label })),
+  );
+  const direct = new Error("direct defect");
+  documentRuntime.reportDefect(direct, "Presentation failed");
+  const seen = [];
+  const boom = new Error("listener threw");
+  const stopBad = watchReadingContinuity(() => {
+    throw boom;
+  });
+  const stopGood = watchReadingContinuity((value) => seen.push(value));
+  t.after(() => {
+    stopBad();
+    stopGood();
+  });
+  Object.defineProperty(document, "visibilityState", {
+    value: "hidden",
+    configurable: true,
+  });
+  document.dispatchEvent(new Event("visibilitychange"));
+  Object.defineProperty(document, "visibilityState", {
+    value: "visible",
+    configurable: true,
+  });
+  document.dispatchEvent(new Event("visibilitychange"));
+  assert.deepEqual(seen, [false]);
+  assert.deepEqual(defects, [
+    { error: direct, label: "Presentation failed" },
+    { error: boom, label: "Reading continuity listener failed" },
+  ]);
 });
 
 test("an Effect UI instance that fails reaches the document's defect reporter, which a blank child would otherwise hide", async (t) => {

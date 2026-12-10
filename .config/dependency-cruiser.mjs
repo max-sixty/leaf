@@ -134,7 +134,7 @@ export default {
       name: "application-from-boot-only",
       comment:
         "Only the boot entry may import the runtime application composition root; " +
-        "runtime owners and the public widget boundary reach it through host/mounted.js.",
+        "runtime owners and the public widget boundary reach it through Effect services in host/app-services.js.",
       severity: "error",
       from: { path: owners },
       to: { path: isModule("application.js") },

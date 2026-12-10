@@ -77,7 +77,7 @@ import {
   unitOriginsAtom,
   type ProjectionOrigin,
 } from "../records/projection/authored.js";
-import { projectMarked } from "../records/projection/data.js";
+import { getService, WidgetProjection } from "./app-services.js";
 import { releaseThreadSeats } from "../records/thread/surfaces.js";
 import {
   initialViewId,
@@ -543,7 +543,7 @@ function projectDrawn(
       `<${host.localName} id=${host.id}> drew a ${property} Leaf did not set`,
     );
   }
-  projectMarked(host, snapshot);
+  getService(WidgetProjection, host.ownerDocument).projectMarked(host, snapshot);
 }
 
 // ---------- Per-seat service, host mount, and components ----------
@@ -865,7 +865,7 @@ const SeatHostMount = Mount.makeStream(
           seatHost.trackHold(complete, (reason) => {
             if (startedExt === currentExt)
               emit(SeatMsg.SoftFailed(failureDetails(activeHost, reason)));
-            reportPresentationError(reason);
+            reportPresentationError(reason, activeHost.ownerDocument);
           });
         };
 

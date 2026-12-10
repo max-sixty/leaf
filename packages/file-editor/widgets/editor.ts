@@ -14,7 +14,6 @@ import {
   Compartment,
   Decoration,
   EditorState,
-  Prec,
   StateEffect,
   StateField,
   Transaction,
@@ -409,7 +408,6 @@ export function createEditor(
     label = "File contents",
     description = "Changes save automatically. If the file changes elsewhere, review both versions before saving.",
     onChange,
-    onSave,
   }: {
     text?: string;
     filename?: string;
@@ -418,7 +416,6 @@ export function createEditor(
     label?: string;
     description?: string;
     onChange?: (text: string) => void;
-    onSave?: () => void;
   } = {},
 ) {
   const editable = new Compartment(),
@@ -492,18 +489,6 @@ export function createEditor(
               allowInlineDiffs: true,
               gutter: false,
             }),
-        Prec.highest(
-          keymap.of([
-            {
-              key: "Mod-s",
-              run: () => {
-                onSave?.();
-                return true;
-              },
-              stopPropagation: true,
-            },
-          ]),
-        ),
         EditorView.domEventHandlers({
           scroll() {
             centred = -1;

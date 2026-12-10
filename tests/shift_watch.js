@@ -2782,6 +2782,7 @@
   let presented = null;
   new MutationObserver(() => {
     if (presented !== null || !document.body?.hasAttribute("data-lf-presented")) return;
+    connectContinuity();
     presented = Infinity;
     nativeFrame(() =>
       nativeFrame((at) => {
@@ -2794,10 +2795,11 @@
   // answer arrives later. Consume the runtime's boundary, never a timed grace.
   const returns = [];
   let continuityTurn = 0;
-  listen(document, "lf-reading-continuity", ({ detail }) => {
+  let continuityAttached = false;
+  const onContinuity = (continuous) => {
     const turn = ++continuityTurn;
     const current = returns.at(-1);
-    if (!detail.continuous) {
+    if (!continuous) {
       if (current?.through === Infinity) return;
       returns.push({ start: nativePerformance.now(), through: Infinity });
     } else if (current?.through === Infinity) {
@@ -2807,7 +2809,22 @@
         }),
       );
     }
-  });
+  };
+  const connectContinuity = () => {
+    if (
+      continuityAttached ||
+      !document.body?.hasAttribute("data-lf-presented") ||
+      typeof window.__lfCheckApi !== "function"
+    )
+      return;
+    continuityAttached = true;
+    void window
+      .__lfCheckApi()
+      .then(({ watchReadingContinuity, readingIsContinuous }) => {
+        if (!readingIsContinuous()) onContinuity(false);
+        watchReadingContinuity(onContinuity);
+      });
+  };
   // Any page, Leaf's or not, presents first while the HTML parser is still adding its
   // markup: Chrome may paint a half-parsed document, such as a select before its
   // options, and the rest of the markup moves what that paint showed. That runs until

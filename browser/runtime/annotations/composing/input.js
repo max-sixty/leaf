@@ -445,6 +445,7 @@ export function wireInput(
     // Keys this box answers beyond submitting, in its own scope, such as a rewrite's
     // ↑ to the message before it.
     rows = [],
+    extraSubmitKeys = [],
     // Where the submit control stands: in the field beside the words, or in a group of
     // the caller's that holds it elsewhere, as a rewrite's stands at its message's head.
     submitIn = null,
@@ -486,7 +487,10 @@ export function wireInput(
   // A one-line field, such as an option's title, has no line for Return to break, so
   // Return sends it from every keyboard, a phone's included.
   const oneLine = ta.hasAttribute("one-line");
-  const sendBindings = () => (oneLine ? ["Enter", "Mod+Enter"] : submitBindings());
+  const sendBindings = () => [
+    ...(oneLine ? ["Enter", "Mod+Enter"] : submitBindings()),
+    ...extraSubmitKeys,
+  ];
   const sendKey = () => sendBindings().slice(0, 1).map(spell).join("");
   // Where Return sends a box that holds lines, Shift+Return makes one.
   const lineKeyOf = (sendKeys        ) =>

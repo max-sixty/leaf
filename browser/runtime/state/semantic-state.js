@@ -3,7 +3,7 @@
    network promises stay out of the root, in the modules that own them. Importing this
    module mounts no view and starts no delivery. */
 import { Atom } from "/vendor/effect-ui.js";
-import { documentRuntime } from "../base/effect-runtime.js";
+import { documentRuntime, documentRuntimeFor } from "../base/effect-runtime.js";
 import {                invalidate, invalidation } from "../base/state-atom.js";
 import { sameFields } from "../base/snapshot.js";
 import {
@@ -15,10 +15,15 @@ export { widgetReadingIn } from "./semantic-application.js";
 import { version } from "./kept.js";
 import { bindQueuedWork } from "../lib/queued-work.js";
 
-let reportPresentationFailure = (reason         ) =>
-  console.error("leaf: presentation failed", reason);
+export function reportPresentationError(
+  reason         ,
+  doc           = document,
+)       {
+  documentRuntimeFor(doc).reportDefect(reason, "Presentation failed");
+}
+
 const presentation = createPresentationCoordinator({
-  reportFailure: (reason) => reportPresentationFailure(reason),
+  reportFailure: (reason) => reportPresentationError(reason),
 });
 presentation.seal(presentation.begin());
 
@@ -225,13 +230,6 @@ export const whenProjectionRegionsPresented = (
   );
 export const watchPresentation = presentation.subscribe;
 export const readApplicationPresentation = presentation.read;
-export function setPresentationFailureReporter(
-  report                                             ,
-) {
-  reportPresentationFailure = (reason) => report(reason, "Presentation failed");
-}
-export const reportPresentationError = (reason         ) =>
-  reportPresentationFailure(reason);
 const semanticReading = applicationState.select((root) => ({
   effective: root.effective,
   data: root.data,

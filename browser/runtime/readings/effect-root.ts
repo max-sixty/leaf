@@ -114,13 +114,16 @@ const documentContexts = new WeakMap<Document, DocumentContext>();
 const composeDocumentContext = <A>(
   doc: Document,
   layer: Layer.Layer<A, never, AtomRegistry.AtomRegistry>,
-): Effect.Effect<DocumentContext> =>
-  Layer.buildWithScope(
-    layer.pipe(Layer.provideMerge(documentLayer(doc))),
+): Effect.Effect<DocumentContext> => {
+  const existing = documentContexts.get(doc);
+  const base = existing ? Layer.succeedContext(existing) : documentLayer(doc);
+  return Layer.buildWithScope(
+    layer.pipe(Layer.provideMerge(base)),
     Scope.makeUnsafe(),
   ) as Effect.Effect<DocumentContext>;
+};
 
-function documentContextFor(doc: Document): DocumentContext {
+export function documentContextFor(doc: Document): DocumentContext {
   let context = documentContexts.get(doc);
   if (!context) {
     context = Effect.runSync(
@@ -136,8 +139,13 @@ function documentContextFor(doc: Document): DocumentContext {
 export function provideDocumentLayer<A>(
   doc: Document,
   layer: Layer.Layer<A, never, AtomRegistry.AtomRegistry>,
-): void {
+): () => void {
+  const previous = documentContexts.get(doc);
   documentContexts.set(doc, Effect.runSync(composeDocumentContext(doc, layer)));
+  return () => {
+    if (previous) documentContexts.set(doc, previous);
+    else documentContexts.delete(doc);
+  };
 }
 
 /** Build a document-level Layer carrying an optional Effect UI DevTools layer

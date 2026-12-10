@@ -678,9 +678,12 @@ def test_a_pane_bodys_ring_is_drawn_whole_against_the_workspace_edges(browser, s
     assert not ring_faults(drawn, "the focused pane body")
 
 
+# A header that wraps to many lines puts the pane's first line low in a narrow window.
+# The header stays in flow there: stuck at the window's top, it would cover that room,
+# and the landing band would start below it (`--lf-top-covered`, tokens.css).
 CUT_SHORT_PAGE = READING_REGIONS_PAGE.replace(
     "<header><h1>Reading workspace</h1></header>",
-    "<header><h1>Reading workspace</h1><p>"
+    '<header style="position: static"><h1>Reading workspace</h1><p>'
     + " ".join(["A header long enough to wrap to many lines at a phone's width."] * 12)
     + "</p></header>",
 )

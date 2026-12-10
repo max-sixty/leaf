@@ -250,7 +250,6 @@ import type { Reading, Target } from "./preview-reading.js";
 import {
   anchorOf,
   anchorVisible,
-  clearBox,
   heldFit,
   hitAt,
   placePreview,
@@ -963,7 +962,6 @@ function stand(
   const moved = seat();
   const anchor = seenAnchor(record, reading);
   if (!anchor) return away(record);
-  const clear = clearBox(anchor, record.target, record.route);
   const rtl = getComputedStyle(record.holder).direction === "rtl";
   keeps(tip, "dir", rtl ? "rtl" : "ltr");
   open(anchor.source, standing, moved);
@@ -971,7 +969,6 @@ function stand(
     tip,
     body,
     anchor,
-    clear,
     target: record.target,
     holder: record.holder,
     route: record.route,

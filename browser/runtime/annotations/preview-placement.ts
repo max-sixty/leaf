@@ -400,11 +400,16 @@ export function anchorVisible(
 
 // What the preview keeps clear of: the anchor box, as far out as the marks round it
 // reach, and its gap past that.
-export function clearBox(anchor: Anchor, target: Target, route: Route): Box {
+function clearBox(
+  anchor: Anchor,
+  target: Target,
+  route: Route,
+  span: { x: number; y: number },
+): Box {
   const { box, subject } = anchor;
   const gap =
     target instanceof Range ? GAP.line : route === "hold" ? GAP.hold : GAP.box;
-  const marks = subject ? markRoom(subject, box, gap) : null;
+  const marks = subject ? markRoom(subject, box, gap, span) : null;
   const past = (side: "left" | "top" | "right" | "bottom") =>
     Math.max(0, marks?.[side] ?? 0) + gap;
   return {
@@ -421,7 +426,6 @@ export function placePreview(options: {
   tip: HTMLElement;
   body: HTMLElement;
   anchor: Anchor;
-  clear: Box;
   target: Target;
   holder: Element;
   route: Route;
@@ -435,7 +439,6 @@ export function placePreview(options: {
     tip,
     body,
     anchor,
-    clear,
     target,
     holder,
     route,
@@ -461,6 +464,9 @@ export function placePreview(options: {
   const sourceSize = { width: sourceWidth, height: sourceHeight };
   const width = tip.getBoundingClientRect().width;
   const height = atLayoutPrecision(wholeHeight(body));
+  const { rooms } = faceLines(body, reading);
+  const least = Math.min(...rooms, height);
+  const clear = clearBox(anchor, target, route, { x: width, y: least });
   // What it is about stays in view: the box it stands by, and what its declaration
   // names (`about`), as a margin entry's passage or a time's message.
   const about = reading.about?.isConnected
@@ -559,8 +565,6 @@ export function placePreview(options: {
     placements.push(...toward.map((x) => placement("top", x)));
   }
   placements.push(...rows.map((y) => placement(y, "center")));
-  const { rooms } = faceLines(body, reading);
-  const least = Math.min(...rooms, height);
   // How many whole lines a room holds.
   const linesIn = (space: number) =>
     rooms.reduce((most, need, at) => (need <= space ? at + 1 : most), 0);

@@ -643,13 +643,15 @@ td:where(:not([align])) {
   text-align: start;
 }
 
+/* #region editorial */
 tr > :first-child {
-  padding-inline-start: var(--lf-table-edge, 0px);
+  padding-inline-start: var(--lf-table-edge);
 }
 
 tr > :last-child {
-  padding-inline-end: var(--lf-table-edge, 0px);
+  padding-inline-end: var(--lf-table-edge);
 }
+/* #endregion */
 
 th:not([scope="row"]) {
   font-size: var(--lf-t-working-label);

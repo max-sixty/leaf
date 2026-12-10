@@ -22,12 +22,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import {
-  defineWidget,
-  HoldReading,
-  ShowHeld,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { defineWidget, HoldReading, widgetProps } from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { OpenThread, ThreadAction, readThreads } from "/runtime/threads.js";
@@ -63,11 +58,16 @@ const StartComposerMessage = UiSchema.TaggedEnum({
   },
 });
 
+const InboxActionEvent = UiSchema.TaggedEnum({
+  Acted: {},
+});
+
 export const StartComposer = Html.component({
   name: "StartComposer",
   props: Schema.Struct({ commentable: Schema.Boolean }),
   model: Schema.Struct({ draft: Schema.String, edit: Schema.Number }),
   message: StartComposerMessage,
+  events: InboxActionEvent,
 }).make({
   init: () => ({ draft: "", edit: 0 }),
   update: {
@@ -76,21 +76,22 @@ export const StartComposer = Html.component({
       const text = $.model.draft.trim();
       if (!text) return $;
       const edit = $.model.edit + 1;
-      return $.evolve({ draft: "", edit }).run(
-        ThreadAction.make({ action: { kind: "start", text } }).pipe(
-          Command.map((outcome) =>
-            StartComposerMessage.Settled({ outcome, text, edit }),
+      return $.evolve({ draft: "", edit })
+        .emit(InboxActionEvent.Acted())
+        .run(
+          ThreadAction.make({ action: { kind: "start", text } }).pipe(
+            Command.map((outcome) =>
+              StartComposerMessage.Settled({ outcome, text, edit }),
+            ),
           ),
-        ),
-        ShowHeld.make(),
-      );
+        );
     },
     Settled: ($, { outcome, text, edit }) => {
       const step =
         outcome !== "admitted" && $.model.edit === edit && !$.model.draft
           ? $.evolve({ draft: text })
           : $;
-      return step.run(ShowHeld.make());
+      return step.emit(InboxActionEvent.Acted());
     },
   },
   view: (h, model) =>
@@ -133,6 +134,7 @@ export const ReplyComposer = Html.component({
     edits: Schema.Record(Schema.String, Schema.Number),
   }),
   message: ReplyComposerMessage,
+  events: InboxActionEvent,
 }).make({
   init: () => ({ drafts: {}, edits: {} }),
   update: {
@@ -148,14 +150,15 @@ export const ReplyComposer = Html.component({
       return $.evolve({
         drafts: { ...$.model.drafts, [thread]: "" },
         edits: { ...$.model.edits, [thread]: edit },
-      }).run(
-        ThreadAction.make({ action: { kind: "reply", thread, text } }).pipe(
-          Command.map((outcome) =>
-            ReplyComposerMessage.Settled({ outcome, thread, text, edit }),
+      })
+        .emit(InboxActionEvent.Acted())
+        .run(
+          ThreadAction.make({ action: { kind: "reply", thread, text } }).pipe(
+            Command.map((outcome) =>
+              ReplyComposerMessage.Settled({ outcome, thread, text, edit }),
+            ),
           ),
-        ),
-        ShowHeld.make(),
-      );
+        );
     },
     Settled: ($, { outcome, thread, text, edit }) => {
       const step =
@@ -164,7 +167,7 @@ export const ReplyComposer = Html.component({
         !($.model.drafts[thread] ?? "")
           ? $.evolve({ drafts: { ...$.model.drafts, [thread]: text } })
           : $;
-      return step.run(ShowHeld.make());
+      return step.emit(InboxActionEvent.Acted());
     },
   },
   view: (h, model) => {
@@ -235,6 +238,7 @@ export const TurnRow = Html.component({
     conflict: Schema.NullOr(TurnConflict),
   }),
   message: TurnRowMessage,
+  events: InboxActionEvent,
 }).make({
   init: () => ({ editing: null, conflict: null }),
   update: {
@@ -261,7 +265,7 @@ export const TurnRow = Html.component({
       );
       if (text === editing.original.trim()) return closed;
       const { thread, turn } = $.props;
-      return closed.run(
+      return closed.emit(InboxActionEvent.Acted()).run(
         ThreadAction.make({
           action: {
             kind: "edit",
@@ -279,16 +283,15 @@ export const TurnRow = Html.component({
             }),
           ),
         ),
-        ShowHeld.make(),
       );
     },
     EditSettled: ($, { outcome, base, draft }) =>
       (outcome === "admitted"
         ? $
         : $.evolve({ conflict: { base, draft, reason: outcome } })
-      ).run(ShowHeld.make()),
+      ).emit(InboxActionEvent.Acted()),
     ToggledReaction: ($, { emoji, on }) =>
-      $.run(
+      $.emit(InboxActionEvent.Acted()).run(
         ThreadAction.make({
           action: {
             kind: "react",
@@ -298,9 +301,8 @@ export const TurnRow = Html.component({
             on,
           },
         }).pipe(Command.map(() => TurnRowMessage.ActionSettled())),
-        ShowHeld.make(),
       ),
-    ActionSettled: ($) => $.run(ShowHeld.make()),
+    ActionSettled: ($) => $.emit(InboxActionEvent.Acted()),
     Jumped: ($) =>
       $.run(
         OpenThread.make({
@@ -404,19 +406,21 @@ const InboxModel = Schema.Struct({
   selected: Schema.NullOr(Schema.String),
   shown: InboxThreads,
   holding: Schema.Boolean,
+  release: Schema.Number,
 });
 const InboxMessage = UiSchema.TaggedEnum({
   SelectedThread: { key: Schema.String },
   ToggledResolve: { thread: Schema.String, resolved: Schema.Boolean },
   OpenedThread: { thread: Schema.String },
-  ClickedUpdates: {},
+  RequestedUpdates: {},
   HeldThreads: { threads: InboxThreads, pending: Schema.Boolean },
 });
 
 const HoldInbox = HoldReading(
-  { threads: InboxThreads },
+  { threads: InboxThreads, release: Schema.Number },
   {
     current: ({ threads }) => threads,
+    release: ({ release }) => release,
     regions: (mount) => [...mount.querySelectorAll(".list, .turns")],
     moves: (shown, current) => !sameThreads(shown, current),
   },
@@ -431,22 +435,26 @@ export const ThreadInbox = Html.component({
   model: InboxModel,
   message: InboxMessage,
 }).make({
-  init: ({ props }) => ({ selected: null, shown: props.threads, holding: false }),
+  init: ({ props }) => ({
+    selected: null,
+    shown: props.threads,
+    holding: false,
+    release: 0,
+  }),
   update: {
     SelectedThread: ($, { key }) =>
       selectedOf($.model.shown, $.model.selected)?.key === key
         ? $
         : $.evolve({ selected: key }),
     ToggledResolve: ($, { thread, resolved }) =>
-      $.run(
+      $.evolve({ release: $.model.release + 1 }).run(
         ThreadAction.make({
           action: { kind: "resolve", thread, resolved },
-        }).pipe(Command.map(() => InboxMessage.ClickedUpdates())),
-        ShowHeld.make(),
+        }).pipe(Command.map(() => InboxMessage.RequestedUpdates())),
       ),
     OpenedThread: ($, { thread }) =>
       $.run(OpenThread.make({ thread, part: "thread" }).pipe(Command.asNoop)),
-    ClickedUpdates: ($) => $.run(ShowHeld.make()),
+    RequestedUpdates: ($) => $.evolve({ release: $.model.release + 1 }),
     HeldThreads: ($, { threads, pending }) =>
       $.model.holding === pending && sameThreads($.model.shown, threads)
         ? $
@@ -463,7 +471,7 @@ export const ThreadInbox = Html.component({
       .attrs(offerAttributes("section", "inbox"))
       .attr("aria-label", "Headless thread inbox")
       .onMount(
-        HoldInbox({ threads: h.props.threads }).pipe(
+        HoldInbox({ threads: h.props.threads, release: model.release }).pipe(
           Mount.map(({ shown, pending }) =>
             InboxMessage.HeldThreads({ threads: shown, pending }),
           ),
@@ -480,11 +488,14 @@ export const ThreadInbox = Html.component({
               ? h.button
                   .key("show-updates")
                   .attrs(pressAttributes("word", "", "Show updates"))
-                  .on("click", InboxMessage.ClickedUpdates())
+                  .on("click", InboxMessage.RequestedUpdates())
                   .children("Show updates")
               : null,
           ),
-          StartComposer(h, { props: { commentable } }),
+          StartComposer(h, {
+            props: { commentable },
+            onEmit: { Acted: () => InboxMessage.RequestedUpdates() },
+          }),
         ),
         h.div.attrs(offerAttributes("div", "panes")).children(
           h.ul
@@ -572,12 +583,14 @@ export const ThreadInbox = Html.component({
                                 turn,
                                 commentable,
                               },
+                              onEmit: { Acted: () => InboxMessage.RequestedUpdates() },
                             }),
                           ),
                       ),
                     ),
                   ReplyComposer(h, {
                     props: { thread: selected.key, commentable },
+                    onEmit: { Acted: () => InboxMessage.RequestedUpdates() },
                   }),
                 )
             : h.div

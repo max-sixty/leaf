@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { ShowHeld } from "/runtime/effect-widget.js";
 import { OpenThread, ThreadAction } from "/runtime/threads.js";
 import {
   ReplyComposer,
@@ -51,28 +50,20 @@ test("StartComposer restores draft on refusal unless the user typed since", () =
   runStory(StartComposer, { commentable: true }, (s) => {
     s.send({ _tag: "Typed", text: "First idea" }).expectNone();
     s.send({ _tag: "Submitted" })
-      .expectExact(
-        ThreadAction.make({ action: { kind: "start", text: "First idea" } }),
-        ShowHeld.make(),
-      )
-      .resolve(ShowHeld, undefined)
+      .emitted({ _tag: "Acted" })
+      .expectExact(ThreadAction.make({ action: { kind: "start", text: "First idea" } }))
       .resolve(ThreadAction, "refused")
-      .expectExact(ShowHeld.make())
-      .resolve(ShowHeld, undefined)
+      .emitted({ _tag: "Acted" })
       .expectNone();
     assert.equal(s.model.draft, "First idea");
 
     s.send({ _tag: "Submitted" })
-      .expectExact(
-        ThreadAction.make({ action: { kind: "start", text: "First idea" } }),
-        ShowHeld.make(),
-      )
-      .resolve(ShowHeld, undefined)
+      .emitted({ _tag: "Acted" })
+      .expectExact(ThreadAction.make({ action: { kind: "start", text: "First idea" } }))
       .keepPending(ThreadAction);
     s.send({ _tag: "Typed", text: "Newer idea" })
       .resolve(ThreadAction, "refused")
-      .expectExact(ShowHeld.make())
-      .resolve(ShowHeld, undefined)
+      .emitted({ _tag: "Acted" })
       .expectNone();
     assert.equal(s.model.draft, "Newer idea");
   }));
@@ -81,37 +72,33 @@ test("ReplyComposer keys drafts by thread so a refused reply in A never leaks in
   runStory(ReplyComposer, { thread: "t1", commentable: true }, (s) => {
     s.send({ _tag: "Typed", thread: "t1", text: "Reply for A" }).expectNone();
     s.send({ _tag: "Submitted", thread: "t1" })
+      .emitted({ _tag: "Acted" })
       .expectExact(
         ThreadAction.make({
           action: { kind: "reply", thread: "t1", text: "Reply for A" },
         }),
-        ShowHeld.make(),
       )
-      .resolve(ShowHeld, undefined)
       .keepPending(ThreadAction);
 
     // Switch to B and type there while A's send is in flight, then refuse A.
     s.props({ thread: "t2", commentable: true });
     s.send({ _tag: "Typed", thread: "t2", text: "Reply for B" })
       .resolve(ThreadAction, "refused")
-      .expectExact(ShowHeld.make())
-      .resolve(ShowHeld, undefined)
+      .emitted({ _tag: "Acted" })
       .expectNone();
     assert.equal(s.model.drafts.t1, "Reply for A");
     assert.equal(s.model.drafts.t2, "Reply for B");
 
     // Submitting in B sends only B's words.
     s.send({ _tag: "Submitted", thread: "t2" })
+      .emitted({ _tag: "Acted" })
       .expectExact(
         ThreadAction.make({
           action: { kind: "reply", thread: "t2", text: "Reply for B" },
         }),
-        ShowHeld.make(),
       )
-      .resolve(ShowHeld, undefined)
       .resolve(ThreadAction, "admitted")
-      .expectExact(ShowHeld.make())
-      .resolve(ShowHeld, undefined)
+      .emitted({ _tag: "Acted" })
       .expectNone();
     assert.equal(s.model.drafts.t2, "");
     assert.equal(s.model.drafts.t1, "Reply for A");
@@ -138,7 +125,7 @@ test("TurnRow seeds raw Markdown, skips unchanged saves, moves focus, and retain
     s.send({ _tag: "BeganEdit" });
     settleHtmlCommands(s);
     s.send({ _tag: "TypedEdit", text: "Updated **markdown**" }).expectNone();
-    s.send({ _tag: "SavedEdit" });
+    s.send({ _tag: "SavedEdit" }).emitted({ _tag: "Acted" });
     assert.deepEqual(settleHtmlCommands(s), [
       ["HtmlCommand.focus", "TurnRow.editButton"],
     ]);
@@ -152,12 +139,9 @@ test("TurnRow seeds raw Markdown, skips unchanged saves, moves focus, and retain
           base: "v1",
         },
       }),
-      ShowHeld.make(),
     )
-      .resolve(ShowHeld, undefined)
       .resolve(ThreadAction, "refused")
-      .expectExact(ShowHeld.make())
-      .resolve(ShowHeld, undefined)
+      .emitted({ _tag: "Acted" })
       .expectNone();
     assert.deepEqual(s.model.conflict, {
       base: "v1",
@@ -179,6 +163,7 @@ test("TurnRow seeds raw Markdown, skips unchanged saves, moves focus, and retain
 
     // Desired-state reaction and message-targeted Jump.
     s.send({ _tag: "ToggledReaction", emoji: "👍", on: true })
+      .emitted({ _tag: "Acted" })
       .expectExact(
         ThreadAction.make({
           action: {
@@ -189,12 +174,9 @@ test("TurnRow seeds raw Markdown, skips unchanged saves, moves focus, and retain
             on: true,
           },
         }),
-        ShowHeld.make(),
       )
-      .resolve(ShowHeld, undefined)
       .resolve(ThreadAction, "admitted")
-      .expectExact(ShowHeld.make())
-      .resolve(ShowHeld, undefined)
+      .emitted({ _tag: "Acted" })
       .expectNone();
     s.send({ _tag: "Jumped" })
       .expectExact(OpenThread.make({ thread: "t1", message: "m1" }))
@@ -209,18 +191,14 @@ test("ThreadInbox treats reselecting the active thread as a no-op and issues res
     s.send({ _tag: "SelectedThread", key: "t2" }).expectNone();
     assert.equal(s.model.selected, "t2");
 
-    s.send({ _tag: "ToggledResolve", thread: "t1", resolved: true })
-      .expectExact(
-        ThreadAction.make({
-          action: { kind: "resolve", thread: "t1", resolved: true },
-        }),
-        ShowHeld.make(),
-      )
-      .resolve(ShowHeld, undefined)
-      .resolve(ThreadAction, "admitted")
-      .expectExact(ShowHeld.make())
-      .resolve(ShowHeld, undefined)
-      .expectNone();
+    s.send({ _tag: "ToggledResolve", thread: "t1", resolved: true }).expectExact(
+      ThreadAction.make({
+        action: { kind: "resolve", thread: "t1", resolved: true },
+      }),
+    );
+    assert.equal(s.model.release, 1);
+    s.resolve(ThreadAction, "admitted").expectNone();
+    assert.equal(s.model.release, 2);
     s.send({ _tag: "OpenedThread", thread: "t1" })
       .expectExact(OpenThread.make({ thread: "t1", part: "thread" }))
       .resolve(OpenThread, Component.noop);

@@ -154,6 +154,8 @@ test("words one copy already holds don't come twice", async () => {
 });
 
 test("words joined from both copies keep this document's payload, else the other's", async () => {
+  await writesSettled();
+  const before = draftWrites.length;
   writtenElsewhere("composer:mine", "Theirs.", { drawing: "theirs" });
   const mine = told("composer:mine");
   saveDraft("composer:mine", "Mine.", { drawing: "mine" });
@@ -161,6 +163,12 @@ test("words joined from both copies keep this document's payload, else the other
     value: "Theirs.\n\nMine.",
     payload: { drawing: "mine" },
   });
+  await writesSettled();
+  assert.equal(
+    draftWrites.length - before,
+    2,
+    "a conflict merge sends one rejected write and one merged write, not a duplicate third",
+  );
 
   writtenElsewhere("composer:theirs", "Theirs.", { drawing: "theirs" });
   const theirs = told("composer:theirs");

@@ -62,6 +62,7 @@ import { setAnchoringReady } from "./runtime/readings/anchor-resolution.js";
 import { refuseBareText } from "./runtime/readings/passages.js";
 import { aimLayer } from "./runtime/readings/target-paint.js";
 import { Atom } from "/vendor/effect-ui.js";
+import { attachDevTools } from "./runtime/readings/effect-root.js";
 import { documentRuntime } from "./runtime/base/effect-runtime.js";
 import { THREAD_PARAM, createThreadAddress } from "./runtime/records/thread/address.js";
 
@@ -155,6 +156,21 @@ async function boot() {
     : null;
   if (validationEntry && annotationRenderer)
     validationEntry.lfFloatingSelections = annotationRenderer.floatingSelections;
+
+  // Opt-in developer preview (`leaf-dev preview --devtools`): dynamically load the
+  // preview-served `@effect/ui-devtools` layer before any Effect UI root mounts.
+  // Shipped pages emit no `effect-ui-devtools` meta tag and carry no DevTools library.
+  const devToolsMeta = document.querySelector                 (
+    'meta[name="effect-ui-devtools"]',
+  );
+  if (devToolsMeta) {
+    try {
+      const { devToolsLayer } = await import(JSON.parse(devToolsMeta.content).client);
+      await attachDevTools(document, devToolsLayer);
+    } catch (error) {
+      reportPageError(error, "Effect UI DevTools failed to start");
+    }
+  }
 
   const app = mountApplication({ initialDocument, annotationRenderer });
   const {

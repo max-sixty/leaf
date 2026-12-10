@@ -2,15 +2,18 @@
 // the tree's widgets, their adapter and the widget guidance (extending-leaf.md) name.
 // A widget that needs another adds it here.
 export * as Cause from "effect/Cause";
+export * as Context from "effect/Context";
 export * as Effect from "effect/Effect";
 export * as Equal from "effect/Equal";
 export * as Equivalence from "effect/Equivalence";
 export * as Exit from "effect/Exit";
+export * as FiberHandle from "effect/FiberHandle";
 export * as Layer from "effect/Layer";
 export * as Logger from "effect/Logger";
 export * as Option from "effect/Option";
 export * as Queue from "effect/Queue";
 export { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+export * as Schedule from "effect/Schedule";
 export * as Schema from "effect/Schema";
 export * as Scheduler from "effect/Scheduler";
 export * as Scope from "effect/Scope";
@@ -27,7 +30,7 @@ export {
 } from "effect/ui";
 export { BrowserHost, Html, HtmlCommand, HtmlSubscription } from "effect/ui/html";
 export { RadioGroup, Slider } from "effect/ui/kit";
-// The service alone, which a root's mount provides where a developer preview attaches
-// Effect UI's DevTools (runtime/readings/effect-root.js, `mountRoot`). The module's
-// wire schema, encoder and socket stay out of the bundle.
+// Importing `MessageLog` registers Effect UI's recorder so `DevTools.layer()` in
+// developer previews receives entries; wire schema, encoder and socket stay out of the
+// shipped bundle.
 export { MessageLog } from "effect/ui/MessageLog";

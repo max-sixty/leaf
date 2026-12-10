@@ -229,22 +229,15 @@ const WatchStage = Mount.makeStream(
     ),
 );
 
-const afterCommit = Effect.callback((resume) =>
-  queueMicrotask(() => resume(Effect.void)),
-);
-
 const PublishFrame = Mount.make(
   "PublishMergeFrame",
   { args: { time: Schema.Number, width: Schema.Number, flags: Model.fields.flags } },
   (drawing, _, changes) =>
     Stream.runForEach(changes, () =>
-      Effect.andThen(
-        afterCommit,
-        Effect.sync(() => {
-          if (!drawing.isConnected) return;
-          layoutChanged(drawing);
-        }),
-      ),
+      Effect.sync(() => {
+        if (!drawing.isConnected) return;
+        layoutChanged(drawing);
+      }),
     ).pipe(Effect.as(Component.noop)),
 );
 
@@ -266,7 +259,6 @@ const PlaceInspector = Mount.make(
       Stream.switchMap((args) =>
         Stream.fromEffect(
           Effect.gen(function* () {
-            yield* afterCommit;
             const stage = inspector.parentElement;
             const part =
               stage && shownParts(stage).find(({ id }) => id === args.id)?.element;

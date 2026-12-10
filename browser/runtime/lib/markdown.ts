@@ -756,9 +756,17 @@ function sourcePositions(markdown: MarkdownIt) {
             // Task-list presentation removes its checkbox prefix from the text token.
             // Retain the exact words' source, before linkify splits or normalizes them.
             const raw = token.lfSource.sourceContent.slice(source[0], source[1]);
-            const at = raw.indexOf(child.content);
-            if (at < 0) throw new Error("leaf: Markdown text token lost its source");
             const box = token.children[index - 1];
+            // `markdown-it-task-lists` slices the 3-character checkbox (`[ ]`/`[x]`/`[X]`)
+            // from the start of the text token; checking from offset 3 avoids matching
+            // the space inside `[ ]` when the remaining text is `" "` before inline markup.
+            const at =
+              box?.type === "html_inline" &&
+              /^\[[ xX]\] /.test(raw) &&
+              raw.startsWith(child.content, 3)
+                ? 3
+                : raw.indexOf(child.content);
+            if (at < 0) throw new Error("leaf: Markdown text token lost its source");
             if (at && box?.type === "html_inline")
               box.lfSource = { source: [source[0], source[0] + at] };
             source = [source[0] + at, source[0] + at + child.content.length];

@@ -6,8 +6,9 @@ import {
   Command as UiCommand,
   Component,
   Effect,
+  Equal,
   Html,
-  type Mount,
+  Mount,
   Schema,
   Stream,
   Subscription,
@@ -70,30 +71,36 @@ export class PresentationHost extends UiCommand.Service<PresentationHost>()(
   { args: { complete: Schema.Any } },
 ) {}
 
-const BoxStateFnRef = strictRef<((mounted: boolean) => void) | undefined>(
-  (v): v is ((mounted: boolean) => void) | undefined =>
-    v === undefined || typeof v === "function",
+/** Strict-reference schema preserving the full object of an emitted widget event. */
+const EmittedEventRef = strictRef<{ readonly _tag: string }>(
+  (v): v is { readonly _tag: string } =>
+    typeof v === "object" &&
+    v !== null &&
+    typeof (v as { _tag?: unknown })._tag === "string",
 );
-const FailureFnRef = strictRef<((cause: unknown) => void) | undefined>(
-  (v): v is ((cause: unknown) => void) | undefined =>
-    v === undefined || typeof v === "function",
-);
-const EmitFnRef = strictRef<((event: { readonly _tag: string }) => void) | undefined>(
-  (v): v is ((event: { readonly _tag: string }) => void) | undefined =>
-    v === undefined || typeof v === "function",
-);
+
+// An event a widget sent with `$.emit`: a bubbling, composed CustomEvent named for its
+// `_tag` in lower case, with the event as `detail`, as Effect UI's `defineElement` sends.
+export class DispatchWidgetEvent extends UiCommand.Service<DispatchWidgetEvent>()(
+  "leaf/SeatDispatchWidgetEvent",
+  { args: { event: EmittedEventRef } },
+) {}
+
+const SeatedBoxEvent = UiSchema.TaggedEnum({
+  Mounted: {},
+  Failed: { cause: Schema.Any },
+});
 
 const SeatedBoxProps = Schema.Struct({
   innerProps: Schema.Any,
   quietWords: Schema.String,
   authoredChildren: Schema.optional(SourceNodes),
-  onBoxState: Schema.optional(BoxStateFnRef),
-  onFailure: Schema.optional(FailureFnRef),
-  onEmit: Schema.optional(EmitFnRef),
 });
 
 const BoxMsg = UiSchema.TaggedEnum({
+  Retried: {},
   Failed: { cause: Schema.Any },
+  WidgetEmitted: { event: EmittedEventRef },
 });
 
 const BoxModel = Schema.Struct({
@@ -102,14 +109,25 @@ const BoxModel = Schema.Struct({
   hasFailure: Schema.Boolean,
 });
 
+// Runs on the error fallback `.lf-error` element as a failed load or draw commits, before
+// any microtask reaction on a torn-down `HoldPresentation` promise can clear holds.
+export const FailedMount = Mount.make(
+  "leaf/SeatFailed",
+  { args: { cause: Schema.Any } },
+  (_node: Element, { cause }) => Effect.succeed(BoxMsg.Failed({ cause })),
+);
+
 /** Render Leaf's uniform `.lf-error` box beside the widget's authored children so a
  *  load, input, or runtime failure never hides authored content. */
-export const renderFailureWithAuthored = <Msg>(
+export const renderFailureWithAuthored = <
+  Msg,
+  MountMsg extends Msg | Component.Noop = Component.Noop,
+>(
   h: Html.H<Msg>,
   tag: string,
   cause: unknown,
   authoredChildren: readonly SourceNode[] = [],
-  mount?: Mount.Issued<Component.Noop, never, Element>,
+  mount?: Mount.Issued<MountMsg, never, Element>,
 ): never => {
   const reason = Cause.isCause(cause) ? Cause.squash(cause) : cause;
   const baseBox = h.div
@@ -130,59 +148,71 @@ const callMountedComponent = (
   props: unknown,
   tag: string,
   authoredChildren: readonly SourceNode[],
-  onEmit?: (event: { readonly _tag: string }) => void,
 ): never => {
   const invoke: (
     h: Html.H<typeof BoxMsg.Type>,
     options: {
       key: string;
       props: unknown;
-      onEmit?: (event: { readonly _tag: string }) => undefined;
-      onFailure: (failure: { cause: unknown }) => typeof BoxMsg.Type;
+      onEmit: (event: { readonly _tag: string }) => typeof BoxMsg.Type;
       fallback: (result: { cause?: unknown }) => unknown;
     },
   ) => never = Inner as never;
   return invoke(h, {
     key,
     props,
-    ...(onEmit && {
-      onEmit: (event) => {
-        onEmit(event);
-        return undefined;
-      },
-    }),
-    onFailure: (failure) => BoxMsg.Failed({ cause: failure.cause }),
+    onEmit: (event) => BoxMsg.WidgetEmitted({ event }),
     fallback: (result) =>
-      renderFailureWithAuthored(h, tag, result.cause, authoredChildren),
+      renderFailureWithAuthored(
+        h,
+        tag,
+        result.cause,
+        authoredChildren,
+        FailedMount({ cause: result.cause }),
+      ),
   });
 };
 
 /** Draw a widget's `Component` directly inside `<tag>` (via `contents`, with no wrapper
- *  element) beside its optional provenance quiet span, reporting live mount/unmount via
- *  `onBoxState` and preserving authored children beside Leaf's error box if the inner
- *  component fails. Keeps `Inner` mounted while failed so its `fallback` draws the error
- *  box once (no second identical write on `<tag>`) and bumps its key only when
- *  `innerProps` changes to recover. */
+ *  element) beside its optional provenance quiet span, emitting lifecycle events up to
+ *  `SeatRoot`, dispatching widget events via `DispatchWidgetEvent`, and preserving
+ *  authored children beside Leaf's error box if the inner component fails. Keeps `Inner`
+ *  mounted while failed so its `fallback` draws the error box once (no second identical
+ *  write on `<tag>`) and bumps its key only when `innerProps` changes to recover. */
 export function wrapSeatedBox(tag: string, Inner: Component.Mountable.Any) {
   return Html.component({
     name: `${tag}:box`,
     props: SeatedBoxProps,
     model: BoxModel,
     message: BoxMsg,
+    events: SeatedBoxEvent,
   }).make({
-    init: () => ({ attempt: 0, failedProps: null, hasFailure: false }),
+    init: ($) =>
+      $.set({ attempt: 0, failedProps: null, hasFailure: false }).emit(
+        SeatedBoxEvent.Mounted(),
+      ),
     update: {
+      Retried: ($) =>
+        $.set({
+          attempt: $.model.attempt + 1,
+          failedProps: null,
+          hasFailure: false,
+        }).emit(SeatedBoxEvent.Mounted()),
       Failed: ($, { cause }) => {
-        $.props.onFailure?.(cause);
-        const attempt =
-          $.model.hasFailure && $.model.failedProps !== $.props.innerProps
-            ? $.model.attempt + 1
-            : $.model.attempt;
-        return { attempt, failedProps: $.props.innerProps, hasFailure: true };
+        const retry =
+          $.model.hasFailure && !Equal.equals($.model.failedProps, $.props.innerProps);
+        const attempt = retry ? $.model.attempt + 1 : $.model.attempt;
+        return $.set({
+          attempt,
+          failedProps: $.props.innerProps,
+          hasFailure: true,
+        }).emit(SeatedBoxEvent.Failed({ cause }));
       },
+      WidgetEmitted: ($, { event }) => $.run(DispatchWidgetEvent.make({ event })),
     },
     view: (h, model) => {
-      const retry = model.hasFailure && model.failedProps !== h.props.innerProps;
+      const retry =
+        model.hasFailure && !Equal.equals(model.failedProps, h.props.innerProps);
       const widgetKey = `widget:${retry ? model.attempt + 1 : model.attempt}`;
       return contents(h, [
         h.props.quietWords
@@ -199,29 +229,20 @@ export function wrapSeatedBox(tag: string, Inner: Component.Mountable.Any) {
           h.props.innerProps,
           tag,
           h.props.authoredChildren ?? [],
-          h.props.onEmit,
         ),
       ]);
     },
     subscriptions: ({ props, model }) => [
-      !(model.hasFailure && model.failedProps === props.innerProps) && props.onBoxState
-        ? Subscription.make("leaf/SeatBox", [model.attempt], () =>
-            Stream.fromEffect(
-              Effect.scoped(
-                Effect.andThen(
-                  Effect.acquireRelease(
-                    Effect.sync(() => props.onBoxState?.(true)),
-                    () => Effect.sync(() => props.onBoxState?.(false)),
-                  ),
-                  Effect.never,
-                ),
-              ),
-            ),
+      model.hasFailure && !Equal.equals(model.failedProps, props.innerProps)
+        ? Subscription.make("leaf/SeatBoxRetry", [model.attempt], () =>
+            Stream.make(BoxMsg.Retried()),
           )
         : null,
     ],
   });
 }
+
+export type SeatedBoxComponent = ReturnType<typeof wrapSeatedBox>;
 
 const metaVersions = Atom.family((_tag: string) => invalidation());
 export const metaVersion = (tag: string) => metaVersions(tag);

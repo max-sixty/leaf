@@ -3221,6 +3221,188 @@ def press_draft_control(scope, key: str, draft_id: str):
     control.click()
 
 
+_CARET_PROBE = """async (draft, { phase, lineFrom = null, col = 0 } = {}) => {
+  const editor = draft.querySelector('leaf-text');
+  if (!editor) return null;
+  const root = window.marginEditorRoots.get(editor);
+  const { EditorView, isolateHistory } = await import('/vendor/codemirror.esm.js');
+  const view = EditorView.findFromDOM(root.querySelector('.cm-editor'));
+  const sel = view.state.selection.main;
+  const box = draft.getBoundingClientRect();
+  const line = view.state.doc.lineAt(sel.head);
+  const afterCol = sel.head - line.from;
+  const delta = phase === 'after' && line.from === lineFrom && afterCol > col
+    ? afterCol - col : 0;
+  const shiftAt = col + delta;
+  const norm = (pos) => (delta && pos >= shiftAt ? pos - delta : pos);
+  const out = [];
+  for (const d of view.state.facet(EditorView.decorations)) {
+    const set = typeof d === 'function' ? d(view) : d;
+    set.between(line.from, line.to, (from, to, val) => {
+      if (val.isReplace || /\\blf-md-(unseen|mark)\\b/.test(val.spec.class ?? '')) {
+        out.push(`${norm(from - line.from)}:${norm(to - line.from)}:${val.spec.class ?? 'r'}`);
+      }
+    });
+  }
+  const decos = out.sort().join(',');
+  if (phase === 'before') {
+    if (!sel.empty) return { skipped: 'selection' };
+    const coords = view.coordsAtPos(sel.head);
+    if (!coords) return { skipped: 'unmeasured' };
+    const content = view.contentDOM.getBoundingClientRect();
+    // Keep the probe letter in its own Undo group so Undo never merges into the preceding edit.
+    view.dispatch({ annotations: isolateHistory.of('full') });
+    return {
+      value: editor.value,
+      head: sel.head,
+      lineFrom: line.from,
+      col: afterCol,
+      left: coords.left - box.left,
+      top: coords.top - box.top,
+      bottom: coords.bottom - box.top,
+      roomRight: content.right - coords.left,
+      blankLine: !line.text.trim(),
+      decos,
+    };
+  }
+  let rect = null;
+  if (sel.head > 0) {
+    const dom = view.domAtPos(sel.head - 1);
+    let node = dom.node;
+    let offset = dom.offset;
+    if (node.nodeType === 1 && offset < node.childNodes.length && node.childNodes[offset].nodeType === 3) {
+      node = node.childNodes[offset];
+      offset = 0;
+    }
+    if (node.nodeType === 3 && offset < node.data.length) {
+      const range = document.createRange();
+      range.setStart(node, offset);
+      range.setEnd(node, offset + 1);
+      const r = range.getBoundingClientRect();
+      if (r.width || r.height) {
+        rect = { left: r.left - box.left, top: r.top - box.top, bottom: r.bottom - box.top };
+      }
+    }
+  }
+  if (!rect && sel.head > 0) {
+    const c = view.coordsAtPos(sel.head - 1);
+    if (c) rect = { left: c.left - box.left, top: c.top - box.top, bottom: c.bottom - box.top };
+  }
+  return { value: editor.value, head: sel.head, rect, decos };
+}"""
+
+
+def caret_truthful_probe(page, draft):
+    """Verify the painted caret matches where a typed letter lands, then undo cleanly.
+
+    Returns None when truthful (or when the selection is non-empty or hidden/revealed
+    syntax spans on the caret's line changed on typing, after shifting downstream
+    decoration offsets by the inserted length), or a diagnostic string explaining the
+    discrepancy.
+    """
+    before = draft.evaluate(_CARET_PROBE, {"phase": "before"})
+    if not before or "skipped" in before:
+        return None
+    page.keyboard.type("Z")
+    render_checks_model.rendered(page)
+    after = draft.evaluate(
+        _CARET_PROBE,
+        {"phase": "after", "lineFrom": before["lineFrom"], "col": before["col"]},
+    )
+    page.keyboard.press("ControlOrMeta+z")
+    render_checks_model.rendered(page)
+    restored = draft.locator("leaf-text").evaluate("field => field.value")
+    if restored != before["value"]:
+        return (
+            f"caret probe Undo failed: before={before['value']!r}, "
+            f"after={after['value']!r}, restored={restored!r}"
+        )
+    if after["decos"] != before["decos"] or not after["rect"]:
+        return None
+    # A glyph's box stands inside its caret's line-height span (vertical offset can be
+    # ~2–3px in Firefox where line-height exceeds the glyph's ascent/descent box).
+    in_caret_band = (
+        after["rect"]["top"] >= before["top"] - 2.0
+        and after["rect"]["bottom"] <= before["bottom"] + 2.0
+    )
+    plain_insert = (
+        after["value"]
+        == before["value"][: before["head"]] + "Z" + before["value"][before["head"] :]
+    )
+    # `gapAround` parts text typed on a blank line into its own block by inserting a
+    # newline at the caret; when the caret stood past spaces on a whitespace-only line,
+    # the new block starts at column 0 rather than past those spaces.
+    settled_from_spaces = not plain_insert and before["blankLine"] and before["col"] > 0
+    if not settled_from_spaces and (
+        in_caret_band or before["blankLine"] or before["roomRight"] > 30
+    ):
+        if abs(after["rect"]["left"] - before["left"]) > 1.5:
+            return (
+                f"caret lied horizontally: caret left={before['left']:.1f}px "
+                f"vs typed 'Z' left={after['rect']['left']:.1f}px "
+                f"(value={before['value']!r} @{before['head']})"
+            )
+        if plain_insert and not in_caret_band:
+            return (
+                f"caret lied vertically: caret band=[{before['top']:.1f},{before['bottom']:.1f}] "
+                f"vs typed 'Z' band=[{after['rect']['top']:.1f},{after['rect']['bottom']:.1f}] "
+                f"(value={before['value']!r} @{before['head']})"
+            )
+    return None
+
+
+DRAFT_BOXES = """(draft) => {
+  const box = draft.getBoundingClientRect();
+  const editor = draft.querySelector('leaf-text');
+  const root = editor
+    ? window.marginEditorRoots.get(editor)
+    : draft.querySelector('.lf-draft-body');
+  const selector = editor ? '.lf-md-quote, .lf-md-item' : 'blockquote, li';
+  const boxes = [...root.querySelectorAll(selector)].map(el => {
+    const r = el.getBoundingClientRect();
+    const kind = (el.tagName === 'BLOCKQUOTE' || el.classList.contains('lf-md-quote'))
+      ? 'quote' : 'item';
+    // Saved loose list items place their inter-item gap in `padding-top` (draft.css),
+    // whereas the editor draws the blank line outside `.lf-md-item`.
+    const gapPad = (!editor && el.tagName === 'LI')
+      ? parseFloat(getComputedStyle(el).paddingTop) || 0 : 0;
+    return [kind, r.left - box.left, r.right - box.left, r.top + gapPad - box.top];
+  });
+  return { height: box.height, boxes };
+}"""
+
+
+def draft_box_parity_diffs(
+    saved_geo, opened_geo, *, scroll=0, tolerance=1.5, check_height=True
+):
+    """Compare container boxes (quote/item left, right, top) and total draft height
+    between saved prose and the reopened editor."""
+    diffs = []
+    if check_height and abs(opened_geo["height"] - saved_geo["height"]) > tolerance:
+        diffs.append(
+            f"height saved={saved_geo['height']:.1f} opened={opened_geo['height']:.1f}"
+        )
+    if len(saved_geo["boxes"]) != len(opened_geo["boxes"]):
+        diffs.append(
+            f"box count saved={len(saved_geo['boxes'])} opened={len(opened_geo['boxes'])}"
+        )
+        return diffs
+    for idx, (s, o) in enumerate(
+        zip(saved_geo["boxes"], opened_geo["boxes"], strict=True)
+    ):
+        if s[0] != o[0]:
+            diffs.append(f"box[{idx}] kind saved={s[0]} opened={o[0]}")
+            continue
+        for axis, sv, ov in (
+            ("left", s[1], o[1]),
+            ("right", s[2], o[2]),
+            ("top", s[3], o[3] + scroll),
+        ):
+            if abs(ov - sv) > tolerance:
+                diffs.append(f"box[{idx}] {s[0]} {axis} saved={sv:.1f} opened={ov:.1f}")
+    return diffs
+
+
 def suggestion_control(scope, suggestion_id: str, key=None, *, visible=True):
     """The suggestion `suggestion_id`'s margin entry `key` (accept, reject, undo), or
     all of its entries."""

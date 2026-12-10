@@ -11,22 +11,9 @@ import {
   upFrom,
 } from "../lib/shadow-tree.js";
 
-const widgetHosts = new WeakSet         ();
-
-/** Register a mounted widget host `<tag>` so `generatedOver`, `passages`, and
- *  `drawingWidget` recognize it without a wrapper element in the DOM. */
-export function registerWidgetHost(host         )       {
-  widgetHosts.add(host);
-}
-
-/** Unregister a widget host `<tag>` on unmount. */
-export function unregisterWidgetHost(host         )       {
-  widgetHosts.delete(host);
-}
-
 /** Whether `element` is a currently mounted widget host. */
 export function isWidgetHost(element         )          {
-  return widgetHosts.has(element);
+  return Boolean(element.lfWidgetHost);
 }
 
 // Which document an element is in is not a question about looks at all, so the class
@@ -76,11 +63,9 @@ export const inChrome = (node             ) =>
 // A module writes these markers on its own nodes (extending-leaf.md, "Connection and Effect lifetimes"), and the runtime marks a box whose contents it writes with
 // `generatedElement` (base/element-markers.js). Words a module writes unmarked are the
 // page's: the version comparison reads sources (`features/version.js`), so they never read as
-// a change, but `wrote` keeps them and a quote can run across them. Three of the
-// runtime's writers write the attributes themselves: the datum projection
-// (records/projection/data.js) marks and unmarks authored nodes as their data comes and goes,
-// records/page-markdown.js serializes its media button as HTML, and revision_delivery.py writes
-// prepaint faces on the server.
+// a change, but `wrote` keeps them and a quote can run across them. Two of the
+// runtime's writers write `data-lf-gen` themselves: records/page-markdown.js serializes
+// its media button as HTML, and revision_delivery.py writes prepaint faces on the server.
 
 // A label a widget declared as the page speaking, which the anchor pass reads over the
 // chrome it sits in.
@@ -129,9 +114,9 @@ const markedOver = (
 export const inUi = (node                         ) =>
   uiInside(isElement(node) ? node : node?.parentElement, null);
 
-// What the author didn't write: Leaf's chrome, and every node a widget or the runtime
-// drew, a widget's seat box and all it holds among them (effect-widget.js).
-export const GENERATED = ".lf-ui, [data-lf-gen]";
+// What the author didn't write: Leaf's chrome, every node a widget or the runtime
+// drew (`data-lf-gen`), and every datum projected from bound data (`data-lf-projection`).
+export const GENERATED = ".lf-ui, [data-lf-gen], [data-lf-projection]";
 // A message's body: what the runtime renders from its writer's Markdown, any HTML an
 // agent wrote in it included.
 export const MESSAGE_BODY = ".lf-msg-body";

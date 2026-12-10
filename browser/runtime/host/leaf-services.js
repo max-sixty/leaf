@@ -1,8 +1,8 @@
-/* Compiled from leaf-services.ts by build/typescript.mjs; edit that file. */ /* Leaf's widget Command services (`Command.Service`) and their internal host provider
-   (`leafServices`). Package authors import the service classes from the public entry
-   point `/runtime/effect-widget.js` and issue Commands (`$.run(X.make(args))`), while
-   `defineWidget` (`effect-widget.js`) provides `leafServices(element)` to each mounted
-   widget root so calls reach the Leaf hosting that element. Stories substitute fake
+/* Compiled from leaf-services.ts by build/typescript.mjs; edit that file. */ /* Leaf's widget Command services (`Command.Service`) and their internal host layer
+   (`leafServicesLayer`). Package authors import the service classes from the public
+   entry point `/runtime/effect-widget.js` and issue Commands (`$.run(X.make(args))`),
+   while `Seat` (`host/widget-seat.ts`) provides `leafServicesLayer` to each mounted
+   widget so calls reach the Leaf hosting that element. Stories substitute fake
    implementations (`X.toLayer(fn)`) without constructing the host layer themselves.
 
    Each service runs in the task of the input that asked. */
@@ -13,7 +13,6 @@ import { fetchConnection } from "./http-api.js";
 import { generate } from "./llm-api.js";
 import { sendDraft } from "../records/draft-delivery.js";
 import { loadDraft, widgetDraft } from "../records/drafts.js";
-import { showHeldReadings } from "../records/thread/held-news.js";
 import { datumAnchorFor } from "../records/thread/surfaces.js";
 import { offlineInteractive } from "../state/context.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
@@ -127,8 +126,6 @@ export class ThreadAction extends Command.Service              ()("leaf/ThreadAc
   success: Delivery,
 }) {}
 
-export class ShowHeld extends Command.Service          ()("leaf/ShowHeld", {}) {}
-
 export class Generate extends Command.Service          ()("leaf/Generate", {
   args: {
     input: Schema.String,
@@ -189,7 +186,6 @@ export class SaveFile extends Command.Service          ()("leaf/SaveFile", {
 
 
 
-
 /** Where a thread a widget starts stands (`events.md`, "Anchors"). */
 
 /** The JSON Schema a generation's response matches. */
@@ -209,7 +205,7 @@ const delivered = (sent                                           ) =>
 const requested =    (asked                  ) =>
   Effect.tryPromise({ try: asked, catch: exceptionError });
 
-// Built once for the services that depend on no element; `leafServices(element)`
+// Built once for the services that depend on no element; `leafServicesLayer`
 // merges this shared context and adds only the element-bound services per mount.
 const staticServices = Effect.runSync(
   Layer.buildWithScope(
@@ -248,132 +244,134 @@ const staticServices = Effect.runSync(
   ),
 );
 
-/** Provide Leaf's services for the widget `element` (or lazy host getter) to an effect,
- *  as `effect.pipe(leafServices(element))`. The element-independent services share one
- *  module-level context, and only the element-bound services are provided per mount. */
-export const leafServices = (elementOrRef                                  ) => {
+/** Build a `Layer` providing Leaf's services for the widget `element` (or lazy host
+ *  getter). The element-independent services share one module-level context, and only
+ *  the element-bound services are created per mount. */
+export const leafServicesLayer = (
+  elementOrRef                                  ,
+)                            => {
   const host = ()                 =>
     typeof elementOrRef === "function" ? elementOrRef() : elementOrRef;
-  return       (effect                                   )                      =>
-    effect.pipe(
-      Effect.provide(staticServices),
-      Effect.provideService(ComposeThread, ({ datum }) =>
-        Effect.sync(() => {
-          const el = host();
-          if (el) mounted().composeThread(el, datum);
-        }),
-      ),
-      Effect.provideService(ThreadAction, ({ action }) =>
-        delivered(() => {
-          const application = mounted();
-          const el = host();
-          if (!el || offlineInteractive) return null;
-          switch (action.kind) {
-            case "start": {
-              let anchor = action.anchor                      ;
-              if (!anchor && action.datum !== undefined) {
-                const resolved = datumAnchorFor(el, action.datum);
-                if (!resolved) return null;
-                anchor = resolved;
-              }
-              return application.startThread({
-                text: action.text,
-                ...(anchor && { anchor }),
-              })?.delivery;
-            }
-            case "reply":
-              return application.threadActions.reply(
-                action.thread,
-                action.text,
-                action.attempt ? { attempt: action.attempt } : {},
-              );
-            case "edit":
-              return application.threadActions.edit(
-                action.thread,
-                action.message,
-                action.text,
-                {
-                  base: action.base,
-                  ...(action.attempt && { attempt: action.attempt }),
-                },
-              );
-            case "resolve":
-              return application.threadActions.setResolved(
-                action.thread,
-                action.resolved,
-              );
-            case "react":
-              return application.threadActions.setReaction(
-                action.thread,
-                action.message,
-                action.emoji,
-                action.on,
-              );
-          }
-        }),
-      ),
-      Effect.provideService(RecordAction, (action) => {
-        const dispatch = () => {
-          const el = host();
-          return el
-            ? mounted().recordWidgetAction(
-                el,
-                stripUndefined(action)
-
-                    ,
-              )
-            : null;
-        };
-        const { attempt } = action;
-        if (attempt === undefined) return delivered(dispatch);
-        // The send claims the generation only while the draft still holds it; after a
-        // refusal, the words it gives back are that generation again.
-        return Effect.promise(async () => {
-          const el = host();
-          if (!el) return "unrecorded"         ;
-          const ctx = widgetDraft(el.id, action.verb);
-          const holds = () => loadDraft(ctx)?.attempt === attempt;
-          if (await sendDraft(ctx, holds, dispatch)) return "admitted"         ;
-          return holds() ? ("refused"         ) : ("unrecorded"         );
-        });
+  return Layer.mergeAll(
+    Layer.succeedContext(staticServices),
+    ComposeThread.toLayer(({ datum }) =>
+      Effect.sync(() => {
+        const el = host();
+        if (el) mounted().composeThread(el, datum);
       }),
-      Effect.provideService(TakeBack, (args) =>
-        delivered(() => {
-          const el = host();
-          return el
-            ? mounted().takeBackWidgetAction(
-                el,
-                stripUndefined(args)
+    ),
+    ThreadAction.toLayer(({ action }) =>
+      delivered(() => {
+        const application = mounted();
+        const el = host();
+        if (!el || offlineInteractive) return null;
+        switch (action.kind) {
+          case "start": {
+            let anchor = action.anchor                      ;
+            if (!anchor && action.datum !== undefined) {
+              const resolved = datumAnchorFor(el, action.datum);
+              if (!resolved) return null;
+              anchor = resolved;
+            }
+            return application.startThread({
+              text: action.text,
+              ...(anchor && { anchor }),
+            })?.delivery;
+          }
+          case "reply":
+            return application.threadActions.reply(
+              action.thread,
+              action.text,
+              action.attempt ? { attempt: action.attempt } : {},
+            );
+          case "edit":
+            return application.threadActions.edit(
+              action.thread,
+              action.message,
+              action.text,
+              {
+                base: action.base,
+                ...(action.attempt && { attempt: action.attempt }),
+              },
+            );
+          case "resolve":
+            return application.threadActions.setResolved(
+              action.thread,
+              action.resolved,
+            );
+          case "react":
+            return application.threadActions.setReaction(
+              action.thread,
+              action.message,
+              action.emoji,
+              action.on,
+            );
+        }
+      }),
+    ),
+    RecordAction.toLayer((action) => {
+      const dispatch = () => {
+        const el = host();
+        return el
+          ? mounted().recordWidgetAction(
+              el,
+              stripUndefined(action)
 
-                    ,
-              )
-            : null;
-        }),
-      ),
-      Effect.provideService(Navigate, ({ to }) =>
-        Effect.sync(() => {
-          const application = mounted();
-          const el = host();
-          if (!el) return;
-          if ("obligation" in to) void application.openObligation(to.obligation, el);
-          else if ("nextOnMeIn" in to)
-            void application.nextObligation({ within: to.nextOnMeIn, from: el });
-          else
-            application.navigateToDatum(el, to.reference, to.datum, {
-              focus: to.focus ?? false,
-              success: to.success,
-              missing: to.missing,
-            });
-        }),
-      ),
-      Effect.provideService(ShowHeld, () =>
-        Effect.sync(() => {
-          const el = host();
-          if (el) showHeldReadings(el);
-        }),
-      ),
-    );
+                  ,
+            )
+          : null;
+      };
+      const { attempt } = action;
+      if (attempt === undefined) return delivered(dispatch);
+      // The send claims the generation only while the draft still holds it; after a
+      // refusal, the words it gives back are that generation again.
+      return Effect.promise(async () => {
+        const el = host();
+        if (!el) return "unrecorded"         ;
+        const ctx = widgetDraft(el.id, action.verb);
+        const holds = () => loadDraft(ctx)?.attempt === attempt;
+        if (await sendDraft(ctx, holds, dispatch)) return "admitted"         ;
+        return holds() ? ("refused"         ) : ("unrecorded"         );
+      });
+    }),
+    TakeBack.toLayer((args) =>
+      delivered(() => {
+        const el = host();
+        return el
+          ? mounted().takeBackWidgetAction(
+              el,
+              stripUndefined(args)
+
+                  ,
+            )
+          : null;
+      }),
+    ),
+    Navigate.toLayer(({ to }) =>
+      Effect.sync(() => {
+        const application = mounted();
+        const el = host();
+        if (!el) return;
+        if ("obligation" in to) void application.openObligation(to.obligation, el);
+        else if ("nextOnMeIn" in to)
+          void application.nextObligation({ within: to.nextOnMeIn, from: el });
+        else
+          application.navigateToDatum(el, to.reference, to.datum, {
+            focus: to.focus ?? false,
+            success: to.success,
+            missing: to.missing,
+          });
+      }),
+    ),
+  );
 };
+
+/** Provide Leaf's services for the widget `element` (or lazy host getter) to an effect,
+ *  as `effect.pipe(leafServices(element))`. */
+export const leafServices =
+  (elementOrRef                                  ) =>
+        (effect                                   )                      =>
+    Effect.provide(effect, leafServicesLayer(elementOrRef));
 
 const stripUndefined = (args        ) =>
   Object.fromEntries(Object.entries(args).filter(([, value]) => value !== undefined));

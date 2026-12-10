@@ -14,6 +14,7 @@ from render_cases_navigation import DRAFT_DRAWN, JOURNEY_V1, _publish
 from render_harness import (
     CHROME_ROOT,
     available_commands,
+    caret_truthful_probe,
     compare_with,
     consume_browser_errors,
     draft_control,
@@ -799,6 +800,97 @@ def test_a_draft_shows_each_blank_line_as_its_body_does(browser, serve):
         if event.get("action") == "edit"
     ]
     assert edits == [source]
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_ime_selection_and_blank_line_caret_truthfulness(engine, request, serve):
+    """Engine-dependent draft editing in Chromium and Firefox on one page:
+
+    - Replacing a selection crossing hidden `**` markup via `insert_text` (a real Gecko
+      IME composition via `nsITextInputProcessor` in Firefox hitting the
+      `insertCompositionText` branch, and `insertText` in Chromium) and via
+      `keyboard.type` (Firefox's `insertText` shadow-DOM path) both replace cleanly and
+      undo in one step.
+    - Unindented blank lines between list items stand outside `.lf-md-item` at the plain
+      margin with a truthful caret, while an indented Shift+Enter continuation line stays
+      aligned under its item and exits cleanly on double Return."""
+    url = serve(
+        leaf_page(
+            "Draft IME and list blank lines",
+            "<h1>Draft IME and list blank lines</h1>"
+            '<lf-draft id="inline"><pre>Some **bold** words</pre></lf-draft>'
+            '<lf-draft id="loose"><pre>\n\n- \n- Bring a mug\n\n\n- Meet in the hall</pre></lf-draft>'
+            '<lf-draft id="tight"><pre>- Alpha\n- Bravo</pre></lf-draft>',
+        )
+    )
+    page = open_page(
+        request.getfixturevalue(engine), url, init_script=MARGIN_EDITOR_ROOTS
+    )
+
+    # 1. IME composition (`insert_text`) and `keyboard.type` over a cross-markup selection.
+    draft_control(page, "edit", "inline").click()
+    inline = page.locator("#inline leaf-text")
+    expect(inline).to_be_focused()
+    rendered(page)
+    inline.evaluate("f => f.setSelectionRange(2, 16)")
+    page.keyboard.insert_text("Z")
+    rendered(page)
+    assert inline.evaluate("f => f.value") == "SoZrds"
+    page.keyboard.press("ControlOrMeta+z")
+    rendered(page)
+    assert inline.evaluate("f => f.value") == "Some **bold** words"
+
+    inline.evaluate("f => f.setSelectionRange(2, 16)")
+    page.keyboard.type("Z")
+    rendered(page)
+    assert inline.evaluate("f => f.value") == "SoZrds"
+    page.keyboard.press("ControlOrMeta+z")
+    rendered(page)
+    assert inline.evaluate("f => f.value") == "Some **bold** words"
+    page.keyboard.press("Escape")
+
+    # 2. Blank lines between list items stand at the plain margin with a truthful caret.
+    measure = """el => [...window.marginEditorRoots.get(el).querySelectorAll('.cm-line')].map(line => ({
+      text: line.textContent,
+      left: Math.round(line.getBoundingClientRect().left),
+      inItem: Boolean(line.closest('.lf-md-item')),
+    }))"""
+    draft_control(page, "edit", "loose").click()
+    loose = page.locator("#loose leaf-text")
+    expect(loose).to_be_focused()
+    rendered(page)
+    rows = loose.evaluate(measure)
+    assert len(rows) == 6, rows
+    plain_left = rows[0]["left"]
+    item_left = rows[2]["left"]
+    assert item_left > plain_left + 10, rows
+    for idx in (3, 4):
+        assert not rows[idx]["inItem"], (idx, rows)
+        assert abs(rows[idx]["left"] - plain_left) <= 1, (idx, rows)
+    loose.evaluate("f => f.setSelectionRange(18, 18)")
+    rendered(page)
+    assert caret_truthful_probe(page, page.locator("#loose")) is None
+    page.keyboard.press("Escape")
+
+    # 3. Shift+Enter inside a tight item opens an indented continuation line; Enter twice exits.
+    draft_control(page, "edit", "tight").click()
+    tight = page.locator("#tight leaf-text")
+    expect(tight).to_be_focused()
+    rendered(page)
+    tight.evaluate("f => f.setSelectionRange(7, 7)")
+    page.keyboard.press("Shift+Enter")
+    rendered(page)
+    cont = tight.evaluate(measure)
+    assert cont[1]["inItem"], cont
+    assert abs(cont[1]["left"] - cont[0]["left"]) <= 1, cont
+    assert caret_truthful_probe(page, page.locator("#tight")) is None
+    page.keyboard.press("Enter")
+    page.keyboard.press("Enter")
+    rendered(page)
+    exited = tight.evaluate(measure)
+    assert not exited[2]["inItem"], exited
+    assert abs(exited[2]["left"] - plain_left) <= 1, (plain_left, exited)
+    assert caret_truthful_probe(page, page.locator("#tight")) is None
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -1857,3 +1949,35 @@ def test_pointer_cancel_returns_draft_room_without_delaying_reading_or_focus(
     page.keyboard.insert_text("\n" * 8)
     press_draft_control(page, "cancel", "copy")
     assert draft.evaluate("d=>d.getAnimations().length") == 0
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_shift_tab_unformats_depth_one_and_stops_at_draft_margin(
+    engine, request, serve
+):
+    """Shift+Tab in an lf-draft un-bullets a depth-1 item and then stops at the left
+    margin instead of blurring backward onto preceding controls, while Tab on plain text
+    still reaches Save."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "Draft Shift+Tab",
+                '<h1>Draft</h1><button id="before-draft" type="button">Before</button>'
+                '<lf-draft id="notes"><pre>- Bring a mug\n- Meet in the hall</pre></lf-draft>',
+            )
+        ),
+    )
+    draft_control(page, "edit", "notes").click()
+    editor = page.locator("#notes leaf-text")
+    expect(editor).to_be_focused()
+    editor.evaluate("el => el.setSelectionRange(el.value.length, el.value.length)")
+    page.keyboard.press("Shift+Tab")
+    expect(editor).to_be_focused()
+    expect(editor).to_have_js_property("value", "- Bring a mug\n\nMeet in the hall")
+    page.keyboard.press("Shift+Tab")
+    expect(editor).to_be_focused()
+    expect(page.locator("#before-draft")).not_to_be_focused()
+    expect(editor).to_have_js_property("value", "- Bring a mug\n\nMeet in the hall")
+    page.keyboard.press("Tab")
+    expect(draft_control(page, "save", "notes")).to_be_focused()

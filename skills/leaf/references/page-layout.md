@@ -152,10 +152,10 @@ flows whole with the page.
 ## A workspace
 
 `<main class="layout-workspace">` fills the window so the reader works in its regions
-rather than scrolling the page; Leaf's floating panel starts folded and may sit over the
-regions' feet when unfolded. `header` and `footer` take their content's height and the
-single body takes the rest. Keep shared context concise enough to leave the working
-regions usable, placing region-specific explanation with its subject.
+rather than scrolling the page; Leaf's floating panel starts folded in the bottom-right
+corner and may sit over the regions' feet. `header` and `footer` take their content's
+height and the single body takes the rest. Keep shared context concise enough to leave
+the working regions usable, placing region-specific explanation with its subject.
 
 The body is one pane (such as `lf-pane`), a widget that lays out its own regions, or the
 page's own grid of panes:

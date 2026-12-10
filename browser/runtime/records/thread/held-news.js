@@ -950,15 +950,6 @@ const growthMovesReading = (nodes                    ) =>
 const watchGrowth = (nodes                    , show            ) =>
   whenNone(nodes, growthIsSeen, show);
 
-// Each owner's held readings, for `showHeldReadings`.
-const heldBy = new WeakMap                                             ();
-
-/** Show what every reading `owner` holds: the reader asked to see the change, as
- *  `show` does for one reading. */
-export function showHeldReadings(owner         ) {
-  for (const reading of heldBy.get(owner) ?? []) reading.show();
-}
-
 
 
 
@@ -1006,14 +997,12 @@ const UNSET = Symbol("unset");
  *  baseline yet (`UNSET` for implicit mode, explicit `null` for two-argument mode) or
  *  `moves(shown, current)` is false, if reading is interrupted, or if growth would
  *  leave the reader's place alone. Otherwise it returns the baseline and watches the
- *  region. When growth would no longer move what the reader sees, or when `ShowHeld`
- *  (`showHeldReadings`) fires for `owner`, the reading calls `changed("show")` so the
- *  owner (`HoldReading`) admits the committed reading with `released: true`.
+ *  region. When growth would no longer move what the reader sees, the reading calls
+ *  `changed("show")` so the owner (`HoldReading`) admits the committed reading with
+ *  `released: true`.
  *
- *  The reading registers with `owner` for `ShowHeld`. Disconnecting pauses its
- *  viewport watch and reconnecting resumes it. `dispose()` stops the watch, the wake
- *  at the first answer and the connection subscription, and removes the `ShowHeld`
- *  registration. */
+ *  Disconnecting pauses its viewport watch and reconnecting resumes it. `dispose()` stops
+ *  the watch, the wake at the first answer, and the connection subscription. */
 export class HeldReading    {
   #region;
   #changed;
@@ -1030,9 +1019,6 @@ export class HeldReading    {
     this.#region = region;
     this.#changed = changed;
     if (initial) this.#shown = initial.value;
-    let held = heldBy.get(owner);
-    if (!held) heldBy.set(owner, (held = new Set()));
-    held.add(this);
     // A held watch keeps its nodes while the owner is away, with no stop to call.
     const unwatch = watchOwner(owner, {
       connect: () => {
@@ -1055,7 +1041,6 @@ export class HeldReading    {
       woken.abort();
       this.#stop();
       unwatch();
-      held.delete(this);
     };
   }
 

@@ -22,7 +22,7 @@
    leave the candidate sequence unresolved; authored content stays readable while
    state-dependent controls remain unavailable. */
 
-import { Effect } from "/vendor/effect-ui.js";
+import { Cause, Effect, Schedule, Schema } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { countTraffic } from "../transport/traffic.js";
 import { activityTransitionDue, tickClock } from "../state/presence.js";
@@ -49,6 +49,13 @@ import type { CompletedState, StateAnswer } from "../transport/layer-client.js";
 import type { ServedNewsAnswer, ServedState } from "../../types/contract.js";
 import type { createVersionController } from "../features/version.js";
 
+class NewsLookError extends Schema.TaggedError<
+  NewsLookError,
+  { readonly brand: unique symbol }
+>()("NewsLookError", {
+  message: Schema.String,
+}) {}
+
 // The answer, decoded, with nothing applied yet: `{state, fault}`, with `state` null
 // where nothing answered, and `fault` the live server's words where it answered with
 // an error of its own.
@@ -59,79 +66,69 @@ import type { createVersionController } from "../features/version.js";
 // waits on a frame and on whatever a module does during one — and an ear that waited
 // for that would stop hearing. The page would then go silent for a reason none of its
 // news is about, which is a wedge rather than a delay: nothing else would ever ask.
-async function readState(): Promise<{
+const readStateEffect = (
+  abandonSignal?: AbortSignal,
+): Effect.Effect<{
   state: CompletedState | null;
   fault: string | null;
-}> {
-  countTraffic("asked");
-  try {
-    if (offlineInteractive) return { state: await offlineState(), fault: null };
-    const signal = globalThis.AbortSignal.any([
-      globalThis.AbortSignal.timeout(STATE_READ_TIMEOUT_MS),
-      abandonment.signal,
-    ]);
-    const held = heldReading();
-    let res;
-    try {
-      res = await fetch(pageUrl("api/state"), {
-        headers: layerHeaders(heldHeaders(held)),
-        // Coalescing bounds concurrency; this bounds its other dimension. A server
-        // that stops answering cannot own the page's single read slot.
-        signal,
-      });
-    } catch {
-      // Network absence is a completed answer: there is no log to replay, so the
-      // offline authored page is honest. A successful but malformed response is
-      // different — let JSON or processing errors escape so the caller retains the
-      // recovery boundary.
-      return NOTHING;
-    }
-    if (!admitResponse(res)) return NOTHING;
-    // A refusal is not state: the server answers a missing key with error-shaped JSON
-    // at 401. A live server refusing the key and a dead one both leave the page
-    // unreachable from here; the page status says which, since only the refused key has a
-    // recourse the user takes (`runtime.keyRefused`). A gateway answering for a server
-    // behind it that isn't there, such as the website's edge while a container starts,
-    // is no answer either. Any other failure is the live server's own, which names
-    // itself (http.py, `_answer`): the page says that fault rather than calling the
-    // server offline, and asks again as it would of an absent one.
-    if (!res.ok) {
-      if (res.status === 401 || NO_SERVER_BEHIND.has(res.status)) return NOTHING;
-      const answer = await res.json().catch(() => null);
-      return { state: null, fault: answer?.error ?? `HTTP ${res.status}` };
-    }
-    // Receiving headers does not complete delivery: the body can still be lost.
-    // Keep transport failure separate from parsing a fully delivered answer.
-    let text;
-    try {
-      text = await res.text();
-    } catch {
-      return NOTHING;
-    }
-    const state: StateAnswer = JSON.parse(text);
-    return { state: completeState(state, held), fault: null };
-  } finally {
+}> =>
+  Effect.acquireUseRelease(
+    Effect.sync(() => countTraffic("asked")),
+    () =>
+      Effect.gen(function* () {
+        if (offlineInteractive) {
+          const state = yield* Effect.promise(() => offlineState());
+          return { state, fault: null };
+        }
+        const held = heldReading();
+        // Coalescing bounds concurrency; this bounds its other dimension. A server that
+        // stops answering cannot own the page's single read slot. Network absence is a
+        // completed answer so the offline authored page stays honest; malformed JSON or
+        // state decoding escapes so the caller retains the recovery boundary.
+        const res = yield* Effect.tryPromise((signal) =>
+          fetch(pageUrl("api/state"), {
+            headers: layerHeaders(heldHeaders(held)),
+            signal: globalThis.AbortSignal.any([
+              globalThis.AbortSignal.timeout(STATE_READ_TIMEOUT_MS),
+              signal,
+              ...(abandonSignal ? [abandonSignal] : []),
+            ]),
+          }),
+        ).pipe(Effect.orElseSucceed(() => null));
+        if (!res || !admitResponse(res)) return NOTHING;
+        // A refusal is not state: the server answers a missing key with error-shaped JSON
+        // at 401. A live server refusing the key and a dead one both leave the page
+        // unreachable from here; the page status says which, since only the refused key has a
+        // recourse the user takes (`runtime.keyRefused`). A gateway answering for a server
+        // behind it that isn't there, such as the website's edge while a container starts,
+        // is no answer either. Any other failure is the live server's own, which names
+        // itself (http.py, `_answer`): the page says that fault rather than calling the
+        // server offline, and asks again as it would of an absent one.
+        if (!res.ok) {
+          if (res.status === 401 || NO_SERVER_BEHIND.has(res.status)) return NOTHING;
+          const answer = yield* Effect.tryPromise(() => res.json()).pipe(
+            Effect.orElseSucceed(() => null),
+          );
+          return { state: null, fault: answer?.error ?? `HTTP ${res.status}` };
+        }
+        // Receiving headers does not complete delivery: the body can still be lost.
+        // Keep transport failure separate from parsing a fully delivered answer.
+        const text = yield* Effect.tryPromise(() => res.text()).pipe(
+          Effect.orElseSucceed(() => null),
+        );
+        if (text === null) return NOTHING;
+        const state: StateAnswer = JSON.parse(text);
+        return { state: completeState(state, held), fault: null };
+      }),
     // Heard once the read has ended whichever way: the body in hand, or nothing.
-    countTraffic("heard");
-  }
-}
-
-// What every state read in flight listens to besides its own bound.
-let abandonment = new AbortController();
-
-// End every state read in flight as a lost request, and give the reads after a fresh
-// signal. A news look that heard nothing calls this. Only a read that completes with
-// nothing tells the page status the server is unreachable, and a read still in flight
-// holds the page's one read slot, so without this a failed look could only queue a
-// read behind one that a gone server will never answer.
-function abandonReads() {
-  abandonment.abort();
-  abandonment = new AbortController();
-}
+    () => Effect.sync(() => countTraffic("heard")),
+  );
 
 // A read whose rejection is observed here rather than wherever it is finally awaited.
-function buffer() {
-  return readState().catch((error) => ({ error }));
+function buffer(abandonSignal?: AbortSignal) {
+  return Effect.runPromise(readStateEffect(abandonSignal)).catch((error) => ({
+    error,
+  }));
 }
 
 // Start the page's first read without leaving a rejection unobserved while widget
@@ -159,7 +156,6 @@ export type EarPhase =
   | { phase: "stopped" }
   | {
       phase: "listening";
-      stop: () => void;
       freshness: Freshness;
     };
 
@@ -250,6 +246,14 @@ export function createStateFeed({
   prepareActivation: ReturnType<typeof createVersionController>["prepareActivation"];
 }) {
   let readAnswered = false;
+  // What every state read started by this feed listens to besides its own bound.
+  let abandonment = new AbortController();
+  // End every state read in flight as a lost request, and give later reads a fresh
+  // signal so status reflects unreachable and the read slot releases immediately.
+  const abandonReads = () => {
+    abandonment.abort();
+    abandonment = new AbortController();
+  };
   // What the page has adopted or has in hand, and so needs no read for.
   const readingInHand = () => stateInHand()?.reading ?? null;
 
@@ -288,7 +292,7 @@ export function createStateFeed({
   // A read and its application together, for the callers that want to be told when the
   // page has taken the answer in: the buffered first read, and a version activation,
   // which asks for the state it is about to show.
-  async function readAndApply(read = buffer()) {
+  async function readAndApply(read = buffer(abandonment.signal)) {
     const answer = await read;
     if ("error" in answer) throw answer.error;
     const { state, fault } = answer;
@@ -352,6 +356,7 @@ export function createStateFeed({
     // it instead of opening a second one alongside.
     let slot: ReadSlot = { phase: "in-flight", queued: null };
     let applyingReads = 0;
+    const earHandle = documentRuntime.makeHandle("news look failed");
     // Give the read slot back, and start the trailing read a tick or freshness answer
     // queued behind the read that held it, unless the answer that read just handed in
     // is the reading the look heard of. A read that began before a save can wait out
@@ -359,61 +364,84 @@ export function createStateFeed({
     const releaseSlot = () => {
       const next = releaseReadSlot(slot, readingInHand());
       slot = next.slot;
-      if (next.startRead) void askOnce().finally(releaseSlot);
+      if (next.startRead) runReadLoop();
     };
     // Nothing is being read or applied: what the page shows is the latest it holds.
     // The reading's own completions below ask less, since a newer read still in flight
     // would otherwise hold a return open for as long as that read takes.
     const feedQuiet = () => slot.phase === "idle" && !applyingReads && !stateApplying();
-    const askOnce = async () => {
-      const returned = readingReturn();
-      try {
-        const { state, fault } = await readState();
-        if (state) {
-          applyingReads += 1;
-          void receiveState(state)
-            .then(
-              async () => {
-                readAnswered = true;
-                // receiveState waits for document proof and any invalidation
-                // queued behind it. present alone only stamps first startup.
-                await present();
-                // An overtaken candidate may fulfill before the newer candidate
-                // finishes preparing or painting. Only the last applying read
-                // can restore protection; otherwise the freshness look closes it.
-                if (applyingReads === 1 && !stateApplying())
-                  completeReadingReturn(returned);
-              },
-              async (error) => {
-                failed(error);
-                await present();
-              },
-            )
-            // Presentation's own fault is reported as its own: the read behind it
-            // stands, and the tick retries the presentation rather than the read.
-            .catch((error) => {
-              reportCarried(error, `presentation failed`);
-            })
-            .finally(() => {
-              applyingReads -= 1;
-            });
-        } else {
-          void readNothing(fault)
-            .then(async () => {
-              await present();
-              if (!applyingReads && !stateApplying()) completeReadingReturn(returned);
-            })
-            .catch(failed);
-        }
-      } catch (error) {
-        failed(error);
-      }
+    const runReadLoop = () => {
+      documentRuntime.fork(
+        Effect.gen(function* () {
+          for (;;) {
+            const returned = readingReturn();
+            const outcome = yield* readStateEffect(abandonment.signal).pipe(
+              Effect.map((answer) => ({ ok: true as const, answer })),
+              Effect.catchCauseIf(
+                (cause) => !Cause.hasInterruptsOnly(cause),
+                (cause) =>
+                  Effect.succeed({ ok: false as const, error: Cause.squash(cause) }),
+              ),
+            );
+            if (!outcome.ok) {
+              failed(outcome.error);
+            } else if (outcome.answer.state) {
+              const { state } = outcome.answer;
+              applyingReads += 1;
+              void receiveState(state)
+                .then(
+                  async () => {
+                    readAnswered = true;
+                    // receiveState waits for document proof and any invalidation
+                    // queued behind it. present alone only stamps first startup.
+                    await present();
+                    // An overtaken candidate may fulfill before the newer candidate
+                    // finishes preparing or painting. Only the last applying read
+                    // can restore protection; otherwise the freshness look closes it.
+                    if (applyingReads === 1 && !stateApplying())
+                      completeReadingReturn(returned);
+                  },
+                  async (error) => {
+                    failed(error);
+                    await present();
+                  },
+                )
+                // Presentation's own fault is reported as its own: the read behind it
+                // stands, and the tick retries the presentation rather than the read.
+                .catch((error) => {
+                  reportCarried(error, `presentation failed`);
+                })
+                .finally(() => {
+                  applyingReads -= 1;
+                });
+            } else {
+              void readNothing(outcome.answer.fault)
+                .then(async () => {
+                  await present();
+                  if (!applyingReads && !stateApplying())
+                    completeReadingReturn(returned);
+                })
+                .catch(failed);
+            }
+            const next = releaseReadSlot(slot, readingInHand());
+            slot = next.slot;
+            if (!next.startRead) break;
+          }
+        }).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              if (slot.phase !== "idle") slot = { phase: "idle" };
+            }),
+          ),
+        ),
+        "state read",
+      );
     };
     /** @param observed the news that asks, if a look heard it */
     const item = (observed: string | null = null) => {
       const next = requestRead(slot, observed);
       slot = next.slot;
-      if (next.startRead) void askOnce().finally(releaseSlot);
+      if (next.startRead) runReadLoop();
     };
     // Each visible document asks for a cheap reading, never holding a connection
     // between looks. State still travels through the coalesced read above, and an
@@ -423,9 +451,8 @@ export function createStateFeed({
     let ear: EarPhase = { phase: "booting" };
     const stopListening = () => {
       if (ear.phase !== "listening") return;
-      const { stop } = ear;
       ear = { phase: "stopped" };
-      stop();
+      earHandle.clear();
     };
     const listen = () => {
       if (ear.phase !== "stopped" || !pageIsVisible() || !sessionIsActive()) return;
@@ -448,9 +475,13 @@ export function createStateFeed({
         );
         const admitted = yield* Effect.try(() => admitResponse(response));
         if (!admitted)
-          return yield* Effect.fail(new Error("news belongs to another delivery"));
+          return yield* new NewsLookError({
+            message: "news belongs to another delivery",
+          });
         if (!response.ok)
-          return yield* Effect.fail(new Error(`news returned HTTP ${response.status}`));
+          return yield* new NewsLookError({
+            message: `news returned HTTP ${response.status}`,
+          });
         const {
           reading: observed,
           pages,
@@ -492,13 +523,12 @@ export function createStateFeed({
       );
       const entry: Extract<EarPhase, { phase: "listening" }> = {
         phase: "listening",
-        stop: () => {},
         get freshness() {
           return state.freshness;
         },
       };
       ear = entry;
-      const stop = documentRuntime.fork(
+      earHandle.run(
         Effect.gen(function* () {
           while (true) {
             const delay = yield* lookOnce;
@@ -511,9 +541,7 @@ export function createStateFeed({
             }),
           ),
         ),
-        "news look failed",
       );
-      if (ear === entry) entry.stop = stop;
     };
     document.addEventListener("visibilitychange", () => {
       if (!pageIsVisible()) {
@@ -544,7 +572,7 @@ export function createStateFeed({
     initialPresentation.finally(() => {
       ear = { phase: "stopped" };
       // One shared clock serves temporal paint, deferred work, and failed reads.
-      setInterval(() => {
+      const runClockTick = Effect.sync(() => {
         if (!pageIsVisible()) return;
         // Ask again after a read that failed, when the state in hand says its
         // activity has come due, or when the last look heard the news name a
@@ -566,7 +594,17 @@ export function createStateFeed({
         // A presentation that failed is retried here as the poll retried it, since
         // a quiet page may see no read to chain it onto.
         void present();
-      }, TICK_MS);
+      }).pipe(
+        Effect.catchCauseIf(
+          (cause) => !Cause.hasInterruptsOnly(cause),
+          (cause) =>
+            Effect.sync(() => reportCarried(Cause.squash(cause), "tick failed")),
+        ),
+      );
+      documentRuntime.fork(
+        Effect.schedule(runClockTick, Schedule.spaced(TICK_MS)).pipe(Effect.asVoid),
+        "state feed clock",
+      );
       listen();
     });
   }

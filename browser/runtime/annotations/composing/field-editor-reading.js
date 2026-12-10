@@ -10,7 +10,6 @@
  */
 import {
   LEAF,
-  markdownReady,
   markdownWords,
   placedMarkdownTokens,
   isBlockPlacement,
@@ -76,7 +75,7 @@ const lastRead                                                                  
   placed: [],
 };
 /** @param message the reading (lib/markdown.js, `renderMarkdown`) */
-export const readSource = (source        , message         ) => {
+const readSource = (source        , message         ) => {
   if (lastRead.source === source && lastRead.message === message)
     return lastRead.placed;
   const placed = BARE.test(source.slice(source.lastIndexOf("\n") + 1))
@@ -183,10 +182,12 @@ export function readLists(placed              ) {
   return { groups, items };
 }
 
-// A list item's reading takes in the blank lines after its blocks, but words typed on
-// one stand outside it: it ends with its last block, or its last item's marker line.
-export const itemEnd = (placed              , item           ) =>
-  Math.max(
+// A list item's reading takes in the blank lines after its blocks, but unindented blank
+// lines stand outside it while lines carrying its indent (such as a pending Shift+Enter
+// continuation or empty second paragraph) stay inside: it ends after its last block (or
+// marker line) and any trailing lines indented to its content column.
+export function itemEnd(placed              , item           , doc      ) {
+  let end = Math.max(
     ...placed
       .filter(
         ({ token, from, to }) =>
@@ -194,6 +195,31 @@ export const itemEnd = (placed              , item           ) =>
       )
       .map((b) => (b.token.type === ITEM ? b.from + 1 : b.to)),
   );
+  const limit = Math.min(item.to, doc.length);
+  const required = placed
+    .filter(
+      (c)                     =>
+        isBlockPlacement(c, "list_item_open") &&
+        c.token.level <= item.token.level &&
+        c.from <= item.from &&
+        item.to <= c.to,
+    )
+    .reduce((sum, c) => sum + c.token.lfSource.indent, 0);
+  const outerQuotes = placed.filter(
+    (c)                      =>
+      isBlockPlacement(c, "blockquote_open") &&
+      c.token.level < item.token.level &&
+      c.from <= item.from &&
+      item.to <= c.to,
+  );
+  eachLine(doc, end, limit, (line) => {
+    const start = opened(line, outerQuotes);
+    const rest = doc.sliceString(start, line.to);
+    if (columns(rest.slice(0, indentation(rest))) >= required)
+      end = Math.min(item.to, line.to + 1);
+  });
+  return end;
+}
 
 // A code block's lines as its reading holds them, and the number of the source line
 // holding the first: the line after a fence's own, or the fence's own where words stand
@@ -276,6 +302,34 @@ export function blankLines(doc      , placed              ) {
   };
 }
 
+// Whether the outermost block opening on [lineFrom, lineTo] in `placed` renders
+// touching the block above (`data-lf-gap="0"`). Inner openers on the same line (such
+// as a list's item) always record 0 (`lib/markdown.js`, `blank_lines`).
+export const touchesAbove = (placed              , lineFrom        , lineTo        ) =>
+  placed
+    .find(({ token, from }) => token.block && from >= lineFrom && from <= lineTo)
+    ?.token.attrGet("data-lf-gap") === "0";
+
+// Whether a block starting at `at` on `line` in a file reading `placed` needs a blank
+// line above it: either a leaf block above reaches into `at` (except keeping code in
+// code when `inCode`), or when `checkTouch` is set its outermost opener renders
+// touching the block above (`data-lf-gap="0"`).
+export const crowdsAbove = (
+  placed              ,
+  line      ,
+  at        ,
+  checkTouch          = true,
+  inCode          = false,
+) =>
+  placed.some(
+    ({ token, from, to }) =>
+      LEAF.test(token.type) &&
+      from < line.from &&
+      to > at &&
+      !(inCode && isCode(token)),
+  ) ||
+  (checkTouch && line.number > 1 && touchesAbove(placed, line.from, line.to));
+
 export const container = (c           )                          =>
   isBlockPlacement(c, "blockquote_open") || isBlockPlacement(c, "list_item_open");
 export const item = (c                       )                     =>
@@ -283,10 +337,11 @@ export const item = (c                       )                     =>
 // Whether a quote or list item, as the renderer reads it, holds a line (`itemEnd`).
 // An item ends at its parsed end or before, so one ending earlier needs no reading of
 // its end, which scans the draft.
-export const holding = (placed              , line      ) => (c           ) =>
-  c.from <= line.from &&
-  line.from < c.to &&
-  (!item(c) || line.from < itemEnd(placed, c));
+export const holding =
+  (doc      , placed              , line      ) => (c           ) =>
+    c.from <= line.from &&
+    line.from < c.to &&
+    (!item(c) || line.from < itemEnd(placed, c, doc));
 export const markerOn = (c                    , l      ) =>
   c.markers.find(([a]) => a >= l.from && a <= l.to);
 // Where the markers that open a line end.
@@ -402,17 +457,14 @@ export function createFieldReading({
   // file a field editing a body in place shows (text-field.js, `file`).
   const message = Facet.define({ combine: (values) => values.every(Boolean) });
   // The words as the renderer that will draw them reads them (`read`), in the field's
-  // reading. Taken again when the words change or the renderer arrives. The preview,
-  // Shift+Enter and the joints read it from the state, where CodeMirror takes a
-  // replacement across a line break.
+  // reading. Taken again when the words change. The preview, Shift+Enter and the joints
+  // read it from the state, where CodeMirror takes a replacement across a line break.
   const readField = (state             ) => ({
     placed: read(state, state.facet(message)),
-    judged: markdownReady(),
   });
   const reading = StateField.define({
     create: readField,
-    update: (value, tr) =>
-      tr.docChanged || markdownReady() !== value.judged ? readField(tr.state) : value,
+    update: (value, tr) => (tr.docChanged ? readField(tr.state) : value),
   });
 
   // What a line holds as the field draws it: the quotes and list items holding it and
@@ -422,7 +474,9 @@ export function createFieldReading({
   // marks, and a line in a container holding nothing past its markers is bare.
   function lineParts(state             , line      ) {
     const { placed } = state.field(reading);
-    const containers = placed.filter(container).filter(holding(placed, line));
+    const containers = placed
+      .filter(container)
+      .filter(holding(state.doc, placed, line));
     const block = placed.find(
       (c) => LEAF.test(c.token.type) && c.from <= line.from && line.from < c.to,
     );
@@ -431,12 +485,21 @@ export function createFieldReading({
       block && isCode(block.token) ? codeLine(state, block, line, containers) : null;
     const startsHere = (c           ) =>
       state.doc.lineAt(c.from).number === line.number;
+    const first = Boolean(block && (code ? code.first : startsHere(block)));
     let own = null                           ;
     const consider = (range                              ) => {
       if (range && (!own || range[0] > own[0])) own = range;
     };
-    for (const c of containers) if (startsHere(c)) consider(markerOn(c, line));
-    const first = Boolean(block && (code ? code.first : startsHere(block)));
+    const innermost = containers.at(-1);
+    for (const c of containers)
+      if (
+        startsHere(c) ||
+        (block &&
+          startsHere(block) &&
+          c === innermost &&
+          isBlockPlacement(c, "blockquote_open"))
+      )
+        consider(markerOn(c, line));
     // A heading's `#` opens its line. A setext heading's underline is a line of marks,
     // the marker that opens the heading though it stands below its words.
     const heading = block && isBlockPlacement(block, "heading_open") ? block : null;
@@ -454,7 +517,16 @@ export function createFieldReading({
       consider([box.from, box.to]);
       words = box.to + indentation(state.sliceDoc(box.to, line.to));
     }
-    if (code) words = code.words;
+    if (code) {
+      words = code.words;
+      if (first && block?.token.type === "code_block") {
+        const prefix = carriedLine(containers).slice(1);
+        const codeStart = line.text.startsWith(prefix)
+          ? Math.max(markers, line.from + prefix.length)
+          : markers;
+        if (codeStart < words) consider([codeStart, words]);
+      }
+    }
     // A hard break's backslash and a heading's closing marks end the line's words.
     let end = line.to;
     if (!code) {
@@ -488,14 +560,52 @@ export function createFieldReading({
   }
 
   // The hard break ending the line above `line`, from its backslash, or the spaces
-  // that make one, into `line`.
-  const hardBreakBefore = (state             , line      ) =>
-    state
+  // that make one, into `line`. In a file reading, an empty mid-document line below a
+  // line ending in two spaces also counts as a pending hard break when putting a word
+  // on `line` parses those spaces as a hard break ending that paragraph. Rejects a line
+  // whose word would merge into the block below or crowd a non-sibling block below, so
+  // authored trailing spaces above a blank gap stay parted.
+  function hardBreakBefore(state             , line      ) {
+    const active = state
       .field(reading)
       .placed.find(
         ({ token, from, to }) =>
           token.type === "hardbreak" && from < line.from && to >= line.from,
       );
+    if (
+      active ||
+      state.facet(message) ||
+      line.number <= 1 ||
+      line.number >= state.doc.lines ||
+      !/^[ \t>]*$/.test(line.text) ||
+      !state.doc.line(line.number - 1).text.endsWith("  ")
+    )
+      return active;
+    const probed = placedMarkdownTokens(
+      `${state.doc.sliceString(0, line.to)}x${state.doc.sliceString(line.to)}`,
+      false,
+    );
+    const found = probed.find(
+      ({ token, from, to }) =>
+        token.type === "hardbreak" && from < line.from && to >= line.from,
+    );
+    if (!found) return undefined;
+    const para = probed.find(
+      ({ token, from, to }) =>
+        token.type === "paragraph_open" && from <= found.from && to > line.to,
+    );
+    if (!para || para.to > line.to + 2) return undefined;
+    const next = state.doc.line(line.number + 1);
+    if (
+      touchesAbove(probed, next.from + 1, next.to + 1) &&
+      !probed.some(
+        ({ token, from, to }) =>
+          LIST.test(token.type) && from <= found.from && to > next.from + 1,
+      )
+    )
+      return undefined;
+    return found;
+  }
 
   // The code block, fenced or indented, that the line holding `at` stands in, as the
   // preview reads the draft, and which of its fence's lines that line is, or null where
@@ -503,7 +613,7 @@ export function createFieldReading({
   function codeAt(state             , at        ) {
     const { placed } = state.field(reading);
     const line = state.doc.lineAt(at);
-    const holds = holding(placed, line);
+    const holds = holding(state.doc, placed, line);
     const fence = placed.find((c) => isCode(c.token) && holds(c));
     if (!fence) return null;
     const markers = fence.markers ?? [];
@@ -542,9 +652,10 @@ export function createFieldReading({
   // - The blocks beside the lines the changes touch read as they did: each block ending
   //   above the first of them, a list, quote or item as much as a paragraph, keeps its
   //   kind, depth and lines, and each ending below the last still ends there, of the
-  //   same kind and depth. One starting below them keeps its start too, unless it is
-  //   what is left of a block that held part of those lines, as the paragraph's lines
-  //   after one that Delete joins to a heading above.
+  //   same kind and depth. A block newly ending above or starting below them is allowed
+  //   when it is what is left of a block that started above or ended below those lines,
+  //   as when unwrapping an item or quote paragraph ends or splits its enclosing container
+  //   or Delete joins a paragraph's first line to a heading above.
   // - The draft shows no character it didn't, except those the user put, `typed`, and
   //   those they spell, as `©` for `&copy;`.
   // - It shows each character it showed, except those the changes take from the source
@@ -573,7 +684,7 @@ export function createFieldReading({
     if (endA < 0) return true;
     // Each block beside the lines from `from` to `to`, as its kind, depth and end, and
     // its start where it starts outside them: those ending above, those starting below,
-    // and those starting among them or above and ending below.
+    // and those starting above or ending below while reaching into the edited lines.
     const beside = (
       placed             ,
       text      ,
@@ -582,33 +693,44 @@ export function createFieldReading({
       place                        ,
     ) => {
       const [first, last] = [text.lineAt(from).from, text.lineAt(to).to];
+      const blank = blankLines(text, placed);
       const above           = [];
+      const starts           = [];
       const below           = [];
       const ends           = [];
       for (const { token, from: a, to } of placed) {
         if (!(LEAF.test(token.type) || CONTAINER.test(token.type)) || a >= text.length)
           continue;
         // A list or quote ends at its last line that holds anything, though the parser
-        // gives it the blank lines after.
-        let b = to;
-        while (b <= text.length && b > a + 1 && !text.lineAt(b - 1).text.trim())
+        // gives it the blank lines after (including blank lines inside outer quotes).
+        let b = Math.min(to, text.length);
+        while (b > a + 1 && blank(text.lineAt(b - 1).number))
           b = text.lineAt(b - 1).from;
-        const kind = `${token.type} ${token.level} ${place(Math.min(b, text.length))}`;
+        const kind = `${token.type} ${token.level} ${place(b)}`;
         if (b <= first) above.push(`${kind} ${a}`);
         else if (b > last + 1 && a > last) below.push(`${kind} ${place(a)}`);
-        else if (b > last + 1) ends.push(kind);
+        else {
+          if (a < first) starts.push(`${token.type} ${token.level} ${a}`);
+          if (b > last + 1) ends.push(kind);
+        }
       }
-      return { above: above.join(), below, ends };
+      return { above, starts, below, ends };
     };
     const was = beside(state.field(reading).placed, state.doc, startA, endA, (at) =>
       at > endA ? changes.mapPos(at) : at,
     );
     const is = beside(readSource(source, inMessage), doc, startB, endB, (at) => at);
-    if (was.above !== is.above) return false;
     const take = (list          , entry        ) => {
       const at = list.indexOf(entry);
       return at >= 0 && list.splice(at, 1).length > 0;
     };
+    // A block ending above that didn't before is what is left of one that started there,
+    // as when removing an item or quote marker ends or splits its enclosing container.
+    for (const entry of is.above) {
+      const [type, level, , start] = entry.split(" ");
+      if (!take(was.above, entry) && !take(was.starts, `${type} ${level} ${start}`))
+        return false;
+    }
     // A block starting below that didn't is what is left of one that ended there.
     for (const entry of is.below)
       if (
@@ -616,8 +738,19 @@ export function createFieldReading({
         !take(was.ends, entry.slice(0, entry.lastIndexOf(" ")))
       )
         return false;
-    for (const entry of is.ends) if (!take(was.ends, entry)) return false;
-    if (was.below.length || was.ends.length) return false;
+    // Joining a plain paragraph back into a list item above can reunite that list with
+    // a matching list immediately below (`was.below`), keeping every item below intact.
+    const takeBelow = (kind        ) => {
+      const at = was.below.findIndex((e) => e.slice(0, e.lastIndexOf(" ")) === kind);
+      return at >= 0 && was.below.splice(at, 1).length > 0;
+    };
+    for (const entry of is.ends)
+      if (
+        !take(was.ends, entry) &&
+        !(LIST.test(entry.split(" ")[0] ?? "") && takeBelow(entry))
+      )
+        return false;
+    if (was.above.length || was.below.length || was.ends.length) return false;
     const before = shownCharacters(state.doc.toString(), inMessage);
     const after = shownCharacters(source, inMessage);
     // The characters of source text and those it shows, as `©` for `&copy;`.

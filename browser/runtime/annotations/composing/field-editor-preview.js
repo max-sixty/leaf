@@ -13,7 +13,7 @@
  */
 import { indentColumns } from "../../readings/code-lines.js";
 import { opensElsewhere } from "../../base/links.js";
-import { loadMarkdown, isBlockPlacement } from "../../lib/markdown.js";
+import { isBlockPlacement } from "../../lib/markdown.js";
 import { isCanonicalMediaUrl, scopedMediaUrl } from "../../records/media.js";
 import {
   codeRows,
@@ -21,6 +21,7 @@ import {
   eachLine,
   indentation,
   isCode,
+  itemEnd,
   lastLine,
   opened,
   readLists,
@@ -32,13 +33,6 @@ import {
 
 
 } from "./field-editor-reading.js";
-
-
-
-
-
-
-
 
 
 
@@ -70,7 +64,7 @@ export const DRAWN = new Set([
   "tr_open",
 ]);
 
-/** Build the live preview ViewPlugin and file-mode soft-break `joints` StateField. */
+/** Build the live preview and file-mode soft-break `joints` StateFields. */
 export function createFieldPreview(
   {
     EditorView,
@@ -79,7 +73,6 @@ export function createFieldPreview(
     WidgetType,
     Decoration,
     BlockWrapper,
-    ViewPlugin,
   }                   ,
   { message, reading }              ,
 ) {
@@ -598,7 +591,8 @@ export function createFieldPreview(
           at - trailingIndentation(head.text.slice(0, at - head.from)),
           after(head.from, token.level),
         );
-        eachLine(state.doc, head.to + 1, to, (each) =>
+        const stop = itemEnd(placed, placement, state.doc);
+        eachLine(state.doc, head.to + 1, stop, (each) =>
           leads.push([each.from, token.level]),
         );
         const kind =
@@ -611,7 +605,7 @@ export function createFieldPreview(
         boxes.push(
           box(
             head.from,
-            to,
+            stop,
             token.level,
             shown
               ? { class: "lf-md-item" }
@@ -623,7 +617,7 @@ export function createFieldPreview(
                 },
           ),
         );
-        held.push({ from: head.from, to, level: token.level, kind: "item" });
+        held.push({ from: head.from, to: stop, level: token.level, kind: "item" });
         opening.push({
           from: start,
           to: end,
@@ -766,55 +760,28 @@ export function createFieldPreview(
     return found;
   }
 
-  // The draft is read by the renderer that will send it, so the preview styles exactly what
-  // the message will: the same constructs, the same links. The styling is taken again when
-  // the reading changes and when the selection moves. The renderer loads lazily; until it
-  // has, the words stand plain, and its arrival draws every open field.
-  const livePreview = ViewPlugin.fromClass(
-    class {
-
-
-
-
-
-
-
-
-      constructor(view            ) {
-        this.live = true;
-        this.read = view.state.field(reading);
-        this.drawn = decorate(view.state, this.read.placed);
-        if (!this.read.judged)
-          loadMarkdown().then(
-            () => this.live && view.dispatch({}),
-            () => {},
-          );
-      }
-      destroy() {
-        this.live = false;
-      }
-      update(update            ) {
-        const read = update.state.field(reading);
-        if (read === this.read && !update.selectionSet) return;
-        this.read = read;
-        this.drawn = decorate(update.state, read.placed);
-      }
-    },
-    {
-      decorations: (plugin) => plugin.drawn.decorations,
-      // A run of markers holds its markers, even one with the same range. A tab is as
-      // wide as the message draws it, the platform's eight columns.
-      provide: (plugin) => [
-        EditorView.outerDecorations.of(
-          (view) => view.plugin(plugin)?.drawn.runs ?? Decoration.none,
-        ),
-        EditorView.blockWrappers.of(
-          (view) => view.plugin(plugin)?.drawn.boxes ?? BlockWrapper.set([]),
-        ),
-        EditorState.tabSize.of(8),
-      ],
-    },
-  );
+  // The draft is read by the renderer that will send it (`loadFieldEditor` awaits
+  // `loadMarkdown`), so the preview styles exactly what the message will: the same
+  // constructs, the same links. The styling is taken again when the reading or selection
+  // changes. A run of markers holds its markers, even one with the same range, and a tab
+  // is as wide as the message draws it (eight columns).
+  const livePreview = StateField.define({
+    create: (state) => decorate(state, state.field(reading).placed),
+    update: (drawn, tr) =>
+      tr.state.field(reading) === tr.startState.field(reading) &&
+      tr.state.facet(message) === tr.startState.facet(message) &&
+      tr.state.selection.eq(tr.startState.selection)
+        ? drawn
+        : decorate(tr.state, tr.state.field(reading).placed),
+    // Provided as view functions, as the ViewPlugin's were, so they never shape
+    // CodeMirror's height map (a direct set left a replaced picture's line one text line tall).
+    provide: (field) => [
+      EditorView.decorations.of((view) => view.state.field(field).decorations),
+      EditorView.outerDecorations.of((view) => view.state.field(field).runs),
+      EditorView.blockWrappers.of((view) => view.state.field(field).boxes),
+      EditorState.tabSize.of(8),
+    ],
+  });
 
   return { joints, jointBefore, livePreview };
 }

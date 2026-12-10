@@ -13,8 +13,10 @@
    - Declared tag with a widget module (`upgrades(tag)`): delegated to `Seat` via
      `setSeatRenderer` (installed by `effect-widget.ts`).
    - Declared tag with no module: ordinary element with declared marks and `.prop("lfSourceNode", node)`.
-   - `<template>` (non-shadow): populates `.prop("innerHTML", node.markup)` so
-     `template.content` populates and serializes cleanly.
+   - `<template>` (non-shadow), `<pre>`, `<code class="language-math">`, and rendered
+     Markdown bodies (`node.markup !== undefined`): populate `.prop("innerHTML",
+     node.markup)`; all except `<template>` attach `CodeBlock` to dress lines, syntax
+     highlighting, and formulas on mount and whenever `markup` changes.
    - `<template shadowrootmode>` (or attached `shadowRoot`) on any element: extracted into
      `node.shadow` and attached directly to the host element via `DeclaredShadow`.
    - `<lf-age>`: ordinary element (self-contained shadow formatting element).
@@ -36,13 +38,14 @@ import {
   Stream,
   Subscription,
 } from "/vendor/effect-ui.js";
-import { opensElsewhere } from "../base/links.js";
+import { isMediaOnlySource, opensElsewhere } from "../base/links.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { Contents, strictRef } from "../lib/effect-helpers.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
 import { PAGE_OUTPUT_SCOPE, type OutputScope } from "../state/widget-output.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
 import { computeDeclaredMarks, type MarkableElement } from "./declared-marks.js";
+import { dressCode } from "./code-dressing.js";
 import { mountRoot } from "./effect-root.js";
 
 export type DeclaredShadowSpec = Readonly<{
@@ -126,7 +129,7 @@ const elementAttrs = (element: Element): Record<string, string> => {
   // Works around Effect: Effect UI writes no attribute in a namespace.
   // It sets `xlink:href` as a plain attribute, which SVG ignores, and SVG reads `href`
   // as `xlink:href`, so an authored `xlink:href` draws as `href`. Removed by Effect UI
-  // writing `xlink:` attributes with `setAttributeNS` (not filed).
+  // writing `xlink:` attributes with `setAttributeNS` (Effect-TS/effect#11760).
   for (const { name, value } of element.attributes)
     attrs[name === "xlink:href" ? "href" : name] = value;
   return attrs;
@@ -358,9 +361,11 @@ export function walkSource(
     const marks: Record<string, string> = {
       ...(declaredMarks.get(node as MarkableElement) ?? {}),
     };
-    // An HTML link only, as `markExternalLink`: an SVG `<a>` draws no `::after` mark.
+    // An HTML link only, as `markExternalLink`: an SVG `<a>` draws no `::after` mark,
+    // and pure media links stay unmarked.
     if (node.tag === "a" && !node.ns && Object.hasOwn(node.attrs, "href")) {
-      if (opensElsewhere(node.attrs.href!)) marks[PAGE_PAINT_ATTRIBUTE.external] = "";
+      if (opensElsewhere(node.attrs.href!) && !isMediaOnlySource(node.children))
+        marks[PAGE_PAINT_ATTRIBUTE.external] = "";
     }
     const isPane = marks["data-lf-reading-role"] === "pane";
     if (isPane) marks[PAGE_PAINT_ATTRIBUTE.scrollHost] = "body";
@@ -516,17 +521,16 @@ export const seatFocusSubscription = (
 
 // ---------- Mounts for atomic markup, declarative shadows, and opaque custom elements ----------
 
-let dressAgain: (element: Element) => void = () => {};
-/** Hear each `<pre>` / `code.language-math` whose markup a revision wrote again. */
-export const dressed = (hear: (element: Element) => void) => void (dressAgain = hear);
-
-const Redressed = Mount.make(
-  "leaf/Redressed",
+/** Dresses an atomic code, math, or rendered Markdown block (line boxing, syntax
+ *  highlighting, formula typesetting) on mount and whenever a live revision changes its
+ *  markup, leaving unchanged blocks untouched. */
+const CodeBlock = Mount.make(
+  "leaf/CodeBlock",
   { args: { markup: Schema.String } },
   (element: Element, _args, changes) =>
-    Stream.runForEach(Stream.drop(changes, 1), () =>
-      Effect.sync(() => dressAgain(element)),
-    ).pipe(Effect.as(Component.noop)),
+    Stream.runForEach(changes, () => Effect.sync(() => void dressCode(element))).pipe(
+      Effect.as(Component.noop),
+    ),
 );
 
 /** Attaches a declared shadow root (`<template shadowrootmode>`) directly to its host
@@ -656,7 +660,7 @@ const drawElement = (
     element = element.prop("innerHTML" as never, node.markup as never);
     return node.tag === "template"
       ? element
-      : element.onMount(Redressed({ markup: node.markup }) as never);
+      : element.onMount(CodeBlock({ markup: node.markup }) as never);
   }
   return element.children(
     overrides?.children !== undefined

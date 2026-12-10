@@ -78,12 +78,12 @@ class DevToolsProcess:
 
 
 def devtools_endpoint(url: str, client_bytes: bytes) -> type[PageEndpoint]:
-    """A `PageEndpoint` that serves the DevTools client bundle and attaches it before
-    `/leaf.js` on top-level preview documents."""
-    meta_content = json.dumps({"url": url})
+    """A `PageEndpoint` that serves the DevTools client bundle and announces it via the
+    `effect-ui-devtools` meta tag ahead of `/leaf.js` on top-level preview documents."""
+    meta_content = json.dumps({"url": url, "client": DEVTOOLS_CLIENT_PATH})
     head_tags = runtime_element(
         "meta", {"name": "effect-ui-devtools", "content": meta_content}
-    ) + runtime_element("script", {"type": "module", "src": DEVTOOLS_CLIENT_PATH})
+    )
 
     class DevToolsEndpoint(PageEndpoint):
         def _get(self):

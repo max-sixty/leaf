@@ -85,8 +85,16 @@ function fieldEditor(
   const readingCtx = createFieldReading(cm);
   const { message, reading } = readingCtx;
   const { joints, jointBefore, livePreview } = createFieldPreview(cm, readingCtx);
-  const { deleteAtEdge } = createFieldDeletion(readingCtx, jointBefore);
-  const { newLine, continueBlocks, nest } = createFieldBlocks(cm, readingCtx, joints);
+  const { deleteAtEdge, unwrapContainers } = createFieldDeletion(
+    readingCtx,
+    jointBefore,
+  );
+  const { newLine, continueBlocks, nest } = createFieldBlocks(
+    cm,
+    readingCtx,
+    joints,
+    unwrapContainers,
+  );
   const { lineSteps, rowEdge, leaveCode } = createFieldMotion(
     cm,
     readingCtx,
@@ -197,9 +205,10 @@ function fieldEditor(
       },
       { key: "Shift-Enter", run: (view) => continueBlocks(view) },
       // Tab in a list item nests it (`nestItems`), and stays in the field where
-      // the item has nowhere to nest; Shift+Tab takes items out, and where none
-      // can go moves focus back, so a draft that is all list still lets focus
-      // out. Elsewhere both reach the page, which moves focus as from any field.
+      // the item has nowhere to nest; Shift+Tab outdents nested items and un-bullets
+      // depth-1 items or un-quotes blockquotes one level (`unwrapContainers`). On plain
+      // text, Tab moves focus forward (`Save`/`Send`); Shift+Tab stops at the margin in
+      // a file draft (`!message`) and moves focus back in message composers.
       {
         key: "Tab",
         run: nest(true),

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { Kept, ShowHeld } from "/runtime/effect-widget.js";
+import { Kept } from "/runtime/effect-widget.js";
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
 import "./boot.mjs";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
@@ -120,10 +120,9 @@ test("only an explicit request starts live exploration and a held refresh stays 
       .expectNone();
     assert.equal(s.model.reading.shown, value);
     const previousLimit = s.model.limit;
-    s.send({ _tag: "ClickedNews" })
-      .expectExact(ShowHeld.make())
-      .resolve(ShowHeld, Component.noop);
+    s.send({ _tag: "ClickedNews" }).expectNone();
     assert.equal(s.model.limit, previousLimit + 1);
+    assert.equal(s.model.release, 1);
     s.send({ _tag: "ReadFeed", shown: live, pending: null }).expectNone();
     assert.equal(s.model.reading.shown, live);
   }));

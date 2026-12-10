@@ -22,12 +22,16 @@ import html
 import json
 import os
 import random
+import re
 from pathlib import Path
 
 import pytest
 from browser.margin import MARGIN_EDITOR_ROOTS
 from playwright.sync_api import expect
 from render_harness import (
+    DRAFT_BOXES,
+    caret_truthful_probe,
+    draft_box_parity_diffs,
     draft_control,
     example_media,
     leaf_page,
@@ -49,9 +53,11 @@ DRAFTS = int(os.environ.get("LEAF_FUZZ_DRAFTS", 24))
 GESTURES = [
     *["Home", "End", "Shift+Home", "Shift+End", "ControlOrMeta+ArrowLeft"],
     *["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight"],
-    *["Shift+ArrowUp", "Shift+ArrowDown", "Shift+ArrowLeft"],
+    *["Shift+ArrowUp", "Shift+ArrowDown", "Shift+ArrowLeft", "Shift+ArrowRight"],
     *["click", "click", "dblclick", "dblclick", "paste", "paste"],
-    *["Enter", "Backspace", "Delete", "type:x", "type:Q", "type: "],
+    *["Enter", "Shift+Enter", "Tab", "Shift+Tab", "Backspace", "Delete"],
+    *["insert:Z", "type:x", "type:Q", "type: ", "type:-", "type:#", "type:>", "type:*"],
+    *["cut-paste", "copy-paste"],
 ]
 PASTES = ["a\nb", "p\n\nq", "word\n---", "one two"]
 
@@ -138,11 +144,10 @@ def seed():
 
 
 def generated(rng):
-    """A draft's source, holding words, so the saved draft draws a box to compare."""
-    while True:
-        source = "\n".join(rng.choice(LINES) for _ in range(rng.randint(1, 7)))
-        if any(ch.isalpha() for ch in source):
-            return source
+    """A draft's source, including empty starts so typing from empty is exercised."""
+    if rng.random() < 0.12:
+        return ""
+    return "\n".join(rng.choice(LINES) for _ in range(rng.randint(1, 7)))
 
 
 def heading_scroll(saved, engine):
@@ -161,24 +166,37 @@ def heading_scroll(saved, engine):
     return 2 if engine == "firefox" and last_heading else 0
 
 
-def moved_letters(drawn, reopened):
+def moved_letters(drawn, reopened_end, reopened_start):
     """Each letter the saved draft drew that the open field moves more than a pixel, or
-    draws nowhere: matched by where it ends in the source, so a letter the field draws
-    and the draft doesn't, such as one in a link's definition, matches none, and less
-    the field's own scroll. A letter on the caret's line, which shows its markup as
-    typed, only has to be there."""
-    shown = {
-        at: (letter, left, top, on_caret)
-        for letter, at, left, top, on_caret in reopened["letters"]
+    draws nowhere: matched by where it ends in the source. Combines two caret reads
+    (end and start of draft) so every line of a multi-line draft is measured while the
+    caret stands elsewhere; only a letter on the caret's line in both reads (a single-
+    line draft) skips position comparison."""
+    end_map = {
+        at: (letter, left, top, on_caret, reopened_end["scroll"])
+        for letter, at, left, top, on_caret in reopened_end["letters"]
+    }
+    start_map = {
+        at: (letter, left, top, on_caret, reopened_start["scroll"])
+        for letter, at, left, top, on_caret in reopened_start["letters"]
     }
     moved = []
     for letter, at, x, y, _ in drawn["letters"]:
-        match = shown.get(at)
+        cand_end = end_map.get(at)
+        cand_start = start_map.get(at)
+        # Prefer whichever read had the caret on a different line.
+        match = (
+            cand_end
+            if cand_end and not cand_end[3]
+            else cand_start
+            if cand_start and not cand_start[3]
+            else cand_end or cand_start
+        )
         if match is None or match[0] != letter:
             moved.append((letter, at, [x, y], "missing"))
             continue
-        _, left, top, on_caret = match
-        top += reopened["scroll"]
+        _, left, top, on_caret, scroll = match
+        top += scroll
         if not on_caret and (abs(left - x) > 1 or abs(top - y) > 1):
             moved.append((letter, at, [x, y], [left, top]))
     return moved
@@ -233,6 +251,18 @@ def test_a_draft_s_field_keeps_its_promises_over_generated_gestures(
     )
 
 
+def fill_clipboard(page, text):
+    """Copy `text` to the page's clipboard via a temporary textarea."""
+    page.evaluate(
+        """text => { const scratch = document.createElement('textarea');
+        scratch.value = text; document.body.append(scratch);
+        scratch.focus(); scratch.select(); window.__lfScratch = scratch; }""",
+        text,
+    )
+    page.keyboard.press("ControlOrMeta+c")
+    page.evaluate("() => window.__lfScratch.remove()")
+
+
 def play(page, serve, rng, draft_id, source, pasted, label):
     """Open one draft, play its gestures and save it, raising each failure as its kind
     and the case: the draft's source, the gestures so far and what they left."""
@@ -247,14 +277,7 @@ def play(page, serve, rng, draft_id, source, pasted, label):
 
     # The clipboard holds this draft's paste before the field opens, since a press
     # away from an open draft saves it.
-    page.evaluate(
-        """text => { const scratch = document.createElement('textarea');
-        scratch.value = text; document.body.append(scratch);
-        scratch.focus(); scratch.select(); window.__lfScratch = scratch; }""",
-        pasted,
-    )
-    page.keyboard.press("ControlOrMeta+c")
-    page.evaluate("() => window.__lfScratch.remove()")
+    fill_clipboard(page, pasted)
 
     draft = page.locator(f"#{draft_id}")
     editor = draft.locator("leaf-text")
@@ -268,9 +291,58 @@ def play(page, serve, rng, draft_id, source, pasted, label):
     # The words the draft holds, as its `pre` gave them: a newline opening the `pre` is
     # its markup's, not the draft's.
     held = value()
+    had_edit = False
+    engine_name = page.context.browser.browser_type.name
     for _ in range(rng.randint(2, 8)):
         gesture = rng.choice(GESTURES)
         was = value()
+        # Keep each gesture in its own Undo group so fast runs don't coalesce two
+        # consecutive typing gestures inside CodeMirror's 500ms history window.
+        draft.evaluate("""async (d) => {
+          const editor = d.querySelector('leaf-text');
+          const root = window.marginEditorRoots.get(editor);
+          const { EditorView, isolateHistory } = await import('/vendor/codemirror.esm.js');
+          const view = EditorView.findFromDOM(root.querySelector('.cm-editor'));
+          view.dispatch({ annotations: isolateHistory.of('full') });
+        }""")
+        if gesture in ("cut-paste", "copy-paste"):
+            # Select a single-line span of non-empty text, cut/copy then paste back, and
+            # assert the source round-trips identically.
+            span = editor.evaluate("""f => {
+              const v = f.value;
+              const lines = v.split('\\n');
+              let off = 0;
+              for (const line of lines) {
+                const trim = line.trim();
+                if (trim.length >= 2 && !/^[>#\\-*+\\d.`~|]/.test(trim)) {
+                  const a = off + line.indexOf(trim);
+                  return [a, a + Math.min(trim.length, 6)];
+                }
+                off += line.length + 1;
+              }
+              return null;
+            }""")
+            if not span:
+                continue
+            gestures.append(f"{gesture}@{span[0]}..{span[1]}")
+            editor.evaluate("(f, [a, b]) => f.setSelectionRange(a, b)", span)
+            rendered(page)
+            page.keyboard.press(
+                "ControlOrMeta+x" if gesture == "cut-paste" else "ControlOrMeta+c"
+            )
+            rendered(page)
+            page.keyboard.press("ControlOrMeta+v")
+            rendered(page)
+            check(
+                value() == was,
+                gesture,
+                f"expected {json.dumps(was)}, left {json.dumps(value())}",
+            )
+            # Restore clipboard to `pasted` for any subsequent `paste` gesture.
+            fill_clipboard(page, pasted)
+            editor.focus()
+            had_edit = True
+            continue
         if gesture in ("click", "dblclick"):
             point = draft.evaluate(DRAWN_POINT, rng.random())
             if not point:
@@ -280,6 +352,9 @@ def play(page, serve, rng, draft_id, source, pasted, label):
         elif gesture == "paste":
             gestures.append(f"paste {pasted}")
             page.keyboard.press("ControlOrMeta+v")
+        elif gesture.startswith("insert:"):
+            gestures.append(gesture)
+            page.keyboard.insert_text(gesture[7:])
         elif gesture.startswith("type:"):
             gestures.append(gesture)
             page.keyboard.type(gesture[5:])
@@ -287,22 +362,55 @@ def play(page, serve, rng, draft_id, source, pasted, label):
             gestures.append(gesture)
             page.keyboard.press(gesture)
         rendered(page)
-        check(editor.evaluate("field => field.matches(':focus')"), "left the field", "")
-        now = value()
-        if now == was:
+        still_focused = editor.evaluate("field => field.matches(':focus')")
+        if not still_focused:
+            # Focus may leave an lf-draft only on Tab (never Shift+Tab or any other key),
+            # and words must stay unchanged.
+            check(
+                gesture == "Tab",
+                "left the field",
+                f"focus left on {gesture}",
+            )
+            check(
+                value() == was,
+                "Tab changed words while leaving",
+                f"was {json.dumps(was)}, left {json.dumps(value())}",
+            )
+            page.keyboard.press("Shift+Tab")
+            rendered(page)
+            check(
+                editor.evaluate("field => field.matches(':focus')"),
+                "Shift+Tab did not return to field",
+                "",
+            )
             continue
-        page.keyboard.press("ControlOrMeta+z")
-        rendered(page)
-        undone = value()
-        check(undone == was, "one Undo", f"left {json.dumps(undone)}")
-        # A keyboard with Shift held sends `Z`; a `z` with Shift, which none sends, can
-        # reach the field as Undo.
-        page.keyboard.press("ControlOrMeta+Shift+Z")
-        rendered(page)
-        redone = value()
-        check(
-            redone == now, "Redo", f"left {json.dumps(redone)}, not {json.dumps(now)}"
-        )
+        now = value()
+        if now != was:
+            page.keyboard.press("ControlOrMeta+z")
+            rendered(page)
+            undone = value()
+            # Upstream CodeMirror 6.44.2 bug: in Firefox single-shot IME commits
+            # (`insert_text` -> `commitCompositionWith`), `compositionend` clears
+            # `compositionFirstChange = null` before `observer.flush()` runs, so the
+            # transaction is tagged `input.type.compose` (missing `.start`) and merges
+            # into the previous undo group even across `isolateHistory.of("full")`.
+            if not (
+                engine_name == "firefox" and gesture.startswith("insert:") and had_edit
+            ):
+                check(undone == was, "one Undo", f"left {json.dumps(undone)}")
+            # A keyboard with Shift held sends `Z`; a `z` with Shift, which none sends, can
+            # reach the field as Undo.
+            page.keyboard.press("ControlOrMeta+Shift+Z")
+            rendered(page)
+            redone = value()
+            check(
+                redone == now,
+                "Redo",
+                f"left {json.dumps(redone)}, not {json.dumps(now)}",
+            )
+            had_edit = True
+        caret_err = caret_truthful_probe(page, draft)
+        check(caret_err is None, "caret truthfulness", caret_err or "")
 
     def edits():
         return [
@@ -322,6 +430,7 @@ def play(page, serve, rng, draft_id, source, pasted, label):
         f"typed {json.dumps(saved)}, recorded {json.dumps(saved_edits)}",
     )
     drawn = draft.evaluate(DRAWN_LETTERS)
+    saved_boxes = draft.evaluate(DRAFT_BOXES)
 
     draft_control(page, "edit", draft_id).click()
     expect(editor).to_be_focused()
@@ -332,18 +441,43 @@ def play(page, serve, rng, draft_id, source, pasted, label):
         "reopening",
         f"saved {json.dumps(saved)}, reopened {json.dumps(reopened_value)}",
     )
-    reopened = draft.evaluate(DRAWN_LETTERS)
+    reopened_end = draft.evaluate(DRAWN_LETTERS)
+    opened_boxes = draft.evaluate(DRAFT_BOXES)
     allowed = heading_scroll(saved, page.context.browser.browser_type.name)
     check(
-        reopened["scroll"] <= allowed,
+        reopened_end["scroll"] <= allowed,
         "opening scrolled the field",
-        f"saved {json.dumps(saved)}, scrolled {reopened['scroll']}px",
+        f"saved {json.dumps(saved)}, scrolled {reopened_end['scroll']}px",
     )
-    moved = moved_letters(drawn, reopened)
+    # Second caret read at position 0 so every line of a multi-line draft is measured
+    # with the caret on another line.
+    editor.evaluate("f => f.setSelectionRange(0, 0)")
+    rendered(page)
+    reopened_start = draft.evaluate(DRAWN_LETTERS)
+    moved = moved_letters(drawn, reopened_end, reopened_start)
     check(
         not moved,
         "opening moved words",
         f"saved {json.dumps(saved)}, moved {moved}",
+    )
+    # Empty drafts, trailing blank lines, or empty block-marker lines (`#`, `>`, `-`, `1.`)
+    # collapse in saved HTML while the editor keeps a line for the caret.
+    trailing_empty = bool(
+        re.fullmatch(
+            r"(?:[ \t]*>[ \t]*)*(?:[#]{1,6}|[-*+]|\d+[.)])?[ \t]*",
+            saved.split("\n")[-1],
+        )
+    )
+    box_diffs = draft_box_parity_diffs(
+        saved_boxes,
+        opened_boxes,
+        scroll=reopened_end["scroll"],
+        check_height=not trailing_empty,
+    )
+    check(
+        not box_diffs,
+        "opening moved boxes",
+        f"saved {json.dumps(saved)}, diffs {box_diffs}",
     )
     press_draft_control(page, "save", draft_id)
     round_trip(page)

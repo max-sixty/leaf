@@ -193,12 +193,15 @@ def test_pr_review_package_keeps_the_authors_brief_distinct_and_stable(browser, 
       const body = description.querySelector(':scope > div');
       return {
         heading: getComputedStyle(description.querySelector('h4')).marginBlockStart,
+        checks: getComputedStyle(el.querySelector('.pr-checks')).marginBlockStart,
         observed: getComputedStyle(el.querySelector('.pr-observed')).marginBlockStart,
         first: getComputedStyle(body.firstElementChild).marginBlockStart,
         last: getComputedStyle(body.lastElementChild).marginBlockEnd,
       };
     }""")
-    assert spacing == dict.fromkeys(("heading", "observed", "first", "last"), "0px")
+    assert spacing == dict.fromkeys(
+        ("heading", "checks", "observed", "first", "last"), "0px"
+    )
     expect(description.locator("strong")).to_have_text("Retries")
     expect(description.locator("code")).to_have_text("Vec<T>")
     expect(description.get_by_role("link", name="retry notes")).to_have_attribute(
@@ -235,6 +238,13 @@ def test_pr_review_package_keeps_the_authors_brief_distinct_and_stable(browser, 
     expect(card.locator(".pr-checks tr", has_text="Unit suite")).to_contain_text(
         "passed"
     )
+    # Theme typography still reaches projected datums because Leaf leaves `data-lf-gen` off them.
+    projected_face = card.evaluate("""el => ({
+      thAlign: getComputedStyle(el.querySelector('table.pr-checks th')).textAlign,
+      codeBg: getComputedStyle(el.querySelector('.pr-description code')).backgroundColor,
+    })""")
+    assert projected_face["thAlign"] == "start", projected_face
+    assert projected_face["codeBg"] != "rgba(0, 0, 0, 0)", projected_face
     expect(page.locator("#agent-summary")).to_have_text(
         "The reviewer found one changed request path."
     )

@@ -24,24 +24,6 @@ export const strictRef = <T>(guard: (value: unknown) => value is T) =>
 export const callbackRef = <T extends (...args: never[]) => unknown>() =>
   strictRef<T>((value): value is T => typeof value === "function");
 
-/** Works around Effect: nothing tells a waiter when the draw under way commits.
- *  Wait until the current Effect UI flush commits to the DOM: a microtask, which runs
- *  once the flush under way has committed, as `afterDraw` (readings/effect-root.ts)
- *  does for a Promise. A Subscription starts as the update or the props that key it
- *  arrive, before the draw they cause commits, and a wake from outside the view, as
- *  `HoldReading`'s, hears no commit; both wait on this Effect first. Effect UI hands
- *  a Mount each later draw's args only once that draw has committed
- *  (`internal/mountRun.js`, `schedule`), and `refs.lookup` resolves after any pending
- *  flush (`internal/refs.js`), so neither needs a wait.
- *  `Renderer.onFlush` (Effect-TS/effect#11577) reports each flush's commit,
- *  but a hook added during a flush joins the next one and a flush that writes nothing
- *  calls none, as its docs say, so a wait for the draw under way still needs this.
- *  Removed by the Seat carrying its draw in a Mount's args, which Effect UI hands over
- *  once the draw commits, and by `HoldReading` deciding its release in `update`. */
-export const afterCommit: Effect.Effect<void> = Effect.callback<void>((resume) => {
-  queueMicrotask(() => resume(Effect.void));
-});
-
 /** Build a Stream from DOM listeners wired to Effect's scoped `AbortSignal`.
  *  `setup` may return an additional teardown callback (for example, disconnecting
  *  an observer or cancelling a scheduled render). */

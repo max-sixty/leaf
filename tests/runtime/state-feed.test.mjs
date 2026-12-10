@@ -96,7 +96,6 @@ test("a return stays interrupted until its refreshed reading is actually present
         return 1;
       });
       t.mock.method(globalThis, "clearTimeout", () => {});
-      t.mock.method(globalThis, "setInterval", () => 1);
       t.mock.method(console, "error", () => {});
 
       let news = "initial";
@@ -188,16 +187,14 @@ test("the page asks for no reading it already has in hand", async (t) => {
     for (const args of listeners) document.removeEventListener(...args);
   });
   const looks = [];
-  let clock;
+  const clocks = [];
   t.mock.method(globalThis, "setTimeout", (callback, delay) => {
     if (delay === 250) looks.push(callback);
+    else if (delay === 2000) clocks.push(callback);
     return 1;
   });
   t.mock.method(globalThis, "clearTimeout", () => {});
-  t.mock.method(globalThis, "setInterval", (callback, delay) => {
-    if (delay === 2000) clock = callback;
-    return 1;
-  });
+  const clock = () => clocks.pop()();
   let news = "initial";
   const answers = [];
   let answering = null;
@@ -340,7 +337,6 @@ test("a read waits while the news answers and ends when a look does not", async 
     return 1;
   });
   t.mock.method(globalThis, "clearTimeout", () => {});
-  t.mock.method(globalThis, "setInterval", () => 1);
   let news = "initial";
   let answering = true;
   t.mock.method(globalThis, "fetch", async (url, init) => {
@@ -392,7 +388,6 @@ test("another page's change reads the list of pages, never this page's state", a
     return 1;
   });
   t.mock.method(globalThis, "clearTimeout", () => {});
-  t.mock.method(globalThis, "setInterval", () => 1);
   const { leavesRows } = await import("/runtime/host/live-leaves.js");
   const neighbour = (title) => ({
     page_key: "other",
@@ -472,7 +467,6 @@ test("a read of the list still out ends when the news names another or hears not
     return 1;
   });
   t.mock.method(globalThis, "clearTimeout", () => {});
-  t.mock.method(globalThis, "setInterval", () => 1);
   const { leavesRows } = await import("/runtime/host/live-leaves.js");
   const neighbour = (title) => ({
     page_key: "other",

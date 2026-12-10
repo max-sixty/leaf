@@ -289,7 +289,7 @@ export function createDocumentPass({
     if (scheduled) return;
     scheduled = true;
     // Works around Effect: an external pass cannot order itself after Effect UI's microtask flush.
-    // Document stages (`projection:chrome`, `thread`, `annotations`) read DOM committed by
+    // Document stages (`document:readers`, `thread`, `annotations`) read DOM committed by
     // Effect UI views updated in the same `Atom.batch`, but `documentPassAtom` runs inside
     // `BatchPhase.commit` before later-mounted views queue their microtask flushes, and Effect
     // UI exposes no external pre-flush hook (`Renderer.onFlush.before` runs inside the flush

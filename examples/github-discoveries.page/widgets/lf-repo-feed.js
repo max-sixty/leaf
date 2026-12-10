@@ -36,7 +36,6 @@ import {
   widgetProps,
   FetchFromConnection,
   Generate,
-  ShowHeld,
 } from "/runtime/effect-widget.js";
 import { pageLinks } from "/runtime/widget-api.js";
 import { OpenThread, ThreadAction, readThreads } from "/runtime/threads.js";
@@ -119,6 +118,7 @@ const RepoFeedModel = Schema.Struct({
   scan: Scan,
   opened: Schema.Array(Schema.String),
   markdown: Schema.Boolean,
+  release: Schema.Number,
 });
 
 /** The filter the tab kept under `field`, or every story where it kept none.
@@ -195,9 +195,11 @@ const HoldFeed = HoldReading(
     value: Reading,
     ...Filters,
     limit: Schema.Number,
+    release: Schema.Number,
   },
   {
     current: ({ value }) => value,
+    release: ({ release }) => release,
     regions: (mount) => [...mount.querySelectorAll(".feed-list")],
     moves: (shown, current, args) => {
       if (!shown || !current) return false;
@@ -474,6 +476,7 @@ export const RepoFeed = Html.component({
       scan: initialScan,
       opened: [],
       markdown: false,
+      release: 0,
     }).run(LoadFeedMarkdown.make({})),
   update: {
     ReadFeed: ($, { shown, pending }) => {
@@ -539,7 +542,10 @@ export const RepoFeed = Html.component({
       if (!pending) return $;
       const prior = new Set(shown?.items.map((item) => item.id));
       const added = pending.items.filter((item) => !prior.has(item.id)).length;
-      return $.evolve({ limit: $.model.limit + added }).run(ShowHeld.make());
+      return $.evolve({
+        limit: $.model.limit + added,
+        release: $.model.release + 1,
+      });
     },
     ClickedDiscuss: ($, { id }) => {
       const threads = $.props.threads ?? $.reads.datumThreads;
@@ -593,7 +599,7 @@ export const RepoFeed = Html.component({
         .ref(FeedBox)
         .style({ display: "contents" })
         .onMount(
-          HoldFeed({ value, distance, topic, limit }).pipe(
+          HoldFeed({ value, distance, topic, limit, release: model.release }).pipe(
             Mount.map(({ shown: next, pending }) =>
               M.ReadFeed({ shown: next, pending: pending ? value : null }),
             ),

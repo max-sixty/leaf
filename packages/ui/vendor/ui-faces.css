@@ -552,13 +552,6 @@ td:where(:not([align])) {
   text-align: start;
 }
 
-tr > :first-child {
-  padding-inline-start: var(--lf-table-edge, 0px);
-}
-
-tr > :last-child {
-  padding-inline-end: var(--lf-table-edge, 0px);
-}
 
 th:not([scope="row"]) {
   font-size: var(--lf-t-working-label);
@@ -944,6 +937,14 @@ th[scope="row"] > :only-child > :is(code, samp):only-child {
   display: inline-block;
   inline-size: max-content;
   max-inline-size: min(var(--lf-col) / 3, 33cqi);
+}
+
+tr > :first-child {
+  padding-inline-start: var(--lf-table-edge);
+}
+
+tr > :last-child {
+  padding-inline-end: var(--lf-table-edge);
 }
 
 /* A table whose rows open with their names keeps that column in view as its other

@@ -62,7 +62,7 @@
    (`rawStart`), and `pointAt` (readings/segment-text.js) is the one way from a position
    in `raw` to a node and offset.
 
-   `GENERATED` is `.lf-ui, [data-lf-gen]`. It marks words that are not authored.
+   `GENERATED` (base/ui-marks.js) marks words that are not authored.
    `data-lf-said` is nearer than `.lf-ui` and declares that a label inside
    chrome-looking structure is still one of the page's words. This lets a tab label or
    draft heading remain quotable while runtime controls stay outside the passage.
@@ -562,7 +562,7 @@ const NO_CONTEXT: ReadingContext = Object.freeze({
 // the walk asks each of one element with `matches`, so a marker added to a selector
 // reaches both. `MARKS` joins the attribute markers, so an element whose attributes are
 // only a class or an id is settled by one match.
-const GEN = "[data-lf-gen]";
+const GEN = "[data-lf-gen], [data-lf-projection]";
 const ISLAND = "[data-lf-markdown-words]";
 // An authored popover's words, such as a gloss's explanation, stand apart from the words
 // around them until shown, so the page says none of them (`says`) and a quote runs
@@ -901,8 +901,8 @@ export { readingUnder };
 // The values of `white-space-collapse` under which a newline in the text breaks the line.
 const BREAKS_KEPT = ["preserve", "break-spaces", "preserve-breaks"];
 // One named reading's segments under `root`, carrying their reading block (`blockAt`),
-// typographic text block and generated element (`gen`, the nearest `[data-lf-gen]`
-// in their tree).
+// typographic text block and generated element (`gen`, the nearest `[data-lf-gen]` or
+// `[data-lf-projection]` in their tree).
 // `boundary(element, segmentsSoFar)` answering true leaves that element's words out of
 // the walk, for a reader that reads that element apart, as a version comparison leaves
 // an opaque child's rendered data to the child's own key (features/version.js). The

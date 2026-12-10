@@ -19,7 +19,6 @@ import { focused } from "../dom/focus.js";
 import { visibleBand } from "../dom/geometry.js";
 import { pageScroller } from "../dom/scrolling.js";
 import { reveal } from "../dom/widget-elements.js";
-import { keeps } from "../lib/keeps.js";
 import { under } from "../lib/shadow-tree.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
 import { afterDraw } from "../readings/effect-root.js";
@@ -170,23 +169,12 @@ const keepView = (
   }
 };
 
-function markViews(holder         ) {
-  const declaration = registry[holder.localName]?.views;
-  if (!declaration) return;
-  keeps(holder, marks.views.attribute, "");
-  keeps(holder, PAGE_PAINT_ATTRIBUTE.viewMembers, declaration.members);
-}
-
-/** Show `member` of `holder` as a widget's `viewsOf(holder).show` asks, marking the
- *  holder's declared views first (effect-widget.js). */
+/** Show `member` of `holder` as a widget's `viewsOf(holder).show` asks (effect-widget.js). */
 export const showView = (
   holder         ,
   member                ,
   leaving                ,
-) => {
-  markViews(holder);
-  return show(holder, member, leaving, false);
-};
+) => show(holder, member, leaving, false);
 
 const matchesSimpleSelector = (child               , raw        )          => {
   const sel = raw.trim();

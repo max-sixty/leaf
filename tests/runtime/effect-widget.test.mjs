@@ -321,21 +321,22 @@ test("a seated widget draws with data-lf-rendered, updates on WidgetState by whe
   }
 });
 
-test("a RecordAction Command calls mounted().recordWidgetAction on the widget host in the protocol's shape", async () => {
+test("a RecordAction Command calls mounted().recordWidgetAction with scoped widget identity in the protocol's shape", async () => {
   const prevApp = mounted();
-  /** @type {Array<{ el: Element, detail: unknown }>} */
+  /** @type {Array<{ identity: unknown, detail: unknown }>} */
   const actions = [];
   setMounted(
     /** @type {any} */ ({
       ...prevApp,
-      recordWidgetAction: (el, detail) => {
-        actions.push({ el, detail });
+      recordWidgetAction: (identity, detail) => {
+        actions.push({ identity, detail });
         return Promise.resolve({ id: "e1" });
       },
     }),
   );
   const tag = registerWidget(`lf-effect-${++tags}`, Verdict);
-  const mountedTree = mountMarkup(`<${tag} id="act-${tags}"></${tag}>`);
+  const id = `act-${tags}`;
+  const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`);
   try {
     await whenApplicationPresented();
     const el = mountedTree.host.querySelector(tag);
@@ -344,7 +345,12 @@ test("a RecordAction Command calls mounted().recordWidgetAction on the widget ho
     // before the browser's next frame.
     await Promise.resolve();
     assert.equal(actions.length, 1);
-    assert.equal(actions[0].el, el);
+    assert.deepEqual(actions[0].identity, {
+      id,
+      tag,
+      scope: { kind: "page" },
+      key: id,
+    });
     assert.deepEqual(actions[0].detail, {
       verb: "decide",
       detail: { value: "ship" },
@@ -358,21 +364,23 @@ test("a RecordAction Command calls mounted().recordWidgetAction on the widget ho
 
 test("a press inside a nested widget records one action from the widget that drew the button", async () => {
   const prevApp = mounted();
-  /** @type {Element[]} */
+  /** @type {unknown[]} */
   const senders = [];
   setMounted(
     /** @type {any} */ ({
       ...prevApp,
-      recordWidgetAction: (el) => {
-        senders.push(el);
+      recordWidgetAction: (identity) => {
+        senders.push(identity);
         return Promise.resolve({ id: "e1" });
       },
     }),
   );
   const outerTag = registerWidget(`lf-effect-${++tags}`, Verdict);
   const innerTag = registerWidget(`lf-effect-${++tags}`, Verdict);
+  const outerId = `outer-${tags}`;
+  const innerId = `inner-${tags}`;
   const mountedTree = mountMarkup(
-    `<${outerTag} id="outer-${tags}"><${innerTag} id="inner-${tags}"></${innerTag}></${outerTag}>`,
+    `<${outerTag} id="${outerId}"><${innerTag} id="${innerId}"></${innerTag}></${outerTag}>`,
   );
   try {
     await whenApplicationPresented();
@@ -386,7 +394,10 @@ test("a press inside a nested widget records one action from the widget that dre
     await Promise.resolve();
     /** @type {HTMLButtonElement} */ (outerBtn).click();
     await Promise.resolve();
-    assert.deepEqual(senders, [inner, outer]);
+    assert.deepEqual(senders, [
+      { id: innerId, tag: innerTag, scope: { kind: "page" }, key: innerId },
+      { id: outerId, tag: outerTag, scope: { kind: "page" }, key: outerId },
+    ]);
   } finally {
     mountedTree.close();
     setMounted(prevApp);
@@ -3012,6 +3023,132 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
   } finally {
     plan.clear();
     el.remove();
+    setMounted(previousApp);
+  }
+});
+
+test("leafServicesLayer routes RecordAction, TakeBack, non-datum ThreadAction, and page Navigate from WidgetIdentity with no host element", async () => {
+  const { leafServicesLayer, Navigate, TakeBack, ThreadAction } =
+    await import("/runtime/host/leaf-services.js");
+  const previousApp = mounted();
+  /** @type {Array<[string, ...unknown[]]>} */
+  const calls = [];
+  const identity = Object.freeze({
+    id: "scoped-widget",
+    tag: "lf-plan",
+    scope: PAGE_OUTPUT_SCOPE,
+  });
+
+  try {
+    setMounted(
+      /** @type {any} */ ({
+        ...previousApp,
+        recordWidgetAction: (who, detail) => {
+          calls.push(["record", who, detail]);
+          return Promise.resolve({ id: "e1" });
+        },
+        takeBackWidgetAction: (who, args) => {
+          calls.push(["takeBack", who, args]);
+          return Promise.resolve({ id: "u1" });
+        },
+        threadActions: {
+          ...previousApp.threadActions,
+          reply: (...args) => {
+            calls.push(["reply", args]);
+            return Promise.resolve({ id: "r1" });
+          },
+        },
+        openObligation: (id, from) => {
+          calls.push(["openObligation", id, from]);
+          return Promise.resolve(true);
+        },
+        nextObligation: (opts) => {
+          calls.push(["nextObligation", opts]);
+          return Promise.resolve(true);
+        },
+        navigateToDatum: (who, reference, datum, opts) => {
+          calls.push(["navigateToDatum", who, reference, datum, opts]);
+          return Promise.resolve(true);
+        },
+      }),
+    );
+
+    assert.equal(
+      await Effect.runPromise(
+        Effect.provide(
+          Effect.flatMap(RecordAction, (invoke) =>
+            invoke({ verb: "choose", detail: { value: "a" } }),
+          ),
+          leafServicesLayer(identity),
+        ),
+      ),
+      "admitted",
+    );
+    assert.equal(
+      await Effect.runPromise(
+        Effect.provide(
+          Effect.flatMap(TakeBack, (invoke) => invoke({ verb: "choose" })),
+          leafServicesLayer(identity),
+        ),
+      ),
+      "admitted",
+    );
+    assert.equal(
+      await Effect.runPromise(
+        Effect.provide(
+          Effect.flatMap(ThreadAction, (invoke) =>
+            invoke({
+              action: { kind: "reply", thread: "t1", text: "ok" },
+            }),
+          ),
+          leafServicesLayer(identity),
+        ),
+      ),
+      "admitted",
+    );
+    await Effect.runPromise(
+      Effect.provide(
+        Effect.flatMap(Navigate, (invoke) => invoke({ to: { obligation: "ob-1" } })),
+        leafServicesLayer(identity),
+      ),
+    );
+    await Effect.runPromise(
+      Effect.provide(
+        Effect.flatMap(Navigate, (invoke) => invoke({ to: { nextOnMeIn: "queue-1" } })),
+        leafServicesLayer(identity),
+      ),
+    );
+    await Effect.runPromise(
+      Effect.provide(
+        Effect.flatMap(Navigate, (invoke) =>
+          invoke({
+            to: {
+              datum: "row:1",
+              reference: "for",
+              success: "Found",
+              missing: "Missing",
+            },
+          }),
+        ),
+        leafServicesLayer(identity),
+      ),
+    );
+
+    assert.deepEqual(calls, [
+      ["record", identity, { verb: "choose", detail: { value: "a" } }],
+      ["takeBack", identity, { verb: "choose" }],
+      ["reply", ["t1", "ok", {}]],
+      ["openObligation", "ob-1", null],
+      ["nextObligation", { within: "queue-1", from: null }],
+      [
+        "navigateToDatum",
+        identity,
+        "for",
+        "row:1",
+        { focus: false, success: "Found", missing: "Missing", from: null },
+      ],
+    ]);
+  } finally {
     setMounted(previousApp);
   }
 });

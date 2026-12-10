@@ -19,6 +19,16 @@ export type OutputScope =
       drawing?: string;
     }>;
 
+/** Scoped identity of a widget instance: its authored id, declared tag, output scope
+ *  (distinguishing page, message, and per-drawing copies of the same id), and optional
+ *  Seat `key` (`SourceElement.key`, surviving keyed revisions for un-id'd widgets). */
+export type WidgetIdentity = Readonly<{
+  id: string;
+  tag: string;
+  scope: OutputScope;
+  key?: string;
+}>;
+
 export const PAGE_OUTPUT_SCOPE: OutputScope = Object.freeze({ kind: "page" });
 
 export const scopeKeyOf = (scope: OutputScope): string =>
@@ -142,6 +152,12 @@ const readScopeIndex = (get: AtomRead, key: string): ReadonlyMap<string, unknown
 /** Read the active page `SourceElement` index map through `get`. */
 export const readPageSourceIndex = (get: AtomRead): ReadonlyMap<string, unknown> =>
   readScopeIndex(get, "page");
+
+/** Read the active `SourceElement` index map for `scope` through `get`. */
+export const readSourceIndex = (
+  get: AtomRead,
+  scope: OutputScope,
+): ReadonlyMap<string, unknown> => readScopeIndex(get, scopeKeyOf(scope));
 
 export const setSourceIndex = (
   scope: OutputScope,

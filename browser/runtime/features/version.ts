@@ -80,7 +80,6 @@ import type { replyDestination } from "../records/thread/focus.js";
 import {
   drawDescriptors,
   stageWidgetDescriptors,
-  widgetDescriptor,
 } from "../records/widget-descriptors.js";
 import { loadWidgetDependencies, warmWidgetModules } from "../records/widget-loader.js";
 import {
@@ -831,7 +830,14 @@ export function createVersionController({
     const descriptors = new Map();
     for (const [id, incoming] of sourceDescriptors) {
       const liveEl = elementById(id, live);
-      const kept = liveEl && plan.keeps(liveEl) ? widgetDescriptor(liveEl) : null;
+      const priorDescriptor = prior.descriptors.get(id);
+      const kept =
+        liveEl &&
+        plan.keeps(liveEl) &&
+        priorDescriptor &&
+        priorDescriptor.tag === liveEl.localName
+          ? priorDescriptor
+          : null;
       descriptors.set(id, kept ?? incoming);
     }
     for (const [id, descriptor] of prior.descriptors)

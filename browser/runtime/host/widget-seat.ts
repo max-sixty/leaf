@@ -87,7 +87,7 @@ import {
   readActiveView,
   sourceViewMemberId,
 } from "../records/views.js";
-import { widgetDescriptor } from "../records/widget-descriptors.js";
+import { widgetDescriptorFor } from "../records/widget-descriptors.js";
 import { lazyWidgetFor } from "../records/widget-loader.js";
 import {
   bindingAttributes,
@@ -109,6 +109,7 @@ import {
   scopeKeyOf,
   widgetMetaAtom,
   type OutputScope,
+  type WidgetIdentity,
 } from "../state/widget-output.js";
 import { widgetStateWith } from "../state/widget-reading.js";
 import type { WidgetState } from "../../types/domain.js";
@@ -332,16 +333,23 @@ type SeatExternalKey = Readonly<{
   replay: number;
 }>;
 
+const seatIdentity = (node: SourceElement, drawing: string | null): WidgetIdentity => {
+  const scope: OutputScope = node.scope ?? PAGE_OUTPUT_SCOPE;
+  const outputScope: OutputScope =
+    scope.kind === "message" && drawing ? Object.freeze({ ...scope, drawing }) : scope;
+  return Object.freeze({
+    id: node.attrs.id ?? "",
+    tag: node.tag,
+    scope: outputScope,
+    key: node.key,
+  });
+};
+
 const seatExternalAtom = Atom.family(
   ({ node, drawing, replay }: SeatExternalKey): Atom.Atom<DerivedExternal> => {
-    const tag = node.tag;
-    const id = node.attrs.id ?? "";
-    const decl = registry[tag];
     const scope: OutputScope = node.scope ?? PAGE_OUTPUT_SCOPE;
-    const outputScope: OutputScope =
-      scope.kind === "message" && drawing
-        ? Object.freeze({ ...scope, drawing })
-        : scope;
+    const { id, tag, scope: outputScope } = seatIdentity(node, drawing);
+    const decl = registry[tag];
     const scopeKey = scopeKeyOf(scope);
     const boundInputs = boundInputsFor(node, outputScope);
     const dataBody = decl?.content === "data" ? sourceDataBody(node) : null;
@@ -584,7 +592,7 @@ class ProjectDrawn extends Command.Service<ProjectDrawn>()("leaf/SeatProjectDraw
   args: { detail: Schema.Any },
 }) {}
 
-const makeSeatLayer = (seatId: number) => {
+const makeSeatLayer = (seatId: number, identity: WidgetIdentity) => {
   let bound: SeatBinding | null = null;
   let disposed = false;
   const holdsAtom = seatHoldsAtom(seatId);
@@ -633,7 +641,7 @@ const makeSeatLayer = (seatId: number) => {
 
   return Layer.mergeAll(
     Layer.succeed(SeatHost, service),
-    leafServicesLayer(() => bound?.host ?? null),
+    leafServicesLayer(identity, () => bound?.host ?? null),
     Layer.succeed(PresentationHost, ({ complete }: { complete: unknown }) =>
       Effect.sync(() => trackHold(complete as PromiseLike<unknown>)),
     ),
@@ -1283,7 +1291,7 @@ const SeatRoot = Html.component({
       ? renderFailureBox(h, softFailure).key("soft-failure")
       : null;
     return seatElementFor(node.tag)(h)
-      .key(overrides?.key ?? node.key)
+      .key(node.key)
       .attrs(attrs)
       .prop("lfSourceNode", node)
       .prop("lfWidgetHost", true)
@@ -1293,7 +1301,11 @@ const SeatRoot = Html.component({
   },
 });
 
-const SeatedRoot = Component.provide(SeatRoot, ({ seatId }) => makeSeatLayer(seatId));
+const SeatedRoot = Component.provide(SeatRoot, {
+  key: ({ seatId, node, drawing }) =>
+    Object.freeze({ seatId, identity: seatIdentity(node, drawing) }),
+  layer: ({ seatId, identity }) => makeSeatLayer(seatId, identity),
+});
 
 /** Shared `Seat` component rendered by `AuthoredTree` for every declared widget tag. */
 const Seat = Html.component({
@@ -1320,7 +1332,7 @@ const Seat = Html.component({
 // `AuthoredTree` draws each widget it seats through `Seat`.
 setSeatRenderer((h, node, overrides) =>
   Seat(h as never, {
-    key: overrides?.key ?? node.key,
+    key: node.key,
     props: { node, overrides },
   }),
 );
@@ -1353,12 +1365,13 @@ function handlePendingTask(event: PendingTaskEvent) {
   const owner =
     path.find(
       (node): node is Element =>
-        node instanceof Element && Boolean(widgetDescriptor(node)),
+        node instanceof Element &&
+        Boolean(widgetDescriptorFor({ id: node.id, tag: node.localName })),
     ) ?? (path[0] instanceof Element ? path[0] : null);
   if (!owner) return;
   let entry = unseatedTasks.get(owner);
   if (!entry) {
-    const descriptor = widgetDescriptor(owner);
+    const descriptor = widgetDescriptorFor({ id: owner.id, tag: owner.localName });
     const regionName =
       descriptor && !owner.matches("[data-lf-exhibit] *")
         ? widgetRegion(

@@ -11,11 +11,9 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { defineTestWidget, registerTestWidgetSource } from "./test-widgets.mjs";
+import { stageWidgetDescriptors } from "/runtime/records/widget-descriptors.js";
 import {
-  drawDescriptors,
-  stageWidgetDescriptors,
-} from "/runtime/records/widget-descriptors.js";
-import {
+  applicationState,
   readApplicationPresentation,
   whenApplicationPresented,
 } from "/runtime/state/semantic-state.js";
@@ -536,7 +534,12 @@ test("PendingTaskEvent from a child of a non-module declared widget holds its na
   host.innerHTML =
     '<lf-script-only id="script-w"><button type="button">Run</button></lf-script-only>';
   document.body.append(host);
-  drawDescriptors(stageWidgetDescriptors(host));
+  const staged = stageWidgetDescriptors(host);
+  const prior = applicationState.peek().document;
+  applicationState.captureDocument({
+    ...prior,
+    descriptors: new Map([...prior.descriptors, ...staged]),
+  });
   const button = host.querySelector("button");
   assert.ok(button);
   const { promise, resolve } = Promise.withResolvers();

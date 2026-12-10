@@ -1064,7 +1064,7 @@ function createApplication({
   setMounted({
     navigateToDatum: anchorTravel.navigateToDatum,
     openObligation,
-    nextObligation: ({ within, from }) => {
+    nextObligation: ({ within, from = null }) => {
       const region = elementNamed(readAtom, within, from);
       return region ? queueWalk.nextWithin({ within: region }) : Promise.resolve(false);
     },

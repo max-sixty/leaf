@@ -80,7 +80,6 @@ export type ExtractedScript = Readonly<{
 export type DrawOverrides = Readonly<{
   attrs?: Readonly<Record<string, string | boolean | null | undefined>>;
   children?: unknown;
-  key?: string;
 }>;
 
 /** Source in a component's props or a Mount's args, compared by reference (`sealed`). */
@@ -416,32 +415,44 @@ const indexParents = new WeakMap<
   ReadonlyMap<string, unknown>,
   ReadonlyMap<SourceElement, SourceElement>
 >();
+const indexKeys = new WeakMap<
+  ReadonlyMap<string, unknown>,
+  ReadonlyMap<string, SourceElement>
+>();
 
 /** Index every authored element carrying an `id` in `nodes` (skipping `<template>` and
  *  opaque custom-element interiors) and record each element's parent `SourceElement`
- *  for O(depth) ancestor walks without extra tree scans. */
+ *  and stable Seat key (`node.key`) for O(1) lookups without extra tree scans. */
 export function indexSourceById(
   nodes: readonly SourceNode[],
 ): Map<string, SourceElement> {
   const map = new Map<string, SourceElement>();
   const parents = new Map<SourceElement, SourceElement>();
+  const byKey = new Map<string, SourceElement>();
   const visit = (node: SourceElement, parent: SourceElement | null) => {
     if (parent) parents.set(node, parent);
     if (node.attrs.id) map.set(node.attrs.id, node);
+    byKey.set(node.key, node);
     if (node.tag === "template" || node.opaque) return;
     for (const child of node.children)
       if (typeof child !== "string") visit(child, node);
   };
   for (const node of nodes) if (typeof node !== "string") visit(node, null);
   indexParents.set(map, parents);
+  indexKeys.set(map, byKey);
   return map;
 }
 
 const NO_PARENTS: ReadonlyMap<SourceElement, SourceElement> = new Map();
+const NO_KEYS: ReadonlyMap<string, SourceElement> = new Map();
 
 export const sourceParentsOf = (
   index: ReadonlyMap<string, unknown>,
 ): ReadonlyMap<SourceElement, SourceElement> => indexParents.get(index) ?? NO_PARENTS;
+
+export const sourceKeysOf = (
+  index: ReadonlyMap<string, unknown>,
+): ReadonlyMap<string, SourceElement> => indexKeys.get(index) ?? NO_KEYS;
 
 /** Extract the plain text of a `content: data` element's direct `<pre>` child from
  *  `SourceElement` (matching `lib/data-body.ts`). */
@@ -614,7 +625,7 @@ const drawSourceNode = <Msg>(h: Html.H<Msg>, node: SourceNode): unknown =>
       : node
     : drawElement(h as Html.H<never>, node);
 
-/** Draw one `SourceElement` (with optional attribute/children/key overrides) or a
+/** Draw one `SourceElement` (with optional attribute/children overrides) or a
  *  `readonly SourceNode[]` list inside any Effect UI view. Non-whitespace bare strings
  *  get `<span data-lf-authored="text" style="display: contents">` so direct authored text
  *  placed beside widget-drawn text inside `<tag>` stays structurally authored and never
@@ -656,7 +667,7 @@ const drawElement = (
     return renderSeat(h, node, overrides);
   let element = h
     .el(node.tag)
-    .key(overrides?.key ?? node.key)
+    .key(node.key)
     .attrs(mergeSourceAttrs(node, overrides?.attrs))
     .prop("lfSourceNode" as never, node as never);
   if (node.shadow)

@@ -993,16 +993,17 @@ def test_a_settlement_reads_again_what_a_fresh_reading_would(browser, serve):
     expect(page.locator("#sug-a")).to_have_attribute("id", "sug-a")
     decide = """async ([id, outcome]) => {
       const { mounted } = await window.__lfCheckApi();
-      mounted().recordWidgetAction(document.getElementById(id), {
-        verb: "decide",
-        detail: { outcome },
-      });
+      mounted().recordWidgetAction(
+        { id, tag: "lf-suggestion", scope: { kind: "page" } },
+        { verb: "decide", detail: { outcome } },
+      );
     }"""
     take_back = """async (id) => {
       const { mounted } = await window.__lfCheckApi();
-      mounted().takeBackWidgetAction(document.getElementById(id), {
-        verb: "decide",
-      });
+      mounted().takeBackWidgetAction(
+        { id, tag: "lf-suggestion", scope: { kind: "page" } },
+        { verb: "decide" },
+      );
     }"""
     steps = [
         ("accept a", lambda: page.evaluate(decide, ["sug-a", "accept"])),

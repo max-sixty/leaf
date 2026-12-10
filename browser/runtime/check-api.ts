@@ -169,7 +169,6 @@ export { reveal, dragHeld } from "./dom/widget-elements.js";
 export { replyIsEditing } from "./records/thread/replies.js";
 export { THREAD, SAY_BOX } from "./records/thread/selectors.js";
 export { registerSampleCommand } from "./host/sample-child.js";
-export { readWidget } from "./records/pending/dispatch.js";
 export { replaySeat } from "./host/widget-seat.js";
 export { recordInteraction } from "./transport/interaction-log.js";
 export { bringBackSurfaceOf } from "./readings/off-flow.js";
@@ -187,23 +186,29 @@ export { leavesOffered } from "./host/live-leaves.js";
 // the page (`openThread`).
 export { mounted } from "./host/mounted.js";
 export { leafServices } from "./host/leaf-services.js";
+import { readAtom, type AtomRead } from "./base/state-atom.js";
 import { mounted } from "./host/mounted.js";
-import {
-  readWidget as readCapturedWidget,
-  type WidgetCommand,
-} from "./records/pending/dispatch.js";
-import {
-  descriptorStillMatches,
-  widgetDescriptor,
-} from "./records/widget-descriptors.js";
-import { immutable } from "./state/widget-reading.js";
-export const dispatchWidget = (owner: Element, command: WidgetCommand) => {
-  const descriptor = widgetDescriptor(owner);
+import type { WidgetCommand } from "./records/pending/dispatch.js";
+import { widgetDescriptorFor } from "./records/widget-descriptors.js";
+import { applicationState } from "./state/semantic-state.js";
+import { immutable, type WidgetReading } from "./state/widget-reading.js";
+
+/** Read a widget owner's current semantic reading by its authored `{ id, tag }`. */
+export function readWidget(owner: Element, get: AtomRead = readAtom): WidgetReading {
+  const descriptor = widgetDescriptorFor({ id: owner.id, tag: owner.localName });
   if (!descriptor)
     throw new Error(
       `leaf: <${owner.localName}>#${owner.id || "(missing id)"} has no captured widget descriptor`,
     );
-  if (!descriptorStillMatches(owner, descriptor)) return null;
+  return get(applicationState.selectWidget(descriptor).atom);
+}
+
+export const dispatchWidget = (owner: Element, command: WidgetCommand) => {
+  const descriptor = widgetDescriptorFor({ id: owner.id, tag: owner.localName });
+  if (!descriptor)
+    throw new Error(
+      `leaf: <${owner.localName}>#${owner.id || "(missing id)"} has no captured widget descriptor`,
+    );
   const delivery = mounted().dispatchWidget(descriptor, command);
-  return delivery ? immutable({ reading: readCapturedWidget(owner), delivery }) : null;
+  return delivery ? immutable({ reading: readWidget(owner), delivery }) : null;
 };

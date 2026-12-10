@@ -824,14 +824,15 @@ def test_page_owned_registry_and_widget_use_the_captured_controller(browser, ser
     drifted = page.evaluate(
         """() => {
           pageLocal.id = 'drifted-local';
-          const reading = readLocalWidget(pageLocal, localRead);
-          return {
-            available: reading.actions.choose.available,
-            undo: reading.actions.choose.undo.length,
-          };
+          try {
+            readLocalWidget(pageLocal, localRead);
+            return '';
+          } catch (error) {
+            return error.message;
+          }
         }"""
     )
-    assert drifted == {"available": False, "undo": 0}
+    assert "has no captured widget descriptor" in drifted
     page.evaluate("pageLocal.id = 'page-local'")
 
     undo = []

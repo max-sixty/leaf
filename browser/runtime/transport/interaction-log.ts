@@ -393,15 +393,16 @@ if (url !== null) {
   document.addEventListener("lf-command-invoked", (event) =>
     enqueue({ ...event.detail, type: "command" }),
   );
+  const HOUSEKEEPING_PATHS = new Set(["/api/news", "/api/user-view", "/api/pages"]);
   const observer = new window.PerformanceObserver((list) => {
     for (const resource of list.getEntries()) {
       if (!(resource instanceof PerformanceResourceTiming)) continue;
       if (resource.name.startsWith(url)) continue;
       const resourceUrl = new URL(resource.name);
-      // Freshness is transport housekeeping; failed reads are explained by the
-      // server diagnostic and the state read they prompt. Logging each look
-      // would turn its quiet clock into a second diagnostic request clock.
-      if (pagePath(resourceUrl.pathname) === "/api/news") continue;
+      // Freshness checks, neighbor-list updates, and view heartbeats are transport
+      // housekeeping; failures are explained by the server diagnostic. Logging each
+      // request would turn quiet clocks into a diagnostic feedback loop.
+      if (HOUSEKEEPING_PATHS.has(pagePath(resourceUrl.pathname))) continue;
       enqueue({
         type: "resource",
         path: pagePath(resourceUrl.pathname),

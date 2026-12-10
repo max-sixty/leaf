@@ -149,9 +149,9 @@ class PageEndpoint:
         self.body_unread = False
         # Set by a route whose successful answer is housekeeping rather than
         # interaction history, which `_record_response` leaves out of the trace: an
-        # attention check, which an untouched page makes four times a second, and a
-        # resource's bytes, which a document load asks for a few hundred times. A
-        # refusal or fault on either is still traced.
+        # attention check, which an untouched page makes four times a second, a
+        # resource's bytes, which a document load asks for a few hundred times, or a
+        # tab's own reports. A refusal or fault on any of these is still traced.
         self.housekeeping = False
         self.event_refusal_codes: list[str] | None = None
         # Set when the route names a child capability, including a revoked one.

@@ -537,7 +537,10 @@ type SeatBinding = Readonly<{
   hold: (complete: PromiseLike<unknown>) => void;
   holdCount: () => number;
   publishOutputs: (reports: readonly unknown[]) => void;
-  handleDrawn: (detail: Record<string, unknown>) => void;
+  handleDrawn: (
+    detail: Record<string, unknown>,
+    sent: DerivedExternal["primitiveSnapshots"],
+  ) => void;
 }>;
 
 type SeatHostService = {
@@ -558,7 +561,7 @@ class PublishOutputs extends Command.Service<PublishOutputs>()(
 ) {}
 
 class ProjectDrawn extends Command.Service<ProjectDrawn>()("leaf/SeatProjectDrawn", {
-  args: { detail: Schema.Any },
+  args: { detail: Schema.Any, sent: Schema.Any },
 }) {}
 
 const makeSeatLayer = () => {
@@ -599,12 +602,13 @@ const makeSeatLayer = () => {
         bound?.publishOutputs(reports);
       }),
     ),
-    ProjectDrawn.toLayer(({ detail }) =>
+    ProjectDrawn.toLayer(({ detail, sent }) =>
       Effect.sync(() => {
         bound?.handleDrawn(
           detail && typeof detail === "object"
             ? (detail as Record<string, unknown>)
             : {},
+          sent as DerivedExternal["primitiveSnapshots"],
         );
       }),
     ),
@@ -878,8 +882,14 @@ const SeatHostMount = Mount.makeStream(
           });
         };
 
-        const handleDrawn = (detail: Record<string, unknown>) => {
+        const handleDrawn = (
+          detail: Record<string, unknown>,
+          sent: DerivedExternal["primitiveSnapshots"],
+        ) => {
           if (disposed || !hasInputs) return;
+          // The widget can report a draw of the inputs this commit gave it before the
+          // post-commit `changes` stream below has recorded them.
+          recordPrimitives(sentPrimitives, sent);
           try {
             projectDrawn(activeHost, detail, currentExt.boundInputs, sentPrimitives);
           } catch (error) {
@@ -1222,7 +1232,10 @@ const SeatRoot = Html.component({
         return $;
       return $.evolve({ rendered: () => true });
     },
-    Drawn: ($, { detail }) => $.run(ProjectDrawn.make({ detail })),
+    Drawn: ($, { detail }) =>
+      $.run(
+        ProjectDrawn.make({ detail, sent: $.reads.external.primitiveSnapshots }),
+      ),
     SoftFailed: ($, { box }) =>
       $.evolve({ softFailure: () => ({ box, ext: $.reads.external }) }),
     Replay: ($) => $.evolve({ replay: (n) => n + 1 }),

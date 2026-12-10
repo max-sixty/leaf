@@ -544,6 +544,9 @@ function projectDrawn(
 
 
 
+
+
+
 class SeatHost extends Context.Service                           ()("leaf/SeatHost") {}
 
 class SettleBox extends Command.Service           ()("leaf/SeatSettle", {
@@ -558,7 +561,7 @@ class PublishOutputs extends Command.Service                ()(
 ) {}
 
 class ProjectDrawn extends Command.Service              ()("leaf/SeatProjectDrawn", {
-  args: { detail: Schema.Any },
+  args: { detail: Schema.Any, sent: Schema.Any },
 }) {}
 
 const makeSeatLayer = () => {
@@ -599,12 +602,13 @@ const makeSeatLayer = () => {
         bound?.publishOutputs(reports);
       }),
     ),
-    ProjectDrawn.toLayer(({ detail }) =>
+    ProjectDrawn.toLayer(({ detail, sent }) =>
       Effect.sync(() => {
         bound?.handleDrawn(
           detail && typeof detail === "object"
             ? (detail                           )
             : {},
+          sent                                         ,
         );
       }),
     ),
@@ -878,8 +882,14 @@ const SeatHostMount = Mount.makeStream(
           });
         };
 
-        const handleDrawn = (detail                         ) => {
+        const handleDrawn = (
+          detail                         ,
+          sent                                       ,
+        ) => {
           if (disposed || !hasInputs) return;
+          // The widget can report a draw of the inputs this commit gave it before the
+          // post-commit `changes` stream below has recorded them.
+          recordPrimitives(sentPrimitives, sent);
           try {
             projectDrawn(activeHost, detail, currentExt.boundInputs, sentPrimitives);
           } catch (error) {
@@ -1222,7 +1232,10 @@ const SeatRoot = Html.component({
         return $;
       return $.evolve({ rendered: () => true });
     },
-    Drawn: ($, { detail }) => $.run(ProjectDrawn.make({ detail })),
+    Drawn: ($, { detail }) =>
+      $.run(
+        ProjectDrawn.make({ detail, sent: $.reads.external.primitiveSnapshots }),
+      ),
     SoftFailed: ($, { box }) =>
       $.evolve({ softFailure: () => ({ box, ext: $.reads.external }) }),
     Replay: ($) => $.evolve({ replay: (n) => n + 1 }),

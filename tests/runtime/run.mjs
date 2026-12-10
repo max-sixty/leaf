@@ -1,7 +1,21 @@
 /* `pnpm run test:runtime [file …]`: the runtime test files named, under Node in the
-   world `dom.mjs` builds, or every one in tests/runtime/ where none is named. */
+   world `dom.mjs` builds, or every one in tests/runtime/ where none is named.
+
+   The tests load each module's `.ts` source, so a compiled `.js` that a hand edit made
+   differ from its `.ts` would go untested while the page ran it. Before testing, this
+   compiles stale outputs and refuses a hand-edited one, as pytest and `leaf-dev` do
+   (`build/typescript.mjs`, `--ensure`). */
 import { spawnSync } from "node:child_process";
 import process from "node:process";
+
+import { ensureTypescriptOutputs } from "../../build/typescript.mjs";
+
+try {
+  await ensureTypescriptOutputs();
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
 
 const named = process.argv.slice(2).filter((argument) => argument !== "--");
 const { status } = spawnSync(

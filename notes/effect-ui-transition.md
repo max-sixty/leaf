@@ -334,26 +334,24 @@ later port joins it.
   authored scrollers and bounded blocks marked in HTML.
 
 - **Scroll reach (`dom/reach.ts`) and DOM-anchored `bound.host` services
-  (`host/widget-seat.ts`, `host/leaf-services.ts`)**: `dom/reach.ts` writes a lent
-  `tabindex` and scroll continuation marks onto Effect-owned `.lf-scroll` /
-  `[data-lf-scroll]` nodes, finding them with `watchArrivals`. Leaf's browser floor is
-  Chrome 132 (the maintainer's call), whose keyboard-focusable scrollers reach a scroll
-  area without a lent stop, as Firefox's do (Safari has none), so delete the stop
-  `reach.ts` lends a box for overflowing and state the floor in its header. The stops
-  `claimReachStop` gives regardless of overflow stay: a zoomable image's
-  (`records/media.ts`, so Enter opens the viewer) and an authored code block's
-  (`records/code-copy.ts`), as does the `tabindex="-1"` `dom/focus.ts` lends an arrival
-  (`wearsLentStop`). Whatever writing to drawn nodes remains, such as the continuation
-  marks and those claimed stops, moves for authored nodes into a `Mount` attached by
-  node fact in `drawElement` (as `CodeBlock` and `DeclaredShadow` do); scrollers a
-  widget draws in its own view (`lf-board`'s `.lf-board-scroll`, the file editor's) keep
-  shared discovery while `data-lf-scroll` is how a package declares a scroll box
-  (`skills/leaf/references/extending-leaf.md`), so no widget repeats the wiring.
-  `makeSeatLayer`'s `bound.host` remains for DOM-anchored services (`ComposeThread`,
-  datum-targeted `ThreadAction`, message-scoped `Navigate`, and
-  `Navigate({ obligation })`'s `within` check); replace the `let bound` cell with a `Deferred` completed by
-  `SeatHostMount` or retire host anchoring alongside placement and composition. _Keep:_
-  keyboard reach to every scroll area, zoomable image and authored code block; value
+  (`host/widget-seat.ts`, `host/leaf-services.ts`)**: `dom/reach.ts` writes scroll
+  continuation marks (`data-lf-more-*`) and sticky-header slots (`data-lf-scrolls`) onto
+  drawn `.lf-scroll` / `[data-lf-scroll]` nodes, finding them with `watchArrivals`. It
+  lends no tab stop for overflow, since Leaf's Chrome 132 floor makes scrollers
+  keyboard-focusable natively (`notes/browser-support.md` records Safari's gap).
+  `dom/focus.ts`'s `claimReachStop` still writes a `tabindex` onto a zoomable image
+  (`records/media.ts`, so Enter opens the viewer) and an authored code block
+  (`records/code-copy.ts`). Those claimed stops, the marks and the slots move for
+  authored nodes into a `Mount` attached by node fact in `drawElement` (as `CodeBlock`
+  and `DeclaredShadow` do); scrollers a widget draws in its own view (`lf-board`'s
+  `.lf-board-scroll`, the file editor's) keep shared discovery while `data-lf-scroll` is
+  how a package declares a scroll box (`skills/leaf/references/extending-leaf.md`), so
+  no widget repeats the wiring. `makeSeatLayer`'s `bound.host` remains for DOM-anchored
+  services (`ComposeThread`, datum-targeted `ThreadAction`, message-scoped `Navigate`,
+  and `Navigate({ obligation })`'s `within` check); replace the `let bound` cell with a
+  `Deferred` completed by `SeatHostMount` or retire host anchoring alongside placement
+  and composition. _Keep:_ keyboard reach to every scroll area (natively under the
+  Chrome 132 floor), zoomable image and authored code block; value
   provenance keyed by scoped id across keyed revisions, readings that anchor on words a
   widget drew, and author or third-party DOM mutations (`readings/passages.ts`,
   `margin-layout.ts`).

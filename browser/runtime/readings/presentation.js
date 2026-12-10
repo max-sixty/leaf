@@ -284,9 +284,9 @@ export function pageReadiness(
 // exists only to replace a provisional startup reading synchronously.
 export const PRESENTATION = "lf-presentation";
 
-// Notify page-interface listeners over the current DOM after initial upgrade and after
-// each in-place revision.
+// Tell page scripts and widgets that Leaf has drawn the page, after startup and after
+// each in-place revision, so they can bind to the new DOM.
 const PAGE_INTERFACE = "lf-page-interface";
-export function settlePageInterface() {
+export function announcePageInterface() {
   document.dispatchEvent(new Event(PAGE_INTERFACE));
 }

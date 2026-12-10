@@ -359,9 +359,7 @@ const quickShortcutsWritable = Atom.writable(
   },
 ).pipe(Atom.keepAlive);
 export const quickShortcutsAtom                     = quickShortcutsWritable;
-export const quickShortcuts = (get           = readAtom) => get(quickShortcutsAtom);
 export const setQuickShortcuts = (on         ) => {
-  if (documentRuntime.registry.get(quickShortcutsAtom) === on) return;
   documentRuntime.registry.set(quickShortcutsWritable, on);
 };
 export const isCharacterBinding = (binding        ) => {
@@ -381,9 +379,9 @@ export function characterBindingOf(ev               )                {
   return ev.key;
 }
 export const bindingEnabled = (binding        ) =>
-  bindingEnabledFor(binding, quickShortcuts());
+  bindingEnabledFor(binding, readAtom(quickShortcutsAtom));
 export const bindings = (get          , row         ) => {
-  const quick = quickShortcuts(get);
+  const quick = get(quickShortcutsAtom);
   return declaredBindings(get, row).filter((binding) =>
     bindingEnabledFor(binding, quick),
   );

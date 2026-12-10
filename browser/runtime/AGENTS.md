@@ -83,27 +83,25 @@ refused send's words. It never changes where a workflow stands, even as time pas
 apart from that `awaits` until the server's reading arrives, and on a refusal the
 browser returns to the server's state.
 
-A value only one component reads and writes lives in that component's `model`, keyed so
-it resets when its owner changes, as the menu's head keeps the line counts it first
-measured (`MenuStatus`, `panel/menu-view.ts`). Shared runtime state lives in an Effect
-Atom or derived atom (`Atom.map`, `Atom.family`), read inside the component or atom
-that uses it rather than sampled imperatively outside a tree. Code that changes shared
-state publishes the state or updates the atom and calls no renderer. A gesture that
-moves or measures the user after the update commits returns a post-commit `HtmlCommand`
-(`focus`, `scrollIntoView`, `measure`) rather than waiting on a presentation promise.
-Older imperative sites that still read through `readAtom` or wait on presentation
-promises are tracked for retirement in `../../notes/effect-ui-transition.md`. A fact
-the browser holds, such as the selection or a field's caret, stays in the DOM rather
-than in an atom.
+A value only one component reads and writes lives in that component's `model`, drawn
+under a key that changes when the value should reset, as the menu's head keeps the line
+counts it first measured (`MenuStatus`, `panel/menu-view.ts`). A value several components
+or owners read is a selection of `applicationState` (`selectPart`) or an Effect Atom, and
+a value derived from those is an atom that reads them through `get` (`Atom.make((get) =>
+…)`, with `Atom.family` for one atom per key). Read such a value inside the component or
+atom that draws or derives from it; `readAtom`, a one-time read outside both, stays only
+in owners that `../../notes/effect-ui-transition.md` retires. Code that changes such a
+value publishes the state or sets the atom and calls no renderer, and work that needs the
+DOM the change leads to runs in a component as `../AGENTS.md`, "Renderers", says.
 
 Focus, scroll position, selection, open disclosures, a drag and layout stay out of the
-log and live on their DOM node, so code that replaces a node carries them to its
-replacement by the key the replacement uses. A revision draws its source in the
-page's tree, which keeps each node whose key the revision keeps (`records/leaf-root.js`),
-and `records/carry.js` carries what an element with an authored id holds where the
-revision replaces the element. Delay the revision
-only for a gesture in progress that has no value to carry, such as an open composer
-(`features/version.js`).
+log and out of atoms and live on their DOM node; a reading that follows one reads its
+invalidation through `get` (`base/state-atom.ts`, "Invalidations"). Code that replaces a
+node carries them to its replacement by the key the replacement uses. A revision draws
+its source in the page's tree, which keeps each node whose key the revision keeps
+(`records/leaf-root.js`), and `records/carry.js` carries what an element with an authored
+id holds where the revision replaces the element. Delay the revision only for a gesture
+in progress that has no value to carry, such as an open composer (`features/version.js`).
 
 State kept for one press, open view or connection lives in one record that starts and
 ends with it (`pressRecords` in `dom/press.js` for a press), one record per phase where
@@ -146,12 +144,6 @@ path. Code outside the page waits on `pageReadiness`, through `wait_until_ready`
 Python, rather than combining the readiness stamps itself.
 
 ## Working on the runtime
-
-Effect UI commits a state change on a microtask. A component subscribes directly to the
-atoms or narrow derived selections it renders, and any post-commit DOM work (focus,
-scrolling, measurement) runs from an `HtmlCommand` or a `Mount` on the element that
-owns it (`../../notes/effect-ui-transition.md` lists older callers still waiting on
-`afterDraw` or presentation promises).
 
 A runtime or bundled widget module is TypeScript (`../../build/AGENTS.md` says how one
 is compiled and served). Checks:

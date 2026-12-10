@@ -171,7 +171,7 @@ export type CommandRoute = Command & {
 export type Scope = Omit<DeclaredScope, "rows"> & {
   rows: readonly Command[];
   /** Handles an unclaimed character binding when no command matched or is pending
-   * (`dispatchKey`, only when `!waiting && quickShortcuts()`). Respects `scope.claims`,
+   * (`dispatchKey`, only when `!waiting && readAtom(quickShortcutsAtom)`). Respects `scope.claims`,
    * and consumes repeated keydowns for matching claims. */
   onMiss?: ((binding: string) => void) | undefined;
 };
@@ -359,9 +359,7 @@ const quickShortcutsWritable = Atom.writable(
   },
 ).pipe(Atom.keepAlive);
 export const quickShortcutsAtom: Atom.Atom<boolean> = quickShortcutsWritable;
-export const quickShortcuts = (get: AtomRead = readAtom) => get(quickShortcutsAtom);
 export const setQuickShortcuts = (on: boolean) => {
-  if (documentRuntime.registry.get(quickShortcutsAtom) === on) return;
   documentRuntime.registry.set(quickShortcutsWritable, on);
 };
 export const isCharacterBinding = (binding: string) => {
@@ -381,9 +379,9 @@ export function characterBindingOf(ev: KeyboardEvent): string | null {
   return ev.key;
 }
 export const bindingEnabled = (binding: string) =>
-  bindingEnabledFor(binding, quickShortcuts());
+  bindingEnabledFor(binding, readAtom(quickShortcutsAtom));
 export const bindings = (get: AtomRead, row: Command) => {
-  const quick = quickShortcuts(get);
+  const quick = get(quickShortcutsAtom);
   return declaredBindings(get, row).filter((binding) =>
     bindingEnabledFor(binding, quick),
   );

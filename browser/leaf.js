@@ -40,7 +40,7 @@ import {
   whenArrived,
   arrivalsOutstanding,
   pageReadiness,
-  settlePageInterface,
+  announcePageInterface,
   afterPresentation,
   deferredArrival,
   PRESENTATION,
@@ -486,7 +486,7 @@ async function boot() {
       items.buildBulkAnswers();
       repaint();
     }
-    settlePageInterface();
+    announcePageInterface();
     landFragment();
     // Comments name the shown document, not the private history still loading. Its
     // widgets and words are now settled; prepare the anchor-dependent chrome before

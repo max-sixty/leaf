@@ -125,9 +125,6 @@ export const registerWidgetMeta = (tag        , meta            )       => {
   documentRuntime.registry.set(widgetMetaAtoms(tag), Object.freeze({ ...meta }));
 };
 
-export const widgetMeta = (tag        )                         =>
-  documentRuntime.registry.get(widgetMetaAtoms(tag));
-
 // Canonical SourceElement index per scope as stable `Atom.family` atoms (`page` and
 // each active thread message) so adding or retiring one message never invalidates
 // readers in unrelated scopes. Ownership tokens prevent stale retirement from clearing

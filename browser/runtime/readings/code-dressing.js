@@ -14,20 +14,3 @@ export const dressCode = (root                                       ) => {
   boxLines(root);
   return Promise.all([highlightBlocks(root), typesetFormulas(root)]).then(() => {});
 };
-
-const activeBlocks = new Set               ();
-
-/** Dress an `AuthoredTree` `CodeBlock` and track it so boot installation awaits its
- *  completion without running a second whole-document `dressCode` pass. */
-export const dressCodeBlock = (element         )                => {
-  const work = dressCode(element).finally(() => {
-    activeBlocks.delete(work);
-  });
-  activeBlocks.add(work);
-  return work;
-};
-
-/** Wait until every in-flight `CodeBlock` dressing pass has settled. */
-export const whenCodeBlocksDressed = async ()                => {
-  while (activeBlocks.size > 0) await Promise.all([...activeBlocks]);
-};

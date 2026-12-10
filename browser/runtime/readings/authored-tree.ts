@@ -41,11 +41,12 @@ import {
 import { isMediaOnlySource, opensElsewhere } from "../base/links.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { Contents, strictRef } from "../lib/effect-helpers.js";
+import { PendingTaskEvent } from "../lib/pending-task.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
 import { PAGE_OUTPUT_SCOPE, type OutputScope } from "../state/widget-output.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
 import { computeDeclaredMarks, type MarkableElement } from "./declared-marks.js";
-import { dressCodeBlock } from "./code-dressing.js";
+import { dressCode } from "./code-dressing.js";
 import { mountRoot } from "./effect-root.js";
 
 export type DeclaredShadowSpec = Readonly<{
@@ -535,16 +536,21 @@ export const seatFocusSubscription = (
 
 // ---------- Mounts for atomic markup, declarative shadows, and opaque custom elements ----------
 
+const dressBlock = (element: Element) => {
+  element.dispatchEvent(new PendingTaskEvent(dressCode(element)));
+};
+
 /** Dresses an atomic code, math, or rendered Markdown block (line boxing, syntax
  *  highlighting, formula typesetting) on mount and whenever a live revision changes its
- *  markup, leaving unchanged blocks untouched. */
+ *  markup, leaving unchanged blocks untouched. Dispatches `pending-task` so existing
+ *  presentation readiness awaits completion on boot and revisions alike. */
 const CodeBlock = Mount.make(
   "leaf/CodeBlock",
   { args: { markup: Schema.String } },
   (element: Element, _args, changes) =>
-    Stream.runForEach(changes, () =>
-      Effect.sync(() => void dressCodeBlock(element)),
-    ).pipe(Effect.as(Component.noop)),
+    Stream.runForEach(changes, () => Effect.sync(() => dressBlock(element))).pipe(
+      Effect.as(Component.noop),
+    ),
 );
 
 /** Attaches a declared shadow root (`<template shadowrootmode>`) directly to its host
@@ -590,7 +596,7 @@ const OpaqueMount = Mount.make(
     Effect.sync(() => {
       if (args.markup) {
         element.setHTMLUnsafe(args.markup);
-        void dressCodeBlock(element);
+        dressBlock(element);
       }
       return Component.noop;
     }),

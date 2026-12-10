@@ -3770,3 +3770,55 @@ test("Seat supplies widgetProps.exhibit and updates it when a revision moves a w
     mountedTree.close();
   }
 });
+
+test("rebuilding a Seat layer on the same key drops prior open holds and presents", async () => {
+  const Held = Html.component({
+    name: "HeldOnAttr",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    subscriptions: ({ props }) =>
+      Object.hasOwn(props.attrs ?? {}, "data-hold")
+        ? [HoldPresentation("still-loading")]
+        : [],
+    view: (h) => h.span.class("face").children(h.props.id),
+  });
+  const tag = registerWidget(`lf-held-rebuild-${++tags}`, Held);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const makeNode = (id, hold) => ({
+    tag,
+    key: "shared-seat-key",
+    attrs: hold ? { id, "data-hold": "" } : { id },
+    children: [],
+  });
+  const tree = mountTree(host, [makeNode("held-before", true)]);
+  try {
+    await settled();
+    const before = host.querySelector(tag);
+    assert.equal(before?.hasAttribute("data-lf-rendered"), false);
+    assert.equal(
+      readApplicationPresentation().pending.includes("widget:held-before:render"),
+      true,
+    );
+
+    // Renaming `id` while preserving the Seat's key rebuilds `SeatedRoot`'s layer
+    // without resetting `SeatRoot`'s Model; the rebuilt Seat must not inherit the old hold.
+    tree.revise([makeNode("held-after", false)]);
+    await whenApplicationPresented();
+    await settled();
+    const after = host.querySelector(tag);
+    assert.equal(after?.id, "held-after");
+    assert.equal(after?.hasAttribute("data-lf-rendered"), true);
+    assert.equal(
+      readApplicationPresentation().pending.includes("widget:held-after:render"),
+      false,
+    );
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});

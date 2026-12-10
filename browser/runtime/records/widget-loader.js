@@ -5,7 +5,7 @@ import { reachScrollers } from "../dom/reach.js";
 import { watchRootHeaders } from "../dom/root-headers.js";
 import { loadShadowRules } from "../dom/shadow.js";
 
-import { dressCode, whenCodeBlocksDressed } from "../readings/code-dressing.js";
+import { dressCode } from "../readings/code-dressing.js";
 import { afterDraw } from "../readings/effect-root.js";
 import {
   wrapSeatedBox,
@@ -19,7 +19,6 @@ import {
 import { adoptRegistry, registry } from "../state/registry.js";
 import {
   applicationState,
-  attachApplicationPresentation,
   readApplication,
   whenApplicationPresented,
 } from "../state/semantic-state.js";
@@ -128,7 +127,8 @@ export async function mountInitialDocument(captured               ) {
 }
 
 /** Wait for rendered `Seat`s to commit or fail, run authored `<script>`s sequentially in
- *  `<head>`, attach native watchers, dress code blocks, and open scrollers. */
+ *  `<head>`, attach native watchers, dress any script-inserted code blocks, and open
+ *  scrollers. */
 export async function upgradeWidgets({
   initialDocument,
   buildReactionBar,
@@ -145,28 +145,19 @@ export async function upgradeWidgets({
     await runHeadScripts(initialDocument.scripts);
     afterScripts?.();
   }
-  const presentation = attachApplicationPresentation("document:installation");
-  try {
-    const scope = document.body;
-    watchNativeContent();
-    watchQuietWords();
-    watchCodeBlocks();
-    watchHeadingLinks();
-    watchMediaImages();
-    watchRootHeaders();
-    const presenting = presentation.present();
-    // Authored `<pre>`, `<code class="language-math">`, and Markdown blocks dress once via
-    // `CodeBlock` mounts; only authored `<script>`s can insert undressed blocks outside the tree.
-    presenting.resolve(
-      initialDocument.scripts.length
-        ? Promise.all([whenCodeBlocksDressed(), dressCode(scope)]).then(() => {})
-        : whenCodeBlocksDressed(),
-    );
-    await presenting.ready;
-    await whenApplicationPresented();
-    reachScrollers(scope);
-  } finally {
-    presentation.disconnect();
-  }
+  const scope = document.body;
+  watchNativeContent();
+  watchQuietWords();
+  watchCodeBlocks();
+  watchHeadingLinks();
+  watchMediaImages();
+  watchRootHeaders();
+  // Authored `<pre>`, `<code class="language-math">`, and opaque custom elements dress
+  // via `CodeBlock` / `OpaqueMount` and report completion through `pending-task` (awaited
+  // by `whenApplicationPresented`); only authored `<script>`s can insert undressed blocks
+  // outside `AuthoredTree`.
+  if (initialDocument.scripts.length) await dressCode(scope);
+  await whenApplicationPresented();
+  reachScrollers(scope);
   return true;
 }

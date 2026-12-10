@@ -564,6 +564,11 @@ test("PendingTaskEvent from a child of a non-module declared widget holds its na
 test("CodeBlock Mount dresses <pre> on initial mount, new revisions, and markup changes while preserving unchanged blocks", async () => {
   const host = document.createElement("div");
   document.body.append(host);
+  const pendingTargets = [];
+  const onPending = (event) => {
+    if (event.target instanceof Element) pendingTargets.push(event.target.id);
+  };
+  host.addEventListener("pending-task", onPending);
   const initial = parseNodes(
     '<pre id="kept" style="--lf-code-block: 1"><code>one\n  two\n</code></pre>' +
       '<pre id="rewritten" style="--lf-code-block: 1"><code>alpha\n  beta\n</code></pre>',
@@ -571,12 +576,16 @@ test("CodeBlock Mount dresses <pre> on initial mount, new revisions, and markup 
   const tree = mountTree(host, initial);
   try {
     await settled();
+    await whenApplicationPresented();
+    assert.deepEqual(pendingTargets, ["kept", "rewritten"]);
     const keptLine = host.querySelector("#kept [data-lf-pre-line]");
     assert.ok(keptLine, "initial mount boxes lines without a global callback");
     assert.equal(host.querySelectorAll("#rewritten [data-lf-pre-line]").length, 2);
 
     // Revising #rewritten, adding #added, and changing only an attribute on #kept
-    // keeps #kept's boxed nodes intact while boxing #rewritten and #added.
+    // keeps #kept's boxed nodes intact while boxing #rewritten and #added and
+    // reporting only changed blocks via pending-task.
+    pendingTargets.length = 0;
     const revised = reviseSource(
       initial,
       parseNodes(
@@ -588,6 +597,8 @@ test("CodeBlock Mount dresses <pre> on initial mount, new revisions, and markup 
     );
     tree.revise(revised);
     await settled();
+    await whenApplicationPresented();
+    assert.deepEqual(pendingTargets, ["rewritten", "added"]);
     assert.equal(
       host.querySelector("#kept [data-lf-pre-line]"),
       keptLine,
@@ -601,26 +612,34 @@ test("CodeBlock Mount dresses <pre> on initial mount, new revisions, and markup 
     );
     assert.equal(host.querySelectorAll("#added [data-lf-pre-line]").length, 2);
   } finally {
+    host.removeEventListener("pending-task", onPending);
     tree.close();
     host.remove();
   }
 });
 
-test("OpaqueMount dresses code blocks inside undeclared custom elements on mount", async () => {
-  const { whenCodeBlocksDressed } = await import("/runtime/readings/code-dressing.js");
+test("OpaqueMount dresses code blocks inside undeclared custom elements and reports completion via pending-task", async () => {
   const host = document.createElement("div");
   document.body.append(host);
+  const pendingTargets = [];
+  const onPending = (event) => {
+    if (event.target instanceof Element) pendingTargets.push(event.target.localName);
+  };
+  host.addEventListener("pending-task", onPending);
   const tree = mountTree(
     host,
     parseNodes(
-      '<x-callout><pre style="--lf-code-block: 1"><code>first\n  second\n</code></pre></x-callout>',
+      '<x-callout><pre style="--lf-code-block: 1"><code class="language-json">{"a": 1}\n</code></pre></x-callout>',
     ),
   );
   try {
     await settled();
-    await whenCodeBlocksDressed();
-    assert.equal(host.querySelectorAll("x-callout [data-lf-pre-line]").length, 2);
+    assert.deepEqual(pendingTargets, ["x-callout"]);
+    await whenApplicationPresented();
+    assert.equal(host.querySelectorAll("x-callout [data-lf-pre-line]").length, 1);
+    assert.ok(host.querySelector("x-callout [data-lf-syn]"));
   } finally {
+    host.removeEventListener("pending-task", onPending);
     tree.close();
     host.remove();
   }

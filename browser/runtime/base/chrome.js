@@ -11,6 +11,9 @@
 // lf-* ancestor as "inside a widget", and the runtime's layer is inside none.
 export const chromeRoot = document.createElement("div");
 chromeRoot.className = "lf-chrome";
+// Proof: it rides inside the chrome root the document's root draws (document-root.ts),
+// taking no box of its own, so its children stand where they stood.
+chromeRoot.style.display = "contents";
 
 // The foreground: the floating panel, the hint layers and the chrome's own dialogs and
 // popovers, over the margin's rows. A plain box, which the accessibility tree exposes

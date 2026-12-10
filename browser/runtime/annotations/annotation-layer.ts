@@ -35,7 +35,6 @@
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { tabStore } from "../state/tab-store.js";
-import { chromeRoot } from "../base/chrome.js";
 import { notice } from "../transport/notifications.js";
 
 import { ANNOTATIONS_KEY } from "../state/restore-state.js";
@@ -46,8 +45,8 @@ const hidden = createStateAtom(false);
 export const annotationsHiddenAtom = hidden.atom;
 export const annotationsHidden = hidden.peek;
 
+// Proof: the document's root draws the fact on the chrome's root (document-root.js).
 documentRuntime.registry.subscribe(hidden.atom, (on) => {
-  chromeRoot.toggleAttribute("data-lf-annotations-hidden", on);
   tabStore.set(ANNOTATIONS_KEY, on ? "hidden" : null);
 });
 

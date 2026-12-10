@@ -60,6 +60,7 @@ import { counted } from "../lib/words.js";
 import { afterDraw } from "../readings/effect-root.js";
 import { extractExecutableScripts } from "../readings/authored-tree.js";
 import {
+  pageBodyAttributesAtom,
   pageSourceAtom,
   readPageSource,
   sourceParentsOf,
@@ -191,10 +192,15 @@ function captureInitialDocument() {
     }
     source.append(inert.importNode(fragment, true));
   }
+  // The body the document's root draws wears what the author wrote on this one
+  // (document-root.js).
+  documentRuntime.registry.set(
+    pageBodyAttributesAtom,
+    Object.freeze(Object.fromEntries(authoredAttributes(source))),
+  );
   return {
     authoredHeadNodes: new Set([...document.head.children].filter(versionedHeadNode)),
     authoredHtmlAttributes: authoredAttributes(document.documentElement),
-    authoredBodyAttributes: authoredAttributes(source),
     source,
     fragment,
     template: tpl,
@@ -723,7 +729,6 @@ export function createVersionController({
   let {
     authoredHeadNodes,
     authoredHtmlAttributes,
-    authoredBodyAttributes,
     source: authoredSource,
   } = initialDocument;
   // The delivery root removed when comparing this revision with the next.
@@ -860,11 +865,6 @@ export function createVersionController({
           doc.documentElement,
           authoredHtmlAttributes,
         );
-        authoredBodyAttributes = replaceAuthoredAttributes(
-          document.body,
-          source,
-          authoredBodyAttributes,
-        );
         keeps(
           document.documentElement,
           "data-lf-layout",
@@ -874,6 +874,10 @@ export function createVersionController({
         const region = attachApplicationPresentation("document:revision");
         try {
           const ticket = region.present();
+          documentRuntime.registry.set(
+            pageBodyAttributesAtom,
+            Object.freeze(Object.fromEntries(authoredAttributes(source))),
+          );
           documentRuntime.registry.set(pageSourceAtom, plan.nodes);
           await afterDraw(() => {});
           ticket.resolve(undefined);

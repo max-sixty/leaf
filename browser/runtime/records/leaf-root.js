@@ -18,7 +18,6 @@ import { documentRuntime } from "../base/effect-runtime.js";
 import { readAtom } from "../base/state-atom.js";
 import {
   freshKey,
-  mountPageTree,
   walkSource,
 
 } from "../readings/authored-tree.js";
@@ -42,7 +41,6 @@ import { holdRendering } from "../base/rendering.js";
 import { renderMarkdown } from "../lib/markdown.js";
 import { dataBody } from "../lib/data-body.js";
 import { pageLinks } from "./page-markdown.js";
-import { reloadAt } from "./history.js";
 
 // ---------- logical URL recovery & source construction ----------
 
@@ -538,10 +536,9 @@ export function retains(
 
 // ---------- the page root ----------
 
-/** Mount the single `AuthoredTree` directly into `document.body` from `nodes`. */
+/** Give the document's root (document-root.ts) the page's first `nodes` to draw. */
 export function mountPage(nodes                       ) {
   documentRuntime.registry.set(pageSourceAtom, nodes);
-  mountPageTree(document.body, () => reloadAt(new URL(location.href)));
 }
 
 /** The tree a revision to `nextNodes` draws, and whether drawing it keeps an element the

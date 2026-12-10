@@ -650,11 +650,6 @@ const mountAuthoredRoot = (
   return () => void Effect.runFork(Scope.close(scope, Exit.void));
 };
 
-/** Mount the live page `AuthoredTree` directly as `container`'s children. */
-export function mountPageTree(container: Element, failed: (cause: unknown) => void) {
-  mountAuthoredRoot(container, "page", failed);
-}
-
 let trees = 0;
 
 /** Mount an isolated `AuthoredTree` drawing `nodes` directly as `container`'s children. */

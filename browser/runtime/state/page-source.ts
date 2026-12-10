@@ -101,6 +101,12 @@ export const treeSourceAtom = Atom.family((tree: string) => {
 
 export const pageSourceAtom = treeSourceAtom("page");
 
+/** The attributes the author wrote on `<body>`, which the document's root draws on the
+ *  body it draws (`document-root.ts`). */
+export const pageBodyAttributesAtom = Atom.make<Readonly<Record<string, string>>>(
+  Object.freeze({}),
+).pipe(Atom.keepAlive);
+
 /** Active `"page"` `SourceElement` index map derived directly from `pageSourceAtom`. */
 export const pageSourceIndexAtom: Atom.Atom<ReadonlyMap<string, SourceElement>> =
   Atom.map(pageSourceAtom, indexSourceById).pipe(Atom.keepAlive);

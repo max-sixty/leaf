@@ -2041,13 +2041,13 @@ def reported_browser_errors(page, *expected):
     def complete(errors):
         return len(errors) == len(expected) and all(map(is_problem, errors, expected))
 
-    _await_browser_errors(page, complete)
+    await_browser_errors(page, complete)
     errors = take_browser_errors(page)
     assert complete(errors), shown(errors)
     return errors
 
 
-def _await_browser_errors(page, arrived):
+def await_browser_errors(page, arrived):
     """Pump the driver until `arrived(page.lf_errors)` holds or the served deadline
     passes, leaving the list for the caller to read. A closed page sends nothing more."""
     deadline = time.monotonic() + render_checks_model.SERVED_TIMEOUT_MS / 1000
@@ -2068,7 +2068,7 @@ def consume_browser_errors(page, *expected):
     the moment the drawing shows (`reported_browser_errors` says why the wait is a
     Playwright call)."""
     assert expected, "expected browser problems cannot be empty"
-    _await_browser_errors(page, bool)
+    await_browser_errors(page, bool)
     errors = take_browser_errors(page)
     assert errors and all(
         any(is_problem(error, wanted) for wanted in expected) for error in errors

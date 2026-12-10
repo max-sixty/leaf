@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { ShowHeld } from "/runtime/effect-widget.js";
 import "./boot.mjs";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "/runtime/readings/effect-root.js";
@@ -41,9 +40,8 @@ test("the worktree keeps the snapshot it can show while new evidence is held", (
     assert.equal(s.model.value, value);
     assert.equal(s.model.pending, true);
 
-    s.send({ _tag: "ShowLatest" })
-      .expectExact(ShowHeld.make())
-      .resolve(ShowHeld, Component.noop);
+    s.send({ _tag: "ShowLatest" }).expectNone();
+    assert.equal(s.model.release, 1);
     s.send({ _tag: "SnapshotRead", value: latest, pending: false });
     assert.equal(s.model.value, latest);
     assert.equal(s.model.pending, false);
@@ -109,7 +107,6 @@ test("a worker shows its report's note from its state, and releases a held one w
     s.send({ _tag: "NoteRead", note, pending: true });
     assert.equal(s.model.note, note);
     assert.equal(s.model.pending, true);
-    s.send({ _tag: "ShowLatest" })
-      .expectExact(ShowHeld)
-      .resolve(ShowHeld, Component.noop);
+    s.send({ _tag: "ShowLatest" }).expectNone();
+    assert.equal(s.model.release, 1);
   }).pipe(Effect.scoped, Effect.runSync));

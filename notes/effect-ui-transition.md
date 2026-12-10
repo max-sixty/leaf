@@ -93,13 +93,6 @@ on the open shared-systems and thread-surface decisions.
 - **Remove unused `widget-api.ts` exports** (`browser/runtime/widget-api.ts`): delete
   unused `move` and `titledElement` (remaining legacy exports retire under
   `browser/AGENTS.md`, "Renderers", as their Stage 3 and 4 callers port).
-- **Replace `HoldReading` / `HeldReading` post-commit waits**
-  (`browser/runtime/effect-widget.ts`, `records/thread/held-news.ts`,
-  `lib/effect-helpers.ts`, `packages/default/widgets/lf-activity.ts`, and the five example
-  widgets using `HoldReading`/`ShowHeld`): decide held-row release in `update`, retiring
-  `ShowHeld` and `HoldReading`'s use of `afterCommit` (`floating-panel.ts` keeps its own
-  `afterCommit` call until Stage 3). _Keep:_ a user's "show new" press releases held rows
-  without moving the reading position.
 - **Clean up `Seat` lifecycle and constrain widget `R`** (`host/widget-seat.ts`,
   `effect-widget.ts`, `records/widget-loader.ts`, `readings/widget-primitives.ts`): move
   seat lifecycle out of `beforeCommit` `SeatHostMount` and mutable `SeatBridge`

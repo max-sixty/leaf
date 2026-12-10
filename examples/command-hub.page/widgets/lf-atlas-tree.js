@@ -11,12 +11,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import {
-  defineWidget,
-  HoldReading,
-  ShowHeld,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { defineWidget, HoldReading, widgetProps } from "/runtime/effect-widget.js";
 
 const Worktree = Schema.Struct({
   branch: Schema.String,
@@ -46,9 +41,10 @@ const Message = UiSchema.TaggedEnum({
 });
 
 const HoldSnapshot = HoldReading(
-  { id: Schema.String, value: SnapshotIdentity },
+  { id: Schema.String, value: SnapshotIdentity, release: Schema.Number },
   {
     current: ({ value }) => value,
+    release: ({ release }) => release,
     // A shared source can change other worktrees without moving this one.
     moves: (shown, current, { id }) =>
       JSON.stringify(worktree(shown, id)) !== JSON.stringify(worktree(current, id)),
@@ -89,16 +85,20 @@ export const AtlasTree = Html.component({
     id: Schema.String,
     value: Schema.optional(Snapshot),
   }),
-  model: Schema.Struct({ value: Snapshot, pending: Schema.Boolean }),
+  model: Schema.Struct({
+    value: Snapshot,
+    pending: Schema.Boolean,
+    release: Schema.Number,
+  }),
   message: Message,
 }).make({
-  init: ($) => ({ value: $.props.value ?? null, pending: false }),
+  init: ($) => ({ value: $.props.value ?? null, pending: false, release: 0 }),
   update: {
     SnapshotRead: ($, { value, pending }) =>
-      $.set({ value: pending ? $.model.value : value, pending }),
-    ShowLatest: ($) => $.run(ShowHeld.make()),
+      $.evolve({ value: pending ? $.model.value : value, pending }),
+    ShowLatest: ($) => $.evolve({ release: $.model.release + 1 }),
   },
-  view: (h, { value, pending }) => {
+  view: (h, { value, pending, release }) => {
     const { id } = h.props;
     const record = worktree(value, id);
     return h.details
@@ -108,7 +108,7 @@ export const AtlasTree = Html.component({
       .attr("data-lf-origin-path", record ? JSON.stringify([id]) : undefined)
       .attr("data-atlas-pending", pending ? "" : undefined)
       .onMount(
-        HoldSnapshot({ id, value: h.props.value ?? null }).pipe(
+        HoldSnapshot({ id, value: h.props.value ?? null, release }).pipe(
           Mount.map(({ shown, pending }) =>
             Message.SnapshotRead({ value: shown, pending }),
           ),

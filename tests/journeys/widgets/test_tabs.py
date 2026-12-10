@@ -699,18 +699,18 @@ def test_a_workspace_inside_views_flows_when_its_view_or_root_font_is_narrow(
     assert wide["headPos"] == "static", wide
     assert not wide["barVisible"], wide
 
-    # 944×720 (59rem): the 15rem side rail leaves 704px (44rem), so the workspace holds
-    # full-height cleanly to the window's foot.
-    resized(page, 944, 720)
+    # 952×720: the 26% side rail (~248px) leaves ~704.5px (>= 44rem), so the workspace
+    # holds full-height cleanly to the window's foot.
+    resized(page, 952, 720)
     half = state(page)
     assert half["fullHeight"] == "1", half
     assert half["partBottom"] == 720, half
     assert half["headPos"] == "static", half
     assert not half["barVisible"], half
 
-    # 943×720 (< 59rem): leaves 703px (< 44rem); the workspace flows under the pinned
-    # views header without stacking a second sticky header, and grows with no clipping.
-    resized(page, 943, 720)
+    # 951×720: the 26% side rail (~247px) leaves ~703.7px (< 44rem); the workspace flows
+    # under the pinned views header without stacking a second sticky header, with no clipping.
+    resized(page, 951, 720)
     edge = state(page)
     assert edge["fullHeight"] == "", edge
     assert edge["headPos"] == "static", edge
@@ -726,8 +726,8 @@ def test_a_workspace_inside_views_flows_when_its_view_or_root_font_is_narrow(
     assert mid["partHeight"] >= 1200, mid
     assert not mid["barVisible"], mid
 
-    # Padded `main` (e.g. `padding-inline: 32px`): at 1000×720 the shell is 62.5rem but
-    # `main`'s content width is 936px (< 59rem), leaving 696px (< 44rem) for the view.
+    # Padded `main` (e.g. `padding-inline: 32px`): at 1015×720 the shell is ~63.4rem but
+    # `main`'s content width is 951px, leaving ~703.7px (< 44rem) for the view.
     padded_source = leaf_page(
         "Release check",
         body,
@@ -736,7 +736,7 @@ def test_a_workspace_inside_views_flows_when_its_view_or_root_font_is_narrow(
     )
     padded_page = open_page(browser, serve(padded_source))
     rendered(padded_page)
-    resized(padded_page, 1000, 720)
+    resized(padded_page, 1015, 720)
     padded = state(padded_page)
     assert padded["fullHeight"] == "", padded
     assert padded["headPos"] == "static", padded

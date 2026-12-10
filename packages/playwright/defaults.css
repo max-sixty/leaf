@@ -521,8 +521,11 @@ lf-trace {
   margin-block: var(--lf-sp-2) 0;
   font-weight: 600;
 }
+/* The phase, error and clock rows put their room above them, not below: the scroller
+ * holds its children's margins, and the rows after the phase are often hidden, so a
+ * margin under whichever row shows last would stand as room in the scroller's end. */
 .lf-trace-phase {
-  margin-block: var(--lf-sp-1) var(--lf-sp-2);
+  margin-block: var(--lf-sp-1) 0;
   font: var(--lf-font-status);
   font-variant-numeric: tabular-nums;
 }
@@ -530,6 +533,7 @@ lf-trace {
   visibility: hidden;
 }
 .lf-trace-error {
+  margin-block: var(--lf-sp-2) 0;
   color: var(--lf-danger);
 }
 /* The image takes up whatever room the timeline above it leaves, so it grows by as much

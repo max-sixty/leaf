@@ -8,27 +8,30 @@
    disposable browser view state, never an application fact or a logged gesture. */
 
 import { Atom } from "/vendor/effect-ui.js";
-import { documentRuntime, subscribeIsolated } from "./effect-runtime.js";
-import { readAtom } from "./state-atom.js";
+import { documentRuntime } from "./effect-runtime.js";
 
 let generation = 0;
 let interrupted = document.visibilityState === "hidden";
 
-export const readingContinuousAtom = Atom.make(!interrupted).pipe(Atom.keepAlive);
-export const readingIsContinuous = () => readAtom(readingContinuousAtom);
+export const readingIsContinuous = () =>
+  document.visibilityState !== "hidden" && !interrupted;
+const readingContinuousAtom = Atom.make(readingIsContinuous()).pipe(Atom.keepAlive);
 export const readingReturn = () => (interrupted ? generation : null);
 
 // Presentation observers use the same boundary rather than a grace period after
 // visibilitychange: the first refreshed reading can take arbitrarily long to arrive.
 const sync = () =>
-  documentRuntime.registry.set(
-    readingContinuousAtom,
-    document.visibilityState !== "hidden" && !interrupted,
-  );
+  documentRuntime.registry.set(readingContinuousAtom, readingIsContinuous());
 
 /** Subscribe to changes in whether the reader has continuously seen the current layout. */
 export function watchReadingContinuity(listener: (continuous: boolean) => void) {
-  return subscribeIsolated(readingContinuousAtom, listener);
+  return documentRuntime.registry.subscribe(readingContinuousAtom, (continuous) => {
+    try {
+      listener(continuous);
+    } catch (error) {
+      documentRuntime.reportDefect(error, "Reading continuity listener failed");
+    }
+  });
 }
 
 document.addEventListener("visibilitychange", () => {

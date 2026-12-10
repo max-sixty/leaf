@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Effect, Layer } from "/vendor/effect-ui.js";
-import {
-  createDocumentRuntime,
-  DefectReporter,
-} from "../../browser/runtime/base/effect-runtime.js";
+import { Effect } from "/vendor/effect-ui.js";
+import { createDocumentRuntime } from "../../browser/runtime/base/effect-runtime.js";
 import {
   createPresentationCoordinator,
   createDocumentPass,
@@ -867,7 +864,7 @@ test("superseding or disconnecting an Effect-backed stage interrupts its fiber c
   const publication = coordinator.begin();
   const defects = [];
   const runtime = createDocumentRuntime();
-  runtime.provideLayer(Layer.succeed(DefectReporter, (error) => defects.push(error)));
+  runtime.setDefectReporter((error) => defects.push(error));
   const pipeline = createDocumentPass({
     stages: ["thread"],
     bindJob: (callback) => callback,
@@ -932,7 +929,7 @@ test("an Effect-backed stage failure routes once to the coordinator without with
   const publication = coordinator.begin();
   const defects = [];
   const runtime = createDocumentRuntime();
-  runtime.provideLayer(Layer.succeed(DefectReporter, (error) => defects.push(error)));
+  runtime.setDefectReporter((error) => defects.push(error));
   const pipeline = createDocumentPass({
     stages: ["thread", "annotations"],
     bindJob: (callback) => callback,
@@ -975,7 +972,7 @@ test("a finalizer throw on supersession reports once and a non-superseded interr
   const publication = coordinator.begin();
   const defects = [];
   const runtime = createDocumentRuntime();
-  runtime.provideLayer(Layer.succeed(DefectReporter, (error) => defects.push(error)));
+  runtime.setDefectReporter((error) => defects.push(error));
   const pipeline = createDocumentPass({
     stages: ["thread"],
     bindJob: (callback) => callback,

@@ -32,9 +32,9 @@
      hundred in one task: microtasks of the task that asked, so they too run before the
      browser's next frame (root AGENTS.md, "Responsiveness"). Without one, Effect UI
      posts them through its time-sliced HtmlScheduler, as later tasks.
-   - The document's shared context (`documentRuntimeFor(doc).context`), carrying
-     `AtomRegistry`, application services (`host/app-services.ts`), and `DefectReporter`
-     so `UiAtom` readers, writers, and roots across the document share one reactive graph.
+   - The document's shared `AtomRegistry` (`documentRuntimeFor(doc).layer`), so
+     `UiAtom` readers and writers across chrome roots and widgets share one reactive
+     graph per document.
    - Any optional `DevTools.layer()` context attached to the document for a developer
      preview (`attachDevTools`), supplying `MessageLog` and `BrowserHost.Controllables`.
 
@@ -67,7 +67,7 @@ import {
   BrowserHost,
   Cause,
   Component,
-  Context,
+  type Context,
   Effect,
   Exit,
   Html,
@@ -100,20 +100,52 @@ const leafHost = Layer.succeed(Html.Host, {
   scrollIntoView: (element, { behavior = "auto", block = "start" }) =>
     scrollIntoView(element, { behavior, block }),
 });
-export function documentContextFor(
+const syncScheduler = Layer.succeed(Scheduler.Scheduler, microtasks);
+
+const documentLayer = (doc: Document) =>
+  Layer.mergeAll(syncScheduler, documentRuntimeFor(doc).layer);
+
+type DocumentContext = Context.Context<AtomRegistry.AtomRegistry | Scheduler.Scheduler>;
+
+// One shared sync microtask Scheduler + AtomRegistry (plus entry-supplied `Seat` and
+// optional preview DevTools) context per document.
+const documentContexts = new WeakMap<Document, DocumentContext>();
+
+const composeDocumentContext = <A>(
   doc: Document,
-): Context.Context<AtomRegistry.AtomRegistry> {
-  return documentRuntimeFor(doc).context;
+  layer: Layer.Layer<A, never, AtomRegistry.AtomRegistry>,
+): Effect.Effect<DocumentContext> => {
+  const existing = documentContexts.get(doc);
+  const base = existing ? Layer.succeedContext(existing) : documentLayer(doc);
+  return Layer.buildWithScope(
+    layer.pipe(Layer.provideMerge(base)),
+    Scope.makeUnsafe(),
+  ) as Effect.Effect<DocumentContext>;
+};
+
+export function documentContextFor(doc: Document): DocumentContext {
+  let context = documentContexts.get(doc);
+  if (!context) {
+    context = Effect.runSync(
+      Layer.buildWithScope(documentLayer(doc), Scope.makeUnsafe()),
+    ) as DocumentContext;
+    documentContexts.set(doc, context);
+  }
+  return context;
 }
 
 /** Merge a document-level Layer into `doc`'s shared context synchronously before its
- *  first root mounts so page and chrome roots share it without setter globals. Returns
- *  a restore callback for isolated tests. */
+ *  first root mounts so page and chrome roots share it without setter globals. */
 export function provideDocumentLayer<A>(
   doc: Document,
   layer: Layer.Layer<A, never, AtomRegistry.AtomRegistry>,
 ): () => void {
-  return documentRuntimeFor(doc).provideLayer(layer);
+  const previous = documentContexts.get(doc);
+  documentContexts.set(doc, Effect.runSync(composeDocumentContext(doc, layer)));
+  return () => {
+    if (previous) documentContexts.set(doc, previous);
+    else documentContexts.delete(doc);
+  };
 }
 
 /** Build a document-level Layer carrying an optional Effect UI DevTools layer
@@ -123,7 +155,7 @@ export async function attachDevTools<A>(
   doc: Document,
   layer: Layer.Layer<A, never, AtomRegistry.AtomRegistry>,
 ): Promise<void> {
-  await documentRuntimeFor(doc).provideLayerAsync(layer);
+  const context = await Effect.runPromise(composeDocumentContext(doc, layer));
   // `DevTools.layer()` appends its overlay iframe to `document.body`, which Leaf mounts
   // `AuthoredTree` directly into (clearing body on mount and hiding it during pause).
   // Move the iframe beside `chromeRoot` on `<html>` via `move` (`moveBefore`) so its
@@ -132,6 +164,7 @@ export async function attachDevTools<A>(
     ":scope > iframe[data-effect-ui-devtools]",
   );
   if (frame) move(doc.documentElement, frame, null);
+  documentContexts.set(doc, context);
 }
 
 /** The Effect that mounts `component`, an Effect UI HTML component, into `container`
@@ -165,15 +198,7 @@ export const mountRoot = <Props, Model, Msg, Events, R>(
         head: false,
         ...options,
       },
-    ).pipe(
-      Effect.provide(
-        Context.add(
-          documentContextFor(container.ownerDocument),
-          Scheduler.Scheduler,
-          microtasks,
-        ),
-      ),
-    ),
+    ).pipe(Effect.provide(documentContextFor(container.ownerDocument))),
   );
 
 /** Works around Effect: a root's owner hears no commit of its draws.

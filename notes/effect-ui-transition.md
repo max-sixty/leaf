@@ -197,21 +197,22 @@ later port joins it.
   `Scope.makeUnsafe` and listener registries). Owners deleted:
   - the object graph: `createApplication`'s forward-declared Stage 3 `let` owners and
     `...args` forwarders (`application.ts`), call-time lookups (`host/app-services.ts`'s
-    `getService` and `widget-api.ts`'s `Context.getOption` over `documentContextFor`;
-    readers will `yield*` services from their Effect environment), `browser/leaf.ts`'s
-    hand-sequenced boot (chrome `append`s,
-    `.mount()` calls, `presentPage`/`startPage`), and three separate `documentRuntime.launch`
-    calls (`host/state-feed.ts` self-launching inside `startFeed`, `app.background`, and
-    `user-view`) instead of one launch from the composition root;
-  - side-effect setters: `installStageIntegration`, `installLayerStyleIntegration`,
-    `installMoveSelection`, and the `let` holes in `records/current-target.ts`
-    (`holdPagePlace`), `records/draft-delivery.ts`, `dom/focus-layers.ts`
-    (`declareReading`, `declareRelease`), `dom/focus.ts` (`declareFocusPlace`), and
+    `getService` and `widget-api.ts`'s `Context.getOption` over `documentContextFor`, read by
+    `check-api.ts`, `threads.ts`, `widget-api.ts` `holdPlace`, `host/widget-seat.ts`, and
+    the Command services `OpenThread`, `ComposeThread`, `ThreadAction`, `RecordAction`,
+    `TakeBack` and `Navigate`; readers will `yield*` services from the one root's
+    `Component.provide`), and `browser/leaf.ts`'s hand-sequenced boot (chrome `append`s,
+    `.mount()` calls, `presentPage`/`startPage`);
+  - side-effect setters: `setDefectReporter`,
+    `installStageIntegration`, `installLayerStyleIntegration`, `installMoveSelection`,
+    and the `let` holes in `records/current-target.ts` (`holdPagePlace`),
+    `records/draft-delivery.ts`, `dom/focus-layers.ts` (`declareReading`,
+    `declareRelease`), `dom/focus.ts` (`declareFocusPlace`), and
     `dom/keyboard/scopes.ts` (`projectControlShortcuts`);
-  - the hand-run runtime: `documentRuntime`'s `MixedScheduler("async")`, `fork`, `launch`,
-    `makeHandle`, and `runner` (the remaining `makeHandle` owners and `fork` callers), and
-    the `Scope.makeUnsafe()` contexts built with `Effect.runSync(Layer.buildWithScope(…))`
-    (`base/effect-runtime.ts`), whose document Scope nothing closes;
+  - the hand-run runtime: `documentRuntime`'s `MixedScheduler("async")`, `fork` and
+    `makeHandle` (six handles start at import), and the `Scope.makeUnsafe()` contexts
+    built with `Effect.runSync(Layer.buildWithScope(…))` (`base/effect-runtime.ts`,
+    `readings/effect-root.ts` `documentContexts`), whose document Scope nothing closes;
   - import-time configuration: `state/context.ts` (`offlineInteractive`,
     `annotationMode`, `DELIVERY`, `PAGE_ROOT`, `SHARE_ROOT`, and the `runtime` getter
     object, with its mutable `sessionReference`, `keyRefused` and `registry`, beside
@@ -222,9 +223,9 @@ later port joins it.
   - background owners started as module singletons: `transport/interaction-log.ts`'s
     queue and capture listeners, `transport/layer-client.ts`'s module flags
     (`leafReloading`, `layerReloading`, `sessionModeAtom`, `agentStopped`, `layerKnown`),
-    `host/live-leaves.ts`'s `pagesHandle`, `host/state-feed.ts`'s probe-only `ticksAtom`
-    beside `Clock`, and `host/sample-child.ts`'s `commands` and `observers` tables, which
-    a sample's commands and cancellation register into;
+    `host/live-leaves.ts`'s `pagesHandle`, `host/since-seen.ts`, `host/state-feed.ts`'s
+    probe-only `ticksAtom` (beside `Clock`), and `host/sample-child.ts`'s `commands` and
+    `observers` tables, which a sample's commands and cancellation register into;
   - listener sets beside an atom for the same fact: `dom/focus-targets.ts`
     `keyboardFocusReaders` (the fact is `document.hasFocus()` with focus off an iframe,
     so a derived atom, not `Atom.windowFocusSignal`), `dom/page-modes.ts` (`active`,

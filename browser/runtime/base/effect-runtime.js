@@ -22,10 +22,8 @@
    lib/failure.js, `reportFailure`) does so in a microtask, so by then the logger finds
    it reported. */
 import {
-
   AtomRegistry,
   Cause,
-  Context,
   Effect,
   Exit,
   FiberHandle,
@@ -35,27 +33,6 @@ import {
   Scope,
 } from "/vendor/effect-ui.js";
 import { reportedFailure } from "../lib/failure.js";
-
-const defaultDefect = (error         ) => {
-  if (typeof reportError === "function") reportError(error);
-  else console.error(error);
-};
-
-export const DefectReporter = Context.Reference
-
- ("leaf/DefectReporter", {
-  defaultValue: () => defaultDefect,
-});
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -85,7 +62,7 @@ export const DefectReporter = Context.Reference
 
 
 /** Create an isolated Effect runtime with its own `AtomRegistry`, document `Scope`,
- *  shared context, and defect reporter. */
+ *  and defect reporter. */
 export function createDocumentRuntime()                  {
   const registry = AtomRegistry.make();
   // Explicit async scheduler so `Effect.runSync` used to start fibers synchronously does
@@ -93,9 +70,10 @@ export function createDocumentRuntime()                  {
   // microtasks) onto document-scoped fibers.
   const scheduler = new Scheduler.MixedScheduler("async");
   let scope = Scope.makeUnsafe();
-  let context                                            ;
-  const reportDefect = (error         , label         ) =>
-    Context.get(context, DefectReporter)(error, label);
+  let reportDefect                 = (error) => {
+    if (typeof reportError === "function") reportError(error);
+    else console.error(error);
+  };
   const failures = Logger.make(({ logLevel, message, cause }) => {
     if (logLevel !== "Error" && logLevel !== "Fatal") return;
     if (cause.reasons.length && Cause.hasInterruptsOnly(cause)) return;
@@ -107,16 +85,13 @@ export function createDocumentRuntime()                  {
     Layer.succeed(AtomRegistry.AtomRegistry, registry),
     Logger.layer([failures], { mergeWithExisting: true }),
   );
-  context = Effect.runSync(
-    Layer.buildWithScope(layer, Scope.makeUnsafe()),
-  )                                              ;
 
-  const observe =          (
-    effect                        ,
+  const observe =       (
+    effect                                                ,
     label         ,
     onExit                                  ,
-  )                         =>
-    effect.pipe(
+  ) =>
+    Effect.provideService(effect, AtomRegistry.AtomRegistry, registry).pipe(
       Effect.onExit((exit) => {
         if (onExit) return Effect.sync(() => onExit(exit));
         if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause))
@@ -125,27 +100,6 @@ export function createDocumentRuntime()                  {
       }),
     );
 
-  const buildLayer =    (extra                                                  ) =>
-    Layer.buildWithScope(
-      extra.pipe(Layer.provideMerge(Layer.succeedContext(context))),
-      Scope.makeUnsafe(),
-    );
-
-  const setContext = (next                        ) => {
-    const previous = context;
-    context = next                                              ;
-    return () => {
-      context = previous;
-    };
-  };
-
-  const provideLayer =    (extra                                                  ) =>
-    setContext(Effect.runSync(buildLayer(extra)));
-
-  const provideLayerAsync = async    (
-    extra                                                  ,
-  ) => setContext(await Effect.runPromise(buildLayer(extra)));
-
   const fork = (                     (
     effect                                                ,
     options                                                                        ,
@@ -153,72 +107,49 @@ export function createDocumentRuntime()                  {
     const label = typeof options === "string" ? options : options?.label;
     const onExit = typeof options === "string" ? undefined : options?.onExit;
     const fiber = Effect.runSync(
-      Effect.forkIn(
-        Effect.provideService(
-          observe(effect, label, onExit),
-          AtomRegistry.AtomRegistry,
-          registry,
-        ),
-        scope,
-        { startImmediately: true },
-      ).pipe(Effect.provideService(Scheduler.Scheduler, scheduler)),
+      Effect.forkIn(observe(effect, label, onExit), scope, {
+        startImmediately: true,
+      }).pipe(Effect.provideService(Scheduler.Scheduler, scheduler)),
     );
     return () => {
       fiber.interruptUnsafe();
     };
   })                           ;
 
-  const scopedHandle = (
-    handle                                           ,
-    label         ,
-  )                                     =>
-    FiberHandle.runtime(handle)       ().pipe(
-      Effect.provideService(Scheduler.Scheduler, scheduler),
-      Effect.map((run) => ({
-        run(effect, options) {
-          run(
-            Effect.provideService(
-              observe(effect, label),
-              AtomRegistry.AtomRegistry,
-              registry,
-            ),
-            options,
-          );
-        },
-        clear() {
-          Effect.runFork(FiberHandle.clear(handle));
-        },
-      })),
+  const makeHandle = (label         )                      => {
+    const handle = Effect.runSync(
+      FiberHandle.make                  ().pipe(Scope.provide(scope)),
     );
-
-  const runner = (
-    label         ,
-  )                                                         =>
-    FiberHandle.make                  ().pipe(
-      Effect.andThen((handle) => scopedHandle(handle, label)),
+    const run = Effect.runSync(
+      FiberHandle.runtime(handle)       ().pipe(
+        Effect.provideService(Scheduler.Scheduler, scheduler),
+      ),
     );
-
-  const makeHandle = (label         )                      =>
-    Effect.runSync(runner(label).pipe(Scope.provide(scope)));
-
-  const launch = (
-    background                                                      ,
-    label         ,
-  ) => fork(Layer.launch(background), label);
+    return {
+      run(effect, options) {
+        run(observe(effect, label), options);
+      },
+      clear() {
+        Effect.runFork(FiberHandle.clear(handle));
+      },
+    };
+  };
 
   return {
     registry,
-    get context() {
-      return context;
-    },
-    provideLayer,
-    provideLayerAsync,
-    observe,
+    layer,
     fork,
     makeHandle,
-    runner,
-    launch,
-    reportDefect,
+    setDefectReporter(report) {
+      const previous = reportDefect;
+      reportDefect = report;
+      return () => {
+        reportDefect = previous;
+      };
+    },
+    reportDefect(error, label) {
+      reportDefect(error, label);
+    },
     close() {
       const closing = scope;
       scope = Scope.makeUnsafe();
@@ -242,24 +173,3 @@ export function documentRuntimeFor(doc          )                  {
 
 /** The current page document's shared Effect runtime. */
 export const documentRuntime                  = documentRuntimeFor(document);
-
-/** Subscribe to `documentRuntime`'s shared Effect `Atom`, routing any throwing listener
- *  to `documentRuntime.reportDefect` so one failing reader neither reaches the caller's
- *  `set` nor blocks sibling subscribers. */
-export function subscribeIsolated   (
-  atom              ,
-  listener                    ,
-  options                                   ,
-)             {
-  return documentRuntime.registry.subscribe(
-    atom,
-    (value) => {
-      try {
-        listener(value);
-      } catch (error) {
-        documentRuntime.reportDefect(error, "Atom subscriber failed");
-      }
-    },
-    options,
-  );
-}

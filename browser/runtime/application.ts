@@ -12,7 +12,7 @@
    `AtomRead`, `state/kept.ts`, `documentStage`, `dom/focus.ts`, `dom/keyboard/`,
    and `records/thread/anchor-placement.ts`'s settle-on-read. */
 import { Layer } from "/vendor/effect-ui.js";
-import { DefectReporter } from "./base/effect-runtime.js";
+import { documentRuntime } from "./base/effect-runtime.js";
 import { createStateAtom, readAtom, type AtomRead } from "./base/state-atom.js";
 import { annotationMode, offlineInteractive, runtimeAtoms } from "./state/context.js";
 import {
@@ -40,7 +40,7 @@ import {
 import { createDelivery, deliverBookkeeping } from "./host/delivery.js";
 import { createStateApplication } from "./host/state-application.js";
 import { createStateFeed } from "./host/state-feed.js";
-import { sinceSeenLayer } from "./host/since-seen.js";
+import { createSinceSeen } from "./host/since-seen.js";
 import { alike } from "./records/drafts.js";
 import { createWritingResume } from "./records/draft-resume.js";
 import { createProjectionPresentation } from "./records/projection/presentation.js";
@@ -151,6 +151,9 @@ function createApplication({
   initialDocument,
   annotationRenderer,
 }: ApplicationBootOptions) {
+  documentRuntime.setDefectReporter((error, label) =>
+    reportCarried(error, label || "runtime fiber failed"),
+  );
   const overlaySelected = annotationMode === "overlay";
   const commandDispatch = createCommandDispatch();
   const { ledger, post } = commandDispatch;
@@ -417,7 +420,7 @@ function createApplication({
   // The revision a visible tab showed, sent as the user leaves; the event door keeps a
   // send alive past its document (transport/layer-client.js, `postEvent`). Nothing draws it ahead
   // of the answer.
-  const background = sinceSeenLayer({
+  createSinceSeen({
     markSeen: (revision) =>
       deliverBookkeeping({ kind: "seen", revision }, receiveState),
   });
@@ -1092,15 +1095,11 @@ function createApplication({
       projectMarked,
       invalidateDom,
     }),
-    Layer.succeed(DefectReporter, (error, label) =>
-      reportCarried(error, label || "runtime fiber failed"),
-    ),
     ...(overlay ? [Layer.succeed(MarginLayout, overlay.flushLayout)] : []),
   );
 
   return {
     layer,
-    background,
     post,
     withdraw: undo.withdraw,
     overlay,

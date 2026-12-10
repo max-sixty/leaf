@@ -405,7 +405,7 @@ def test_resume_writing_keeps_editor_identity_caret_and_sent_conversation(
     write(edit, "Rewritten page text")
     page.keyboard.press("Home")
     page.keyboard.press("ArrowRight")
-    # Escape discards and a press away saves; Tab leaves the edit open to resume.
+    # Escape and a press away both save; Tab leaves the edit open to resume.
     page.keyboard.press("Tab")
     expect(edit).not_to_be_focused()
     # The desktop More reference invokes the same semantic command as gi.

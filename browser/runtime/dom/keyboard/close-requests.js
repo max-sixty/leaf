@@ -13,13 +13,12 @@
  *
  * Back never throws away words the user wrote and hasn't sent (Max's decision),
  * though Escape may: on a phone back comes before any key, and an edge
- * swipe made by accident after the keyboard hides would otherwise lose an edit nothing
- * undoes. A row whose `run` discards such words declares `keep` (bindings.js), which
- * back takes instead: it closes the editor without losing the words. An `lf-draft`,
- * which a press away saves, saves them too, so a stray swipe sends a turn as a stray
- * tap does (Max's decision). A message rewrite saves only on Enter or
- * Save, so back keeps its words where reopening finds them and says so, as a composer
- * closed over its words does, showing them beside the control that reopens them.
+ * swipe made by accident after the keyboard hides would otherwise discard an edit. A
+ * row whose `run` discards such words declares `keep` (bindings.js), which back takes
+ * instead: it closes the editor without losing the words. A message rewrite saves only
+ * on Enter or Save and discards on Escape, so back keeps its words where reopening finds
+ * them and says so, as a composer closed over its words does, showing them beside the
+ * control that reopens them.
  * Rejected: back taking no step in a changed editor, which held the user on the page,
  * since Chrome and Firefox let a watcher rebuilt after each close catch every back,
  * leaving only Save, Discard or a tap elsewhere.

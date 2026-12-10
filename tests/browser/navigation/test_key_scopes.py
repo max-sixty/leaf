@@ -2107,12 +2107,11 @@ def test_a_close_request_takes_one_step_at_a_time(browser, serve, subtests):
 
 @pytest.mark.parametrize("owner", ["draft", "rewrite"])
 def test_a_back_gesture_never_throws_away_unsent_words(browser, serve, owner):
-    """Escape's step in an open draft editor or message rewrite is Discard, which
-    nothing undoes, so back taking it lost an edit to one stray edge swipe. Back closes
-    the editor as Escape does, and a changed one loses nothing: a draft saves its words,
-    as a press away does, and a rewrite keeps them, a notice saying so, the message
-    showing it holds them, and opening it again finding them. Back must still get the
-    user out, rather than holding them in the editor."""
+    """Back closes an open draft editor or message rewrite without throwing unsent words
+    away: a draft saves its words directly through Escape's Save step, as a press away
+    does, and a rewrite (whose Escape is Discard) keeps them through `keep`, a notice
+    saying so, the message showing it holds them, and opening it again finding them.
+    Back must still get the user out, rather than holding them in the editor."""
     # The browser's back stands before the page's watchers, as the open thread view
     # holds one before the rewrite opens.
     browser_back = f"({BROWSER_BACK})()"
@@ -2158,7 +2157,7 @@ def test_a_back_gesture_never_throws_away_unsent_words(browser, serve, owner):
     back_gesture(page)
     expect(editor).to_have_count(0)
     # The interaction log names the step that ran, not Discard's.
-    assert page.evaluate("window.ranTitle") == "keep"
+    assert page.evaluate("window.ranTitle") == ("Save" if owner == "draft" else "keep")
     assert page.evaluate("window.browserBack") == 0
 
     if owner == "draft":
@@ -2478,9 +2477,9 @@ def test_a_label_press_keeps_the_controls_current_keyboard_location(browser, ser
 def test_escape_on_a_declaring_control_does_exactly_what_it_says(browser, serve):
     """One press is one action: the rung is the innermost scope in reach that binds
     Escape, and the dispatcher runs that one and no other. Otherwise the draft editor's
-    Esc would be two — the edit cancelled and the runtime's ladder closing the panel
-    behind it. The stack keeps that, so this is the test that says the structure
-    holds. The editor's Esc cancels the edit and nothing else,
+    Esc would be two — the edit saved and closed, and the runtime's ladder closing the
+    panel behind it. The stack keeps that, so this is the test that says the structure
+    holds. The editor's Esc saves and closes the edit and nothing else,
     and a grabbed card's Esc cancels the move and leaves the open view standing."""
     html = BOARD_PAGE.replace(
         "</main>", '<lf-draft id="plan"><pre>Ship it.</pre></lf-draft></main>'
@@ -2499,7 +2498,10 @@ def test_escape_on_a_declaring_control_does_exactly_what_it_says(browser, serve)
     write(ta, "Ship it — but louder.")
     page.keyboard.press("Escape")
     expect(ta).to_have_count(0)  # the editor closed…
-    expect(page.locator("lf-draft .lf-draft-body")).to_have_text("Ship it.")
+    expect(page.locator("lf-draft .lf-draft-body")).to_have_text(
+        "Ship it — but louder."
+    )
+    round_trip(page)
 
     # A grabbed card: Esc cancels the move, and the view it would have closed stands.
     page.keyboard.press("g")

@@ -923,7 +923,15 @@ def test_a_discarded_rewrite_comes_back(browser, serve):
     expect_panel_says(page, "Edit discarded · Undo")
     page.keyboard.press("ControlOrMeta+z")
     comes_back()
-    # Opened again on the message, the rewrite returns there again.
+    # Opened again on the message, the rewrite returns there again; reopening the
+    # freshly discarded untouched box and pressing ⌘Z restores the discard too.
+    page.keyboard.press("Escape")
+    expect(edit).to_be_focused()
+    edit.click()
+    expect(editor).to_be_focused()
+    expect(editor).to_have_js_property("value", "Fit the north bracket.")
+    page.keyboard.press("ControlOrMeta+z")
+    comes_back()
     page.keyboard.press("Escape")
     expect(edit).to_be_focused()
 

@@ -9,10 +9,10 @@
    destination, and the refusal's notice names that address, for every gesture the
    refusal took down (`keepRefusedWords`).
 
-   An editor's Discard and Escape throw its changed words away (`discardDraft`), as a
-   message rewrite and an `lf-draft` edit do: the draft settles in every tab, as Cancel
-   settles it, and the words go to the page's undo, which keeps them as a gesture ⌘Z
-   takes back (records/undo.js, `keepDiscard`) and gives them back here (`giveBackWords`).
+   An editor's Discard (and a message rewrite's Escape) throws its changed words away
+   (`discardDraft`): the draft settles in every tab, as Cancel settles it, and the words
+   go to the page's undo, which keeps them as a gesture ⌘Z takes back (records/undo.js,
+   `keepDiscard`) and gives them back here (`giveBackWords`).
 
    `sendDraft` snapshots the current record, checks ownership immediately before POST,
    and settles only that attempt. */
@@ -45,6 +45,7 @@ import {
 import { firstEditorForContext, shownIn, watchDraft } from "./draft-editors.js";
 import type { ActiveDraft, DraftPayload, WritingPlace } from "./drafts.js";
 import type { DraftField, EditorDestination } from "./draft-editors.js";
+import type { AtomRead } from "../base/state-atom.js";
 
 export type Discarded = {
   ctx: string;
@@ -53,16 +54,26 @@ export type Discarded = {
   at: Element | null;
 };
 
-// Who keeps the words a box's Discard or Escape throws away: the page's undo (records/undo.js,
+// Who keeps the words a box's Discard throws away: the page's undo (records/undo.js,
 // `keepDiscard`), set as the application mounts.
 let keepDiscarded: ((discarded: Discarded) => void) | null = null;
 export const keepDiscardsWith = (keep: (discarded: Discarded) => void) => {
   keepDiscarded = keep;
 };
-// Throw away the words `ctx`'s draft holds, as an editor's Discard and Escape do,
-// with the box they stand in (`at`) while it still stands, which says what they were
-// an edit of. A draft holding no words leaves nothing to take back. The editor calls it
-// only where its words differ from what its subject already says.
+// Whether `node` is an untouched reopened editor for the discard ⌘Z would take back now,
+// wired by the page's undo (records/undo.js) so text entry yields ⌘Z to undo there.
+let restoresDiscard: ((get: AtomRead, node: Element | null) => boolean) | null = null;
+export const checkRestoresDiscardWith = (
+  check: (get: AtomRead, node: Element | null) => boolean,
+) => {
+  restoresDiscard = check;
+};
+export const restoresDiscardIn = (get: AtomRead, node: Element | null) =>
+  Boolean(restoresDiscard?.(get, node));
+// Throw away the words `ctx`'s draft holds, as an editor's Discard (or a rewrite's
+// Escape) does, with the box they stand in (`at`) while it still stands, which says what
+// they were an edit of. A draft holding no words leaves nothing to take back. The editor
+// calls it only where its words differ from what its subject already says.
 export function discardDraft(ctx: string) {
   const record = activeDraftRecord(ctx);
   clearDraft(ctx);

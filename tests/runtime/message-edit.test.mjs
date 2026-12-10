@@ -10,6 +10,7 @@ import {
   rewriteContext,
   saveDraft,
 } from "/runtime/records/drafts.js";
+import { restoresDiscardIn } from "/runtime/records/draft-delivery.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { noticeReadingAtom } from "/runtime/transport/notifications.js";
 import { createUndo } from "/runtime/records/undo.js";
@@ -149,7 +150,74 @@ test("a discard made while no undo list is held is ordered once the list arrives
   assert.equal(takes().press?.command, "history.undo");
   applicationState.adopt(reading(["later", "older"]));
   assert.equal(takes().press?.command, null);
+  applicationState.adopt(reading(["older"]));
+  await undo.undoLast();
   clearDraft(rewriteContext("between"));
+});
+
+test("discarded edits stack in LIFO order and yield ⌘Z in a reopened untouched box", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  applicationState.identify(1);
+  applicationState.adopt(reading(["base"]));
+  await discard("first", "First discarded rewrite");
+  await discard("second", "Second discarded rewrite");
+
+  // Reopening an untouched editor for the newest discard yields ⌘Z to undo; typing
+  // reclaims ⌘Z, and a different editor never yields it.
+  const openEditor = (id) => {
+    const node = document.createElement("div");
+    const actions = document.createElement("span");
+    const editor = editing.attachRewriteEditor(node, actions, {
+      id,
+      wireInput,
+      said: () => "Original words",
+      base: () => "revision-1",
+      send: () => {},
+      land: () => {},
+      saved: () => {},
+      previous: () => null,
+      reveal: () => {},
+      onClose: ({ discard: shouldDiscard }) =>
+        editing.closeRewrite(id, { discard: shouldDiscard }),
+    });
+    return editor;
+  };
+  const reopenedSecond = openEditor("second");
+  const reopenedFirst = openEditor("first");
+  try {
+    assert.equal(restoresDiscardIn(readAtom, reopenedSecond.input), true);
+    assert.equal(restoresDiscardIn(readAtom, reopenedFirst.input), false);
+    reopenedSecond.input.value = "Fresh typing";
+    reopenedSecond.input.dispatchEvent(new Event("input", { bubbles: true }));
+    assert.equal(restoresDiscardIn(readAtom, reopenedSecond.input), false);
+  } finally {
+    reopenedSecond.dispose();
+    reopenedFirst.dispose();
+    clearDraft(rewriteContext("second"));
+  }
+
+  // LIFO recovery across interleaved newer logged gestures.
+  applicationState.adopt(reading(["between", "base"]));
+  await discard("third", "Third discarded rewrite");
+  await undo.undoLast();
+  assert.equal(loadDraft(rewriteContext("third"))?.text, "Third discarded rewrite");
+  clearDraft(rewriteContext("third"));
+
+  // "between" stands ahead of "second" and "first" until taken back.
+  const blocked = openEditor("second");
+  try {
+    assert.equal(restoresDiscardIn(readAtom, blocked.input), false);
+    applicationState.adopt(reading(["base"]));
+    assert.equal(restoresDiscardIn(readAtom, blocked.input), true);
+  } finally {
+    blocked.dispose();
+  }
+  await undo.undoLast();
+  assert.equal(loadDraft(rewriteContext("second"))?.text, "Second discarded rewrite");
+  clearDraft(rewriteContext("second"));
+  await undo.undoLast();
+  assert.equal(loadDraft(rewriteContext("first"))?.text, "First discarded rewrite");
+  clearDraft(rewriteContext("first"));
 });
 
 test("an unchanged rewrite survives surface release while focused and closes when unfocused", () => {

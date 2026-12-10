@@ -10,10 +10,8 @@ import {
   defineWidget,
   drawAuthored,
   HoldReading,
-  ShowHeld,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { afterCommit } from "/runtime/lib/effect-helpers.js";
 
 const Message = UiSchema.TaggedEnum({
   ShowLatest: {},
@@ -23,9 +21,10 @@ const Message = UiSchema.TaggedEnum({
 // The mount keeps the note it last showed, so the note the page's first answer holds
 // draws whole and only a later one waits.
 const HoldNote = HoldReading(
-  { note: Schema.String },
+  { note: Schema.String, release: Schema.Number },
   {
     current: ({ note }) => note,
+    release: ({ release }) => release,
     regions: (mount) => [...mount.querySelectorAll(":scope > .atlas-worker-body")],
   },
 );
@@ -42,12 +41,9 @@ const SyncWorker = Mount.makeStream(
     const sync = changes.pipe(
       Stream.changesWith((a, b) => a.pending === b.pending),
       Stream.tap(() =>
-        Effect.andThen(
-          afterCommit,
-          Effect.sync(() => {
-            host.dispatchEvent(new Event("atlas-reading", { bubbles: true }));
-          }),
-        ),
+        Effect.sync(() => {
+          host.dispatchEvent(new Event("atlas-reading", { bubbles: true }));
+        }),
       ),
       Stream.drain,
     );
@@ -83,21 +79,26 @@ const splitChildren = (children) => {
 export const AtlasWorker = Html.component({
   name: "AtlasWorker",
   props: Schema.Struct({ ...widgetProps, id: Schema.String }),
-  model: Schema.Struct({ note: Schema.String, pending: Schema.Boolean }),
+  model: Schema.Struct({
+    note: Schema.String,
+    pending: Schema.Boolean,
+    release: Schema.Number,
+  }),
   message: Message,
 }).make({
   init: ({ props }) => ({
     note: reading(props.state, props.attrs?.state).note,
     pending: false,
+    release: 0,
   }),
   update: {
     NoteRead: ($, { note, pending }) =>
       $.model.pending === pending && $.model.note === note
         ? $
         : $.evolve({ note, pending }),
-    ShowLatest: ($) => $.run(ShowHeld.make()),
+    ShowLatest: ($) => $.evolve({ release: $.model.release + 1 }),
   },
-  view: (h, { note, pending }) => {
+  view: (h, { note, pending, release }) => {
     const { id } = h.props;
     const { stateWord, note: current } = reading(h.props.state, h.props.attrs?.state);
     const { name, remit } = splitChildren(h.props.children);
@@ -105,7 +106,7 @@ export const AtlasWorker = Html.component({
       .attr("data-atlas-pending", pending ? "" : undefined)
       .attr("data-state", stateWord ?? undefined)
       .onMount(
-        HoldNote({ note: current }).pipe(
+        HoldNote({ note: current, release }).pipe(
           Mount.map(({ shown, pending: nextPending }) =>
             Message.NoteRead({ note: shown, pending: nextPending }),
           ),

@@ -26,7 +26,6 @@ import {
 } from "/runtime/effect-widget.js";
 import { frameFor } from "/runtime/widget-api.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
-import { afterCommit } from "/runtime/lib/effect-helpers.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import {
   INPUTS,
@@ -227,25 +226,22 @@ const PublishFrame = Mount.makeStream(
             return target;
           };
           yield* Stream.runForEach(changes, ({ moment: shown }) =>
-            Effect.andThen(
-              afterCommit,
-              Effect.sync(() => {
-                // Declaring the committed part also announces its layout to Leaf.
-                declare(drawing, {
-                  lfParts: {
-                    label: (id) => {
-                      const target = moment(id);
-                      return target ? momentLabel(target) : null;
-                    },
-                    reveal: (id) => {
-                      if (id === shown) reveal(id);
-                    },
+            Effect.sync(() => {
+              // Declaring the committed part also announces its layout to Leaf.
+              declare(drawing, {
+                lfParts: {
+                  label: (id) => {
+                    const target = moment(id);
+                    return target ? momentLabel(target) : null;
                   },
-                  lfRevealDatum: (id) =>
-                    reveal(id) ? new Promise((resolve) => nextRender(resolve)) : null,
-                });
-              }),
-            ),
+                  reveal: (id) => {
+                    if (id === shown) reveal(id);
+                  },
+                },
+                lfRevealDatum: (id) =>
+                  reveal(id) ? new Promise((resolve) => nextRender(resolve)) : null,
+              });
+            }),
           );
         }),
     ),

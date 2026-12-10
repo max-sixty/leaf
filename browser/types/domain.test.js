@@ -175,3 +175,53 @@ function widgetPropsBoundary(Schema, Html, props) {
   return [Probe, stateIsUnknown, stateIsAny];
 }
 void widgetPropsBoundary;
+
+/** @param {typeof import("/vendor/effect-ui.js").Schema} Schema
+ * @param {typeof import("/vendor/effect-ui.js").Html} Html
+ * @param {typeof import("/vendor/effect-ui.js").Command} UiCommand
+ * @param {typeof import("/vendor/effect-ui.js").Component} Component
+ * @param {typeof import("/vendor/effect-ui.js").UiSchema} UiSchema
+ * @param {typeof import("../runtime/effect-widget.js").defineWidget} defineWidget
+ * @param {typeof import("../runtime/effect-widget.js").RecordAction} RecordAction
+ * @param {import("/vendor/effect-ui.js").Component.Component<
+ *   "UsesUnknown",
+ *   {},
+ *   null,
+ *   never,
+ *   never,
+ *   { readonly _unprovided: unique symbol },
+ *   import("/vendor/effect-ui.js").Html.Elements,
+ *   unknown
+ * >} usesUnknown */
+function widgetRequirementsBoundary(
+  Schema,
+  Html,
+  UiCommand,
+  Component,
+  UiSchema,
+  defineWidget,
+  RecordAction,
+  usesUnknown,
+) {
+  const Msg = UiSchema.TaggedEnum({ Go: {} });
+  const UsesLeaf = Html.component({
+    name: "UsesLeaf",
+    model: Schema.Null,
+    message: Msg,
+  }).make({
+    init: () => null,
+    update: {
+      Go: ($) =>
+        $.run(
+          RecordAction.make({ verb: "decide", detail: {} }).pipe(
+            UiCommand.map(() => Component.noop),
+          ),
+        ),
+    },
+    view: (h) => h.span,
+  });
+  defineWidget("lf-ok", UsesLeaf);
+  // @ts-expect-error defineWidget rejects components requiring unprovided services.
+  defineWidget("lf-missing", usesUnknown);
+}
+void widgetRequirementsBoundary;

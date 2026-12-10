@@ -2,6 +2,7 @@
 // the tree's widgets, their adapter and the widget guidance (extending-leaf.md) name.
 // A widget that needs another adds it here.
 export * as Cause from "effect/Cause";
+export * as Context from "effect/Context";
 export * as Effect from "effect/Effect";
 export * as Equal from "effect/Equal";
 export * as Equivalence from "effect/Equivalence";

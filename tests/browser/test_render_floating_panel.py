@@ -100,6 +100,16 @@ def floating(browser, url):
     return page
 
 
+def hold_page_motion(page):
+    """Hold every animation on the page where it starts, so a test that seeks the
+    panel's fold reads the motion at the progress it sets however slow the host is.
+    Returns the CDP session, which must stay alive for the hold to last."""
+    session = page.context.new_cdp_session(page)
+    session.send("Animation.enable")
+    session.send("Animation.setPlaybackRate", {"playbackRate": 0})
+    return session
+
+
 def field(page):
     """The editor standing in the panel's field now: the page's, or a thread's."""
     return page.locator(".lf-fp-field leaf-text")
@@ -4132,11 +4142,7 @@ def test_the_leaf_travels_with_its_fold_and_reverses_from_where_it_stands(
         assert isinstance(low, (int, float)) and isinstance(high, (int, float))
         assert high - low > 32, (low, high)
 
-    # Stretch fold/resize durations so slow CI hosts never complete the CSS transition
-    # before seek() pauses it.
-    page.add_style_tag(
-        content=".lf-floating-panel { --lf-motion-panel-fold: 10s; --lf-motion-box-resize: 10s; }"
-    )
+    _held = hold_page_motion(page)
     row = reading()
     page.keyboard.press(".")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
@@ -4238,11 +4244,7 @@ def test_the_folded_leaf_keeps_its_badge_and_face_through_motion(browser, serve)
           return {x: count.right - mark.right, y: count.top - mark.top};
         }""")
 
-    # Stretch fold/resize durations so slow CI hosts never complete the CSS transition
-    # before seek() pauses it.
-    page.add_style_tag(
-        content=".lf-floating-panel { --lf-motion-panel-fold: 10s; --lf-motion-box-resize: 10s; }"
-    )
+    _held = hold_page_motion(page)
     page.keyboard.press(".")
     expect(page.locator(".lf-fp-badge")).to_have_text("2")
     seek(0.2)

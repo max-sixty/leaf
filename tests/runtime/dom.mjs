@@ -8,9 +8,10 @@
 
    Node resolves the runtime's imports through the same composed paths as a served
    page (`tests/served-paths.mjs`), but for Effect UI: a test loads the package the
-   vendored bundle is built from (`build/entries/effect-ui/entry.mjs`), under the
-   bundle's `production` condition, so a widget and `effect/ui/testing` share one copy
-   of it, as an app's components and their tests do.
+   vendored bundle is built from (`build/entries/effect-ui/entry.mjs`) without the
+   bundle's `production` condition, so Effect UI's development checks run in tests and
+   a widget and `effect/ui/testing` share one copy of it, as an app's components and
+   their tests do.
 
    A test that draws a widget also imports `boot.mjs`, for the seat and the application
    Leaf's boot gives a page before any widget draws.
@@ -329,10 +330,7 @@ registerHooks({
       const mapped = withTypescriptSource(new URL(specifier, context.parentURL).href);
       if (mapped) return { url: mapped, shortCircuit: true };
     }
-    const resolved = next(specifier, {
-      ...context,
-      conditions: [...context.conditions, "production"],
-    });
+    const resolved = next(specifier, context);
     const mapped = withTypescriptSource(resolved.url);
     if (mapped) return { url: mapped, shortCircuit: true };
     return resolved;

@@ -90,33 +90,6 @@ Each boundary below stays imperative unless its revisit condition fires:
 Work in this stage removes blind spots and self-contained runtime debt without depending
 on the open shared-systems and thread-surface decisions.
 
-- **Enable Effect UI dev checks in Node runtime tests** (`tests/runtime/dom.mjs`
-  `registerHooks`): drop `"production"` in `dom.mjs` so `#ui/dev` (`devOn.js`) and
-  `#ui/hot` run across `pnpm run test:runtime` and CI, fixing any surfaced invariant
-  violations across the full runtime suite. _Keep:_ `"production"` in `build/vendor.mjs`
-  for shipped browser bundles and the `file === BUNDLE ? EFFECT_UI` single-copy mapping in
-  `dom.mjs`.
-- **Remove unused `widget-api.ts` exports** (`browser/runtime/widget-api.ts`): delete
-  unused `move` and `titledElement` (remaining legacy exports retire under
-  `browser/AGENTS.md`, "Renderers", as their Stage 3 and 4 callers port).
-- **Replace `HoldReading` / `HeldReading` post-commit waits**
-  (`browser/runtime/effect-widget.ts`, `records/thread/held-news.ts`,
-  `lib/effect-helpers.ts`, `packages/default/widgets/lf-activity.ts`, and the five example
-  widgets using `HoldReading`/`ShowHeld`): decide held-row release in `update`, retiring
-  `ShowHeld` and `HoldReading`'s use of `afterCommit` (`floating-panel.ts` keeps its own
-  `afterCommit` call until Stage 3). _Keep:_ a user's "show new" press releases held rows
-  without moving the reading position.
-- **Clean up `Seat` lifecycle and constrain widget `R`** (`host/widget-seat.ts`,
-  `effect-widget.ts`, `records/widget-loader.ts`, `readings/widget-primitives.ts`): move
-  seat lifecycle out of `beforeCommit` `SeatHostMount` and mutable `SeatBridge`
-  (`SeatModel`) into `SeatRoot`'s `Model`/`update`, and constrain `defineWidget` and
-  `LazySeatedBox` to Leaf's allowed service union instead of erasing
-  `Component.Requirements<C>`. _Keep:_ declared host attributes, lazy loading,
-  `HoldPresentation`, and `WidgetOutput`.
-- **Code and math islands (`CodeBlock` Mount)** (`readings/authored-tree.ts`,
-  `records/leaf-root.ts`): replace `Redressed` and the global `dressed` callback covering
-  `<pre>` and `code.language-math` with one `CodeBlock` Mount. _Keep:_ syntax highlighting
-  and math typesetting across live revisions without rewriting unchanged blocks.
 - **Move developer previews onto public `DevTools.layer()`**
   (`dev/leaf_dev/commands/_preview_devtools.mjs`, `readings/effect-root.ts`
   `attachedDevToolsLog`): replace custom preview logging with public `DevTools.layer()`,
@@ -129,8 +102,8 @@ synchronously (focus, open layers, drawn outlets, keyboard scopes), while Effect
 commits on a microtask. Porting these shared systems before Stage 3 lets views retire
 their old owners without keeping imperative handles or adapter layers. Items without a
 `Waits on:` note can start once any dependency they name lands. Where an item needs an
-Effect module not yet exported by `build/entries/effect-ui/entry.mjs` (`Context`,
-`PubSub`, `Schedule`, `FiberHandle`), land that export in the first PR that uses it so
+Effect module not yet exported by `build/entries/effect-ui/entry.mjs` (`PubSub`,
+`Schedule`, `FiberHandle`), land that export in the first PR that uses it so
 review can confirm nothing smaller works (runtime and packages share `/vendor/effect-ui.js`,
 making new exports "other growth" under `AGENTS.md`, "Growing the package interface").
 
@@ -165,9 +138,11 @@ making new exports "other growth" under `AGENTS.md`, "Growing the package interf
   `state/semantic-state.ts`, plus `share()` callers in `host/data.ts`,
   `host/widget-seat.ts`, `state/tab-store.ts`, `panel/page-status.ts`,
   `panel/panel-state.ts`, and `features/annotation-inventory.ts`): replace `FOLD_INPUTS`,
-  `semanticEpoch`, written fold atoms, and `share()` with derived selections and Effect
-  equality (`share()` deletes completely once Stage 3 retires `annotation-inventory.ts`'s
-  `documentStage` path).
+  `semanticEpoch`, written fold atoms, and `share()` with equality on what each view
+  reads (`share()` deletes completely once Stage 3 retires `annotation-inventory.ts`'s
+  `documentStage` path). _Keep:_ equality on what each view reads rather than a
+  multi-layer derived-atom graph (Effect Atom 4.2.x lets a deeper atom read a stale
+  parent in a diamond, so avoid one-atom-per-reading chains).
 - **Placement, layer stack, focus handoff, and `state/kept.ts`**
   (`records/thread/anchor-placement.ts`, `dom/focus.ts`, `dom/layer-stack.ts`,
   `state/kept.ts` and its callers `details-shelf.ts`, `anchor-controls.ts`,
@@ -233,8 +208,9 @@ the same change.
   `mountChrome` sites (`FloatingPanelView`, `PageMap`, `CommandReference`,
   `PageInspection`, `PreviewFace`, `MarginCard`, `BoxHint`, `CompositionFrame`,
   `ThreadCardView`, `ThreadMessage`) into one chrome root—keeping the merge of `PageMap`,
-  `CommandReference`, and `PageInspection` parked until after the thread and margin
-  steps—and port the remaining imperative shells and `keys()` callers:
+  `CommandReference`, and `PageInspection` parked until after Stage 2's layer stack,
+  focus handoff, and `KeyScopes`—and port the remaining imperative shells and `keys()`
+  callers:
   - Media lightbox (`records/media.ts`, imperative `<dialog>` + `keys()` -> `MediaViewer`
     with `h.dialog.modal(open)` + lazy PhotoSwipe Mount). _Keep:_ `showNativeLayer` modal
     handling and offline-export inclusion.

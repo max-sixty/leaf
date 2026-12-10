@@ -1,13 +1,16 @@
 /* Registry loading, dynamic widget imports, and initial single-tree page mount +
    presentation. */
-import { Component, type Html } from "/vendor/effect-ui.js";
+import { Component } from "/vendor/effect-ui.js";
 import { reachScrollers } from "../dom/reach.js";
 import { watchRootHeaders } from "../dom/root-headers.js";
 import { loadShadowRules } from "../dom/shadow.js";
-import type { ExtractedScript, SourceNode } from "../readings/authored-tree.js";
+import type { ExtractedScript } from "../readings/authored-tree.js";
 import { dressCode } from "../readings/code-dressing.js";
 import { afterDraw } from "../readings/effect-root.js";
-import { wrapSeatedBox } from "../readings/widget-primitives.js";
+import {
+  wrapSeatedBox,
+  type SeatedBoxComponent,
+} from "../readings/widget-primitives.js";
 import {
   offlineInteractive,
   runtimeModule,
@@ -46,21 +49,13 @@ export async function loadWidgetDependencies(scope: Scope) {
   ]);
 }
 
-export type LazySeatedBox = ((
-  h: Html.H<any>,
-  options: {
-    key: string;
-    props: {
-      innerProps: Readonly<Record<string, unknown>>;
-      quietWords: string;
-      authoredChildren: readonly SourceNode[];
-      onBoxState: (mounted: boolean) => void;
-      onFailure: (cause: unknown) => void;
-      onEmit?: (event: { readonly _tag: string }) => void;
-    };
-    fallback: (result: { _tag: string; cause?: unknown }) => unknown;
-  },
-) => never) & { preload: () => Promise<void> };
+export type LazySeatedBox = Component.Lazy<
+  Component.Props<SeatedBoxComponent>,
+  Component.Events<SeatedBoxComponent>,
+  Component.Requirements<SeatedBoxComponent>,
+  Component.Slots<SeatedBoxComponent>,
+  unknown
+>;
 
 // Cache one `Component.lazy` descriptor per widget tag (relying on the two-line `lazy.js`
 // mount-order fix in `build/vendor.mjs` so async mounts run post-commit on connected DOM
@@ -70,7 +65,7 @@ const lazyWidgets = new Map<string, LazySeatedBox>();
 export const lazyWidgetFor = (tag: string): LazySeatedBox => {
   let lazy = lazyWidgets.get(tag);
   if (!lazy) {
-    lazy = Component.lazy(tag, async () => {
+    lazy = Component.lazy(tag, async (): Promise<SeatedBoxComponent> => {
       const mod = await import(widgetUrl(tag));
       const Inner = mod?.default as Component.Mountable.Any | undefined;
       if (!Inner) {
@@ -78,8 +73,8 @@ export const lazyWidgetFor = (tag: string): LazySeatedBox => {
           `leaf: widget module /widgets/${tag}.js must export defineWidget(...) as default`,
         );
       }
-      return wrapSeatedBox(tag, Inner) as never;
-    }) as never;
+      return wrapSeatedBox(tag, Inner);
+    });
     lazyWidgets.set(tag, lazy);
   }
   return lazy;

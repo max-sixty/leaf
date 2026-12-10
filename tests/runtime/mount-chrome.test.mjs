@@ -627,3 +627,32 @@ test("Adopt keeps adopted leading nodes when the element's own drawn children cl
   assert.equal(adopted.parentNode, host);
   assert.equal(host?.childNodes.length, 1);
 });
+
+test("Node runtime tests load Effect UI dev checks and reject duplicate sibling keys", () => {
+  const DuplicateKeys = Html.component({
+    name: "DuplicateKeys",
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => h.div.children(h.span.key("dup"), h.span.key("dup")),
+  });
+  const box = document.createElement("div");
+  const failures = [];
+  const scope = Scope.makeUnsafe();
+  try {
+    Effect.runSync(
+      mountRoot(DuplicateKeys, Effect.void, box, {
+        fallback: (failure, h) => {
+          failures.push(String(failure.cause));
+          return h.span;
+        },
+      }).pipe(Scope.provide(scope)),
+    );
+  } finally {
+    Effect.runSync(Scope.close(scope, Exit.void));
+  }
+  assert.equal(failures.length, 1);
+  assert.match(failures[0], /two siblings share the key span\[dup\]/);
+});

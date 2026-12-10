@@ -4,8 +4,9 @@
  * `Threads` readings; each empty keyed outlet mounts `ThreadPart` (`runtime/threads.js`).
  *
  * Each layout press advances the layout target, including a press on the selected mode,
- * releasing held thread news once per press. `ShowHeld` separately releases the widget's
- * held sidebar lists. The composer keeps its draft in a child so typing leaves the index
+ * releasing held thread news once per press. `release` separately releases the widget's
+ * held sidebar lists when the user clicks "Show updated lists" or submits a new
+ * conversation. The composer keeps its draft in a child so typing leaves the index
  * and reader alone. The page's theme.css styles what the view draws. */
 import {
   Atom,
@@ -29,7 +30,6 @@ import {
   defineWidget,
   HoldReading,
   Navigate,
-  ShowHeld,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
@@ -54,7 +54,7 @@ const Slots = Schema.Struct({
 const sameSlots = Schema.toEquivalence(Slots);
 const WorkspaceMessage = UiSchema.TaggedEnum({
   ClickedLayout: { mode: Mode },
-  ClickedShowLists: {},
+  RequestedShowLists: {},
   ClickedThread: { key: Schema.String },
   ClickedObligation: { id: Schema.String },
   HeldSlots: { slots: Slots, pending: Schema.Boolean },
@@ -68,28 +68,34 @@ const ComposerMessage = UiSchema.TaggedEnum({
   RefusedConversation: { text: Schema.String, edit: Schema.Number },
 });
 
+const ComposerEvent = UiSchema.TaggedEnum({
+  Submitted: {},
+});
+
 export const ConversationComposer = Html.component({
   name: "ConversationComposer",
   model: Schema.Struct({ draft: Schema.String, edit: Schema.Number }),
   message: ComposerMessage,
+  events: ComposerEvent,
 }).make({
   init: () => ({ draft: "", edit: 0 }),
   update: {
     TypedConversation: ($, { text }) =>
       $.evolve({ draft: text, edit: $.model.edit + 1 }),
     SubmittedConversation: ($, { text }) => {
-      if (!text) return $.run(ShowHeld.make());
+      if (!text) return $.emit(ComposerEvent.Submitted());
       const { edit } = $.model;
-      return $.evolve({ draft: "" }).run(
-        ShowHeld.make(),
-        ThreadAction.make({ action: { kind: "start", text } }).pipe(
-          Command.map((delivery) =>
-            delivery === "admitted"
-              ? Component.noop
-              : ComposerMessage.RefusedConversation({ text, edit }),
+      return $.evolve({ draft: "" })
+        .emit(ComposerEvent.Submitted())
+        .run(
+          ThreadAction.make({ action: { kind: "start", text } }).pipe(
+            Command.map((delivery) =>
+              delivery === "admitted"
+                ? Component.noop
+                : ComposerMessage.RefusedConversation({ text, edit }),
+            ),
           ),
-        ),
-      );
+        );
     },
     RefusedConversation: ($, { text, edit }) =>
       $.model.edit === edit && !$.model.draft ? $.evolve({ draft: text }) : $,
@@ -154,6 +160,7 @@ const WorkspaceModel = Schema.Struct({
   shown: Schema.Array(Thread),
   slotOrder: Slots,
   holding: Schema.Boolean,
+  release: Schema.Number,
 });
 
 /** @param {typeof WorkspaceProps.Type} props */
@@ -165,9 +172,10 @@ const slotsOf = (props) => ({
 });
 
 const HoldSlots = HoldReading(
-  { slots: Slots },
+  { slots: Slots, release: Schema.Number },
   {
     current: ({ slots }) => slots,
+    release: ({ release }) => release,
     regions: (mount) => [...mount.querySelectorAll(".index .group > ul")],
     moves: (shown, current) => !sameSlots(shown, current),
   },
@@ -187,10 +195,11 @@ export const ConversationWorkspace = Html.component({
     shown: [],
     slotOrder: slotsOf(props),
     holding: false,
+    release: 0,
   }),
   update: {
     ClickedLayout: ($, { mode }) => $.evolve({ mode, layout: $.model.layout + 1 }),
-    ClickedShowLists: ($) => $.run(ShowHeld.make()),
+    RequestedShowLists: ($) => $.evolve({ release: $.model.release + 1 }),
     ClickedThread: ($, { key }) =>
       $.run(OpenThread.make({ thread: key, part: "thread" })),
     ClickedObligation: ($, { id }) => $.run(Navigate.make({ to: { obligation: id } })),
@@ -277,7 +286,7 @@ export const ConversationWorkspace = Html.component({
       .key("workspace")
       .attrs(offerAttributes("div", "workspace"))
       .onMount(
-        HoldSlots({ slots: slotsOf(h.props) }).pipe(
+        HoldSlots({ slots: slotsOf(h.props), release: model.release }).pipe(
           Mount.map(({ shown, pending }) =>
             WorkspaceMessage.HeldSlots({ slots: shown, pending }),
           ),
@@ -301,7 +310,7 @@ export const ConversationWorkspace = Html.component({
               .key("show")
               .attrs(pressAttributes("word", "", "Show updated lists"))
               .attr("disabled", holding ? undefined : "")
-              .on("click", WorkspaceMessage.ClickedShowLists())
+              .on("click", WorkspaceMessage.RequestedShowLists())
               .children("Show updated lists"),
           ),
         h.div.attrs(offerAttributes("div", "body")).children(
@@ -369,7 +378,9 @@ export const ConversationWorkspace = Html.component({
             ),
           reader,
         ),
-        ConversationComposer(h, {}),
+        ConversationComposer(h, {
+          onEmit: { Submitted: () => WorkspaceMessage.RequestedShowLists() },
+        }),
       );
   },
 });

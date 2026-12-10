@@ -80,8 +80,8 @@ meets its requirement.
 - **Pre-module boot scripts** (`prepaint.ts`, `bootstrap.ts`, `base/document-inputs.ts`)
   set what the first paint needs before any module loads.
 - **Synchronous cancellation and measurement in a gesture's input task**
-  (`dom/press.ts`, `dom/scrolling.ts`, `dom/motion.ts`, `dom/geometry.ts`), so the
-  gesture's result draws in the same frame. Other scroll, animation and pointer calls
+  (`dom/press.ts`, `dom/scrolling.ts`, `dom/motion.ts`, and `dom/geometry.ts`'s
+  measurements), so the gesture's result draws in the same frame. Other scroll, animation and pointer calls
   belong in Mounts, Commands (`effect/src/ui/html/HtmlCommand.ts`) and frame
   Subscriptions (`HtmlSubscription.ts`).
 - **Script scroll-write patches** (`dom/arrivals.ts`), so a PageUp in a log a script has

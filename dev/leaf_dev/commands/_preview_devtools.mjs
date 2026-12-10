@@ -31,12 +31,36 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 
 const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
 
+const browserHostExports = Object.keys(await import("effect/ui/html/BrowserHost"))
+  .filter((name) => name !== "default")
+  .sort();
+
+const sharedBrowserHost = {
+  name: "leaf-shared-browser-host",
+  setup(buildApi) {
+    // Share `/vendor/effect-ui.js`'s `BrowserHost` module so `Controllables`,
+    // `instanceAt`, `instancesAt`, and `nodesOf` read the same mounted-root registry as
+    // Leaf's runtime.
+    buildApi.onResolve({ filter: /^effect\/ui\/html\/BrowserHost$/ }, () => ({
+      path: "effect/ui/html/BrowserHost",
+      namespace: "leaf-vendor",
+    }));
+    buildApi.onLoad({ filter: /.*/, namespace: "leaf-vendor" }, () => ({
+      contents: [
+        'import { BrowserHost } from "/vendor/effect-ui.js";',
+        `export const { ${browserHostExports.join(", ")} } = BrowserHost;`,
+      ].join("\n"),
+      loader: "js",
+    }));
+  },
+};
+
 await build({
   stdin: {
     contents: [
       'import { DevTools } from "@effect/ui-devtools";',
       // Leaf's floating panel stands at the bottom-right corner.
-      'DevTools.attach({ position: "BottomLeft" });',
+      'export const devToolsLayer = DevTools.layer({ position: "BottomLeft" });',
     ].join("\n"),
     resolveDir: repoRoot,
     loader: "js",
@@ -45,6 +69,8 @@ await build({
   format: "esm",
   platform: "browser",
   target: "es2022",
+  external: ["/vendor/effect-ui.js"],
+  plugins: [sharedBrowserHost],
   outfile: clientOut,
   logLevel: "silent",
 });

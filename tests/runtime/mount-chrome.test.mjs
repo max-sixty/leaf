@@ -8,13 +8,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   Atom,
+  AtomRegistry,
+  BrowserHost,
   Component,
   Effect,
   Exit,
   Html,
   HtmlCommand,
+  Layer,
+  MessageLog,
   Mount,
-  Renderer,
   Schema,
   Scope,
   Stream,
@@ -28,7 +31,12 @@ import {
   createDocumentPass,
 } from "/runtime/base/presentation.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
-import { Adopt, mountChrome, mountRoot } from "/runtime/readings/effect-root.js";
+import {
+  Adopt,
+  attachDevTools,
+  mountChrome,
+  mountRoot,
+} from "/runtime/readings/effect-root.js";
 
 const CountMessage = UiSchema.TaggedEnum({ Pressed: {} });
 const CountEvent = UiSchema.TaggedEnum({ Pressed: { count: Schema.Number } });
@@ -337,12 +345,11 @@ test("an owner whose handling of an event throws is reported, and its view stays
   ]);
 });
 
-test("roots in the same document share one BrowserHost renderer, while another document gets its own", (t) => {
+test("roots in the same document share one AtomRegistry, while another document gets its own", (t) => {
   const seen = [];
-  const ReadHost = Mount.make("Test.readHost", { args: {} }, () =>
+  const ReadRegistry = Mount.make("Test.readRegistry", { args: {} }, () =>
     Effect.gen(function* () {
-      const renderer = yield* Renderer.Renderer;
-      seen.push(renderer.host);
+      seen.push(yield* AtomRegistry.AtomRegistry);
       return Component.noop;
     }),
   );
@@ -354,7 +361,7 @@ test("roots in the same document share one BrowserHost renderer, while another d
   }).make({
     init: () => ({}),
     update: {},
-    view: (h) => h.span.onMount(ReadHost({})),
+    view: (h) => h.span.onMount(ReadRegistry({})),
   });
 
   const mountIn = (doc, key) => {
@@ -398,10 +405,17 @@ test("HtmlCommand.focus on a chrome root routes through Leaf's Html.Host", async
   const seen = [];
   const stop = onCurrentLocation((node, cause) => seen.push([node, cause]));
   t.after(stop);
-  await view.send(FocusMsg.Go());
   const target = box.querySelector(".target");
+  const focusCalls = [];
+  const originalFocus = target.focus.bind(target);
+  target.focus = (options) => {
+    focusCalls.push(options);
+    return originalFocus(options);
+  };
+  await view.send(FocusMsg.Go());
   assert.equal(document.activeElement, target);
   assert.deepEqual(seen, [[target, "move"]]);
+  assert.deepEqual(focusCalls, [{ preventScroll: true, focusVisible: true }]);
 });
 
 test("mountChrome compares DOM nodes in props by reference without walking getters", async (t) => {
@@ -513,31 +527,48 @@ test("a region's commit follows the chrome draws its paint started", async (t) =
   assert.equal(await margin.committed().then(() => box.textContent), "2");
 });
 
-test("mountRoot records a root's entries in an attached devtools hook", (t) => {
-  const key = Symbol.for("effect/ui/devtools");
+test("mountRoot provides attached DevTools MessageLog and BrowserHost.Controllables", async (t) => {
   const devTags = [];
-  const view = document.defaultView;
-  const previous = view[key];
-  view[key] = {
-    messageLog: {
+  const registered = [];
+  const unregistered = [];
+  const devToolsLayer = Layer.mergeAll(
+    Layer.succeed(MessageLog, {
       enabled: true,
       record: (entry) => devTags.push(entry._tag),
-    },
-  };
+    }),
+    Layer.succeed(BrowserHost.Controllables, {
+      register: (root) => {
+        registered.push(root);
+        return () => unregistered.push(root);
+      },
+    }),
+  );
+  const doc = document.implementation.createHTMLDocument("devtools");
+  await attachDevTools(doc, devToolsLayer);
   const scope = Scope.makeUnsafe();
-  const box = document.createElement("div");
+  const box = doc.createElement("div");
+  doc.body.append(box);
   t.after(() => {
     Effect.runSync(Scope.close(scope, Exit.void));
-    if (previous === undefined) delete view[key];
-    else view[key] = previous;
+    box.remove();
   });
 
   const root = Effect.runSync(
     mountRoot(Count, { count: 1 }, box, { key: "devtools" }).pipe(Scope.provide(scope)),
   );
   root.send(CountMessage.Pressed());
-  assert.ok(devTags.includes("Mounted"), "devtools hook records mount");
-  assert.ok(devTags.includes("Update"), "devtools hook records updates");
+  assert.ok(devTags.includes("Mounted"), "DevTools layer records mount");
+  assert.ok(devTags.includes("Update"), "DevTools layer records updates");
+  assert.equal(registered.length, 1, "DevTools layer registers controllable root");
+  const owner = BrowserHost.instanceAt(registered[0], box.firstElementChild);
+  assert.equal(
+    owner?.component,
+    "Count",
+    "BrowserHost.instanceAt resolves mounted DOM",
+  );
+
+  Effect.runSync(Scope.close(scope, Exit.void));
+  assert.equal(unregistered.length, 1, "closing scope unregisters controllable root");
 });
 
 test("mountChrome follows a derived props atom, runs latest, and waits across Atom.batch", async (t) => {

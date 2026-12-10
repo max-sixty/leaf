@@ -28,7 +28,7 @@ export {
 } from "effect/ui";
 export { BrowserHost, Html, HtmlCommand, HtmlSubscription } from "effect/ui/html";
 export { RadioGroup, Slider } from "effect/ui/kit";
-// The service alone, which a root's mount provides where a developer preview attaches
-// Effect UI's DevTools (runtime/readings/effect-root.js, `mountRoot`). The module's
-// wire schema, encoder and socket stay out of the bundle.
+// Importing `MessageLog` registers Effect UI's recorder so `DevTools.layer()` in
+// developer previews receives entries; wire schema, encoder and socket stay out of the
+// shipped bundle.
 export { MessageLog } from "effect/ui/MessageLog";

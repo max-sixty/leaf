@@ -198,7 +198,7 @@ making new exports "other growth" under `AGENTS.md`, "Growing the package interf
   an `xlink:href` written after `href` override it, so an icon or link with both can
   draw the wrong target; explicit `href` wins regardless of order.
 - **Guidance that prescribes the forms this file retires** (`browser/runtime/AGENTS.md`,
-  "State, data, and coordination"): it tells new code to take `readAtom` for a one-shot
+  "One writer for each fact"): it tells new code to take `readAtom` for a one-shot
   reading outside a tree and to wait on the presentation promises after a change, so
   agents following it write new owners of the kind this roadmap deletes. Rewrite those
   passages so new code reads inside a component or atom, and a gesture that moves the

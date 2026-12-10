@@ -9,12 +9,11 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, live_url, panel_comment
 from render_cases_layout import PANEL_DIFF_MARKUP, serious_axe_violations
-from render_cases_widgets import SCROLLED, SCROLLING_DIAGRAM_PAGE
+from render_cases_widgets import SCROLLED
 from render_harness import (
     LONG_PAGE,
     RELEASE_FOCUS,
     REPLY_HOST_PAGE,
-    expect_comment_notes,
     held_frames,
     holding,
     leaf_page,
@@ -319,60 +318,9 @@ def test_esc_hands_the_page_back_after_it_has_closed_the_last_panel(browser, ser
     assert not page.evaluate(ringed)
 
 
-def test_a_hidden_control_does_not_take_a_scroll_boxes_keyboard_route(browser, serve):
-    markup = leaf_page(
-        "Hidden control in scroll box",
-        '<h1>Review</h1><a id="before" href="#scroll">Read code</a>'
-        '<div id="scroll" class="lf-scroll" style="width:220px; overflow-x:auto; white-space:nowrap">'
-        '<button style="visibility:hidden">Unavailable</button>'
-        "<span>alpha_function_name = compute_the_overly_long_value(first_argument, second_argument)</span>"
-        "</div>",
-    )
-    page = open_page(browser, serve(markup))
-    box = page.locator("#scroll")
-    assert box.evaluate("el => el.scrollWidth > el.clientWidth")
-    expect(box).to_have_attribute("tabindex", "0")
-    page.locator("#before").focus()
-    page.keyboard.press("Tab")
-    expect(box).to_be_focused()
-    assert box.evaluate("el => el.matches(':focus-visible')")
-
-
-def test_a_comment_on_a_scrolling_box_leaves_its_tab_stop_alone(browser, serve):
-    """A box already holding a control of its own needs no stop of the sweep's: the
-    user reaches what is out of sight through the control. A comment on the box adds
-    no control to it, so one comment on a flowchart wider than the window leaves the
-    keyboard its way to the half of the graph hanging off the right of it.
-
-    Read with the comment on and off the same box, because the assertion says nothing
-    unless the box would otherwise have the stop."""
-    url = serve(SCROLLING_DIAGRAM_PAGE)
-    page = open_page(browser, url)
-    resized(page, 760, 900)
-    diagram = page.locator("#flow .lf-diagram-drawing")
-    assert diagram.evaluate("el => el.scrollWidth > el.clientWidth"), (
-        "this diagram fits its room, so it proves nothing"
-    )
-    expect(diagram).to_have_attribute("tabindex", "0")
-    expect_comment_notes(page, "#flow", 0)
-
-    append_carried_log_record(
-        serve.page_dir,
-        {
-            "kind": "comment",
-            "id": "on-the-flow",
-            "author": "user",
-            "revision": 1,
-            "text": "Where does the fallback go?",
-            "anchor": {"section": "flow"},
-        },
-    )
-    told(page)
-    expect_comment_notes(page, "#flow", 1)
-    expect(diagram).to_have_attribute("tabindex", "0")
-
-
-def test_a_scroll_box_in_a_panel_reply_takes_the_keyboard(browser, serve):
+def test_a_scroll_box_in_a_panel_reply_gets_reach_marks_and_native_focus(
+    browser, serve
+):
     """The panel holds the same scroll boxes the page does — a reply carries whatever
     widget markup the gate allows — and its column is the narrower of the two, so a box
     that scrolls anywhere scrolls here.
@@ -414,17 +362,12 @@ def test_a_scroll_box_in_a_panel_reply_takes_the_keyboard(browser, serve):
         },
     )
     told(page)
-    page.wait_for_function(
-        """() => {
-        const viewport = document.querySelector('#rp-diff code[data-code]');
-        return Boolean(viewport) && viewport.tabIndex === 0;
-    }"""
-    )
-    scrolls = page.locator("#rp-diff").evaluate(
-        "(d) => { const viewport = d.querySelector('code[data-code]');"
-        " return Math.round(viewport.scrollWidth - viewport.clientWidth); }"
-    )
+    viewport = page.locator("#rp-diff code[data-code]")
+    expect(viewport).to_have_attribute("data-lf-more-after", "")
+    scrolls = viewport.evaluate("(vp) => Math.round(vp.scrollWidth - vp.clientWidth)")
     assert scrolls > 0, "this diff fits the panel, so it proves nothing"
+    viewport.focus()
+    expect(viewport).to_be_focused()
 
 
 def test_the_accessibility_audit_reads_exposed_frames_and_their_names(browser, serve):
@@ -486,84 +429,39 @@ def test_the_accessibility_audit_reads_exposed_frames_and_their_names(browser, s
     assert violations == [], report
 
 
-DISCLOSURE_TABLE_PAGE = leaf_page(
-    "disclosure in a wide table",
-    '<h1 id="t">Sessions</h1>\n<table id="sessions"><tbody><tr>'
-    '<td><details id="more"><summary>More</summary><p>Detail.</p></details></td>'
-    + "".join(f"<td>value_number_{i}</td>" for i in range(12))
-    + "</tr></tbody></table>",
-)
-
-
-def test_a_scrolling_box_takes_a_stop_unless_tab_reaches_a_control_in_it(
-    browser, serve, subtests
+def test_late_scroll_surfaces_gain_continuation_marks_and_native_keyboard_reach(
+    browser, serve
 ):
-    """Which boxes the sweep lends a Tab stop; each case's box stands apart on one page."""
-    page = open_page(browser, serve(DISCLOSURE_TABLE_PAGE))
+    """Scroll surfaces added after upgrade get continuation marks without a lent
+    `tabindex`, and Chrome 132+'s native keyboard-focusable scroller reaches them via Tab."""
+    page = open_page(
+        browser,
+        serve(leaf_page("Late scrollers", '<button id="before">Before</button>')),
+    )
     resized(page, 420, 900)
-
-    with subtests.test("a disclosure is a scrolling box's own stop"):
-        # A box holding a control of its own is reached through that control, and a
-        # disclosure's `summary` is one: Tab stands on it, and moving along the box from
-        # there scrolls it. Counted as nothing, it gave the table a second stop of the
-        # sweep's in front of the one it already had.
-        table = page.locator("#sessions")
-        assert table.evaluate("t => t.scrollWidth > t.clientWidth"), (
-            "this table fits, so it proves nothing"
-        )
-        expect(table).not_to_have_attribute("tabindex", "0")
-        assert page.locator("#more > summary").evaluate("s => s.tabIndex") == 0
-
-    with subtests.test("a control Tab skips leaves a scrolling box its own stop"):
-        # A control inside a shadow tree whose host is out of the order is one Tab never
-        # reaches, so a scrolling box holding only that is still the sweep's to give a
-        # stop; with the host in the order, its control is the box's own.
-        # A box a script builds is swept when its builder asks, as a module's would be.
-        boxes = page.evaluate(
-            """async () => {
-              const {reachScrollers} = await window.__lfCheckApi();
-              const ids = ["out", "in"].map((order) => {
-              const box = document.createElement("div");
-              box.id = `box-${order}`;
-              box.classList.add("lf-scroll");
-              box.style.cssText = "width:200px;overflow-x:auto;white-space:nowrap";
-              const host = document.createElement("span");
-              if (order === "out") host.setAttribute("tabindex", "-1");
-              host.attachShadow({mode: "open"}).innerHTML = "<button>Inside</button>";
-              box.append(host, "x".repeat(400));
-              document.querySelector("main").append(box);
-              return box.id;
-              });
-              reachScrollers(document.querySelector("main"));
-              return ids;
-            }"""
-        )
-        out, inside = (page.locator(f"#{box}") for box in boxes)
-        expect(out).to_have_attribute("tabindex", "0")
-        expect(inside).not_to_have_attribute("tabindex", "0")
-
-    with subtests.test("scroll surfaces added after upgrade gain keyboard reach"):
-        page.evaluate(
-            """() => {
-              const authored = document.createElement('div');
-              authored.id = 'late-authored';
-              authored.className = 'lf-scroll';
-              authored.style.cssText = 'width:220px;overflow-x:auto;white-space:nowrap';
-              authored.textContent = 'a'.repeat(500);
-              const native = document.createElement('pre');
-              native.id = 'late-native';
-              native.style.cssText = 'width:220px;white-space:pre';
-              native.textContent = 'b'.repeat(500);
-              document.querySelector('main').append(authored, native);
-            }"""
-        )
-        for selector in ("#late-authored", "#late-native"):
-            surface = page.locator(selector)
-            expect(surface).to_have_attribute("data-lf-more-after", "")
-            measured = surface.evaluate(
-                "el => ({scrolls: el.scrollWidth > el.clientWidth, tab: el.tabIndex})"
-            )
-            assert measured == {"scrolls": True, "tab": 0}, (selector, measured)
+    page.evaluate(
+        """() => {
+          const authored = document.createElement('div');
+          authored.id = 'late-authored';
+          authored.className = 'lf-scroll';
+          authored.style.cssText = 'width:220px;overflow-x:auto;white-space:nowrap';
+          authored.textContent = 'a'.repeat(500);
+          const native = document.createElement('pre');
+          native.id = 'late-native';
+          native.style.cssText = 'width:220px;white-space:pre';
+          native.textContent = 'b'.repeat(500);
+          document.querySelector('main').append(authored, native);
+        }"""
+    )
+    for selector in ("#late-authored", "#late-native"):
+        surface = page.locator(selector)
+        expect(surface).to_have_attribute("data-lf-more-after", "")
+        assert surface.evaluate("el => el.scrollWidth > el.clientWidth"), selector
+    page.locator("#before").focus()
+    page.keyboard.press("Tab")
+    expect(page.locator("#late-authored")).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(page.locator("#late-native")).to_be_focused()
 
 
 # Controls to Tab onto at a scroller's edge. Each wears its ring on a different box:

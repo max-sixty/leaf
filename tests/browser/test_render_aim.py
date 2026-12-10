@@ -5308,10 +5308,11 @@ def test_a_native_cross_cell_selection_sends_its_quote_without_claiming_location
 
 
 @pytest.mark.parametrize("authored", [None, "-1", "0"])
-def test_borrowed_scroll_stops_leave_code_selection_and_marks_with_their_owners(
+def test_claimed_code_stops_leave_selection_and_marks_with_their_owners(
     browser, serve, authored
 ):
-    """Reachable code is prose; only an authored working region owns its click."""
+    """Reachable code is prose; only an authored working region owns its click, and an
+    authored `tabindex="-1"` is never overwritten with a borrowed stop."""
     attrs = "" if authored is None else f' tabindex="{authored}"'
     markup = leaf_page(
         "Code reachability",
@@ -5322,16 +5323,17 @@ def test_borrowed_scroll_stops_leave_code_selection_and_marks_with_their_owners(
     )
     page = open_page(browser, live_url(serve(markup)))
     code = page.locator("#code")
-    expect(code).to_have_attribute("tabindex", "0")
-    borrowed = authored != "0"
+    borrowed = authored is None
     if borrowed:
+        expect(code).to_have_attribute("tabindex", "0")
         expect(code).to_have_attribute("data-lf-lent-reach-stop", "")
     else:
+        expect(code).to_have_attribute("tabindex", authored)
         expect(code).not_to_have_attribute("data-lf-lent-reach-stop", "")
     assert code.evaluate("""async el=>{
       const {WORKS}=await window.__lfCheckApi();
       return el.matches(WORKS);
-    }""") is (not borrowed)
+    }""") is (authored == "0")
     if borrowed:
         page.keyboard.press("Escape")
         page.locator("h1").click()
@@ -5358,13 +5360,10 @@ def test_borrowed_scroll_stops_leave_code_selection_and_marks_with_their_owners(
         reply.click()
         expect(reply).to_be_focused()
         page.keyboard.press("Escape")
-    # Retiring scrolling and the code-copy claim returns authored focus state.
-    code.evaluate("""async el=>{
-      el.style.overflow='visible';
+    # Retiring the code-copy claim returns authored focus state.
+    code.evaluate("""el=>{
       const words=el.querySelector('code');
       words.replaceWith(...words.childNodes);
-      const {reachScrollers}=await window.__lfCheckApi();
-      reachScrollers(el);
     }""")
     expect(code).not_to_have_attribute("data-lf-lent-reach-stop", "")
     if authored is None:

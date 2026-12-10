@@ -345,8 +345,9 @@ lf-suggestion[data-lf-state]
  * it. The look (frame, paper, padding, the
  * header's font) is a default inside :where(), so a package that draws its generated
  * pane another way does so with one class rather than by outranking the attribute. */
-/* A pane's body is a keyboard stop of its own where it scrolls with nothing in it to
- * Tab to (dom/reach.js), and the layer's ring stands outside the box it names. A held pane
+/* A pane's body is a keyboard stop of its own when it scrolls (native keyboard-focusable
+ * scroller, Chrome 132+ / Firefox), and the layer's ring stands outside the box it
+ * names. A held pane
  * stands flush with the scrollport of the workspace body holding it, so that ring lost
  * its right and bottom sides to the scrollport's edge and ran over the header's rule.
  * The pane is the body's ring frame instead (surfaces.css, `.lf-ring-frame`), drawing

@@ -110,9 +110,9 @@ function partsOf(target         ) {
 //
 // Every tab stop and every direct press is a control (dom/control-selectors.js, `TAB_STOP`
 // and `DIRECT_PRESSES`), as an audio player or a tab a roving stop has left are, so a
-// package need declare nothing, but for the stop dom/reach.js lends a box so the keyboard
-// can reach and scroll what it holds, which makes nothing there a press
-// (`lentReachStop`): a pin on a code block's line stands by that line.
+// package need declare nothing, but for the stop dom/focus.js lets a code block or
+// zoomable image claim (`lentReachStop`): a pin on a code block's line stands by that
+// line.
 // A control the runtime stands over a block from chrome, out of the walk's reach, is one
 // too, at rest as when it shows (records/block-controls.js, `blockControlBoxes`), so no
 // pin stands on Copy.

@@ -147,14 +147,10 @@ making new exports "other growth" under `AGENTS.md`, "Growing the package interf
   `lf-presentation`, `lf-startup-failed`).
 - **Scroll reach (`dom/reach.ts`) and DOM-anchored `bound.host` services
   (`host/widget-seat.ts`, `host/leaf-services.ts`)**: two remainders from retiring live
-  element identity. `dom/reach.ts` still writes lent `tabindex` and scroll continuation
-  marks onto Effect-owned `.lf-scroll` / `[data-lf-scroll]` nodes. Leaf's browser floor
-  is Chrome 132 (the maintainer's call), whose keyboard-focusable scrollers reach a
-  scroll area without a lent stop, as Firefox's do (Safari has none), so delete the lent
-  `tabindex` and state the floor in `dom/reach.ts`'s header. Whatever writing to drawn
-  nodes remains, such as the continuation marks, moves into a `Mount` attached by node
-  fact in `drawElement` (as `CodeBlock` and `DeclaredShadow` do), so no widget repeats
-  the wiring. `makeSeatLayer`'s `bound.host` remains for DOM-anchored services (`ComposeThread`, datum-targeted `ThreadAction`, message-scoped
+  element identity. `dom/reach.ts` writes scroll continuation marks (`data-lf-more-*`)
+  and sticky-header slots (`data-lf-scrolls`) onto drawn `.lf-scroll` / `[data-lf-scroll]`
+  nodes; move them into a `Mount` attached by node fact in `drawElement` (as `CodeBlock`
+  and `DeclaredShadow` do), so no widget repeats the wiring. `makeSeatLayer`'s `bound.host` remains for DOM-anchored services (`ComposeThread`, datum-targeted `ThreadAction`, message-scoped
   `Navigate`, and `Navigate({ obligation })`'s `within` check); replace the `let bound`
   cell with a `Deferred` completed by `SeatHostMount` or retire host anchoring alongside
   placement and composition. _Keep:_ value provenance keyed by scoped id across keyed

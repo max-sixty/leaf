@@ -330,7 +330,7 @@ RING_CASES = (
             ),
             "wt-merge": (
                 (
-                    '[data-lf-reading-role="pane"] > [tabindex="0"]',
+                    "#merge-steps-pane > :not(header, footer)",
                     '[data-lf-reading-role="pane"]',
                 ),
             ),
@@ -1430,19 +1430,12 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(
         if name == "wt-merge":
             # The shipped steps now contain buttons, so the scrollable body needs no
             # stop of its own. Make this ring specimen prose-only; it still overflows
-            # and must then lend the body a keyboard stop and its pane ring.
+            # and becomes a native keyboard-focusable scroller wearing its pane ring.
             resized(page, 1200, 600)
             page.locator("#merge-steps-pane button").evaluate_all(
                 "buttons => buttons.forEach(button => "
                 "button.replaceWith(document.createTextNode(button.textContent)))"
             )
-            page.evaluate(
-                """async () => {
-                  const { reachScrollers } = await window.__lfCheckApi();
-                  reachScrollers(document.body);
-                }"""
-            )
-            expect(page.locator('#merge-steps-pane > [tabindex="0"]')).to_have_count(1)
         if name == "release-notes":
             page.locator("lf-shot").get_by_role(
                 "radio", name="Slider", exact=True
@@ -1550,10 +1543,22 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(
                     target.focus()
                     # A note on the details shelf is reached from the element that
                     # names it (features/details-shelf.js), never by Tab, and is focused here as
-                    # a screen reader moving to it would focus it.
+                    # a screen reader moving to it would focus it. An overflowing
+                    # scrollport is natively keyboard-focusable on Chrome 132+ / Firefox
+                    # even with `tabIndex === -1`.
                     assert target.evaluate(
-                        "node => node.tabIndex >= 0"
-                        " || node.closest('.lf-details-shelf') !== null"
+                        """node => {
+                          if (node.tabIndex >= 0 || node.closest('.lf-details-shelf') !== null)
+                            return true;
+                          const style = getComputedStyle(node);
+                          const scrollsY =
+                            (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+                            node.scrollHeight > node.clientHeight;
+                          const scrollsX =
+                            (style.overflowX === 'auto' || style.overflowX === 'scroll') &&
+                            node.scrollWidth > node.clientWidth;
+                          return scrollsY || scrollsX;
+                        }"""
                     ), f"{selector} {where} is not in sequential keyboard navigation"
                     expect(target).to_be_focused()
                     # A text field's focus is always visible, as a textarea's is, but

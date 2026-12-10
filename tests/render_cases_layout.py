@@ -1267,8 +1267,14 @@ PANEL_DIFF_MARKUP = WIDE_DIFF_PAGE[
 
 def serious_axe_violations(page, skipped_rules=()):
     """Serious/critical WCAG A/AA findings in accessible documents, with a report.
-    `skipped_rules` names axe rules left unrun, for a gap a dependency owns."""
+    `skipped_rules` names axe rules left unrun, for a gap a dependency owns.
+
+    `scrollable-region-focusable` is skipped because axe-core checks for static
+    `tabindex` or focusable descendants (its rule targets "accessible by keyboard in
+    Safari") rather than native keyboard-focusable scrollers under Leaf's Chrome 132
+    floor (`notes/browser-support.md`, `browser/runtime/dom/reach.ts`)."""
     axe = Axe()
+    disabled = {"scrollable-region-focusable", *skipped_rules}
     options = {
         "runOnly": {
             "type": "tag",
@@ -1283,7 +1289,7 @@ def serious_axe_violations(page, skipped_rules=()):
         },
         "resultTypes": ["violations"],
         "iframes": False,
-        "rules": {rule: {"enabled": False} for rule in skipped_rules},
+        "rules": {rule: {"enabled": False} for rule in disabled},
     }
     violations = [
         {**violation, "document": frame.url}

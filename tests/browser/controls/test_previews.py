@@ -4292,7 +4292,7 @@ def test_a_focus_preview_out_of_view_stands_once_its_target_comes_into_view(
 
 
 # A region a preview's target stands just above, each of which the user must keep
-# reaching: code Leaf lends a tab stop to as it overflows, a tab panel, and a frame with
+# reaching: an overflowing code block, a tab panel, and a frame with
 # a field in it.
 REACHED = {
     "code": (

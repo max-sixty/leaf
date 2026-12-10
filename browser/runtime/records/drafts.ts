@@ -94,6 +94,8 @@
 
    The comment over the store below says where it came from. */
 
+import { Effect, Schema } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { offlineInteractive, pageUrl } from "../state/context.js";
 import {
   admitResponse,
@@ -362,11 +364,16 @@ function adopt(
   return !sameDraftRecord(shown, next);
 }
 
+class DraftTransferError extends Schema.TaggedError<
+  DraftTransferError,
+  { readonly brand: unique symbol }
+>()("DraftTransferError", { message: Schema.String }) {}
+
 // The store this document last heard and its version then, from a reading or from a
 // write that was the only change since one. A document served without its drafts has
 // heard none until its first look.
 let heard: { store: string | null; version: number } = { store: null, version: 0 };
-let reading: Promise<void> | null = null;
+const draftsReadHandle = documentRuntime.makeHandle("drafts read");
 // Take a reading of the server's drafts. A draft this document heard of from the same
 // store at the reading's version or later keeps what it has, as the reading may have
 // been taken before a write this document's answer already told it of. Pending words
@@ -419,22 +426,30 @@ function hearReading({ store, version, drafts }: DraftsReading) {
 // server also sends on the words waiting for it.
 export function hearDrafts({ store, version }: DraftsNews) {
   writeWaiting();
-  if (reading || (store === heard.store && version <= heard.version)) return;
+  if (draftsReadHandle.active || (store === heard.store && version <= heard.version))
+    return;
   if (version === 0) return hearReading({ store, version, drafts: {} });
   readDrafts();
 }
 
+const readDraftsOnce: Effect.Effect<void> = Effect.gen(function* () {
+  const response = yield* Effect.tryPromise((signal) =>
+    fetch(pageUrl("api/drafts"), { headers: layerHeaders(), signal }),
+  );
+  if (!admitResponse(response))
+    return yield* new DraftTransferError({
+      message: "drafts belong to another delivery",
+    });
+  if (!response.ok)
+    return yield* new DraftTransferError({
+      message: `drafts returned HTTP ${response.status}`,
+    });
+  const payload = (yield* Effect.tryPromise(() => response.json())) as DraftsReading;
+  yield* Effect.sync(() => hearReading(payload));
+}).pipe(Effect.ignore);
+
 function readDrafts() {
-  if (reading) return;
-  reading = fetch(pageUrl("api/drafts"), { headers: layerHeaders() })
-    .then(async (response) => {
-      if (!admitResponse(response))
-        throw new Error("drafts belong to another delivery");
-      if (!response.ok) throw new Error(`drafts returned HTTP ${response.status}`);
-      hearReading((await response.json()) as DraftsReading);
-    })
-    .catch(() => {})
-    .finally(() => (reading = null));
+  draftsReadHandle.run(readDraftsOnce, { onlyIfMissing: true });
 }
 
 // The writes of each draft go to the server one at a time: words typed while one is
@@ -448,6 +463,7 @@ async function postDraft(
   expect: (string | null)[],
   record: DraftRecord,
   keepalive: boolean = false,
+  signal?: AbortSignal,
 ) {
   const response = await fetch(pageUrl("api/draft"), {
     method: "POST",
@@ -458,25 +474,43 @@ async function postDraft(
       record,
     }),
     keepalive,
+    ...(signal ? { signal } : {}),
   });
   if (!admitResponse(response))
-    throw new Error("draft answer belongs to another delivery");
-  if (!response.ok) throw new Error(`draft write returned HTTP ${response.status}`);
+    throw new DraftTransferError({
+      message: "draft answer belongs to another delivery",
+    });
+  if (!response.ok)
+    throw new DraftTransferError({
+      message: `draft write returned HTTP ${response.status}`,
+    });
   return (await response.json()) as DraftWriteAnswer;
 }
 function writeDraft(ctx: string) {
-  const copy = draftCache.get(ctx);
-  if (!copy || copy.durable || writing.has(ctx) || offlineInteractive) return;
-  const sent = copy.record;
-  writing.set(ctx, sent);
-  draftCache.set(ctx, { ...copy, ours: new Set([...copy.ours, sent.attempt]) });
-  void postDraft(ctx, [copy.stored], sent).then(
-    (answer) => {
-      writing.delete(ctx);
-      heardWrite(ctx, sent, answer);
-      writeDraft(ctx);
-    },
-    () => writing.delete(ctx),
+  const initial = draftCache.get(ctx);
+  if (!initial || initial.durable || writing.has(ctx) || offlineInteractive) return;
+  documentRuntime.fork(
+    Effect.gen(function* () {
+      for (;;) {
+        const copy = draftCache.get(ctx);
+        if (!copy || copy.durable || offlineInteractive) return;
+        const sent = copy.record;
+        writing.set(ctx, sent);
+        draftCache.set(ctx, { ...copy, ours: new Set([...copy.ours, sent.attempt]) });
+        const answer = yield* Effect.tryPromise((signal) =>
+          postDraft(ctx, [copy.stored], sent, false, signal),
+        ).pipe(Effect.orElseSucceed(() => null));
+        if (!answer) return;
+        heardWrite(ctx, sent, answer);
+      }
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          writing.delete(ctx);
+        }),
+      ),
+    ),
+    "draft write",
   );
 }
 const writeWaiting = () => {
@@ -596,11 +630,10 @@ function heardWrite(
   // A reading of this store taken since may already have said more than this answer
   // does; a copy heard from another store orders nothing against it.
   if (!copy || (copy.store === store && copy.version > version)) return;
-  // A newer read may have skipped this context while its write was pending.
-  if (store === heard.store && heard.version > version) {
-    if (reading) void reading.then(readDrafts);
-    else readDrafts();
-  }
+  // A newer read may have skipped this context while its write was pending; start a
+  // fresh read that supersedes any older read still in flight.
+  if (store === heard.store && heard.version > version)
+    draftsReadHandle.run(readDraftsOnce);
   const held = recordOf(record);
   const own =
     written || (settled && !held) || Boolean(held && replaces(ctx, copy, held.attempt));

@@ -8,7 +8,7 @@
    (state-feed.js), and the list is asked for again only when that names another
    reading than the one it was last asked for (`hearPages`). So another page's
    change re-reads this list alone, and never this page's state. */
-import { Effect } from "/vendor/effect-ui.js";
+import { Effect, Schema } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import { pageUrl, runtimeAtoms } from "../state/context.js";
@@ -20,6 +20,13 @@ import type { ServedLivePage, ServedPagesAnswer } from "../../types/contract.js"
 
 type LivePage = ServedLivePage;
 
+class PagesReadError extends Schema.TaggedError<
+  PagesReadError,
+  { readonly brand: unique symbol }
+>()("PagesReadError", {
+  message: Schema.String,
+}) {}
+
 const NONE: readonly LivePage[] = Object.freeze([]);
 // The live neighbours, in title order; a closed one is not among them (presence.py).
 const neighbours = createStateAtom(NONE);
@@ -27,8 +34,7 @@ const neighbours = createStateAtom(NONE);
 // the first look, after a look that heard nothing and after a read that failed, so the
 // next look asks again.
 let asked: string | null | undefined;
-// The cancel handle of the `/api/pages` read still out, if one is.
-let stopReading: (() => void) | null = null;
+const pagesHandle = documentRuntime.makeHandle("live pages read");
 
 /** Take in what a news look heard of the list: the reading it names, null for none
  *     live, or undefined for a look that heard nothing. Another reading than the one last
@@ -39,28 +45,9 @@ let stopReading: (() => void) | null = null;
 export function hearPages(heard: string | null | undefined) {
   if (heard === asked) return;
   asked = heard;
-  if (stopReading) {
-    const cancel = stopReading;
-    stopReading = null;
-    cancel();
-  }
+  pagesHandle.clear();
   if (heard === null) neighbours.set(NONE);
-  else if (heard !== undefined) {
-    let done = false;
-    let stop: (() => void) | null = null;
-    stop = documentRuntime.fork(
-      readPages.pipe(
-        Effect.ensuring(
-          Effect.sync(() => {
-            done = true;
-            if (stop !== null && stopReading === stop) stopReading = null;
-          }),
-        ),
-      ),
-      "live pages read",
-    );
-    if (!done) stopReading = stop;
-  }
+  else if (heard !== undefined) pagesHandle.run(readPages);
 }
 
 // Interrupting the fiber aborts its fetch signal before JSON parsing or publication and
@@ -71,7 +58,9 @@ const readPages: Effect.Effect<void> = Effect.gen(function* () {
     fetch(pageUrl("api/pages"), { signal }),
   );
   if (!response.ok)
-    return yield* Effect.fail(new Error(`pages returned HTTP ${response.status}`));
+    return yield* new PagesReadError({
+      message: `pages returned HTTP ${response.status}`,
+    });
   const pages: ServedPagesAnswer = yield* Effect.tryPromise(() => response.json());
   yield* Effect.sync(() => {
     neighbours.set(Object.freeze(pages));

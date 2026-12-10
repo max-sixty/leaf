@@ -132,6 +132,47 @@ test("createDocumentRuntime starts fibers synchronously, routes defects centrall
   assert.equal(reentrantAborted, true);
 });
 
+test("createDocumentRuntime.makeHandle starts synchronously, routes defects with its label, and interrupts on close", () => {
+  const runtime = createDocumentRuntime();
+  const defects = [];
+  runtime.setDefectReporter((error, label) => defects.push({ error, label }));
+
+  const handle = runtime.makeHandle("slot");
+  const order = [];
+  let aborted = false;
+  handle.run(
+    Effect.gen(function* () {
+      order.push("started");
+      yield* Effect.tryPromise(
+        (signal) =>
+          new Promise((_, reject) => {
+            signal.addEventListener("abort", () => {
+              aborted = true;
+              reject(signal.reason);
+            });
+          }),
+      );
+    }),
+  );
+  order.push("after-run");
+  assert.deepEqual(order, ["started", "after-run"]);
+  assert.equal(handle.active, true);
+
+  // close() interrupts the active fiber synchronously without reporting a defect.
+  runtime.close();
+  assert.equal(aborted, true);
+  assert.equal(handle.active, false);
+  assert.deepEqual(defects, []);
+
+  // After close(), the handle stays usable and routes defects with its label.
+  const boom = new Error("slot defect");
+  handle.run(Effect.die(boom));
+  assert.equal(defects.length, 1);
+  assert.equal(defects[0].error, boom);
+  assert.equal(defects[0].label, "slot");
+  assert.equal(handle.active, false);
+});
+
 test("an Effect UI instance that fails reaches the document's defect reporter, which a blank child would otherwise hide", async (t) => {
   const doc = document.implementation.createHTMLDocument("failing");
   const defects = [];

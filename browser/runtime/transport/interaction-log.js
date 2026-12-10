@@ -3,7 +3,7 @@
    Every observation is bounded; oversized content records an omission. Rows carry
    the document's monotonic clock and visibility. A session names
    one document lifetime, so only rows in that session share a browser clock. */
-import { Effect } from "/vendor/effect-ui.js";
+import { Effect, Schema } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { TEXT_BOX } from "../dom/control-selectors.js";
 import { DELIVERY, PAGE_ROOT } from "../state/context.js";
@@ -39,11 +39,16 @@ const repetitive = new Set([
   "touchmove",
   "compositionupdate",
 ]);
+class InteractionPostError extends Schema.TaggedError
+
+
+ ()("InteractionPostError", { status: Schema.Number }) {}
+
 const encoder = new window.TextEncoder();
 const nodeIdentity = objectIds();
 let nextSequence = 0;
 let inFlightCount = 0;
-let flushing = false;
+const flushHandle = documentRuntime.makeHandle("interaction log flush");
 
 const timestamp = () => new Date().toISOString();
 const pagePath = (pathname        ) =>
@@ -191,9 +196,8 @@ function describe(event                                                     ) {
 const secretFields = new WeakSet();
 
 function schedule() {
-  if (url === null || flushing || !queue.length) return;
-  flushing = true;
-  documentRuntime.fork(
+  if (url === null || !queue.length) return;
+  flushHandle.run(
     Effect.gen(function* () {
       let delay = 250;
       while (queue.length > 0) {
@@ -201,14 +205,8 @@ function schedule() {
         if (!queue.length) break;
         delay = yield* flushOnce(url);
       }
-    }).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          flushing = false;
-        }),
-      ),
-    ),
-    "interaction log flush",
+    }),
+    { onlyIfMissing: true },
   );
 }
 
@@ -311,9 +309,7 @@ const flushOnce = (destination        )                        =>
         return 250;
       }
       if (!response.ok)
-        return yield* Effect.fail(
-          new Error(`interaction log returned ${response.status}`),
-        );
+        return yield* new InteractionPostError({ status: response.status });
       queue.splice(0, count);
       return 250;
     }).pipe(

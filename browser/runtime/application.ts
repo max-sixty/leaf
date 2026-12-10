@@ -372,7 +372,7 @@ function createApplication({
     } catch (error) {
       reportPageError(error, "optimistic presentation");
     } finally {
-      void delivery.drain();
+      delivery.drain();
     }
   }
 

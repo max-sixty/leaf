@@ -6,7 +6,8 @@
    never enters that queue. It records what the user has seen rather than something
    they did, so it is sent on its own, once, and a failure costs only a fact the page
    will observe again; it neither waits behind a gesture nor holds one up. */
-import { Effect } from "/vendor/effect-ui.js";
+import { Effect, Schedule, Schema } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { capitalized } from "../lib/words.js";
 import { runtime } from "../state/context.js";
 import { isReaction } from "../state/thread/model.js";
@@ -25,6 +26,11 @@ import { coverRefusal, keepRefusedWords } from "../records/draft-delivery.js";
 
 
 const RETRY_MS = 2000;
+
+class DeliveryRetry extends Schema.TaggedError
+
+
+ ()("DeliveryRetry", {}) {}
 
 // Name the queued update in the reader's words (glossary.md, "Reader-facing words").
 const eventKindWord = (event         ) => {
@@ -79,12 +85,12 @@ export function createDelivery({
 
 
  ) {
-  let draining = false;
+  const drainHandle = documentRuntime.makeHandle("event delivery");
 
   const attemptOnce = (
     entry       ,
     retrying                                 ,
-  )                                         =>
+  )                                               =>
     Effect.gen(function* () {
       const event = ledger.nameEvents(entry);
       if (!event) return { accepted: null };
@@ -95,18 +101,19 @@ export function createDelivery({
         event.kind === "undo" ? "the undo goes through" : `the ${kind} saves`;
       const answered = yield* Effect.tryPromise({
         try: () => postEvent(event, held),
-        catch: () => "lost"         ,
+        catch: () => new DeliveryRetry({}),
       }).pipe(
-        Effect.catch(() => {
-          // A refused key ends only when the user opens the link, so say that rather
-          // than promising a retry that cannot succeed on its own.
-          retrying(
-            runtime.keyRefused
-              ? `Lost access — reopen the link in a new tab so ${outcome}`
-              : `Lost the connection — keep this tab open so ${outcome}`,
-          );
-          return Effect.fail("retry"         );
-        }),
+        Effect.tapError(() =>
+          Effect.sync(() => {
+            // A refused key ends only when the user opens the link, so say that rather
+            // than promising a retry that cannot succeed on its own.
+            retrying(
+              runtime.keyRefused
+                ? `Lost access — reopen the link in a new tab so ${outcome}`
+                : `Lost the connection — keep this tab open so ${outcome}`,
+            );
+          }),
+        ),
       );
       if (!answered) return { accepted: null };
       const { response, decoded } = answered;
@@ -116,7 +123,7 @@ export function createDelivery({
       // rather than what the server said.
       if (response.status === 503 || "error" in decoded) {
         retrying(`${capitalized(kind)} not through yet — trying again…`);
-        return yield* Effect.fail("retry"         );
+        return yield* new DeliveryRetry({});
       }
       const answer              = decoded.answer;
       if (acceptedAnswer(response, answer)) {
@@ -143,7 +150,7 @@ export function createDelivery({
         };
       }
       retrying(`${capitalized(kind)} not through yet — trying again…`);
-      return yield* Effect.fail("retry"         );
+      return yield* new DeliveryRetry({});
     });
 
   const retryUntilSettled = (
@@ -151,11 +158,8 @@ export function createDelivery({
     retrying                                 ,
   )                                =>
     attemptOnce(entry, retrying).pipe(
-      Effect.catch(() =>
-        Effect.sleep(RETRY_MS).pipe(
-          Effect.andThen(() => retryUntilSettled(entry, retrying)),
-        ),
-      ),
+      Effect.retry(Schedule.spaced(RETRY_MS)),
+      Effect.orDie,
     );
 
   // That the change is not through yet stands as an error while the tries go on, and
@@ -204,57 +208,49 @@ export function createDelivery({
       );
     });
 
-  const drainEffect                      = Effect.suspend(() => {
-    if (draining) return Effect.void;
-    draining = true;
-    return Effect.gen(function* () {
-      for (;;) {
-        const entry = ledger.nextSending();
-        if (!entry) break;
-        const { accepted, application, refusal, state } = yield* deliver(entry);
-        if (accepted) ledger.accept(entry, accepted);
-        if (refusal) coverRefusal(entry.event.attempt);
-        // What the refusal took down with this gesture, such as a reply to its message.
-        const dependents = yield* settle(entry, accepted, state);
-        if (application) void application.finally(() => entry.resolve(accepted));
-        else {
-          entry.resolve(accepted);
-          // Answer listeners restore their draft and other rejected mechanical state.
-          // Each sender registered them on its answer when it sent, so a reaction
-          // registered now runs after every one of them (promise reactions run in
-          // registration order): the error reads where the words of every refused
-          // gesture ended up, and says so where that is out of view. It is presented
-          // at that script's checkpoint, so its geometry reads the foreground the
-          // user will see.
-          if (refusal) {
-            const refused = [
-              { attempt: entry.event.attempt, answer: entry.answer },
-              ...dependents,
-            ];
-            void Promise.all(refused.map(({ answer }) => answer)).then(() =>
-              afterScript(() => {
-                const { said, field, press } = keepRefusedWords(
-                  refused.map(({ attempt }) => attempt),
-                );
-                raiseError(said ? `${refusal}. ${said}` : refusal, {
-                  subject: field,
-                  press,
-                });
-              }),
-            );
-          }
+  const drainEffect                      = Effect.gen(function* () {
+    for (;;) {
+      const entry = ledger.nextSending();
+      if (!entry) break;
+      const { accepted, application, refusal, state } = yield* deliver(entry);
+      if (accepted) ledger.accept(entry, accepted);
+      if (refusal) coverRefusal(entry.event.attempt);
+      // What the refusal took down with this gesture, such as a reply to its message.
+      const dependents = yield* settle(entry, accepted, state);
+      if (application) void application.finally(() => entry.resolve(accepted));
+      else {
+        entry.resolve(accepted);
+        // Answer listeners restore their draft and other rejected mechanical state.
+        // Each sender registered them on its answer when it sent, so a reaction
+        // registered now runs after every one of them (promise reactions run in
+        // registration order): the error reads where the words of every refused
+        // gesture ended up, and says so where that is out of view. It is presented
+        // at that script's checkpoint, so its geometry reads the foreground the
+        // user will see.
+        if (refusal) {
+          const refused = [
+            { attempt: entry.event.attempt, answer: entry.answer },
+            ...dependents,
+          ];
+          void Promise.all(refused.map(({ answer }) => answer)).then(() =>
+            afterScript(() => {
+              const { said, field, press } = keepRefusedWords(
+                refused.map(({ attempt }) => attempt),
+              );
+              raiseError(said ? `${refusal}. ${said}` : refusal, {
+                subject: field,
+                press,
+              });
+            }),
+          );
         }
       }
-    }).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          draining = false;
-        }),
-      ),
-    );
+    }
   });
 
-  const drain = () => Effect.runPromise(drainEffect);
+  const drain = () => {
+    drainHandle.run(drainEffect, { onlyIfMissing: true });
+  };
 
   return { drain, drainEffect };
 }

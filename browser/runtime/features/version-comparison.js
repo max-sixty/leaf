@@ -201,7 +201,8 @@ async function baseReading(
   });
   const res = await fetch(pageUrl(`api/view?${params}`));
   // The reading is another revision's, so only its server is held to this document's.
-  if (!admitReading(res)) throw new LayerRefused("Leaf changed while comparing");
+  if (!admitReading(res))
+    throw new LayerRefused({ message: "Leaf changed while comparing" });
   if (!res.ok) throw new Error(`couldn't project revision r${baseRevision}`);
   return await res.json();
 }

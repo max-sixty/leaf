@@ -85,7 +85,6 @@
     margin-block: 0;
   }
   [data-lf-layout-shell="views"] > header {
-    flex: none;
     padding: var(--lf-sp-2) var(--lf-col-pad);
     margin: 0;
     background: var(--lf-paper);
@@ -96,7 +95,6 @@
   }
   [data-lf-layout-shell="views"] > [data-lf-views] {
     flex: 1 0 auto;
-    min-block-size: 0;
   }
   @media screen and (height >= 30rem) {
     @container lf-shell (width >= 44rem) {
@@ -646,7 +644,7 @@
   /* The header is one row: the title with the page's status beside it, wrapping only
    * where the row runs out. A lede belongs in a pane. Text in the header and footer
    * keeps no measure. */
-  [data-lf-layout-box].layout-workspace > :is(header, footer) {
+  [data-lf-layout-box].layout-workspace > footer {
     --lf-measure: none;
   }
   [data-lf-layout-box].layout-workspace > header {
@@ -725,13 +723,12 @@
         --lf-full-height: 1;
         display: flex;
         flex-direction: column;
-        block-size: var(--lf-view-height);
+        block-size: calc(100dvh - var(--lf-top));
         padding-block-start: var(--lf-sp-2);
         padding-block-end: 0;
         box-sizing: border-box;
       }
       [data-lf-layout-shell="views"] [data-lf-layout-box].layout-workspace {
-        block-size: calc(100dvh - var(--lf-top));
         padding-block-end: var(--lf-sp-2);
       }
     }
@@ -766,7 +763,6 @@
       html[data-lf-live][data-lf-layout~="workspace"]
         body
         > main[data-lf-layout-box].layout-workspace {
-        block-size: calc(100dvh - var(--lf-head-room));
         padding-block-end: var(--lf-sp-2);
       }
     }

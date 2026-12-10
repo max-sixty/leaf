@@ -391,8 +391,9 @@ function open(holder         , member         , from        ) {
     behavior: "instant",
   });
   if (place) restorePlace(place);
-  // On short windows (< 30rem) where a side rail isn't sticky, resetting scroll above
-  // can push the focused tab out of view; bring it back without disturbing sticky strips.
+  // On short windows (< 30rem) where the page header isn't sticky, resetting scroll to
+  // 0 can leave the window-tall side rail hanging past the foot so its focused tab falls
+  // below the viewport; bring it back without disturbing sticky strips.
   const active = focused(readAtom);
   if (active instanceof HTMLElement && under(active, holder) && !under(active, member))
     scrollIntoView(active, { block: "nearest" });

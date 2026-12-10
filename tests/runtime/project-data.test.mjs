@@ -359,6 +359,7 @@ test("a value the widget holds keeps its revision however many newer ones arrive
     ]) {
       report = () => detail;
       widgetRec.redraw();
+      await settle();
       assert.match(widget.querySelector(".lf-error").textContent, /<lf-held/);
     }
   } finally {

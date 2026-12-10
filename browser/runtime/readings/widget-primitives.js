@@ -14,7 +14,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { contents, strictRef } from "../lib/effect-helpers.js";
-import { describeFailure } from "../lib/exception.js";
+import { failureMessage,                     } from "../lib/failure.js";
 import { drawSource, SourceNodes,                 } from "./authored-tree.js";
 
 const OutputReported = UiSchema.TaggedEnum({
@@ -115,6 +115,27 @@ export const FailedMount = Mount.make(
   (_node         , { cause }) => Effect.succeed(BoxMsg.Failed({ cause })),
 );
 
+/** Leaf's declarative `.lf-error` view, shared by load, input, runtime, and `failSoft`
+ *  failures on a `Seat`. */
+export const renderFailureBox =
+
+
+ (
+  h             ,
+  failure                ,
+  mount                                         ,
+) => {
+  const baseBox = h.div
+    .class("lf-error")
+    .attr("data-lf-gen", "1")
+    .attr("role", "alert");
+  const errorBox = mount ? baseBox.onMount(mount) : baseBox;
+  return errorBox.children(
+    failure.message,
+    failure.source ? h.pre.children(failure.source) : null,
+  );
+};
+
 /** Render Leaf's uniform `.lf-error` box beside the widget's authored children so a
  *  load, input, or runtime failure never hides authored content. */
 export const renderFailureWithAuthored =
@@ -128,14 +149,9 @@ export const renderFailureWithAuthored =
   mount                                         ,
 )        => {
   const reason = Cause.isCause(cause) ? Cause.squash(cause) : cause;
-  const baseBox = h.div
-    .class("lf-error")
-    .attr("data-lf-gen", "1")
-    .attr("role", "alert");
-  const errorBox = mount ? baseBox.onMount(mount) : baseBox;
   return contents(h, [
     ...(drawSource(h, authoredChildren)             ),
-    errorBox.children(`<${tag}> failed: ${describeFailure(reason)}`),
+    renderFailureBox(h, { message: failureMessage(tag, reason), source: "" }, mount),
   ]);
 };
 

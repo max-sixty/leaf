@@ -1,5 +1,6 @@
 """Diagnostics keep one host clock, exact retry identity and visible loss evidence."""
 
+import gzip
 import json
 import time
 
@@ -8,6 +9,7 @@ from click.testing import CliRunner
 
 from leaf.commands.cli import cli
 from leaf.log.interaction_log import (
+    INTERACTIONS_ARCHIVE_DIR,
     INTERACTIONS_FILE,
     admit_batch,
     append_interactions,
@@ -15,6 +17,7 @@ from leaf.log.interaction_log import (
     interaction_time,
     read_interactions,
 )
+from leaf.source import page_inputs
 
 
 def observation(sequence, type="keydown", **fields):
@@ -229,3 +232,110 @@ def test_cli_records_the_result_a_page_command_printed(page_dir, monkeypatch):
     assert set(records[-1]["findingCodes"]) == {
         finding["code"] for finding in json.loads(check.stdout)["findings"]
     }
+
+
+def test_observations_rotate_to_gzip_archives_and_read_seamlessly(
+    page_dir, monkeypatch
+):
+    monkeypatch.setattr("leaf.log.interaction_log.MAX_OBSERVATIONS_BYTES", 200)
+    reading = page_inputs.page_reading(page_dir)
+
+    stamps = [
+        "2026-10-09T06:00:00Z",
+        "2026-10-09T07:00:00Z",
+        "2026-10-09T08:00:00Z",
+    ]
+    for seq, stamp in enumerate(stamps, start=1):
+        monkeypatch.setattr("leaf.log.interaction_log.now_iso", lambda s=stamp: s)
+        append_interactions(
+            page_dir,
+            client_records("tab", "/", [observation(seq, "click", pad="x" * 160)]),
+        )
+
+    # One small CLI row stays in live observations.jsonl without rotating.
+    monkeypatch.setattr(
+        "leaf.log.interaction_log.now_iso", lambda: "2026-10-09T08:05:00Z"
+    )
+    append_interactions(page_dir, [{"source": "cli", "type": "leaf_command", "ok": 1}])
+
+    archive_dir = page_dir / INTERACTIONS_ARCHIVE_DIR
+    archives = sorted(archive_dir.glob("*.jsonl.gz"))
+    assert len(archives) == 3
+    assert list(archive_dir.glob("*.jsonl")) == []
+    # Every archive is valid gzipped JSONL, and rotation leaves page inputs untouched.
+    assert (
+        json.loads(gzip.decompress(archives[0].read_bytes()).decode())["sequence"] == 1
+    )
+    assert page_inputs.page_reading(page_dir) == reading
+    assert not page_inputs.page_input(page_dir, archives[0])
+    assert archive_dir not in page_inputs.page_roots(page_dir)
+
+    # Nothing is discarded: both gaps=True and gaps=False see all 3 rotated clicks
+    # plus the live CLI record, with zero false interaction_gap rows.
+    for gaps in (True, False):
+        rows = read_interactions(page_dir, gaps=gaps)
+        assert [(row["type"], row.get("sequence")) for row in rows] == [
+            ("click", 1),
+            ("click", 2),
+            ("click", 3),
+            ("leaf_command", None),
+        ]
+
+
+def test_uncompressed_archive_and_mid_read_rotation_never_duplicate(
+    tmp_path, monkeypatch
+):
+    archive_dir = tmp_path / INTERACTIONS_ARCHIVE_DIR
+    archive_dir.mkdir(mode=0o700)
+    pending_row = {
+        "ts": "2026-10-09T06:00:00Z",
+        "source": "cli",
+        "type": "leaf_command",
+        "command": "pending-only",
+    }
+    stem = "20261009T060000Z-deadbeef.jsonl"
+    (archive_dir / stem).write_text(json.dumps(pending_row) + "\n")
+    assert [r["command"] for r in read_interactions(tmp_path, gaps=False)] == [
+        "pending-only"
+    ]
+
+    # Once the matching .jsonl.gz exists beside an unlinked .jsonl, only .gz is read.
+    (archive_dir / (stem + ".gz")).write_bytes(
+        gzip.compress((json.dumps(pending_row) + "\n").encode())
+    )
+    assert [r["command"] for r in read_interactions(tmp_path, gaps=False)] == [
+        "pending-only"
+    ]
+
+    # A rotation completing between the reader's archive listing and its live-file
+    # read triggers a retry instead of duplicating or dropping the rotated chunk.
+    monkeypatch.setattr("leaf.log.interaction_log.MAX_OBSERVATIONS_BYTES", 200)
+    append_interactions(
+        tmp_path, [{"source": "cli", "type": "leaf_command", "command": "live-1"}]
+    )
+    from leaf.log import interaction_log as il
+
+    real_names = il._archive_names
+    triggered = False
+
+    def rotate_after_first_list(directory):
+        nonlocal triggered
+        names = real_names(directory)
+        if not triggered:
+            triggered = True
+            append_interactions(
+                tmp_path,
+                [
+                    {
+                        "source": "cli",
+                        "type": "leaf_command",
+                        "command": "live-2",
+                        "pad": "x" * 180,
+                    }
+                ],
+            )
+        return names
+
+    monkeypatch.setattr(il, "_archive_names", rotate_after_first_list)
+    commands = [r["command"] for r in read_interactions(tmp_path, gaps=False)]
+    assert commands == ["pending-only", "live-1", "live-2"]

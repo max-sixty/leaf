@@ -62,6 +62,9 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
   ([Recording outcomes](#recording-outcomes)). It is never served and never enters
   page state or acknowledgement.
 
+- `observations/` — gzipped archives of older diagnostic traces rotated out of
+  `observations.jsonl` (`interaction_log.py`), read through `read_interactions`.
+
 - `user-views.json` — replaceable observations of the user's browser views, and when a
   document last showed the page (`user_views.py`). They are context for the author, not
   history, and page freshness and activation ignore them

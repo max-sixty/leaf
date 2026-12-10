@@ -2511,22 +2511,42 @@ def test_side_views_keep_reading_place_across_workspace_round_trips(browser, ser
         after = page.evaluate("Math.round(scrollY)")
         assert after == pytest.approx(before, abs=2), (before, after)
 
-    # On a short window (< 30rem) where the page header scrolls off, stepping back via
-    # keyboard still preserves the restored reading place instead of yanking back up to
-    # the focused tab.
-    resized(page, 1280, 300)
-    page.evaluate("scrollTo({top: 600, behavior: 'instant'})")
-    scroll_settled(page)
-    short_before = page.evaluate("Math.round(scrollY)")
-    assert short_before == 600
-    work_tab = page.get_by_role("tab", name="Work")
-    work_tab.click()
-    expect(page.locator("#work-tab")).to_be_visible()
-    page.keyboard.press("ArrowUp")
-    expect(page.locator("#read-tab")).to_be_visible()
-    scroll_settled(page)
-    short_after = page.evaluate("Math.round(scrollY)")
-    assert short_after == pytest.approx(short_before, abs=2), (
-        short_before,
-        short_after,
+    # When a view holder's tab strip is in flow (such as an unpinned strip or a custom
+    # view widget), returning to a previously scrolled view while focus sits in the strip
+    # must keep its restored reading place rather than scrolling back up to the focused tab.
+    in_flow_paragraphs = "".join(
+        f'<p id="ip-{n}">Paragraph {n} with enough prose to keep reading down the column.'
+        + (' <a id="go-work" href="#work-tab">Jump to Work</a>' if n == 20 else "")
+        + "</p>"
+        for n in range(1, 50)
     )
+    in_flow_source = leaf_page(
+        "In-flow strip place",
+        "<header><h1>Release</h1></header>"
+        '<lf-tabs id="views" list="side">'
+        f'<lf-tab id="read-tab" label="Read"><article class="layout-column">'
+        f"<h2>Read</h2>{in_flow_paragraphs}</article></lf-tab>"
+        '<lf-tab id="work-tab" label="Work"><div class="layout-column">'
+        "<h2>Work</h2><p>Short view.</p></div></lf-tab>"
+        "</lf-tabs>",
+        layout=None,
+        head="<style>#views > .lf-tabstrip { position: static; }</style>",
+    )
+    in_flow_page = open_page(browser, serve(in_flow_source))
+    resized(in_flow_page, 1280, 300)
+    in_flow_page.locator("#go-work").scroll_into_view_if_needed()
+    scroll_settled(in_flow_page)
+    saved_y = in_flow_page.evaluate("Math.round(scrollY)")
+    assert saved_y >= 500, saved_y
+    in_flow_page.locator("#go-work").click()
+    expect(in_flow_page.locator("#work-tab")).to_be_visible()
+    scroll_settled(in_flow_page)
+    # Now at the top of Work with the in-flow strip visible, step back to Read by keyboard.
+    work_tab = in_flow_page.get_by_role("tab", name="Work")
+    work_tab.focus()
+    expect(work_tab).to_be_focused()
+    in_flow_page.keyboard.press("ArrowUp")
+    expect(in_flow_page.locator("#read-tab")).to_be_visible()
+    scroll_settled(in_flow_page)
+    in_flow_after = in_flow_page.evaluate("Math.round(scrollY)")
+    assert in_flow_after == pytest.approx(saved_y, abs=2), (saved_y, in_flow_after)

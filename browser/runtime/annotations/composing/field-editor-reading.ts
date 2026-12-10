@@ -10,7 +10,6 @@
  */
 import {
   LEAF,
-  markdownReady,
   markdownWords,
   placedMarkdownTokens,
   isBlockPlacement,
@@ -458,17 +457,14 @@ export function createFieldReading({
   // file a field editing a body in place shows (text-field.js, `file`).
   const message = Facet.define({ combine: (values) => values.every(Boolean) });
   // The words as the renderer that will draw them reads them (`read`), in the field's
-  // reading. Taken again when the words change or the renderer arrives. The preview,
-  // Shift+Enter and the joints read it from the state, where CodeMirror takes a
-  // replacement across a line break.
+  // reading. Taken again when the words change. The preview, Shift+Enter and the joints
+  // read it from the state, where CodeMirror takes a replacement across a line break.
   const readField = (state: EditorState) => ({
     placed: read(state, state.facet(message)),
-    judged: markdownReady(),
   });
   const reading = StateField.define({
     create: readField,
-    update: (value, tr) =>
-      tr.docChanged || markdownReady() !== value.judged ? readField(tr.state) : value,
+    update: (value, tr) => (tr.docChanged ? readField(tr.state) : value),
   });
 
   // What a line holds as the field draws it: the quotes and list items holding it and

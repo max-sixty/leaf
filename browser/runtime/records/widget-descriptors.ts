@@ -2,25 +2,21 @@
 
    A controller receives no caller-supplied declaration or scope. Leaf records the
    authored owner, its declared ancestors, and exhibit fence while the revision's
-   markup is still intact. Later physical reparenting is layout;
-   semantic commands keep using this captured document coordinate. A data renderer may
-   replace a widget node while preserving its authored id; that replacement takes the
-   descriptor the adopted reading holds under the id.
+   markup is still intact. Later physical reparenting is layout; semantic commands
+   keep using this captured document coordinate.
 
    Each id's descriptor has one home, the application state's `document.descriptors`,
    which a reading changes only as the page adopts it, so one the page refuses leaves
-   no descriptor behind. What this module keeps is each captured element's own
-   descriptor, beside the element and gone with it. A message's markup is bound when
-   each wording is prepared, before the thread mounts it, so a module connecting
-   there finds its widget at once. */
+   no descriptor behind. A message's markup is bound when each wording is prepared,
+   before the thread mounts it, so a module connecting there finds its widget at once. */
 import { runtime } from "../state/context.js";
 import { declaredElements, exhibits } from "../state/registry.js";
 import { isElementName } from "../state/registry-contract.js";
 import { selectPart } from "../state/semantic-state.js";
 import { readAtom } from "../base/state-atom.js";
+import type { WidgetIdentity } from "../state/widget-output.js";
 import type { WidgetDescriptor } from "../state/semantic-application.js";
 
-const byElement = new WeakMap<Element, WidgetDescriptor>();
 const adoptedDescriptors = selectPart((root) => root.document.descriptors).atom;
 
 const declaredAncestors = (element: Element) => {
@@ -55,17 +51,6 @@ export function stageWidgetDescriptors(
   const captured = new Map<string, WidgetDescriptor>();
   for (const element of declaredElements(root)) {
     if (!element.id) continue;
-    const existing = byElement.get(element);
-    if (
-      existing &&
-      existing.document.kind === documentContext.kind &&
-      (documentContext.kind === "thread" ||
-        (existing.document.kind === "page" &&
-          existing.document.revision === documentContext.revision))
-    ) {
-      captured.set(element.id, existing);
-      continue;
-    }
     const declaration = structuredClone(runtime.registry[element.localName]);
     const ancestors = declaredAncestors(element);
     captured.set(element.id, {
@@ -90,37 +75,14 @@ let drawn: ReadonlyMap<string, WidgetDescriptor> = new Map();
 export const drawDescriptors = (descriptors: ReadonlyMap<string, WidgetDescriptor>) =>
   void (drawn = descriptors);
 
-export function widgetDescriptor(owner: Element) {
-  const captured = byElement.get(owner);
-  if (captured) return captured;
-  const staged = drawn.get(owner.id);
-  if (
-    staged &&
-    descriptorStillMatches(owner, staged) &&
-    document.body.contains(owner)
-  ) {
-    byElement.set(owner, staged);
-    return staged;
-  }
-  // An element's descriptor is bound for its life, so the adopted descriptors are read
-  // once, and no reader follows them through this read.
-  const replacement = readAtom(adoptedDescriptors).get(owner.id);
-  if (!replacement || !descriptorStillMatches(owner, replacement)) return null;
-  byElement.set(owner, replacement);
-  return replacement;
-}
-
 /** The descriptor of the source the page's tree drew `owner` from last, which a
- *  revision that keeps the element moves on, where the one bound to it for its life
- *  (`widgetDescriptor`), which its state follows, stays; that bound one where no page
- *  tree draws the element. */
+ *  revision that keeps the element moves on, where the adopted one (`widgetDescriptorFor`),
+ *  which its state follows, stays; that adopted one where no page tree draws the element. */
 export function drawnDescriptor(owner: Element) {
-  const staged = drawn.get(owner.id);
-  return staged &&
-    descriptorStillMatches(owner, staged) &&
-    document.body.contains(owner)
+  const staged = owner.id ? drawn.get(owner.id) : undefined;
+  return staged && staged.tag === owner.localName && document.body.contains(owner)
     ? staged
-    : widgetDescriptor(owner);
+    : widgetDescriptorFor({ id: owner.id, tag: owner.localName });
 }
 
 // Mention, not use: a widget inside one the registry marks `exhibit` is quoted
@@ -131,7 +93,17 @@ export function drawnDescriptor(owner: Element) {
 // the user's edits. The answer here is the one its controller's actions read, the
 // descriptor's, or the same rule for an element with no descriptor.
 export const quoted = (element: Element) =>
-  widgetDescriptor(element)?.quoted ?? quotedBy(element);
+  widgetDescriptorFor({ id: element.id, tag: element.localName })?.quoted ??
+  quotedBy(element);
 
-export const descriptorStillMatches = (owner: Element, descriptor: WidgetDescriptor) =>
-  owner.id === descriptor.id && owner.localName === descriptor.tag;
+/** Resolve the captured descriptor for `{ id, tag }` without reading any DOM element.
+ *  Reads `adoptedDescriptors` directly, which holds every adopted page descriptor
+ *  (preserving bound descriptors for elements kept across revisions) and every message
+ *  descriptor under server-unique ids. */
+export function widgetDescriptorFor(
+  identity: Pick<WidgetIdentity, "id" | "tag">,
+): WidgetDescriptor | null {
+  if (!identity.id) return null;
+  const descriptor = readAtom(adoptedDescriptors).get(identity.id);
+  return descriptor && descriptor.tag === identity.tag ? descriptor : null;
+}

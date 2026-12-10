@@ -23,13 +23,10 @@ import type {
   createSemanticApplication,
 } from "../../state/semantic-application.js";
 import type { DeliveryHandle } from "./state.js";
-import { readAtom, type AtomRead } from "../../base/state-atom.js";
-import {
-  immutable,
-  undoCandidates,
-  type WidgetReading,
-} from "../../state/widget-reading.js";
-import { descriptorStillMatches, widgetDescriptor } from "../widget-descriptors.js";
+import { readAtom } from "../../base/state-atom.js";
+import { undoCandidates } from "../../state/widget-reading.js";
+import type { WidgetIdentity } from "../../state/widget-output.js";
+import { widgetDescriptorFor } from "../widget-descriptors.js";
 
 type Application = ReturnType<typeof createSemanticApplication>;
 export type UndoCandidate = Atom.Type<
@@ -48,29 +45,6 @@ export type WidgetCommand =
       attempt?: string;
       says?: string;
     };
-
-const unavailable = (reading: WidgetReading) =>
-  immutable({
-    ...structuredClone(reading),
-    actions: Object.fromEntries(
-      Object.entries(reading.actions).map(([verb, entry]) => [
-        verb,
-        { ...entry, available: false, undo: [] },
-      ]),
-    ),
-  });
-
-/** Read a captured widget owner's current semantic reading, marking actions unavailable
- *  if the element's live `id` or `tag` drifted from its captured descriptor. */
-export function readWidget(owner: Element, get: AtomRead = readAtom): WidgetReading {
-  const descriptor = widgetDescriptor(owner);
-  if (!descriptor)
-    throw new Error(
-      `leaf: <${owner.localName}>#${owner.id || "(missing id)"} has no captured widget descriptor`,
-    );
-  const reading = get(applicationState.selectWidget(descriptor).atom);
-  return descriptorStillMatches(owner, descriptor) ? reading : unavailable(reading);
-}
 
 type DispatchDependencies = {
   afterEnqueue: (entry: DeliveryHandle) => void;
@@ -143,8 +117,14 @@ export function createCommandDispatch() {
     if (command.says) current().named(entry, command.says);
     return entry.answer;
   };
+  const resolveActionDescriptor = (
+    identity: WidgetIdentity,
+  ): WidgetDescriptor | null => {
+    const descriptor = widgetDescriptorFor(identity);
+    return descriptor?.declaration.verbs ? descriptor : null;
+  };
   const recordWidgetAction = (
-    owner: Element,
+    identity: WidgetIdentity,
     action: {
       verb: string;
       detail?: Record<string, unknown>;
@@ -152,10 +132,8 @@ export function createCommandDispatch() {
       attempt?: string;
     },
   ) => {
-    if (!owner.isConnected) return null;
-    const descriptor = widgetDescriptor(owner);
-    if (!descriptor?.declaration.verbs || !descriptorStillMatches(owner, descriptor))
-      return null;
+    const descriptor = resolveActionDescriptor(identity);
+    if (!descriptor) return null;
     return dispatchWidget(descriptor, {
       kind: "action",
       verb: action.verb,
@@ -165,14 +143,12 @@ export function createCommandDispatch() {
     });
   };
   const takeBackWidgetAction = (
-    owner: Element,
+    identity: WidgetIdentity,
     args: { verb: string; unit?: string },
   ) => {
-    if (!owner.isConnected) return null;
-    const descriptor = widgetDescriptor(owner);
-    if (!descriptor?.declaration.verbs || !descriptorStillMatches(owner, descriptor))
-      return null;
-    const { state, actions } = readWidget(owner);
+    const descriptor = resolveActionDescriptor(identity);
+    if (!descriptor) return null;
+    const { state, actions } = readAtom(applicationState.selectWidget(descriptor).atom);
     const units = undoCandidates(actions[args.verb]);
     const verbState = state[args.verb];
     const candidate =

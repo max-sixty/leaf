@@ -15,6 +15,7 @@ import { sendDraft } from "../records/draft-delivery.js";
 import { loadDraft, widgetDraft } from "../records/drafts.js";
 import { datumAnchorFor } from "../records/thread/surfaces.js";
 import { offlineInteractive } from "../state/context.js";
+import { PAGE_OUTPUT_SCOPE,                     } from "../state/widget-output.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
 import { exceptionError } from "../lib/exception.js";
 
@@ -244,31 +245,37 @@ const staticServices = Effect.runSync(
   ),
 );
 
-/** Build a `Layer` providing Leaf's services for the widget `element` (or lazy host
- *  getter). The element-independent services share one module-level context, and only
- *  the element-bound services are created per mount. */
+/** Build a `Layer` providing Leaf's services for the widget identified by `identity`
+ *  (scoped `{ id, tag, scope }` data). `host` is consulted only by services that anchor
+ *  on drawn DOM (`ComposeThread`, datum-targeted `ThreadAction`, message-scoped
+ *  `Navigate`, and `Navigate({ obligation })`'s `within` check); `RecordAction`,
+ *  `TakeBack`, non-datum `ThreadAction`, and page-scoped `Navigate` resolve from
+ *  `identity` alone. */
 export const leafServicesLayer = (
-  elementOrRef                                  ,
+  identity                ,
+  host                       ,
 )                            => {
-  const host = ()                 =>
-    typeof elementOrRef === "function" ? elementOrRef() : elementOrRef;
+  const liveHost = ()                 => host?.() ?? null;
+  const scopedFrom = ()                 =>
+    identity.scope.kind === "page" ? null : liveHost();
   return Layer.mergeAll(
     Layer.succeedContext(staticServices),
     ComposeThread.toLayer(({ datum }) =>
       Effect.sync(() => {
-        const el = host();
+        const el = liveHost();
         if (el) mounted().composeThread(el, datum);
       }),
     ),
     ThreadAction.toLayer(({ action }) =>
       delivered(() => {
         const application = mounted();
-        const el = host();
-        if (!el || offlineInteractive) return null;
+        if (offlineInteractive) return null;
         switch (action.kind) {
           case "start": {
             let anchor = action.anchor                      ;
             if (!anchor && action.datum !== undefined) {
+              const el = liveHost();
+              if (!el) return null;
               const resolved = datumAnchorFor(el, action.datum);
               if (!resolved) return null;
               anchor = resolved;
@@ -310,68 +317,81 @@ export const leafServicesLayer = (
       }),
     ),
     RecordAction.toLayer((action) => {
-      const dispatch = () => {
-        const el = host();
-        return el
+      const dispatch = () =>
+        identity.id
           ? mounted().recordWidgetAction(
-              el,
+              identity,
               stripUndefined(action)
 
                   ,
             )
           : null;
-      };
       const { attempt } = action;
       if (attempt === undefined) return delivered(dispatch);
       // The send claims the generation only while the draft still holds it; after a
       // refusal, the words it gives back are that generation again.
       return Effect.promise(async () => {
-        const el = host();
-        if (!el) return "unrecorded"         ;
-        const ctx = widgetDraft(el.id, action.verb);
+        if (!identity.id) return "unrecorded"         ;
+        const ctx = widgetDraft(identity.id, action.verb);
         const holds = () => loadDraft(ctx)?.attempt === attempt;
         if (await sendDraft(ctx, holds, dispatch)) return "admitted"         ;
         return holds() ? ("refused"         ) : ("unrecorded"         );
       });
     }),
     TakeBack.toLayer((args) =>
-      delivered(() => {
-        const el = host();
-        return el
+      delivered(() =>
+        identity.id
           ? mounted().takeBackWidgetAction(
-              el,
+              identity,
               stripUndefined(args)
 
                   ,
             )
-          : null;
-      }),
+          : null,
+      ),
     ),
     Navigate.toLayer(({ to }) =>
       Effect.sync(() => {
         const application = mounted();
-        const el = host();
-        if (!el) return;
-        if ("obligation" in to) void application.openObligation(to.obligation, el);
-        else if ("nextOnMeIn" in to)
-          void application.nextObligation({ within: to.nextOnMeIn, from: el });
-        else
-          application.navigateToDatum(el, to.reference, to.datum, {
-            focus: to.focus ?? false,
-            success: to.success,
-            missing: to.missing,
-          });
+        if ("obligation" in to)
+          void application.openObligation(to.obligation, liveHost());
+        else {
+          const from = scopedFrom();
+          if (identity.scope.kind === "message" && !from) return;
+          if ("nextOnMeIn" in to)
+            void application.nextObligation({
+              within: to.nextOnMeIn,
+              from,
+            });
+          else
+            void application.navigateToDatum(identity, to.reference, to.datum, {
+              focus: to.focus ?? false,
+              success: to.success,
+              missing: to.missing,
+              from,
+            });
+        }
       }),
     ),
   );
 };
 
-/** Provide Leaf's services for the widget `element` (or lazy host getter) to an effect,
- *  as `effect.pipe(leafServices(element))`. */
+/** Provide Leaf's page-scoped services for a host element to an effect, as
+ *  `effect.pipe(leafServices(element))`. */
 export const leafServices =
-  (elementOrRef                                  ) =>
+  (element         ) =>
         (effect                                   )                      =>
-    Effect.provide(effect, leafServicesLayer(elementOrRef));
+    Effect.provide(
+      effect,
+      leafServicesLayer(
+        Object.freeze({
+          id: element.id,
+          tag: element.localName,
+          scope: PAGE_OUTPUT_SCOPE,
+        }),
+        () => element,
+      ),
+    );
 
 const stripUndefined = (args        ) =>
   Object.fromEntries(Object.entries(args).filter(([, value]) => value !== undefined));

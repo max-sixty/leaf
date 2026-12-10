@@ -54,9 +54,14 @@ Each boundary below stays imperative unless its revisit condition fires:
 - **Centralized arrival painting (`dom/arrivals.ts`: `records/code-copy.ts`,
   `records/native-content.ts`)**: producers of `[data-lf-copy]` and `[data-lf-quiet]` are
   open-ended (authored HTML, live revisions, thread messages, and widgets), so keeping
-  painting in Leaf avoids repeating copy/quiet boilerplate in every widget (`AGENTS.md`,
-  "Keep the package interface small"). _Revisit when:_ the maintainer changes what
-  `data-lf-copy` or `data-lf-quiet` declares.
+  painting in Leaf avoids repeating copy and quiet boilerplate in every widget
+  (`AGENTS.md`, "Keep the package interface small"). _Revisit when:_ the maintainer
+  changes what `data-lf-copy` or `data-lf-quiet` declares.
+- **Shadow-tree CSS anchor `part` restoration (`dom/css-anchors.ts` `keepParts`)**:
+  document chrome anchors to elements inside third-party or authored open shadow trees
+  (never Effect UI light DOM) through document `::part(lf-aN)` rules, and keeps the part
+  across that shadow tree's own renders. _Revisit when:_ CSS Anchor Positioning reaches
+  across shadow boundaries without document `::part()` rules.
 - **Relative timestamps (`browser/runtime/age.ts`, `<lf-age>`)**: stays a platform custom
   element so it upgrades in any template (shadow trees included) while keeping the
   author's written words quotable (`browser/runtime/age.ts` header). _Revisit when:_
@@ -125,22 +130,20 @@ making new exports "other growth" under `AGENTS.md`, "Growing the package interf
   `dom/geometry.ts` `ClipCache`, the overlay opt-out, and public DOM `CustomEvent`s
   (`lf-hold`, `lf-layout`, `lf-preview`, `lf-walk`, `lf-command-invoked`,
   `lf-presentation`, `lf-startup-failed`).
-- **Identity as data, not elements** (`host/leaf-services.ts`, `host/widget-seat.ts`
-  `makeSeatLayer`'s late-bound `bound`, `records/views.ts` marks written onto the
-  `<tag>` `Seat` draws, `dom/css-anchors.ts`'s `part` restorer, `dom/reach.ts` lent
-  `tabindex`): a service that needs only to know which widget asked finds it by the
-  caller's scoped identity (its id with the page, message or drawing scope
-  `state/widget-output.ts` distinguishes, since one id can occur in several) rather than
-  its live element, and the view that draws an element draws the attributes on it, so no
-  node Effect UI drew has a second writer. `bound` also carries holds, output
-  publication, drawn-data reporting and widget events, whose producers are widgets
-  (Stage 4); move both ends of each such channel together rather than leaving half of it
-  on `bound`. Projection's provenance marks on each drawn datum node
-  (`records/projection/data.ts`) move with their producers in Stage 4. _Keep:_ the
-  provenance of a value a reader comments on across a keyed revision, which can replace
-  the `Source` node while keeping the `Seat` (so key by scoped id, not by node);
-  readings that anchor on words a widget drew; and author or third-party mutation of the
-  page (`readings/passages.ts`, `margin-layout.ts`), which the DOM really decides.
+- **Scroll reach (`dom/reach.ts`) and DOM-anchored `bound.host` services
+  (`host/widget-seat.ts`, `host/leaf-services.ts`)**: two remainders from retiring live
+  element identity. `dom/reach.ts` still writes lent `tabindex` and scroll continuation
+  marks onto Effect-owned `.lf-scroll` / `[data-lf-scroll]` nodes; two routes remove that
+  second writer without repeating wiring in widgets—attach a `Mount` by node fact in
+  `drawElement` (as `CodeBlock` and `DeclaredShadow` do), or rely on the browser's own
+  keyboard-focusable scrollers (Chrome 130–132+ and Firefox ship them; needs the
+  maintainer to raise the Chrome 125 floor). `makeSeatLayer`'s `bound.host` remains for
+  DOM-anchored services (`ComposeThread`, datum-targeted `ThreadAction`, message-scoped
+  `Navigate`, and `Navigate({ obligation })`'s `within` check); replace the `let bound`
+  cell with a `Deferred` completed by `SeatHostMount` or retire host anchoring alongside
+  placement and composition. _Keep:_ value provenance keyed by scoped id across keyed
+  revisions, readings that anchor on words a widget drew, and author or third-party DOM
+  mutations (`readings/passages.ts`, `margin-layout.ts`).
 - **Manual state-owner change tracking** (`base/snapshot.ts`,
   `state/semantic-application.ts` `FOLD_INPUTS`/`semanticEpoch`,
   `state/semantic-state.ts`, plus `share()` callers in `host/data.ts`,
@@ -341,7 +344,10 @@ Ranked below core runtime work (`AGENTS.md`, "Current focus").
 - **Widget-to-Leaf channels as Effect channels** (`effect-widget.ts` `declare()` copying
   `lf*` properties onto the host, `lfPreview`, the `drawn` events widgets dispatch for
   data they just rendered, `failSoft(el)`, `elementById` beside `sourceById` in
-  `widget-api.ts`, and `lfSourceNode` read by `lf-toc`): carry what a widget tells Leaf
+  `widget-api.ts`, `lfSourceNode` read by `lf-toc`, and the remaining widget-producer
+  channels on `host/widget-seat.ts` `makeSeatLayer`'s `bound` — `publishOutputs`,
+  `handleDrawn`, `DispatchWidgetEvent`, plus projection provenance marks in
+  `records/projection/data.ts`): carry what a widget tells Leaf
   through `defineWidget` (`report`/`collects` as `WidgetOutput` does, a
   `Command.Service`, `$.emit`) rather than through its element. For each channel, name
   its producer, its consumer and the public behavior kept before moving it. Widget

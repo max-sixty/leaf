@@ -19,6 +19,16 @@ import { documentRuntime } from "../base/effect-runtime.js";
 
 
 
+/** Scoped identity of a widget instance: its authored id, declared tag, output scope
+ *  (distinguishing page, message, and per-drawing copies of the same id), and optional
+ *  Seat `key` (`SourceElement.key`, surviving keyed revisions for un-id'd widgets). */
+
+
+
+
+
+
+
 export const PAGE_OUTPUT_SCOPE              = Object.freeze({ kind: "page" });
 
 export const scopeKeyOf = (scope             )         =>
@@ -142,6 +152,12 @@ const readScopeIndex = (get          , key        )                             
 /** Read the active page `SourceElement` index map through `get`. */
 export const readPageSourceIndex = (get          )                               =>
   readScopeIndex(get, "page");
+
+/** Read the active `SourceElement` index map for `scope` through `get`. */
+export const readSourceIndex = (
+  get          ,
+  scope             ,
+)                               => readScopeIndex(get, scopeKeyOf(scope));
 
 export const setSourceIndex = (
   scope             ,

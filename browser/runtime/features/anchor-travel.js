@@ -47,7 +47,8 @@
 
 import { selectEnds } from "../dom/native-selection.js";
 import { focusElement } from "../dom/focus-targets.js";
-import { referencedProjection, requireReference } from "../readings/references.js";
+import { referencedElement, requireReference } from "../readings/references.js";
+
 import { fragmentUrl } from "../base/anchor-coordinate.js";
 import {
   addressedElements,
@@ -532,20 +533,26 @@ export function createAnchorTravel({
   }
 
   async function navigateToDatum(
-    owner         ,
+    caller                ,
     attribute        ,
     key        ,
     {
       success = "",
       missing = "",
       focus = true,
-    }                                                          = {},
+      from = null,
+    }
+
+
+
+
+      = {},
   ) {
     const mayArrive = retainTravel();
-    requireReference(owner, attribute);
+    requireReference(caller.tag, attribute);
     if (typeof key !== "string" || !key)
       throw new TypeError("navigateToDatum key must be a non-empty string");
-    let source = referencedProjection(owner, attribute);
+    let source = referencedElement(caller, attribute, from);
     if (!source) {
       if (missing) notice(missing);
       return false;
@@ -560,7 +567,7 @@ export function createAnchorTravel({
     const hydration = revealAddressed(source, key, mayArrive);
     if (hydration?.then) await hydration;
     if (!mayArrive()) return false;
-    source = referencedProjection(owner, attribute);
+    source = referencedElement(caller, attribute, from);
     if (!source) {
       if (missing) notice(missing);
       return false;
@@ -576,7 +583,7 @@ export function createAnchorTravel({
     departure.plan({ place: destination, element: source });
     const arrived = await arrive(
       () => {
-        const source = referencedProjection(owner, attribute);
+        const source = referencedElement(caller, attribute, from);
         const where = source && addressedElements(source, key)[0];
         if (!source || !where) return null;
         const at = { place: where, element: source };

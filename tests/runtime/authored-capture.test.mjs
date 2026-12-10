@@ -14,10 +14,10 @@ import { createDataProjection } from "/runtime/records/projection/data.js";
 import { reviseSource } from "/runtime/records/leaf-root.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { stageAuthoredStates } from "/runtime/records/projection/authored.js";
+import { applicationState } from "/runtime/state/semantic-state.js";
 import {
-  drawDescriptors,
   stageWidgetDescriptors,
-  widgetDescriptor,
+  widgetDescriptorFor,
 } from "/runtime/records/widget-descriptors.js";
 
 test("capture keeps authored values and parentage when rendering moves members", () => {
@@ -45,11 +45,15 @@ test("capture keeps authored values and parentage when rendering moves members",
     kind: "page",
     revision: 1,
   });
-  drawDescriptors(descriptors);
+  const prior = applicationState.peek().document;
+  applicationState.captureDocument({
+    ...prior,
+    descriptors: new Map([...prior.descriptors, ...descriptors]),
+  });
   outer.setAttribute("status", "drawing");
   document.getElementById("right").append(inner);
   assert.equal(states.get("outer").state.set.value, "idle");
-  assert.deepEqual(widgetDescriptor(inner).parent, {
+  assert.deepEqual(widgetDescriptorFor({ id: inner.id, tag: inner.localName }).parent, {
     id: "left",
     tag: "lf-left",
   });

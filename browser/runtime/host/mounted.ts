@@ -52,9 +52,12 @@ export type MountedApplication = {
     id: string,
     from?: Element | null,
   ) => Promise<boolean | undefined> | ReturnType<ThreadActions["open"]>;
-  // The walk within the element the address `within` names, read from `from` as
-  // `elementById` reads it; an address that names nothing walks nowhere.
-  nextObligation: (options: { within: string; from: Element }) => Promise<boolean>;
+  // The walk within the element the address `within` names, read from `from` (or the page
+  // when omitted) as `elementById` reads it; an address that names nothing walks nowhere.
+  nextObligation: (options: {
+    within: string;
+    from?: Element | null;
+  }) => Promise<boolean>;
   startThread: (command: CreateComment) => ReturnType<ThreadActions["create"]>;
   threadActions: ThreadActions;
   dispatchWidget: ReturnType<typeof createCommandDispatch>["dispatchWidget"];

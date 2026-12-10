@@ -84,7 +84,8 @@ test("a reading with no gesture in flight is adopted without waiting for a frame
 // widget's node does, nor any element under the widget's id; one it adopts gives both.
 test("a refused reading leaves its messages' widgets unfound, and an adopted one finds them", async () => {
   const { adoptRegistry } = await import("/runtime/state/registry.js");
-  const { widgetDescriptor } = await import("/runtime/records/widget-descriptors.js");
+  const { widgetDescriptorFor } =
+    await import("/runtime/records/widget-descriptors.js");
   const { addressableAt } = await import("/runtime/records/thread/messages.js");
   adoptRegistry({ $layer: { generation: "refused-reading" }, "lf-refused": {} });
   const message = {
@@ -103,8 +104,7 @@ test("a refused reading leaves its messages' widgets unfound, and an adopted one
     ];
     return state;
   };
-  const replacement = () =>
-    Object.assign(document.createElement("lf-refused"), { id: "refused-widget" });
+  const replacement = { id: "refused-widget", tag: "lf-refused" };
 
   // An answer about a revision this page doesn't show, which it can't adopt.
   const elsewhere = reading();
@@ -113,7 +113,7 @@ test("a refused reading leaves its messages' widgets unfound, and an adopted one
   elsewhere.browser.views = { 2: { ...view, basis: { ...view.basis, revision: 2 } } };
   await application.receiveState(holdingMessage(elsewhere));
   assert.equal(adopted(), false);
-  assert.equal(widgetDescriptor(replacement()), null);
+  assert.equal(widgetDescriptorFor(replacement), null);
   assert.equal(addressableAt("refused-widget"), null);
 
   let shown = false;
@@ -122,7 +122,7 @@ test("a refused reading leaves its messages' widgets unfound, and an adopted one
     .then(() => (shown = true));
   await settle();
   assert.equal(adopted(), true);
-  assert.equal(widgetDescriptor(replacement())?.document.message, "refused-message");
+  assert.equal(widgetDescriptorFor(replacement)?.document.message, "refused-message");
   assert.equal(addressableAt("refused-widget")?.localName, "lf-refused");
   while (!shown) {
     await frame();

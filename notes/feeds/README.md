@@ -43,16 +43,20 @@ same four verbs (`HumanInterruptConfig`: accept, edit, respond, ignore), and
 - **Nothing creates cards unprompted.** Every page answers a request, and no Leaf
   code starts an agent on a schedule. Scheduling belongs to the OS (launchd, cron)
   or the harness, not to Leaf.
-- **The wake on a press exists, on Claude Code only.** When a page's claimant is a
-  background job whose worker has retired, a press resumes the job with
-  `claude --bg --resume` (`resume_claude_code_job` in `harnesses/claude_code.py`, called from
-  `ClaudeCodeHarness.nudge`, which `wake.wake_page` calls on admission).
-  So a card approved hours later reaches the agent that wrote it. Codex and Pi
-  have no equivalent.
+- **A press already reaches the agent that wrote the card.** A live session's
+  watcher hands it the press on every harness. A Claude Code background job whose
+  worker has retired resumes with `claude --bg --resume` (`resume_claude_code_job` in
+  `harnesses/claude_code.py`, called from `ClaudeCodeHarness.nudge`, which
+  `wake.wake_page` calls on admission), Antigravity's Desktop App wakes its
+  conversation through `agentapi send-message`, and the Codex desktop app starts a turn
+  in a chat a window owns or wakes a queued one (`codex_adapter.py`). A sandboxed `agy`
+  CLI session takes the press only at the user's next prompt, and a Pi session that has
+  ended not at all.
 - **No list spans pages.** All pages shows each live page's agent status. A page's
-  row (`server_rows.py`) carries counts: `activity` the updates the agent owes,
-  `on_user` how many rows On Me holds, `threads` the open and unread threads. It
-  carries none of On Me's items. `presence.other_leaves` keeps
+  row (`served_state/service.py`) carries counts (`activity` the updates the agent
+  owes, `on_user` how many rows On Me holds, `threads` the open and unread threads)
+  and On Me's row names in order (`on_user_names`), but no item's identity or
+  controls. `presence.other_leaves` keeps
   only rows whose server is live and whose page isn't closed, so a page with no
   server drops out.
 

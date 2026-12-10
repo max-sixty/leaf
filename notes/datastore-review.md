@@ -10,15 +10,15 @@ and `data/` holds external values. A row feature should use those owners.
 A creating action gives its child a separate state key: owner widget, child id, and
 verb. `lf-options` sends `add`, then an ordinary `choose`; changing or undoing the
 pick leaves the added option in place. `projection.generated_children` supplies the
-children to file readers, while `lf-options-addition.js` materializes option nodes in
-the browser. The registry limits a creating action to the child's id and words; it
+children to file readers, while `lf-options`' `AddedOptionItem` draws them in the
+browser. The registry limits a creating action to the child's id and words; it
 cannot yet create a record with several fields.
 
 Position records preserve both the container and the gap between units. When a
 revision reorders a container the user moved units in, `projection.translated_ranks`
 places each standing move right after the nearest unit before it that the revision
 still authors, and the revision records those ranks (`StateProjection.ranks`).
-`tests/model/test_interact_document.py` exercises that translation and later
+`tests/journeys/test_interact_document.py` exercises that translation and later
 revisions that must retain the recorded order.
 
 No bundled widget's state unit now names an external record, such as a file path,

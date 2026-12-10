@@ -5,11 +5,34 @@
  * (base/page-controls.js) whose press copies its text, derived from the state reading where
  * it is read, so a presentation follows the reading. */
 import { pageIdentity } from "../state/page-identity.js";
-import { SHARE_ROOT, runtime, runtimeAtoms, shareUrl } from "../state/context.js";
-import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
+import {
+  SHARE_ROOT,
+  runtime,
+  runtimeAtoms,
+  shareUrl,
+} from "../state/context.js";
+import {
+  PAGE_CONTROL_RANK,
+  registerPageControl,
+} from "../base/page-controls.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { raiseError } from "../transport/errors.js";
+import { Atom, Component } from "/vendor/effect-ui.js";
+import type { About } from "./page-inspection.js";
+
+/** About this page's opening while About stands open, null while it doesn't: what the
+ *  opening captured, keyed so each opening draws afresh. The document's root draws
+ *  `AboutView` from it (document-root.js). */
+export const aboutOpening = Atom.make<{
+  key: number;
+  props: Component.Props<typeof About>;
+} | null>(null).pipe(Atom.keepAlive);
+
+/** About's view, from its own chunk, which loads as About first opens. */
+export const AboutView = Component.lazy("About", () =>
+  import("./page-inspection.js").then((module) => module.About),
+);
 import type { ServedProvenance, ServedReading } from "../../types/contract.js";
 
 registerPageControl({
@@ -34,7 +57,10 @@ registerPageControl({
 // plugin cache, which drops `.git`, carries the time it copied the commit, one update
 // sweep after it landed (`layer.payload_provenance`).
 const payloadDateLines = (provenance: ServedProvenance) =>
-  Object.entries({ committed: provenance.committed, installed: provenance.installed })
+  Object.entries({
+    committed: provenance.committed,
+    installed: provenance.installed,
+  })
     .filter(([, value]) => value)
     .map(([kind, value]) => `${kind}: ${value}`);
 // A payload's commit as a row names it, `+` marking uncommitted changes.
@@ -108,7 +134,9 @@ function previewDiagnostics(preview: NonNullable<ServedReading["preview"]>) {
     ...(identity.layer?.fingerprint
       ? [`layer fingerprint: ${identity.layer.fingerprint}`]
       : []),
-    ...(runtime.currentRevision ? [`revision: ${runtime.currentRevision}`] : []),
+    ...(runtime.currentRevision
+      ? [`revision: ${runtime.currentRevision}`]
+      : []),
     `event sequence: ${runtime.lastEventSeq ?? 0}`,
     `url: ${identity.url}`,
   ].join("\n");
@@ -150,7 +178,9 @@ function layerIdentity(identity: ReturnType<typeof pageIdentity>) {
 const layerShown = (get: AtomRead) => {
   get(runtimeAtoms.state);
   const identity = pageIdentity();
-  return Boolean(identity.layer && !identity.preview && layerIdentity(identity));
+  return Boolean(
+    identity.layer && !identity.preview && layerIdentity(identity),
+  );
 };
 function layerDiagnostics() {
   const identity = pageIdentity();
@@ -164,7 +194,9 @@ function layerDiagnostics() {
     ...(fingerprint ? [`fingerprint: ${fingerprint}`] : []),
     `generation: ${identity.layer?.generation}`,
     ...runtimeLines(),
-    ...(runtime.currentRevision ? [`revision: ${runtime.currentRevision}`] : []),
+    ...(runtime.currentRevision
+      ? [`revision: ${runtime.currentRevision}`]
+      : []),
     `url: ${identity.url}`,
   ].join("\n");
 }

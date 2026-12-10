@@ -19,16 +19,27 @@ import { drawNodes, seatFocusSubscription } from "./readings/authored-tree.js";
 import { Adopt, mountRoot } from "./readings/effect-root.js";
 import { pageBodyAttributesAtom, pageSourceAtom } from "./state/page-source.js";
 import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
+import { AboutView, aboutOpening } from "./panel/page-about.js";
 
 const PageSource = UiAtom.share(pageSourceAtom, { name: "PageSource" });
-const BodyAttributes = UiAtom.share(pageBodyAttributesAtom, { name: "BodyAttributes" });
-const AnnotationsHidden = UiAtom.share(annotationsHiddenAtom, { name: "AnnotationsHidden" });
+const BodyAttributes = UiAtom.share(pageBodyAttributesAtom, {
+  name: "BodyAttributes",
+});
+const AnnotationsHidden = UiAtom.share(annotationsHiddenAtom, {
+  name: "AnnotationsHidden",
+});
+const AboutOpening = UiAtom.share(aboutOpening, { name: "AboutOpening" });
 
 const LeafDocument = Html.component({
   name: "leaf/Document",
   model: Schema.Null,
   message: Schema.Never,
-  reads: { nodes: PageSource, body: BodyAttributes, hidden: AnnotationsHidden },
+  reads: {
+    nodes: PageSource,
+    body: BodyAttributes,
+    hidden: AnnotationsHidden,
+    about: AboutOpening,
+  },
 }).make({
   init: () => null,
   update: {},
@@ -44,7 +55,16 @@ const LeafDocument = Html.component({
         .key("chrome")
         .class("lf-chrome")
         .attr("data-lf-annotations-hidden", h.reads.hidden ? "" : undefined)
-        .onMount(Adopt({ nodes: [chromeRoot] })),
+        .onMount(Adopt({ nodes: [chromeRoot] }))
+        .children(
+          (h.reads.about
+            ? AboutView(h as never, {
+                key: String(h.reads.about.key),
+                props: h.reads.about.props,
+                fallback: () => [] as never,
+              })
+            : null) as never,
+        ),
     ]),
 });
 

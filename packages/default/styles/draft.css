@@ -39,8 +39,9 @@ lf-draft > .lf-markdown-body {
    below its code that it draws everywhere (code-face.css), where the field draws its
    fences. So the field has no gap to imitate and opening it moves no word. A page's
    own rules never reach the field, so these are important: none of them spaces the
-   body otherwise. The body of the server's first paint (`lf-draft > .lf-markdown-body`)
-   carries the same counts, so the body stands as it will once the module draws it. */
+   body otherwise. The runtime's first draw (`markdownBody` in `records/leaf-root.ts`)
+   places the rendered body (`lf-draft > .lf-markdown-body`) with the same gap counts,
+   so the body stands as it will once the module draws it. */
 @property --lf-draft-line {
   syntax: "<length>";
   inherits: true;

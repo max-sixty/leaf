@@ -1350,10 +1350,6 @@ _TEXT = {
         " which misses moves inside shadow trees"
     ),
     "js-widget-component": lambda at, v: {
-        "lit-import": (
-            "{file}:{line}: import `defineWidget` from `/runtime/effect-widget.js`"
-            " instead of `{name}`"
-        ),
         "lit-class": (
             "{file}:{line}: write drawing widgets with `defineWidget` rather than"
             " `{name}`"

@@ -56,7 +56,8 @@ export interface DocumentRuntime {
     options: { label?: string; onExit: (exit: Exit.Exit<A, E>) => void },
   ): () => void;
   makeHandle(label?: string): DocumentFiberHandle;
-  setDefectReporter(report: DefectReporter): void;
+  setDefectReporter(report: DefectReporter): () => void;
+  reportDefect(error: unknown, label?: string): void;
   close(): void;
 }
 
@@ -140,7 +141,14 @@ export function createDocumentRuntime(): DocumentRuntime {
     fork,
     makeHandle,
     setDefectReporter(report) {
+      const previous = reportDefect;
       reportDefect = report;
+      return () => {
+        reportDefect = previous;
+      };
+    },
+    reportDefect(error, label) {
+      reportDefect(error, label);
     },
     close() {
       const closing = scope;

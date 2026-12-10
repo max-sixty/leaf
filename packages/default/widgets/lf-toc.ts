@@ -90,7 +90,6 @@ type DomSection = Readonly<{
 // The lens is never shorter than this, or than 1.2% of the map, so it stays in sight.
 const LENS_FLOOR = 14;
 const HEADING_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
-const VIEW_HOSTS = new Set(["lf-tabs", "lf-deck"]);
 const VIEW_MEMBER = "[data-lf-views] > *, [data-lf-views] [data-lf-authored] > *";
 const NO_MARKS: Marks = Object.freeze({ threads: 0, onMe: 0, changes: 0 });
 const NO_STANDING_MARKS: StandingMarks = {
@@ -173,7 +172,7 @@ function sourceDestinationFor(
 }
 
 const isViewHostSource = (node: SourceElement): boolean =>
-  VIEW_HOSTS.has(node.tag) || Object.hasOwn(node.marks ?? {}, "data-lf-views");
+  Object.hasOwn(node.marks ?? {}, "data-lf-views");
 
 function locateTocScope(
   pageNodes: readonly SourceNode[],

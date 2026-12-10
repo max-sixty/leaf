@@ -207,9 +207,10 @@
         root: script.dataset.lfPageRoot,
       };
     },
-    observeCrossTabActivation() {
+    async observeCrossTabActivation() {
       activationCount = 0;
-      document.addEventListener("lf-session-active", () => activationCount++);
+      const client = await runtimeModule("transport/layer-client");
+      client.onSessionActive(() => activationCount++);
     },
     async activateSession(activation) {
       const client = await runtimeModule("transport/layer-client");

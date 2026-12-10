@@ -28,8 +28,8 @@
  * (layouts.css).
  *
  * Where the fact belongs to the registry rather than to the rule that draws the box,
- * delivery paints it into the served document (revision_delivery.py, `mark_declared`;
- * the runtime's `markDeclared` in a message) and the selector reads the paint. The
+ * the runtime paints it onto the rendered tree (`readings/declared-marks.ts`,
+ * `computeDeclaredMarks`) and the selector reads the paint. The
  * lists that ask whether a suggestion slot holds block content invert HTML's phrasing
  * content, which answers "block" for every custom element, so they exclude
  * `[data-lf-inline]` rather than the tags that declare `inline`. The affordance
@@ -65,7 +65,7 @@
    - `wide` takes the shared capped width (`--lf-wide`) from the prose's start edge;
    - `available` takes all room the page can give it.
 
-   Delivery paints it as `data-lf-space`, and CSS computes room after chrome strips and
+   The runtime paints it as `data-lf-space`, and CSS computes room after chrome strips and
    occupied margins. An element read as lines of text keeps to the reading measure in
    its own stylesheet (`max-inline-size: var(--lf-measure)`), as text does. A spatial
    element inside a framed box uses that box's room, not the outer page's. Packages
@@ -434,11 +434,6 @@ body {
     }
   }
 }
-/* Declared Markdown is the readable first paint, with its exact authored pre
-   retained for semantic capture until the formatter adopts these same nodes. */
-.lf-markdown-body[data-lf-prepaint] + pre {
-  display: none;
-}
 /* Suppress startup transitions while keeping the document readable. Native hidden
  * remains authoritative across component styling.
  *
@@ -516,7 +511,7 @@ body {
     }
     /* A sample document paints once its containing page has said what it wears
      * (runtime/bootstrap.js). Opacity, because a descendant can make itself visible
-     * again (a markdown body's prepaint does) but cannot undo its root's opacity;
+     * again but cannot undo its root's opacity;
      * visibility, so what the hold hides takes no press or focus. */
     html[data-lf-sample-connecting] {
       opacity: 0 !important;

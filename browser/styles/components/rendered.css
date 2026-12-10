@@ -192,7 +192,7 @@ leaf-text.lf-fab-input,
 }
 
 /* Non-verbatim data widgets start as readable source. The registry's existing
- * content/verbatim declarations are painted by delivery and message rendering,
+ * content/verbatim declarations are painted by the runtime (`readings/declared-marks.ts`),
  * so a new source-backed package inherits this presentation without a tag list.
  * Rendered widget forms keep their own typography and containment. */
 :where([data-lf-content="data"]:not([data-lf-verbatim])) {

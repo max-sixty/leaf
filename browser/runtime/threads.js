@@ -44,10 +44,11 @@ import { drawingWidget } from "./base/widget-roots.js";
 import { whileConnected } from "./dom/arrivals.js";
 import { ComposeThread, OpenThread, ThreadAction } from "./host/leaf-services.js";
 import {
-  mounted,
+  getService,
+  ThreadActions,
 
 
-} from "./host/mounted.js";
+} from "./host/app-services.js";
 import { byRenderedOrder } from "./lib/shadow-tree.js";
 
 
@@ -72,10 +73,10 @@ export function readThreads(
   get          ,
   region               ,
 )                                            {
-  const application = mounted();
+  const threads = getService(ThreadActions);
   return region === undefined
-    ? application.readThreads(get)
-    : application.readThreads(get, region);
+    ? threads.readThreads(get)
+    : threads.readThreads(get, region);
 }
 
 // Internal Mount backing `ThreadCards`.
@@ -90,11 +91,11 @@ const ThreadSeat = Mount.make(
   (outlet         , args, changes) =>
     Effect.gen(function* () {
       const owner = drawingWidget(outlet);
-      const application = mounted();
       if (!owner) return Component.noop;
+      const threads = getService(ThreadActions, owner.ownerDocument);
       const seat = yield* Effect.acquireRelease(
         Effect.sync(() =>
-          application.registerThreadSeat(owner, {
+          threads.registerThreadSeat(owner, {
             outlet,
             datum: args.datum ?? null,
             hold: args.hold ?? null,
@@ -258,8 +259,8 @@ const PrimaryReaderMount = Mount.makeStream(
     Stream.callback((queue) =>
       Effect.gen(function* () {
         const owner = drawingWidget(node);
-        const application = mounted();
         if (!owner) return;
+        const threads = getService(ThreadActions, owner.ownerDocument);
         const hostState = primaryHostFor(owner);
         let presentation                                      ;
         let inRender = false;
@@ -438,7 +439,7 @@ const PrimaryReaderMount = Mount.makeStream(
           Effect.sync(() =>
             whileConnected(owner, () => {
               emittedCollection = null;
-              const registration = application.registerThreadPresentation(owner, spec);
+              const registration = threads.registerThreadPresentation(owner, spec);
               presentation = registration;
               return () => {
                 presentation = undefined;

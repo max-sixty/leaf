@@ -167,7 +167,7 @@ def test_a_visible_datum_takes_over_pending_thread_motion(browser, serve):
         page,
         """window.__lfCheckApi().then((check) => () => {
           queueMicrotask(async () => {
-            window.datumArrived = await check.mounted().navigateToDatum(
+            window.datumArrived = await check.getService(check.PageNavigation).navigateToDatum(
               { id: 'files', tag: 'lf-file-tree', scope: { kind: 'page' } },
               'for',
               '["app.py","new",1]');

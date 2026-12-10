@@ -22,11 +22,11 @@ document's import map sends to where its revision's resources answer
 (`layer_import_map`), so layer modules are served as they are held.
 
 A document is delivered once, by `compose_document`, whoever delivers it: the HTTP
-server and the static live shell, and a standalone export. A
-host states what it adds as a `Delivery` value, and the composer writes every document
-the same way. It also paints what each element's registry entry declares
-(`mark_declared`), so the first paint lays out what a script would otherwise only mark
-once the registry loads.
+server and the static live shell, and a standalone export. A host states what it adds
+as a `Delivery` value, and the composer writes every document the same way, rewriting
+inline `<script type="text/plain">` data bodies to `<pre>` (`rewrite_plain_text_bodies`).
+The browser runtime paints registry and layout marks (`declared-marks.ts`) when it
+mounts the page.
 """
 
 import base64
@@ -42,14 +42,10 @@ import turbohtml
 
 from leaf.base.schema import BROWSER_DIRS, LAYER_TOP_FILES, MEDIA_DIR, RENDER_CHECKS_DIR
 from leaf.source.layer import DOCUMENT_LAYER_ORDER
-from leaf.source.passages import element_name, markdown_markup
 from leaf.source.registry.contract import (
-    authored_inert,
     body_is_data,
-    holds_for,
     is_element_name,
 )
-from leaf.source.registry.kernel import kernel_marks
 from leaf.source.resource_urls import authored_imports, dependency_reference
 from leaf.source.revision_artifact import Resource, RevisionArtifact, bind_imports
 from leaf.source.structure import (
@@ -59,11 +55,8 @@ from leaf.source.structure import (
     data_body_text,
     delivered_elements,
     element_attrs,
-    has_page_layout,
     is_plain_text_script_attrs,
-    layout_names,
     page_layout,
-    pre_body,
     rel_tokens,
     rewrite_attribute_references,
     script_kind,
@@ -378,8 +371,7 @@ def _plain_text_body_edit(
 
 def rewrite_plain_text_bodies(source: str, registry: Mapping) -> str:
     """Rewrite inline `<script type="text/plain">` bodies inside `body_is_data` widgets
-    into canonical `<pre>` elements for runtime-backed deliveries (which skip
-    `mark_declared`)."""
+    into canonical `<pre>` elements so every browser reader sees one form."""
     tree = turbohtml.parse(source, scripting=True, source_locations=True)
     index = source_index(source)
     edits: list[tuple[int, int, str]] = []
@@ -394,82 +386,6 @@ def rewrite_plain_text_bodies(source: str, registry: Mapping) -> str:
         if (edit := _plain_text_body_edit(element, declaration, index)) is not None:
             edits.append(edit)
     return splice(source, edits) if edits else source
-
-
-def mark_declared(
-    source: str,
-    registry: Mapping,
-) -> str:
-    """Paint each element's declared marks (`registry.kernel.kernel_marks`), with the
-    ARIA role and name a mark's `role` gives, onto its start tag.
-
-    A mark painted by the runtime would land a registry fetch after the document first
-    draws, so a workspace would draw its panes before knowing they are panes. What a
-    template holds is inert until a module clones it, and a declarative shadow tree's
-    content is its host's to style, so neither is marked.
-
-    A mark is declared by the element's tag, so a selector idiom declares none. A
-    `section`, `article` or `details` is a flow unless a Layout class or a width of its
-    own makes it a block, and is painted `data-lf-flow` as a widget declaring `flow` is.
-    The stylesheet then selects every flow by that one attribute (`browser/layouts.css`).
-    An element whose body is Markdown words (`content: markdown`) is painted with their
-    rendering, so the page first paints the words, at the size, its module will show.
-    A data or Markdown body written as an inline `<script type="text/plain">` is
-    delivered as a `<pre>` holding the same text, escaped, so the browser, its
-    stylesheets and every reader see one form. A flow holding a block that breaks out of
-    it is painted with its reach (`data-lf-reach`, `_reach`), by which the stylesheet
-    grows its box round the block, and a box holding panes with which of its children
-    are panes (`data-lf-panes`, `_panes`), by which a workspace frames and sizes them.
-    """
-    tree = turbohtml.parse(source, scripting=True, source_locations=True)
-    index = source_index(source)
-    located = [
-        (element, location)
-        for element in tree.find_all(True)
-        if (location := element.source_location) is not None
-        and element.closest("template") is None
-    ]
-    declarations = {
-        element: registry.get(element.tag, {}) if is_element_name(element.tag) else {}
-        for element, _ in located
-    }
-    marks = {
-        element: _declared_marks(element, declaration, registry)
-        for element, declaration in declarations.items()
-    }
-    # A flow's reach reads the reach of the flows standing in it, so they come first.
-    for element, _ in reversed(located):
-        if reach := _reach(element, marks):
-            marks[element]["data-lf-reach"] = reach
-        if panes := _panes(element, marks):
-            marks[element]["data-lf-panes"] = panes
-    _mark_layout_boxes(tree, marks)
-    edits: list[tuple[int, int, str]] = []
-    for element, location in located:
-        if marks[element]:
-            at = attribute_insertion(element, index)
-            edits.append((at, at, _attributes(marks[element])))
-        declaration = declarations[element]
-        # Declared Markdown words first paint as the rendering their module will draw.
-        if (
-            declaration.get("content") == "markdown"
-            and (text := pre_body(element)) is not None
-        ):
-            at = index(location.start_tag.end_line, location.start_tag.end_col)
-            edits.append(
-                (
-                    at,
-                    at,
-                    (
-                        '<div class="lf-markdown-body" data-lf-prepaint data-lf-gen="1"'
-                        f' data-lf-source-words="{html.escape(text, quote=True)}">'
-                        f"{markdown_markup(text)}</div>"
-                    ),
-                )
-            )
-        if (edit := _plain_text_body_edit(element, declaration, index)) is not None:
-            edits.append(edit)
-    return splice(source, edits)
 
 
 def wrap_source_template(source: str, document: SourceDocument | None = None) -> str:
@@ -567,132 +483,6 @@ def unwrap_source_template(source: str) -> str:
         ),
     ]
     return splice(source, edits)
-
-
-def _declared_marks(element, declaration: Mapping, registry: Mapping) -> dict:
-    """The attributes painting what the element's registry entry declares, and the
-    flow mark of a native `section`, `article` or `details` (`mark_declared`)."""
-    attrs = element_attrs(element)
-    content = element.tag not in {"html", "body", "main"} and (
-        element.closest("body") is not None
-    )
-    marks = {}
-    for key, mark in kernel_marks().items():
-        declared = holds_for(attrs, declaration.get(key))
-        authored = mark.get("authored")
-        inert = authored and authored_inert(key, declaration, attrs, content=content)
-        # A flow takes no width of its own, whatever its markup says.
-        if inert == "flow":
-            continue
-        if authored in attrs and not inert:
-            value = attrs[authored]
-        elif declared:
-            value = "" if declared is True or mark.get("presence") else str(declared)
-        else:
-            continue
-        if key == "views":
-            # Only the browser evaluates view selectors, including before modules.
-            marks["data-lf-view-members"] = declared["members"]
-            value = ""
-        marks[mark["attribute"]] = value
-        if role := mark.get("role", {}).get(value):
-            aria_label = element_name(element, registry) or None
-            for name, aria in (("role", role), ("aria-label", aria_label)):
-                if name not in attrs:
-                    marks[name] = aria
-    if (
-        element.tag in {"section", "article", "details"}
-        and "data-lf-space" not in marks
-        and not layout_names(element)
-    ):
-        marks["data-lf-flow"] = ""
-    return marks
-
-
-def _reach(element, marks: Mapping) -> str | None:
-    """How far a flow's box grows round the blocks breaking out of it
-    (`browser/layouts.css`, "Breakouts"): `available` when one of them takes the room
-    on both sides, as a sidebar Layout does, `wide` when one grows only after the
-    prose, and None for an element that isn't a flow or holds neither. The blocks are
-    its children and those of the flows standing in it, whose reach `marks` already
-    holds. A stylesheet's `:has()` could ask this, but Firefox would then restyle the
-    flow's whole subtree on every write inside it, as each widget makes while it draws.
-    """
-    if "data-lf-flow" not in marks[element]:
-        return None
-    found = set()
-    for child in element.children:
-        if child not in marks:
-            continue
-        child_marks = marks[child]
-        if "sidebar" in layout_names(child):
-            found.add("available")
-        elif child_marks.get("data-lf-space") in {"wide", "available"}:
-            found.add(child_marks["data-lf-space"])
-        elif "data-lf-reach" in child_marks:
-            found.add(child_marks["data-lf-reach"])
-    return "available" if "available" in found else "wide" if found else None
-
-
-def _panes(element, marks: Mapping) -> str | None:
-    """Which of a box's children are panes (`browser/layouts.css`, "A page's grid of
-    panes"): `only` when each of them is one, a script, style or template aside, `some`
-    when some are, and None when none is. A stylesheet's `:has()` could ask this of
-    every box in a workspace, but Firefox would then restyle boxes near each write
-    anywhere in the workspace (`css-has-named-anchor`)."""
-    children = [
-        child
-        for child in element.children
-        if child in marks and child.tag not in {"script", "style", "template"}
-    ]
-    panes = [
-        child
-        for child in children
-        if marks[child].get("data-lf-reading-role") == "pane"
-    ]
-    if not panes:
-        return None
-    return "only" if len(panes) == len(children) else "some"
-
-
-def _mark_layout_boxes(tree, marks: Mapping) -> None:
-    """Paint `data-lf-layout-box` on each page Layout box (`main`, a direct child of a
-    Layout-less `main`, or a child of a view inside a direct `data-lf-views` holder of
-    a Layout-less `main`) and `data-lf-layout-shell` on each Layout-less container
-    holding them (`"views"` on `main` for view-level Layouts, `""` on `main` for direct
-    Layout children and on each such view). Mirrored in
-    `browser/runtime/readings/declared-marks.ts`."""
-    main = tree.select_one("body > main")
-    if main is None:
-        return
-    if has_page_layout(main):
-        marks[main]["data-lf-layout-box"] = ""
-        return
-    has_direct_layout = False
-    has_views = False
-    for child in main.children:
-        if child not in marks:
-            continue
-        if has_page_layout(child):
-            marks[child]["data-lf-layout-box"] = ""
-            has_direct_layout = True
-        if "data-lf-views" in marks[child]:
-            view_layouts = [
-                (view, box)
-                for view in child.children
-                if view in marks
-                for box in view.children
-                if box in marks and has_page_layout(box)
-            ]
-            if view_layouts:
-                has_views = True
-                for view, box in view_layouts:
-                    marks[view]["data-lf-layout-shell"] = ""
-                    marks[box]["data-lf-layout-box"] = ""
-    if has_views:
-        marks[main]["data-lf-layout-shell"] = "views"
-    elif has_direct_layout:
-        marks[main]["data-lf-layout-shell"] = ""
 
 
 @dataclass(frozen=True)
@@ -929,21 +719,18 @@ def compose_document(
 ) -> str:
     """Deliver one authored document under a host's `delivery`.
 
-    Offline non-runtime fallbacks (`delivery.runtime is None`) are painted with what
-    `registry` declares (`mark_declared`) so authored body HTML stays readable without
-    JavaScript. Runtime-backed deliveries re-address the document (`rebase_document`),
-    wrap authored body markup and executable head scripts inside `<template id="lf-source">`
-    (`wrap_source_template`), and let the single-tree runtime paint declared marks and
-    draw the body on boot. Delivery's head arrives right after `<head>`, ahead of any
-    authored head elements: the prelude, import map, canonical address, prelude script,
-    runtime script, theme, adopted sheets, host metadata, and runtime entry. The root
-    carries host attributes and the page's Layout (`data-lf-layout`).
+    Rewrites inline `<script type="text/plain">` data bodies to `<pre>`
+    (`rewrite_plain_text_bodies`) and re-addresses the document (`rebase_document`).
+    Runtime-backed deliveries wrap authored body markup and executable head scripts
+    inside `<template id="lf-source">` (`wrap_source_template`), letting the single-tree
+    runtime paint declared marks (`declared-marks.ts`) and draw the body on boot.
+    Delivery's head arrives right after `<head>`, ahead of any authored head elements:
+    the prelude, import map, canonical address, prelude script, runtime script, theme,
+    adopted sheets, host metadata, and runtime entry. The root carries host attributes
+    and the page's Layout (`data-lf-layout`).
     """
     import_map = delivery.import_map
-    if delivery.runtime is None:
-        source = mark_declared(source, registry)
-    else:
-        source = rewrite_plain_text_bodies(source, registry)
+    source = rewrite_plain_text_bodies(source, registry)
     source = rebase_document(
         source,
         delivery.address,

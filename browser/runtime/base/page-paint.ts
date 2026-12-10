@@ -130,13 +130,13 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
 export const PAGE_PAINT_ATTRIBUTE = Object.freeze({
   class: "class",
   viewMembers: "data-lf-view-members",
-  // A flow's reach, which delivery paints from the blocks breaking out of it
-  // (revision_delivery.py, `_reach`; layouts.css).
+  // A flow's reach, painted from the blocks breaking out of it
+  // (`readings/declared-marks.ts`; layouts.css).
   reach: "data-lf-reach",
-  // Which of a box's children are panes, which delivery paints from them
-  // (revision_delivery.py, `_panes`; layouts.css).
+  // Which of a box's children are panes, painted from them
+  // (`readings/declared-marks.ts`; layouts.css).
   panes: "data-lf-panes",
-  // The page's Layout boxes and shell (`_mark_layout_boxes` in `revision_delivery.py`).
+  // The page's Layout boxes and shell (`readings/declared-marks.ts`).
   layoutBox: "data-lf-layout-box",
   layoutShell: "data-lf-layout-shell",
   ...RUNTIME_PAINT_ATTRIBUTE,

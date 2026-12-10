@@ -38,10 +38,14 @@ import {
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
 import { defineTestWidget, registerTestWidgetSource } from "./test-widgets.mjs";
 import { leafServices } from "/runtime/host/leaf-services.js";
-import { mounted, setMounted } from "/runtime/host/mounted.js";
+import {
+  CommandDispatch,
+  PageNavigation,
+  ThreadActions,
+} from "/runtime/host/app-services.js";
 import { replaySeat } from "/runtime/host/widget-seat.js";
 import { draft } from "/runtime/records/draft-delivery.js";
-import { mountChrome } from "/runtime/readings/effect-root.js";
+import { mountChrome, provideDocumentLayer } from "/runtime/readings/effect-root.js";
 import { freshKey, mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
@@ -321,18 +325,20 @@ test("a seated widget draws with data-lf-rendered, updates on WidgetState by whe
   }
 });
 
-test("a RecordAction Command calls mounted().recordWidgetAction with scoped widget identity in the protocol's shape", async () => {
-  const prevApp = mounted();
+test("a RecordAction Command calls recordWidgetAction with scoped widget identity in the protocol's shape", async () => {
   /** @type {Array<{ identity: unknown, detail: unknown }>} */
   const actions = [];
-  setMounted(
-    /** @type {any} */ ({
-      ...prevApp,
-      recordWidgetAction: (identity, detail) => {
-        actions.push({ identity, detail });
-        return Promise.resolve({ id: "e1" });
-      },
-    }),
+  const restore = provideDocumentLayer(
+    document,
+    Layer.succeed(
+      CommandDispatch,
+      /** @type {any} */ ({
+        recordWidgetAction: (identity, detail) => {
+          actions.push({ identity, detail });
+          return Promise.resolve({ id: "e1" });
+        },
+      }),
+    ),
   );
   const tag = registerWidget(`lf-effect-${++tags}`, Verdict);
   const id = `act-${tags}`;
@@ -358,22 +364,24 @@ test("a RecordAction Command calls mounted().recordWidgetAction with scoped widg
     });
   } finally {
     mountedTree.close();
-    setMounted(prevApp);
+    restore();
   }
 });
 
 test("a press inside a nested widget records one action from the widget that drew the button", async () => {
-  const prevApp = mounted();
   /** @type {unknown[]} */
   const senders = [];
-  setMounted(
-    /** @type {any} */ ({
-      ...prevApp,
-      recordWidgetAction: (identity) => {
-        senders.push(identity);
-        return Promise.resolve({ id: "e1" });
-      },
-    }),
+  const restore = provideDocumentLayer(
+    document,
+    Layer.succeed(
+      CommandDispatch,
+      /** @type {any} */ ({
+        recordWidgetAction: (identity) => {
+          senders.push(identity);
+          return Promise.resolve({ id: "e1" });
+        },
+      }),
+    ),
   );
   const outerTag = registerWidget(`lf-effect-${++tags}`, Verdict);
   const innerTag = registerWidget(`lf-effect-${++tags}`, Verdict);
@@ -400,7 +408,7 @@ test("a press inside a nested widget records one action from the widget that dre
     ]);
   } finally {
     mountedTree.close();
-    setMounted(prevApp);
+    restore();
   }
 });
 
@@ -2907,7 +2915,6 @@ test("a kept change made in the task that unmounts the widget is persisted", asy
 });
 
 test("RecordAction with an attempt sends that generation of the verb's draft and no other", async () => {
-  const previousApp = mounted();
   // A package's own widget, its verb's words kept where Leaf names them.
   const el = document.body.appendChild(document.createElement("lf-plan"));
   el.id = "plan";
@@ -2921,16 +2928,19 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
       Effect.flatMap(RecordAction, (record) => record(args)).pipe(leafServices(el)),
     );
 
-  try {
-    setMounted(
+  const restore = provideDocumentLayer(
+    document,
+    Layer.succeed(
+      CommandDispatch,
       /** @type {any} */ ({
-        ...previousApp,
         recordWidgetAction: (_target, detail) => {
           actions.push(detail);
           return Promise.resolve(nextOutcome ? { id: "e1" } : null);
         },
       }),
-    );
+    ),
+  );
+  try {
     // An admitted send records the generation's attempt and settles the draft. The
     // claim is made in the task that runs the command, so the generation has left the
     // draft's reading by the time it returns, which a widget sending a second action
@@ -2981,14 +2991,13 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
   } finally {
     plan.clear();
     el.remove();
-    setMounted(previousApp);
+    restore();
   }
 });
 
 test("leafServicesLayer routes RecordAction, TakeBack, non-datum ThreadAction, and page Navigate from WidgetIdentity with no host element", async () => {
   const { leafServicesLayer, Navigate, TakeBack, ThreadAction } =
     await import("/runtime/host/leaf-services.js");
-  const previousApp = mounted();
   /** @type {Array<[string, ...unknown[]]>} */
   const calls = [];
   const identity = Object.freeze({
@@ -2997,40 +3006,53 @@ test("leafServicesLayer routes RecordAction, TakeBack, non-datum ThreadAction, a
     scope: PAGE_OUTPUT_SCOPE,
   });
 
-  try {
-    setMounted(
-      /** @type {any} */ ({
-        ...previousApp,
-        recordWidgetAction: (who, detail) => {
-          calls.push(["record", who, detail]);
-          return Promise.resolve({ id: "e1" });
-        },
-        takeBackWidgetAction: (who, args) => {
-          calls.push(["takeBack", who, args]);
-          return Promise.resolve({ id: "u1" });
-        },
-        threadActions: {
-          ...previousApp.threadActions,
-          reply: (...args) => {
-            calls.push(["reply", args]);
-            return Promise.resolve({ id: "r1" });
+  const restore = provideDocumentLayer(
+    document,
+    Layer.mergeAll(
+      Layer.succeed(
+        CommandDispatch,
+        /** @type {any} */ ({
+          recordWidgetAction: (who, detail) => {
+            calls.push(["record", who, detail]);
+            return Promise.resolve({ id: "e1" });
           },
-        },
-        openObligation: (id, from) => {
-          calls.push(["openObligation", id, from]);
-          return Promise.resolve(true);
-        },
-        nextObligation: (opts) => {
-          calls.push(["nextObligation", opts]);
-          return Promise.resolve(true);
-        },
-        navigateToDatum: (who, reference, datum, opts) => {
-          calls.push(["navigateToDatum", who, reference, datum, opts]);
-          return Promise.resolve(true);
-        },
-      }),
-    );
-
+          takeBackWidgetAction: (who, args) => {
+            calls.push(["takeBack", who, args]);
+            return Promise.resolve({ id: "u1" });
+          },
+        }),
+      ),
+      Layer.succeed(
+        ThreadActions,
+        /** @type {any} */ ({
+          threadActions: {
+            reply: (...args) => {
+              calls.push(["reply", args]);
+              return Promise.resolve({ id: "r1" });
+            },
+          },
+        }),
+      ),
+      Layer.succeed(
+        PageNavigation,
+        /** @type {any} */ ({
+          openObligation: (id, from) => {
+            calls.push(["openObligation", id, from]);
+            return Promise.resolve(true);
+          },
+          nextObligation: (opts) => {
+            calls.push(["nextObligation", opts]);
+            return Promise.resolve(true);
+          },
+          navigateToDatum: (who, reference, datum, opts) => {
+            calls.push(["navigateToDatum", who, reference, datum, opts]);
+            return Promise.resolve(true);
+          },
+        }),
+      ),
+    ),
+  );
+  try {
     assert.equal(
       await Effect.runPromise(
         Effect.provide(
@@ -3107,7 +3129,7 @@ test("leafServicesLayer routes RecordAction, TakeBack, non-datum ThreadAction, a
       ],
     ]);
   } finally {
-    setMounted(previousApp);
+    restore();
   }
 });
 

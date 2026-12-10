@@ -1086,10 +1086,11 @@ def test_session_activation_reaches_other_tabs(served_example, browser):
             page.goto(address, wait_until="load")
             wait_until_ready(page)
             page.evaluate(
-                """() => {
+                """async () => {
                   window.__leafActivated = 0;
                   window.__activationBarrier = false;
-                  document.addEventListener('lf-session-active', () => window.__leafActivated++);
+                  const client = await window.__lfClientApi();
+                  client.onSessionActive(() => window.__leafActivated++);
                   window.__sessionChannel.addEventListener('message', event => {
                     if (event.data.activationBarrier) window.__activationBarrier = true;
                   });
@@ -1173,7 +1174,7 @@ def test_freshness_checks_preserve_session_activation_without_rebroadcasting(
         """async()=>{
           const client=await window.__lfClientApi();
           window.__activations=0;
-          document.addEventListener('lf-session-active',()=>window.__activations++);
+          client.onSessionActive(()=>window.__activations++);
           client.admitResponse(new Response('', {status:503, headers:{
             'Leaf-Session':'active'
           }}));

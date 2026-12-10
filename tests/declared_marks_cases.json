@@ -99,6 +99,26 @@
         "nested-tab": {},
         "nested-ws": {}
       }
+    },
+    {
+      "name": "layout scroll regions on sidebar tracks and non-pane workspace bodies",
+      "registry": {
+        "lf-pane": { "reading-role": "pane" }
+      },
+      "html": "<main id=\"ws\" class=\"layout-workspace\"><header id=\"ws-head\"><h1>W</h1></header><div id=\"ws-body\"><aside><div id=\"side-track\" class=\"layout-track\"></div></aside></div><lf-pane id=\"ws-pane\" label=\"Pane\"></lf-pane><div id=\"ws-bound\" data-bound=\"start\"></div><footer id=\"ws-foot\"></footer></main>",
+      "expected": {
+        "ws": { "data-lf-layout-box": "", "data-lf-panes": "some" },
+        "ws-head": {},
+        "ws-body": { "data-lf-scroll": "layout" },
+        "side-track": { "data-lf-scroll": "layout" },
+        "ws-pane": {
+          "data-lf-reading-role": "pane",
+          "role": "region",
+          "aria-label": "Pane"
+        },
+        "ws-bound": { "data-lf-bound": "start" },
+        "ws-foot": {}
+      }
     }
   ]
 }

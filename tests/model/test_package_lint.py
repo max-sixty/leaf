@@ -363,10 +363,7 @@ def test_js_migrated_runtime_and_package_rules():
 
 
 def test_js_high_precision_package_widget_rules():
-    # Component: Lit / LeafElement / attachShadow flagged; plain custom elements allowed
-    assert [
-        f.code for f in _js('import { html } from "/vendor/lit.js";', is_package=True)
-    ] == ["js-widget-component"]
+    # Component: LeafElement / attachShadow flagged; plain custom elements allowed
     assert [f.code for f in _js("class X extends LeafElement {}", is_package=True)] == [
         "js-widget-component"
     ]
@@ -440,7 +437,7 @@ def test_package_check_and_copy_parity(tmp_path: Path):
         "@media (max-width: 600px) { lf-choice { z-index: 99; } }\n"
     )
     (starter / "widgets" / "lf-choice.js").write_text(
-        'import { html } from "/vendor/lit.js";\n'
+        "class Choice extends LeafElement {}\n"
         'localStorage.setItem("x", "1");\n'
         'window.addEventListener("keydown", () => {});\n'
         'new Intl.RelativeTimeFormat("en");\n'

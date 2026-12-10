@@ -153,14 +153,6 @@ const originPath = (who        , key        , text        ) => {
 /** What a stamp reads of the snapshot that supplied a drawn value (host/data.js,
  * `DataSnapshot`): the source and revision it came from, and its origin. */
 
-let constructed
-
-         = null;
-/** Stamp the items a widget marked under `root` (`createDataProjection`). */
-export function projectMarked(root         , snapshot                      ) {
-  if (!constructed) throw new Error("Leaf's data projection has not been constructed");
-  constructed.projectMarked(root, snapshot);
-}
 
 export function createDataProjection({ invalidateDom }                               ) {
   let dataPaintQueued = false;
@@ -277,6 +269,5 @@ export function createDataProjection({ invalidateDom }                          
     mirrored.delete(node);
   }
 
-  constructed = { projectMarked };
-  return constructed;
+  return { projectMarked };
 }

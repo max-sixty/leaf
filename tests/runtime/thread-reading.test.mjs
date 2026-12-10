@@ -966,13 +966,18 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
   const { mountTree, walkSource } = await import("/runtime/readings/authored-tree.js");
   const { adoptRegistry } = await import("/runtime/state/registry.js");
   const { ThreadAction } = await import("/runtime/threads.js");
-  const { mounted, setMounted } = await import("/runtime/host/mounted.js");
+  const { documentContextFor, provideDocumentLayer } =
+    await import("/runtime/readings/effect-root.js");
+  const { ThreadActions } = await import("/runtime/host/app-services.js");
+  const { Context, Layer, Option } = await import("/vendor/effect-ui.js");
   const { markStateApplied } = await import("/runtime/readings/presentation.js");
   const { applicationState, readApplication } =
     await import("/runtime/state/semantic-state.js");
 
   const phase = readApplication().phase;
-  const previousApp = mounted();
+  const previousThreads = Option.getOrUndefined(
+    Context.getOption(documentContextFor(document), ThreadActions),
+  );
   applicationState.setPhase("ready");
   markStateApplied({ reading: "ready", taken: 1, activity: {} });
 
@@ -981,15 +986,21 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
     name: "TestHoldReadingValue",
     schema: Schema.String,
   });
-  setMounted({
-    ...previousApp,
-    threadActions: {
-      reply: (_thread, text) => {
-        value.set(text);
-        return Promise.resolve({ id: "ok" });
-      },
-    },
-  });
+  const restoreThreads = provideDocumentLayer(
+    document,
+    Layer.succeed(
+      ThreadActions,
+      /** @type {any} */ ({
+        ...previousThreads,
+        threadActions: {
+          reply: (_thread, text) => {
+            value.set(text);
+            return Promise.resolve({ id: "ok" });
+          },
+        },
+      }),
+    ),
+  );
 
   const Tag = "lf-test-hold-reading-release";
   adoptRegistry({
@@ -1144,7 +1155,7 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
   } finally {
     tree.close();
     container.remove();
-    setMounted(previousApp);
+    restoreThreads();
     applicationState.setPhase(phase);
   }
 });

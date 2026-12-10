@@ -49,7 +49,7 @@
     }
   }
   /* Page Layout boxes (`data-lf-layout-box`) and shells (`data-lf-layout-shell`) are
-   * painted once (`_mark_layout_boxes` in `src/leaf/serving/revision_delivery.py`). Each
+   * painted once (`browser/runtime/readings/declared-marks.ts`). Each
    * Layout box trims what it holds at its edges (`--lf-block-frame: trim`, base.css);
    * each shell is the size container its `cqi` measures. */
   [data-lf-layout-box] {
@@ -258,10 +258,10 @@
    * the same: its box grows round a wide block in it (the reach, below), which runs over
    * the frame's border and padding, as the render check reports (`outside-frame`).
    *
-   * Delivery paints `data-lf-flow` on every flow: on a widget where its registry
+   * The runtime paints `data-lf-flow` on every flow: on a widget where its registry
    * entry's `flow` holds, and on a section, article or disclosure that has neither a
-   * Layout nor a width of its own (`_declared_marks` in
-   * `src/leaf/serving/revision_delivery.py`). A section a page's own script adds later
+   * Layout nor a width of its own (`browser/runtime/readings/declared-marks.ts`). A
+   * section a page's own script adds later
    * carries no mark, so it is no flow, and neither is any element in a thread's
    * message, whose room is the panel's. */
   /* The column also states each side's room by the side it lies on, and a flow takes
@@ -383,9 +383,8 @@
          * reaches a width from the prose's start edge, within the room. A block breaks
          * out only where it stands directly in a flow, so a flow counts its own children
          * and those of the flows standing in it, and not a block a plain wrapper keeps
-         * in the column. Delivery paints that reach on the flow as `data-lf-reach`
-         * (`_reach` in `src/leaf/serving/revision_delivery.py`, which says why no
-         * `:has()` asks it here). */
+         * in the column. The runtime paints that reach on the flow as `data-lf-reach`
+         * (`computeDeclaredMarks` in `browser/runtime/readings/declared-marks.ts`). */
         > [data-lf-reach="wide"] {
           margin-inline: 0
             calc(-1 * max(0px, min(var(--lf-wide) - 100%, var(--lf-free-end))));
@@ -534,7 +533,6 @@
   .layout-track {
     container-type: inline-size;
     --lf-block-frame: trim;
-    --lf-reading-region: layout;
     /* 1 while the track's aside sits beside the body, narrower than `.layout-sidebar`
      * by at least the gap, and 0 once it wraps to the full width. Wrapped, Chromium
      * computes the two widths a float rounding error apart at some window sizes (960px
@@ -625,7 +623,7 @@
    * widgets, footers, margin lanes and phone stacking.
    *
    * A pane is any element in the pane role (`data-lf-reading-role="pane"`, base.css),
-   * painted by delivery; a widget-generated one also carries `data-lf-generated`. The
+   * painted by the runtime; a widget-generated one also carries `data-lf-generated`. The
    * workspace takes the whole window, with minimal gutter, gap and header, since every
    * pixel of frame comes from the panes. Type is the theme's (`--package ui`). */
   [data-lf-layout-box].layout-workspace {
@@ -650,22 +648,16 @@
   [data-lf-layout-box].layout-workspace > header {
     padding-block: 0 var(--lf-sp-2);
   }
-  /* A body that is not itself a pane is a reading region of the Layout's own
-   * (readings/reading-regions.js, `syncLayoutRegion`). */
-  [data-lf-layout-box].layout-workspace
-    > :not(header, footer, [data-lf-reading-role="pane"]) {
-    --lf-reading-region: layout;
-  }
   /* A page's grid of panes is a box in a workspace that holds only panes the page
    * wrote, such as the body or a page tab's one block (tabs.css), other than a pane's
    * body, which is content. It is one frame split into regions meeting at a hairline: the
    * grid draws the frame with a 1px gap, and each pane trades its own border for a 1px
    * ring outside its box, so neighbours' rings fill the gap as one line and an empty
    * cell shows the page's ground. A pane a body widget generates
-   * (`data-lf-generated`) is that widget's region, so neither is drawn for it. Delivery
-   * paints which of a box's children are panes the page wrote (`data-lf-panes`,
-   * `_panes` in `src/leaf/serving/revision_delivery.py`, which says why no `:has()`
-   * asks it here). */
+   * (`data-lf-generated`) is that widget's region, so neither is drawn for it. The
+   * runtime paints which of a box's children are panes the page wrote (`data-lf-panes`,
+   * `browser/runtime/readings/declared-marks.ts`, avoiding `:has()` restyles across the
+   * workspace). */
   [data-lf-layout-box].layout-workspace
     [data-lf-panes="only"]:not([data-lf-reading-role="pane"] > *) {
     gap: 1px;

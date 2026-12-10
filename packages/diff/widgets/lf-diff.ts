@@ -168,7 +168,7 @@ import {
 } from "./diff-coordinates.js";
 import type { DiffCoordinate } from "./diff-coordinates.js";
 import { overflowFor } from "./overflow.js";
-import { markSyntax, pierre } from "/widgets/pierre.js";
+import { markSyntax, pierre } from "./pierre.js";
 import type {
   DiffHunksRenderer as PierreDiffHunksRenderer,
   DiffHunksRendererOptions,

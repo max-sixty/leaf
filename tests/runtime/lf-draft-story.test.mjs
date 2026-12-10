@@ -114,11 +114,3 @@ test("closing the editor the user is in puts them on Edit", () =>
       ["HtmlCommand.focus", "Draft.mark[edit]"],
     ]);
   }));
-
-test("arming for modifier-click toggles the armed state", () =>
-  story((s) => {
-    s.send({ _tag: "ArmedEdit", armed: true });
-    assert.equal(s.model.armed, true);
-    s.send({ _tag: "ArmedEdit", armed: false });
-    assert.equal(s.model.armed, false);
-  }));

@@ -95,15 +95,6 @@ const canTouchTap = (event: MouseEvent) =>
   plainPress(event);
 const editPreview: NonNullable<Element["lfPreview"]> = (route) =>
   route === "hold" ? null : { detail: [EDIT_MOD_HINT] };
-const hasSelectionIn = (body: HTMLElement) => {
-  const sel = getSelection();
-  return Boolean(
-    sel &&
-    !sel.isCollapsed &&
-    sel.rangeCount &&
-    (body.contains(sel.anchorNode) || body.contains(sel.focusNode)),
-  );
-};
 
 const DraftProps = Schema.Struct(widgetProps);
 const DraftModel = Schema.Struct({
@@ -306,10 +297,7 @@ class DraftEditing {
 
   #setArmed(on: boolean) {
     const next =
-      on &&
-      this.#hover !== null &&
-      !hasSelectionIn(this.#body) &&
-      aimedAt(this.#hover, this.#host) === this.#host;
+      on && this.#hover !== null && aimedAt(this.#hover, this.#host) === this.#host;
     if (next === this.#armed) return;
     this.#armed = next;
     this.#send(DraftMessage.ArmedEdit({ armed: next }));
@@ -336,7 +324,6 @@ class DraftEditing {
         if (this.#args.typing) this.#arming.move(event);
       };
       document.addEventListener("pointermove", point, { signal: ac.signal });
-      document.addEventListener("pointerleave", point, { signal: ac.signal });
       this.#stopTypingMove = () => ac.abort();
     } else if (!typing && this.#stopTypingMove) {
       this.#stopTypingMove();

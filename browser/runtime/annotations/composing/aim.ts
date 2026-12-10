@@ -326,12 +326,7 @@ export function createAim({
   }
   function mount() {
     watchModifier(
-      (ev) =>
-        ev.key === AIM.modifier
-          ? ev.type === "keydown"
-          : ev.getModifierState(AIM.modifier) &&
-            !ev.ctrlKey &&
-            !ev.getModifierState("AltGraph"),
+      (ev) => (ev.key === AIM.modifier ? ev.type === "keydown" : aiming),
       (on) => {
         if (on !== aiming) setAiming(on);
       },

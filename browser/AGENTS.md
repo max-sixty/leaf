@@ -515,10 +515,9 @@ Every widget with a module, bundled, packaged, or page-local, is its declaration
 Effect UI component exported as `default` from `defineWidget(tag, component, options)`
 (`runtime/effect-widget.js`); one that draws nothing has no module, and `drawNodes`
 sets its declared marks on the element. Leaf draws the document from one Effect UI root
-over `<html>` (`runtime/document-root.js`), which draws `<body>` (holding the source from
-`runtime/records/leaf-root.js` and `runtime/readings/authored-tree.js`) and `.lf-chrome`
-after it,
-and each widget's `Seat` (`runtime/host/widget-seat.js`) draws the outer `<tag>` (with
+over `<html>` (`runtime/document-root.js`), drawing `<body>` and `.lf-chrome` after it.
+`runtime/records/leaf-root.js` and `runtime/readings/authored-tree.js` supply the body's
+source, and each widget's `Seat` (`runtime/host/widget-seat.js`) draws the outer `<tag>` (with
 authored attributes, declared marks, and `data-lf-rendered` or `data-lf-failed`), loads
 its module lazily via `Component.lazy` (showing `inert` authored children while the
 module or initial page data loads), and wraps its inner view. Every

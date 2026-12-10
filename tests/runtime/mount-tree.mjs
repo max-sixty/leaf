@@ -1,15 +1,7 @@
 /* Test-only `AuthoredTree` / `mountTree` wrapper for isolated Node runtime tests.
    Mounts `drawNodes` in its own Effect UI tree from a per-tree atom, leaving the
    production `pageSourceAtom` free of per-tree families and test helpers. */
-import {
-  Atom,
-  Effect,
-  Exit,
-  Html,
-  Schema,
-  Scope,
-  UiAtom,
-} from "/vendor/effect-ui.js";
+import { Atom, Effect, Exit, Html, Schema, Scope, UiAtom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { Contents } from "/runtime/lib/effect-helpers.js";
 import { drawNodes, seatFocusSubscription } from "/runtime/readings/authored-tree.js";
@@ -38,22 +30,17 @@ let trees = 0;
 /** Mount an isolated `AuthoredTree` drawing `nodes` directly as `container`'s children.
  *  @param {Element} container
  *  @param {readonly any[]} nodes
- *  @param {(cause: unknown) => void} [failed]
  */
-export function mountTree(container, nodes, failed = () => {}) {
+export function mountTree(container, nodes) {
   const tree = `tree-${++trees}`;
   const sourceAtom = treeSourceAtom(tree);
   documentRuntime.registry.set(sourceAtom, nodes);
   const scope = Scope.makeUnsafe();
   container.replaceChildren();
   Effect.runSync(
-    mountRoot(AuthoredTree, { tree }, container, {
-      key: tree,
-      fallback: (failure, h) => {
-        queueMicrotask(() => failed(failure.cause));
-        return h.span;
-      },
-    }).pipe(Scope.provide(scope)),
+    mountRoot(AuthoredTree, { tree }, container, { key: tree }).pipe(
+      Scope.provide(scope),
+    ),
   );
   return {
     /** @param {readonly any[]} next */

@@ -1,8 +1,7 @@
 /* The mount every Effect UI view Leaf draws stands on: the document's root
-   (`document-root.ts`), which draws the body and chrome, isolated test trees
-   (`readings/authored-tree.ts`), and a chrome root `mountChrome` mounts into a node the
-   runtime made, as the Page Map mounts into its dialog (panel/page-map-dialog.ts). A
-   view of the chrome is `mountChrome`'s, driven by a props
+   (`document-root.ts`), which draws the body and chrome, and any chrome root
+   `mountChrome` mounts into a node the runtime made, as the Page Map mounts into its
+   dialog (panel/page-map-dialog.ts). A view of the chrome is `mountChrome`'s, driven by a props
    atom (`Atom.Atom<Props>`): it runs `mountRoot` for a view whose runtime requirements
    live in the shared document context (`AtomRegistry` plus any entry-supplied document
    layers such as `Seat`), under a scope of its own, and reports a root that
@@ -151,20 +150,13 @@ export function provideDocumentLayer<A>(
 
 /** Build a document-level Layer carrying an optional Effect UI DevTools layer
  *  (`DevTools.layer()`) into `doc`'s shared context and move its overlay iframe off
- *  `document.body` so every root mounted via `mountRoot` on `doc` receives it.
- *
- *  Works around Effect: `BrowserHost`'s Time-travel pause hides the root's container
- *  and calls `container.after(copy)`. With `LeafDocument` mounted over `<html>`, that
- *  call throws `HierarchyRequestError`, leaving `leaf-dev preview --devtools` pause
- *  unavailable until DevTools or Leaf finds another arrangement. */
+ *  `document.body` so it survives initial body replacement (document-root.ts notes why
+ *  Time travel cannot pause `<html>`). */
 export async function attachDevTools<A>(
   doc: Document,
   layer: Layer.Layer<A, never, AtomRegistry.AtomRegistry>,
 ): Promise<void> {
   const context = await Effect.runPromise(composeDocumentContext(doc, layer));
-  // `DevTools.layer()` appends its overlay iframe to `document.body`, which
-  // `mountDocument` removes once `LeafDocument` draws on `<html>`. Move it onto `<html>`
-  // so it survives initial body replacement.
   const frame = doc.body?.querySelector<HTMLElement>(
     ":scope > iframe[data-effect-ui-devtools]",
   );

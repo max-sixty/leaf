@@ -6,9 +6,8 @@
 
 // The permanent home of the chrome's private rules, riding inside the drawn `.lf-chrome`
 // after `body`, where it stacks over every box the page writes (base.css). A native modal
-// seated inside
-// an authored popover carries another instance of this styling scope for its opening
-// (dom/layer-stack.js). A div, not a lf-* element — the render gate reads an
+// seated inside an authored popover carries another instance of this styling scope for its
+// opening (dom/layer-stack.js). A div, not a lf-* element — the render gate reads an
 // lf-* ancestor as "inside a widget", and the runtime's layer is inside none.
 export const chromeRoot = document.createElement("div");
 chromeRoot.className = "lf-chrome";

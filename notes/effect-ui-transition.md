@@ -160,6 +160,18 @@ making new exports "other growth" under `AGENTS.md`, "Growing the package interf
   placement and composition. _Keep:_ value provenance keyed by scoped id across keyed
   revisions, readings that anchor on words a widget drew, and author or third-party DOM
   mutations (`readings/passages.ts`, `margin-layout.ts`).
+- **Remaining post-draw boundaries** (`records/widget-loader.ts` script-only
+  `dressCode(scope)`, `records/thread/messages.ts` `drawWords` (`void dressCode`),
+  `readings/syntax.ts` `tokenizing` WeakMap, `lib/failure.ts` imperative `.lf-error` box
+  for elements with no `Seat`): four imperative post-draw boundaries still stand.
+  Boot-time `dressCode(scope)` runs only when authored `<head>` `<script>`s run and may
+  insert undressed `<pre>`/`code.language-math` outside `AuthoredTree`; `drawWords`
+  dresses Markdown message bodies without a completion signal; `tokenizing` deduplicates
+  concurrent `highlightBlocks` passes from any caller (including `lf-draft`,
+  `lf-text-document`, `lf-prose-diff`, and `drawWords`); and `lib/failure.ts`'s fallback
+  box serves `shadowStage`, unseated `PendingTaskEvent` failures, and unseated
+  `failSoft(el)` until Stage 4 retires `failSoft(el)`. _Keep:_ every completion signal a
+  caller awaits today.
 - **Placement, layer stack, focus handoff, and `state/kept.ts`**
   (`records/thread/anchor-placement.ts`, `dom/focus.ts`, `dom/layer-stack.ts`,
   `state/kept.ts` and its callers `details-shelf.ts`, `anchor-controls.ts`,

@@ -3770,3 +3770,82 @@ test("Seat supplies widgetProps.exhibit and updates it when a revision moves a w
     mountedTree.close();
   }
 });
+
+test("rebuilding a Seat layer presents cleanly and honors holds on the rebuilt layer", async () => {
+  const Held = Html.component({
+    name: "HeldOnAttr",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    subscriptions: ({ props }) =>
+      Object.hasOwn(props.attrs ?? {}, "data-hold")
+        ? [HoldPresentation("still-loading")]
+        : [],
+    view: (h) => h.span.class("face").children(h.props.id),
+  });
+  const tag = registerWidget(`lf-held-rebuild-${++tags}`, Held);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const makeNode = (id, hold) => ({
+    tag,
+    key: "shared-seat-key",
+    attrs: hold ? { id, "data-hold": "" } : { id },
+    children: [],
+  });
+  const tree = mountTree(host, [makeNode("held-before", true)]);
+  try {
+    await settled();
+    const before = host.querySelector(tag);
+    assert.equal(before?.hasAttribute("data-lf-rendered"), false);
+    assert.equal(
+      readApplicationPresentation().pending.includes("widget:held-before:render"),
+      true,
+    );
+
+    // Renaming `id` on the same Seat key while keeping a hold rebuilds `SeatedRoot`'s
+    // layer; the rebuilt Seat stays unrendered until its own hold clears, then presents.
+    tree.revise([makeNode("held-rebuilt", true)]);
+    await settled();
+    const rebuilt = host.querySelector(tag);
+    assert.equal(rebuilt?.id, "held-rebuilt");
+    assert.equal(rebuilt?.hasAttribute("data-lf-rendered"), false);
+    assert.equal(
+      readApplicationPresentation().pending.includes("widget:held-rebuilt:render"),
+      true,
+    );
+
+    tree.revise([makeNode("held-rebuilt", false)]);
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(rebuilt?.hasAttribute("data-lf-rendered"), true);
+    assert.equal(
+      readApplicationPresentation().pending.includes("widget:held-rebuilt:render"),
+      false,
+    );
+
+    // Rebuilding from an open hold to an unheld Seat presents without inheriting the
+    // discarded layer's hold.
+    tree.revise([makeNode("held-next", true)]);
+    await settled();
+    assert.equal(
+      readApplicationPresentation().pending.includes("widget:held-next:render"),
+      true,
+    );
+    tree.revise([makeNode("held-clear", false)]);
+    await whenApplicationPresented();
+    await settled();
+    const cleared = host.querySelector(tag);
+    assert.equal(cleared?.id, "held-clear");
+    assert.equal(cleared?.hasAttribute("data-lf-rendered"), true);
+    assert.equal(
+      readApplicationPresentation().pending.includes("widget:held-clear:render"),
+      false,
+    );
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});

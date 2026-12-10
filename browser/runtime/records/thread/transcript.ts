@@ -85,13 +85,8 @@ import {
 import { counted } from "../../lib/words.js";
 import { focusDestination } from "../../dom/focus.js";
 import { worksInside } from "../../dom/widget-elements.js";
-import {
-  drawNodes,
-  seatFocusSubscription,
-  SourceNodes,
-} from "../../readings/authored-tree.js";
+import { drawNodes, seatFocusSubscription } from "../../readings/authored-tree.js";
 import { DrawingScope } from "../../readings/widget-primitives.js";
-import { dressCode } from "../../readings/code-dressing.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { iconSvg } from "../../lib/icon-paths.js";
 import { renderMarkdown } from "../../lib/markdown.js";
@@ -376,17 +371,6 @@ const spaced = <T>(parts: readonly (T | null)[]) =>
   parts
     .filter((part): part is T => part !== null)
     .flatMap((part, at) => (at ? [" ", part] : [part]));
-
-// Dress fenced code blocks inside an authored message whenever its wording mounts or
-// changes on an agent edit.
-const AuthoredCode = Mount.make(
-  "ThreadMessages.authoredCode",
-  { args: { nodes: SourceNodes } },
-  (text: HTMLElement, _args, changes) =>
-    Stream.runForEach(changes, () => Effect.sync(() => void dressCode(text))).pipe(
-      Effect.as(Component.noop),
-    ),
-);
 
 // Plain Markdown message words reconciled in place so edits preserve scroll anchoring.
 const MarkdownWords = Mount.make(
@@ -1059,7 +1043,6 @@ export const ThreadMessage = Html.component({
                       view: () =>
                         h.div
                           .class("lf-msg-text")
-                          .onMount(AuthoredCode({ nodes: authoredNodes }))
                           .children(drawNodes(h, authoredNodes)),
                     }),
                   ]

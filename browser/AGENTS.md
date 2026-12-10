@@ -164,6 +164,11 @@ away or moves them out of reach.
   hands its words and caret to the replacement. Checks: `tests/words_watch.js`,
   `typed_box_findings`. Owner:
   `annotations/annotation-overlay/composing/floating-response.js`.
+- **A discard can be undone.** Escape, a press elsewhere, and a back gesture save or
+  keep an editor's words; a Discard control, and Escape in a message rewrite, discard
+  them through `discardDraft`, which ⌘Z takes back. Check:
+  `test_a_discarded_draft_edit_comes_back`. Owners: `records/draft-delivery.js`,
+  `records/undo.js`.
 - **Editing something keeps it where it stood and as it read.** An editor draws the
   value in its display's place and face, every line keeping its position, type and
   breaks, and adds only what editing needs, in room the display already has; where it

@@ -188,7 +188,8 @@ draft's words back into it. Record the verb with
 `attempt: draft(id, verb).read()?.attempt`. Leaf sends that generation, empties the
 box while it travels, gives the words back on a refusal and when the user takes the
 action back, and Resume writing (`g i`) returns to the box, with no code of the
-widget's own.
+widget's own. A Discard control calls `draft(id, verb).discard()`, which ⌘Z takes back;
+`clear()` drops the words for good, for words the widget's subject already says.
 
 ### Coordination and server commands
 

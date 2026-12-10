@@ -22,8 +22,24 @@
    the box. */
 import { describeFailure, exceptionError } from "./exception.js";
 
-type FailurePlacer = (box: HTMLDivElement) => boolean;
+export type FailureDetails = Readonly<{ message: string; source: string }>;
+type FailurePlacer = (failure: FailureDetails) => void;
+type StageFailurePlacer = (box: HTMLDivElement) => boolean;
 type FailureRecord = { element: Element; reason: unknown };
+
+/** Format a widget failure heading identically across declarative and imperative boxes. */
+export const failureMessage = (tag: string, err: unknown) =>
+  `<${tag}> failed: ${describeFailure(err)}`;
+
+/** Plain failure data for `el`, shared by declarative hosts and fallback DOM boxes. */
+const failureDetails = (
+  el: Element,
+  err: unknown,
+  source?: string,
+): FailureDetails => ({
+  message: failureMessage(widgetOf(el).localName, err),
+  source: source || "",
+});
 
 /** Show `err` where `el` stands and dispatch it as `el`'s `error` event. */
 export function failSoft(el: Element, err: unknown, source?: string) {
@@ -87,27 +103,28 @@ const widgetOf = (el: Element) => {
   return owner.localName.includes("-") ? owner : el;
 };
 
-// Where the box goes, in this order. An owner that keeps the nodes it drew through a
-// failure places the box itself, beside them, rather than have them replaced by it:
-// Effect UI widgets and native renderers retain nodes no later draw would make again. Each
-// element has one such placer, and registering again replaces it, so an owner may
-// register on every connection. `place(box)` answers whether it placed the box; one that
-// declines leaves it to the rest, and the owner removes the box once the failed content
-// recovers. Next, a shadow host shows only what its stage holds, so the box stands
-// there (`stagesFailure`, which only Leaf's shadow stage registers), and the widget's
-// next stage replaces it. Otherwise the box replaces the element's children.
+// Where a failure renders, in this order. A declarative host such as `Seat` registers
+// `placesFailure` and receives plain `FailureDetails` to draw inside its own Effect UI
+// tree, leaving nodes it drew intact and replacing the failure automatically on the next
+// draw. Next, a shadow host shows only what its stage holds (`stagesFailure`, which only
+// Leaf's shadow stage registers), and the widget's next stage replaces it. Otherwise an
+// imperative `.lf-error` box replaces the element's children.
 const placers = new WeakMap<Element, FailurePlacer>();
-export const placesFailure = (el: Element, place: FailurePlacer) =>
+export const placesFailure = (el: Element, place: FailurePlacer) => {
   placers.set(el, place);
-const stages = new WeakMap<Element, FailurePlacer>();
-export const stagesFailure = (host: Element, place: FailurePlacer) =>
+  return () => {
+    if (placers.get(el) === place) placers.delete(el);
+  };
+};
+const stages = new WeakMap<Element, StageFailurePlacer>();
+export const stagesFailure = (host: Element, place: StageFailurePlacer) =>
   stages.set(host, place);
 
 type ShownFailure = {
   box: HTMLDivElement;
   message: string;
   source: string;
-  placer: FailurePlacer | null;
+  placer: StageFailurePlacer | null;
   parent: Node | null;
 };
 const shown = new WeakMap<Element, ShownFailure>();
@@ -122,16 +139,21 @@ const stillShown = (el: Element, prior: ShownFailure) => {
  * nothing. Repeating the same failure while its box still stands leaves the box in
  * place so a re-running failure does not produce unchanged DOM writes. */
 export function showFailure(el: Element, err: unknown, source?: string) {
-  const message = `<${widgetOf(el).localName}> failed: ${describeFailure(err)}`;
-  const detail = source || "";
-  const placer = placers.get(el) ?? null;
+  const details = failureDetails(el, err, source);
+  const placer = placers.get(el);
+  if (placer) {
+    placer(details);
+    shown.delete(el);
+    return;
+  }
+  const { message, source: detail } = details;
   const stage = stages.get(el) ?? null;
   const prior = shown.get(el);
   if (
     prior &&
     prior.message === message &&
     prior.source === detail &&
-    prior.placer === (placer ?? stage) &&
+    prior.placer === stage &&
     stillShown(el, prior)
   )
     return;
@@ -143,11 +165,7 @@ export function showFailure(el: Element, err: unknown, source?: string) {
     pre.textContent = detail;
     box.append(pre);
   }
-  const placedBy = placer?.(box)
-    ? placer
-    : stage?.(box)
-      ? stage
-      : (el.replaceChildren(box), null);
+  const placedBy = stage?.(box) ? stage : (el.replaceChildren(box), null);
   shown.set(el, {
     box,
     message,

@@ -64,16 +64,21 @@ import {
 
 
 } from "../readings/authored-tree.js";
-import { Adopt, afterDraw } from "../readings/effect-root.js";
+import { afterDraw } from "../readings/effect-root.js";
 import {
   DispatchWidgetEvent,
   DrawingScope,
   FailedMount,
   PresentationHost,
+  renderFailureBox,
   renderFailureWithAuthored,
   WidgetOutput,
 } from "../readings/widget-primitives.js";
-import { projectionOriginsAtom } from "../records/projection/authored.js";
+import {
+  EMPTY_UNIT_ORIGINS,
+  unitOriginsAtom,
+
+} from "../records/projection/authored.js";
 import { projectMarked } from "../records/projection/data.js";
 import { releaseThreadSeats } from "../records/thread/surfaces.js";
 import {
@@ -163,44 +168,58 @@ export function replaySeat(host         )                       {
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-const originsByUnitAtom = Atom.make((get) => {
-  const byUnit = new Map                                               ();
-  for (const { unit, origin } of get(projectionOriginsAtom)) {
-    let bucket = byUnit.get(unit);
-    if (!bucket) byUnit.set(unit, (bucket = { page: [], message: [] }));
-    if (origin === "restated") {
-      bucket.page.push("rewritten since the decision");
-      bucket.message.push("rewritten since the decision");
-    } else if (origin === "user") bucket.page.push("my change");
-    else if (origin === "reported") bucket.page.push("reported state");
+const EMPTY_ORIGIN_MARKS                  = Object.freeze({});
+const originPresentation = (
+  origins                               ,
+  surface                    ,
+)                                                                         => {
+  if (!origins.size) return { quietWords: "", originMarks: EMPTY_ORIGIN_MARKS };
+  const words           = [];
+  const marks                      = {};
+  if (origins.has("restated")) {
+    words.push("rewritten since the decision");
+    marks[PAGE_PAINT_ATTRIBUTE.restated] = "1";
   }
-  return new Map(
-    [...byUnit].map(([unit, b]) => [
-      unit,
-      { page: b.page.join(", "), message: b.message.join(", ") },
-    ]),
-  );
-});
+  if (surface === "page") {
+    if (origins.has("user")) {
+      words.push("my change");
+      marks[PAGE_PAINT_ATTRIBUTE.userOverride] = "1";
+    }
+    if (origins.has("reported")) {
+      words.push("reported state");
+      marks[PAGE_PAINT_ATTRIBUTE.reported] = "1";
+    }
+  }
+  return { quietWords: words.join(", "), originMarks: Object.freeze(marks) };
+};
 
-const unitQuietWordsAtom = Atom.family((key        ) => {
-  const sep = key.indexOf(":");
-  const surface = key.slice(0, sep)                      ;
-  const id = key.slice(sep + 1);
-  return Atom.make((get) => get(originsByUnitAtom).get(id)?.[surface] ?? "");
-});
+const EMPTY_HOLDS                                    = Object.freeze(
+  new Set                      (),
+);
+const seatHoldsAtom = Atom.family((_seatId        ) =>
+  Atom.make                                   (EMPTY_HOLDS),
+);
+const SeatHoldsFamily = UiAtom.family(seatHoldsAtom, { name: "leaf/SeatHolds" });
+let nextSeatId = 0;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 const settlementOutcomeFor = (
   tag        ,
@@ -362,10 +381,11 @@ const seatExternalAtom = Atom.family(
       if (dataBody !== null && inputProps.value === undefined)
         inputProps.value = dataBody;
 
-      const quietWords =
+      const origins =
         id && (decl?.verbs || decl?.owners?.length)
-          ? get(unitQuietWordsAtom(`${scope.kind}:${id}`))
-          : "";
+          ? get(unitOriginsAtom(id))
+          : EMPTY_UNIT_ORIGINS;
+      const { quietWords, originMarks } = originPresentation(origins, scope.kind);
       const settlement = settlementOutcomeFor(tag, state);
 
       return Object.freeze({
@@ -384,6 +404,7 @@ const seatExternalAtom = Atom.family(
         inputError,
         waitingData,
         quietWords,
+        originMarks,
       });
     }).pipe(Atom.withEquality(Equal.equals));
   },
@@ -547,12 +568,14 @@ function projectDrawn(
 
 
 
+
+
+
 class SeatHost extends Context.Service                           ()("leaf/SeatHost") {}
 
 class SettleBox extends Command.Service           ()("leaf/SeatSettle", {
   args: {},
   mode: "switch",
-  success: Schema.Number,
 }) {}
 
 class PublishOutputs extends Command.Service                ()(
@@ -564,39 +587,62 @@ class ProjectDrawn extends Command.Service              ()("leaf/SeatProjectDraw
   args: { detail: Schema.Any, sent: Schema.Any },
 }) {}
 
-const makeSeatLayer = () => {
+const makeSeatLayer = (seatId        ) => {
   let bound                     = null;
-  const queuedHolds = new Set                      ();
+  let disposed = false;
+  const holdsAtom = seatHoldsAtom(seatId);
+  const activeHolds = new Set                      ();
+
+  const syncHolds = () => {
+    documentRuntime.registry.set(
+      holdsAtom,
+      activeHolds.size ? Object.freeze(new Set(activeHolds)) : EMPTY_HOLDS,
+    );
+  };
+
+  const trackHold = (
+    complete                      ,
+    onReject                            ,
+  ) => {
+    if (disposed || activeHolds.has(complete)) return;
+    activeHolds.add(complete);
+    bound?.stageHold();
+    syncHolds();
+    const finish = (failed                               ) => {
+      if (!activeHolds.delete(complete)) return;
+      if (failed && !disposed) onReject?.(failed.reason);
+      if (!disposed) syncHolds();
+    };
+    Promise.resolve(complete).then(
+      () => finish(),
+      (reason) => finish({ reason }),
+    );
+  };
 
   const service                  = {
     attach: (binding) => {
       bound = binding;
-      for (const complete of queuedHolds) binding.hold(complete);
-      queuedHolds.clear();
       return () => {
-        if (bound === binding) bound = null;
-        queuedHolds.clear();
+        if (bound === binding) {
+          bound = null;
+          disposed = true;
+          activeHolds.clear();
+          documentRuntime.registry.set(holdsAtom, EMPTY_HOLDS);
+        }
       };
     },
+    trackHold,
   };
 
   return Layer.mergeAll(
     Layer.succeed(SeatHost, service),
     leafServicesLayer(() => bound?.host ?? null),
     Layer.succeed(PresentationHost, ({ complete }                       ) =>
-      Effect.sync(() => {
-        const promise = complete                        ;
-        if (bound) bound.hold(promise);
-        else queuedHolds.add(promise);
-      }),
+      Effect.sync(() => trackHold(complete                        )),
     ),
     // Settle after the current draw and child subscription startup (`HoldPresentation`)
-    // have finished, returning the live hold count at that point.
-    SettleBox.toLayer(() =>
-      Effect.promise(() =>
-        afterDraw(() => (bound ? bound.holdCount() : queuedHolds.size)),
-      ),
-    ),
+    // have finished so `SeatRoot`'s `holds` atom reflects every open hold.
+    SettleBox.toLayer(() => Effect.promise(() => afterDraw(() => undefined))),
     PublishOutputs.toLayer(({ reports }) =>
       Effect.sync(() => {
         bound?.publishOutputs(reports);
@@ -633,25 +679,26 @@ const AtomRef = objRef                            ();
 const OverridesRef = strictRef                           (
   (v)                                 => v === undefined || typeof v === "object",
 );
-const SoftFailureBoxRef = strictRef                (
-  (v)                      => v instanceof Element,
-);
-const SoftFailureRef = Schema.NullOr(SoftFailureBoxRef);
+const HoldsRef = objRef                                   ();
 const SoftFailureRecord = Schema.NullOr(
-  Schema.Struct({ box: SoftFailureBoxRef, ext: ExtRef }),
+  Schema.Struct({
+    message: Schema.String,
+    source: Schema.String,
+    ext: ExtRef,
+  }),
 );
 
 const SeatMsg = UiSchema.TaggedEnum({
   BoxMounted: {},
-  BoxSettled: { openHolds: Schema.Number },
+  BoxSettled: {},
   BoxFailed: { cause: Schema.Any },
   ExternalChanged: {
     waitingData: Schema.Boolean,
     hasInputError: Schema.Boolean,
   },
-  HoldsCleared: {},
+  HoldsChanged: {},
   Drawn: { detail: Schema.Any },
-  SoftFailed: { box: SoftFailureBoxRef },
+  SoftFailed: { message: Schema.String, source: Schema.String },
   Replay: {},
 });
 
@@ -678,8 +725,10 @@ const SeatModel = Schema.Struct({
 const activeSoftFailure = (
   model           ,
   ext                 ,
-)                        =>
-  model.softFailure && model.softFailure.ext === ext ? model.softFailure.box : null;
+)                                                               =>
+  model.softFailure && model.softFailure.ext === ext
+    ? { message: model.softFailure.message, source: model.softFailure.source }
+    : null;
 
 const seatStatus = (model           , ext                 )             =>
   activeSoftFailure(model, ext) || model.box === "failed" || ext.inputError !== null
@@ -720,8 +769,9 @@ const SeatHostMount = Mount.makeStream(
       drawing: Schema.NullOr(Schema.String),
       box: SeatBoxPhaseSchema,
       status: SeatStatusSchema,
+      holds: HoldsRef,
       failureCause: Schema.Any,
-      softFailure: SoftFailureRef,
+      hasSoftFailure: Schema.Boolean,
     },
   },
   (hostNode         , initial, changes) =>
@@ -735,8 +785,8 @@ const SeatHostMount = Mount.makeStream(
         let latestAtom = initial.externalAtom;
         let currentBox               = initial.box;
         let currentStatus             = initial.status;
-        let currentSoftFailure                        = initial.softFailure;
-        let placedSoftFailure                        = initial.softFailure;
+        let currentHolds                                    = initial.holds;
+        let currentHasSoftFailure = initial.hasSoftFailure;
         let disposed = false;
         let ownerConnected = false;
         let reportedError          = null;
@@ -748,7 +798,6 @@ const SeatHostMount = Mount.makeStream(
                  = null;
         let readyHold                                          = null;
         let pendingPublish = 0;
-        const openHolds = new Set                      ();
         const producerHolds          = new Map();
         const sentPrimitives                   = new Map();
 
@@ -771,20 +820,20 @@ const SeatHostMount = Mount.makeStream(
           // rendering readiness of its own (`base/rendering.js`), so only the input that
           // began it owns its landing; `readyHold` holds the box's own drawing alone.
           for (const [complete, release] of producerHolds) {
-            if (openHolds.has(complete)) continue;
+            if (currentHolds.has(complete)) continue;
             producerHolds.delete(complete);
             release?.(activeHost.isConnected ? "settle" : "cancel");
           }
-          for (const complete of openHolds)
+          for (const complete of currentHolds)
             if (!producerHolds.has(complete))
               producerHolds.set(complete, ownerConnected ? holdRendering() : null);
           const failed =
             currentBox === "failed" ||
             currentExt.inputError !== null ||
-            currentSoftFailure !== null;
+            currentHasSoftFailure;
           const drawingBox =
             currentBox !== "settled" && !currentExt.waitingData && !failed;
-          if (drawingBox || openHolds.size > 0 || pendingPublish > 0) {
+          if (drawingBox || currentHolds.size > 0 || pendingPublish > 0) {
             if (ownerConnected) {
               if (drawingBox) readyHold ??= holdRendering();
               stageRenderTicket();
@@ -820,36 +869,13 @@ const SeatHostMount = Mount.makeStream(
           reportFailure(activeHost, reason);
         };
 
-        const holdPresentation = (complete                      ) => {
-          if (disposed || openHolds.has(complete)) return;
-          openHolds.add(complete);
-          syncReadiness();
-          const release = () => {
-            if (!openHolds.delete(complete)) return;
-            if (openHolds.size === 0) emit(SeatMsg.HoldsCleared());
-            syncReadiness();
-          };
-          Promise.resolve(complete).then(release, release);
-        };
-
         const holdPendingTask = (complete                      ) => {
-          if (disposed || openHolds.has(complete)) return;
+          if (disposed) return;
           const startedExt = currentExt;
-          openHolds.add(complete);
-          syncReadiness();
-          const finish = (failed                               ) => {
-            if (!openHolds.delete(complete)) return;
-            if (failed && !disposed) {
-              if (startedExt === currentExt) showFailure(activeHost, failed.reason);
-              reportPresentationError(failed.reason);
-            }
-            if (openHolds.size === 0) emit(SeatMsg.HoldsCleared());
-            syncReadiness();
-          };
-          Promise.resolve(complete).then(
-            () => finish(),
-            (reason) => finish({ reason }),
-          );
+          seatHost.trackHold(complete, (reason) => {
+            if (startedExt === currentExt) showFailure(activeHost, reason);
+            reportPresentationError(reason);
+          });
         };
 
         const publishOutputs = (reports                    ) => {
@@ -911,12 +937,8 @@ const SeatHostMount = Mount.makeStream(
               },
               isRendered: () => currentStatus === "rendered",
             });
-            placesFailure(activeHost, (box) => {
-              placedSoftFailure?.remove();
-              placedSoftFailure = box;
-              activeHost.append(box);
-              emit(SeatMsg.SoftFailed({ box }));
-              return true;
+            const unplaceFailure = placesFailure(activeHost, (failure) => {
+              emit(SeatMsg.SoftFailed(failure));
             });
             const stopOwner = watchOwner(activeHost, {
               connect() {
@@ -955,8 +977,9 @@ const SeatHostMount = Mount.makeStream(
             }
             const detach = seatHost.attach({
               host: activeHost,
-              hold: holdPresentation,
-              holdCount: () => openHolds.size,
+              stageHold: () => {
+                if (ownerConnected) stageRenderTicket();
+              },
               publishOutputs,
               handleDrawn,
             });
@@ -965,18 +988,15 @@ const SeatHostMount = Mount.makeStream(
               earlyPendingTasks.delete(activeHost);
               for (const complete of early) holdPendingTask(complete);
             }
-            return { stopOwner, leaveData, detach };
+            return { stopOwner, leaveData, detach, unplaceFailure };
           }),
-          ({ stopOwner, leaveData, detach }) =>
+          ({ stopOwner, leaveData, detach, unplaceFailure }) =>
             Effect.sync(() => {
               disposed = true;
-              placedSoftFailure?.remove();
-              placedSoftFailure = null;
-              currentSoftFailure?.remove();
+              unplaceFailure();
               detach();
               liveSeats.delete(activeHost);
               earlyPendingTasks.delete(activeHost);
-              openHolds.clear();
               for (const release of producerHolds.values()) release?.("cancel");
               producerHolds.clear();
               leaveData?.();
@@ -989,30 +1009,19 @@ const SeatHostMount = Mount.makeStream(
         let seenFirst = false;
         yield* Stream.runForEach(
           changes,
-          ({ ext, externalAtom, box, status, failureCause, softFailure }) =>
+          ({ ext, externalAtom, box, status, holds, failureCause, hasSoftFailure }) =>
             Effect.sync(() => {
               const prevExt = currentExt;
               const prevBox = currentBox;
-              const prevSoftFailure = currentSoftFailure;
+              const prevHasSoftFailure = currentHasSoftFailure;
               currentExt = ext;
               latestAtom = externalAtom;
               currentBox = box;
               currentStatus = status;
-              currentSoftFailure = softFailure;
-              if (prevSoftFailure && prevSoftFailure !== softFailure) {
-                prevSoftFailure.remove();
-                if (placedSoftFailure === prevSoftFailure) placedSoftFailure = null;
-              }
+              currentHolds = holds;
+              currentHasSoftFailure = hasSoftFailure;
               if (seenFirst && ext !== prevExt) {
-                if (softFailure === null && placedSoftFailure) {
-                  placedSoftFailure.remove();
-                  placedSoftFailure = null;
-                }
-                if (
-                  ext.waitingData ||
-                  ext.inputError !== null ||
-                  prevSoftFailure !== null
-                ) {
+                if (ext.waitingData || ext.inputError !== null || prevHasSoftFailure) {
                   emit(
                     SeatMsg.ExternalChanged({
                       waitingData: ext.waitingData,
@@ -1155,6 +1164,7 @@ const SeatRoot = Html.component({
     node: SourceElementRef,
     overrides: OverridesRef,
     drawing: Schema.NullOr(Schema.String),
+    seatId: Schema.Number,
   }),
   model: SeatModel,
   message: SeatMsg,
@@ -1166,6 +1176,11 @@ const SeatRoot = Html.component({
         drawing: props.drawing,
         replay: model.replay,
       }),
+    },
+    holds: {
+      provider: SeatHoldsFamily,
+      select: (_model, props) => props.seatId,
+      onChange: () => SeatMsg.HoldsChanged(),
     },
   },
 }).make({
@@ -1181,19 +1196,15 @@ const SeatRoot = Html.component({
       $.evolve({
         box: () => "mounting"         ,
         failureCause: () => null,
-      }).run(
-        SettleBox.make({}).pipe(
-          Command.map((openHolds) => SeatMsg.BoxSettled({ openHolds })),
-        ),
-      ),
-    BoxSettled: ($, { openHolds }) => {
+      }).run(SettleBox.make({}).pipe(Command.map(() => SeatMsg.BoxSettled()))),
+    BoxSettled: ($) => {
       if ($.model.box !== "mounting") return $;
       const ext = $.reads.external;
       const canRender =
         !ext.waitingData &&
         ext.inputError === null &&
         activeSoftFailure($.model, ext) === null &&
-        openHolds === 0;
+        $.reads.holds.size === 0;
       return $.evolve({
         box: () => "settled"         ,
         rendered: (was) => was || canRender,
@@ -1221,8 +1232,9 @@ const SeatRoot = Html.component({
       }
       return $.model.softFailure ? $.evolve({ softFailure: () => null }) : $;
     },
-    HoldsCleared: ($) => {
-      if ($.model.rendered || $.model.box !== "settled") return $;
+    HoldsChanged: ($) => {
+      if ($.model.rendered || $.model.box !== "settled" || $.reads.holds.size > 0)
+        return $;
       const ext = $.reads.external;
       if (
         ext.waitingData ||
@@ -1234,8 +1246,8 @@ const SeatRoot = Html.component({
     },
     Drawn: ($, { detail }) =>
       $.run(ProjectDrawn.make({ detail, sent: $.reads.external.primitiveSnapshots })),
-    SoftFailed: ($, { box }) =>
-      $.evolve({ softFailure: () => ({ box, ext: $.reads.external }) }),
+    SoftFailed: ($, { message, source }) =>
+      $.evolve({ softFailure: () => ({ message, source, ext: $.reads.external }) }),
     Replay: ($) => $.evolve({ replay: (n) => n + 1 }),
   },
   view: (h, model) => {
@@ -1246,6 +1258,10 @@ const SeatRoot = Html.component({
     const seatMarks                                     = {
       "data-lf-rendered": status === "rendered" ? "" : undefined,
       "data-lf-failed": status === "failed" ? "" : undefined,
+      [PAGE_PAINT_ATTRIBUTE.restated]: ext.originMarks[PAGE_PAINT_ATTRIBUTE.restated],
+      [PAGE_PAINT_ATTRIBUTE.userOverride]:
+        ext.originMarks[PAGE_PAINT_ATTRIBUTE.userOverride],
+      [PAGE_PAINT_ATTRIBUTE.reported]: ext.originMarks[PAGE_PAINT_ATTRIBUTE.reported],
       ...(decisionFor(node.tag)
         ? { [PAGE_PAINT_ATTRIBUTE.settlement]: ext.settlement ?? undefined }
         : {}),
@@ -1262,8 +1278,9 @@ const SeatRoot = Html.component({
       drawing,
       box: model.box,
       status,
+      holds: h.reads.holds,
       failureCause: model.failureCause,
-      softFailure,
+      hasSoftFailure: softFailure !== null,
     });
     const inner = SeatInner(h, {
       key: "inner",
@@ -1274,11 +1291,7 @@ const SeatRoot = Html.component({
       },
     });
     const softFailureBox = softFailure
-      ? h.span
-          .key("soft-failure")
-          .attr("data-lf-gen", "1")
-          .style({ display: "contents" })
-          .onMount(Adopt({ nodes: [softFailure] }))
+      ? renderFailureBox(h, softFailure).key("soft-failure")
       : null;
     return seatElementFor(node.tag)(h)
       .key(overrides?.key ?? node.key)
@@ -1291,25 +1304,26 @@ const SeatRoot = Html.component({
   },
 });
 
-const SeatedRoot = Component.provide(SeatRoot, () => makeSeatLayer());
+const SeatedRoot = Component.provide(SeatRoot, ({ seatId }) => makeSeatLayer(seatId));
 
 /** Shared `Seat` component rendered by `AuthoredTree` for every declared widget tag. */
 const Seat = Html.component({
   name: "leaf/Seat",
   props: Schema.Struct({ node: SourceElementRef, overrides: OverridesRef }),
-  model: Schema.Null,
+  model: Schema.Number,
   message: Schema.Never,
   reads: { drawing: { provider: DrawingScope, optional: true } },
 }).make({
-  init: () => null,
+  init: () => ++nextSeatId,
   update: {},
-  view: (h) =>
+  view: (h, seatId) =>
     SeatedRoot(h, {
       key: "seat",
       props: {
         node: h.props.node,
         overrides: h.props.overrides,
         drawing: h.reads.drawing ?? null,
+        seatId,
       },
     }),
 });

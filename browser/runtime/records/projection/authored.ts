@@ -2,6 +2,7 @@
  * authored initial condition once from validated source markup, before content modules
  * upgrade or render it. Those values are inputs to the complete widget projection; no
  * cloned DOM, inverse action, or restoration statement is retained. */
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import { recordedWidgetSelector, stateSpecs } from "../../state/registry.js";
 import { elementsIn } from "../../base/elements-in.js";
 import { elementReading } from "../../readings/passages.js";
@@ -40,6 +41,41 @@ import type { ActionSpec, AuthoredWidget, StateRecord } from "../../../types/dom
 export const projectionOriginsAtom = selectPart((root) =>
   projectionOrigins(root.document.authored, root.effective.projection),
 ).atom;
+
+export type ProjectionOrigin = "restated" | "user" | "reported";
+
+export const EMPTY_UNIT_ORIGINS: ReadonlySet<ProjectionOrigin> = Object.freeze(
+  new Set<ProjectionOrigin>(),
+);
+
+const answeredAtom = selectPart((root) => root.authoritative !== null).atom;
+const phaseAtom = selectPart((root) => root.phase).atom;
+
+// Per-unit origin kinds (`restated`, `user`, `reported`). Until the server's first state
+// or offline fallback arrives, and while waiting on the server, widgets draw their
+// authored state without origin marks.
+const originsByUnitAtom = Atom.make((get) => {
+  if (!get(answeredAtom) || get(phaseAtom) === "waiting")
+    return new Map<string, ReadonlySet<ProjectionOrigin>>();
+  const byUnit = new Map<string, Set<ProjectionOrigin>>();
+  for (const { unit, origin } of get(projectionOriginsAtom)) {
+    let bucket = byUnit.get(unit);
+    if (!bucket) byUnit.set(unit, (bucket = new Set()));
+    bucket.add(origin);
+  }
+  return new Map<string, ReadonlySet<ProjectionOrigin>>(
+    [...byUnit].map(([unit, origins]) => [unit, Object.freeze(origins)]),
+  );
+});
+
+/** Origin kinds for `unitId`, compared structurally so unrelated widgets do not
+ *  re-render when another unit's provenance changes. */
+export const unitOriginsAtom = Atom.family((id: string) =>
+  Atom.make(
+    (get): ReadonlySet<ProjectionOrigin> =>
+      get(originsByUnitAtom).get(id) ?? EMPTY_UNIT_ORIGINS,
+  ).pipe(Atom.withEquality(Equal.equals)),
+);
 
 const recordedOwner = (member: Element, record: StateRecord) => {
   const selector = recordedWidgetSelector(record);

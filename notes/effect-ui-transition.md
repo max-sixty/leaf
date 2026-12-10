@@ -153,23 +153,6 @@ making new exports "other growth" under `AGENTS.md`, "Growing the package interf
   atom read a stale parent in a diamond, so avoid one-atom-per-reading chains), and the
   synchronous cause of a focus move that held news reads (an atom holding `{at, cause,
   seq}` can carry it).
-- **Post-draw work inside the tree** (`host/widget-seat.ts`, `readings/authored-tree.ts`,
-  `records/projection/presentation.ts`, `lib/failure.ts`, `readings/syntax.ts`): move
-  work that follows a draw into the tree that draws it, where it can run from a Mount or
-  `Renderer.onFlush`, rather than from a document stage of Leaf's own. Candidates:
-  `projection:chrome` marks drawn by `Seat` from an `Atom.family`, as it already draws
-  declared marks; `HoldPresentation` holds kept in `SeatRoot`'s `Model` instead of
-  `makeSeatLayer`'s `queuedHolds`; one failure view in place of `lib/failure.ts`'s
-  imperative box beside `Seat`'s and the failure node `Seat` adopts; and one code-dressing
-  pass in place of the boot-time `dressCode` in `records/widget-loader.ts` beside the
-  `CodeBlock` Mount (with the `tokenizing` WeakMap that de-duplicates them). Two limits
-  shape each move: `Renderer.onFlush` skips a flush with no renderer writes and the
-  flush that registered it, so work triggered by an authored DOM edit or by output with
-  no drawn consumer still needs its own trigger; and installation awaits `dressCode`'s
-  completion, which the Mount discards today. This changes no readiness promise;
-  `earlyPendingTasks` and `pendingPublish` stay with the Stage 3 scheduler item.
-  _Keep:_ focus preserved deepest-first across a `Seat` redraw, and every completion
-  signal a caller awaits today.
 - **Placement, layer stack, focus handoff, and `state/kept.ts`**
   (`records/thread/anchor-placement.ts`, `dom/focus.ts`, `dom/layer-stack.ts`,
   `state/kept.ts` and its callers `details-shelf.ts`, `anchor-controls.ts`,

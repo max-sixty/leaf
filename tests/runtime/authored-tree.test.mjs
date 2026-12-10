@@ -603,6 +603,26 @@ test("CodeBlock Mount dresses <pre> on initial mount, new revisions, and markup 
   }
 });
 
+test("OpaqueMount dresses code blocks inside undeclared custom elements on mount", async () => {
+  const { whenCodeBlocksDressed } = await import("/runtime/readings/code-dressing.js");
+  const host = document.createElement("div");
+  document.body.append(host);
+  const tree = mountTree(
+    host,
+    parseNodes(
+      '<x-callout><pre style="--lf-code-block: 1"><code>first\n  second\n</code></pre></x-callout>',
+    ),
+  );
+  try {
+    await settled();
+    await whenCodeBlocksDressed();
+    assert.equal(host.querySelectorAll("x-callout [data-lf-pre-line]").length, 2);
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});
+
 test("highlightBlocks awaits an in-flight pass and re-colours after text rewrites", async () => {
   const { highlightBlocks } = await import("/runtime/readings/syntax.js");
   const host = document.createElement("div");

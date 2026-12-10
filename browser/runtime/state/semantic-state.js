@@ -24,8 +24,8 @@ presentation.seal(presentation.begin());
 
 // The order of the document-wide stages that depend on one another: document readers
 // hear DOM changes (`presentDocument`), threads resolve passages and commit seats, and
-// annotations measure those targets. A stage no other stage reads, such as
-// `projection:chrome`, stays off this list and paints after these (`createDocumentPass`).
+// annotations measure those targets. Any stage no other stage reads stays off this list
+// and paints after these (`createDocumentPass`).
 const DOCUMENT_STAGES = ["document:readers", "thread", "annotations"]         ;
 
 const documentPass = createDocumentPass({
@@ -123,7 +123,7 @@ documentRuntime.registry.subscribe(documentPassAtom, ({ readings }) => {
   sealActivePresentation();
 });
 
-/** Register one document-wide stage (`projection:chrome`, `thread`, `annotations`).
+/** Register one document-wide stage (`thread`, `annotations`).
  * `reading(get)` derives what the stage paints (compared with `sameFields`, or `null`
  * when nothing is to paint). Registration records the initial reading without painting.
  * `present()` forces a pass with the current reading; `committed()` resolves after the
@@ -220,7 +220,7 @@ export const whenProjectionRegionsPresented = (
   current                ,
 ) =>
   whenApplicationRegionsPresented(
-    ["projection:chrome", ...widgets.map((widget) => widgetRegion(widget))],
+    [...new Set(widgets)].map((widget) => widgetRegion(widget)),
     current,
   );
 export const watchPresentation = presentation.subscribe;

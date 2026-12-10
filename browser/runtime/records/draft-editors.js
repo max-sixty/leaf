@@ -170,7 +170,7 @@ export function hasEditorsForContext(ctx        )          {
   return editorsByContext.has(ctx);
 }
 
-function editorForField(node                    )                     {
+export function editorForField(node                    )                     {
   if (!(node instanceof Element)) return null;
   return editorsByField.get(node)?.values().next().value ?? null;
 }

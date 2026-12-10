@@ -47,13 +47,21 @@ from leaf.source.render_checks import rendered, wait_until_ready
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
-def test_double_clicking_a_draft_keeps_its_frame_and_selected_word(browser, serve):
-    """The draft stays in place and double-click keeps the selected word on edit.
+def _mod_click(page, x: float, y: float) -> None:
+    """Modifier-click at `(x, y)` (⌘-click on macOS, Ctrl-click elsewhere)."""
+    page.keyboard.down("ControlOrMeta")
+    try:
+        page.mouse.click(x, y)
+    finally:
+        page.keyboard.up("ControlOrMeta")
 
-    The editor sets its words exactly where the prose stood, since the toolbar hovers
-    over the border rather than taking room beside the caret. The frame's inset focus
-    paint changes without reaching outside the reading box, and print keeps the saved
-    body while dropping the shared editor."""
+
+def test_double_clicking_selects_prose_and_edit_carries_selection_in_place(
+    browser, serve
+):
+    """Double-clicking a draft word selects it in reading mode so commenting works
+    unobstructed, and pressing Edit carries that exact selection into the in-place
+    editor without shifting words or painting outside the frame."""
     page = open_page(browser, serve(JOURNEY_V1))
     metrics = """(sel) => {
       const el = document.querySelector('#draft-ops ' + sel), s = getComputedStyle(el);
@@ -98,8 +106,13 @@ def test_double_clicking_a_draft_keeps_its_frame_and_selected_word(browser, serv
     )
     page.mouse.dblclick(*spot)
     editor = page.locator("#draft-ops leaf-text")
-    expect(editor).to_be_focused()
+    expect(editor).to_have_count(0)
+    assert page.evaluate("() => getSelection().toString().trim()") == "migration"
+    expect(page.locator(".lf-fab-bar")).to_be_visible()
+
     pencil = draft_control(page, "edit", "draft-ops")
+    pencil.click()
+    expect(editor).to_be_focused()
     assert page.screenshot(clip=band) == outside_before, (
         "opening the editor painted outside the box the draft already occupied"
     )
@@ -125,7 +138,7 @@ def test_double_clicking_a_draft_keeps_its_frame_and_selected_word(browser, serv
         "        return t.value.slice(t.selectionStart, t.selectionEnd); }"
     )
     assert selected == "migration", (
-        f"the box opened on {selected!r} rather than the word clicked"
+        f"the box opened on {selected!r} rather than the word selected"
     )
 
     # Closing states both properties in reverse, and the focus half is a question
@@ -165,7 +178,7 @@ def test_opening_a_visible_line_in_a_long_draft_preserves_the_reading_position(
         if formatted
         else "The release note remains editable."
     )
-    text = "\n".join(f"Line {i}: {words}" for i in range(60))
+    text = "\n".join(f"Line {i}: {words}" for i in range(90))
     draft = f'<lf-draft id="long-draft"><pre>{text}</pre></lf-draft>'
     body = (
         "<header><h1>Release notes</h1></header>"
@@ -180,9 +193,10 @@ def test_opening_a_visible_line_in_a_long_draft_preserves_the_reading_position(
         ),
     )
     resized(page, 800, 900)
-    # A letter of line 30, which the reader has scrolled to the window's middle.
+    # A letter of line 45, scrolled to the window's middle so the draft's top is well
+    # above the scrollport and the sticky Edit toolbar rides the top edge.
     letter = """el => {
-      const word = 'Line 30:', walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      const word = 'Line 45:', walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
       let node;
       while ((node = walker.nextNode()) && !node.data.includes(word)) {}
       const at = node.data.indexOf(word), range = document.createRange();
@@ -205,12 +219,26 @@ def test_opening_a_visible_line_in_a_long_draft_preserves_the_reading_position(
       top: document.querySelector('#long-draft').getBoundingClientRect().top
     })"""
     before = page.evaluate(reading)
-    page.mouse.click(*point)
+    # The sticky Edit button stays in view partway down the tall draft and preserves
+    # reading position when opened.
+    tools_box = page.locator("#long-draft .lf-draft-tools").bounding_box()
+    assert 0 <= tools_box["y"] < 120, tools_box
+    if not in_pane:
+        assert before["top"] < 0 and tools_box["y"] > before["top"], (before, tools_box)
+    draft_control(page, "edit", "long-draft").click()
+    expect(page.locator("#long-draft leaf-text")).to_be_focused()
+    assert page.evaluate(reading) == before
+    page.keyboard.press("Escape")
+    expect(page.locator("#long-draft leaf-text")).to_have_count(0)
+    assert page.evaluate(reading) == before
+
+    # Modifier-clicking a visible line opens at that line's caret without moving scroll.
+    _mod_click(page, *point)
     expect(page.locator("#long-draft leaf-text")).to_be_focused()
     assert page.evaluate(reading) == before
     editor = page.locator("#long-draft leaf-text")
     offset = editor.evaluate("el => el.selectionStart")
-    assert text.index("Line 30:") <= offset <= text.index("Line 30:") + 8
+    assert text.index("Line 45:") <= offset <= text.index("Line 45:") + 8
     expect(editor).to_have_js_property("value", text)
 
 
@@ -1012,9 +1040,11 @@ def test_keys_at_the_edge_of_a_draft_s_words_act_on_what_it_shows(
     page.keyboard.press("Escape")
 
     spot = word_point(page.locator("#bold .lf-draft-body"), "bold")
-    page.mouse.dblclick(spot["x"], spot["y"])
+    draft_control(page, "edit", "bold").click()
     editor = page.locator("#bold leaf-text")
     expect(editor).to_be_focused()
+    rendered(page)
+    page.mouse.dblclick(spot["x"], spot["y"])
     page.keyboard.insert_text("Big")
     expect(editor).to_have_js_property("value", "Some **Big words** here.")
     page.keyboard.press("Escape")
@@ -1101,7 +1131,7 @@ def test_a_draft_uses_shared_editing_and_saves_exact_markdown_source(browser, se
     expect(draft.locator(".lf-draft-body a[href='https://example.com']")).to_have_count(
         3
     )
-    page.mouse.click(point[0], point[1])
+    _mod_click(page, point[0], point[1])
     editor = draft.locator("leaf-text")
     expect(editor).to_be_focused()
     # Named as the rest of the chrome names it, never by its id: nothing holding this
@@ -1137,7 +1167,7 @@ def test_a_draft_uses_shared_editing_and_saves_exact_markdown_source(browser, se
         if event.get("action") == "edit"
     ]
     assert [event["detail"]["value"] for event in edits] == [saved]
-    page.locator("#exhibit .lf-draft-body").click()
+    page.locator("#exhibit .lf-draft-body").click(modifiers=["ControlOrMeta"])
     expect(page.locator("#exhibit leaf-text")).to_have_count(0)
     expect(page.locator("#exhibit .lf-draft-body")).to_have_text("Read-only source.")
 
@@ -1160,13 +1190,13 @@ def test_a_press_away_from_an_open_draft_saves_it(browser, serve):
     )
     resized(page, 390, 844)
     draft = page.locator("#q9-note")
-    draft.click()
+    draft_control(page, "edit", "q9-note").click()
     editor = draft.locator("leaf-text")
     expect(editor).to_be_focused()
     write(editor, "Only the pointer one.")
     press_draft_control(page, "cancel", "q9-note")
     expect(editor).to_have_count(0)
-    draft.click()
+    draft_control(page, "edit", "q9-note").click()
     write(editor, "Land the pointer branch first.")
     page.locator("#elsewhere").click()
     round_trip(page)
@@ -1209,7 +1239,7 @@ def test_a_rendered_continuation_click_edits_the_exact_source_position(browser, 
           const box=range.getBoundingClientRect(),x=box.x+0.01,y=box.y+box.height/2;
           return {x,y,offset:document.caretPositionFromPoint(x,y).offset};
         }""")
-        page.mouse.click(point["x"], point["y"])
+        _mod_click(page, point["x"], point["y"])
         editor = draft.locator("leaf-text")
         expect(editor).to_be_focused()
         at = source.index("target") + point["offset"]
@@ -1242,7 +1272,9 @@ def test_a_click_on_a_reply_s_draft_opens_it_in_the_panel(browser, serve):
     assert replied.exit_code == 0, replied.output
     page = open_page(browser, url)
     draft = open_panel_thread(page, question).locator("lf-draft")
-    draft.locator(".lf-draft-body").get_by_text("The note to send.").click()
+    draft.locator(".lf-draft-body").get_by_text("The note to send.").click(
+        modifiers=["ControlOrMeta"]
+    )
     expect(draft.locator("leaf-text")).to_be_focused()
 
 
@@ -1315,7 +1347,7 @@ def test_typing_puts_the_toolbar_away_until_the_pointer_comes_to_it(browser, ser
     )
     tools = page.locator("#note .lf-draft-tools")
     editor = page.locator("#note leaf-text")
-    page.locator("#note .lf-draft-body").click()
+    draft_control(page, "edit", "note").click()
     expect(editor).to_be_focused()
     expect(tools).to_have_css("opacity", "1")
     box = draft_control(page, "save", "note").bounding_box()
@@ -1342,50 +1374,84 @@ def test_typing_puts_the_toolbar_away_until_the_pointer_comes_to_it(browser, ser
     expect(tools).to_have_css("pointer-events", "auto")
 
 
-def test_the_draft_box_is_its_own_door(browser, serve):
-    """A draft is the one block on a page whose whole purpose is that the user rewrites
-    it, which a pencil in the margin says only from beside it, and a block that ignored
-    a press would leave a double-click, which is a thing you have to already know, as
-    the gesture that opens it in place.
-
-    So the box is the door, and the caret lands where the press did. Which is a door that
-    has to be opened carefully, because the same words are the page's words: a user
-    drawing across them to quote them ends that drag with a mouseup inside the box, and
-    opening on it would throw the selection away at the moment it was finished. That is
-    the question Leaf answers for every other press on the page's own words, asked here
-    through `aimedAt` rather than answered again. The drag runs through the harness's own
-    `hold_selection`, which floors the press - a fractional start point loses the
-    selection outright, and an empty one would read exactly like the door swallowing it -
-    and the words are read while the drag is still held, because the runtime re-seats the
-    selection on a timer after the release and a read in that gap comes back empty.
-
-    And the door is exactly the box - not the chrome inside it. `offer` writes its marker
-    on everything a widget builds, controls row and edit box included, and only names a
-    kind for the things to press; the guard reads that, so a press on the row does not
-    reopen the editor and the row does not wear a hand it has no use for."""
-    page = open_page(browser, serve(JOURNEY_V1))
+def test_the_draft_box_keeps_reading_native_and_opens_on_edit_or_mod_click(
+    browser, serve
+):
+    """Plain mouse clicks, double-clicks, and drag selections keep a draft in reading
+    mode so selecting prose for comments works unobstructed. Holding the edit modifier
+    (⌘ on macOS, Ctrl elsewhere) over hovered prose arms the frame and Edit mark,
+    modifier-clicking prose jumps straight to that word's caret while modifier-clicking
+    a link leaves the link alone, and hovering Edit previews the modifier-click route."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Draft entry",
+                '<h1>Draft entry</h1><lf-draft id="draft-ops"><pre>'
+                "Run the migration and read [the guide](https://example.com) first."
+                "</pre></lf-draft>",
+            )
+        ),
+    )
     draft = page.locator("#draft-ops")
     body = draft.locator(".lf-draft-body")
-    expect(body).to_have_text(DRAFT_DRAWN, use_inner_text=True)
+    face = draft.locator(".lf-draft-face")
+    editor = draft.locator("leaf-text")
 
-    # A drag across the words takes the words. Read as the selection the user is left
-    # holding, which is the thing the door would have destroyed.
+    # Plain click and drag selection stay in reading mode.
+    spot = word_point(body, "migration")
+    page.mouse.click(spot["x"], spot["y"])
+    expect(editor).to_have_count(0)
+
     box = body.bounding_box()
     line = box["y"] + 8
-    # Keep the release over the draft's words. The box's far edge lies beside the
-    # text and makes the browser end the selection in the following page content.
     hold_selection(
         page, (box["x"] + 2, line), (box["x"] + min(150, box["width"] / 2), line)
     )
     held = page.evaluate("() => getSelection().toString()")
     assert held.strip() != "", (
-        f"the drag selected nothing, so this says nothing about the door: {held!r}"
+        f"the drag selected nothing, so this says nothing about reading mode: {held!r}"
     )
     page.mouse.up()
-    expect(draft.locator("leaf-text")).to_have_count(0)
-
-    # A press opens it, with the caret where the press landed rather than at the top.
+    expect(editor).to_have_count(0)
     page.evaluate("() => getSelection().removeAllRanges()")
+
+    # Hovering Edit previews Edit + the platform modifier-click hint.
+    pencil = draft_control(page, "edit", "draft-ops")
+    pencil.hover()
+    preview = page.locator(".lf-preview")
+    expect(preview).to_be_visible()
+    expect(preview).to_contain_text("Edit")
+    expect(preview).to_contain_text(re.compile(r"Or (⌘|Ctrl)-click text"))
+
+    # Holding the edit modifier over prose arms the frame and clears on keyup, link
+    # hover, active selection (e.g. ⌘C to copy), and window blur.
+    page.mouse.move(spot["x"], spot["y"])
+    page.keyboard.down("ControlOrMeta")
+    expect(face).to_have_attribute("data-lf-armed", "")
+    link = body.locator("a")
+    link.hover()
+    expect(face).not_to_have_attribute("data-lf-armed", "")
+    page.mouse.move(spot["x"], spot["y"])
+    expect(face).to_have_attribute("data-lf-armed", "")
+    page.evaluate("() => window.dispatchEvent(new Event('blur'))")
+    expect(face).not_to_have_attribute("data-lf-armed", "")
+    page.keyboard.up("ControlOrMeta")
+
+    page.mouse.dblclick(spot["x"], spot["y"])
+    page.keyboard.down("ControlOrMeta")
+    expect(face).not_to_have_attribute("data-lf-armed", "")
+    page.keyboard.up("ControlOrMeta")
+    page.evaluate("() => getSelection().removeAllRanges()")
+
+    # Modifier-clicking a link inside the draft does not open the editor.
+    page.evaluate(
+        "() => document.querySelector('#draft-ops a').addEventListener('click', e => e.preventDefault())"
+    )
+    link.click(modifiers=["ControlOrMeta"])
+    expect(editor).to_have_count(0)
+
+    # Modifier-clicking prose opens the editor with the caret on the clicked word.
     at = page.evaluate(
         """(word) => {
             const node = document.createTreeWalker(
@@ -1399,23 +1465,22 @@ def test_the_draft_box_is_its_own_door(browser, serve):
         }""",
         "migration",
     )
-    page.mouse.click(at[0], at[1])
-    editor = draft.locator("leaf-text")
+    _mod_click(page, at[0], at[1])
     expect(editor).to_be_focused()
+    expect(face).not_to_have_attribute("data-lf-armed", "")
     caret = page.evaluate(
         "() => { const t = document.querySelector('#draft-ops leaf-text');"
         "        return [t.selectionStart, t.selectionEnd]; }"
     )
     assert caret[0] == caret[1], (
-        f"one press selected a range rather than placing a caret: {caret}"
+        f"one modifier-click selected a range rather than placing a caret: {caret}"
     )
     assert at[2] <= caret[0] <= at[2] + at[3], (
         f"the box opened with the caret at {caret[0]}, not in the word pressed "
         f"({at[2]}..{at[2] + at[3]})"
     )
 
-    # The chrome inside the box is not the door, and does not dress as one. The controls
-    # row and the edit box are both things `offer` built and neither names a kind.
+    # The chrome inside the box does not dress as a press.
     inside = page.evaluate(
         """() => [...document.querySelectorAll('#draft-ops [data-lf-offer=""]')]
              .filter(el => !el.closest("button"))
@@ -1426,12 +1491,11 @@ def test_the_draft_box_is_its_own_door(browser, serve):
         f"generated chrome inside the draft dresses as a press: {inside}"
     )
 
-    # And the pencil is still there, still the keyboard's way in.
+    # Escape returns focus to Edit, which reopens the editor cleanly.
     page.keyboard.press("Escape")
-    pencil = draft_control(page, "edit", "draft-ops")
     expect(pencil).to_be_focused()
     pencil.click()
-    expect(draft.locator("leaf-text")).to_be_visible()
+    expect(editor).to_be_visible()
 
 
 def test_a_refused_save_from_a_press_away_leaves_the_focus_where_it_went(
@@ -1610,7 +1674,7 @@ def test_a_discarded_draft_edit_comes_back(browser, serve):
         ]
 
     # By pointer: Discard, then the notice's Undo.
-    page.locator("#note .lf-draft-body").click()
+    draft_control(page, "edit", "note").click()
     write(editor, typed)
     press_draft_control(page, "cancel", "note")
     expect(editor).to_have_count(0)
@@ -1635,10 +1699,10 @@ def test_a_discarded_draft_edit_comes_back(browser, serve):
     expect(editor).to_have_js_property("value", typed)
     assert edits() == []
 
-    # Clicking straight back into the freshly discarded editor and pressing ⌘Z restores
-    # the discarded edit; typing first keeps ⌘Z inside the editor for local undo.
+    # Reopening the freshly discarded editor and pressing ⌘Z restores the discarded edit;
+    # typing first keeps ⌘Z inside the editor for local undo.
     press_draft_control(page, "cancel", "note")
-    page.locator("#note .lf-draft-body").click()
+    draft_control(page, "edit", "note").click()
     expect(editor).to_be_focused()
     expect(editor).to_have_js_property("value", "Saved words.")
     page.keyboard.press("ControlOrMeta+z")
@@ -1646,7 +1710,7 @@ def test_a_discarded_draft_edit_comes_back(browser, serve):
     expect(editor).to_have_js_property("value", typed)
 
     press_draft_control(page, "cancel", "note")
-    page.locator("#note .lf-draft-body").click()
+    draft_control(page, "edit", "note").click()
     page.keyboard.type(" Fresh")
     page.keyboard.press("ControlOrMeta+z")
     expect(editor).to_have_js_property("value", "Saved words.")
@@ -1882,6 +1946,11 @@ def test_a_finger_s_reach_on_a_draft_copies_past_copy_and_stops_short_of_the_wor
         expect(field).to_be_focused()
         expect(draft_control(page, "cancel", "note")).to_be_visible()
         page.keyboard.press("Escape")
+    with subtests.test("tapping prose under touch still opens the editor"):
+        page.locator("#note .lf-draft-body").tap()
+        expect(page.locator("#note .lf-draft-edit")).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(page.locator("#note .lf-draft-edit")).to_have_count(0)
     with subtests.test("a press just past Copy"):
         copy = page.locator("#note .lf-draft-tools > .lf-code-copy")
         copy.evaluate(
@@ -2176,7 +2245,7 @@ def test_a_drag_holds_the_draft_preview_until_release(browser, serve):
         for spot in (word_point(body, "longer"), word_point(body, "March"))
     )
 
-    page.mouse.click(*longer)
+    _mod_click(page, *longer)
     editor = page.locator("#essay leaf-text")
     expect(editor).to_be_focused()
 

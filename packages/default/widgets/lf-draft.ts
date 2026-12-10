@@ -2,16 +2,23 @@
  *
  * The body record and edit log hold the complete source. The shared declared-format
  * renderer supplies safe Markdown in the light DOM, where comments and revision
- * comparison can read it. The editor opens that source unchanged and carries a
- * clicked caret through the shared source/visible alignment. Links and selections
- * keep their native gestures. Quoted drafts are read-only exhibits.
+ * comparison can read it. Plain mouse clicks stay in reading mode so native word
+ * selection and passage commenting work unobstructed. Edit opens the source unchanged
+ * (carrying any selected words in the body into the editor), ⌘-click (Ctrl-click off a
+ * Mac) on non-link prose opens straight at the clicked caret through the shared
+ * source/visible alignment, and touch keeps plain tap-to-edit. While ⌘ (or Ctrl off a
+ * Mac) is held over a hovered editable draft, its frame and Edit mark arm as a visual
+ * cue. Links and selections keep their native gestures. Quoted drafts are read-only
+ * exhibits.
  *
- * Editing controls belong to the box, as marks on a small toolbar hovering over its
- * edge at the right, the top edge for a pointer and the bottom under a finger
- * (draft.css): Edit (a pencil) and Copy at rest, Save, Discard and Copy while editing.
- * Copy copies the Markdown source the box shows. Escape saves changed words, as a press
- * away does, so a stray back swipe sends a turn as a stray tap does (Max's decision).
- * Discard has no key, and ⌘Z takes a discard back (records/undo.js).
+ * Editing controls belong to the box, as marks on a small toolbar seated on its edge
+ * at the right — centred on the top border and sticking while tall blocks scroll for a
+ * pointer (inside the top-right corner when the draft is a pane body), and on the
+ * bottom border under a finger (draft.css): Edit (a pencil, previewing the ⌘-click
+ * route on desktop) and Copy at rest, Save, Discard and Copy while editing. Copy copies
+ * the Markdown source the box shows. Escape saves changed words, as a press away does,
+ * so a stray back swipe sends a turn as a stray tap does (Max's decision). Discard has
+ * no key, and ⌘Z takes a discard back (records/undo.js).
  *
  * Single-tree Effect UI: `Draft` reads `widgetProps` (`id`, `state`, `exhibit`, `scope`),
  * publishes its `text` output via `WidgetOutput`, declares its keyboard commands via
@@ -59,6 +66,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { actionPress, offerAttributes, offer } from "/runtime/lib/controls.js";
+import { MAC, plainPress, watchModifier } from "/runtime/lib/keys.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { restArming } from "/runtime/lib/rest-arming.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
@@ -76,6 +84,26 @@ type Tool = "edit" | "save" | "cancel";
 // How long typing in the editor rests before the `text` output takes its words, in ms,
 // the pause a file editor waits before it saves.
 const PAUSE = 500;
+const EDIT_MOD_HINT = MAC ? "Or ⌘-click text" : "Or Ctrl-click text";
+const hasEditModifier = (event: MouseEvent | KeyboardEvent) =>
+  (MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) &&
+  !event.altKey &&
+  !event.shiftKey;
+const canTouchTap = (event: MouseEvent) =>
+  (matchMedia("(hover: none)").matches ||
+    (event instanceof PointerEvent && event.pointerType === "touch")) &&
+  plainPress(event);
+const editPreview: NonNullable<Element["lfPreview"]> = (route) =>
+  route === "hold" ? null : { detail: [EDIT_MOD_HINT] };
+const hasSelectionIn = (body: HTMLElement) => {
+  const sel = getSelection();
+  return Boolean(
+    sel &&
+      !sel.isCollapsed &&
+      sel.rangeCount &&
+      (body.contains(sel.anchorNode) || body.contains(sel.focusNode)),
+  );
+};
 
 const DraftProps = Schema.Struct(widgetProps);
 const DraftModel = Schema.Struct({
@@ -88,6 +116,7 @@ const DraftModel = Schema.Struct({
   failed: Schema.Boolean,
   typing: Schema.Boolean,
   pointed: Schema.Boolean,
+  armed: Schema.Boolean,
   dressed: Schema.NullOr(Schema.String),
 });
 const DraftMessage = UiSchema.TaggedEnum({
@@ -102,6 +131,7 @@ const DraftMessage = UiSchema.TaggedEnum({
   KeptTools: {},
   PointedAtTools: {},
   LeftTools: {},
+  ArmedEdit: { armed: Schema.Boolean },
   // The words the user saves, as the prose will read them, and the generation of the
   // draft that holds them (`attempt`), which the save sends.
   StartedSave: {
@@ -135,6 +165,32 @@ function caretAt(body: HTMLElement, x: number, y: number): Caret | null {
   if (!pos || source === undefined) return null;
   const offset = markdownSourceOffset(body, source, pos.offsetNode, pos.offset, false);
   return offset === null ? null : [offset, offset];
+}
+
+// Carry an active rendered selection inside `body` into source offsets for Edit.
+function selectionIn(body: HTMLElement): Caret | null {
+  const sel = getSelection();
+  const source = body.dataset.lfSourceWords;
+  if (!sel || !sel.rangeCount || sel.isCollapsed || source === undefined) return null;
+  const range = sel.getRangeAt(0);
+  if (!body.contains(range.startContainer) || !body.contains(range.endContainer))
+    return null;
+  const start = markdownSourceOffset(
+    body,
+    source,
+    range.startContainer,
+    range.startOffset,
+    false,
+  );
+  const end = markdownSourceOffset(
+    body,
+    source,
+    range.endContainer,
+    range.endOffset,
+    false,
+  );
+  if (start === null || end === null) return null;
+  return [start, end];
 }
 
 // The saved source in the authored body, and its code and formulas dressed before the
@@ -179,6 +235,10 @@ class DraftEditing {
   #args: EditArgs;
   #editor: Editor | null = null;
   #cancelSize: number | null = null;
+  #armed = false;
+  #hover: PointerEvent | null = null;
+  #stopArmKeys: (() => void) | null = null;
+  #stopTypingMove: (() => void) | null = null;
   #rests = 0;
   #returnMotion: ReturnType<typeof motion> | null = null;
   #stopPressAway: (() => void) | null = null;
@@ -244,18 +304,75 @@ class DraftEditing {
     }, PAUSE);
   }
 
+  #setArmed(on: boolean) {
+    const next =
+      on &&
+      this.#hover !== null &&
+      !hasSelectionIn(this.#body) &&
+      aimedAt(this.#hover, this.#host) === this.#host;
+    if (next === this.#armed) return;
+    this.#armed = next;
+    this.#send(DraftMessage.ArmedEdit({ armed: next }));
+  }
+
+  #watchArmKeys() {
+    if (this.#stopArmKeys) return;
+    this.#stopArmKeys = watchModifier(hasEditModifier, (on) => this.#setArmed(on));
+  }
+
+  #stopArming() {
+    this.#stopArmKeys?.();
+    this.#stopArmKeys = null;
+    this.#hover = null;
+    this.#setArmed(false);
+  }
+
+  // While typing hides the toolbar, listen on the document so approaching the upper
+  // half of the top-border toolbar (above the host's border box) still wakes it.
+  #syncTypingMove(typing: boolean) {
+    if (typing && !this.#stopTypingMove) {
+      const ac = new AbortController();
+      const point = (event: PointerEvent) => {
+        if (this.#args.typing) this.#arming.move(event);
+      };
+      document.addEventListener("pointermove", point, { signal: ac.signal });
+      document.addEventListener("pointerleave", point, { signal: ac.signal });
+      this.#stopTypingMove = () => ac.abort();
+    } else if (!typing && this.#stopTypingMove) {
+      this.#stopTypingMove();
+      this.#stopTypingMove = null;
+    }
+  }
+
   #listen() {
     const host = this.#host;
     const controller = new AbortController();
     const { signal } = controller;
     this.#stops.push(() => controller.abort());
-    // The pointer coming to the toolbar brings it back after typing put it away, and
-    // resting there gives it its presses back.
-    const point = (event: PointerEvent) => {
-      if (this.#args.typing) this.#arming.move(event);
+    // Track modifier-hold arming only while a non-touch pointer hovers this draft, so
+    // resting drafts hold no global listeners and nothing writes to `body`.
+    const hover = (event: PointerEvent) => {
+      if (event.pointerType === "touch") return;
+      this.#hover = event;
+      this.#watchArmKeys();
+      this.#setArmed(hasEditModifier(event));
     };
-    host.addEventListener("pointermove", point, { signal });
-    host.addEventListener("pointerleave", point, { signal });
+    host.addEventListener("pointerenter", hover, { signal });
+    host.addEventListener("pointermove", hover, { signal });
+    host.addEventListener("pointerleave", () => this.#stopArming(), { signal });
+    // Clicking the draft's own frame/padding while editing (including through a
+    // hidden typing toolbar on the top border) keeps focus in the open editor,
+    // matching a padded native text field.
+    host.addEventListener(
+      "mousedown",
+      (event) => {
+        if (!this.#editor || event.button !== 0 || event.target !== host) return;
+        event.preventDefault();
+        if (document.activeElement !== this.#editor)
+          focusDestination(this.#editor, "press");
+      },
+      { signal },
+    );
     // Capture only the pointer Discard's old allocation. The command still owns
     // closing, discarding and focus; its new reading is true before this effect.
     host.addEventListener(
@@ -288,20 +405,23 @@ class DraftEditing {
         if (!mark || !this.#tools.contains(mark)) return;
         if (mark.getAttribute("aria-disabled") === "true") return;
         const key = mark.getAttribute("data-lf-draft-action");
-        if (key === "edit") this.#open();
-        else if (key === "save") this.#save();
+        if (key === "edit") {
+          this.#open(undefined, selectionIn(this.#body) ?? undefined);
+        } else if (key === "save") this.#save();
         else if (key === "cancel") this.#close(true);
       },
       { signal },
     );
-    // A click opens the exact source at its rendered caret. A control or link inside
-    // the draft and a completed word selection own their own gestures (`aimedAt`);
-    // what the draft stands in, such as a reply's thread message, does not.
+    // ⌘-click (Ctrl-click off a Mac) on prose — or a touch tap — opens the exact source
+    // at its rendered caret, leaving plain desktop clicks free for native selection and
+    // commenting. Controls, links, and completed selections own their own gestures
+    // (`aimedAt`); what the draft stands in, such as a reply's thread message, does not.
     host.addEventListener(
       "click",
       (event) => {
-        if (event.detail === 0 || event.button !== 0 || aimedAt(event, host) !== host)
-          return;
+        if (event.detail === 0 || event.button !== 0) return;
+        if (!hasEditModifier(event) && !canTouchTap(event)) return;
+        if (aimedAt(event, host) !== host) return;
         if (!this.#args.available) return;
         event.preventDefault();
         if (this.#waitsForSave()) return;
@@ -322,6 +442,7 @@ class DraftEditing {
 
   show(args: EditArgs) {
     this.#args = args;
+    this.#syncTypingMove(args.typing);
     if (this.#editor) this.#editor.readOnly = !args.available;
   }
 
@@ -329,6 +450,8 @@ class DraftEditing {
     clearTimeout(this.#rests);
     this.#returnMotion?.cancel();
     this.#stopPressAway?.();
+    this.#stopArming();
+    this.#syncTypingMove(false);
     for (const stop of this.#stops.splice(0)) stop();
     this.#undeclare();
     keeps(this.#host, "data-lf-copy", null);
@@ -379,7 +502,21 @@ class DraftEditing {
     if (at && editor.value === saved) editor.setSelectionRange(at[0], at[1]);
     if (arrive) {
       focusDestination(editor, "move");
-      if (at === undefined) scrollIntoView(editor, { block: "nearest" });
+      // Keep the reader's scroll position when opening a draft that is already in view
+      // and either taller than the window or scrolled past its top (sticky Edit).
+      if (at === undefined) {
+        const box = this.#host.getBoundingClientRect();
+        const tall =
+          this.#host.scrollHeight > this.#host.clientHeight + 1 ||
+          box.height > window.innerHeight;
+        const scrolledPastTop = this.#host.scrollTop > 0 || box.top < 0;
+        if (
+          box.bottom <= 0 ||
+          box.top >= window.innerHeight ||
+          (!tall && !scrolledPastTop)
+        )
+          scrollIntoView(editor, { block: "nearest" });
+      }
     }
   }
 
@@ -463,6 +600,7 @@ class DraftEditing {
     clearTimeout(this.#rests);
     this.#rests = 0;
     this.#arming.reset();
+    this.#syncTypingMove(false);
     this.#send(DraftMessage.ClosedEditor({ focused }));
   }
 
@@ -607,6 +745,7 @@ export const Draft = Html.component({
     failed: false,
     typing: false,
     pointed: false,
+    armed: false,
     dressed: null,
   }),
   update: {
@@ -633,6 +772,7 @@ export const Draft = Html.component({
     KeptTools: ($) => $.evolve({ typing: false, pointed: false }),
     PointedAtTools: ($) => $.evolve({ pointed: true }),
     LeftTools: ($) => $.evolve({ pointed: false }),
+    ArmedEdit: ($, { armed }) => ($.model.armed === armed ? $ : $.evolve({ armed })),
     StartedSave: ($, { text, named, attempt }) =>
       $.evolve({ submitted: text, failed: false }).run(
         RecordAction.make({
@@ -663,12 +803,16 @@ export const Draft = Html.component({
     // controls, box press or editing shortcuts. Quoting gates the action channel, not
     // presentation.
     if (h.props.exhibit) return h.div.class("lf-draft-face").children(hold, body);
-    const { editing, submitted, failed, typing, pointed } = model;
+    const { editing, submitted, failed, typing, pointed, armed } = model;
     const id = h.props.id ?? "";
     return h.div
       .class("lf-draft-face")
       .attr("data-lf-gen", "1")
       .attr("aria-busy", submitted !== null ? "true" : undefined)
+      .attr(
+        "data-lf-armed",
+        armed && !editing && available && submitted === null ? "" : undefined,
+      )
       .onMount(Contribute({ keys: draftKeys(editing, failed) }))
       .children(
         hold,
@@ -703,6 +847,7 @@ export const Draft = Html.component({
                 action: key === "save" && failed ? "retry" : action,
               })
                 .ref(Mark.at(key))
+                .prop("lfPreview", key === "edit" && available ? editPreview : undefined)
                 .attr("data-lf-draft-action", key)
                 .attr("hidden", (key === "edit" ? editing : !editing) ? "" : undefined)
                 .attr(

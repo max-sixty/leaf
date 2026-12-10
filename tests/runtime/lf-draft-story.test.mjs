@@ -17,6 +17,7 @@ const rest = {
   failed: false,
   typing: false,
   pointed: false,
+  armed: false,
   dressed: null,
 };
 // The save sends the generation of the draft holding its words.
@@ -112,4 +113,12 @@ test("closing the editor the user is in puts them on Edit", () =>
     assert.deepEqual(settleHtmlCommands(s), [
       ["HtmlCommand.focus", "Draft.mark[edit]"],
     ]);
+  }));
+
+test("arming for modifier-click toggles the armed state", () =>
+  story((s) => {
+    s.send({ _tag: "ArmedEdit", armed: true });
+    assert.equal(s.model.armed, true);
+    s.send({ _tag: "ArmedEdit", armed: false });
+    assert.equal(s.model.armed, false);
   }));

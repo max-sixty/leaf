@@ -1,6 +1,6 @@
 /* Compiled from rest-arming.ts by build/typescript.mjs; edit that file. */ /* When a control standing over words the user types takes presses: once the pointer has
    rested on it, so a press aimed at the words beneath reaches them. A composer's Send over
-   its last line and a draft's toolbar over its first both stand there. The owner hands
+   its last line and a draft's stuck toolbar over scrolled words both stand there. The owner hands
    each pointer move and leave over the box to `move`, and calls `reset` as the user types
    or presses the words, so the control waits for the pointer to come back and rest again.
 

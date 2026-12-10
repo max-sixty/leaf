@@ -187,6 +187,7 @@ draw-wait	browser/runtime/state/semantic-state.ts	whenProjectionRegionsPresented
 draw-wait	browser/runtime/state/semantic-state.ts	whenWidgetsPresented	1
 hand-runtime	browser/runtime/base/command-declaration.ts	drawnControls	1
 hand-runtime	browser/runtime/base/effect-runtime.ts	createDocumentRuntime	7
+hand-runtime	browser/runtime/document-root.ts	mountDocument	2
 hand-runtime	browser/runtime/features/version.ts	comparisonHandle	1
 hand-runtime	browser/runtime/host/delivery.ts	createDelivery	1
 hand-runtime	browser/runtime/host/live-leaves.ts	pagesHandle	1
@@ -200,7 +201,6 @@ hand-runtime	browser/runtime/readings/effect-root.ts	attachDevTools	1
 hand-runtime	browser/runtime/readings/effect-root.ts	composeDocumentContext	1
 hand-runtime	browser/runtime/readings/effect-root.ts	documentContextFor	2
 hand-runtime	browser/runtime/readings/effect-root.ts	mountChrome	3
-hand-runtime	browser/runtime/readings/effect-root.ts	mountScopedRoot	3
 hand-runtime	browser/runtime/readings/effect-root.ts	provideDocumentLayer	1
 hand-runtime	browser/runtime/records/drafts.ts	draftsReadHandle	1
 hand-runtime	browser/runtime/records/drafts.ts	writeDraft	1

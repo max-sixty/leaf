@@ -8,7 +8,8 @@ import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { Kept } from "/runtime/effect-widget.js";
 import "./boot.mjs";
-import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
+import { walkSource } from "/runtime/readings/authored-tree.js";
+import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "/runtime/readings/effect-root.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {

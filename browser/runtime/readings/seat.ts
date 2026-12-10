@@ -1,5 +1,5 @@
 /* Seat feature contract (`SeatFeature`) and tree flush hook (`SeatFlush`) shared
-   between `AuthoredTree` / `effect-root` (`readings/`) and `Seat` (`host/widget-seat.ts`). */
+   between `authored-tree` / `effect-root` (`readings/`) and `Seat` (`host/widget-seat.ts`). */
 import { Context, Feature, Schema } from "/vendor/effect-ui.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import type { SourceElement } from "../state/page-source.js";

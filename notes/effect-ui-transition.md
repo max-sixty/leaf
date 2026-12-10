@@ -26,8 +26,7 @@ The move is finished when:
   and the module state named in the generator's `named` list. The bundled-widgets item
   extends it to `packages/` when it starts.
 - One Effect UI root draws each document, the authored `<body>` and Leaf's chrome as
-  siblings under `<html>` (proof on branch `agent-a4e22811c44628da3`), and opening a
-  surface adds no root.
+  siblings under `<html>`, and opening a surface adds no root.
 - What stays imperative is the list under "Kept outside Effect UI", each boundary in its
   own module, which the census leaves out.
 

@@ -4,13 +4,14 @@
  * Each is one row of the page's controls
  * (base/page-controls.js) whose press copies its text, derived from the state reading where
  * it is read, so a presentation follows the reading. */
+import { Atom, Component } from "/vendor/effect-ui.js";
 import { pageIdentity } from "../state/page-identity.js";
 import { SHARE_ROOT, runtime, runtimeAtoms, shareUrl } from "../state/context.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 
 import { retainUserIntent } from "../dom/user-intent.js";
 import { raiseError } from "../transport/errors.js";
-import { Atom, Component } from "/vendor/effect-ui.js";
+
 
 
 /** About this page's opening while About stands open, null while it doesn't: what the
@@ -25,7 +26,6 @@ export const aboutOpening = Atom.make
 export const AboutView = Component.lazy("About", () =>
   import("./page-inspection.js").then((module) => module.About),
 );
-
 
 registerPageControl({
   key: "inspection",
@@ -49,10 +49,7 @@ registerPageControl({
 // plugin cache, which drops `.git`, carries the time it copied the commit, one update
 // sweep after it landed (`layer.payload_provenance`).
 const payloadDateLines = (provenance                  ) =>
-  Object.entries({
-    committed: provenance.committed,
-    installed: provenance.installed,
-  })
+  Object.entries({ committed: provenance.committed, installed: provenance.installed })
     .filter(([, value]) => value)
     .map(([kind, value]) => `${kind}: ${value}`);
 // A payload's commit as a row names it, `+` marking uncommitted changes.

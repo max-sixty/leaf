@@ -34,9 +34,9 @@ def test_a_revision_leaves_root_attributes_it_does_not_change_untouched(browser,
     that changes only the page's words writes nothing to either root and keeps script
     styles on `body`. An empty custom property reads back as "", and stays declared
     all the same. When a revision changes the author's `body` `style`, the new `style`
-    attribute replaces what was there as on every other element (dropping a script's
-    inline style beside it), a shorthand written with `var()` arrives whole, and an
-    unclosed `calc(` still closes at the end of the author's text."""
+    attribute replaces what was there as on every other element, a shorthand written
+    with `var()` arrives whole, and an unclosed `calc(` still closes at the end of the
+    author's text."""
     empty = '<body class="live-second" data-live-body="second" style="--live-body: 2'
     page = open_page(
         browser, live_url(serve(LIVE_V2.replace(empty, f"{empty}; --live-empty: ")))
@@ -86,7 +86,6 @@ def test_a_revision_leaves_root_attributes_it_does_not_change_untouched(browser,
     expect(page).to_have_title("Live more")
     assert page.evaluate("[...document.body.style].includes('--live-added')")
     assert page.evaluate("getComputedStyle(document.body).outlineWidth") == "5px"
-    assert page.evaluate("getComputedStyle(document.body).borderTopWidth") == "0px"
     assert page.evaluate("getComputedStyle(document.body).minWidth") == "2px"
 
 

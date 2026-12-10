@@ -1,6 +1,6 @@
 /* Authored markup represented as immutable `Source` values (`drawNodes`), drawn by the
-   document's root (`document-root.ts`), isolated test trees (`AuthoredTree`), and agent
-   thread messages (`records/thread/messages.ts`).
+   document's root (`document-root.ts`), test trees (`tests/runtime/mount-tree.mjs`), and
+   agent thread messages (`records/thread/messages.ts`).
 
    The source. Authored HTML (`<template id="lf-source">.content` on boot, or detached
    `Element.setHTMLUnsafe` for revisions and messages) is walked into frozen
@@ -36,18 +36,14 @@ import {
   Schema,
   Stream,
   Subscription,
-  UiAtom,
 } from "/vendor/effect-ui.js";
-import { documentRuntime } from "../base/effect-runtime.js";
 import { isMediaOnlySource, opensElsewhere } from "../base/links.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { Contents, strictRef } from "../lib/effect-helpers.js";
+import { strictRef } from "../lib/effect-helpers.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
 import {
-  EMPTY_SOURCE,
   PAGE_OUTPUT_SCOPE,
   sealed,
-  treeSourceAtom,
   type DeclaredShadowSpec,
   type OutputScope,
   type SourceElement,
@@ -56,7 +52,6 @@ import {
 import type { WidgetDeclaration } from "../../types/contract.js";
 import { computeDeclaredMarks, type MarkableElement } from "./declared-marks.js";
 import { dressBlock } from "./code-dressing.js";
-import { mountScopedRoot } from "./effect-root.js";
 import { SeatFeature, SeatFlush, type DrawOverrides } from "./seat.js";
 
 export type ExtractedScript = Readonly<{
@@ -611,47 +606,3 @@ const drawPlainElement = (
       : drawNodes(h, node.children),
   );
 };
-
-const TreeSource = UiAtom.family(treeSourceAtom, { name: "TreeSource" });
-
-/** Single authored-tree component parameterized by its `tree` atom key (`"page"` or a
- *  per-test tree id). */
-const AuthoredTree = Html.component({
-  name: "leaf/AuthoredTree",
-  props: Schema.Struct({ tree: Schema.String }),
-  model: Schema.Null,
-  message: Schema.Never,
-  reads: { nodes: { provider: TreeSource, select: (_model, props) => props.tree } },
-}).make({
-  init: () => null,
-  update: {},
-  subscriptions: ({ props }) => [seatFocusSubscription(treeSourceAtom(props.tree))],
-  view: (h) => Contents(h, { slots: { content: drawNodes(h, h.reads.nodes) } }),
-});
-
-let trees = 0;
-
-/** Mount an isolated `AuthoredTree` drawing `nodes` directly as `container`'s children. */
-export function mountTree(
-  container: Element,
-  nodes: readonly SourceNode[],
-  failed?: (cause: unknown) => void,
-) {
-  const tree = `tree-${++trees}`;
-  const sourceAtom = treeSourceAtom(tree);
-  documentRuntime.registry.set(sourceAtom, nodes);
-  container.replaceChildren();
-  const close = mountScopedRoot(AuthoredTree, { tree }, container, {
-    key: tree,
-    failed,
-  });
-  return {
-    revise: (next: readonly SourceNode[]) => {
-      documentRuntime.registry.set(sourceAtom, next);
-    },
-    close: () => {
-      close();
-      documentRuntime.registry.set(sourceAtom, EMPTY_SOURCE);
-    },
-  };
-}

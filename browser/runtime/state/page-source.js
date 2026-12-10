@@ -93,13 +93,10 @@ export const sourceKeysOf = (
   index                              ,
 )                                     => indexKeys.get(index) ?? NO_KEYS;
 
-/** Per-tree `SourceNode[]` atom family (`"page"` kept alive for the document's life). */
-export const treeSourceAtom = Atom.family((tree        ) => {
-  const atom = Atom.make                       (EMPTY_SOURCE);
-  return tree === "page" ? atom.pipe(Atom.keepAlive) : atom;
-});
-
-export const pageSourceAtom = treeSourceAtom("page");
+/** The live page's `SourceNode[]` tree, kept alive for the document's life. */
+export const pageSourceAtom = Atom.make                       (EMPTY_SOURCE).pipe(
+  Atom.keepAlive,
+);
 
 /** The attributes the author wrote on `<body>`, which the document's root draws on the
  *  body it draws (`document-root.ts`). */

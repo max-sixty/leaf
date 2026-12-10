@@ -151,16 +151,20 @@ export function provideDocumentLayer   (
 
 /** Build a document-level Layer carrying an optional Effect UI DevTools layer
  *  (`DevTools.layer()`) into `doc`'s shared context and move its overlay iframe off
- *  `document.body` so every root mounted via `mountRoot` on `doc` receives it. */
+ *  `document.body` so every root mounted via `mountRoot` on `doc` receives it.
+ *
+ *  Works around Effect: `BrowserHost`'s Time-travel pause hides the root's container
+ *  and calls `container.after(copy)`. With `LeafDocument` mounted over `<html>`, that
+ *  call throws `HierarchyRequestError`, leaving `leaf-dev preview --devtools` pause
+ *  unavailable until DevTools or Leaf finds another arrangement. */
 export async function attachDevTools   (
   doc          ,
   layer                                                  ,
 )                {
   const context = await Effect.runPromise(composeDocumentContext(doc, layer));
-  // `DevTools.layer()` appends its overlay iframe to `document.body`, which Leaf mounts
-  // `LeafDocument` directly into `<body>`, clearing or hiding the body during pause.
-  // Move the iframe beside `chromeRoot` on `<html>` via `move` (`moveBefore`) so its
-  // mounted overlay survives without reloading and stays visible during Time travel.
+  // `DevTools.layer()` appends its overlay iframe to `document.body`, which
+  // `mountDocument` removes once `LeafDocument` draws on `<html>`. Move it onto `<html>`
+  // so it survives initial body replacement.
   const frame = doc.body?.querySelector             (
     ":scope > iframe[data-effect-ui-devtools]",
   );
@@ -201,40 +205,6 @@ export const mountRoot =                               (
       },
     ).pipe(Effect.provide(documentContextFor(container.ownerDocument))),
   );
-
-/** Synchronously mount a root component whose requirements live in the shared document
- *  context under a dedicated scope, forwarding failures to `failed` and returning a
- *  teardown callback. */
-export function mountScopedRoot                           (
-  component
-
-
-
-
-
-
-
-
-   ,
-  props                             ,
-  container         ,
-  {
-    key,
-    failed = () => {},
-  }                                                                  ,
-)             {
-  const scope = Scope.makeUnsafe();
-  Effect.runSync(
-    mountRoot(component, props, container, {
-      key,
-      fallback: (failure, h) => {
-        queueMicrotask(() => failed(failure.cause));
-        return h.span;
-      },
-    }).pipe(Scope.provide(scope)),
-  );
-  return () => void Effect.runFork(Scope.close(scope, Exit.void));
-}
 
 /** Works around Effect: a root's owner hears no commit of its draws.
  *  Runs `then` once the draw a `setProps` or `send` just started has committed, where

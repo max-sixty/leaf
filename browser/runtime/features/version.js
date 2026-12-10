@@ -418,7 +418,7 @@ const comparisonHandle = documentRuntime.makeHandle("version comparison");
 
 const currentVersionSource = ()                => readPageSource(readAtom);
 
-// The live elements this version's source drew (`AuthoredTree` / `drawSource` stamps
+// The live elements this version's source drew (`drawNodes` / `drawSource` stamps
 // `.lfSourceNode` on every drawn authored element).
 export function servedElements() {
   const served = new Set         ();

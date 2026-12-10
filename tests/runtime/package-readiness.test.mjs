@@ -7,7 +7,8 @@ import { revealView } from "../../browser/runtime/base/view-reveals.js";
 import { reveal } from "../../browser/runtime/dom/widget-elements.js";
 import { adoptRegistry } from "../../browser/runtime/state/registry.js";
 import "./boot.mjs";
-import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
+import { walkSource } from "/runtime/readings/authored-tree.js";
+import { mountTree } from "./mount-tree.mjs";
 import "../../packages/default/widgets/lf-tabs.js";
 
 adoptRegistry({

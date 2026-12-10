@@ -85,13 +85,7 @@ type CssReport = {
 };
 type ScriptReport = {
   page: { bytes: number; inline_scripts: number; files: number };
-  sources: {
-    path: string;
-    line: number;
-    owner: string;
-    kind: string;
-    bytes: number;
-  }[];
+  sources: { path: string; line: number; owner: string; kind: string; bytes: number }[];
 };
 type SourceReport = {
   basis: { revision: number | null };
@@ -276,9 +270,7 @@ const CopyableText = (
     .children(
       h.div.class("lf-copyable-head").children(
         h.span.children(label),
-        actionPress(h, "symbol", "", `Copy ${label}`, {
-          action: "copy",
-        }).onMount(
+        actionPress(h, "symbol", "", `Copy ${label}`, { action: "copy" }).onMount(
           PresentCopy({
             value,
             success: `${capitalized(label)} copied`,
@@ -316,9 +308,7 @@ const Observations = <T extends Observation>(
               h.code.children(row.at),
               `: ${describe(row)} `,
               located.has(row)
-                ? actionPress(h, "symbol", "", "Show on page", {
-                    action: "show",
-                  }).on(
+                ? actionPress(h, "symbol", "", "Show on page", { action: "show" }).on(
                     "click",
                     PageInspectionMessage.PressedShow({ observation: row }),
                   )
@@ -684,7 +674,6 @@ export const About = Html.component({
 
 // The dialog About stands in while it is open, which its view draws (`StandAbout`).
 let dialog: HTMLDialogElement | null = null;
-let dialogOpeningKey: number | null = null;
 // Where each located observation was found as About opened. The captured node itself,
 // so a later redraw can't retarget an old observation.
 let destinations = new WeakMap<Observation, WeakRef<Element>>();
@@ -773,10 +762,9 @@ export const StandAbout = Mount.make("About.stand", {}, (element: HTMLDialogElem
       dialog = element;
       const opening = documentRuntime.registry.get(aboutOpening);
       const openingKey = opening?.key ?? null;
-      dialogOpeningKey = openingKey;
       const cancel = (event: Event) => {
         event.preventDefault();
-        dismiss(true, openingKey);
+        dismiss(true);
       };
       const closed = () => {
         if (element.open) return;
@@ -799,24 +787,18 @@ export const StandAbout = Mount.make("About.stand", {}, (element: HTMLDialogElem
     (release) =>
       Effect.sync(() => {
         release();
-        if (dialog === element) {
-          dialog = null;
-          dialogOpeningKey = null;
-        }
+        if (dialog === element) dialog = null;
       }),
   ).pipe(Effect.as(undefined)),
 );
 
-function dismiss(returnFocus = true, key = dialogOpeningKey) {
+function dismiss(returnFocus = true) {
   const standing = dialog;
   if (!standing) return;
   const returnTo = openerOf(standing);
   closeLayer(
     () => {
-      if (key !== null)
-        documentRuntime.registry.update(aboutOpening, (opening) =>
-          opening?.key === key ? null : opening,
-        );
+      documentRuntime.registry.set(aboutOpening, null);
       closeNativeLayer(standing);
     },
     () => {

@@ -87,19 +87,21 @@ export const observeServerNow = (
     }
   }
 };
-// How long ago a server timestamp was, rounded to its nearest unit, switching to its
-// calendar date (`dayWords`) once it reaches 30 days so old timestamps stay readable
-// instead of counting days indefinitely. `ago` formats for a sentence (and for `lf-age`,
-// age.js), and `shortAgo` drops " ago" where a seat has room for the figure alone, so
-// two seats never give one moment two different ages. A timestamp that names no moment
-// has no age. A reader that follows the clock reads each through `get`; one that reads
-// an age once, as a preview does, says at which moment (`agoAt`, with `clockNow()`).
+// How long ago a server timestamp was, rounded to its nearest unit. `ago` formats for a
+// sentence (and for `lf-age`, age.js), switching to its calendar date (`dayWords`) once
+// it reaches 30 days so old timestamps stay readable instead of counting days
+// indefinitely. `shortAgo` keeps the compact elapsed figure (`45d`) where a seat has
+// room for the figure alone or reads as a duration ("the longest for 45d"), rounding the
+// same way under 30 days so two seats never give one moment two different ages. A
+// timestamp that names no moment has no age. A reader that follows the clock reads each
+// through `get`; one that reads an age once, as a preview does, says at which moment
+// (`agoAt`, with `clockNow()`).
 const DATE_AFTER_DAYS = 30;
 const formatAge = (ts: string | null | undefined, now: number, compact: boolean) => {
   const then = Date.parse(ts ?? "");
   if (Number.isNaN(then)) return "";
   const span = elapsed(then, now);
-  if (span?.[1] === "d" && span[0] >= DATE_AFTER_DAYS)
+  if (!compact && span?.[1] === "d" && span[0] >= DATE_AFTER_DAYS)
     return dayWords(new Date(then), dayOf(new Date(now)));
   return ageWords(span, compact);
 };

@@ -56,7 +56,7 @@ const american = Intl.DateTimeFormat().resolvedOptions().locale === "en-US";
 const platform = { skip: !american && "the platform doesn't read American English" };
 
 test(
-  "ages switch from day counts to calendar dates at 30 days in both forms",
+  "sentence ages switch to calendar dates at 30 days while compact ages stay elapsed",
   platform,
   async (t) => {
     const zone = process.env.TZ;
@@ -67,17 +67,18 @@ test(
     const now = Date.parse("2026-10-03T18:00:00Z");
     t.mock.timers.enable({ apis: ["Date"], now });
     await tick();
-    // 29 days stays relative; 30 days in the same year drops "ago" for "Sep 3";
-    // a prior year includes the year.
+    // 29 days stays relative; at 30 days `ago` / `agoAt` switch to `dayWords`
+    // ("Sep 3", or "Nov 15, 2025" in a prior year), while `shortAgo` keeps the
+    // compact elapsed figure for duration slots ("the longest for 30d").
     const sameYear = "2026-09-03T18:00:00Z";
     const priorYear = "2025-11-15T23:29:00Z";
     assert.equal(ago(readAtom, "2026-09-04T18:00:00Z"), "29d ago");
     assert.equal(shortAgo(readAtom, "2026-09-04T18:00:00Z"), "29d");
     assert.equal(ago(readAtom, sameYear), "Sep 3");
-    assert.equal(shortAgo(readAtom, sameYear), "Sep 3");
+    assert.equal(shortAgo(readAtom, sameYear), "30d");
     assert.equal(agoAt(sameYear, now), "Sep 3");
     assert.equal(ago(readAtom, priorYear), "Nov 15, 2025");
-    assert.equal(shortAgo(readAtom, priorYear), "Nov 15, 2025");
+    assert.equal(shortAgo(readAtom, priorYear), "322d");
     assert.equal(agoAt(priorYear, now), "Nov 15, 2025");
   },
 );

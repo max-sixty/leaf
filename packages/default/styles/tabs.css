@@ -914,9 +914,6 @@ lf-tabs[data-lf-views] > lf-tab {
       :scope:is(lf-tabs:not([list="side"])) > .lf-tabstrip {
         --lf-tabstrip-pad: var(--lf-sp-4);
       }
-      :scope:is(lf-tabs[list="side"]) {
-        grid-template-columns: clamp(12rem, 26%, 15rem) minmax(0, 1fr);
-      }
       :scope:is(lf-tabs[list="side"])::before,
       :scope:is(lf-tabs[list="side"]) > .lf-tabbar {
         border-radius: 0;

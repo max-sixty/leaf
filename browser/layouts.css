@@ -733,8 +733,8 @@
       }
     }
     /* When a page-views header is already pinned above a narrower flowing workspace
-     * (44-59rem beside a side rail), keep the workspace's inner header in flow instead
-     * of stacking a second sticky header or counting `--lf-layout-head-h` twice. */
+     * beside a side rail, keep the workspace's inner header in flow instead of
+     * stacking a second sticky header or counting `--lf-layout-head-h` twice. */
     @container lf-shell (width >= 44rem) {
       @container not style(--lf-full-height: 1) {
         [data-lf-layout-shell="views"]
@@ -743,9 +743,6 @@
           [data-lf-layout-box].layout-workspace
           > header {
           position: static;
-          padding-block: 0 var(--lf-sp-2);
-          background: transparent;
-          box-shadow: none;
         }
         [data-lf-layout-shell="views"]
           > header

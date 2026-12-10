@@ -14,7 +14,7 @@ atom-pump	browser/runtime/features/contributions.ts	hearAvailability	1
 atom-pump	browser/runtime/features/margin-bars.ts	createMarginBars	3
 atom-pump	browser/runtime/features/version.ts	createVersionController	1
 atom-pump	browser/runtime/host/since-seen.ts	createSinceSeen	1
-atom-pump	browser/runtime/panel/field-controller.ts	createFieldController	2
+atom-pump	browser/runtime/panel/field-controller.ts	createFieldController	1
 atom-pump	browser/runtime/panel/floating-panel.ts	createFloatingPanel	6
 atom-pump	browser/runtime/panel/page-keys/controller.ts	mountKeyboard	1
 atom-pump	browser/runtime/panel/page-status.ts	mountPageStatus	2
@@ -31,7 +31,6 @@ atom-pump	browser/runtime/records/walk-position.ts	<module>	1
 atom-pump	browser/runtime/state/semantic-state.ts	<module>	1
 atom-pump	browser/runtime/state/semantic-state.ts	watchSemantic	1
 atom-pump	browser/runtime/transport/notifications.ts	showNotice	1
-atom-pump	browser/runtime/transport/traffic.ts	watchPendingTraffic	1
 atom-read	browser/runtime/annotations/anchor-paint.ts	createAnchorPaint	1
 atom-read	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection	8
 atom-read	browser/runtime/annotations/annotation-overlay/thread-preview.ts	createThreadPreview	8
@@ -145,13 +144,11 @@ chrome-root	browser/runtime/records/thread/thread-card.ts	ThreadView	1
 draw-wait	browser/runtime/annotations/annotation-overlay/composing/floating-response.ts	createFloatingResponsePlacement	1
 draw-wait	browser/runtime/annotations/annotation-overlay/margin-cluster-view.ts	createMarginClusterViews	1
 draw-wait	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection	1
-draw-wait	browser/runtime/annotations/annotation-overlay/thread-preview.ts	createThreadPreview	6
+draw-wait	browser/runtime/annotations/annotation-overlay/thread-preview.ts	createThreadPreview	1
 draw-wait	browser/runtime/annotations/composing/input.ts	wireInput	1
 draw-wait	browser/runtime/annotations/composing/surface.ts	createResponseSurface	2
 draw-wait	browser/runtime/annotations/composing/text-field.ts	LeafText	1
-draw-wait	browser/runtime/annotations/preview.ts	drawFace	1
 draw-wait	browser/runtime/annotations/preview.ts	mountPreviews	1
-draw-wait	browser/runtime/application.ts	createApplication	2
 draw-wait	browser/runtime/base/presentation.ts	createPresentationCoordinator	1
 draw-wait	browser/runtime/dom/dom-move.ts	move	1
 draw-wait	browser/runtime/dom/widget-elements.ts	reveal	1
@@ -166,8 +163,6 @@ draw-wait	browser/runtime/host/state-application.ts	createStateApplication	2
 draw-wait	browser/runtime/host/widget-seat.ts	SeatHostMount	5
 draw-wait	browser/runtime/host/widget-seat.ts	createSeatFocusHook	1
 draw-wait	browser/runtime/host/widget-seat.ts	handlePendingTask	2
-draw-wait	browser/runtime/panel/page-inspection.ts	openPageInspection	1
-draw-wait	browser/runtime/panel/page-map-dialog.ts	createPageMapDialog	1
 draw-wait	browser/runtime/readings/anchor-resolution.ts	revealAddressed	1
 draw-wait	browser/runtime/readings/effect-root.ts	keepAcross	2
 draw-wait	browser/runtime/readings/effect-root.ts	mountChrome	2
@@ -175,12 +170,10 @@ draw-wait	browser/runtime/records/projection/presentation.ts	createProjectionPre
 draw-wait	browser/runtime/records/thread/folding.ts	landGesture	1
 draw-wait	browser/runtime/records/thread/folding.ts	settleThread	1
 draw-wait	browser/runtime/records/thread/held-news.ts	HeldNews	1
-draw-wait	browser/runtime/records/thread/inline.ts	ThreadSeat	4
+draw-wait	browser/runtime/records/thread/inline.ts	ThreadSeat	2
 draw-wait	browser/runtime/records/thread/presentation.ts	createThreadPresentation	1
-draw-wait	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	2
 draw-wait	browser/runtime/records/thread/read.ts	createReadTracking	1
 draw-wait	browser/runtime/records/thread/reply-landing.ts	sendLanding	1
-draw-wait	browser/runtime/records/thread/thread-card.ts	ThreadView	5
 draw-wait	browser/runtime/records/undo.ts	createUndo	1
 draw-wait	browser/runtime/records/views.ts	show	1
 draw-wait	browser/runtime/records/widget-loader.ts	mountInitialDocument	1
@@ -191,7 +184,6 @@ draw-wait	browser/runtime/state/semantic-state.ts	whenProjectionRegionsPresented
 draw-wait	browser/runtime/state/semantic-state.ts	whenWidgetsPresented	1
 hand-runtime	browser/runtime/base/command-declaration.ts	drawnControls	1
 hand-runtime	browser/runtime/base/effect-runtime.ts	createDocumentRuntime	7
-hand-runtime	browser/runtime/base/presentation.ts	createDocumentPass	1
 hand-runtime	browser/runtime/features/version.ts	comparisonHandle	1
 hand-runtime	browser/runtime/host/delivery.ts	createDelivery	1
 hand-runtime	browser/runtime/host/leaf-services.ts	staticServices	2
@@ -216,12 +208,10 @@ hand-runtime	browser/runtime/transport/layer-client.ts	probeHandle	1
 hand-runtime	browser/runtime/transport/notifications.ts	announce	1
 hand-runtime	browser/runtime/transport/notifications.ts	seatTimer	1
 listener-set	browser/runtime/annotations/annotation-overlay/margin-layout.ts	rows	1
-listener-set	browser/runtime/annotations/annotation-overlay/margin-layout.ts	seatings	1
-listener-set	browser/runtime/annotations/composing/input.ts	makeDictationAtom	1
 listener-set	browser/runtime/annotations/composing/input.ts	pressing	1
 listener-set	browser/runtime/annotations/preview-placement.ts	rangeOwners	1
 listener-set	browser/runtime/base/frame-visibility.ts	observers	1
-listener-set	browser/runtime/base/presentation.ts	createPresentationCoordinator	2
+listener-set	browser/runtime/base/presentation.ts	createPresentationCoordinator	1
 listener-set	browser/runtime/base/rendering.ts	preparationObservers	1
 listener-set	browser/runtime/dom/arrivals.ts	endListeners	1
 listener-set	browser/runtime/dom/arrivals.ts	scrollListeners	1
@@ -240,7 +230,6 @@ listener-set	browser/runtime/dom/layer-stack.ts	changeListeners	1
 listener-set	browser/runtime/dom/page-modes.ts	leaveYields	1
 listener-set	browser/runtime/dom/page-modes.ts	modeYields	1
 listener-set	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory	1
-listener-set	browser/runtime/features/contributions.ts	hearing	1
 listener-set	browser/runtime/host/sample-child.ts	observers	1
 listener-set	browser/runtime/host/widget-seat.ts	activeOutputCaptures	1
 listener-set	browser/runtime/lib/frame-pass.ts	observers	1
@@ -251,11 +240,8 @@ listener-set	browser/runtime/readings/presentation.ts	nearing	1
 listener-set	browser/runtime/readings/reading-regions.ts	layoutRegions	1
 listener-set	browser/runtime/readings/reading-regions.ts	transitionWatchers	1
 listener-set	browser/runtime/records/draft-editors.ts	draftEditors	1
-listener-set	browser/runtime/records/draft-editors.ts	prefixHosts	1
-listener-set	browser/runtime/records/heading-links.ts	links	1
 listener-set	browser/runtime/records/thread/anchor-placement.ts	createAnchorPlacement	1
 listener-set	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	1
-listener-set	browser/runtime/records/thread/surfaces.ts	registrations	1
 listener-set	browser/runtime/state/widget-output.ts	outputObservers	1
 named	browser/runtime/annotations/anchor-controls.ts	createAnchorControls.invalidationQueued	1
 named	browser/runtime/annotations/anchor-controls.ts	createAnchorControls.pendingVisualActions	1
@@ -278,6 +264,7 @@ named	browser/runtime/annotations/annotation-overlay/margin-layout.ts	layer	1
 named	browser/runtime/annotations/annotation-overlay/margin-layout.ts	pageMoved	1
 named	browser/runtime/annotations/annotation-overlay/margin-layout.ts	pending	1
 named	browser/runtime/annotations/annotation-overlay/margin-layout.ts	registerMarginRow	1
+named	browser/runtime/annotations/annotation-overlay/margin-layout.ts	seatings	1
 named	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection.drawnFrom	1
 named	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection.hosts	1
 named	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection.marginDrawn	1
@@ -442,6 +429,7 @@ named	browser/runtime/panel/queue-view.ts	HoldCardSeat	1
 named	browser/runtime/panel/threads-controller.ts	createThreadsController.settleKeyAtom	1
 named	browser/runtime/readings/anchor-resolution.ts	anchoringReady	1
 named	browser/runtime/readings/code-dressing.ts	dressCode	1
+named	browser/runtime/readings/effect-root.ts	documentContexts	1
 named	browser/runtime/readings/key-badges/hints.ts	chipMarks	1
 named	browser/runtime/readings/key-badges/hints.ts	createHintSession.mapped	1
 named	browser/runtime/readings/key-badges/hints.ts	createHintSession.miss	1
@@ -471,6 +459,7 @@ named	browser/runtime/readings/seat.ts	SeatFlush	1
 named	browser/runtime/readings/widget-primitives.ts	DispatchWidgetEvent	1
 named	browser/runtime/records/draft-editors.ts	editorsByContext	1
 named	browser/runtime/records/draft-editors.ts	editorsByField	1
+named	browser/runtime/records/draft-editors.ts	prefixHosts	1
 named	browser/runtime/records/draft-editors.ts	watchDraft	1
 named	browser/runtime/records/drafts.ts	draftCache	1
 named	browser/runtime/records/drafts.ts	draftListeners	1
@@ -508,6 +497,7 @@ named	browser/runtime/records/thread/replies.ts	sendSurfaces	1
 named	browser/runtime/records/thread/surfaces.ts	claimedIds	1
 named	browser/runtime/records/thread/surfaces.ts	claimedThreadsAtom	1
 named	browser/runtime/records/thread/surfaces.ts	registerThreadSeat	1
+named	browser/runtime/records/thread/surfaces.ts	registrations	1
 named	browser/runtime/records/views.ts	activeViewAtom	1
 named	browser/runtime/records/views.ts	viewMembers	1
 named	browser/runtime/records/views.ts	viewStates	1

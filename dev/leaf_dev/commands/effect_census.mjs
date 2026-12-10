@@ -1,18 +1,19 @@
 // The sites of the old imperative architecture in the browser runtime's TypeScript
 // modules, for `leaf-dev effect-census` (effect_census.py, whose header says what each
 // class is and how the census is kept). Prints a JSON array of
-// `{kind, file, declaration, line}`, one per site, for every `.ts` module under ROOT's
+// `{kind, file, declaration}`, one per site, for every `.ts` module under ROOT's
 // `browser/runtime/`, and one for each `[file, name]` pair of the JSON array on stdin
 // whose name the file still declares:
 //
 //   node dev/leaf_dev/commands/effect_census.mjs ROOT < NAMED.json
 //
 // Each module is read with oxc (as tests/js_facts.mjs reads modules), so a call wrapped
-// across lines, renamed by an import or written in a comment reads as the module means
-// it. A site's declaration is the top-level statement that holds it: a function, class
-// or variable by its name, or `<module>` for a statement that runs at import. A named
-// pair's name is a top-level declaration, or `outer.inner` for an `inner` (a binding,
-// function, class member or object key) declared inside the top-level `outer`.
+// across lines, made under an import's alias or written in a comment reads as the
+// module means it. A site's declaration is the top-level statement that holds it: a
+// function, class or variable by its name, or `<module>` for a statement that runs at
+// import. A named pair's name is a top-level declaration, or `outer.inner` for an
+// `inner` (a binding, function, class member or object key) declared inside the
+// top-level `outer`.
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { parseSync } from "oxc-parser";
@@ -39,8 +40,8 @@ const OPEN_EVENTS = new Set([
   "beforematch",
 ]);
 
-// The calls that open an Effect UI owner: what runs inside one has the lifetime Effect
-// UI gives it, whatever it does there.
+// The calls that open an Effect UI owner: what runs inside one, or in a function of the
+// module one refers to, has the lifetime Effect UI gives it, whatever it does there.
 const EFFECT_OWNERS =
   /^(Html\.component|Component\.\w+|Mount\.\w+|Command\.\w+|Subscription\.\w+|Layer\.\w+)$/;
 const DRAW_WAITS = new Set(["afterDraw", "keepAcross", "holdFocus", "holdRendering"]);
@@ -53,10 +54,20 @@ const STAGES = new Set([
 ]);
 const RUNS = /^Effect\.run(Sync|Fork|Promise|Callback)(Exit)?$/;
 const REGISTRY = /(^|\.)registry$/;
+const SELECTIONS = /^(applicationState\.select|selectPart)$/;
 const COLLECTIONS = /^(Set|Map|WeakMap|WeakSet)$/;
+// The methods that hand each member of a collection, or of an array copied from one, to
+// a callback.
+const ITERATIONS = new Set([
+  "forEach",
+  "map",
+  "flatMap",
+  "some",
+  "every",
+  "filter",
+  "find",
+]);
 const FUNCTIONS = new Set(["ArrowFunctionExpression", "FunctionExpression"]);
-// What a call on a collection asks of it.
-const COLLECTION_USES = { add: "add", set: "add", delete: "delete", forEach: "call" };
 
 const modules = readdirSync(path.join(root, "browser/runtime"), { recursive: true })
   .map((entry) => `browser/runtime/${entry.split(path.sep).join("/")}`)
@@ -254,33 +265,102 @@ const heldType = (collection, typeArguments) =>
 const sites = [];
 for (const [file, name] of named)
   if (modules.includes(file) && declaresName(parse(file).program, name.split(".")))
-    sites.push({ kind: "named", file, declaration: name, line: 0 });
+    sites.push({ kind: "named", file, declaration: name });
 
 for (const file of modules) {
   const { source, program } = parse(file);
   const text = (node) => source.slice(node.start, node.end);
-  const line = (node) => source.slice(0, node.start).split("\n").length;
-  const site = (kind, node, declared) =>
-    sites.push({ kind, file, declaration: declared, line: line(node) });
   const add = (kind, node, above) =>
-    site(kind, node, declaration(above[1] ?? node, node));
-  const callee = (node) =>
-    node.callee.type === "MemberExpression" && !node.callee.computed
-      ? node.callee.property.name
-      : node.callee.type === "Identifier"
-        ? node.callee.name
-        : null;
+    sites.push({ kind, file, declaration: declaration(above[1] ?? node, node) });
+
+  // The name each import of the module has where it is declared, so a call under an
+  // alias reads as the call it is, and the name a callee or receiver stands for.
+  const imported = new Map();
+  for (const statement of program.body)
+    if (statement.type === "ImportDeclaration")
+      for (const { local, imported: name } of statement.specifiers)
+        if (name) imported.set(local.name, name.name ?? name.value);
+  const canonical = (node) =>
+    node.type === "Identifier"
+      ? (imported.get(node.name) ?? node.name)
+      : node.type === "MemberExpression" &&
+          !node.computed &&
+          node.property.type === "Identifier"
+        ? `${canonical(node.object)}.${node.property.name}`
+        : text(node);
+  const isEffectOwner = (node) =>
+    node.type === "CallExpression" && EFFECT_OWNERS.test(canonical(node.callee));
+
+  // A selection of the application's state (`applicationState.select`, `selectPart`),
+  // whose `subscribe` is the registry's.
+  const isSelection = (node) =>
+    node.type === "CallExpression" && SELECTIONS.test(canonical(node.callee));
+  // The module's names for its atom registry and its selections, and the names its
+  // Effect UI owners refer to, among them the functions they run.
+  const registries = new Set();
+  const lent = new Set();
+  walk(program, (node) => {
+    if (
+      node.type === "VariableDeclarator" &&
+      node.id.type === "Identifier" &&
+      node.init &&
+      (REGISTRY.test(canonical(node.init)) ||
+        isSelection(node.init) ||
+        (node.init.type === "CallExpression" &&
+          canonical(node.init.callee) === "AtomRegistry.make"))
+    )
+      registries.add(node.id.name);
+    if (isEffectOwner(node))
+      for (const argument of node.arguments)
+        walk(argument, (inner) => inner.type === "Identifier" && lent.add(inner.name));
+  });
+  const isRegistry = (node) =>
+    REGISTRY.test(canonical(node)) ||
+    isSelection(node) ||
+    (node.type === "Identifier" && registries.has(node.name));
   const insideEffectOwner = (above) =>
     above.some(
-      (node) => node.type === "CallExpression" && EFFECT_OWNERS.test(text(node.callee)),
+      (node) =>
+        isEffectOwner(node) ||
+        (node.type === "FunctionDeclaration" && lent.has(node.id?.name)) ||
+        (node.type === "VariableDeclarator" &&
+          FUNCTIONS.has(node.init?.type) &&
+          lent.has(node.id.name)),
     );
   const types = localTypes(program);
 
-  // The callback collections the module declares, with what each name is asked to do.
+  // The callback collections the module declares, with what each name is asked to do:
+  // add to, delete from, and call the members of.
   const collections = new Map();
   const uses = new Map();
   const use = (name, what) =>
     uses.set(name, new Set([...(uses.get(name) ?? []), what]));
+  // Whether `body` calls one of the `held` names, or a method of one.
+  const calledIn = (body, held) =>
+    contains(body, (inner) => {
+      if (inner.type !== "CallExpression") return false;
+      const target =
+        inner.callee.type === "MemberExpression" ? inner.callee.object : inner.callee;
+      return target.type === "Identifier" && held.has(target.name);
+    });
+  // Copies of a collection (`[...set]`, `Array.from(set)`), by name, so a loop over the
+  // copy calls the collection's members.
+  const copies = new Map();
+  walk(program, (node) => {
+    const init = node.type === "VariableDeclarator" ? node.init : null;
+    if (
+      node.id?.type === "Identifier" &&
+      (init?.type === "ArrayExpression" ||
+        (init?.type === "CallExpression" && text(init.callee) === "Array.from"))
+    )
+      copies.set(node.id.name, init);
+  });
+  const useAll = (node, what, copied = true) =>
+    walk(node, (inner) => {
+      if (inner.type !== "Identifier") return;
+      use(inner.name, what);
+      if (copied && copies.has(inner.name)) useAll(copies.get(inner.name), what, false);
+    });
   walk(program, (node, above) => {
     if (
       node.type === "VariableDeclarator" &&
@@ -297,16 +377,28 @@ for (const file of modules) {
       )
         collections.set(node.id.name, { node, above });
     }
-    if (
-      node.type === "CallExpression" &&
-      node.callee.type === "MemberExpression" &&
-      node.callee.object.type === "Identifier" &&
-      Object.hasOwn(COLLECTION_USES, node.callee.property.name)
-    )
-      use(node.callee.object.name, COLLECTION_USES[node.callee.property.name]);
-    if (node.type === "ForOfStatement" || node.type === "SpreadElement") {
-      const over = node.type === "ForOfStatement" ? node.right : node.argument;
-      walk(over, (inner) => inner.type === "Identifier" && use(inner.name, "call"));
+    if (node.type === "CallExpression" && node.callee.type === "MemberExpression") {
+      const { object, property } = node.callee;
+      if (object.type === "Identifier" && ["add", "set"].includes(property.name))
+        use(object.name, "add");
+      if (object.type === "Identifier" && property.name === "delete")
+        use(object.name, "delete");
+      const [each] = node.arguments;
+      if (
+        ITERATIONS.has(property.name) &&
+        FUNCTIONS.has(each?.type) &&
+        calledIn(each.body, new Set(names(each.params[0])))
+      )
+        useAll(object, "call");
+    }
+    // A loop that calls the members it takes, a map's values rather than its keys.
+    if (node.type === "ForOfStatement" && !/\.keys\(\)$/.test(text(node.right))) {
+      const left =
+        node.left.type === "VariableDeclaration"
+          ? node.left.declarations[0].id
+          : node.left;
+      const held = left.type === "ArrayPattern" ? left.elements.slice(1) : [left];
+      if (calledIn(node.body, new Set(held.flatMap(names)))) useAll(node.right, "call");
     }
   });
   for (const [name, { node, above }] of collections) {
@@ -331,13 +423,13 @@ for (const file of modules) {
           (inner) => inner.type === "Identifier" && params.has(inner.name),
         )
       )
-        site("setter", node, name);
+        sites.push({ kind: "setter", file, declaration: name });
     });
   }
 
   walk(program, (node, above) => {
     if (node.type === "NewExpression") {
-      const made = text(node.callee).replace(/^window\./, "");
+      const made = canonical(node.callee).replace(/^window\./, "");
       const name =
         made === "CustomEvent" || made === "Event"
           ? eventName(file, node.arguments[0])
@@ -345,41 +437,40 @@ for (const file of modules) {
       if (name !== null && !OPEN_EVENTS.has(name)) add("bus", node, above);
       return;
     }
-    if (node.type === "MemberExpression" && text(node.object) === "ManagedRuntime")
+    if (node.type === "MemberExpression" && canonical(node.object) === "ManagedRuntime")
       return add("hand-runtime", node, above);
     if (node.type !== "CallExpression") return;
-    const name = callee(node);
-    const receiver =
-      node.callee.type === "MemberExpression" ? text(node.callee.object) : "";
+    const member = node.callee.type === "MemberExpression" && !node.callee.computed;
+    const name = member
+      ? node.callee.property.name
+      : node.callee.type === "Identifier"
+        ? canonical(node.callee)
+        : null;
+    const receiver = member ? node.callee.object : null;
+    const runtime =
+      receiver &&
+      (canonical(receiver) === "documentRuntime" ||
+        (receiver.type === "CallExpression" &&
+          canonical(receiver.callee) === "documentRuntimeFor"));
     if (name === "mountChrome") add("chrome-root", node, above);
-    else if (
-      name === "subscribe" &&
-      /^[^A-Z]/.test(receiver) &&
-      !insideEffectOwner(above)
-    )
-      add("atom-pump", node, above);
-    else if (
-      ((name === "readAtom" && !receiver) ||
-        (name === "get" && REGISTRY.test(receiver))) &&
-      !insideEffectOwner(above)
-    )
-      add("atom-read", node, above);
-    else if (
-      DRAW_WAITS.has(name) ||
-      /^when\w*Presented$/.test(name ?? "") ||
-      (name === "committed" && receiver && !node.arguments.length)
-    )
+    else if (name === "subscribe" && receiver && isRegistry(receiver)) {
+      if (!insideEffectOwner(above)) add("atom-pump", node, above);
+    } else if (
+      (name === "readAtom" && !member) ||
+      (name === "get" && receiver && isRegistry(receiver))
+    ) {
+      if (!insideEffectOwner(above)) add("atom-read", node, above);
+    } else if (DRAW_WAITS.has(name) || /^when\w*Presented$/.test(name ?? ""))
       add("draw-wait", node, above);
     else if (
-      text(node.callee) === "Scope.makeUnsafe" ||
-      RUNS.test(text(node.callee)) ||
-      name === "makeHandle" ||
-      (name === "fork" && /[Rr]untime/.test(receiver))
+      canonical(node.callee) === "Scope.makeUnsafe" ||
+      RUNS.test(canonical(node.callee)) ||
+      (runtime && (name === "fork" || name === "makeHandle"))
     )
       add("hand-runtime", node, above);
     else if (
-      (STAGES.has(name) && node.callee.type === "Identifier") ||
-      (name === "stage" && receiver === "documentPass")
+      STAGES.has(name) ||
+      (name === "stage" && receiver && canonical(receiver) === "documentPass")
     )
       add("stage", node, above);
   });

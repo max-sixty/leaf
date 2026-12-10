@@ -5,17 +5,19 @@ The census lists, for each class of old owner or bridge, each top-level declarat
 `browser/runtime/` TypeScript module that holds sites of it, with how many. An entry's
 identity is its class, module and declaration, so it survives moving lines and editing
 inside the declaration, and a site in another declaration is another entry; the count
-makes a site added beside others in one large factory show too. The classes:
+makes a site added beside others in one large factory show too.
 
-- `chrome-root`: a `mountChrome` call, a root an imperative owner mounts for its surface.
-- `atom-pump`: a `.subscribe(` on an atom registry, an atom or a selection of one, outside
-  an Effect UI component, Mount, Command, Subscription or Layer: code following state to
-  drive a view or the DOM.
-- `atom-read`: a `readAtom(` or `registry.get(` outside those owners: code reading state
-  to decide what to draw.
+The classes the check enforces are calls of the old architecture's own APIs, under any
+import alias:
+
+- `chrome-root`: `mountChrome`, a root an imperative owner mounts for its surface.
+- `atom-pump`: `subscribe` on the atom registry or a selection of the application's
+  state, outside an Effect UI component, Mount, Command, Subscription or Layer, or a
+  function one of them refers to: code following state to drive a view or the DOM.
+- `atom-read`: `readAtom` or the registry's `get` outside those owners: code reading
+  state to decide what to draw.
 - `draw-wait`: a wait on Effect UI's flush or the document pass (`afterDraw`,
-  `when*Presented`, `.committed()`) or a hold around a draw (`holdFocus`, `keepAcross`,
-  `holdRendering`).
+  `when*Presented`) or a hold around a draw (`holdFocus`, `keepAcross`, `holdRendering`).
 - `hand-runtime`: an Effect run by hand (`Effect.run*`, `Scope.makeUnsafe`,
   `ManagedRuntime`, `documentRuntime`'s `fork` and `makeHandle`) rather than launched
   from a Layer.
@@ -23,28 +25,30 @@ makes a site added beside others in one large factory show too. The classes:
   `documentPass.stage`, `presentDocument`, `attach*Presentation`).
 - `bus`: an `Event` or `CustomEvent` dispatched under a name only Leaf's runtime and its
   tests hear.
+
+The classes a reviewer judges, whose growth the check reports without refusing it:
+
 - `setter`: an exported function that wires a service, a function or an object of them,
   into a module-level `let`.
-- `listener-set`: a collection of callbacks a module adds to, deletes from and calls.
-- `named`: an owner the roadmap names that no pattern above finds (`NAMED`), while its
-  module still declares it.
+- `listener-set`: a collection of callbacks a module adds to, deletes from and calls the
+  members of.
+- `named`: an owner the roadmap names that no pattern finds (`NAMED`), while its module
+  still declares it.
 
 `effect_census.mjs` reads the sites out of each module; `KEPT` drops the boundaries the
-roadmap keeps outside Effect UI. `notes/effect-ui-census.tsv` holds the census of main.
-The old architecture can't grow: the pre-commit hook runs `--check`, which refuses a
-change that leaves any class with more sites than its baseline, and asks a change that
-retires or moves entries to rewrite the file with `--write`, so its diff shows what it
-retired. The baseline is the census of `EFFECT_CENSUS_BASE`, a revision CI sets to a pull
-request's base, with modules renamed since then under their new names, or else the
-committed file. Without an option, the command prints the census.
+roadmap keeps outside Effect UI and false matches. `notes/effect-ui-census.tsv` holds the
+census of main. The old architecture can't grow: the pre-commit hook runs `--check`,
+which refuses a change that leaves an enforced class with more sites than its baseline,
+reports the reviewed classes that grew, and asks a change that retires or moves entries
+to rewrite the file with `--write`, so its diff shows what it retired. The baseline is
+the file as committed at `EFFECT_CENSUS_BASE`, a revision CI sets to a pull request's
+base (none where the base has no file yet), or else the file in the tree. Without an
+option, the command prints the census.
 """
 
-import io
 import json
 import os
 import subprocess
-import tarfile
-import tempfile
 from collections import Counter
 from pathlib import Path
 
@@ -57,8 +61,9 @@ HEADER = ("class", "file", "declaration", "sites")
 RUNTIME = "browser/runtime"
 
 # The boundaries `notes/effect-ui-transition.md` keeps outside Effect UI by design
-# ("Kept outside Effect UI by design"): a module, or a module and declaration where the
-# boundary is one function of a module that holds more.
+# ("Kept outside Effect UI by design"), and any false match, each with its reason: a
+# module, or a module and declaration where the boundary is one function of a module
+# that holds more.
 KEPT = frozenset(
     {
         # Pre-module boot scripts, which run before ES modules load.
@@ -85,6 +90,7 @@ NAMED = (
     # Composition root, services and configuration.
     ("host/mounted.ts", "mounted"),
     ("base/effect-runtime.ts", "createDocumentRuntime.setDefectReporter"),
+    ("readings/effect-root.ts", "documentContexts"),
     (
         "state/context.ts",
         "offlineInteractive annotationMode DELIVERY PAGE_ROOT SHARE_ROOT",
@@ -142,7 +148,10 @@ NAMED = (
     ("dom/widget-elements.ts", "responseAction"),
     ("records/thread/replies.ts", "replyStateAtom rowSurfaces sendSurfaces"),
     ("records/drafts.ts", "draftListeners listenToDraft tellDraft draftCache writing"),
-    ("records/draft-editors.ts", "editorsByContext editorsByField watchDraft"),
+    (
+        "records/draft-editors.ts",
+        "editorsByContext editorsByField prefixHosts watchDraft",
+    ),
     ("records/thread/message-edit.ts", "openIds liveEditors lastInputs entering"),
     # Held news's release and focus handoff.
     ("records/thread/held-news.ts", "HeldNews.#released HeldNews.#waiting"),
@@ -175,7 +184,7 @@ NAMED = (
     ("features/contributions.ts", "contributions listeners owed drawn publishing"),
     ("effect-widget.ts", "margined"),
     # Thread cards and package thread readers.
-    ("records/thread/surfaces.ts", "registerThreadSeat"),
+    ("records/thread/surfaces.ts", "registerThreadSeat registrations"),
     ("records/thread/inline.ts", "seats activeSeats activeBatch ResolvedThreads"),
     ("dom/dom-children.ts", "setChildren"),
     (
@@ -197,7 +206,7 @@ NAMED = (
     ),
     (
         "annotations/annotation-overlay/margin-layout.ts",
-        "registerMarginRow pending pageMoved layer faces",
+        "registerMarginRow pending seatings pageMoved layer faces",
     ),
     (
         "annotations/annotation-overlay/margin-roving.ts",
@@ -303,6 +312,19 @@ NAMED = (
     ("lib/icon-paths.ts", "iconElement"),
 )
 
+
+ENFORCED = frozenset(
+    {
+        "chrome-root",
+        "atom-pump",
+        "atom-read",
+        "draw-wait",
+        "hand-runtime",
+        "stage",
+        "bus",
+    }
+)
+
 Entry = tuple[str, str, str]
 
 
@@ -331,32 +353,6 @@ def census(root: Path) -> Counter[Entry]:
     )
 
 
-def git(*arguments: str) -> subprocess.CompletedProcess[bytes]:
-    result = subprocess.run(["git", *arguments], cwd=ROOT, capture_output=True)
-    if result.returncode:
-        raise click.ClickException(result.stderr.decode().strip())
-    return result
-
-
-def census_at(revision: str) -> Counter[Entry]:
-    """The census of `revision`'s runtime, each module under the name it has now."""
-    with tempfile.TemporaryDirectory() as tree:
-        archive = io.BytesIO(git("archive", revision, RUNTIME).stdout)
-        with tarfile.open(fileobj=archive) as runtime:
-            runtime.extractall(tree, filter="data")
-        then = census(Path(tree))
-    renames = git(
-        "diff", "--name-status", "-M", "--diff-filter=R", revision, "--", RUNTIME
-    )
-    renamed = dict(
-        line.split("\t")[1:] for line in renames.stdout.decode().splitlines()
-    )
-    entries: Counter[Entry] = Counter()
-    for (kind, file, declaration), n in then.items():
-        entries[kind, renamed.get(file, file), declaration] += n
-    return entries
-
-
 def render(entries: Counter[Entry]) -> str:
     rows = [HEADER, *((*entry, str(n)) for entry, n in sorted(entries.items()))]
     return "".join("\t".join(row) + "\n" for row in rows)
@@ -370,31 +366,41 @@ def parse(text: str) -> Counter[Entry]:
     return entries
 
 
-def added(baseline: Counter[Entry], current: Counter[Entry]) -> list[str]:
-    """The entries that grew in a class whose sites grew. Sites that moved, between
-    declarations or modules, add nothing while their class holds no more than before."""
+def committed_at(revision: str) -> Counter[Entry] | None:
+    """The census as committed at `revision`, or None where it has none yet."""
+    git = ("git", "-C", str(ROOT))
+    known = subprocess.run(
+        [*git, "rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}"],
+        capture_output=True,
+    )
+    if known.returncode:
+        raise click.ClickException(f"EFFECT_CENSUS_BASE names no commit: {revision}")
+    shown = subprocess.run(
+        [*git, "show", f"{revision}:{INVENTORY}"], capture_output=True, text=True
+    )
+    return parse(shown.stdout) if shown.returncode == 0 else None
+
+
+def growth(baseline: Counter[Entry], current: Counter[Entry]) -> dict[str, str]:
+    """Each class that holds more sites than in `baseline`, with how many more and the
+    entries that grew. Sites that moved, between declarations or modules, add nothing
+    while their class holds no more than before."""
     classes: Counter[str] = Counter()
     for (kind, *_), n in current.items():
         classes[kind] += n
     for (kind, *_), n in baseline.items():
         classes[kind] -= n
-    return [
-        "\t".join((*entry, f"+{current[entry] - baseline[entry]}"))
-        for entry in sorted(current)
-        if current[entry] > baseline[entry] and classes[entry[0]] > 0
-    ]
-
-
-def refusal(lines: list[str]) -> click.ClickException:
-    return click.ClickException(
-        "The browser runtime's old architecture can't grow, and this change adds to it:\n\n"
-        + "".join(f"  {line}\n" for line in lines)
-        + "\nWrite the behavior in Effect UI's own form instead, as "
-        "notes/effect-ui-transition.md, 'How the work proceeds', says "
-        "(dev/leaf_dev/commands/effect_census.py lists what each class is). A boundary "
-        "the maintainer keeps outside Effect UI goes in that file and in "
-        "effect_census.py's KEPT."
-    )
+    return {
+        kind: f"  {kind}: {n} more site{'s' if n > 1 else ''}\n"
+        + "".join(
+            f"    {file}\t{declaration}\t+{current[kind, file, declaration] - baseline[kind, file, declaration]}\n"
+            for (entry_kind, file, declaration) in sorted(current)
+            if entry_kind == kind
+            and current[kind, file, declaration] > baseline[kind, file, declaration]
+        )
+        for kind, n in sorted(classes.items())
+        if n > 0
+    }
 
 
 @click.command()
@@ -418,9 +424,25 @@ def effect_census(check: bool, write: bool) -> None:
     inventory = ROOT / INVENTORY
     committed = parse(inventory.read_text()) if inventory.exists() else None
     base = os.environ.get("EFFECT_CENSUS_BASE")
-    baseline = census_at(base) if base else committed
-    if baseline is not None and (grown := added(baseline, current)):
-        raise refusal(grown)
+    baseline = committed_at(base) if base else committed
+    grown = growth(baseline, current) if baseline is not None else {}
+    enforced = "".join(lines for kind, lines in grown.items() if kind in ENFORCED)
+    reviewed = "".join(lines for kind, lines in grown.items() if kind not in ENFORCED)
+    if reviewed:
+        click.echo(
+            "Check by review: this change grows the old architecture's heuristic "
+            "classes, which the check doesn't refuse:\n" + reviewed,
+            err=True,
+        )
+    if enforced:
+        raise click.ClickException(
+            "The browser runtime's old architecture can't grow, and this change grows "
+            "it:\n\n" + enforced + "\nFix an unported surface in its existing "
+            "owner without a new bridge; if the fix needs one, move that interaction "
+            'into its parent component (notes/effect-ui-transition.md, "How the work '
+            'proceeds"). If this is a false match, say so in the PR and add the '
+            "declaration to KEPT in dev/leaf_dev/commands/effect_census.py with a reason."
+        )
     if write:
         inventory.write_text(render(current))
     elif committed != current:

@@ -19,12 +19,7 @@ import {
 import { initializeServedDocument } from "./runtime/state/document-identity.js";
 import { chromeRoot, chromeForeground } from "./runtime/base/chrome.js";
 import { landingPlace } from "./runtime/readings/reading-place.js";
-import {
-  arrive,
-  beginArrival,
-  mountHistory,
-  reloadAt,
-} from "./runtime/records/history.js";
+import { arrive, beginArrival, mountHistory } from "./runtime/records/history.js";
 import { mountDocument } from "./runtime/document-root.js";
 import { readNavigationKind } from "./runtime/records/document-arrival.js";
 import { entryView } from "./runtime/records/views.js";
@@ -280,7 +275,7 @@ async function boot() {
       chromeForeground,
     );
     // One root over `<html>` draws the body and, after it, the chrome (document-root.js).
-    mountDocument(() => reloadAt(new URL(location.href)));
+    mountDocument();
     version.mount();
     mountPageStatus();
     floatingPanel.mount(chromeForeground);
@@ -317,7 +312,7 @@ async function boot() {
   } else {
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, chromeSheet];
     chromeRoot.append(mediaViewer);
-    mountDocument(() => reloadAt(new URL(location.href)));
+    mountDocument();
     // Exports retain image inspection, but no page controls. Their other current location is
     // what a widget's own box shows, such as an options group's addition field, and a
     // widget's controls name the keys that reach them there as on a live page.

@@ -8,9 +8,9 @@
    own view keeps a page-tree failure firing the root's `fallback` reload, while placing
    chrome atoms inside `ChromeRoot` keeps chrome updates (opening About, toggling
    annotations) from walking `drawNodes`. The body this root draws replaces the one the
-   document parsed, which goes as the root mounts. DevTools Time travel can't pause this
-   root because `BrowserHost` calls `container.after(copy)`, which throws
-   `HierarchyRequestError` on `<html>`.
+   document parsed, which goes as the root mounts. DevTools Time travel hides `<html>`
+   before calling `container.after(copy)`, which throws `HierarchyRequestError` on
+   `<html>` and leaves pausing unavailable with the page hidden until reload.
 
    The chrome's imperative owners still append to `chromeRoot` (base/chrome.ts), which
    rides inside the drawn chrome as one node the view doesn't draw (`Adopt`), as a
@@ -32,6 +32,7 @@ import { documentRuntime } from "./base/effect-runtime.js";
 import { contents } from "./lib/effect-helpers.js";
 import { drawNodes, seatFocusSubscription } from "./readings/authored-tree.js";
 import { Adopt, mountRoot } from "./readings/effect-root.js";
+import { reloadAt } from "./records/history.js";
 import { pageBodyAttributesAtom, pageSourceAtom } from "./state/page-source.js";
 import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
@@ -114,15 +115,15 @@ const LeafDocument = Html.component({
     ]),
 });
 
-/** Mounts the document's root over `<html>`, removing the body the document parsed;
- *  `failed` hears a root that fails. */
-export function mountDocument(failed                          ) {
+/** Mounts the document's root over `<html>`, removing the body the document parsed and
+ *  reloading if the root itself fails. */
+export function mountDocument() {
   const parsed = document.body;
   Effect.runSync(
     mountRoot(LeafDocument, {}, document.documentElement, {
       key: "document",
-      fallback: (failure, h) => {
-        queueMicrotask(() => failed(failure.cause));
+      fallback: (_failure, h) => {
+        queueMicrotask(() => reloadAt(new URL(location.href)));
         return h.span;
       },
     }).pipe(Scope.provide(Scope.makeUnsafe())),

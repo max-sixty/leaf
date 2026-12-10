@@ -393,8 +393,8 @@ sheet.replaceSync(`
      press on any drawn source does; Chromium's disabled box would take it and do
      nothing. */
   .task-list-item-checkbox { pointer-events: none; }
-  /* The mark after a link stands beside the link's words, not in them, so it takes
-     their colour here. */
+  /* The mark after a link may wrap the link's own mark rather than stand in it, so it
+     takes the link's colour here too. */
   .lf-external-mark { color: var(--lf-accent); }
   /* A fence's line is a line of the code box, the sent pre's padding of one code line
      (code-face.css, \`.lf-msg-body pre\`), and an end where no fence line stands, as

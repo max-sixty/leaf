@@ -546,6 +546,59 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
             )
 
 
+def test_a_link_whose_mark_ends_past_the_line_wraps_as_the_prose_does(browser, serve):
+    """The field drew the mark after a link that leaves the page as a widget of its
+    own, and the buffer CodeMirror puts after a widget let Chromium hang the mark past
+    the line's end, where the prose carries the link's words to the next line with
+    their mark. With the draft as wide as the link's words but not their mark, opening
+    it leaves the link and the word after it where the prose drew them."""
+    url = serve(
+        leaf_page(
+            "Draft link mark",
+            '<h1>Draft link mark</h1><lf-draft id="ending" style="display: block">'
+            "<pre>Read on at https://foo.net/a/b tail</pre></lf-draft>"
+            '<lf-draft id="entity"><pre>See [&amp;amp;](https://e.com) end'
+            "</pre></lf-draft>",
+        )
+    )
+    page = open_page(browser, url, init_script=MARGIN_EDITOR_ROOTS)
+    draft = page.locator("#ending")
+    # Narrow the draft until its line ends halfway across the link's mark.
+    draft.evaluate("""draft => {
+      const body = draft.querySelector('.lf-draft-body');
+      const link = body.querySelector('a');
+      const words = document.createRange();
+      words.selectNodeContents(link);
+      const end = [...words.getClientRects()].at(-1).right;
+      const mark = link.getBoundingClientRect().right - end;
+      const over = body.getBoundingClientRect().right - (end + mark / 2);
+      draft.style.width = `${draft.getBoundingClientRect().width - over}px`;
+    }""")
+    words = ["Read", "https", "tail"]
+    shown = draft.evaluate(DRAFT_AS_DRAWN, words)
+    assert shown["https"][1] > shown["Read"][1], shown
+    draft_control(page, "edit", "ending").click()
+    expect(draft.locator("leaf-text")).to_be_focused()
+    rendered(page)
+    editing = draft.evaluate(DRAFT_AS_DRAWN, words)
+    for key, at in shown.items():
+        assert editing[key] == pytest.approx(at, abs=0.01), (key, shown, editing)
+    page.keyboard.press("Escape")
+    # A link whose words end in a character an entity names wears the mark after it
+    # in the field as in the prose, so the word after it stays where it stood: to
+    # within a fiftieth of a pixel, since the field draws the character as a widget a
+    # hundredth or so off the prose's text.
+    entity = page.locator("#entity")
+    shown = entity.evaluate(DRAFT_AS_DRAWN, ["See", "end"])
+    draft_control(page, "edit", "entity").click()
+    expect(entity.locator("leaf-text")).to_be_focused()
+    rendered(page)
+    entity.locator("leaf-text").evaluate("field => field.setSelectionRange(0, 0)")
+    rendered(page)
+    editing = entity.evaluate(DRAFT_AS_DRAWN, ["See", "end"])
+    assert editing["end"] == pytest.approx(shown["end"], abs=0.02), (shown, editing)
+
+
 def test_a_wide_draft_on_a_ui_page_edits_where_it_reads(browser, serve):
     """On a `ui` page, a widened draft's body drops the reading measure so its lines wrap
     to the box as its editor does, and `ui-flow.css` stops at `.lf-markdown-body` so

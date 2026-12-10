@@ -15,12 +15,13 @@
    The readings are intentionally different:
 
    - `says` is what the rendered page tells the user. It includes module-generated
-     words declared as part of the page. A behavior module reads
+     words declared as part of the page, and leaves out an authored popover's words,
+     which stand apart until shown (`POPOVER`). A behavior module reads
      authored or user-facing words with `says`, never raw `textContent`.
    - `wrote` is what the author placed in the version. It excludes generated runtime
      and widget words and is appropriate for version comparison.
-   - `named` is `wrote` less a popover's words, which stand apart until shown: the
-     words that name an element, as a heading names its section.
+   - `named` is `wrote` less a popover's words: the words that name an element, as a
+     heading names its section.
 
    Both are bounded by the root they are handed. `.lf-ui` says the runtime built a node
    rather than the author, and a reading rooted at the document takes that straight.
@@ -39,11 +40,10 @@
    only the piece it lands in, and a reader reads only the pieces it needs: `pageText()`
    is the frame's, where prose stands, `pageText(part)` a part's, and the reading place
    reads the parts in view. The document reports its own changes, so
-   anything else the reading is built out of has to say so here: `fencePassageParts` for
-   an element fenced by hand, `watchPassageRoot` for a declared shadow stage the walk
-   crosses into, and the registry generation, which `pageText` reads each time. A
-   mounted widget fences by its declaration (`opaque`), and the drawing that mounts it
-   is a change to the document. A new input with no door is a reading that goes stale
+   anything else the reading is built out of has to say so here: `watchPassageRoot` for
+   a declared shadow stage the walk crosses into, and the registry generation, which
+   `pageText` reads each time. A mounted widget fences by its declaration (`opaque`),
+   and the drawing that mounts it is a change to the document. A new input with no door is a reading that goes stale
    silently — the mark lands on the words the page used to say. The reverse holds too: a change lands where the walk
    reads or it is no change to the reading, by the walk's own rules (`contextAt`), so
    the runtime repainting its chrome does not cost the page a walk. A message's body is a
@@ -62,7 +62,7 @@
    (`rawStart`), and `pointAt` (readings/segment-text.js) is the one way from a position
    in `raw` to a node and offset.
 
-   `GENERATED` is `.lf-ui, [data-lf-gen]`. It marks words that are not authored.
+   `GENERATED` (base/ui-marks.js) marks words that are not authored.
    `data-lf-said` is nearer than `.lf-ui` and declares that a label inside
    chrome-looking structure is still one of the page's words. This lets a tab label or
    draft heading remain quotable while runtime controls stay outside the passage.
@@ -242,10 +242,6 @@ type WalkedOutline = OutlineReading & {
   above: Map<Element, Element | null>;
 };
 type Reading = keyof typeof READINGS;
-
-// Elements fenced by hand (`fencePassageParts`), beside the widgets `opaque` reads from
-// their declarations: each is a passage cell of its own.
-const passageFences = new WeakSet();
 
 type Settlements = ReadonlyMap<string, { tag: string; retires: readonly string[] }>;
 
@@ -566,10 +562,14 @@ const NO_CONTEXT: ReadingContext = Object.freeze({
 // the walk asks each of one element with `matches`, so a marker added to a selector
 // reaches both. `MARKS` joins the attribute markers, so an element whose attributes are
 // only a class or an id is settled by one match.
-const GEN = "[data-lf-gen]";
+const GEN = "[data-lf-gen], [data-lf-projection]";
 const ISLAND = "[data-lf-markdown-words]";
-// A popover's words, such as a gloss's explanation, stand apart from the words around
-// them until shown, so they name nothing (`named`), though the author wrote them.
+// An authored popover's words, such as a gloss's explanation, stand apart from the words
+// around them until shown, so the page says none of them (`says`) and a quote runs
+// across the popover, as Python's reading of the file does (passages.py), and they name
+// nothing (`named`), though the author wrote them. A popover a module draws, as a side
+// list's tab strip is, is its own apparatus, whose declared labels the page says
+// wherever they show.
 const POPOVER = "[popover]";
 const OWN = `[${AUTHORED}]`;
 const MARKS = [UI_MARKS, GENERATED, ISLAND, POPOVER, OWN].join(", ");
@@ -611,7 +611,7 @@ const opaqueHost = (el: Element | null): boolean =>
   upgrades(el.localName) &&
   !registry[el.localName]?.verbatim;
 const opaque = (el: Element) => {
-  if (passageFences.has(el) || opaqueHost(el)) return true;
+  if (opaqueHost(el)) return true;
   if (el.matches(GENERATED)) return false;
   const parent = upFrom(el);
   return opaqueHost(parent?.hasAttribute(AUTHORED) ? drawingWidget(parent) : parent);
@@ -680,7 +680,7 @@ function enter(
     silenced: ctx.silenced || silent,
     markedGen,
     generated,
-    popover: ctx.popover || (marked && inFrame && el.matches(POPOVER)),
+    popover: ctx.popover || (marked && inFrame && !generated && el.matches(POPOVER)),
     gen: explicitGen
       ? el
       : explicitOwn
@@ -738,16 +738,16 @@ const segmentIn = (node: Text, ctx: ReadingContext, breakBefore: boolean): Segme
   gen: ctx.gen,
   breakBefore,
 });
-// Which text each named reading keeps. `says` skips the runtime's own words and whatever
-// is silenced; `wrote` skips everything an upgrade generated, a declared label included;
-// `named`, the words that name an element, is `wrote` less a popover's (`POPOVER`), as
-// Python's name text is (passages.py, `_text`).
-// `unsilenced` is `says` with nothing silenced, for the one reader asking whether words
+// Which text each named reading keeps. `says` skips the runtime's own words, whatever
+// is silenced and an authored popover's words (`POPOVER`); `wrote` skips everything an
+// upgrade generated, a declared label included; `named`, the words that name an element,
+// is `wrote` less a popover's, as Python's name text is (passages.py, `_text`).
+// `unsilenced` skips only the runtime's own words, for the one reader asking whether words
 // the page silences are still on screen (render-checks, `retiredSlots`). Like every
 // reading its chrome is bounded at the root's frame, so chrome above that widget is not
 // its apparatus: a settled slot under a bare `.lf-ui` ancestor still shows its words.
 const READINGS = {
-  says: (ctx) => !ctx.chrome && !ctx.silenced,
+  says: (ctx) => !ctx.chrome && !ctx.silenced && !ctx.popover,
   wrote: (ctx) => !ctx.generated,
   named: (ctx) => !ctx.generated && !ctx.popover,
   unsilenced: (ctx) => !ctx.chrome,
@@ -865,7 +865,8 @@ function walk(
   // A declared tree handed in as the root reads where its host stands, its tree-local
   // facts starting over as they do when the walk crosses into it; the document starts
   // with nothing over it. A popover counts from below the root, so a heading inside
-  // one is still named by its words (`named`), as Python reads a name's own subtree.
+  // one is still named by its words (`named`), as Python reads a name's own subtree,
+  // and a gloss's card says its own words (`says`) where its preview reads them.
   const host = shadowHost(root);
   if (isElement(root))
     enterElement(root, entered ?? { ...contextAt(root, frame), popover: false });
@@ -900,8 +901,8 @@ export { readingUnder };
 // The values of `white-space-collapse` under which a newline in the text breaks the line.
 const BREAKS_KEPT = ["preserve", "break-spaces", "preserve-breaks"];
 // One named reading's segments under `root`, carrying their reading block (`blockAt`),
-// typographic text block and generated element (`gen`, the nearest `[data-lf-gen]`
-// in their tree).
+// typographic text block and generated element (`gen`, the nearest `[data-lf-gen]` or
+// `[data-lf-projection]` in their tree).
 // `boundary(element, segmentsSoFar)` answering true leaves that element's words out of
 // the walk, for a reader that reads that element apart, as a version comparison leaves
 // an opaque child's rendered data to the child's own key (features/version.js). The
@@ -1430,9 +1431,8 @@ export const named = (get: AtomRead, el: Node | SourceElement) => {
 // The reading is a function of the document and the user's settlements, so those are
 // what say when it may change. Everything it is built out of is here: the page's words
 // and their shape, the markers those words are read through, the vocabulary the markers
-// mean something against, the slots the decisions in force retire (`settlements`), and
-// the widget parts the cell walk fences on. The first two a MutationObserver reports;
-// the rest have one door each.
+// mean something against, and the slots the decisions in force retire (`settlements`).
+// The first two a MutationObserver reports; the rest have one door each.
 //
 // Reported is not the same as read. The runtime's chrome lives in the same document —
 // the floating panel, its views, the composer — and repaints on nearly
@@ -2176,20 +2176,6 @@ export function watchPassageRoot(root: ShadowRoot) {
   if (readingDocument(root) === pageDocument() && pagePresented())
     void presentDocument();
 }
-// Fences `root` and `children` in the cell walk as `opaque` fences a widget and its
-// authored children, for an element no declaration fences. Marking them is
-// not a change to the document, so it is a change nothing else would report: a reading
-// taken before an element was fenced reads its words as ordinary page prose, and a quote
-// from the paragraph above could run straight into them. The marking and the forgetting
-// are one door for that reason.
-export function fencePassageParts(
-  root: Element,
-  children: Iterable<Element> = root.children,
-) {
-  passageFences.add(root);
-  for (const child of children) passageFences.add(child);
-  changedAt("at", root);
-}
 // What the page says, once, as one string with a way back to the nodes it came from. Built
 // per document state rather than per caller: every anchor a pass places is asking about the
 // same document, and resolving each against its own fresh reading would let two marks in
@@ -2482,7 +2468,9 @@ export const elementReading = (
 // left out where it stands, marked with how far through the words and the outline the
 // walk had come, and a line break waiting there for a word waits past a stretch for the
 // frame's reading to carry (`flatCollected`). A stretch's walk starts in `entered`, the
-// context the walk holding it reached it in (`Mark`), which the page reads.
+// context the walk holding it reached it in (`Mark`), which the page reads; another root's
+// starts in the context the page reads it in, a popover over it included, so a part read
+// alone says what the whole says there.
 function collect(
   root: Element,
   marksPieces: boolean,
@@ -2494,8 +2482,7 @@ function collect(
   const keeps = READINGS.says;
   let breakBefore = false;
   const outline = outlineFold();
-  const start =
-    entered ?? (inPage(root) ? { ...contextAt(root, null), popover: false } : null);
+  const start = entered ?? (inPage(root) ? contextAt(root, null) : null);
   if (start)
     walk(
       root,
@@ -2545,12 +2532,12 @@ function collect(
     entered: start,
   };
 }
-// Whether two contexts open the same walk of `says` below them, which a popover's mark
-// leaves alone.
+// Whether two contexts open the same walk of `says` below them.
 const sameContext = (a: ReadingContext, b: ReadingContext) => {
   if (
     a.chrome !== b.chrome ||
     a.silenced !== b.silenced ||
+    a.popover !== b.popover ||
     a.generated !== b.generated ||
     a.gen !== b.gen ||
     a.block !== b.block ||

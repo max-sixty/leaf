@@ -503,8 +503,9 @@ def test_submit_shortcuts_activate_the_controls_that_promise_the_action(browser,
     write(editor, "Save through the visible control.")
     page.keyboard.press("Shift+Enter")
     page.keyboard.type("Keep the second line.")
+    # Shift+Enter at a paragraph's end writes a two-space hard break.
     expect(editor).to_have_js_property(
-        "value", "Save through the visible control.\n\nKeep the second line."
+        "value", "Save through the visible control.  \nKeep the second line."
     )
     expect(editor).to_have_attribute(
         "aria-keyshortcuts", "Meta+Enter Control+Enter Escape"

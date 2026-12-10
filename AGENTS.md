@@ -73,6 +73,17 @@ welcome.
 Coherent new features can be tried before every product detail is settled, as long
 as any architectural problem they leave stays easy to fix.
 
+## Current focus
+
+The current focus says which work comes first. It is improving and simplifying
+Leaf's core, alongside the move of the browser runtime onto idiomatic Effect
+("Responsiveness"). Work that makes the core better and simpler, or makes widgets
+and packages easier to write, comes first. Small refinements to existing widgets
+matter less. A change that needs a complication in the core is unlikely to land
+unless the case can be used to make the core better. Weigh new work and new issues
+against this focus; `notes/TODO.md`, "Backlog", says how an issue's label records
+the weighing.
+
 ## The maintainer decides
 
 Make the improvements the repository's goals and code already justify, and take a
@@ -398,5 +409,11 @@ fix adds another branch or flag, ask first whether the approach is wrong.
   pre-commit and pytest skip, and both landing paths run it too (`tests/AGENTS.md`,
   "Selecting checks").
 - Land through a GitHub pull request (squash-merges to `main`; use `wt merge` only when
-  asked). An inherited failing check blocks nothing; Tend follows
+  asked). Tend reviews each pull request and merges one it approves if CI has passed by
+  the time it approves. If CI is still running then, Tend lands the pull request later
+  only when a bot pushed its head. Otherwise the pull request stays open, and the
+  session that opened it merges it (`gh pr merge --squash`) once Tend has approved its
+  current head and CI passes. A Tend review that comments instead of approving holds the
+  merge until its finding is fixed, or, for a change the maintainer decides, until they
+  approve. An inherited failing check blocks nothing; Tend follows
   `.claude/skills/running-tend/SKILL.md`.

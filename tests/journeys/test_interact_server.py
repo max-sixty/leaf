@@ -897,11 +897,12 @@ from leaf.base import schema as schema_model
 from leaf.log import interaction_log as interaction_model
 
 
-def test_a_failed_row_producer_retires_and_revives_with_its_service(page_dir):
-    """A failed fold cannot leave a live lease advertising stale canonical output.
+def test_a_failed_row_producer_keeps_serving_and_recovers_after_repair(page_dir):
+    """A row-publication failure records `row_publication_failed` in
+    `observations.jsonl` and retries without ending the serving process.
 
-    Repairing the invalid input then uses the existing enabled-service revival,
-    with a new serving identity and a newly computed row.
+    Once the invalid input is repaired, the same server incarnation publishes the
+    updated row without needing a revival, and stopping it records `server_exit`.
     """
     neighbor = cleanup_model.state_home() / "pages" / "broken-row"
     neighbour_page(neighbor, title="Repairable", dead=True, port=0)
@@ -919,25 +920,36 @@ def test_a_failed_row_producer_retires_and_revives_with_its_service(page_dir):
     claim = claims_model.CLAIM.file(claims_model.claim_path(neighbor))
     claim.parent.mkdir(parents=True, exist_ok=True)
     claim.write_text("{invalid")
-    wait_for(
-        lambda: server_model.running_server(neighbor),
-        lambda service: service is None,
-        failure="the failed producer left a live server lease",
+    failed = wait_for(
+        lambda: interaction_model.read_interactions(
+            neighbor, types=("row_publication_failed",)
+        ),
+        bool,
+        failure="the failed row producer did not record row_publication_failed",
     )
-    assert presence_model.other_leaves(page_dir) == []
-    assert read_record(neighbor / "service.json")["enabled"]
+    assert failed[0]["source"] == "server"
+    assert failed[0]["failures"] == 1
+    still_running = server_model.running_server(neighbor)
+    assert still_running is not None
+    assert still_running["server_id"] == original["server_id"]
+
     claim.unlink()
     declare_work(neighbor, "repaired", ts=cleanup_model.now_iso())
-    hosting_model.start_server(neighbor, persistent=True, revive=True, harness=None)
-    renewed = server_model.running_server(neighbor)
-    assert renewed is not None
-    assert renewed["server_id"] != original["server_id"]
     [row] = wait_for(
         lambda: presence_model.other_leaves(page_dir),
         lambda rows: len(rows) == 1 and rows[0]["activity"]["detail"] == "repaired",
-        failure="the revived service did not regenerate its row",
+        failure="the running server did not recover row publication after repair",
     )
     assert row["activity"]["state"] == "running"
+    after = server_model.running_server(neighbor)
+    assert after is not None and after["server_id"] == original["server_id"]
+
+    assert hosting_model.cmd_stop(neighbor) is True
+    exits = interaction_model.read_interactions(neighbor, types=("server_exit",))
+    assert len(exits) == 1
+    assert exits[0]["source"] == "server"
+    assert exits[0]["status"] == 0
+    assert exits[0]["reason"] == "disabled"
 
 
 def test_a_stated_host_serve_says_nothing_about_loopback(page_dir, monkeypatch):

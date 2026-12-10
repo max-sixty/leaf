@@ -16,11 +16,16 @@ const props = {
   quoteTrail: false,
   quoteId: "q1",
   transcript: {
-    drawing: { kind: "transcript", rows: [], awaited: null, surface: "margin" },
+    messages: [],
+    summaries: [],
+    keptOpen: [],
+    working: null,
+    surface: "margin",
+    arrived: false,
+    awaited: null,
     commands: { read: { observeMessage: () => () => {} }, reaction: {} },
   },
   news: null,
-  newsHeader: null,
   settlement: null,
   unread: null,
   reply: null,
@@ -33,17 +38,9 @@ const story = (component, given, steps) =>
     steps(yield* Story.make(component, given));
   }).pipe(Effect.scoped, Effect.runSync);
 
-test("what a thread's messages tell the view reaches its owner as it is", () =>
+test("New reply on the transcript reaches the thread card's owner", () =>
   story(ThreadCardView, props, (s) => {
-    for (const event of [
-      { _tag: "RequestedEdit", key: "m1" },
-      { _tag: "PickedReaction", key: "m2", emoji: "👍" },
-      { _tag: "ToggledFold", id: "s1", open: true },
-    ])
-      s.send({ _tag: "EmittedTranscript", event }).emitted({
-        _tag: "EmittedTranscript",
-        event,
-      });
+    s.send({ _tag: "PressedNewReply" }).emitted({ _tag: "PressedNewReply" });
   }));
 
 test("Next unread on the head line asks the owner for the first unread reply", () =>

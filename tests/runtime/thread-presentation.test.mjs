@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { Atom } from "/vendor/effect-ui.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
 import {
   applicationState,
   attachWidgetPresentation,
-  regionPresenter,
+  documentStage,
   whenApplicationPresented,
 } from "/runtime/state/semantic-state.js";
 import { createThreadDestinations } from "/runtime/records/thread/destination.js";
@@ -70,7 +71,9 @@ const wireInput = () =>
     value: () => "",
     button: () => null,
     load() {},
+    closed: () => false,
     cancelDictation() {},
+    writingAtom: Atom.make(false),
   });
 // What a view of a thread asks of the page, as the runtime hands it.
 const surfaceView = {
@@ -421,7 +424,7 @@ test("a route to a held message lands though another stage fails meanwhile", asy
   serve([threadOf(page.owner.id, [first])]);
   const { presenter } = threadPresenter();
   let failing = false;
-  const sibling = regionPresenter({
+  const sibling = documentStage({
     region: "probe-failing-sibling",
     reading: () => ({}),
     paint: () => {

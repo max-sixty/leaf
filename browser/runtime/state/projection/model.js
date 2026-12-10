@@ -20,10 +20,9 @@ import { byRank } from "../../lib/rank.js";
 
 
 // A state coordinate, `[owner, unit, verb]`, as the key the folds index it by. The
-// server sends the tuple (`projection.py`); the browser keys and reads it back here.
+// server sends the tuple (`projection.py`); the browser keys it here.
 export const stateCoordinate = (owner        , unit        , verb        ) =>
   JSON.stringify([owner, unit, verb]);
-export const coordinateOf = (key        )                           => JSON.parse(key);
 
 export function foldedValue(
   event                                     ,

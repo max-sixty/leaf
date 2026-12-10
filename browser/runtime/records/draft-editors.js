@@ -48,6 +48,16 @@ import { sameFields } from "../base/snapshot.js";
 /** A draft's text field: a `leaf-text` (annotations/composing/text-field.js) or a textarea. */
 
 
+/** Carry caret and CodeMirror undo/redo history from a previous surface's field to its
+ *  replacement when both hold the same words. */
+export function carryFieldState                                                        (
+  source                      ,
+  target   ,
+) {
+  if (source && source !== target && source.value === target.value)
+    target.restore?.(source);
+}
+
 
 
 
@@ -195,14 +205,21 @@ export const putAwayDraftsAtom = Atom.make((get) => {
 }).pipe(Atom.withEquality(sameFields));
 
 // Reveal capabilities belong to each draft owner's registered `DraftHost`
-// (`registerDraftHost`, or `watchDraft({ resume })`). No editor node is stored as identity.
+// (`registerDraftHost`, or `watchDraft({ resume })`). Where no owner says more, a box
+// watching the draft is where it resumes, so a widget's own field needs no `resume`.
+// No editor node is stored as identity.
 const prefixHosts = new Map                   ();
 export function findDraftHost(ctx        )                   {
   for (const [prefix, host] of prefixHosts) {
     if (ctx.startsWith(prefix)) return host;
   }
-  for (const view of editorsByContext.get(ctx) ?? []) {
+  const views = editorsByContext.get(ctx) ?? [];
+  for (const view of views) {
     if (view.resume) return { destination: view.resume };
+  }
+  for (const { input, mirrored } of views) {
+    if (input && !mirrored)
+      return { destination: () => ({ where: input, input: () => input }) };
   }
   return null;
 }

@@ -24,7 +24,7 @@ import { tickClock } from "/runtime/state/presence.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import {
   applicationState,
-  regionPresenter,
+  documentStage,
   whenApplicationPresented,
 } from "/runtime/state/semantic-state.js";
 import { servedThread } from "../served.mjs";
@@ -36,7 +36,9 @@ const wireInput = () =>
     value: () => "",
     button: () => null,
     load() {},
+    closed: () => false,
     cancelDictation() {},
+    writingAtom: Atom.make(false),
   });
 
 // The threads of `messages` about the element `section` names, as the publisher reads
@@ -371,7 +373,7 @@ function seatingRegion(name, owner, collection) {
   document.body.append(owner);
   const seat = registerThreadSeat(owner, { outlet, datum: null, hold: null }, commands);
   const placements = placedOn(owner);
-  const region = regionPresenter({
+  const region = documentStage({
     region: name,
     reading: (get) => ({
       collection: get(collection.atom),

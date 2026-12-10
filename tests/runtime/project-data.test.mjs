@@ -4,6 +4,8 @@ import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-u
 import { widgetProps } from "/runtime/effect-widget.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import "./boot.mjs";
+import { readAtom } from "/runtime/base/state-atom.js";
+import { elementReading } from "/runtime/readings/passages.js";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "/runtime/readings/effect-root.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
@@ -62,13 +64,16 @@ test("a widget's marks become its datums, and a nested widget keeps its own", ()
     lfIdentity: "api",
     lfDatumLabel: "API",
     lfOriginPath: '["rows",0]',
-    lfGen: "1",
     lfProjection: "outer",
     lfSource: "rows",
     lfSourceRevision: "r1",
     lfOrigin: '{"input":"rows","path":["rows",0]}',
     description: "API",
   });
+  // Projected datums stay in `says` and out of authored `wrote` without wearing widget
+  // chrome (`data-lf-gen`), so theme styling still reaches them.
+  assert.equal(elementReading(readAtom, row, "says"), "Ready");
+  assert.equal(elementReading(readAtom, row, "wrote"), "");
   // The inner widget's mark is its own: the outer stamp leaves it unprojected.
   assert.equal(inner.dataset.lfProjection, undefined);
 
@@ -81,10 +86,13 @@ test("a widget's marks become its datums, and a nested widget keeps its own", ()
     [row.dataset.lfProjection, row.dataset.lfSourceRevision, row.dataset.lfOrigin],
     ["outer", undefined, undefined],
   );
+  // A widget's own `data-lf-gen` chrome marker survives when its datum mark retires.
+  row.dataset.lfGen = "1";
   // A dropped mark retires the datum, leaving the widget's other marks to it.
   delete row.dataset.lfDatum;
   projectMarked(outer, snapshot);
   assert.deepEqual(stamp(row), {
+    lfGen: "1",
     lfIdentity: "api",
     lfDatumLabel: "API service",
     lfOriginPath: '["rows",0]',

@@ -15,6 +15,23 @@ lf-diagram {
   --pele-accent: var(--lf-accent);
   --pele-font: var(--lf-sans);
   --pele-font-mono: var(--lf-mono);
+  /* The authored `data-height`, which the drawing keeps as its least height (below). */
+  --lf-diagram-reserved: attr(data-height px, 0px);
+}
+/* Where the runtime runs, an authored `data-height` holds the diagram's box from first
+ * paint until its seat marks it drawn, so nothing below it moves as it draws. Paper
+ * lays it out as it stands. */
+@media screen {
+  html[data-lf-interactive]
+    lf-diagram[data-height]:not(
+      [data-lf-rendered],
+      [data-lf-failed],
+      :has(> .lf-error)
+    ) {
+    box-sizing: border-box;
+    block-size: attr(data-height px);
+    overflow: clip;
+  }
 }
 /* The drawing is laid out for the box the page grants it and
  * centered there. One that still does not fit keeps its size, and safe alignment
@@ -27,6 +44,12 @@ lf-diagram {
   overflow: auto hidden;
   --lf-more-fade: 32px;
   --lf-more-fade-to: rgb(0 0 0 / 0.3);
+}
+/* The drawing takes focus for the diagram, so the host, which holds the section's
+ * marks, shows that focus (`--lf-focus-box`, base.css): a gesture's brackets on the host
+ * would otherwise clip the drawing's ring, which stands on the host's perimeter. */
+.lf-diagram-drawing {
+  --lf-focus-box: lf-diagram;
 }
 lf-diagram[data-lf-rendered] > pre {
   display: none;

@@ -167,7 +167,12 @@ def test_a_walked_thread_leaves_through_what_holds_it(browser, serve):
 
 def test_the_thread_walk_goes_on_from_the_place_the_panel_holds(browser, serve):
     """Stepping into the panel from a thread keeps the user in that thread on the page,
-    so `t` pressed in On Me goes on to the next thread rather than back into it."""
+    so `t` pressed in On Me goes on to the next thread rather than back into it.
+
+    The panel holds the margin card it was entered from only weakly, and the step puts
+    that card away, so the walk reads the thread from the id the hold kept. A collection
+    forced before the press makes that the only path, whatever the collector's timing.
+    """
     url = serve(
         INLINE_PAGE, anchored=[("p", "bold text"), ("p2", "neighbouring block")]
     )
@@ -191,8 +196,43 @@ def test_the_thread_walk_goes_on_from_the_place_the_panel_holds(browser, serve):
     expect(threads[0]).to_be_focused()
     panel_control(page, "queue").click()
     panel_settled(page, view="queue")
+    page.context.new_cdp_session(page).send("HeapProfiler.collectGarbage")
     page.keyboard.press("t")
     expect(threads[1]).to_be_focused()
+
+
+# A task seating the thread on it in the page's own flow, with a block after it.
+SEATED_THEN_BLOCK = leaf_page(
+    "seat",
+    '<h1 id="h">Three jobs</h1><lf-test-plan id="hub" label="Before the frost">'
+    '<lf-test-task id="jobs" status="active" talk><strong>Which jobs?</strong> '
+    "The mounts came down.</lf-test-task></lf-test-plan>"
+    '<p id="p2">A neighbouring block of words.</p>',
+)
+
+
+def test_the_thread_walk_goes_on_from_a_seated_thread_the_panel_holds(browser, serve):
+    """A thread seated in the page's flow stays where the user is when they step into
+    the panel from it, though it is drawn outside Leaf's chrome, so `t` pressed in On Me
+    goes on to the next thread rather than back into it."""
+    url = serve(SEATED_THEN_BLOCK)
+    seated = panel_comment(serve.page_dir, "On the task", {"section": "jobs"}, "agent")
+    after = panel_comment(
+        serve.page_dir,
+        "On the block",
+        {"section": "p2", "quote": "neighbouring block"},
+        "agent",
+    )
+    page = open_page(browser, url)
+    resized(page, 1440, 900)
+    page.keyboard.press("t")
+    expect(
+        page.locator(f'#jobs .lf-page-thread[data-lf-thread="{seated}"]')
+    ).to_be_focused()
+    panel_control(page, "queue").click()
+    panel_settled(page, view="queue")
+    page.keyboard.press("t")
+    expect(page.locator(f'.lf-page-thread[data-lf-thread="{after}"]')).to_be_focused()
 
 
 def test_a_layer_is_left_the_same_way_however_it_was_reached(browser, serve):
@@ -948,6 +988,36 @@ def test_a_widget_in_a_message_keeps_a_key_it_answers(browser, serve):
     }""")
     page.keyboard.press("k")
     assert page.evaluate("() => [window.played, window.ran]") == [1, []]
+
+
+def test_a_chrome_handler_that_prevents_a_key_keeps_it_from_page_commands(
+    browser, serve
+):
+    """A chrome element that handles a key with preventDefault() keeps it from Leaf's
+    page commands, while an unhandled key on the same element still reaches them."""
+    page = open_page(browser, serve(LONG_PAGE))
+    page.evaluate("""() => {
+      const control = document.createElement('button');
+      control.id = 'chrome-key-target';
+      control.type = 'button';
+      control.textContent = 'Chrome control';
+      window.handled = 0;
+      control.addEventListener('keydown', (event) => {
+        if (event.key !== 'd' && event.key !== 'Escape') return;
+        event.preventDefault();
+        window.handled += 1;
+      });
+      document.querySelector('.lf-chrome').append(control);
+      window.ran = [];
+      document.addEventListener('lf-command-invoked', (e) => window.ran.push(e.detail.id));
+      control.focus();
+    }""")
+    page.keyboard.press("d")
+    page.keyboard.press("Escape")
+    assert page.evaluate("() => [window.handled, window.ran]") == [2, []]
+    assert page.evaluate("() => document.activeElement?.id") == "chrome-key-target"
+    page.keyboard.press("j")
+    assert page.evaluate("() => [window.handled, window.ran]") == [2, ["scroll.down"]]
 
 
 def test_a_native_control_keeps_its_keys_from_the_widget_around_it(

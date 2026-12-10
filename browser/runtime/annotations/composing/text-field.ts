@@ -22,8 +22,8 @@
  * write. The constructs come from the renderer that sends the message
  * (`markdownTokens`), never from a second grammar, so the preview and the message agree
  * on what is a link, a heading or code, Shift+Enter and pasted code continue the quotes
- * and list items the message will hold, and Tab and Shift+Tab nest a list item and take
- * it out a level.
+ * and list items the message will hold, and Tab nests a list item while Shift+Tab takes
+ * an item or quote out a level (down to plain text, stopping at the margin in `file` mode).
  * A fence is left as a code span is, by typing its marks, wherever the code's last line
  * ends, and the next words go below it (field-editor-settling.js, `fenceBreak`). Down from the
  * draft's last line leaves it too, and leaves the indented code a body reads
@@ -31,16 +31,17 @@
  *
  * A field that edits words where they are shown, as a draft's does over its body, is
  * marked `file`, before its editor builds: its words read as the Markdown file the
- * body shows, so it draws a line break inside a paragraph as a space, and Return among
- * a paragraph's words writes a hard break, which the body draws as a line too
+ * body shows, so it draws a line break inside a paragraph as a space, Return splits a
+ * paragraph or list item (falling back to a hard break inside inline markup such as
+ * emphasis or a link), and Shift+Enter writes a hard break directly
  * (field-editor-preview.js, `joints`; field-editor-blocks.js, `newLine`). It draws each heading at its level's size and a
  * table in the table's type, as the body's reading face does (prose-face.css), and a
  * quote and a code block at the theme's insets, as the body does (rendered.css).
  *
  * Every line of the source is a row, and every blank line a row of the words' height,
- * so each Return shows a line, and Return on a blank line or before a paragraph's
- * first words leaves the caret with a blank line on each side, where the words typed
- * next stand as a paragraph of their own (`newLine`). The user chose this for how
+ * so each Return shows a line, Return at the start of a paragraph pushes it down a
+ * blank line, and Return at the start of a heading or other non-paragraph block opens
+ * a blank line above it (`newLine`). The user chose this for how
  * dependable it is: a line's height follows from the words alone, so no caret move,
  * click or selection lays a run out again. A body the field edits in place draws its
  * blocks by the same rule: a line of space for each source line it draws nothing for,
@@ -195,6 +196,7 @@ import { fieldMoved } from "../../dom/focus-targets.js";
 import { marksSheet } from "../../base/stylesheets.js";
 import { overlapsAcross } from "../../lib/rect.js";
 import type { Box } from "../../base/box.js";
+import type { InputField } from "../../records/composition-input.js";
 import type { EditorState, TransactionSpec } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type { FieldConfiguration } from "./field-editor.js";
@@ -294,13 +296,13 @@ sheet.replaceSync(`
   .lf-md-link { color: var(--lf-accent); text-decoration: underline var(--lf-link-underline);
     text-underline-offset: var(--lf-link-underline-offset); }
   /* A quote and a list item are boxes around their lines (field-editor-preview.js, \`box\`), as
-     the message's blockquote and li are, so their words stand where the message's do at
-     every level of nesting. An item stands one list inset in, under the platform's own
-     list marker, as in the message, so it is the same bullet or number at the same
-     place: the inset is the item's margin, as it is its list's padding in the message,
+     the message's blockquote and li are, so their words stand and wrap where the
+     message's do at every level of nesting: a quote is inset at both ends, as a
+     blockquote is. An item stands one list inset in, under the platform's own list
+     marker, as in the message, so it is the same bullet or number at the same place: the inset is the item's margin, as it is its list's padding in the message,
      since the platform draws the marker outside the item's border. */
   .lf-md-quote { border-inline-start: var(--lf-quote-rule); font-style: var(--lf-quote-style);
-    padding-inline-start: var(--lf-quote-inset); color: var(--lf-muted); }
+    padding-inline: var(--lf-quote-inset); color: var(--lf-muted); }
   .lf-md-item { margin-inline-start: var(--lf-list-inset); }
   /* The source's markers that open a line stand in the insets before its words, each as
      wide as its container's rule and inset, so each stands beside the rule it draws,
@@ -427,7 +429,7 @@ class Draft {
   declare anchor: number;
   declare head: number;
 
-  steps: [() => void, () => void][] = [];
+  steps: [(host: HTMLElement) => void, (host: HTMLElement) => void][] = [];
   constructor(text: string) {
     this.text = this.base = text;
     this.anchor = this.head = text.length;
@@ -923,7 +925,7 @@ class LeafText extends HTMLElement {
         const before = view.state.selection;
         view.update(transactions);
         if (!edited && !view.state.selection.eq(before)) fieldMoved(this);
-        module.runOwnerSteps(transactions);
+        module.runOwnerSteps(transactions, this);
         this.#paintEmpty();
         this.#measureOverflow();
         if (edited) this.#emit("input");
@@ -1096,7 +1098,7 @@ class LeafText extends HTMLElement {
 
   // Records a change the owner has just made outside the words as a step of the words'
   // history, standing alone: taking the step back calls `undo`, redoing it calls `redo`.
-  record(undo: () => void, redo: () => void) {
+  record(undo: (host: HTMLElement) => void, redo: (host: HTMLElement) => void) {
     this.#change(
       (module) => module.record(undo, redo),
       (draft) => draft.steps.push([undo, redo]),
@@ -1111,6 +1113,54 @@ class LeafText extends HTMLElement {
       (draft) => Object.assign(draft, { steps: [], base: draft.text }),
     );
     this.#change((module) => module.startHistory());
+  }
+
+  /** Adopt words, selection, and CodeMirror undo/redo history from another `<leaf-text>`,
+   *  rebinding editor hooks to this host without moving DOM nodes. */
+  restore(from: InputField) {
+    if (!(from instanceof LeafText) || from === this) return;
+    const content = from.#content;
+    const next =
+      content.kind === "draft"
+        ? (() => {
+            if (from.#root.activeElement === from.#rest) from.#readRest(content.draft);
+            return {
+              kind: "draft" as const,
+              draft: Object.assign(new Draft(content.draft.text), {
+                base: content.draft.base,
+                anchor: content.draft.anchor,
+                head: content.draft.head,
+                steps: [...content.draft.steps],
+              }),
+            };
+          })()
+        : {
+            kind: "state" as const,
+            state: (content.kind === "view"
+              ? content.view.state
+              : content.state
+            ).update(content.module.rebind(this.#hooks(content.module))).state,
+            module: content.module,
+          };
+    if (this.#content.kind === "view") {
+      const { module, view } = this.#content;
+      view.setState(
+        next.kind === "draft"
+          ? module.fieldState(next.draft, this.#hooks(module))
+          : next.state,
+      );
+      if (view.hasFocus) view.placeSelection();
+    } else {
+      this.#content = next;
+      const hasWords =
+        next.kind === "draft" ? next.draft.text.length : next.state.doc.length;
+      if (this.isConnected && (hasWords || this.#root.activeElement === this.#rest))
+        this.#build();
+    }
+    this.#paintRest();
+    this.#paintEmpty();
+    this.#measureOverflow();
+    fieldMoved(this);
   }
 
   get naturalBlockSize() {

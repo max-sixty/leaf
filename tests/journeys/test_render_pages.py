@@ -650,6 +650,24 @@ def test_the_render_gate_names_a_wide_widget_drawn_over_the_pages_own_margin(
     )
 
 
+def test_a_fixed_toc_spine_does_not_refuse_an_available_breakout(browser, serve):
+    """A viewport-pinned `<lf-toc>` spine is a fixed box, not margin furniture,
+    so a `data-width="available"` breakout in the first viewport passes `over-margin`."""
+    source = leaf_page(
+        "toc breakout",
+        "<h1>Report</h1>"
+        '<lf-toc id="contents"></lf-toc>'
+        '<section id="one"><h2>One</h2>'
+        '<div id="wide-box" data-width="available"><p>Wide comparison</p></div>'
+        "</section>"
+        '<section id="two"><h2>Two</h2><p>More reading.</p></section>',
+        layout="column",
+    )
+    findings = render_gate_model.render_version(browser, serve(source)).findings
+    over_margin = [f for f in findings if f.code == "over-margin"]
+    assert over_margin == [], findings
+
+
 def test_two_listener_keys_keep_both_tabs_authorized(browser, serve):
     """Cookie names distinguish real ports in one browser's shared cookie jar."""
     first_url = serve(INLINE_PAGE)
@@ -832,8 +850,8 @@ def test_an_obligation_and_a_callout_keep_the_column_and_widen_to_what_they_hold
     """A framed holder, a callout, requests its own width on column and sidebar pages:
     its evidence stays inside that frame, and a wide child alone does not widen it. A
     question's section draws no frame, so it takes no width of its own: a wide child stands in the page's flow and the section's box grows
-    round it. Workspace holders and explicitly bounded cells keep the room their
-    containing region grants."""
+    round it. In a workspace, prose, callouts and option lists keep the reading measure,
+    while holders and explicitly bounded cells keep the room their region grants."""
     cells = "<td>p95 latency</td>" * 12
     table = '<table id="{id}-t" data-width="wide"><tr>' + cells + "</tr></table>"
     item = (
@@ -971,9 +989,12 @@ def test_an_obligation_and_a_callout_keep_the_column_and_widen_to_what_they_hold
     )
     resized(workspace, 1726, 900)
     at = workspace.evaluate(measure.replace("'list']", "'list', 'region', 'board']"))
-    for block in ("prose", "ask", "granted-c", "holds", "callout", "list"):
+    # A workspace keeps the reading measure for text and the boxes read as text, while
+    # questions, wide callouts and boards fill their region (page-layout.md).
+    for block in ("prose", "callout", "contained-c", "list"):
+        assert at[block] == {"width": 720, "left": at["region"]["left"]}, (block, at)
+    for block in ("ask", "granted-c", "holds", "board"):
         assert at[block] == at["region"], (block, at)
-    assert at["board"] == at["region"], at
 
     # With no evidence width, a board reaches only its holder: six columns in a narrow
     # cell of the page's grid scroll inside it rather than spread over the next cell.

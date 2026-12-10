@@ -77,7 +77,6 @@ export {
   pageDocument,
   inPage,
   pageText,
-  fencePassageParts,
   findQuote,
   segmentsIn,
   spanIn,
@@ -102,13 +101,19 @@ export {
   stack,
   executeCommand,
 } from "./dom/keyboard/dispatch.js";
-export { draftHasContent, draftsWaiting } from "./records/drafts.js";
+export { draftHasContent, draftsWaiting, loadDraft } from "./records/drafts.js";
 export { captureDraftEditing } from "./records/draft-editors.js";
 export { focused, onCurrentLocation } from "./dom/focus.js";
 export { holdFocus } from "./dom/focus-holds.js";
 export { handBack, releaseFocus } from "./dom/focus-layers.js";
 export { ringBox } from "./dom/focus-paint.js";
-export { fieldCaret, fieldMoved, takesLetters, tabStops } from "./dom/focus-targets.js";
+export {
+  fieldCaret,
+  fieldMoved,
+  takesLetters,
+  tabStops,
+  typesText,
+} from "./dom/focus-targets.js";
 export { setChildren } from "./dom/dom-children.js";
 export { selectionAnchor } from "./annotations/composing/capture.js";
 // A range's owner's word of where the pointer rests, as a passage mark's is.
@@ -157,7 +162,7 @@ export {
   onFrameVisibility,
   readSampleVisibility,
 } from "./base/frame-visibility.js";
-export { createPresentationPipeline } from "./base/presentation.js";
+export { createDocumentPass } from "./base/presentation.js";
 export { reachScrollers, releaseReachStop } from "./dom/reach.js";
 export { reveal, dragHeld } from "./dom/widget-elements.js";
 export { replyIsEditing } from "./records/thread/replies.js";
@@ -167,7 +172,7 @@ export { readWidget } from "./records/pending/dispatch.js";
 export { replaySeat } from "./host/widget-seat.js";
 export { recordInteraction } from "./transport/interaction-log.js";
 export { bringBackSurfaceOf } from "./readings/off-flow.js";
-export { TEXT_BOX, WORKS } from "./dom/control-selectors.js";
+export { DIRECT_PRESSES, TEXT_BOX, WORKS } from "./dom/control-selectors.js";
 export { readingReturn, completeReadingReturn } from "./base/reading-continuity.js";
 
 export { servedElements } from "./features/version.js";

@@ -5,7 +5,6 @@ import {
   presentContributionReading,
   presentContributionReceipts,
 } from "../../browser/runtime/features/contribution-controls.js";
-import { readAtom } from "/runtime/base/state-atom.js";
 import { servedState, servedWorkflow } from "../served.mjs";
 
 // Where a workflow stands (`standing.py`), with the line the agent last wrote on it.
@@ -143,40 +142,6 @@ test("an entry's face shows its icon or glyph and its badges, and writes only wh
   });
   assert.equal(dot(), null);
   control.remove();
-});
-
-test("a refused widget move without a projection coordinate does not break the annotation inventory", async () => {
-  const { applicationState } = await import("/runtime/state/semantic-state.js");
-  const { createAnnotationInventory, inventoryReading } =
-    await import("/runtime/features/annotation-inventory.js");
-  applicationState.identify(1);
-  const attempt = "margin-unprojected-move";
-  applicationState.enqueue(
-    {
-      kind: "action",
-      attempt,
-      revision: 1,
-      widget: "unprojected-widget",
-      unit: "unprojected-widget",
-      action: "move",
-      detail: {},
-    },
-    "2026-10-31T12:00:00Z",
-  );
-  applicationState.refuse(attempt);
-  const pending = applicationState
-    .peek()
-    .effective.workflows.find((item) => item.id === `rejected:${attempt}`);
-  assert.equal(pending.coordinate, null);
-  const inventory = createAnnotationInventory({
-    openThread: () => {},
-    goToObligation: () => {},
-  });
-  try {
-    assert.doesNotThrow(() => inventory.collect(inventoryReading(readAtom)));
-  } finally {
-    applicationState.release(new Set([attempt]));
-  }
 });
 
 // The Margin and Page Map draw a claim's carriers apart and join its one arrival: a

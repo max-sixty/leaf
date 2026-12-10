@@ -2052,22 +2052,14 @@ def test_a_draft_draws_what_its_message_shows_for_the_source(browser, serve):
     assert brackets <= pressed[0] <= brackets + 3 and pressed[1] == 1, pressed
 
 
-# The field's height and the top of each of its lines in it, once they hold still,
-# which revealing a line's source leaves where they stood. The caret's reveal can carry
-# them a fraction of a pixel; a scroll bringing the caret into view carries the field
-# with them, and the field carries its words to where its growth puts them.
-STILL = """async box => {
-  const read = () => {
-    const { top, height } = box.getBoundingClientRect();
-    return JSON.stringify([height, ...[...window.__lfRoots.get(box)
-      .querySelectorAll('.cm-line')].map(line => line.getBoundingClientRect().top - top)]);
-  };
-  for (let last = read(); ; ) {
-    await new Promise((done) => setTimeout(done, 100));
-    const now = read();
-    if (now === last) return JSON.parse(now);
-    last = now;
-  }
+# The field's height and the top of each of its lines in it, which revealing a line's
+# source leaves where they stood. Read once the step has rendered: the caret's reveal
+# can carry them a fraction of a pixel, and a scroll bringing the caret into view moves
+# the field and its lines together.
+STILL = """box => {
+  const { top, height } = box.getBoundingClientRect();
+  return [height, ...[...window.__lfRoots.get(box).querySelectorAll('.cm-line')]
+    .map(line => line.getBoundingClientRect().top - top)];
 }"""
 
 

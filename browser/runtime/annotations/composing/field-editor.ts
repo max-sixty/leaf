@@ -29,12 +29,13 @@ import type { ChangeSpec, StateEffectType, Transaction } from "@codemirror/state
 import type { EditorView } from "@codemirror/view";
 import type * as CodeMirror from "/vendor/codemirror.esm.js";
 
+type OwnerStep = (host: HTMLElement) => void;
 type FieldWords = {
   base: string;
   text: string;
   anchor: number;
   head: number;
-  steps: readonly (readonly [() => void, () => void])[];
+  steps: readonly (readonly [OwnerStep, OwnerStep])[];
 };
 export type FieldConfiguration = {
   typed: (native: boolean, insert: () => void) => void;
@@ -78,14 +79,22 @@ function fieldEditor(
 
   // A step an owner recorded in the words' history (`record`): `run` makes it happen when
   // the history reaches it, and `back` is the step the other way.
-  const ownerStep: StateEffectType<{ run: () => void; back: () => void }> =
+  const ownerStep: StateEffectType<{ run: OwnerStep; back: OwnerStep }> =
     StateEffect.define();
 
   const readingCtx = createFieldReading(cm);
   const { message, reading } = readingCtx;
   const { joints, jointBefore, livePreview } = createFieldPreview(cm, readingCtx);
-  const { deleteAtEdge } = createFieldDeletion(readingCtx, jointBefore);
-  const { newLine, continueBlocks, nest } = createFieldBlocks(cm, readingCtx, joints);
+  const { deleteAtEdge, unwrapContainers } = createFieldDeletion(
+    readingCtx,
+    jointBefore,
+  );
+  const { newLine, continueBlocks, nest } = createFieldBlocks(
+    cm,
+    readingCtx,
+    joints,
+    unwrapContainers,
+  );
   const { lineSteps, rowEdge, leaveCode } = createFieldMotion(
     cm,
     readingCtx,
@@ -93,9 +102,161 @@ function fieldEditor(
   );
   const settling = createFieldSettling(cm, readingCtx);
 
+  const hooks = new Compartment();
   const editable = new Compartment();
   const histories = new Compartment();
   const attributes = new Compartment();
+
+  const fieldExtensions = (field: FieldConfiguration) => [
+    // DOM input has already changed the words when CodeMirror reads it, so its
+    // bracket started at beforeinput. EditContext leaves rendering to the editor;
+    // its transactions, like commands, still start before the DOM changes.
+    EditorView.inputHandler.of((view, _from, _to, _text, insert) => {
+      field.typed(!view.contentDOM.editContext, () => view.dispatch(insert()));
+      return true;
+    }),
+    // Words typed over a selection replace it here, not in the DOM: in a shadow
+    // root, Firefox inserts them beside a selection that crosses a decoration's
+    // element and leaves the selected words in place (Firefox 157, CodeMirror
+    // 6.43). The beforeinput already opened the edit's bracket. An input method's
+    // composition, whose beforeinput can't be cancelled, starts once the editor
+    // has taken the selected words away, since Firefox drops one begun over them
+    // and keeps the words (Firefox 159); its first update is the one before the
+    // editor reads it as composing. EditContext composes in the editor's model.
+    EditorView.domEventHandlers({
+      beforeinput(event, view) {
+        const inputText = event.data;
+        if (
+          event.inputType === "insertCompositionText" &&
+          !view.composing &&
+          !view.state.selection.main.empty &&
+          !view.state.readOnly &&
+          !view.contentDOM.editContext
+        ) {
+          field.typed(true, () =>
+            view.dispatch(
+              view.state.update(view.state.replaceSelection(""), {
+                userEvent: "input.type.compose.start",
+              }),
+            ),
+          );
+          return false;
+        }
+        if (
+          event.inputType !== "insertText" ||
+          inputText === null ||
+          view.state.selection.main.empty ||
+          view.state.readOnly ||
+          view.composing
+        )
+          return false;
+        event.preventDefault();
+        field.typed(true, () =>
+          view.dispatch(
+            view.state.update(view.state.replaceSelection(inputText), {
+              scrollIntoView: true,
+              userEvent: "input.type",
+            }),
+          ),
+        );
+        return true;
+      },
+    }),
+    // An edit's reveal shows the caret's row in the host first; the view's own
+    // reveal (annotations/editor-view.js) then carries the caret out through the page.
+    EditorView.scrollHandler.of((view, range) => {
+      field.revealed(view, range.head);
+      return false;
+    }),
+    EditorView.updateListener.of((update) => {
+      if (update.focusChanged) field.focused();
+    }),
+    // A one-line field holds one line, so a line break pasted or inserted by the
+    // platform, as Android's editing does, becomes a space.
+    EditorState.transactionFilter.of((tr) => {
+      if (!tr.docChanged || !field.oneLine()) return tr;
+      const breaks: ChangeSpec[] = [];
+      tr.changes.iterChanges((_fromA, _toA, fromB, _toB, inserted) => {
+        const insertedText = inserted.toString();
+        for (
+          let at = insertedText.indexOf("\n");
+          at !== -1;
+          at = insertedText.indexOf("\n", at + 1)
+        )
+          breaks.push({
+            from: fromB + at,
+            to: fromB + at + 1,
+            insert: " ",
+          });
+      });
+      return breaks.length ? [tr, { changes: breaks, sequential: true }] : tr;
+    }),
+    settling.filter(field.oneLine),
+    keymap.of([
+      // A one-line field takes no line break (`field.oneLine`).
+      {
+        key: "Shift-Enter",
+        run: (view) => field.oneLine() || view.state.readOnly,
+      },
+      { key: "Enter", run: (view) => field.returned() && newLine(view) },
+      {
+        key: "Shift-Enter",
+        run: (view) => !view.state.facet(message) && newLine(view, true),
+      },
+      { key: "Shift-Enter", run: (view) => continueBlocks(view) },
+      // Tab in a list item nests it (`nestItems`), and stays in the field where
+      // the item has nowhere to nest; Shift+Tab outdents nested items and un-bullets
+      // depth-1 items or un-quotes blockquotes one level (`unwrapContainers`). On plain
+      // text, Tab moves focus forward (`Save`/`Send`); Shift+Tab stops at the margin in
+      // a file draft (`!message`) and moves focus back in message composers.
+      {
+        key: "Tab",
+        run: nest(true),
+        shift: nest(false),
+        stopPropagation: true,
+      },
+      // Outside a list or quote, a plain new line, which asks to be seen as typing
+      // does, so a field at its height limit scrolls to it.
+      {
+        key: "Shift-Enter",
+        run: (view) => (
+          view.dispatch(
+            view.state.update(view.state.replaceSelection("\n"), {
+              scrollIntoView: true,
+              userEvent: "input",
+            }),
+          ),
+          true
+        ),
+      },
+      // Down reaches here only where the caret has no line below (`lineStep`).
+      {
+        key: "ArrowDown",
+        run: (view) => !field.oneLine() && leaveCode(view),
+      },
+      // Keys at the edge of a line's shown words, and of a row (`deleteAtEdge`,
+      // `rowEdge`).
+      { key: "Backspace", run: deleteAtEdge(false) },
+      { key: "Delete", run: deleteAtEdge(true) },
+      { key: "Home", run: rowEdge("start", false), shift: rowEdge("start", true) },
+      { key: "End", run: rowEdge("end", false), shift: rowEdge("end", true) },
+      {
+        mac: "Cmd-ArrowLeft",
+        run: rowEdge("left", false),
+        shift: rowEdge("left", true),
+      },
+      {
+        mac: "Cmd-ArrowRight",
+        run: rowEdge("right", false),
+        shift: rowEdge("right", true),
+      },
+      ...standardKeymap.filter(
+        ({ key }) => key !== "Escape" && key !== "Enter" && key !== "Mod-Enter",
+      ),
+      ...historyKeymap,
+    ]),
+    message.of(field.message()),
+  ];
 
   /** The state a field's editor starts from: `words`, the field's draft, under the
    * field's configuration. The draft's history starts from its `base`; its `text`,
@@ -117,69 +278,7 @@ function fieldEditor(
       // Taking the typing back leaves the caret where it went in.
       selection: { anchor: typed.from },
       extensions: [
-        // DOM input has already changed the words when CodeMirror reads it, so its
-        // bracket started at beforeinput. EditContext leaves rendering to the editor;
-        // its transactions, like commands, still start before the DOM changes.
-        EditorView.inputHandler.of((view, _from, _to, _text, insert) => {
-          field.typed(!view.contentDOM.editContext, () => view.dispatch(insert()));
-          return true;
-        }),
-        // Words typed over a selection replace it here, not in the DOM: in a shadow
-        // root, Firefox inserts them beside a selection that crosses a decoration's
-        // element and leaves the selected words in place (Firefox 157, CodeMirror
-        // 6.43). The beforeinput already opened the edit's bracket. An input method's
-        // composition, whose beforeinput can't be cancelled, starts once the editor
-        // has taken the selected words away, since Firefox drops one begun over them
-        // and keeps the words (Firefox 159); its first update is the one before the
-        // editor reads it as composing. EditContext composes in the editor's model.
-        EditorView.domEventHandlers({
-          beforeinput(event, view) {
-            const inputText = event.data;
-            if (
-              event.inputType === "insertCompositionText" &&
-              !view.composing &&
-              !view.state.selection.main.empty &&
-              !view.state.readOnly &&
-              !view.contentDOM.editContext
-            ) {
-              field.typed(true, () =>
-                view.dispatch(
-                  view.state.update(view.state.replaceSelection(""), {
-                    userEvent: "input.type.compose.start",
-                  }),
-                ),
-              );
-              return false;
-            }
-            if (
-              event.inputType !== "insertText" ||
-              inputText === null ||
-              view.state.selection.main.empty ||
-              view.state.readOnly ||
-              view.composing
-            )
-              return false;
-            event.preventDefault();
-            field.typed(true, () =>
-              view.dispatch(
-                view.state.update(view.state.replaceSelection(inputText), {
-                  scrollIntoView: true,
-                  userEvent: "input.type",
-                }),
-              ),
-            );
-            return true;
-          },
-        }),
-        // An edit's reveal shows the caret's row in the host first; the view's own
-        // reveal (annotations/editor-view.js) then carries the caret out through the page.
-        EditorView.scrollHandler.of((view, range) => {
-          field.revealed(view, range.head);
-          return false;
-        }),
-        EditorView.updateListener.of((update) => {
-          if (update.focusChanged) field.focused();
-        }),
+        hooks.of(fieldExtensions(field)),
         // A double press selects the word its first press put the caret in, where that
         // press showed the markup the caret stands beside, as the `**` before a bold
         // first word, and so moved the word from under the pointer before the second
@@ -215,96 +314,12 @@ function fieldEditor(
           };
         }),
         histories.of(history()),
-        // A one-line field holds one line, so a line break pasted or inserted by the
-        // platform, as Android's editing does, becomes a space.
-        EditorState.transactionFilter.of((tr) => {
-          if (!tr.docChanged || !field.oneLine()) return tr;
-          const breaks: ChangeSpec[] = [];
-          tr.changes.iterChanges((_fromA, _toA, fromB, _toB, inserted) => {
-            const insertedText = inserted.toString();
-            for (
-              let at = insertedText.indexOf("\n");
-              at !== -1;
-              at = insertedText.indexOf("\n", at + 1)
-            )
-              breaks.push({
-                from: fromB + at,
-                to: fromB + at + 1,
-                insert: " ",
-              });
-          });
-          return breaks.length ? [tr, { changes: breaks, sequential: true }] : tr;
-        }),
-        settling.filter(field.oneLine),
         invertedEffects.of((tr) =>
           tr.effects
             .filter((effect) => effect.is(ownerStep))
             .map(({ value }) => ownerStep.of({ run: value.back, back: value.run })),
         ),
-        keymap.of([
-          // A one-line field takes no line break (`field.oneLine`).
-          {
-            key: "Shift-Enter",
-            run: (view) => field.oneLine() || view.state.readOnly,
-          },
-          { key: "Enter", run: (view) => field.returned() && newLine(view) },
-          {
-            key: "Shift-Enter",
-            run: (view) => !view.state.facet(message) && newLine(view),
-          },
-          { key: "Shift-Enter", run: (view) => continueBlocks(view) },
-          // Tab in a list item nests it (`nestItems`), and stays in the field where
-          // the item has nowhere to nest; Shift+Tab takes items out, and where none
-          // can go moves focus back, so a draft that is all list still lets focus
-          // out. Elsewhere both reach the page, which moves focus as from any field.
-          {
-            key: "Tab",
-            run: nest(true),
-            shift: nest(false),
-            stopPropagation: true,
-          },
-          // Outside a list or quote, a plain new line, which asks to be seen as typing
-          // does, so a field at its height limit scrolls to it.
-          {
-            key: "Shift-Enter",
-            run: (view) => (
-              view.dispatch(
-                view.state.update(view.state.replaceSelection("\n"), {
-                  scrollIntoView: true,
-                  userEvent: "input",
-                }),
-              ),
-              true
-            ),
-          },
-          // Down reaches here only where the caret has no line below (`lineStep`).
-          {
-            key: "ArrowDown",
-            run: (view) => !field.oneLine() && leaveCode(view),
-          },
-          // Keys at the edge of a line's shown words, and of a row (`deleteAtEdge`,
-          // `rowEdge`).
-          { key: "Backspace", run: deleteAtEdge(false) },
-          { key: "Delete", run: deleteAtEdge(true) },
-          { key: "Home", run: rowEdge("start", false), shift: rowEdge("start", true) },
-          { key: "End", run: rowEdge("end", false), shift: rowEdge("end", true) },
-          {
-            mac: "Cmd-ArrowLeft",
-            run: rowEdge("left", false),
-            shift: rowEdge("left", true),
-          },
-          {
-            mac: "Cmd-ArrowRight",
-            run: rowEdge("right", false),
-            shift: rowEdge("right", true),
-          },
-          ...standardKeymap.filter(
-            ({ key }) => key !== "Escape" && key !== "Enter" && key !== "Mod-Enter",
-          ),
-          ...historyKeymap,
-        ]),
         reading,
-        message.of(field.message()),
         joints,
         livePreview,
         Prec.high(keymap.of(lineSteps)),
@@ -326,6 +341,13 @@ function fieldEditor(
     return state;
   }
 
+  const rebind = (field: FieldConfiguration) => ({
+    effects: [
+      hooks.reconfigure(fieldExtensions(field)),
+      editable.reconfigure(EditorState.readOnly.of(field.readOnly)),
+      attributes.reconfigure(EditorView.contentAttributes.of(field.attributes)),
+    ],
+  });
   const readOnly = (on: boolean) => ({
     effects: editable.reconfigure(EditorState.readOnly.of(on)),
   });
@@ -333,8 +355,8 @@ function fieldEditor(
     effects: attributes.reconfigure(EditorView.contentAttributes.of(wanted)),
   });
   // A step in the history that changes no words, standing alone: taking it back calls
-  // `undo`, redoing it calls `redo`.
-  const record = (undo: () => void, redo: () => void) => ({
+  // `undo`, redoing it calls `redo`, each receiving the host running the step.
+  const record = (undo: OwnerStep, redo: OwnerStep) => ({
     effects: ownerStep.of({ run: redo, back: undo }),
     annotations: isolateHistory.of("full"),
   });
@@ -343,16 +365,18 @@ function fieldEditor(
   const forgetHistory = { effects: histories.reconfigure([]) };
   const startHistory = () => ({ effects: histories.reconfigure(history()) });
 
-  /** Run the owner's steps an undo or redo reached. */
-  function runOwnerSteps(transactions: readonly Transaction[]) {
+  /** Run the owner's steps an undo or redo reached on `host`. */
+  function runOwnerSteps(transactions: readonly Transaction[], host: HTMLElement) {
     for (const tr of transactions)
       if (tr.isUserEvent("undo") || tr.isUserEvent("redo"))
-        for (const effect of tr.effects) if (effect.is(ownerStep)) effect.value.run();
+        for (const effect of tr.effects)
+          if (effect.is(ownerStep)) effect.value.run(host);
   }
 
   return {
     LeafEditorView,
     fieldState,
+    rebind,
     readOnly,
     contentAttributes,
     record,

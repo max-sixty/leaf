@@ -1,8 +1,9 @@
 /* Compact product-UI heading scale and flow rhythm for `packages/ui` (`build/styles.mjs`).
  * Composed into `packages/ui/vendor/ui-faces.css` right after the shared flow rules of
- * `prose-face.css`, inside `@layer lf-reading-face` and `@scope (:root, [data-lf-authored])
- * to (.lf-chrome, [data-lf-gen])`, so `ui` pages scale headings and spacing from
- * `--lf-sp-1..5` without changing `reading`, `DRAWN_TEXT`, or packages' `--lf-sp-*` tokens. */
+ * `prose-face.css`, inside `@layer lf-reading-face` and the theme's page `@scope`
+ * (`THEME_LIMIT` in `build/styles.mjs`), so `ui` pages scale headings and spacing from
+ * `--lf-sp-1..5` without changing `reading`, `DRAWN_TEXT`, or packages' `--lf-sp-*`
+ * tokens. */
 
 h1 {
   font-size: var(--lf-t-3);

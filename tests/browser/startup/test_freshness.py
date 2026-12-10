@@ -40,17 +40,21 @@ pytestmark = pytest.mark.shifts_unsurveyed
 OFFLINE = re.compile(r"^Lost the connection")
 
 
-# Counts, in the page, each freshness look and each state read it asks, so a count is
-# current when an ordered event has come and gone: Playwright hands a request or a
-# route to Python on its own schedule, after the page's call.
+# Counts, in the page, each freshness look and each state read it asks, and each look
+# that has ended, answered or canceled, so a count is current when an ordered event has
+# come and gone: Playwright hands a request or a route to Python on its own schedule,
+# after the page's call.
 COUNT_ASKS = """
-window.__lfAsked = {news: 0, state: 0};
+window.__lfAsked = {news: 0, newsEnded: 0, state: 0};
 const nativeFetch = window.fetch.bind(window);
 window.fetch = (...args) => {
   const url = String(args[0] instanceof Request ? args[0].url : args[0]);
-  if (url.includes("api/news")) window.__lfAsked.news += 1;
-  else if (url.includes("api/state")) window.__lfAsked.state += 1;
-  return nativeFetch(...args);
+  if (url.includes("api/state")) window.__lfAsked.state += 1;
+  if (!url.includes("api/news")) return nativeFetch(...args);
+  window.__lfAsked.news += 1;
+  const asked = nativeFetch(...args);
+  asked.finally(() => { window.__lfAsked.newsEnded += 1; }).catch(() => {});
+  return asked;
 };
 """
 
@@ -173,8 +177,8 @@ def test_a_hidden_page_stops_its_freshness_reads_until_it_is_visible(browser, se
           return window.__lfAsked.news;
         }"""
     )
-    # Once a canceled request has drained, news arrives while the tab is hidden.
-    page.wait_for_timeout(100)
+    # Once the look hiding canceled has ended, news arrives while the tab is hidden.
+    page.wait_for_function("() => window.__lfAsked.newsEnded === window.__lfAsked.news")
     append_carried_log_record(
         serve.page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "While away."},
@@ -213,12 +217,12 @@ def test_a_presence_read_crossing_freshness_returns_to_the_current_lease(
     lease_path = waiter_lease_path(serve.page_dir, None)
     assert lease_path is not None
     with take_wait_lease(lease_path) as lease:
-        page = open_page(browser, url)
+        page = open_page(browser, url, init_script=COUNT_ASKS)
         runtime = page.evaluate_handle("""async () =>
           (await window.__lfCheckApi()).readApplication""")
         assert runtime.evaluate("read => read().authoritative.listening") is True
         # Let the freshness reader observe the original held lease too.
-        page.wait_for_timeout(700)
+        looked_since(page)
         crossed = []
 
         def crossing(route):

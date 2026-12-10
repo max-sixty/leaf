@@ -73,10 +73,7 @@ function setupDelivery(t) {
     window.happyDOM.cancelAsync();
     runtime.keyRefused = false;
     const remaining = applicationState.peek().unresolved;
-    for (const entry of remaining) {
-      applicationState.refuse(entry.event.attempt);
-    }
-    if (remaining.length) ledger.release(remaining);
+    for (const entry of remaining) applicationState.refuse(entry.event.attempt);
   });
   return { ledger, delivery, applied, rejected, settled };
 }
@@ -275,6 +272,25 @@ test("observing admission through a poll interrupts an active retry pause immedi
     "held retry error must clear when poll admission wins",
   );
   assert.equal((await handle.answer).id, accepted.id);
+});
+
+// A reading that logs a gesture takes it off the application's ledger before its sender
+// has the answer that reading came with. Its attempt names it until the sender has it,
+// or a second gesture under the same attempt would take the first one's answer.
+test("an attempt stays taken until its sender has its answer, after a reading logs it", (t) => {
+  const { ledger } = setupDelivery(t);
+  const handle = ledger.enqueue({ kind: "comment", text: "first", attempt: "reused" });
+  const admitted = admittedEvent("reused");
+  ledger.accept(handle, admitted);
+  applicationState.adopt(
+    servedState({ taken: ++seq, reading: `r-${seq}`, events: [admitted] }),
+  );
+  assert.equal(applicationState.entry("reused"), undefined);
+  assert.equal(
+    ledger.enqueue({ kind: "comment", text: "second", attempt: "reused" }),
+    null,
+  );
+  handle.resolve(admitted);
 });
 
 test("a final server refusal settles without retrying and reports the server's reason", async (t) => {

@@ -46,7 +46,7 @@
       }
       lf-shadow-workshop {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 19rem;
+        grid-template-columns: minmax(0, 1fr) 21rem;
         min-height: 34rem;
         background: var(--ws-canvas);
         border-radius: 14px;
@@ -227,7 +227,7 @@
       }
       .ws-layer {
         display: grid;
-        grid-template-columns: 4.6rem 1fr;
+        grid-template-columns: 4.6rem minmax(0, 1fr);
         align-items: center;
         gap: 0.9rem;
       }
@@ -247,14 +247,21 @@
       }
       .ws-layer-text {
         display: flex;
+        min-width: 0;
         gap: 0.6rem;
         font-size: 11px;
         color: var(--ws-quiet);
         white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
         border-left: 2px solid transparent;
         padding-left: 0.6rem;
+      }
+      .ws-layer-text > :first-child {
+        flex: none;
+      }
+      .ws-layer-text > :last-child {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       .ws-layer[aria-pressed="true"] .ws-layer-text {
         color: var(--ws-ink);

@@ -6,7 +6,6 @@ import { createSemanticApplication } from "../../browser/runtime/state/semantic-
 // The registry every application here publishes in, which a test reads a selection of
 // once (`readAtom` reads the page's own).
 const registry = AtomRegistry.make();
-import { createPresentationCoordinator } from "../../browser/runtime/base/presentation.js";
 import {
   servedGestureSequence,
   servedObligationRow,
@@ -80,13 +79,9 @@ const ANSWERED = {
   answered: true,
 };
 const WITHDRAWN = { ...ANSWERED, outcome: "dropped", answered: false };
-// The records the server publishes for a question the agent asked and for what an
-// update of the user's is owed, so a record made from them carries every field the
-// server sends.
+// The record the server publishes for a question the agent asked, so a record made
+// from it carries every field the server sends.
 const ASKED = servedReading("question").browser.views["1"].obligations[0];
-const OWED = servedReading("queues on both sides").browser.views["1"].obligations.find(
-  ({ source, next_actor }) => source.kind === "update" && next_actor === "agent",
-);
 // The question the agent asked with the message `message` in `thread`.
 const question = (thread, message = thread) => ({
   ...ASKED,
@@ -226,73 +221,42 @@ const setup = (extraDescriptors = [], extraAuthored = []) => {
 const outcomeOf = (state) => state?.decide.detail.outcome ?? null;
 const decision = (app) => outcomeOf(app.peek().effective.widgets.get("choice").state);
 
-test("semantic publication opens before subscribers and seals the newest nested epoch", async () => {
-  const coordinator = createPresentationCoordinator({ reportFailure: assert.fail });
-  const lifecycle = [];
-  const publications = [];
+test("semantic publication calls onBegin before subscribers hear the new root", () => {
+  const events = [];
+  let begins = 0;
   const app = createSemanticApplication({
     registry,
-    presentation: {
-      begin() {
-        const publication = coordinator.begin();
-        publications.push(publication);
-        lifecycle.push(["begin", publications.indexOf(publication)]);
-        return publication;
-      },
-      seal(publication) {
-        lifecycle.push(["seal", publications.indexOf(publication)]);
-        return coordinator.seal(publication);
-      },
+    onBegin() {
+      events.push(["begin", begins++]);
     },
   });
-  assert.deepEqual(lifecycle, [
-    ["begin", 0],
-    ["seal", 0],
-  ]);
 
-  let presentation;
   let nested = false;
   app
     .select((root) => root.phase)
     .subscribe((phase) => {
+      events.push(["phase", phase]);
       if (phase !== "offline" || nested) return;
       nested = true;
-      assert.equal(coordinator.read().sealed, false);
-      const renderer = coordinator.attach("widget");
-      presentation = renderer.present();
       app.acceptData({ version: "empty", sources: {} }, 1);
     });
 
-  lifecycle.length = 0;
+  events.length = 0;
   app.setPhase("offline");
-  assert.deepEqual(lifecycle, [
+  assert.deepEqual(events, [
+    ["begin", 0],
+    ["phase", "offline"],
     ["begin", 1],
-    ["begin", 2],
-    ["seal", 2],
   ]);
-  assert.deepEqual(coordinator.read().pending, ["widget"]);
-  let ready = false;
-  const readiness = coordinator.whenCurrentPresented().then((outcome) => {
-    ready = true;
-    return outcome;
-  });
-  await Promise.resolve();
-  assert.equal(ready, false);
-  presentation.resolve();
-  await presentation.ready;
-  assert.equal(await readiness, "presented");
 
-  // Transport-only adoption still opens and seals a fresh presentation boundary;
-  // coordinator readiness needs no second copy of the application's semantic epoch.
+  // Transport-only adoption still opens a fresh presentation boundary without moving
+  // `semanticEpoch`, while a no-op write skips `onBegin`.
   const epoch = app.peek().semanticEpoch;
-  lifecycle.length = 0;
+  events.length = 0;
+  app.setReach({ reach: "unreachable" });
   app.setReach({ reach: "unreachable" });
   assert.equal(app.peek().semanticEpoch, epoch);
-  assert.deepEqual(lifecycle, [
-    ["begin", 3],
-    ["seal", 3],
-  ]);
-  assert.equal(coordinator.currentPresented(), true);
+  assert.deepEqual(events, [["begin", 2]]);
 });
 
 test("one synchronous immutable reading combines authored, accepted, and later pending gestures", () => {
@@ -772,69 +736,6 @@ test("one publication keeps per-input workflows and user-first thread attention"
   assert.deepEqual(sent.attention, thread.attention);
 });
 
-test("a refused send hands its thread to the user to send again", () => {
-  const app = setup();
-  const reading = state(2);
-  reading.browser.views[1].thread.threads = [
-    servedThread([
-      {
-        id: "root",
-        kind: "comment",
-        author: "user",
-        ts: "2026-09-22T10:00:00-07:00",
-        text: "First",
-      },
-    ]),
-  ];
-  app.adopt(reading);
-  app.enqueue(
-    { kind: "reply", parent: "root", attempt: "local", text: "Second", revision: 1 },
-    "2026-09-22T10:01:00-07:00",
-  );
-  assert.equal(app.peek().effective.thread.collection.threads[0].attention, null);
-  app.refuse("local");
-  // Where the thread stands, by the record that speaks for it.
-  const standing = (held) => {
-    const { attention } = held.peek().effective.thread.collection.threads[0];
-    return [attention.id, attention.next_actor, attention.state, attention.reason];
-  };
-  assert.deepEqual(standing(app), [
-    "update:rejected:local",
-    "user",
-    "waiting",
-    "handed_back",
-  ]);
-
-  const acceptedApp = setup();
-  const acceptedReading = structuredClone(reading);
-  const accepted = threadWorkflow("accepted-send");
-  acceptedReading.workflows = [accepted];
-  acceptedReading.browser.views[1].obligations = [
-    {
-      ...OWED,
-      id: accepted.obligation,
-      source: { kind: "update", id: accepted.input, subject: accepted.subject },
-      thread: "root",
-      message: accepted.message,
-      prompt: { text: null, target: accepted.input },
-      workflow: accepted.id,
-    },
-  ];
-  acceptedReading.browser.views[1].thread.threads[0].attention = accepted.obligation;
-  acceptedApp.adopt(acceptedReading);
-  acceptedApp.enqueue(
-    { kind: "reply", parent: "root", attempt: "next", text: "Third", revision: 1 },
-    "2026-09-22T10:02:00-07:00",
-  );
-  acceptedApp.refuse("next");
-  assert.deepEqual(standing(acceptedApp), [
-    "update:rejected:next",
-    "user",
-    "waiting",
-    "handed_back",
-  ]);
-});
-
 test("every thread gesture the ledger holds names the thread it stands in", () => {
   const gestured = (...events) => {
     const app = setup();
@@ -902,7 +803,7 @@ test("an answer concerns the thread it closes from the reading that logs it", ()
   assert.deepEqual(undoing.peek().effective.thread.gestured, ["e1"]);
 });
 
-test("a refused local message publishes one failed workflow before retirement", () => {
+test("a refused local message returns immediately to the server's state", () => {
   const app = setup();
   const event = {
     kind: "comment",
@@ -914,19 +815,9 @@ test("a refused local message publishes one failed workflow before retirement", 
   const sending = app.peek().effective.workflows.at(-1);
   assert.deepEqual([sending.local, sending.state], [true, "waiting"]);
   app.refuse("refused");
-  const failed = app.peek().effective.workflows.at(-1);
-  assert.deepEqual(
-    [failed.local, failed.state, failed.reason],
-    [true, "waiting", "handed_back"],
-  );
-  // It serves the record of the resend it leaves, which is the user's.
-  const resend = app
-    .peek()
-    .effective.obligations.all.find((item) => item.id === failed.obligation);
-  assert.equal(resend.next_actor, "user");
+  assert.deepEqual(app.peek().unresolved, []);
+  assert.deepEqual(app.peek().effective.workflows, []);
   assert.equal(app.peek().effective.thread.collection.threads.length, 0);
-  app.release(new Set(["refused"]));
-  assert.equal(app.peek().effective.workflows.length, 0);
 });
 
 test("a send keeps whether it had to launch the agent while it waits", () => {
@@ -945,26 +836,31 @@ test("a send keeps whether it had to launch the agent while it waits", () => {
 
 test("a local send's workflow takes the served workflow's shape", () => {
   const app = setup();
-  app.enqueue(action("move"), "now");
-  app.refuse("move");
-  const [move] = app.peek().effective.workflows;
-  assert.deepEqual(
-    [move.subject, move.thread, move.obligation, move.coordinate],
-    [{ kind: "widget", id: "choice" }, null, "update:rejected:move", coordinate],
+  app.enqueue(
+    { kind: "comment", attempt: "send", text: "Please check", revision: 1 },
+    "now",
   );
-  app.release(new Set(["move"]));
-  for (const event of [{ kind: "resolve", parent: "root" }]) {
-    app.enqueue({ ...event, attempt: "other" }, "now");
-    app.refuse("other");
-    assert.deepEqual(app.peek().effective.workflows, []);
-    app.release(new Set(["other"]));
-  }
+  const [send] = app.peek().effective.workflows;
+  assert.deepEqual(
+    [send.subject, send.thread, send.obligation, send.coordinate],
+    [
+      { kind: "thread", id: "pending:send" },
+      "pending:send",
+      "update:pending:send",
+      ["thread", "pending:send"],
+    ],
+  );
   // Every field the server sends, and what only the tab knows: that the send is its
   // own and whether it had to launch the agent.
   assert.deepEqual(
-    Object.keys(move).sort(),
+    Object.keys(send).sort(),
     [...Object.keys(servedWorkflow()), "local", "launching"].sort(),
   );
+  for (const event of [action("move"), { kind: "resolve", parent: "root" }]) {
+    const other = setup();
+    other.enqueue({ ...event, attempt: "other" }, "now");
+    assert.deepEqual(other.peek().effective.workflows, []);
+  }
 });
 
 test("a version being marked read reads read, outside the gesture ledger", () => {
@@ -1142,8 +1038,6 @@ test("admitted edits, a raced undo refusal, and revisions share one sequence", (
       "fresh state and refusal never expose stale e3",
     );
     assert.equal(value(), "Second edit.");
-    assert.equal(app.entry(undo.attempt).state, "refused");
-    app.release(new Set([undo.attempt]));
     assert.ok(!app.entry(undo.attempt));
 
     adopt(5);
@@ -1176,9 +1070,8 @@ test("admitted edits, a raced undo refusal, and revisions share one sequence", (
     stopRefused();
     assert.ok(refusedPublications.length > 1);
     assert.ok(refusedPublications.every((value) => value === "Rewritten words."));
-    assert.equal(value(), "Rewritten words.", "refusal restores state before release");
-    app.release(new Set(["sequence-new-edit"]));
-    assert.equal(value(), "Rewritten words.");
+    assert.equal(value(), "Rewritten words.", "refusal restores state immediately");
+    assert.deepEqual(app.peek().unresolved, []);
     adopt(6);
     assert.equal(
       value(),
@@ -1188,7 +1081,7 @@ test("admitted edits, a raced undo refusal, and revisions share one sequence", (
   }
 });
 
-test("receipt adoption keeps attempts until presentation proof and preserves dependent undo", () => {
+test("an undo of an action that has left the ledger names it by the log's id", () => {
   const app = setup();
   const first = app.enqueue(action("first"), "now");
   app.enqueue({ kind: "undo", undoes: first.localId, attempt: "undo" }, "now");
@@ -1198,12 +1091,12 @@ test("receipt adoption keeps attempts until presentation proof and preserves dep
   const accepted = { ...action("first"), id: "e1", seq: 1 };
   app.adopt(state(2, [accepted]));
   app.accept("first", accepted);
-  assert.equal(app.peek().unresolved.length, 2);
+  assert.deepEqual(
+    app.peek().unresolved.map((entry) => entry.event.attempt),
+    ["undo"],
+  );
   assert.equal(decision(app), null);
-  app.present([accepted]);
-  app.release(new Set(["first"]));
-  assert.equal(decision(app), null);
-  // The undo goes naming the action by the id the log gave it, as the ledger now does.
+  // The undo goes naming the action by the id the log gave it, read from the log.
   assert.equal(app.nameEvents(app.entry("undo").event)?.undoes, "e1");
   assert.equal(app.entry("undo").event.undoes, "e1");
 });
@@ -1220,36 +1113,30 @@ test("an undo of an action the log has answered but no reading holds withdraws i
 
 // Each step is a signal and the entry's state after it: `null` once it has left. What
 // the page draws follows the state: the gesture until a reading logs it, the log's
-// event after, and neither once refused.
+// event after, and neither once refused. An action and a comment go through the same
+// steps, and a pass drawing the reading moves neither.
 const lifecycle = [
   {
     name: "an action accepted before any reading holds it",
     event: action("gesture"),
     steps: [
       ["accept", "accepted", "gesture"],
-      ["log", "accepted:logged", "log"],
-      ["present", "accepted:presented", "log"],
-      ["release", null, "log"],
+      ["log", null, "log"],
     ],
   },
   {
-    name: "an action a reading presents before its POST answers",
+    name: "an action logged before its POST answers",
     event: action("gesture"),
     steps: [
       ["log", "sending:logged", "log"],
-      ["present", "sending:presented", "log"],
-      ["release", "sending:presented", "log"],
-      ["accept", "accepted:presented", "log"],
-      ["release", null, "log"],
+      ["present", "sending:logged", "log"],
+      ["accept", null, "log"],
     ],
   },
   {
     name: "a refused action",
     event: action("gesture"),
-    steps: [
-      ["refuse", "refused", null],
-      ["release", null, null],
-    ],
+    steps: [["refuse", null, null]],
   },
   {
     name: "a comment accepted and then logged",
@@ -1293,8 +1180,7 @@ for (const { name, event, steps } of lifecycle)
       accept: () => app.accept("gesture", logged),
       refuse: () => app.refuse("gesture"),
       log: () => app.adopt(reading),
-      present: () => app.present([logged]),
-      release: () => app.release(new Set(["gesture"])),
+      present: () => app.markDrawn([logged.attempt]),
     };
     app.enqueue(event, "now");
     assert.equal(app.entry("gesture").state, "sending");
@@ -1332,17 +1218,7 @@ test("refusal takes the gestures that depend on the refused one with it", () => 
   );
   assert.deepEqual(app.refuse("first"), ["undo"]);
   assert.deepEqual(app.refuse("comment"), ["reply"]);
-  assert.deepEqual(
-    app.peek().unresolved.map((entry) => [entry.event.attempt, entry.state]),
-    [
-      ["first", "refused"],
-      ["comment", "refused"],
-    ],
-  );
-  assert.deepEqual(
-    app.releasable().map((entry) => entry.event.attempt),
-    ["first", "comment"],
-  );
+  assert.deepEqual(app.peek().unresolved, []);
 });
 
 test("a comment the log holds leaves the ledger once its POST accepts it", () => {
@@ -1389,7 +1265,7 @@ test("the reading that logs an accepted comment retires it in its own publicatio
   // its proof moves nothing a paint reads.
   assert.deepEqual(app.peek().effective.thread.gestured, ["e1"]);
   const adopted = app.peek();
-  app.present([logged]);
+  app.markDrawn([logged.attempt]);
   assert.equal(app.peek(), adopted);
   // The next reading is news like any other.
   app.adopt(state(3));
@@ -1430,7 +1306,7 @@ for (const { name, steps, gestured } of settling)
         reading.browser.views[1].thread.threads = [servedThread([logged])];
         app.adopt(reading);
       },
-      present: () => app.present([logged]),
+      present: () => app.markDrawn([logged.attempt]),
     };
     steps.forEach((signal, index) => {
       signals[signal]();
@@ -1441,6 +1317,40 @@ for (const { name, steps, gestured } of settling)
       );
     });
   });
+
+test("a refused thread gesture and its dependents stay gestured until drawn", () => {
+  const app = setup();
+  const reading = state(2);
+  reading.browser.views[1].thread.threads = [
+    servedThread([
+      {
+        id: "root",
+        kind: "comment",
+        author: "user",
+        ts: "2026-09-22T10:00:00-07:00",
+        text: "First",
+      },
+    ]),
+  ];
+  app.adopt(reading);
+  const reaction = app.enqueue(
+    { kind: "reply", parent: "root", attempt: "mark", emoji: "👍" },
+    "now",
+  );
+  app.enqueue({ kind: "undo", undoes: reaction.localId, attempt: "unmark" }, "now");
+  assert.deepEqual(app.refuse("mark"), ["unmark"]);
+  assert.deepEqual(app.peek().unresolved, []);
+  // Both the refused reaction and its dependent undo keep the thread gestured
+  // through the refusal pass, and marking them drawn publishes nothing on its own.
+  assert.deepEqual(app.peek().effective.thread.gestured, ["root"]);
+  const refused = app.peek();
+  app.markDrawn(["mark", "unmark"]);
+  assert.equal(app.peek(), refused);
+  // The next folding reading drops the drawn refusal so later news is not treated
+  // as the user's own gesture.
+  app.adopt(state(3));
+  assert.deepEqual(app.peek().effective.thread.gestured, []);
+});
 
 test("refusal removes a local thread without requiring a saved reading", () => {
   const app = capture();
@@ -1503,7 +1413,7 @@ for (const resolved of [null, { author: "user" }]) {
     assert.deepEqual(app.peek().unresolved, []);
     assert.deepEqual(turn(), [owed, resolved]);
 
-    // A refused reply is the user's to send again.
+    // A refused reply returns the thread to the server's reading.
     app.enqueue(
       {
         kind: "reply",
@@ -1515,7 +1425,7 @@ for (const resolved of [null, { author: "user" }]) {
       "now",
     );
     app.refuse("retry");
-    assert.deepEqual(turn(), ["user", resolved]);
+    assert.deepEqual(turn(), [owed, resolved]);
   });
 }
 

@@ -19,12 +19,6 @@ import { closestAcross } from "../../lib/shadow-tree.js";
 
 
 
-
-
-
-
-
-
 // A drawn thread's root is where the user is on it.
 export function focusThread(thread         , cause                   ) {
   focusDestination(thread, cause);
@@ -87,7 +81,7 @@ export function focusedThreadTarget(get          ) {
 // The thread the user is in, wherever it is drawn — the Threads list, the margin card, a
 // seat on the page — with a control inside one standing in it too. Climbing from the
 // inner focus reaches a seat a widget stages in its shadow tree. A walk asks the same of
-// the node its origin was read from (`threadIn`).
+// the node its origin was read from (records/current-target.js, `threadOf`).
 export const threadIn = (node                         ) =>
   closestAcross(node ?? null, THREAD);
 export const heldThread = (get          ) => threadIn(focused(get));
@@ -138,13 +132,15 @@ const standsOpen = (id        ) => {
 // on with it: a widget rebuilding its tree, a thread leaving a widget for the margin
 // because its anchor no longer lands there, or coming back, which closes its margin card
 // and takes its marker away. The thread still stands somewhere, and the user goes on
-// with it there. From its reply box they go on in that box wherever the thread stands,
-// its margin card or Threads put up for it: the same editor, carried with its caret and
-// undo history (replies.js), or where the view there cannot take it, that view's own box
-// with the draft and the caret. From anywhere else on the thread or its marker, holding
-// no words to put up, they go on with it only to a seat the pass drew it in, on the
-// thread itself, since the node they had focused has no like there; otherwise the surface
-// that closed lands them, as it would any user.
+// with it there. From its reply box they go on in that thread's reply box wherever the
+// thread stands, its margin card or Threads put up for it, with the draft, caret, and
+// undo history restored on mount (replies.js). From anywhere else on the thread or its
+// marker they land on the thread itself, since the node they had focused has no like
+// there, wherever the page draws the open thread: the seat the pass drew it in, or its
+// margin card, as when a revision moves the words its card quoted to another row. The
+// pass puts up no view of the thread outside the page, in the primary reader or
+// floating panel, which would undo a route that has just shown another thread there or
+// hold a thread whose passage the page hides as the last resort.
 //
 // Read before the pass (`holdThreadPlace`): the node the user is on in a drawn thread,
 // or on a node standing for one, as a margin marker does (`threadAt`), or the one a
@@ -163,8 +159,9 @@ const standsOpen = (id        ) => {
 // scroller to show it.
 //
 // From the pass's start until that step has run, the node is being carried
-// (`carryingThreadPlace`): a surface closing under the user meanwhile, as the margin card
-// does when its thread goes back to a widget, places no one, and the step decides.
+// (`carryingThreadPlace`) wherever the step would place the user: a surface closing
+// under them meanwhile, as the margin card does when its thread goes back to a widget
+// or to another row, places no one, and the step places them.
 export async function replyDestination(
   id        ,
   open            ,
@@ -179,8 +176,8 @@ export async function replyDestination(
   const shown = await open(id, { part: "reply", scroll, intent: mayReply });
   const thread = shown instanceof Element ? closestAcross(shown, THREAD) : null;
   if (!thread || focused(readAtom) !== shown || !mayReply()) return null;
-  // The destination may put the user's own row in place of the one `open` landed on
-  // (replies.js, `carry`), and they go on in it.
+  // Map the departed reply control (input or Send) to its counterpart on the new view
+  // (replies.js, `replyControlDestination`).
   const control = destination(thread);
   if (!control) return null;
   if (control !== focused(readAtom))
@@ -191,17 +188,27 @@ export async function replyDestination(
 // The thread itself, for a user whose node has no like where it now stands. Another
 // owner that put them on a drawn node meanwhile, as a list keeping its rows does, has
 // placed them already, and a travel taking them to the thread lands them itself
-// (features/anchor-travel.js, `travellingTo`), as when a press on a closed file's marker opens
-// the file and the thread leaves the marker for a seat beside its line.
+// (features/anchor-travel.js, `travellingTo`), as when a press on a closed file's marker
+// opens the file and the thread leaves the marker for a seat beside its line. A seat the
+// pass drew the thread in is brought into view (`seated`), as when a patch returns the
+// thread to a line far down its diff. Elsewhere the user asked for nothing, so no scroller
+// moves and no tab or disclosure they left closed opens, and a thread the page no
+// longer shows leaves the user to the surface that closed (`reader: "page"`).
 async function threadDestination(
   id        ,
   open            ,
   may            ,
   travellingTo                         ,
+  seated                         ,
 ) {
   const at = focused(readAtom);
   if (travellingTo(id) || (at && at !== document.body && drawn(at))) return null;
-  const shown = await open(id, { part: "thread", intent: may });
+  const shown = await open(id, {
+    part: "thread",
+    reader: "page",
+    scroll: seated(id),
+    intent: may,
+  });
   return shown instanceof Element && focused(readAtom) === shown && may()
     ? shown
     : null;
@@ -209,17 +216,12 @@ async function threadDestination(
 
 const carried = new WeakSet         ();
 let carrying                      = null;
-// A seat can appear later in the pass, after its former margin card closes. The
-// close must defer its landing while the thread and the user's intent still stand;
-// `may` checks for the new seat only when the pass chooses its destination. A reply
-// goes on in any thread still present, a resolved one included.
+// The same admission the step lands the user by (`may`). A thread's new place, such as
+// a seat, can appear later in the pass than the close of the card that showed it, so
+// the close defers whenever the open thread still stands.
 export const carryingThreadPlace = (node                            ) => {
   const place = carrying;
-  return Boolean(
-    place &&
-    place.node === node &&
-    (place.reply ? place.may() : place.intent() && standsOpen(place.id)),
-  );
+  return Boolean(place && place.node === node && place.may());
 };
 export function holdThreadPlace(
   open            ,
@@ -238,9 +240,9 @@ export function holdThreadPlace(
   const node = held?.node;
   if (!node || carried.has(node)) return null;
   const destination = replyControlDestination(node);
-  // A reply box in any view of its thread, or parked between two (replies.js), names
-  // its thread itself; anything else on a thread the page draws, its margin card or a
-  // seat, or on its margin entry. Threads keeps its own cards' places.
+  // A reply box in any view of its thread names its thread itself; anything else on a
+  // thread the page draws, its margin card or a seat, or on its margin entry. Threads
+  // keeps its own cards' places.
   const key = destination && replyThreadKey(node);
   const thread = !destination && closestAcross(node, ".lf-page-thread");
   const id = key
@@ -249,14 +251,15 @@ export function holdThreadPlace(
       ? drawnThreadId(thread)
       : threadAt(node);
   if (!id) return null;
+  // Margin card transitions (staying, moving rows, advancing, or closing) belong to the
+  // margin card's place owner (`margin-place.js`); the thread pass carries a non-reply
+  // user out of a margin card only when a widget seat claims the thread.
+  const fromCard = closestAcross(node, ".lf-margin-thread") !== null;
   const intent = retainUserIntent({ source: node });
-  // Away from its reply box, where no words of theirs have to be put up, the user goes
-  // on with an open thread only to a seat the pass drew it in (`seated`): the pass opens
-  // no card or panel for them.
   const may = destination
     ? mayReplyTo(id, intent)
-    : restrictUserIntent(intent, () => standsOpen(id) && seated(id));
-  const carry = { node, id, intent, may, reply: Boolean(destination) };
+    : restrictUserIntent(intent, () => standsOpen(id) && (!fromCard || seated(id)));
+  const carry = { node, may };
   carrying = carry;
   return async () => {
     try {
@@ -264,7 +267,7 @@ export function holdThreadPlace(
         carried.add(node);
         const control = destination
           ? await replyDestination(id, open, intent, { destination })
-          : await threadDestination(id, open, may, travellingTo);
+          : await threadDestination(id, open, may, travellingTo, seated);
         // The row itself came along (replies.js), so it is the user's box still.
         if (control === node) carried.delete(node);
         return control;

@@ -1713,6 +1713,7 @@ def test_a_visual_action_follows_its_own_scroller_even_when_the_target_is_gone(
     the diagram anew."""
     page = open_page(browser, serve(PART_DIAGRAM_PAGE))
     diagram = page.locator("#flow")
+    scroller = diagram.locator(".lf-diagram-drawing")
     start = diagram.locator('g[data-id="S"]')
     bar = page.locator(".lf-fab-bar")
     # Narrower than any layout of the flow, so the drawing laid out for it still
@@ -1732,7 +1733,7 @@ def test_a_visual_action_follows_its_own_scroller_even_when_the_target_is_gone(
     rendered(page)
     before_target = start.bounding_box()
     before_bar = bar.bounding_box()
-    moved = diagram.evaluate(
+    moved = scroller.evaluate(
         """element => {
           element.scrollLeft = Math.min(24, element.scrollWidth - element.clientWidth);
           return element.scrollLeft;
@@ -1758,16 +1759,16 @@ def test_a_visual_action_follows_its_own_scroller_even_when_the_target_is_gone(
         <= 2
     ), (before_target, before_bar, after_target, after_bar)
 
-    diagram.evaluate("element => { element.scrollLeft = element.scrollWidth; }")
+    scroller.evaluate("element => { element.scrollLeft = element.scrollWidth; }")
     expect(bar).to_have_attribute("data-lf-plane", "page")
-    scroll_settled(page, "#flow")
+    scroll_settled(page, "#flow .lf-diagram-drawing")
     away_target, away_bar = start.bounding_box(), bar.bounding_box()
     assert (
         abs((away_bar["x"] - before_bar["x"]) - (away_target["x"] - before_target["x"]))
         <= 2
     ), (before_target, before_bar, away_target, away_bar)
     expect(page.locator(".lf-fab-input")).to_be_focused()
-    diagram.evaluate("element => { element.scrollLeft = 0; }")
+    scroller.evaluate("element => { element.scrollLeft = 0; }")
     expect(bar).to_be_visible()
     expect(bar).to_have_attribute("data-lf-plane", "page")
     expect(page.locator(".lf-fab-input")).to_be_focused()

@@ -50,12 +50,11 @@ page scope placed before `ELEMENTS`.
 
 Leaf reads most keys on the root element: after the listeners on the focused control and
 on each element around it, the page's among them, and before the page's listeners on the
-document and the window, which hear only a key Leaf leaves. A key aimed inside an
-authored document, the page's `body` or a message's body, whose default is already
-prevented there is its author's; the rest of Leaf's chrome keeps its keys whatever a page
-listener prevents. `panel/page-keys/controller.js` says which keys Leaf reads elsewhere,
-including the key that lets go of a control the user has scrolled out of sight, and
-`base/field-keys.js` how a key typed into one of Leaf's fields stops there.
+document and the window, which hear only a key Leaf leaves. Any key whose default is
+already prevented by then stays with the handler that prevented it.
+`panel/page-keys/controller.js` says which keys Leaf reads elsewhere, including a key
+aimed at `body` itself and the key that lets go of a control the user has scrolled out of
+sight, and `base/field-keys.js` how a key typed into one of Leaf's fields stops there.
 
 ## Escape
 

@@ -150,7 +150,7 @@ def test_one_shared_draft_edit_appends_one_action_across_tabs(browser, serve, on
     assert edits[0]["attempt"]
     assert _traffic(first).sends == _traffic(second).sends == 1
     expect(second_draft.locator("leaf-text")).to_have_count(0)
-    assert stored_draft_settled(second, "edit:draft-ops")
+    assert stored_draft_settled(second, "widget:edit:draft-ops")
 
 
 def test_one_shared_added_option_has_one_action_payload_across_tabs(
@@ -764,11 +764,11 @@ def test_a_stale_cancel_cannot_settle_a_newer_durable_generation(
     expect(current_draft.locator("leaf-text")).to_have_js_property("value", old)
     write(current_draft.locator("leaf-text"), newer)
     expect(stale_draft.locator("leaf-text")).to_have_js_property("value", old)
-    assert stored_draft_text(stale, "edit:draft-ops") == newer
+    assert stored_draft_text(stale, "widget:edit:draft-ops") == newer
 
     cancel_draft(stale)
     expect(current_draft.locator("leaf-text")).to_have_js_property("value", newer)
-    assert stored_draft_text(current, "edit:draft-ops") == newer
+    assert stored_draft_text(current, "widget:edit:draft-ops") == newer
     stale_draft.locator(".lf-draft-body").dblclick()
     expect(stale_draft.locator("leaf-text")).to_have_js_property("value", newer)
 
@@ -798,9 +798,9 @@ def test_a_lost_save_answer_cannot_bring_cancelled_words_back(browser, serve, on
     expect(current_draft.locator("leaf-text")).to_have_js_property("value", original)
 
     cancel_draft(current)
-    until_draft_settled(current, "edit:draft-ops")
+    until_draft_settled(current, "widget:edit:draft-ops")
     newer = "A new edit in the other tab."
-    write_draft_elsewhere(current, "edit:draft-ops", newer)
+    write_draft_elsewhere(current, "widget:edit:draft-ops", newer)
     sentinel = "A reply in the same drafts reading as the new edit."
     write_draft_elsewhere(current, "reply:sentinel", sentinel)
 
@@ -814,13 +814,13 @@ def test_a_lost_save_answer_cannot_bring_cancelled_words_back(browser, serve, on
     assert answer.json()["record"]["text"] == newer
 
     latest = "Words saved after the server answered the retry."
-    write_draft_elsewhere(current, "edit:draft-ops", latest)
+    write_draft_elsewhere(current, "widget:edit:draft-ops", latest)
     sentinel = "The stale tab read the latest draft before it heard the retry answer."
     write_draft_elsewhere(current, "reply:sentinel", sentinel)
     heard_draft(stale, "reply:sentinel", sentinel)
     retry.fulfill(response=answer)
-    heard_draft(stale, "edit:draft-ops", latest)
-    assert stored_draft_text(current, "edit:draft-ops") == latest
+    heard_draft(stale, "widget:edit:draft-ops", latest)
+    assert stored_draft_text(current, "widget:edit:draft-ops") == latest
     expect(field).to_have_js_property("value", latest)
 
 
@@ -1255,6 +1255,15 @@ def test_a_tab_gives_its_words_to_a_store_that_replaced_its_own(browser, serve):
     expect(page_comment(page)).to_have_js_property("value", typed)
 
 
+def deafen(page):
+    """Refuse the page's looks at the server's news from now on, and return once one
+    is refused. A tab takes one look at a time, so no look sent before the route can
+    still bring the page news of a drafts store the test is about to replace."""
+    refused = []
+    page.route("**/api/news", lambda route: (refused.append(route), refuse(route)))
+    holding(page, refused, 1, "a look at the news")
+
+
 def test_a_reload_into_a_replaced_store_keeps_its_words_beside_another_device_s(
     browser, serve, one_user
 ):
@@ -1267,7 +1276,7 @@ def test_a_reload_into_a_replaced_store_keeps_its_words_beside_another_device_s(
     write(page_comment(page), typed)
     assert stored_draft_text(page, "general") == typed
     # No look tells the page of the new store before it reloads.
-    page.route("**/api/news", refuse)
+    deafen(page)
     DRAFTS.file(serve.page_dir / "drafts.json").unlink()
     elsewhere = "Words another device wrote into the new store."
     write_draft_elsewhere(page, "general", elsewhere)
@@ -1301,7 +1310,7 @@ def test_a_reload_gives_a_replaced_store_its_words_with_a_write_or_two_each(
         write(box, words)
         assert stored_draft_text(page, "general") == words
     # No look tells the page of the new store before it reloads.
-    page.route("**/api/news", refuse)
+    deafen(page)
     writes = []
     page.route("**/api/draft", lambda route: writes.append(route))
     write(box, "Held, and waiting")

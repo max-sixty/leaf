@@ -197,7 +197,7 @@ test("a presentation refresh started for one preview does not refresh a replacem
 
   // Publish application state while PresA is shown, then immediately switch to PresB
   // before `whenDocumentPresented()` resolves.
-  applicationState.release(new Set());
+  applicationState.markRead([]);
   b.target.dispatchEvent(pointerEvent("pointerover", { x: 210, y: 170 }));
   t.mock.timers.tick(PREVIEW_TIMERS.DWELL);
   assert.equal(b.isOpen(), true);
@@ -223,7 +223,7 @@ test("a standing preview reads again once for a publication and the presentation
   t.mock.timers.tick(PREVIEW_TIMERS.DWELL);
   assert.equal(a.reads(), 1);
 
-  applicationState.release(new Set());
+  applicationState.markRead([]);
   void presentDocument();
   // A frame the page draws before the pass has painted reads what the preview asked for
   // by then.

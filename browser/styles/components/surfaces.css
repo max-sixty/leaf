@@ -424,7 +424,6 @@ summary {
    out as what they hold, so the thread's grid and the line's row place each part. */
 .lf-thread-view,
 .lf-thread-line,
-.lf-thread-line-part,
 .lf-thread-reply-box {
   display: contents;
 }
@@ -447,14 +446,12 @@ summary {
    prose, reply box and controls aligned on wide hosts. The card stands on the ground
    its host declares (`--lf-ground`), clips its message bands to its rounded corners
    (`overflow: clip`), and draws its 1px frame as an inset shadow on its `::after`
-   overlay so message grounds never notch the curved corners and a resolved card still
-   folds cleanly to 0px (`records/thread/inline.js`). Focus within it paints no ground;
-   focus on the thread itself rings the card's edge on that same `::after` overlay
+   overlay so message grounds never notch the curved corners. Focus within it paints no
+   ground; focus on the thread itself rings the card's edge on that same `::after` overlay
    (`.lf-ring-overlay`), whose ring comes after every row in tree order and so paints
    over the positioned ones without a z-index that would also lift it over the page.
-   A seat's cards stand a gap apart; between live neighbors may stand the inert pixels
-   of one folding away. The comment box the seat opens under them stands that gap below
-   them too, where the card it becomes will: flush, a card's reply box and the comment
+   A seat's cards stand a gap apart. The comment box the seat opens under them stands
+   that gap below them too, where the card it becomes will: flush, a card's reply box and the comment
    box under it read as two fields of one conversation.
    Rejected: an unframed thread that wore a quiet ground and an inset ring while it
    held focus, a frame drawn only on focus with the words running into its ring; a
@@ -509,12 +506,10 @@ summary {
 .lf-page-thread::after {
   border-radius: inherit;
 }
-[data-lf-thread-surface] > .lf-page-thread:not([inert]) ~ .lf-page-thread:not([inert]),
-[data-lf-thread-surface] > .lf-page-thread:not([inert]) ~ .lf-resolved-threads,
+[data-lf-thread-surface] > .lf-page-thread ~ .lf-page-thread,
+[data-lf-thread-surface] > .lf-page-thread ~ .lf-resolved-threads,
 [data-lf-thread-surface] > .lf-resolved-threads > .lf-page-thread,
-[data-lf-thread-surface]
-  > :is(.lf-page-thread:not([inert]), .lf-resolved-threads)
-  ~ .lf-fab-bar {
+[data-lf-thread-surface] > :is(.lf-page-thread, .lf-resolved-threads) ~ .lf-fab-bar {
   margin-top: var(--lf-sp-2);
 }
 /* Every conversation shares its reading edge, including a floating draft: its words
@@ -574,7 +569,7 @@ summary {
   position: relative;
   min-width: 0;
   anchor-scope: --lf-thread-headline, --lf-thread-message-controls;
-  --lf-thread-notice-room: var(--lf-msg-head-height);
+  --lf-thread-notice-room: 3.5rem;
 }
 
 /* One animated phase feeds every painted part of a message: its ground, and what it
@@ -615,8 +610,8 @@ summary {
    owns its half-gap above and below as `padding-block`, and pulls out horizontally into
    its view's inset (`--lf-transcript-start`, `--lf-transcript-end`) via matching
    negative `margin-inline` and `padding-inline`, so its ordinary `background-color`
-   fills its entire band edge-to-edge and collapses cleanly to 0px during `unfoldBlock`
-   and `foldBlock` (`overflow: clip`) with no painted outset escaping the box. The first
+   fills its entire band edge-to-edge and expands cleanly from 0px during `unfoldBlock`
+   (`overflow: clip`) with no painted outset escaping the box. The first
    message pulls into `--lf-transcript-top` above it; the last message's bottom half-gap
    meets the reply box or panel field flush. What else a transcript holds, a summary and
    the messages it folds, keeps its own ground. The user chose full-band grounds over
@@ -997,20 +992,9 @@ summary {
     }
   }
 }
-/* Held news and header words spend separate retained allocations. A receipt may
-   change inside its metadata box, but cannot grow underneath the notice. */
-.lf-msg-head > .lf-held-header-item {
-  flex: 0 0 var(--lf-held-header-width);
-  max-inline-size: var(--lf-held-header-width);
-  box-sizing: border-box;
-  overflow: hidden;
-}
-.lf-msg-meta.lf-held-header-item > time {
-  flex-shrink: 0;
-}
 /* Independent controls stand on the first header's line outside message folds, in the
    room the header's end margin keeps for them (below), and a held-news notice stands
-   on the same line from the metadata edge ThreadView retains while news waits. Each is
+   on the same line in the fixed room before the message's own controls. Each is
    a box of its own, anchored to the header. A box spanning the whole line stood over
    the author and time, and axe, which finds what covers words by geometry alone, read
    no contrast for them. Neither arrival nor changing words sizes a message header, its
@@ -1148,8 +1132,7 @@ summary {
   gap: 4px;
   margin-inline-start: auto;
 }
-.lf-thread-meta-actions > button,
-.lf-thread-line-part > button {
+.lf-thread-meta-actions > button {
   block-size: 100%;
 }
 /* Under a finger each control is already a finger's width, its symbol a third of that,
@@ -1162,40 +1145,22 @@ summary {
 .lf-thread-controls > .lf-thread-meta-actions {
   min-height: var(--lf-thread-action-room);
 }
-/* The notice's start and the visible end of the header's line are the runtime's
-   readings, in the header's own coordinates (thread-card.js, `#retainHeaderSlot`).
-   Its own stacking context paints after the earlier header's clip-path context;
-   the transparent header must not cover the notice's words. */
+/* The notice stands in the fixed room the first header keeps before the message's own
+   controls (above). Its own stacking context paints after the earlier header's
+   clip-path context; the transparent header must not cover the notice's words. */
 .lf-thread-content > .lf-thread-news {
   position: absolute;
   isolation: isolate;
   position-anchor: --lf-thread-headline;
-  inset-inline-start: calc(
-    anchor(left) + var(--lf-thread-news-start, 0px) + var(--lf-sp-2)
+  inset-inline-end: calc(
+    anchor(end) + var(--lf-sp-2) +
+      anchor-size(--lf-thread-message-controls width, calc(-1 * var(--lf-sp-2)))
   );
   inset-block-start: anchor(center);
   translate: 0 -50%;
-  inline-size: max-content;
-  max-inline-size: max(
-    0px,
-    min(
-      calc(
-        anchor-size(width) - var(--lf-thread-news-start, 0px) - 2 * var(--lf-sp-2) -
-          anchor-size(--lf-thread-message-controls width, calc(-1 * var(--lf-sp-2)))
-      ),
-      calc(
-        var(--lf-thread-news-visible-end, anchor-size(width)) -
-          var(--lf-thread-news-start, 0px) - var(--lf-sp-2)
-      )
-    )
-  );
-  box-sizing: border-box;
-  min-width: 0;
+  max-inline-size: var(--lf-thread-notice-room);
   min-height: var(--lf-thread-action-room);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: start;
+  text-align: end;
 }
 /* What a seat holds while it would move the page under the reader (records/thread/held-news.js).
    The row it appears in already stands at the height of the control beside it, the

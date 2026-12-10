@@ -536,10 +536,11 @@ def package_check(package_path: Path, render: bool) -> Reported:
     """Check the package as one composed unit.
 
     --render also draws each worked example the package's own widgets declare in
-    the host's browser, the one `page check --render` finds, and reports what the
-    widget quality checks find there. A finding is advice for the widgets' author
-    and leaves the exit status alone. Prints one object, in the shape `page check`
-    prints.
+    the host's browser, the one `page check --render` finds, presses each control it
+    draws, reports what the widget quality checks find there, and saves a screen of
+    each widget it draws under browser.screens. A finding is advice for the widgets'
+    author unless it says a widget fails, as a press that throws does, which exits 1.
+    Prints one object, in the shape `page check` prints.
     """
     from leaf.pages.packages import cmd_package_check
 

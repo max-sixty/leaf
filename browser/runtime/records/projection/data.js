@@ -55,9 +55,13 @@
    true}`): each datum is fenced in the page's reading, so no search could find those
    words together.
 
-   `data-lf-projection`, `data-lf-origin`, `data-lf-source`, `data-lf-source-revision`
-   and `data-lf-gen` are written here alone, never authored in a version, and a datum is
-   a node carrying both `data-lf-projection` and `data-lf-datum` (`DATUM`, readings/passages.js).
+   `data-lf-projection`, `data-lf-origin`, `data-lf-source` and
+   `data-lf-source-revision` are written here alone, never authored in a version, and a
+   datum is a node carrying both `data-lf-projection` and `data-lf-datum` (`DATUM`,
+   readings/passages.js). `data-lf-projection` keeps projected words out of authored
+   `wrote` text (`GENERATED`, base/ui-marks.js) without stamping widget chrome
+   (`data-lf-gen`), so theme typography reaches projected content unless the widget wraps
+   it in `data-lf-gen` chrome of its own.
    No consumer names a widget's tag. Export preserves the rendered elements and their
    labels as a snapshot, while dropping the scripts that could refresh them. Print
    preserves the same readable words. Neither medium claims that the snapshot remains
@@ -242,7 +246,6 @@ export function createDataProjection({ invalidateDom }                          
           mirrored.set(node, label);
         }
       } else unmirror(node);
-      keeps(node, "data-lf-gen", "1");
       keeps(node, "data-lf-projection", root.id);
       stampBasis(node);
       // The emitter knows which part of the value it drew. Keep that construction
@@ -258,7 +261,6 @@ export function createDataProjection({ invalidateDom }                          
 
     for (const node of projected)
       if (!nodes.has(node)) {
-        node.removeAttribute("data-lf-gen");
         node.removeAttribute("data-lf-projection");
         node.removeAttribute(PAGE_PAINT_ATTRIBUTE.source);
         node.removeAttribute(PAGE_PAINT_ATTRIBUTE.sourceRevision);

@@ -156,10 +156,10 @@ flows whole with the page.
 ## A workspace
 
 `<main class="layout-workspace">` fills the window so the reader works in its regions
-rather than scrolling the page; Leaf's floating panel starts folded and may sit over the
-regions' feet when unfolded. `header` and `footer` take their content's height and the
-single body takes the rest. Keep shared context concise enough to leave the working
-regions usable, placing region-specific explanation with its subject.
+rather than scrolling the page; Leaf's floating panel starts folded in the bottom-right
+corner and may sit over the regions' feet. `header` and `footer` take their content's
+height and the single body takes the rest. Keep shared context concise enough to leave
+the working regions usable, placing region-specific explanation with its subject.
 
 The body is one pane (such as `lf-pane`), a widget that lays out its own regions, or the
 page's own grid of panes:
@@ -233,10 +233,7 @@ A `table` widens only to what its columns need, up to that width; breakout follo
 "Document flow" above, and `page-authoring.md`, "Markup", covers sideways table
 scrolling.
 
-Widgets declaring `height` (such as `lf-chart`) reserve space before drawing; `data-height`
-sets or overrides that reservation for content-sized widgets such as `lf-diagram` (or
-inline `lf-diff` per its author instructions). When a drawing shifts height on draw,
-`page check --render` reports the exact `data-height` to set.
+A widget that takes `data-height` says in its instructions what the height sets.
 
 ## The rail and the margin
 

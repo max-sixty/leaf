@@ -1,5 +1,5 @@
-/* Compiled from effect-root.ts by build/typescript.mjs; edit that file. */ /* The mount every Effect UI view Leaf draws stands on: a widget's, which its element
-   mounts (effect-widget.ts), and a surface of the runtime's own chrome, which mounts
+/* Compiled from effect-root.ts by build/typescript.mjs; edit that file. */ /* The mount every Effect UI view Leaf draws stands on: the authored tree, which draws
+   the document and every widget in it (readings/authored-tree.ts), and a surface of the runtime's own chrome, which mounts
    into a node the runtime made, as the Page Map mounts into its dialog
    (panel/page-map-dialog.ts). A view of the chrome is `mountChrome`'s, driven by a props
    atom (`Atom.Atom<Props>`): it runs `mountRoot` for a view that asks only for the
@@ -17,10 +17,10 @@
    `container.ownerDocument` so isolated documents such as iframes and test windows keep
    their own host and document services), and gives back its root, a `Renderer.Root`
    typed by the component's Model, message and props. The caller runs it with the
-   services the component's type still asks for, a widget's Leaf services
-   (effect-widget.ts, "Services") for one, and the Scope the root stands until it closes. The root
-   draws its first view as the Effect runs, and a later `setProps` or `send` in Effect
-   UI's flush, a microtask later and before the browser's next frame. The shared
+   services the component's type still asks for and the Scope the root stands until
+   it closes. The root draws its first view as the Effect runs, and a later `setProps`
+   or `send` in Effect UI's flush, a microtask later and before the browser's next
+   frame. The shared
    per-document context provides:
 
    - Leaf's `Html.Host`, so `HtmlCommand.focus` on an `Html.ref` puts the user on the
@@ -177,7 +177,7 @@ export const mountRoot =                               (
 
 
    ,
-  props       ,
+  props                             ,
   container         ,
   options
 
@@ -186,20 +186,10 @@ export const mountRoot =                               (
 ) =>
   Effect.suspend(() => {
     const devLog = attachedDevToolsLog(container.ownerDocument);
-    const mounted = Renderer.mount                                                     (
-      component,
-      // Works around Effect: a generic `Props` doesn't satisfy `PropsInput`.
-      // `PropsInput` is a conditional type, which TypeScript leaves unevaluated for a
-      // type parameter, so no generic `Props` is assignable to it. Removed by typing
-      // `props` as `Component.PropsInput<Props>`, as Effect's own `BrowserHost.mount`
-      // does, with `mountChrome` passing its first props as `Effect.succeed`.
-      props                               ,
-      container,
-      {
-        head: false,
-        ...options,
-      },
-    ).pipe(Effect.provide(documentContextFor(container.ownerDocument)));
+    const mounted = Renderer.mount(component, props, container, {
+      head: false,
+      ...options,
+    }).pipe(Effect.provide(documentContextFor(container.ownerDocument)));
     return devLog ? Effect.provideService(mounted, MessageLog, devLog) : mounted;
   });
 
@@ -311,7 +301,7 @@ export function mountChrome                           (
   const { registry } = documentRuntimeFor(container.ownerDocument);
   const initial = registry.get(props);
   const root = Effect.runSync(
-    mountRoot(component, initial, container, {
+    mountRoot(component, Effect.succeed(initial), container, {
       onEmit:
         onEmit &&
         ((event) => {
@@ -358,28 +348,10 @@ const takeOut = (element         , nodes                 ) => {
   for (const node of nodes) if (node.parentNode === element) element.removeChild(node);
 };
 
-/** The work of `Adopt`, which a Mount that adds its own bookkeeping, as a thread's
- *  retained words (transcript.ts) do, runs on its element: it keeps the nodes each of
- *  `changes` names as `element`'s leading children, in order, and takes out each node a
- *  change stops naming. As the Mount ends it hands every node it still holds to
- *  `release`, which by default takes it out too. `placing` hears each change before it
- *  places anything. A node that can't stand there, as an attribute or one holding the
- *  element, ends the Mount, as a widget's failure reports it, unless `failed` hears it,
- *  and the nodes after it stay out. */
-export const adoptNodes = (
+const adoptNodes = (
   element         ,
   changes                                                    ,
-  {
-    release = (nodes) => takeOut(element, nodes),
-    placing,
-    placed,
-    failed,
-  }
-
-
-
-
-    = {},
+  failed                          ,
 ) => {
   // Each node an arg names, and what it put in the element: itself, or a fragment's
   // children, which leave the fragment as they are placed.
@@ -389,7 +361,6 @@ export const adoptNodes = (
     (node.nodeType === node.DOCUMENT_FRAGMENT_NODE ? [...node.childNodes] : [node]);
   return Stream.runForEach(changes, ({ nodes }) =>
     Effect.sync(() => {
-      placing?.(nodes);
       const next = new Map(nodes.map((node) => [node, placedBy(node)]         ));
       takeOut(
         element,
@@ -397,20 +368,14 @@ export const adoptNodes = (
       );
       held = next;
       const ordered = [...next.values()].flat();
-      if (!failed) {
-        leadChildren(element, ordered);
-        placed?.(ordered);
-        return;
-      }
       try {
         leadChildren(element, ordered);
-        placed?.(ordered);
       } catch (error) {
         failed(error);
       }
     }),
   ).pipe(
-    Effect.ensuring(Effect.sync(() => release([...held.values()].flat()))),
+    Effect.ensuring(Effect.sync(() => takeOut(element, [...held.values()].flat()))),
     Effect.as(Component.noop),
   );
 };
@@ -427,7 +392,5 @@ export const Adopt = Mount.make(
   "Adopt",
   { args: { nodes: Nodes }, beforeCommit: true },
   (element         , _args, changes) =>
-    adoptNodes(element, changes, {
-      failed: (error) => queueMicrotask(() => reportError(error)),
-    }),
+    adoptNodes(element, changes, (error) => queueMicrotask(() => reportError(error))),
 );

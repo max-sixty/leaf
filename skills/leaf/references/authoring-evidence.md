@@ -44,7 +44,10 @@ file, bind it with `leaf file bind <page> <id> <path>` and pass `<id>` as the wi
 `source` instead of copying its text into `index.html` or `leaf data set`. That keeps one
 file on disk that updates the open page on every write and stays directly readable with
 your file tools; for a standalone draft outside a repository, keep the file under
-`<page>/files/` so its grant moves with the page. When a claim or decision turns on an
+`<page>/files/` so its grant moves with the page. When the user should edit a bound file
+directly, select a file-editor package (`leaf package list`) and pair its editor with a
+text document bound to it by `for`. Page-owned drafts keep their own copy in the event log
+rather than reading the file on disk, so writes to the file never update them. When a claim or decision turns on an
 edit, show the exact patch beside its explanation (`wt step diff` often covers a branch;
 follow the patch widget's instructions).
 

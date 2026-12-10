@@ -182,15 +182,21 @@ def blocking_obligations(state: dict) -> list[dict]:
     ]
 
 
-def start_holds(start: dict, present: dict, *, ended: datetime | None) -> bool:
+def start_holds(
+    start: dict, present: dict, *, ended: datetime | None, own_turn: bool = True
+) -> bool:
     """Whether `start`, one the claimant's session wrote, still holds what it took in
     hand: while its own turn runs (`_own_turn_holds`), and after that while the
     session's work carries it on (`_work_carries`). The page reads an update in hand,
     and no reminder names it, for exactly as long as this holds (`_start_age`,
-    `in_hand`)."""
-    return _own_turn_holds(start, present, ended) or _work_carries(
-        start, present, ended
-    )
+    `in_hand`).
+
+    Without `own_turn`, a start of the running turn holds nothing: the Stop hook
+    passes that where the harness says no work runs on past the turn
+    (`turn_obligations`)."""
+    if _own_turn_holds(start, present, ended):
+        return own_turn
+    return _work_carries(start, present, ended)
 
 
 def _own_turn_holds(start: dict, present: dict, ended: datetime | None) -> bool:
@@ -247,11 +253,11 @@ def _work_carries(start: dict, present: dict, ended: datetime | None) -> bool:
     return live.get("state") == "busy" or bool(live.get("command"))
 
 
-def in_hand(obligation: dict, state: dict) -> bool:
+def in_hand(obligation: dict, state: dict, *, own_turn: bool = True) -> bool:
     """Whether a start of the claimant's session holds this update now
     (`start_holds`, `tasks.take_in_hand`): one covering it (`workflows.handed_over`,
     `started_by`), written since its pickup, against `state["turn_ended"]`
-    (`WorkState.turn.ended`).
+    (`WorkState.turn.ended`), with `own_turn` as `start_holds` takes it.
 
     Read from the covering starts rather than the update's own standing, which follows
     the one input a start names: a thread's one reply answers every input it holds,
@@ -261,7 +267,7 @@ def in_hand(obligation: dict, state: dict) -> bool:
     return any(
         start["session"] == state["claim_session"]
         and start["seq"] >= delivered
-        and start_holds(start, state, ended=ended)
+        and start_holds(start, state, ended=ended, own_turn=own_turn)
         for start in obligation["started_by"]
     )
 
@@ -324,7 +330,7 @@ def due_todos(
     ]
 
 
-def turn_obligations(state: dict) -> list[dict]:
+def turn_obligations(state: dict, *, own_turn_holds: bool = True) -> list[dict]:
     """The owed answers that hold the claimant's turn open, which its prompt names:
     the blocking ones no start holds (`in_hand`).
 
@@ -333,12 +339,17 @@ def turn_obligations(state: dict) -> list[dict]:
     (`references/conversation-loop.md`, "Long-running work"). So the turn that
     started the update may end over it, and later turns are not reminded of it while
     the harness reports the session's background work going on (`start_holds`). Once
-    nothing holds it, the next turn answers the update or starts it again. Idling still refuses over a started
-    update, since closing the page answers nothing."""
+    nothing holds it, the next turn answers the update or starts it again. Idling
+    still refuses over a started update, since closing the page answers nothing.
+
+    Stop passes `own_turn_holds=False` where the harness says no background work
+    runs on past the turn (`Harness.background_runs` False), as on leaf.page or a
+    `--print` run with none: no later turn would take the start up, so the turn is
+    held for the answer, once, since a repeated Stop lets it end."""
     return [
         obligation
         for obligation in blocking_obligations(state)
-        if not in_hand(obligation, state)
+        if not in_hand(obligation, state, own_turn=own_turn_holds)
     ]
 
 

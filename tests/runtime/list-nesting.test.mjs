@@ -7,6 +7,7 @@ import test from "node:test";
 
 import { nestItems } from "/runtime/annotations/composing/field-editor-blocks.js";
 import { loadMarkdown, placedMarkdownTokens } from "/runtime/lib/markdown.js";
+import { EditorState } from "/vendor/codemirror.esm.js";
 
 // Each draft marks the caret `|`, or a selection `«…»`, with the draft the press leaves:
 // unchanged where the item has nowhere to go, and null where the press is no list's.
@@ -44,7 +45,13 @@ function press(marked, deeper) {
   const source = marked.replace(/[|«»]/g, "");
   const from = caret === -1 ? marked.indexOf("«") : caret;
   const to = caret === -1 ? marked.indexOf("»") - 1 : caret;
-  const changes = nestItems(source, placedMarkdownTokens(source), from, to, deeper);
+  const changes = nestItems(
+    EditorState.create({ doc: source }).doc,
+    placedMarkdownTokens(source),
+    from,
+    to,
+    deeper,
+  );
   if (!changes) return null;
   let out = source;
   for (const { from: a, to: b, insert } of changes.toSorted((x, y) => y.from - x.from))

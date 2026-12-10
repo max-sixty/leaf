@@ -90,7 +90,7 @@ from leaf_website.server import (
 BUNDLE_RUNTIME = ROOT / "worker" / "bundle-runtime.mjs"
 
 # The card a link to a product page unfurls into, shot at the 1.91:1 an unfurler draws
-# by `leaf_dev.commands.site.demo`, relative to the asset tree. An example names its own
+# by `leaf_dev.commands.site._demo`, relative to the asset tree. An example names its own
 # catalog preview instead.
 SOCIAL_CARD = "demo/session-card.png"
 

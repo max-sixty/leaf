@@ -2,7 +2,8 @@
 
 Presentation findings here are advice for whoever writes the widget. Output contract
 violations are errors, shared with `page check --render`: a page cannot rely on invalid
-data, and the finding names the producer whose author must fix it.
+data, and the finding names the producer whose author must fix it. A press that throws
+is an error too (`press-threw`).
 
 The report renders the package's worked examples (`example`) under the layer the
 package appears in (`layer.package_layer_inputs`), and reads only the tags the
@@ -11,8 +12,8 @@ so an example that points at another's element finds it, and a page costs one re
 however many examples it holds; the next page starts where an example's ids would
 repeat one already on the page. Each page is read
 twice, once as a column document and once in the pane of a full-height workspace (`WRAPPERS`), since a widget meets both and
-what holds its height or its width differs between them; a finding names which one it
-was read in (`layout`). A page is rendered as authored, without `page check`:
+what holds its height or its width differs between them; a finding of its layout names
+which one it was read in (`layout`). A page is rendered as authored, without `page check`:
 an example may point at data or an element a package cannot carry, and what the report
 reads is the widget, not the page. A package carries no media either, so a blank
 image stands in for each one an example names.
@@ -27,8 +28,21 @@ tag in its values:
   "The page holds still under the user's aim"). A box that needs a scroll of its own says so with
   `--lf-holds-height: 1`, as a bounded block does. Its reading is `heldScrollers` in
   `render-checks/widgets.js`, which names a box that scrolls vertically now, or that
-  asks to and overflows once a tall block is added to it. It writes the page, so it is
-  taken last on the page.
+  asks to and overflows once a tall block is added to it. It writes the page and puts
+  it back, so it is taken after the readings that only read.
+- `press-threw`: pressing one of the widget's controls made the runtime report a
+  failure, such as a handler that throws, which fails the check as a report at first
+  paint does (`page_code.py`). The pass (`_presses`) presses each control the widget
+  offers (`nextPress` in `render-checks/widgets.js`), typing made-up words into a
+  field, and finds each next control on the page as the last press left it, since a
+  press can change what the next finds, as a confirm that replaces its buttons does.
+  Each press's event is refused here, and a press that would take the page elsewhere
+  is held (`scheme.answer_presses`), so the page changes only as far as the widget
+  changes itself: a control that only the server's reading of a press would draw is
+  not reached, and neither is a sequence the author has in mind, such as a press,
+  Undo, then an answer. A press runs the widget's own code, the same in either Layout,
+  so the pass runs on the column page alone, after the other readings, since it
+  changes the page.
 - `shows-context-keys`: a command that declares context keys, the aliases a widget
   offers for pressing a control from elsewhere, also declares a `bindingBadge`, so the
   page shows the key it adds (`../../../../skills/leaf/references/extending-leaf.md`, "Commands and
@@ -45,8 +59,9 @@ from pathlib import Path
 from leaf.base.findings import Finding, element_at
 from leaf.base.schema import DIR_FILES, MEDIA_DIR
 from leaf.pages.page_snapshot import capture_page_snapshot
+from leaf.pages.render_gate.page_code import PageCode
 from leaf.pages.render_gate.preview import preview_server
-from leaf.pages.render_gate.scheme import answer_reports, collect_page_errors, served
+from leaf.pages.render_gate.scheme import answer_presses, collect_page_errors, served
 from leaf.pages.vendoring import start_throwaway_page
 from leaf.source.capture_refusals import ArtifactError
 from leaf.source.data_contracts import output_findings
@@ -64,6 +79,7 @@ from leaf.source.render_checks import (
     observe_output_documents,
     open_render_page,
     output_values,
+    rendered,
     wait_for_probe,
     wait_until_ready,
 )
@@ -162,17 +178,19 @@ def _blank_image(suffix: str) -> bytes:
 
 
 def _readings(
-    browser, url: str, tags: list[str]
-) -> tuple[list[dict], list[dict], list[dict]]:
-    """Unshown keys, held scrollers and published outputs."""
+    browser, url: str, tags: list[str], *, press: bool
+) -> tuple[list[dict], list[dict], list[dict], list[dict]]:
+    """Unshown keys, held scrollers, published outputs, and where `press` asks, the
+    presses that threw (`_presses`)."""
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
     page = open_render_page(browser, viewport=RENDER_VIEWPORT)
     install_driver(page)
     errors = []
     collect_page_errors(page, errors)
-    # Runtime reports already reach the console; an example's preview writes no log.
-    answer_reports(page)
+    # The runtime's reports, which a failed press adds to; an example's preview writes
+    # no log.
+    code = PageCode(page)
     try:
         observe_output_documents(page)
         page.goto(asked_again(url))
@@ -184,7 +202,9 @@ def _readings(
             raise UnreadablePage("; ".join(found.said for found in errors))
         unshown = evaluate_probe(page, "unshownContextKeys", tags)
         held = evaluate_probe(page, "heldScrollers", tags)
-        return unshown, held, output_values(page)
+        # Taken before the presses, which publish outputs of their own.
+        outputs = list(output_values(page))
+        return unshown, held, outputs, _presses(page, tags, code) if press else []
     except (PlaywrightTimeout, TimeoutError) as error:
         # The page never answered a wait. The wait's error names what never arrived,
         # and the errors the page reported say why, as in the render gate's
@@ -194,6 +214,34 @@ def _readings(
         ) from error
     finally:
         close_render_page(page)
+
+
+def _presses(page, tags: list[str], code: PageCode) -> list[dict]:
+    """Press each control the widgets of `tags` offer, one at a time as `nextPress`
+    finds it on the page as it now stands, and return each press the runtime reported
+    a failure during, with the report's words as `text`.
+
+    A press is a click at the control's centre, then for a field, its made-up words
+    and Enter. Before the next press is chosen, the page has drawn what the press
+    asked for, and the runtime has had its answer to any event the press sent."""
+    answer_presses(page)
+    threw = []
+    pressed = []
+    while (control := evaluate_probe(page, "nextPress", tags, pressed)) is not None:
+        pressed.append([control["owner"], control["name"]])
+        heard = len(code.reports)
+        page.mouse.click(control["x"], control["y"])
+        if control["words"] is not None:
+            page.keyboard.type(control["words"])
+            page.keyboard.press("Enter")
+        rendered(page)
+        wait_for_probe(page, "sendsAcked")
+        rendered(page)
+        threw += [
+            {**control, "text": report.values["text"]}
+            for report in code.reports[heard:]
+        ]
+    return threw
 
 
 def served_examples(package: Path, pages):
@@ -237,11 +285,13 @@ def _page_findings(
     pages: list[tuple[str, SourceDocument]],
     tags: list[str],
 ) -> list[Finding]:
-    """`shows-context-keys` and `grows-with-content` over each page of examples
-    (`served_examples`)."""
+    """`shows-context-keys`, `grows-with-content` and `press-threw` over each page of
+    examples (`served_examples`)."""
     findings = []
     for layout, url, artifact in served_examples(package, pages):
-        unshown, held, outputs = _readings(browser, url, tags)
+        unshown, held, outputs, threw = _readings(
+            browser, url, tags, press=layout == "column"
+        )
         findings += output_findings(
             outputs,
             artifact.registry,
@@ -269,7 +319,31 @@ def _page_findings(
             )
             for box in held
         ]
+        findings += [
+            _finding(
+                "press-threw",
+                press["tag"],
+                press["id"],
+                control=press["name"],
+                text=press["text"],
+            )
+            for press in threw
+        ]
     return findings
+
+
+def worked_examples(
+    package: Path,
+) -> tuple[list[str], list[tuple[str, SourceDocument]]]:
+    """The widget tags `package` declares (`own_tags`), and the pages of their worked
+    examples under the layer the package appears in (`example_pages`), each with its
+    Layout's name."""
+    tags = own_tags(package)
+    composition = compose_layer(checked_layer_inputs(package_layer_inputs(package)))
+    return tags, [
+        (layout, SourceDocument(html))
+        for layout, html in example_pages(composition.vocabulary.registry, tags)
+    ]
 
 
 def widget_findings(browser, package: Path) -> list[Finding]:
@@ -278,13 +352,7 @@ def widget_findings(browser, package: Path) -> list[Finding]:
     Raises `UnreadablePage` where a page of its examples cannot be drawn, which leaves
     nothing to read."""
     package = package.resolve()
-    tags = own_tags(package)
-    roots = checked_layer_inputs(package_layer_inputs(package))
-    composition = compose_layer(roots)
-    pages = [
-        (layout, SourceDocument(html))
-        for layout, html in example_pages(composition.vocabulary.registry, tags)
-    ]
+    tags, pages = worked_examples(package)
     shown = {record["tag"] for _, page in pages for record in page.lf_elements}
     findings = [_finding("example", tag) for tag in tags if tag not in shown]
     if pages:

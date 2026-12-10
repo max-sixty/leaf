@@ -4,8 +4,8 @@
    (controls.css). Its trigger stands with the message's other controls at its head.
 
    The view of a thread's messages draws both (transcript.js), the strip with
-   `reactionStrip` and the trigger with `reactionTrigger`, from the reply's row
-   (messages.js, `MessageHandle.present`), and hears a reaction pressed as the message
+   `reactionStrip` and the trigger with `reactionTrigger`, from the reply's reading
+   (messages.js, `messageReading`), and hears a reaction pressed as the message
    `picked` makes. The list's opening and closing belong to the reaction controller
    (annotations/reactions.js), which the strip's Mount registers the strip and its trigger
    with (`ReactionList`): the view writes `popover` as an attribute and leaves the list's
@@ -21,9 +21,9 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
-import { strictRef } from "../../lib/effect-helpers.js";
+import { callbackRef } from "../../lib/effect-helpers.js";
 import type { createThreadActions } from "./actions.js";
-import type { MessageRow } from "./messages.js";
+import type { MessageReading } from "./messages.js";
 
 export type ReactionCommands = {
   registerSurface: (
@@ -33,11 +33,7 @@ export type ReactionCommands = {
   actions: Pick<ReturnType<typeof createThreadActions>, "setReaction">;
   pressed?: () => void;
 };
-type StripReading = NonNullable<MessageRow["reactions"]>;
-
-// The controller's callbacks, compared as themselves (`Equivalence.strictEqual`).
-const Callback = <T extends (...args: never[]) => unknown>() =>
-  strictRef<T>((value): value is T => typeof value === "function");
+type StripReading = NonNullable<MessageReading["reactions"]>;
 
 // The strip registers with the reaction controller once its draw has committed, with its
 // list and the trigger its message's head drew (`TriggerRef`, by the list's id), and
@@ -53,8 +49,8 @@ const ReactionList = Mount.make(
   {
     args: {
       palette: Schema.String,
-      register: Callback<ReactionCommands["registerSurface"]>(),
-      pressed: Schema.NullOr(Callback<() => void>()),
+      register: callbackRef<ReactionCommands["registerSurface"]>(),
+      pressed: Schema.NullOr(callbackRef<() => void>()),
     },
   },
   (strip: HTMLElement, args, changes) =>

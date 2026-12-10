@@ -41,15 +41,19 @@ const SLOP = 3;
 
 export function surfaceGrip({
   surface,
+  grip: providedGrip,
   bounds,
   dropped,
 }
 
 
 
+
  ) {
-  const grip = el("div", "lf-ui lf-surface-grip");
-  grip.lfPreview = () => ({ name: "Drag to move" });
+  const grip = providedGrip ?? el("div", "lf-ui lf-surface-grip");
+  if (!providedGrip) grip.lfPreview = () => ({ name: "Drag to move" });
+  const listeners = new AbortController();
+  const { signal } = listeners;
   let held               = null;
   let offset = { x: 0, y: 0 };
   const placed = () => {
@@ -98,31 +102,41 @@ export function surfaceGrip({
     follow(carry);
     carry.frame = nextAnimation(() => frame(carry));
   };
-  grip.addEventListener("pointerdown", (event              ) => {
-    if (held || !event.isPrimary || event.button !== 0) return;
-    event.preventDefault();
-    grip.setPointerCapture(event.pointerId);
-    held = {
-      pointerId: event.pointerId,
-      start: { x: event.clientX, y: event.clientY },
-      travel: { x: 0, y: 0 },
-      box: surface.getBoundingClientRect(),
-      moved: false,
-      frame: 0,
-    };
-    surface.toggleAttribute("data-lf-carried", true);
-    const carry = held;
-    carry.frame = nextAnimation(() => frame(carry));
-  });
-  grip.addEventListener("pointermove", (event              ) => {
-    if (held?.pointerId !== event.pointerId) return;
-    held.travel = {
-      x: event.clientX - held.start.x,
-      y: event.clientY - held.start.y,
-    };
-  });
+  grip.addEventListener(
+    "pointerdown",
+    (event              ) => {
+      if (held || !event.isPrimary || event.button !== 0) return;
+      event.preventDefault();
+      grip.setPointerCapture(event.pointerId);
+      held = {
+        pointerId: event.pointerId,
+        start: { x: event.clientX, y: event.clientY },
+        travel: { x: 0, y: 0 },
+        box: surface.getBoundingClientRect(),
+        moved: false,
+        frame: 0,
+      };
+      surface.toggleAttribute("data-lf-carried", true);
+      const carry = held;
+      carry.frame = nextAnimation(() => frame(carry));
+    },
+    { signal },
+  );
+  grip.addEventListener(
+    "pointermove",
+    (event              ) => {
+      if (held?.pointerId !== event.pointerId) return;
+      held.travel = {
+        x: event.clientX - held.start.x,
+        y: event.clientY - held.start.y,
+      };
+    },
+    { signal },
+  );
   // Pressing the grip is not an outside press on the page's open composer.
-  grip.addEventListener("mousedown", (event            ) => event.stopPropagation());
+  grip.addEventListener("mousedown", (event            ) => event.stopPropagation(), {
+    signal,
+  });
   const finish = (event              ) => {
     if (held?.pointerId !== event.pointerId) return;
     // The pointer's last travel may not have had its frame yet.
@@ -134,8 +148,16 @@ export function surfaceGrip({
     if (!moved || event.type !== "pointerup") placed();
     dropped(moved && event.type === "pointerup" ? box : null);
   };
-  grip.addEventListener("pointerup", finish);
-  grip.addEventListener("pointercancel", finish);
-  grip.addEventListener("lostpointercapture", finish);
-  return { grip, placed };
+  grip.addEventListener("pointerup", finish, { signal });
+  grip.addEventListener("pointercancel", finish, { signal });
+  grip.addEventListener("lostpointercapture", finish, { signal });
+  const stop = () => {
+    listeners.abort();
+    if (held) {
+      cancelAnimation(held.frame);
+      held = null;
+    }
+    placed();
+  };
+  return { grip, placed, stop };
 }

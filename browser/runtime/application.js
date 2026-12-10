@@ -7,8 +7,8 @@
    and the public widget facade reach the mounted application through host/mounted.js.
 
    TODO(2026-12-06): Consolidate `mountChrome` roots and chrome custom elements
-   (`LeafText`, `MarginClusterView`) into one chrome root, and retire
-   `AtomRead`, `state/kept.ts`, `regionPresenter`, `dom/focus.ts`, `dom/keyboard/`,
+   (`LeafText`) into one chrome root, and retire
+   `AtomRead`, `state/kept.ts`, `documentStage`, `dom/focus.ts`, `dom/keyboard/`,
    and `records/thread/anchor-placement.ts`'s settle-on-read. */
 import { documentRuntime } from "./base/effect-runtime.js";
 import { createStateAtom, readAtom,               } from "./base/state-atom.js";
@@ -16,11 +16,8 @@ import { annotationMode, offlineInteractive, runtimeAtoms } from "./state/contex
 import {
   applicationState,
   setPresentationFailureReporter,
-  whenApplicationRegionsPresented,
-  whenWidgetsPresented,
   presentDocument,
-  pageClaimedAtom,
-  regionPresenter,
+  documentStage,
 } from "./state/semantic-state.js";
 import { announce } from "./transport/notifications.js";
 import { hasObligationSource } from "./state/obligations/source.js";
@@ -43,7 +40,6 @@ import { createThreadPresentation } from "./records/thread/presentation.js";
 import { createThreadDestinations } from "./records/thread/destination.js";
 import { createThreadActions } from "./records/thread/actions.js";
 import { createReadTracking } from "./records/thread/read.js";
-import { renderMarginThread, surfaceContext } from "./records/thread/inline.js";
 import { showHeld } from "./records/thread/held-news.js";
 import {
   composeThread as openThreadComposer,
@@ -188,44 +184,6 @@ function createApplication({
   const openPageThread
 
                       = (...args) => threadDestinations.openPageThread(...args);
-
-  // Retire the entries the ledger's lifecycle says wait only for release, once every
-  // region that draws them has committed the reading that no longer does.
-  const releasePending = async () => {
-    const candidates = ledger.releasable();
-    if (!candidates.length) return false;
-    const attempts = new Set(candidates.map((entry) => entry.event.attempt));
-    const stillCurrent = () =>
-      ledger.releasable().some((entry) => attempts.has(entry.event.attempt));
-    await Promise.all([
-      whenWidgetsPresented([
-        ...new Set(
-          candidates.flatMap((entry) =>
-            entry.event.kind === "action" ? [entry.event.widget] : [],
-          ),
-        ),
-      ]),
-      whenApplicationRegionsPresented(
-        ["projection:chrome", "thread", "obligations"],
-        stillCurrent,
-      ),
-    ]);
-    // Waiting can cross a newer publication. Retire only the candidates selected
-    // before the wait and only if their semantic settlement still permits release.
-    const released = ledger
-      .releasable()
-      .filter((entry) => attempts.has(entry.event.attempt));
-    // Widget updates and the thread, projection, and obligation owners have now committed
-    // this surviving semantic reading; removing an accounted record is a semantic no-op,
-    // and a key whose liveness read the record hears it leave through its own reading.
-    if (!released.length) return false;
-    ledger.release(released);
-    return true;
-  };
-
-  const releasePendingSafely = (context        ) => {
-    void releasePending().catch((error) => reportCarried(error, context));
-  };
 
   // The document-wide pass. Every presenter claims its region now and paints the current
   // semantic root on the pass that follows, in the order state/semantic-state.js declares, so
@@ -552,19 +510,12 @@ function createApplication({
   const inlineContributions = createInlineContributions(annotations);
   createMarginBars(annotations);
   // What the margin draws from of Leaf's, read through `get` (semantic-state.js,
-  // `regionPresenter`): what the inventory collects from
+  // `documentStage`): what the inventory collects from
   // (features/annotation-inventory.js, `inventoryReading`), where what the thread pass
-  // decides about each thread reaches it; the context a card's thread draws by
-  // (records/thread/inline.js, `surfaceContext`); the page's claim, which a thread's
-  // heading reads while its title is on its way (records/thread/messages.js,
-  // `threadHeadingWords`); and the settlements, which take words, and the room round
-  // them, off the page. A draw reads each as it stands, as the reading does. The marks
-  // the projection's chrome paints it reads from their nodes, once that region has
-  // committed (`DOCUMENT_STAGES`).
+  // decides about each thread reaches it; and the settlements, which take words, and the
+  // room round them, off the page. A draw reads each as it stands, as the reading does.
   const annotationReading = (get          ) => ({
     ...inventoryReading(get),
-    ...surfaceContext(get),
-    pageClaimed: get(pageClaimedAtom),
     settled: settlementsWith(get),
   });
 
@@ -582,19 +533,23 @@ function createApplication({
   // The margin's annotations, which the margin's own geometry also redraws directly,
   // at once, from the reading as it stands, since what it puts the user on next must
   // stand when the call returns. `refresh()` redraws them once they have been drawn. A
-  // contribution's change draws through the presenter instead (below).
+  // contribution's change draws through the presenter instead (below). The inventory is
+  // collected with or without the overlay, since Page Map, the bars and inline
+  // contributions read it on a page that draws its own annotations too.
   let annotationsDrawn = false;
   const paintAnnotations = (reading                   ) => {
     annotationsDrawn = true;
-    if (!onPaper.matches) overlay?.paint(refreshAnnotationInventory(reading));
+    if (onPaper.matches) return;
+    const entries = refreshAnnotationInventory(reading);
+    overlay?.paint(entries);
   };
   const renderAnnotations = () => paintAnnotations(annotationReading(readAtom));
   renderAnnotations.refresh = () => {
     if (annotationsDrawn) renderAnnotations();
   };
-  let marginPresentation                                            = null;
+  let marginPresentation                                          = null;
   const mountAnnotations = () => {
-    const presentation = regionPresenter({
+    const presentation = documentStage({
       region: "annotations",
       reading: annotationReading,
       paint: paintAnnotations,
@@ -629,18 +584,7 @@ function createApplication({
     leavePageMap: (...args) => pageMapDialog.leavePageMap(...args),
     openPageMap: (...args) => pageMapDialog.openPageMap(...args),
     pageMapDialogContains: (...args) => pageMapDialog.pageMapDialogContains(...args),
-    // A card draws its thread in the margin's paint, or as a gesture opens it, in the
-    // context the margin's reading follows (`annotationReading`), so a change to it
-    // draws the card again. The news it holds shows as the margin draws it again.
-    renderMarginThread: (host, thread, outlets) =>
-      renderMarginThread(
-        host,
-        thread,
-        surfaceContext(readAtom),
-        inlineView,
-        outlets,
-        () => marginPresentation?.present() ?? Promise.resolve(),
-      ),
+    threadCommands: inlineView,
     marksFor: (id) => anchorPaint.marksFor(id),
     openInPanel: (id) => floatingPanel.openThread(id),
   });
@@ -685,14 +629,9 @@ function createApplication({
     read,
     onPrimaryChange: threadDestinations.cancelOpen,
   });
-  const accountPending = (events                                      ) => {
-    ledger.present(events);
-    releasePendingSafely("receipt presentation");
-  };
-
   const installedState = createStateApplication({
     prepareActivation: (state) => version.prepareActivation(state),
-    accountPending,
+    accountPending: ledger.present,
   });
 
   stateApplication = installedState;
@@ -717,26 +656,22 @@ function createApplication({
         await receiveState(state).catch((error) =>
           reportCarried(error, "state in refused event response"),
         );
-      let dependents                                   = [];
-      await installedState.runSerialized(async () => {
-        dependents = ledger.refuse(entry);
-        const prepared = invalidateDom();
-        releasePendingSafely("rejected event presentation");
-        await prepared;
+      return installedState.runSerialized(async () => {
+        const dependents = ledger.refuse(entry);
+        await invalidateDom().finally(() =>
+          applicationState.markDrawn([
+            entry.event.attempt,
+            ...dependents.map(({ attempt }) => attempt),
+          ]),
+        );
+        return dependents;
       });
-      return dependents;
     },
     settlementChanged: (entry, accepted) => {
-      if (accepted) {
-        // A poll can present the attempt before its POST answers. Retry after
-        // ledger.accept; release itself waits for every owning presentation region
-        // before undo and other semantic readers may observe the entry leave.
-        releasePendingSafely("accepted event reconciliation");
-        // In that ordering a gesture that is not an action leaves on accept rather
-        // than with the reading that logged it, so this edge claims the document pass
-        // that draws the page without it.
-        if (!applicationState.entry(entry.event.attempt)) invalidateDom();
-      }
+      // A reading can log the attempt before its POST answers. In that ordering the
+      // gesture leaves on accept rather than with the reading that logged it, so this
+      // edge claims the document pass that draws the page without it.
+      if (accepted && !applicationState.entry(entry.event.attempt)) invalidateDom();
     },
   });
 

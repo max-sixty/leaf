@@ -84,12 +84,12 @@ Practices pattern. Read, and probed in Chromium, on 2026-11-12.
 
 ## Effect UI Kit
 
-`effect/ui/kit` (shipped in `effect` 4.2.0, MIT, already vendored in
+`effect/ui/kit` (shipped in `effect`, MIT, already vendored in
 `browser/vendor/effect-ui.js`) provides 55 headless Effect UI components (ARIA wiring,
 roving focus, pointer drag, dismissal, floating positioning, virtualization). Read,
 audited against Leaf's browser runtime and bundled packages, and bundle-measured on
-2026-12-02 (`esbuild --bundle --format=esm --minify --conditions=production` over the
-702.2 KB raw / 236.3 KB gzip `effect-ui.js` base).
+2026-12-02 against `effect` 4.2.0 (`esbuild --bundle --format=esm --minify
+--conditions=production` over the 702.2 KB raw / 236.3 KB gzip `effect-ui.js` base).
 
 - **Adopted.** Leaf adopted `RadioGroup` (+8.3 KB raw / +2.8 KB gzip standalone) in
   `browser/runtime/lib/controls.ts` across `lf-shot`, `lf-dial`, `lf-trace` and
@@ -108,7 +108,7 @@ audited against Leaf's browser runtime and bundled packages, and bundle-measured
     `Tooltip + PreviewCard` +15.0 KB, `Dismissal` +1.5 KB, `Positioning` +6.8 KB gzip):
     Leaf's modals, menus and hints use native `<dialog>`, `popover="auto"`,
     `popover="hint"`, CSS `anchor()`, Leaf's `browser/runtime/dom/keyboard/` register
-    and layer stack (`keyboard/layer-stack.ts`), and its focus owner
+    and layer stack (`dom/layer-stack.ts`), and its focus owner
     (`dom/focus.ts`, `focus-holds.ts`, `focus-paint.ts`). Kit overlays register direct
     `window` `keydown` / `Escape` listeners and call raw `element.focus()`, bypassing
     Leaf's focus policy and keyboard register (and pulling in `Positioning` duplicates
@@ -116,7 +116,7 @@ audited against Leaf's browser runtime and bundled packages, and bundle-measured
   - **Disclosures & tabs** (`Collapsible + Accordion` +3.5 KB, `Tabs` +4.8 KB gzip):
     native `<details>`/`<summary>` already handles disclosures; `lf-tabs` owns
     light-DOM `lf-tab` slot composition, keyboard-register scope integration and
-    scroll-position persistence (`rove` in `browser/runtime/lib/roving.ts`).
+    scroll-position persistence.
   - **Kanban drag** (`SortableList` +3.0 KB gzip): uses HTML5 `draggable`, which
     conflicts with Firefox text-selection drags inside cards, and targets single-list
     reordering rather than `lf-board`'s cross-column move + keyboard grab mode.
@@ -124,8 +124,8 @@ audited against Leaf's browser runtime and bundled packages, and bundle-measured
     rather than `lf-deck`'s pointer+touch card stack with commit/spring/undo semantics.
   - **Virtualization & future widgets** (`VirtualList` +8.1 KB, `Combobox` +22.1 KB,
     `Select` +18.5 KB, `ToggleGroup + Toolbar` +3.2 KB, `FileDrop` +1.1 KB gzip; all 55
-    modules together +136.1 KB gzip): not needed by current surfaces (`lf-activity` and
-    `lf-log` are small lists; `lf-trace` filters inline). Worth revisiting if a new
+    modules together +136.1 KB gzip): not needed by current surfaces (`lf-activity` is a
+    small list; `lf-trace` filters inline). Worth revisiting if a new
     package needs a large virtualized list, searchable combobox or custom multi-select
     without re-introducing a second UI runtime — provided focus and Escape still route
     through Leaf's `Html.Host` and keyboard register.

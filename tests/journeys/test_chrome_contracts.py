@@ -297,15 +297,25 @@ def test_shift_enter_and_tab_keep_a_draft_in_the_containers_the_message_will_hol
             rendered(page)
             assert field.evaluate(bullets) == ["lf-md-disc", "lf-md-circle"], erase
         expect(field).to_have_js_property("value", "- one\n  - ")
-        # Outside a list item the press leaves the field as before, and so does Shift+Tab
-        # with no item to take out, so a draft that is all list still lets focus out.
-        for typed, key in (("plain", "Tab"), ("- one", "Shift+Tab")):
+        # Outside a list or quote, Tab and Shift+Tab leave a comment field as before.
+        for typed, key in (("plain", "Tab"), ("plain", "Shift+Tab")):
             field.focus()
             page.keyboard.press("ControlOrMeta+a")
             page.keyboard.type(typed)
             page.keyboard.press(key)
             expect(field).not_to_be_focused()
             expect(field).to_have_js_property("value", typed)
+        # At depth 1 in a list, Shift+Tab un-bullets first and leaves focus on the next
+        # press once the line is plain text, so an all-list comment still lets focus out.
+        field.focus()
+        page.keyboard.press("ControlOrMeta+a")
+        page.keyboard.type("- one")
+        page.keyboard.press("Shift+Tab")
+        expect(field).to_be_focused()
+        expect(field).to_have_js_property("value", "one")
+        page.keyboard.press("Shift+Tab")
+        expect(field).not_to_be_focused()
+        expect(field).to_have_js_property("value", "one")
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

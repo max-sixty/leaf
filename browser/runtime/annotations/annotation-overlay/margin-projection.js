@@ -65,6 +65,14 @@
    gestures request that same pass. Mount binds the overlay's mechanical lifecycle. */
 
 import { createThreadPreview } from "./thread-preview.js";
+import {
+  decideCardTransition,
+  findThreadEntry,
+  pickThreadEntryForTarget,
+
+
+
+} from "./margin-place.js";
 import { clusterMarginEntries, createMarginRoving } from "./margin-roving.js";
 import { onPageModeEnter } from "../../dom/page-modes.js";
 import { windowHoldsCard } from "../../readings/content-layout.js";
@@ -161,12 +169,12 @@ import { annotationsHidden, annotationsHiddenAtom } from "../annotation-layer.js
 import { repaint } from "../../dom/repaint.js";
 import { chromeRoot, chromeForeground } from "../../base/chrome.js";
 import { arrivalOf, declareSide } from "../../records/current-target.js";
-import { drawnThreadId } from "../../records/thread/selectors.js";
 import { standsIn, visualAt } from "../../readings/anchor-resolution.js";
 import { paintTrace } from "../../readings/target-paint.js";
 import { outlineChange } from "../../features/margin-bars.js";
 
 import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
+import { replyIsEditing } from "../../records/thread/replies.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { draftPreview, threadPreview } from "../../records/thread/messages.js";
 import { draftsAtom } from "../../records/drafts.js";
@@ -174,13 +182,18 @@ import {
   carryingThreadPlace,
   currentLocationThreadId,
 } from "../../records/thread/focus.js";
-import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
+import {
+  createStateAtom,
+  invalidate,
+  invalidation,
+  readAtom,
+
+} from "../../base/state-atom.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { Atom } from "/vendor/effect-ui.js";
 
 import { claimedThreadsAtom } from "../../records/thread/surfaces.js";
 import { scrollThreadIntoView } from "../../records/thread/reply-landing.js";
-import { releaseReplies } from "../../records/thread/replies.js";
 
 import { createMarginClusterViews } from "./margin-cluster-view.js";
 import { createWritingBeacon } from "./writing-beacon.js";
@@ -188,7 +201,6 @@ import { createWritingBeacon } from "./writing-beacon.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { inChrome } from "../../base/ui-marks.js";
-
 
 
 
@@ -239,10 +251,13 @@ export function createMarginProjection({
   leavePageMap,
   openPageMap,
   pageMapDialogContains,
-  renderMarginThread,
+  threadCommands,
   marksFor,
   openInPanel,
 }
+
+
+
 
 
 
@@ -262,7 +277,6 @@ export function createMarginProjection({
     sourceItem,
     workflowReceipt,
     threadIdsAt,
-    threadItem: marginThreadItem,
   } = inventory;
   const nav = el("nav", "lf-ui lf-margin-projection");
   // Every live page can gain an anchored comment, including one made entirely of prose.
@@ -279,9 +293,30 @@ export function createMarginProjection({
   );
   nav.append(toolbar);
 
+  const inventoryAtom = createStateAtom                  ([]);
+  const marginDrawn = invalidation();
+  const pageInventory = () => inventoryAtom.peek();
+  const openerControlFor = (
+    entry       ,
+    { accompanies }                          ,
+  ) => {
+    if (accompanies) {
+      const shownControl = shownEntryControl(entry);
+      if (shownControl) return shownControl;
+      const owner = threadMarginEntry(entry);
+      return owner && standsWithheld(owner) ? owner : null;
+    }
+    return threadMarginEntry(entry);
+  };
   const card = createThreadPreview({
     inventory,
-    renderMarginThread,
+    inventoryAtom: inventoryAtom.atom,
+    controlFor: (get, entry, options) => {
+      get(optionsOpen.atom);
+      get(marginDrawn);
+      return openerControlFor(entry, options);
+    },
+    threadCommands,
     openPageThread,
     openInPanel,
     onClose: closedPreview,
@@ -294,7 +329,6 @@ export function createMarginProjection({
   const readingMarginEntries                           = new Map();
   const hosts                    = new Map();
   let optionsOrdinal = 0;
-  let pageInventory                   = [];
   // What each cluster was last drawn from: its entry, the same object while nothing in
   // it changes (features/annotation-inventory.js, `keptEntry`), and what else its projection and
   // its controls' words read. A cluster is drawn again only where one of them changed.
@@ -370,7 +404,7 @@ export function createMarginProjection({
   let transferThreadFocus = false;
   const forcedInlineOptionsKey = (get          ) => {
     const selected = card.selection(get);
-    return selected?.disclosed ? selected.entry.key : null;
+    return selected?.intent.disclosed ? selected.entry.key : null;
   };
   // Whether an entry's pin stands folded is the layout's answer (`standsFolded`); the
   // gesture that opens any options opens a folded one.
@@ -401,11 +435,6 @@ export function createMarginProjection({
   );
   const openKey = () => optionsOpen.peek().key;
   const openOwner = () => optionsOpen.peek().owner;
-  // The entry each cluster hangs from, by its key, as the last render drew them, which
-  // Escape's steps over the margin read through `get` (`optionsRung`, `keyboardRung`).
-  const drawnEntries = createStateAtom                            (new Map(), {
-    equals: (a, b) => a.size === b.size && [...a].every(([key, e]) => b.get(key) === e),
-  });
   let hoveredHost                 = null;
   // The control under the pointer in that cluster.
   let hoveredControl                 = null;
@@ -447,7 +476,7 @@ export function createMarginProjection({
   function syncReadingRelation(control         , choice                           ) {
     if (choice?.kind === "comment") {
       keeps(control, "aria-controls", preview.id);
-      keeps(control, "aria-expanded", card.selection(readAtom)?.control === control);
+      keeps(control, "aria-expanded", card.opener(readAtom) === control);
       return;
     }
     const disclosed =
@@ -586,7 +615,7 @@ export function createMarginProjection({
     const nextKey = open ? (entry?.key ?? null) : null;
     const nextOwner = open ? owner : null;
     if (previousKey === nextKey && openOwner() === nextOwner) return;
-    if (card.selection(readAtom)?.entry && !preservePreview) closePreview();
+    if (card.isOpen() && !preservePreview) closePreview();
     optionsOpen.set({ key: nextKey, owner: nextOwner });
     const paint = () => {
       // Folding is closing a layer (dom/focus-layers.js, `closeLayer`): the refresh moves no one, and
@@ -645,7 +674,7 @@ export function createMarginProjection({
     if (!entry || !entryHasMarginHost(entry)) return null;
     // A preview can own this entry's disclosure. Closing it may retire that fold,
     // so read the state to restore only after the preview has let it go.
-    if (card.selection(readAtom)?.entry) closePreview();
+    if (card.isOpen()) closePreview();
     const alreadyOpen = openKey() === entry.key;
     const previousOwner = alreadyOpen ? openOwner() : null;
     setOptionsOpen(entry, true, { owner });
@@ -661,7 +690,9 @@ export function createMarginProjection({
   }
 
   function visibleMarginEntries() {
-    return pageInventory.flatMap((entry) => clusterMarginEntries(hosts.get(entry.key)));
+    return pageInventory().flatMap((entry) =>
+      clusterMarginEntries(hosts.get(entry.key)),
+    );
   }
 
   // A generated reading control has one exact meaning even when its target holds other
@@ -904,7 +935,7 @@ export function createMarginProjection({
     }
   }
 
-  const clusterViews = createMarginClusterViews({
+  const createCluster = createMarginClusterViews({
     activateContribution: activateContributionControl,
     // A contribution's hand-off can land on a row its draw just made, which stays
     // unpainted until layout gives it a place, so such a row is laid out first.
@@ -968,37 +999,34 @@ export function createMarginProjection({
 
   // Whether the window held cards when the margin last rendered (`renderNow`).
   let cardRoom                 = null;
-  function renderNow(inventory                  ) {
-    // Layout reads, so before this render's writes (browser/runtime/AGENTS.md).
+  function renderNow(nextInventory                  ) {
+    // Layout reads and prior-card snapshot before this render removes dead hosts or mutates DOM.
     const room = windowHoldsCard();
     const agent = readAtom(agentAtom);
-    const selected = card.selection(readAtom);
-    // The target the card stands by, read before this render takes away a row it hung
-    // from (`showNextAtTarget`).
-    const selectedTarget = selected
-      ? (hosts.get(selected.entry.key)?.lfTarget ?? null)
+    const prevIntent = card.intent();
+    const prevShown = card.selection(readAtom);
+    const prevOpener = card.opener(readAtom);
+    const prevTarget = prevIntent
+      ? ((prevShown ? targetFor(prevShown.entry) : null) ??
+        hosts.get(prevIntent.entryKey)?.lfTarget ??
+        null)
       : null;
-    const forcedKey = selected?.forced ? selected.entry.key : null;
-    const threadOwnerHeld =
-      transferThreadFocus || focused(readAtom) === selected?.control;
+    const at = focused(readAtom);
+    const prevPosture               = currentLocationIn(readAtom, preview)
+      ? "in-card"
+      : transferThreadFocus || (prevOpener !== null && at === prevOpener)
+        ? "on-opener"
+        : "elsewhere";
+    const prevReplying = card.replying();
+    const carriedByPass = carryingThreadPlace(at);
+    const forcedKey = prevIntent?.forced ? prevIntent.entryKey : null;
     transferThreadFocus = false;
     if (!nav.isConnected) move(chromeRoot, nav, chromeForeground);
-    pageInventory = inventory;
-    // A thread gone from the margin takes the reply being written in it out of the card,
-    // open or closed, to where the thread now stands (records/thread/replies.js): the card can
-    // draw it no more. Before the card closes, so a user writing there goes on in it.
-    card.releaseLeft(
-      new Set(
-        pageInventory.flatMap(
-          (entry) => threadReading(entry)?.items.map((item) => item.id) ?? [],
-        ),
-      ),
-    );
     const liveHosts = new Set(
-      pageInventory.filter(entryHasMarginHost).map((entry) => entry.key),
+      nextInventory.filter(entryHasMarginHost).map((entry) => entry.key),
     );
     const liveReadingKeys = new Set(
-      pageInventory.flatMap((entry) =>
+      nextInventory.flatMap((entry) =>
         readingChoices(entry).map((choice) => readingKey(entry, choice)),
       ),
     );
@@ -1022,8 +1050,8 @@ export function createMarginProjection({
     const toolbarAfter = (order        ) => {
       if (!nextInToolbar) {
         const after                  = [];
-        pageInventory.reduceRight             ((next, entry, at) => {
-          after[at] = next;
+        nextInventory.reduceRight             ((next, entry, atOrder) => {
+          after[atOrder] = next;
           const later = hosts.get(entry.key);
           return later?.parentElement === toolbar ? later : next;
         }, null);
@@ -1036,19 +1064,18 @@ export function createMarginProjection({
     let rank = 0;
     let walked = 0;
     const drawnHosts         = [];
-    pageInventory.forEach((entry, order) => {
+    nextInventory.forEach((entry, order) => {
       if (!entryHasMarginHost(entry)) return;
       let host = hosts.get(entry.key);
       if (host) host.lfEntry = entry;
       if (!host) {
         const optionsId = `lf-margin-options-${++optionsOrdinal}`;
-        const created = clusterViews.createPage(entry, targetFor(entry), optionsId);
+        const created = createCluster(entry, targetFor(entry), optionsId);
         host = created;
-        created.lfEntry = entry;
         created.more.onclick = () => {
-          const open = openKey() !== created.lfEntry.key;
-          setOptionsOpen(created.lfEntry, open, {
-            focusOption: open ? "first" : null,
+          const openNow = openKey() !== created.lfEntry.key;
+          setOptionsOpen(created.lfEntry, openNow, {
+            focusOption: openNow ? "first" : null,
           });
         };
         const takePointerOwnership = (event              ) => {
@@ -1091,7 +1118,6 @@ export function createMarginProjection({
       // Insert in inventory order; the theme keeps the row unpainted and measurable
       // until the layout pass assigns its anchored posture.
       if (!host.isConnected) move(toolbar, host, toolbarAfter(order));
-      host.lfEntry = entry;
       host.lfTarget = targetFor(entry);
       marker.lfEntry = entry;
       const expanded = openKey() === entry.key && (openOwner() ?? true);
@@ -1110,12 +1136,8 @@ export function createMarginProjection({
       drawnHosts.push(host);
       roving.noteRowsChanged();
       const focus = {
-        focusedPrimary: Boolean(
-          host.primary && currentLocationIn(readAtom, host.primary),
-        ),
-        focusedOption: Boolean(
-          host.options && currentLocationIn(readAtom, host.options),
-        ),
+        focusedPrimary: currentLocationIn(readAtom, host.primary),
+        focusedOption: currentLocationIn(readAtom, host.options),
         focusedToggle: focused(readAtom) === more,
         // The entry the user is on, by its contribution's key, across the projection
         // that may replace its control (dom/focus-holds.js, keyed `holdFocus`).
@@ -1133,7 +1155,6 @@ export function createMarginProjection({
       presentCluster(host, marker, more, entry, projection, focus);
     });
     walkLength = walked;
-    drawnEntries.set(new Map([...hosts].map(([key, host]) => [key, host.lfEntry])));
     // Each drawn cluster's marker takes its new face once every row has reconciled, so
     // focus a paint hands to a marker moves after the clusters that read it.
     for (const host of drawnHosts)
@@ -1141,50 +1162,111 @@ export function createMarginProjection({
         suppressed: Boolean(focusedOfferOf(host.lfEntry, openKey(), openOwner())),
         accessibleLabel: spokenName(host),
       });
-    keepsHidden(nav, pageInventory.length === 0);
-    keeps(nav, "aria-label", `Page Map, ${counted(pageInventory.length, "location")}`);
-    const fresh =
-      selected && pageInventory.find((entry) => entry.key === selected.entry.key);
-    const freshChoice = fresh && threadReading(fresh);
-    const kept = freshChoice?.items.some((item) => item.id === selected?.threadItem);
-    if (selected && (kept || !followCardThread(selected))) {
-      if (!fresh || !freshChoice) showNextAtTarget(selectedTarget);
-      else if (!room) yieldPreview();
-      else {
-        const owner = threadMarginEntry(fresh);
-        // A withheld row is not gone: the card withholds itself with its target and
-        // comes back with it (thread-preview.js).
-        const away = owner && standsWithheld(owner);
-        if (
-          owner &&
-          !away &&
-          !selected.accompanies &&
-          !owner.checkVisibility() &&
-          openKey() !== fresh.key &&
-          !hosts.get(fresh.key)?.more.hidden
-        ) {
-          transferThreadFocus = threadOwnerHeld;
-          unfoldOpenThreadOwner(fresh);
-          return;
-        }
-        if (!owner || (!away && !owner.checkVisibility() && forcedKey !== fresh.key))
-          closePreview();
-        else {
-          card.refresh(fresh, freshChoice, owner, threadOwnerHeld);
-          for (const host of hosts.values())
-            syncReadingRelation(host.marker, primaryReading(host.lfEntry));
-          for (const reading of readingMarginEntries.values())
-            syncReadingRelation(reading, reading.lfChoice);
-        }
+    keepsHidden(nav, nextInventory.length === 0);
+    keeps(nav, "aria-label", `Page Map, ${counted(nextInventory.length, "location")}`);
+
+    const checkControl = (
+      entry       ,
+      options                                           ,
+    )                                            => {
+      const control = openerControlFor(entry, options);
+      if (options.accompanies) {
+        return {
+          state: control ? "ready" : "unavailable",
+          changed: control !== prevOpener,
+        };
       }
-    }
+      const away = Boolean(control && standsWithheld(control));
+      if (
+        control &&
+        !away &&
+        !control.checkVisibility() &&
+        openKey() !== entry.key &&
+        !hosts.get(entry.key)?.more.hidden
+      )
+        return { state: "needs-unfold", changed: false };
+      if (!control || (!away && !control.checkVisibility() && !options.forced))
+        return { state: "unavailable", changed: false };
+      return { state: "ready", changed: control !== prevOpener };
+    };
+    const liveTarget = prevTarget?.isConnected ? prevTarget : null;
+    let postBatch                      = null;
+    let unfolded = false;
+    // Commit inventory and any card-intent transition in one batch so `shownThreadAtom`
+    // and `MarginCard` never observe a transient `null` across row moves or Resolve.
+    Atom.batch(() => {
+      inventoryAtom.set(nextInventory);
+      invalidate(marginDrawn);
+      if (!prevIntent || card.preparing()) return;
+      const decision = decideCardTransition({
+        prev: prevIntent,
+        posture: prevPosture,
+        carriedByPass,
+        inventory: nextInventory,
+        targetThreadIds: liveTarget ? threadIdsAt(readAtom, liveTarget) : [],
+        claimed: readAtom(claimedThreadsAtom),
+        standing: threadNamed(prevIntent.threadKey, readAtom(threadStateAtom)) ?? null,
+        editing: replyIsEditing(readAtom, prevIntent.threadKey),
+        room,
+        accompaniesOnMove: (entry) => !threadMarginEntry(entry)?.checkVisibility(),
+        controlFor: checkControl,
+      });
+      switch (decision.kind) {
+        case "yield":
+          postBatch = () =>
+            yieldPreview(decision.threadId, {
+              inCard: prevPosture === "in-card",
+              replying: prevReplying,
+            });
+          return;
+        case "close":
+          postBatch = () =>
+            closePreview(
+              decision.landing === "target"
+                ? () => letGo(liveTarget ?? undefined)
+                : () => {},
+            );
+          return;
+        case "unfold":
+          unfolded = true;
+          postBatch = () => {
+            transferThreadFocus = decision.transferOpenerFocus;
+            unfoldOpenThreadOwner(decision.entry);
+          };
+          return;
+        case "stay":
+        case "advance":
+          card.setIntent(
+            decision.intent,
+            decision.kind === "stay"
+              ? {
+                  resetPlacement: decision.resetPlacement,
+                  clearHeightCap: decision.moved,
+                }
+              : undefined,
+          );
+          postBatch = () => {
+            if (decision.moved)
+              retirePreviewDisclosure(prevIntent, decision.intent.entryKey);
+            if (decision.landing === "card") card.focusThread();
+            else if (decision.landing === "opener") {
+              const opener = card.opener(readAtom);
+              if (opener) focusDestination(opener, "return");
+            }
+            previewChanged();
+          };
+          return;
+      }
+    });
+    if (postBatch) (postBatch              )();
+    if (unfolded) return;
     // The room for cards coming back gives the floating panel the threads its going
     // took (`yieldPreview`) back to cards (records/thread/destination.js, `returnToPage`), once
     // this render has drawn the entries they hang from.
     if (room && cardRoom === false) queueMicrotask(() => void returnToPage());
     cardRoom = room;
     refreshHighlight();
-    roving.reconcile(pageInventory.length > 0);
+    roving.reconcile(nextInventory.length > 0);
   }
 
   // One gesture can move the trace's source more than once: a close that clears it and
@@ -1227,7 +1309,7 @@ export function createMarginProjection({
       (selected && (renderedUnder(active, preview) || previewOpen()) && !onTarget
         ? hosts.get(selected.entry.key)
         : null);
-    const entry = pageInventory.find(
+    const entry = pageInventory().find(
       (candidate) => candidate.key === source?.lfEntry?.key,
     );
     // A drawing already marks this target on the page. When every item at the location
@@ -1306,21 +1388,20 @@ export function createMarginProjection({
       (threadsInPanel(readAtom) && !asked)
     )
       return null;
-    const previous = card.selection(readAtom);
+    const previous = card.intent();
     const disclosed =
-      (previous?.disclosed && previous.entry.key === entry.key) ||
+      (previous?.disclosed && previous.entryKey === entry.key) ||
       (forced && !control?.checkVisibility() && openKey() !== entry.key);
     const positioned = card.show({
       entry,
       choice,
-      control,
       threadItem,
       origin,
       accompanies,
       forced,
       disclosed,
       prepare: () => {
-        retirePreviewDisclosure(previous, entry);
+        retirePreviewDisclosure(previous, entry.key);
         if (disclosed && openKey() !== entry.key)
           setOptionsOpen(entry, true, { preservePreview: true });
         else if (forced && !control?.checkVisibility()) renderAnnotations.refresh();
@@ -1349,7 +1430,7 @@ export function createMarginProjection({
   function togglePinned(entry       , choice              , button         ) {
     const id = threadIdOf(choice);
     const selected = card.selection(readAtom);
-    if (selected?.entry.key === entry.key && selected.control === button) {
+    if (selected?.entry.key === entry.key && card.opener(readAtom) === button) {
       closePreview();
       return;
     }
@@ -1380,92 +1461,45 @@ export function createMarginProjection({
   const landOnEntry = layerLanding((button                            ) =>
     handBack(button, ...(button?.lfEntry ? mapControlPlaces(button.lfEntry) : [])),
   );
-  // A card keeps to its thread, not to the row it hangs from. Where a reading takes the
-  // thread out of that row, the card goes after it: to the row it now stands in, as
-  // after a revision rewrote the words it quoted, or, where it stands open outside the
-  // margin, as in a widget's seat, it closes and the thread pass carries the user there
-  // (records/thread/focus.js, `carryingThreadPlace`). Only a thread that has gone, as a
-  // resolved one has, gives its place to another (`showNextAtTarget`). Answers whether
-  // it placed the card. The card is already open, so it goes on under either choice
-  // of where threads open (`showPreview`, `card`). In its new row the thread opens as
-  // any opening does, so a reader who had read back in a long transcript lands where
-  // an opening lands; a card session kept across rows lost the quote a revision adds
-  // under the head line. A user the thread pass is carrying is that pass's to place, so
-  // for them the card only closes: a render can read the thread in a row for a moment
-  // before its widget seats it again, and opening the card there would take them off the
-  // reply they are writing.
-  function followCardThread(selected                               ) {
-    const id = selected.choice.items.find((item) => item.id === selected.threadItem)
-      ?.thread.id;
-    const thread = id ? threadNamed(id, readAtom(threadStateAtom)) : undefined;
-    if (
-      id &&
-      !carryingThreadPlace(focused(readAtom)) &&
-      threadEntry(id) &&
-      openInlineThread(id, { unfold: false, card: true })
-    )
-      return true;
-    if (!thread || thread.resolved) return false;
-    closePreview();
-    return true;
-  }
-  // A card whose thread has gone and left its row empty shows the next thread at its
-  // target: the one `threadEntryAt` picks for a keyboard arrival there, which may stand
-  // on an enclosing target. Within a row, the next thread takes the place of one that
-  // has gone in the same way (thread-preview.js, `buildThreadCard`). A target's rows,
-  // such as one for a quoted phrase and one for the whole paragraph, are one place to
-  // the user (header), so a user in the card stays in it. With no thread left there,
-  // the card closes and lets the user go beside the target, as its Escape does
-  // (`keyboardRung`).
-  function showNextAtTarget(target                ) {
-    const at = target?.isConnected ? target : null;
-    const entry = at && threadEntryAt(at);
-    const choice = entry && threadReading(entry);
-    if (
-      !(choice && openInlineThread(threadIdOf(choice), { unfold: false, card: true }))
-    )
-      closePreview(at ? () => letGo(at) : undefined);
-  }
   function closePreview(land                                        = () => letGo()) {
-    const button = card.selection(readAtom)?.control;
+    const button = card.opener(readAtom);
     const at = focused(readAtom);
     const heldInside = currentLocationIn(readAtom, preview) && !carryingThreadPlace(at);
     closeLayer(() => card.close(), heldInside && (() => land(button)));
   }
-  // A card a window narrowed to phone width gives its thread to where every
-  // route now opens it (`showPreview`), the floating panel, and a user in it goes along:
-  // the reply they are writing, the row itself with its caret and undo history
-  // (records/thread/replies.js, `releaseReplies`), or the thread. A widened window gives it back
-  // (records/thread/destination.js, `returnToPage`).
-  function yieldPreview() {
-    const id = drawnThreadId(card.thread());
-    const inCard = currentLocationIn(readAtom, preview);
-    const replying = card.replying();
+  // Hand the open card's thread to its non-card destination (the floating panel as last
+  // resort) when `decideCardTransition` yields it. A user in the card goes along: a reply
+  // in progress restores its editor state, caret, and undo history on mount
+  // (records/thread/replies.js), or focus lands on the thread itself. Once the page draws
+  // the thread's place again, it returns to a card (records/thread/destination.js,
+  // `returnToPage`).
+  function yieldPreview(
+    threadId        ,
+    { inCard, replying }                                        ,
+  ) {
     const intent = retainUserIntent();
-    releaseReplies(preview);
     closePreview(() => {});
-    if (id)
-      void openPageThread(id, {
-        part: replying ? "reply" : "thread",
-        focus: inCard,
-        travel: false,
-        scroll: false,
-        intent,
-      });
+    void openPageThread(threadId, {
+      part: replying ? "reply" : "thread",
+      focus: inCard,
+      travel: false,
+      scroll: false,
+      intent,
+    });
   }
   function retirePreviewDisclosure(
-    previous                  ,
-    next               = null,
+    previous                   ,
+    nextEntryKey                = null,
   ) {
     if (
       previous?.disclosed &&
-      previous.entry.key !== next?.key &&
-      openKey() === previous.entry.key
+      previous.entryKey !== nextEntryKey &&
+      openKey() === previous.entryKey
     )
       setOptionsOpen(null, false, { preservePreview: true });
   }
-  function closedPreview(selection                  ) {
-    retirePreviewDisclosure(selection);
+  function closedPreview(closed                   ) {
+    retirePreviewDisclosure(closed);
     previewChanged();
   }
 
@@ -1496,7 +1530,7 @@ export function createMarginProjection({
   // A cluster the user unfolded themselves and opened the card from is a level of
   // their own under the card, and the card hands back to it instead (below).
   const unfoldedUnder = () => {
-    const entry = card.selection(readAtom)?.control?.lfEntry;
+    const entry = card.opener(readAtom)?.lfEntry;
     return Boolean(
       entry &&
       openKey() === entry.key &&
@@ -1514,11 +1548,11 @@ export function createMarginProjection({
       : undefined;
   };
   function keyboardRung(get          , { atFocus = true } = {}) {
-    get(drawnEntries.atom);
+    get(inventoryAtom.atom);
     const selected = card.selection(get);
     const active = focused(get);
     const host = closestAcross(active, "[data-lf-margin-for]");
-    const selectedControl = selected?.control;
+    const selectedControl = card.opener(get);
     // A press on the target leaves the card up and the user holding nothing, which
     // is still standing at the card's target: the card is theirs to take down.
     const nowhere = !active || active === document.body;
@@ -1552,7 +1586,7 @@ export function createMarginProjection({
       // included, so its landing is the close's own rather than one for a user inside.
       out: () => {
         const currentLocation = unfoldedUnder();
-        const button = card.selection(readAtom)?.control;
+        const button = card.opener(readAtom);
         const target = besideTarget();
         closeLayer(
           () => closePreview(),
@@ -1576,7 +1610,10 @@ export function createMarginProjection({
   // contract.
   function optionsRung(get          ) {
     const { key } = get(optionsOpen.atom);
-    const entry = key === null ? undefined : get(drawnEntries.atom).get(key);
+    const entry =
+      key === null
+        ? undefined
+        : get(inventoryAtom.atom).find((candidate) => candidate.key === key);
     const host = key === null ? undefined : hosts.get(key);
     if (!entry || !host) return null;
     if (entryEngaged(entry)) return null;
@@ -1655,12 +1692,10 @@ export function createMarginProjection({
   // again on closing; a cluster the page withholds shows no card.
   // A package's reading names its id only within its contribution, so a thread is
   // found among an entry's threads alone.
-  const threadEntry = (id        ) => {
-    const itemId = marginThreadItem(threadNamed(id, readAtom(threadStateAtom)));
-    return pageInventory.find((candidate) =>
-      threadReading(candidate)?.items.some((item) => item.id === itemId),
-    );
-  };
+  const resolvedThreadId = (id        ) =>
+    threadNamed(id, readAtom(threadStateAtom))?.id ?? id;
+  const threadEntry = (id        ) =>
+    findThreadEntry(pageInventory(), resolvedThreadId(id))?.entry;
   const shown = (control                            ) =>
     control?.checkVisibility() ? control : null;
   // The margin control standing for a thread where the margin shows one: the thread's
@@ -1678,22 +1713,19 @@ export function createMarginProjection({
 
       = {},
   ) {
-    const itemId = marginThreadItem(threadNamed(id, readAtom(threadStateAtom)));
-    const entry = threadEntry(id);
-    if (!entry || designModeActive()) return null;
-    const choice = threadReading(entry);
-    if (!choice) return null;
+    const found = findThreadEntry(pageInventory(), resolvedThreadId(id));
+    if (!found || designModeActive()) return null;
+    const { entry, choice, item } = found;
     const marker = unfold ? null : shownEntryControl(entry);
     if (!unfold && !marker && !shown(hosts.get(entry.key))) return null;
     const button = marker ?? threadMarginEntry(entry);
-    const positioned = showPreview(entry, choice, button, itemId, {
+    const positioned = showPreview(entry, choice, button, item.id, {
       origin,
       accompanies: !unfold,
       forced: true,
       card: asked,
     });
-    const thread = card.thread();
-    return thread && positioned && { thread, presented: positioned };
+    return positioned ? { presented: positioned } : null;
   }
 
   // The row's acknowledgment face is read out of the published state projection rather
@@ -1722,7 +1754,7 @@ export function createMarginProjection({
     const selected                   = new Set();
     // A target's own row and each pointed thread's row (groupFor) are all about it.
     for (const selection of selections)
-      for (const entry of pageInventory) {
+      for (const entry of pageInventory()) {
         if (targetFor(entry) !== selection.target) continue;
         const control = readingMarginEntry(entry, selection.kind);
         if (control?.isConnected) selected.add(control);
@@ -1751,12 +1783,7 @@ export function createMarginProjection({
   const entryThread = (node                ) => {
     if (under(node, preview) && previewOpen()) {
       const selected = card.selection(readAtom);
-      const item =
-        selected &&
-        threadReading(selected.entry)?.items.find(
-          (candidate) => candidate.id === selected.threadItem,
-        );
-      if (item) return item.thread.id;
+      if (selected) return selected.threadId;
     }
     const entry = closestAcross(node, ".lf-margin-entry")?.lfEntry;
     const choice = entry && threadReading(entry);
@@ -1768,8 +1795,6 @@ export function createMarginProjection({
     const choice = entry && threadReading(entry);
     return choice ? threadIdOf(choice) : null;
   };
-  const threadIdsOf = (choice              ) =>
-    choice.items.map((item) => item.thread.id);
   // Only a widget's own placement takes the thread's page position. The same card DOM
   // drawn in the margin or by a primary reader leaves that position and its margin
   // preview available.
@@ -1789,23 +1814,13 @@ export function createMarginProjection({
   // or quoting one where it has none. A passage cannot receive focus, so the card's
   // row is what keeps returning to the target from switching which passage it shows.
   // Subject identity comes from the inventory even where a widget owns its seat.
-  const threadEntryAt = (node                ) => {
-    const ids = threadIdsAt(readAtom, node);
-    const here = (entry       ) => {
-      const choice = threadReading(entry);
-      return (
-        choice &&
-        threadIdsOf(choice).some((id) => ids.includes(id)) &&
-        !seatedOnPage(threadIdOf(choice))
-      );
-    };
-    const shown = previewOpen() && card.selection(readAtom)?.entry.key;
-    return (
-      pageInventory.find((entry) => entry.key === shown && here(entry)) ??
-      pageInventory.find(here) ??
-      null
+  const threadEntryAt = (node                ) =>
+    pickThreadEntryForTarget(
+      pageInventory(),
+      threadIdsAt(readAtom, node),
+      previewOpen() ? (card.selection(readAtom)?.entry.key ?? null) : null,
+      seatedOnPage,
     );
-  };
   // A folded cluster opens while the keyboard arrives at its target, as it does when
   // the keyboard arrives on its toggle: what the user is at offers its actions, and
   // an obligation's digits name them. It folds again when they move anywhere else but in the
@@ -1827,7 +1842,7 @@ export function createMarginProjection({
     };
     const place = active && !host && byKeyboard() && arrivalOf(readAtom, active);
     const entry = place
-      ? pageInventory.find(
+      ? pageInventory().find(
           (candidate) =>
             folded(candidate) &&
             canFold(candidate, state) &&
@@ -1951,7 +1966,10 @@ export function createMarginProjection({
       entry: entry.key,
       preview:
         selected && previewOpen() && !card.replying()
-          ? { thread: selected.threadItem, accompanies: selected.accompanies }
+          ? {
+              thread: selected.item.id,
+              accompanies: selected.intent.accompanies,
+            }
           : null,
       // Where the user is in the card, by the key history names it by (records/carry.js).
       focus: under(active, preview)
@@ -1975,15 +1993,25 @@ export function createMarginProjection({
   )                   {
     if (!currentLocation || typeof currentLocation.entry !== "string" || !intent())
       return false;
-    const entry = pageInventory.find(
+    const entries = pageInventory();
+    const entryByKey = entries.find(
       (candidate) => candidate.key === currentLocation.entry,
     );
-    if (!entry) return false;
-    const shown = currentLocation.preview
-      ? restoreCard(entry, currentLocation.preview, currentLocation.focus, intent)
-      : false;
-    if (currentLocation.focus?.kind === "entry") {
-      const focusedEntry = restoreEntryFocus(entry, currentLocation.focus, intent);
+    const previewEntry =
+      (currentLocation.preview
+        ? findThreadEntry(entries, currentLocation.preview.thread)?.entry
+        : undefined) ?? entryByKey;
+    const shown =
+      currentLocation.preview && previewEntry
+        ? restoreCard(
+            previewEntry,
+            currentLocation.preview,
+            currentLocation.focus,
+            intent,
+          )
+        : false;
+    if (currentLocation.focus?.kind === "entry" && entryByKey) {
+      const focusedEntry = restoreEntryFocus(entryByKey, currentLocation.focus, intent);
       await shown;
       return focusedEntry;
     }
@@ -2003,12 +2031,9 @@ export function createMarginProjection({
     // A revision installed in place keeps the card, and its reading, where it still has
     // somewhere to stand.
     const selected = card.selection(readAtom);
-    const kept =
-      selected !== null &&
-      selected.entry.key === entry.key &&
-      selected.threadItem === item.id;
+    const kept = selected !== null && selected.threadId === id;
     if (kept && card.hasPlacement()) return true;
-    if (kept) closePreview();
+    if (kept) closePreview(() => {});
     const inCard = focus?.kind === "preview";
     if (accompanies && !inCard) return Boolean(openInlineThread(id, { unfold: false }));
     // Where the page no longer shows the passage, as when a revision closed a tab or

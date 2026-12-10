@@ -2989,7 +2989,10 @@
   // user's choices, recorded at `answersAtOnce` in `panel/panel-thread-controller.ts`, where an answer
   // the user waits for grows the panel's thread view, and in thread-preview.js's header,
   // where news lifts a margin card's head as it holds its foot or its reply box's top,
-  // or rises beside its subject).
+  // or rises beside its subject). A port whose floating surface switched planes in
+  // the step, as a margin card does when it grows past the window's foot, is judged
+  // net of the switch, which `floating_plane` credits, and by what it declares after
+  // the switch.
   const appendGrowth = (around, animations = []) => {
     if (around.length !== 3) return [];
     const first = around[0].at,
@@ -3022,14 +3025,34 @@
         )
       );
     };
-    // How far `node`'s foot moved down on screen.
-    const drop = (node) =>
-      restingBox(node, last).bottom - restingBox(node, first).bottom;
+    // How far the switch of a floating surface's plane (`floating_plane`) moved the
+    // port and what it holds. A margin card that grew past the window's foot switches
+    // to the window's plane in the same step as it grows on, so its rise and its foot
+    // are judged net of that move, which the plane credit already takes away.
+    let placed = 0,
+      placedOwner = null;
+    const placement = (node) =>
+      placedOwner && ancestryAt(node, last).includes(placedOwner) ? placed : 0;
+    // `node`'s box on screen at `at`, net of its placement.
+    const standing = (node, at) => {
+      const rect = restingBox(node, at);
+      const by = at === last ? placement(node) : 0;
+      return (
+        rect && {
+          left: rect.left,
+          right: rect.right,
+          top: rect.top - by,
+          bottom: rect.bottom - by,
+        }
+      );
+    };
+    // How far `node`'s foot moved down on screen, net of its placement.
+    const drop = (node) => standing(node, last).bottom - standing(node, first).bottom;
     // Whether `node` keeps its sides while its head rises and its foot holds or
-    // grows; how far the head rose, or 0. A rising port's growth bounds the two
-    // together.
+    // grows, net of its placement; how far the head rose, or 0. A rising port's growth
+    // bounds the two together.
     const headRise = (node) => {
-      const rects = around.map(({ at }) => restingBox(node, at));
+      const rects = around.map(({ at }) => standing(node, at));
       if (!rects.every(Boolean)) return 0;
       const rise = rects[0].top - rects[2].top;
       return rise > 1e-3 &&
@@ -3047,6 +3070,8 @@
     };
     return around[0].nodes.flatMap((source) => {
       lift = () => 0;
+      placed = 0;
+      placedOwner = null;
       const readings = around.map(({ at }) => paintAt(source, at));
       if (!readings.every((paint) => paint?.reflow === "append")) return [];
       // A floating container owns its following controls even when it clips
@@ -3058,8 +3083,18 @@
       const port = ancestryAt(source, first).find(
         (owner) => owner !== source && containsAppend(owner, first),
       );
+      // A card that switches to standing on its foot declares that it rises only from
+      // the switch on, so a port the switch moved is read by its declaration after it.
+      if (port && paintAt(port, last)?.rises)
+        for (const term of scrollMotion(port, first, last, animations).terms ?? [])
+          if (term.branch === "floating_plane" && term.axis === "top") {
+            placed += term.amount;
+            placedOwner = term.owner;
+          }
       const rise =
-        port && around.every(({ at }) => paintAt(port, at)?.rises) ? headRise(port) : 0;
+        port && (placed || around.every(({ at }) => paintAt(port, at)?.rises))
+          ? headRise(port)
+          : 0;
       if (rise) {
         const head = restingBox(port, first).top;
         lift = (at) => restingBox(port, at).top - head;
@@ -3183,6 +3218,8 @@
           bottom: prior.bottom,
           by: grown,
           rise,
+          placed: placement(port),
+          placedOwner,
           stand,
           head: restingBox(port, first).top,
         },
@@ -3216,7 +3253,7 @@
     );
     let by = carries.reduce((sum, each) => sum + each.by, 0);
     // A standing port's rise carries all it holds, and what stands above it in its
-    // stand.
+    // stand, as its placement does too.
     const rise = growth
       .filter(
         ({ port, stand, head }) =>
@@ -3224,7 +3261,15 @@
           (ancestry.every((parents) => parents.includes(stand)) &&
             restingBox(node, first).bottom <= head + 1),
       )
-      .reduce((sum, each) => sum + each.rise, 0);
+      .reduce(
+        (sum, each) =>
+          sum +
+          each.rise -
+          (ancestry.every((parents) => parents.includes(each.placedOwner))
+            ? each.placed
+            : 0),
+        0,
+      );
     if (!by && !rise) return false;
     // A following sticky row receives that carry only until its unchanged inset
     // meets the scrollport's padded content edge. Its descendants keep that exact
@@ -3788,7 +3833,7 @@
   };
   const effectProperties = forTask(animationProperties);
   // Reflow belongs to the layout the size animation started in. Its final task may
-  // move the folded box into a closed disclosure before this paint is judged.
+  // reparent or hide the folded box before this paint is judged.
   const inFlow = (element, at) => {
     const style = paintAt(element, at);
     return (

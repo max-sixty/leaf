@@ -43,6 +43,8 @@
      questions onto their unanswered page widget via `also` while keeping independent
      thread widgets separate, regional counts (`lf-tally`, `lf-tabs`, `lf-parts`,
      `lf-deck`, `lf-toc`, and `Navigate`) agree with the panel badge and On Me list.
+     `user` and `places` are among the names threads.ts's header keeps public for a
+     package that draws its own markers.
    A region's reading also says whether its markup asks the user something (`asks`): it
    holds a widget declaring `awaits`, in the page or in a message's markup, whatever the
    inventory says of its obligation. Before the first reading the obligation isn't listed

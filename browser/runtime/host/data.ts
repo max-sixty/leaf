@@ -1,9 +1,10 @@
 /* Accepted external values, producer-atom widget outputs, and their typed readers.
 
    The browser orders data readings by when the server took them, independently of
-   the log sequence. External `source="..."` bindings read accepted snapshots from
-   `applicationState` and hold `data-lf-data-version` until subscribed `Seat` regions
-   commit (`joinDataDelivery`). Cross-widget `reference="..."` bindings read directly
+   the log sequence. External `source="..."` bindings read the snapshot
+   `notifyDataSubscribers()` delivers, not the accepted one in `applicationState`, and
+   hold `data-lf-data-version` until subscribed `Seat` regions commit
+   (`joinDataDelivery`). Cross-widget `reference="..."` bindings read directly
    from `Output(scopedId)` atoms (`state/widget-output.ts`), message-local first and
    page-level second, with `structuredClone` isolation and `suppliedSnapshot`
    provenance — zero DOM `MutationObserver`, zero synthetic `change` listeners, and

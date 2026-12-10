@@ -168,7 +168,7 @@ def test_sort_source_lights_the_line_each_step_runs_and_holds_under_the_reader(
     url = serve(named_source("rust-sort"))
     page = open_page(browser, url, context=context)
     # The end of the first step that runs insert_head's first test, of the first that
-    # chooses a merge's direction, and of the last step.
+    # chooses a merge's direction, of the last step, and of the second.
     times = page.evaluate(
         """async () => {
           const imports = JSON.parse(document.querySelector('script[type="importmap"]').textContent).imports;
@@ -180,6 +180,7 @@ def test_sort_source_lights_the_line_each_step_runs_and_holds_under_the_reader(
             insert: end(steps.find(step => step.line === 'ih-test')),
             merge: end(steps.find(step => step.line === 'm-choose')),
             last: end(steps.at(-1)),
+            second: end(steps[1]),
           };
         }"""
     )
@@ -270,34 +271,47 @@ def test_sort_source_lights_the_line_each_step_runs_and_holds_under_the_reader(
     assert 0 < held == pane.evaluate("element => element.scrollTop")
 
     # An arrival moves nothing. On the page as it opens, with no hand yet in the pane,
-    # a block drawn below the pane's view is handed its first line, as a plain host
-    # hands it: it marks the line and leaves the pane where it stood, and follows from
+    # a revision draws a block below the pane's view that follows the film, at a line
+    # it quotes: it marks the line and leaves the pane where it stood, and follows from
     # the next.
-    page = open_page(browser, url, context=context)
+    page = open_page(browser, live_url(url), context=context)
+    scrub = page.locator("#sort-film .sort-scrub")
     pane = page.locator("#sort-source")
-    held = pane.evaluate(
-        """pane => {
-          const block = document.createElement('lf-code');
-          block.id = 'code-arrival';
-          block.append(Object.assign(document.createElement('pre'), {textContent: 'one\\ntwo\\nthree\\n'}));
-          pane.append(block);
-          return pane.scrollTop;
-        }"""
+    expect(page.locator("#code-merge-sort [data-lf-at]")).to_have_attribute(
+        "data-lf-line", "1550"
     )
+    source = (serve.page_dir / "index.html").read_text()
+    end_of_source = "            </section>\n          </div>\n        </lf-pane>"
+    assert source.count(end_of_source) == 1
+    block = "".join(f"line {number}\n" for number in range(1548, 1560))
+    (serve.page_dir / "index.html").write_text(
+        source.replace(
+            end_of_source,
+            "            </section>\n"
+            f'<lf-code id="code-arrival" for="sort-film" lines="1548-1559"><pre>{block}</pre></lf-code>\n'
+            "          </div>\n        </lf-pane>",
+        )
+    )
+    told(page)
     arrival = page.locator("#code-arrival")
-    expect(arrival.locator(".lf-code-line")).to_have_count(3)
-    arrival.evaluate("block => { block.playhead = '2'; }")
-    expect(arrival.locator("[data-lf-at]")).to_have_attribute("data-lf-line", "2")
+    expect(arrival.locator(".lf-code-line")).to_have_count(12)
+    expect(arrival.locator("[data-lf-at]")).to_have_attribute("data-lf-line", "1550")
     rendered(page)
     assert pane.evaluate(
         """pane => ({
           below: pane.querySelector('#code-arrival [data-lf-at]').getBoundingClientRect().top >= pane.getBoundingClientRect().bottom,
           top: pane.scrollTop,
         })"""
-    ) == {"below": True, "top": held}
-    arrival.evaluate("block => { block.playhead = '3'; }")
-    expect(arrival.locator("[data-lf-at]")).to_have_attribute("data-lf-line", "3")
+    ) == {"below": True, "top": 0}
+    # The film's next line is one the first excerpt quotes too; drawn, it would take
+    # the pane there.
+    page.locator("#code-merge-sort").evaluate(
+        "block => { block.style.display = 'none'; }"
+    )
+    seek(times["second"])
+    expect(arrival.locator("[data-lf-at]")).to_have_attribute("data-lf-line", "1555")
     expect(arrival.locator("[data-lf-at]")).to_be_in_viewport(ratio=1)
+    assert pane.evaluate("element => element.scrollTop") > 0
 
 
 def test_sort_film_fits_its_pane_where_the_panes_stand_side_by_side(browser, serve):
@@ -1273,8 +1287,10 @@ def test_a_diagram_taken_out_while_its_renderer_loads_draws_when_put_back(
 
 
 def test_a_marked_scrolling_visual_keeps_its_keyboard_focus_ring(browser, serve):
-    """A focused visual draws one ring, its own mark; entering its thread keeps the
-    mark on the same target, one outline, rather than adding a second."""
+    """A focused visual draws one whole ring. Its drawing takes focus, and the host
+    holding the section's comment stands on the same perimeter, so the comment's trace
+    there must not clip the drawing's ring to its sides. Entering its thread marks the
+    host, one outline, rather than adding a second."""
     url = serve(SCROLLING_DIAGRAM_PAGE)
     append_carried_log_record(
         serve.page_dir,
@@ -1290,13 +1306,14 @@ def test_a_marked_scrolling_visual_keeps_its_keyboard_focus_ring(browser, serve)
     page = open_page(browser, url)
     resized(page, 760, 900)
     diagram = page.locator("#flow")
-    expect(diagram).to_have_attribute("tabindex", "0")
-    diagram.focus()
-    assert diagram.evaluate("element => element.matches(':focus-visible')")
+    drawing = diagram.locator(".lf-diagram-drawing")
+    expect(drawing).to_have_attribute("tabindex", "0")
+    drawing.focus()
+    assert drawing.evaluate("element => element.matches(':focus-visible')")
     rendered(page)
     ring = current_location_ring(page)
     assert ring and ring["cuts"] == ring["covers"] == [], ring
-    expect(diagram).to_have_attribute("data-lf-mark", re.compile(r"\bfocus\b"))
+    expect(drawing).to_have_attribute("data-lf-mark", re.compile(r"\bfocus\b"))
     expect(page.locator("[data-lf-mark]")).to_have_count(1)
 
     resized(page, 1200, 900)
@@ -1889,8 +1906,7 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
 <p class="gist">Summary for the detail dial.</p>
 <details><summary>More detail</summary><p>Detail copy.</p></details>
 <button id="outer-sticky" type="button">Outer</button>
-<lf-dial id="page-dial"></lf-dial>
-
+<lf-dial id="page-dial">
 <lf-timeline id="timeline" aria-label="Deploy order">
   <lf-lane label="Build">
     <lf-event id="compile" at="0" end="2000" label="Start"></lf-event>
@@ -1920,6 +1936,7 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
   <div id="card-1"><div id="deck-z5" class="lift-5">Deck z-index 5</div></div>
   <div id="card-2"><p>Second card</p></div>
 </lf-deck>
+</lf-dial>
 
 <section class="layout-workspace" id="ws">
   <header id="ws-header"><h2>Flowing workspace</h2></header>
@@ -1947,6 +1964,7 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
 </table>
 <div style="height: 800px"></div>
 """,
+        layout=None,
         head="""<style>
 #outer-sticky {
   position: sticky;
@@ -2011,7 +2029,7 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
         result = page.evaluate(
             check_hit,
             [
-                "#page-dial",
+                "#page-dial .lf-dial-bar",
                 "#timeline .lf-timeline-event:last-child .lf-timeline-label",
                 "#timeline .lf-timeline-event:last-child .lf-timeline-label",
                 -14,
@@ -2035,14 +2053,14 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
                     content_sel,
                     120,
                     "#outer-sticky",
-                    "#page-dial",
+                    "#page-dial .lf-dial-bar",
                 ],
             )
             assert inward["overlap"] and inward["owned"], inward
         with subtests.test(case=f"{case}-under-dial"):
             outward = page.evaluate(
                 check_hit,
-                ["#page-dial", header_sel, content_sel, 120, None, None],
+                ["#page-dial .lf-dial-bar", header_sel, content_sel, 120, None, None],
             )
             assert outward["overlap"] and outward["owned"], outward
 
@@ -2753,14 +2771,14 @@ def test_a_box_that_shows_less_than_it_holds_says_so(browser, serve):
     page = open_page(browser, url)
     resized(page, 900, 900)
     marks = page.evaluate("""() => {
-        const read = (id) => {
-            const el = document.getElementById(id);
+        const read = (selector) => {
+            const el = document.querySelector(selector);
             return { short: el.scrollWidth - el.clientWidth,
                      before: el.hasAttribute('data-lf-more-before'),
                      after: el.hasAttribute('data-lf-more-after'),
                      paints: getComputedStyle(el).maskImage !== 'none' };
         };
-        return { flow: read('flow'), fits: read('short') };
+        return { flow: read('#flow .lf-diagram-drawing'), fits: read('#short') };
     }""")
     assert marks["flow"]["short"] > 1, (
         f"the graph fits its box here, so nothing is being cut: {marks}"
@@ -2773,7 +2791,7 @@ def test_a_box_that_shows_less_than_it_holds_says_so(browser, serve):
     assert not marks["fits"]["before"] and not marks["fits"]["after"], marks
     assert not marks["fits"]["paints"], marks
 
-    flow = page.locator("#flow")
+    flow = page.locator("#flow .lf-diagram-drawing")
     flow.evaluate("el => { el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2; }")
     expect(flow).to_have_attribute("data-lf-more-before", "")
     expect(flow).to_have_attribute("data-lf-more-after", "")
@@ -2843,7 +2861,8 @@ def test_a_drawing_wider_than_its_column_is_laid_out_for_it_or_fades_where_cut(
     rendered(page)
     sizes = page.evaluate("""() => Object.fromEntries(
         ['chain', 'stack', 'calls'].map((id) => {
-        const el = document.getElementById(id), svg = el.querySelector('svg');
+        const el = document.querySelector(`#${id} .lf-diagram-drawing`);
+        const svg = el.querySelector('svg');
         return [id, { short: el.scrollWidth - el.clientWidth,
                       box: el.clientWidth,
                       drawn: svg.getBoundingClientRect().width,
@@ -2874,7 +2893,7 @@ def test_a_drawing_wider_than_its_column_is_laid_out_for_it_or_fades_where_cut(
             nodes."""
             box = page.evaluate(
                 """(side) => {
-                const el = document.getElementById('calls');
+                const el = document.querySelector('#calls .lf-diagram-drawing');
                 const r = el.getBoundingClientRect();
                 const x = side === 'end' ? r.right - 1 : r.left + 1;
                 const node = [...el.querySelectorAll('g.pele-node')]
@@ -2906,7 +2925,7 @@ def test_a_drawing_wider_than_its_column_is_laid_out_for_it_or_fades_where_cut(
 
         # Each edge is read with a node centred across it, so the node's fill reaches
         # past the fade's 32px wherever the platform's fonts put the nodes.
-        calls = page.locator("#calls")
+        calls = page.locator("#calls .lf-diagram-drawing")
         calls.evaluate("""(el) => {
             const r = el.getBoundingClientRect();
             const [node] = [...el.querySelectorAll('g.pele-node')]
@@ -2947,7 +2966,8 @@ def test_a_drawing_wider_than_its_column_is_laid_out_for_it_or_fades_where_cut(
         rendered(page)
         phone = page.evaluate("""() => Object.fromEntries(
             ['branches', 'chain', 'stack'].map((id) => {
-            const el = document.getElementById(id), svg = el.querySelector('svg');
+            const el = document.querySelector(`#${id} .lf-diagram-drawing`);
+            const svg = el.querySelector('svg');
             return [id, { short: el.scrollWidth - el.clientWidth,
                           drawn: svg.getBoundingClientRect().width,
                           laidOut: svg.viewBox.baseVal.width }];

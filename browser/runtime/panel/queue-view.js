@@ -8,7 +8,7 @@
    in `queue-controller.ts` under the panel's frame atom (including pre-computed relative ages so clock
    ticks stay subscribed and folded Done groups skip row derivation). Asked-message
    `.lf-fp-asked.lf-fp-outlet` divs stay empty of drawn children so Leaf's reader
-   (`nominateAsked`, `panel-thread-controller.ts`) can mount `MessageAlone` roots into them without Effect UI clearing
+   (`nominateAsked`, `panel-thread-controller.ts`) can mount `ThreadMessage` roots into them without Effect UI clearing
    them on redraw.
 
    Product decisions this view embodies:

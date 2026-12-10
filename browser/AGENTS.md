@@ -186,9 +186,9 @@ server (root `AGENTS.md`, "Responsiveness", says which results wait).
   says, such as Undo.
 - **A refused or undone gesture gives back what it took.** A refusal restores the
   server's state and says why in the notice seat, a refused send returns its words to
-  their box and an undone message to its draft, and undoing a gesture that moved the
-  user, such as resolving a thread, puts them back where they were
-  (`records/draft-delivery.js`, `records/undo.js`).
+  their box, an undone message or widget action the words it recorded to their draft,
+  and undoing a gesture that moved the user, such as resolving a thread, puts them
+  back where they were (`records/draft-delivery.js`, `records/undo.js`).
 
 ### Controls are few and quiet
 
@@ -463,7 +463,9 @@ guide per job, listed in `node_modules/effect/AGENTS.md`). Leaf's own code, its 
 ports and Effect's source show how Leaf works now and how Effect is built, not how
 Effect's users write the job. Where code a change touches is awkward to work with, move
 it toward that form rather than working around it; root `AGENTS.md`, "Responsiveness",
-says how the move weighs against speed.
+says how the move weighs against speed. The transition's goals, staged roadmap, open
+maintainer decisions, and reassessment checkpoints live in
+`../notes/effect-ui-transition.md`.
 
 The aim is Leaf code that a reader who knows Effect UI recognizes as an ordinary Effect
 UI app, and a port that falls short of that form isn't finished, whatever it saves. A

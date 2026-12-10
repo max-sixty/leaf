@@ -324,7 +324,7 @@ def test_closing_an_output_observer_during_its_body_read_keeps_the_browser_usabl
             assert not complete
         else:
             with pytest.raises(widget_quality.UnreadablePage):
-                widget_quality._readings(browser.unwatched, url, [])
+                widget_quality._readings(browser.unwatched, url, [], press=False)
         next_page = browser.unwatched.new_page()
         assert next_page.evaluate("1 + 1") == 2
         assert readings == [False]

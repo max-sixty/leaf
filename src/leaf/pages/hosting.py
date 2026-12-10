@@ -72,6 +72,7 @@ from leaf.records.transaction import PageTransaction
 from leaf.serving.server_lifetime import (
     exit_serving,
     exit_serving_on_signals,
+    fault_detail,
     stop_when_service_ends,
 )
 from leaf.source.layer import other_serving_leaf, payload_provenance
@@ -767,7 +768,7 @@ def cmd_serve(
                 if httpd is not None:
                     # Before the URL leaves this process, so that a stop sent as
                     # soon as it arrives also ends through `exit_serving`.
-                    exit_serving_on_signals()
+                    exit_serving_on_signals(page_dir)
                 return {"url": url, "claim": claim}
 
             if handshake is not None:
@@ -794,12 +795,14 @@ def cmd_serve(
             args=(page_dir,),
             daemon=True,
         ).start()
+        detail = None
         try:
             httpd.serve_forever()
-        except BaseException:
+        except BaseException as error:
             # exit_serving skips the interpreter's exception report.
             traceback.print_exc()
-        exit_serving(1)
+            detail = fault_detail(error)
+        exit_serving(1, page_dir, "serve-ended", detail=detail)
     finally:
         held.close()
         if httpd is not None:

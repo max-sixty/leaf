@@ -57,6 +57,8 @@ from render_harness import (
     LONG_PAGE,
     PANEL,
     SAID_PAGE,
+    SELECTED_ANCHOR,
+    WORD_AT,
     _traffic,
     available_commands,
     clocked,
@@ -71,6 +73,7 @@ from render_harness import (
     http_error_console,
     leaf_page,
     long_press,
+    margins_laid_out,
     open_page,
     panel_menu,
     panel_settled,
@@ -713,7 +716,7 @@ def test_monitoring_regions_share_one_collaboration_layer(browser, serve):
     state ahead of it. A check comment still returns to its region without creating an
     event merely because the user navigated there."""
     example = named_source("live-progress")
-    quote = "1,998 / 1,999 rows"
+    quote = "1,998 rows"
     url = serve(example, anchored=[("lp-check-finance", quote)])
     page = open_page(browser, live_url(url))
 
@@ -1939,6 +1942,9 @@ def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
             thAlign: cs('#ui-table th').textAlign,
             tdBorderStyle: cs('#ui-table td').borderBottomStyle,
             tdPadTop: cs('#ui-table td').paddingTop,
+            tdFirstPadLeft: cs('#ui-table td:first-child').paddingLeft,
+            tdLastPadRight: cs('#ui-table td:last-child').paddingRight,
+            proseFirstPadLeft: parseFloat(cs('#prose-table td:first-child').paddingLeft),
             treeMarginPad: [tree.marginTop, tree.paddingTop],
             asciiWhiteSpace: cs('#ascii-pre').whiteSpace,
             proseTableDisplay: cs('#prose-table').display,
@@ -1953,6 +1959,9 @@ def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
     assert ui_styles["thAlign"] == "start", ui_styles
     assert ui_styles["tdBorderStyle"] == "solid", ui_styles
     assert ui_styles["tdPadTop"] == "6px", ui_styles
+    assert ui_styles["tdFirstPadLeft"] == "10px", ui_styles
+    assert ui_styles["tdLastPadRight"] == "10px", ui_styles
+    assert ui_styles["proseFirstPadLeft"] < 10, ui_styles
     assert ui_styles["treeMarginPad"] == ["0px", "0px"], ui_styles
     assert ui_styles["asciiWhiteSpace"] == "pre", ui_styles
     assert ui_styles["proseTableDisplay"] == "block", ui_styles
@@ -5128,9 +5137,9 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
     unchosen tab or part, a diff file closed again, or an `until-found` box laid out
     unseen) stay withheld in the margin just like scrolled-away targets. Opening the box
     — directly or via the Threads panel — reveals the target and its margin marker. A
-    thread whose quoted words a popover holds beside its drawn target stays withheld
-    whether the popover is closed or open, since the margin stands nothing beside the
-    top layer."""
+    thread on a popover stays withheld whether the popover is closed or open, since the
+    margin stands nothing beside the top layer, and one on a popover the page draws in
+    flow shows."""
     url = serve(
         leaf_page(
             "closed boxes",
@@ -5166,8 +5175,8 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
         {"section": "folded"},
         {"section": "direct-fold", "quote": "Direct folded text."},
         {"section": "summary-fold", "quote": "Notes summary"},
-        {"section": "tipped", "quote": "Words a popover holds."},
-        {"section": "railed", "quote": "Words drawn in flow."},
+        {"section": "tip"},
+        {"section": "rail"},
         {"section": "laid-note"},
         {"section": "unchosen"},
         {"section": "patch", "datum": '["first.py","new",1]'},
@@ -5199,7 +5208,7 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
             "laid-note",
             "folded",
             "direct-fold",
-            "tipped",
+            "tip",
             "unchosen",
         ):
             expect(row(key)).to_be_attached()
@@ -5209,12 +5218,12 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
         )
         expect(diff_row).to_be_attached()
         expect(diff_row).to_be_hidden()
-        # A quote inside `<summary>` itself stays visible while closed, as does one in
-        # a popover the page draws.
+        # A quote inside `<summary>` itself stays visible while closed, as does a thread
+        # on a popover the page draws.
         expect(
             page.locator('.lf-margin-cluster[data-lf-margin-for^="id:summary-fold/"]')
         ).to_be_visible()
-        expect(row("railed")).to_be_visible()
+        expect(row("rail")).to_be_visible()
 
     with subtests.test(case="opening closed boxes reveals their annotations"):
         page.locator("#offers > summary").click()
@@ -5225,7 +5234,7 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
         page.locator("#direct-fold > summary").click()
         expect(row("folded")).to_be_visible()
         expect(row("direct-fold")).to_be_visible()
-        # A pass while the popover stands open still finds no seat for its words.
+        # A pass while the popover stands open still finds no seat for it.
         page.locator("#tip").evaluate(
             """tip => {
               tip.showPopover();
@@ -5233,7 +5242,7 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
             }"""
         )
         rendered(page)
-        expect(row("tipped")).to_be_hidden()
+        expect(row("tip")).to_be_hidden()
         page.locator("#tip").evaluate("tip => tip.hidePopover()")
         page.get_by_role("tab", name="Two").click()
         expect(row("unchosen")).to_be_visible()
@@ -5330,6 +5339,13 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
     expect(row("card-two")).to_be_hidden()
     active_marker = row("card-three").locator(".lf-margin-marker")
     expect(active_marker).to_be_visible()
+    # The arriving card slides in tilted unless the steps came faster than its motion, as
+    # they do on a fast machine, and the margin places the marker by the card it measures.
+    # So read the marker once the card has landed and a margin pass has measured it there.
+    page.wait_for_function(
+        "() => !document.querySelector('lf-deck .lf-deck-drawing[data-lf-deck-flying]')"
+    )
+    margins_laid_out(page)
     active_card = page.locator("#card-three").bounding_box()
     assert active_marker.bounding_box()["y"] >= active_card["y"] - 2
 
@@ -5853,7 +5869,7 @@ def test_a_block_leaving_the_viewport_keeps_its_focused_comment(browser, serve):
     expect(field).to_be_visible()
     expect(field).to_be_focused()
     label = field.get_attribute("aria-label")
-    assert label and label.startswith("Comment on “checks passing 4 of 5")
+    assert label and label.startswith("Comment on “Checks passing 4 of 5")
     draft = "Why does the remaining check need a decision?"
     write(field, draft)
     resized(page, 420, 850)
@@ -7610,6 +7626,64 @@ def test_a_passage_running_into_a_shadow_tree_previews_by_the_line_pointed_at(
     above = 0 <= line["top"] - (box["y"] + box["height"]) <= 12
     assert below or above, (box, line)
     assert abs(box["x"] - line["left"]) <= 12, (box, line)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_drag_across_a_shadow_stages_edge_quotes_the_words_on_both_sides(
+    engine, request, serve
+):
+    """A drag from the page's words into the words a widget draws in its shadow stage,
+    up out of a stage into the page's words, or over a stage from the words before it
+    to the words after it, quotes the page's words it covers and the widget's: an end
+    inside the stage moves out to the widget's edge, as an end in a formula does, so the
+    quote takes the whole widget, and it detaches, as a quote across a widget's fence
+    does. Each engine's own range holds one side of a drag into a stage, Chromium's the
+    side it began in and Firefox's the other; neither holds a word of a drag up from
+    below a file tree's rows; and Firefox reports a drag over a stage as a caret."""
+    url = serve(
+        leaf_page(
+            "Across the edge",
+            '<div id="both"><p>The first line of the passage ends here.</p>'
+            '<lf-late-stage id="late"><p>Its second line stands inside the widget.</p>'
+            '</lf-late-stage><p id="after">The third line follows it.</p></div>'
+            '<p id="files">The files this change touches are listed here.</p>'
+            '<lf-file-tree id="tree" source="project"></lf-file-tree>',
+        ),
+        packages=("file-tree",),
+        layer_registry={"lf-late-stage": LATE_STAGE},
+        layer_widgets={"lf-late-stage.js": STAGED_ON_CONNECT},
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir, "project", {"files": [{"path": "README.md"}]}
+    )
+    page = open_page(request.getfixturevalue(engine), url)
+    expect(page.get_by_role("treeitem", name="README.md")).to_be_visible()
+    page.wait_for_function("() => document.getElementById('late').shadowRoot")
+    whole = "passage ends here. Its second line stands inside the widget."
+
+    # Up from the empty space below the tree's rows, inside its stage, to the words
+    # above it. The rows are buttons, whose words the user can't select. With words
+    # after the tree, Chromium would put a press there in those words instead.
+    listed = page.evaluate(WORD_AT, ["files", "listed"])
+    tree = page.locator("#tree").bounding_box()
+    select(
+        page,
+        (tree["x"] + tree["width"] / 2, tree["y"] + tree["height"] - 40),
+        (listed["x"] + 1, listed["y"]),
+    )
+    anchor = page.evaluate(SELECTED_ANCHOR)
+    assert anchor and anchor["quote"] == "listed here.", anchor
+
+    passage = page.evaluate(WORD_AT, ["both", "passage"])
+    for end, quote in [
+        (page.evaluate(WORD_AT, ["after", "third"]), f"{whole} The third"),
+        (page.evaluate(WORD_AT, ["late", "second"]), whole),
+    ]:
+        page.evaluate("getSelection().removeAllRanges()")
+        select(page, (passage["x"] + 1, passage["y"]), (end["right"] - 1, end["y"]))
+        anchor = page.evaluate(SELECTED_ANCHOR)
+        assert anchor and anchor["quote"] == quote, anchor
+        assert anchor.get("detached"), anchor
 
 
 @pytest.mark.parametrize("staged", [False, True], ids=["page", "shadow"])

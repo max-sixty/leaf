@@ -243,10 +243,11 @@ leaf page init ./workshop
 
 Tables seat four."""
 
-# Lines where several of the prose's boxes start or end: a quoted list opening the
-# draft, a list right after it, a quote holding indented code right after that list,
-# and a heading over indented code.
-STACKED = """> - quoted item
+# Lines where several of the prose's boxes start or end: a quoted picture over a quoted
+# list opening the draft, a list right after it, a quote holding indented code right
+# after that list, and a heading over indented code.
+STACKED = """> ![Room layout](/media/051bee487bfb5d13.png)
+> - quoted item
 > - another item
 - outer item
 >     ledger total
@@ -364,7 +365,11 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
 
     The prose draws a run of spaces between words as one space, where the field drew
     each, moving the words after it right on opening. While the caret is away from
-    the run, the field hides all but one of its spaces."""
+    the run, the field hides all but one of its spaces.
+
+    The field's quote was inset only before its words, where the prose's blockquote is
+    inset at both ends, so a quoted picture fit a wider line and stood taller, moving
+    every word below it on opening."""
     url = serve(
         leaf_page(
             "Draft faces",
@@ -498,9 +503,17 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
     ):
         with subtests.test("a draft whose boxes nest", draft=draft_id):
             draft = page.locator(f"#{draft_id}")
+            draft.locator(".lf-draft-body img").evaluate_all(
+                "images => Promise.all(images.map(image => image.decode()))"
+            )
             shown = draft.evaluate(DRAFT_AS_DRAWN, words)
             draft_control(page, "edit", draft_id).click()
             expect(draft.locator("leaf-text")).to_be_focused()
+            page.wait_for_function(
+                "draft => [...window.marginEditorRoots.get(draft.querySelector("
+                "'leaf-text')).querySelectorAll('img.lf-md-picture')].every(i => i.complete)",
+                arg=draft.element_handle(),
+            )
             rendered(page)
             editing = draft.evaluate(DRAFT_AS_DRAWN, words)
             # Within a hundredth of a pixel: Firefox lays the field out a few
@@ -530,6 +543,65 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
                 shown,
                 editing,
             )
+
+
+def test_a_wide_draft_on_a_ui_page_edits_where_it_reads(browser, serve):
+    """On a `ui` page, a widened draft's body drops the reading measure so its lines wrap
+    to the box as its editor does, and `ui-flow.css` stops at `.lf-markdown-body` so
+    headings in the draft keep `prose-face.css` weights and `h4` line height while
+    headings outside the draft keep the compact `ui` scale."""
+    source = (
+        f"{WRAPPED}\n\n## Section two\n\n### Section three\n\n"
+        "#### Subheading four\n\nClosing line under subheading."
+    )
+    url = serve(
+        leaf_page(
+            "UI draft",
+            '<h1 id="page-h1">UI draft</h1>'
+            '<h4 id="page-h4">Page subheading</h4>'
+            f'<lf-draft id="wide-ui" data-width="wide"><pre>{source}</pre></lf-draft>',
+        ),
+        packages=("ui",),
+        reading=False,
+    )
+    page = open_page(browser, url, init_script=MARGIN_EDITOR_ROOTS)
+    draft = page.locator("#wide-ui")
+    measure = page.evaluate(
+        "() => parseFloat(getComputedStyle(document.querySelector('#page-h1')).maxInlineSize)"
+    )
+    assert draft.bounding_box()["width"] > measure
+    weights = page.evaluate("""() => ({
+      pageH1: getComputedStyle(document.querySelector('#page-h1')).fontWeight,
+      pageH4Line: parseFloat(getComputedStyle(document.querySelector('#page-h4')).lineHeight),
+      draftH1: getComputedStyle(document.querySelector('#wide-ui .lf-draft-body h1')).fontWeight,
+      draftH4: getComputedStyle(document.querySelector('#wide-ui .lf-draft-body h4')).fontWeight,
+      draftH4Line: parseFloat(getComputedStyle(document.querySelector('#wide-ui .lf-draft-body h4')).lineHeight),
+      draftPLine: parseFloat(getComputedStyle(document.querySelector('#wide-ui .lf-draft-body p')).lineHeight),
+    })""")
+    assert weights["pageH1"] == "600", weights
+    assert weights["pageH4Line"] < weights["draftPLine"], weights
+    assert weights["draftH1"] == "700", weights
+    assert weights["draftH4"] == "700", weights
+    assert weights["draftH4Line"] == pytest.approx(weights["draftPLine"], abs=0.01), (
+        weights
+    )
+    words = [
+        "enough",
+        "alpha",
+        "bravo",
+        "charlie",
+        "Section",
+        "Subheading",
+        "Closing",
+    ]
+    shown = draft.evaluate(DRAFT_AS_DRAWN, words)
+    draft_control(page, "edit", "wide-ui").click()
+    expect(draft.locator("leaf-text")).to_be_focused()
+    rendered(page)
+    editing = draft.evaluate(DRAFT_AS_DRAWN, words)
+    for key, at in shown.items():
+        tol = 0.01 if key == "height" else 1
+        assert editing[key] == pytest.approx(at, abs=tol), (key, shown, editing)
 
 
 # Wrapped for an editor wider than the draft, as a passage copied from a hard-wrapped
@@ -727,6 +799,69 @@ def test_a_draft_shows_each_blank_line_as_its_body_does(browser, serve):
         if event.get("action") == "edit"
     ]
     assert edits == [source]
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_blank_lines_between_list_items_sit_at_the_plain_margin(engine, request, serve):
+    """Unindented blank lines between list items stand outside `.lf-md-item` at the
+    plain margin (so typing a letter there does not jump left), while an indented
+    Shift+Enter continuation line stays aligned under its item and exits cleanly on
+    double Return."""
+    url = serve(
+        leaf_page(
+            "List blank lines",
+            "<h1>List blank lines</h1>"
+            '<lf-draft id="loose"><pre>\n\n- \n- Bring a mug\n\n\n- Meet in the hall</pre></lf-draft>'
+            '<lf-draft id="tight"><pre>- Alpha\n- Bravo</pre></lf-draft>',
+        )
+    )
+    page = open_page(
+        request.getfixturevalue(engine), url, init_script=MARGIN_EDITOR_ROOTS
+    )
+    measure = """el => [...window.marginEditorRoots.get(el).querySelectorAll('.cm-line')].map(line => ({
+      text: line.textContent,
+      left: Math.round(line.getBoundingClientRect().left),
+      inItem: Boolean(line.closest('.lf-md-item')),
+    }))"""
+
+    draft_control(page, "edit", "loose").click()
+    loose = page.locator("#loose leaf-text")
+    expect(loose).to_be_focused()
+    rendered(page)
+    rows = loose.evaluate(measure)
+    assert len(rows) == 6, rows
+    plain_left = rows[0]["left"]
+    item_left = rows[2]["left"]
+    assert item_left > plain_left + 10, rows
+    # Blank lines 4 and 5 between "- Bring a mug" and "- Meet in the hall" are plain.
+    for idx in (3, 4):
+        assert not rows[idx]["inItem"], (idx, rows)
+        assert abs(rows[idx]["left"] - plain_left) <= 1, (idx, rows)
+    # Typing on blank line 4 keeps that exact left coordinate.
+    loose.evaluate("f => f.setSelectionRange(18, 18)")
+    page.keyboard.insert_text("Note")
+    rendered(page)
+    after = loose.evaluate(measure)
+    assert abs(after[3]["left"] - plain_left) <= 1, (rows, after)
+    page.keyboard.press("Escape")
+
+    # Shift+Enter inside a tight item opens an indented continuation line; Enter twice exits.
+    draft_control(page, "edit", "tight").click()
+    tight = page.locator("#tight leaf-text")
+    expect(tight).to_be_focused()
+    rendered(page)
+    tight.evaluate("f => f.setSelectionRange(7, 7)")
+    page.keyboard.press("Shift+Enter")
+    rendered(page)
+    cont = tight.evaluate(measure)
+    assert cont[1]["inItem"], cont
+    assert abs(cont[1]["left"] - cont[0]["left"]) <= 1, cont
+    page.keyboard.press("Enter")
+    page.keyboard.press("Enter")
+    rendered(page)
+    exited = tight.evaluate(measure)
+    assert not exited[2]["inItem"], exited
+    assert abs(exited[2]["left"] - plain_left) <= 1, (plain_left, exited)
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -1483,18 +1618,17 @@ def test_document_edit_enter_adds_a_line_and_modified_enter_saves_exact_source(
     editor.press("Enter")
     expect(editor).to_have_js_property("value", "First **paragraph**.\n\n")
     page.keyboard.insert_text("Second `paragraph`.")
-    # Between its words, Return writes a hard break, which the draft shows as a line,
-    # and keeps the space, so Backspace on the new line gives the words back.
+    # Between a paragraph's words, Return splits into two paragraphs directly; on
+    # desktop, Shift+Enter writes a hard break and Return promotes it to a paragraph break.
     editor.evaluate("field => field.setSelectionRange(29, 29)")
+    if not android:
+        editor.press("Shift+Enter")
+        expect(editor).to_have_js_property(
+            "value", "First **paragraph**.\n\nSecond \\\n`paragraph`."
+        )
+        editor.evaluate("field => field.setSelectionRange(30, 30)")
     editor.press("Enter")
-    expect(editor).to_have_js_property(
-        "value", "First **paragraph**.\n\nSecond \\\n`paragraph`."
-    )
-    # At a hard break, between its backslash and its line's end, Return begins the
-    # line after it.
-    editor.evaluate("field => field.setSelectionRange(30, 30)")
-    editor.press("Enter")
-    exact = "First **paragraph**.\n\nSecond \\\n\\\n`paragraph`."
+    exact = "First **paragraph**.\n\nSecond\n\n`paragraph`."
     expect(editor).to_have_js_property("value", exact)
     assert not [
         e for e in events_model.read_events(serve.page_dir) if e.get("action") == "edit"
@@ -1502,8 +1636,8 @@ def test_document_edit_enter_adds_a_line_and_modified_enter_saves_exact_source(
     with sending(page, "the exact source edit"):
         editor.press("ControlOrMeta+Enter")
     expect(editor).to_have_count(0)
-    expect(draft.locator(".lf-draft-body > p")).to_have_count(2)
-    expect(draft.locator(".lf-draft-body > p br")).to_have_count(2)
+    expect(draft.locator(".lf-draft-body > p")).to_have_count(3)
+    expect(draft.locator(".lf-draft-body > p br")).to_have_count(0)
     expect(draft.locator(".lf-draft-body strong")).to_have_text("paragraph")
     expect(draft.locator(".lf-draft-body code")).to_have_text("paragraph")
     edits = [
@@ -1512,18 +1646,15 @@ def test_document_edit_enter_adds_a_line_and_modified_enter_saves_exact_source(
     assert [e["detail"]["value"] for e in edits] == [exact]
 
 
-def test_return_beside_a_paragraph_leaves_the_caret_where_words_stand_alone(
-    browser, serve
-):
-    """Words on a line touching a paragraph join it, and Return there then writes hard
-    breaks, so Return on a blank line or before a paragraph's first words leaves the
-    caret with a blank line on each side."""
+def test_return_beside_a_paragraph_keeps_the_block_gap(browser, serve):
+    """Return on a blank line keeps typed words standing apart, and Return before a
+    paragraph's first words moves it down one line, reversed by Backspace."""
     page = open_page(
         browser,
         serve(
             leaf_page(
-                "Return beside a paragraph",
-                "<h1>Return beside a paragraph</h1>"
+                "Return beside blocks",
+                "<h1>Return beside blocks</h1>"
                 '<lf-draft id="source"><pre>Alpha.</pre></lf-draft>',
             )
         ),
@@ -1536,11 +1667,12 @@ def test_return_beside_a_paragraph_leaves_the_caret_where_words_stand_alone(
     editor.press("Enter")
     page.keyboard.insert_text("x")
     expect(editor).to_have_js_property("value", "Alpha.\n\nx\n\nBravo.")
-    # Before a paragraph's first words.
+    # Before a paragraph's first words: pushes down one line, and Backspace reverses it.
     editor.evaluate("field => field.setSelectionRange(11, 11)")
     editor.press("Enter")
-    page.keyboard.insert_text("y")
-    expect(editor).to_have_js_property("value", "Alpha.\n\nx\n\ny\n\nBravo.")
+    expect(editor).to_have_js_property("value", "Alpha.\n\nx\n\n\nBravo.")
+    editor.press("Backspace")
+    expect(editor).to_have_js_property("value", "Alpha.\n\nx\n\nBravo.")
 
 
 def test_draft_comparison_detects_format_changes_but_not_the_same_current_edit(
@@ -1788,3 +1920,35 @@ def test_pointer_cancel_returns_draft_room_without_delaying_reading_or_focus(
     page.keyboard.insert_text("\n" * 8)
     press_draft_control(page, "cancel", "copy")
     assert draft.evaluate("d=>d.getAnimations().length") == 0
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_shift_tab_unformats_depth_one_and_stops_at_draft_margin(
+    engine, request, serve
+):
+    """Shift+Tab in an lf-draft un-bullets a depth-1 item and then stops at the left
+    margin instead of blurring backward onto preceding controls, while Tab on plain text
+    still reaches Save."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "Draft Shift+Tab",
+                '<h1>Draft</h1><button id="before-draft" type="button">Before</button>'
+                '<lf-draft id="notes"><pre>- Bring a mug\n- Meet in the hall</pre></lf-draft>',
+            )
+        ),
+    )
+    draft_control(page, "edit", "notes").click()
+    editor = page.locator("#notes leaf-text")
+    expect(editor).to_be_focused()
+    editor.evaluate("el => el.setSelectionRange(el.value.length, el.value.length)")
+    page.keyboard.press("Shift+Tab")
+    expect(editor).to_be_focused()
+    expect(editor).to_have_js_property("value", "- Bring a mug\n\nMeet in the hall")
+    page.keyboard.press("Shift+Tab")
+    expect(editor).to_be_focused()
+    expect(page.locator("#before-draft")).not_to_be_focused()
+    expect(editor).to_have_js_property("value", "- Bring a mug\n\nMeet in the hall")
+    page.keyboard.press("Tab")
+    expect(draft_control(page, "save", "notes")).to_be_focused()

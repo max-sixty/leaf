@@ -238,7 +238,7 @@ def _cmd_hook(harness: str, payload: dict) -> None:
                 sid,
                 turn_id,
                 expected=expected,
-                background=hooked.background_runs(payload),
+                background=bool(hooked.background_runs(payload)),
             )
         return
     # Prompt, tool-boundary, and Stop delivery and debt belong to `hook_transport`.
@@ -252,7 +252,7 @@ def _cmd_hook(harness: str, payload: dict) -> None:
             sid,
             turn_id,
             expected=expected,
-            background=hooked.background_runs(payload),
+            background=bool(hooked.background_runs(payload)),
         )
         if not hooked.watches_between_turns() and hooked.input_wakes():
             from leaf.agents.wake import wake_session

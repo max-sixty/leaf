@@ -17,7 +17,9 @@ const wireInput = () =>
     value: () => "",
     button: () => null,
     load() {},
+    closed: () => false,
     cancelDictation() {},
+    writingAtom: Atom.make(false),
   });
 
 /** A card's model with no messages, named `name`. */
@@ -212,7 +214,6 @@ test("a primary reply forwards the field's live hint and accessible name callbac
         return wireInput();
       },
     },
-    () => {},
     { hintParts, hintLead, accessibleName },
   );
   try {
@@ -224,16 +225,49 @@ test("a primary reply forwards the field's live hint and accessible name callbac
   }
 });
 
+const previewCommands = {
+  reply: { wireInput, actions: {} },
+  read: {
+    observeMessage: () => () => {},
+    observeFeedback: () => () => {},
+    observeSummary: () => () => {},
+    firstUnread: () => Promise.resolve(),
+    afterPass: () => {},
+  },
+  reaction: { registerSurface: () => () => {} },
+  settlement: {},
+  openThread() {},
+  showTodo() {},
+};
+
+const previewThread = (id, attempt = id) => ({
+  id,
+  root: { id, attempt, about: null, text: id, author: "user" },
+  anchor: null,
+  title: null,
+  resolved: null,
+  msgs: [],
+  turns: [],
+  obligations: [],
+  summaries: [],
+  unread: [],
+  workflows: [],
+});
+
 test("a thread preview registers its keyboard routes before any conversation is selected", async () => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
+  const { createStateAtom } = await import("/runtime/base/state-atom.js");
+  const inventoryAtom = createStateAtom([]);
   const preview = createThreadPreview({
     inventory: {
       targetFor: () => null,
       entryPoint: () => null,
       entryPlace: () => null,
     },
-    renderMarginThread: () => [],
+    inventoryAtom: inventoryAtom.atom,
+    controlFor: () => null,
+    threadCommands: previewCommands,
     placedAt: () => undefined,
     openPageThread() {},
     openInPanel() {},
@@ -254,15 +288,19 @@ test("a thread preview registers its keyboard routes before any conversation is 
 test("thread preview shownThreadAtom tracks open, switch without transient null, canonical-ID refresh, and close", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
+  const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const control = document.createElement("button");
   document.body.append(control);
+  const inventoryAtom = createStateAtom([]);
   const preview = createThreadPreview({
     inventory: {
       targetFor: () => null,
       entryPoint: () => null,
       entryPlace: () => null,
     },
-    renderMarginThread: () => [],
+    inventoryAtom: inventoryAtom.atom,
+    controlFor: () => control,
+    threadCommands: previewCommands,
     placedAt: () => undefined,
     openPageThread() {},
     openInPanel() {},
@@ -279,27 +317,29 @@ test("thread preview shownThreadAtom tracks open, switch without transient null,
     control.remove();
   });
 
-  const makeEntry = (key) => ({ key, title: key });
-  const makeItem = (key, id) => ({
-    id: key,
-    thread: { id, root: { id, about: null, text: id }, messages: [] },
+  const makeItem = (key, id, attempt = key) => ({
+    id: `comment:${key}`,
+    kind: "comment",
+    thread: previewThread(id, attempt),
+  });
+  const makeEntry = (key, items) => ({
+    key,
+    targetId: "",
+    title: key,
+    choices: [{ key: "comment", kind: "comment", items, text: "" }],
   });
 
   const itemA = makeItem("k-a", "t-a");
   const itemB = makeItem("k-b", "t-b");
   const itemBCanonical = makeItem("k-b", "t-b-server");
+  const entryA = makeEntry("e1", [itemA]);
+  const entryB = makeEntry("e2", [itemB]);
+  const entryBCanonical = makeEntry("e2", [itemBCanonical]);
 
-  preview.show({
-    entry: makeEntry("e1"),
-    choice: { items: [itemA] },
-    control,
-  });
-  preview.show({
-    entry: makeEntry("e2"),
-    choice: { items: [itemB] },
-    control,
-  });
-  preview.refresh(makeEntry("e2"), { items: [itemBCanonical] }, control);
+  inventoryAtom.set([entryA, entryB]);
+  preview.show({ entry: entryA, choice: entryA.choices[0] });
+  preview.show({ entry: entryB, choice: entryB.choices[0] });
+  inventoryAtom.set([entryA, entryBCanonical]);
   preview.close();
 
   assert.deepEqual(seen, ["t-a", "t-b", "t-b-server", null]);
@@ -310,16 +350,32 @@ test("thread preview shownThreadAtom tracks open, switch without transient null,
 test("what the card shows follows it as it opens, hangs from another control and closes", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
+  const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const first = document.createElement("button");
   const second = document.createElement("button");
   document.body.append(first, second);
+  const controlAtom = createStateAtom(first);
+  const item = {
+    id: "comment:k",
+    kind: "comment",
+    thread: previewThread("t"),
+  };
+  const entry = {
+    key: "e",
+    targetId: "",
+    title: "e",
+    choices: [{ key: "comment", kind: "comment", items: [item], text: "" }],
+  };
+  const inventoryAtom = createStateAtom([entry]);
   const preview = createThreadPreview({
     inventory: {
       targetFor: () => null,
       entryPoint: () => null,
       entryPlace: () => null,
     },
-    renderMarginThread: () => [],
+    inventoryAtom: inventoryAtom.atom,
+    controlFor: (get) => get(controlAtom.atom),
+    threadCommands: previewCommands,
     placedAt: () => undefined,
     openPageThread() {},
     openInPanel() {},
@@ -327,7 +383,7 @@ test("what the card shows follows it as it opens, hangs from another control and
   });
   const controls = [];
   const stop = documentRuntime.registry.subscribe(
-    Atom.make((get) => preview.selection(get)?.control ?? null),
+    Atom.make((get) => preview.opener(get)),
     (control) => controls.push(control),
     { immediate: true },
   );
@@ -338,14 +394,8 @@ test("what the card shows follows it as it opens, hangs from another control and
     first.remove();
     second.remove();
   });
-  const entry = { key: "e", title: "e" };
-  const choice = {
-    items: [
-      { id: "k", thread: { id: "t", root: { id: "t", about: null, text: "t" } } },
-    ],
-  };
-  preview.show({ entry, choice, control: first });
-  preview.refresh(entry, choice, second);
+  preview.show({ entry, choice: entry.choices[0] });
+  controlAtom.set(second);
   preview.close();
   assert.deepEqual(controls, [null, first, second, null]);
 });
@@ -356,20 +406,31 @@ test("what the card shows follows it as it opens, hangs from another control and
 test("the entry under an opening card offers the step into it", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
+  const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const { focusDestination } = await import("/runtime/dom/focus.js");
   const control = document.createElement("button");
   document.body.append(control);
+  const item = {
+    id: "comment:k",
+    kind: "comment",
+    thread: previewThread("t"),
+  };
+  const entry = {
+    key: "e",
+    targetId: "",
+    title: "e",
+    choices: [{ key: "comment", kind: "comment", items: [item], text: "" }],
+  };
+  const inventoryAtom = createStateAtom([entry]);
   const preview = createThreadPreview({
     inventory: {
       targetFor: () => null,
       entryPoint: () => null,
       entryPlace: () => null,
     },
-    // The thread the card draws, with a stop of its own.
-    renderMarginThread: (host) => {
-      host.replaceChildren(document.createElement("button"));
-      return [];
-    },
+    inventoryAtom: inventoryAtom.atom,
+    controlFor: () => control,
+    threadCommands: previewCommands,
     placedAt: () => undefined,
     openPageThread() {},
     openInPanel() {},
@@ -391,14 +452,11 @@ test("the entry under an opening card offers the step into it", async (t) => {
     control.remove();
   });
   focusDestination(control, "move");
-  const choice = {
-    items: [
-      { id: "k", thread: { id: "t", root: { id: "t", about: null, text: "t" } } },
-    ],
-  };
-  preview.show({ entry: { key: "e", title: "e" }, choice, control });
+  preview.show({ entry, choice: entry.choices[0] });
+  await drawn();
   assert.equal(offered.at(-1), true);
   preview.close();
+  await drawn();
   assert.equal(offered.at(-1), false);
 });
 
@@ -408,19 +466,32 @@ test("the entry under an opening card offers the step into it", async (t) => {
 test("a card opened again as the last one fades offers the step into it once shown", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
+  const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const { focusDestination } = await import("/runtime/dom/focus.js");
   const control = document.createElement("button");
   document.body.append(control);
+  const controlAtom = createStateAtom(control);
+  const item = {
+    id: "comment:k",
+    kind: "comment",
+    thread: previewThread("t"),
+  };
+  const entry = {
+    key: "e",
+    targetId: "",
+    title: "e",
+    choices: [{ key: "comment", kind: "comment", items: [item], text: "" }],
+  };
+  const inventoryAtom = createStateAtom([entry]);
   const preview = createThreadPreview({
     inventory: {
       targetFor: () => null,
       entryPoint: () => null,
       entryPlace: () => null,
     },
-    renderMarginThread: (host) => {
-      host.replaceChildren(document.createElement("button"));
-      return [];
-    },
+    inventoryAtom: inventoryAtom.atom,
+    controlFor: (get) => get(controlAtom.atom),
+    threadCommands: previewCommands,
     placedAt: () => undefined,
     openPageThread() {},
     openInPanel() {},
@@ -449,23 +520,125 @@ test("a card opened again as the last one fades offers the step into it once sho
     control.remove();
   });
   focusDestination(control, "move");
-  const choice = {
-    items: [
-      { id: "k", thread: { id: "t", root: { id: "t", about: null, text: "t" } } },
-    ],
-  };
-  const entry = { key: "e", title: "e" };
-  preview.show({ entry, choice, control });
+  preview.show({ entry, choice: entry.choices[0] });
+  await drawn();
   preview.element.getAnimations = () => [fade];
   preview.close();
+  await drawn();
   assert.ok(preview.element.inert, "the card fades out inert");
   // The entry drawn again as the card opens, as a margin's paint draws it, which the
   // card hangs from and the user goes on to.
   const next = document.createElement("button");
   document.body.append(next);
   t.after(() => next.remove());
-  preview.show({ entry, choice, control, prepare: () => next });
+  preview.show({
+    entry,
+    choice: entry.choices[0],
+    prepare: () => {
+      controlAtom.set(next);
+      return next;
+    },
+  });
+  await drawn();
   assert.equal(document.activeElement, next);
   assert.equal(preview.element.inert, false);
   assert.equal(offered.at(-1), true);
+});
+
+test("pressing a slotted notice press or row chrome leaves the reply session closed while beginReplyAt holds dictation across remounts", async (t) => {
+  const {
+    beginReplyAt,
+    createReplyView,
+    dismissReply,
+    holdReplyCompositions,
+    replyIsEditing,
+  } = await import("/runtime/records/thread/replies.js");
+
+  let finalized = 0;
+  const sharedDictation = Atom.make((get) => {
+    get.addFinalizer(() => {
+      finalized += 1;
+    });
+    return { active: true };
+  });
+  const writingAtom = Atom.make((get) => get(sharedDictation).active);
+
+  const mountReply = (key) => {
+    let restPress;
+    const view = createReplyView(key, {
+      wireInput: (input) => {
+        restPress = document.createElement("span");
+        restPress.setAttribute("slot", "end");
+        input.append(restPress);
+        return Object.assign(() => {}, {
+          value: () => "",
+          button: () => null,
+          load() {},
+          closed: () => false,
+          cancelDictation() {},
+          writingAtom,
+        });
+      },
+    });
+    document.body.append(view.node);
+    const unmountDictation = documentRuntime.registry.mount(sharedDictation);
+    return {
+      view,
+      restPress,
+      teardown: () => {
+        view.dispose();
+        view.node.remove();
+        unmountDictation();
+      },
+    };
+  };
+
+  // Pressing a slotted field-end control (Show on page, Reopen, Undo) or the outer row
+  // must not begin a reply session.
+  const key = "reply-dictation-begin";
+  const first = mountReply(key);
+  t.after(() => {
+    dismissReply(key);
+    first.teardown();
+  });
+  first.restPress.dispatchEvent(
+    new PointerEvent("pointerdown", { bubbles: true, isPrimary: true }),
+  );
+  first.view.node.dispatchEvent(
+    new PointerEvent("pointerdown", { bubbles: true, isPrimary: true }),
+  );
+  assert.equal(replyIsEditing(readAtom, key), false);
+
+  // Starting dictation calls beginReplyAt(field) before any words arrive, opening the
+  // session so holdReplyCompositions keeps writingAtom mounted across a macrotask handoff.
+  beginReplyAt(first.view.input);
+  assert.equal(replyIsEditing(readAtom, key), true);
+
+  const hold = holdReplyCompositions([{ id: key, root: {} }], async () => null);
+  t.after(() => hold.clearHold());
+  first.teardown();
+  await drawn();
+  assert.equal(finalized, 0);
+
+  const second = mountReply(key);
+  t.after(() => second.teardown());
+  hold.clearHold();
+  await drawn();
+  assert.equal(finalized, 0);
+
+  second.teardown();
+  await drawn();
+  assert.equal(finalized, 1);
+
+  // Pressing the editor itself begins a session.
+  const editorKey = "reply-editor-press";
+  const third = mountReply(editorKey);
+  t.after(() => {
+    dismissReply(editorKey);
+    third.teardown();
+  });
+  third.view.input.dispatchEvent(
+    new PointerEvent("pointerdown", { bubbles: true, isPrimary: true }),
+  );
+  assert.equal(replyIsEditing(readAtom, editorKey), true);
 });

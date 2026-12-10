@@ -8,7 +8,6 @@
 import { applicationState, readApplication } from "../../state/semantic-state.js";
 import type { Command, Event, PendingCommand } from "../../../types/domain.js";
 
-type Entry = NonNullable<ReturnType<typeof applicationState.entry>>;
 export type DeliveryHandle = {
   event: Command;
   admitted: Event | null;
@@ -31,7 +30,11 @@ export function createPendingLedger({
   return {
     enqueue(event: PendingCommand) {
       const attempted = { ...event, attempt: event.attempt || newAttempt() };
-      if (applicationState.entry(attempted.attempt)) return null;
+      // An attempt names one gesture while the application's ledger holds it or its
+      // sender still waits for its answer, which can outlast the ledger's hold once a
+      // reading logs the gesture.
+      if (handles.has(attempted.attempt) || applicationState.entry(attempted.attempt))
+        return null;
       const { promise: answer, resolve }: PromiseWithResolvers<Event | null> =
         Promise.withResolvers();
       const { promise: read, resolve: resolveRead }: PromiseWithResolvers<Event> =
@@ -60,9 +63,6 @@ export function createPendingLedger({
       const [attempt] = sending();
       return attempt ? handles.get(attempt) : null;
     },
-    releasable: () => applicationState.releasable(),
-    release: (entries: readonly Pick<Entry, "event">[]) =>
-      applicationState.release(new Set(entries.map((entry) => entry.event.attempt))),
     /** The gestures refused with `entry`, each answered null here. */
     refuse(
       entry: DeliveryHandle,
@@ -79,7 +79,9 @@ export function createPendingLedger({
     // A document pass drawing these logged events has run; each that carries an
     // attempt is that gesture's receipt.
     present(events: readonly Event[]) {
-      applicationState.present(events);
+      applicationState.markDrawn(
+        events.flatMap((event) => (event.attempt ? [event.attempt] : [])),
+      );
       for (const event of events)
         if (event.attempt) handles.get(event.attempt)?.resolveRead(event);
     },

@@ -67,7 +67,7 @@ export const DrawnThreadHead = Schema.Struct({
 export type DrawnThreadHead = typeof DrawnThreadHead.Type;
 
 export const headNewsView = <M>(h: Html.H<M>, news: NewsNotice) =>
-  newsNoticeView(h, { news, primary: false, reflows: false, header: null }).key("news");
+  newsNoticeView(h, { news, primary: false, reflows: false }).key("news");
 
 export const settlementView = <M>(
   h: Html.H<M>,

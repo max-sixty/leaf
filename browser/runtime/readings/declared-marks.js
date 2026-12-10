@@ -35,7 +35,6 @@ export const isPagePaint = (name        )          =>
 
 
 
-
 const NATIVE_FLOW_TAGS = new Set(["section", "article", "details"]);
 const NON_CONTENT_TAGS = new Set(["html", "body", "main"]);
 const IGNORED_PANE_SIBLINGS = new Set(["script", "style", "template"]);
@@ -87,20 +86,16 @@ const layoutNames = (classAttr                    )           =>
 const hasPageLayout = (classAttr                    )          =>
   layoutNames(classAttr).some((name) => PAGE_LAYOUTS.has(name));
 
+// Why an authored override means nothing on its element, or null where it holds
+// (`registry.contract.authored_inert`).
 const authoredInert = (
   key        ,
-  mark          ,
   declaration                               ,
   attrs                                  ,
   content         ,
-)                => {
+)                            => {
   if (key === "space" && holdsForAttrs(attrs, declaration?.flow)) return "flow";
-  const condition = mark.authored_on;
-  const holds =
-    condition === "content"
-      ? content
-      : Boolean(declaration?.[key                           ]);
-  return holds ? null : (condition ?? null);
+  return content ? null : "content";
 };
 
 const ownMarks = (
@@ -119,9 +114,7 @@ const ownMarks = (
       declaration?.[key                           ],
     );
     const authored = mark.authored;
-    const inert = authored
-      ? authoredInert(key, mark, declaration, attrs, content)
-      : null;
+    const inert = authored ? authoredInert(key, declaration, attrs, content) : null;
     if (inert === "flow") continue;
     let value        ;
     if (authored && Object.hasOwn(attrs, authored) && !inert) {

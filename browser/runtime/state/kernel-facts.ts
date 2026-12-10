@@ -45,7 +45,6 @@ type Mark = {
   attribute: string;
   message: boolean;
   authored?: string;
-  authored_on?: string;
   presence?: boolean;
   role?: Record<string, string>;
 };

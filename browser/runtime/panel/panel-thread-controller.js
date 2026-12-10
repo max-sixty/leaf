@@ -22,7 +22,6 @@ import { reveal } from "../dom/widget-elements.js";
 
 import { closestAcross, renderedUnder, under } from "../lib/shadow-tree.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
-import { registerReadingRegion } from "../readings/reading-regions.js";
 import { focusByKey, focusKey } from "../records/carry.js";
 import { declareSide } from "../records/current-target.js";
 import {
@@ -35,11 +34,11 @@ import { ON_CARD } from "../records/obligations/view-elements.js";
 import { openingPart } from "../records/thread/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { placedThread } from "../records/thread/placement.js";
+import { releaseReplyIn } from "../records/thread/replies.js";
 
 
 
 
-import { releaseReplies } from "../records/thread/replies.js";
 import {
   readingIn,
   showReading,
@@ -397,10 +396,6 @@ export function createPanelThreadController({
   const declareView = (view                     ) =>
     view && declareThreadParts(view, viewParts);
 
-  // Each view scrolls what it holds, so each is a reading region while it stands, and a
-  // landing in it, as a rewrite opening on a message above its top, scrolls the view
-  // rather than the page its fixed box stands still over (readings/reading-regions.js).
-  //
   // A thread's view stands on its foot, beside the field, and keeps what stands there
   // as the room the box gives it changes, read back or not (dom/scrolling.js, `keepFoot`).
   // Where the box reaches the window's top, a line the field gains takes its room from
@@ -408,21 +403,14 @@ export function createPanelThreadController({
   // words move up with the field, as they do while the box has room. The user asked for
   // this over the view keeping its scroll and giving way at its foot, which lets a long
   // reply cover the agent's last line.
-  let regionCount = 0;
   function mountView(view             ) {
     getOpening().drawn = true;
     declareView(view);
-    const stopRegion = registerReadingRegion({
-      id: `floating-panel-view-${++regionCount}`,
-      host: view,
-      body: view,
-    });
     const isThread = view.dataset.lfRoute === "thread";
     const stopFoot = isThread ? keepFoot(view) : null;
     const outlet = isThread ? view.querySelector(".lf-fp-outlet") : null;
     const stopFit = isThread ? observeThreadView(view, outlet) : null;
     return () => {
-      stopRegion();
       stopFoot?.();
       stopFit?.();
     };
@@ -676,8 +664,9 @@ export function createPanelThreadController({
       // so a last-resort fallback transitions directly or stays put on the same thread.
       // Once the page commits to showing a thread, Leaf calls again with `request.page`
       // set; the panel then closes its thread view so only one thread stands open, and
-      // where the page took the thread shown here, hands on the live reply row
-      // (records/thread/replies.js, `releaseReplies`) so the user goes on writing there.
+      // where the page took the thread shown here, releases its reply and keeps the
+      // session alive (`handedOn`), so the user goes on writing in the page's reply box,
+      // with its words, caret and undo history (records/thread/replies.js, `release`).
       // Where the user lands in it is the route's (`request.part`), which Leaf's
       // destinations take them to once it is drawn: the reply, a message, or the thread
       // itself, the view, where the `t` walk goes on from.
@@ -688,7 +677,7 @@ export function createPanelThreadController({
         const shown = threadOf(top, readAtom(threadStateAtom))?.key === thread.key;
         if (page) {
           if (top?.thread) {
-            if (shown) releaseReplies(replyOutlet);
+            if (shown) releaseReplyIn(replyOutlet);
             close({ handedOn: shown });
           }
           return false;

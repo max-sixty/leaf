@@ -39,8 +39,8 @@
    The chrome is a binding badge, not a page position, so its controls do not become
    the walk's origin. The user is on an obligation when their current location is in
    its place (`obligationHolding`, records/current-target.js) or on its On Me card
-   (`ON_CARD`), on a thread stop when they are in its thread (`threadIn`), and on an
-   action handed back when they are in its widget.
+   (`ON_CARD`), on a thread stop when they are in its thread (`currentLocationOrigin`,
+   records/current-target.js), and on an action handed back when they are in its widget.
 
    With nothing waiting on the user, a press of `m` or Shift+`m` says so in the panel's
    seat (transport/notifications.js, `notice`), as every walk with nothing to step through does
@@ -86,6 +86,7 @@ import {
   obligationHolding,
   placeOf,
   currentLocationOrigin,
+  locationAt,
   questionAsked,
   stepFrom,
   stepWalk,
@@ -114,8 +115,6 @@ import {
 
 } from "../state/queue-api.js";
 import { carriesObligation, emptyOnList, itemNoun } from "../state/queues.js";
-import { threadIn } from "../records/thread/focus.js";
-import { drawnThreadId } from "../records/thread/selectors.js";
 import { partOver, resolveThreadPlace } from "../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
@@ -496,7 +495,7 @@ export function createQueueWalk({
     origin                = currentLocationOrigin(),
   ) {
     if (origin?.kind !== "current-location") return null;
-    const thread = drawnThreadId(threadIn(origin.node));
+    const thread = origin.thread;
     const shown = cardItem(origin);
     const { list } = stops;
     return (
@@ -743,11 +742,7 @@ export function createQueueWalk({
   onCurrentLocation((node, cause) => {
     if (cause === "step" || !node) return;
     const place = placeOf(readAtom, node);
-    const stop = currentLocationStop(readAtom(pageStopsAtom), {
-      node,
-      place,
-      kind: "current-location",
-    });
+    const stop = currentLocationStop(readAtom(pageStopsAtom), locationAt(node, place));
     if (stop) {
       wentTo = { key: stop.key, place: stop.place };
       return;
@@ -778,19 +773,10 @@ export function createQueueWalk({
       const kept = last.key ? list.find((stop) => stop.key === last.key) : null;
       if (kept) {
         const at = kept.place && under(kept.place, within) ? kept.place : within;
-        return walk(
-          1,
-          within,
-          { node: at, place: at, kind: "current-location" },
-          kept.key,
-        );
+        return walk(1, within, locationAt(at), kept.key);
       }
       if (last.place?.isConnected && under(last.place, within))
-        return walk(1, within, {
-          node: last.place,
-          place: last.place,
-          kind: "current-location",
-        });
+        return walk(1, within, locationAt(last.place));
     }
     if (here.kind === "at" && under(here.place, within)) return walk(1, within, here);
     // What the user sees of the region, where they are without being on any of its
@@ -816,14 +802,7 @@ export function createQueueWalk({
     placeWith,
     arrivesAtWith,
     lists: (node                ) =>
-      Boolean(
-        node &&
-        currentLocationStop(readAtom(stopsAtom), {
-          kind: "current-location",
-          node,
-          place: node,
-        }),
-      ),
+      Boolean(node && currentLocationStop(readAtom(stopsAtom), locationAt(node))),
   });
 
   return { arriveAtItem, goToObligation, onMe, nextWithin };

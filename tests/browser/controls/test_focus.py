@@ -349,7 +349,7 @@ def test_a_comment_on_a_scrolling_box_leaves_its_tab_stop_alone(browser, serve):
     url = serve(SCROLLING_DIAGRAM_PAGE)
     page = open_page(browser, url)
     resized(page, 760, 900)
-    diagram = page.locator("#flow")
+    diagram = page.locator("#flow .lf-diagram-drawing")
     assert diagram.evaluate("el => el.scrollWidth > el.clientWidth"), (
         "this diagram fits its room, so it proves nothing"
     )

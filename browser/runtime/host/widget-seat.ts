@@ -317,13 +317,19 @@ const seatExternalAtom = Atom.family(
     const boundInputs = boundInputsFor(node, outputScope);
     const dataBody = decl?.content === "data" ? sourceDataBody(node) : null;
 
+    // Structural equality keeps the reference `Seat` holds as its current snapshot when a
+    // recomputation changes nothing, so `externalChanged()` reports only a real change.
     return Atom.make((get): DerivedExternal => {
       const rawState = decl?.verbs && id ? widgetStateWith(get, id) : undefined;
       const state: WidgetState | undefined =
         rawState && replay > 0 ? Equal.byReferenceUnsafe({ ...rawState }) : rawState;
+      // A stored `null` means the holder shows no view; only `undefined` (no selection
+      // yet) falls back to the authored opening view.
+      const storedView = decl?.views && id ? readActiveView(get, id) : undefined;
       const activeView = decl?.views
-        ? ((id ? readActiveView(get, id) : undefined) ??
-          initialViewId(id, node.children, decl.views.members))
+        ? storedView !== undefined
+          ? storedView
+          : initialViewId(id, node.children, decl.views.members)
         : undefined;
       const waitingData = awaitsDataAttrs(tag, node.attrs, get);
 
@@ -369,7 +375,7 @@ const seatExternalAtom = Atom.family(
         waitingData,
         quietWords,
       });
-    });
+    }).pipe(Atom.withEquality(Equal.equals));
   },
 );
 
@@ -642,7 +648,12 @@ const SeatHostMount = Mount.makeStream(
         let boxSettled = false;
         let boxGen = 0;
         let rendered = false;
-        let hasError = false;
+        // A failure the box or its module reported stands until the box starts a new
+        // attempt (`handleBoxChanged`), not until a new reading arrives: a reading that
+        // leaves the box's props equal starts none, and a module that failed to load
+        // never draws. An input error belongs to the reading (`currentExt.inputError`).
+        let drawFailed = false;
+        const failed = () => drawFailed || currentExt.inputError !== null;
         let softFailure: HTMLDivElement | null = null;
         let emittedStatus: SeatStatus = "loading";
         let emittedSoftFailure: HTMLDivElement | null = null;
@@ -654,7 +665,7 @@ const SeatHostMount = Mount.makeStream(
           ReturnType<typeof attachWidgetPresentation>["present"]
         > | null = null;
         let readyHold: ReturnType<typeof holdRendering> | null = null;
-        const taskHolds: HoldMap = new Map();
+        const producerHolds: HoldMap = new Map();
         const sentPrimitives: PrimitiveHistory = new Map();
 
         const initialNode = initial.ext.node;
@@ -668,7 +679,7 @@ const SeatHostMount = Mount.makeStream(
 
         const publishStatus = (): boolean => {
           const nextStatus: SeatStatus =
-            softFailure || hasError
+            softFailure || failed()
               ? "failed"
               : currentExt.waitingData
                 ? "loading"
@@ -697,18 +708,36 @@ const SeatHostMount = Mount.makeStream(
 
         const syncReadiness = () => {
           if (disposed) return;
-          if (
-            (!boxSettled && !currentExt.waitingData && !hasError) ||
-            bridge.openHolds.size > 0
-          ) {
+          // Each open hold, a `PendingTaskEvent`'s or a `HoldPresentation`'s, holds
+          // rendering readiness of its own (`base/rendering.js`), so only the input that
+          // began it owns its landing; `readyHold` holds the box's own drawing alone.
+          for (const [complete, release] of producerHolds) {
+            if (bridge.openHolds.has(complete)) continue;
+            producerHolds.delete(complete);
+            release?.(activeHost.isConnected ? "settle" : "cancel");
+          }
+          for (const complete of bridge.openHolds)
+            if (!producerHolds.has(complete))
+              producerHolds.set(complete, ownerConnected ? holdRendering() : null);
+          const drawing = !boxSettled && !currentExt.waitingData && !failed();
+          if (drawing || bridge.openHolds.size > 0) {
             if (ownerConnected) {
-              readyHold ??= holdRendering();
+              if (drawing) readyHold ??= holdRendering();
               stageRenderTicket();
             }
             publishStatus();
+            if (drawing) return;
+            const release = readyHold;
+            readyHold = null;
+            release?.(activeHost.isConnected ? "settle" : "cancel");
             return;
           }
-          if (boxSettled && !hasError && !currentExt.waitingData) rendered = true;
+          if (boxSettled && !failed() && !currentExt.waitingData) {
+            rendered = true;
+            // The seat has drawn, so a failure from here on is a new one, even with
+            // the reason already reported.
+            reportedError = null;
+          }
           const flippedRendered = publishStatus();
           const ticket = activeTicket;
           activeTicket = null;
@@ -729,6 +758,9 @@ const SeatHostMount = Mount.makeStream(
           }
         };
 
+        // Report each failure once until the seat next draws: an input error is heard
+        // again with each reading that still carries it, and a retried draw can fail
+        // with the reason it failed with before.
         const reportOnce = (cause: unknown) => {
           const reason = Cause.isCause(cause) ? Cause.squash(cause) : cause;
           if (reason === reportedError) return;
@@ -737,9 +769,17 @@ const SeatHostMount = Mount.makeStream(
           reportFailure(activeHost, reason);
         };
 
+        // On mount, `UiAtom` routes a throwing `reads` getter here (widget shows
+        // `.lf-error` and reports the failure). After mount in `effect` 4.2.1, a throw
+        // inside a pure `Atom.make` getter behaves differently: `Atom.batch` rethrows to
+        // the state writer as an uncaught page error (skipping this boundary), and
+        // `Node.build()` calls `dropUnread(reads)`, detaching unread parent atoms rather
+        // than recovering. Leaf adds no workaround and files nothing upstream until a
+        // real widget hits this, since a throw in a pure `Atom.make` getter may count as
+        // a programmer defect.
         const handleFailure = (cause: unknown) => {
           if (disposed) return;
-          hasError = true;
+          drawFailed = true;
           boxSettled = false;
           rendered = false;
           reportOnce(cause);
@@ -753,7 +793,7 @@ const SeatHostMount = Mount.makeStream(
           void afterDraw(() => {
             if (disposed || gen !== boxGen) return;
             boxSettled = true;
-            if (!hasError && !currentExt.waitingData) {
+            if (!failed() && !currentExt.waitingData) {
               void presentDocument();
               if (decl?.visual && activeHost.isConnected) layoutChanged(activeHost);
             }
@@ -763,20 +803,20 @@ const SeatHostMount = Mount.makeStream(
 
         const handleBoxChanged = (mounted: boolean) => {
           if (disposed) return;
-          if (mounted) return scheduleBoxSettle();
+          if (mounted) {
+            drawFailed = false;
+            return scheduleBoxSettle();
+          }
           boxGen++;
           boxSettled = false;
           rendered = false;
           syncReadiness();
         };
 
-        // Each `PendingTaskEvent` producer holds rendering readiness of its own
-        // (`base/rendering.js`), so the input that began it owns its landing.
         const holdPendingTask = (complete: PromiseLike<unknown>) => {
           if (disposed || bridge.openHolds.has(complete)) return;
           const startedExt = currentExt;
           bridge.openHolds.add(complete);
-          taskHolds.set(complete, ownerConnected ? holdRendering() : null);
           syncReadiness();
           const finish = (failed?: { readonly reason: unknown }) => {
             if (!bridge.openHolds.delete(complete)) return;
@@ -785,8 +825,6 @@ const SeatHostMount = Mount.makeStream(
               reportPresentationError(failed.reason);
             }
             syncReadiness();
-            taskHolds.get(complete)?.(activeHost.isConnected ? "settle" : "cancel");
-            taskHolds.delete(complete);
           };
           Promise.resolve(complete).then(
             () => finish(),
@@ -833,7 +871,7 @@ const SeatHostMount = Mount.makeStream(
                 const next = documentRuntime.registry.get(latestAtom);
                 return next !== currentExt && !next.waitingData && !next.inputError;
               },
-              isRendered: () => rendered && !softFailure && !hasError,
+              isRendered: () => rendered && !softFailure && !failed(),
             });
             placesFailure(activeHost, (box) => {
               activeHost.append(box);
@@ -843,8 +881,8 @@ const SeatHostMount = Mount.makeStream(
             const stopOwner = watchOwner(activeHost, {
               connect() {
                 ownerConnected = true;
-                for (const [task, release] of taskHolds)
-                  if (!release) taskHolds.set(task, holdRendering());
+                for (const [task, release] of producerHolds)
+                  if (!release) producerHolds.set(task, holdRendering());
                 renderRegion ??= namedWidget
                   ? attachWidgetPresentation(initialId, drawing)
                   : attachApplicationPresentation(regionName);
@@ -860,9 +898,9 @@ const SeatHostMount = Mount.makeStream(
                 renderRegion = null;
                 readyHold?.("cancel");
                 readyHold = null;
-                for (const [task, release] of taskHolds) {
+                for (const [task, release] of producerHolds) {
                   release?.("cancel");
-                  taskHolds.set(task, null);
+                  producerHolds.set(task, null);
                 }
               },
             });
@@ -916,8 +954,8 @@ const SeatHostMount = Mount.makeStream(
               unregisterWidgetHost(activeHost);
               drawnAbort?.abort();
               bridge.openHolds.clear();
-              for (const release of taskHolds.values()) release?.("cancel");
-              taskHolds.clear();
+              for (const release of producerHolds.values()) release?.("cancel");
+              producerHolds.clear();
               leaveData?.();
               producer?.release();
               producer = null;
@@ -932,8 +970,6 @@ const SeatHostMount = Mount.makeStream(
             latestAtom = externalAtom;
             recordPrimitives(sentPrimitives, ext.primitiveSnapshots);
             if (seenFirst) {
-              hasError = false;
-              reportedError = null;
               if (softFailure) setSoftFailure(null);
               if (decl?.visual) {
                 void afterDraw(() => {
@@ -943,10 +979,7 @@ const SeatHostMount = Mount.makeStream(
             } else {
               seenFirst = true;
             }
-            if (ext.inputError !== null) {
-              hasError = true;
-              reportOnce(ext.inputError);
-            }
+            if (ext.inputError !== null) reportOnce(ext.inputError);
             if (ext.waitingData) rendered = false;
             syncReadiness();
           }),

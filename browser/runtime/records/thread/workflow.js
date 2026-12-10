@@ -59,18 +59,17 @@ const REASON_WORDS                                                  = Object.fre
   quiet: "Gone quiet",
   undelivered: "Still queued",
   terminal: "Waiting in the terminal",
-  handed_back: "Failed",
+  handed_back: "Not answered",
 });
 
 // A failed response's word, on its workflow and on the failure reply that reports it.
-export const NOT_ANSWERED = leafSays("Not answered");
+export const NOT_ANSWERED = leafSays(REASON_WORDS.handed_back);
 // A thread settled, wherever its state is said.
 export const RESOLVED = leafSays("Resolved");
 
 // A workflow's word, or null where it says none. An update still waiting past the
 // pickup grace (`activity.PICKUP_GRACE`) says so, a turn waiting on the user in its
-// own window says so, and one a harness gave up on says it wasn't answered, where a
-// send this tab had refused only failed.
+// own window says so, and one a harness gave up on says it wasn't answered.
 export const workflowWord = (workflow                             , agent        ) => {
   if (!workflow) return null;
   const { state, reason } = workflow;
@@ -80,8 +79,7 @@ export const workflowWord = (workflow                             , agent       
       : leafSays(REASON_WORDS[reason ?? "quiet"]);
   if (state === "running")
     return reason === "terminal" ? leafSays(REASON_WORDS.terminal) : agentSays("On it");
-  if (reason === "handed_back")
-    return workflow.local ? leafSays(REASON_WORDS.handed_back) : NOT_ANSWERED;
+  if (reason === "handed_back") return NOT_ANSWERED;
   return workflow.seen
     ? leafSays("Delivered")
     : leafSays(workflow.launching ? "Starting the agent" : `Queued for ${agent}`);
@@ -123,24 +121,10 @@ export const isPageWidgetWorkflow = (workflow          , revision               
   workflow.thread === null &&
   workflow.revision <= Number(revision);
 
-// Whether a workflow's update is back with the user to send again: a served one the
-// harness gave up on, or this tab's refused send.
-const handedBack = (workflow          ) => workflow.reason === "handed_back";
-
-// A send this tab has not delivered is the only `local` workflow. It ranks below
-// every served workflow with the same next actor, and an update that is the user's to
-// make still ranks above every one that is the agent's.
-const tier = (workflow          ) =>
-  (handedBack(workflow) ? 0 : 2) + Number(Boolean(workflow.local));
-
-// The first of the strongest tier. `workflows` keeps the published order, served
-// strongest first and this tab's sends after, so a caller selects by filtering it.
-export function strongestWorkflow(workflows                     ) {
-  let strongest = null;
-  for (const candidate of workflows)
-    if (strongest === null || tier(candidate) < tier(strongest)) strongest = candidate;
-  return strongest;
-}
+// The strongest workflow: served workflows stay in the server's strongest-first order,
+// and a send this tab has not delivered (`local`) ranks below every served workflow.
+export const strongestWorkflow = (workflows                     ) =>
+  workflows.find((workflow) => !workflow.local) ?? workflows[0] ?? null;
 
 // An open to-do's word, wherever it stands, in the agent's voice since it opened the
 // to-do: On it while a start runs on it, else what it means for the user's request,
@@ -154,9 +138,7 @@ export const todoWord = (todo
 
  ) =>
   todo.reason !== null
-    ? todo.reason === "handed_back"
-      ? NOT_ANSWERED
-      : leafSays(REASON_WORDS[todo.reason])
+    ? leafSays(REASON_WORDS[todo.reason])
     : todo.state === "stalled"
       ? leafSays(REASON_WORDS.quiet)
       : agentSays(

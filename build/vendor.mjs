@@ -265,21 +265,8 @@ const bundles = {
   //   `dom.js`: Effect UI creates SVG elements in the SVG namespace but omits MathML
   //   (creating `<math>` and its descendants as XHTML). The seam adds HTML5 MathML
   //   namespace creation, `fits`, and case-preserving MathML attribute normalization
-  //   (`definitionURL`). Removed by Effect UI creating MathML in its namespace (not
-  //   filed).
-  //
-  // Works around Effect: Effect UI rewrites attributes the live DOM already holds.
-  //   `dom.js`: Effect UI writes attributes whenever virtual old and new values differ,
-  //   even when the live DOM already holds the target value (costing a style pass,
-  //   reloading frames/media, and triggering `tests/write_watch.js` on browser-owned
-  //   attributes such as `<details open>` or `style`). The seam adds a live-DOM
-  //   equality guard in `setAttr` after popover bookkeeping and URL checks (covering
-  //   `style` as well as ordinary attributes). Effect UI compares each draw with the
-  //   last, not with the live DOM, once it owns the nodes, so a rewrite happens only
-  //   where something besides the view writes the attribute too: the browser, for an
-  //   `open` drawn with `.attr` rather than `.open()`, or a module painting DOM that a
-  //   later draw restates. Removed by drawing those through the view and letting
-  //   `tests/write_watch.js` accept a write that restates the live value.
+  //   (`definitionURL`). Removed by Effect UI creating MathML in its namespace
+  //   (Effect-TS/effect#11760).
   //
   // Works around Effect: a text write collapses every selection in the node.
   //   `dom.js`: Effect UI writes a text node's new words as its whole `data`, which
@@ -287,7 +274,9 @@ const bundles = {
   //   live revision kept goes, when the revision rewrites other words of the same text
   //   node (runtime/records/leaf-root.js). The seam writes only the run between the
   //   words the two share at either end (`replaceData`), so a selection on either side
-  //   stays put. Removed by Effect UI writing only the changed run (not filed).
+  //   stays put. Removed by Effect UI writing only the changed run, or by a Leaf design
+  //   that preserves selections across live revisions without the seam (not filed; React
+  //   and Vue overwrite text nodes the same way).
   //
   // Works around Effect: dirty and reader lookups scan the whole tree.
   //   `sharedRun.js` & `kernel.js`: Effect UI finds dirty ancestors by scanning every
@@ -301,11 +290,11 @@ const bundles = {
   //   ancestors and bound-child readers (not filed).
   //
   // Works around Effect: Atom.batch rebuilds kept-alive atoms nothing reads.
-  //   `effect-ui-atom-batch.patch`: verbatim backport of Effect-TS/effect#11585, the
-  //   draft fix for Effect-TS/effect#11584, so `Atom.batch` leaves unobserved lazy atoms
-  //   stale until read while still rebuilding observed atoms and atoms written during
-  //   the batch (`Atom.fn` / `Atom.fnSync`). Removed by an Effect release that carries
-  //   Effect-TS/effect#11585.
+  //   `effect-ui-atom-batch.patch`: local fix for Effect-TS/effect#11584 (carrying the
+  //   change from Effect-TS/effect#11585, closed unmerged while #11584 settles the
+  //   intended behavior), so `Atom.batch` leaves unobserved lazy atoms stale until read
+  //   while still rebuilding observed atoms and atoms written during the batch (`Atom.fn`
+  //   / `Atom.fnSync`). Removed by an Effect release that fixes Effect-TS/effect#11584.
   //
   // Works around Effect: a settled lazy child keeps removed nodes alive.
   //   `kernel.js` `settle`: `Kernel.settle` mounts a settled child outside any draw, so
@@ -364,12 +353,6 @@ const bundles = {
               "return node.namespaceURI === SVG ? attrs : canonicalAttrs(attrs);",
               "return node.namespaceURI === SVG || node.namespaceURI === MATHML ? attrs : canonicalAttrs(attrs);",
               "Effect UI MathML normalizeAttrs",
-            ],
-            [
-              '      if (normalized !== "style" || element.style === undefined || element.getAttribute("style") === (previous ?? null)) {',
-              "      if (element.getAttribute(normalized) === (value ?? null)) return;\n" +
-                '      if (normalized !== "style" || element.style === undefined || element.getAttribute("style") === (previous ?? null)) {',
-              "Effect UI attribute writes",
             ],
             [
               "node.data = text;",

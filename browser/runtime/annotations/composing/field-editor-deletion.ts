@@ -1,5 +1,5 @@
 /* Edge Backspace and Delete commands over hidden Markdown block markers, hard breaks,
- * and blank gaps.
+ * and blank gaps, plus container unwrapping (`unwrapContainers`, shared with Shift+Tab).
  *
  * Keys at the edge of a line's shown words act on what the field shows there: a block,
  * its marker and the lines around it, never the source characters the preview hides or
@@ -7,9 +7,10 @@
  * (`#Title`, `-second item`, a stray `\`). Inline markup the preview shows at the
  * caret, as a revealed `**`, is edited as the characters it is.
  * - Backspace at the start of a block's words takes the marker opening the block, the
- *   innermost first: a heading's `#` (a setext heading's underline), a task's box, an
- *   item's marker, a quote's `>` with the rest of its first paragraph's, which leaves
- *   the quote whole (`unwrap`). With no marker left it joins the block to the one
+ *   innermost first: a heading's `#` (a setext heading's underline), an indented code
+ *   block's indent, a task's box, an item's marker (turning the item into a plain
+ *   paragraph), or a quote's `>` with the rest of its paragraph's and the blank quote
+ *   lines beside it (`unwrap`). With no marker left it joins the block to the one
  *   before, after taking one at a time the blank lines the field draws as lines.
  *   Delete at the end of a block's words does the same to the block after it, the
  *   blank lines first. On a blank line between blocks, either key takes the line where
@@ -17,8 +18,9 @@
  * - Inside a block, a line break goes with the markup carrying it: a hard break's
  *   marker and the next line's markers, or a file's soft break with the joint that
  *   stands for it (`joints`). If a leading escape breaks the joined words, the escape
- *   can go with the break. A hard break left with no words after it goes too, since it
- *   would show as `\`.
+ *   can go with the break. A backslash hard break left with no words after it goes
+ *   too, since it would show as `\`; a space hard break keeps its empty line when
+ *   that line still continues the paragraph (`takeLastAfterBreak`).
  * - Code, a rule, a table and an HTML block are never joined to another block, and a
  *   fence's lines stay whole, so Backspace at the start of code keeps its fence.
  * - A line holding nothing past its markers, as a new item does, goes whole.
@@ -33,17 +35,19 @@
  */
 import { isBlockPlacement } from "../../lib/markdown.js";
 import {
-  BREAKS,
-  breaksAt,
   carried,
+  columns,
   differing,
   endOfContinuation,
+  indentation,
   isCode,
   item,
+  itemEnd,
   lastLine,
   markerOn,
   opened,
-  readSource,
+  trailingIndentation,
+  type ContainerPlacement,
   type FieldReading,
   type LineParts,
   type Placement,
@@ -57,73 +61,132 @@ type Edit = { from: number; to?: number; insert?: string };
 const whole = (c: Placement) =>
   c.token.type !== "paragraph_open" && c.token.type !== "heading_open";
 
-/** Build the Backspace and Delete edge-deletion handler (`deleteAtEdge`). */
+/** Build the Backspace/Delete edge-deletion handler (`deleteAtEdge`) and container
+ * unwrapping (`unwrapContainers`, shared with Shift+Tab). */
 export function createFieldDeletion(
   { message, reading, lineParts, hardBreakBefore, nextHolding, keeps }: FieldReading,
   jointBefore: FieldPreview["jointBefore"],
 ) {
-  // A block's opening marker goes: a heading's `#` with its closing marks, and a quote's
-  // `>` with those of each line of the block's first paragraph and of the blank line
-  // after it, so the paragraph leaves the quote whole and the blank line parts it from
-  // what stays quoted. A setext heading's underline goes with its line. A line the
-  // paragraph above would then take in as its own words (`keeps`) stands apart from it:
-  // an item's after a hard break, on a line of its own in the item above, as a rich
-  // editor keeps a line whose bullet goes in its list; any other, and an item's where
-  // no break the whole draft reads as one fits, after a blank line. Where none of these
-  // keeps the draft, as for an item's words that would read as a rule, the marker
+  const deindent = (l: Line, outer: ContainerPlacement[], limit: number) => {
+    const start = opened(l, outer);
+    const rest = l.text.slice(start - l.from);
+    const lead = rest.slice(0, indentation(rest));
+    let cut = 0;
+    while (cut < lead.length && columns(lead.slice(0, cut)) < limit) cut++;
+    return { start, cut };
+  };
+
+  // A block's opening marker goes: a heading's `#` with its closing marks, an indented
+  // code block's indent, an item's marker (lifting the whole item and its child blocks
+  // out a level), and a quote's `>` with those of each line of the paragraph it opens
+  // and the blank quote lines directly beside it, so the paragraph leaves the quote
+  // whole and stays parted from what stays quoted. A setext heading's underline goes
+  // with its line. A line the block above would otherwise take in as its own words
+  // (`keeps`) stands apart after a blank line, and a multi-line indented code block's
+  // first line parts from the remaining code lines below. Where none of these keeps the
+  // draft, as for a heading's words that would read as a rule (`# ___`), the marker
   // stays.
   function unwrap(
     state: EditorState,
     parts: LineParts & { own: [number, number] },
+    stop: number = parts.words,
+    owner: ContainerPlacement | undefined = parts.containers.find(
+      (c) => markerOn(c, parts.line)?.[0] === parts.own[0],
+    ),
   ): Edit[][] {
     const { line, own, block, containers } = parts;
     const [from] = own;
     if (from > line.to) {
       const underline = state.doc.lineAt(from);
-      return [[{ from: underline.from - 1, to: underline.to }]];
+      return [
+        [{ from: underline.from - 1, to: underline.to }],
+        [{ from: underline.from - 1, to: underline.to, insert: "\n" }],
+      ];
     }
     const heading = block && isBlockPlacement(block, "heading_open") ? block : null;
-    const owner = containers.find((c) => markerOn(c, line)?.[0] === from);
-    const changes: Edit[] = [{ from, to: parts.words }];
+    const changes: Edit[] = [{ from, to: stop }];
     const close =
       heading && own === heading.markers[0] ? heading.markers[1] : undefined;
     if (close && close[0] < close[1])
       changes.push({ from: parts.end, to: Math.max(parts.end, close[1]) });
+    const trimEmpty = (endLine: number) => {
+      let last = endLine;
+      while (last > line.number && !state.doc.line(last).length) last--;
+      return last;
+    };
+    let unwrappedLast: number | null = null;
     if (owner && isBlockPlacement(owner, "blockquote_open") && block) {
-      const last = lastLine(state, block);
+      const dropMark = (l: Line, [a, b]: [number, number], trimBefore: boolean) => ({
+        from: trimBefore ? a - trailingIndentation(l.text.slice(0, a - l.from)) : a,
+        to: b,
+      });
+      for (let n = line.number - 1; n >= 1; n--) {
+        const l = state.doc.line(n);
+        const mark = markerOn(owner, l);
+        if (!mark || state.sliceDoc(mark[1], l.to).trim()) break;
+        changes.unshift(dropMark(l, mark, true));
+      }
+      const last = trimEmpty(lastLine(state, block));
+      unwrappedLast = last;
       for (let n = line.number + 1; n <= Math.min(last + 1, state.doc.lines); n++) {
         const l = state.doc.line(n);
         const mark = markerOn(owner, l);
         if (!mark) continue;
-        if (n > last && state.sliceDoc(mark[1], l.to).trim()) break;
-        changes.push({ from: mark[0], to: mark[1] });
+        const afterBlock = n > last;
+        if (afterBlock && state.sliceDoc(mark[1], l.to).trim()) break;
+        changes.push(dropMark(l, mark, afterBlock));
       }
+    }
+    if (owner && item(owner)) {
+      unwrappedLast = trimEmpty(
+        state.doc.lineAt(
+          Math.max(
+            owner.from,
+            Math.min(
+              itemEnd(state.field(reading).placed, owner, state.doc),
+              state.doc.length,
+            ) - 1,
+          ),
+        ).number,
+      );
+      const outer = containers.filter((c) => c !== owner);
+      const limit = owner.token.lfSource.indent;
+      for (let n = line.number + 1; n <= unwrappedLast; n++) {
+        const { start, cut } = deindent(state.doc.line(n), outer, limit);
+        if (cut > 0) changes.push({ from: start, to: start + cut });
+      }
+    }
+    if (unwrappedLast !== null && unwrappedLast > line.number) {
+      const tail = state.doc.line(unwrappedLast);
+      // Include a lazy continuation line at the unwrapped block's end so `keeps` checks
+      // only blocks outside this span (`narrowed` strips this no-op before dispatch).
+      if (tail.from < tail.to && (changes.at(-1)?.to ?? 0) < tail.from)
+        changes.push({
+          from: tail.from,
+          to: tail.from + 1,
+          insert: tail.text.slice(0, 1),
+        });
     }
     const carry = containers
       .filter((c) => c !== owner)
       .map(carried)
       .join("")
       .trimEnd();
-    const apart = [changes, [...changes, { from: line.from, insert: `${carry}\n` }]];
-    const above =
-      line.number > 1 ? lineParts(state, state.doc.line(line.number - 1)) : null;
-    if (
-      !owner ||
-      !item(owner) ||
-      above?.block?.token.type !== "paragraph_open" ||
-      hardBreakBefore(state, line) ||
-      !above.containers.some((c) => item(c) && c !== owner && c.from !== owner.from)
-    )
-      return apart;
-    const broken = BREAKS.map((mark) => [
-      ...changes,
-      { from: above.end, to: above.line.to, insert: mark },
-    ]).find((edits) => {
-      const made = state.changes(edits);
-      const read = readSource(made.apply(state.doc).toString(), state.facet(message));
-      return breaksAt(read, made.mapPos(above.line.to, 1)) && keeps(state, made);
-    });
-    return broken ? [broken, ...apart] : apart;
+    const afterEnd =
+      unwrappedLast !== null
+        ? state.doc.line(unwrappedLast).to
+        : block && block.token.type !== "code_block"
+          ? state.doc.line(lastLine(state, block)).to
+          : line.to;
+    const before = { from: line.from, insert: `${carry}\n` };
+    // Order `before` ahead of marker removal at `line.from` so `mapPos(head, 1)` keeps
+    // a caret at the line's start with the unwrapped words rather than on the blank line.
+    const candidates: Edit[][] = [changes, [before, ...changes]];
+    if (afterEnd < state.doc.length) {
+      const after = { from: afterEnd, insert: `\n${carry}` };
+      candidates.push([...changes, after], [before, ...changes, after]);
+    }
+    return candidates;
   }
 
   // Where taking `line` away starts: at the line break before it, and where that break
@@ -210,6 +273,24 @@ export function createFieldDeletion(
     });
   }
 
+  // Deleting the last character on a line after a hard break: a space break keeps its
+  // empty continuation line when that line still continues the paragraph (`hardBreakBefore`),
+  // while a backslash break goes with the character since an empty line leaves `\` visible.
+  function takeLastAfterBreak(
+    state: EditorState,
+    line: Line,
+    hard: Placement,
+    words: number,
+    end: number,
+  ): Edit[][] {
+    const gone = [{ from: brokenFrom(state, line), to: end }];
+    if (state.sliceDoc(hard.from, line.from - 1).trim()) return [gone];
+    const left = state.update({ changes: { from: words, to: end } }).state;
+    return hardBreakBefore(left, left.doc.lineAt(words))
+      ? [[{ from: hard.from, to: end, insert: state.sliceDoc(hard.from, words) }], gone]
+      : [gone];
+  }
+
   // What Backspace at `at` takes: the edits it would make, in the order tried, of which
   // the first the draft reads as before under is made (`keeps`), and none where none is;
   // true where it takes nothing, and false where CodeMirror's own deletion acts.
@@ -226,14 +307,12 @@ export function createFieldDeletion(
     // without it, and otherwise stays, as between a paragraph and the `---` that would
     // make it a heading.
     if (!block && !line.text.trim() && !state.facet(message) && line.number > 1)
-      return [[{ from: line.from - 1, to: line.to }]];
+      return [[{ from: brokenFrom(state, line), to: line.to }]];
     if (!block) return false;
     if (!parts.first) {
       const hard = hardBreakBefore(state, line);
-      // A hard break with no words after it ends its block and shows as `\`, so the
-      // last character after it goes with it, and the line after joins the one before.
       if (hard && at === parts.end && [...state.sliceDoc(words, at)].length === 1)
-        return [[{ from: brokenFrom(state, line), to: at }]];
+        return takeLastAfterBreak(state, line, hard, words, at);
       if (at > words) return false;
       if (parts.code) return [[{ from: line.from - 1, to: words }]];
       if (parts.marks) return true;
@@ -295,7 +374,7 @@ export function createFieldDeletion(
       at === parts.words &&
       [...state.sliceDoc(at, end)].length === 1
     )
-      return [[{ from: brokenFrom(state, line), to: end }]];
+      return takeLastAfterBreak(state, line, hard, at, end);
     if (at < end || !below) return false;
     if (isCode(block.token)) {
       if (!parts.code || parts.code.last) return true;
@@ -310,6 +389,9 @@ export function createFieldDeletion(
       return [[jointBefore(state, below) ?? { from: line.to, to: next.markers }]];
     }
     if (parts.marks) return true;
+    const breaks = hardBreakBefore(state, below);
+    if (breaks && keeps(state, state.changes({ from: breaks.from, to: below.to })))
+      return [[{ from: breaks.from, to: below.to }]];
     const { held, between } = nextHolding(state, line, true);
     if (!held) return false;
     if (between > gapLines(state))
@@ -359,5 +441,58 @@ export function createFieldDeletion(
       return true;
     };
 
-  return { deleteAtEdge };
+  // Unwrap the innermost list item or blockquote holding `line` by one level: a depth-1
+  // list item un-bullets whole (or de-indents from a second paragraph onward), and a
+  // blockquote un-quotes the paragraph or block it holds.
+  function unwrapAt(state: EditorState, line: Line) {
+    const parts = lineParts(state, line);
+    const inner = parts.containers.at(-1);
+    if (!inner) return null;
+    const startLine = parts.block ? state.doc.lineAt(parts.block.from) : line;
+    const startParts =
+      startLine.number === line.number ? parts : lineParts(state, startLine);
+    let own: [number, number];
+    let stop: number;
+    if (item(inner) && startLine.number !== state.doc.lineAt(inner.from).number) {
+      const outer = startParts.containers.filter((c) => c !== inner);
+      const { start, cut } = deindent(startLine, outer, inner.token.lfSource.indent);
+      if (cut <= 0) return null;
+      own = [start, start + cut];
+      stop = start + cut;
+    } else {
+      const mark = markerOn(inner, startLine);
+      if (!mark) return null;
+      own = mark;
+      stop =
+        !startParts.block || startParts.block.token.type === "paragraph_open"
+          ? startParts.words
+          : mark[1];
+    }
+    const made = unwrap(state, { ...startParts, own }, stop, inner)
+      .map((edits) => state.changes(edits))
+      .find((candidate) => keeps(state, candidate));
+    return made ? { start: startLine.number, changes: made } : null;
+  }
+
+  // Unwrap every container covered by `[from, to]` by one level, bottom-up so earlier
+  // line numbers stay stable and one undo step reverses the whole press.
+  function unwrapContainers(state: EditorState, from: number, to: number) {
+    const first = state.doc.lineAt(from).number;
+    const last =
+      to > from && state.doc.lineAt(to).from === to
+        ? state.doc.lineAt(to - 1).number
+        : state.doc.lineAt(to).number;
+    let cur = state;
+    let full = state.changes([]);
+    for (let n = last; n >= first; n--) {
+      const step = unwrapAt(cur, cur.doc.line(n));
+      if (!step) continue;
+      full = full.compose(step.changes);
+      cur = cur.update({ changes: step.changes }).state;
+      n = step.start;
+    }
+    return full.empty ? null : { changes: full, narrowed: narrowed(state, full) };
+  }
+
+  return { deleteAtEdge, unwrapContainers };
 }

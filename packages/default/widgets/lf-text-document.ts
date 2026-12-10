@@ -1793,7 +1793,8 @@ export const ReadingsMount = Mount.makeStream(
 
 // Synchronizes the embedded Preview/Source `<lf-tabs>` with Leaf's view store (`viewsOf`)
 // so reload persistence and fragment/comment reveal (`#id--preview`, `#id--source`) work
-// cleanly without depending on a custom-element upgrade for `<lf-tabs>`.
+// cleanly without depending on a custom-element upgrade for `<lf-tabs>`. The holder is
+// no widget host, so `views.show` writes each panel's `hidden` and the view draws none.
 const SyncPreviewTabs = Mount.makeStream(
   "SyncPreviewTabs",
   { args: { id: Schema.String, activeTab: TabKey } },
@@ -2041,8 +2042,11 @@ export const TextDocument = Html.component({
       ? [
           h
             .el("lf-tabs")
-            .attr("id", `${id}--views`)
+            // Its `lf-` id keeps the generated holder out of commentable targets while
+            // still keying reload persistence in `viewsOf`.
+            .attr("id", `lf-views-${id}`)
             // Its members are this document's data readings, not authored page content.
+            // Preview comes first so quotes naming no datum resolve there rather than in Source.
             .attr("data-lf-gen", "1")
             .attr("data-lf-views", "")
             .attr("data-lf-rendered", "")
@@ -2066,9 +2070,8 @@ export const TextDocument = Html.component({
                     return h.span
                       .key(tab)
                       .ref(TabBtnRef.at(tab))
-                      .attrs(selectableAttributes("lf-tab-btn"))
+                      .attrs(selectableAttributes("tab", "lf-tab-btn"))
                       .attr("id", tabElId)
-                      .attr("role", "tab")
                       .attr("aria-selected", selected ? "true" : "false")
                       .attr("aria-controls", panelId)
                       .attr("tabindex", selected ? "0" : "-1")
@@ -2077,7 +2080,6 @@ export const TextDocument = Html.component({
                       .children(
                         h.span
                           .class("lf-tab-name")
-                          .attr("data-lf-authored", "")
                           .children(
                             tabLabel,
                             h.span.class("lf-tab-mark").attr("aria-hidden", "true"),
@@ -2098,7 +2100,6 @@ export const TextDocument = Html.component({
                 .attr("data-lf-scroll", "")
                 .attr("data-lf-bound", bound)
                 .attr("tabindex", isPreview ? "0" : "-1")
-                .attr("hidden", isPreview ? undefined : "")
                 .children(
                   preview === "html"
                     ? h.iframe
@@ -2126,7 +2127,6 @@ export const TextDocument = Html.component({
                 .attr("data-lf-scroll", "")
                 .attr("data-lf-bound", bound)
                 .attr("tabindex", isPreview ? "-1" : "0")
-                .attr("hidden", isPreview ? "" : undefined)
                 .attr(
                   "style",
                   previewBlock ? `--lf-preview-block: ${previewBlock}` : undefined,

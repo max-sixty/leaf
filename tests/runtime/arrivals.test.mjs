@@ -546,7 +546,7 @@ test("a frame refuses to paint after removal even before departure delivery", as
 
 test("a clock render reports its failure once and recovers on the next reading", async (t) => {
   const { reportCarried } = await import("/runtime/transport/layer-client.js");
-  const { regionPresenter, setPresentationFailureReporter, whenApplicationPresented } =
+  const { documentStage, setPresentationFailureReporter, whenApplicationPresented } =
     await import("/runtime/state/semantic-state.js");
   setPresentationFailureReporter(reportCarried);
   const settle = () => new Promise((resolve) => setTimeout(resolve));
@@ -557,7 +557,7 @@ test("a clock render reports its failure once and recovers on the next reading",
   const owner = document.createElement("section");
   owner.id = "clocked";
   document.body.append(owner);
-  const region = regionPresenter({
+  const region = documentStage({
     region: "clocked",
     reading: (get) => {
       get(clockAtom);

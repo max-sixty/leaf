@@ -175,9 +175,6 @@ def test_a_resolution_from_elsewhere_moves_nothing_after_a_diff_thread(browser, 
     after = page.locator("#after")
     expect(thread).to_be_visible()
     rendered(page)
-    page.wait_for_function(
-        "at => performance.now() - at > 500", arg=page.evaluate("performance.now()")
-    )
     before = after.bounding_box()
     append_carried_log_record(
         serve.page_dir,
@@ -240,10 +237,6 @@ def test_diff_news_waits_only_where_its_growth_would_be_seen(browser, serve, foo
         assert chrome["landing"] < foot_at < header_foot, (chrome, foot_at, header_foot)
     else:
         assert foot_at < 0, (chrome, foot_at)
-    # Chrome reports no shift within 500ms of input, so the news lands after it.
-    page.wait_for_function(
-        "at => performance.now() - at > 500", arg=page.evaluate("performance.now()")
-    )
     before = read.bounding_box()
     append_agent_reply(
         serve.page_dir, root, "The guard now covers the replacement path."
@@ -385,11 +378,16 @@ def blurs(box):
 
 
 def seated_thread(
-    serve, kind, messages, annotations="overlay", line='["app.py","new",1]'
+    serve,
+    kind,
+    messages,
+    annotations="overlay",
+    line='["app.py","new",1]',
+    patch=SEAT_DIFF,
 ):
     """A thread of `messages` turns on a page seat (`task`, `verdict`) or on a diff
-    `line` (`diff`, drawn inside the widget's shadow tree), and the page's URL. A diff
-    page draws its margin as `annotations` says."""
+    `line` of `patch` (`diff`, drawn inside the widget's shadow tree), and the page's
+    URL. A diff page draws its margin as `annotations` says."""
     if kind == "diff":
         url = serve(
             leaf_page(
@@ -398,7 +396,7 @@ def seated_thread(
                 f'source="review-patch"></lf-diff>{SEAT_FILLER}',
             ).replace("<body>", f'<body data-annotations="{annotations}">', 1)
         )
-        page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
+        page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
         anchor = {
             "section": "patch",
             "datum": line,
@@ -743,9 +741,8 @@ def test_a_reply_box_whose_thread_leaves_the_diff_takes_the_user_to_its_card(
     """A new patch takes each thread off the diff to the margin, since its anchor
     names the patch it was written on, and the reply box the user was typing in goes
     with it, where focus falling to the page would let the next letters run page
-    commands. The
-    user follows the thread to its margin card, typing on in the same editor at the
-    same caret, with its undo history, and no task between the two finds them on
+    commands. The user follows the thread to its margin card, typing on at the same
+    caret with its undo history restored, and no task between the two finds them on
     the page."""
     url, root = seated_thread(serve, "diff", 2, annotations)
     page = open_page(browser, url)
@@ -764,7 +761,6 @@ def test_a_reply_box_whose_thread_leaves_the_diff_takes_the_user_to_its_card(
         )
         told(page)
         expect(box).to_be_focused()
-    watch_blurs(box)
     # Whether the page, at any task after the box leaves, holds the user nowhere: a
     # key arriving then would run as a page command.
     page.evaluate(
@@ -797,12 +793,10 @@ def test_a_reply_box_whose_thread_leaves_the_diff_takes_the_user_to_its_card(
     expect(reply).to_have_js_property("value", "Half a thought")
     assert reply.evaluate("box => [box.selectionStart, box.selectionEnd]") == [4, 4]
     assert page.evaluate("() => window.__strandedAt") == []
-    # The user never left the editor on its way.
-    assert blurs(reply) == 0
     page.keyboard.type(" tr")
     expect(reply).to_have_js_property("value", "Half tr a thought")
     expect(reply).to_be_focused()
-    # The editor came with the thread, so undo walks back through what was typed on
+    # Undo history carried with the thread, so undo walks back through what was typed on
     # the diff line too.
     page.keyboard.press("ControlOrMeta+z")
     expect(reply).to_have_js_property("value", "Half a thought")
@@ -816,8 +810,8 @@ def test_a_reply_box_whose_thread_returns_to_the_diff_takes_the_user_back(
     """The patch a thread was written on comes back while the user types in its
     margin card, and the thread takes its seat on the diff line again. A card closing
     under the user that landed them on the banner would leave the next letters running
-    page commands. They go on in the same editor on the diff line, at the same caret, with
-    its undo history."""
+    page commands. They go on in the diff line's reply box, at the same caret, with
+    its undo history restored."""
     url, root = seated_thread(serve, "diff", 2)
     page = open_page(browser, url)
     resized(page, 1440, 900)
@@ -838,19 +832,16 @@ def test_a_reply_box_whose_thread_returns_to_the_diff_takes_the_user_back(
     expect(reply).to_be_focused()
     page.keyboard.type(" more")
     reply.evaluate("box => box.setSelectionRange(4, 4)")
-    watch_blurs(reply)
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
     told(page)
     expect(card).to_be_hidden()
     expect(box).to_be_focused()
     expect(box).to_have_js_property("value", "Half a thought more")
     assert box.evaluate("box => [box.selectionStart, box.selectionEnd]") == [4, 4]
-    # The user never left the editor on its way back.
-    assert blurs(box) == 0
     page.keyboard.type(" tr")
     expect(box).to_have_js_property("value", "Half tr a thought more")
     expect(box).to_be_focused()
-    # The same editor came back, so undo walks back through the card's typing too.
+    # Undo history carried back with the thread, walking back through the card's typing too.
     page.keyboard.press("ControlOrMeta+z")
     expect(box).to_have_js_property("value", "Half a thought more")
     page.keyboard.press("ControlOrMeta+z")
@@ -860,10 +851,12 @@ def test_a_reply_box_whose_thread_returns_to_the_diff_takes_the_user_back(
 def test_a_reply_dictated_on_the_diff_keeps_listening_as_its_thread_moves(
     browser, serve
 ):
-    """The user dictates a reply on the diff line, and the patch moves the thread to
-    its margin card and back. Dictation that followed the editor's view would stop on
-    each move. It goes on with the editor, still listening, and writes what it
-    hears into the same box wherever the thread stands."""
+    """The user starts dictating from an unfocused reply on the diff line; before the
+    first spoken words arrive, the agent resolves the thread and the patch moves it off
+    the diff to its margin card, then back afterwards. Because starting dictation opens
+    the reply session, the resolved thread stays on the page, dictation stays active
+    across both remounts, and spoken words land in the thread's reply box wherever it
+    stands."""
     url, root = seated_thread(serve, "diff", 2)
     page = open_page(browser, url, init_script=FAKE_RECOGNITION)
     resized(page, 1440, 900)
@@ -872,13 +865,16 @@ def test_a_reply_dictated_on_the_diff_keeps_listening_as_its_thread_moves(
         ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply"
     )
     row.scroll_into_view_if_needed()
-    row.locator("leaf-text").focus()
     row.locator(".lf-compose-dictate").click()
     page.wait_for_function("() => window.lfRecognizers.length === 1")
     heard = """words => window.lfRecognizers[0].onresult({
       results: [[{ transcript: words }]],
     })"""
-    page.evaluate(heard, "Half a")
+    append_carried_log_record(
+        serve.page_dir,
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+    )
+    told(page)
     page_data_model.cmd_data_set(
         serve.page_dir, "review-patch", SEAT_DIFF + "@@ -9 +9 @@\n-old = 1\n+new = 1\n"
     )
@@ -905,9 +901,9 @@ def test_a_reply_box_left_by_tab_returns_to_the_diff_with_its_history(
 ):
     """The user leaves the margin card's reply before the patch comes back: by Tab onto
     the margin (`open`), or by Shift+Tab to the card's Close and Enter (`closed`). Its
-    editing session goes on: a diff line drawing a fresh editor would hold only
-    the words, while the hidden card kept the one with the undo history. The diff line
-    takes that editor."""
+    editing session goes on: a fresh diff reply box that ignored the session's owner
+    would hold only the words without the undo history. The diff line restores that
+    history."""
     url, root = seated_thread(serve, "diff", 2)
     page = open_page(browser, url)
     resized(page, 1440, 900)
@@ -1045,6 +1041,13 @@ def test_resume_writing_a_reply_its_seat_still_draws_leaves_a_way_back(browser, 
     expect(box).not_to_be_focused()
 
 
+# A patch whose 70th line stands well below the window while its top shows.
+LONG_SEAT_DIFF = (
+    "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -0,0 +1,80 @@\n"
+    + "".join(f"+line_{n} = {n}\n" for n in range(1, 81))
+)
+
+
 @pytest.mark.parametrize("focus_route", ["close", "marker"])
 def test_a_user_on_a_thread_returning_to_the_diff_goes_with_it(
     browser, serve, focus_route
@@ -1052,13 +1055,18 @@ def test_a_user_on_a_thread_returning_to_the_diff_goes_with_it(
     """The user focuses the margin card's Close, or on the thread's margin marker,
     when the patch comes back and the thread takes its seat on the diff line again.
     The node they focused goes with the margin's copy of the thread; they land on
-    the thread where it now stands."""
-    url, root = seated_thread(serve, "diff", 2)
+    the thread where it now stands, which the page brings into view from the diff's
+    top, so the keys they press next act on a thread they can see."""
+    url, root = seated_thread(
+        serve, "diff", 2, line='["app.py","new",70]', patch=LONG_SEAT_DIFF
+    )
     page = open_page(browser, url)
     resized(page, 1440, 900)
     inline = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
     page_data_model.cmd_data_set(
-        serve.page_dir, "review-patch", SEAT_DIFF + "@@ -9 +9 @@\n-old = 1\n+new = 1\n"
+        serve.page_dir,
+        "review-patch",
+        LONG_SEAT_DIFF + "@@ -90 +90 @@\n-old = 1\n+new = 1\n",
     )
     told(page)
     expect(inline).to_have_count(0)
@@ -1074,11 +1082,30 @@ def test_a_user_on_a_thread_returning_to_the_diff_goes_with_it(
         expect(marker).to_be_visible()
         marker.focus()
         expect(marker).to_be_focused()
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
+    # Without a scroll, the seat would stand below the window.
+    expect(
+        page.locator("""lf-diff [data-lf-datum='["app.py","new",70]']""")
+    ).not_to_be_in_viewport()
+    page.evaluate(
+        """() => {
+          window.__focusMoves = [];
+          document.addEventListener("focusin", (event) => {
+            const target = event.target;
+            window.__focusMoves.push({
+              thread: target?.closest?.(".lf-page-thread")?.getAttribute("data-lf-thread") ?? null,
+              inDiff: Boolean(target?.closest?.("lf-diff")),
+            });
+          }, true);
+        }"""
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", LONG_SEAT_DIFF)
     told(page)
     expect(inline).to_have_count(1)
     expect(page.locator(".lf-margin-preview")).to_be_hidden()
     expect(inline).to_be_focused()
+    expect(inline).to_be_in_viewport()
+    moves = page.evaluate("() => window.__focusMoves")
+    assert len(moves) == 1 and moves[0] == {"thread": root, "inDiff": True}, moves
 
 
 @pytest.mark.parametrize(

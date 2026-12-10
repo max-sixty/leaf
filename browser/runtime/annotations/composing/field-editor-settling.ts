@@ -10,10 +10,13 @@
  */
 import { LEAF, placedMarkdownTokens } from "../../lib/markdown.js";
 import {
+  blankLines,
   carriedLine,
+  crowdsAbove,
   firstMark,
   isCode,
   item,
+  touchesAbove,
   type FieldReading,
   type LineParts,
 } from "./field-editor-reading.js";
@@ -26,17 +29,17 @@ export function createFieldSettling(
   { message, reading, lineParts, hardBreakBefore, codeAt, escapedWhere }: FieldReading,
 ) {
   // Where words put at `at`, on a line of a body that held none past its markers, need a
-  // line break before or after them to stand as blocks of their own, as Return on a
-  // blank line leaves them (`newLine`): the parser would otherwise read them into a
-  // block beside them, above or below, as a paragraph's words, a heading's underline or
-  // an item's lazy line. On a line a hard break opens they continue its paragraph
+  // line break before or after them to stand as blocks of their own: either the parser
+  // would read them into a block beside them (as a paragraph's words, a heading's
+  // underline or an item's lazy line), or they would touch an adjacent drawn block
+  // (`data-lf-gap="0"`). On a line a hard break opens they continue its paragraph
   // instead, with where in them a backslash goes to keep them in it, as Return keeps
   // words after its break. No edits where they need none of these, or the field reads as a
   // message, whose lines stand alone.
   /** @param doc the draft with the text and its continuation prefixes inserted */
   function gapAround(
     state: EditorState,
-    { line, block, markers, words }: LineParts,
+    { line, block, containers, markers, words, bare }: LineParts,
     put: string,
     doc: Text,
     { from: at, to: end }: { from: number; to: number },
@@ -57,7 +60,11 @@ export function createFieldSettling(
         return [];
       const made = escapedWhere(
         state,
-        state.changes({ from: at, insert: doc.sliceString(at, end) }),
+        state.changes({
+          from: broken.from,
+          to: at,
+          insert: state.sliceDoc(broken.from, at) + doc.sliceString(at, end),
+        }),
         start,
         put,
         (read) =>
@@ -70,21 +77,28 @@ export function createFieldSettling(
         return made.escape === null ? [] : [{ from: made.escape, insert: "\\" }];
     }
     if (state.sliceDoc(markers, line.to).trim() || !/\S/.test(put)) return [];
-    const leaves = (source: string) =>
-      placedMarkdownTokens(source, false).filter(({ token }) => LEAF.test(token.type));
-    const read = broken ? [] : leaves(doc.toString());
+    const wasBlank =
+      broken === undefined &&
+      ((bare && !containers.some(item)) ||
+        blankLines(
+          state.doc,
+          placedMarkdownTokens(state.doc.toString(), false),
+        )(line.number));
+    const placedDoc = broken ? [] : placedMarkdownTokens(doc.toString(), false);
     // On a blank line inside code they are the code's while it holds them, as indented
     // code doesn't once they stand left of its indent, and what follows them still parts
     // from them. Otherwise a block above reaching into them, as a paragraph they continue,
-    // a heading whose underline they make or a table whose row they make, and then, with
-    // them parted from it, a block from them reaching past their last line.
+    // a heading whose underline they make or a table whose row they make, or an adjacent
+    // drawn block they touch (`data-lf-gap="0"`), and then, with them parted from it, a
+    // block from them reaching past their last line or touching the block below.
     const above =
       broken !== undefined ||
-      read.some(
-        ({ from, to, token }) =>
-          from < line.from &&
-          to > at &&
-          !(block && isCode(block.token) && isCode(token)),
+      crowdsAbove(
+        placedDoc,
+        doc.lineAt(at),
+        at,
+        wasBlank,
+        Boolean(block && isCode(block.token)),
       );
     // A paste that opens a block ends the preceding paragraph. Its break's
     // backslash would become visible at that paragraph's end.
@@ -99,9 +113,21 @@ export function createFieldSettling(
     const past = apart.mapPos(end, 1);
     const startOfLine = apart.mapPos(line.from, -1);
     const endOfPasteLine = parted.lineAt(past).to;
-    const below = (above ? leaves(parted.toString()) : read).some(
-      ({ from, to }) => startOfLine <= from && from < past && to > endOfPasteLine + 1,
-    );
+    const afterBlocks = above
+      ? placedMarkdownTokens(parted.toString(), false)
+      : placedDoc;
+    const nextLineNumber = parted.lineAt(past).number + 1;
+    const nextLine =
+      wasBlank && nextLineNumber <= parted.lines ? parted.line(nextLineNumber) : null;
+    const below =
+      afterBlocks.some(
+        ({ token, from, to }) =>
+          LEAF.test(token.type) &&
+          startOfLine <= from &&
+          from < past &&
+          to > endOfPasteLine + 1,
+      ) ||
+      (nextLine !== null && touchesAbove(afterBlocks, nextLine.from, nextLine.to));
     if (below) changes.push({ from: end, insert: begin.replace(/[ \t]+$/, "") });
     return changes;
   }

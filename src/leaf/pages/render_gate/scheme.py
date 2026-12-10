@@ -27,14 +27,18 @@ def stand_in_other_leaves(target) -> None:
     A page may frame another live Leaf page (validation.md, "Delivery policy"),
     whose faults are its own check's. The gate's browser holds no key for that page,
     so the frame would report a refusal the framing page's author can't fix by
-    editing it. Only a child frame's navigation stands in: a script, stylesheet,
-    image or fetch the page loads from that server is one of the page's own
-    dependencies and reaches the server as it would. A frame of any other address,
-    a mistyped port included, loads and fails as it would."""
+    editing it. Each live Leaf server's port also stands in on `127.0.0.1`, because
+    the gate serves the framing page on `127.0.0.1` and frames built from
+    `location.hostname` target loopback on the child's port. Only a child frame's
+    navigation stands in: a script, stylesheet, image or fetch the page loads from
+    that server is one of the page's own dependencies and reaches the server as it
+    would. A frame of any other address, a mistyped port included, loads and fails as
+    it would."""
     origins = sorted(
         {
-            page_origin(service["host"], service["port"])
+            page_origin(host, service["port"])
             for *_, service in live_servers()
+            for host in (service["host"], "127.0.0.1")
         }
     )
 
@@ -84,18 +88,56 @@ def answer_reports(page) -> None:
     a gesture goes unreported either way."""
     bookkeeping = kinds_declaring("bookkeeping")
 
-    refused = Refused("a render check records no reading")
-
     def report(route):
         event = route.request.post_data_json
         if event is None or event["kind"] in bookkeeping:
-            route.fulfill(status=200, json=event_rejection(event or {}, refused)[1])
+            _refuse(route, event)
         elif event["kind"] == "error":
             route.fulfill(status=204)
         else:
             route.continue_()
 
     page.route("**/api/event", report)
+
+
+def answer_presses(page) -> None:
+    """From now on, answer here every event the page sends but an error report, for a
+    reading that presses the page's controls (`widget_quality`). A press's event is
+    refused as final, under a 200, as `answer_reports` refuses a bookkeeping event, so
+    the press writes nothing, draws no refusal from the read-only server, and isn't
+    sent again; the page changes only as far as the widget changes itself. An error
+    report falls through to the `answer_reports` the reading registered first.
+
+    A press that would take the page elsewhere, by a form, a link, history or
+    `location`, is held: the page asks before it unloads, and the reading declines,
+    which keeps the page where it stands. So the reading keeps what earlier presses
+    found and goes on pressing. The browser asks only of a page the user has touched,
+    which every press does. Left alone, Playwright accepts that question and lets the
+    page go, so the reading answers dialogs itself; it declines every other one a press
+    opens, such as a confirm, as Playwright would."""
+
+    def press(route):
+        event = route.request.post_data_json
+        if event is not None and event["kind"] == "error":
+            route.fallback()
+        else:
+            _refuse(route, event)
+
+    page.route("**/api/event", press)
+    page.on("dialog", lambda dialog: dialog.dismiss())
+    page.evaluate(_STAY)
+
+
+# Ask to stay whenever the document would unload.
+_STAY = """() => addEventListener("beforeunload", (event) => event.preventDefault())"""
+
+
+_REFUSED = Refused("a render check records no reading")
+
+
+def _refuse(route, event: dict | None) -> None:
+    """Answer `event` as refused for good, under a 200 (`answer_reports`)."""
+    route.fulfill(status=200, json=event_rejection(event or {}, _REFUSED)[1])
 
 
 def rendered_revision(url: str, state: dict) -> int:

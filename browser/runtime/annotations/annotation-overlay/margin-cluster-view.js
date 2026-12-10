@@ -41,140 +41,20 @@ import { holdFocus } from "../../dom/focus-holds.js";
 
 
 
+const PRIMARY = ":scope > [data-lf-margin-entry-primary]";
 
 
 
-// `lf-*` is reserved for authored widgets. This is generated runtime chrome.
-const TAG = "leaf-margin-cluster";
-
-/** For its tag (`runtime-globals.d.ts`). */
 
 
-class MarginClusterView extends HTMLElement {
-  #entryKey                = null;
-  #marker = presentContributionEntry(
-    offerActionElement(document.createElement("span"), "entry", "lf-margin-marker"),
-    contributionEntry({
-      key: "reading",
-      icon: "dot",
-      label: "Open page details",
-      behavior: "disclosure",
-      rank: "reading",
-    }),
-    { writesRelation: false, writesSeat: false },
-  );
-  #more = offerAction("entry", "lf-margin-more");
-  #options                     = null;
-  #optionsId                = null;
-  #owner               = null;
-  #toggle                           = null;
-  #offers                               = Object.freeze([]);
-  #surface                             = null;
 
-  configure({ owner, optionsId }               ) {
-    this.#owner = owner;
-    this.#optionsId = optionsId;
-    this.#more.setAttribute("aria-controls", optionsId);
-  }
 
-  get marker() {
-    return this.#marker;
-  }
 
-  get more() {
-    return this.#more;
-  }
 
-  get options() {
-    return this.querySelector(":scope > .lf-margin-options");
-  }
 
-  get primary() {
-    return this.querySelector(":scope > [data-lf-margin-entry-primary]");
-  }
 
-  present(model         ) {
-    if (!this.#owner) throw new Error("Margin presentation needs its view owner");
-    const restoreFocus = holdFocus(this);
-    this.lfEntry = model.entry;
-    keeps(this, "data-lf-margin-for", model.target);
-    keeps(this, "aria-label", model.label);
-    this.#offers = model.offers;
-    this.#surface = "margin";
-    this.#owner.prepare(this.#offers, this.#surface);
-    if (!this.#optionsId)
-      throw new Error("Page margin presentation needs its retained controls");
-    this.#entryKey = model.options.entryKey;
-    const direct = this.#owner.materialize(model.direct);
-    const options = this.#owner.materializeOptions(model.options);
-    for (const node of direct)
-      node.toggleAttribute(
-        "data-lf-margin-entry-primary",
-        model.hasPrimary && node === direct[0],
-      );
-    // Folded, the toggle stays while its options are open, after them: a pin unfolds
-    // leftward from its right edge, so the toggle stays under the press that opened it.
-    keepsHidden(this.#more, !model.hasOptions || (model.optionsOpen && !model.folded));
-    // The toggle's face, More or the kind a folded pin folds, painted when it changes.
-    if (this.#toggle !== model.toggle) {
-      this.#toggle = model.toggle;
-      presentContributionEntry(
-        this.#more,
-        contributionEntry({
-          key: "options",
-          action: "action" in model.toggle ? model.toggle.action : null,
-          icon: "icon" in model.toggle ? model.toggle.icon : null,
-          label: model.toggle.label,
-          accessibleLabel: model.moreLabel,
-          behavior: "disclosure",
-          rank: "overflow",
-        }),
-        // Whether it is open is written below, from the model.
-        { writesRelation: false },
-      );
-    }
-    this.#more.lfEntry = model.entry;
-    keeps(this.#more, "aria-label", model.moreLabel);
-    keeps(this.#more, "aria-expanded", model.optionsOpen);
-    this.toggleAttribute("data-lf-options-open", model.optionsOpen);
-    this.toggleAttribute("data-lf-options-expanded", model.optionsExpanded);
-    this.toggleAttribute("data-lf-folded", model.folded);
-    keeps(this, "data-lf-state", model.state);
-    if (!this.#options) {
-      this.#options = el("div", "lf-margin-options");
-      this.#options.id = this.#optionsId;
-      this.#options.setAttribute("role", "group");
-    }
-    keeps(this.#options, "aria-label", model.options.label);
-    keepsHidden(this.#options, model.options.hidden);
-    this.#options.lfEntry = model.entry;
-    const [marker, more, group] = [this.#marker, this.#more, this.#options];
-    setChildLists([
-      [
-        this,
-        model.folded
-          ? [...direct, marker, group, more]
-          : [...direct, marker, more, group],
-      ],
-      [group, options],
-    ]);
-    restoreFocus?.();
-    return this.primary;
-  }
 
-  clear() {
-    this.#owner?.clearOffers(this.#offers, this.#surface);
-    if (this.#entryKey) this.#owner?.retire(this.#entryKey);
-    this.#entryKey = null;
-    this.#offers = Object.freeze([]);
-    this.#surface = null;
-    this.replaceChildren();
-  }
-}
-
-if (!customElements.get(TAG)) customElements.define(TAG, MarginClusterView);
-
-function createMarginClusterViewsOwner({
+export function createMarginClusterViews({
   activateContribution,
   placeContribution,
   materializeReading,
@@ -183,17 +63,17 @@ function createMarginClusterViewsOwner({
   const contributionNotices = new WeakMap                                 ();
   const spills = new Map                           ();
 
-  const controlsOf = (offered                   , surface                     ) =>
+  const controlsOf = (offered                   ) =>
     materializeContributionControls(
       offered,
-      surface,
+      "margin",
       activateContribution,
       placeContribution,
     );
 
   function materializeOne(item      )              {
     if (item.kind === "contribution") {
-      const node = controlsOf(item.offered, "margin")(item.record);
+      const node = controlsOf(item.offered)(item.record);
       if (item.cluster) node.lfEntry = item.cluster;
       presentContributionReceipts(node, item.receipt, false);
       return node;
@@ -208,22 +88,6 @@ function createMarginClusterViewsOwner({
     keepsText(node, item.notice.text);
     return node;
   }
-
-  const materialize = (items                 ) => items.map(materializeOne);
-  const prepare = (
-    offers                              ,
-    surface                     ,
-  ) => {
-    for (const offered of offers) controlsOf(offered, surface);
-  };
-  const clearOffers = (
-    offers                              ,
-    surface                            ,
-  ) => {
-    if (!surface) return;
-    for (const offered of offers)
-      clearContributionControls(offered.source(), surface, new Set());
-  };
 
   function materializeOptions(model         ) {
     const byItem = model.items.map((item) => ({ item, node: materializeOne(item) }));
@@ -242,7 +106,6 @@ function createMarginClusterViewsOwner({
     let spill = spills.get(model.entryKey);
     if (!spill) {
       spill = offerAction("entry", "lf-margin-spill");
-      spill.type = "button";
       spills.set(model.entryKey, spill);
     }
     presentContributionEntry(
@@ -265,31 +128,112 @@ function createMarginClusterViewsOwner({
     return shown;
   }
 
-  return {
-    materialize,
-    materializeOptions,
-    prepare,
-    clearOffers,
-    retire: (entryKey        ) => spills.delete(entryKey),
-  };
-}
-
-export function createMarginClusterViews(dependencies              ) {
-  const owner = createMarginClusterViewsOwner(dependencies);
-  const create = (className        , options                              ) => {
-    const view = document.createElement(TAG);
-    view.className = className;
+  return (
+    entry             ,
+    target                ,
+    optionsId        ,
+  )                       => {
+    const view = document.createElement("div");
+    view.className = "lf-ui lf-margin-cluster";
     generatedElement(view);
     view.setAttribute("role", "group");
-    view.configure({ owner, ...options });
-    return view;
-  };
-
-  return Object.freeze({
-    createPage: (entry             , target                , optionsId        ) =>
-      Object.assign(create("lf-ui lf-margin-cluster", { optionsId }), {
-        lfEntry: entry,
-        lfTarget: target,
+    let entryKey                = null;
+    const marker = presentContributionEntry(
+      offerActionElement(document.createElement("span"), "entry", "lf-margin-marker"),
+      contributionEntry({
+        key: "reading",
+        icon: "dot",
+        label: "Open page details",
+        behavior: "disclosure",
+        rank: "reading",
       }),
-  });
+      { writesRelation: false, writesSeat: false },
+    );
+    const more = offerAction("entry", "lf-margin-more");
+    more.setAttribute("aria-controls", optionsId);
+    const optionsEl = el("div", "lf-margin-options");
+    optionsEl.id = optionsId;
+    optionsEl.setAttribute("role", "group");
+    let toggle                           = null;
+    let offers                               = [];
+
+    const present = (model         ) => {
+      const restoreFocus = holdFocus(view);
+      view.lfEntry = model.entry;
+      keeps(view, "data-lf-margin-for", model.target);
+      keeps(view, "aria-label", model.label);
+      offers = model.offers;
+      for (const offered of offers) controlsOf(offered);
+      entryKey = model.options.entryKey;
+      const direct = model.direct.map(materializeOne);
+      const options = materializeOptions(model.options);
+      for (const node of direct)
+        node.toggleAttribute(
+          "data-lf-margin-entry-primary",
+          model.hasPrimary && node === direct[0],
+        );
+      // Folded, the toggle stays while its options are open, after them: a pin unfolds
+      // leftward from its right edge, so the toggle stays under the press that opened it.
+      keepsHidden(more, !model.hasOptions || (model.optionsOpen && !model.folded));
+      // The toggle's face, More or the kind a folded pin folds, painted when it changes.
+      if (toggle !== model.toggle) {
+        toggle = model.toggle;
+        presentContributionEntry(
+          more,
+          contributionEntry({
+            key: "options",
+            action: "action" in model.toggle ? model.toggle.action : null,
+            icon: "icon" in model.toggle ? model.toggle.icon : null,
+            label: model.toggle.label,
+            accessibleLabel: model.moreLabel,
+            behavior: "disclosure",
+            rank: "overflow",
+          }),
+          // Whether it is open is written below, from the model.
+          { writesRelation: false },
+        );
+      }
+      more.lfEntry = model.entry;
+      keeps(more, "aria-label", model.moreLabel);
+      keeps(more, "aria-expanded", model.optionsOpen);
+      view.toggleAttribute("data-lf-options-open", model.optionsOpen);
+      view.toggleAttribute("data-lf-options-expanded", model.optionsExpanded);
+      view.toggleAttribute("data-lf-folded", model.folded);
+      keeps(view, "data-lf-state", model.state);
+      keeps(optionsEl, "aria-label", model.options.label);
+      keepsHidden(optionsEl, model.options.hidden);
+      optionsEl.lfEntry = model.entry;
+      setChildLists([
+        [
+          view,
+          model.folded
+            ? [...direct, marker, optionsEl, more]
+            : [...direct, marker, more, optionsEl],
+        ],
+        [optionsEl, options],
+      ]);
+      restoreFocus?.();
+      return view.querySelector(PRIMARY);
+    };
+
+    const clear = () => {
+      for (const offered of offers)
+        clearContributionControls(offered.source(), "margin", new Set());
+      if (entryKey) spills.delete(entryKey);
+      view.replaceChildren();
+    };
+
+    Object.defineProperty(view, "primary", {
+      get: () => view.querySelector(PRIMARY),
+    });
+    return Object.assign(view, {
+      marker,
+      more,
+      options: optionsEl,
+      present,
+      clear,
+      lfEntry: entry,
+      lfTarget: target,
+    })                        ;
+  };
 }

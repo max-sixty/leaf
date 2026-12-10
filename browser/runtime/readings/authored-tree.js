@@ -36,7 +36,7 @@ import {
   Stream,
   Subscription,
 } from "/vendor/effect-ui.js";
-import { opensElsewhere } from "../base/links.js";
+import { isMediaOnlySource, opensElsewhere } from "../base/links.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { Contents, strictRef } from "../lib/effect-helpers.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
@@ -126,7 +126,7 @@ const elementAttrs = (element         )                         => {
   // Works around Effect: Effect UI writes no attribute in a namespace.
   // It sets `xlink:href` as a plain attribute, which SVG ignores, and SVG reads `href`
   // as `xlink:href`, so an authored `xlink:href` draws as `href`. Removed by Effect UI
-  // writing `xlink:` attributes with `setAttributeNS` (not filed).
+  // writing `xlink:` attributes with `setAttributeNS` (Effect-TS/effect#11760).
   for (const { name, value } of element.attributes)
     attrs[name === "xlink:href" ? "href" : name] = value;
   return attrs;
@@ -358,9 +358,11 @@ export function walkSource(
     const marks                         = {
       ...(declaredMarks.get(node                   ) ?? {}),
     };
-    // An HTML link only, as `markExternalLink`: an SVG `<a>` draws no `::after` mark.
+    // An HTML link only, as `markExternalLink`: an SVG `<a>` draws no `::after` mark,
+    // and pure media links stay unmarked.
     if (node.tag === "a" && !node.ns && Object.hasOwn(node.attrs, "href")) {
-      if (opensElsewhere(node.attrs.href )) marks[PAGE_PAINT_ATTRIBUTE.external] = "";
+      if (opensElsewhere(node.attrs.href ) && !isMediaOnlySource(node.children))
+        marks[PAGE_PAINT_ATTRIBUTE.external] = "";
     }
     const isPane = marks["data-lf-reading-role"] === "pane";
     if (isPane) marks[PAGE_PAINT_ATTRIBUTE.scrollHost] = "body";

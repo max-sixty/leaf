@@ -87,6 +87,20 @@ def test_restating_a_widget_is_how_a_version_takes_the_pen_back(browser, serve):
             "answered": True,
         },
     )
+    page = open_page(browser, live_url(url))
+    expect(page.locator("#draft-ops .lf-draft-body")).to_have_text(DRAFT_EDITED)
+    expect(page.locator("#draft-ops[data-lf-user-override='1']")).to_have_count(1)
+    expect(page.locator("#draft-ops[data-lf-restated]")).to_have_count(0)
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+p")
+    expect(
+        page.get_by_role("button", name=re.compile(r"^Show Queued for "))
+    ).to_be_visible()
+    expect(
+        page.get_by_role("button", name=re.compile(r"^Show Rewritten"))
+    ).to_have_count(0)
+    page.keyboard.press("Escape")
+
     corrected = "Run the migration after deploying — it needs the new column."
     _publish(
         d,
@@ -94,19 +108,22 @@ def test_restating_a_widget_is_how_a_version_takes_the_pen_back(browser, serve):
         _draft_says(JOURNEY_V2, corrected, " restated"),
         "0041 needs the column; rewrote the draft",
     )
-
-    page = open_page(browser, url.replace("v1.html", "v2.html"))
+    wait_for_revision(page, 2)
     body = page.locator("#draft-ops .lf-draft-body")
     expect(body).to_have_text(corrected)
     # And the user is told, rather than left to notice: their edit is gone, which
     # without a reading looks exactly like a draft they never touched. The draft's
     # existing controls keep their compact form; Page Map states the provenance,
     # and the target keeps the local quiet word.
-    expect(page.locator("#draft-ops[data-lf-restated]")).to_have_count(1)
+    expect(page.locator("#draft-ops[data-lf-restated='1']")).to_have_count(1)
+    expect(page.locator("#draft-ops[data-lf-user-override]")).to_have_count(0)
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
     rewritten = page.get_by_role("button", name=re.compile(r"^Show Rewritten"))
     expect(rewritten).to_be_visible()
+    expect(
+        page.get_by_role("button", name=re.compile(r"^Show Queued for "))
+    ).to_have_count(0)
     page.keyboard.press("Escape")
     assert (
         page.locator("#draft-ops").evaluate("el => getComputedStyle(el).outlineStyle")

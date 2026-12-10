@@ -1522,7 +1522,7 @@ def test_a_reflow_keeps_a_pointed_comment_in_its_row_and_its_reply_going(
     page.keyboard.press("c")
     expect(reply).to_be_focused()
     page.keyboard.type("Still writing")
-    reply.evaluate("el => { window.lfTypedIn = el; }")
+    page.keyboard.press("ArrowLeft")
 
     # A phone's column is narrower than the opening line in any font; at 560px whether
     # it wraps depends on the font's width (Linux's did not).
@@ -1537,8 +1537,8 @@ def test_a_reflow_keeps_a_pointed_comment_in_its_row_and_its_reply_going(
     )
     typed = page.locator(".lf-fp-field leaf-text")
     expect(typed).to_be_focused()
-    assert typed.evaluate("el => el === window.lfTypedIn")
     expect(typed).to_have_js_property("value", "Still writing")
+    assert typed.evaluate("el => el.selectionStart") == len("Still writin")
 
 
 def test_undoing_a_settle_brings_a_pointed_comment_back_to_its_row(browser, serve):
@@ -4898,7 +4898,7 @@ def test_a_detached_selection_still_has_a_live_writable_composer(
             serve(
                 leaf_page(
                     "Repeated fenced passages",
-                    '<h1>Runs</h1><section id="runs"><p>Repeated passed text.</p><p>Repeated passed text.</p></section><div style="height:2000px"></div>',
+                    '<h1>Runs</h1><lf-sample id="runs"><p>Repeated passed text.</p><p>Repeated passed text.</p></lf-sample><div style="height:2000px"></div>',
                 )
             )
         ),
@@ -4906,11 +4906,8 @@ def test_a_detached_selection_still_has_a_live_writable_composer(
     errors = []
     collect_page_exceptions(page, errors)
     anchor = page.evaluate("""async () => {
-      const P = {...await window.__lfCheckApi(), ...await window.__lfWidgetApi()};
       const A = await window.__lfCheckApi();
-      const owner = document.querySelector('#runs');
-      P.fencePassageParts(owner);
-      const text = owner.querySelectorAll('p')[1].firstChild;
+      const text = document.querySelectorAll('#runs p')[1].firstChild;
       const range = document.createRange();
       const start = text.data.indexOf('passed');
       range.setStart(text, start); range.setEnd(text, start+6);

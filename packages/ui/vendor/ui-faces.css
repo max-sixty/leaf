@@ -1,5 +1,5 @@
 /* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/code-face.css, browser/styles/components/prose-face.css, and browser/styles/components/ui-flow.css by build/styles.mjs. */
-@scope (:root, [data-lf-authored]) to (.lf-chrome, [data-lf-gen]) {
+@scope (:root, [data-lf-authored]:not(.lf-markdown-body)) to (.lf-chrome, [data-lf-gen], .lf-markdown-body) {
 /* The default face of a native control the page writes: Leaf's ui font (tokens.css,
  * `--lf-font-ui`), rather than the document's serif or the browser's 13.33px Arial, as
  * Leaf's own controls take it (control-face.css). It keeps the browser's ink, which goes
@@ -412,7 +412,7 @@
 
 }
 @layer lf-reading-face {
-@scope (:root, [data-lf-authored]) to (.lf-chrome, [data-lf-gen]) {
+@scope (:root, [data-lf-authored]:not(.lf-markdown-body)) to (.lf-chrome, [data-lf-gen], .lf-markdown-body) {
 code, samp, kbd:where(:not(.lf-key-badge)) {
   overflow-wrap: anywhere;
 }
@@ -561,13 +561,6 @@ td:where(:not([align])) {
   text-align: start;
 }
 
-tr > :first-child {
-  padding-inline-start: var(--lf-table-edge, 0px);
-}
-
-tr > :last-child {
-  padding-inline-end: var(--lf-table-edge, 0px);
-}
 
 th:not([scope="row"]) {
   font-size: var(--lf-t-working-label);
@@ -730,9 +723,10 @@ hgroup > p:first-child {
 }
 /* Compact product-UI heading scale and flow rhythm for `packages/ui` (`build/styles.mjs`).
  * Composed into `packages/ui/vendor/ui-faces.css` right after the shared flow rules of
- * `prose-face.css`, inside `@layer lf-reading-face` and `@scope (:root, [data-lf-authored])
- * to (.lf-chrome, [data-lf-gen])`, so `ui` pages scale headings and spacing from
- * `--lf-sp-1..5` without changing `reading`, `DRAWN_TEXT`, or packages' `--lf-sp-*` tokens. */
+ * `prose-face.css`, inside `@layer lf-reading-face` and the theme's page `@scope`
+ * (`THEME_LIMIT` in `build/styles.mjs`), so `ui` pages scale headings and spacing from
+ * `--lf-sp-1..5` without changing `reading`, `DRAWN_TEXT`, or packages' `--lf-sp-*`
+ * tokens. */
 
 h1 {
   font-size: var(--lf-t-3);
@@ -811,7 +805,7 @@ figcaption {
   margin-top: var(--lf-sp-2);
 }
 }
-@scope (.reading-prose, .reading-prose [data-lf-authored]) to (.lf-chrome, [data-lf-gen]) {
+@scope (.reading-prose, .reading-prose [data-lf-authored]:not(.lf-markdown-body)) to (.lf-chrome, [data-lf-gen], .lf-markdown-body) {
 /* Shared links, inline code, and code-block face.
  *
  * Consumed at build time (`build/styles.mjs`) by the bundled `ui` and `reading` theme
@@ -981,6 +975,14 @@ th[scope="row"] > :only-child > :is(code, samp):only-child {
   display: inline-block;
   inline-size: max-content;
   max-inline-size: min(var(--lf-col) / 3, 33cqi);
+}
+
+tr > :first-child {
+  padding-inline-start: var(--lf-table-edge);
+}
+
+tr > :last-child {
+  padding-inline-end: var(--lf-table-edge);
 }
 
 /* A table whose rows open with their names keeps that column in view as its other

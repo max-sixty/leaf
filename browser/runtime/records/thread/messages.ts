@@ -1,19 +1,18 @@
 /* A message as every surface draws it, and the messages agents write in HTML.
 
-   Every surface uses the same message, header and body vocabulary, which the view of a
-   thread's messages draws (transcript.js) from a row each drawing of a message reads
-   here (`MessageHandle.present`). Generated metadata, prose, workflow and reaction
-   placement have one owner. Each message projects pasted attachments separately from
-   its words using the draft's media reading, so a retained text viewport never clips an
-   attachment. Each message keeps its header and body together, sharing delivery,
-   unread and fold state. Its header declares its stationary text-reflow boundary. An
-   agent's message holding HTML is one validated authored fragment, its words
-   included, prepared again for each edit of it. A new message cues its own words once
-   on first presentation, in every surface: one the user just sent, and any turn,
-   whoever wrote it, joining a thread view that was already presented. Opening a view
-   cues nothing it already holds, and admission and later descriptor paints never replay
-   the cue. The fragment is captured inertly before its first upgrade; presentation
-   waits for preparation before capturing typed authored state. */
+   Every surface uses the same message, header and body vocabulary, which `ThreadMessage`
+   (transcript.js) draws directly from `messageReading`. Generated metadata, prose,
+   workflow and reaction placement have one owner. Each message projects pasted
+   attachments separately from its words using the draft's media reading, so a retained
+   text viewport never clips an attachment. Each message keeps its header and body
+   together, sharing delivery, unread and fold state. Its header declares its stationary
+   text-reflow boundary. An agent's message holding HTML is one validated authored
+   fragment, its words included, prepared again for each edit of it. A new message cues
+   its own words once on first presentation, in every surface: one the user just sent,
+   and any turn, whoever wrote it, joining a thread view that was already presented.
+   Opening a view cues nothing it already holds, and admission and later descriptor
+   paints never replay the cue. The fragment is captured inertly before its first
+   upgrade; presentation waits for preparation before capturing typed authored state. */
 import type { Html } from "/vendor/effect-ui.js";
 import { setRenderedChildren } from "../../dom/dom-children.js";
 import {
@@ -33,14 +32,6 @@ import {
   turns,
 } from "../../state/thread/model.js";
 import { counted, excerptWords, labelWords } from "../../lib/words.js";
-import {
-  MessageEditor,
-  holdsMessageEdit,
-  keptRewrite,
-  noRewrite,
-  releaseMessageEdit,
-  watchRewrite,
-} from "./message-edit.js";
 import {
   isCanonicalMediaUrl,
   readAttachedMedia,
@@ -132,7 +123,7 @@ export function drawWords(element: Element, markup: string) {
 export const loadMessageMarkdown = () =>
   loadMarkdown((error) => reportPageError(error, `markdown renderer failed to load`));
 
-type MessageReading = ReturnType<typeof messageReading>;
+export type MessageReading = ReturnType<typeof messageReading>;
 type MessageRecord = Immutable<
   ReturnType<typeof readThreadRecords>[number]["msgs"][number]
 >;
@@ -567,7 +558,7 @@ export async function prepareAuthoredMessage(
   return prepared;
 }
 // The prepared wording a drawing shows, keyed by its Markdown (`messageReading`).
-const authoredMessage = (message: {
+export const authoredMessage = (message: {
   id: string;
   attempt?: string | null;
   markdown: string | null;
@@ -647,7 +638,7 @@ export function messageReading(
     // Whether the user is taking the message back, which the log's answer settles.
     withdrawing: Boolean(message.withdrawing),
     failure: message.failure ?? null,
-    pending: Boolean(workflow?.local) && workflow?.reason !== "handed_back",
+    pending: Boolean(workflow?.local),
     // What a rewrite of the message is written over (`base` on an edit): its current
     // content version.
     base: message.content_version,
@@ -700,195 +691,6 @@ export const arrivalTint = (node: Element) =>
     duration: motionTime("--lf-motion-flash"),
     easing: "ease",
   });
-
-/** What a drawing of a message draws: the row its handle reads (`MessageHandle.present`),
- * which the view of a thread's messages draws (transcript.js). */
-export type MessageRow = ReturnType<MessageHandle["present"]>;
-
-let palettes = 0;
-
-/** One drawing of one message, which the view of its thread's messages draws
- * (transcript.js) from the row this reads (`present`). It holds what the drawing holds
- * beyond the message's reading: the message's rewrite while one stands open here
- * (message-edit.js) and whether a kept rewrite waits. `node` finds the message's element
- * in what the view last drew, and `committed` resolves once the draw the owner last
- * started has committed. */
-export class MessageHandle {
-  // The id of the reply's list of reactions, which its trigger names (reaction-strips.js).
-  readonly paletteId = `lf-reactions-${++palettes}`;
-  readonly committed: () => Promise<unknown>;
-
-  #commands;
-  #element: HTMLElement | null = null;
-  #model: MessageReading | null = null;
-  #editor: MessageEditor | null = null;
-  // A drawing's words under its open rewrite (`present`).
-  #drawing: HTMLSpanElement | null = null;
-  // Whether the message's head says a kept rewrite waits, as it last drew.
-  #kept = false;
-  #stopKept: (() => void) | null = null;
-
-  constructor(
-    commands: Pick<MessageCommands, "reply" | "edit">,
-    { committed }: { committed: () => Promise<unknown> },
-  ) {
-    this.#commands = commands;
-    this.committed = committed;
-  }
-
-  // The message's element in what the view last drew, or null before its first draw.
-  get node() {
-    return this.#element;
-  }
-
-  // The view drew the message's element, or took away `node`, the one it drew before
-  // (transcript.js, `MessageNode`).
-  drew(node: HTMLElement) {
-    this.#element = node;
-  }
-  tookAway(node: HTMLElement) {
-    if (this.#element === node) this.#element = null;
-  }
-
-  // The reading this drawing last drew.
-  get model() {
-    return this.#model;
-  }
-
-  // Whether this drawing draws an open rewrite.
-  get editing() {
-    return this.#editor !== null;
-  }
-
-  // Whether the message's element owes the arrival tint as it first draws
-  // (`takeArrival`): one the user just sent, or one new to this drawing that arrives in
-  // a thread already drawn. Owed from the first reading until the element mounts, since
-  // the view draws only the last of the readings given before its draw lands.
-  #arrival = false;
-
-  /** The row the view draws for `model`; `arrived` where a message new to this drawing
-   * arrives in a thread already drawn, which tints it as it first draws. */
-  present(model: MessageReading, { arrived = false }: { arrived?: boolean } = {}) {
-    const prior = this.#model;
-    if (!prior && (model.pending || arrived)) this.#arrival = true;
-    this.#model = model;
-    // The drawing the user opened the rewrite in draws its editor (`message-edit.js`); a
-    // closed editor goes with its subscription and keys.
-    const editing = model.editable && holdsMessageEdit(model.id, this);
-    const editor = editing
-      ? (this.#editor ??= new MessageEditor(model.id, {
-          wireInput: this.#commands.reply.wireInput,
-          said: () => this.#model?.body.text ?? "",
-          base: () => this.#model?.base ?? "",
-          send: (text, options) =>
-            this.#commands.reply.actions.edit(model.thread, model.id, text, options),
-          // A drawing its reader closed meanwhile, as a save's answer can find it,
-          // has nowhere left to land or draw.
-          land: () => this.#drawn((node) => this.#commands.edit.land(node)),
-          saved: () => this.#drawn((node) => this.#commands.edit.saved(node)),
-          paint: () => this.#drawn((node) => this.#commands.edit.paint(node)),
-          committed: this.committed,
-          previous: () => this.#commands.edit.previous(model.id),
-          reveal: (caretLine) =>
-            this.#drawn((node) => this.#commands.edit.reveal(node, caretLine)),
-        }))
-      : null;
-    if (!editor && this.#editor) {
-      this.#editor.dispose();
-      this.#editor = null;
-    }
-    editor?.follow();
-    // Whether the message says it holds kept words follows the draft, which another tab
-    // can change; a keystroke in the open editor changes no such answer.
-    const kept = model.editable && !editor && keptRewrite(model.id);
-    this.#kept = kept;
-    if (model.editable && !this.#stopKept)
-      this.#stopKept = watchRewrite(model.id, () => {
-        const now = this.#model;
-        if (now && keptRewrite(now.id) !== this.#kept && this.node)
-          this.#commands.edit.paint(this.node);
-      });
-    const authoredNodes = model.body.authored
-      ? authoredMessage(model).sourceNodes
-      : null;
-    if (editor && model.body.drawing && !this.#drawing) {
-      this.#drawing = document.createElement("span");
-      this.#drawing.className = "lf-drawing-reference";
-      this.#drawing.textContent = "Drawing comment";
-    }
-    this.#commands.edit.drawn();
-    return Object.freeze({
-      ...model,
-      kept,
-      authoredNodes,
-      editor: editor && {
-        node: editor.node,
-        actions: editor.actions,
-        drawing: model.body.drawing ? this.#drawing : null,
-      },
-      palette: this.paletteId,
-      handle: this,
-    });
-  }
-
-  // Act on the message's element, where the view still draws it.
-  #drawn(act: (node: HTMLElement) => unknown) {
-    const node = this.node;
-    if (node) act(node);
-  }
-
-  // Open the user's own words for rewriting here, with the caret after them; `walked`
-  // where ↑ opened them (message-edit.js, `enter`). False where the message is not one
-  // they may rewrite. An editor opening here draws with the view's next draw, and the
-  // caret goes in once that draw has committed.
-  openEdit({ walked = false }: { walked?: boolean } = {}) {
-    const model = this.#model;
-    if (!model?.editable) {
-      if (model) noRewrite(model.id);
-      return false;
-    }
-    if (this.#editor) {
-      this.#editor.enter({ walked });
-      return true;
-    }
-    this.#commands.edit.opening(model, this);
-    this.#drawn((node) => this.#commands.edit.paint(node));
-    void this.committed().then(() => {
-      if (this.#editor) this.#editor.enter({ walked });
-      else noRewrite(model.id);
-    });
-    return true;
-  }
-
-  /** Whether the message's element owes the arrival tint, which its first mount takes
-   * (transcript.js, `MessageNode`). */
-  takeArrival() {
-    const owed = this.#arrival;
-    this.#arrival = false;
-    return owed;
-  }
-
-  // Draw the message as it stands, its rewrite having opened in another view.
-  closeEdit() {
-    this.#drawn((node) => this.#commands.edit.paint(node));
-  }
-
-  // Make way for another editor opening in the thread, closing this one where its
-  // words are the message's own.
-  putEditAside() {
-    this.#editor?.putAside();
-  }
-
-  // The drawing goes, unless its owner draws it again: it lets go of its rewrite editor.
-  retire() {
-    const model = this.#model;
-    if (model) releaseMessageEdit(model.id, this);
-    this.#editor?.dispose();
-    this.#editor = null;
-    this.#stopKept?.();
-    this.#stopKept = null;
-  }
-}
 
 // The element an id names: the page's, else one a message keeps, drawn or not.
 export const addressableAt = (id: string) =>

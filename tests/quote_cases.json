@@ -281,13 +281,22 @@
       "before": null
     },
     {
-      "id": "a popover's words stand after the words before it in a text block",
+      "id": "a quote runs across a popover, whose words the page doesn't say",
       "markup": "<p id=\"s\">lead <span>gloss<span popover>Tip</span></span> tail</p>",
       "anchor": {
         "section": "s",
-        "quote": "gloss Tip"
+        "quote": "gloss tail"
       },
       "before": 4
+    },
+    {
+      "id": "a popover's words are no passage",
+      "markup": "<p id=\"s\">lead <span>gloss<span popover>Tip</span></span> tail</p>",
+      "anchor": {
+        "section": "s",
+        "quote": "Tip"
+      },
+      "before": null
     },
     {
       "id": "a slot outside any shadow tree draws its own children",

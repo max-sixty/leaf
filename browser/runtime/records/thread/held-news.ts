@@ -6,7 +6,7 @@
    shows when a gesture takes the user to it. A hidden tab ends that reading. Returning reveals its held
    news and its first refreshed reading through the shared reading-continuity owner;
    keyboard blur alone leaves the reading protected. The ordinary message arrival
-   tint and retirement fold explain the changed layout without withholding its words.
+   tint explains the changed layout without withholding its words.
 
    A seat draws its threads in the page's flow (inline.js: a widget's seat, or a widget's
    outlet such as a diff line's), so whatever the agent adds to a thread grows the page
@@ -39,9 +39,9 @@
 
    An open panel card shows appended messages immediately when no composition is
    active: its idle reply row and later cards may move, while existing messages keep
-   their place. The margin's floating card is a seat whose growth moves the edge it
-   does not hold, so news at the thread's end shows at once where that edge keeps still
-   what the user is on, and waits otherwise (thread-preview.js, `endNewsMoves`);
+   their place. The margin's floating card grows at the edge it does not hold, so news
+   at the thread's end shows at once where that edge keeps still what the user is on,
+   and waits otherwise (thread-preview.js, `endNewsMoves`);
    everything else waits, but a settlement, which keeps the editor it interrupts
    (thread-card.js, `newsMoves`). An answer ending the step before it is such an
    appended message where that step's face stands at the thread's end, as the agent's
@@ -131,10 +131,17 @@
    A fixed-height box that scrolls the rows is no answer: a scroller shows no edge until
    it is scrolled, so nothing tells the reader a row is cut off. */
 import { counted } from "../../lib/words.js";
-import { growthIsSeen, whenNone } from "../../dom/geometry.js";
+import {
+  type ClipCache,
+  growthAfterIsSeen,
+  growthIsSeen,
+  seenRect,
+  showsContents,
+  whenNone,
+} from "../../dom/geometry.js";
 import { offerAction, pressAttributes } from "../../lib/controls.js";
 import { keeps, keepsText } from "../../lib/keeps.js";
-import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import { Component, Effect, Html, Mount, Stream } from "/vendor/effect-ui.js";
 import { strictRef } from "../../lib/effect-helpers.js";
 import { keys } from "../../dom/keyboard/scopes.js";
 import { focusThread } from "./focus.js";
@@ -153,7 +160,7 @@ import { pagePresented } from "../../base/page-paint.js";
 import { firstAnswer, stateApplied } from "../../readings/presentation.js";
 import { watchOwner } from "../../dom/arrivals.js";
 import { holdUserPlace } from "../../readings/user-place.js";
-import { closestAcross } from "../../lib/shadow-tree.js";
+import { closestAcross, renderedUnder } from "../../lib/shadow-tree.js";
 import { PRESS } from "../../lib/keys.js";
 import type { ThreadReading, ThreadRecord } from "./thread-card.js";
 import type { messageReading } from "./messages.js";
@@ -454,7 +461,7 @@ export type NewsNotice = { text: string; label: string; open: () => Element | nu
  *  wherever the thread keeps the notice: in its body, on its head line or in a message
  *  part's head (thread-view.js, transcript.js); a surface still drawn without Effect UI
  *  places `newsNotice()`'s node instead. `primary` marks a part's notice and `reflows`
- *  one whose words reflow with its row. It is an inline press that
+ *  marks the notice a thread view draws in `.lf-thread-content`. It is an inline press that
  *  announces news waiting (`data-lf-news`, controls.css), in the accent ink.
  *  It says one count of all
  *  that waits, "2 new", in every placement, which is its accessible name too, so a
@@ -465,24 +472,14 @@ export type NewsNotice = { text: string; label: string; open: () => Element | nu
  *  of facts that drops those past its room and counts them at its end ("1 new reply
  *  +1"), and says "2 new" only where even the first fact doesn't fit, so one piece of
  *  news reads three ways, in the danger ink an error wears. The words have a span of
- *  their own, so a card that holds the notice's room (`data-lf-room`, controls.css)
- *  keeps it at the width of the widest count it says (`NEWS_ROOM`). Where it stands on
- *  a message header's line, `header` gives its owner's readings of that line
- *  (thread-card.js, `#retainHeaderSlot`): lengths from the header's start to where its
- *  words end (`start`) and to where the line stops showing (`end`), and whether it
- *  holds that room (`room`). They draw with the notice, so it stands after the words
- *  from its first frame. */
-export const NewsHeader = Schema.Struct({
-  start: Schema.String,
-  end: Schema.NullOr(Schema.String),
-  room: Schema.Boolean,
-});
-export type NewsHeader = (typeof NewsHeader)["Type"];
+ *  their own, so an inline notice (`reflows`) that holds its room (`data-lf-room`,
+ *  controls.css) stays at the width of the widest count it says (`NEWS_ROOM`) in the
+ *  fixed slot before the first message's controls, or at a summary header's end
+ *  (surfaces.css). */
 export type NewsNoticeProps = {
   readonly news: NewsNotice;
   readonly primary: boolean;
   readonly reflows: boolean;
-  readonly header: NewsHeader | null;
 };
 const noLanding = () => null;
 const isOpen = (value: unknown): value is NewsNotice["open"] =>
@@ -515,7 +512,7 @@ export const PressNews = Mount.make(
 
 export const newsNoticeView = <Msg>(
   h: Html.H<Msg>,
-  { news, primary, reflows, header }: NewsNoticeProps,
+  { news, primary, reflows }: NewsNoticeProps,
 ) =>
   h.button
     .attrs(
@@ -526,11 +523,7 @@ export const newsNoticeView = <Msg>(
     )
     .attr("data-lf-news", "")
     .attr("data-lf-reflow", reflows ? "text" : undefined)
-    .attr("data-lf-room", header?.room ? NEWS_ROOM : undefined)
-    .style({
-      "--lf-thread-news-start": header?.start,
-      "--lf-thread-news-visible-end": header?.end ?? undefined,
-    })
+    .attr("data-lf-room", reflows ? NEWS_ROOM : undefined)
     // Its whole label, under the count it shows, is what the preview reads
     // (annotations/preview.js).
     .prop("lfPreview", () => (news.label ? { detail: [news.label] } : null))
@@ -626,10 +619,96 @@ onCurrentLocation((node: Node | null, cause: string) => {
 });
 
 export type ThreadChange = NonNullable<ReturnType<typeof threadChange>>;
+
+/** The message element drawn for `key` directly inside `transcript`. */
+export const transcriptMessage = (transcript: Element, key: string) =>
+  transcript.querySelector<HTMLElement>(
+    `:scope > [data-lf-message="${CSS.escape(key)}"]`,
+  );
+
+const transcriptSummary = (transcript: Element, id: string) =>
+  transcript.querySelector(`:scope > [data-lf-summary-id="${CSS.escape(id)}"]`);
+
+const transcriptStep = (transcript: Element, key: string) =>
+  transcript.querySelector(`:scope > [data-lf-step="${CSS.escape(key)}"]`);
+
+/** The last visible node in `transcript` (skipping `.lf-awaited` and folded messages). */
+export const transcriptFoot = (transcript: Element) =>
+  [...transcript.children].findLast(
+    (node) => !node.matches(".lf-awaited") && showsContents(node),
+  ) ?? null;
+
+/** Whether held news would move what the reader sees of `transcript`: a changed message
+ *  or the transcript's end with growth after it in sight (unless `followed`), or a fold
+ *  coming or going over what is in sight. */
+export function transcriptNewsMoves(
+  transcript: Element,
+  {
+    news,
+    changed,
+    folds,
+    footFold,
+  }: Pick<ThreadChange, "news" | "changed" | "folds" | "footFold">,
+  { followed = null }: { followed?: Element | null } = {},
+) {
+  const clips: ClipCache = new Map();
+  const afterIsSeen = (node: Element) => {
+    if (growthAfterIsSeen(node, clips)) return true;
+    const content = [...node.children].findLast(
+      (child) => child.getBoundingClientRect().height > 0,
+    );
+    return Boolean(content && growthAfterIsSeen(content, clips));
+  };
+  return (
+    [
+      ...[...changed].flatMap((key) => [
+        transcriptStep(transcript, key),
+        transcriptMessage(transcript, key),
+      ]),
+      (news.appended || news.settled || news.working) && transcriptFoot(transcript),
+    ].some((node) => node && node !== followed && afterIsSeen(node)) ||
+    [
+      ...(footFold ? [] : folds.messages).map(
+        (key) => transcriptStep(transcript, key) ?? transcriptMessage(transcript, key),
+      ),
+      ...folds.summaries.map((id) => transcriptSummary(transcript, id)),
+    ].some((node) => node && growthIsSeen(node, clips))
+  );
+}
+
+/** Which newly added summaries cover a message the user currently holds focus in or is
+ *  reading on screen inside `container`, querying only the covered message elements. */
+function keptOpenSummaries(
+  container: Element,
+  messages: readonly Pick<MessageReading, "id" | "key">[],
+  addedSummaries: readonly ThreadReading["summaries"][number][],
+): string[] {
+  if (!addedSummaries.length) return [];
+  const transcript = container.matches(".lf-thread-transcript")
+    ? container
+    : (container.querySelector(".lf-thread-transcript") ?? container);
+  const currentLocation = focused(readAtom);
+  const clips: ClipCache = new Map();
+  const keys = new Map(messages.map(({ id, key }) => [id, key]));
+  const heldOrRead = (id: string) => {
+    const key = keys.get(id);
+    const node = key === undefined ? null : transcriptMessage(transcript, key);
+    return Boolean(
+      node &&
+      (renderedUnder(currentLocation, node) ||
+        (node.isConnected && seenRect(node, clips))),
+    );
+  };
+  return addedSummaries
+    .filter((summary) => summary.covers.some(heldOrRead))
+    .map(({ id }) => id);
+}
+
 type DrawableThread = ThreadReading & { visible?: boolean; folding?: boolean };
 export type HeldThread = Omit<DrawableThread, "settlement"> & {
   settlement: ThreadReading["settlement"] | null;
   news: NewsNotice | null;
+  keptOpen: readonly string[];
 };
 type HeldCollection = { threads: readonly HeldThread[] };
 // A surface's whole reading of its threads, and of the page they stand on: whether the
@@ -649,9 +728,10 @@ export class HeldNews {
   // The reading last drawn, the one each reading is read against; the threads it draws
   // holding news; the threads whose news the user asked to see, which the next reading
   // draws as they stand, each settled once that reading is on screen; the wait `show`
-  // gives for a thread while the draw it asked for runs; and each thread's key by its
-  // id.
+  // gives for a thread while the draw it asked for runs; each thread's key by its id;
+  // and per-thread summaries that arrived over a message the user was on or reading.
   #shown: HeldCollection | null = null;
+  #keptOpen: Map<string, Set<string>> = new Map();
   #holds: Set<string> = new Set();
   #released: Map<string, PromiseWithResolvers<void>> = new Map();
   #waiting: Map<string, Promise<unknown>> = new Map();
@@ -667,8 +747,8 @@ export class HeldNews {
   ) {
     this.#seat = seat;
     this.#view = view;
-    // A seat taken off the page, as the margin card's when it steps to another thread,
-    // draws nothing again: its views would take back controls the live one now holds.
+    // A seat taken off the page draws nothing again: its views would take back controls
+    // the live one now holds.
     this.#changed = () => (seat.isConnected ? changed() : null);
     holders.add(this);
   }
@@ -684,12 +764,12 @@ export class HeldNews {
     if (!read || !readingIsContinuous()) this.#forget();
     const prior = read ? this.#shown : null;
     this.#keys = new Map(reading.threads.map(({ id, key }) => [id, key]));
-    const shown = this.#draw(prior, reading);
+    const { reading: shown, keptOpen: nextKept } = this.#draw(prior, reading);
     const released = new Map(this.#released);
     // Waiting for all of the seat to go keeps news held a little longer than it needs,
-    // never shorter.
-    if (this.#holds.size)
-      this.#stopWatching ??= whenNone([this.#seat], growthIsSeen, this.#all);
+    // never shorter. A hidden tab ends the reading the holds protect, so they show
+    // then too, whether or not anything else draws the seat again.
+    if (this.#holds.size) this.#stopWatching ??= this.#watch();
     else this.#stop();
     return {
       reading: shown,
@@ -703,6 +783,7 @@ export class HeldNews {
             taken.push(release);
           }
         this.#shown = read ? shown : null;
+        this.#keptOpen = read ? nextKept : new Map();
         const settle = () => {
           for (const release of taken) release.resolve();
         };
@@ -717,43 +798,73 @@ export class HeldNews {
   #draw<R extends HeldInput>(
     prior: HeldCollection | null,
     reading: R,
-  ): Omit<R, "threads"> & HeldCollection {
+  ): {
+    reading: Omit<R, "threads"> & HeldCollection;
+    keptOpen: Map<string, Set<string>>;
+  } {
     this.#holds.clear();
     const drawn = new Map(prior?.threads.map((thread) => [thread.key, thread]));
+    const nextKept = new Map<string, Set<string>>();
     const threads = reading.threads.map((thread): HeldThread => {
       const was = drawn.get(thread.key);
       // A card the reading takes off the screen, or one already leaving it, shows
       // nothing for news to move.
       const shown = thread.visible !== false && !thread.folding;
-      if (!was || !shown || this.#released.has(thread.key))
-        return { ...thread, news: null };
-      const view = this.#view(thread.key);
-      const held = threadChange(was, thread);
-      if (!held || gesturedOn(reading.gestured, thread.id) || !view?.newsMoves(held))
-        return { ...thread, news: null };
-      this.#holds.add(thread.key);
-      const notice = said(held.news);
-      const key = thread.key;
-      // What the news changes stands as drawn.
-      return {
-        ...thread.reread(withheld(was.source, thread.source)),
-        // Workflows and to-dos update in place, but the working message itself
-        // keeps its drawn presence while its arrival or departure is held.
-        working: held.news.working ? was.working : thread.working,
-        news: notice
-          ? {
-              ...notice,
-              open:
-                was.news?.open ??
-                (() => {
-                  showHeld(key);
-                  return this.#view(key)?.node ?? null;
-                }),
-            }
-          : null,
-      };
+      const view = was && shown ? this.#view(thread.key) : null;
+      let base: Omit<HeldThread, "keptOpen">;
+      if (!was || !shown || this.#released.has(thread.key)) {
+        base = { ...thread, news: null };
+      } else {
+        const held = threadChange(was, thread);
+        if (
+          !held ||
+          gesturedOn(reading.gestured, thread.id) ||
+          !view?.newsMoves(held)
+        ) {
+          base = { ...thread, news: null };
+        } else {
+          this.#holds.add(thread.key);
+          const notice = said(held.news);
+          const key = thread.key;
+          // What the news changes stands as drawn.
+          base = {
+            ...thread.reread(withheld(was.source, thread.source)),
+            // Workflows and to-dos update in place, but the working message itself
+            // keeps its drawn presence while its arrival or departure is held.
+            working: held.news.working ? was.working : thread.working,
+            news: notice
+              ? {
+                  ...notice,
+                  open:
+                    was.news?.open ??
+                    (() => {
+                      showHeld(key);
+                      return this.#view(key)?.node ?? null;
+                    }),
+                }
+              : null,
+          };
+        }
+      }
+      const present = new Set(base.summaries.map(({ id }) => id));
+      const kept = new Set(
+        [...(this.#keptOpen.get(thread.key) ?? [])].filter((id) => present.has(id)),
+      );
+      if (was && view) {
+        const priorSummaries = new Set(was.summaries.map(({ id }) => id));
+        const addedSummaries = base.summaries.filter(
+          ({ id }) => !priorSummaries.has(id),
+        );
+        for (const id of keptOpenSummaries(view.node, base.messages, addedSummaries))
+          kept.add(id);
+      }
+      if (kept.size) nextKept.set(thread.key, kept);
+      return { ...base, keptOpen: Object.freeze([...kept]) };
     });
-    return Object.freeze({ ...reading, threads: Object.freeze(threads) });
+    return {
+      reading: Object.freeze({ ...reading, threads: Object.freeze(threads) }),
+      keptOpen: nextKept,
+    };
   }
 
   // Shows what the seat holds of the thread `id`, and gives the wait for the draw that
@@ -809,6 +920,15 @@ export class HeldNews {
     for (const thread of this.#shown?.threads ?? [])
       if (!this.#released.has(thread.key))
         this.#released.set(thread.key, Promise.withResolvers());
+  }
+
+  #watch() {
+    const unwatch = whenNone([this.#seat], growthIsSeen, this.#all);
+    const uninterrupt = onReadingInterrupted(this.#all);
+    return () => {
+      unwatch();
+      uninterrupt();
+    };
   }
 
   #stop() {

@@ -64,8 +64,11 @@ Verify that the change's central claims hold rather than stopping at a green exi
   can stay green with the fix reverted, and reading misses both. For each assertion the
   pull request adds or rewrites, revert the fix or break the product check it names
   (`tests/AGENTS.md`, **Make a green test non-vacuous**), rerun the test, and report an
-  assertion that still passes as a finding. This costs one local run per fix or product
-  check reverted, using tests the review already selected.
+  assertion that still passes as a finding. Make the revert in the `.ts` source and
+  recompile with `node build/typescript.mjs`: `tests/runtime/` loads the `.ts` where one
+  sits beside a compiled `.js`, so a revert in the `.js` alone leaves those tests green
+  whatever they protect. This costs one local run per fix or product check reverted, using tests
+  the review already selected.
 - **Speed-independent test repairs.** A test fix that only lengthens a wait or
   animation, repeats a gesture, or widens a growing allowlist or tolerance moves the
   odds rather than fixing the race (`tests/AGENTS.md`, **Results do not depend on

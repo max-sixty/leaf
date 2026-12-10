@@ -256,12 +256,12 @@ test("projecting an inline value preserves its typography and resolved quote", (
   const paragraph = document.querySelector("p");
   const value = document.querySelector("span");
   assert.equal(says(paragraph), "The rate is 42%.");
-  value.dataset.lfGen = "1";
   value.dataset.lfProjection = "source";
   value.dataset.lfDatum = "rate";
   assert.deepEqual(blocksRead(), [paragraph, value]);
   assert.equal(says(paragraph), "The rate is 42%.");
   assert.equal(quoteFrom(findQuote(pageText(), "42%", {}, value)), "42%");
+  assert.deepEqual(findQuote(pageText(), "is 42%", {}), []);
 });
 
 test("words the page gains or loses are in the next reading", () => {

@@ -147,7 +147,7 @@ test("defect in showComparison clears selection, releases hold, and reports to t
   clearErrors();
   /** @type {{ error: unknown; label: string | undefined }[]} */
   const reported = [];
-  documentRuntime.setDefectReporter((error, label) => {
+  const restoreDefects = documentRuntime.setDefectReporter((error, label) => {
     reported.push({ error, label });
   });
   const restore = mockComparisonFetch((url) => {
@@ -176,6 +176,7 @@ test("defect in showComparison clears selection, releases hold, and reports to t
     assert.equal(reported[0].label, "version comparison");
   } finally {
     restore();
+    restoreDefects();
   }
 });
 

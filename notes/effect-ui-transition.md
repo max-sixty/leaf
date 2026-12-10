@@ -110,25 +110,24 @@ Each item moves the interactions named and retires the census entries in the mod
 named. Items marked _parallel_ depend on nothing before them but the one root, and may
 run in a second implementer session.
 
-1. **Composition root** (in flight). Every owner the runtime builds at import or wires
-   by setter becomes a Layer the root provides, and background work runs in Effect
-   scopes: `application.ts`, `browser/leaf.ts`, `host/mounted.ts`,
-   `host/leaf-services.ts`, `base/effect-runtime.ts`, `readings/effect-root.ts`
-   (`documentContexts`), `state/context.ts`, `state/registry.ts`, `state/presence.ts`,
-   `transport/`, the background owners in `host/`, and the internal buses
-   `lf-session-active`, `lf-reading-continuity` and `lf-tick`. `FetchHttpClient` passes a
-   provided `RequestInit` such as `keepalive: true` to `fetch`
-   (`effect/src/http/FetchHttpClient.ts:120-142`), and a probe delivered a `pagehide`
-   draft that way in Chromium and Firefox, so delivery moves too. _Test first:_ a
-   gesture's Commands run in the task that handles it. _Guides:_
-   `01_basics/10_entry-module.ts`, `02_composition/20_providing-layers.ts`.
-2. **One root.** Land the proof: the root over `<html>` draws `<body>` and `.lf-chrome`,
+1. **One root.** Land the proof: the root over `<html>` draws `<body>` and `.lf-chrome`,
    and About this page draws as its lazy child. It retires the page tree's own mount and
    `replaceChildren`, the body special case in `features/version.ts`, both
    `document.body.after(chromeRoot)` calls, and About's root and its open handoff. The
    imperative `chromeRoot` rides inside the drawn chrome through `Adopt` until each
    surface moves. About's dialog opens with `h.dialog.modal(open)` so its Stories see
    it.
+2. **Composition root.** #9076 moved `mounted()`, the presentation-failure setter and
+   three buses. Every owner the runtime still builds at import or runs by hand becomes
+   a Layer the one root provides (`Component.provide`), and background work runs in
+   Effect scopes: `base/effect-runtime.ts`, `readings/effect-root.ts`
+   (`documentContexts`), `state/context.ts`, `state/registry.ts`, `state/presence.ts`,
+   `transport/` and the background owners in `host/`. `FetchHttpClient` passes a
+   provided `RequestInit` such as `keepalive: true` to `fetch`
+   (`effect/src/http/FetchHttpClient.ts:120-142`), and a probe delivered a `pagehide`
+   draft that way in Chromium and Firefox, so delivery moves too. _Test first:_ a
+   gesture's Commands run in the task that handles it. _Guides:_
+   `01_basics/10_entry-module.ts`, `02_composition/20_providing-layers.ts`.
 3. **The `?` key reference, whole**: open it, Tab within it, dismiss a preview, Escape,
    and focus returns to where it was opened. `?` lists only what works where it was
    pressed (the maintainer's pick): help opened outside a scope omits its commands, and

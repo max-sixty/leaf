@@ -7,28 +7,31 @@
    A generation prevents an older request from closing a later absence. This is
    disposable browser view state, never an application fact or a logged gesture. */
 
+import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "./effect-runtime.js";
+
 let generation = 0;
 let interrupted = document.visibilityState === "hidden";
 
 export const readingIsContinuous = () =>
   document.visibilityState !== "hidden" && !interrupted;
+const readingContinuousAtom = Atom.make(readingIsContinuous()).pipe(Atom.keepAlive);
 export const readingReturn = () => (interrupted ? generation : null);
 
 // Presentation observers use the same boundary rather than a grace period after
 // visibilitychange: the first refreshed reading can take arbitrarily long to arrive.
-const CONTINUITY = "lf-reading-continuity";
-const changed = () =>
-  document.dispatchEvent(
-    new CustomEvent(CONTINUITY, { detail: { continuous: readingIsContinuous() } }),
-  );
+const sync = () =>
+  documentRuntime.registry.set(readingContinuousAtom, readingIsContinuous());
 
-/** Call `interrupted` each time the reading breaks; returns the step that stops. */
-export function onReadingInterrupted(interrupted            ) {
-  const listener = () => {
-    if (!readingIsContinuous()) interrupted();
-  };
-  document.addEventListener(CONTINUITY, listener);
-  return () => document.removeEventListener(CONTINUITY, listener);
+/** Subscribe to changes in whether the reader has continuously seen the current layout. */
+export function watchReadingContinuity(listener                               ) {
+  return documentRuntime.registry.subscribe(readingContinuousAtom, (continuous) => {
+    try {
+      listener(continuous);
+    } catch (error) {
+      documentRuntime.reportDefect(error, "Reading continuity listener failed");
+    }
+  });
 }
 
 document.addEventListener("visibilitychange", () => {
@@ -36,7 +39,7 @@ document.addEventListener("visibilitychange", () => {
     generation += 1;
     interrupted = true;
   }
-  changed();
+  sync();
 });
 
 export function completeReadingReturn(returned               ) {
@@ -48,5 +51,5 @@ export function completeReadingReturn(returned               ) {
   )
     return;
   interrupted = false;
-  changed();
+  sync();
 }

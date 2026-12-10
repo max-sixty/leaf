@@ -7,6 +7,7 @@ atom-pump	browser/runtime/annotations/composing/input.ts	makeDictationAtom	1
 atom-pump	browser/runtime/annotations/composing/input.ts	wireInput	1
 atom-pump	browser/runtime/annotations/composing/surface.ts	createResponseSurface	1
 atom-pump	browser/runtime/annotations/reactions.ts	createReactionController	2
+atom-pump	browser/runtime/base/reading-continuity.ts	watchReadingContinuity	1
 atom-pump	browser/runtime/base/snapshot.ts	createApplicationPublisher	1
 atom-pump	browser/runtime/dom/keyboard/control-keys.ts	paintedReaching	1
 atom-pump	browser/runtime/dom/keyboard/scopes.ts	follow	1
@@ -14,6 +15,7 @@ atom-pump	browser/runtime/features/contributions.ts	hearAvailability	1
 atom-pump	browser/runtime/features/margin-bars.ts	createMarginBars	3
 atom-pump	browser/runtime/features/version.ts	createVersionController	1
 atom-pump	browser/runtime/host/since-seen.ts	createSinceSeen	1
+atom-pump	browser/runtime/host/state-feed.ts	onClockTick	1
 atom-pump	browser/runtime/panel/field-controller.ts	createFieldController	1
 atom-pump	browser/runtime/panel/floating-panel.ts	createFloatingPanel	6
 atom-pump	browser/runtime/panel/page-keys/controller.ts	mountKeyboard	1
@@ -30,6 +32,7 @@ atom-pump	browser/runtime/records/thread/thread-card.ts	ThreadView	1
 atom-pump	browser/runtime/records/walk-position.ts	<module>	1
 atom-pump	browser/runtime/state/semantic-state.ts	<module>	1
 atom-pump	browser/runtime/state/semantic-state.ts	watchSemantic	1
+atom-pump	browser/runtime/transport/layer-client.ts	onSessionActive	1
 atom-pump	browser/runtime/transport/notifications.ts	showNotice	1
 atom-read	browser/runtime/annotations/anchor-paint.ts	createAnchorPaint	1
 atom-read	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection	8
@@ -116,21 +119,18 @@ atom-read	browser/runtime/state/semantic-state.ts	documentStage	1
 atom-read	browser/runtime/state/widget-output.ts	dropSourceIndex	1
 atom-read	browser/runtime/state/widget-output.ts	mountOutputProducer	1
 atom-read	browser/runtime/state/widget-output.ts	setSourceIndex	1
+atom-read	browser/runtime/transport/layer-client.ts	sessionIsActive	1
 atom-read	browser/runtime/transport/notifications.ts	gesture	1
 atom-read	browser/runtime/transport/notifications.ts	gestureReading	1
 bus	browser/runtime/annotations/annotation-overlay/margin-layout.ts	writeLayout	1
 bus	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection	2
 bus	browser/runtime/annotations/composing/text-field.ts	LeafText	2
-bus	browser/runtime/base/reading-continuity.ts	changed	1
 bus	browser/runtime/dom/geometry.ts	announceRoom	1
-bus	browser/runtime/host/leaf-services.ts	staticServices	1
 bus	browser/runtime/host/sample.ts	mountSample	1
-bus	browser/runtime/host/state-feed.ts	createStateFeed	1
 bus	browser/runtime/readings/presentation.ts	markPageUpgraded	1
 bus	browser/runtime/records/thread/message-edit.ts	openMessageEditIn	1
 bus	browser/runtime/records/thread/message-edit.ts	openWalkedRewrite	1
 bus	browser/runtime/transport/copy-control.ts	wireCopy	2
-bus	browser/runtime/transport/layer-client.ts	activateSession	1
 chrome-root	browser/runtime/annotations/annotation-overlay/thread-preview.ts	createThreadPreview	1
 chrome-root	browser/runtime/annotations/composing/input.ts	wireInput	2
 chrome-root	browser/runtime/annotations/preview.ts	mountFace	1
@@ -191,7 +191,6 @@ hand-runtime	browser/runtime/base/command-declaration.ts	drawnControls	1
 hand-runtime	browser/runtime/base/effect-runtime.ts	createDocumentRuntime	7
 hand-runtime	browser/runtime/features/version.ts	comparisonHandle	1
 hand-runtime	browser/runtime/host/delivery.ts	createDelivery	1
-hand-runtime	browser/runtime/host/leaf-services.ts	staticServices	2
 hand-runtime	browser/runtime/host/live-leaves.ts	pagesHandle	1
 hand-runtime	browser/runtime/host/sample.ts	loadWithinLimit	2
 hand-runtime	browser/runtime/host/sample.ts	mountSample	1
@@ -384,7 +383,6 @@ named	browser/runtime/features/contributions.ts	drawn	1
 named	browser/runtime/features/contributions.ts	listeners	1
 named	browser/runtime/features/contributions.ts	owed	1
 named	browser/runtime/features/contributions.ts	publishing	1
-named	browser/runtime/host/mounted.ts	mounted	1
 named	browser/runtime/host/sample-child.ts	commands	1
 named	browser/runtime/host/widget-seat.ts	SeatHostMount.handleDrawn	1
 named	browser/runtime/host/widget-seat.ts	SeatHostMount.publishOutputs	1
@@ -481,8 +479,6 @@ named	browser/runtime/records/media.ts	preparing	1
 named	browser/runtime/records/media.ts	requested	1
 named	browser/runtime/records/media.ts	showing	1
 named	browser/runtime/records/native-content.ts	watchNativeContent	1
-named	browser/runtime/records/projection/data.ts	constructed	1
-named	browser/runtime/records/projection/data.ts	projectMarked	1
 named	browser/runtime/records/thread/address.ts	createThreadAddress.followOpenThread.last	1
 named	browser/runtime/records/thread/held-news.ts	HeldNews.#released	1
 named	browser/runtime/records/thread/held-news.ts	HeldNews.#waiting	1
@@ -530,7 +526,6 @@ named	browser/runtime/transport/layer-client.ts	agentStopped	1
 named	browser/runtime/transport/layer-client.ts	layerKnown	1
 named	browser/runtime/transport/layer-client.ts	layerReloading	1
 named	browser/runtime/transport/layer-client.ts	leafReloading	1
-named	browser/runtime/transport/layer-client.ts	sessionMode	1
 named	browser/runtime/transport/notifications.ts	liveEl	1
 named	browser/runtime/transport/traffic.ts	watchPendingTraffic	1
 setter	browser/runtime/base/view-reveals.ts	registerViewReveal	1
@@ -544,7 +539,6 @@ setter	browser/runtime/dom/repaint.ts	mountRepaint	1
 setter	browser/runtime/dom/shadow-stage.ts	installStageIntegration	1
 setter	browser/runtime/features/version-picker.ts	bindComparisonSelection	1
 setter	browser/runtime/features/version-picker.ts	bindVersionsShown	1
-setter	browser/runtime/host/mounted.ts	setMounted	1
 setter	browser/runtime/panel/page-keys/command-reference.ts	mountCommandReference	1
 setter	browser/runtime/panel/page-keys/page.ts	declareCurrentLocation	1
 setter	browser/runtime/readings/content-layout.ts	openDocumentLayout	1
@@ -552,7 +546,6 @@ setter	browser/runtime/records/current-target.ts	holdPagePlace	1
 setter	browser/runtime/records/draft-delivery.ts	checkRestoresDiscardWith	1
 setter	browser/runtime/records/draft-delivery.ts	keepDiscardsWith	1
 setter	browser/runtime/records/history.ts	mountHistory	7
-setter	browser/runtime/state/semantic-state.ts	setPresentationFailureReporter	1
 setter	browser/runtime/state/visual-parts.ts	declaredVisuals	1
 stage	browser/runtime/annotations/anchor-paint.ts	createAnchorPaint	2
 stage	browser/runtime/application.ts	createApplication	2

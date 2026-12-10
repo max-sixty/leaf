@@ -14,7 +14,6 @@ import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
 import "./boot.mjs";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "/runtime/readings/effect-root.js";
-import { createDataProjection } from "/runtime/records/projection/data.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   Trace,
@@ -447,7 +446,6 @@ const formInternals = () => {
 };
 
 test("a recording taken out and put back in a later task keeps how the user looked at it", async () => {
-  createDataProjection({ invalidateDom: () => {} });
   adoptRegistry({
     "lf-trace": {
       content: "members",
@@ -828,7 +826,6 @@ test("group bookmarks resolve to the last successful action's phase, explicit ta
       ),
     })),
   };
-  createDataProjection({ invalidateDom: () => {} });
   adoptRegistry({
     "lf-trace": {
       content: "members",

@@ -14,6 +14,7 @@ import { layoutWindow, seenRect, shownWindow, watchRoom } from "../dom/geometry.
 import { randomId } from "../base/ids.js";
 import {
   layerHeaders,
+  onSessionActive,
   reportCarried,
   sessionIsActive,
 } from "../transport/layer-client.js";
@@ -221,7 +222,7 @@ export function observeUserView() {
     const view = context();
     if (view) send({ ...view, visible: false }, true);
   });
-  document.addEventListener("lf-session-active", schedule);
+  onSessionActive(schedule);
   watchSemantic(() => {
     if (document.visibilityState !== "hidden") schedule();
   });

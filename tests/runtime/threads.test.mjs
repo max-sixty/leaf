@@ -4,13 +4,22 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "effect/ui/testing";
 import { HtmlScene } from "effect/ui/html/testing";
-import { Component, Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
+import {
+  Component,
+  Effect,
+  Html,
+  Layer,
+  Mount,
+  Schema,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import { widgetProps } from "/runtime/effect-widget.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import "./boot.mjs";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import { mounted, setMounted } from "/runtime/host/mounted.js";
+import { provideDocumentLayer } from "/runtime/readings/effect-root.js";
+import { ThreadActions } from "/runtime/host/app-services.js";
 import { leafServices } from "/runtime/host/leaf-services.js";
 import {
   ComposeThread,
@@ -50,12 +59,14 @@ const mountWidget = (tag, id, Comp) => {
 };
 
 const withMounted = async (application, run) => {
-  const previous = mounted();
-  setMounted(application);
+  const restore = provideDocumentLayer(
+    document,
+    Layer.succeed(ThreadActions, /** @type {any} */ (application)),
+  );
   try {
     return await run();
   } finally {
-    setMounted(previous);
+    restore();
   }
 };
 

@@ -1,6 +1,7 @@
 import {
   USER_VIEW_RESTORE_CASES,
-  mounted,
+  ThreadActions,
+  getService,
   readAtom,
   scrolling,
 } from "/runtime/check-api.js";
@@ -150,7 +151,7 @@ export function openThreadToCheck(key) {
   /** @type {{key: string, answer: OpeningAnswer | null}} */
   const current = { key, answer: null };
   opening = current;
-  mounted()
+  getService(ThreadActions)
     .threadActions.open(key, { focus: false, travel: false })
     .then(
       (/** @type {unknown} */ destination) =>

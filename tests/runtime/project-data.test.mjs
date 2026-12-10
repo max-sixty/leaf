@@ -17,7 +17,6 @@ const { PendingTaskEvent } = await import("/runtime/lib/pending-task.js");
 const { projectedDatum } = await import("/runtime/readings/anchor-resolution.js");
 const { deferredArrival, whenArrived } =
   await import("/runtime/readings/presentation.js");
-createDataProjection({ invalidateDom() {} });
 
 const parse = (html) => {
   const tpl = document.createElement("template");

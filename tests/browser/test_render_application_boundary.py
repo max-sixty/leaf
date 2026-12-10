@@ -1615,7 +1615,8 @@ def test_cancelled_primary_travel_adds_no_return_checkpoint(browser, serve):
         return blocked.promise.then(() => present(...args));
       };
       window.releasePrimaryLayout = blocked.resolve;
-      const {open: openThread} = (await window.__lfCheckApi()).mounted().threadActions;
+      const { getService, ThreadActions } = await window.__lfCheckApi();
+      const {open: openThread} = getService(ThreadActions).threadActions;
       window.cancelledPrimaryTravel = openThread('opening', {part:'reply'});
       await reached.promise;
     }""")
@@ -1981,8 +1982,8 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
     # Empty region `places` are isolated across distinct regions, and an open composer's
     # `composing.anchor` is frozen so a caller cannot mutate the live composer target.
     page.evaluate("""async () => {
-      const { mounted } = await window.__lfCheckApi();
-      mounted().composeThread(document.querySelector('#actions'));
+      const { getService, ThreadActions } = await window.__lfCheckApi();
+      getService(ThreadActions).composeThread(document.querySelector('#actions'));
     }""")
     expect(page.locator(".lf-fab-input")).to_be_focused()
     isolation = page.evaluate("""async () => {
@@ -2401,7 +2402,7 @@ const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
     ] == [[{"message": "nested-question", "version": "nested-question"}]]
     expect(email).to_be_visible()
     assert page.evaluate(
-        "async () => await (await window.__lfCheckApi()).mounted().threadActions.open('nested-question-key', {message:'nested-question-key'}) !== null"
+        "async () => { const c = await window.__lfCheckApi(); return await c.getService(c.ThreadActions).threadActions.open('nested-question-key', {message:'nested-question-key'}) !== null; }"
     )
     expect(
         workspace.locator('.lf-msg[data-lf-event="nested-question"]')
@@ -2610,7 +2611,7 @@ def test_primary_parts_keep_identity_and_nomination_order_through_admission(
           await packageReader.presentation.update();
         }
         if (event.key === 'F10')
-          window.created = check.mounted().threadActions.create({text:'Retain this turn'});
+          window.created = check.getService(check.ThreadActions).threadActions.create({text:'Retain this turn'});
       });
     }""")
     page.keyboard.press("F8")

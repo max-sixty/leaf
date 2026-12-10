@@ -60,6 +60,7 @@ import { reportedFailure } from "../lib/failure.js";
 
 
 
+
 /** Create an isolated Effect runtime with its own `AtomRegistry`, document `Scope`,
  *  and defect reporter. */
 export function createDocumentRuntime()                  {
@@ -140,7 +141,14 @@ export function createDocumentRuntime()                  {
     fork,
     makeHandle,
     setDefectReporter(report) {
+      const previous = reportDefect;
       reportDefect = report;
+      return () => {
+        reportDefect = previous;
+      };
+    },
+    reportDefect(error, label) {
+      reportDefect(error, label);
     },
     close() {
       const closing = scope;

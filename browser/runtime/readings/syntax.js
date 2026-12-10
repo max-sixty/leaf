@@ -91,10 +91,10 @@ function colourText(code         , tokens                                ) {
   }
 }
 // Blocks whose tokens are on their way, keyed to the in-flight promise so concurrent
-// callers (such as `CodeBlock` mounting and `document:installation` awaiting boot
-// dressing) share one pass and both await completion. A pass in flight answers for the
-// block as it stands when its tokens land, not as it stood when it asked: text or a
-// language that changed meanwhile is tokenized again.
+// callers (such as a widget repainting while an earlier pass is in flight) share one pass
+// and both await completion. A pass in flight answers for the block as it stands when its
+// tokens land, not as it stood when it asked: text or a language that changed meanwhile
+// is tokenized again.
 const tokenizing = new WeakMap                        ();
 // The source each block was last coloured from, so a pass skips blocks already coloured
 // for the current language and text while re-colouring one whose text a script rewrote.
@@ -109,10 +109,9 @@ export async function highlightBlocks(root                                      
       waiting.push(active);
       continue;
     }
-    // A block already tokenized for this language and text keeps its spans: the boot
-    // installation pass reaches blocks `CodeBlock` already coloured, and widgets such as
-    // `lf-draft` and `lf-text-document` dress their whole container on repaint while the
-    // user may hold a selection inside a block.
+    // A block already tokenized for this language and text keeps its spans: widgets such
+    // as `lf-draft` and `lf-text-document` dress their whole container on repaint while
+    // the user may hold a selection inside a block.
     const lang = colouredAs(code);
     if (
       !lang ||

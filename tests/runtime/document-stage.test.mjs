@@ -455,3 +455,123 @@ test("a document stage reads DOM committed by an Effect UI view fed by the same 
   await whenApplicationPresented();
   assert.deepEqual(observed, ["offline:offline", "waiting:waiting", "offline:offline"]);
 });
+
+test("a publication from an unrelated atom listener is claimed before returning, and a no-op opens no presentation", async () => {
+  const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+  const { readApplicationPresentation, watchPresentation } =
+    await import("/runtime/state/semantic-state.js");
+  const phaseAtom = selectPart((root) => root.phase).atom;
+  const stage = documentStage({
+    region: "probe-listener-pub",
+    reading: (get) => ({ phase: get(phaseAtom) }),
+    paint: () => {},
+  });
+  await stage.present();
+  await whenApplicationPresented();
+  const presented = () => {
+    const { sealed, pending } = readApplicationPresentation();
+    return { sealed, owed: pending.includes("probe-listener-pub") };
+  };
+  const trigger = createStateAtom(0);
+  const stop = documentRuntime.registry.subscribe(trigger.atom, (value) => {
+    if (value === 1) {
+      applicationState.setPhase(
+        applicationState.peek().phase === "offline" ? "waiting" : "offline",
+      );
+    } else if (value === 2) {
+      applicationState.setHostAvailable(applicationState.peek().hostAvailable);
+    }
+  });
+  try {
+    trigger.set(1);
+    assert.deepEqual(presented(), { sealed: true, owed: true });
+    await whenApplicationPresented();
+    assert.deepEqual(presented(), { sealed: true, owed: false });
+
+    const heard = [];
+    const stopHeard = watchPresentation(() => heard.push(presented()));
+    heard.length = 0;
+    trigger.set(2);
+    const returned = presented();
+    await turn();
+    stopHeard();
+    assert.deepEqual(returned, { sealed: true, owed: false });
+    assert.deepEqual(heard, []);
+  } finally {
+    stop();
+    stage.disconnect();
+  }
+});
+
+test("a region claimed as an outer batch drains joins the publication's pass, and whenDocumentPresented waits for batched stage paints", async () => {
+  const { Atom } = await import("/vendor/effect-ui.js");
+  const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+  const {
+    attachApplicationPresentation,
+    presentDocument,
+    readApplicationPresentation,
+    watchPresentation,
+    whenDocumentPresented,
+  } = await import("/runtime/state/semantic-state.js");
+  const phaseAtom = selectPart((root) => root.phase).atom;
+  let lastPainted = null;
+  let paints = 0;
+  const stage = documentStage({
+    region: "probe-batch-join",
+    reading: (get) => ({ phase: get(phaseAtom) }),
+    paint: ({ phase }) => {
+      lastPainted = phase;
+      paints += 1;
+    },
+  });
+  await stage.present();
+  await whenApplicationPresented();
+
+  const targetPhase =
+    applicationState.peek().phase === "offline" ? "waiting" : "offline";
+  let painted;
+  Atom.batch(() => {
+    applicationState.setPhase(targetPhase);
+    painted = whenDocumentPresented().then(() => lastPainted);
+  });
+  assert.equal(await painted, targetPhase);
+
+  const beforePresent = paints;
+  await presentDocument();
+  assert.equal(
+    paints,
+    beforePresent + 1,
+    "presentDocument claims the stage even when its reading did not change",
+  );
+
+  const heard = [];
+  const stopHeard = watchPresentation(() =>
+    heard.push(readApplicationPresentation().pending.includes("page:root")),
+  );
+  heard.length = 0;
+  const trigger = createStateAtom(0);
+  let root;
+  let commit;
+  const stop = documentRuntime.registry.subscribe(trigger.atom, (value) => {
+    if (value !== 1) return;
+    root = attachApplicationPresentation("page:root");
+    commit = root.present();
+  });
+  try {
+    Atom.batch(() => {
+      applicationState.setHostAvailable(!applicationState.peek().hostAvailable);
+      trigger.set(1);
+    });
+    await turn();
+    assert.deepEqual(heard, [], "the page root has not committed");
+    commit.resolve();
+    await whenApplicationPresented();
+    await turn();
+    assert.deepEqual(heard, [false]);
+  } finally {
+    stop();
+    stopHeard();
+    root?.disconnect();
+    stage.disconnect();
+  }
+});

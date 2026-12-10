@@ -25,6 +25,22 @@ import { describeFailure, exceptionError } from "./exception.js";
 
 
 
+
+
+/** Format a widget failure heading identically across declarative and imperative boxes. */
+export const failureMessage = (tag        , err         ) =>
+  `<${tag}> failed: ${describeFailure(err)}`;
+
+/** Plain failure data for `el`, shared by declarative hosts and fallback DOM boxes. */
+const failureDetails = (
+  el         ,
+  err         ,
+  source         ,
+)                 => ({
+  message: failureMessage(widgetOf(el).localName, err),
+  source: source || "",
+});
+
 /** Show `err` where `el` stands and dispatch it as `el`'s `error` event. */
 export function failSoft(el         , err         , source         ) {
   showFailure(el, err, source);
@@ -87,20 +103,21 @@ const widgetOf = (el         ) => {
   return owner.localName.includes("-") ? owner : el;
 };
 
-// Where the box goes, in this order. An owner that keeps the nodes it drew through a
-// failure places the box itself, beside them, rather than have them replaced by it:
-// Effect UI widgets and native renderers retain nodes no later draw would make again. Each
-// element has one such placer, and registering again replaces it, so an owner may
-// register on every connection. `place(box)` answers whether it placed the box; one that
-// declines leaves it to the rest, and the owner removes the box once the failed content
-// recovers. Next, a shadow host shows only what its stage holds, so the box stands
-// there (`stagesFailure`, which only Leaf's shadow stage registers), and the widget's
-// next stage replaces it. Otherwise the box replaces the element's children.
+// Where a failure renders, in this order. A declarative host such as `Seat` registers
+// `placesFailure` and receives plain `FailureDetails` to draw inside its own Effect UI
+// tree, leaving nodes it drew intact and replacing the failure automatically on the next
+// draw. Next, a shadow host shows only what its stage holds (`stagesFailure`, which only
+// Leaf's shadow stage registers), and the widget's next stage replaces it. Otherwise an
+// imperative `.lf-error` box replaces the element's children.
 const placers = new WeakMap                        ();
-export const placesFailure = (el         , place               ) =>
+export const placesFailure = (el         , place               ) => {
   placers.set(el, place);
-const stages = new WeakMap                        ();
-export const stagesFailure = (host         , place               ) =>
+  return () => {
+    if (placers.get(el) === place) placers.delete(el);
+  };
+};
+const stages = new WeakMap                             ();
+export const stagesFailure = (host         , place                    ) =>
   stages.set(host, place);
 
 
@@ -122,16 +139,21 @@ const stillShown = (el         , prior              ) => {
  * nothing. Repeating the same failure while its box still stands leaves the box in
  * place so a re-running failure does not produce unchanged DOM writes. */
 export function showFailure(el         , err         , source         ) {
-  const message = `<${widgetOf(el).localName}> failed: ${describeFailure(err)}`;
-  const detail = source || "";
-  const placer = placers.get(el) ?? null;
+  const details = failureDetails(el, err, source);
+  const placer = placers.get(el);
+  if (placer) {
+    placer(details);
+    shown.delete(el);
+    return;
+  }
+  const { message, source: detail } = details;
   const stage = stages.get(el) ?? null;
   const prior = shown.get(el);
   if (
     prior &&
     prior.message === message &&
     prior.source === detail &&
-    prior.placer === (placer ?? stage) &&
+    prior.placer === stage &&
     stillShown(el, prior)
   )
     return;
@@ -143,11 +165,7 @@ export function showFailure(el         , err         , source         ) {
     pre.textContent = detail;
     box.append(pre);
   }
-  const placedBy = placer?.(box)
-    ? placer
-    : stage?.(box)
-      ? stage
-      : (el.replaceChildren(box), null);
+  const placedBy = stage?.(box) ? stage : (el.replaceChildren(box), null);
   shown.set(el, {
     box,
     message,

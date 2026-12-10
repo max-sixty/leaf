@@ -522,12 +522,13 @@ its module lazily via `Component.lazy` (showing `inert` authored children while 
 module or initial page data loads), and wraps its inner view. Every
 widget draws in the page's document beside what the author wrote, so a reader that takes
 the author's blocks, headings or words from the document asks `authorWrote`
-(`runtime/base/ui-marks.js`). Leaf's chrome draws with Effect UI a whole surface at a
-time: its owner mounts one root with `mountChrome` (`readings/effect-root.ts`) and
-composes its parts as child components. Never
-slice a control or fragment out of an imperative owner into a root of its own: port the
-enclosing surface top-down, or draw the fragment with its owner's plain DOM renderer until
-then. Each component keeps one renderer from first paint through live updates, and
+(`runtime/base/ui-marks.js`). Leaf's chrome is moving into the document's Effect UI tree
+one whole interaction at a time (`notes/effect-ui-transition.md`): a surface becomes a
+component its parent composes, with its state in its Model or in atoms, and the
+imperative owner that drove it is deleted in the same change. No change adds a root an
+owner mounts (`mountChrome`), imperative code that reads or follows atoms to drive a
+view, or a wait for a draw; `uv run leaf-dev effect-census` lists those that remain and
+refuses new ones. A surface not yet moved is changed in the form it has. Each component keeps one renderer from first paint through live updates, and
 imperative rendering of generated UI stays only for a requirement Effect UI can't meet,
 recorded beside it.
 

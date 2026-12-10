@@ -53,10 +53,21 @@ export const trailingIndentation = (text        ) =>
 export const isCode = (token       ) =>
   token.type === "fence" || token.type === "code_block";
 
-// Whether the selection touches [from, to], ends included: the caret standing just
-// after a closing backtick still reveals it, so the user can delete what they see.
-export const touches = (state             , from        , to        ) =>
-  state.selection.ranges.some((range) => range.from <= to && range.to >= from);
+// Whether a selection range reveals [from, to]: a collapsed caret touching the
+// construct (including just after its closing delimiter when `inclusiveEnd` is set, so
+// the user can delete what they see), or a non-empty highlight overlapping it without
+// enclosing the whole construct.
+export const reveals = (
+  state             ,
+  from        ,
+  to        ,
+  inclusiveEnd          = true,
+) =>
+  state.selection.ranges.some((range) =>
+    range.empty
+      ? (inclusiveEnd ? range.from <= to : range.from < to) && range.to >= from
+      : range.from < to && range.to > from && !(range.from <= from && range.to >= to),
+  );
 
 // The draft as the renderer reads it, placed. A last line holding nothing past its
 // quotes' `>`, its items' markers and a task's box (`BARE`) is where the next words will

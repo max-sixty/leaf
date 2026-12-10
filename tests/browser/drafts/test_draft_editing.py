@@ -2093,3 +2093,69 @@ def test_mod_s_saves_in_an_open_draft_and_leaves_the_browser_shortcut_outside(
         if e.get("action") == "edit"
     ]
     assert edits == ["Saved with Mod+s."]
+
+
+def test_a_drag_holds_the_draft_preview_until_release(browser, serve):
+    """Mouse drags hold the preview still while crossing a link so lines do not
+    reflow under the pointer, then settle on mouseup: a straddling drag reveals
+    the partial link, and triple-clicking an expanded link collapses it."""
+    paragraph = (
+        "Context windows became much longer in "
+        "[March 2026](https://claude.com/resources/articles/1m-context-ga) — should I "
+        "compact when switching task?"
+    )
+    link_start = paragraph.index("[March")
+    link_end = paragraph.index("ga)") + 3
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Draft highlight",
+                f'<h1>Draft</h1><lf-draft id="essay"><pre>{html.escape(paragraph)}</pre></lf-draft>',
+            )
+        ),
+        init_script=MARGIN_EDITOR_ROOTS,
+    )
+    resized(page, 1280, 800)
+    body = page.locator("#essay .lf-draft-body")
+    longer, march = (
+        (spot["x"], spot["y"])
+        for spot in (word_point(body, "longer"), word_point(body, "March"))
+    )
+
+    page.mouse.click(*longer)
+    editor = page.locator("#essay leaf-text")
+    expect(editor).to_be_focused()
+
+    def syntax_marks():
+        return editor.evaluate(
+            "el => [...window.marginEditorRoots.get(el).querySelectorAll('.lf-md-mark')]"
+            ".map(mark => mark.textContent)"
+        )
+
+    assert syntax_marks() == []
+
+    # Dragging into the middle of the link holds its syntax hidden until release,
+    # then reveals it on mouseup without losing the selection.
+    hold_selection(page, longer, march, frame_the_press=True)
+    held = editor.evaluate("el => [el.selectionStart, el.selectionEnd]")
+    assert link_start < held[1] < link_end, held
+    assert syntax_marks() == []
+    page.mouse.up()
+    rendered(page)
+    assert syntax_marks() == [
+        "[",
+        "](https://claude.com/resources/articles/1m-context-ga)",
+    ]
+    assert editor.evaluate("el => [el.selectionStart, el.selectionEnd]") == held
+
+    # Triple-clicking on an expanded link collapses it on click 3 mouseup.
+    page.mouse.click(*march)
+    rendered(page)
+    assert syntax_marks() == [
+        "[",
+        "](https://claude.com/resources/articles/1m-context-ga)",
+    ]
+    page.mouse.click(*march, click_count=3)
+    rendered(page)
+    assert syntax_marks() == []

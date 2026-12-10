@@ -3,7 +3,8 @@
  *
  * The draft is read by the renderer that will send it (`field-editor-reading.js`), so
  * the preview styles the exact constructs, links, tables, quotes, list items, and code
- * blocks the message or body draws, revealing syntax as the selection touches it.
+ * blocks the message or body draws, revealing each construct's syntax by `reveals`
+ * (holding current decorations while a mouse drag is in progress).
  *
  * Rejected: a class on each line for quotes and list items, which CodeMirror merges so
  * every level of a nested quote drew one rule at one inset and a code block's frame
@@ -25,8 +26,8 @@ import {
   lastLine,
   opened,
   readLists,
+  reveals,
   shownSpan,
-  touches,
   trailingIndentation,
 
 
@@ -69,7 +70,9 @@ export function createFieldPreview(
   {
     EditorView,
     EditorState,
+    StateEffect,
     StateField,
+    ViewPlugin,
     WidgetType,
     Decoration,
     BlockWrapper,
@@ -332,20 +335,20 @@ export function createFieldPreview(
       if (token.type === "text")
         for (const run of state.doc.sliceString(from, to).matchAll(/ {2,}/g)) {
           const [a, b] = [from + run.index, from + run.index + run[0].length];
-          if (!touches(state, a, b)) add(a, b - 1, hide);
+          if (!reveals(state, a, b)) add(a, b - 1, hide);
         }
       // A block's range runs on to the next line's start, where a caret stands on
-      // the line below it, so its syntax shows while the selection touches its own
+      // the line below it, so its syntax shows while the selection reaches its own
       // lines.
       const end = token.block ? state.doc.lineAt(Math.max(from, to - 1)).to : to;
-      const syntax = touches(state, from, end) ? dim : hide;
+      const syntax = reveals(state, from, end) ? dim : hide;
       // Source the message shows as other characters: an escape's backslash and a
       // break's are hidden, and an entity is the character it names.
       for (const [a, b, shown] of spelled ?? []) {
-        const touched = touches(state, a, b);
+        const revealed = reveals(state, a, b);
         if (state.doc.sliceString(a, b).endsWith(shown))
-          add(a, b - shown.length, touched ? dim : hide);
-        else if (touched) add(a, b, dim);
+          add(a, b - shown.length, revealed ? dim : hide);
+        else if (revealed) add(a, b, dim);
         else out.push(Decoration.replace({ widget: new Spelled(shown) }).range(a, b));
       }
       const words                               =
@@ -376,13 +379,13 @@ export function createFieldPreview(
         // every cell stands in the grid as a cell of its own.
         const celled = table !== null && from >= table.from && to <= table.to;
         out.push(
-          touches(state, from, to)
+          reveals(state, from, to)
             ? Decoration.widget({ widget, side: celled ? -1 : 1 }).range(to)
             : Decoration.replace({ widget }).range(from, to),
         );
       } else if (token.type === "html_inline") {
         // A task item's box (lib/markdown.js), drawn in place of its brackets.
-        if (touches(state, from, to)) add(from, to, dim);
+        if (reveals(state, from, to)) add(from, to, dim);
         else
           out.push(
             Decoration.replace({
@@ -412,7 +415,7 @@ export function createFieldPreview(
         const start = after(rule.from, token.level);
         const marks = start + indentation(state.doc.sliceString(start, rule.to));
         add(start, marks, hide);
-        add(marks, rule.to, touches(state, rule.from, rule.to) ? dim : unseen);
+        add(marks, rule.to, reveals(state, rule.from, rule.to) ? dim : unseen);
       } else if (isCode(token)) {
         whole.push([from, to]);
         // Each line of code keeps the indent the parser's reading of it keeps; the rest,
@@ -459,7 +462,7 @@ export function createFieldPreview(
         for (const [a, b] of markers) {
           const fence = state.doc.lineAt(a);
           const away = inline && fence.from === opening.from ? hide : unseen;
-          add(a, b, touches(state, fence.from, fence.to) ? dim : away);
+          add(a, b, reveals(state, fence.from, fence.to) ? dim : away);
         }
       } else if (token.type === "table_open") {
         // A table is a grid around its rows (`box`), each row a line whose cells stand
@@ -470,7 +473,7 @@ export function createFieldPreview(
         // delimiter row is the rule under the head, its source unseen while the caret
         // is away and standing for the rule once shown.
         const aligns = token.lfSource?.aligns ?? [];
-        const shown = touches(
+        const shown = reveals(
           state,
           from,
           state.doc.line(lastLine(state, placement)).to,
@@ -486,7 +489,7 @@ export function createFieldPreview(
         // With the caret on it, the delimiter row takes a line's height and wraps, so
         // the caret stays in sight where its source runs past the field: the rows below
         // move then, on a row the caret seldom visits.
-        const editing = touches(state, rule.from, rule.to);
+        const editing = reveals(state, rule.from, rule.to);
         out.push(
           line(
             `lf-md-table-row lf-md-table-rule${shown ? " lf-md-shown" : ""}${editing ? " lf-md-editing" : ""}`,
@@ -555,7 +558,7 @@ export function createFieldPreview(
           // shows as an escape does, hidden until the caret reaches it.
           for (const { index } of text.matchAll(/\\\|/g)) {
             const at = a + index;
-            add(at, at + 1, touches(state, at, at + 2) ? dim : hide);
+            add(at, at + 1, reveals(state, at, at + 2) ? dim : hide);
           }
           if (close !== null) {
             add(close, close + 1, pipeFaces.close[face]);
@@ -599,9 +602,7 @@ export function createFieldPreview(
           item.number === null
             ? BULLETS[Math.min(depth, BULLETS.length) - 1]
             : "lf-md-number";
-        const shown = state.selection.ranges.some(
-          (range) => range.from < end && range.to >= start,
-        );
+        const shown = reveals(state, start, end, false);
         boxes.push(
           box(
             head.from,
@@ -664,7 +665,7 @@ export function createFieldPreview(
       for (const { from, to, kind, shown } of run) {
         const faces = markerFaces[kind];
         out.push(
-          ((shown ?? touches(state, from, to)) ? faces.shown : faces.hidden).range(
+          ((shown ?? reveals(state, from, to)) ? faces.shown : faces.hidden).range(
             from,
             to,
           ),
@@ -691,7 +692,7 @@ export function createFieldPreview(
     for (const { token, from, to } of placed)
       if (
         token.type === "reference_definition" &&
-        !touches(state, from, state.doc.lineAt(Math.max(from, to - 1)).to)
+        !reveals(state, from, state.doc.lineAt(Math.max(from, to - 1)).to)
       )
         eachLine(state.doc, from, to, (each) => out.push(oneRow.range(each.from)));
     return {
@@ -763,14 +764,48 @@ export function createFieldPreview(
   // The draft is read by the renderer that will send it (`loadFieldEditor` awaits
   // `loadMarkdown`), so the preview styles exactly what the message will: the same
   // constructs, the same links. The styling is taken again when the reading or selection
-  // changes. A run of markers holds its markers, even one with the same range, and a tab
-  // is as wide as the message draws it (eight columns).
+  // changes, except that non-empty `select.pointer` transactions hold the current
+  // decorations during mouse drags so lines do not reflow under the pointer; `mouseup`
+  // settles them via `settlePointer`. A run of markers holds its markers, even one with
+  // the same range, and a tab is as wide as the message draws it (eight columns).
+  const settlePointer = StateEffect.define      ();
+  const settleOnMouseUp = ViewPlugin.define(
+    (view) => {
+      let release                         = null;
+      return {
+        listen() {
+          release?.abort();
+          release = new AbortController();
+          addEventListener(
+            "mouseup",
+            () => {
+              if (!view.state.selection.main.empty)
+                view.dispatch({ effects: settlePointer.of(null) });
+            },
+            { once: true, signal: release.signal },
+          );
+        },
+        destroy() {
+          release?.abort();
+        },
+      };
+    },
+    {
+      eventObservers: {
+        mousedown(event) {
+          if (event.button === 0) this.listen();
+        },
+      },
+    },
+  );
   const livePreview = StateField.define({
     create: (state) => decorate(state, state.field(reading).placed),
     update: (drawn, tr) =>
       tr.state.field(reading) === tr.startState.field(reading) &&
       tr.state.facet(message) === tr.startState.facet(message) &&
-      tr.state.selection.eq(tr.startState.selection)
+      !tr.effects.some((effect) => effect.is(settlePointer)) &&
+      (tr.state.selection.eq(tr.startState.selection) ||
+        (tr.isUserEvent("select.pointer") && !tr.state.selection.main.empty))
         ? drawn
         : decorate(tr.state, tr.state.field(reading).placed),
     // Provided as view functions, as the ViewPlugin's were, so they never shape
@@ -780,6 +815,7 @@ export function createFieldPreview(
       EditorView.outerDecorations.of((view) => view.state.field(field).runs),
       EditorView.blockWrappers.of((view) => view.state.field(field).boxes),
       EditorState.tabSize.of(8),
+      settleOnMouseUp,
     ],
   });
 

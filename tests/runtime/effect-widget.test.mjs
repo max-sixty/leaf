@@ -3771,7 +3771,7 @@ test("Seat supplies widgetProps.exhibit and updates it when a revision moves a w
   }
 });
 
-test("rebuilding a Seat layer on the same key drops prior open holds and presents", async () => {
+test("rebuilding a Seat layer presents cleanly and honors holds on the rebuilt layer", async () => {
   const Held = Html.component({
     name: "HeldOnAttr",
     props: Schema.Struct({ ...widgetProps }),
@@ -3805,16 +3805,43 @@ test("rebuilding a Seat layer on the same key drops prior open holds and present
       true,
     );
 
-    // Renaming `id` while preserving the Seat's key rebuilds `SeatedRoot`'s layer
-    // without resetting `SeatRoot`'s Model; the rebuilt Seat must not inherit the old hold.
-    tree.revise([makeNode("held-after", false)]);
+    // Renaming `id` on the same Seat key while keeping a hold rebuilds `SeatedRoot`'s
+    // layer; the rebuilt Seat stays unrendered until its own hold clears, then presents.
+    tree.revise([makeNode("held-rebuilt", true)]);
+    await settled();
+    const rebuilt = host.querySelector(tag);
+    assert.equal(rebuilt?.id, "held-rebuilt");
+    assert.equal(rebuilt?.hasAttribute("data-lf-rendered"), false);
+    assert.equal(
+      readApplicationPresentation().pending.includes("widget:held-rebuilt:render"),
+      true,
+    );
+
+    tree.revise([makeNode("held-rebuilt", false)]);
     await whenApplicationPresented();
     await settled();
-    const after = host.querySelector(tag);
-    assert.equal(after?.id, "held-after");
-    assert.equal(after?.hasAttribute("data-lf-rendered"), true);
+    assert.equal(rebuilt?.hasAttribute("data-lf-rendered"), true);
     assert.equal(
-      readApplicationPresentation().pending.includes("widget:held-after:render"),
+      readApplicationPresentation().pending.includes("widget:held-rebuilt:render"),
+      false,
+    );
+
+    // Rebuilding from an open hold to an unheld Seat presents without inheriting the
+    // discarded layer's hold.
+    tree.revise([makeNode("held-next", true)]);
+    await settled();
+    assert.equal(
+      readApplicationPresentation().pending.includes("widget:held-next:render"),
+      true,
+    );
+    tree.revise([makeNode("held-clear", false)]);
+    await whenApplicationPresented();
+    await settled();
+    const cleared = host.querySelector(tag);
+    assert.equal(cleared?.id, "held-clear");
+    assert.equal(cleared?.hasAttribute("data-lf-rendered"), true);
+    assert.equal(
+      readApplicationPresentation().pending.includes("widget:held-clear:render"),
       false,
     );
   } finally {

@@ -633,7 +633,6 @@ const makeSeatLayer = (identity                ) => {
     trackHold,
     watchOpenHolds: (onChange) => {
       holdsListener = onChange;
-      onChange(holds.size);
       return () => {
         if (holdsListener === onChange) holdsListener = null;
       };

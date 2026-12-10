@@ -1204,11 +1204,10 @@ const SeatRoot = Html.component({
     BoxSettled: ($) => {
       if ($.model.box !== "mounting") return $;
       const ext = $.reads.external;
+      // A standing soft failure shows as `failed` (`seatStatus`) without unsetting
+      // `rendered`, so the box its news replaces is styled from its first frame.
       const canRender =
-        !ext.waitingData &&
-        ext.inputError === null &&
-        activeSoftFailure($.model, ext) === null &&
-        $.reads.holds.size === 0;
+        !ext.waitingData && ext.inputError === null && $.reads.holds.size === 0;
       return $.evolve({
         box: () => "settled"         ,
         rendered: (was) => was || canRender,
@@ -1240,12 +1239,7 @@ const SeatRoot = Html.component({
       if ($.model.rendered || $.model.box !== "settled" || $.reads.holds.size > 0)
         return $;
       const ext = $.reads.external;
-      if (
-        ext.waitingData ||
-        ext.inputError !== null ||
-        activeSoftFailure($.model, ext) !== null
-      )
-        return $;
+      if (ext.waitingData || ext.inputError !== null) return $;
       return $.evolve({ rendered: () => true });
     },
     Drawn: ($, { detail }) =>

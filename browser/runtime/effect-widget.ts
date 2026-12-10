@@ -42,7 +42,7 @@ import {
   invalidateMetaVersion,
   PresentationHost,
 } from "./readings/widget-primitives.js";
-import { afterCommit, listenEvents, strictRef } from "./lib/effect-helpers.js";
+import { listenEvents, strictRef } from "./lib/effect-helpers.js";
 import { reportFailure } from "./lib/failure.js";
 import { layoutChanged } from "./lib/widget-events.js";
 import { deferredArrival } from "./readings/presentation.js";
@@ -62,7 +62,6 @@ export {
   ReadFile,
   RecordAction,
   SaveFile,
-  ShowHeld,
   TakeBack,
   type LeafServices,
 } from "./host/leaf-services.js";
@@ -517,6 +516,10 @@ let nextHoldReading = 0;
 export type HeldReadingOptions<Args, T> = {
   readonly current: (args: Args) => T;
   readonly shown?: (args: Args) => T | null;
+  /** Release token read from the Mount's args: each change since the Mount's last args
+   *  admits the current reading once, equal values count as one request, and the value
+   *  the Mount starts with admits nothing. */
+  readonly release?: (args: Args) => number;
   readonly regions?: (mount: Element, args: Args) => readonly Element[];
   readonly moves?: (shown: T, current: T, args: Args) => boolean;
 };
@@ -531,7 +534,7 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
   options: HeldReadingOptions<UiCommand.ArgsOf<In>, T>,
 ): Mount.Factory<UiCommand.ArgsOf<In>, HeldReadingState<T>, Element> {
   type Args = UiCommand.ArgsOf<In>;
-  const { current, shown: readShown, regions, moves } = options;
+  const { current, shown: readShown, release: readRelease, regions, moves } = options;
   const hasShown = readShown !== undefined;
   const rememberedBy = new WeakMap<Element, { readonly value: T }>();
   return Mount.makeStream(
@@ -541,19 +544,19 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
       Stream.callback<HeldReadingState<T>>((queue) =>
         Effect.gen(function* () {
           let latest = initial;
+          let lastRelease = readRelease?.(initial);
           const owner = drawerOf(node) ?? node;
-          const wakes = yield* Queue.sliding<undefined>(1);
-          let wakePending = false;
-          let releasePending = false;
+          let hasLast = false;
+          let lastShown: T | undefined;
+          let lastCurrent: T | undefined;
+          let lastPending = false;
           const handle = yield* Effect.acquireRelease(
             Effect.sync(() =>
               createHeldReading<T>(
                 owner,
                 () => (regions ? regions(node, latest) : [node]),
                 (reason) => {
-                  wakePending = true;
-                  if (reason === "show") releasePending = true;
-                  Queue.offerUnsafe(wakes, undefined);
+                  evaluate(latest, reason === "show");
                 },
                 hasShown ? undefined : rememberedBy.get(owner),
               ),
@@ -567,11 +570,7 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
                 held.dispose();
               }),
           );
-          let hasLast = false;
-          let lastShown: T | undefined;
-          let lastCurrent: T | undefined;
-          let lastPending = false;
-          const evaluate = (next: Args, released: boolean) => {
+          function evaluate(next: Args, released: boolean) {
             latest = next;
             const value = current(next);
             const decision = handle.hold(value, {
@@ -599,25 +598,12 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
             lastCurrent = value;
             lastPending = decision.pending;
             Queue.offerUnsafe(queue, decision);
-          };
-          yield* Effect.forkScoped(
-            Stream.runForEach(Stream.fromQueue(wakes), () =>
-              Effect.flatMap(afterCommit, () =>
-                Effect.sync(() => {
-                  if (!wakePending) return;
-                  wakePending = false;
-                  const released = releasePending;
-                  releasePending = false;
-                  evaluate(latest, released);
-                }),
-              ),
-            ),
-          );
+          }
           yield* Stream.runForEach(changes, (next) =>
             Effect.sync(() => {
-              wakePending = false;
-              const released = releasePending;
-              releasePending = false;
+              const nextRelease = readRelease?.(next);
+              const released = nextRelease !== lastRelease;
+              lastRelease = nextRelease;
               evaluate(next, released);
             }),
           );

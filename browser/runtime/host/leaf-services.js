@@ -13,7 +13,6 @@ import { fetchConnection } from "./http-api.js";
 import { generate } from "./llm-api.js";
 import { sendDraft } from "../records/draft-delivery.js";
 import { loadDraft, widgetDraft } from "../records/drafts.js";
-import { showHeldReadings } from "../records/thread/held-news.js";
 import { datumAnchorFor } from "../records/thread/surfaces.js";
 import { offlineInteractive } from "../state/context.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
@@ -127,8 +126,6 @@ export class ThreadAction extends Command.Service              ()("leaf/ThreadAc
   success: Delivery,
 }) {}
 
-export class ShowHeld extends Command.Service          ()("leaf/ShowHeld", {}) {}
-
 export class Generate extends Command.Service          ()("leaf/Generate", {
   args: {
     input: Schema.String,
@@ -176,7 +173,6 @@ export class SaveFile extends Command.Service          ()("leaf/SaveFile", {
 }) {}
 
 /** Every service a widget may ask of Leaf. */
-
 
 
 
@@ -364,12 +360,6 @@ export const leafServices = (elementOrRef                                  ) => 
               success: to.success,
               missing: to.missing,
             });
-        }),
-      ),
-      Effect.provideService(ShowHeld, () =>
-        Effect.sync(() => {
-          const el = host();
-          if (el) showHeldReadings(el);
         }),
       ),
     );

@@ -921,26 +921,6 @@ test("cancelOpen aborts an in-flight primary thread navigation", async () => {
   workspace.remove();
 });
 
-test("showing a widget's held readings reaches only the ones it still owns", async () => {
-  const { HeldReading, showHeldReadings } =
-    await import("/runtime/records/thread/held-news.js");
-  const widget = document.body.appendChild(document.createElement("section"));
-  const shown = [];
-  const reading = (name) =>
-    new HeldReading(
-      widget,
-      () => [widget],
-      () => shown.push(name),
-    );
-  const first = reading("first");
-  const second = reading("second");
-  first.dispose();
-  showHeldReadings(widget);
-  assert.deepEqual(shown, ["second"]);
-  second.dispose();
-  widget.remove();
-});
-
 test("a held reading takes its baseline from the first answer's data, read once more as it applies", async () => {
   const { HeldReading } = await import("/runtime/records/thread/held-news.js");
   const { markStateApplied } = await import("/runtime/readings/presentation.js");
@@ -985,18 +965,16 @@ const flushMicrotasks = async () => {
   for (let i = 0; i < 8; i++) await Promise.resolve();
 };
 
-test("HoldReading + ShowHeld admits a held update and same-turn update in either order, and expires before any queued macrotask", async () => {
+test("HoldReading release admits a held update and same-turn ThreadAction from parent or child, and expires before any queued macrotask", async () => {
   const { Command, Html, Mount, Schema, UiAtom, UiSchema } =
     await import("/vendor/effect-ui.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
-  const { HoldReading, ShowHeld, widgetProps } =
-    await import("/runtime/effect-widget.js");
+  const { HoldReading, widgetProps } = await import("/runtime/effect-widget.js");
   const { defineTestWidget } = await import("./test-widgets.mjs");
   await import("./boot.mjs");
   const { mountTree, walkSource } = await import("/runtime/readings/authored-tree.js");
   const { adoptRegistry } = await import("/runtime/state/registry.js");
   const { ThreadAction } = await import("/runtime/threads.js");
-  const { showHeldReadings } = await import("/runtime/records/thread/held-news.js");
   const { mounted, setMounted } = await import("/runtime/host/mounted.js");
   const { markStateApplied } = await import("/runtime/readings/presentation.js");
   const { applicationState, readApplication } =
@@ -1029,41 +1007,65 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
     [Tag]: {},
   });
   const Hold = HoldReading(
-    { current: Schema.String },
-    { current: ({ current }) => current },
+    { current: Schema.String, release: Schema.Number },
+    {
+      current: ({ current }) => current,
+      release: ({ release }) => release,
+    },
   );
+  const ChildMessage = UiSchema.TaggedEnum({
+    Reply: { text: Schema.String },
+  });
+  const ChildEvent = UiSchema.TaggedEnum({
+    Acted: {},
+  });
+  const ChildComposer = Html.component({
+    name: "TestHoldReadingChild",
+    model: Schema.Null,
+    message: ChildMessage,
+    events: ChildEvent,
+  }).make({
+    init: () => null,
+    update: {
+      Reply: ($, { text }) =>
+        $.emit(ChildEvent.Acted()).run(
+          ThreadAction.make({
+            action: { kind: "reply", thread: "t1", text },
+          }).pipe(Command.asNoop),
+        ),
+    },
+    view: (h) =>
+      h.button
+        .attr("data-act", "child-reply")
+        .on("click", ChildMessage.Reply({ text: "optimistic-2" })),
+  });
   const Message = UiSchema.TaggedEnum({
     Held: { shown: Schema.String, pending: Schema.Boolean },
-    ShowOnly: {},
-    ShowThenReply: { text: Schema.String },
-    ReplyThenShow: { text: Schema.String },
+    Release: {},
+    ReleaseAndReply: { text: Schema.String },
   });
   defineTestWidget(
     Tag,
     Html.component({
       name: "TestHoldReadingHost",
       props: Schema.Struct(widgetProps),
-      model: Schema.Struct({ shown: Schema.String, pending: Schema.Boolean }),
+      model: Schema.Struct({
+        shown: Schema.String,
+        pending: Schema.Boolean,
+        release: Schema.Number,
+      }),
       message: Message,
       reads: { current: Value },
     }).make({
-      init: () => ({ shown: value.peek(), pending: false }),
+      init: () => ({ shown: value.peek(), pending: false, release: 0 }),
       update: {
         Held: ($, { shown, pending }) => $.evolve({ shown, pending }),
-        ShowOnly: ($) => $.run(ShowHeld.make()),
-        ShowThenReply: ($, { text }) =>
-          $.run(
-            ShowHeld.make(),
+        Release: ($) => $.evolve({ release: $.model.release + 1 }),
+        ReleaseAndReply: ($, { text }) =>
+          $.evolve({ release: $.model.release + 1 }).run(
             ThreadAction.make({
               action: { kind: "reply", thread: "t1", text },
             }).pipe(Command.asNoop),
-          ),
-        ReplyThenShow: ($, { text }) =>
-          $.run(
-            ThreadAction.make({
-              action: { kind: "reply", thread: "t1", text },
-            }).pipe(Command.asNoop),
-            ShowHeld.make(),
           ),
       },
       view: (h, model) =>
@@ -1071,18 +1073,18 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
           .attr("data-shown", model.shown)
           .attr("data-pending", String(model.pending))
           .onMount(
-            Hold({ current: h.reads.current }).pipe(
+            Hold({ current: h.reads.current, release: model.release }).pipe(
               Mount.map(({ shown, pending }) => Message.Held({ shown, pending })),
             ),
           )
           .children(
-            h.button.attr("data-act", "show").on("click", Message.ShowOnly()),
+            h.button.attr("data-act", "show").on("click", Message.Release()),
             h.button
-              .attr("data-act", "show-then-reply")
-              .on("click", Message.ShowThenReply({ text: "optimistic-1" })),
-            h.button
-              .attr("data-act", "reply-then-show")
-              .on("click", Message.ReplyThenShow({ text: "optimistic-2" })),
+              .attr("data-act", "parent-reply")
+              .on("click", Message.ReleaseAndReply({ text: "optimistic-1" })),
+            ChildComposer(h, {
+              onEmit: { Acted: () => Message.Release() },
+            }),
           ),
     }),
   );
@@ -1106,9 +1108,9 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
     assert.equal(box.getAttribute("data-shown"), "initial");
     assert.equal(box.getAttribute("data-pending"), "true");
 
-    // 2. ShowHeld BEFORE ThreadAction in one click while a remote edit is held
+    // 2. Parent release + ThreadAction in one click while a remote edit is held
     // admits the optimistic reply immediately.
-    host.querySelector('[data-act="show-then-reply"]').click();
+    host.querySelector('[data-act="parent-reply"]').click();
     await flushMicrotasks();
     assert.equal(box.getAttribute("data-shown"), "optimistic-1");
     assert.equal(box.getAttribute("data-pending"), "false");
@@ -1119,36 +1121,24 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
     assert.equal(box.getAttribute("data-shown"), "optimistic-1");
     assert.equal(box.getAttribute("data-pending"), "true");
 
-    // 4. ThreadAction BEFORE ShowHeld in one click while a remote edit is held
-    // also admits the optimistic reply immediately.
-    host.querySelector('[data-act="reply-then-show"]').click();
+    // 4. Child component emitting Acted + ThreadAction in one click while a remote edit
+    // is held also admits the optimistic reply immediately.
+    host.querySelector('[data-act="child-reply"]').click();
     await flushMicrotasks();
     assert.equal(box.getAttribute("data-shown"), "optimistic-2");
     assert.equal(box.getAttribute("data-pending"), "false");
 
-    // 5. Imperative ShowHeld before a synchronous prop change outside root.send
-    // waits for the owner's commit and admits the update.
+    // 5. Plain "Show updates" (release with no prop change) admits a held remote edit.
     value.set("remote-3");
     await flushMicrotasks();
     assert.equal(box.getAttribute("data-shown"), "optimistic-2");
     assert.equal(box.getAttribute("data-pending"), "true");
-    showHeldReadings(host);
-    value.set("optimistic-3");
-    await flushMicrotasks();
-    assert.equal(box.getAttribute("data-shown"), "optimistic-3");
-    assert.equal(box.getAttribute("data-pending"), "false");
-
-    // 6. Plain "Show updates" (no prop change) admits a held remote edit.
-    value.set("remote-4");
-    await flushMicrotasks();
-    assert.equal(box.getAttribute("data-shown"), "optimistic-3");
-    assert.equal(box.getAttribute("data-pending"), "true");
     host.querySelector('[data-act="show"]').click();
     await flushMicrotasks();
-    assert.equal(box.getAttribute("data-shown"), "remote-4");
+    assert.equal(box.getAttribute("data-shown"), "remote-3");
     assert.equal(box.getAttribute("data-pending"), "false");
 
-    // 7. A macrotask queued *before* a no-op ShowHeld must still see the release expired.
+    // 6. A macrotask queued *before* a no-op release must still see the release expired.
     const queued = new Promise((resolve) => {
       setTimeout(() => {
         value.set("remote-queued");
@@ -1158,7 +1148,7 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
     host.querySelector('[data-act="show"]').click();
     await queued;
     await flushMicrotasks();
-    assert.equal(box.getAttribute("data-shown"), "remote-4");
+    assert.equal(box.getAttribute("data-shown"), "remote-3");
     assert.equal(box.getAttribute("data-pending"), "true");
   } finally {
     tree.close();

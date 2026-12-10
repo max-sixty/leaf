@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Effect } from "/vendor/effect-ui.js";
-import { ShowHeld } from "/runtime/effect-widget.js";
 import { ThreadAction } from "/runtime/threads.js";
 import {
   ConversationComposer,
@@ -52,11 +51,10 @@ test("a refused conversation restores its text unless the user wrote a new draft
       story.send({ _tag: "TypedConversation", text: "My comment" });
       story
         .send({ _tag: "SubmittedConversation", text: "My comment" })
+        .emitted({ _tag: "Submitted" })
         .expectExact(
-          ShowHeld.make(),
           ThreadAction.make({ action: { kind: "start", text: "My comment" } }),
-        )
-        .resolve(ShowHeld, undefined);
+        );
       assert.equal(story.model.draft, "");
     };
     send();

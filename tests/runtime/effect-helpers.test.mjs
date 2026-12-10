@@ -1,15 +1,9 @@
 /* Shared stateless Effect UI helpers (`runtime/lib/effect-helpers.ts`): strict
-   reference equivalence, microtask commit waits, abort-scoped event streams, and
-   silent HtmlCommand mappers. */
+   reference equivalence, abort-scoped event streams, and silent HtmlCommand mappers. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Component, Effect, Schema, Stream } from "/vendor/effect-ui.js";
-import {
-  afterCommit,
-  listenEvents,
-  noop,
-  strictRef,
-} from "/runtime/lib/effect-helpers.js";
+import { listenEvents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
 
 test("strictRef compares distinct objects by reference identity rather than structure", () => {
   const Snapshot = strictRef(
@@ -20,19 +14,6 @@ test("strictRef compares distinct objects by reference identity rather than stru
   const second = { text: "same" };
   assert.equal(same(first, first), true);
   assert.equal(same(first, second), false);
-});
-
-test("afterCommit defers continuation until the microtask after the current turn", async () => {
-  const order = [];
-  const waiting = Effect.runPromise(
-    Effect.andThen(
-      afterCommit,
-      Effect.sync(() => order.push("after")),
-    ),
-  );
-  order.push("sync");
-  await waiting;
-  assert.deepEqual(order, ["sync", "after"]);
 });
 
 test("listenEvents forwards DOM events and runs abort plus cleanup when scope closes", async () => {

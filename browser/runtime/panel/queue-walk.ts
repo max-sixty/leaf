@@ -239,38 +239,48 @@ export function createQueueWalk({
   arriveAtThread: ReturnType<typeof createNavigation>["arriveAtThread"];
   arrive: Arrive;
 }) {
-  // The element a stop stands at on the page, if it has one, read through `get`: a
-  // view follows what it reads, and a press of `m` reads it once (`readAtom`).
-  const stopElement = (get: AtomRead, stop: Stop) =>
-    stop.kind === "obligation"
-      ? stop.thread !== null
-        ? resolveThreadPlace(get, threadNamed(stop.thread, get(threadStateAtom)))
-        : obligationPlace(stop.obligation, get(obligationsAtom)).node
-      : stop.thread !== null
-        ? resolveThreadPlace(get, threadNamed(stop.thread, get(threadStateAtom)))
-        : subjectPlace(stop.subject);
+  // Key a stop's page placement by a small plain record (`Equal.equals` compares it
+  // structurally without carrying full `QueueItem`/`ObligationRecord` payloads) and
+  // resolve every stop's element through one lookup (`placeElement`).
+  type PlaceKey =
+    | Readonly<{ kind: "thread"; thread: string }>
+    | Readonly<{ kind: "obligation"; id: string }>
+    | Readonly<{ kind: "subject"; subject: ServedSubject }>;
 
-  // Where a stop stands on the page, if anywhere: read from the page, so a reader
-  // following it through `get` follows the page as it is presented (`presentDocument`).
-  const pagePlace = (get: AtomRead, stop: Stop) => {
-    get(documentChangesAtom);
-    const at = stopElement(get, stop);
-    return at?.isConnected && !inChrome(at) ? at : null;
+  const placeKey = (stop: Stop): PlaceKey =>
+    stop.thread !== null
+      ? { kind: "thread", thread: stop.thread }
+      : stop.kind === "obligation"
+        ? { kind: "obligation", id: stop.id }
+        : { kind: "subject", subject: stop.subject };
+
+  const placeElement = (get: AtomRead, key: PlaceKey): Element | null => {
+    if (key.kind === "thread")
+      return resolveThreadPlace(get, threadNamed(key.thread, get(threadStateAtom)));
+    if (key.kind === "obligation") {
+      const obligations = get(obligationsAtom);
+      const record = obligations.byId.get(key.id);
+      return record ? obligationPlace(record, obligations).node : null;
+    }
+    return subjectPlace(key.subject);
   };
 
-  // An item's seat: its stop, the element the stop stands at (`pagePlace`) and the
-  // heading over that element (`partOver`).
-  const seatFor = (get: AtomRead, item: QueueItem): Seat => {
-    const stop = queueStop(item);
-    const place = pagePlace(get, stop);
-    return { stop, place, heading: place ? partOver(get, place) : null };
-  };
-  // Each item's seat, one atom for each item, which On Me's groups and rows and the
-  // walk's stops share, and which follows what `seatFor` reads through `get`.
-  const seatAtom = Atom.family((item: QueueItem) =>
-    Atom.make((get) => seatFor(get, item)),
+  // Each stop's placement and enclosing heading, one atom per stop key, shared by On Me's
+  // groups and rows and the walk's stops.
+  const seatPlaceAtom = Atom.family((key: PlaceKey) =>
+    Atom.make((get) => {
+      get(documentChangesAtom);
+      const at = placeElement(get, key);
+      const place = at?.isConnected && !inChrome(at) ? at : null;
+      return { place, heading: place ? partOver(get, place) : null };
+    }),
   );
-  const seatsWith = (get: AtomRead) => (item: QueueItem) => get(seatAtom(item));
+  const seatsWith =
+    (get: AtomRead) =>
+    (item: QueueItem): Seat => {
+      const stop = queueStop(item);
+      return { stop, ...get(seatPlaceAtom(placeKey(stop))) };
+    };
 
   // Items of any list in the walk's order: by where each is arrived at on the page, and
   // those with no place there after, in the list's own order.
@@ -534,7 +544,7 @@ export function createQueueWalk({
     return (
       list.findLast((stop) => {
         if (stop.kind !== "subject") return false;
-        const at = stopElement(readAtom, stop);
+        const at = placeElement(readAtom, placeKey(stop));
         return at && under(here, at);
       }) ?? null
     );
@@ -607,7 +617,7 @@ export function createQueueWalk({
       return record ? arriveAtRecord(record) : Promise.resolve(false);
     }
     if (stop.kind === "thread") return arriveAtThread(stop.id, stop.message);
-    return arriveAtElement(() => stopElement(readAtom, stop));
+    return arriveAtElement(() => placeElement(readAtom, placeKey(stop)));
   }
 
   // Where the walk stands in the list, named by the list since it counts every kind.

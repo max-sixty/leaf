@@ -15,13 +15,12 @@ import {
   updateObligation,
 } from "./obligations/source.js";
 import { VERB_WRITERS } from "./kernel-facts.js";
-import { Atom, AtomRegistry, Equal } from "/vendor/effect-ui.js";
-import { createApplicationPublisher, share } from "../base/snapshot.js";
+import { AtomRegistry } from "/vendor/effect-ui.js";
+import { createApplicationPublisher } from "../base/snapshot.js";
 import {
-  entriesInForce,
   foldProjection,
   foldedValue,
-  foldWidget,
+  foldWidgetStates,
   obligationValue,
   isProjectionEntry,
   stateCoordinate,
@@ -639,13 +638,11 @@ type WidgetGroup = {
 };
 
 // Every widget's share of the root's action entries, grouped once per
-// publication rather than filtered from the whole projection by each widget. The
-// publisher shares each widget's group across publications, so a widget whose entries
-// did not move reads the group it read before. Entries group by widget id alone: the
-// selected server view already bounds page history to the captured revision and thread
-// history to its thread markup, and widget ids are unique across both, so filtering
-// again by the event's authored revision would discard carried decisions from an
-// earlier revision.
+// publication rather than filtered from the whole projection by each widget. Entries
+// group by widget id alone: the selected server view already bounds page history to the
+// captured revision and thread history to its thread markup, and widget ids are unique
+// across both, so filtering again by the event's authored revision would discard carried
+// decisions from an earlier revision.
 function widgetIndex(root: SemanticRoot): WidgetIndex {
   const projection = root.effective.projection;
   const byWidget: Map<string, WidgetGroup> = new Map();
@@ -663,52 +660,34 @@ function widgetIndex(root: SemanticRoot): WidgetIndex {
 }
 
 const NO_ENTRIES: WidgetEntries = { desired: [], undo: [] };
-// The entries in force on a widget no action has touched.
-const NO_ENTRIES_IN_FORCE: readonly ProjectionEntry[] = Object.freeze([]);
-type AuthoredWidgetOf = AuthoredMap extends ReadonlyMap<string, infer W> ? W : never;
-type FoldedProjection = Parameters<typeof entriesInForce>[0];
 
-// The parts of the root any widget's reading draws from (`widgetInputs`).
-const widgetParts = (root: SemanticRoot, index: WidgetIndex) => ({
+// The parts of the root any widget's reading draws from.
+const widgetParts = (root: SemanticRoot) => ({
   descriptors: root.document.descriptors,
   states: root.document.registry.$states,
   widgets: root.effective.widgets,
   memberships: root.effective.memberships,
   hostAvailable: root.effective.hostAvailable,
   ready: root.phase === "ready",
-  index,
+  index: widgetIndex(root),
 });
 
-// Everything one widget's reading draws from those parts, each by identity.
-function widgetInputs(
-  parts: ReturnType<typeof widgetParts>,
-  { id, tag }: WidgetDescriptor,
-) {
-  return {
-    registered: parts.descriptors.get(id),
-    states: parts.states[tag],
-    current: parts.widgets.get(id),
-    memberships: parts.memberships.get(id),
-    hostAvailable: parts.hostAvailable,
-    ready: parts.ready,
-    entries: parts.index.byWidget.get(id) ?? NO_ENTRIES,
-  };
-}
-
 function widgetReading(
-  inputs: ReturnType<typeof widgetInputs>,
+  parts: ReturnType<typeof widgetParts>,
   descriptor: WidgetDescriptor,
 ) {
+  const { id, tag } = descriptor;
   const currentDescriptor =
-    JSON.stringify(inputs.registered) === JSON.stringify(descriptor);
+    JSON.stringify(parts.descriptors.get(id)) === JSON.stringify(descriptor);
   // A live revision connects and prepares replacement nodes before their complete
   // document capture is adopted. An id shared with the outgoing node must not lend the
   // replacement its old semantic state during that preparation window.
-  const current = currentDescriptor ? inputs.current : undefined;
+  const current = currentDescriptor ? parts.widgets.get(id) : undefined;
   const actionSpecs = descriptor.declaration.verbs ?? {};
-  const states = inputs.states ?? {};
-  const desired = inputs.entries.desired;
-  const durableUndo = inputs.entries.undo;
+  const states = parts.states[tag] ?? {};
+  const entries = parts.index.byWidget.get(id) ?? NO_ENTRIES;
+  const desired = entries.desired;
+  const durableUndo = entries.undo;
   const localUndo = desired
     .map(({ e }) => e)
     .filter((event) => String(event.id).startsWith(PENDING));
@@ -722,14 +701,14 @@ function widgetReading(
         {
           available:
             currentDescriptor &&
-            inputs.hostAvailable &&
-            inputs.ready &&
+            parts.hostAvailable &&
+            parts.ready &&
             !descriptor.quoted,
-          unavailable: inputs.hostAvailable ? null : "no agent or server is available",
+          unavailable: parts.hostAvailable ? null : "no agent or server is available",
           inForce: desired
             .filter(({ e }) => e.action === verb)
             .map(({ e, unit, value }) => ({ event: e, unit, value })),
-          undo: inputs.hostAvailable
+          undo: parts.hostAvailable
             ? [...localUndo, ...durableUndo].filter((event) => event.action === verb)
             : [],
         },
@@ -737,7 +716,7 @@ function widgetReading(
   );
   return {
     state: current?.state ?? {},
-    memberships: currentDescriptor ? (inputs.memberships ?? {}) : {},
+    memberships: currentDescriptor ? (parts.memberships.get(id) ?? {}) : {},
     actions,
   };
 }
@@ -745,10 +724,7 @@ function widgetReading(
 // A widget's reading of `root`, read once, as its selection (`selectWidget`) reads the
 // published root: for a root a transition is still computing (`WidgetWord`).
 export const widgetReadingIn = (root: SemanticRoot, descriptor: WidgetDescriptor) =>
-  widgetReading(
-    widgetInputs(widgetParts(root, widgetIndex(root)), descriptor),
-    descriptor,
-  );
+  widgetReading(widgetParts(root), descriptor);
 
 export function createSemanticApplication({
   registry = AtomRegistry.make(),
@@ -758,42 +734,6 @@ export function createSemanticApplication({
   // Invoked synchronously when a publication moves the root, before subscribers hear it.
   onBegin?: () => void;
 } = {}) {
-  // Each widget's folded state is an atom of its own, read from the widget's authored
-  // state and the entries in force on it, two atoms `derive` writes as it folds. Each
-  // input's own change check decides which widgets fold again: the authored state by
-  // identity, which the document keeps while the widget's markup stands, and the
-  // entries by their contents (`Equal.equals`), since the fold reads them anew from the
-  // served reading. So a publication about one widget folds that widget alone, and
-  // every other keeps the very state it had. The registry keeps a widget's atoms while
-  // something reads them (`heldFolds`, below), as it keeps any other.
-  const authoredOf = Atom.family((_id: string) =>
-    Atom.make<AuthoredWidgetOf | undefined>(undefined),
-  );
-  const entriesOf = Atom.family((_id: string) =>
-    Atom.make<readonly ProjectionEntry[]>(NO_ENTRIES_IN_FORCE).pipe(
-      Atom.withEquality((a, b) => Equal.equals(a, b)),
-    ),
-  );
-  const foldOf = Atom.family((id: string) =>
-    Atom.make((get) => {
-      const authored = get(authoredOf(id));
-      return authored && foldWidget(authored, get(entriesOf(id)));
-    }),
-  );
-  // Every captured widget's folded state, as one batch of writes to its inputs leaves
-  // it, so each fold that moved runs once and what reads the folds hears them once.
-  const foldedWidgets = (authored: AuthoredMap, projection: FoldedProjection) => {
-    const states: Map<string, FoldedWidget> = new Map();
-    Atom.batch(() => {
-      const inForce = entriesInForce(projection);
-      for (const [id, widget] of authored) {
-        registry.set(authoredOf(id), widget);
-        registry.set(entriesOf(id), inForce.get(id) ?? NO_ENTRIES_IN_FORCE);
-        states.set(id, registry.get(foldOf(id)) as FoldedWidget);
-      }
-    });
-    return states;
-  };
   // The parts of the root `derive` folds into `effective`.
   type FoldInputs = {
     document: SemanticDocument;
@@ -830,30 +770,18 @@ export function createSemanticApplication({
     // reading the page adopted (`reached`), with nothing (`unreachable`, or `refused`
     // where it refused this tab's key), with an error of its own (`faulted`, whose
     // words `fault` keeps), or with one the page could not apply (`broken`). It is
-    // what the page's status says about the server, and no semantic epoch.
+    // what the page's status says about the server.
     reach: { reach: "waiting" } as Reach,
     data: {
       version: null as string | null,
       sources: {} as Record<string, SourceReading>,
     },
     effective: derive(inputs),
-    semanticEpoch: 0,
   };
   const publisher = createApplicationPublisher(initial, { registry });
-  const widgets = publisher.select(widgetIndex);
   // Read by every widget's selection in place of the root, so a publication that moves
   // none of these parts, such as a comment's, reads no widget again.
-  const parts = publisher.select((root) =>
-    widgetParts(root, registry.get(widgets.atom)),
-  );
-  // Holds the fold of every widget the document captures, which every fold reads, so
-  // the registry keeps each widget's atoms between publications. A widget the document
-  // no longer captures is read no more, and the registry releases its atoms.
-  const authoredPart = publisher.select((root) => root.document.authored);
-  const heldFolds = Atom.make((get) => {
-    for (const id of get(authoredPart.atom).keys()) get(foldOf(id));
-  });
-  registry.mount(heldFolds);
+  const parts = publisher.select(widgetParts);
   let dataTaken = -Infinity;
   let order = 0;
   // Attempts marked drawn by `markDrawn`, pruned from `settled` on the next fold.
@@ -873,7 +801,7 @@ export function createSemanticApplication({
     // The shown revision's server view, resolved here once for every reader of this
     // document's page state. Its basis is transport identity, which the adoption
     // boundary has already matched to the log reading; left in, a read that only moved
-    // the log's sequence would publish a new semantic epoch.
+    // the log's sequence would publish a changed effective reading.
     const served = state?.browser.views[String(document.revision)];
     const view = shownView(served);
     const pageProjection = view?.document.projection;
@@ -937,7 +865,7 @@ export function createSemanticApplication({
               : [],
     );
     const folded = foldThreads(view?.thread.threads ?? [], gestures);
-    const widgets = foldedWidgets(document.authored, projection);
+    const widgets = foldWidgetStates(document.authored, projection);
     const { memberships } = currentWidgetRelations(
       document.descriptors,
       widgets,
@@ -1091,10 +1019,6 @@ export function createSemanticApplication({
         servingIndex(workflows),
       ),
     };
-    // Each list that holds records stands before the readings that hold the same records
-    // again, the obligations and workflows before the threads and the queues, so
-    // publication shares each record once, at its list, and every other place takes that
-    // object (base/snapshot.js, `share`).
     return {
       hostAvailable,
       projection,
@@ -1122,7 +1046,7 @@ export function createSemanticApplication({
       // this tab's sends, each on its record's list (`localQueues`).
       queues,
       // Part of the effective reading, so a read that changes only the view's
-      // reports, publication time, or undo list opens an epoch and reaches its readers.
+      // reports, publication time, or undo list moves the reading and reaches its readers.
       view,
       coverage,
       memberships,
@@ -1134,37 +1058,27 @@ export function createSemanticApplication({
     };
   }
 
-  // The keys of `FoldInputs`, which a publication compares to decide whether to fold.
-  const FOLD_INPUTS = Object.keys(inputs) as (keyof FoldInputs)[];
-
-  function publish(changes: Partial<typeof initial>) {
+  // Publish non-fold root fields (`reach`, `data`) without running `derive`.
+  function publishMeta(changes: Pick<Partial<typeof initial>, "reach" | "data">) {
     const prior = publisher.peek();
-    const next = { ...prior, ...changes } as typeof initial;
-    // The server's reading as the root holds it, so each record the new answer left
-    // alone is the very object the root held.
-    next.authoritative = share(prior.authoritative, next.authoritative);
-    // A publication that moves no input of the fold, such as a widget's data or the
-    // server's reach, folds nothing: the root already holds what those inputs fold to.
-    // When a fold input is supplied, prune drawn entries from `settled` before checking
-    // whether to fold, then share the new fold against the current reading so unchanged
-    // parts keep their identity.
-    if (drawn.size && FOLD_INPUTS.some((input) => input in changes)) {
+    return publisher.publish({ ...prior, ...changes } as typeof initial, onBegin);
+  }
+
+  // Publish fold-input changes, pruning drawn entries from `settled` and re-deriving
+  // `effective` only when a fold input moved.
+  function publishFold(
+    changes: Partial<FoldInputs>,
+    extra?: Pick<Partial<typeof initial>, "reach">,
+  ) {
+    const prior = publisher.peek();
+    const next = { ...prior, ...changes, ...extra } as typeof initial;
+    if (drawn.size) {
       const active = new Set(next.unresolved.map((item) => item.event.attempt));
       const remaining = next.settled.filter((item) => !drawn.has(item.event.attempt));
       if (remaining.length !== next.settled.length) next.settled = remaining;
       for (const attempt of drawn) if (!active.has(attempt)) drawn.delete(attempt);
     }
-    if (FOLD_INPUTS.some((input) => next[input] !== prior[input]))
-      next.effective = share(prior.effective, derive(next));
-    next.data = share(prior.data, next.data);
-    next.semanticEpoch =
-      prior.semanticEpoch +
-      Number(
-        next.effective !== prior.effective ||
-          next.data !== prior.data ||
-          next.phase !== prior.phase ||
-          next.document.revision !== prior.document.revision,
-      );
+    next.effective = derive(next);
     // A publication that moves nothing calls neither `onBegin` nor subscribers.
     return publisher.publish(next, onBegin);
   }
@@ -1211,7 +1125,7 @@ export function createSemanticApplication({
   const ledgerAndLog = () =>
     [registry.get(unresolvedPart.atom), registry.get(eventsPart.atom)] as const;
   const update = (attempt: string, change: (entry: LedgerEntry) => LedgerEntry) =>
-    publish({
+    publishFold({
       unresolved: publisher
         .peek()
         .unresolved.map((item) =>
@@ -1257,32 +1171,22 @@ export function createSemanticApplication({
     selectWidgets() {
       return registry.get(widgetsPart.atom);
     },
-    // A widget's reading, recomputed only when one of the parts it draws moves. A
-    // publication that moves none of the parts any widget draws reads no widget, and
-    // one about another widget costs each widget a comparison.
+    // A widget's reading, compared by `Equal.equals` on the reading it returns so a
+    // publication that moves another widget notifies neither this widget nor its Seat.
     selectWidget(descriptor: WidgetDescriptor) {
-      let inputs: ReturnType<typeof widgetInputs> | null = null;
-      let reading: ReturnType<typeof widgetReading>;
-      return publisher.select((from) => {
-        const next = widgetInputs(from, descriptor);
-        const keys = Object.keys(next) as (keyof typeof next)[];
-        const prior = inputs;
-        if (prior && keys.every((key) => next[key] === prior[key])) return reading;
-        inputs = next;
-        return (reading = widgetReading(next, descriptor));
-      }, parts);
+      return publisher.select((from) => widgetReading(from, descriptor), parts);
     },
     entry,
     identify(revision: number | null, stamp: number | null = null, live = false) {
-      return publish({
+      return publishFold({
         document: { ...publisher.peek().document, revision, stamp, live },
       });
     },
     setHostAvailable(hostAvailable: boolean) {
-      return publish({ hostAvailable });
+      return publishFold({ hostAvailable });
     },
     markRead(items: ContentVersion[]) {
-      return publish({
+      return publishFold({
         markingRead: [...publisher.peek().markingRead, ...items],
       });
     },
@@ -1295,21 +1199,21 @@ export function createSemanticApplication({
               (done) => done.message === item.message && done.version === item.version,
             ),
         );
-      return publish({ markingRead: remaining });
+      return publishFold({ markingRead: remaining });
     },
     captureDocument(document: SemanticDocument) {
       if (publisher.peek().authoritative)
         throw new Error("an admitted document changes only through adopt");
-      return publish({ document });
+      return publishFold({ document });
     },
     setPhase(phase: string) {
-      return publish({ phase });
+      return publishFold({ phase });
     },
     setReach(reach: Reach) {
       const now = publisher.peek();
       if (now.reach.reach === reach.reach && now.reach.fault === reach.fault)
         return now;
-      return publish({ reach });
+      return publishMeta({ reach });
     },
     // Source revisions are digests with no order, so a reading's data is ordered by
     // the moment the server took it: an answer taken before the one already accepted
@@ -1318,7 +1222,7 @@ export function createSemanticApplication({
       if (taken < dataTaken) return false;
       dataTaken = taken;
       if (data.version === publisher.peek().data.version) return false;
-      publish({ data });
+      publishMeta({ data });
       return true;
     },
     // Whether this answer could be adopted with `revision` showing, asked without
@@ -1351,14 +1255,16 @@ export function createSemanticApplication({
       // it holds stop drawing from the gesture as the log starts drawing them, and an
       // accepted one leaves with it.
       const { unresolved, left } = transition("log", byAttempt(authoritative.events));
-      publish({
-        document: document ?? prior.document,
-        authoritative,
-        unresolved,
-        ...(left.length && { settled: [...prior.settled, ...left] }),
-        phase: "ready",
-        reach: { reach: "reached" },
-      });
+      publishFold(
+        {
+          document: document ?? prior.document,
+          authoritative,
+          unresolved,
+          ...(left.length && { settled: [...prior.settled, ...left] }),
+          phase: "ready",
+        },
+        { reach: { reach: "reached" } },
+      );
       return true;
     },
     // Take the user's gesture into the ledger, in one publication that draws it. An
@@ -1484,14 +1390,14 @@ export function createSemanticApplication({
         (added.event.kind === "action" || added.event.kind === "undo")
       )
         added.event.answered = word;
-      publish({ unresolved });
+      publishFold({ unresolved });
       return added;
     },
     // The POST accepted `attempt` as the log's `accepted`.
     accept(attempt: string, accepted: Event) {
       if (!entry(attempt)) return;
       const { unresolved, left } = transition("accept", new Map([[attempt, accepted]]));
-      publish({
+      publishFold({
         unresolved,
         ...(left.length && { settled: [...publisher.peek().settled, ...left] }),
       });
@@ -1523,7 +1429,7 @@ export function createSemanticApplication({
       const dropped = new Set([attempt, ...dependents]);
       const left = ledger.filter((item) => dropped.has(item.event.attempt));
       const unresolved = ledger.filter((item) => !dropped.has(item.event.attempt));
-      publish({
+      publishFold({
         unresolved,
         settled: [...prior.settled, ...left],
       });

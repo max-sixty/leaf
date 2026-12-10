@@ -20,7 +20,7 @@
    they changed (`passageRows`). An entry stays the same object from one collection to
    the next for as long as what it is made from holds still (`keptEntry`), so a reader
    learns whether an entry changed by comparing the two. */
-import { share } from "../base/snapshot.js";
+import { Equal } from "/vendor/effect-ui.js";
 import { leavePageModes } from "../dom/page-modes.js";
 import { replySessionsAtom, standsOnPage } from "../records/thread/replies.js";
 import { KINDS } from "../base/contribution-model.js";
@@ -347,20 +347,20 @@ export function createAnnotationInventory({
     };
   };
   const sourceItem = (item: AnnotationItem) => itemSources.get(item);
-  // An item equal to the one last at its place comes back as that object (`share`), and
-  // takes this reading's capabilities, which close over the live target.
+  // An item equal to the one last at its place comes back as that object (`Equal.equals`),
+  // and takes this reading's capabilities, which close over the live target.
   function captureItem(
     reading: InventoryReading,
     item: LiveItem,
     last: AnnotationItem | undefined,
   ) {
     const { activate, discloses, change, says, ...data } = item;
-    const snapshot = Object.freeze(
-      share(last, {
-        ...data,
-        carriesWorkflow: Boolean(receiptOf(reading, [item])),
-      }),
-    );
+    const candidate = {
+      ...data,
+      carriesWorkflow: Boolean(receiptOf(reading, [item])),
+    };
+    const snapshot =
+      last && Equal.equals(last, candidate) ? last : Object.freeze(candidate);
     itemSources.set(snapshot, {
       activate,
       ...(discloses ? { discloses } : {}),
@@ -557,11 +557,10 @@ export function createAnnotationInventory({
   // Each entry by its key, with the group it was made from.
   let lastEntries: Map<string, { group: EntryGroup; entry: InventoryEntry }> =
     new Map();
-  // An entry is a function of its group (`marginEntry`), and each thing a group holds is
-  // the same object while it holds still: a published record is shared across
-  // publications, an item through `captureItem`, and a contribution's model is new only
-  // when its producer publishes. So a group holding what the last under its key held
-  // keeps that entry.
+  // An entry is a function of its group (`marginEntry`). Array fields hold items
+  // retained by identity (items via `captureItem`, offers that carry controls), while
+  // scalar/record fields (such as `workflowReceipt`) compare structurally via `Equal.equals`.
+  // A group holding what the last under its key held keeps that entry.
   function keptEntry(group: EntryGroup): InventoryEntry {
     const last = lastEntries.get(group.key);
     if (!last) return marginEntry(group);
@@ -569,7 +568,7 @@ export function createAnnotationInventory({
       const [was, now] = [last.group[field], group[field]];
       return Array.isArray(now) && Array.isArray(was)
         ? was.length === now.length && now.every((thing, at) => thing === was[at])
-        : was === now;
+        : Equal.equals(was, now);
     };
     return (Object.keys(group) as (keyof EntryGroup)[]).every(held)
       ? last.entry

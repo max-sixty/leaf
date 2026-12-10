@@ -663,11 +663,15 @@ def test_waiting_projection_settles_before_ready_state_reopens_it(browser, serve
               const runtime = await window.__lfCheckApi();
               window.readStartupApplication = runtime.readApplication;
               window.readStartupPresentation = runtime.readApplicationPresentation;
+              window.startupSemanticMoves = 0;
+              runtime.watchSemantic(() => {
+                window.startupSemanticMoves += 1;
+              });
               const application = runtime.readApplication();
               const presentation = runtime.readApplicationPresentation();
               return {
                 phase: application.phase,
-                epoch: application.semanticEpoch,
+                moves: window.startupSemanticMoves,
                 sealed: presentation.sealed,
                 pending: presentation.pending,
                 current: runtime.applicationPresented(),
@@ -689,14 +693,14 @@ def test_waiting_projection_settles_before_ready_state_reopens_it(browser, serve
               const presentation = readStartupPresentation();
               return {
                 phase: application.phase,
-                epoch: application.semanticEpoch,
+                moves: window.startupSemanticMoves,
                 sealed: presentation.sealed,
                 pending: presentation.pending,
               };
             }"""
     )
     assert ready["phase"] == "ready"
-    assert ready["epoch"] > waiting["epoch"]
+    assert ready["moves"] > waiting["moves"]
     assert ready["sealed"] is True
     assert ready["pending"] == []
 
@@ -1001,7 +1005,7 @@ export default defineWidget('lf-controller-stage', ControllerStage);
 
     # A removed owner pauses its one retained subscription and retires both regions.
     # Reconnecting the same instance catches up once and reattaches
-    # its still-pending preparation at the same semantic epoch, so an already resolved
+    # its still-pending preparation without a new publication, so an already resolved
     # readiness call cannot be reused as proof for the replacement renderer.
     # Leave the widget by a real gesture before probing its lifetime: removing a
     # focused control would also change shortcut context without user input.

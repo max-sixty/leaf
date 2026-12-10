@@ -1,31 +1,21 @@
 /**
  * One immutable snapshot publication primitive, independent of Leaf's folds.
  *
- * The application owner prepares complete, validated serializable candidates and
- * assigns their semantic epochs. Publication takes ownership of those values,
- * shares every subtree equal to the current reading's, freezes them, and replaces one
- * private Effect Atom synchronously inside its `AtomRegistry`. Producers leave Map/Set
- * values extensible so this owner can secure their mutation methods in place. This
- * module does not derive activity, reconcile receipts, or perform transport and
- * rendering.
+ * The application owner prepares complete, validated serializable candidates.
+ * Publication takes ownership of those values, freezes them, and replaces one private
+ * Effect Atom synchronously inside its `AtomRegistry` whenever the candidate differs
+ * structurally from the current reading (`Equal.equals`). `Equal.equals` compares Maps and
+ * Sets without regard to iteration order, so any order-bearing sequence must live in an
+ * array. Producers leave Map/Set values extensible so this owner can secure their mutation
+ * methods in place. This module does not derive activity, reconcile receipts, or perform
+ * transport and rendering.
  *
- * Sharing is what makes identity mean "unchanged": a subtree whose contents did not
- * move comes back as the object the last reading held, so a reader of a part that
- * didn't move is handed what it was handed last time. Each selection is
- * a derived Effect Atom compared by identity (`Object.is`), and a reader subscribed to
- * one part of the reading hears only that part change. A selection shares its own
- * derived value against its previous one by the same rule, and one derived from another
- * selection (`select`'s `from`) is derived again only when that one moves. A reader
- * follows a selection's `.atom` through `get`, or reads it once, in the publisher's
- * `AtomRegistry`. Derivations read their supplied immutable root.
- *
- * A reader of a collection still learns which of its members changed by walking the
- * whole collection and comparing each member by identity, as the annotation inventory
- * (`keptEntry`) and the margin's render (`drawnFrom`) do on every pass. Not yet built:
- * sharing already decides member by member which ones it kept, and handing readers
- * the members it didn't keep would let each reader work in proportion to the change.
+ * Each selection is a derived Effect Atom compared structurally (`Atom.withEquality(Equal.equals)`),
+ * so a reader subscribed to one part of the reading hears only that part change and keeps
+ * the prior frozen value while it holds still. A selection derived from another selection
+ * (`select`'s `from`) runs again only when that parent moves.
  */
-import { Atom, AtomRegistry } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Equal } from "/vendor/effect-ui.js";
 
 export type Immutable<T> =
   T extends ReadonlyMap<infer K, infer V>
@@ -41,7 +31,6 @@ type ApplicationSnapshot = {
   readonly authoritative: unknown;
   readonly unresolved: readonly unknown[];
   readonly effective: unknown;
-  readonly semanticEpoch: number;
 };
 
 type SnapshotReading<T> = {
@@ -79,69 +68,9 @@ function immutable<T>(value: T): Immutable<T> {
   return value as Immutable<T>;
 }
 
-const plain = (value: object) => {
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-};
-
-// Give `object` its own data property `key`, defined rather than assigned: a JSON field
-// named `__proto__` is an own property, and assigning it would set the object's
-// prototype instead.
-export const defineOwn = (
-  object: Record<string, unknown>,
-  key: string,
-  value: unknown,
-) =>
-  Object.defineProperty(object, key, {
-    value,
-    writable: true,
-    enumerable: true,
-    configurable: true,
-  });
-
-/** `next`, with every subtree deep-equal to the matching one in `prior` replaced by
- * `prior`'s. Plain objects, arrays, Maps and Sets compare by contents (a Map or Set by
- * its entries in order, an object by its keys in any order); anything else by identity.
- * An array's item that `prior`'s array holds at any index stays as it is, and a record
- * of a list whose records are named is compared with `prior`'s record of its name
- * rather than the one at its index (`pairedByName`). Returns `prior` itself when the
- * two are equal, and `next` itself when nothing in it could be shared, so neither
- * input is copied or mutated needlessly. A record `next` holds in several places, as
- * the fold puts one obligation record in the inventory, its thread and On Me, comes
- * back as one object in all of them: the result its first place gave, so a holder
- * listed before the readings drawn from it gives the shared record to every one. An
- * empty list, map or object is no record, and a constant one, such as a frozen empty
- * list a fold hands to many places, is shared at each place on its own. */
-export function share<T>(prior: unknown, next: T): T {
-  return sharedIn(prior, next, new Map());
-}
-
-/** `share` within one call, where `met` holds what each record of `next` met so far
- * came back as. */
-function sharedIn<T>(prior: unknown, next: T, met: Map<object, unknown>): T {
-  if (next === null || typeof next !== "object") return next;
-  const known = met.get(next);
-  if (known !== undefined) return known as T;
-  const result =
-    Object.is(prior, next) || prior === null || typeof prior !== "object"
-      ? next
-      : compared(prior, next, met);
-  if (!empty(next)) met.set(next, result);
-  return result;
-}
-
-// Whether a value holds nothing, asked without reading every key of one that holds many.
-function empty(value: object) {
-  if (Array.isArray(value)) return value.length === 0;
-  if (value instanceof Map || value instanceof Set) return value.size === 0;
-  if (!plain(value)) return false;
-  for (const key in value) if (Object.hasOwn(value, key)) return false;
-  return true;
-}
-
 /** Whether `a` and `b` are one value, or two objects with the same own fields that
- * hold the very same values (`Object.is`). Unlike `share`, it reads no deeper than the
- * fields, so it costs one comparison a field. */
+ * hold the very same values (`Object.is`). Unlike `Equal.equals`, it reads no deeper
+ * than the fields, so it costs one comparison a field. */
 export const sameFields = (a: object | null, b: object | null) => {
   if (a === b) return true;
   if (a === null || b === null) return false;
@@ -152,156 +81,6 @@ export const sameFields = (a: object | null, b: object | null) => {
     keys.every((key) => Object.hasOwn(y, key) && Object.is(x[key], y[key]))
   );
 };
-
-// The names a list's records go by, by the rule the server's patch protocol names a
-// list's items by (src/leaf/serving/served_state/tail.py, `_named`): each record's `id` where
-// every record has a string one, else its event's `id` where every record holds an
-// event with one, and only where no two records share a name.
-const NAMINGS: readonly ((item: any) => unknown)[] = [
-  (item) => item?.id,
-  (item) => item?.event?.id,
-];
-// The records of `list` by the name each goes by under `name`, or null where one goes
-// by none or two by one.
-function byName(list: readonly unknown[], name: (item: unknown) => unknown) {
-  const named: Map<unknown, unknown> = new Map();
-  for (const item of list) {
-    const each = name(item);
-    if (typeof each !== "string" || named.has(each)) return null;
-    named.set(each, item);
-  }
-  return named;
-}
-// Whether two records go by one name.
-const sameName = (one: unknown, other: unknown) =>
-  NAMINGS.some((name) => {
-    const each = name(one);
-    return typeof each === "string" && each === name(other);
-  });
-// The record of `prior` a record of `next` goes by the same name as, where both lists
-// name their records by one rule, or null where they don't.
-function pairedByName(
-  prior: readonly unknown[],
-  next: readonly unknown[],
-): ((child: unknown) => unknown) | null {
-  const name = NAMINGS.find((each) => byName(next, each));
-  const before = name && byName(prior, name);
-  return name && before ? (child) => before.get(name(child)) : null;
-}
-
-/** `share` for two distinct objects. */
-function compared<T extends object>(
-  prior: object,
-  next: T,
-  met: Map<object, unknown>,
-): T {
-  if (Array.isArray(next)) {
-    if (!Array.isArray(prior)) return next;
-    // An item the prior list holds anywhere is already shared, so a list that gained,
-    // lost or reordered items compares each item that moved by identity, not contents.
-    // A record is compared with the prior list's record of its name where both lists
-    // name their records (`pairedByName`), else with the one at its index: the records
-    // after one a list gained or lost, such as an obligation leaving the user's, keep
-    // their identity rather than each being compared with its neighbour's and made
-    // anew. While every item stands for the prior one at its index, by identity or by
-    // name, an item past the prior list's end is one the list gained, with no record to
-    // compare it with, so sharing a log grown by an event builds no index of the log.
-    let held: Set<unknown> | undefined;
-    let pairs: ((child: unknown) => unknown) | null | undefined;
-    let moved = false;
-    const children = next.map((child, index) => {
-      const at = prior[index];
-      if (child === at || child === null || typeof child !== "object")
-        return sharedIn(at, child, met);
-      if (!moved && index >= prior.length) return sharedIn(undefined, child, met);
-      if ((held ??= new Set(prior)).has(child)) {
-        moved = true;
-        return sharedIn(child, child, met);
-      }
-      if (sameName(child, at)) return sharedIn(at, child, met);
-      moved = true;
-      if (pairs === undefined) pairs = pairedByName(prior, next);
-      return sharedIn(pairs ? pairs(child) : at, child, met);
-    });
-    if (
-      prior.length === next.length &&
-      children.every((child, index) => child === prior[index])
-    )
-      return prior as T;
-    return (
-      children.every((child, index) => child === next[index]) ? next : children
-    ) as T;
-  }
-  if (next instanceof Map) {
-    if (!(prior instanceof Map)) return next;
-    const priorKeys = [...prior.keys()];
-    const entries = [...next].map(
-      ([key, child]) =>
-        [
-          key,
-          sharedIn(prior.has(key) ? prior.get(key) : undefined, child, met),
-        ] as const,
-    );
-    if (
-      priorKeys.length === entries.length &&
-      entries.every(
-        ([key, child], index) => key === priorKeys[index] && child === prior.get(key),
-      )
-    )
-      return prior as T;
-    return (
-      entries.every(([key, child]) => child === next.get(key)) ? next : new Map(entries)
-    ) as T;
-  }
-  if (next instanceof Set) {
-    if (!(prior instanceof Set)) return next;
-    const priorMembers = [...prior];
-    const members = [...next].map((child, index) =>
-      sharedIn(priorMembers[index], child, met),
-    );
-    if (
-      priorMembers.length === members.length &&
-      members.every((child, index) => child === priorMembers[index])
-    )
-      return prior as T;
-    return (members.every((child) => next.has(child)) ? next : new Set(members)) as T;
-  }
-  if (
-    !plain(next) ||
-    !plain(prior) ||
-    Array.isArray(prior) ||
-    prior instanceof Map ||
-    prior instanceof Set
-  )
-    return next;
-  const before = prior as Record<string, unknown>;
-  const after = next as Record<string, unknown>;
-  const keys = Object.keys(after);
-  const priorValues = keys.map((key) =>
-    Object.hasOwn(before, key) ? before[key] : undefined,
-  );
-  const nextValues = keys.map((key) => after[key]);
-  const children = keys.map((key, index) =>
-    sharedIn(
-      Object.hasOwn(before, key) ? priorValues[index] : undefined,
-      nextValues[index],
-      met,
-    ),
-  );
-  if (
-    keys.length === Object.keys(before).length &&
-    keys.every(
-      (key, index) =>
-        Object.hasOwn(before, key) && children[index] === priorValues[index],
-    )
-  )
-    return prior as T;
-  if (keys.every((_, index) => children[index] === nextValues[index])) return next;
-  const copy: Record<string, unknown> =
-    Object.getPrototypeOf(next) === null ? /* @__PURE__ */ Object.create(null) : {};
-  keys.forEach((key, index) => defineOwn(copy, key, children[index]));
-  return copy as T;
-}
 
 export function createApplicationPublisher<S extends ApplicationSnapshot>(
   initial: S,
@@ -318,8 +97,8 @@ export function createApplicationPublisher<S extends ApplicationSnapshot>(
     // `changing` runs only where the candidate moves the root, before anyone hears it.
     publish(candidate: S, changing?: () => void): Immutable<S> {
       const prior = registry.get(rootAtom);
-      const next = immutable(share(prior, candidate));
-      if (next === prior) return prior;
+      const next = immutable(candidate);
+      if (Equal.equals(prior, next)) return prior;
       changing?.();
       Atom.batch(() => registry.set(rootAtom, next));
       return registry.get(rootAtom);
@@ -331,28 +110,14 @@ export function createApplicationPublisher<S extends ApplicationSnapshot>(
       derive: (snapshot: F) => T,
       from?: SnapshotReading<F>,
     ): SnapshotReading<Immutable<T>> {
-      let prior: Immutable<T>;
-      // What `derive` answered last, which `prior` holds shared. A derivation that
-      // answers it again, as one keeping its reading while its inputs hold still does,
-      // has changed nothing, so its contents are not compared again.
-      let derived: T | undefined;
-      let lastInput: F | undefined;
-      let hasInput = false;
-      const selectedAtom: Atom.Atom<Immutable<T>> = Atom.make((get) => {
-        const value = from ? get(from.atom) : (get(rootAtom) as F);
-        if (hasInput && Object.is(value, lastInput)) return prior;
-        const next = derive(value);
-        if (next !== derived) prior = immutable(share(prior, (derived = next)));
-        hasInput = true;
-        lastInput = value;
-        return prior;
-      });
-      const reading: SnapshotReading<Immutable<T>> = Object.freeze({
+      const selectedAtom: Atom.Atom<Immutable<T>> = Atom.make((get) =>
+        immutable(derive(from ? get(from.atom) : (get(rootAtom) as F))),
+      ).pipe(Atom.withEquality(Equal.equals));
+      return Object.freeze({
         atom: selectedAtom,
         subscribe: (listener: (value: Immutable<T>) => void) =>
           registry.subscribe(selectedAtom, listener, { immediate: true }),
       });
-      return reading;
     },
   });
 }

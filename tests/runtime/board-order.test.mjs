@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { authoredRank, rankAt } from "/runtime/lib/rank.js";
-import { share } from "/runtime/base/snapshot.js";
+import { Equal } from "/vendor/effect-ui.js";
 import { foldWidgetStates } from "/runtime/state/projection/model.js";
 
 // The rank cases `test_interact_document.py` holds `projection.py` to, so the append
@@ -188,10 +188,7 @@ for (const { name, authored: containers, moves, order } of cases.folds) {
   });
 }
 
-test("a published widget nothing moved keeps the very state its last folding gave it", () => {
-  // Publication shares each folding against the last (base/snapshot.js).
-  let published = null;
-  const read = (...args) => (published = share(published, foldWidgetStates(...args)));
+test("a widget nothing moved compares equal to its last folding", () => {
   const other = { state: { note: { action: "note", value: "x" } }, specs: new Map() };
   const both = new Map([...authored, ["other", other]]);
   const e = {
@@ -203,12 +200,12 @@ test("a published widget nothing moved keeps the very state its last folding gav
   };
   const coordinate = JSON.stringify(["board", "a", "move"]);
   const entry = { unit: "a", spec, e, value: "done" };
-  const first = read(both, { desired: new Map() });
-  const moved = read(both, { desired: new Map([[coordinate, entry]]) });
-  assert.equal(moved.get("other"), first.get("other"));
-  assert.notEqual(moved.get("board"), first.get("board"));
+  const first = foldWidgetStates(both, { desired: new Map() });
+  const moved = foldWidgetStates(both, { desired: new Map([[coordinate, entry]]) });
+  assert.equal(Equal.equals(moved.get("other"), first.get("other")), true);
+  assert.equal(Equal.equals(moved.get("board"), first.get("board")), false);
   assert.deepEqual(moved.get("board").state.move.value.done, ["a"]);
-  // The same entry in force again, in a new projection, keeps the state it made.
-  const again = read(both, { desired: new Map([[coordinate, entry]]) });
-  assert.equal(again.get("board"), moved.get("board"));
+  // The same entry in force again, in a new projection, compares equal.
+  const again = foldWidgetStates(both, { desired: new Map([[coordinate, entry]]) });
+  assert.equal(Equal.equals(again.get("board"), moved.get("board")), true);
 });

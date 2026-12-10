@@ -144,18 +144,6 @@ making new exports "other growth" under `AGENTS.md`, "Growing the package interf
   placement and composition. _Keep:_ value provenance keyed by scoped id across keyed
   revisions, readings that anchor on words a widget drew, and author or third-party DOM
   mutations (`readings/passages.ts`, `margin-layout.ts`).
-- **Manual state-owner change tracking** (`base/snapshot.ts`,
-  `state/semantic-application.ts` `FOLD_INPUTS`/`semanticEpoch`,
-  `state/semantic-state.ts`, plus `share()` callers in `host/data.ts`,
-  `host/widget-seat.ts`, `state/tab-store.ts`, `panel/page-status.ts`,
-  `panel/panel-state.ts`, and `features/annotation-inventory.ts`): replace
-  `FOLD_INPUTS`, `semanticEpoch`, written fold atoms, and `share()` with equality on
-  what each view reads (`share()` deletes completely once Stage 3 retires
-  `annotation-inventory.ts`'s `documentStage` path). _Keep:_ equality on what each view
-  reads rather than a multi-layer derived-atom graph (Effect Atom 4.2.x lets a deeper
-  atom read a stale parent in a diamond, so avoid one-atom-per-reading chains), and the
-  synchronous cause of a focus move that held news reads (an atom holding `{at, cause,
-  seq}` can carry it).
 - **Placement, layer stack, focus handoff, and `state/kept.ts`**
   (`records/thread/anchor-placement.ts`, `dom/focus.ts`, `dom/layer-stack.ts`,
   `state/kept.ts` and its callers `details-shelf.ts`, `anchor-controls.ts`,
@@ -379,6 +367,12 @@ Ranked below core runtime work (`AGENTS.md`, "Current focus").
   learn which of the two holds it.
 - **Candidate uncataloged workarounds (verify standalone per `browser/AGENTS.md`,
   "Renderers", before tagging as Effect faults):**
+  - `state/semantic-application.ts`: `foldWidgetStates` re-derives and freezes every
+    widget with an action in force on each gesture rather than only the affected widget
+    (moving away from "an input's work depends on what changed", though bench order stays
+    linear). Forced by avoiding multi-layer per-reading derived-atom chains while Effect
+    Atom 4.2.x can let a deeper atom read a stale parent in a diamond; revisit once Effect
+    Atom fixes diamond staleness or if input cost grows visibly.
   - `HtmlSubscription.keySequences` has no precedence by focus: with two nested
     components that each list `j`, the inner one alone answered whether focus was on
     the outer or the inner button (Effect 4.2.1, `HtmlPlay`).

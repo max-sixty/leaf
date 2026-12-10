@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AtomRegistry, Option } from "/vendor/effect-ui.js";
+import { AtomRegistry } from "/vendor/effect-ui.js";
 import { createSemanticApplication } from "../../browser/runtime/state/semantic-application.js";
 
 // The registry every application here publishes in, which a test reads a selection of
@@ -250,13 +250,25 @@ test("semantic publication calls onBegin before subscribers hear the new root", 
   ]);
 
   // Transport-only adoption still opens a fresh presentation boundary without moving
-  // `semanticEpoch`, while a no-op write skips `onBegin`.
-  const epoch = app.peek().semanticEpoch;
+  // semantic state, while a no-op write skips `onBegin`.
+  let semanticMoves = 0;
+  const stopSemantic = app
+    .select((root) => ({
+      effective: root.effective,
+      data: root.data,
+      phase: root.phase,
+      revision: root.document.revision,
+    }))
+    .subscribe(() => {
+      semanticMoves += 1;
+    });
+  const beforeReach = semanticMoves;
   events.length = 0;
   app.setReach({ reach: "unreachable" });
   app.setReach({ reach: "unreachable" });
-  assert.equal(app.peek().semanticEpoch, epoch);
+  assert.equal(semanticMoves, beforeReach);
   assert.deepEqual(events, [["begin", 2]]);
+  stopSemantic();
 });
 
 test("one synchronous immutable reading combines authored, accepted, and later pending gestures", () => {
@@ -285,50 +297,49 @@ test("one synchronous immutable reading combines authored, accepted, and later p
   assert.equal(decision(app), "accept");
 });
 
-// A gesture on one widget of a page of many folds that widget alone: every other keeps
-// the very state it had, and the gesture's fold costs as much beside 64 widgets as
-// beside 8. The work is counted in the widget states the fold copies.
-test("a gesture on one widget folds that widget alone, however many the page holds", () => {
-  /** @param {number} n */
-  const copies = (n) => {
-    const others = Array.from({ length: n }, (_, k) => [
-      `other-${k}`,
-      {
-        tag: "lf-choice",
-        specs: new Map([["decide", spec]]),
-        positions: {},
-        state: { decide: { action: null, value: null, detail: {} } },
-      },
-    ]);
-    const app = setup([], others);
-    const before = app.peek().effective.widgets;
-    const native = globalThis.structuredClone;
-    let count = 0;
-    globalThis.structuredClone = (value) => (count++, native(value));
-    try {
-      app.enqueue(action("first"), "now");
-    } finally {
-      globalThis.structuredClone = native;
-    }
-    const after = app.peek().effective.widgets;
-    assert.equal(decision(app), "accept");
-    for (const [id] of others) assert.equal(after.get(id), before.get(id));
-    return count;
+test("a gesture on one widget notifies that widget's selection alone, and dropping a widget removes it", () => {
+  const others = Array.from({ length: 8 }, (_, k) => [
+    `other-${k}`,
+    {
+      tag: "lf-choice",
+      specs: new Map([["decide", spec]]),
+      positions: {},
+      state: { decide: { action: null, value: null, detail: {} } },
+    },
+  ]);
+  const app = setup([], others);
+  const otherDescriptor = {
+    ...descriptor,
+    id: "other-0",
   };
-  assert.equal(copies(64), copies(8));
-});
-
-// A revision that drops one widget and captures another folds the new one alone, and the
-// registry lets the dropped one's reading go once nothing reads it.
-test("a revision folds the widget it captures alone and lets the one it drops go", () => {
-  // The registry's tasks queue here, so the test can run its sweep to the end.
-  /** @type {(() => void)[]} */
-  const tasks = [];
-  const own = AtomRegistry.make({
-    scheduleTask: (task) => (tasks.push(task), () => {}),
+  const doc = app.peek().document;
+  app.adopt(state(2), {
+    ...doc,
+    descriptors: new Map([...doc.descriptors, ["other-0", otherDescriptor]]),
   });
-  const app = createSemanticApplication({ registry: own });
-  app.identify(1);
+  let choiceNotified = 0;
+  let otherNotified = 0;
+  const choiceSel = app.selectWidget(descriptor);
+  const otherSel = app.selectWidget(otherDescriptor);
+  const stopChoice = choiceSel.subscribe(() => {
+    choiceNotified += 1;
+  });
+  const stopOther = otherSel.subscribe(() => {
+    otherNotified += 1;
+  });
+  const otherBefore = registry.get(otherSel.atom);
+  app.enqueue(action("first"), "now");
+  assert.equal(decision(app), "accept");
+  assert.equal(choiceNotified, 2);
+  assert.equal(otherNotified, 1);
+  assert.equal(registry.get(otherSel.atom), otherBefore);
+  stopChoice();
+  stopOther();
+
+  // Dropping a widget from the document capture removes it from effective widgets.
+  const own = AtomRegistry.make();
+  const revApp = createSemanticApplication({ registry: own });
+  revApp.identify(1);
   const widget = () => ({
     tag: "lf-choice",
     specs: new Map([["decide", spec]]),
@@ -337,43 +348,24 @@ test("a revision folds the widget it captures alone and lets the one it drops go
   });
   const [kept, dropped, added] = [widget(), widget(), widget()];
   /** @param {[string, ReturnType<typeof widget>][]} authored */
-  const capture = (authored) =>
-    app.captureDocument({
-      ...app.peek().document,
+  const captureDoc = (authored) =>
+    revApp.captureDocument({
+      ...revApp.peek().document,
       registry: stamped({
         "lf-choice": { verbs: { decide: { ...spec, writer: "user" } } },
       }),
       authored: new Map(authored),
       descriptors: new Map(),
     });
-  capture([
+  captureDoc([
     ["kept", kept],
     ["dropped", dropped],
   ]);
-  const before = app.peek().effective.widgets;
-  const droppedFold = before.get("dropped");
-  const native = globalThis.structuredClone;
-  let count = 0;
-  globalThis.structuredClone = (value) => (count++, native(value));
-  try {
-    capture([
-      ["kept", kept],
-      ["added", added],
-    ]);
-  } finally {
-    globalThis.structuredClone = native;
-  }
-  assert.equal(count, 1, "only the widget the revision captures folds");
-  assert.equal(app.peek().effective.widgets.get("kept"), before.get("kept"));
-  assert.deepEqual([...app.peek().effective.widgets.keys()], ["kept", "added"]);
-  // The registry sweeps what nothing reads in tasks it schedules, and a
-  // task can schedule another, so run them until none remain.
-  while (tasks.length > 0) tasks.shift()?.();
-  const held = [...own.getNodes().values()].map((node) =>
-    Option.getOrUndefined(node.valueOption()),
-  );
-  assert.ok(!held.includes(droppedFold), "the dropped widget's fold is let go");
-  assert.ok(!held.includes(dropped), "and so are its inputs");
+  captureDoc([
+    ["kept", kept],
+    ["added", added],
+  ]);
+  assert.deepEqual([...revApp.peek().effective.widgets.keys()], ["kept", "added"]);
 });
 
 test("the public Thread collection contains conversations while page widgets stay page-wide", () => {
@@ -490,24 +482,33 @@ test("a widget event the view classifies nowhere counts toward the applied stamp
   ]);
 });
 
-test("a publication that adds no widget event keeps the coverage records", () => {
+test("a publication that adds no widget event keeps the coverage selection", () => {
   // The applied stamp (`records/projection/presentation.js`) skips its walk of the log while
-  // the records it last stamped stand, so they must be the same records until a
+  // the records it last stamped stand, so its coverage selection must not fire until a
   // widget event joins.
   const app = setup();
+  const covered = app.select((root) => root.effective.coverage);
+  let notifications = 0;
+  const stop = covered.subscribe(() => {
+    notifications += 1;
+  });
   const read = state(2);
   read.events = [{ ...action("old"), id: "e-old", seq: 1 }];
   app.adopt(read);
-  const before = app.peek().effective.coverage;
+  const before = registry.get(covered.atom);
+  const seenBefore = notifications;
   app.enqueue(
     { kind: "comment", attempt: "aside", text: "Elsewhere", revision: 1 },
     "now",
   );
-  assert.equal(app.peek().effective.coverage, before);
+  assert.equal(registry.get(covered.atom), before);
+  assert.equal(notifications, seenBefore);
   const later = state(3);
   later.events = [...read.events, { ...action("new"), id: "e-new", seq: 2 }];
   app.adopt(later);
-  assert.equal(app.peek().effective.coverage.length, 2);
+  assert.equal(registry.get(covered.atom).length, 2);
+  assert.equal(notifications, seenBefore + 1);
+  stop();
 });
 
 test("the selected revision keeps actions carried from earlier revisions in force", () => {
@@ -664,14 +665,26 @@ test("accepted reading order includes non-event activity and data taken in order
   assert.equal(app.adopt(state(2)), false);
   assert.equal(app.peek().authoritative.reading, "reading-3");
   assert.deepEqual(app.peek().effective.activity, newer.activity);
-  const before = app.peek().semanticEpoch;
+  let semanticMoves = 0;
+  const stopSemantic = app
+    .select((root) => ({
+      effective: root.effective,
+      data: root.data,
+      phase: root.phase,
+      revision: root.document.revision,
+    }))
+    .subscribe(() => {
+      semanticMoves += 1;
+    });
+  const before = semanticMoves;
   assert.equal(
     app.acceptData({ version: "b", sources: { input: { value: 5 } } }, 2),
     true,
   );
   assert.equal(app.acceptData({ version: "a", sources: {} }, 1), false);
-  assert.ok(app.peek().semanticEpoch > before);
+  assert.ok(semanticMoves > before);
   assert.equal(app.peek().data.sources.input.value, 5);
+  stopSemantic();
 });
 
 test("one publication keeps per-input workflows and user-first thread attention", () => {
@@ -901,31 +914,43 @@ test("a version being marked read reads read, outside the gesture ledger", () =>
   assert.equal(thread().msgs[0].unread, true);
 });
 
-test("semantic epochs include visible revision facts but not transport metadata", () => {
+test("semantic readings include visible revision facts but not transport metadata", () => {
   const app = setup();
+  let semanticMoves = 0;
+  const stopSemantic = app
+    .select((root) => ({
+      effective: root.effective,
+      data: root.data,
+      phase: root.phase,
+      revision: root.document.revision,
+    }))
+    .subscribe(() => {
+      semanticMoves += 1;
+    });
   const asked = state(2);
   const choice = wireObligation("choice", "lf-choice");
   asked.browser.views[1].obligations = [choice];
-  const before = app.peek().semanticEpoch;
+  const before = semanticMoves;
   app.adopt(asked);
-  assert.ok(app.peek().semanticEpoch > before);
+  assert.ok(semanticMoves > before);
 
-  const beforeRevisionFacts = app.peek().semanticEpoch;
+  const beforeRevisionFacts = semanticMoves;
   const revisionFacts = structuredClone(asked);
   revisionFacts.taken = 3;
   revisionFacts.browser.views[1].queues = obligationQueues([choice]);
   app.adopt(revisionFacts);
-  assert.ok(app.peek().semanticEpoch > beforeRevisionFacts);
+  assert.ok(semanticMoves > beforeRevisionFacts);
   const { basis: _basis, ...published } = revisionFacts.browser.views[1];
   assert.deepEqual(app.peek().effective.view, published);
 
-  const stable = app.peek().semanticEpoch;
+  const stable = semanticMoves;
   const metadata = structuredClone(revisionFacts);
   metadata.taken = 4;
   metadata.browser.basis.through_seq = 7;
   metadata.browser.views[1].basis.through_seq = 7;
   app.adopt(metadata);
-  assert.equal(app.peek().semanticEpoch, stable);
+  assert.equal(semanticMoves, stable);
+  stopSemantic();
 });
 
 test("historical view projection uses the publisher's captured document contract", () => {

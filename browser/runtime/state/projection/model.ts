@@ -126,9 +126,6 @@ export function foldProjection({
     recompute(entry.coordinate);
   }
 
-  // Every entry by its event first, before the readings by coordinate that hold some of
-  // the same entries again, so publication shares each entry at its own place
-  // (base/snapshot.js, `share`).
   return { classified, actions, desired, pendingWithdrawals };
 }
 
@@ -203,7 +200,7 @@ export function foldWidgetStates(
 }
 
 // The entries in force on each widget, in the order the projection ranks them.
-export function entriesInForce(projection: Projection) {
+function entriesInForce(projection: Projection) {
   const inForce: Map<string, ProjectionEntry[]> = new Map();
   for (const entry of [...projection.desired.values()].sort(compareProjected)) {
     const entries = inForce.get(entry.e.widget);
@@ -215,10 +212,16 @@ export function entriesInForce(projection: Projection) {
 
 // One widget's state: its authored state with each entry in force on it applied, in
 // the order the projection ranks them.
-export function foldWidget(
+function foldWidget(
   authored: AuthoredMap extends ReadonlyMap<string, infer W> ? W : never,
   entries: readonly ProjectionEntry[],
 ): FoldedWidget {
+  if (!entries.length)
+    return {
+      state: authored.state as AuthoredWidget["state"],
+      entries: [],
+      specs: authored.specs,
+    };
   // structuredClone creates a mutable owned graph. Its library type preserves the
   // source's readonly modifiers, so remove them only at this native-copy boundary.
   const state = structuredClone(authored.state) as AuthoredWidget["state"];

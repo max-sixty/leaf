@@ -9,10 +9,9 @@
    page-level second, with `structuredClone` isolation and `suppliedSnapshot`
    provenance — zero DOM `MutationObserver`, zero synthetic `change` listeners, and
    zero `customElements.whenDefined` waits. */
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import { createStateAtom,               } from "../base/state-atom.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { share } from "../base/snapshot.js";
 import { settledAway } from "../readings/passages.js";
 import { runtime } from "../state/context.js";
 import {
@@ -155,17 +154,14 @@ function producerOutput(
         );
       }
       read = value;
-      const snapshot = share(held.snapshot, {
-        contract,
-        value: copy,
-        origin: { derived: [{ widget }] },
+      return (held = {
+        ok: true,
+        snapshot: { contract, value: copy, origin: { derived: [{ widget }] } },
       });
-      if (snapshot !== held.snapshot) held = { ok: true, snapshot };
-      return held;
     } catch (error) {
       return { ok: false, error };
     }
-  });
+  }).pipe(Atom.withEquality(Equal.equals));
 }
 
 // The snapshot each delivered object value came from, keyed by the cloned object.

@@ -116,7 +116,8 @@ making new exports "other growth" under `AGENTS.md`, "Growing the package interf
   that typed `Layer` (replacing `Announce`'s `CustomEvent`) so its `Command.Service`
   layers stop calling `mounted()`; replace the `runtime` getter facade beside
   `runtimeAtoms` (`state/context.ts`), custom registries, internal `CustomEvent` buses,
-  and manual WeakMap caches (`application.ts`, `state/tab-store.ts`) with
+  and manual WeakMap caches (`application.ts`, `state/tab-store.ts`, plus
+  `records/drafts.ts`'s per-draft `writing` set) with
   `Atom.family`/`Atom.map`/`PubSub`/`Context.Service`. Some owners depend on each other
   in both directions (the overlay takes an open-thread action and hands its thread
   preview back to destinations, `application.ts`), so start with one complete interaction
@@ -140,21 +141,6 @@ making new exports "other growth" under `AGENTS.md`, "Growing the package interf
   the `Source` node while keeping the `Seat` (so key by scoped id, not by node);
   readings that anchor on words a widget drew; and author or third-party mutation of the
   page (`readings/passages.ts`, `margin-layout.ts`), which the DOM really decides.
-- **Transport fibers, timers, cancellation, and typed errors** (`host/delivery.ts`,
-  `host/state-feed.ts`, `host/live-leaves.ts`, `features/version.ts`,
-  `transport/layer-client.ts`, `transport/notifications.ts`,
-  `transport/interaction-log.ts`, `records/drafts.ts`, `host/since-seen.ts`,
-  `host/sample.ts`, `leaf.ts`): replace uncleaned `setInterval` (`state-feed.ts`), raw
-  `setTimeout` timers, manual `Effect.sleep` retries and string `"retry"` errors, manual
-  concurrency flags, unaborted generation-counter `fetch` (`version.ts`), module-global
-  `AbortController`s, and plain `Error` subclasses with `Schedule` + `Effect.retry`,
-  `Queue` + scoped workers, `FiberHandle`, abort-signal `Effect.tryPromise`, and
-  `Schema.TaggedError`. The same item retires `host/delivery.ts`'s `Effect.runPromise`
-  outside `documentRuntime` (which `close()` can't interrupt), the promise-chain mutex in
-  `host/state-application.ts`, and the counted semaphore in `host/sample.ts` (keeping
-  its bound on concurrent sample loads). _Keep:_ the synchronous `keepalive` and
-  `/api/state` boundaries listed in "Kept outside Effect UI by design", receipt-ordered
-  Send before Undo, and delivery's race against admission.
 - **Manual state-owner change tracking** (`base/snapshot.ts`,
   `state/semantic-application.ts` `FOLD_INPUTS`/`semanticEpoch`,
   `state/semantic-state.ts`, plus `share()` callers in `host/data.ts`,

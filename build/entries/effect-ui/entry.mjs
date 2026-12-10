@@ -17,6 +17,7 @@ export * as Schedule from "effect/Schedule";
 export * as Schema from "effect/Schema";
 export * as Scheduler from "effect/Scheduler";
 export * as Scope from "effect/Scope";
+export * as Semaphore from "effect/Semaphore";
 export * as Stream from "effect/Stream";
 export {
   Command,

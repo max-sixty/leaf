@@ -577,3 +577,53 @@ test("mountSample leaks no abort listeners across repeated shared-signal mount/d
   assert.equal(added, removed);
   assert.equal(arrivalsOutstanding(), 0);
 });
+
+test("mountSample bounds concurrent loads to 3, aborts queued waiters without leaking permits, and releases on load", async (t) => {
+  const frames = Array.from({ length: 5 }, () => setupFrame(t));
+  let allocated = 0;
+  /** @type {Map<number, ReturnType<typeof Promise.withResolvers>>} */
+  const headGates = new Map();
+  const threeAtHead = Promise.withResolvers();
+  const fourthAtHead = Promise.withResolvers();
+  fetchHandler = async (url, init) => {
+    if (url.includes("api/samples")) {
+      const id = ++allocated;
+      return jsonResponse({ url: `/s/lim-${id}/`, page: `p-${id}` });
+    }
+    if (url.includes("api/release")) return jsonResponse({});
+    if (init?.method === "HEAD") {
+      const match = /\/s\/lim-(\d+)\//.exec(url);
+      const id = Number(match?.[1] ?? 0);
+      const gate = Promise.withResolvers();
+      headGates.set(id, gate);
+      if (headGates.size === 3) threeAtHead.resolve();
+      if (headGates.size === 4) fourthAtHead.resolve();
+      await gate.promise;
+      return new Response(null, { status: 200, headers: { "Leaf-Document": "1" } });
+    }
+    return new Response(null, { status: 404 });
+  };
+
+  const hosts = frames.map(({ frame }) => mountSample(frame, { template: "demo" }));
+  await threeAtHead.promise;
+  assert.equal(allocated, 3);
+
+  // Destroying queued #4 aborts its semaphore wait without starting allocation or leaking a slot.
+  const destroy4 = hosts[3].destroy();
+  await assert.rejects(hosts[3].ready, { name: "AbortError" });
+  await destroy4;
+  assert.equal(allocated, 3);
+
+  // Letting #1 pass HEAD and fire native `load` releases its permit early, admitting #5.
+  const src1 = frames[0].waitForSrc("/s/lim-1/");
+  headGates.get(1)?.resolve();
+  await src1;
+  frames[0].frame.dispatchEvent(new Event("load"));
+  await fourthAtHead.promise;
+  assert.equal(allocated, 4);
+
+  // Release remaining HEAD gates and clean up all hosts.
+  for (const gate of headGates.values()) gate.resolve();
+  for (const host of hosts) await host.destroy();
+  assert.equal(arrivalsOutstanding(), 0);
+});

@@ -1196,10 +1196,31 @@ def test_pips_jump_between_cards_count_shows_position_and_completed_recap_is_sol
         "aria-disabled", "true"
     )
     assert end.evaluate("el => getComputedStyle(el).borderTopStyle") == "solid"
+    grounds = page.evaluate(
+        """() => {
+          const end = document.querySelector("lf-deck .lf-deck-end");
+          const bar = document.querySelector("lf-deck .lf-deck-bar");
+          const root = getComputedStyle(document.documentElement);
+          return {
+            cardToken: root.getPropertyValue("--lf-card").trim(),
+            paperToken: root.getPropertyValue("--lf-paper").trim(),
+            endGround: getComputedStyle(end).getPropertyValue("--lf-ground").trim(),
+            barGround: getComputedStyle(bar).getPropertyValue("--lf-ground").trim(),
+          };
+        }"""
+    )
+    assert grounds["endGround"] == grounds["cardToken"]
+    assert grounds["barGround"] == grounds["paperToken"]
 
     # Clicking a pip from the recap opens that answered card with done status; Summary jumps back.
     pips.nth(1).click()
     open_card(page, "beta-ask")
+    assert (
+        page.locator("#beta-ask").evaluate(
+            "el => getComputedStyle(el).getPropertyValue('--lf-ground').trim()"
+        )
+        == grounds["cardToken"]
+    )
     expect(pips.nth(1)).to_have_attribute("data-lf-state", "done")
     expect(pips.nth(1)).to_have_attribute("aria-current", "step")
     summary_btn.focus()

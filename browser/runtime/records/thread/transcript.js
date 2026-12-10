@@ -86,6 +86,7 @@ import { counted } from "../../lib/words.js";
 import { focusDestination } from "../../dom/focus.js";
 import { worksInside } from "../../dom/widget-elements.js";
 import { drawNodes, seatFocusSubscription } from "../../readings/authored-tree.js";
+import { dressBlock } from "../../readings/code-dressing.js";
 import { DrawingScope } from "../../readings/widget-primitives.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { iconSvg } from "../../lib/icon-paths.js";
@@ -372,7 +373,8 @@ const spaced =    (parts                       ) =>
     .filter((part)            => part !== null)
     .flatMap((part, at) => (at ? [" ", part] : [part]));
 
-// Plain Markdown message words reconciled in place so edits preserve scroll anchoring.
+// Plain Markdown message words reconciled in place so edits preserve scroll anchoring,
+// with code/math dressing dispatched synchronously per pass via PendingTaskEvent.
 const MarkdownWords = Mount.make(
   "ThreadMessages.markdown",
   {
@@ -382,7 +384,10 @@ const MarkdownWords = Mount.make(
   },
   (text             , _args, changes) =>
     Stream.runForEach(changes, ({ markup }) =>
-      Effect.sync(() => drawWords(text, markup)),
+      Effect.sync(() => {
+        drawWords(text, markup);
+        dressBlock(text);
+      }),
     ).pipe(Effect.as(Component.noop)),
 );
 

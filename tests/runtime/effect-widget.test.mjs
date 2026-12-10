@@ -57,6 +57,7 @@ import { registeredVisualParts } from "/runtime/state/visual-parts.js";
 import { PAGE_OUTPUT_SCOPE } from "/runtime/state/page-source.js";
 import { readWidgetOutput } from "/runtime/state/widget-output.js";
 import { failSoft } from "/runtime/lib/failure.js";
+import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { authorWrote } from "/runtime/base/ui-marks.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
@@ -3848,5 +3849,77 @@ test("rebuilding a Seat layer presents cleanly and honors holds on the rebuilt l
   } finally {
     tree.close();
     host.remove();
+  }
+});
+
+test("Seat shows soft failures from PendingTaskEvent rejections and drawn projection mismatches", async () => {
+  const MountReject = Html.component({
+    name: "MountReject",
+    props: Schema.Struct({
+      ...widgetProps,
+      value: Schema.optional(Schema.String),
+    }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) =>
+      h.div.class("child").onMount(
+        Mount.make("RejectTask", { args: { fail: Schema.Boolean } }, (el, { fail }) =>
+          Effect.sync(() => {
+            if (fail)
+              el.dispatchEvent(
+                new PendingTaskEvent(Promise.reject(new Error("task failed"))),
+              );
+            return Component.noop;
+          }),
+        )({ fail: h.props.value === "reject" }),
+      ),
+  });
+  const tag = registerWidget(`lf-soft-direct-${++tags}`, MountReject, {
+    decl: {
+      inputs: {
+        data: { source: "source", property: "value", contract: "json/v1" },
+      },
+    },
+  });
+  const src = `soft-direct-${tags}`;
+  await pushData({ [src]: "reject" });
+  const errors = [];
+  const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`, {
+    onError: (/** @type {Event} */ event) => {
+      errors.push(/** @type {ErrorEvent} */ (event).error);
+      event.stopPropagation();
+    },
+  });
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const el = mountedTree.host.querySelector(tag);
+    assert.ok(el);
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.match(el.querySelector(".lf-error")?.textContent ?? "", /task failed/);
+
+    // Valid data clears the PendingTaskEvent soft failure, then a mismatched `drawn`
+    // payload fails soft directly and reports an `error` event.
+    await pushData({ [src]: "ok" });
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(el.hasAttribute("data-lf-failed"), false);
+    assert.equal(el.hasAttribute("data-lf-rendered"), true);
+
+    el.dispatchEvent(
+      new CustomEvent("drawn", { bubbles: true, detail: { value: "unexpected" } }),
+    );
+    await settled();
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.match(
+      el.querySelector(".lf-error")?.textContent ?? "",
+      /drew a value Leaf did not set/,
+    );
+    assert.equal(errors.length, 1);
+  } finally {
+    mountedTree.close();
   }
 });

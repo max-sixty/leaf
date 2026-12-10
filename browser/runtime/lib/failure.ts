@@ -32,7 +32,7 @@ export const failureMessage = (tag: string, err: unknown) =>
   `<${tag}> failed: ${describeFailure(err)}`;
 
 /** Plain failure data for `el`, shared by declarative hosts and fallback DOM boxes. */
-const failureDetails = (
+export const failureDetails = (
   el: Element,
   err: unknown,
   source?: string,

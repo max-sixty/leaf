@@ -33,7 +33,6 @@ import {
   Queue,
   Schema,
   Stream,
-  Subscription,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -48,7 +47,12 @@ import { focused, getLastLocation, heldByLabel } from "../dom/focus.js";
 import { holdFocus } from "../dom/focus-holds.js";
 import { deepFocus } from "../dom/focus-targets.js";
 import { contents, strictRef } from "../lib/effect-helpers.js";
-import { failSoft, placesFailure, reportFailure, showFailure } from "../lib/failure.js";
+import {
+  failureDetails,
+  placesFailure,
+  reportFailure,
+  showFailure,
+} from "../lib/failure.js";
 import { PENDING_TASK, type PendingTaskEvent } from "../lib/pending-task.js";
 import { layoutChanged } from "../lib/widget-events.js";
 import {
@@ -429,6 +433,11 @@ const SeatKeptFamily = UiAtom.family(
   { name: "leaf/SeatKept" },
 );
 
+const seatOpenHoldsAtom = Atom.family((_identity: WidgetIdentity) => Atom.make(0));
+const SeatOpenHolds = UiAtom.family(seatOpenHoldsAtom, {
+  name: "leaf/SeatOpenHolds",
+});
+
 // ---------- Tree-level flush focus hook ----------
 
 type HeldSeatFocus = Readonly<{
@@ -565,14 +574,12 @@ type SeatHostService = {
     complete: PromiseLike<unknown>,
     onReject?: (reason: unknown) => void,
   ) => void;
-  readonly watchOpenHolds: (onChange: (count: number) => void) => () => void;
 };
 
 class SeatHost extends Context.Service<SeatHost, SeatHostService>()("leaf/SeatHost") {}
 
 class SettleBox extends Command.Service<SettleBox>()("leaf/SeatSettle", {
   args: {},
-  success: Schema.Number,
   mode: "switch",
 }) {}
 
@@ -588,8 +595,10 @@ class ProjectDrawn extends Command.Service<ProjectDrawn>()("leaf/SeatProjectDraw
 const makeSeatLayer = (identity: WidgetIdentity) => {
   let bound: SeatBinding | null = null;
   let disposed = false;
-  let holdsListener: ((count: number) => void) | null = null;
   const holds = new Set<PromiseLike<unknown>>();
+  const openHoldsAtom = seatOpenHoldsAtom(identity);
+  const syncOpenHolds = () =>
+    Atom.batch(() => documentRuntime.registry.set(openHoldsAtom, holds.size));
 
   const trackHold = (
     complete: PromiseLike<unknown>,
@@ -598,12 +607,12 @@ const makeSeatLayer = (identity: WidgetIdentity) => {
     if (disposed || holds.has(complete)) return;
     holds.add(complete);
     bound?.syncHolds();
-    holdsListener?.(holds.size);
+    syncOpenHolds();
     const finish = (failed?: { readonly reason: unknown }) => {
       if (!holds.delete(complete)) return;
       if (failed && !disposed) onReject?.(failed.reason);
       if (!disposed) {
-        holdsListener?.(holds.size);
+        syncOpenHolds();
         bound?.syncHolds();
       }
     };
@@ -622,17 +631,10 @@ const makeSeatLayer = (identity: WidgetIdentity) => {
           bound = null;
           disposed = true;
           holds.clear();
-          holdsListener = null;
         }
       };
     },
     trackHold,
-    watchOpenHolds: (onChange) => {
-      holdsListener = onChange;
-      return () => {
-        if (holdsListener === onChange) holdsListener = null;
-      };
-    },
   };
 
   return Layer.mergeAll(
@@ -641,9 +643,10 @@ const makeSeatLayer = (identity: WidgetIdentity) => {
     Layer.succeed(PresentationHost, ({ complete }: { complete: unknown }) =>
       Effect.sync(() => trackHold(complete as PromiseLike<unknown>)),
     ),
-    // Settle after the current draw and child subscription startup (`HoldPresentation`)
-    // have finished so the returned count reflects every open hold.
-    SettleBox.toLayer(() => Effect.promise(() => afterDraw(() => holds.size))),
+    // Effect UI's `Renderer.onFlush` skips the initial flush that started its Mount and
+    // ordinary Commands do not guarantee waiting for child Mounts or Subscriptions, so
+    // `SettleBox` uses `afterDraw` to settle once the mount flush finishes.
+    SettleBox.toLayer(() => Effect.promise(() => afterDraw(() => {}))),
     PublishOutputs.toLayer(({ reports }) =>
       Effect.sync(() => {
         bound?.publishOutputs(reports);
@@ -691,13 +694,13 @@ const SoftFailureRecord = Schema.NullOr(
 
 const SeatMsg = UiSchema.TaggedEnum({
   BoxMounted: {},
-  BoxSettled: { openHolds: Schema.Number },
+  BoxSettled: {},
   BoxFailed: { cause: Schema.Any },
   ExternalChanged: {
     waitingData: Schema.Boolean,
     hasInputError: Schema.Boolean,
   },
-  HoldsChanged: { openHolds: Schema.Number },
+  HoldsCleared: {},
   Drawn: { detail: Schema.Any },
   SoftFailed: { message: Schema.String, source: Schema.String },
   Replay: {},
@@ -872,7 +875,8 @@ const SeatHostMount = Mount.makeStream(
           if (disposed) return;
           const startedExt = currentExt;
           seatHost.trackHold(complete, (reason) => {
-            if (startedExt === currentExt) showFailure(activeHost, reason);
+            if (startedExt === currentExt)
+              emit(SeatMsg.SoftFailed(failureDetails(activeHost, reason)));
             reportPresentationError(reason);
           });
         };
@@ -917,7 +921,10 @@ const SeatHostMount = Mount.makeStream(
           try {
             projectDrawn(activeHost, detail, currentExt.boundInputs, sentPrimitives);
           } catch (error) {
-            if (!disposed) failSoft(activeHost, error);
+            if (!disposed) {
+              emit(SeatMsg.SoftFailed(failureDetails(activeHost, error)));
+              reportFailure(activeHost, error);
+            }
           }
         };
 
@@ -1170,6 +1177,11 @@ const SeatRoot = Html.component({
         replay: model.replay,
       }),
     },
+    openHolds: {
+      provider: SeatOpenHolds,
+      select: (_model, props) => seatIdentity(props.node, props.drawing),
+      onChange: (openHolds) => (openHolds === 0 ? SeatMsg.HoldsCleared() : undefined),
+    },
   },
 }).make({
   init: () => ({
@@ -1179,35 +1191,19 @@ const SeatRoot = Html.component({
     softFailure: null,
     replay: 0,
   }),
-  subscriptions: () => [
-    Subscription.make("leaf/SeatHolds", [], () =>
-      Stream.callback<typeof SeatMsg.Type, never, SeatHost>((queue) =>
-        Effect.gen(function* () {
-          const seatHost = yield* SeatHost;
-          const stop = seatHost.watchOpenHolds((openHolds) => {
-            Queue.offerUnsafe(queue, SeatMsg.HoldsChanged({ openHolds }));
-          });
-          yield* Effect.addFinalizer(() => Effect.sync(stop));
-        }),
-      ),
-    ),
-  ],
   update: {
     BoxMounted: ($) =>
       $.evolve({
         box: () => "mounting" as const,
         failureCause: () => null,
-      }).run(
-        SettleBox.make({}).pipe(
-          Command.map((openHolds) => SeatMsg.BoxSettled({ openHolds })),
-        ),
-      ),
-    BoxSettled: ($, { openHolds }) => {
+      }).run(SettleBox.make({}).pipe(Command.as(SeatMsg.BoxSettled()))),
+    BoxSettled: ($) => {
       if ($.model.box !== "mounting") return $;
       const ext = $.reads.external;
       // A standing soft failure shows as `failed` (`seatStatus`) without unsetting
       // `rendered`, so the box its news replaces is styled from its first frame.
-      const canRender = !ext.waitingData && ext.inputError === null && openHolds === 0;
+      const canRender =
+        !ext.waitingData && ext.inputError === null && $.reads.openHolds === 0;
       return $.evolve({
         box: () => "settled" as const,
         rendered: (was) => was || canRender,
@@ -1235,8 +1231,8 @@ const SeatRoot = Html.component({
       }
       return $.model.softFailure ? $.evolve({ softFailure: () => null }) : $;
     },
-    HoldsChanged: ($, { openHolds }) => {
-      if ($.model.rendered || $.model.box !== "settled" || openHolds > 0) return $;
+    HoldsCleared: ($) => {
+      if ($.model.rendered || $.model.box !== "settled") return $;
       const ext = $.reads.external;
       if (ext.waitingData || ext.inputError !== null) return $;
       return $.evolve({ rendered: () => true });

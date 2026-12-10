@@ -4,18 +4,19 @@
    Importing this module is inert. leaf.js supplies the initial document snapshot and
    optional dynamically imported annotation overlay once, mounts the application before
    widget upgrade, and runs DOM attachment, owner mounts, and startup. Runtime owners
-   and the public widget facade reach the mounted application through host/mounted.js.
+   and the public widget facade reach the mounted application through Effect services in
+   host/app-services.js.
 
    TODO(2026-12-06): Consolidate `mountChrome` roots and chrome custom elements
    (`LeafText`) into one chrome root, and retire
    `AtomRead`, `state/kept.ts`, `documentStage`, `dom/focus.ts`, `dom/keyboard/`,
    and `records/thread/anchor-placement.ts`'s settle-on-read. */
-import { documentRuntime } from "./base/effect-runtime.js";
+import { Layer } from "/vendor/effect-ui.js";
+import { DefectReporter } from "./base/effect-runtime.js";
 import { createStateAtom, readAtom, type AtomRead } from "./base/state-atom.js";
 import { annotationMode, offlineInteractive, runtimeAtoms } from "./state/context.js";
 import {
   applicationState,
-  setPresentationFailureReporter,
   presentDocument,
   documentStage,
 } from "./state/semantic-state.js";
@@ -26,11 +27,20 @@ import { readObligations } from "./records/obligations/place.js";
 import { createObligationView } from "./records/obligations/view.js";
 import { watchPendingTraffic } from "./transport/traffic.js";
 import { createCommandDispatch } from "./records/pending/dispatch.js";
-import { setMounted } from "./host/mounted.js";
+import {
+  CommandDispatch,
+  MarginLayout,
+  PageNavigation,
+  ThreadActions,
+  WidgetProjection,
+  type ActiveComposition,
+  type PageThreadsReading,
+  type RegionThreadsReading,
+} from "./host/app-services.js";
 import { createDelivery, deliverBookkeeping } from "./host/delivery.js";
 import { createStateApplication } from "./host/state-application.js";
 import { createStateFeed } from "./host/state-feed.js";
-import { createSinceSeen } from "./host/since-seen.js";
+import { sinceSeenLayer } from "./host/since-seen.js";
 import { alike } from "./records/drafts.js";
 import { createWritingResume } from "./records/draft-resume.js";
 import { createProjectionPresentation } from "./records/projection/presentation.js";
@@ -143,11 +153,6 @@ function createApplication({
 }: ApplicationBootOptions) {
   const overlaySelected = annotationMode === "overlay";
   const commandDispatch = createCommandDispatch();
-  // A renderer's rejection reaches the coordinator after a paint may have reported it.
-  setPresentationFailureReporter(reportCarried);
-  documentRuntime.setDefectReporter((error, label) =>
-    reportCarried(error, label ?? "runtime fiber failed"),
-  );
   const { ledger, post } = commandDispatch;
   watchPendingTraffic(applicationState.select((root) => root.effective.sending));
   // The gestures this tab has sent that the log hasn't answered, and whether any
@@ -203,7 +208,7 @@ function createApplication({
   };
 
   createProjectionPresentation();
-  createDataProjection({ invalidateDom });
+  const { projectMarked } = createDataProjection({ invalidateDom });
 
   const presentThread = () => threadPresenter.present();
   // A paint a caller waits for before it places a thread, or one for a change no state
@@ -412,7 +417,7 @@ function createApplication({
   // The revision a visible tab showed, sent as the user leaves; the event door keeps a
   // send alive past its document (transport/layer-client.js, `postEvent`). Nothing draws it ahead
   // of the answer.
-  createSinceSeen({
+  const background = sinceSeenLayer({
     markSeen: (revision) =>
       deliverBookkeeping({ kind: "seen", revision }, receiveState),
   });
@@ -732,7 +737,7 @@ function createApplication({
   const readActiveComposition = (
     get: AtomRead,
     region?: ThreadRegion,
-  ): import("./host/mounted.js").ActiveComposition | null => {
+  ): ActiveComposition | null => {
     const anchor = composingAnchor(get);
     if (!anchor) return null;
     const outlet = get(responseSurface.fabInlineOutlet);
@@ -763,28 +768,26 @@ function createApplication({
   // reading of its own.
   const pageReadings = new WeakMap<
     AtomRead,
-    { page: object; reading: import("./host/mounted.js").PageThreadsReading }
+    { page: object; reading: PageThreadsReading }
   >();
   type CachedRegionReading = {
     phase: string;
     threads: readonly unknown[];
-    reading: import("./host/mounted.js").RegionThreadsReading;
+    reading: RegionThreadsReading;
   };
   const regionReadings = new WeakMap<AtomRead, WeakMap<object, CachedRegionReading>>();
   const regionIdReadings = new WeakMap<AtomRead, Map<string, CachedRegionReading>>();
-  function readThreadsWithComposing(
-    get: AtomRead,
-  ): import("./host/mounted.js").PageThreadsReading;
+  function readThreadsWithComposing(get: AtomRead): PageThreadsReading;
   function readThreadsWithComposing(
     get: AtomRead,
     region: ThreadRegion,
-  ): import("./host/mounted.js").RegionThreadsReading;
+  ): RegionThreadsReading;
   function readThreadsWithComposing(get: AtomRead, region?: ThreadRegion) {
     if (region === undefined) {
       const page = readPlacementThreads(get);
       const cached = pageReadings.get(get);
       if (cached?.page === page) return cached.reading;
-      const reading: import("./host/mounted.js").PageThreadsReading = Object.freeze({
+      const reading: PageThreadsReading = Object.freeze({
         phase: page.phase,
         threads: page.threads,
         get composing() {
@@ -814,7 +817,7 @@ function createApplication({
           : region instanceof Element
             ? region.id
             : "";
-    const reading: import("./host/mounted.js").RegionThreadsReading = Object.freeze({
+    const reading: RegionThreadsReading = Object.freeze({
       phase: scoped.phase,
       threads: scoped.threads,
       get places() {
@@ -1061,27 +1064,43 @@ function createApplication({
       overlay?.optionsRung(get),
     );
 
-  setMounted({
-    navigateToDatum: anchorTravel.navigateToDatum,
-    openObligation,
-    nextObligation: ({ within, from = null }) => {
-      const region = elementNamed(readAtom, within, from);
-      return region ? queueWalk.nextWithin({ within: region }) : Promise.resolve(false);
-    },
-    startThread,
-    threadActions,
-    readThreads: readThreadsWithComposing,
-    composeThread,
-    registerThreadSeat,
-    dispatchWidget: commandDispatch.dispatchWidget,
-    recordWidgetAction: commandDispatch.recordWidgetAction,
-    takeBackWidgetAction: commandDispatch.takeBackWidgetAction,
-    invalidateDom,
-    flushMarginLayout: overlay?.flushLayout,
-    registerThreadPresentation: threadPresenter.registerThreadPresentation,
-  });
+  const layer = Layer.mergeAll(
+    Layer.succeed(ThreadActions, {
+      readThreads: readThreadsWithComposing,
+      composeThread,
+      registerThreadSeat,
+      registerThreadPresentation: threadPresenter.registerThreadPresentation,
+      startThread,
+      threadActions,
+    }),
+    Layer.succeed(CommandDispatch, {
+      dispatchWidget: commandDispatch.dispatchWidget,
+      recordWidgetAction: commandDispatch.recordWidgetAction,
+      takeBackWidgetAction: commandDispatch.takeBackWidgetAction,
+    }),
+    Layer.succeed(PageNavigation, {
+      navigateToDatum: anchorTravel.navigateToDatum,
+      openObligation,
+      nextObligation: ({ within, from = null }) => {
+        const region = elementNamed(readAtom, within, from);
+        return region
+          ? queueWalk.nextWithin({ within: region })
+          : Promise.resolve(false);
+      },
+    }),
+    Layer.succeed(WidgetProjection, {
+      projectMarked,
+      invalidateDom,
+    }),
+    Layer.succeed(DefectReporter, (error, label) =>
+      reportCarried(error, label || "runtime fiber failed"),
+    ),
+    ...(overlay ? [Layer.succeed(MarginLayout, overlay.flushLayout)] : []),
+  );
 
   return {
+    layer,
+    background,
     post,
     withdraw: undo.withdraw,
     overlay,

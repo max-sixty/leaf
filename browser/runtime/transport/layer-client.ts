@@ -45,8 +45,9 @@
    work. Code running inside a sample's child page reports to the child's own
    disposable log, not the page that embeds it. */
 
-import { Effect, Schema } from "/vendor/effect-ui.js";
-import { documentRuntime } from "../base/effect-runtime.js";
+import { Atom, Effect, Schema } from "/vendor/effect-ui.js";
+import { documentRuntime, subscribeIsolated } from "../base/effect-runtime.js";
+import { readAtom } from "../base/state-atom.js";
 import { whenNotTyping } from "../dom/focus.js";
 import { exceptionText } from "../lib/exception.js";
 import { countTraffic } from "./traffic.js";
@@ -453,16 +454,18 @@ function admitted(response: Response, ofThisLayer: boolean) {
 // pinned revision shares its canonical root; another page has a separate record. Tabs
 // tell each other on a channel of their release, since a tab on another release
 // reloads at its next answer.
-let sessionMode = release ? "unknown" : "active";
+const sessionModeAtom = Atom.make<"unknown" | "passive" | "active">(
+  release ? "unknown" : "active",
+).pipe(Atom.keepAlive);
+export const sessionActiveAtom = Atom.make((get) => get(sessionModeAtom) === "active");
 const sessionChannel =
   release && !document.documentElement.lfSample
     ? new window.BroadcastChannel(`leaf-session:${release}:${pageUrl("")}`)
     : null;
 
 function activateSession(broadcast: boolean) {
-  const activated = sessionMode !== "active";
-  sessionMode = "active";
-  if (activated) document.dispatchEvent(new Event("lf-session-active"));
+  const activated = readAtom(sessionModeAtom) !== "active";
+  documentRuntime.registry.set(sessionModeAtom, "active");
   if (broadcast && activated) sessionChannel?.postMessage({ active: true });
 }
 
@@ -484,13 +487,18 @@ function observeSession(response: Response) {
     runtime.sessionReference = reference;
   const mode = response.headers.get("Leaf-Session");
   if (mode === "active") activateSession(true);
-  else if (mode === "passive" && sessionMode !== "active") sessionMode = "passive";
+  else if (mode === "passive" && readAtom(sessionModeAtom) !== "active")
+    documentRuntime.registry.set(sessionModeAtom, "passive");
   if (mode !== null)
     agentStopped =
       mode === "passive" || response.headers.get("Leaf-State-Source") === "durable";
 }
 
-export const sessionIsActive = () => sessionMode === "active";
+export const sessionIsActive = () => readAtom(sessionActiveAtom);
+export const onSessionActive = (listener: () => void) =>
+  subscribeIsolated(sessionActiveAtom, (active) => {
+    if (active) listener();
+  });
 export const writeLaunchesAgent = () => agentStopped;
 
 // The server answers a request without this page's key with 401 and nothing else does,

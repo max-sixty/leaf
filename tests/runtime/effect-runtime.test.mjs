@@ -7,6 +7,7 @@ import {
   Effect,
   Exit,
   Html,
+  Layer,
   Schema,
   Scope,
   Subscription,
@@ -14,8 +15,9 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   createDocumentRuntime,
+  DefectReporter,
   documentRuntime,
-  documentRuntimeFor,
+  subscribeIsolated,
 } from "/runtime/base/effect-runtime.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import {
@@ -25,7 +27,11 @@ import {
 } from "/runtime/base/page-controls.js";
 import { createFloatingPanel } from "/runtime/panel/floating-panel.js";
 import { statusEntryAtom } from "/runtime/panel/page-status.js";
-import { mountChrome, mountRoot } from "/runtime/readings/effect-root.js";
+import {
+  mountChrome,
+  mountRoot,
+  provideDocumentLayer,
+} from "/runtime/readings/effect-root.js";
 import {
   EMPTY_PAGE_SEARCH,
   PageSearch,
@@ -42,9 +48,11 @@ import {
 } from "/runtime/state/semantic-state.js";
 
 test("createDocumentRuntime starts fibers synchronously, routes defects centrally, and cancels all fibers on close", async () => {
-  const runtime = createDocumentRuntime();
   const defects = [];
-  runtime.setDefectReporter((error, label) => defects.push({ error, label }));
+  const runtime = createDocumentRuntime();
+  runtime.provideLayer(
+    Layer.succeed(DefectReporter, (error, label) => defects.push({ error, label })),
+  );
 
   const order = [];
   let aborted = false;
@@ -133,9 +141,11 @@ test("createDocumentRuntime starts fibers synchronously, routes defects centrall
 });
 
 test("createDocumentRuntime.makeHandle starts synchronously, uses async scheduler, routes defects, and interrupts on close", async () => {
-  const runtime = createDocumentRuntime();
   const defects = [];
-  runtime.setDefectReporter((error, label) => defects.push({ error, label }));
+  const runtime = createDocumentRuntime();
+  runtime.provideLayer(
+    Layer.succeed(DefectReporter, (error, label) => defects.push({ error, label })),
+  );
 
   const handle = runtime.makeHandle("slot");
   const order = [];
@@ -190,11 +200,82 @@ test("createDocumentRuntime.makeHandle starts synchronously, uses async schedule
   assert.equal(defects.length, 1);
 });
 
+test("createDocumentRuntime.launch builds synchronously, observes runner fibers via DefectReporter, and finalizes on close", () => {
+  const defects = [];
+  const runtime = createDocumentRuntime();
+  runtime.provideLayer(
+    Layer.succeed(DefectReporter, (error, label) => defects.push({ error, label })),
+  );
+  let finalized = false;
+  let started = false;
+  let trigger = () => {};
+  const boom = new Error("launched defect");
+
+  runtime.launch(
+    Layer.effectDiscard(
+      Effect.gen(function* () {
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            started = true;
+          }),
+          () =>
+            Effect.sync(() => {
+              finalized = true;
+            }),
+        );
+        const loop = yield* runtime.runner("launched loop");
+        trigger = () => loop.run(Effect.die(boom));
+      }),
+    ),
+    "launched service",
+  );
+  assert.equal(started, true);
+  trigger();
+  assert.deepEqual(defects, [{ error: boom, label: "launched loop" }]);
+  runtime.close();
+  assert.equal(finalized, true);
+});
+
+test("subscribeIsolated invokes DefectReporter on throwing subscribers without escaping set or starving siblings", () => {
+  const defects = [];
+  const restore = provideDocumentLayer(
+    document,
+    Layer.succeed(DefectReporter, (error, label) => defects.push({ error, label })),
+  );
+  const atom = Atom.make(1).pipe(Atom.keepAlive);
+  const seen = [];
+  const boom = new Error("subscriber threw");
+  let initialCalls = 0;
+  const stopBad = subscribeIsolated(
+    atom,
+    () => {
+      initialCalls += 1;
+      throw boom;
+    },
+    { immediate: true },
+  );
+  const stopGood = subscribeIsolated(atom, (value) => seen.push(value));
+  try {
+    assert.equal(initialCalls, 1);
+    documentRuntime.registry.set(atom, 2);
+    assert.deepEqual(seen, [2]);
+    assert.deepEqual(defects, [
+      { error: boom, label: "Atom subscriber failed" },
+      { error: boom, label: "Atom subscriber failed" },
+    ]);
+  } finally {
+    stopBad();
+    stopGood();
+    restore();
+  }
+});
+
 test("an Effect UI instance that fails reaches the document's defect reporter, which a blank child would otherwise hide", async (t) => {
   const doc = document.implementation.createHTMLDocument("failing");
   const defects = [];
-  documentRuntimeFor(doc).setDefectReporter((error, label) =>
-    defects.push({ error, label }),
+  provideDocumentLayer(
+    doc,
+    Layer.succeed(DefectReporter, (error, label) => defects.push({ error, label })),
   );
   const thrown = new Error("the subscription called what isn't there");
   const Broken = Html.component({

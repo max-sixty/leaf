@@ -205,8 +205,8 @@ def test_primary_arrival_records_a_return_place_only_when_travelling(
     assert page.evaluate(
         """async ({travel, primary}) => {
           const api = await window.__lfThreadsApi();
-          const {mounted, readAtom} = await window.__lfCheckApi();
-          const {open: openThread} = mounted().threadActions;
+          const { getService, ThreadActions, readAtom } = await window.__lfCheckApi();
+          const {open: openThread} = getService(ThreadActions).threadActions;
           const thread = api.readThreads(readAtom).threads.find(thread => thread.id === (primary ? 'opening' : 'anchored'));
           window.returnTripDestination = await openThread(thread.key, {part:'reply', travel});
           return Boolean(returnTripDestination);

@@ -22,8 +22,10 @@
    lib/failure.js, `reportFailure`) does so in a microtask, so by then the logger finds
    it reported. */
 import {
+  type Atom,
   AtomRegistry,
   Cause,
+  Context,
   Effect,
   Exit,
   FiberHandle,
@@ -34,7 +36,16 @@ import {
 } from "/vendor/effect-ui.js";
 import { reportedFailure } from "../lib/failure.js";
 
-export type DefectReporter = (error: unknown, label?: string) => void;
+const defaultDefect = (error: unknown) => {
+  if (typeof reportError === "function") reportError(error);
+  else console.error(error);
+};
+
+export const DefectReporter = Context.Reference<
+  (error: unknown, label?: string) => void
+>("leaf/DefectReporter", {
+  defaultValue: () => defaultDefect,
+});
 
 export interface DocumentFiberHandle {
   run(
@@ -46,7 +57,15 @@ export interface DocumentFiberHandle {
 
 export interface DocumentRuntime {
   readonly registry: AtomRegistry.AtomRegistry;
-  readonly layer: Layer.Layer<AtomRegistry.AtomRegistry>;
+  readonly context: Context.Context<AtomRegistry.AtomRegistry>;
+  provideLayer<A>(layer: Layer.Layer<A, never, AtomRegistry.AtomRegistry>): () => void;
+  provideLayerAsync<A>(
+    layer: Layer.Layer<A, never, AtomRegistry.AtomRegistry>,
+  ): Promise<() => void>;
+  observe<A, E, R>(
+    effect: Effect.Effect<A, E, R>,
+    label?: string,
+  ): Effect.Effect<A, E, R>;
   fork(
     effect: Effect.Effect<void, never, AtomRegistry.AtomRegistry>,
     label?: string,
@@ -56,12 +75,17 @@ export interface DocumentRuntime {
     options: { label?: string; onExit: (exit: Exit.Exit<A, E>) => void },
   ): () => void;
   makeHandle(label?: string): DocumentFiberHandle;
-  setDefectReporter(report: DefectReporter): void;
+  runner(label?: string): Effect.Effect<DocumentFiberHandle, never, Scope.Scope>;
+  launch(
+    layer: Layer.Layer<never, never, AtomRegistry.AtomRegistry>,
+    label?: string,
+  ): () => void;
+  reportDefect(error: unknown, label?: string): void;
   close(): void;
 }
 
 /** Create an isolated Effect runtime with its own `AtomRegistry`, document `Scope`,
- *  and defect reporter. */
+ *  shared context, and defect reporter. */
 export function createDocumentRuntime(): DocumentRuntime {
   const registry = AtomRegistry.make();
   // Explicit async scheduler so `Effect.runSync` used to start fibers synchronously does
@@ -69,10 +93,9 @@ export function createDocumentRuntime(): DocumentRuntime {
   // microtasks) onto document-scoped fibers.
   const scheduler = new Scheduler.MixedScheduler("async");
   let scope = Scope.makeUnsafe();
-  let reportDefect: DefectReporter = (error) => {
-    if (typeof reportError === "function") reportError(error);
-    else console.error(error);
-  };
+  let context: Context.Context<AtomRegistry.AtomRegistry>;
+  const reportDefect = (error: unknown, label?: string) =>
+    Context.get(context, DefectReporter)(error, label);
   const failures = Logger.make(({ logLevel, message, cause }) => {
     if (logLevel !== "Error" && logLevel !== "Fatal") return;
     if (cause.reasons.length && Cause.hasInterruptsOnly(cause)) return;
@@ -84,13 +107,16 @@ export function createDocumentRuntime(): DocumentRuntime {
     Layer.succeed(AtomRegistry.AtomRegistry, registry),
     Logger.layer([failures], { mergeWithExisting: true }),
   );
+  context = Effect.runSync(
+    Layer.buildWithScope(layer, Scope.makeUnsafe()),
+  ) as Context.Context<AtomRegistry.AtomRegistry>;
 
-  const observe = <A, E>(
-    effect: Effect.Effect<A, E, AtomRegistry.AtomRegistry>,
+  const observe = <A, E, R>(
+    effect: Effect.Effect<A, E, R>,
     label?: string,
     onExit?: (exit: Exit.Exit<A, E>) => void,
-  ) =>
-    Effect.provideService(effect, AtomRegistry.AtomRegistry, registry).pipe(
+  ): Effect.Effect<A, E, R> =>
+    effect.pipe(
       Effect.onExit((exit) => {
         if (onExit) return Effect.sync(() => onExit(exit));
         if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause))
@@ -99,6 +125,27 @@ export function createDocumentRuntime(): DocumentRuntime {
       }),
     );
 
+  const buildLayer = <A>(extra: Layer.Layer<A, never, AtomRegistry.AtomRegistry>) =>
+    Layer.buildWithScope(
+      extra.pipe(Layer.provideMerge(Layer.succeedContext(context))),
+      Scope.makeUnsafe(),
+    );
+
+  const setContext = (next: Context.Context<never>) => {
+    const previous = context;
+    context = next as Context.Context<AtomRegistry.AtomRegistry>;
+    return () => {
+      context = previous;
+    };
+  };
+
+  const provideLayer = <A>(extra: Layer.Layer<A, never, AtomRegistry.AtomRegistry>) =>
+    setContext(Effect.runSync(buildLayer(extra)));
+
+  const provideLayerAsync = async <A>(
+    extra: Layer.Layer<A, never, AtomRegistry.AtomRegistry>,
+  ) => setContext(await Effect.runPromise(buildLayer(extra)));
+
   const fork = (<A = void, E = never>(
     effect: Effect.Effect<A, E, AtomRegistry.AtomRegistry>,
     options?: string | { label?: string; onExit?: (exit: Exit.Exit<A, E>) => void },
@@ -106,42 +153,72 @@ export function createDocumentRuntime(): DocumentRuntime {
     const label = typeof options === "string" ? options : options?.label;
     const onExit = typeof options === "string" ? undefined : options?.onExit;
     const fiber = Effect.runSync(
-      Effect.forkIn(observe(effect, label, onExit), scope, {
-        startImmediately: true,
-      }).pipe(Effect.provideService(Scheduler.Scheduler, scheduler)),
+      Effect.forkIn(
+        Effect.provideService(
+          observe(effect, label, onExit),
+          AtomRegistry.AtomRegistry,
+          registry,
+        ),
+        scope,
+        { startImmediately: true },
+      ).pipe(Effect.provideService(Scheduler.Scheduler, scheduler)),
     );
     return () => {
       fiber.interruptUnsafe();
     };
   }) as DocumentRuntime["fork"];
 
-  const makeHandle = (label?: string): DocumentFiberHandle => {
-    const handle = Effect.runSync(
-      FiberHandle.make<unknown, unknown>().pipe(Scope.provide(scope)),
+  const scopedHandle = (
+    handle: FiberHandle.FiberHandle<unknown, unknown>,
+    label?: string,
+  ): Effect.Effect<DocumentFiberHandle> =>
+    FiberHandle.runtime(handle)<never>().pipe(
+      Effect.provideService(Scheduler.Scheduler, scheduler),
+      Effect.map((run) => ({
+        run(effect, options) {
+          run(
+            Effect.provideService(
+              observe(effect, label),
+              AtomRegistry.AtomRegistry,
+              registry,
+            ),
+            options,
+          );
+        },
+        clear() {
+          Effect.runFork(FiberHandle.clear(handle));
+        },
+      })),
     );
-    const run = Effect.runSync(
-      FiberHandle.runtime(handle)<never>().pipe(
-        Effect.provideService(Scheduler.Scheduler, scheduler),
-      ),
+
+  const runner = (
+    label?: string,
+  ): Effect.Effect<DocumentFiberHandle, never, Scope.Scope> =>
+    FiberHandle.make<unknown, unknown>().pipe(
+      Effect.andThen((handle) => scopedHandle(handle, label)),
     );
-    return {
-      run(effect, options) {
-        run(observe(effect, label), options);
-      },
-      clear() {
-        Effect.runFork(FiberHandle.clear(handle));
-      },
-    };
-  };
+
+  const makeHandle = (label?: string): DocumentFiberHandle =>
+    Effect.runSync(runner(label).pipe(Scope.provide(scope)));
+
+  const launch = (
+    background: Layer.Layer<never, never, AtomRegistry.AtomRegistry>,
+    label?: string,
+  ) => fork(Layer.launch(background), label);
 
   return {
     registry,
-    layer,
+    get context() {
+      return context;
+    },
+    provideLayer,
+    provideLayerAsync,
+    observe,
     fork,
     makeHandle,
-    setDefectReporter(report) {
-      reportDefect = report;
-    },
+    runner,
+    launch,
+    reportDefect,
     close() {
       const closing = scope;
       scope = Scope.makeUnsafe();
@@ -165,3 +242,24 @@ export function documentRuntimeFor(doc: Document): DocumentRuntime {
 
 /** The current page document's shared Effect runtime. */
 export const documentRuntime: DocumentRuntime = documentRuntimeFor(document);
+
+/** Subscribe to `documentRuntime`'s shared Effect `Atom`, routing any throwing listener
+ *  to `documentRuntime.reportDefect` so one failing reader neither reaches the caller's
+ *  `set` nor blocks sibling subscribers. */
+export function subscribeIsolated<A>(
+  atom: Atom.Atom<A>,
+  listener: (value: A) => void,
+  options?: { readonly immediate?: boolean },
+): () => void {
+  return documentRuntime.registry.subscribe(
+    atom,
+    (value) => {
+      try {
+        listener(value);
+      } catch (error) {
+        documentRuntime.reportDefect(error, "Atom subscriber failed");
+      }
+    },
+    options,
+  );
+}

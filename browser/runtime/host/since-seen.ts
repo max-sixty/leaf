@@ -54,15 +54,15 @@
    Only the page itself takes part: a sample or other framed page is part of the page
    around it, and a reader of a hosted copy, who has no private page until they act
    (transport/layer-client.js), neither records nor is told. */
-import { Atom, Effect } from "/vendor/effect-ui.js";
-import { documentRuntime } from "../base/effect-runtime.js";
-import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
+import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
+import { documentRuntime, subscribeIsolated } from "../base/effect-runtime.js";
+import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { LIVE_ROOT, runtimeAtoms } from "../state/context.js";
 import {
-  onReadingInterrupted,
+  readingContinuousAtom,
   readingIsContinuous,
 } from "../base/reading-continuity.js";
-import { sessionIsActive } from "../transport/layer-client.js";
+import { sessionActiveAtom, sessionIsActive } from "../transport/layer-client.js";
 import { whenDocumentPresented } from "../state/semantic-state.js";
 import { tabStore } from "../state/tab-store.js";
 import { notice } from "../transport/notifications.js";
@@ -88,138 +88,165 @@ const seenContextAtom = Atom.make((get) => ({
   active: get(runtimeAtoms.active),
   seen: get(runtimeAtoms.seen),
   versions: get(runtimeAtoms.versions),
+  sessionActive: get(sessionActiveAtom),
+  continuous: get(readingContinuousAtom),
 }));
 
-export function createSinceSeen({
+const readHandoff = (): Seen | null => {
+  try {
+    return JSON.parse(tabStore.get(HANDOFF_KEY) || "null");
+  } catch {
+    return null;
+  }
+};
+
+export const sinceSeenLayer = ({
   markSeen,
 }: {
   markSeen: (revision: number) => unknown;
-}) {
-  // A load or a return the user hasn't yet been told about.
-  let arriving = true;
-  // The newest live revision this tab showed the user, or the one a reload handed over.
-  let shown: Seen | null = null;
-  try {
-    shown = JSON.parse(tabStore.get(HANDOFF_KEY) || "null");
-  } catch {
-    shown = null;
-  }
-  tabStore.set(HANDOFF_KEY, null);
-  // The newest revision this tab has posted, so a blur and the hide after it send once.
-  let posted = 0;
-  // Counts arrivals, so a notice stands only until the next arrival
-  // (transport/notifications.js, `stands`). `tellHandle` aborts any prior count in flight.
-  const arrival = createStateAtom(0);
-  const tellHandle = documentRuntime.makeHandle("since-seen count");
+}) =>
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const tellHandle = yield* documentRuntime.runner("since-seen count");
+      const blurHandle = yield* documentRuntime.runner("since-seen blur");
 
-  const takesPart = (hasState: boolean) =>
-    window === window.top && LIVE_ROOT && sessionIsActive() && hasState;
-  const attended = () =>
-    document.visibilityState === "visible" &&
-    document.hasFocus() &&
-    readingIsContinuous();
-  const newestSeen = (seen: Seen | null) =>
-    !shown || (seen && seen.revision >= shown.revision) ? seen : shown;
-  const versionAt = (seen: { revision: number } | null, versions: readonly Version[]) =>
-    seen
-      ? (versions.findLast((entry) => entry.revision <= seen.revision) ?? null)
-      : null;
-  // The notice of what changed since `since`, said once the count of the revision
-  // being read is in, and only while no later arrival has come, nothing is marked
-  // meanwhile and the page still holds changes since that version.
-  function tell(since: Version, mine: number) {
-    const holds = (get: AtomRead) =>
-      mine === get(arrival.atom) &&
-      !get(selectedBaseAtom) &&
-      comparableAt(since.revision, get(runtimeAtoms.revision));
-    tellHandle.run(
-      Effect.gen(function* () {
-        yield* Effect.promise(() => whenDocumentPresented());
-        if (!holds(readAtom)) return;
-        const n = yield* changesSince(revisionBase(since));
-        if (n && holds(readAtom))
-          notice(`${counted(n, "change")} since v${since.version}`, {
-            background: true,
-            stands: holds,
-            press: {
-              action: "show-changes",
-              // Versions' Compare key, `g V v`, which compares the version Versions opens
-              // at, this one. While Versions stands, its `v` compares whichever version
-              // the user is on, so the press names no command and shows no keys there.
-              get command() {
-                return versionsShown(readAtom)
-                  ? null
-                  : "panel.floating.versions.compare";
-              },
-              run: () => showComparison(revisionBase(since)),
-              stands: holds,
+      // A load or a return the user hasn't yet been told about.
+      let arriving = true;
+      // The newest live revision this tab showed the user, or the one a reload handed over.
+      let shown = readHandoff();
+      tabStore.set(HANDOFF_KEY, null);
+      // The newest revision this tab has posted, so a blur and the hide after it send once.
+      let posted = 0;
+      // Counts arrivals, so a notice stands only until the next arrival
+      // (transport/notifications.js, `stands`). `tellHandle` aborts any prior count in flight.
+      const arrival = Atom.make(0).pipe(Atom.keepAlive);
+
+      const takesPart = (hasState: boolean) =>
+        window === window.top && LIVE_ROOT && sessionIsActive() && hasState;
+      const attended = () =>
+        document.visibilityState === "visible" &&
+        document.hasFocus() &&
+        readingIsContinuous();
+      const newestSeen = (seen: Seen | null) =>
+        !shown || (seen && seen.revision >= shown.revision) ? seen : shown;
+      const versionAt = (
+        seen: { revision: number } | null,
+        versions: readonly Version[],
+      ) =>
+        seen
+          ? (versions.findLast((entry) => entry.revision <= seen.revision) ?? null)
+          : null;
+      // The notice of what changed since `since`, said once the count of the revision
+      // being read is in, and only while no later arrival has come, nothing is marked
+      // meanwhile and the page still holds changes since that version.
+      function tell(since: Version, mine: number) {
+        const holds = (get: AtomRead) =>
+          mine === get(arrival) &&
+          !get(selectedBaseAtom) &&
+          comparableAt(since.revision, get(runtimeAtoms.revision));
+        tellHandle.run(
+          Effect.gen(function* () {
+            yield* Effect.promise(() => whenDocumentPresented());
+            if (!holds(readAtom)) return;
+            const n = yield* changesSince(revisionBase(since));
+            if (n && holds(readAtom))
+              notice(`${counted(n, "change")} since v${since.version}`, {
+                background: true,
+                stands: holds,
+                press: {
+                  action: "show-changes",
+                  // Versions' Compare key, `g V v`, which compares the version Versions opens
+                  // at, this one. While Versions stands, its `v` compares whichever version
+                  // the user is on, so the press names no command and shows no keys there.
+                  get command() {
+                    return versionsShown(readAtom)
+                      ? null
+                      : "panel.floating.versions.compare";
+                  },
+                  run: () => showComparison(revisionBase(since)),
+                  stands: holds,
+                },
+              });
+          }).pipe(Effect.ignore),
+        );
+      }
+
+      function present() {
+        const { hasState, current, active, seen, versions } =
+          registry.get(seenContextAtom);
+        const showsActive = active !== null && current === active.revision;
+        if (!takesPart(hasState) || current === null || !showsActive || !attended())
+          return;
+        if (arriving) {
+          arriving = false;
+          const mine = registry.get(arrival) + 1;
+          registry.set(arrival, mine);
+          tellHandle.clear();
+          const latestSeen = newestSeen(seen);
+          const since = versionAt(latestSeen, versions);
+          sawLast(since);
+          if (
+            since &&
+            latestSeen &&
+            latestSeen.revision < current &&
+            comparableAt(since.revision, current)
+          )
+            tell(since, mine);
+        }
+        if ((shown?.revision ?? 0) < current) shown = active;
+      }
+
+      function leave() {
+        arriving = true;
+        const { hasState, seen } = registry.get(seenContextAtom);
+        if (!shown || !takesPart(hasState)) return;
+        tabStore.set(HANDOFF_KEY, JSON.stringify(shown));
+        if (shown.revision > Math.max(seen?.revision ?? 0, posted)) {
+          posted = shown.revision;
+          markSeen(shown.revision);
+        }
+      }
+
+      // Focus moving into a frame of this page blurs the window but keeps the user here,
+      // which `hasFocus` answers once the move is done.
+      const onBlur = () =>
+        blurHandle.run(
+          Effect.yieldNow.pipe(
+            Effect.andThen(
+              Effect.sync(() => {
+                if (!document.hasFocus()) leave();
+              }),
+            ),
+          ),
+        );
+      const onVisibilityChange = () => {
+        if (document.visibilityState === "hidden") leave();
+      };
+
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          addEventListener("focus", present);
+          addEventListener("blur", onBlur);
+          document.addEventListener("visibilitychange", onVisibilityChange);
+          addEventListener("pagehide", leave);
+          return subscribeIsolated(
+            seenContextAtom,
+            (ctx) => {
+              if (!ctx.continuous) arriving = true;
+              present();
             },
-          });
-      }).pipe(Effect.ignore),
-    );
-  }
-
-  function present() {
-    const { hasState, current, active, seen, versions } = readAtom(seenContextAtom);
-    const showsActive = active !== null && current === active.revision;
-    if (!takesPart(hasState) || current === null || !showsActive || !attended()) return;
-    if (arriving) {
-      arriving = false;
-      const mine = arrival.peek() + 1;
-      arrival.set(mine);
-      tellHandle.clear();
-      const latestSeen = newestSeen(seen);
-      const since = versionAt(latestSeen, versions);
-      sawLast(since);
-      if (
-        since &&
-        latestSeen &&
-        latestSeen.revision < current &&
-        comparableAt(since.revision, current)
-      )
-        tell(since, mine);
-    }
-    if ((shown?.revision ?? 0) < current) shown = active;
-  }
-
-  function leave() {
-    arriving = true;
-    const { hasState, seen } = readAtom(seenContextAtom);
-    if (!shown || !takesPart(hasState)) return;
-    tabStore.set(HANDOFF_KEY, JSON.stringify(shown));
-    if (shown.revision > Math.max(seen?.revision ?? 0, posted)) {
-      posted = shown.revision;
-      markSeen(shown.revision);
-    }
-  }
-
-  onReadingInterrupted(() => {
-    arriving = true;
-  });
-  // Continuity, session activation, and focus return on document and window events
-  // rather than atoms; the state's readers are atoms, which the subscription follows.
-  document.addEventListener("lf-reading-continuity", present);
-  document.addEventListener("lf-session-active", present);
-  addEventListener("focus", present);
-  // Focus moving into a frame of this page blurs the window but keeps the user here,
-  // which `hasFocus` answers once the move is done.
-  addEventListener("blur", () =>
-    documentRuntime.fork(
-      Effect.yieldNow.pipe(
-        Effect.andThen(
+            { immediate: true },
+          );
+        }),
+        (unsubscribe) =>
           Effect.sync(() => {
-            if (!document.hasFocus()) leave();
+            unsubscribe();
+            window.removeEventListener("focus", present);
+            window.removeEventListener("blur", onBlur);
+            document.removeEventListener("visibilitychange", onVisibilityChange);
+            window.removeEventListener("pagehide", leave);
           }),
-        ),
-      ),
-      "since-seen blur",
-    ),
+      );
+    }),
   );
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") leave();
-  });
-  addEventListener("pagehide", leave);
-  documentRuntime.registry.subscribe(seenContextAtom, () => present(), {
-    immediate: true,
-  });
-}

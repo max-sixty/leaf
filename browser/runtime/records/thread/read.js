@@ -42,7 +42,7 @@ import {                createStateAtom, readAtom } from "../../base/state-atom.
 import { layoutWindow, presented, seenRect, watchRoom } from "../../dom/geometry.js";
 import { intersect, hasArea } from "../../lib/rect.js";
 import { recordInteraction } from "../../transport/interaction-log.js";
-import { sessionIsActive } from "../../transport/layer-client.js";
+import { onSessionActive, sessionIsActive } from "../../transport/layer-client.js";
 import { reachAtom, whenDocumentPresented } from "../../state/semantic-state.js";
 import { moved } from "../../state/thread/model.js";
 import { threadCollectionAtom,                       } from "./state.js";
@@ -380,7 +380,7 @@ export function createReadTracking({
     });
     addEventListener("blur", resetExposure);
     addEventListener("load", scheduleScan, true);
-    document.addEventListener("lf-session-active", scheduleScan);
+    frameWatches.push(onSessionActive(scheduleScan));
     frameWatches.push(
       onFrameVisibility((visibility) => {
         if (!visibility || visibility.visible) scheduleScan();

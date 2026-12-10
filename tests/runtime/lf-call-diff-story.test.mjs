@@ -13,11 +13,8 @@ import "./boot.mjs";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "/runtime/readings/effect-root.js";
 import { watchNativeContent } from "/runtime/records/native-content.js";
-import { createDataProjection } from "/runtime/records/projection/data.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { CallDiff, CallDiffMessage } from "../../packages/diff/widgets/lf-call-diff.js";
-
-createDataProjection({ invalidateDom: () => {} });
 
 /** @param {string} label @param {number} line */
 const root = (label, line) => ({

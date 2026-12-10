@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Effect } from "/vendor/effect-ui.js";
-import { createDocumentRuntime } from "../../browser/runtime/base/effect-runtime.js";
+import { Effect, Layer } from "/vendor/effect-ui.js";
+import {
+  createDocumentRuntime,
+  DefectReporter,
+} from "../../browser/runtime/base/effect-runtime.js";
 import {
   createPresentationCoordinator,
   createDocumentPass,
@@ -862,9 +865,9 @@ test("an async stage commits its synchronous stretch before downstream stages ru
 test("superseding or disconnecting an Effect-backed stage interrupts its fiber cleanly", async () => {
   const { coordinator, failures } = setup();
   const publication = coordinator.begin();
-  const runtime = createDocumentRuntime();
   const defects = [];
-  runtime.setDefectReporter((error) => defects.push(error));
+  const runtime = createDocumentRuntime();
+  runtime.provideLayer(Layer.succeed(DefectReporter, (error) => defects.push(error)));
   const pipeline = createDocumentPass({
     stages: ["thread"],
     bindJob: (callback) => callback,
@@ -927,9 +930,9 @@ test("superseding or disconnecting an Effect-backed stage interrupts its fiber c
 test("an Effect-backed stage failure routes once to the coordinator without withholding downstream stages", async () => {
   const { coordinator, failures } = setup();
   const publication = coordinator.begin();
-  const runtime = createDocumentRuntime();
   const defects = [];
-  runtime.setDefectReporter((error) => defects.push(error));
+  const runtime = createDocumentRuntime();
+  runtime.provideLayer(Layer.succeed(DefectReporter, (error) => defects.push(error)));
   const pipeline = createDocumentPass({
     stages: ["thread", "annotations"],
     bindJob: (callback) => callback,
@@ -970,9 +973,9 @@ test("an Effect-backed stage failure routes once to the coordinator without with
 test("a finalizer throw on supersession reports once and a non-superseded interrupt leaves the region pending", async () => {
   const { coordinator, failures } = setup();
   const publication = coordinator.begin();
-  const runtime = createDocumentRuntime();
   const defects = [];
-  runtime.setDefectReporter((error) => defects.push(error));
+  const runtime = createDocumentRuntime();
+  runtime.provideLayer(Layer.succeed(DefectReporter, (error) => defects.push(error)));
   const pipeline = createDocumentPass({
     stages: ["thread"],
     bindJob: (callback) => callback,

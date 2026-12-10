@@ -323,6 +323,7 @@ def test_failed_clock_paints_do_not_starve_other_widgets_or_restart_polling(
           const clockPaint = (paint) =>
             class extends HTMLElement {
               #drawn = null;
+              #stop = null;
               #paint = () => {
                 if (this.#drawn === window.clockVersion) return;
                 this.#drawn = window.clockVersion;
@@ -330,10 +331,13 @@ def test_failed_clock_paints_do_not_starve_other_widgets_or_restart_polling(
               };
               connectedCallback() {
                 this.#paint();
-                document.addEventListener('lf-tick', this.#paint);
+                void window.__lfCheckApi().then(({ onClockTick }) => {
+                  if (this.isConnected) this.#stop = onClockTick(this.#paint);
+                });
               }
               disconnectedCallback() {
-                document.removeEventListener('lf-tick', this.#paint);
+                this.#stop?.();
+                this.#stop = null;
               }
             };
           customElements.define('lf-clock-read', clockPaint(() => {

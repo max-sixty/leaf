@@ -1336,10 +1336,13 @@ def ticked(page):
     This is independent of network reads and does not imply a state repaint.
     """
     page.evaluate(
-        """() => {
+        """async () => {
           window.__lfTicked = false;
-          document.addEventListener('lf-tick', () => { window.__lfTicked = true; },
-                                    { once: true });
+          const { onClockTick } = await window.__lfCheckApi();
+          const stop = onClockTick(() => {
+            stop();
+            window.__lfTicked = true;
+          });
         }"""
     )
     page.wait_for_function("() => window.__lfTicked")

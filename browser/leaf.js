@@ -186,6 +186,8 @@ async function boot() {
   if (!attached) provideDocumentLayer(document, seatLayer);
 
   const app = mountApplication({ initialDocument, annotationRenderer });
+  provideDocumentLayer(document, app.layer);
+  documentRuntime.launch(app.background, "since seen");
   const {
     version,
     floatingPanel,
@@ -439,16 +441,15 @@ async function boot() {
     // checks nor takes geometry on the path that gives the reader the page.
     if (!offlineInteractive)
       nextFrame(() =>
-        documentRuntime.fork(
-          Effect.yieldNow.pipe(
-            Effect.andThen(
-              Effect.tryPromise(() =>
-                import("./runtime/panel/user-view.js").then(({ observeUserView }) =>
-                  observeUserView(),
-                ),
-              ),
-            ),
-            Effect.ignore,
+        documentRuntime.launch(
+          Layer.unwrap(
+            Effect.gen(function* () {
+              yield* Effect.yieldNow;
+              const { userViewLayer } = yield* Effect.tryPromise(
+                () => import("./runtime/panel/user-view.js"),
+              );
+              return userViewLayer;
+            }).pipe(Effect.orElseSucceed(() => Layer.empty)),
           ),
           "observe user view",
         ),

@@ -153,8 +153,8 @@ import { whenDocumentPresented } from "../../state/semantic-state.js";
 import { onCurrentLocation, focused } from "../../dom/focus.js";
 import { readAtom } from "../../base/state-atom.js";
 import {
-  onReadingInterrupted,
   readingIsContinuous,
+  watchReadingContinuity,
 } from "../../base/reading-continuity.js";
 import { pagePresented } from "../../base/page-paint.js";
 import { firstAnswer, stateApplied } from "../../readings/presentation.js";
@@ -924,7 +924,9 @@ export class HeldNews {
 
   #watch() {
     const unwatch = whenNone([this.#seat], growthIsSeen, this.#all);
-    const uninterrupt = onReadingInterrupted(this.#all);
+    const uninterrupt = watchReadingContinuity((continuous) => {
+      if (!continuous) this.#all();
+    });
     return () => {
       unwatch();
       uninterrupt();
@@ -1152,6 +1154,8 @@ export function heldGrowth(node         , change            ) {
     change();
   };
   const unwatch = watchGrowth([node], show);
-  const uninterrupt = onReadingInterrupted(show);
+  const uninterrupt = watchReadingContinuity((continuous) => {
+    if (!continuous) show();
+  });
   return stop;
 }

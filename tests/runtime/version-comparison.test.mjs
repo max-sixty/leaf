@@ -14,8 +14,10 @@ canonical.dataset.lfRuntime = "";
 canonical.href = "https://leaf.test/page/";
 document.head.append(canonical);
 
-const { Effect } = await import("/vendor/effect-ui.js");
-const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+const { Effect, Layer } = await import("/vendor/effect-ui.js");
+const { DefectReporter, documentRuntime } =
+  await import("/runtime/base/effect-runtime.js");
+const { provideDocumentLayer } = await import("/runtime/readings/effect-root.js");
 const { renderingState } = await import("/runtime/base/rendering.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
@@ -147,9 +149,12 @@ test("defect in showComparison clears selection, releases hold, and reports to t
   clearErrors();
   /** @type {{ error: unknown; label: string | undefined }[]} */
   const reported = [];
-  documentRuntime.setDefectReporter((error, label) => {
-    reported.push({ error, label });
-  });
+  const restoreDefects = provideDocumentLayer(
+    document,
+    Layer.succeed(DefectReporter, (error, label) => {
+      reported.push({ error, label });
+    }),
+  );
   const restore = mockComparisonFetch((url) => {
     if (url.includes("api/view"))
       return Promise.resolve(
@@ -176,6 +181,7 @@ test("defect in showComparison clears selection, releases hold, and reports to t
     assert.equal(reported[0].label, "version comparison");
   } finally {
     restore();
+    restoreDefects();
   }
 });
 

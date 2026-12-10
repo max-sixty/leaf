@@ -545,10 +545,17 @@ test("a frame refuses to paint after removal even before departure delivery", as
 });
 
 test("a clock render reports its failure once and recovers on the next reading", async (t) => {
+  const { Layer } = await import("/vendor/effect-ui.js");
   const { reportCarried } = await import("/runtime/transport/layer-client.js");
-  const { documentStage, setPresentationFailureReporter, whenApplicationPresented } =
+  const { DefectReporter } = await import("/runtime/base/effect-runtime.js");
+  const { provideDocumentLayer } = await import("/runtime/readings/effect-root.js");
+  const { documentStage, whenApplicationPresented } =
     await import("/runtime/state/semantic-state.js");
-  setPresentationFailureReporter(reportCarried);
+  const restoreDefects = provideDocumentLayer(
+    document,
+    Layer.succeed(DefectReporter, reportCarried),
+  );
+  t.after(restoreDefects);
   const settle = () => new Promise((resolve) => setTimeout(resolve));
   t.mock.timers.enable({ apis: ["Date"] });
   // Flush Node's nextTick ExperimentalWarning for MockTimers before capturing console.error.

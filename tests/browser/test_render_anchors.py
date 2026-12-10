@@ -114,7 +114,7 @@ def thread_head(page, thread_id):
     """Open the thread in the panel, once the page reads it, and return the head of
     its view, which names what the thread is about: the quoted words and a label of
     where they stand. The tab chooses the panel for threads, and the thread opens by
-    its route without travel (`mounted().threadActions.open`), so reading its head moves and
+    its route without travel (`ThreadActions.threadActions.open`), so reading its head moves and
     reveals nothing on the page, as a row of Threads, which travels to the passage,
     would."""
     page.evaluate(
@@ -131,7 +131,8 @@ def thread_head(page, thread_id):
     choose_threads_in_panel(page)
     page.evaluate(
         """async (id) => {
-          const {open: openThread} = (await window.__lfCheckApi()).mounted().threadActions;
+          const { getService, ThreadActions } = await window.__lfCheckApi();
+          const {open: openThread} = getService(ThreadActions).threadActions;
           const thread = window.__lfReadThreads().threads.find((t) => t.id === id);
           await openThread(thread.key, { part: "thread", travel: false });
         }""",

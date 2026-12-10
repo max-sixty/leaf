@@ -250,8 +250,7 @@ export function overflowingRegions() {
   /** @param {Element} host */
   const screenRegion = (host) =>
     host.matches(AUTHORED_PANE) ||
-    (host.parentElement === main &&
-      host.getAttribute("data-lf-scroll") === "layout");
+    (host.parentElement === main && host.getAttribute("data-lf-scroll") === "layout");
   return readingRegions().flatMap((region) => {
     if (!main.contains(region.host) || !screenRegion(region.host)) return [];
     if (!shownRegionBounds(region) || regionScrollBehavior(region) !== "bounded")

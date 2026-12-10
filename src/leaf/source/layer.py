@@ -1081,15 +1081,6 @@ def compose_layer(roots: list[Path]) -> LayerComposition:
     return _composition(roots, lambda: compose_vocabulary(roots))
 
 
-# Bundled cross-package imports that share a widget component across packages.
-_CROSS_PACKAGE_IMPORTS = frozenset(
-    {
-        # `lf-playground` embeds `lf-sample`'s host/focus contract for its live preview.
-        ("/widgets/lf-playground.js", "/widgets/lf-sample.js"),
-    }
-)
-
-
 def _composition(
     roots: list[Path], vocabulary_of: Callable[[], LayerVocabulary]
 ) -> LayerComposition:
@@ -1127,6 +1118,14 @@ def _composition(
         for root in roots
         if root.resolve() != ASSETS.resolve()
     }
+    default_files = next(
+        (
+            files
+            for root, files in root_files.items()
+            if paths_same(root, DEFAULT_PACKAGE)
+        ),
+        {},
+    )
     # Every module path an import in the layer names.
     imported = set()
     for own_files in root_files.values():
@@ -1146,8 +1145,8 @@ def _composition(
                     )
                 if (
                     target not in own_files
+                    and target not in default_files
                     and target not in kernel_modules
-                    and (path, target) not in _CROSS_PACKAGE_IMPORTS
                 ):
                     public = kernel_registry()["$public-modules"]
                     allowed = ", ".join(
@@ -1155,7 +1154,8 @@ def _composition(
                     )
                     raise Refused(
                         f"{module} imports {specifier!r}, which is neither in its "
-                        f"own package nor the kernel's (public modules: {allowed})"
+                        f"own package, the default package, nor the kernel's "
+                        f"(public modules: {allowed})"
                     )
     # A module named as a widget's is loaded because its tag is declared or because
     # another module imports it, as `lf-options.js` imports `lf-options-settled.js`.

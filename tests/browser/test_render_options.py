@@ -1082,40 +1082,88 @@ def test_a_first_obligation_starts_at_the_pages_content_edge_even_in_a_live_samp
     )
 
 
-def test_an_element_that_never_renders_does_not_stand_at_a_frames_start(browser, serve):
-    """A frame trims the margins of the first block it shows, whatever `style`,
-    `script` or `template` stands before it, and of its last child."""
+def test_a_frame_trims_its_edge_blocks_and_skips_widget_chrome(browser, serve):
+    """A plain author frame trims its first and last child, while widgets that mix
+    generated chrome beside authored children (`lf-card` with leading grip and trailing
+    Move controls, `lf-option` with `dl.lf-facts` and nested wrappers, and `lf-old` /
+    `lf-new` with prepended `.lf-quiet`) skip that chrome and propagate edge trims."""
     page = open_page(
         browser,
         serve(
             leaf_page(
                 "Frame edges",
                 """<div id="frame" style="padding: 24px; border: 1px solid; --lf-block-frame: 1">
-  <style>#first { color: inherit; }</style>
   <p id="first">The first block.</p>
   <p id="last">The last block.</p>
-</div>""",
+</div>
+<lf-board id="board">
+  <lf-column id="col-a" label="Open">
+    <lf-card id="card-a" label="Trim card"><p id="card-first">Lead.</p><p id="card-last">Tail.</p></lf-card>
+  </lf-column>
+  <lf-column id="col-b" label="Done"></lf-column>
+</lf-board>
+<lf-group id="facts-q" label="Pick"><h2 id="facts-h">Pick</h2>
+<lf-options id="facts-opts">
+  <lf-option id="facts-card" label="With facts">
+    <dl class="lf-facts" id="opt-facts"><dt id="opt-dt">Latency</dt><dd>12 ms</dd><dt id="opt-dt2">Cost</dt><dd>Low</dd></dl>
+    <p>Summary.</p>
+  </lf-option>
+  <lf-option id="facts-nested" label="Nested">
+    <section><p id="opt-nested-first">Nested lead.</p></section>
+    <section><p id="opt-nested-last">Nested tail.</p></section>
+  </lf-option>
+</lf-options>
+</lf-group>
+<lf-suggestion id="sug">
+  <lf-old><p id="old-p">Old copy.</p></lf-old>
+  <lf-new><p id="new-p">New copy.</p></lf-new>
+</lf-suggestion>""",
             )
         ),
     )
 
-    gaps = page.locator("#frame").evaluate(
-        """frame => {
-            const box = frame.getBoundingClientRect();
-            const style = getComputedStyle(frame);
-            const inset = (side) =>
-              parseFloat(style[`border${side}Width`]) + parseFloat(style[`padding${side}`]);
+    expect(page.locator("#card-a > .lf-grip")).to_be_attached()
+    expect(page.locator("#card-a > .lf-board-destinations")).to_be_attached()
+    expect(page.locator("#sug lf-old > .lf-quiet")).to_be_attached()
+    expect(page.locator("#sug lf-new > .lf-quiet")).to_be_attached()
+
+    gaps = page.evaluate(
+        """() => {
+            const edgeGaps = (boxSel, firstSel, lastSel) => {
+              const boxEl = document.querySelector(boxSel);
+              const box = boxEl.getBoundingClientRect();
+              const style = getComputedStyle(boxEl);
+              const inset = (side) =>
+                parseFloat(style[`border${side}Width`]) + parseFloat(style[`padding${side}`]);
+              return {
+                top: document.querySelector(firstSel).getBoundingClientRect().top
+                  - box.top - inset('Top'),
+                bottom: box.bottom - inset('Bottom')
+                  - document.querySelector(lastSel).getBoundingClientRect().bottom,
+              };
+            };
             return {
-              top: document.querySelector('#first').getBoundingClientRect().top
-                - box.top - inset('Top'),
-              bottom: box.bottom - inset('Bottom')
-                - document.querySelector('#last').getBoundingClientRect().bottom,
+              frame: edgeGaps('#frame', '#first', '#last'),
+              card: edgeGaps('#card-a', '#card-first', '#card-last'),
+              facts: edgeGaps('#opt-facts', '#opt-dt', '#opt-dt2'),
+              optNested: {
+                top: parseFloat(getComputedStyle(document.querySelector('#opt-nested-first')).marginBlockStart),
+                bottom: parseFloat(getComputedStyle(document.querySelector('#opt-nested-last')).marginBlockEnd),
+              },
+              factsDt2: parseFloat(getComputedStyle(document.querySelector('#opt-dt2')).marginTop),
+              old: edgeGaps('#sug lf-old', '#old-p', '#old-p'),
+              new: edgeGaps('#sug lf-new', '#new-p', '#new-p'),
             };
         }"""
     )
-    assert abs(gaps["top"]) < 1 and abs(gaps["bottom"]) < 1, (
-        f"the frame leaves {gaps} beside its first and last blocks"
-    )
+    assert gaps["factsDt2"] == pytest.approx(6, abs=0.5), gaps
+    assert abs(gaps["facts"]["top"]) < 1, gaps
+    assert gaps["optNested"] == {"top": 0, "bottom": 0}, gaps
+    for name in ("frame", "card", "old", "new"):
+        edge = gaps[name]
+        assert abs(edge["top"]) < 1 and abs(edge["bottom"]) < 1, (
+            f"{name} leaves {edge} beside its edge blocks"
+        )
 
 
 def test_an_option_card_trims_the_margins_of_its_first_and_last_blocks(browser, serve):

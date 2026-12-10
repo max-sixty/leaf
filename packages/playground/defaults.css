@@ -1309,6 +1309,17 @@ lf-playground-output output {
   margin-block-end: var(--lf-sp-2);
 }
 
+/* Trim the first authored block inside a detail popover after its generated head. */
+@container (style(--lf-block-frame: 1) or style(--lf-block-frame: trim)) and (not style(--lf-holds-edge: 1)) {
+  .lf-playground-detail
+    > :where(:not(.lf-ui, [data-lf-gen], [popover], script, style, template)):nth-child(
+      1 of :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
+    ) {
+    margin-block-start: 0;
+    --lf-frame-start: 1;
+  }
+}
+
 .lf-playground-detail-title {
   flex: 1;
   margin: 0;

@@ -216,6 +216,26 @@ lf-card {
   container-type: inline-size;
   --lf-block-frame: 1;
 }
+/* Trim the first and last authored blocks' outer margins inside a framed card even when
+ * a leading grip/quiet provenance span or trailing Move controls stand beside them. */
+@container (style(--lf-block-frame: 1) or style(--lf-block-frame: trim)) and (not style(--lf-holds-edge: 1)) {
+  lf-card
+    > :where(:not(.lf-ui, [data-lf-gen], [popover], script, style, template)):nth-child(
+      1 of :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
+    ) {
+    margin-block-start: 0;
+    --lf-frame-start: 1;
+  }
+  lf-card
+    > :where(
+      :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
+    ):nth-last-child(
+      1 of :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
+    ) {
+    margin-block-end: 0;
+    --lf-frame-end: 1;
+  }
+}
 /* The room the grip takes, spent only beside the grip: an empty float the grip's own
    size stands in the card's top corner, so the lines level with the grip (the title's,
    and on a finger's taller grip the first line after it) stop short of it, and what

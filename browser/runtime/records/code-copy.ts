@@ -53,7 +53,7 @@ import { skipped, upFrom } from "../lib/shadow-tree.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { focusDestination, onCurrentLocation } from "../dom/focus.js";
 import { move } from "../dom/dom-move.js";
-import { claimReachStop, releaseReachStop } from "../dom/reach.js";
+import { claimReachStop, releaseReachStop } from "../dom/focus.js";
 import { commandScope, projectCommandScope } from "../dom/keyboard/scopes.js";
 import { DATA_BODY } from "../readings/syntax.js";
 

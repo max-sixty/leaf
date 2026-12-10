@@ -4,7 +4,7 @@
    This module owns the low-level readings of what can take focus, where native focus
    currently stands across open shadow roots (`deepFocus`, `activeIn`), whether a
    document currently owns keyboard input (`documentHoldsKeys`, `canPlaceFocus`),
-   what the keyboard can step onto (`tabStops`, `holdsTabStop`), and what a control
+   what the keyboard can step onto (`tabStops`), and what a control
    accepts (`readCaret`, `caretAtKey`, `typesText`, `takesLetters`,
    `controlNavigationKeys`).
 
@@ -38,35 +38,22 @@ import {
   excludedByInert,
   isElement,
   isHTML,
-  renderedParent,
 } from "../lib/shadow-tree.js";
 
 
 // The elements under `node` in the tree as rendered (`eachRenderedElement`). A host its
 // author took out of the order (a negative `tabindex`) takes its whole tree out with it,
-// so Tab skips what it renders.
-//
-// It collects into one array, as its caller wants: walked through a generator for each
-// element, Tab stops over a long listing take Firefox longer than with the array. A
-// walk given `until` stops at the first element it answers true for, and says whether it
-// met one.
+// so Tab skips what it renders. Collects into one array, as its caller wants: walked
+// through a generator for each element, Tab stops over a long listing take Firefox longer
+// than with the array.
 const outOfOrder = (host         ) => {
   const tabIndex = host.getAttribute("tabindex");
   return host.shadowRoot !== null && tabIndex !== null && parseInt(tabIndex) < 0;
 };
-function walkRendered(
-  node                                 ,
-  until                             ,
-)          {
-  return eachRenderedElement(
-    node,
-    (child) => until(child) || (!outOfOrder(child) && walkRendered(child, until)),
-  );
-}
-function renderedElements(node                                 ) {
-  const into            = [];
-  walkRendered(node, (child) => {
+function renderedElements(node                                 , into            = []) {
+  eachRenderedElement(node, (child) => {
     into.push(child);
+    if (!outOfOrder(child)) renderedElements(child, into);
     return false;
   });
   return into;
@@ -90,19 +77,6 @@ const takesTabStop = (node         ) =>
 // rendered.
 export const tabStops = (root                                 ) =>
   renderedElements(root).filter(takesTabStop);
-// Whether any control inside `root` takes a Tab stop right now. The control holding focus
-// answers first where it is one and stands in `root` as the walk reaches it, as it does
-// when a keystroke in it brings the question; otherwise the walk asks the controls only
-// until one does.
-export function holdsTabStop(root         ) {
-  const at = deepFocus();
-  if (at && takesTabStop(at))
-    for (let up = renderedParent(at); up; up = renderedParent(up)) {
-      if (up === root) return true;
-      if (outOfOrder(up)) break;
-    }
-  return walkRendered(root, takesTabStop);
-}
 
 // A destination may be an element its owner settles as the user lands on it,
 // `{element, settle}`, as a chart moves its reading to the point Leaf puts the user on

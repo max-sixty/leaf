@@ -63,7 +63,7 @@ import { watchArrivals } from "../dom/arrivals.js";
 import { PRESSES } from "../dom/control-selectors.js";
 import { handBack, closeLayer, openLayer, openerOf } from "../dom/focus-layers.js";
 import { focusDestination, focused } from "../dom/focus.js";
-import { claimReachStop, releaseReachStop } from "../dom/reach.js";
+import { claimReachStop, releaseReachStop } from "../dom/focus.js";
 import { closeControl } from "../dom/widget-elements.js";
 import { offer, offerAction } from "../lib/controls.js";
 import { cycledRow } from "../dom/keyboard/bindings.js";

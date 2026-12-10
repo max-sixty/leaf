@@ -91,10 +91,9 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   restoring: "data-lf-restoring",
   // A standalone `/media/…` image that opens the media viewer (records/media.js).
   mediaZoom: "data-lf-media-zoom",
-  // The keyboard stop reach lends a box that overflows, or that a document code block or
-  // a zoomable image claims (dom/reach.js), so the stop's owner takes back only what it
-  // lent and a reader of authored working regions passes over it
-  // (dom/control-selectors.js).
+  // The keyboard stop a document code block or a zoomable image claims (`claimReachStop`,
+  // dom/focus.js), so the stop's owner takes back only what it claimed and a reader of
+  // authored working regions passes over it (dom/control-selectors.js).
   lentReachStop: "data-lf-lent-reach-stop",
   // Where focus is, as keyboard routing reads it, the boxes around it, and the box a
   // focused control names to show its focus (dom/focus-paint.js), which rules read in

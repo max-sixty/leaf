@@ -75,29 +75,6 @@ test("late authored and native scroll surfaces enter reach", async () => {
   }
 });
 
-test("a surface that stops scrolling keeps a stop another owner gave it", async () => {
-  reachScrollers(document.body);
-  const panel = document.createElement("div");
-  panel.className = "lf-scroll";
-  panel.style.overflow = "auto";
-  try {
-    document.body.append(panel);
-    // The arrival is heard a microtask after the append, and its reading runs in the
-    // frame it asks for then.
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-    assert.equal(panel.getAttribute("data-lf-scrolls"), "");
-    // The open panel of a tab set is its set's stop (lib/roving.js).
-    panel.setAttribute("tabindex", "0");
-    panel.classList.remove("lf-scroll");
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.equal(panel.hasAttribute("data-lf-scrolls"), false);
-    assert.equal(panel.getAttribute("tabindex"), "0");
-  } finally {
-    panel.remove();
-  }
-});
-
 const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 // The boxes whose overflow the paint after `widget`'s layout signal reads, once the page
 // `reachScrollers` swept has drawn.
@@ -106,11 +83,11 @@ async function overflowsRead(widget) {
   reachScrollers(document.body);
   await frame();
   const { get } = /** @type {PropertyDescriptor} */ (
-    Object.getOwnPropertyDescriptor(Element.prototype, "scrollHeight")
+    Object.getOwnPropertyDescriptor(Element.prototype, "scrollWidth")
   );
   /** @type {Element[]} */
   const read = [];
-  Object.defineProperty(Element.prototype, "scrollHeight", {
+  Object.defineProperty(Element.prototype, "scrollWidth", {
     configurable: true,
     get() {
       read.push(this);
@@ -122,7 +99,7 @@ async function overflowsRead(widget) {
     await frame();
     await frame();
   } finally {
-    Object.defineProperty(Element.prototype, "scrollHeight", {
+    Object.defineProperty(Element.prototype, "scrollWidth", {
       configurable: true,
       get,
     });

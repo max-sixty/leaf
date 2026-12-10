@@ -4128,7 +4128,8 @@ def test_a_hidden_scroller_is_reached_once_it_is_shown(browser, serve, shape):
     """Reach leaves content the browser skips unasked, since asking about any box in
     it forces the browser to style the whole of it, and sweeps it once it is drawn.
     So a scrolling box in a closed disclosure or a tab not chosen carries no
-    borrowed stop or continuation cue until it is shown. Once shown it owes both."""
+    continuation cue until it is shown. Once shown it gets the cue and native keyboard
+    reach without a lent `tabindex`."""
     html, show = HIDDEN_SCROLLERS[shape]
     page = open_page(browser, serve(html))
     box = page.locator("#unfolded")
@@ -4137,16 +4138,16 @@ def test_a_hidden_scroller_is_reached_once_it_is_shown(browser, serve, shape):
         box.evaluate("(box) => box.hasAttribute('data-lf-scroll-direction')") is False
     )
     show(page)
-    expect(box).to_have_attribute("tabindex", "0")
     expect(box).to_have_attribute("data-lf-scroll-direction", "ltr")
     reached = box.evaluate(
         """(box) => ({
             scrolls: box.scrollWidth > box.clientWidth,
-            tab: box.tabIndex,
             sideways: box.hasAttribute('data-lf-scroll-direction'),
         })"""
     )
-    assert reached == {"scrolls": True, "tab": 0, "sideways": True}, reached
+    assert reached == {"scrolls": True, "sideways": True}, reached
+    box.focus()
+    expect(box).to_be_focused()
 
 
 def _added(page: str) -> str:

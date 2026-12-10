@@ -6,7 +6,7 @@
 import {
   bindingEnabledFor,
   declaredBindings,
-  quickShortcuts,
+  quickShortcutsAtom,
   spell,
   word,
 } from "./bindings.js";
@@ -23,7 +23,7 @@ import { readAtom } from "../../base/state-atom.js";
 const rowKeySteps = (
   row         ,
   route                      = null,
-  quick          = quickShortcuts(),
+  quick          = readAtom(quickShortcutsAtom),
 ) => {
   if (route?.binding !== undefined) return [[spell(route.binding)]];
   const steps = word(readAtom, row.sequenceSteps);
@@ -39,7 +39,7 @@ const rowKeySteps = (
 export const completeRowKeySteps = (
   row         ,
   route                      = null,
-  quick          = quickShortcuts(),
+  quick          = readAtom(quickShortcutsAtom),
 ) => {
   const steps = route ? null : word(readAtom, row.completeSequenceSteps);
   return steps ? steps.map((step) => [step]) : rowKeySteps(row, route, quick);
@@ -50,7 +50,7 @@ export const stepText = (keys                   ) => keys.join(" / ");
 export const completeRowSteps = (
   row         ,
   route                      = null,
-  quick          = quickShortcuts(),
+  quick          = readAtom(quickShortcutsAtom),
 ) => completeRowKeySteps(row, route, quick).map(stepText);
 
 /** One complete step, kept together through every presentation. */

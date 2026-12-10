@@ -39,7 +39,6 @@
           "experimentalApiUsage": "off",
           "schemaNumber": "off",
           "abortControllerInEffect": "off",
-          "globalErrorInEffectFailure": "off",
           "globalErrorInEffectCatch": "off",
           "unknownInEffectCatch": "off"
         }

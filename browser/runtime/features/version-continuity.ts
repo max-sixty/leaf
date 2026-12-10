@@ -171,7 +171,7 @@ export function createVersionContinuity({
   getReloadRevision: () => number | null;
   selectedBase: () => ComparisonBase | null;
   setPendingComparison: (base: ComparisonBase) => void;
-  showComparison: (base: ComparisonBase) => Promise<void>;
+  showComparison: (base: ComparisonBase) => void;
 }) {
   // Patch against the authored baselines. Retained nodes keep their live state;
   // replacement nodes recover eligible state through carry and obligation restoration.
@@ -1243,7 +1243,7 @@ export function createVersionContinuity({
         // The comparison the handoff carried, chosen as the document arrived, unless
         // the user has chosen another since.
         if (handoff?.comparison && selectedBase() === handoff.comparison)
-          void showComparison(handoff.comparison);
+          showComparison(handoff.comparison);
       });
     return {
       arrival,

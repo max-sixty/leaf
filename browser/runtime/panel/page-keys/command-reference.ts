@@ -75,7 +75,7 @@ import {
   bindings,
   declaredBindings,
   bindingEnabledFor,
-  quickShortcuts,
+  quickShortcutsAtom,
   setQuickShortcuts,
   clampedRow,
   hasRows,
@@ -1165,7 +1165,7 @@ const standing = (get: AtomRead) =>
 const catalog = createStateAtom<ReferenceCatalog>(EMPTY_CATALOG);
 const referenceProps = Atom.make<Props>((get) => ({
   catalog: get(catalog.atom),
-  quick: quickShortcuts(get),
+  quick: get(quickShortcutsAtom),
 }));
 let commandReferenceReturn: Element | null = null;
 
@@ -1254,7 +1254,7 @@ function showCommandReference(
         false,
       ),
     };
-    catalog.set(catalogsAtOpen[quickShortcuts() ? "on" : "off"]);
+    catalog.set(catalogsAtOpen[readAtom(quickShortcutsAtom) ? "on" : "off"]);
     const results = commandReferenceDialog.querySelector(
       ".lf-command-reference-results",
     );

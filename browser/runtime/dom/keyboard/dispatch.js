@@ -91,7 +91,7 @@ import {
   commandRun,
   parsed,
   bindingEnabledFor,
-  quickShortcuts,
+  quickShortcutsAtom,
   declaredBindings,
   allBindings,
   titleOf,
@@ -409,7 +409,7 @@ const runsElsewhere = (
   if (controls.some((each) => each === control)) return false;
   return ownsLeafInvocation(get, row) || controls.some((each) => each != null);
 };
-const shadow = (get          , quick          = quickShortcuts(get)) => {
+const shadow = (get          , quick          = get(quickShortcutsAtom)) => {
   const claims                                   = [];
   let activation
 
@@ -663,7 +663,7 @@ export function dispatchKey(ev               , waiting          = false) {
   const matched = resolveKey(readAtom, ev, all);
   if (matched === INPUT_PENDING) return false;
   if (!matched) {
-    if (waiting || !quickShortcuts()) return false;
+    if (waiting || !readAtom(quickShortcutsAtom)) return false;
     const binding = characterBindingOf(ev);
     if (!binding) return false;
     const nearer = shadow(readAtom);
@@ -702,7 +702,7 @@ const reachableBindings = (
   nearer        ,
   unclaimedEscape             ,
   commands         ,
-  quick          = quickShortcuts(get),
+  quick          = get(quickShortcutsAtom),
 ) =>
   (commands ? declaredBindings(get, row) : bindings(get, row)).filter((binding) =>
     commands && !bindingEnabledFor(binding, quick)
@@ -767,7 +767,7 @@ export function availableCommandRoutes(
   get          ,
   {
     commands = false,
-    quick = quickShortcuts(get),
+    quick = get(quickShortcutsAtom),
   }                                          = {},
 ) {
   const routes = new Map                                                  ();

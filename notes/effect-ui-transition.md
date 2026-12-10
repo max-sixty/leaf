@@ -79,6 +79,12 @@ Each boundary below stays imperative unless its revisit condition fires:
   - _Checkpoint census:_ at each checkpoint below, run a fresh, context-blind
     whole-codebase audit before refreshing this file. Do not rely on the active-change
     watch to spot untouched code.
+- **An item is done when its owners are gone:** each item names the imperative owners
+  (stores, controllers, module state, registries, handoffs) it deletes, and a PR that
+  moves a view into Effect UI while its owner keeps deciding what it draws has not
+  finished its item (`browser/AGENTS.md`, "Renderers", "Before a port is repeated across
+  views…"). The PR's tests prove the interaction through its observable completion, not
+  a frame count or a fixed timer.
 - **Rotate sessions at checkpoints:** Start fresh implementer and overseer sessions after
   each checkpoint refresh rather than carrying heavily compacted multi-week transcripts
   across stages.
@@ -104,14 +110,36 @@ making new exports "other growth" under `AGENTS.md`, "Growing the package interf
   `state/widget-output.ts`, `state/registry.ts`, `state/semantic-state.ts`, and
   `base/effect-runtime.ts`, plus the sites matched by the Checkpoint step 2 greps for
   `new CustomEvent(`, `Scope.makeUnsafe`, and listener registries): compose document
-  services via `Context.Service` + `Layer.effect` instead of circular `let` thunks, global
-  `mounted()`, side-effect setters, and eager `Scope.makeUnsafe()` Layers; move
-  `leafServices` onto that typed `Layer` (replacing `Announce`'s `CustomEvent`); replace
-  custom registries, internal `CustomEvent` buses, and manual WeakMap caches
-  (`application.ts`, `state/tab-store.ts`, `state/presence.ts` `pinned`) with
-  `Atom.family`/`Atom.map`/`PubSub`/`Context.Service`. _Keep:_ pre-module scripts,
-  `dom/geometry.ts` `ClipCache`, and public DOM `CustomEvent`s (`lf-hold`, `lf-layout`,
-  `lf-preview`, `lf-walk`, `lf-command-invoked`, `lf-presentation`, `lf-startup-failed`).
+  services via `Context.Service` + `Layer.effect` instead of the `let` owner
+  placeholders and `...args` forwarders in `application.ts`, global `mounted()`,
+  side-effect setters, and eager `Scope.makeUnsafe()` Layers; move `leafServices` onto
+  that typed `Layer` (replacing `Announce`'s `CustomEvent`) so its `Command.Service`
+  layers stop calling `mounted()`; replace the `runtime` getter facade beside
+  `runtimeAtoms` (`state/context.ts`), custom registries, internal `CustomEvent` buses,
+  and manual WeakMap caches (`application.ts`, `state/tab-store.ts`) with
+  `Atom.family`/`Atom.map`/`PubSub`/`Context.Service`. Some owners depend on each other
+  in both directions (the overlay takes an open-thread action and hands its thread
+  preview back to destinations, `application.ts`), so start with one complete interaction
+  whose port shows which way the dependency should run. _Keep:_ pre-module scripts,
+  `dom/geometry.ts` `ClipCache`, the overlay opt-out, and public DOM `CustomEvent`s
+  (`lf-hold`, `lf-layout`, `lf-preview`, `lf-walk`, `lf-command-invoked`,
+  `lf-presentation`, `lf-startup-failed`).
+- **Identity as data, not elements** (`host/leaf-services.ts`, `host/widget-seat.ts`
+  `makeSeatLayer`'s late-bound `bound`, `records/views.ts` marks written onto the
+  `<tag>` `Seat` draws, `dom/css-anchors.ts`'s `part` restorer, `dom/reach.ts` lent
+  `tabindex`): a service that needs only to know which widget asked finds it by the
+  caller's scoped identity (its id with the page, message or drawing scope
+  `state/widget-output.ts` distinguishes, since one id can occur in several) rather than
+  its live element, and the view that draws an element draws the attributes on it, so no
+  node Effect UI drew has a second writer. `bound` also carries holds, output
+  publication, drawn-data reporting and widget events, whose producers are widgets
+  (Stage 4); move both ends of each such channel together rather than leaving half of it
+  on `bound`. Projection's provenance marks on each drawn datum node
+  (`records/projection/data.ts`) move with their producers in Stage 4. _Keep:_ the
+  provenance of a value a reader comments on across a keyed revision, which can replace
+  the `Source` node while keeping the `Seat` (so key by scoped id, not by node);
+  readings that anchor on words a widget drew; and author or third-party mutation of the
+  page (`readings/passages.ts`, `margin-layout.ts`), which the DOM really decides.
 - **Transport fibers, timers, cancellation, and typed errors** (`host/delivery.ts`,
   `host/state-feed.ts`, `host/live-leaves.ts`, `features/version.ts`,
   `transport/layer-client.ts`, `transport/notifications.ts`,
@@ -121,27 +149,59 @@ making new exports "other growth" under `AGENTS.md`, "Growing the package interf
   concurrency flags, unaborted generation-counter `fetch` (`version.ts`), module-global
   `AbortController`s, and plain `Error` subclasses with `Schedule` + `Effect.retry`,
   `Queue` + scoped workers, `FiberHandle`, abort-signal `Effect.tryPromise`, and
-  `Schema.TaggedError`. _Keep:_ the synchronous `keepalive` and `/api/state` boundaries
-  listed in "Kept outside Effect UI by design".
+  `Schema.TaggedError`. The same item retires `host/delivery.ts`'s `Effect.runPromise`
+  outside `documentRuntime` (which `close()` can't interrupt), the promise-chain mutex in
+  `host/state-application.ts`, and the counted semaphore in `host/sample.ts` (keeping
+  its bound on concurrent sample loads). _Keep:_ the synchronous `keepalive` and
+  `/api/state` boundaries listed in "Kept outside Effect UI by design", receipt-ordered
+  Send before Undo, and delivery's race against admission.
 - **Manual state-owner change tracking** (`base/snapshot.ts`,
   `state/semantic-application.ts` `FOLD_INPUTS`/`semanticEpoch`,
   `state/semantic-state.ts`, plus `share()` callers in `host/data.ts`,
   `host/widget-seat.ts`, `state/tab-store.ts`, `panel/page-status.ts`,
-  `panel/panel-state.ts`, and `features/annotation-inventory.ts`): replace `FOLD_INPUTS`,
-  `semanticEpoch`, written fold atoms, and `share()` with equality on what each view
-  reads (`share()` deletes completely once Stage 3 retires `annotation-inventory.ts`'s
-  `documentStage` path). _Keep:_ equality on what each view reads rather than a
-  multi-layer derived-atom graph (Effect Atom 4.2.x lets a deeper atom read a stale
-  parent in a diamond, so avoid one-atom-per-reading chains).
+  `panel/panel-state.ts`, and `features/annotation-inventory.ts`): replace
+  `FOLD_INPUTS`, `semanticEpoch`, written fold atoms, and `share()` with equality on
+  what each view reads (`share()` deletes completely once Stage 3 retires
+  `annotation-inventory.ts`'s `documentStage` path). _Keep:_ equality on what each view
+  reads rather than a multi-layer derived-atom graph (Effect Atom 4.2.x lets a deeper
+  atom read a stale parent in a diamond, so avoid one-atom-per-reading chains), and the
+  synchronous cause of a focus move that held news reads (an atom holding `{at, cause,
+  seq}` can carry it).
+- **Post-draw work inside the tree** (`host/widget-seat.ts`, `readings/authored-tree.ts`,
+  `records/projection/presentation.ts`, `lib/failure.ts`, `readings/syntax.ts`): move
+  work that follows a draw into the tree that draws it, where it can run from a Mount or
+  `Renderer.onFlush`, rather than from a document stage of Leaf's own. Candidates:
+  `projection:chrome` marks drawn by `Seat` from an `Atom.family`, as it already draws
+  declared marks; `HoldPresentation` holds kept in `SeatRoot`'s `Model` instead of
+  `makeSeatLayer`'s `queuedHolds`; one failure view in place of `lib/failure.ts`'s
+  imperative box beside `Seat`'s and the failure node `Seat` adopts; and one code-dressing
+  pass in place of the boot-time `dressCode` in `records/widget-loader.ts` beside the
+  `CodeBlock` Mount (with the `tokenizing` WeakMap that de-duplicates them). Two limits
+  shape each move: `Renderer.onFlush` skips a flush with no renderer writes and the
+  flush that registered it, so work triggered by an authored DOM edit or by output with
+  no drawn consumer still needs its own trigger; and installation awaits `dressCode`'s
+  completion, which the Mount discards today. This changes no readiness promise;
+  `earlyPendingTasks` and `pendingPublish` stay with the Stage 3 scheduler item.
+  _Keep:_ focus preserved deepest-first across a `Seat` redraw, and every completion
+  signal a caller awaits today.
 - **Placement, layer stack, focus handoff, and `state/kept.ts`**
   (`records/thread/anchor-placement.ts`, `dom/focus.ts`, `dom/layer-stack.ts`,
   `state/kept.ts` and its callers `details-shelf.ts`, `anchor-controls.ts`,
   `anchor-note-view.ts`): drive placement, open layers, and focus handoff from reactive
   state instead of live DOM queries and synchronous settle-on-read; remove
   `dom/layer-stack.ts`'s duplicate `changeListeners` beside `layersMoved`; retire
-  `state/kept.ts`. _Waits on:_ maintainer decision on Stage 2 systems-first ordering.
-  _Keep:_ focus restoration across redraws and closed layers without clearing held news on
-  incidental focus returns.
+  `state/kept.ts`. The press lifecycle (`dom/press.ts` `onPress`/`onPressAway`) and the
+  `retainUserIntent` guard (`dom/user-intent.ts`) move here too, with `dom/focus.ts`
+  `onCurrentLocation` (which reports where focus came from and why it moved, as replies
+  need to tell Tab into an empty reply from Tab within it), as interactions rather than
+  facts: prove each with an outside drag, Tab entry, and a completion arriving after the
+  reader has moved elsewhere. The layer stack moves a Leaf modal under an open authored
+  popover to keep the popover open (`dom/layer-stack.ts`); letting the browser close it
+  instead is this item's call on a rare path (the reader reopens the popover; drafts and
+  a surviving focus destination are kept), which the maintainer may reverse. _Waits on:_
+  maintainer decision on Stage 2 systems-first ordering. _Keep:_ focus restoration
+  across redraws and closed layers without clearing held news on incidental focus
+  returns.
 - **Unified `KeyScopes` service and Mount** (`dom/keyboard/scopes.ts` `DeclareKeys` /
   `standKeys` / `keys`, `effect-widget.ts` `Contribute`, `base/command-declaration.ts`,
   `panel/page-map-dialog.ts`, `panel/page-keys/command-reference.ts`): provide one root `KeyScopes` `Context.Service` (or
@@ -163,9 +223,17 @@ making new exports "other growth" under `AGENTS.md`, "Growing the package interf
   `ReactionPalette` in the chrome root so seats stop reparenting `.lf-fab-bar`.
   _Waits on:_ maintainer decision on Stage 2 systems-first ordering, plus review or
   maintainer approval if replacing `wireInput` changes the public package interface.
-  _Keep:_ `<leaf-text>` draft, caret, and CodeMirror undo across floating-to-inline
-  seating and shelf/drawing entries, closed-shadow focus atomicity, and synchronous
-  `fabRest` updates during scroll.
+  Replies already draw a fresh field per surface, restored from the one before
+  (`restore(from)`, #8877, where the maintainer accepted that an input-method conversion
+  in progress during a seat move is committed as typed); the floating composer still
+  moves one `fabInput` node created at import (`composing/selection.ts`,
+  `composing/surface.ts` `move(outlet, fabBar, null)`), whose input must stay
+  uninterrupted when a refresh removes or reorders the file under it
+  (`tests/browser/threads/test_seated_threads.py`). Taking the reply form for the
+  composer changes that, so it goes to the maintainer with the case.
+  _Keep:_ draft, caret, and CodeMirror undo across floating-to-inline seating and
+  shelf/drawing entries, closed-shadow focus atomicity, and synchronous `fabRest` updates
+  during scroll.
 
 ### Stage 3: Surfaces, document scheduler retirement, and one chrome root
 
@@ -177,8 +245,18 @@ the same change.
   `annotation-overlay/thread-preview.ts`): replace `ThreadView`, `ThreadSeat`,
   `ResolvedThreads`, `PrimaryReader`, and `threadInputAtom` handoff on top of Stage 2's
   placement and composition owners (package outlet contract decided in Open maintainer
-  decisions). _Keep:_ held-news stability, landing after send, focus on summary when
-  folding, and reply words/caret/undo across seat moves.
+  decisions; `ThreadCards`' keyed composition, which `lf-diff` uses, can change
+  internally; `ThreadPart`'s nominated outlets wait on it). Owners deleted: `ThreadView`
+  (its view state into the thread's `Model`; its nodes, animations, callbacks and root
+  handles exist only for the imperative owner and go with it), `ThreadSeat`'s splice of
+  per-thread roots into outlets other roots drew (`records/thread/surfaces.ts`
+  `registerThreadSeat`, `inline.ts` `setChildren`, and the rescue before a root tears
+  down), the per-message root in `primary-reader.ts`, the imperative `newsNotice()`
+  beside `newsNoticeView`, and `inline.ts`'s imperative `<details>`. Acceptance case:
+  send a reply while the thread receives news; the sent words draw at once, the news
+  leaves the next draft and caret intact, and the reply-node adoption and the thread's
+  presentation ticket are gone. _Keep:_ held-news stability, landing after send, focus
+  on summary when folding, and reply words/caret/undo across seat moves.
 - **Margin clusters** (`annotation-overlay/margin-projection.ts`,
   `margin-cluster-view.ts`, `margin-carriers.ts`, `margin-roving.ts`): port into a keyed
   Effect UI collection inside the chrome root. _Keep:_ keyboard focus when pins open and
@@ -192,8 +270,30 @@ the same change.
   `base/presentation.ts`, `base/state-atom.ts` `AtomRead`, `dom/repaint.ts`): retire
   `documentStage`, `createDocumentPass`, and the two-microtask flush workaround once
   document readers, provenance, threads, and annotations run inside Effect UI owners.
-  _Keep:_ observable completion boundaries for dependent readers (`pageReadiness` and lazy
+  With them go the publications, region tickets and seals in `base/presentation.ts`,
+  `afterDraw` (`readings/effect-root.ts`) and the painter list in `dom/repaint.ts`.
+  `afterScript` retires as its callers move, since some of its callbacks do work of
+  their own, such as giving back a refused send's words. `Seat`'s
+  `syncReadiness`/`readyHold`/`producerHolds`, `earlyPendingTasks` and `pendingPublish`
+  tell inspection a connected widget still has work, so they go only once the
+  render-gate decision's delayed-widget demonstration passes. A gesture that moves the
+  user returns `HtmlCommand.focus`, `scrollIntoView` or `measure`, which run after
+  commit, rather than waiting on a presentation promise. Each caller of a whole-page or
+  whole-application wait (`state/semantic-state.ts`) moves to the narrowest wait that
+  keeps its result, which is this item's call; reply landing, projection and deferred
+  arrivals already wait on narrower things. A caller whose visible result would change,
+  such as revealing a hidden widget (`dom/widget-elements.ts`), goes to the maintainer
+  with a before and after, including a lazy destination and one whose geometry changes.
+  _Keep:_ the completion boundaries for dependent readers (`pageReadiness` and lazy
   datum hydration).
+- **Markdown rendered as data** (`lib/markdown.ts` `paintMarkdown`): have Leaf's
+  Markdown produce `Source` data that `drawSource` draws, rather than DOM a Mount
+  splices in. _Keep:_ Leaf's parser, its parity with the Python renderer, and its three
+  readings of raw HTML: draft and user Markdown show tags literally (a user typing
+  `<b>x</b>` sees the tags), checked authored Markdown can keep them, and file Markdown
+  filters unsafe markup. `dom/dom-children.ts`'s reconciler and `lf-text-document`'s
+  viewport colouring retire with their last consumers in Stage 4, and the arrival
+  decorators stay for open-ended authored content.
 - **One chrome root and remaining imperative chrome shells:** consolidate all
   `mountChrome` sites (`FloatingPanelView`, `PageMap`, `CommandReference`,
   `PageInspection`, `PreviewFace`, `MarginCard`, `BoxHint`, `CompositionFrame`,
@@ -218,19 +318,26 @@ the same change.
   - Margin bars and change redline card (`features/margin-bars.ts` -> `ChangeRedlineCard`
     and `MarginBars` over `paintSet` Mount). _Keep:_ `paintSet` placement.
   - Preview host and `Adopt` (`annotations/preview.ts`, `preview-face.ts` -> `PreviewHost`
-    with positioning/popover Mount and view functions replacing `Node` adoption). _Keep:_
+    with positioning/popover Mount and view functions replacing `Node` adoption; the
+    module-level state in `preview.ts` and its measuring loop move into `PreviewHost`). _Keep:_
     pointer hover over previews inside open modal `<dialog>` top-layer inertness (WCAG
     1.4.13); **waits on maintainer** if relaxing modal hover.
   - Key-badge layers and Go-to jumps (`readings/key-badges/*`,
     `panel/page-keys/go-to-sequence.ts`, `composing/target-picker.ts`,
     `dom/keyboard/key-sequence.ts` -> `goToJumps` in chrome root, retire plain-DOM
-    `paintKeySequence`, keep dense hint maps in a Mount). _Keep:_ `chip-seats.ts`
+    `paintKeySequence`, keep dense hint maps in a Mount; page search's run counters and
+    timer-sliced batches in `target-picker.ts` -> a query-keyed stream that still advances
+    at once to the requested match). _Keep:_ `chip-seats.ts`
     one-turn draw-measure-place collision avoidance.
   - Panel and status shells (`panel/floating-panel.ts`, `panel-keyboard-controller.ts`,
     `annotations/annotation-layer.ts`, `panel/page-status.ts`,
     `transport/notifications.ts` -> declarative bindings, `DeclareKeys` on `.lf-fp-opened`,
     reactive `liveEl`, `toneProbe` Mount, retiring `floating-panel.ts`'s `afterCommit`
-    hook). _Keep:_ `version.ts` `<head>` activation coordinating favicon/title updates and
+    hook). The panel's views are already components, but its state is a reducer store
+    outside them (`panel/panel-state.ts`) that repeats the components' messages while
+    the panel component's `Model` holds two fields (`panel-view.ts`); the store moves
+    into that `Model`, with a hosted provider or `UiAtom` for what key handlers and
+    history write. _Keep:_ `version.ts` `<head>` activation coordinating favicon/title updates and
     capture-phase run-of-clicks ordering.
 
 ### Stage 4: Kernel `lf-suggestion`, bundled widgets, and testing idioms
@@ -262,6 +369,17 @@ Ranked below core runtime work (`AGENTS.md`, "Current focus").
     `showPopover`/`hidePopover` vs `.popover("auto", open)`, and legacy imperative
     builders in `browser/runtime/lib/` (`offer`, `offerAction`, `el`, `rove`,
     `iconElement`, `paintMarkdown`) once chrome ports finish.
+- **Widget-to-Leaf channels as Effect channels** (`effect-widget.ts` `declare()` copying
+  `lf*` properties onto the host, `lfPreview`, the `drawn` events widgets dispatch for
+  data they just rendered, `failSoft(el)`, `elementById` beside `sourceById` in
+  `widget-api.ts`, and `lfSourceNode` read by `lf-toc`): carry what a widget tells Leaf
+  through `defineWidget` (`report`/`collects` as `WidgetOutput` does, a
+  `Command.Service`, `$.emit`) rather than through its element. For each channel, name
+  its producer, its consumer and the public behavior kept before moving it. Widget
+  rework weighs nothing; a new channel on `/runtime/effect-widget.js` is
+  package-interface growth (`AGENTS.md`, "Growing the package interface"). _Keep:_ the
+  events authored pages use: a page sends `lf-announce` on `window`, and Leaf sends
+  `lf-page-interface` on `document`, also on pages with no widget.
 - **Testing idioms (`tests/runtime/`, `tests/AGENTS.md`, `browser/types/tsconfig.json`):**
   adopt `HtmlScene` for rendered views (missing on `lf-card`, `option-face`,
   `lf-diagram`, `lf-prose-diff`, `lf-worktree`, `lf-worktree-diffs`, `MarginCard`, and
@@ -277,11 +395,18 @@ Ranked below core runtime work (`AGENTS.md`, "Current focus").
   `sharedRun.js` `byBound` and `kernel.js` `dirty.byPath` tree-indexing seams in
   `build/vendor.mjs`, which keep Effect UI's dirty-ancestor and bound-child reader lookups
   from scanning the whole tree—bound children: `lf-board`, `shot-component`, and any
-  package's `Component.childMany`) in maintainer-approved batches. Keep the
-  selection-preserving `replaceData` seam in `build/vendor.mjs` unless a Leaf design
-  replaces it.
+  package's `Component.childMany`) in maintainer-approved batches. The next candidate
+  is the `vendor.mjs` seam for a settled lazy child keeping removed nodes alive, which a
+  plain `Component.lazy` repro looks able to show. Keep the selection-preserving
+  `replaceData` seam in `build/vendor.mjs` unless a Leaf design replaces it; since
+  `keepSelectionAcross` (`records/history.ts`) also restores the selection, test a
+  revision that edits the same text node beside selected words without the seam to
+  learn which of the two holds it.
 - **Candidate uncataloged workarounds (verify standalone per `browser/AGENTS.md`,
   "Renderers", before tagging as Effect faults):**
+  - `HtmlSubscription.keySequences` has no precedence by focus: with two nested
+    components that each list `j`, the inner one alone answered whether focus was on
+    the outer or the inner button (Effect 4.2.1, `HtmlPlay`).
   - `base/effect-runtime.ts`: `Logger.make` + `setTimeout` filtering Error-level logs for
     boundary-handled failures (`Renderer.mount` `fallback` handles them, yet Effect UI
     still logs at Error level; `host/widget-seat.ts` `handleFailure` reports via
@@ -304,6 +429,14 @@ Ranked below core runtime work (`AGENTS.md`, "Current focus").
 - **Command reference (`?`) scope** (_blocks:_ Stage 2 `KeyScopes`): list every surface's
   keys (keeps closed-surface registration in `PageMap` and `CommandReference`) vs list
   only what works where `?` was pressed.
+- **Render gate's settled model** (_blocks:_ Stage 4's move of packages off
+  `lib/frame-pass.js`): may `leaf page check --render` and the screenshot checks capture
+  a page whose delayed widget work hasn't finished? Today they count frames, resize
+  deliveries, holds and preparations, which Python reads (`render_checks.py`), and
+  `src/leaf/source/js_lint.py` refuses raw `requestAnimationFrame`/`ResizeObserver` in
+  packages so their work stays countable; that refusal is the author restriction a
+  change would lift. If inspection stays deterministic, show completion on a delayed
+  widget by the new means before removing the counted path or its guidance.
 - **Host attributes from widgets** (_deferred cutover polish_): let widgets report host
   attributes to `Seat` (as `WidgetOutput` does), retiring `lf-<tag>:has(...)` host styling
   (`browser/AGENTS.md`, "Renderers").
@@ -316,9 +449,10 @@ Ranked below core runtime work (`AGENTS.md`, "Current focus").
 
 ## Next checkpoint
 
-**Trigger:** Reassess when Stage 1 finishes, when the maintainer decides the Stage 2
-shared-systems question, or after every six transition PRs if a stage runs long—whichever
-arrives first—and at the end of every stage thereafter.
+**Trigger:** Reassess when Stage 2's items without a `Waits on:` note have landed, when
+the maintainer decides the Stage 2 shared-systems question, or after six transition PRs
+since this refresh—whichever arrives first—and at the end of
+every stage thereafter.
 
 **Checkpoint procedure (run by the overseer before starting the next stage):**
 
@@ -340,6 +474,15 @@ arrives first—and at the end of every stage thereafter.
    - `git grep -n 'new MutationObserver' -- browser/runtime/ ':!*.js'`
    - `git grep -n 'setInterval\|setTimeout' -- browser/runtime/ ':!*.js'`
    - `git grep -nE 'new (Weak)?(Set|Map)<[^>]*Set<\(|new Set<\(' -- browser/runtime/ ':!*.js'`
+
+   The ledger records only where Leaf works around Effect; these help the census find
+   owners Leaf keeps outside the trees:
+   - `git grep -nw 'readAtom' -- browser/runtime/ ':!*.js'`
+   - `git grep -n 'registry\.subscribe(' -- browser/runtime/ ':!*.js'`
+   - `git grep -n 'createElement(' -- browser/runtime/ ':!*.js'`
+   - `git grep -nw 'Adopt' -- browser/runtime/ ':!*.js'`
+   - `git grep -nE 'afterDraw\(|when(Document|Application|CurrentRegions)Presented\(' -- browser/runtime/ ':!*.js'`
+   - `git grep -nE 'new Weak(Map|Set|Ref)' -- browser/runtime/ ':!*.js'`
 
    Also check whether `tests/runtime/dom.mjs` still sets `"production"`, whether
    `state/kept.ts` still exists, and review imperative `keys()` callers and

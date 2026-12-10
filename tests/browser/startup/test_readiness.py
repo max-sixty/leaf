@@ -2,7 +2,6 @@
 wait for it, and the readable page a startup fault leaves."""
 
 import itertools
-import json
 import re
 from urllib.parse import urlsplit
 
@@ -295,28 +294,6 @@ def test_playground_joins_initial_widget_settlement(browser, serve):
     expect(panel_field(page)).not_to_have_attribute("placeholder", LOADING)
 
 
-def test_a_broken_optional_page_interface_does_not_withhold_presentation(
-    browser, serve
-):
-    """Optional page surfaces fail independently rather than blanking every generated
-    control. The failure is still reported, once."""
-    source = leaf_page("broken optional interface", "<h1>Still a readable page</h1>")
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    watched(page)
-    page.add_init_script(
-        """
-        document.addEventListener('lf-page-interface', event => {
-          event.detail.present(Promise.reject(new Error('optional sibling failed')));
-        });
-        """
-    )
-    page.goto(serve(source), wait_until="load")
-    expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
-    expect(page.get_by_role("heading", name="Still a readable page")).to_be_visible()
-    errors = consume_browser_errors(page, "optional sibling failed")
-    assert len(errors) == 1, errors
-
-
 def test_on_me_claims_nothing_before_the_first_replay(browser, serve):
     """Chrome may not publish stale obligations before the log has answered.
 
@@ -607,30 +584,16 @@ def restart_under_another_runtime(page, serve, answer=None):
     page.unroute("**/registry.json")
 
 
-# The page interfaces of the documents the reloads bring, numbered from the first
-# reload's, that never settle (`reload_in_a_row`).
-HOLD_INTERFACES = """((held) => {
-  const loads = Number(sessionStorage.getItem("test-loads") || 0) + 1;
-  sessionStorage.setItem("test-loads", String(loads));
-  if (held.includes(loads))
-    document.addEventListener("lf-page-interface", (event) =>
-      event.detail.present(new Promise(() => {})),
-    );
-})(%s)"""
-
-
 def reload_in_a_row(page, serve, waits, slow=()):
     """Reloads Leaf asks for in a row: the tab's server restarted under another Leaf
     (`answer_as_another_runtime`), and so did the server each of the documents the
     first reloads bring first hears from, so each reloads too, while its arrival still
     waits for its first answer and so before it has put the user back. `waits` runs
     one step in each of those documents while it waits, so there is one reload more
-    than steps. `slow` numbers those documents, from 1, whose page interface never
-    settles (readings/presentation.js, `settlePageInterface`), as a widget slow to upgrade holds
-    it, so their anchoring is not yet ready as they go. Returns once the last reload
-    has landed."""
-    if slow:
-        page.add_init_script(HOLD_INTERFACES % json.dumps(list(slow)))
+    than steps. `slow` numbers those documents, from 1, whose startup stays held
+    before anchoring becomes ready (by holding `/icon.svg`, as a widget slow to
+    upgrade also holds `startPage` in `leaf.ts`). Returns once the last reload has
+    landed."""
     reloads = {"count": 0}
     replaced = {"documents": 0}
     # The answers each document the reloads bring asks for, by its number from 1, held
@@ -666,9 +629,15 @@ def reload_in_a_row(page, serve, waits, slow=()):
         else:
             answer(route)
 
+    def hold_icon(route):
+        if replaced["documents"] not in slow:
+            route.continue_()
+
     page.on("request", navigated)
     page.route("**/api/**", another_runtime)
     page.route("**/registry.json", another_runtime)
+    if slow:
+        page.route("**/icon.svg", hold_icon)
     with page.expect_navigation(wait_until="commit"):
         append_carried_log_record(
             serve.page_dir,
@@ -686,6 +655,8 @@ def reload_in_a_row(page, serve, waits, slow=()):
     wait_until_ready(page)
     page.unroute("**/api/**")
     page.unroute("**/registry.json")
+    if slow:
+        page.unroute("**/icon.svg")
     page.remove_listener("request", navigated)
 
 
@@ -1236,6 +1207,7 @@ def reload_with_its_answers_held(page, serve, anchored=True):
     reported a fault of its own."""
     documents = {"count": 0, "again": False, "released": False}
     held = []
+    held_icons = []
 
     def navigated(request):
         if request.is_navigation_request() and request.frame == page.main_frame:
@@ -1260,9 +1232,17 @@ def reload_with_its_answers_held(page, serve, anchored=True):
         else:
             route.continue_()
 
+    def hold_icon(route):
+        if documents["count"] == 1 and not documents["released"]:
+            held_icons.append(route)
+        else:
+            route.continue_()
+
     page.on("request", navigated)
     page.route("**/api/**", answer)
     page.route("**/registry.json", answer)
+    if not anchored:
+        page.route("**/icon.svg", hold_icon)
     with page.expect_navigation(wait_until="commit"):
         append_carried_log_record(
             serve.page_dir,
@@ -1272,8 +1252,13 @@ def reload_with_its_answers_held(page, serve, anchored=True):
     if anchored:
         wait_for_check_api(page, "(api) => api.anchoringIsReady()")
     else:
-        # The panel mounts in the task that begins the document's arrival (leaf.js).
+        # The panel mounts in the task that begins the document's arrival (leaf.js),
+        # while holding `/icon.svg` keeps `startPage` paused before `setAnchoringReady`.
+        holding(page, held_icons, 1, "the arriving document's startup icon")
         page.wait_for_function("document.querySelector('.lf-floating-panel') !== null")
+        assert not page.evaluate(
+            "async () => (await window.__lfCheckApi()).anchoringIsReady()"
+        )
 
     def answer_held(again):
         for route in held:
@@ -1281,6 +1266,12 @@ def reload_with_its_answers_held(page, serve, anchored=True):
                 another(route) if again else route.continue_()
             except Exception:
                 pass
+        if not again:
+            for route in held_icons:
+                try:
+                    route.continue_()
+                except Exception:
+                    pass
 
     def release(again, then=lambda: None, presents=True):
         documents["again"] = again
@@ -1295,6 +1286,8 @@ def reload_with_its_answers_held(page, serve, anchored=True):
             wait_until_ready(page)
         page.unroute("**/api/**")
         page.unroute("**/registry.json")
+        if not anchored:
+            page.unroute("**/icon.svg")
         page.remove_listener("request", navigated)
 
     return release

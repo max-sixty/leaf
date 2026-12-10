@@ -3,8 +3,9 @@
    Leaf hands the formatter, which names the options the user added. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { widgetMeta } from "/runtime/state/widget-output.js";
+import { widgetMetaAtom } from "/runtime/state/widget-output.js";
 
 await import("../../packages/default/widgets/lf-options.js");
 
@@ -19,7 +20,7 @@ test("a choice names the picks its markup and its state hold, and none it can't 
     declarations: { "lf-options": undefined, "lf-option": undefined },
   });
   assert.ok(group);
-  const { answerWords } = widgetMeta("lf-options");
+  const { answerWords } = readAtom(widgetMetaAtom("lf-options"));
   assert.equal(
     answerWords(["ship-wait", "ship-friday"], group, {}),
     "Ship Friday, Wait a week",

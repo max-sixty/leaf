@@ -222,6 +222,20 @@ test("walkSource stamps data-lf-external on external links except pure media lin
   assert.equal(byId.get("same")?.marks?.["data-lf-external"], undefined);
 });
 
+test("walkSource lets SVG href win over xlink:href regardless of attribute order", () => {
+  const nodes = parseNodes(
+    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">` +
+      `<use id="href-first" href="#modern" xlink:href="#legacy"></use>` +
+      `<use id="xlink-first" xlink:href="#legacy" href="#modern"></use>` +
+      `<use id="xlink-only" xlink:href="#legacy"></use>` +
+      `</svg>`,
+  );
+  const byId = indexSourceById(nodes);
+  assert.equal(byId.get("href-first")?.attrs.href, "#modern");
+  assert.equal(byId.get("xlink-first")?.attrs.href, "#modern");
+  assert.equal(byId.get("xlink-only")?.attrs.href, "#legacy");
+});
+
 test("reviseSource tracks inExhibit, shadow changes, literal percent values, multi-revision URLs, and interval-anchored unnamed inputs, and uncrossed duplicate pairing", () => {
   const declarations = {
     "lf-sample": { exhibit: true },

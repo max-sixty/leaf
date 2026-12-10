@@ -147,10 +147,12 @@
    as well (state/semantic-state.js, `documentChangesAtom`); one that reads other state
    of the document is followed at the next press or frame, and its writer can ask for
    that frame at once by calling `paintKeys`, or saying `lf-commands` (scopes.js). */
+import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../../base/effect-runtime.js";
 import { coarsePointer } from "../../base/pointer.js";
 import { documentHoldsKeysAtom } from "../focus-targets.js";
 import { runtimeAtoms } from "../../state/context.js";
-import { eventInvalidation, readAtom, type AtomRead } from "../../base/state-atom.js";
+import { readAtom, type AtomRead } from "../../base/state-atom.js";
 
 import type {
   Cell,
@@ -169,7 +171,7 @@ export type CommandRoute = Command & {
 export type Scope = Omit<DeclaredScope, "rows"> & {
   rows: readonly Command[];
   /** Handles an unclaimed character binding when no command matched or is pending
-   * (`dispatchKey`, only when `!waiting && quickShortcuts()`). Respects `scope.claims`,
+   * (`dispatchKey`, only when `!waiting && readAtom(quickShortcutsAtom)`). Respects `scope.claims`,
    * and consumes repeated keydowns for matching claims. */
   onMiss?: ((binding: string) => void) | undefined;
 };
@@ -347,24 +349,18 @@ export const routedCommand = (route: CommandRoute | null | undefined) =>
   route?.[ROUTED_COMMAND] ?? null;
 // A preference removes character-only routes, including Shift variants, without
 // withdrawing their commands or native activation. Declaration checks stay unfiltered.
-// Backed by the user store (`window.lfStorage.userStore`) and invalidated when changed.
+// Backed by the user store (`window.lfStorage.userStore`).
 const QUICK_KEY = "lf-quick-keyboard-shortcuts";
-let quickPreference: boolean | null = null;
-const readQuickPreference = (): boolean => {
-  if (quickPreference === null)
-    quickPreference = window.lfStorage.userStore.get(QUICK_KEY) !== "false";
-  return quickPreference;
-};
-const preferenceMoves = eventInvalidation(document, "lf-keyboard-preference");
-export const quickShortcuts = (get: AtomRead = readAtom) => {
-  get(preferenceMoves);
-  return readQuickPreference();
-};
+const quickShortcutsWritable = Atom.writable(
+  () => window.lfStorage.userStore.get(QUICK_KEY) !== "false",
+  (ctx, on: boolean) => {
+    window.lfStorage.userStore.set(QUICK_KEY, String(on));
+    ctx.setSelf(on);
+  },
+).pipe(Atom.keepAlive);
+export const quickShortcutsAtom: Atom.Atom<boolean> = quickShortcutsWritable;
 export const setQuickShortcuts = (on: boolean) => {
-  if (readQuickPreference() === on) return;
-  quickPreference = on;
-  window.lfStorage.userStore.set(QUICK_KEY, String(on));
-  document.dispatchEvent(new CustomEvent("lf-keyboard-preference"));
+  documentRuntime.registry.set(quickShortcutsWritable, on);
 };
 export const isCharacterBinding = (binding: string) => {
   const { key, mods } = parsed(binding);
@@ -383,9 +379,9 @@ export function characterBindingOf(ev: KeyboardEvent): string | null {
   return ev.key;
 }
 export const bindingEnabled = (binding: string) =>
-  bindingEnabledFor(binding, quickShortcuts());
+  bindingEnabledFor(binding, readAtom(quickShortcutsAtom));
 export const bindings = (get: AtomRead, row: Command) => {
-  const quick = quickShortcuts(get);
+  const quick = get(quickShortcutsAtom);
   return declaredBindings(get, row).filter((binding) =>
     bindingEnabledFor(binding, quick),
   );

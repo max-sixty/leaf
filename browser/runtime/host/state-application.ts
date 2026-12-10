@@ -25,7 +25,7 @@ import { countTraffic } from "../transport/traffic.js";
 import { holdUserPlace } from "../readings/user-place.js";
 import { observeServerNow } from "../state/presence.js";
 import { announce, gesture, notice } from "../transport/notifications.js";
-import { markStateApplied, settlePageInterface } from "../readings/presentation.js";
+import { markStateApplied, announcePageInterface } from "../readings/presentation.js";
 import {
   loadMessageMarkdown,
   authoredChange,
@@ -233,12 +233,12 @@ export function createStateApplication({
       stateApplying.set(true);
       try {
         if (installed) await installed.draw();
-        // Optional interface preparation joins imports and installation, without
-        // pretending to be a semantic renderer. Adoption already claimed every document
-        // region for this epoch, and thread widgets joining the document reopen the
-        // ones they change. Waiting for that proof is what replaces naming the renderers
-        // and the order they run in.
-        if (installed) await settlePageInterface();
+        // Page scripts and widgets rebind to the installed revision when
+        // `lf-page-interface` fires. Adoption already claimed every document region for
+        // this epoch, and thread widgets joining the document reopen the ones they
+        // change, so waiting for the document's presentation replaces naming the
+        // renderers and the order they run in.
+        if (installed) announcePageInterface();
         await whenDocumentPresented();
         // Version-owned mechanical landing follows proof and reports its own failures;
         // it cannot turn accepted truth into a refusal or strand proved receipts.

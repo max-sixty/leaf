@@ -16,7 +16,11 @@ import { leafSays } from "../../base/voice.js";
 import { hasObligationSource } from "../../state/obligations/source.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { widgetStateIn, widgetStateWith } from "../../state/widget-reading.js";
-import { sourceNodeById, widgetMeta } from "../../state/widget-output.js";
+import {
+  sourceNodeById,
+  widgetMetaAtom,
+  type WidgetMeta,
+} from "../../state/widget-output.js";
 import { holdsState } from "../../state/projection/model.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import { followWords } from "../../readings/passages.js";
@@ -51,16 +55,16 @@ function widgetStatic<N extends "answerWords" | "answered">(
   id: string,
   name: N,
 ): {
-  call: NonNullable<NonNullable<ReturnType<typeof widgetMeta>>[N]>;
+  call: NonNullable<WidgetMeta[N]>;
   source: SourceElement | Element | null;
   element: Element | null;
 } | null {
-  const registered = widgetMeta(tag)?.[name];
+  const registered = get(widgetMetaAtom(tag))?.[name];
   if (typeof registered !== "function") return null;
   const source =
     (sourceNodeById(get, id) as SourceElement | undefined) ?? addressableAt(id);
   return {
-    call: registered as NonNullable<NonNullable<ReturnType<typeof widgetMeta>>[N]>,
+    call: registered as NonNullable<WidgetMeta[N]>,
     source,
     element: addressableAt(id),
   };

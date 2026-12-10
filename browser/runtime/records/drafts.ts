@@ -426,8 +426,7 @@ function hearReading({ store, version, drafts }: DraftsReading) {
 // server also sends on the words waiting for it.
 export function hearDrafts({ store, version }: DraftsNews) {
   writeWaiting();
-  if (draftsReadHandle.active || (store === heard.store && version <= heard.version))
-    return;
+  if (store === heard.store && version <= heard.version) return;
   if (version === 0) return hearReading({ store, version, drafts: {} });
   readDrafts();
 }

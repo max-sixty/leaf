@@ -1,5 +1,5 @@
-/* The diagram package's presentation: the diagram's alignment and scrolling. The
- * shared declaration-driven allocation stays in core. */
+/* The diagram package's presentation: the diagram's alignment and scrolling, and the
+ * box an authored `data-height` holds before the drawing lands. */
 
 /* Inherited palette aliases keep the generated SVG responsive to the live page's
  * scheme without redrawing its nodes or replacing Comment coordinates. */

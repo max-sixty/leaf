@@ -9,7 +9,9 @@
    wiring per-module `Effect.runCallback` defect handlers or manual cancel slots:
    unexpected non-interrupt failures route to one central reporter (wired to
    `reportCarried` when the application mounts), and `close()` closes the document's
-   `Scope` to cancel every active fiber synchronously.
+   `Scope` to cancel every active fiber synchronously. `makeHandle` is a transitional
+   seam for module-level singletons until the composition-root transition moves each
+   transport loop into a scoped Layer service that owns its own `FiberHandle`.
 
    Effect UI fails an instance whose view, update, Command, Subscription or Mount
    throws, as a seat whose subscription calls something that isn't there, draws it
@@ -27,6 +29,7 @@ import {
   FiberHandle,
   Layer,
   Logger,
+  Scheduler,
   Scope,
 } from "/vendor/effect-ui.js";
 import { reportedFailure } from "../lib/failure.js";
@@ -39,7 +42,6 @@ export interface DocumentFiberHandle {
     options?: { readonly onlyIfMissing?: boolean },
   ): void;
   clear(): void;
-  readonly active: boolean;
 }
 
 export interface DocumentRuntime {
@@ -62,6 +64,10 @@ export interface DocumentRuntime {
  *  and defect reporter. */
 export function createDocumentRuntime(): DocumentRuntime {
   const registry = AtomRegistry.make();
+  // Explicit async scheduler so `Effect.runSync` used to start fibers synchronously does
+  // not leak its sync scheduler (which turns `Effect.sleep(0)` and op-budget yields into
+  // microtasks) onto document-scoped fibers.
+  const scheduler = new Scheduler.MixedScheduler("async");
   let scope = Scope.makeUnsafe();
   let reportDefect: DefectReporter = (error) => {
     if (typeof reportError === "function") reportError(error);
@@ -102,7 +108,7 @@ export function createDocumentRuntime(): DocumentRuntime {
     const fiber = Effect.runSync(
       Effect.forkIn(observe(effect, label, onExit), scope, {
         startImmediately: true,
-      }),
+      }).pipe(Effect.provideService(Scheduler.Scheduler, scheduler)),
     );
     return () => {
       fiber.interruptUnsafe();
@@ -110,39 +116,20 @@ export function createDocumentRuntime(): DocumentRuntime {
   }) as DocumentRuntime["fork"];
 
   const makeHandle = (label?: string): DocumentFiberHandle => {
-    let slot: {
-      readonly scope: Scope.Closeable;
-      readonly handle: FiberHandle.FiberHandle<unknown, unknown>;
-      readonly run: <A, E>(
-        effect: Effect.Effect<A, E>,
-        options?: { readonly onlyIfMissing?: boolean },
-      ) => unknown;
-    } | null = null;
-    const ensure = () => {
-      if (!slot || slot.scope !== scope) {
-        const handle = Effect.runSync(
-          FiberHandle.make<unknown, unknown>().pipe(Scope.provide(scope)),
-        );
-        const run = Effect.runSync(FiberHandle.runtime(handle)<never>());
-        slot = { scope, handle, run };
-      }
-      return slot;
-    };
+    const handle = Effect.runSync(
+      FiberHandle.make<unknown, unknown>().pipe(Scope.provide(scope)),
+    );
+    const run = Effect.runSync(
+      FiberHandle.runtime(handle)<never>().pipe(
+        Effect.provideService(Scheduler.Scheduler, scheduler),
+      ),
+    );
     return {
       run(effect, options) {
-        ensure().run(observe(effect, label), options);
+        run(observe(effect, label), options);
       },
       clear() {
-        if (slot && slot.scope === scope)
-          Effect.runFork(FiberHandle.clear(slot.handle));
-      },
-      get active() {
-        return Boolean(
-          slot &&
-          slot.scope === scope &&
-          slot.handle.state._tag === "Open" &&
-          slot.handle.state.fiber !== undefined,
-        );
+        Effect.runFork(FiberHandle.clear(handle));
       },
     };
   };

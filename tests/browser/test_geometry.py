@@ -115,8 +115,8 @@ def test_a_node_two_glides_bring_into_view_is_seen_where_they_land(
             leaf_page(
                 "Two glides",
                 f'<h1>Two glides</h1><div style="height: {above}px"></div>'
-                '<div id="inner" style="height: 300px; overflow-y: auto;'
-                f' --lf-reading-region: layout"><div style="height: {into}px"></div>'
+                '<div id="inner" data-bound="start" style="height: 300px; overflow-y: auto">'
+                f'<div style="height: {into}px"></div>'
                 '<button id="target">Target</button><div style="height: 1000px"></div>'
                 '</div><div style="height: 2000px"></div>',
             )

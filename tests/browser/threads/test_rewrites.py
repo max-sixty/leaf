@@ -1792,3 +1792,22 @@ def test_a_rewrite_s_late_picture_leaves_a_transcript_the_user_scrolled_away(
     expect(root.locator(".lf-msg-editor .lf-composer-media-item")).to_have_count(1)
     rendered(page)
     assert transcript.evaluate(past_end) <= 1
+
+
+def test_mod_s_saves_a_message_edit(browser, serve):
+    """Mod+s saves and closes an open thread message edit and advertises the shortcut
+    through ARIA on the editor."""
+    page, _thread, message = _rewrite_surface(browser, serve, "panel")
+    message.locator(".lf-msg-text").dblclick()
+    editor = message.locator(".lf-msg-editor leaf-text")
+    expect(editor).to_be_focused()
+    expect(editor).to_have_attribute(
+        "aria-keyshortcuts", "Enter Meta+Enter Control+Enter Meta+s Control+s"
+    )
+    write(editor, "Fit the south bracket instead.")
+    with sending(page, "the Mod+s message rewrite"):
+        page.keyboard.press("ControlOrMeta+s")
+    expect(editor).to_have_count(0)
+    expect(message.locator(".lf-msg-text")).to_have_text(
+        "Fit the south bracket instead."
+    )

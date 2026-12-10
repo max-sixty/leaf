@@ -66,6 +66,8 @@ export type InputOptions = {
     remove: () => unknown;
   } | null;
   rows?: readonly Command[];
+  /** Additional submit bindings beyond Enter / Mod+Enter (such as Mod+s in editors). */
+  extraSubmitKeys?: readonly string[];
   submitIn?: HTMLElement | null;
   sentMedia?: boolean;
   fieldNodes?: readonly Element[];

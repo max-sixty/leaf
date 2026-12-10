@@ -98,7 +98,10 @@ Keep `init`, `update`, and `view` pure over `widgetProps` (`id`, `attrs`, `child
 `/runtime/effect-widget.js`), each declared `inputs` prop directly on `h.props` (under
 the input's `property` or input name), Model, `h.queries`, and Effect UI `reads`. Guard
 interactive handlers and controls on `h.props.exhibit`, which is `true` inside quoted
-exhibits and `<lf-sample>`.
+exhibits and `<lf-sample>`. `h.props.surface` is `"page"` or `"message"`. Use it only where a widget's behavior
+depends on standing inside a thread message (for example, omitting a secondary
+free-text field when the thread's own reply box sits underneath, or skipping
+document-edge sticky headers inside a thread transcript).
 
 ```js
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
@@ -220,7 +223,9 @@ Declare shortcuts and margin entries via `Contribute({ keys, margin })` rather t
 key listeners. Name a real `<button>` as `control` (omitting `run`/`message`) so keys
 click it natively while the view owns clicks and `aria-disabled`. When the widget
 draws a text field, such as an editor, name it with `keys.also` (a selector) so the
-same keys stand on the field, where they come before the keys typing claims. Reuse
+same keys stand on the field, where they come before the keys typing claims. An editor
+that saves changes to existing content binds `Mod+s` to its Save; a box that writes a
+new comment or reply leaves `Mod+s` to the browser. Reuse
 `controls.js` (`pressAttributes`, `searchFieldView`, `radioGroup`), `icon-paths.js`, and `roving.js`;
 customize hover/focus previews with `.prop("lfPreview", …)` (omitting `title`).
 
@@ -291,6 +296,10 @@ Read public tokens from `browser/styles/tokens.css` and `$public-styling`: set
 `--lf-border`), keep `--lf-ground` on solid surfaces, use `--lf-font-ui`,
 `--lf-font-small`, `--lf-sp-1`..`--lf-sp-5`, `--lf-r`, `--lf-measure`, and declare box
 contracts (`--lf-block-frame`, `--lf-holds-edge`, `--lf-focus-box`) where they apply.
+`--lf-block-frame` trims edge blocks and propagates into bare wrappers automatically when
+authored children stand in `drawAuthored(h, ...)` (`[data-lf-authored]`); a widget that
+places generated chrome directly beside authored children trims direct edge blocks in its
+own stylesheet (without propagating through nested bare wrappers).
 Disable interactive hover/active styling under `[data-lf-exhibit]`. Check both schemes
 on a page whose theme declares both, such as `reading`, in the screens
 `page check --render` saves ([page-checkpoints.md](page-checkpoints.md#pre-handover-review)).

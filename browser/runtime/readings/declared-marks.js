@@ -1,10 +1,8 @@
-/* Compiled from declared-marks.ts by build/typescript.mjs; edit that file. */ /* Registry-declared attribute marks (`$marks`) computed purely over `Source` trees
-   for both page content and agent thread messages.
+/* Compiled from declared-marks.ts by build/typescript.mjs; edit that file. */ /* Registry-declared attribute marks (`$marks`) and structural layout marks computed
+   purely over `Source` trees for both page content and agent thread messages.
 
-   Mirrors Python's `revision_delivery.mark_declared` (kept for `--runtime` offline
-   export's no-JS outer HTML fallback); both painters share `tests/declared_marks_cases.json`
-   so they cannot drift. Also owns `isPagePaint`, identifying runtime- and registry-painted
-   attributes that are not authored markup. */
+   Also owns `isPagePaint`, identifying runtime- and registry-painted attributes that
+   are not authored markup. */
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks as KERNEL_MARKS } from "../state/kernel-facts.js";
 import { holdsForAttrs } from "../state/registry.js";
@@ -148,12 +146,16 @@ const ownMarks = (
   ) {
     painted[KERNEL_MARKS.flow.attribute] = "";
   }
+  if (surface === "page" && layoutNames(attrs.class).includes("track")) {
+    painted[PAGE_PAINT_ATTRIBUTE.scrollSurface] = "layout";
+  }
   return painted;
 };
 
 /** Compute declared registry marks (`$marks`, `data-lf-reach`, `data-lf-panes`,
- *  `data-lf-layout-box`, `data-lf-layout-shell`) for every element in `nodes`
- *  (skipping inert `<template>` contents). */
+ *  `data-lf-layout-box`, `data-lf-layout-shell`, and Layout scroll regions
+ *  `data-lf-scroll="layout"`) for every element in `nodes` (skipping inert
+ *  `<template>` contents). */
 export function computeDeclaredMarks(
   nodes                                       ,
   declarations                                                         ,
@@ -171,7 +173,7 @@ export function computeDeclaredMarks(
       visit(child);
       childElements.push(child);
     }
-    // Bottom-up reach on flows (`data-lf-reach`, matching Python's `_reach`).
+    // Bottom-up reach on flows (`data-lf-reach`).
     if (Object.hasOwn(painted, KERNEL_MARKS.flow.attribute)) {
       const found = new Set        ();
       for (const child of childElements) {
@@ -189,7 +191,7 @@ export function computeDeclaredMarks(
       if (found.has("available")) painted[PAGE_PAINT_ATTRIBUTE.reach] = "available";
       else if (found.size > 0) painted[PAGE_PAINT_ATTRIBUTE.reach] = "wide";
     }
-    // Bottom-up panes classification (`data-lf-panes`, matching Python's `_panes`).
+    // Bottom-up panes classification (`data-lf-panes`).
     if (surface === "page") {
       const relevant = childElements.filter(
         (child) => result.has(child) && !IGNORED_PANE_SIBLINGS.has(child.tag),
@@ -204,7 +206,28 @@ export function computeDeclaredMarks(
   };
   for (const node of nodes) if (typeof node !== "string") visit(node);
   if (surface === "page") {
-    // Mirror of `_mark_layout_boxes` in `src/leaf/serving/revision_delivery.py`.
+    // Mark a page Layout box and, for a workspace, mark its non-pane body children
+    // as Layout reading regions (`data-lf-scroll="layout"`).
+    const markLayoutBox = (box                 ) => {
+      result.get(box) [PAGE_PAINT_ATTRIBUTE.layoutBox] = "";
+      if (!layoutNames(box.attrs.class).includes("workspace")) return;
+      for (const child of box.children) {
+        if (
+          typeof child === "string" ||
+          child.tag === "header" ||
+          child.tag === "footer" ||
+          IGNORED_PANE_SIBLINGS.has(child.tag)
+        )
+          continue;
+        const childMarks = result.get(child) ;
+        if (
+          childMarks["data-lf-reading-role"] === "pane" ||
+          Object.hasOwn(childMarks, KERNEL_MARKS.bound.attribute)
+        )
+          continue;
+        childMarks[PAGE_PAINT_ATTRIBUTE.scrollSurface] = "layout";
+      }
+    };
     const main =
       nodes.find(
         (node)                          =>
@@ -213,7 +236,7 @@ export function computeDeclaredMarks(
     if (main) {
       const mainMarks = result.get(main) ;
       if (hasPageLayout(main.attrs.class)) {
-        mainMarks[PAGE_PAINT_ATTRIBUTE.layoutBox] = "";
+        markLayoutBox(main);
       } else {
         let hasDirectLayout = false;
         let hasViews = false;
@@ -221,7 +244,7 @@ export function computeDeclaredMarks(
           if (typeof child === "string") continue;
           const childMarks = result.get(child) ;
           if (hasPageLayout(child.attrs.class)) {
-            childMarks[PAGE_PAINT_ATTRIBUTE.layoutBox] = "";
+            markLayoutBox(child);
             hasDirectLayout = true;
           }
           if (Object.hasOwn(childMarks, KERNEL_MARKS.views.attribute)) {
@@ -237,7 +260,7 @@ export function computeDeclaredMarks(
               hasViews = true;
               for (const [view, box] of viewLayouts) {
                 result.get(view) [PAGE_PAINT_ATTRIBUTE.layoutShell] = "";
-                result.get(box) [PAGE_PAINT_ATTRIBUTE.layoutBox] = "";
+                markLayoutBox(box);
               }
             }
           }

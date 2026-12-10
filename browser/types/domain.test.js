@@ -14,7 +14,7 @@ export {};
 /** @typedef {typeof import("../runtime/state/thread/model.js").threadNames} ThreadNames */
 /** @typedef {typeof import("../runtime/state/projection/model.js").foldProjection} FoldProjection */
 /** @typedef {ReturnType<typeof import("../runtime/application.js").mountApplication>["post"]} Post */
-/** @typedef {import("../runtime/host/mounted.js").MountedApplication["dispatchWidget"]} DispatchWidget */
+/** @typedef {import("effect").Context.Service.Shape<typeof import("../runtime/host/app-services.js").CommandDispatch>["dispatchWidget"]} DispatchWidget */
 
 /** @template T @typedef {0 extends 1 & T ? true : false} IsAny */
 /** @type {IsAny<Event>} */

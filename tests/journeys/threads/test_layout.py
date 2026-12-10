@@ -42,7 +42,14 @@ def test_a_thread_in_the_panel_says_how_long_ago_as_time_passes(browser, serve):
         "(minute) => Date.now() > minute", arg=(at.timestamp() + 46) * 1000
     )
     page.evaluate(
-        """() => new Promise((heard) =>
-          document.addEventListener("lf-tick", heard, { once: true }))"""
+        """async () => {
+          const { onClockTick } = await window.__lfCheckApi();
+          await new Promise((heard) => {
+            const stop = onClockTick(() => {
+              stop();
+              heard();
+            });
+          });
+        }"""
     )
     expect(said).to_have_text(re.compile(r"^\d+m ago$"))

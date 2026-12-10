@@ -2987,7 +2987,7 @@ def test_a_wide_widget_in_a_reply_takes_the_panels_room(browser, serve):
     420px panel, and the explanation would be the half of it the panel could show.
 
     The mark that would do that is the one deliberately left out of the message render
-    (`space`, the half of markDeclared the page keeps to itself). Nothing about a
+    (`space`, the half of `computeDeclaredMarks` the page keeps to itself). Nothing about a
     message says so, which is why this asks: the widget is in the panel, and the panel's
     width is
     what bounds it."""
@@ -3372,7 +3372,7 @@ def test_a_revision_keeps_the_readers_place_in_a_sidebar_tracks_body(browser, se
     assert page.locator("#track > .layout-track").evaluate(
         "node => node.scrollHeight > node.clientHeight"
     )
-    assert "lf-region:layout#track-body" in page.evaluate(regions)
+    assert "lf-region:track-body:layout" in page.evaluate(regions)
     page.evaluate("scrollTo(0, 1500)")
     page.locator("#track > .layout-track").evaluate(
         "held => { held.dataset.probe = 'kept'; held.scrollTop = 1000; }"
@@ -3390,7 +3390,7 @@ def test_a_revision_keeps_the_readers_place_in_a_sidebar_tracks_body(browser, se
         "kept": True,
         "blocks": ["lead", "checks"],
     }
-    assert "lf-region:layout#track-body" in page.evaluate(regions)
+    assert "lf-region:track-body:layout" in page.evaluate(regions)
     assert page.evaluate(read) == pytest.approx(before, abs=2)
 
     stamp_page(serve.page_dir, source("new-track", rewritten), "rename the track")
@@ -3403,7 +3403,7 @@ def test_a_revision_keeps_the_readers_place_in_a_sidebar_tracks_body(browser, se
         "kept": False,
         "blocks": ["lead", "checks"],
     }
-    assert "lf-region:layout#new-track-body" in page.evaluate(regions)
+    assert "lf-region:new-track-body:layout" in page.evaluate(regions)
 
 
 def test_a_page_views_sidebar_uses_the_columns_margin(browser, serve):

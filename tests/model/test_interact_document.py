@@ -4552,6 +4552,60 @@ def test_a_state_read_walks_an_unchanged_revision_once(page_dir, monkeypatch):
     assert walks == []
 
 
+def test_page_state_skips_historical_revision_reads_for_history(page_dir, monkeypatch):
+    """`leaf page state` drops `browser.history`, so cold reads do not parse
+    superseded revisions solely to word past actions for `browser.history`."""
+    (page_dir / "index.html").write_text(
+        PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice">')
+    )
+    first = revisioning_model.activate_source(page_dir)
+    assert first.error is None and first.revision == 1
+    append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "widget": "plan-choice",
+            "action": "choose",
+            "detail": {"value": ["flag-first"]},
+            "answered": True,
+            "revision": 1,
+        },
+    )
+    # Revision 2 removes the widget, so the old action is no longer in force on
+    # the active document — only `browser.history` would need revision 1's words.
+    (page_dir / "index.html").write_text(
+        leaf_page("Updated", "<h1>Done</h1><p>Retired.</p>")
+    )
+    second = revisioning_model.activate_source(page_dir)
+    assert second.error is None and second.revision == 2
+
+    read_revs: list[int] = []
+    real_read_revision = artifact_model.read_revision
+
+    def tracking(directory, revision):
+        read_revs.append(revision)
+        return real_read_revision(directory, revision)
+
+    monkeypatch.setattr(artifact_model, "read_revision", tracking)
+    monkeypatch.setattr("leaf.serving.served_state.context.read_revision", tracking)
+    monkeypatch.setattr(agent_state_model, "read_revision", tracking)
+
+    events = events_model.read_events(page_dir)
+    with fresh_process():
+        state = agent_state_model.page_state(page_dir, events, include_settled=False)
+        assert state["active"]["revision"] == 2
+        assert 1 not in read_revs
+
+    read_revs.clear()
+    with fresh_process():
+        served = read_served_page(
+            read_page(page_dir, events), include_history=True
+        ).state
+        assert any(row["kind"] == "action" for row in served["browser"]["history"])
+        assert 1 in read_revs
+
+
 def test_a_crlf_source_rechecked_unchanged_is_the_active_revision(page_dir):
     """A revision's document carries the exact bytes it captured, line endings
     included, so a CRLF source checked again unchanged is the active revision and

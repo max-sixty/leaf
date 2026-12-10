@@ -147,13 +147,30 @@
   };
   listen(window, "resize", () => exempt("resize"));
   let returning = false;
-  listen(document, "lf-reading-continuity", ({ detail }) => {
-    returning = !detail.continuous;
-    if (detail.continuous) exempt("return");
-  });
+  let continuityAttached = false;
+  const connectContinuity = () => {
+    if (
+      continuityAttached ||
+      !document.body?.hasAttribute("data-lf-presented") ||
+      typeof window.__lfCheckApi !== "function"
+    )
+      return;
+    continuityAttached = true;
+    void window
+      .__lfCheckApi()
+      .then(({ watchReadingContinuity, readingIsContinuous }) => {
+        const update = (continuous) => {
+          returning = !continuous;
+          if (continuous) exempt("return");
+        };
+        if (!readingIsContinuous()) update(false);
+        watchReadingContinuity(update);
+      });
+  };
   let presented = false;
   const presentation = new MutationObserver(() => {
     if (!document.body?.hasAttribute("data-lf-presented")) return;
+    connectContinuity();
     presentation.disconnect();
     presented = true;
     exempt("presentation");

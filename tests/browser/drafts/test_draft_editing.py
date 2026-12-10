@@ -172,14 +172,37 @@ def test_double_clicking_selects_prose_and_edit_carries_selection_in_place(
 def test_opening_a_visible_line_in_a_long_draft_preserves_the_reading_position(
     browser, serve, in_pane, formatted
 ):
-    """Editing a visible word keeps it there even when the draft exceeds the window."""
-    words = (
-        "The **release note** remains `editable`."
-        if formatted
-        else "The release note remains editable."
-    )
-    text = "\n".join(f"Line {i}: {words}" for i in range(90))
-    draft = f'<lf-draft id="long-draft"><pre>{text}</pre></lf-draft>'
+    """Opening a draft scrolled several screens past its top keeps every word where
+    the prose showed it. An editor that drew only the lines near the window stood
+    estimated heights in for the rest and moved the words on screen by the estimate's
+    error."""
+    if formatted:
+        sections = [
+            (
+                f"## Section {i}: Calibration and cost\n\n"
+                f"Paragraph {i} runs across several wrapped lines so its real height "
+                f"differs from a single-line estimate, holding **bold phrases** and "
+                f"`inline_token_{i}` whose wrapping must stay stable when opening.\n\n"
+                f"- First bullet {i} wrapping onto a second line at reading width "
+                "with a clear explanation.\n"
+                f"- Second bullet {i} ending cleanly.\n\n"
+                "> A quoted note explaining how the threshold behaves across long "
+                "sessions where context accumulates over many turns.\n\n"
+                f"```python\nvalue_{i} = score(tokens, threshold=0.{i})\n```"
+            )
+            for i in range(1, 8)
+        ]
+        sections.append(
+            "## Closing section\n\n"
+            "Line 30: The **release note** remains `editable` across the transition.\n\n"
+            "Final trailing paragraph after the closing section."
+        )
+        text = "\n\n".join(sections)
+    else:
+        text = "\n".join(
+            f"Line {i}: The release note remains editable." for i in range(60)
+        )
+    draft = f'<lf-draft id="long-draft"><pre>{html.escape(text)}</pre></lf-draft>'
     body = (
         "<header><h1>Release notes</h1></header>"
         f'<lf-pane id="reading" label="Notes">{draft}</lf-pane>'
@@ -191,12 +214,13 @@ def test_opening_a_visible_line_in_a_long_draft_preserves_the_reading_position(
         serve(
             leaf_page("Long draft", body, layout="workspace" if in_pane else "column")
         ),
+        init_script=MARGIN_EDITOR_ROOTS,
     )
     resized(page, 800, 900)
-    # A letter of line 45, scrolled to the window's middle so the draft's top is well
+    # A letter of line 30, scrolled to the window's middle so the draft's top is well
     # above the scrollport and the sticky Edit toolbar rides the top edge.
     letter = """el => {
-      const word = 'Line 45:', walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      const word = 'Line 30:', walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
       let node;
       while ((node = walker.nextNode()) && !node.data.includes(word)) {}
       const at = node.data.indexOf(word), range = document.createRange();
@@ -204,8 +228,9 @@ def test_opening_a_visible_line_in_a_long_draft_preserves_the_reading_position(
       const b = range.getBoundingClientRect();
       return [b.x + b.width / 2, b.y + b.height / 2];
     }"""
-    body_text = page.locator("#long-draft .lf-draft-body")
-    page.locator("#long-draft").evaluate(
+    long_draft = page.locator("#long-draft")
+    body_text = long_draft.locator(".lf-draft-body")
+    long_draft.evaluate(
         "(el, y) => { const box = el.closest('lf-pane') ? el : document.scrollingElement;"
         " box.scrollTop += y - innerHeight / 2; }",
         body_text.evaluate(letter)[1],
@@ -221,24 +246,34 @@ def test_opening_a_visible_line_in_a_long_draft_preserves_the_reading_position(
     before = page.evaluate(reading)
     # The sticky Edit button stays in view partway down the tall draft and preserves
     # reading position when opened.
-    tools_box = page.locator("#long-draft .lf-draft-tools").bounding_box()
+    tools_box = long_draft.locator(".lf-draft-tools").bounding_box()
     assert 0 <= tools_box["y"] < 120, tools_box
     if not in_pane:
         assert before["top"] < 0 and tools_box["y"] > before["top"], (before, tools_box)
     draft_control(page, "edit", "long-draft").click()
-    expect(page.locator("#long-draft leaf-text")).to_be_focused()
+    editor = long_draft.locator("leaf-text")
+    expect(editor).to_be_focused()
     assert page.evaluate(reading) == before
     page.keyboard.press("Escape")
-    expect(page.locator("#long-draft leaf-text")).to_have_count(0)
+    expect(editor).to_have_count(0)
     assert page.evaluate(reading) == before
 
-    # Modifier-clicking a visible line opens at that line's caret without moving scroll.
+    # Modifier-clicking a visible line opens at that line's caret without moving scroll
+    # or shifting words.
+    words = ["Line 30:", "Final"] if formatted else ["Line 30:"]
+    shown = long_draft.evaluate(DRAFT_AS_DRAWN, words)
     _mod_click(page, *point)
-    expect(page.locator("#long-draft leaf-text")).to_be_focused()
+    expect(editor).to_be_focused()
+    rendered(page)
     assert page.evaluate(reading) == before
-    editor = page.locator("#long-draft leaf-text")
+    editing = long_draft.evaluate(DRAFT_AS_DRAWN, words)
+    for key, at in shown.items():
+        # Plain single-newline lines join through `Spelled(" ")` widgets in file mode,
+        # which can differ horizontally by under a tenth of a pixel across many joins.
+        tol = 0.01 if formatted or key == "height" else 0.1
+        assert editing[key] == pytest.approx(at, abs=tol), (key, shown, editing)
     offset = editor.evaluate("el => el.selectionStart")
-    assert text.index("Line 45:") <= offset <= text.index("Line 45:") + 8
+    assert text.index("Line 30:") <= offset <= text.index("Line 30:") + 8
     expect(editor).to_have_js_property("value", text)
 
 
@@ -348,7 +383,7 @@ DRAFT_AS_DRAWN = """(draft, words) => {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const found = {};
   for (let node; (node = walker.nextNode()); ) {
-    if (node.parentElement.closest('.lf-md-unseen, .lf-md-mark')) continue;
+    if (node.parentElement.closest('.lf-md-unseen, .lf-md-mark, code[data-lf-formula]')) continue;
     for (const word of words) {
       const i = node.data.indexOf(word);
       if (i < 0 || word in found) continue;
@@ -2281,3 +2316,232 @@ def test_a_drag_holds_the_draft_preview_until_release(browser, serve):
     page.mouse.click(*march, click_count=3)
     rendered(page)
     assert syntax_marks() == []
+
+
+FORMULAS_DRAFT = """## Threshold with $`\\alpha`$
+
+Asking it to estimate $`\\beta`$ alongside that threshold gives it a clear anchor, while $`2^\\beta`$ and $`\\frac{a}{b}`$, keep their place.
+
+Paragraph with **bold $`\\gamma`$**, *italic $`\\delta`$*, and [link $`\\epsilon`$](https://example.com/e) end.
+
+> Quoted $`\\theta`$ before display:
+>
+> ```math
+> E = mc^2
+> ```
+>
+> After quote math.
+
+- List item with $`\\lambda`$
+- ```math
+  a^2 + b^2 = c^2
+  ```
+- Next list item after display math.
+
+| Metric | Formula |
+| --- | --- |
+| Rate | $`\\mu = 0.25`$ |
+
+Multiline $`x +
+y`$ span.
+
+```math
+a_1 + a_2 + a_3 + a_4 + a_5 + a_6 + a_7 + a_8 + a_9 + a_{10} + a_{11} + a_{12} + a_{13} + a_{14} + a_{15} + a_{16}
+```
+
+Closing plain paragraph."""
+
+BROKEN_FORMULAS_DRAFT = """Broken inline $`\\frac{a}{`$ stays code.
+
+```math
+\\frac{a}{
+```
+
+After broken display math."""
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_opening_a_draft_with_formulas_moves_nothing_until_the_caret_enters_one(
+    engine, request, serve
+):
+    """Inline ($`…`$) and display (```math) formulas render as Temml MathML in edit mode
+    while the caret is away, so clicking non-expanding prose moves no word or line;
+    moving the caret into a formula shows its LaTeX and leaving restores the typeset
+    height. Broken LaTeX stays as code in both modes with zero shift."""
+    url = serve(
+        leaf_page(
+            "Draft formulas",
+            "<h1>Draft formulas</h1>"
+            f'<lf-draft id="formulas"><pre>{html.escape(FORMULAS_DRAFT)}</pre></lf-draft>'
+            f'<lf-draft id="broken"><pre>{html.escape(BROKEN_FORMULAS_DRAFT)}</pre></lf-draft>',
+        )
+    )
+    page = open_page(
+        request.getfixturevalue(engine), url, init_script=MARGIN_EDITOR_ROOTS
+    )
+    resized(page, 961, 900)
+    consume_browser_errors(page, "Unexpected end of input")
+
+    draft = page.locator("#formulas")
+    words = [
+        "Threshold",
+        "Asking",
+        "alongside",
+        "place",
+        "Paragraph",
+        "end",
+        "Quoted",
+        "After",
+        "List",
+        "Next",
+        "Metric",
+        "Rate",
+        "Multiline",
+        "span",
+        "Closing",
+    ]
+    shown = draft.evaluate(DRAFT_AS_DRAWN, words)
+
+    # Modifier-clicking non-expanding prose opens edit mode without shifting any word or line.
+    spot = word_point(draft.locator(".lf-draft-body"), "Asking")
+    _mod_click(page, spot["x"], spot["y"])
+    editor = draft.locator("leaf-text")
+    expect(editor).to_be_focused()
+    rendered(page)
+
+    editing = draft.evaluate(DRAFT_AS_DRAWN, words)
+    for key, at in shown.items():
+        assert editing[key] == pytest.approx(at, abs=0.01), (key, shown, editing)
+
+    counts = """draft => {
+      const root = window.marginEditorRoots.get(draft.querySelector('leaf-text'));
+      return {
+        inline: root.querySelectorAll('.lf-md-formula').length,
+        display: root.querySelectorAll('.lf-md-formula-block').length,
+        inlineMath: [...root.querySelectorAll('.lf-md-formula')].filter(
+          (el) => el.shadowRoot?.querySelector('math'),
+        ).length,
+        displayMath: [...root.querySelectorAll('.lf-md-formula-block')].filter(
+          (el) => el.firstElementChild?.shadowRoot?.querySelector('math'),
+        ).length,
+        codeLines: root.querySelectorAll('.lf-md-code-block').length,
+      };
+    }"""
+    idle = draft.evaluate(counts)
+    assert idle == {
+        "inline": 11,
+        "display": 3,
+        "inlineMath": 11,
+        "displayMath": 3,
+        "codeLines": 0,
+    }, idle
+
+    # Moving the caret into an inline formula reveals its raw LaTeX, and moving away
+    # collapses it back to the exact original height.
+    beta_pos = FORMULAS_DRAFT.index("\\beta")
+    editor.evaluate("(ed, pos) => ed.setSelectionRange(pos, pos)", beta_pos)
+    rendered(page)
+    in_inline = draft.evaluate(counts)
+    assert in_inline["inline"] == idle["inline"] - 1, in_inline
+    assert in_inline["display"] == idle["display"], in_inline
+
+    # Moving the caret into a display formula reveals its fenced source lines.
+    disp_pos = FORMULAS_DRAFT.index("a_1 + a_2")
+    editor.evaluate("(ed, pos) => ed.setSelectionRange(pos, pos)", disp_pos)
+    rendered(page)
+    in_display = draft.evaluate(counts)
+    assert in_display["inline"] == idle["inline"], in_display
+    assert in_display["display"] == idle["display"] - 1, in_display
+    assert in_display["codeLines"] == 3, in_display
+
+    closing_pos = FORMULAS_DRAFT.index("Closing")
+    editor.evaluate("(ed, pos) => ed.setSelectionRange(pos, pos)", closing_pos)
+    rendered(page)
+    assert draft.evaluate(counts) == idle
+    assert draft.evaluate(DRAFT_AS_DRAWN, ["Closing"])["height"] == pytest.approx(
+        shown["height"], abs=0.01
+    )
+    page.keyboard.press("Escape")
+    expect(editor).to_have_count(0)
+
+    # Clicking directly on a rendered inline or display formula in view mode opens edit
+    # mode with the caret inside that formula and its raw source revealed.
+    inline_el = draft.locator(".lf-draft-body code.language-math").nth(1)
+    inline_el.evaluate("el => el.scrollIntoView({ block: 'center' })")
+    scroll_settled(page)
+    ib = inline_el.bounding_box()
+    page.mouse.click(ib["x"] + ib["width"] / 2, ib["y"] + ib["height"] / 2)
+    expect(editor).to_be_focused()
+    rendered(page)
+    assert draft.evaluate(counts)["inline"] == idle["inline"] - 1
+    page.keyboard.press("Escape")
+    expect(editor).to_have_count(0)
+
+    disp_el = draft.locator(".lf-draft-body pre code.language-math").last
+    disp_el.evaluate("el => el.scrollIntoView({ block: 'center' })")
+    scroll_settled(page)
+    db = disp_el.bounding_box()
+    page.mouse.click(db["x"] + db["width"] / 2, db["y"] + db["height"] / 2)
+    expect(editor).to_be_focused()
+    rendered(page)
+    assert draft.evaluate(counts)["display"] == idle["display"] - 1
+    page.keyboard.press("Escape")
+    expect(editor).to_have_count(0)
+
+    # Invalid LaTeX stays as code in both view and edit modes without shifting layout.
+    broken = page.locator("#broken")
+    broken.evaluate("el => el.scrollIntoView({ block: 'center' })")
+    scroll_settled(page)
+    broken_words = ["Broken", "stays", "After"]
+    broken_shown = broken.evaluate(DRAFT_AS_DRAWN, broken_words)
+    broken_spot = word_point(broken.locator(".lf-draft-body"), "After")
+    _mod_click(page, broken_spot["x"], broken_spot["y"])
+    expect(broken.locator("leaf-text")).to_be_focused()
+    rendered(page)
+    broken_editing = broken.evaluate(DRAFT_AS_DRAWN, broken_words)
+    for key, at in broken_shown.items():
+        assert broken_editing[key] == pytest.approx(at, abs=0.01), (
+            key,
+            broken_shown,
+            broken_editing,
+        )
+    assert broken.evaluate(counts)["inline"] == 0
+    assert broken.evaluate(counts)["display"] == 0
+    page.keyboard.press("Escape")
+
+
+def test_typing_a_formula_in_a_plain_draft_loads_temml_and_typesets_it(browser, serve):
+    """A page without initial formulas defers loading Temml until the user types one
+    in a draft; once loaded, the formula typesets in place and reopens without shift."""
+    url = serve(
+        leaf_page(
+            "Plain draft",
+            '<h1>Plain</h1><lf-draft id="plain"><pre>Opening paragraph.\n\n'
+            "Second paragraph.</pre></lf-draft>",
+        )
+    )
+    page = open_page(browser, url, init_script=MARGIN_EDITOR_ROOTS)
+    draft = page.locator("#plain")
+    draft_control(page, "edit", "plain").click()
+    editor = draft.locator("leaf-text")
+    expect(editor).to_be_focused()
+    page.keyboard.press("ControlOrMeta+End")
+    page.keyboard.type(" Value $`\\beta`$ done.")
+    page.wait_for_function(
+        "draft => window.marginEditorRoots.get(draft.querySelector('leaf-text'))"
+        "?.querySelector('.lf-md-formula')?.shadowRoot?.querySelector('math') != null",
+        arg=draft.element_handle(),
+    )
+    page.keyboard.press("Escape")
+    round_trip(page)
+    expect(editor).to_have_count(0)
+
+    shown = draft.evaluate(DRAFT_AS_DRAWN, ["Opening", "Value", "done"])
+    spot = word_point(draft.locator(".lf-draft-body"), "Opening")
+    _mod_click(page, spot["x"], spot["y"])
+    expect(editor).to_be_focused()
+    rendered(page)
+    editing = draft.evaluate(DRAFT_AS_DRAWN, ["Opening", "Value", "done"])
+    for key, at in shown.items():
+        assert editing[key] == pytest.approx(at, abs=0.01), (key, shown, editing)
+    page.keyboard.press("Escape")

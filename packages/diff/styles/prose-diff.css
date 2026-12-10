@@ -10,7 +10,8 @@ lf-prose-diff {
   margin: var(--lf-sp-3) 0;
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
-  background: var(--lf-card);
+  --lf-ground: var(--lf-card);
+  background: var(--lf-ground);
   color: var(--lf-ink);
 }
 
@@ -206,7 +207,8 @@ lf-prose-diff {
 .lf-prose-diff-fold-body {
   padding: var(--lf-sp-2) var(--lf-sp-3);
   border-top: 1px solid var(--lf-rule);
-  background: var(--lf-card);
+  --lf-ground: var(--lf-card);
+  background: var(--lf-ground);
 }
 
 .lf-prose-diff-fold-body > :first-child {

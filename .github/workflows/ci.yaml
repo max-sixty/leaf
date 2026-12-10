@@ -99,10 +99,14 @@ jobs:
           key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
 
       # Hooks rewrite what they flag, so they run in a worktree of their own: a rewrite
-      # must not reach the Python tests and website build reading this checkout.
+      # must not reach the Python tests and website build reading this checkout. A pull
+      # request's census of the runtime's old architecture can't grow past its base's,
+      # the merge commit's first parent, which the checkout's depth of 2 fetched.
       - name: 🔍 Pre-commit hooks
         id: lint
         background: true
+        env:
+          EFFECT_CENSUS_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: |
           git worktree add --detach "$RUNNER_TEMP/lint"
           cd "$RUNNER_TEMP/lint"

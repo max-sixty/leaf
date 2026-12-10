@@ -6,18 +6,23 @@
    implementations (`X.toLayer(fn)`) without constructing the host layer themselves.
 
    Each service runs in the task of the input that asked. */
-import { Command, Effect, Layer, Schema, Scope } from "/vendor/effect-ui.js";
-import { mounted,                         } from "./mounted.js";
+import { Command,               Effect, Layer, Schema } from "/vendor/effect-ui.js";
+import {
+  CommandDispatch,
+  getService,
+  PageNavigation,
+  ThreadActions,
+} from "./app-services.js";
 import { readFile, saveFile } from "./file-api.js";
 import { fetchConnection } from "./http-api.js";
 import { generate } from "./llm-api.js";
+import { announce } from "../transport/notifications.js";
 import { sendDraft } from "../records/draft-delivery.js";
 import { loadDraft, widgetDraft } from "../records/drafts.js";
 import { datumAnchorFor } from "../records/thread/surfaces.js";
 import { offlineInteractive } from "../state/context.js";
 import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 
-import { ANNOUNCE } from "../lib/widget-events.js";
 import { exceptionError } from "../lib/exception.js";
 
 /** What became of a recorded gesture. */
@@ -190,6 +195,8 @@ export class SaveFile extends Command.Service          ()("leaf/SaveFile", {
 
 /** Where a thread a widget starts stands (`events.md`, "Anchors"). */
 
+
+
 /** The JSON Schema a generation's response matches. */
 
 
@@ -207,42 +214,36 @@ const delivered = (sent                                           ) =>
 const requested =    (asked                  ) =>
   Effect.tryPromise({ try: asked, catch: exceptionError });
 
-// Built once for the services that depend on no element; `leafServicesLayer`
-// merges this shared context and adds only the element-bound services per mount.
-const staticServices = Effect.runSync(
-  Layer.buildWithScope(
-    Layer.mergeAll(
-      Announce.toLayer(({ words }) =>
-        Effect.sync(() => {
-          window.dispatchEvent(new CustomEvent(ANNOUNCE, { detail: words }));
-        }),
-      ),
-      OpenThread.toLayer(({ thread, part, message }) =>
-        Effect.sync(() => {
-          void mounted().threadActions.open(
-            thread,
-            message !== undefined ? { message } : { part: part ?? "thread" },
-          );
-        }),
-      ),
-      Generate.toLayer(({ input, instructions, schema }) =>
-        requested(() =>
-          generate({
-            input,
-            ...(instructions !== undefined && { instructions }),
-            schema: schema                    ,
-          }),
-        ),
-      ),
-      FetchFromConnection.toLayer(({ connection, path }) =>
-        requested(() => fetchConnection(connection, path)),
-      ),
-      ReadFile.toLayer(({ binding }) => requested(() => readFile(binding))),
-      SaveFile.toLayer(({ binding, revision, text }) =>
-        requested(() => saveFile(binding, { revision, text })),
-      ),
+// Shared command services that depend on no host element.
+const sharedServicesLayer = Layer.mergeAll(
+  Announce.toLayer(({ words }) =>
+    Effect.sync(() => {
+      announce(words);
+    }),
+  ),
+  OpenThread.toLayer(({ thread, part, message }) =>
+    Effect.sync(() => {
+      void getService(ThreadActions).threadActions.open(
+        thread,
+        message !== undefined ? { message } : { part: part ?? "thread" },
+      );
+    }),
+  ),
+  Generate.toLayer(({ input, instructions, schema }) =>
+    requested(() =>
+      generate({
+        input,
+        ...(instructions !== undefined && { instructions }),
+        schema: schema                    ,
+      }),
     ),
-    Scope.makeUnsafe(),
+  ),
+  FetchFromConnection.toLayer(({ connection, path }) =>
+    requested(() => fetchConnection(connection, path)),
+  ),
+  ReadFile.toLayer(({ binding }) => requested(() => readFile(binding))),
+  SaveFile.toLayer(({ binding, revision, text }) =>
+    requested(() => saveFile(binding, { revision, text })),
   ),
 );
 
@@ -260,17 +261,18 @@ export const leafServicesLayer = (
   const scopedFrom = ()                 =>
     identity.scope.kind === "page" ? null : liveHost();
   return Layer.mergeAll(
-    Layer.succeedContext(staticServices),
+    sharedServicesLayer,
     ComposeThread.toLayer(({ datum }) =>
       Effect.sync(() => {
         const el = liveHost();
-        if (el) mounted().composeThread(el, datum);
+        if (!el) return;
+        getService(ThreadActions, el.ownerDocument).composeThread(el, datum);
       }),
     ),
     ThreadAction.toLayer(({ action }) =>
       delivered(() => {
-        const application = mounted();
         if (offlineInteractive) return null;
+        const threads = getService(ThreadActions);
         switch (action.kind) {
           case "start": {
             let anchor = action.anchor                      ;
@@ -281,19 +283,19 @@ export const leafServicesLayer = (
               if (!resolved) return null;
               anchor = resolved;
             }
-            return application.startThread({
+            return threads.startThread({
               text: action.text,
               ...(anchor && { anchor }),
             })?.delivery;
           }
           case "reply":
-            return application.threadActions.reply(
+            return threads.threadActions.reply(
               action.thread,
               action.text,
               action.attempt ? { attempt: action.attempt } : {},
             );
           case "edit":
-            return application.threadActions.edit(
+            return threads.threadActions.edit(
               action.thread,
               action.message,
               action.text,
@@ -303,12 +305,9 @@ export const leafServicesLayer = (
               },
             );
           case "resolve":
-            return application.threadActions.setResolved(
-              action.thread,
-              action.resolved,
-            );
+            return threads.threadActions.setResolved(action.thread, action.resolved);
           case "react":
-            return application.threadActions.setReaction(
+            return threads.threadActions.setReaction(
               action.thread,
               action.message,
               action.emoji,
@@ -318,15 +317,13 @@ export const leafServicesLayer = (
       }),
     ),
     RecordAction.toLayer((action) => {
-      const dispatch = () =>
-        identity.id
-          ? mounted().recordWidgetAction(
-              identity,
-              stripUndefined(action)
-
-                  ,
-            )
-          : null;
+      const dispatch = () => {
+        if (!identity.id) return null;
+        return getService(CommandDispatch).recordWidgetAction(
+          identity,
+          stripUndefined(action)                                                      ,
+        );
+      };
       const { attempt } = action;
       if (attempt === undefined) return delivered(dispatch);
       // The send claims the generation only while the draft still holds it; after a
@@ -340,32 +337,29 @@ export const leafServicesLayer = (
       });
     }),
     TakeBack.toLayer((args) =>
-      delivered(() =>
-        identity.id
-          ? mounted().takeBackWidgetAction(
-              identity,
-              stripUndefined(args)
-
-                  ,
-            )
-          : null,
-      ),
+      delivered(() => {
+        if (!identity.id) return null;
+        return getService(CommandDispatch).takeBackWidgetAction(
+          identity,
+          stripUndefined(args)                                                        ,
+        );
+      }),
     ),
     Navigate.toLayer(({ to }) =>
       Effect.sync(() => {
-        const application = mounted();
+        const navigation = getService(PageNavigation);
         if ("obligation" in to)
-          void application.openObligation(to.obligation, liveHost());
+          void navigation.openObligation(to.obligation, liveHost());
         else {
           const from = scopedFrom();
           if (identity.scope.kind === "message" && !from) return;
           if ("nextOnMeIn" in to)
-            void application.nextObligation({
+            void navigation.nextObligation({
               within: to.nextOnMeIn,
               from,
             });
           else
-            void application.navigateToDatum(identity, to.reference, to.datum, {
+            void navigation.navigateToDatum(identity, to.reference, to.datum, {
               focus: to.focus ?? false,
               success: to.success,
               missing: to.missing,

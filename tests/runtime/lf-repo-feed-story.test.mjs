@@ -7,7 +7,6 @@ import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
 import "./boot.mjs";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "/runtime/readings/effect-root.js";
-import { createDataProjection } from "/runtime/records/projection/data.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { OpenThread, ThreadAction } from "/runtime/threads.js";
 import RepoFeedWidget, {
@@ -18,8 +17,6 @@ import RepoFeedWidget, {
 import { registerTestWidget } from "./test-widgets.mjs";
 
 registerTestWidget("lf-repo-feed", RepoFeedWidget);
-
-createDataProjection({ invalidateDom: () => {} });
 
 const value = {
   fetched_at: "2026-11-29T00:00:00Z",

@@ -323,7 +323,8 @@ def test_a_secondary_thread_keeps_card_ownership_through_membership_and_posture(
         """async id => {
           const {readThreads} = await window.__lfThreadsApi();
           const {readAtom} = await window.__lfWidgetApi();
-          const {open: openThread} = (await window.__lfCheckApi()).mounted().threadActions;
+          const { getService, ThreadActions } = await window.__lfCheckApi();
+          const {open: openThread} = getService(ThreadActions).threadActions;
           const thread = readThreads(readAtom).threads.find(thread => thread.id === id);
           return Boolean(await openThread(thread.key, {part: 'thread'}));
         }""",
@@ -366,7 +367,8 @@ def test_opening_a_thread_reveals_its_closed_tab(browser, serve, options):
         """async options => {
           const {readThreads} = await window.__lfThreadsApi();
           const {readAtom} = await window.__lfWidgetApi();
-          const {open: openThread} = (await window.__lfCheckApi()).mounted().threadActions;
+          const { getService, ThreadActions } = await window.__lfCheckApi();
+          const {open: openThread} = getService(ThreadActions).threadActions;
           const [thread] = readThreads(readAtom).threads;
           const opening = openThread(thread.key, options);
           const late = new Promise(resolve => setTimeout(() => resolve('late'), 5000));
@@ -404,7 +406,8 @@ def open_where_the_user_stands(page, section, **options):
         """async ([section, options]) => {
           const {readThreads} = await window.__lfThreadsApi();
           const {readAtom} = await window.__lfWidgetApi();
-          const {open: openThread} = (await window.__lfCheckApi()).mounted().threadActions;
+          const { getService, ThreadActions } = await window.__lfCheckApi();
+          const {open: openThread} = getService(ThreadActions).threadActions;
           const thread = readThreads(readAtom).threads.find(t => t.anchor.section === section);
           const opening = openThread(
             thread.key, {focus: false, travel: false, ...options});

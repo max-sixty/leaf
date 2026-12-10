@@ -97,15 +97,28 @@ lf-option {
 lf-option > .lf-option-words {
   white-space: normal;
 }
-/* Trim the last authored block's end margin inside an option even when a trailing
- * generated reference (`[part~="ref"]`) follows it. */
-lf-option
-  > :where(
-    :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
-  ):nth-last-child(
-    1 of :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
-  ) {
-  margin-block-end: 0;
+/* Trim the first and last authored blocks' outer margins inside a framed option even
+ * when leading marks/badges or a trailing generated reference (`[part~="ref"]`) stand
+ * beside them. Bundled packages stay on `$public-styling`, so this trims direct edge
+ * children without writing private `--lf-frame-start` / `--lf-frame-end`: a bare wrapper
+ * (`<div>` / `<section>`) placed directly beside generated chrome keeps its inner block
+ * margin unless `lf-option` moves its authored children into a `[data-lf-authored]`
+ * outlet. */
+@container (style(--lf-block-frame: 1) or style(--lf-block-frame: trim)) and (not style(--lf-holds-edge: 1)) {
+  lf-option
+    > :where(:not(.lf-ui, [data-lf-gen], [popover], script, style, template)):nth-child(
+      1 of :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
+    ) {
+    margin-block-start: 0;
+  }
+  lf-option
+    > :where(
+      :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
+    ):nth-last-child(
+      1 of :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
+    ) {
+    margin-block-end: 0;
+  }
 }
 /* Card dressing belongs to the titled form: a padded box framing the author's blocks
  * everywhere, bordered on its own ground only when not joined. */
@@ -242,8 +255,10 @@ lf-options:has(> lf-option:where([label]), > :where([data-lf-form="card"])) {
     font: var(--lf-font-small);
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    margin-top: 6px;
     padding: 0;
+  }
+  & > dl.lf-facts dt:not(:first-child) {
+    margin-top: 6px;
   }
   & > dl.lf-facts dd {
     font: var(--lf-font-widget);
@@ -274,8 +289,8 @@ lf-options:has(> lf-option:where([label]), > :where([data-lf-form="card"])) {
  *
  * A quoted group is exhibited, not offered, so every rule granting an input affordance
  * excludes it where it is written (`:not(:where([data-lf-exhibit]) *)`), so each new
- * affordance carries its own exclusion. Delivery paints `data-lf-exhibit` from the
- * registry's `exhibit` (`mark_declared`). The guard sits in :where(), so it adds no
+ * affordance carries its own exclusion. The runtime paints `data-lf-exhibit` from the
+ * registry's `exhibit` (`readings/declared-marks.ts`). The guard sits in :where(), so it adds no
  * weight. A rule for a group that only shows its state, such as the caption room below,
  * therefore keeps no more weight than the live rule later in the sheet that replaces
  * it. */
@@ -757,7 +772,7 @@ lf-option > [part~="mark"][data-lf-focus-visible] {
    * `data-width` widens (the `lf-options` instructions say which a row needs).
    * Rejected: widening a row of three to 18rem a card here. A question's box grows
    * round a block marked `data-lf-space`, which
-   * delivery paints from `data-width`, so a row this sheet widened stood past the box
+   * the runtime paints from `data-width`, so a row this sheet widened stood past the box
    * and its arrival ring cut through the third card; and a card holding a picture
    * needs more than the 18rem a card of words does, which only the author sees.
    *

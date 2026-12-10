@@ -1103,7 +1103,7 @@ export const focusInPage = (at                ) => {
     seat = composedParentNode(surface);
   return seat !== document.body && inPage(seat);
 };
-// The shown page Layout box (`_mark_layout_boxes` in `revision_delivery.py`). The
+// The shown page Layout box (`readings/declared-marks.ts`). The
 // margin, the rail and the Layout's regions read this box; authored content stays
 // `pageDocument`.
 const isLayoutBox = (box         ) => box.hasAttribute(PAGE_PAINT_ATTRIBUTE.layoutBox);

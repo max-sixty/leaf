@@ -1419,11 +1419,14 @@ def card_aging(page: Page) -> None:
     for seconds in (30, 60):
         now = datetime.fromisoformat(timestamp) + timedelta(seconds=seconds)
         page.clock.set_fixed_time(now)
-        page.evaluate("""() => {
+        page.evaluate(f"""async () => {{
           window.__lfStillTicked = false;
-          document.addEventListener('lf-tick', () => { window.__lfStillTicked = true; },
-                                    {once: true});
-        }""")
+          const {{ onClockTick }} = await {CHECK_API};
+          const stop = onClockTick(() => {{
+            stop();
+            window.__lfStillTicked = true;
+          }});
+        }}""")
         page.wait_for_function("() => window.__lfStillTicked")
         settle(page)
 

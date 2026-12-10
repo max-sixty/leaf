@@ -7,7 +7,7 @@ import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "/runtime/readings/effect-root.js";
 import { reviseSource } from "/runtime/records/leaf-root.js";
 
-// Delivery paints a page's document from the same table (test_revision_delivery.py).
+// Page documents paint from the same table (declared-marks.test.mjs).
 test("a message's element in a reading role says its ARIA role and its label", async () => {
   adoptRegistry({
     $layer: { generation: "reading-role-aria" },

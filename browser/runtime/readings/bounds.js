@@ -29,9 +29,9 @@
    nested bounds is the region's body, and the bounded host is marked `data-lf-bound-inner`
    so `base.css` moves the bound off the host onto that box.
 
-   A block is held while it stands in the page, whoever painted its bound: delivery
-   paints a page's, and a revision patched in arrives painted the same way, while
-   `markDeclared` paints a message's markup as the thread renders it. So one watch
+   A block is held while it stands in the page, whoever painted its bound:
+   `computeDeclaredMarks` paints both page and message markup as they mount, and a
+   revision patched in arrives painted the same way. So one watch
    (`holdArrivingBounds` on dom/arrivals.js, started at boot) holds what the page opens
    with, every block added since in the document or a declared shadow root, and any
    element whose bound is painted or taken away in place, and lets go of a block that

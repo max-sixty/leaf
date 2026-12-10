@@ -189,8 +189,8 @@ export function inlineMarkdownFragment(
 // comparison reads source, so formatting never becomes state. An element stamped with
 // this source already holds its rendering and is left as it is; a paint before the
 // parser loads leaves the element unstamped, so the next paint renders. The body reads
-// as a Markdown file (`renderMarkdown`), as the server's prepaint draws it
-// (`leaf.source.passages.markdown_markup`) and the field editing it in place reads it
+// as a Markdown file (`renderMarkdown`), matching file-side passage reading
+// (`leaf.source.passages.markdown_markup`) and the field editing it in place
 // (annotations/composing/field-editor-reading.js, `read`).
 export function paintMarkdown(element: Element, source: string, links: MarkdownLinks) {
   if (element.getAttribute("data-lf-source-words") === source) return;

@@ -89,6 +89,8 @@ def browser_state(
     view_revisions: set[int],
     revisions: RevisionReader,
     work: WorkState,
+    *,
+    include_history: bool = False,
 ) -> tuple[dict, BrowserReading]:
     """The browser's derived reading of one transaction-consistent page snapshot.
 
@@ -154,12 +156,16 @@ def browser_state(
         }
     wire = {
         "basis": {"through_seq": through_seq},
-        "history": history(
-            events,
-            threads,
-            words,
-            durable.thread.thread_by_name,
-            durable.thread.thread_by_widget,
+        "history": (
+            history(
+                events,
+                threads,
+                words,
+                durable.thread.thread_by_name,
+                durable.thread.thread_by_widget,
+            )
+            if include_history
+            else []
         ),
         "views": views,
         "plan": durable.plan(work.records),
@@ -183,11 +189,14 @@ def browser_state(
 
 
 def project_browser_state(
-    context: PageRead, view_revision: int | None = None
+    context: PageRead,
+    view_revision: int | None = None,
+    *,
+    include_history: bool = False,
 ) -> tuple[dict, BrowserReading] | None:
     """Project only the documents one browser reading can consume: the shown and
     active revisions. Historical gesture words use the same context at the requested
-    log boundary."""
+    log boundary. Pass `include_history=True` to populate `history`."""
     active = context.active
     if active is None:
         return None
@@ -203,4 +212,5 @@ def project_browser_state(
         wanted,
         context.revision,
         context.work,
+        include_history=include_history,
     )

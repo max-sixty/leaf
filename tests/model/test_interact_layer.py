@@ -2560,12 +2560,22 @@ def test_requests_arriving_together_compose_the_pages_layer_once(page_dir, monke
             "imports private kernel module",
         ),
         (
+            "widgets/helper.js",
+            'export { default } from "/widgets/lf-diff.js";\n',
+            "not provided by this package, any earlier composed package, or the kernel",
+        ),
+        (
+            "widgets/helper.js",
+            'export { default } from "/widgets/lf-uncomposed.js";\n',
+            "not provided by this package, any earlier composed package, or the kernel",
+        ),
+        (
             "registry.json",
             '{"$languages": {"paths": {".notes": "notes"}}}\n',
             "$languages.names does not declare",
         ),
     ],
-    ids=["sheet", "module", "registry"],
+    ids=["sheet", "module", "cross-package", "uncomposed-package", "registry"],
 )
 def test_a_package_that_stops_composing_is_refused_where_the_page_is_served(
     tmp_path, monkeypatch, path, contents, named
@@ -2608,6 +2618,46 @@ def test_a_package_that_stops_composing_is_refused_where_the_page_is_served(
     served = registry_refusal(lambda: page_endpoint(page, "key"))
     assert served.code == "layer-unavailable"
     assert named in str(served)
+
+
+def test_packages_may_import_earlier_composed_packages_only(tmp_path):
+    """A package may import from earlier roots in composition order (including the
+    mandatory `default` package and earlier selected packages such as `playground`),
+    while imports from later or uncomposed packages are refused."""
+    from leaf.base.refusals import Refused
+    from leaf.source.layer import compose_layer, layer_inputs
+
+    alpha = tmp_path / "alpha"
+    beta = tmp_path / "beta"
+    for pkg in (alpha, beta):
+        (pkg / "widgets").mkdir(parents=True)
+        (pkg / "registry.json").write_text("{}")
+    (alpha / "widgets" / "alpha-only.js").write_text("export const a = 1;\n")
+    (beta / "widgets" / "beta-only.js").write_text(
+        'export { a } from "/widgets/alpha-only.js";\n'
+    )
+    (alpha / "widgets" / "helper.js").write_text(
+        'export { SampleHostState } from "/widgets/lf-sample.js";\n'
+    )
+    # beta layered after alpha can import from alpha; alpha can import from default.
+    compose_layer(layer_inputs(("./alpha", "./beta"), tmp_path))
+
+    # beta without alpha is refused.
+    with pytest.raises(
+        Refused,
+        match="not provided by this package, any earlier composed package, or the kernel",
+    ):
+        compose_layer(layer_inputs(("./beta",), tmp_path))
+
+    # alpha importing forward from beta is refused.
+    (alpha / "widgets" / "helper.js").write_text(
+        'export { b } from "/widgets/beta-only.js";\n'
+    )
+    with pytest.raises(
+        Refused,
+        match="not provided by this package, any earlier composed package, or the kernel",
+    ):
+        compose_layer(layer_inputs(("./alpha", "./beta"), tmp_path))
 
 
 def test_every_test_runs_against_a_throwaway_state_home(tmp_path_factory):

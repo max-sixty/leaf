@@ -66,11 +66,6 @@
    * none`). When the open view holds a workspace at desktop size, `main` locks to the
    * viewport height as a flex column so the header and view strip stay clear of the
    * workspace panes with no double scrolling. */
-  html:has(> body > main[data-lf-layout-shell="views"]) {
-    --lf-top-covered: calc(
-      var(--lf-head-room) + var(--lf-root-headers, 0px) + var(--lf-layout-head-h, 0px)
-    );
-  }
   [data-lf-layout-shell="views"] {
     --lf-views-top: var(--lf-top);
     display: flex;

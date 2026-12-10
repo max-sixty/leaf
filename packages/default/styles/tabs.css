@@ -765,6 +765,7 @@ lf-tabs[data-lf-views] > lf-tab {
         min-block-size: 0;
         overflow: auto;
         --lf-top: var(--lf-top-start);
+        --lf-top-covered: var(--lf-top-start);
         overscroll-behavior: contain;
         scrollbar-gutter: stable;
         --lf-holds-height: 1;

@@ -131,12 +131,14 @@
   --lf-top: var(--lf-head-room);
   /* A scroller's landing band, which its `scroll-padding-top` states (the root's
      `--lf-landing-top`, base.css), in two parts: how much of the sticky-header slot it
-     covers whole (`--lf-top-covered`: on the root, the head room and a page tab
-     strip), and the room it leaves below that
+     covers whole (`--lf-top-covered`: on the root, the head room, a pinned layout
+     header, and a page tab strip), and the room it leaves below that
      for a landing's focus ring (`--lf-landing-room`). The layer's focus margin reads
      both (shadow.css, at `--lf-head-inset`), and a box that scrolls restarts them
      (state.css). */
-  --lf-top-covered: calc(var(--lf-head-room) + var(--lf-root-headers, 0px));
+  --lf-top-covered: calc(
+    var(--lf-head-room) + var(--lf-root-headers, 0px) + var(--lf-layout-head-h, 0px)
+  );
   --lf-landing-room: 12px;
   /* A list's band, the heading that opens each group of its rows (controls.css,
      `.lf-rows-group`): a thread head's height, and the aim floor under a finger, since

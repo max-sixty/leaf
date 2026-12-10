@@ -43,7 +43,7 @@ from render_harness import (
     write,
 )
 
-from browser.threads import append_agent_reply
+from browser.threads import append_agent_reply, open_panel_thread
 from browser.widgets import (
     _bound_diff,
     expect_walk_says,
@@ -2424,3 +2424,57 @@ def test_clicking_a_diff_line_keeps_diff_keys_and_tab_order(browser, serve):
     page.locator("#before").focus()
     page.keyboard.press("Tab")
     expect(page.locator("#patch .lf-search-input")).to_be_focused()
+
+
+def test_a_diff_in_a_thread_message_is_not_commentable_and_reclaims_gutter_width(
+    browser, serve
+):
+    """In a thread message, `<lf-diff>` draws no file or line comment controls and its
+    line numbers take back the unused comment-icon room compared to the same patch on
+    the page."""
+    patch = (
+        "diff --git a/app.py b/app.py\n"
+        "--- a/app.py\n"
+        "+++ b/app.py\n"
+        "@@ -1 +1 @@\n"
+        "-old = 1\n"
+        "+new = 2\n"
+    )
+    url = serve(
+        leaf_page(
+            "Thread diff",
+            f'<h1 id="title">Thread diff</h1>'
+            f'<lf-diff id="page-patch"><pre>\n{patch}</pre></lf-diff>',
+        ),
+        packages=("ui", "diff"),
+    )
+    root = panel_comment(serve.page_dir, "Show the patch here.")
+    append_agent_reply(
+        serve.page_dir,
+        root,
+        f'Patch:\n\n<lf-diff id="msg-patch">\n\n<pre>\n{patch}</pre>\n\n</lf-diff>',
+    )
+    page = open_page(browser, url)
+    expect(page.locator("#page-patch[data-lf-rendered]")).to_have_count(1)
+    view = open_panel_thread(page, root)
+    expect(view.locator("#msg-patch[data-lf-rendered]")).to_have_count(1)
+
+    metrics = page.evaluate("""() => {
+      const read = (sel) => {
+        const diff = document.querySelector(sel);
+        const gutter = diff.querySelector('.lf-diff-line-number');
+        return {
+          fileComments: diff.querySelectorAll('.lf-diff-file-comment').length,
+          lineComments: diff.querySelectorAll('.lf-diff-line-comment').length,
+          gutterWidth: gutter.getBoundingClientRect().width,
+        };
+      };
+      return { page: read('#page-patch'), message: read('#msg-patch') };
+    }""")
+    assert metrics["page"]["fileComments"] == 1, metrics
+    assert metrics["page"]["lineComments"] > 0, metrics
+    assert metrics["message"]["fileComments"] == 0, metrics
+    assert metrics["message"]["lineComments"] == 0, metrics
+    assert metrics["message"]["gutterWidth"] < metrics["page"]["gutterWidth"] - 15, (
+        metrics
+    )

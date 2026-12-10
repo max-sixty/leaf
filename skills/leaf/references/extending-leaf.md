@@ -98,7 +98,10 @@ Keep `init`, `update`, and `view` pure over `widgetProps` (`id`, `attrs`, `child
 `/runtime/effect-widget.js`), each declared `inputs` prop directly on `h.props` (under
 the input's `property` or input name), Model, `h.queries`, and Effect UI `reads`. Guard
 interactive handlers and controls on `h.props.exhibit`, which is `true` inside quoted
-exhibits and `<lf-sample>`.
+exhibits and `<lf-sample>`. `h.props.surface` is `"page"` or `"message"`. Use it only where a widget's behavior
+depends on standing inside a thread message (for example, omitting a secondary
+free-text field when the thread's own reply box sits underneath, or skipping
+document-edge sticky headers inside a thread transcript).
 
 ```js
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";

@@ -21,7 +21,7 @@ state store: subsequent gestures use the ordinary log.
 """
 
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterable, Iterator
 from collections.abc import Set as AbstractSet
 from copy import deepcopy
 from pathlib import Path
@@ -242,6 +242,18 @@ def message_markup_findings(
     return advice
 
 
+def message_static_stages(
+    frag: SourceDocument,
+    registry: dict,
+    own: Callable[[], Iterable[Finding]] = tuple,
+) -> Iterator[list[Finding]]:
+    """The lease-free static stages shared by `message_markup_findings` and
+    `render_gate.messages.message_check`: Markdown-body traps first, then the shared
+    markup and vocabulary gate (`markup_findings`, which includes `repair_errors`)."""
+    yield [*split_preformatted(frag), *message_script_bodies(frag, registry)]
+    yield markup_findings(frag, registry, own)
+
+
 def _message_stages(
     page_dir: Path,
     frag: SourceDocument,
@@ -255,8 +267,7 @@ def _message_stages(
 ) -> Iterator[list[Finding]]:
     """The findings of each stage of `message_markup_findings`, in order, each read
     only once the gate asks for it."""
-    yield [*split_preformatted(frag), *message_script_bodies(frag, registry)]
-    yield markup_findings(
+    yield from message_static_stages(
         frag,
         registry,
         lambda: [

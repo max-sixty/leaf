@@ -81,6 +81,12 @@ A watcher restarts a dead enabled server at the same URL. `leaf server stop <pag
 disables the server while a watcher keeps watching until `leaf page close <page>`
 (`page-checkpoints.md`, "Ending").
 
+A page's event log and revisions are append-only and never compacted. If a persistent
+page accumulates enough history across days or cycles that loads or state reads become
+noticeably slow, roll over to a fresh page directory initialized with the current open
+work, hand the user the new URL, and close and stop the old page (`leaf page close`
+and `leaf server stop`).
+
 ## Resuming a persistent or foreign page
 
 Resume a page from one session only:

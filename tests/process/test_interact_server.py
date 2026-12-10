@@ -201,6 +201,16 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
         )[0]
         == 401
     )
+    from model.test_user_views import report as user_view_report
+
+    assert fetch(f"{server}/api/pages")[0] == 200
+    assert (
+        fetch(
+            f"{server}/api/user-view",
+            data=json.dumps(user_view_report(session=tab, revision=1)).encode(),
+        )[0]
+        == 204
+    )
     assert fetch(f"{server}/missing")[0] == 404
 
     rows = [
@@ -220,12 +230,15 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
     assert all(datetime.fromisoformat(row["ts"]).year != 2099 for row in client)
     assert all("received" not in row for row in client)
     server_rows = [row for row in rows if row["source"] == "server"]
-    assert {(row["method"], row["path"], row["status"]) for row in server_rows} >= {
-        ("POST", "/api/interaction", 204),
+    server_triples = {(row["method"], row["path"], row["status"]) for row in server_rows}
+    assert server_triples >= {
         ("POST", "/api/interaction", 400),
         ("POST", "/api/interaction", 401),
         ("GET", "/missing", 404),
     }
+    assert ("POST", "/api/interaction", 204) not in server_triples
+    assert ("POST", "/api/user-view", 204) not in server_triples
+    assert ("GET", "/api/pages", 200) not in server_triples
     assert all("?" not in row["path"] and row["durationMs"] >= 0 for row in server_rows)
     assert fetch(f"{server}/observations.jsonl")[0] == 404
 

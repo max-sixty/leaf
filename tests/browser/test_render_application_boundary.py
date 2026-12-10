@@ -274,9 +274,21 @@ def test_browser_interactions_are_recorded_beside_server_requests(browser, serve
     assert "é" * 25_000 not in json.dumps(rows, ensure_ascii=False)
     assert any(
         row.get("source") == "server"
-        and row["method"] == "POST"
-        and row["path"] == "/api/interaction"
-        and row["status"] == 204
+        and row["method"] == "GET"
+        and row["path"] == "/api/state"
+        and row["status"] == 200
+        for row in rows
+    )
+    assert not any(
+        row.get("source") == "server"
+        and row["path"] in {"/api/interaction", "/api/user-view", "/api/pages"}
+        and row["status"] < 400
+        for row in rows
+    )
+    assert not any(
+        row.get("source") == "client"
+        and row.get("type") == "resource"
+        and row.get("path") in {"/api/news", "/api/user-view", "/api/pages"}
         for row in rows
     )
 

@@ -83,6 +83,10 @@ anchors", says where the thread goes and how to move it onto the passage's repla
 A work list shows unfinished items. When an item of a plan, backlog or list of
 problems is done, cut it down to its outcome and move it to the finished work,
 collapsed after the open work, such as a `<details>` at the bottom or a separate tab.
+On a long-running page such as an ongoing queue or dashboard, drop older finished
+items from `index.html` once the reader no longer needs them rather than letting
+retired widgets accumulate there; the event log and earlier revisions preserve their
+history, and a summary count on the live page is enough.
 A widget that tracks completion itself, such as a board or task list, keeps its
 members. Keep deferred work in the list with enough context to resume it. When the
 page tracks a multi-part effort, state the whole scope in the opening status (what is

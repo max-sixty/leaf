@@ -6,15 +6,17 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
-import { indexSourceById, walkSource } from "/runtime/readings/authored-tree.js";
+import { walkSource } from "/runtime/readings/authored-tree.js";
 import { reviseSource } from "/runtime/records/leaf-root.js";
 import { referencedElement, requireReference } from "/runtime/readings/references.js";
 import { registry } from "/runtime/state/registry.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import {
-  dropSourceIndex,
+  EMPTY_SOURCE,
   PAGE_OUTPUT_SCOPE,
-  setSourceIndex,
-} from "/runtime/state/widget-output.js";
+  pageSourceAtom,
+} from "/runtime/state/page-source.js";
+import { dropSourceIndex, setSourceIndex } from "/runtime/state/widget-output.js";
 
 beforeEach(() => {
   for (const tag of Object.keys(registry)) delete registry[tag];
@@ -74,9 +76,12 @@ test("a reference resolves from Source in its own message before the page, and n
   const onPage = driver("p", "code");
   main.append(onPage);
 
-  const setFor = (scope, id, refers) =>
+  const pageDriverNodes = (id, refers) => [
+    { tag: "lf-driver", key: `id:${id}`, attrs: { id, for: refers }, children: [] },
+  ];
+  const setMessageFor = (id, refers) =>
     setSourceIndex(
-      scope,
+      msgScope,
       new Map([
         [id, { tag: "lf-driver", key: `id:${id}`, attrs: { id, for: refers } }],
       ]),
@@ -89,31 +94,34 @@ test("a reference resolves from Source in its own message before the page, and n
     scope: PAGE_OUTPUT_SCOPE,
     key: "id:p",
   };
-  let msgToken = setFor(msgScope, "d", "code");
-  let pageToken = setFor(PAGE_OUTPUT_SCOPE, "p", "code");
+  let msgToken = setMessageFor("d", "code");
+  documentRuntime.registry.set(pageSourceAtom, pageDriverNodes("p", "code"));
   try {
     // Clearing live attributes proves resolution reads Source, not the DOM element.
     inMessage.removeAttribute("for");
     onPage.removeAttribute("for");
 
     assert.equal(home(msgCaller, inMessage), "mine");
-    msgToken = setFor(msgScope, "d", "page-only");
+    msgToken = setMessageFor("d", "page-only");
     assert.equal(home(msgCaller, inMessage), "page");
-    msgToken = setFor(msgScope, "d", "elsewhere");
+    msgToken = setMessageFor("d", "elsewhere");
     assert.equal(home(msgCaller, inMessage), "nothing");
 
     assert.equal(home(pageCaller), "page");
     for (const name of ["header", "footer"]) {
-      pageToken = setFor(PAGE_OUTPUT_SCOPE, "p", `${name}-only`);
+      documentRuntime.registry.set(
+        pageSourceAtom,
+        pageDriverNodes("p", `${name}-only`),
+      );
       assert.equal(home(pageCaller), name);
-      msgToken = setFor(msgScope, "d", `${name}-only`);
+      msgToken = setMessageFor("d", `${name}-only`);
       assert.equal(home(msgCaller, inMessage), name);
     }
-    pageToken = setFor(PAGE_OUTPUT_SCOPE, "p", "elsewhere");
+    documentRuntime.registry.set(pageSourceAtom, pageDriverNodes("p", "elsewhere"));
     assert.equal(home(pageCaller), "nothing");
   } finally {
     dropSourceIndex(msgScope, msgToken);
-    dropSourceIndex(PAGE_OUTPUT_SCOPE, pageToken);
+    documentRuntime.registry.set(pageSourceAtom, EMPTY_SOURCE);
   }
 });
 
@@ -145,7 +153,7 @@ test("referencedElement resolves id'd and un-id'd widgets from Source across rev
     scope: PAGE_OUTPUT_SCOPE,
     key: nodes1[1].key,
   };
-  const token1 = setSourceIndex(PAGE_OUTPUT_SCOPE, indexSourceById(nodes1));
+  documentRuntime.registry.set(pageSourceAtom, nodes1);
   try {
     assert.equal(referencedElement(idCaller, "for")?.id, "first");
     assert.equal(referencedElement(keylessIdCaller, "for")?.id, "first");
@@ -158,11 +166,10 @@ test("referencedElement resolves id'd and un-id'd widgets from Source across rev
       { held: "/r1", arriving: "/r2" },
     );
     assert.equal(nodes2[1].key, nodes1[1].key);
-    const token2 = setSourceIndex(PAGE_OUTPUT_SCOPE, indexSourceById(nodes2));
+    documentRuntime.registry.set(pageSourceAtom, nodes2);
     assert.equal(referencedElement(idCaller, "for")?.id, "second");
     assert.equal(referencedElement(keylessIdCaller, "for")?.id, "second");
-    dropSourceIndex(PAGE_OUTPUT_SCOPE, token2);
   } finally {
-    dropSourceIndex(PAGE_OUTPUT_SCOPE, token1);
+    documentRuntime.registry.set(pageSourceAtom, EMPTY_SOURCE);
   }
 });

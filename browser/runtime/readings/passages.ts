@@ -204,7 +204,7 @@ import type {
   TextUnit,
   Visit,
 } from "./segment-text.js";
-import type { SourceElement, SourceNode } from "./authored-tree.js";
+import type { SourceElement, SourceNode } from "../state/page-source.js";
 import type { Decision } from "../state/registry.js";
 import type { Version } from "../state/kept.js";
 

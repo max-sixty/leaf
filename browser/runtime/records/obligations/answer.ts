@@ -25,7 +25,7 @@ import { holdsState } from "../../state/projection/model.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import { followWords } from "../../readings/passages.js";
 import { reportFailure } from "../../lib/failure.js";
-import type { SourceElement } from "../../readings/authored-tree.js";
+import type { SourceElement } from "../../state/page-source.js";
 
 import type { AnswerableObligation } from "../../state/obligations/source.js";
 import type { ObligationRecord, WidgetWord } from "../../state/semantic-application.js";

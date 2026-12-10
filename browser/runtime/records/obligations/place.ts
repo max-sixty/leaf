@@ -68,7 +68,7 @@
    obligation, and also falls back to an obligation's unique context. */
 import { MESSAGE_BODY } from "../../base/ui-marks.js";
 import { elementById, leafSurface, pageDocument } from "../../readings/passages.js";
-import { sourceParentsOf, type SourceElement } from "../../readings/authored-tree.js";
+import { sourceParentsOf, type SourceElement } from "../../state/page-source.js";
 import { queuesAtom, type CurrentQueueItem } from "../../state/queue-api.js";
 import { documentChangesAtom, selectPart } from "../../state/semantic-state.js";
 import type { AtomRead } from "../../base/state-atom.js";

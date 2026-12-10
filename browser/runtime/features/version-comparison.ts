@@ -35,7 +35,7 @@ import { Effect, Schema } from "/vendor/effect-ui.js";
 import { diffArrays } from "/vendor/jsdiff.esm.js";
 import { inChrome } from "../base/ui-marks.js";
 import { queryAllUnder } from "../dom/shadow.js";
-import type { SourceElement, SourceNode } from "../readings/authored-tree.js";
+import type { SourceElement, SourceNode } from "../state/page-source.js";
 import { addressableWord } from "../lib/element-word.js";
 import { inlineMarkdownFragment, paintMarkdown } from "../lib/markdown.js";
 import { byRenderedOrder, under } from "../lib/shadow-tree.js";

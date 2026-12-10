@@ -24,7 +24,8 @@ import {
   applicationState,
   whenApplicationRegionsPresented,
 } from "../state/semantic-state.js";
-import { readWidgetOutput, type OutputScope } from "../state/widget-output.js";
+import { type OutputScope } from "../state/page-source.js";
+import { readWidgetOutput } from "../state/widget-output.js";
 import { reportPageError } from "../transport/layer-client.js";
 import type { DataOrigin } from "../records/projection/data.js";
 import type { SourceReading } from "../../types/domain.js";

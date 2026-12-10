@@ -24,7 +24,8 @@ import {
   applicationState,
   whenApplicationRegionsPresented,
 } from "../state/semantic-state.js";
-import { readWidgetOutput,                  } from "../state/widget-output.js";
+import {                  } from "../state/page-source.js";
+import { readWidgetOutput } from "../state/widget-output.js";
 import { reportPageError } from "../transport/layer-client.js";
 
 

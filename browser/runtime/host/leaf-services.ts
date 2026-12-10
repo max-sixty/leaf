@@ -15,7 +15,8 @@ import { sendDraft } from "../records/draft-delivery.js";
 import { loadDraft, widgetDraft } from "../records/drafts.js";
 import { datumAnchorFor } from "../records/thread/surfaces.js";
 import { offlineInteractive } from "../state/context.js";
-import { PAGE_OUTPUT_SCOPE, type WidgetIdentity } from "../state/widget-output.js";
+import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
+import type { WidgetIdentity } from "../state/widget-output.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
 import { exceptionError } from "../lib/exception.js";
 

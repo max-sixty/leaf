@@ -45,7 +45,7 @@ export { langForPath } from "./state/registry.js";
 // `sourceById(get, id, scope)` and `readPageSource(get)` instead.
 export { elementNamed as elementById } from "./readings/anchor-resolution.js";
 export { sourceNodeById as sourceById } from "./state/widget-output.js";
-export { readPageSource } from "./records/leaf-root.js";
+export { readPageSource } from "./state/page-source.js";
 // `nameOf(get, thing)`: the name Leaf gives an element, the page, a thread or an
 // obligation, in words.
 export { nameOf } from "./panel/names.js";

@@ -57,24 +57,21 @@ import { retainUserIntent } from "../dom/user-intent.js";
 
 import { keeps } from "../lib/keeps.js";
 import { counted } from "../lib/words.js";
+import { afterDraw } from "../readings/effect-root.js";
+import { extractExecutableScripts } from "../readings/authored-tree.js";
 import {
-  extractExecutableScripts,
+  pageSourceAtom,
+  readPageSource,
   sourceParentsOf,
 
 
-} from "../readings/authored-tree.js";
+} from "../state/page-source.js";
 import { readPageSourceIndex, sourceNodeById } from "../state/widget-output.js";
 import { settleDocumentLayout } from "../readings/content-layout.js";
 import { elementById, LEAF_SURFACE, pageDocument } from "../readings/passages.js";
 import { captureCarry, documentState, restoreCarry } from "../records/carry.js";
 import { keepSelectionAcross, reloadAt } from "../records/history.js";
-import {
-  buildPageSource,
-  currentPageSource,
-  retains,
-  planRevision,
-  revisePage,
-} from "../records/leaf-root.js";
+import { buildPageSource, retains, planRevision } from "../records/leaf-root.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
 
 import {
@@ -91,7 +88,11 @@ import {
 } from "../state/context.js";
 import { servedExecutable } from "../state/document-identity.js";
 import { runtimeRootState } from "../state/root-state.js";
-import { readApplication } from "../state/semantic-state.js";
+import {
+  attachApplicationPresentation,
+  presentDocument,
+  readApplication,
+} from "../state/semantic-state.js";
 import { raiseError } from "../transport/errors.js";
 import { reportPageError } from "../transport/layer-client.js";
 import { gesture, notice } from "../transport/notifications.js";
@@ -409,7 +410,7 @@ const diffWordsOf                                = new Map();
 // Replacing or clearing interrupts any superseded comparison and aborts its fetches.
 const comparisonHandle = documentRuntime.makeHandle("version comparison");
 
-const currentVersionSource = ()                => currentPageSource();
+const currentVersionSource = ()                => readPageSource(readAtom);
 
 // The live elements this version's source drew (`AuthoredTree` / `drawSource` stamps
 // `.lfSourceNode` on every drawn authored element).
@@ -801,7 +802,7 @@ export function createVersionController({
     if (comparedFrom !== null) setDiff(false);
     const live = pageDocument();
     const outgoing = authoredSource;
-    const outgoingNodes = currentPageSource();
+    const outgoingNodes = readPageSource(readAtom);
     const source = pageDocument(doc);
     const carry = captureCarry(live, outgoing);
     const restoreSelection = keepSelectionAcross();
@@ -870,7 +871,17 @@ export function createVersionController({
           doc.documentElement.getAttribute("data-lf-layout"),
         );
         authoredHeadNodes = activateHead(doc, target, authoredHeadNodes);
-        await revisePage(plan.nodes);
+        const region = attachApplicationPresentation("document:revision");
+        try {
+          const ticket = region.present();
+          documentRuntime.registry.set(pageSourceAtom, plan.nodes);
+          await afterDraw(() => {});
+          ticket.resolve(undefined);
+          await ticket.ready;
+          void presentDocument();
+        } finally {
+          region.disconnect();
+        }
         restoreSelection();
         restoreCarryScroll = restoreCarry(
           carry.records,
@@ -896,7 +907,7 @@ export function createVersionController({
           if (comparedFrom !== null) showComparison(comparedFrom);
           const widgets = readApplication().effective.widgets;
           const outgoingSource = paintedSource(outgoingNodes, widgets);
-          const current = paintedSource(currentPageSource(), widgets);
+          const current = paintedSource(readPageSource(readAtom), widgets);
           for (const block of changedSince(outgoingSource, current).changed)
             backgroundFlash(block);
           notice(`Updated to ${target.label}`, { background: true });
@@ -967,7 +978,7 @@ export function createVersionController({
     let doc          ;
     let source             ;
     let incomingNodes                       ;
-    const outgoingNodes = currentPageSource();
+    const outgoingNodes = readPageSource(readAtom);
     try {
       doc = await revisionDocument(target);
       source = pageDocument(doc);

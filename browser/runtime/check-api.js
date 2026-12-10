@@ -5,7 +5,7 @@
 export { startNearWork } from "./readings/presentation.js";
 export { declarationFor, registry, upgrades } from "./state/registry.js";
 export { observePublishedOutputs } from "./state/widget-output.js";
-export { readPageSource } from "./records/leaf-root.js";
+export { readPageSource } from "./state/page-source.js";
 export { isPagePaint } from "./readings/declared-marks.js";
 export { opensElsewhere } from "./base/links.js";
 export { validationWidgetStates } from "./validation.js";

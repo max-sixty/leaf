@@ -22,6 +22,7 @@ export * as Stream from "effect/Stream";
 export {
   Command,
   Component,
+  Feature,
   Mount,
   Query,
   Renderer,

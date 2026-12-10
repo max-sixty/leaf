@@ -11,7 +11,7 @@
 
    Element dispatch:
    - Declared tag with a widget module (`upgrades(tag)`): delegated to `Seat` via
-     `setSeatRenderer` (installed by `effect-widget.ts`).
+     `SeatFeature` (`Feature.Service`), provided by the document's `seatLayer`.
    - Declared tag with no module: ordinary element with declared marks and `.prop("lfSourceNode", node)`.
    - `<template>` (non-shadow), `<pre>`, `<code class="language-math">`, and rendered
      Markdown bodies (`node.markup !== undefined`): populate `.prop("innerHTML",
@@ -26,9 +26,10 @@
    - Executable authored `<script>`: omitted from `Source` and extracted by
      `extractExecutableScripts` for the post-commit `<head>` script runner. */
 import {
+  Atom,
+  AtomRegistry,
   Component,
   Effect,
-  Equal,
   Exit,
   Html,
   Mount,
@@ -37,46 +38,29 @@ import {
   Scope,
   Stream,
   Subscription,
+  UiAtom,
 } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { isMediaOnlySource, opensElsewhere } from "../base/links.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { Contents, strictRef } from "../lib/effect-helpers.js";
 import { PendingTaskEvent } from "../lib/pending-task.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
-import { PAGE_OUTPUT_SCOPE,                  } from "../state/widget-output.js";
+import {
+  EMPTY_SOURCE,
+  PAGE_OUTPUT_SCOPE,
+  sealed,
+  treeSourceAtom,
+
+
+
+
+} from "../state/page-source.js";
 
 import { computeDeclaredMarks,                      } from "./declared-marks.js";
 import { dressCode } from "./code-dressing.js";
 import { mountRoot } from "./effect-root.js";
-
-
-
-
-
-
-
-
-
-/** An authored element as plain immutable data (the header). */
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+import { SeatFeature, SeatFlush,                    } from "./seat.js";
 
 
 
@@ -86,9 +70,6 @@ import { mountRoot } from "./effect-root.js";
 /** Source in a component's props or a Mount's args, compared by reference (`sealed`). */
 export const SourceNodes = strictRef                       (
   (value)                                 => Array.isArray(value),
-);
-export const SourceElementRef = strictRef               (
-  (value)                         => typeof value === "object" && value !== null,
 );
 
 const NO_CHILDREN                        = Object.freeze([]);
@@ -186,12 +167,6 @@ const holdsMarkup = (
 let keys = 0;
 /** A key no element has held. */
 export const freshKey = () => `~${++keys}`;
-
-/** Freeze and mark `value` to compare by reference under Effect's `Equal.equals`. */
-export const sealed =                   (value   )    => {
-  Equal.byReferenceUnsafe(value);
-  return Object.freeze(value);
-};
 
 const shadowTemplateHtml = (root            )         => {
   const flags =
@@ -412,49 +387,6 @@ export function walkSource(
   );
 }
 
-const indexParents = new WeakMap
-
-
- ();
-const indexKeys = new WeakMap
-
-
- ();
-
-/** Index every authored element carrying an `id` in `nodes` (skipping `<template>` and
- *  opaque custom-element interiors) and record each element's parent `SourceElement`
- *  and stable Seat key (`node.key`) for O(1) lookups without extra tree scans. */
-export function indexSourceById(
-  nodes                       ,
-)                             {
-  const map = new Map                       ();
-  const parents = new Map                              ();
-  const byKey = new Map                       ();
-  const visit = (node               , parent                      ) => {
-    if (parent) parents.set(node, parent);
-    if (node.attrs.id) map.set(node.attrs.id, node);
-    byKey.set(node.key, node);
-    if (node.tag === "template" || node.opaque) return;
-    for (const child of node.children)
-      if (typeof child !== "string") visit(child, node);
-  };
-  for (const node of nodes) if (typeof node !== "string") visit(node, null);
-  indexParents.set(map, parents);
-  indexKeys.set(map, byKey);
-  return map;
-}
-
-const NO_PARENTS                                            = new Map();
-const NO_KEYS                                     = new Map();
-
-export const sourceParentsOf = (
-  index                              ,
-)                                            => indexParents.get(index) ?? NO_PARENTS;
-
-export const sourceKeysOf = (
-  index                              ,
-)                                     => indexKeys.get(index) ?? NO_KEYS;
-
 /** Extract the plain text of a `content: data` element's direct `<pre>` child from
  *  `SourceElement` (matching `lib/data-body.ts`). */
 export function sourceDataBody(node               )                {
@@ -483,55 +415,38 @@ export function sourceText(node            )         {
   return node.children.map(sourceText).join("");
 }
 
-// ---------- Seat delegation ----------
+// ---------- Seat delegation & flush focus hook ----------
 
-
-
-
-
-
-
-let renderSeat                      = null;
-
-/** Install the shared `Seat` component renderer (`host/widget-seat.ts`). */
-export const setSeatRenderer = (renderer                     ) => {
-  renderSeat = renderer;
-};
-
-
-
-
-
-
-
-let seatFlushFactory                               = null;
-
-/** Install the tree-level `Renderer.onFlush` focus hook factory (`host/widget-seat.ts`). */
-export const setSeatFlushFactory = (factory                              ) => {
-  seatFlushFactory = factory;
-};
-
-/** Tree-level `Renderer.onFlush` subscription keeping focus across widget redraws. */
+/** Tree-level `Renderer.onFlush` subscription keeping focus across widget redraws.
+ *  When given `sourceAtom`, treats any change since the last flush (`current !== lastSeen`)
+ *  as a live source revision so focus is held across all revising widget seats. */
 export const seatFocusSubscription = (
-  consumeRevising                ,
-)                                   =>
+  sourceAtom                                   ,
+)                                                              =>
   Subscription.make("leaf/SeatFocus", [], () =>
-    Stream.suspend(() => {
-      const hook = seatFlushFactory?.();
-      if (!hook) return Stream.empty;
-      return Stream.fromEffect(
-        Effect.scoped(
-          Effect.gen(function* () {
-            yield* Effect.addFinalizer(() => Effect.sync(() => hook.dispose?.()));
-            yield* Renderer.onFlush({
-              before: () => hook.before(consumeRevising?.() ?? false),
-              after: hook.after,
-            });
-            return yield* Effect.never;
-          }),
-        ),
-      );
-    }),
+    Effect.scoped(
+      Effect.gen(function* () {
+        const makeHook = yield* SeatFlush;
+        if (!makeHook) return;
+        const hook = makeHook();
+        const registry = yield* AtomRegistry.AtomRegistry;
+        let lastSeen = sourceAtom ? registry.get(sourceAtom) : undefined;
+        yield* Effect.addFinalizer(() => Effect.sync(() => hook.dispose?.()));
+        yield* Renderer.onFlush({
+          before: () => {
+            let revising = false;
+            if (sourceAtom) {
+              const current = registry.get(sourceAtom);
+              revising = current !== lastSeen;
+              if (revising) lastSeen = current;
+            }
+            hook.before(revising);
+          },
+          after: hook.after,
+        });
+        return yield* Effect.never;
+      }),
+    ).pipe(Stream.fromEffect, Stream.drain),
   );
 
 // ---------- Mounts for atomic markup, declarative shadows, and opaque custom elements ----------
@@ -669,8 +584,20 @@ const drawElement = (
   node               ,
   overrides                ,
 )          => {
-  if (!node.opaque && upgrades(node.tag) && renderSeat)
-    return renderSeat(h, node, overrides);
+  if (!node.opaque && upgrades(node.tag))
+    return SeatFeature.render(h, {
+      key: node.key,
+      props: { node, overrides },
+      fallback: () => drawPlainElement(h, node, overrides)         ,
+    });
+  return drawPlainElement(h, node, overrides);
+};
+
+const drawPlainElement = (
+  h               ,
+  node               ,
+  overrides                ,
+) => {
   let element = h
     .el(node.tag)
     .key(node.key)
@@ -693,67 +620,66 @@ const drawElement = (
   );
 };
 
-const ConsumeRevisingRef = strictRef                             (
-  (v)                                   => v === undefined || typeof v === "function",
-);
+const TreeSource = UiAtom.family(treeSourceAtom, { name: "TreeSource" });
 
-/** Single-tree authored markup component (no `Seats` registry atom — each widget
- *  `Seat` loads its own module lazily via `Component.lazy`). */
+/** Single authored-tree component parameterized by its `tree` atom key (`"page"` or a
+ *  per-test tree id). */
 const AuthoredTree = Html.component({
   name: "leaf/AuthoredTree",
-  props: Schema.Struct({
-    nodes: SourceNodes,
-    consumeRevising: Schema.optional(ConsumeRevisingRef),
-  }),
+  props: Schema.Struct({ tree: Schema.String }),
   model: Schema.Null,
   message: Schema.Never,
+  reads: { nodes: { provider: TreeSource, select: (_model, props) => props.tree } },
 }).make({
   init: () => null,
   update: {},
-  subscriptions: ({ props }) => [seatFocusSubscription(props.consumeRevising)],
-  view: (h) => Contents(h, { slots: { content: drawNodes(h, h.props.nodes) } }),
+  subscriptions: ({ props }) => [seatFocusSubscription(treeSourceAtom(props.tree))],
+  view: (h) => Contents(h, { slots: { content: drawNodes(h, h.reads.nodes) } }),
 });
 
-let trees = 0;
-
-/** Mount an `AuthoredTree` drawing `nodes` directly as `container`'s children. */
-export function mountTree(
+const mountAuthoredRoot = (
   container         ,
-  nodes                       ,
+  tree        ,
   failed                           = () => {},
-) {
+) => {
   const scope = Scope.makeUnsafe();
   container.replaceChildren();
-  let current = nodes;
-  // `onFlush.before` runs when `AuthoredTree` begins rendering, before it patches a
-  // `SeatRoot` with its new `node` prop (and thus before that seat's `SeatExternalFamily`
-  // key moves). `revising` signals the flush hook to capture focus on the active seat chain.
-  let revising = false;
-  const consumeRevising = () => {
-    const was = revising;
-    revising = false;
-    return was;
-  };
-  const root
-
-
-
-    = Effect.runSync(
-    mountRoot(AuthoredTree, { nodes, consumeRevising }, container, {
-      key: `tree-${++trees}`,
+  Effect.runSync(
+    mountRoot(AuthoredTree, { tree }, container, {
+      key: tree,
       fallback: (failure, h) => {
         queueMicrotask(() => failed(failure.cause));
         return h.span;
       },
     }).pipe(Scope.provide(scope)),
   );
+  return () => void Effect.runFork(Scope.close(scope, Exit.void));
+};
+
+/** Mount the live page `AuthoredTree` directly as `container`'s children. */
+export function mountPageTree(container         , failed                          ) {
+  mountAuthoredRoot(container, "page", failed);
+}
+
+let trees = 0;
+
+/** Mount an isolated `AuthoredTree` drawing `nodes` directly as `container`'s children. */
+export function mountTree(
+  container         ,
+  nodes                       ,
+  failed                           ,
+) {
+  const tree = `tree-${++trees}`;
+  const sourceAtom = treeSourceAtom(tree);
+  documentRuntime.registry.set(sourceAtom, nodes);
+  const close = mountAuthoredRoot(container, tree, failed);
   return {
     revise: (next                       ) => {
-      if (next === current) return;
-      current = next;
-      revising = true;
-      root.setProps({ nodes: next, consumeRevising });
+      documentRuntime.registry.set(sourceAtom, next);
     },
-    close: () => void Effect.runFork(Scope.close(scope, Exit.void)),
+    close: () => {
+      close();
+      documentRuntime.registry.set(sourceAtom, EMPTY_SOURCE);
+    },
   };
 }

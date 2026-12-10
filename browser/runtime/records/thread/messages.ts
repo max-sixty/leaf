@@ -54,18 +54,18 @@ import {
   voicedNodes,
   wordsText,
 } from "../../base/voice.js";
-import {
-  indexSourceById,
-  walkSource,
-  type SourceNode,
-} from "../../readings/authored-tree.js";
+import { walkSource } from "../../readings/authored-tree.js";
 import { dressCode } from "../../readings/code-dressing.js";
 import { markdownBody } from "../leaf-root.js";
+import {
+  indexSourceById,
+  type MessageOutputScope,
+  type SourceNode,
+} from "../../state/page-source.js";
 import {
   dropSourceIndex,
   scopeKeyOf,
   setSourceIndex,
-  type OutputScope,
 } from "../../state/widget-output.js";
 import { disposeKeptScope } from "../../state/tab-store.js";
 import { agoAt, clockNow } from "../../state/presence.js";
@@ -425,7 +425,7 @@ export function draftPreview(
 // code plain").
 type PreparedAuthoredMessage = {
   message: string;
-  scope: OutputScope;
+  scope: MessageOutputScope;
   body: {
     text: string;
     document: { thread: string; message: string };
@@ -527,7 +527,7 @@ export async function prepareAuthoredMessage(
     });
     const authored = stageAuthoredStates(sourceBox);
     const text = says(sourceBox);
-    const scope: OutputScope = { kind: "message", thread, message: message.id };
+    const scope: MessageOutputScope = { kind: "message", thread, message: message.id };
     const sourceNodes = walkSource(sourceBox, {
       scope,
       transformElement: markdownBody,

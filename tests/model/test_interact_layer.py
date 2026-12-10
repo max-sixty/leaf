@@ -2560,12 +2560,22 @@ def test_requests_arriving_together_compose_the_pages_layer_once(page_dir, monke
             "imports private kernel module",
         ),
         (
+            "widgets/helper.js",
+            'export { default } from "/widgets/lf-diff.js";\n',
+            "neither in its own package, the default package, nor the kernel's",
+        ),
+        (
+            "widgets/helper.js",
+            'export { default } from "/widgets/lf-uncomposed.js";\n',
+            "neither in its own package, the default package, nor the kernel's",
+        ),
+        (
             "registry.json",
             '{"$languages": {"paths": {".notes": "notes"}}}\n',
             "$languages.names does not declare",
         ),
     ],
-    ids=["sheet", "module", "registry"],
+    ids=["sheet", "module", "cross-package", "uncomposed-package", "registry"],
 )
 def test_a_package_that_stops_composing_is_refused_where_the_page_is_served(
     tmp_path, monkeypatch, path, contents, named
@@ -2608,6 +2618,33 @@ def test_a_package_that_stops_composing_is_refused_where_the_page_is_served(
     served = registry_refusal(lambda: page_endpoint(page, "key"))
     assert served.code == "layer-unavailable"
     assert named in str(served)
+
+
+def test_optional_packages_may_import_default_but_not_each_other(tmp_path):
+    """Any package may import modules from the mandatory `default` package, while
+    imports across optional packages are refused even when both are composed."""
+    from leaf.base.refusals import Refused
+    from leaf.source.layer import compose_layer, layer_inputs
+
+    alpha = tmp_path / "alpha"
+    beta = tmp_path / "beta"
+    for pkg in (alpha, beta):
+        (pkg / "widgets").mkdir(parents=True)
+        (pkg / "registry.json").write_text("{}")
+    (beta / "widgets" / "beta-only.js").write_text("export const b = 1;\n")
+    (alpha / "widgets" / "helper.js").write_text(
+        'export { SampleHostState } from "/widgets/lf-sample.js";\n'
+    )
+    compose_layer(layer_inputs(("./alpha", "./beta"), tmp_path))
+
+    (alpha / "widgets" / "helper.js").write_text(
+        'export { b } from "/widgets/beta-only.js";\n'
+    )
+    with pytest.raises(
+        Refused,
+        match="neither in its own package, the default package, nor the kernel's",
+    ):
+        compose_layer(layer_inputs(("./alpha", "./beta"), tmp_path))
 
 
 def test_every_test_runs_against_a_throwaway_state_home(tmp_path_factory):

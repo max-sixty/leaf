@@ -10,7 +10,6 @@ import { pageControlsChanged } from "../base/page-controls.js";
 import { elementFrame } from "../dom/element-frame.js";
 import { carriedBox } from "../dom/element-axes.js";
 import { shellRight } from "../dom/geometry.js";
-import { syncLayoutRegion } from "./reading-regions.js";
 import { inChrome } from "../base/ui-marks.js";
 
 let documentLayoutOpen = false;
@@ -22,7 +21,6 @@ let watchedHead: Element | null = null;
 let railAvailable: boolean | null = null;
 function readDocumentLayout() {
   const { changed } = readDocumentHeaders();
-  syncLayoutRegion();
   const header = layoutHeader();
   if (header !== watchedHead) {
     headSizes ??= sizeObserver(scheduleDocumentLayout);

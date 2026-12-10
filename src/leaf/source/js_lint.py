@@ -20,7 +20,6 @@ from leaf.source.resource_urls import javascript_language
 _SPELLED_KEY_RE = re.compile(r"(?:—|;)\s+(?:g\s+)?[^\s\daAI]\s+[a-z]+s\b")
 _VENDOR_IMPORT_RE = re.compile(r"(?:^|/)vendor/[^/]+\.js$")
 _WIDTH_MEDIA_RE = re.compile(r"(?:min-|max-)?(?:width|inline-size)\b", re.IGNORECASE)
-_LIT_IMPORTS = frozenset({"/vendor/lit.js", "/runtime/lib/leaf-element.js"})
 _RENDERING_GLOBALS = frozenset(
     {"requestAnimationFrame", "cancelAnimationFrame", "ResizeObserver"}
 )
@@ -361,13 +360,6 @@ def lint_js(
             source = _string_value(data, child.child_by_field_name("source"))
             if source is None:
                 continue
-            if opts.is_package and source in _LIT_IMPORTS:
-                add(
-                    "js-widget-component",
-                    child.start_point[0] + 1,
-                    kind="lit-import",
-                    name=source,
-                )
             if _VENDOR_IMPORT_RE.search(source):
                 stack = [child]
                 while stack:
@@ -589,23 +581,6 @@ def lint_js(
         elif ntype == "call_expression":
             fn = node.child_by_field_name("function")
             args = _call_args(node)
-
-            # Dynamic import of Lit / LeafElement
-            if (
-                fn is not None
-                and fn.type == "import"
-                and opts.is_package
-                and want("js-widget-component")
-            ):
-                if args:
-                    spec = _string_value(data, args[0])
-                    if spec in _LIT_IMPORTS:
-                        add(
-                            "js-widget-component",
-                            line,
-                            kind="lit-import",
-                            name=spec,
-                        )
 
             fn_ident = (
                 _text(data, fn) if fn is not None and fn.type == "identifier" else None

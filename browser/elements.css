@@ -119,8 +119,8 @@ lf-new *::highlight(lf-sug-ins) {
  * grow: a custom element is never in it, so a block widget from any layer is covered
  * unnamed. The marker at the end corrects the inversion's one wrong answer: an inline
  * widget is a custom element too. Which widgets those are is the registry's to say
- * (`inline`) and a stylesheet cannot read it, so delivery paints the declaration
- * where a selector can reach it (data-lf-inline, `mark_declared`).
+ * (`inline`) and a stylesheet cannot read it, so the runtime paints the declaration
+ * where a selector can reach it (data-lf-inline, `readings/declared-marks.ts`).
  * Rejected: a list of widget names here, which the layer that most needs the answer,
  * a project's own, could never be given. What a tag list buys that the marker does
  * not is the page that never runs the runtime: unpainted, an inline widget in a slot
@@ -324,8 +324,8 @@ lf-suggestion[data-lf-state]
 
 /* A pane is one task region: an optional header, one body element, an optional footer,
  * with no generated wrappers. It is whatever element declares `reading-role:
- * pane`, whose role delivery paints into the served document (`data-lf-reading-role`),
- * so the first paint lays it out before any script runs. The rows are `auto 1fr auto`,
+ * pane`, whose role the runtime paints on mount (`data-lf-reading-role`,
+ * `readings/declared-marks.ts`). The rows are `auto 1fr auto`,
  * because a grid row's minimum is its content's: a body that scrolls contributes
  * nothing and the row takes what the header and footer leave, while a body that doesn't
  * holds the row at its full height. Whether a body scrolls is the stylesheet's: the

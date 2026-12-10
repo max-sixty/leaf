@@ -1,5 +1,5 @@
-/* Cross-runtime parity for declared registry marks (`readings/declared-marks.ts`
-   vs Python's `revision_delivery.mark_declared`) over `tests/declared_marks_cases.json`. */
+/* Declared registry and structural layout marks (`readings/declared-marks.ts`)
+   over `tests/declared_marks_cases.json`. */
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
@@ -28,7 +28,7 @@ const toNode = (element) => {
 };
 
 for (const fixture of cases) {
-  test(`declared marks parity: ${fixture.name}`, () => {
+  test(`declared marks: ${fixture.name}`, () => {
     const holder = document.createElement("div");
     holder.innerHTML = fixture.html;
     const nodes = [...holder.children].map(toNode);

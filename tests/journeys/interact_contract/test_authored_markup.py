@@ -38,7 +38,7 @@ def test_check_takes_a_stated_height_in_whole_css_pixels(page_dir):
 
 def test_check_advises_an_allocation_leaf_ignores_where_it_stands(page_dir):
     """An allocation means something only where the kernel's `$marks` say it does,
-    and delivery paints none elsewhere, so the page would show no sign of it: a width
+    and the runtime paints none elsewhere, so the page would show no sign of it: a width
     on `main`, which would size the page. `page check` names each so the author can
     move it. A width on a table in the question's group means what it says. A tab set
     draws no box of its own only where

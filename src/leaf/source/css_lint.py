@@ -915,8 +915,8 @@ def lint_css(
         #   it restyles far less, and this rule leaves it alone.
         # Name the element at no weight where the rule's weight matters, as
         # `:scope:where(lf-options):has(…)` does, or have the element's owner paint the
-        # fact on it, as delivery paints which of a box's children are panes
-        # (`data-lf-panes`, `revision_delivery.py`).
+        # fact on it, as the runtime paints which of a box's children are panes
+        # (`data-lf-panes`, `browser/runtime/readings/declared-marks.ts`).
         if want("css-has-named-anchor"):
             for sel in selectors:
                 scoped = in_scope or _names_scope(sel)

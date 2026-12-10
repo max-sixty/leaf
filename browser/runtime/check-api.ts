@@ -115,6 +115,7 @@ export {
   typesText,
 } from "./dom/focus-targets.js";
 export { setChildren } from "./dom/dom-children.js";
+export { move } from "./dom/dom-move.js";
 export { selectionAnchor } from "./annotations/composing/capture.js";
 // A range's owner's word of where the pointer rests, as a passage mark's is.
 export { PREVIEW_TIMERS, pointRange } from "./annotations/preview.js";

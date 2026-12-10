@@ -59,8 +59,9 @@ The move is finished when:
   it), changed tests, and idiom against the guides, and sends findings with file and
   line and an order: before merge or follow-up. The implementer opens a transition PR as
   a draft, which GitHub won't merge, tells the watch, and marks it ready once the watch
-  has cleared its head; a later push returns it to draft until the watch clears that
-  head too. A PR from
+  has cleared its head. Before pushing to a ready PR it converts it back to draft
+  (`gh pr ready --undo`), and marks it ready again once the watch clears the new head;
+  Tend pushes no fixes to another author's PR. A PR from
   any session that edits the census's `KEPT` or `named` lists, or whose inventory diff
   retires entries, says for each whether the code was deleted or only reclassified.
 - **The maintainer decides** trade-offs a user would see, on the watch's page.

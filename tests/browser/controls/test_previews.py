@@ -4395,8 +4395,9 @@ def test_a_margin_markers_preview_stands_its_gap_past_the_ring_of_what_it_marks(
 
 
 def test_a_preview_stands_clear_of_a_delegated_focus_box_ring(browser, serve):
-    """A control inside a `--lf-focus-box` carrier (such as a trailing button inside a
-    search field) delegates its focus ring to the enclosing box. When neighbors above
+    """A control inside a non-addressable `--lf-focus-box` carrier (such as a trailing
+    button inside `.lf-search-field`) delegates its focus ring to the enclosing box.
+    `markRoom` includes that carrier's ring for all surfaces, and when neighbors above
     and below push its preview beside the control, the preview stands its gap past the
     carrier's ring rather than straddling it — while a tall focus carrier still lets a
     preview stand inside its open room below a top control."""
@@ -4406,7 +4407,7 @@ def test_a_preview_stands_clear_of_a_delegated_focus_box_ring(browser, serve):
             '<div style="width: 360px; margin: 120px 0 0 80px">'
             '<button id="above" style="display: block; width: 100%; height: 32px;'
             ' margin-bottom: 4px">Above</button>'
-            '<div id="field" class="carrier" style="display: flex; align-items: center;'
+            '<div class="carrier" style="display: flex; align-items: center;'
             " justify-content: flex-end; gap: 4px; padding: 4px 12px; border: 1px solid #999;"
             ' --lf-ring-at: var(--lf-focus-ring-inset)">'
             '<input id="q" type="search" aria-label="Filter" style="flex: 1">'
@@ -4429,13 +4430,24 @@ def test_a_preview_stands_clear_of_a_delegated_focus_box_ring(browser, serve):
     expect(page.locator(PREVIEW)).to_be_visible()
     rendered(page)
     beside = page.evaluate(
-        """() => {
-          const field = document.getElementById('field').getBoundingClientRect();
+        """async () => {
+          const field = document.querySelector('.carrier').getBoundingClientRect();
+          const fold = document.getElementById('fold');
+          const foldBox = fold.getBoundingClientRect();
           const tip = document.getElementById('lf-preview').getBoundingClientRect();
-          return { gap: tip.left - field.right, tipLeft: tip.left, fieldRight: field.right };
+          const { COMMENT_GAP, markRoom } = await window.__lfOverlayApi();
+          const room = markRoom(fold, foldBox, COMMENT_GAP);
+          return {
+            gap: tip.left - field.right,
+            tipLeft: tip.left,
+            fieldRight: field.right,
+            clearsTop: foldBox.top - room.top <= field.top + 0.5,
+            clearsBottom: foldBox.bottom + room.bottom >= field.bottom - 0.5,
+          };
         }"""
     )
     assert beside["gap"] == pytest.approx(6, abs=0.5), beside
+    assert beside["clearsTop"] and beside["clearsBottom"], beside
 
     tab_onto(page.locator("#tall-top"))
     expect(page.locator(PREVIEW)).to_be_visible()

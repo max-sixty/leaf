@@ -274,8 +274,8 @@ lf-options:has(> lf-option:where([label]), > :where([data-lf-form="card"])) {
  *
  * A quoted group is exhibited, not offered, so every rule granting an input affordance
  * excludes it where it is written (`:not(:where([data-lf-exhibit]) *)`), so each new
- * affordance carries its own exclusion. Delivery paints `data-lf-exhibit` from the
- * registry's `exhibit` (`mark_declared`). The guard sits in :where(), so it adds no
+ * affordance carries its own exclusion. The runtime paints `data-lf-exhibit` from the
+ * registry's `exhibit` (`readings/declared-marks.ts`). The guard sits in :where(), so it adds no
  * weight. A rule for a group that only shows its state, such as the caption room below,
  * therefore keeps no more weight than the live rule later in the sheet that replaces
  * it. */
@@ -757,7 +757,7 @@ lf-option > [part~="mark"][data-lf-focus-visible] {
    * `data-width` widens (the `lf-options` instructions say which a row needs).
    * Rejected: widening a row of three to 18rem a card here. A question's box grows
    * round a block marked `data-lf-space`, which
-   * delivery paints from `data-width`, so a row this sheet widened stood past the box
+   * the runtime paints from `data-width`, so a row this sheet widened stood past the box
    * and its arrival ring cut through the third card; and a card holding a picture
    * needs more than the 18rem a card of words does, which only the author sees.
    *

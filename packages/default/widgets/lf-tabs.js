@@ -184,64 +184,6 @@ const isMemberNode = (node            )                        =>
 const memberNodesOf = (children                                   )                  =>
   (children ?? []).filter((child)                         => isMemberNode(child));
 
-const sourceContainsId = (node               , targetId        )          => {
-  if (node.attrs.id === targetId) return true;
-  if (node.tag === "template" || node.opaque) return false;
-  for (const child of node.children)
-    if (typeof child !== "string" && sourceContainsId(child, targetId)) return true;
-  return false;
-};
-
-const decodedFragment = (raw        )         => {
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return raw;
-  }
-};
-
-const fragmentIds = ()           => {
-  if (typeof location === "undefined") return [];
-  const raw = location.hash.slice(1);
-  if (!raw) return [];
-  const at = raw.indexOf(":");
-  return at > 0
-    ? [decodedFragment(raw), decodedFragment(raw.slice(0, at))]
-    : [decodedFragment(raw)];
-};
-
-const isReloadNavigation = ()          => {
-  if (typeof performance === "undefined" || !performance.getEntriesByType) return false;
-  const entry = performance.getEntriesByType("navigation")[0]
-
-               ;
-  return entry?.type === "reload";
-};
-
-const storedOpen = (holderId        )                => {
-  if (!holderId) return null;
-  return window.lfStorage.tabStore.get(`lf-open:${holderId}`);
-};
-
-function resolveInitialPanel(
-  holderId        ,
-  members                          ,
-  activeView                           ,
-)                {
-  if (activeView && members.some((m) => (m.attrs.id ?? "") === activeView))
-    return activeView;
-  const named                      = [fragmentIds(), [storedOpen(holderId)]];
-  if (isReloadNavigation()) named.reverse();
-  for (const ids of named) {
-    for (const target of ids) {
-      if (!target) continue;
-      const hit = members.find((m) => sourceContainsId(m, target));
-      if (hit) return hit.attrs.id ?? null;
-    }
-  }
-  return members[0]?.attrs.id ?? null;
-}
-
 function resolveEffectiveOpen(
   modelOpen               ,
   activeView                           ,
@@ -1054,8 +996,7 @@ export const TabSet = Html.component({
   init: ($) => {
     const { props } = $;
     const members = memberNodesOf(props.children);
-    const id = props.id ?? props.attrs?.id ?? "";
-    const initialOpen = resolveInitialPanel(id, members, props.activeView);
+    const initialOpen = resolveEffectiveOpen(null, props.activeView, members);
     const stripId = `lf-tabstrip-${++nextStripId}`;
     const rtl = props.attrs?.dir === "rtl";
     return $.set({

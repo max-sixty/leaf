@@ -235,11 +235,11 @@ const AUTHORED_PANE = `${PANE}:not([data-lf-generated])`;
 // Each region of a screen that runs past its room. A full-height workspace is a screen
 // rather than a page to scroll (page-layout.md, A workspace), so each region of it the
 // page wrote is meant to show what it holds: a pane the page wrote, and the body itself,
-// which the Layout marks (`--lf-reading-region: layout`, layouts.css). A bounded block
-// declares that it scrolls, and a widget's own regions are its to hold, so neither is
-// here. A workspace the window is too small to hold flows and scrolls as a page, and is
-// no screen. Each comes back with its id, the name every finding uses, and how far its
-// body runs past its scrollport.
+// which declared marks paint (`data-lf-scroll="layout"`, readings/declared-marks.ts). A
+// bounded block declares that it scrolls, and a widget's own regions are its to hold, so
+// neither is here. A workspace the window is too small to hold flows and scrolls as a
+// page, and is no screen. Each comes back with its id, the name every finding uses, and
+// how far its body runs past its scrollport.
 export function overflowingRegions() {
   const main = layoutBox();
   if (
@@ -251,8 +251,7 @@ export function overflowingRegions() {
   const screenRegion = (host) =>
     host.matches(AUTHORED_PANE) ||
     (host.parentElement === main &&
-      getComputedStyle(host).getPropertyValue("--lf-reading-region").trim() ===
-        "layout");
+      host.getAttribute("data-lf-scroll") === "layout");
   return readingRegions().flatMap((region) => {
     if (!main.contains(region.host) || !screenRegion(region.host)) return [];
     if (!shownRegionBounds(region) || regionScrollBehavior(region) !== "bounded")

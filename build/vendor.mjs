@@ -880,15 +880,12 @@ const bundles = {
   // offline exports can inline them without bundling Shiki's full catalogs.
   // The unused WASM import carries no binary or separate module.
   pierre: () => ({
-    out: `${packageVendor("default")}/pierre-diffs.esm.js`,
+    out: `${packageVendor("diff")}/pierre-diffs.esm.js`,
     entryPoints: {
       "pierre-diffs.esm": input("entries/pierre/entry.mjs"),
       "pierre-parser.esm": input("entries/pierre/parser.mjs"),
     },
-    outdir: packageVendor("default"),
-    place: {
-      [`${packageVendor("default")}/pierre-parser.esm.js`]: `${packageVendor("diff")}/pierre-parser.esm.js`,
-    },
+    outdir: packageVendor("diff"),
     adapt: [
       {
         // A changed-word mark locates an edit only where the old and new lines are

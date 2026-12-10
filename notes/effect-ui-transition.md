@@ -1053,9 +1053,6 @@ Ranked below core runtime work (`AGENTS.md`, "Current focus").
   a reader returning across a changed document might find the passage or row again by
   hand. Typed words and the editing position during a live revision stay either way
   (`SOUL.md`).
-- **No-JS `--runtime` export painter** (_deferred cutover polish_): decide whether
-  `--runtime` exports still run server-side `mark_declared` painting when JavaScript is
-  disabled (`src/leaf/pages/exporting.py`).
 - **Published site static HTML** (_deferred cutover polish_): decide whether
   `dev/leaf_dev/commands/site/_build.py` should emit pre-JS static HTML for `docs/` and
   `leaf.page`.

@@ -331,7 +331,7 @@ def pre_body(element) -> str | None:
     child: for `<pre>`, its `textContent` so a `<code>` naming its language is read
     through; for `<script type="text/plain">`, its raw text with one optional leading
     newline dropped to match HTML's `<pre>` rule. Delivery rewrites `<script>` bodies to
-    `<pre>` (`revision_delivery.mark_declared`) so the browser reads one `<pre>` form.
+    `<pre>` (`revision_delivery.rewrite_plain_text_bodies`) so the browser reads one `<pre>` form.
     The body a Markdown-bodied element renders, a written Markdown file first paints and
     a `body` state record reads, or None where it has none."""
     body = next(
@@ -1087,8 +1087,8 @@ def is_views_holder(tag: str, registry: Mapping) -> bool:
 
 
 def layout_boxes(document: SourceDocument, registry: Mapping) -> list:
-    """The document's shown Layout boxes (`_mark_layout_boxes` in
-    `revision_delivery.py`). When `main` carries a page Layout, `main` alone is one;
+    """The document's shown Layout boxes (matching `browser/runtime/readings/declared-marks.ts`).
+    When `main` carries a page Layout, `main` alone is one;
     otherwise `main` (for any non-page `layout-` name), its shown children, and each
     shown Layout child inside a view of a direct `views` holder."""
     main = document.tree.select_one("body > main")

@@ -63,9 +63,9 @@ export const inChrome = (node: Node | null) =>
 // A module writes these markers on its own nodes (extending-leaf.md, "Connection and Effect lifetimes"), and the runtime marks a box whose contents it writes with
 // `generatedElement` (base/element-markers.js). Words a module writes unmarked are the
 // page's: the version comparison reads sources (`features/version.js`), so they never read as
-// a change, but `wrote` keeps them and a quote can run across them. Two of the
-// runtime's writers write `data-lf-gen` themselves: records/page-markdown.js serializes
-// its media button as HTML, and revision_delivery.py writes prepaint faces on the server.
+// a change, but `wrote` keeps them and a quote can run across them. One of the
+// runtime's writers writes `data-lf-gen` itself: records/page-markdown.js serializes
+// its media button as HTML.
 
 // A label a widget declared as the page speaking, which the anchor pass reads over the
 // chrome it sits in.

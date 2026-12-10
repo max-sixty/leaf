@@ -4,12 +4,7 @@
 import { opensElsewhere } from "../base/links.js";
 import { offerContentElement } from "../base/element-markers.js";
 import { describeFailure } from "../lib/exception.js";
-import {
-  loadMarkdown,
-  markdownReady,
-  paintMarkdown,
-  renderMarkdown,
-} from "../lib/markdown.js";
+import { loadMarkdown, markdownReady, paintMarkdown } from "../lib/markdown.js";
 import { ATTACHED_IMAGE_ALT, isCanonicalMediaUrl, scopedMediaUrl } from "./media.js";
 import { declaredElements } from "../state/registry.js";
 import { dataBody } from "../lib/data-body.js";
@@ -70,9 +65,7 @@ export async function loadDeclaredMarkdown(
 // of its `<pre>`. Only presentation nodes are formatted. Source documents stay intact
 // for typed state, revision patching and provenance; arrivals call this after capture,
 // before connection. Their import preparation has already made the parser ready, so
-// this step is synchronous. The server's first paint of a body (`data-lf-prepaint`)
-// stamps the source it rendered, as `paintMarkdown` does, but its rendering writes none
-// of the page's links, so the stamp doesn't spare that body its paint.
+// this step is synchronous.
 export function formatDeclaredMarkdown(scope: Element | Document | DocumentFragment) {
   const elements = declaredElements(scope, wordsAreMarkdown);
   if (!elements.length) return;
@@ -85,15 +78,7 @@ export function formatDeclaredMarkdown(scope: Element | Document | DocumentFragm
       element.querySelector(":scope > .lf-markdown-body") ??
       document.createElement("div");
     if (body.className !== "lf-markdown-body") body.className = "lf-markdown-body";
-    const source = dataBody(element);
-    if (
-      body.hasAttribute("data-lf-prepaint") &&
-      body.getAttribute("data-lf-source-words") === source
-    ) {
-      const markup = renderMarkdown(source, pageLinks, false);
-      if (body.innerHTML !== markup) body.innerHTML = markup;
-    } else paintMarkdown(body, source, pageLinks);
-    body.removeAttribute("data-lf-prepaint");
+    paintMarkdown(body, dataBody(element), pageLinks);
     body.removeAttribute("data-lf-gen");
     pre.replaceWith(body);
   }

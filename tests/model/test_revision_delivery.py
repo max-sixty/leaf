@@ -18,7 +18,6 @@ from leaf.serving.revision_delivery import (
     deliver_resource,
     delivered_resource,
     json_script,
-    mark_declared,
     rebase_document,
     wrap_source_template,
 )
@@ -37,56 +36,6 @@ from leaf.source.styles import rewrite_css
 PAGE_ROOT = "/p/user"
 ROOT = PAGE_ROOT + "/revisions/r1-0123456789abcdef"
 ADDRESS = DeliveryAddress(PAGE_ROOT, ROOT)
-
-
-def test_declared_markdown_body_is_delivered_formatted_with_exact_source_retained():
-    source = '<lf-editable id="note"><pre>**Keep** `--dry-run`.\n\n- One\n- Two</pre></lf-editable>'
-    marked = mark_declared(
-        source,
-        {
-            "lf-editable": {
-                "content": "markdown",
-            }
-        },
-    )
-    document = SourceDocument(marked)
-    [host] = document.tree.find_all("lf-editable")
-    select_one_result = host.select_one("pre")
-    assert select_one_result is not None
-    assert select_one_result.text == "**Keep** `--dry-run`.\n\n- One\n- Two"
-    body = host.select_one(".lf-markdown-body")
-    assert body is not None
-    select_one_result_2 = body.select_one("strong")
-    assert select_one_result_2 is not None
-    assert select_one_result_2.text == "Keep"
-    select_one_result_3 = body.select_one("code")
-    assert select_one_result_3 is not None
-    assert select_one_result_3.text == "--dry-run"
-    assert len(body.find_all("li")) == 2
-    select_one_result_4 = host.select_one("pre")
-    assert select_one_result_4 is not None
-    assert body.attrs["data-lf-source-words"] == select_one_result_4.text
-    assert "data-lf-prepaint" in body.attrs
-
-
-def test_delivered_markdown_refuses_unsafe_links_and_images_before_runtime_loads():
-    source = '<lf-editable id="note"><pre>[unsafe link](javascript:alert(1)) ![unsafe image](data:text/html,boom) [safe link](https://example.com)</pre></lf-editable>'
-    delivered = mark_declared(
-        source,
-        {
-            "lf-editable": {
-                "content": "markdown",
-            }
-        },
-    )
-    body = SourceDocument(delivered).tree.select_one(".lf-markdown-body")
-    assert body is not None
-    assert [link.attrs["href"] for link in body.find_all("a")] == [
-        "https://example.com"
-    ]
-    assert body is not None
-    assert not body.find_all("img")
-    assert body.text.strip() == "unsafe link unsafe image safe link"
 
 
 @pytest.mark.parametrize(
@@ -699,351 +648,6 @@ def test_a_host_marks_the_delivered_document_where_it_asks(explicit_html):
     assert served.authoring.title == "T" and "<p>Text.</p>" in delivered
 
 
-def test_a_delivered_document_carries_its_declared_marks_in_the_source():
-    """The theme and the workspace Layout read what an element's registry entry
-    declares, and a stylesheet cannot read the registry, so the document arrives with
-    each declaration painted on the element: the first paint lays out a board's room and
-    a package's pane before any script runs. An occurrence's own `data-width` or
-    `data-bound` says it for that occurrence. A mark is its tag's, so a selector idiom declares
-    none. A reading role also gives its element an ARIA role, named by its `label`, so
-    a pane or a group needs no module to say what it is, and an element that writes
-    its own name keeps it. Markup inside a template is inert, and everything else in
-    the source stays as written."""
-
-    registry = {
-        "lf-zone": {
-            "reading-role": "pane",
-        },
-        "lf-set": {
-            "reading-role": "group",
-        },
-        "lf-board": {
-            "space": "wide",
-        },
-        "lf-label": {
-            "inline": True,
-        },
-        "lf-feed": {
-            "bound": "end",
-        },
-        "table": {
-            "description": "A table.",
-            "example": "<table></table>",
-        },
-    }
-    source = (
-        "<!doctype html><html><head><title>T</title></head><body>"
-        '<header id="banner" data-width="wide">Banner</header><main data-width="available">'
-        '<aside class="lf-callout warn" id="note">Paused.</aside>'
-        '<aside class="lf-callout" id="chart-note" data-width="wide">Chart.</aside>'
-        '<lf-zone id="queue" label="Queue"><div><lf-label>new</lf-label></div></lf-zone>'
-        '<lf-set id="kit" label="Kit" aria-label="Field kit"><p>Maps.</p></lf-set>'
-        '<lf-set id="headed"><hgroup><p>Step 1</p><h3>Cache choice</h3></hgroup><p>Redis.</p></lf-set>'
-        '<lf-set id="bare"><p>No heading.</p></lf-set>'
-        '<lf-board id="board" data-width="available"></lf-board>'
-        '<lf-feed id="feed" class="selected"></lf-feed><section id="wide" data-width="wide"></section>'
-        '<table id="native"></table>'
-        '<pre data-bound="start">log</pre>'
-        "<template><lf-zone id=later label=Later><p>x</p></lf-zone></template>"
-        "</main></body></html>"
-    )
-    delivered = compose_document(
-        source,
-        1,
-        None,
-        executable="sha256:fixture",
-        resources={},
-        registry=registry,
-        delivery=Delivery(address=ADDRESS),
-    )
-
-    served = SourceDocument(delivered.removeprefix("﻿"))
-    body = served.tree.find("body")
-    assert body is not None
-    marks = {
-        (element.tag, element.attrs.get("id")): {
-            name: value
-            for name, value in element.attrs.items()
-            if name.startswith("data-lf-")
-        }
-        for element in body.find_all(True)
-    }
-    assert marks[("header", "banner")] == {"data-lf-space": "wide"}
-    assert marks[("main", None)] == {"data-lf-panes": "some"}
-    assert marks[("lf-zone", "queue")] == {"data-lf-reading-role": "pane"}
-    assert marks[("lf-label", None)] == {"data-lf-inline": ""}
-    assert marks[("lf-board", "board")] == {"data-lf-space": "available"}
-    assert marks[("aside", "note")] == {}
-    assert marks[("aside", "chart-note")] == {"data-lf-space": "wide"}
-    assert marks[("lf-feed", "feed")] == {"data-lf-bound": "end"}
-    assert marks[("table", "native")] == {}
-    assert marks[("section", "wide")] == {"data-lf-space": "wide"}
-    assert marks[("pre", None)] == {"data-lf-bound": "start"}
-    assert marks[("lf-zone", "later")] == {}
-    assert marks[("lf-set", "kit")] == {"data-lf-reading-role": "group"}
-    assert marks[("lf-set", "headed")] == {"data-lf-reading-role": "group"}
-    assert marks[("lf-set", "bare")] == {"data-lf-reading-role": "group"}
-    assert {
-        element.attrs.get("id"): (
-            element.attrs.get("role"),
-            element.attrs["aria-label"],
-        )
-        for element in body.find_all(True)
-        if element.tag in {"lf-zone", "lf-set"} and "aria-label" in element.attrs
-    } == {
-        "queue": ("region", "Queue"),
-        "kit": ("group", "Field kit"),
-        "headed": ("group", "Cache choice"),
-    }
-    for mark in (
-        ' data-lf-space="wide"',
-        ' data-lf-panes="some"',
-        ' data-lf-space="wide"',
-        ' data-lf-reading-role="pane" role="region" aria-label="Queue"',
-        ' data-lf-reading-role="group" role="group"',
-        ' data-lf-reading-role="group" role="group" aria-label="Cache choice"',
-        ' data-lf-reading-role="group" role="group"',
-        ' data-lf-inline=""',
-        ' data-lf-space="available"',
-        ' data-lf-bound="end"',
-        ' data-lf-space="wide"',
-        ' data-lf-bound="start"',
-    ):
-        delivered = delivered.replace(mark, "", 1)
-    assert (
-        source.removeprefix("<!doctype html><html><head>").split("</head>")[1]
-        in delivered
-    )
-
-
-def test_markdown_prepaint_has_task_checkboxes_bare_links_and_literal_html():
-    from html import escape
-
-    source = "- [x] Done\n- [ ] Todo\n\nhttps://example.com\n\n<div>\n**bold**\n</div>"
-    delivered = mark_declared(
-        f"<lf-editable><pre>{escape(source)}</pre></lf-editable>",
-        {
-            "lf-editable": {
-                "content": "markdown",
-            }
-        },
-    )
-    body = SourceDocument(delivered).tree.select_one(".lf-markdown-body")
-    assert body is not None
-    checks = body.find_all("input")
-    assert len(checks) == 2 and all("disabled" in check.attrs for check in checks)
-    assert "checked" in checks[0].attrs and "checked" not in checks[1].attrs
-    select_one_result_6 = body.select_one("a")
-    assert select_one_result_6 is not None
-    assert select_one_result_6.attrs["href"] == "https://example.com"
-    select_one_result_7 = body.select_one("strong")
-    assert select_one_result_7 is not None
-    assert select_one_result_7.text == "bold"
-    assert not body.find_all("div")
-
-
-@pytest.mark.parametrize(
-    ("body", "painted"),
-    [
-        # The `<code>` naming the text's language, as on any code block.
-        ('<code class="language-markdown">**Fixed** a crash</code>', "Fixed a crash"),
-        # A template's contents, which the browser keeps out of `textContent`.
-        ("**Fixed**<template>**inert**</template> a crash", "Fixed a crash"),
-        # A soft break, which a Markdown file reads as a space, not a line.
-        ("**Fixed** a\ncrash", "Fixed a\ncrash"),
-    ],
-)
-def test_a_markdown_body_first_paints_the_text_its_module_reads(body, painted):
-    """The first paint of a Markdown body reads its `<pre>` as the module will, the
-    browser's `textContent`, and as a Markdown file, so the page doesn't change words
-    or size as the module draws over it."""
-    delivered = mark_declared(
-        f'<lf-editable id="notes"><pre>{body}</pre></lf-editable>',
-        {"lf-editable": {"content": "markdown"}},
-    )
-    rendering = SourceDocument(delivered).tree.select_one(".lf-markdown-body")
-    assert rendering is not None
-    assert rendering.text.strip() == painted
-    assert [strong.text for strong in rendering.find_all("strong")] == ["Fixed"]
-    assert not rendering.find_all("br")
-
-
-def test_source_fallback_marks_derive_from_open_registry_content_declarations():
-    """A new data widget gets the same pre-upgrade reading primitive without a tag list."""
-    source = '<lf-new-source id="source"><pre>raw source</pre></lf-new-source><lf-literal id="literal">literal source</lf-literal>'
-    registry = {
-        "lf-new-source": {
-            "content": "data",
-            "awaits": {"value": "choose"},
-        },
-        "lf-literal": {
-            "content": "data",
-            "verbatim": True,
-        },
-    }
-    delivered = mark_declared(source, registry)
-    soup = SourceDocument(delivered).tree
-    find_result_9 = soup.find(id="source")
-    assert find_result_9 is not None
-    assert soup is not None
-    assert find_result_9.attrs["data-lf-content"] == "data"
-    find_result_10 = soup.find(id="source")
-    assert find_result_10 is not None
-    assert find_result_10.attrs["data-lf-awaits"] == ""
-    find_result_11 = soup.find(id="literal")
-    assert find_result_11 is not None
-    assert "data-lf-awaits" not in find_result_11.attrs
-    find_result_12 = soup.find(id="source")
-    assert find_result_12 is not None
-    assert "data-lf-verbatim" not in find_result_12.attrs
-    find_result_13 = soup.find(id="literal")
-    assert find_result_13 is not None
-    assert find_result_13.attrs["data-lf-content"] == "data"
-    find_result_14 = soup.find(id="literal")
-    assert find_result_14 is not None
-    assert "data-lf-verbatim" in find_result_14.attrs
-
-
-def test_an_authored_override_holds_only_where_it_means_something():
-    """A room or a bound sizes a block in the page's flow; on `main` or `body` it would
-    size the page itself, a column that stops centring or a page held to one screen.
-    Each override is inert there."""
-    source = (
-        '<body data-bound="end"><main class="layout-column" data-width="wide" '
-        'data-bound="end">'
-        '<table id="table" data-width="wide"><tr><td>A</td></tr>'
-        '</table><ul id="feed" data-bound="end"><li>A</li></ul></main></body>'
-    )
-    delivered = mark_declared(source, {})
-    soup = SourceDocument(delivered).tree
-    find_result_16 = soup.find(id="table")
-    assert find_result_16 is not None
-    assert find_result_16.attrs["data-lf-space"] == "wide"
-    find_result_18 = soup.find(id="feed")
-    assert find_result_18 is not None
-    assert find_result_18.attrs["data-lf-bound"] == "end"
-    for page in (soup.find("main"), soup.find("body")):
-        assert page is not None
-        assert not {"data-lf-space", "data-lf-bound"} & set(page.attrs), page.attrs
-
-
-def test_a_native_flow_is_painted_as_a_flow_widget_is():
-    """A section, article or disclosure is a flow, as a widget declaring `flow` is,
-    unless a Layout class or a width of its own makes it a block; a plain wrapper and
-    what a template holds are none."""
-    source = (
-        '<main class="layout-column">'
-        '<section id="section"></section><article id="article"></article>'
-        '<details id="details"></details><lf-tab id="tab"></lf-tab>'
-        '<section id="laid" class="note\n  layout-tiles"></section>'
-        '<section id="wide" data-width="wide"></section><div id="div"></div>'
-        '<template><section id="held"></section></template>'
-        "</main>"
-    )
-    delivered = mark_declared(source, {"lf-tab": {"flow": True}})
-    flows = {
-        element.attrs["id"]
-        for element in SourceDocument(delivered).tree.find_all(id=True)
-        if "data-lf-flow" in element.attrs
-    }
-    assert flows == {"section", "article", "details", "tab"}
-
-
-def test_a_flow_is_painted_with_the_reach_of_the_blocks_breaking_out_of_it():
-    """A flow's box grows round each block breaking out of it, its own or one in a flow
-    standing in it, so its rings enclose the block. A block a plain wrapper or a boxed
-    widget keeps inside it breaks out of nothing, and a block taking the room on both
-    sides outreaches one growing only after the prose."""
-    source = (
-        '<main class="layout-column">'
-        '<section id="own"><p>A</p><table data-width="wide"></table></section>'
-        '<section id="outer"><details id="inner"><div data-width="available"></div>'
-        "</details></section>"
-        '<section id="both"><div data-width="wide"></div>'
-        '<div class="layout-sidebar"></div></section>'
-        '<section id="wrapped"><div><section id="kept"><div data-width="wide"></div>'
-        "</section></div></section>"
-        '<section id="boxed"><lf-tabs><lf-tab id="tab"><div data-width="wide"></div>'
-        "</lf-tab></lf-tabs></section>"
-        '<section id="laid" class="layout-sidebar"><div data-width="wide"></div>'
-        "</section>"
-        '<section id="deep"><lf-tabs><lf-tab><section id="deep-inner">'
-        '<div data-width="wide"></div></section></lf-tab></lf-tabs></section>'
-        '<section id="deep-wrapped"><div><section><section>'
-        '<div data-width="wide"></div></section></section></div></section>'
-        '<section id="plain"><p>A</p></section>'
-        "</main>"
-    )
-    delivered = mark_declared(
-        source,
-        {"lf-tabs": {"flow": {"when": {"flow": ["page"]}}}, "lf-tab": {"flow": True}},
-    )
-    reach = {
-        element.attrs["id"]: element.attrs.get("data-lf-reach")
-        for element in SourceDocument(delivered).tree.find_all(id=True)
-    }
-    assert reach == {
-        "own": "wide",
-        "outer": "available",
-        "inner": "available",
-        "both": "available",
-        "wrapped": None,
-        "kept": "wide",
-        "boxed": None,
-        "tab": "wide",
-        "laid": None,
-        "deep": None,
-        "deep-inner": "wide",
-        "deep-wrapped": None,
-        "plain": None,
-    }
-
-
-def test_a_box_is_painted_with_which_of_its_children_are_panes():
-    """A workspace frames a box that holds only panes as a grid of them and gives every
-    box holding one a height to share, so delivery says which of a box's children are
-    panes: a script beside them doesn't count, and a pane deeper down is its own box's."""
-    source = (
-        '<main class="layout-workspace"><div id="grid">'
-        '<lf-pane id="a" label="A"><p>A</p></lf-pane>'
-        '<lf-pane id="b" label="B"><p>B</p></lf-pane><script></script></div>'
-        '<div id="mixed"><lf-pane id="c" label="C"><p>C</p></lf-pane>'
-        '<div id="row"><lf-pane id="d" label="D"><p>D</p></lf-pane></div></div>'
-        '<div id="none"><p>E</p></div></main>'
-    )
-    delivered = mark_declared(source, {"lf-pane": {"reading-role": "pane"}})
-    panes = {
-        element.attrs["id"]: element.attrs.get("data-lf-panes")
-        for element in SourceDocument(delivered).tree.find_all(id=True)
-    }
-    assert panes == {
-        "grid": "only",
-        "a": None,
-        "b": None,
-        "mixed": "some",
-        "c": None,
-        "row": "only",
-        "d": None,
-        "none": None,
-    }
-
-
-def test_exhibit_paint_follows_the_occurrence_condition():
-    registry = {
-        "lf-sample": {
-            "exhibit": {"when": {"interactive": [False]}},
-        }
-    }
-    source = '<lf-sample id="quote"></lf-sample><lf-sample id="working" interactive></lf-sample>'
-    tree = SourceDocument(mark_declared(source, registry)).tree
-    find_result_19 = tree.find(id="quote")
-    assert find_result_19 is not None
-    assert "data-lf-exhibit" in find_result_19.attrs
-    find_result_20 = tree.find(id="working")
-    assert find_result_20 is not None
-    assert "data-lf-exhibit" not in find_result_20.attrs
-
-
 def test_stylesheet_cors_mark_preserves_an_unquoted_trailing_slash():
     import turbohtml
 
@@ -1167,8 +771,8 @@ def test_source_template_wraps_body_and_moves_executable_head_scripts():
 
 
 def test_compose_document_with_runtime_uses_source_template_and_keeps_layout():
-    """Runtime-backed `compose_document` skips server-side `mark_declared`, keeps
-    `data-lf-layout` on `<html>`, injects runtime head nodes ahead of authored head
+    """Runtime-backed `compose_document` leaves declared marks to the browser runtime,
+    keeps `data-lf-layout` on `<html>`, injects runtime head nodes ahead of authored head
     elements, and wraps executable head scripts + body in `<template id="lf-source">`."""
     source = (
         "<!doctype html><html><head>"
@@ -1251,35 +855,6 @@ def test_widget_aliases_forward_default_and_named_exports(tmp_path):
     assert f'export {{ default }} from "{ROOT}/page/widgets/lf-local.js";' in text
 
 
-def test_declared_marks_shared_cases_parity():
-    """Python `mark_declared` matches every case in `tests/declared_marks_cases.json`,
-    shared with the browser's `readings/declared-marks.ts` painter."""
-    from pathlib import Path
-
-    cases = json.loads(
-        (Path(__file__).parents[1] / "declared_marks_cases.json").read_text("utf-8")
-    )["cases"]
-    for fixture in cases:
-        marked = mark_declared(
-            f"<!doctype html><html><head></head><body>{fixture['html']}</body></html>",
-            fixture["registry"],
-        )
-        body = SourceDocument(marked).tree.find("body")
-        assert body is not None
-        for element_id, expected in fixture["expected"].items():
-            element = body.find(id=element_id)
-            assert element is not None, f"missing #{element_id} in {fixture['name']}"
-            actual = {
-                name: value
-                for name, value in element.attrs.items()
-                if name.startswith("data-lf-")
-                or (name in {"role", "aria-label"} and name in expected)
-            }
-            assert actual == expected, (
-                f"{fixture['name']} #{element_id}: {actual!r} != {expected!r}"
-            )
-
-
 def test_capture_records_external_public_runtime_scripts_for_offline_export(tmp_path):
     """External `<script type="module" src="/runtime/...">` entries stay in `artifact.entries`
     without copying runtime bytes into the page's captured `resources`, so offline export
@@ -1320,40 +895,13 @@ def test_capture_records_external_public_runtime_scripts_for_offline_export(tmp_
     assert "/runtime/lib/canvas.js" in urls
 
 
-def test_declared_markdown_plain_text_script_prepaints_and_rewrites_to_pre():
-    """`<script type="text/plain">` on a `content: markdown` widget prepaints identically
-    to `<pre>`, strips one optional leading newline, and rewrites the script to `<pre>`
-    so first paint and every browser reader see one canonical `<pre>`."""
-    source = (
-        '<lf-editable id="note"><script type="text/plain">\n'
-        "**Keep** `a < b & c`.\n\n- One\n- Two</script></lf-editable>"
-    )
-    marked = mark_declared(source, {"lf-editable": {"content": "markdown"}})
-    document = SourceDocument(marked)
-    [host] = document.tree.find_all("lf-editable")
-    assert host.select_one("script") is None
-    pre = host.select_one("pre")
-    assert pre is not None
-    assert pre.text == "**Keep** `a < b & c`.\n\n- One\n- Two"
-    body = host.select_one(".lf-markdown-body")
-    assert body is not None
-    assert body.attrs["data-lf-source-words"] == pre.text
-    assert "data-lf-prepaint" in body.attrs
-    strong = body.select_one("strong")
-    code = body.select_one("code")
-    assert strong is not None and strong.text == "Keep"
-    assert code is not None and code.text == "a < b & c"
-    assert len(body.find_all("li")) == 2
-
-
 @pytest.mark.parametrize("address", [ADDRESS, lambda _path: None])
 def test_delivery_rewrites_plain_text_data_body_to_pre_in_served_and_fallback_documents(
     address,
 ):
-    """Every delivery (`mark_declared` for script-free export fallbacks, and
-    `rewrite_plain_text_bodies` for runtime-backed served pages) rewrites a
-    `content: data` or `content: markdown` widget's `<script type="text/plain">`
-    into `<pre>` holding escaped text and preserving intentional leading blank lines."""
+    """Every delivery rewrites a `content: data` or `content: markdown` widget's
+    `<script type="text/plain">` into `<pre>` holding escaped text and preserving
+    intentional leading blank lines."""
     from leaf.serving.revision_delivery import unwrap_source_template
 
     source = (
@@ -1385,9 +933,7 @@ def test_delivery_rewrites_plain_text_data_body_to_pre_in_served_and_fallback_do
     [draft] = parsed.tree.find_all("lf-draft")
     assert draft.select_one("script") is None
     draft_pre = draft.select_one("pre")
-    draft_strong = draft.select_one(".lf-markdown-body strong")
     assert draft_pre is not None and draft_pre.text == "**Readable** fallback"
-    assert draft_strong is not None and draft_strong.text == "Readable"
 
     # Runtime-backed delivery also rewrites plain-text bodies inside `<template id="lf-source">`.
     if address is ADDRESS:

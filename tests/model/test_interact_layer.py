@@ -2560,12 +2560,22 @@ def test_requests_arriving_together_compose_the_pages_layer_once(page_dir, monke
             "imports private kernel module",
         ),
         (
+            "widgets/helper.js",
+            'export { default } from "/widgets/lf-tabs.js";\n',
+            "neither in its own package nor the kernel's",
+        ),
+        (
+            "widgets/helper.js",
+            'export { default } from "/widgets/lf-uncomposed.js";\n',
+            "neither in its own package nor the kernel's",
+        ),
+        (
             "registry.json",
             '{"$languages": {"paths": {".notes": "notes"}}}\n',
             "$languages.names does not declare",
         ),
     ],
-    ids=["sheet", "module", "registry"],
+    ids=["sheet", "module", "cross-package", "uncomposed-package", "registry"],
 )
 def test_a_package_that_stops_composing_is_refused_where_the_page_is_served(
     tmp_path, monkeypatch, path, contents, named

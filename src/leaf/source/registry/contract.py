@@ -86,8 +86,8 @@ def authored_inert(
     element, or None where it holds. A width means nothing on an element that takes
     none of its own (`flow`, where its `flow` holds); otherwise the override holds
     only on a block in the page's flow, which `main`, `body` and `html` aren't
-    (`content`). Delivery paints only an override that holds
-    (`revision_delivery.mark_declared`), and `page check` names the rest."""
+    (`content`). The runtime paints only an override that holds
+    (`browser/runtime/readings/declared-marks.ts`), and `page check` names the rest."""
     if key == "space" and holds_for(attrs, declaration.get("flow")):
         return "flow"
     return None if content else "content"

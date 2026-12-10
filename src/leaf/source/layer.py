@@ -44,6 +44,7 @@ from leaf.base.schema import (
     PACKAGE_FILES,
     RUNTIME_DIRS,
     RUNTIME_ENTRY,
+    kernel_registry,
 )
 from leaf.base.server import running_server
 from leaf.source.registry.contract import MODULES, is_element_name, registry_error
@@ -1080,13 +1081,22 @@ def compose_layer(roots: list[Path]) -> LayerComposition:
     return _composition(roots, lambda: compose_vocabulary(roots))
 
 
+# Bundled cross-package imports that share a widget component across packages.
+_CROSS_PACKAGE_IMPORTS = frozenset(
+    {
+        # `lf-playground` embeds `lf-sample`'s host/focus contract for its live preview.
+        ("/widgets/lf-playground.js", "/widgets/lf-sample.js"),
+    }
+)
+
+
 def _composition(
     roots: list[Path], vocabulary_of: Callable[[], LayerVocabulary]
 ) -> LayerComposition:
     """The layer `roots` produce: its registry validated as every reader composes it,
     then the vocabulary `vocabulary_of` composes, whose stamping reads the registry
-    as valid, its modules checked for private kernel imports, and its sheets and
-    browser files read."""
+    as valid, its modules checked for private kernel and cross-package imports, and
+    its sheets and browser files read."""
     from leaf.source.registry.validation import incoming_registry
     from leaf.source.resource_urls import (
         PUBLIC_MODULES,
@@ -1101,25 +1111,52 @@ def _composition(
         "/leaf.js",
         *(f"/runtime/{name}" for name in kernel_runtime_paths()),
     } - set(PUBLIC_MODULES)
+    kernel_modules = set(PUBLIC_MODULES) | {
+        "/" + entry.relative_to(ASSETS).as_posix()
+        for entry in (ASSETS / "vendor").rglob("*")
+        if entry.is_file() and composed(entry)
+    }
+    root_files = {
+        root: {
+            "/" + entry.relative_to(root).as_posix(): entry
+            for sub in LAYER_DIRS
+            if (root / sub).is_dir()
+            for entry in (root / sub).rglob("*")
+            if entry.is_file() and composed(entry)
+        }
+        for root in roots
+        if root.resolve() != ASSETS.resolve()
+    }
     # Every module path an import in the layer names.
     imported = set()
-    for root in roots:
-        if root.resolve() == ASSETS.resolve():
-            continue
-        for sub in LAYER_DIRS:
-            for module in (root / sub).rglob("*"):
-                if not module.is_file() or module.suffix not in JAVASCRIPT_SUFFIXES:
+    for own_files in root_files.values():
+        for path, module in own_files.items():
+            if module.suffix not in JAVASCRIPT_SUFFIXES:
+                continue
+            for _, _, specifier in javascript_imports(module.read_bytes(), path):
+                dependency = dependency_reference(specifier, path, module=True)
+                if dependency is None:
                     continue
-                path = "/" + module.relative_to(root).as_posix()
-                for _, _, specifier in javascript_imports(module.read_bytes(), path):
-                    dependency = dependency_reference(specifier, path, module=True)
-                    if dependency is not None:
-                        imported.add(dependency[0])
-                    if dependency is not None and dependency[0] in private_modules:
-                        raise Refused(
-                            f"{module} imports private kernel module {specifier!r}; "
-                            "use /runtime/widget-api.js"
-                        )
+                target = dependency[0]
+                imported.add(target)
+                if target in private_modules:
+                    raise Refused(
+                        f"{module} imports private kernel module {specifier!r}; "
+                        "use /runtime/widget-api.js"
+                    )
+                if (
+                    target not in own_files
+                    and target not in kernel_modules
+                    and (path, target) not in _CROSS_PACKAGE_IMPORTS
+                ):
+                    public = kernel_registry()["$public-modules"]
+                    allowed = ", ".join(
+                        [*public["paths"], *(f"{p}*.js" for p in public["prefixes"])]
+                    )
+                    raise Refused(
+                        f"{module} imports {specifier!r}, which is neither in its "
+                        f"own package nor the kernel's (public modules: {allowed})"
+                    )
     # A module named as a widget's is loaded because its tag is declared or because
     # another module imports it, as `lf-options.js` imports `lf-options-settled.js`.
     # One that neither holds for is a widget's module under the wrong name, a typo or

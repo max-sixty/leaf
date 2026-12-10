@@ -65,10 +65,30 @@ export const DrawingScope = Html.component({
   parts: () => ({}),
 });
 
-export class PresentationHost extends UiCommand.Service                  ()(
-  "leaf/PresentationHost",
-  { args: { complete: Schema.Any } },
-) {}
+export const PresentationReport = Schema.Literals([
+  "mounted",
+  "presented",
+  "arrived",
+  "failed",
+]);
+
+
+/** Share provider mounted by `Seat` collecting box state (`"mounted"` / `"failed"`)
+ *  and active `HoldPresentation` reports from the seated widget subtree. */
+export const WidgetPresentation = Html.component({
+  name: "leaf/WidgetPresentation",
+  model: Schema.Null,
+  message: Schema.Never,
+  shares: {
+    schema: Schema.Array(PresentationReport),
+    value: ({ collected }) => collected,
+    collects: { schema: PresentationReport },
+  },
+}).make({
+  init: () => null,
+  update: {},
+  parts: () => ({}),
+});
 
 /** Strict-reference schema preserving the full object of an emitted widget event. */
 const EmittedEventRef = strictRef                           (
@@ -86,7 +106,6 @@ export class DispatchWidgetEvent extends UiCommand.Service                     (
 ) {}
 
 const SeatedBoxEvent = UiSchema.TaggedEnum({
-  Mounted: {},
   Failed: { cause: Schema.Any },
 });
 
@@ -108,8 +127,8 @@ const BoxModel = Schema.Struct({
   hasFailure: Schema.Boolean,
 });
 
-// Runs on the error fallback `.lf-error` element as a failed load or draw commits, before
-// any microtask reaction on a torn-down `HoldPresentation` promise can clear holds.
+// Runs on the error fallback `.lf-error` element when a failed load or draw commits
+// so `SeatRoot` drops `"mounted"` and records the failure.
 export const FailedMount = Mount.make(
   "leaf/SeatFailed",
   { args: { cause: Schema.Any } },
@@ -201,18 +220,23 @@ export function wrapSeatedBox(tag        , Inner                         ) {
     model: BoxModel,
     message: BoxMsg,
     events: SeatedBoxEvent,
+    reads: {
+      presentation: {
+        provider: WidgetPresentation,
+        optional: true,
+        report: (model) =>
+          model.hasFailure ? ("failed"         ) : ("mounted"         ),
+      },
+    },
   }).make({
-    init: ($) =>
-      $.set({ attempt: 0, failedProps: null, hasFailure: false }).emit(
-        SeatedBoxEvent.Mounted(),
-      ),
+    init: ($) => $.set({ attempt: 0, failedProps: null, hasFailure: false }),
     update: {
       Retried: ($) =>
         $.set({
           attempt: $.model.attempt + 1,
           failedProps: null,
           hasFailure: false,
-        }).emit(SeatedBoxEvent.Mounted()),
+        }),
       Failed: ($, { cause }) => {
         const retry =
           $.model.hasFailure && !Equal.equals($.model.failedProps, $.props.innerProps);

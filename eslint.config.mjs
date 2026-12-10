@@ -1606,15 +1606,7 @@ export default [
         },
       ],
       "architecture/effect-component-hardening": "error",
-      "architecture/effect-purity": [
-        "error",
-        {
-          allowRunEscape: [
-            // `HoldPresentation` runs synchronously on connect through the mounted root's context.
-            "browser/runtime/effect-widget.js",
-          ],
-        },
-      ],
+      "architecture/effect-purity": "error",
     },
   },
   {

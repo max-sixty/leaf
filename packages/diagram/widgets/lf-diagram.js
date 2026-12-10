@@ -27,6 +27,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { frameFor } from "/runtime/widget-api.js";
+import { contents } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { labelWords } from "/runtime/lib/words.js";
 
@@ -303,16 +304,18 @@ export const Diagram = Html.component({
   events: DiagramEvent,
 }).make({
   init: () => ({ drawn: false }),
-  subscriptions: ({ model }) => (model.drawn ? [] : [HoldPresentation("diagram")]),
   update: {
     Drawn: ($) => ($.model.drawn ? $ : $.evolve({ drawn: true })),
     ClickedNode: ($, { id }) => $.emit(DiagramEvent["lf-node-click"]({ id })),
   },
-  view: (h) =>
-    h.div
-      .class("lf-diagram-drawing")
-      .attr("data-lf-gen", "1")
-      .onMount(Paint({ source: sourceOf(h.props.value) })),
+  view: (h, model) =>
+    contents(h, [
+      !model.drawn && HoldPresentation(h, {}),
+      h.div
+        .class("lf-diagram-drawing")
+        .attr("data-lf-gen", "1")
+        .onMount(Paint({ source: sourceOf(h.props.value) })),
+    ]),
 });
 
 export default defineWidget("lf-diagram", Diagram);

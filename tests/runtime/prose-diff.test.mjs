@@ -4,10 +4,17 @@
    folding. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Effect, Exit, Scope } from "/vendor/effect-ui.js";
-import { leafServices } from "/runtime/host/leaf-services.js";
-import { afterDraw, mountRoot } from "/runtime/readings/effect-root.js";
-import { PresentationHost } from "/runtime/readings/widget-primitives.js";
+import { Html, Schema } from "/vendor/effect-ui.js";
+import { widgetProps } from "/runtime/effect-widget.js";
+import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
+import { afterDraw } from "/runtime/readings/effect-root.js";
+import { adoptRegistry } from "/runtime/state/registry.js";
+import {
+  readApplicationPresentation,
+  whenApplicationPresented,
+} from "/runtime/state/semantic-state.js";
+import { defineTestWidget } from "./test-widgets.mjs";
+import "./boot.mjs";
 import temml from "/vendor/temml.esm.js";
 import {
   buildFoldedProseTree,
@@ -499,55 +506,74 @@ test("diffs inline images by src, marks alt-only changes, and preserves media bu
 test("ProseDiff RenderDiff emits Cleared on null input so re-selecting the same texts reacquires HoldPresentation", async () => {
   const before = "Before text";
   const after = "After text";
-  /** @type {PromiseLike<unknown>[]} */
-  const holds = [];
-  const host = document.createElement("lf-prose-diff");
-  host.id = "pd";
+  const ProseDiffProbe = Html.component({
+    name: "ProseDiffProbe",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) =>
+      ProseDiff(h, {
+        key: "pd",
+        props: {
+          id: "pd",
+          beforeText: before,
+          afterText: h.props.attrs?.mode === "clear" ? null : after,
+        },
+      }),
+  });
+  adoptRegistry({
+    "lf-prose-diff": { content: "data" },
+    $modules: { "lf-prose-diff": true },
+  });
+  defineTestWidget("lf-prose-diff", ProseDiffProbe);
+
+  const host = document.createElement("div");
   document.body.append(host);
-  const scope = Scope.makeUnsafe();
-  const root = Effect.runSync(
-    mountRoot(
-      /** @type {any} */ (ProseDiff),
-      { id: "pd", beforeText: before, afterText: after },
-      host,
-    ).pipe(
-      Effect.provideService(PresentationHost, ({ complete }) =>
-        Effect.sync(() => {
-          holds.push(complete);
-        }),
-      ),
-      Scope.provide(scope),
-      leafServices(host),
-    ),
-  );
+  const parse = (mode) => {
+    const tpl = document.createElement("template");
+    tpl.innerHTML = `<lf-prose-diff id="pd" mode="${mode}"></lf-prose-diff>`;
+    return walkSource(tpl.content);
+  };
+  const tree = mountTree(host, parse("pair"));
   try {
-    assert.equal(holds.length, 1, "initial pair acquires HoldPresentation");
-    await holds[0];
+    assert.equal(
+      readApplicationPresentation().pending.includes("widget:pd:render"),
+      true,
+      "initial pair acquires HoldPresentation",
+    );
+    await whenApplicationPresented();
     await afterDraw(() => {});
     assert.equal(
       host.querySelector(".lf-prose-diff-summary")?.textContent,
       "1 changed block",
     );
+    assert.equal(
+      host.querySelector("lf-prose-diff")?.hasAttribute("data-lf-rendered"),
+      true,
+    );
 
-    root.setProps({ id: "pd", beforeText: before, afterText: null });
+    tree.revise(parse("clear"));
     await afterDraw(() => {});
     assert.equal(host.querySelector(".lf-prose-diff-body")?.childNodes.length, 0);
 
-    root.setProps({ id: "pd", beforeText: before, afterText: after });
+    tree.revise(parse("pair"));
     await afterDraw(() => {});
     assert.equal(
-      holds.length,
-      2,
+      readApplicationPresentation().pending.includes("widget:pd:render"),
+      true,
       "re-selecting the same pair after clearing must reacquire HoldPresentation",
     );
-    await holds[1];
+    await whenApplicationPresented();
     await afterDraw(() => {});
     assert.equal(
       host.querySelector(".lf-prose-diff-summary")?.textContent,
       "1 changed block",
     );
   } finally {
-    await Effect.runPromise(Scope.close(scope, Exit.void));
+    tree.close();
     host.remove();
   }
 });

@@ -709,8 +709,6 @@ export const FileEditor = Html.component({
   },
   subscriptions: ({ model }) => [
     watchFile(model.open.binding),
-    model.initialRead === "waiting" && HoldPresentation(),
-    model.initialRead !== "done" && HoldPresentation(undefined, { until: "arrived" }),
     (unsettled(model.open) || Object.values(model.closed).some(unsettled)) &&
       protectDraft,
     HtmlSubscription.onVisibility((visible) => Msg.VisibilityChanged({ visible })),
@@ -1157,6 +1155,9 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
     .class(`lf-file-editor-view lf-ui${comparing ? " lf-file-editor-split" : ""}`)
     .attr("data-lf-gen", "1")
     .children(
+      model.initialRead === "waiting" && HoldPresentation(h, { key: "presented" }),
+      model.initialRead !== "done" &&
+        HoldPresentation(h, { key: "arrived", props: { until: "arrived" } }),
       h.div.class("lf-file-editor-head").children(
         h.span
           .class("lf-file-editor-name")

@@ -38,6 +38,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { onUserInput, scrollersOf } from "/runtime/widget-api.js";
+import { contents } from "/runtime/lib/effect-helpers.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { sourceCodeLanguage, syntax, tokenLines } from "/runtime/lib/syntax-tokens.js";
@@ -440,7 +441,6 @@ export const Code = Html.component({
       );
     },
   },
-  subscriptions: ({ queries }) => [queries.colored.waiting && HoldPresentation()],
   view: (h, { wrap, notesShown, interactive }) => {
     const props = h.props;
     const source = sourceOf(props.value);
@@ -450,11 +450,12 @@ export const Code = Html.component({
     const notes = notesOf(props.children);
     const playhead = props.playhead;
     const colored = h.queries.colored;
+    const hold = colored.waiting && HoldPresentation(h, {});
     if (language && AsyncResult.isInitial(colored)) {
       const pre = props.children?.find(
         (node): node is SourceElement => typeof node !== "string" && node.tag === "pre",
       );
-      return pre ? drawSource(h, pre) : h.text("");
+      return contents(h, [hold, pre ? drawSource(h, pre) : h.text("")]);
     }
 
     // A source colored before draws plain, in the same nodes, while its new
@@ -479,6 +480,7 @@ export const Code = Html.component({
       .class("lf-code-frame")
       .attr("data-lf-gen", "1")
       .children(
+        hold,
         h.pre
           .ref(Source)
           .class("lf-code-source")

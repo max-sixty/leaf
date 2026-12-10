@@ -3,7 +3,7 @@
    Every declared tag with a widget module renders through one shared `Seat`:
    - Draws the outer `<tag>` once on first render (with authored attributes, declared
      registry marks, `.prop("lfSourceNode", node)`, `.prop("lfWidgetHost", true)`, and a
-     per-seat scoped Layer providing `LeafServices`, `PresentationHost`, and `SeatHost`).
+     per-seat scoped Layer providing `LeafServices` and `SeatHost`).
    - Reads external state (`WidgetState`, `Views`, dynamic `source=` / `reference=`
      inputs, `content: data` `value`, provenance quiet words, and declared scalar/decision
      host attributes) through `SeatExternalFamily` (`UiAtom.family`), and reads declared
@@ -12,8 +12,7 @@
    - Loads `/widgets/<tag>.js` lazily via Effect UI `Component.lazy` (showing `inert`
      authored children while waiting for the module or initial page data, and Leaf's
      failure box beside authored children on load, input, or render failure).
-   - Keeps per-seat lifecycle (`box`, `rendered`, `failureCause`, `softFailure`, `replay`)
-     in `SeatRoot`'s Effect UI Model; acquires and disposes host resources inside
+   - Keeps per-seat lifecycle (`SeatModel`) in `SeatRoot`'s Effect UI Model; acquires and disposes host resources inside
      post-commit `SeatHostMount`; notifies `decl.visual` widgets with `lf-layout` after
      commit; and preserves `[data-lf-datum]` focus deepest-first through one tree-level
      `Renderer.onFlush` hook (`SeatFlush`).
@@ -61,15 +60,17 @@ import {
   sourceDataBody,
 } from "../readings/authored-tree.js";
 import { afterDraw } from "../readings/effect-root.js";
+import { deferredArrival } from "../readings/presentation.js";
 import { SeatFeature, SeatFlush, type SeatFlushHook } from "../readings/seat.js";
 import {
   DispatchWidgetEvent,
   DrawingScope,
   FailedMount,
-  PresentationHost,
+  PresentationReport,
   renderFailureBox,
   renderFailureWithAuthored,
   WidgetOutput,
+  WidgetPresentation,
 } from "../readings/widget-primitives.js";
 import {
   EMPTY_UNIT_ORIGINS,
@@ -125,12 +126,7 @@ import {
 } from "./data.js";
 import { leafServicesLayer } from "./leaf-services.js";
 
-const SeatBoxPhaseSchema = Schema.Literals([
-  "loading",
-  "mounting",
-  "settled",
-  "failed",
-]);
+const SeatBoxPhaseSchema = Schema.Literals(["loading", "settled", "failed"]);
 type SeatBoxPhase = typeof SeatBoxPhaseSchema.Type;
 const SeatStatusSchema = Schema.Literals(["loading", "rendered", "failed"]);
 type SeatStatus = typeof SeatStatusSchema.Type;
@@ -433,11 +429,6 @@ const SeatKeptFamily = UiAtom.family(
   { name: "leaf/SeatKept" },
 );
 
-const seatOpenHoldsAtom = Atom.family((_identity: WidgetIdentity) => Atom.make(0));
-const SeatOpenHolds = UiAtom.family(seatOpenHoldsAtom, {
-  name: "leaf/SeatOpenHolds",
-});
-
 // ---------- Tree-level flush focus hook ----------
 
 type HeldSeatFocus = Readonly<{
@@ -578,11 +569,6 @@ type SeatHostService = {
 
 class SeatHost extends Context.Service<SeatHost, SeatHostService>()("leaf/SeatHost") {}
 
-class SettleBox extends Command.Service<SettleBox>()("leaf/SeatSettle", {
-  args: {},
-  mode: "switch",
-}) {}
-
 class PublishOutputs extends Command.Service<PublishOutputs>()(
   "leaf/SeatPublishOutputs",
   { args: { reports: Schema.Array(Schema.Any) } },
@@ -596,9 +582,6 @@ const makeSeatLayer = (identity: WidgetIdentity) => {
   let bound: SeatBinding | null = null;
   let disposed = false;
   const holds = new Set<PromiseLike<unknown>>();
-  const openHoldsAtom = seatOpenHoldsAtom(identity);
-  const syncOpenHolds = () =>
-    Atom.batch(() => documentRuntime.registry.set(openHoldsAtom, holds.size));
 
   const trackHold = (
     complete: PromiseLike<unknown>,
@@ -607,14 +590,10 @@ const makeSeatLayer = (identity: WidgetIdentity) => {
     if (disposed || holds.has(complete)) return;
     holds.add(complete);
     bound?.syncHolds();
-    syncOpenHolds();
     const finish = (failed?: { readonly reason: unknown }) => {
       if (!holds.delete(complete)) return;
       if (failed && !disposed) onReject?.(failed.reason);
-      if (!disposed) {
-        syncOpenHolds();
-        bound?.syncHolds();
-      }
+      if (!disposed) bound?.syncHolds();
     };
     Promise.resolve(complete).then(
       () => finish(),
@@ -631,7 +610,6 @@ const makeSeatLayer = (identity: WidgetIdentity) => {
           bound = null;
           disposed = true;
           holds.clear();
-          syncOpenHolds();
         }
       };
     },
@@ -641,13 +619,6 @@ const makeSeatLayer = (identity: WidgetIdentity) => {
   return Layer.mergeAll(
     Layer.succeed(SeatHost, service),
     leafServicesLayer(identity, () => bound?.host ?? null),
-    Layer.succeed(PresentationHost, ({ complete }: { complete: unknown }) =>
-      Effect.sync(() => trackHold(complete as PromiseLike<unknown>)),
-    ),
-    // Effect UI's `Renderer.onFlush` skips the initial flush that started its Mount and
-    // ordinary Commands do not guarantee waiting for child Mounts or Subscriptions, so
-    // `SettleBox` uses `afterDraw` to settle once the mount flush finishes.
-    SettleBox.toLayer(() => Effect.promise(() => afterDraw(() => {}))),
     PublishOutputs.toLayer(({ reports }) =>
       Effect.sync(() => {
         bound?.publishOutputs(reports);
@@ -694,32 +665,28 @@ const SoftFailureRecord = Schema.NullOr(
 );
 
 const SeatMsg = UiSchema.TaggedEnum({
-  BoxMounted: {},
-  BoxSettled: {},
+  PresentationChanged: {},
   BoxFailed: { cause: Schema.Any },
   ExternalChanged: {
     waitingData: Schema.Boolean,
     hasInputError: Schema.Boolean,
   },
-  HoldsCleared: {},
   Drawn: { detail: Schema.Any },
   SoftFailed: { message: Schema.String, source: Schema.String },
   Replay: {},
 });
 
 const SeatInnerMsg = UiSchema.TaggedEnum({
-  Mounted: {},
   Failed: { cause: Schema.Any },
   Outputs: { reports: Schema.Array(Schema.Any) },
 });
 
 const SeatInnerEvent = UiSchema.TaggedEnum({
-  Mounted: {},
   Failed: { cause: Schema.Any },
 });
 
 const SeatModel = Schema.Struct({
-  box: SeatBoxPhaseSchema,
+  failed: Schema.Boolean,
   rendered: Schema.Boolean,
   failureCause: FailureCauseRef,
   softFailure: SoftFailureRecord,
@@ -736,7 +703,7 @@ const activeSoftFailure = (
     : null;
 
 const seatStatus = (model: SeatModel, ext: DerivedExternal): SeatStatus =>
-  activeSoftFailure(model, ext) || model.box === "failed" || ext.inputError !== null
+  activeSoftFailure(model, ext) || model.failed || ext.inputError !== null
     ? "failed"
     : ext.waitingData
       ? "loading"
@@ -763,8 +730,9 @@ const seatElementFor = (tag: string) => {
 };
 
 // Post-commit mount on `<tag>` acquiring and disposing host-backed Seat resources
-// (presentation tickets, rendering holds, data delivery, output publication, and failure
-// placement) in one scope driven by `SeatRoot`'s Model and external state.
+// (presentation tickets, rendering holds, arrival holds, data delivery, output
+// publication, and failure placement) in one scope driven by `SeatRoot` and external
+// state.
 const SeatHostMount = Mount.makeStream(
   "leaf/SeatHost",
   {
@@ -774,6 +742,8 @@ const SeatHostMount = Mount.makeStream(
       drawing: Schema.NullOr(Schema.String),
       box: SeatBoxPhaseSchema,
       status: SeatStatusSchema,
+      holdPresented: Schema.Boolean,
+      holdArrived: Schema.Boolean,
       failureCause: FailureCauseRef,
       hasSoftFailure: Schema.Boolean,
     },
@@ -789,6 +759,8 @@ const SeatHostMount = Mount.makeStream(
         let latestAtom = initial.externalAtom;
         let currentBox: SeatBoxPhase = initial.box;
         let currentStatus: SeatStatus = initial.status;
+        let currentHoldPresented = initial.holdPresented;
+        let currentHoldArrived = initial.holdArrived;
         let currentHasSoftFailure = initial.hasSoftFailure;
         let disposed = false;
         let ownerConnected = false;
@@ -800,6 +772,7 @@ const SeatHostMount = Mount.makeStream(
           ReturnType<typeof attachWidgetPresentation>["present"]
         > | null = null;
         let readyHold: ReturnType<typeof holdRendering> | null = null;
+        let arrivalHold: PromiseWithResolvers<void> | null = null;
         let pendingPublish = 0;
         const producerHolds: HoldMap = new Map();
         const sentPrimitives: PrimitiveHistory = new Map();
@@ -819,9 +792,18 @@ const SeatHostMount = Mount.makeStream(
 
         const syncReadiness = () => {
           if (disposed) return;
-          // Each open hold, a `PendingTaskEvent`'s or a `HoldPresentation`'s, holds
-          // rendering readiness of its own (`base/rendering.js`), so only the input that
-          // began it owns its landing; `readyHold` holds the box's own drawing alone.
+          // Each open DOM `PendingTaskEvent` or widget `HoldPresentation` (`until:
+          // "presented"`) holds rendering readiness (`base/rendering.js`), while
+          // `HoldPresentation` (`until: "arrived"`) holds `deferredArrival`.
+          if (currentHoldArrived && ownerConnected) {
+            if (!arrivalHold) {
+              arrivalHold = Promise.withResolvers<void>();
+              deferredArrival(arrivalHold.promise);
+            }
+          } else {
+            arrivalHold?.resolve();
+            arrivalHold = null;
+          }
           for (const [complete, release] of producerHolds) {
             if (seatHost.holds.has(complete)) continue;
             producerHolds.delete(complete);
@@ -836,12 +818,17 @@ const SeatHostMount = Mount.makeStream(
             currentHasSoftFailure;
           const drawingBox =
             currentBox !== "settled" && !currentExt.waitingData && !failed;
-          if (drawingBox || seatHost.holds.size > 0 || pendingPublish > 0) {
+          if (
+            drawingBox ||
+            currentHoldPresented ||
+            seatHost.holds.size > 0 ||
+            pendingPublish > 0
+          ) {
             if (ownerConnected) {
-              if (drawingBox) readyHold ??= holdRendering();
+              if (drawingBox || currentHoldPresented) readyHold ??= holdRendering();
               stageRenderTicket();
             }
-            if (drawingBox) return;
+            if (drawingBox || currentHoldPresented) return;
             const release = readyHold;
             readyHold = null;
             release?.(activeHost.isConnected ? "settle" : "cancel");
@@ -966,6 +953,8 @@ const SeatHostMount = Mount.makeStream(
                 renderRegion = null;
                 readyHold?.("cancel");
                 readyHold = null;
+                arrivalHold?.resolve();
+                arrivalHold = null;
                 for (const [task, release] of producerHolds) {
                   release?.("cancel");
                   producerHolds.set(task, null);
@@ -1003,6 +992,8 @@ const SeatHostMount = Mount.makeStream(
               earlyPendingTasks.delete(activeHost);
               for (const release of producerHolds.values()) release?.("cancel");
               producerHolds.clear();
+              arrivalHold?.resolve();
+              arrivalHold = null;
               leaveData?.();
               producer?.release();
               producer = null;
@@ -1013,15 +1004,26 @@ const SeatHostMount = Mount.makeStream(
         let seenFirst = false;
         yield* Stream.runForEach(
           changes,
-          ({ ext, externalAtom, box, status, failureCause, hasSoftFailure }) =>
+          ({
+            ext,
+            externalAtom,
+            box,
+            status,
+            holdPresented,
+            holdArrived,
+            failureCause,
+            hasSoftFailure,
+          }) =>
             Effect.sync(() => {
               const prevExt = currentExt;
-              const prevBox = currentBox;
+              const prevStatus = currentStatus;
               const prevHasSoftFailure = currentHasSoftFailure;
               currentExt = ext;
               latestAtom = externalAtom;
               currentBox = box;
               currentStatus = status;
+              currentHoldPresented = holdPresented;
+              currentHoldArrived = holdArrived;
               currentHasSoftFailure = hasSoftFailure;
               if (seenFirst && ext !== prevExt) {
                 if (ext.waitingData || ext.inputError !== null || prevHasSoftFailure) {
@@ -1038,9 +1040,11 @@ const SeatHostMount = Mount.makeStream(
               if (ext.inputError !== null) reportOnce(ext.inputError);
               else if (box === "failed" && failureCause !== null)
                 reportOnce(failureCause);
+              // Notify layout and presentation once the seat reaches `rendered`, since
+              // initially held widgets mount `settled` while still showing placeholders.
               if (
-                prevBox !== "settled" &&
-                box === "settled" &&
+                prevStatus !== "rendered" &&
+                status === "rendered" &&
                 !ext.waitingData &&
                 ext.inputError === null
               ) {
@@ -1102,7 +1106,6 @@ const SeatInner = Html.component({
 }).make({
   init: () => null,
   update: {
-    Mounted: ($) => $.emit(SeatInnerEvent.Mounted()),
     Failed: ($, { cause }) => $.emit(SeatInnerEvent.Failed({ cause })),
     Outputs: ($, { reports }) => $.run(PublishOutputs.make({ reports })),
   },
@@ -1137,7 +1140,6 @@ const SeatInner = Html.component({
           authoredChildren,
         },
         onEmit: {
-          Mounted: () => SeatInnerMsg.Mounted(),
           Failed: ({ cause }) => SeatInnerMsg.Failed({ cause }),
         },
         fallback: (result) =>
@@ -1161,6 +1163,17 @@ const SeatInner = Html.component({
   },
 });
 
+const canRenderNow = (
+  ext: DerivedExternal,
+  failed: boolean,
+  reports: readonly PresentationReport[],
+) =>
+  !failed &&
+  !ext.waitingData &&
+  ext.inputError === null &&
+  reports.includes("mounted") &&
+  !reports.includes("presented");
+
 const SeatRoot = Html.component({
   name: "leaf/SeatRoot",
   props: Schema.Struct({
@@ -1178,48 +1191,42 @@ const SeatRoot = Html.component({
         replay: model.replay,
       }),
     },
-    openHolds: {
-      provider: SeatOpenHolds,
-      select: (_model, props) => seatIdentity(props.node, props.drawing),
-      onChange: (openHolds) => (openHolds === 0 ? SeatMsg.HoldsCleared() : undefined),
+    presentation: {
+      provider: WidgetPresentation,
+      onChange: () => SeatMsg.PresentationChanged(),
     },
   },
 }).make({
   init: () => ({
-    box: "loading" as const,
+    failed: false,
     rendered: false,
     failureCause: null,
     softFailure: null,
     replay: 0,
   }),
   update: {
-    BoxMounted: ($) =>
-      $.evolve({
-        box: () => "mounting" as const,
-        failureCause: () => null,
-      }).run(SettleBox.make({}).pipe(Command.as(SeatMsg.BoxSettled()))),
-    BoxSettled: ($) => {
-      if ($.model.box !== "mounting") return $;
-      const ext = $.reads.external;
-      // A standing soft failure shows as `failed` (`seatStatus`) without unsetting
-      // `rendered`, so the box its news replaces is styled from its first frame.
-      const canRender =
-        !ext.waitingData && ext.inputError === null && $.reads.openHolds === 0;
+    PresentationChanged: ($) => {
+      const reports = $.reads.presentation;
+      const mounted = reports.includes("mounted");
+      const failed = $.model.failed && !mounted;
+      const canRender = canRenderNow($.reads.external, failed, reports);
       return $.evolve({
-        box: () => "settled" as const,
-        rendered: (was) => was || canRender,
+        failed: () => failed,
+        failureCause: (was: unknown) => (failed ? was : null),
+        rendered: (was) => !failed && (was || canRender),
       });
     },
     BoxFailed: ($, { cause }) =>
       $.evolve({
-        box: () => "failed" as const,
+        failed: () => true,
         rendered: () => false,
         failureCause: () => cause,
       }),
     ExternalChanged: ($, { waitingData, hasInputError }) => {
       if (waitingData) {
         return $.evolve({
-          box: () => "loading" as const,
+          failed: () => false,
+          failureCause: () => null,
           rendered: () => false,
           softFailure: () => null,
         });
@@ -1230,13 +1237,13 @@ const SeatRoot = Html.component({
           softFailure: () => null,
         });
       }
-      return $.model.softFailure ? $.evolve({ softFailure: () => null }) : $;
-    },
-    HoldsCleared: ($) => {
-      if ($.model.rendered || $.model.box !== "settled") return $;
-      const ext = $.reads.external;
-      if (ext.waitingData || ext.inputError !== null) return $;
-      return $.evolve({ rendered: () => true });
+      const rendered =
+        !$.model.failed &&
+        ($.model.rendered ||
+          canRenderNow($.reads.external, false, $.reads.presentation));
+      return rendered !== $.model.rendered || $.model.softFailure
+        ? $.evolve({ rendered: () => rendered, softFailure: () => null })
+        : $;
     },
     Drawn: ($, { detail }) =>
       $.run(ProjectDrawn.make({ detail, sent: $.reads.external.primitiveSnapshots })),
@@ -1247,6 +1254,14 @@ const SeatRoot = Html.component({
   view: (h, model) => {
     const { node, overrides, drawing } = h.props;
     const ext = h.reads.external;
+    const reports = h.reads.presentation;
+    const box: SeatBoxPhase = model.failed
+      ? "failed"
+      : reports.includes("mounted") && !ext.waitingData
+        ? "settled"
+        : "loading";
+    const holdPresented = reports.includes("presented");
+    const holdArrived = reports.includes("arrived");
     const softFailure = activeSoftFailure(model, ext);
     const status = seatStatus(model, ext);
     const seatMarks: Record<string, string | undefined> = {
@@ -1270,8 +1285,10 @@ const SeatRoot = Html.component({
       ext,
       externalAtom,
       drawing,
-      box: model.box,
+      box,
       status,
+      holdPresented,
+      holdArrived,
       failureCause: model.failureCause,
       hasSoftFailure: softFailure !== null,
     });
@@ -1279,7 +1296,6 @@ const SeatRoot = Html.component({
       key: "inner",
       props: { ext },
       onEmit: {
-        Mounted: () => SeatMsg.BoxMounted(),
         Failed: ({ cause }) => SeatMsg.BoxFailed({ cause }),
       },
     });
@@ -1312,15 +1328,22 @@ const Seat = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) =>
-    SeatedRoot(h, {
-      key: "seat",
-      props: {
-        node: h.props.node,
-        overrides: h.props.overrides,
-        drawing: h.reads.drawing ?? null,
-      },
-    }),
+  view: (h) => {
+    const drawing = h.reads.drawing ?? null;
+    const { id, tag, scope } = seatIdentity(h.props.node, drawing);
+    return WidgetPresentation(h, {
+      key: `${scopeKeyOf(scope)}:${tag}:${id}:${h.props.node.key}`,
+      view: () =>
+        SeatedRoot(h, {
+          key: "seat",
+          props: {
+            node: h.props.node,
+            overrides: h.props.overrides,
+            drawing,
+          },
+        }),
+    });
+  },
 });
 
 /** Document layer providing `SeatFeature` and `SeatFlush` to page and chrome roots. */

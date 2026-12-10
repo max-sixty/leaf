@@ -5,17 +5,15 @@
 import {
   type AtomRegistry,
   Command as UiCommand,
-  type Component,
+  Component,
   Effect,
   Html,
   Mount,
-  Option,
   Queue,
   Renderer,
   Schema,
   Scope,
   Stream,
-  Subscription,
 } from "/vendor/effect-ui.js";
 import {
   bindDrawnScope,
@@ -40,11 +38,10 @@ import {
 } from "./dom/keyboard/scopes.js";
 import { registerContribution } from "./features/contributions.js";
 import type { LeafServices } from "./host/leaf-services.js";
-import { PresentationHost } from "./readings/widget-primitives.js";
+import { WidgetPresentation } from "./readings/widget-primitives.js";
 import { listenEvents, strictRef } from "./lib/effect-helpers.js";
 import { reportFailure } from "./lib/failure.js";
 import { layoutChanged } from "./lib/widget-events.js";
-import { deferredArrival } from "./readings/presentation.js";
 import { createHeldReading } from "./records/thread/held-news.js";
 import { openingView, showView, viewMembers } from "./records/views.js";
 import { reportPageError } from "./transport/layer-client.js";
@@ -464,25 +461,26 @@ export const Contribute = ContributeMount as unknown as <Msg>(args: {
   readonly margin?: DrawnContribution<Msg> | undefined;
 }) => Mount.Issued<Msg, never, Element>;
 
-export const HoldPresentation = (
-  key?: Subscription.Deps,
-  options?: { readonly until?: "presented" | "arrived" },
-): Subscription.Subscription<never> => {
-  const until = options?.until ?? "presented";
-  const name = until === "arrived" ? "HoldArrival" : "HoldPresentation";
-  return Subscription.direct(name, key, undefined, (context) => {
-    const hold = Effect.runSyncWith(context)(Effect.serviceOption(PresentationHost));
-    if (Option.isNone(hold)) return () => {};
-    if (until === "arrived") {
-      const { promise, resolve } = Promise.withResolvers<void>();
-      deferredArrival(promise);
-      return () => resolve();
-    }
-    const { promise, resolve } = Promise.withResolvers<void>();
-    Effect.runSync(hold.value({ complete: promise }) as Effect.Effect<void>);
-    return () => resolve();
-  });
-};
+/** Place in a widget's `view` while asynchronous work holds first drawing (`until`:
+ *  `"presented"`, default) or deferred arrival (`"arrived"`). */
+export const HoldPresentation = Component.define({
+  name: "HoldPresentation",
+  props: Schema.Struct({
+    until: Schema.optional(Schema.Literals(["presented", "arrived"])),
+  }),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: {
+    presentation: {
+      provider: WidgetPresentation,
+      optional: true,
+      report: (_, props) => props.until ?? "presented",
+    },
+  },
+}).logic({
+  init: () => null,
+  update: {},
+});
 
 export type HolderViews = {
   readonly members: readonly Element[];
@@ -617,7 +615,6 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
  *  the shared document `AtomRegistry`, and any ancestor widget's `Component.SharedKey`. */
 type WidgetRequirements =
   | LeafServices
-  | PresentationHost
   | AtomRegistry.AtomRegistry
   | Component.Shared.Any;
 

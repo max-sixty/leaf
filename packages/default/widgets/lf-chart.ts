@@ -613,7 +613,6 @@ export const Chart = Html.component({
     walk: null,
     dismiss: null,
   }),
-  subscriptions: ({ model }) => (model.waiting ? [HoldPresentation("chart")] : []),
   update: {
     StartedDrawing: ($) => ($.model.waiting ? $ : $.evolve({ waiting: true })),
     Settled: ($) => ($.model.waiting ? $.evolve({ waiting: false }) : $),
@@ -692,7 +691,7 @@ export const Chart = Html.component({
       return words ? next.run(Announce.make({ words })) : next;
     },
   },
-  view: (h, { at, place, away, by, info, aim, crossing, walk, dismiss }) => {
+  view: (h, { waiting, at, place, away, by, info, aim, crossing, walk, dismiss }) => {
     const source = sourceOf(h.props.value);
     const authoredHeight = Number(h.props.attrs?.["data-height"]);
     const blockHeight = info ? info.height : authoredHeight > 0 ? authoredHeight : null;
@@ -702,13 +701,14 @@ export const Chart = Html.component({
       .onMount(
         ChartSurface({ source, at, place, away, by, aim, crossing, walk, dismiss }),
       );
+    const hold = waiting && HoldPresentation(h, {});
     const commands = rows(info);
     return commands.length
       ? h.div
           .attr("data-lf-gen", "1")
           .onMount(Contribute({ keys: { title: "On a chart", rows: commands } }))
-          .children(drawing)
-      : h.div.attr("data-lf-gen", "1").children(drawing);
+          .children(hold, drawing)
+      : h.div.attr("data-lf-gen", "1").children(hold, drawing);
   },
 });
 

@@ -609,8 +609,6 @@ export const Draft = Html.component({
     pointed: false,
     dressed: null,
   }),
-  subscriptions: ({ props, model }) =>
-    readingOf(props.state).saved === model.dressed ? [] : [HoldPresentation("body")],
   update: {
     Dressed: ($, { text }) =>
       $.model.dressed === text ? $ : $.evolve({ dressed: text }),
@@ -655,6 +653,7 @@ export const Draft = Html.component({
   },
   view: (h, model) => {
     const { saved, available } = readingOf(h.props.state);
+    const hold = saved !== model.dressed && HoldPresentation(h, {});
     const body = h.div
       .ref(BodyRef)
       .attr("data-lf-authored", "")
@@ -663,7 +662,7 @@ export const Draft = Html.component({
     // A quoted draft is an exhibit: the same formatted text, none of the doors: no
     // controls, box press or editing shortcuts. Quoting gates the action channel, not
     // presentation.
-    if (h.props.exhibit) return h.div.class("lf-draft-face").children(body);
+    if (h.props.exhibit) return h.div.class("lf-draft-face").children(hold, body);
     const { editing, submitted, failed, typing, pointed } = model;
     const id = h.props.id ?? "";
     return h.div
@@ -672,6 +671,7 @@ export const Draft = Html.component({
       .attr("aria-busy", submitted !== null ? "true" : undefined)
       .onMount(Contribute({ keys: draftKeys(editing, failed) }))
       .children(
+        hold,
         body,
         h.div.class("lf-draft-room").onMount(
           EditDraft({

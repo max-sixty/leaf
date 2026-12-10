@@ -523,6 +523,7 @@ export function attachRewriteEditor(
     sends: () => (emptied() ? "delete" : "save"),
     sendClass: "lf-msg-control lf-msg-edit-save",
     action: () => (emptied() ? "delete" : "save"),
+    extraSubmitKeys: ["Mod+s"],
     hasContent: () => true,
     submitIn: actions,
     sentMedia: true,

@@ -999,7 +999,6 @@ const BindEditor = Mount.makeStream(
           filename: args.name,
           readOnly: args.readOnly,
           onChange: (text) => send(Msg.Typed({ binding: current.binding, text })),
-          onSave: () => send(Msg.SavePressed()),
         });
         for (const [binding, recovery] of Object.entries(args.adoptions)) {
           if (binding !== args.binding) kept.set(binding, editor.keep(recovery.text));
@@ -1154,6 +1153,23 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
   return h.div
     .class(`lf-file-editor-view lf-ui${comparing ? " lf-file-editor-split" : ""}`)
     .attr("data-lf-gen", "1")
+    .onMount(
+      Contribute<Msg>({
+        keys: {
+          title: "In a file editor",
+          also: ".lf-file-editor-edit .cm-content",
+          rows: [
+            {
+              id: "file.save",
+              keys: ["Mod+s"],
+              title: retryable ? "Retry" : "Save",
+              when: writable,
+              message: Msg.SavePressed(),
+            },
+          ],
+        },
+      }),
+    )
     .children(
       model.initialRead === "waiting" && HoldPresentation(h, { key: "presented" }),
       model.initialRead !== "done" &&

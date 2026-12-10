@@ -535,7 +535,7 @@ def test_touch_return_keeps_newlines_until_the_user_taps_submit(browser, serve):
     field.type("Second paragraph")
     expect(field).to_have_js_property("value", "First paragraph\nSecond paragraph")
     expect(field).to_have_attribute(
-        "aria-keyshortcuts", "Meta+Enter Control+Enter Meta+s Control+s"
+        "aria-keyshortcuts", "Meta+Enter Control+Enter Meta+Shift+s Control+Shift+s"
     )
     expect(field).to_be_visible()
     with sending(page, "the touch comment"):

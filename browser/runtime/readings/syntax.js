@@ -90,49 +90,63 @@ function colourText(code         , tokens                                ) {
     if (painted.length) node.replaceWith(...painted);
   }
 }
-// Blocks whose tokens are on their way. A pass that reaches one again before they land,
-// as a message that renders twice in a turn does, would tokenize the same text and
-// write the same spans over the ones the first pass wrote. So the pass in flight
-// answers for the block as it stands when its tokens land, not as it stood when it
-// asked: text or a language that changed meanwhile is tokenized again.
-const tokenizing = new WeakSet         ();
+// Blocks whose tokens are on their way, keyed to the in-flight promise so concurrent
+// callers (such as `CodeBlock` mounting and `document:installation` awaiting boot
+// dressing) share one pass and both await completion. A pass in flight answers for the
+// block as it stands when its tokens land, not as it stood when it asked: text or a
+// language that changed meanwhile is tokenized again.
+const tokenizing = new WeakMap                        ();
+// The source each block was last coloured from, so a pass skips blocks already coloured
+// for the current language and text while re-colouring one whose text a script rewrote.
+const colouredSource = new WeakMap                 ();
 export async function highlightBlocks(root                                       ) {
-  const blocks = [];
+  const waiting                  = [];
   // The root counts, like every other dressing pass: a revision that rewrote a block's
   // code replaces the one element, and what arrives is the `<code>` itself.
   for (const code of elementsIn(root, BLOCK)) {
-    // A block already tokenized for this language keeps its spans: a live revision
-    // that rewrote an ancestor's attribute dresses the ancestor again, and the user
-    // may be holding a selection in the block beneath it.
+    const active = tokenizing.get(code);
+    if (active) {
+      waiting.push(active);
+      continue;
+    }
+    // A block already tokenized for this language and text keeps its spans: the boot
+    // installation pass reaches blocks `CodeBlock` already coloured, and widgets such as
+    // `lf-draft` and `lf-text-document` dress their whole container on repaint while the
+    // user may hold a selection inside a block.
     const lang = colouredAs(code);
     if (
-      lang &&
-      code.getAttribute(RUNTIME_PAINT_ATTRIBUTE.syntax) !== lang &&
-      !tokenizing.has(code)
-    ) {
-      tokenizing.add(code);
-      blocks.push(code);
-    }
-  }
-  if (!blocks.length) return;
-  for (const code of blocks) {
-    let lang = colouredAs(code);
-    try {
-      while (lang) {
-        const source = code.textContent;
-        const { tokens } = await syntax(source, lang);
-        if (code.textContent !== source || colouredAs(code) !== lang) {
-          lang = colouredAs(code);
-          continue;
+      !lang ||
+      (code.getAttribute(RUNTIME_PAINT_ATTRIBUTE.syntax) === lang &&
+        colouredSource.get(code) === code.textContent)
+    )
+      continue;
+    const run = async () => {
+      let current                            = lang;
+      try {
+        while (current) {
+          const source = code.textContent;
+          const { tokens } = await syntax(source, current);
+          if (code.textContent !== source || colouredAs(code) !== current) {
+            current = colouredAs(code);
+            continue;
+          }
+          colourText(code, tokens);
+          code.setAttribute(RUNTIME_PAINT_ATTRIBUTE.syntax, current);
+          colouredSource.set(code, source);
+          break;
         }
-        colourText(code, tokens);
-        code.setAttribute(RUNTIME_PAINT_ATTRIBUTE.syntax, lang);
-        break;
+      } catch (err) {
+        reportPageError(
+          err,
+          `<pre><code class="language-${current}"> failed to highlight`,
+        );
       }
-    } catch (err) {
-      reportPageError(err, `<pre><code class="language-${lang}"> failed to highlight`);
-    } finally {
+    };
+    const work = run().finally(() => {
       tokenizing.delete(code);
-    }
+    });
+    tokenizing.set(code, work);
+    waiting.push(work);
   }
+  await Promise.all(waiting);
 }

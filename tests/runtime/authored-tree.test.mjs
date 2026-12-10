@@ -543,3 +543,77 @@ test("PendingTaskEvent from a child of a non-module declared widget holds its na
     host.remove();
   }
 });
+
+test("CodeBlock Mount dresses <pre> on initial mount, new revisions, and markup changes while preserving unchanged blocks", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const initial = parseNodes(
+    '<pre id="kept" style="--lf-code-block: 1"><code>one\n  two\n</code></pre>' +
+      '<pre id="rewritten" style="--lf-code-block: 1"><code>alpha\n  beta\n</code></pre>',
+  );
+  const tree = mountTree(host, initial);
+  try {
+    await settled();
+    const keptLine = host.querySelector("#kept [data-lf-pre-line]");
+    assert.ok(keptLine, "initial mount boxes lines without a global callback");
+    assert.equal(host.querySelectorAll("#rewritten [data-lf-pre-line]").length, 2);
+
+    // Revising #rewritten, adding #added, and changing only an attribute on #kept
+    // keeps #kept's boxed nodes intact while boxing #rewritten and #added.
+    const revised = reviseSource(
+      initial,
+      parseNodes(
+        '<pre id="kept" data-note="1" style="--lf-code-block: 1"><code>one\n  two\n</code></pre>' +
+          '<pre id="rewritten" style="--lf-code-block: 1"><code>alpha\n  beta\n    gamma\n</code></pre>' +
+          '<pre id="added" style="--lf-code-block: 1"><code>fresh\n  block\n</code></pre>',
+      ),
+      { held: null, arriving: null },
+    );
+    tree.revise(revised);
+    await settled();
+    assert.equal(
+      host.querySelector("#kept [data-lf-pre-line]"),
+      keptLine,
+      "unchanged markup preserves existing line boxes even when an attribute changes",
+    );
+    assert.equal(host.querySelector("#kept")?.getAttribute("data-note"), "1");
+    assert.equal(host.querySelectorAll("#rewritten [data-lf-pre-line]").length, 3);
+    assert.equal(
+      host.querySelector("#rewritten")?.textContent,
+      "alpha\n  beta\n    gamma\n",
+    );
+    assert.equal(host.querySelectorAll("#added [data-lf-pre-line]").length, 2);
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});
+
+test("highlightBlocks awaits an in-flight pass and re-colours after text rewrites", async () => {
+  const { highlightBlocks } = await import("/runtime/readings/syntax.js");
+  const host = document.createElement("div");
+  host.innerHTML =
+    '<pre style="--lf-code-block: 1"><code class="language-json">{"a": 1}</code></pre>';
+  document.body.append(host);
+  try {
+    const first = highlightBlocks(host);
+    const second = highlightBlocks(host);
+    await second;
+    assert.ok(
+      host.querySelector("[data-lf-syn]"),
+      "second concurrent call waits for tokens to land",
+    );
+    await first;
+
+    const code = host.querySelector("code");
+    assert.ok(code);
+    code.textContent = '{"b": 2}';
+    await highlightBlocks(host);
+    assert.ok(
+      code.querySelector("[data-lf-syn]"),
+      "rewritten text re-colours even when data-lf-syntax stayed set",
+    );
+  } finally {
+    host.remove();
+  }
+});

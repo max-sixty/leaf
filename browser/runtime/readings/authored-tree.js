@@ -13,8 +13,10 @@
    - Declared tag with a widget module (`upgrades(tag)`): delegated to `Seat` via
      `setSeatRenderer` (installed by `effect-widget.ts`).
    - Declared tag with no module: ordinary element with declared marks and `.prop("lfSourceNode", node)`.
-   - `<template>` (non-shadow): populates `.prop("innerHTML", node.markup)` so
-     `template.content` populates and serializes cleanly.
+   - `<template>` (non-shadow), `<pre>`, `<code class="language-math">`, and rendered
+     Markdown bodies (`node.markup !== undefined`): populate `.prop("innerHTML",
+     node.markup)`; all except `<template>` attach `CodeBlock` to dress lines, syntax
+     highlighting, and formulas on mount and whenever `markup` changes.
    - `<template shadowrootmode>` (or attached `shadowRoot`) on any element: extracted into
      `node.shadow` and attached directly to the host element via `DeclaredShadow`.
    - `<lf-age>`: ordinary element (self-contained shadow formatting element).
@@ -43,6 +45,7 @@ import { elementDeclarations, upgrades } from "../state/registry.js";
 import { PAGE_OUTPUT_SCOPE,                  } from "../state/widget-output.js";
 
 import { computeDeclaredMarks,                      } from "./declared-marks.js";
+import { dressCode } from "./code-dressing.js";
 import { mountRoot } from "./effect-root.js";
 
 
@@ -518,17 +521,16 @@ export const seatFocusSubscription = (
 
 // ---------- Mounts for atomic markup, declarative shadows, and opaque custom elements ----------
 
-let dressAgain                             = () => {};
-/** Hear each `<pre>` / `code.language-math` whose markup a revision wrote again. */
-export const dressed = (hear                            ) => void (dressAgain = hear);
-
-const Redressed = Mount.make(
-  "leaf/Redressed",
+/** Dresses an atomic code, math, or rendered Markdown block (line boxing, syntax
+ *  highlighting, formula typesetting) on mount and whenever a live revision changes its
+ *  markup, leaving unchanged blocks untouched. */
+const CodeBlock = Mount.make(
+  "leaf/CodeBlock",
   { args: { markup: Schema.String } },
   (element         , _args, changes) =>
-    Stream.runForEach(Stream.drop(changes, 1), () =>
-      Effect.sync(() => dressAgain(element)),
-    ).pipe(Effect.as(Component.noop)),
+    Stream.runForEach(changes, () => Effect.sync(() => void dressCode(element))).pipe(
+      Effect.as(Component.noop),
+    ),
 );
 
 /** Attaches a declared shadow root (`<template shadowrootmode>`) directly to its host
@@ -658,7 +660,7 @@ const drawElement = (
     element = element.prop("innerHTML"         , node.markup         );
     return node.tag === "template"
       ? element
-      : element.onMount(Redressed({ markup: node.markup })         );
+      : element.onMount(CodeBlock({ markup: node.markup })         );
   }
   return element.children(
     overrides?.children !== undefined

@@ -44,7 +44,6 @@ import { documentRuntime } from "../base/effect-runtime.js";
 import { isMediaOnlySource, opensElsewhere } from "../base/links.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { Contents, strictRef } from "../lib/effect-helpers.js";
-import { PendingTaskEvent } from "../lib/pending-task.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
 import {
   EMPTY_SOURCE,
@@ -58,7 +57,7 @@ import {
 } from "../state/page-source.js";
 
 import { computeDeclaredMarks,                      } from "./declared-marks.js";
-import { dressCode } from "./code-dressing.js";
+import { dressBlock } from "./code-dressing.js";
 import { mountRoot } from "./effect-root.js";
 import { SeatFeature, SeatFlush,                    } from "./seat.js";
 
@@ -451,14 +450,9 @@ export const seatFocusSubscription = (
 
 // ---------- Mounts for atomic markup, declarative shadows, and opaque custom elements ----------
 
-const dressBlock = (element         ) => {
-  element.dispatchEvent(new PendingTaskEvent(dressCode(element)));
-};
-
 /** Dresses an atomic code, math, or rendered Markdown block (line boxing, syntax
  *  highlighting, formula typesetting) on mount and whenever a live revision changes its
- *  markup, leaving unchanged blocks untouched. Dispatches `pending-task` so existing
- *  presentation readiness awaits completion on boot and revisions alike. */
+ *  markup. */
 const CodeBlock = Mount.make(
   "leaf/CodeBlock",
   { args: { markup: Schema.String } },

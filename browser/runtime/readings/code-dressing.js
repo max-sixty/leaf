@@ -6,6 +6,7 @@
    message's draw and a widget's own draw (extending-leaf.md, "Connection and Effect
    lifetimes"), such as a draft's repaint of its body. The lines are boxed first, so the
    tokens land in their lines. */
+import { PendingTaskEvent } from "../lib/pending-task.js";
 import { boxLines } from "./code-lines.js";
 import { highlightBlocks } from "./syntax.js";
 import { typesetFormulas } from "./formulas.js";
@@ -13,4 +14,9 @@ import { typesetFormulas } from "./formulas.js";
 export const dressCode = (root                                       ) => {
   boxLines(root);
   return Promise.all([highlightBlocks(root), typesetFormulas(root)]).then(() => {});
+};
+
+/** Dispatch `dressCode` completion as a `pending-task` for the Mount's owner element. */
+export const dressBlock = (element         ) => {
+  element.dispatchEvent(new PendingTaskEvent(dressCode(element)));
 };

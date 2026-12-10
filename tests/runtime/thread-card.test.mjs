@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Effect, Exit, Scope } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { mountRoot } from "/runtime/readings/effect-root.js";
+import { ALONE, ThreadMessage } from "/runtime/records/thread/transcript.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { ThreadView } from "/runtime/records/thread/thread-card.js";
 import { commandDeclarationsWithin } from "/runtime/dom/keyboard/scopes.js";
+import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
 
 // The card's view draws a microtask after it is presented (thread-view.js), so a task
 // later its draws have committed.
@@ -641,4 +644,81 @@ test("pressing a slotted notice press or row chrome leaves the reply session clo
     new PointerEvent("pointerdown", { bubbles: true, isPrimary: true }),
   );
   assert.equal(replyIsEditing(readAtom, editorKey), true);
+});
+
+test("MarkdownWords reports pending-task completion for thread code blocks", async (t) => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const commands = {
+    read: { observeMessage: () => () => {} },
+    reply: { wireInput },
+    reaction: {
+      registerSurface: () => ({ close() {}, toggle() {} }),
+      actions: { setReaction: () => {} },
+    },
+    edit: {
+      land: () => {},
+      saved: () => {},
+      previous: () => null,
+      opening: () => {},
+      reveal: () => {},
+    },
+    showTodo: () => {},
+  };
+  const propsOf = (html) => ({
+    message: {
+      key: "m1",
+      id: "m1",
+      thread: "t1",
+      by: "agent",
+      author: "agent",
+      version: 1,
+      editable: false,
+      reactions: null,
+      todos: [],
+      body: { kind: "prose", authored: false, html, plainText: "" },
+    },
+    place: ALONE,
+    folded: false,
+    arrived: false,
+    standalone: false,
+    news: null,
+    commands,
+  });
+  const pendingTargets = [];
+  const onPending = (/** @type {Event} */ event) => {
+    if (event.target instanceof Element) pendingTargets.push(event.target.className);
+  };
+  host.addEventListener("pending-task", onPending);
+  const scope = Scope.makeUnsafe();
+  const root = Effect.runSync(
+    mountRoot(
+      ThreadMessage,
+      propsOf(
+        '<pre style="--lf-code-block: 1"><code class="language-json">{"a": 1}\n</code></pre>',
+      ),
+      host,
+    ).pipe(Scope.provide(scope)),
+  );
+  t.after(() => {
+    host.removeEventListener("pending-task", onPending);
+    void Effect.runFork(Scope.close(scope, Exit.void));
+    host.remove();
+  });
+  await drawn();
+  await whenApplicationPresented();
+  assert.ok(pendingTargets.some((cls) => cls.includes("lf-msg-text")));
+  assert.ok(host.querySelector(".lf-msg-text [data-lf-syn]"));
+
+  pendingTargets.length = 0;
+  root.setProps(
+    propsOf(
+      '<pre style="--lf-code-block: 1"><code class="language-json">{"c": 3}\n</code></pre>',
+    ),
+  );
+  await drawn();
+  await whenApplicationPresented();
+  assert.ok(pendingTargets.some((cls) => cls.includes("lf-msg-text")));
+  assert.equal(host.querySelector(".lf-msg-text code")?.textContent, '{"c": 3}\n');
+  assert.ok(host.querySelector(".lf-msg-text [data-lf-syn]"));
 });

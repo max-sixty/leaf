@@ -267,25 +267,24 @@ later port joins it.
   `lf-preview`, `lf-walk`, `lf-command-invoked`, `lf-presentation`,
   `lf-startup-failed`).
 
-- **Remaining post-draw owners** (`records/thread/messages.ts`, `readings/syntax.ts`,
-  `lib/failure.ts`, `host/widget-seat.ts`): owners deleted: `drawWords`'s
-  `void dressCode(element)`, which dresses a Markdown message body with no completion
-  signal; `syntax.ts`'s `tokenizing` `WeakMap`, which merges concurrent passes over one
-  block from any caller; `lib/failure.ts`'s imperative `.lf-error` box and its
-  `placers`, `stages` and `shown` element tables; and `SettleBox`'s `afterDraw`, with the
-  `watchOpenHolds` callback slot through which the Seat's open holds reach `SeatRoot`.
-  The idiomatic form: a block's dressing is the work of the Mount on that block, where a
-  newer pass replaces an older one in the Mount's scope, reported as a pending task as
-  `CodeBlock` and `OpaqueMount` report theirs; a failure shows in the view that draws
-  its element (`Seat` draws soft failures with `renderFailureBox`), so the imperative
-  box serves only elements no Leaf tree draws (`shadowStage`, unseated `failSoft(el)`
-  and `PendingTaskEvent` failures) until Stage 4 retires `failSoft(el)`; and the Seat's
-  open holds are an atom its layer makes, which `SeatRoot` reads. `widget-loader.ts`'s
-  `dressCode(scope)` after authored `<head>` scripts run stays until a path that dresses
-  script-created blocks replaces it. _Keep:_ focus preserved deepest-first across a
-  `Seat` redraw, every completion signal a caller awaits today (installation after code
-  is dressed, script-created blocks included), and a failure shown where the user looks
-  and reported as a page error.
+- **Remaining post-draw owners** (`host/widget-seat.ts`, `records/widget-loader.ts`):
+  `SettleBox`, its `afterDraw` (`Promise.resolve().then`), `seatOpenHoldsAtom`,
+  `HoldsCleared`, and `HoldPresentation`'s `Subscription` route on `PresentationHost`
+  (`host/widget-seat.ts`) stay as the next step in this item. The idiomatic form follows
+  Effect UI's `report`/`collects` ownership channel (`10_who-owns-the-state.ts`, where
+  `collects.onChange` fires once a render pass finishes and a report leaves when its
+  sender unmounts): `Seat` starts unrendered, widgets report whether their first usable
+  drawing exists and what they still hold via `report`, and `Seat` latches `rendered` for
+  that instance (accepting a delayed first drawing, then a later hold that keeps the
+  first drawing styled, while leaving the box-commit notification where it triggers
+  layout). A descendant's DOM `pending-task` no longer gates `data-lf-rendered`, so a
+  widget whose first drawing depends on one carries it in its own `report` (`pending-task`
+  keeps presentation readiness, inspection and failure reporting at the DOM boundary).
+  `widget-loader.ts`'s `dressCode(scope)` after authored `<head>` scripts run stays until a
+  path that dresses script-created blocks replaces it. _Keep:_ focus preserved
+  deepest-first across a `Seat` redraw, every completion signal a caller awaits today
+  (installation after code is dressed, script-created blocks included), and a failure
+  shown where the user looks and reported as a page error.
 
 - **Registrations from Mounts** (`dom/arrivals.ts` `watchArrivals`, `watchOwner`,
   `frameFor`): `watchArrivals` registers runtime state from marks on nodes Effect UI
@@ -826,7 +825,10 @@ document scheduler item holds what remains once the surfaces have moved.
     `deferredArrival`/`afterArrival`/`whenArrived`, `nearing`/`askingAllNear` with
     `whenNear`/`startNearWork`, and `firstAnswer`);
   - `Seat`'s `liveSeats` table, `SeatHostMount`'s copies of its Model's args,
-    `unseatedTasks`, and `syncReadiness`/`readyHold`/`producerHolds`,
+    `unseatedTasks` (alongside `lib/failure.ts`'s `stages`, `shown`, and imperative
+    `.lf-error` box for `OpaqueMount` and `shadowStage`, where failures show in the
+    view that draws the element once those move onto Effect boundaries), and
+    `syncReadiness`/`readyHold`/`producerHolds`,
     `earlyPendingTasks` and `pendingPublish`, which tell inspection a connected widget
     still has work, so they go only once the render-gate decision's delayed-widget
     demonstration passes;
@@ -919,7 +921,9 @@ Ranked below core runtime work (`AGENTS.md`, "Current focus").
   `lf*` properties onto the host, `lfPreview`, `lfParts`, `lfElementsFor`,
   `lfRevealDatum`, the `drawn` events widgets dispatch for data they just rendered
   (`ReportDrawn` in `lf-call-diff`, and `lf-text-document`, `lf-diff`, `lf-prose-diff`,
-  `lf-trace`), `failSoft(el)`, `lf-draft`'s `lf-error` and the `ErrorEvent`s
+  `lf-trace`), `failSoft(el)` alongside `lib/failure.ts`'s `placers` table and
+  `host/widget-seat.ts`'s `placesFailure` registration, `lf-draft`'s
+  `lf-error` and the `ErrorEvent`s
   `lf-timeline` and `lf-text-document` dispatch, `lf-board`'s `lf-announce` on `window`
   (`AnnounceGrab`, since `Announce` carries words alone), `elementById` beside
   `sourceById` in `widget-api.ts`, `lfSourceNode` on every drawn element and Seat host

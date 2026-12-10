@@ -55,7 +55,6 @@ import {
   wordsText,
 } from "../../base/voice.js";
 import { walkSource } from "../../readings/authored-tree.js";
-import { dressCode } from "../../readings/code-dressing.js";
 import { markdownBody } from "../leaf-root.js";
 import {
   indexSourceById,
@@ -112,12 +111,10 @@ import type { readThreadRecords } from "../../state/thread/model.js";
 // every one, and neither engine anchors again on a node that replaces its anchor. An
 // edit rewriting nearly every paragraph of a long message is drawn whole again
 // (`bounded`), as `innerHTML` drew it, rather than diffed at the square of its length.
-// Then its code is dressed, as the page's is (readings/code-dressing.js).
 export function drawWords(element: Element, markup: string) {
   const parsed = document.createElement("template");
   parsed.innerHTML = markup;
   setRenderedChildren(element, parsed.content.childNodes, { bounded: true });
-  void dressCode(element);
 }
 
 export const loadMessageMarkdown = () =>

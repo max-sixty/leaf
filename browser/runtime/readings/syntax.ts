@@ -90,35 +90,24 @@ function colourText(code: Element, tokens: Parameters<typeof synNodes>[0]) {
     if (painted.length) node.replaceWith(...painted);
   }
 }
-// Blocks whose tokens are on their way, keyed to the in-flight promise so concurrent
-// callers (such as a widget repainting while an earlier pass is in flight) share one pass
-// and both await completion. A pass in flight answers for the block as it stands when its
-// tokens land, not as it stood when it asked: text or a language that changed meanwhile
-// is tokenized again.
-const tokenizing = new WeakMap<Element, Promise<void>>();
 // The source each block was last coloured from, so a pass skips blocks already coloured
-// for the current language and text while re-colouring one whose text a script rewrote.
+// for the current language and text while re-colouring one whose text a script rewrote,
+// and each call answers for the block as it stands when its tokens land.
 const colouredSource = new WeakMap<Element, string>();
+const alreadyColoured = (code: Element, lang: string) =>
+  code.getAttribute(RUNTIME_PAINT_ATTRIBUTE.syntax) === lang &&
+  colouredSource.get(code) === code.textContent;
+
 export async function highlightBlocks(root: Document | DocumentFragment | Element) {
   const waiting: Promise<void>[] = [];
   // The root counts, like every other dressing pass: a revision that rewrote a block's
   // code replaces the one element, and what arrives is the `<code>` itself.
   for (const code of elementsIn(root, BLOCK)) {
-    const active = tokenizing.get(code);
-    if (active) {
-      waiting.push(active);
-      continue;
-    }
     // A block already tokenized for this language and text keeps its spans: widgets such
     // as `lf-draft` and `lf-text-document` dress their whole container on repaint while
     // the user may hold a selection inside a block.
     const lang = colouredAs(code);
-    if (
-      !lang ||
-      (code.getAttribute(RUNTIME_PAINT_ATTRIBUTE.syntax) === lang &&
-        colouredSource.get(code) === code.textContent)
-    )
-      continue;
+    if (!lang || alreadyColoured(code, lang)) continue;
     const run = async () => {
       let current: string | null | undefined = lang;
       try {
@@ -129,6 +118,7 @@ export async function highlightBlocks(root: Document | DocumentFragment | Elemen
             current = colouredAs(code);
             continue;
           }
+          if (alreadyColoured(code, current)) break;
           colourText(code, tokens);
           code.setAttribute(RUNTIME_PAINT_ATTRIBUTE.syntax, current);
           colouredSource.set(code, source);
@@ -141,11 +131,7 @@ export async function highlightBlocks(root: Document | DocumentFragment | Elemen
         );
       }
     };
-    const work = run().finally(() => {
-      tokenizing.delete(code);
-    });
-    tokenizing.set(code, work);
-    waiting.push(work);
+    waiting.push(run());
   }
   await Promise.all(waiting);
 }

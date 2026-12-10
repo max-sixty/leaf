@@ -57,6 +57,7 @@ import { registeredVisualParts } from "/runtime/state/visual-parts.js";
 import { PAGE_OUTPUT_SCOPE } from "/runtime/state/page-source.js";
 import { readWidgetOutput } from "/runtime/state/widget-output.js";
 import { failSoft } from "/runtime/lib/failure.js";
+import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { authorWrote } from "/runtime/base/ui-marks.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
@@ -3845,6 +3846,133 @@ test("rebuilding a Seat layer presents cleanly and honors holds on the rebuilt l
       readApplicationPresentation().pending.includes("widget:held-clear:render"),
       false,
     );
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});
+
+test("Seat shows soft failures from PendingTaskEvent rejections and drawn projection mismatches", async () => {
+  const MountReject = Html.component({
+    name: "MountReject",
+    props: Schema.Struct({
+      ...widgetProps,
+      value: Schema.optional(Schema.String),
+    }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) =>
+      h.div.class("child").onMount(
+        Mount.make("RejectTask", { args: { fail: Schema.Boolean } }, (el, { fail }) =>
+          Effect.sync(() => {
+            if (fail)
+              el.dispatchEvent(
+                new PendingTaskEvent(Promise.reject(new Error("task failed"))),
+              );
+            return Component.noop;
+          }),
+        )({ fail: h.props.value === "reject" }),
+      ),
+  });
+  const tag = registerWidget(`lf-soft-direct-${++tags}`, MountReject, {
+    decl: {
+      inputs: {
+        data: { source: "source", property: "value", contract: "json/v1" },
+      },
+    },
+  });
+  const src = `soft-direct-${tags}`;
+  await pushData({ [src]: "reject" });
+  const errors = [];
+  const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`, {
+    onError: (/** @type {Event} */ event) => {
+      errors.push(/** @type {ErrorEvent} */ (event).error);
+      event.stopPropagation();
+    },
+  });
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const el = mountedTree.host.querySelector(tag);
+    assert.ok(el);
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.match(el.querySelector(".lf-error")?.textContent ?? "", /task failed/);
+
+    // Valid data clears the PendingTaskEvent soft failure, then a mismatched `drawn`
+    // payload fails soft directly and reports an `error` event.
+    await pushData({ [src]: "ok" });
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(el.hasAttribute("data-lf-failed"), false);
+    assert.equal(el.hasAttribute("data-lf-rendered"), true);
+
+    el.dispatchEvent(
+      new CustomEvent("drawn", { bubbles: true, detail: { value: "unexpected" } }),
+    );
+    await settled();
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.match(
+      el.querySelector(".lf-error")?.textContent ?? "",
+      /drew a value Leaf did not set/,
+    );
+    assert.equal(errors.length, 1);
+  } finally {
+    mountedTree.close();
+  }
+});
+
+test("removing a held Seat and remounting the same identity without a hold renders cleanly", async () => {
+  const Held = Html.component({
+    name: "HeldReuse",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    subscriptions: ({ props }) =>
+      Object.hasOwn(props.attrs ?? {}, "data-hold")
+        ? [HoldPresentation("still-loading")]
+        : [],
+    view: (h) => h.span.class("face").children(h.props.id),
+  });
+  const tag = registerWidget(`lf-held-reuse-${++tags}`, Held);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const makeNode = (hold) => ({
+    tag,
+    key: "reuse-key",
+    attrs: hold ? { id: "reuse", "data-hold": "" } : { id: "reuse" },
+    children: [],
+  });
+  const tree = mountTree(host, [makeNode(true)]);
+  try {
+    await settled();
+    const first = host.querySelector(tag);
+    assert.equal(first?.hasAttribute("data-lf-rendered"), false);
+    assert.equal(
+      readApplicationPresentation().pending.includes("widget:reuse:render"),
+      true,
+    );
+
+    // Unmount and commit the removal before remounting the exact same tag, id, and key.
+    tree.revise([]);
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(host.querySelector(tag), null);
+
+    tree.revise([makeNode(false)]);
+    await settled();
+    const remounted = host.querySelector(tag);
+    assert.equal(remounted?.hasAttribute("data-lf-rendered"), true);
+    assert.equal(
+      readApplicationPresentation().pending.includes("widget:reuse:render"),
+      false,
+    );
+    await whenApplicationPresented();
   } finally {
     tree.close();
     host.remove();

@@ -4424,7 +4424,7 @@ def test_a_version_published_under_an_open_menu_reaches_it(browser, serve):
 
 
 def test_pending_comparison_moves_with_a_live_revision(browser, serve):
-    """A live activation cancels the old request and restores its selected base."""
+    """A live activation aborts the old request and restores its selected base."""
     v2 = INLINE_PAGE.replace("A neighbouring block", "A neighbouring passage")
     v3 = v2.replace("The setup is in the runbook", "The setup is in the handbook")
     url = serve(INLINE_PAGE)
@@ -4448,15 +4448,18 @@ def test_pending_comparison_moves_with_a_live_revision(browser, serve):
         compare_with(page, 1)
         holding(page, held, 1, "the comparison view")
 
-        _publish(serve.page_dir, 3, v3, "reworded the compound")
-        wait_for_revision(page, 3)
+        # The activation aborts the held request rather than leaving it to finish.
+        with page.expect_event(
+            "requestfailed", predicate=lambda request: request == held[0].request
+        ):
+            _publish(serve.page_dir, 3, v3, "reworded the compound")
+            wait_for_revision(page, 3)
         expect(page.locator("#compound")).to_have_attribute("data-lf-ins-block", "")
         expect(page.locator("[data-lf-ins-block]")).to_have_count(2)
         assert len(requests) >= 2, "the selected base was not restored after activation"
 
-        # The canceled request can finish last without repainting the prior document.
-        with page.expect_response(held[0].request.url):
-            held[0].continue_()
+        # Letting the aborted request through repaints nothing of the prior document.
+        held[0].continue_()
         released = True
         rendered(page)
         expect(page.locator("[data-lf-ins-block]")).to_have_count(2)

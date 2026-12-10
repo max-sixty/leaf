@@ -199,7 +199,7 @@ def test_sample_release_failure_records_the_retired_allocation(
     records = sample_records(page, serve, wait_phase="failed")
     failure = next(row for row in records if row["phase"] == "failed")
     assert failure["operation"] == "release"
-    assert failure["error"]["name"] == "Error"
+    assert failure["error"]["name"] == "RequestError"
     assert failure["error"]["status"] == 503
     assert failure["error"]["message"] == (
         "Release unavailable" if response_type == "json" else "sample: HTTP 503"

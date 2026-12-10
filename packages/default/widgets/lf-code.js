@@ -40,8 +40,7 @@ import {
 import { onUserInput, scrollersOf } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
-import { syntaxLanguageNames } from "/runtime/lib/syntax-languages.js";
-import { syntax, tokenLines } from "/runtime/lib/syntax-tokens.js";
+import { sourceCodeLanguage, syntax, tokenLines } from "/runtime/lib/syntax-tokens.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 
 // An input event from the followed widget may come from script. Only the document's
@@ -54,45 +53,6 @@ onUserInput((event       ) => {
   gestures += 1;
   for (const node of event.composedPath()) hands.set(node, gestures);
 });
-
-const LANGUAGE_CLASS = /(?:^|\s)language-(\S+)/;
-const classLanguage = (cls                    )                            => {
-  const name = cls?.match(LANGUAGE_CLASS)?.[1];
-  if (!name) return undefined;
-  return Object.hasOwn(syntaxLanguageNames, name) ? syntaxLanguageNames[name] : null;
-};
-
-const preLanguageCache = new WeakMap                                          ();
-function preCodeLanguage(pre               )                            {
-  if (preLanguageCache.has(pre)) return preLanguageCache.get(pre);
-  let found                           ;
-  if (pre.markup !== undefined) {
-    const scratch = document.createElement("pre");
-    scratch.innerHTML = pre.markup;
-    found = classLanguage(
-      scratch.querySelector(":scope > code")?.getAttribute("class") ?? undefined,
-    );
-  } else {
-    const code = pre.children.find(
-      (node)                        => typeof node !== "string" && node.tag === "code",
-    );
-    found = classLanguage(code?.attrs.class);
-  }
-  preLanguageCache.set(pre, found);
-  return found;
-}
-
-function sourceCodeLanguage(
-  attrs                                              ,
-  children                                   ,
-)                {
-  const pre = children?.find(
-    (node)                        => typeof node !== "string" && node.tag === "pre",
-  );
-  const fromPre = pre ? preCodeLanguage(pre) : undefined;
-  const resolved = fromPre === undefined ? classLanguage(attrs?.class) : fromPre;
-  return resolved ?? null;
-}
 
 const notesOf = (children                                   ) =>
   (children ?? []).flatMap((node) =>

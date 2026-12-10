@@ -16,7 +16,11 @@ import { leafSays } from "../../base/voice.js";
 import { hasObligationSource } from "../../state/obligations/source.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { widgetStateIn, widgetStateWith } from "../../state/widget-reading.js";
-import { sourceNodeById, widgetMeta } from "../../state/widget-output.js";
+import {
+  sourceNodeById,
+  widgetMetaAtom,
+
+} from "../../state/widget-output.js";
 import { holdsState } from "../../state/projection/model.js";
 import { readAtom,               } from "../../base/state-atom.js";
 import { followWords } from "../../readings/passages.js";
@@ -55,12 +59,12 @@ function widgetStatic                                      (
 
 
          {
-  const registered = widgetMeta(tag)?.[name];
+  const registered = get(widgetMetaAtom(tag))?.[name];
   if (typeof registered !== "function") return null;
   const source =
     (sourceNodeById(get, id)                             ) ?? addressableAt(id);
   return {
-    call: registered                                                              ,
+    call: registered                              ,
     source,
     element: addressableAt(id),
   };

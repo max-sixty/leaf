@@ -49,9 +49,11 @@ import {
   bindingEnabled,
   cycledRow,
   hasRows,
+  quickShortcutsAtom,
   spell,
 } from "../../dom/keyboard/bindings.js";
 import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../../base/effect-runtime.js";
 import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
 import { keyWords, leafSays, wordsText, type WordPart } from "../../base/voice.js";
 import {
@@ -1232,7 +1234,7 @@ export function createHintSession<C extends { code: string }>({
   // to the page (`arm`). Only while armed: what the page's own repaint door says holds
   // at every scroll position, no list's membership moving with the page.
   function mount() {
-    document.addEventListener("lf-keyboard-preference", invalidate);
+    documentRuntime.registry.subscribe(quickShortcutsAtom, () => invalidate());
     watchScrollEnds(() => {
       if (!armed) return;
       stale = true;

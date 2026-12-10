@@ -62,7 +62,6 @@
    (records/projection/data.js). */
 
 import { applicationPresented } from "../state/semantic-state.js";
-import { reportPageError } from "../transport/layer-client.js";
 import { activityTransitionAt } from "../state/presence.js";
 import { renderingState } from "../base/rendering.js";
 import { nearObserver } from "../dom/geometry.js";
@@ -285,26 +284,9 @@ export function pageReadiness(
 // exists only to replace a provisional startup reading synchronously.
 export const PRESENTATION = "lf-presentation";
 
-// Interface derived from authored structure joins the same settlement boundary as the
-// widget modules that compose it. Initial startup and an in-place version activation
-// both pass here, so such a surface cannot appear after either page is already in
-// front of the user.
+// Tell page scripts and widgets that Leaf has drawn the page, after startup and after
+// each in-place revision, so they can bind to the new DOM.
 const PAGE_INTERFACE = "lf-page-interface";
-// Prepare interface owners over the current DOM. This joins their reconciliation,
-// separately from the semantic document's canonical presentation proof.
-export async function settlePageInterface() {
-  const pending: PromiseLike<unknown>[] = [];
-  const present = <T extends PromiseLike<unknown>>(promise: T) => {
-    if (!promise?.then)
-      throw new TypeError("Page interface presentation must be a promise");
-    pending.push(promise);
-    return promise;
-  };
-  document.dispatchEvent(new CustomEvent(PAGE_INTERFACE, { detail: { present } }));
-  // Owners can report and recover locally. An unhandled preparation failure is still
-  // visible, but must not keep every generated control behind the upgrade boundary.
-  for (const result of await Promise.allSettled(pending)) {
-    if (result.status === "rejected")
-      reportPageError(result.reason, "Page interface failed");
-  }
+export function announcePageInterface() {
+  document.dispatchEvent(new Event(PAGE_INTERFACE));
 }

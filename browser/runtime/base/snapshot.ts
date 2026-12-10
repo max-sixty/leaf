@@ -46,7 +46,7 @@ type ApplicationSnapshot = {
 
 type SnapshotReading<T> = {
   readonly atom: Atom.Atom<T>;
-  subscribe(listener: (value: T, round?: object) => unknown): () => void;
+  subscribe(listener: (value: T) => unknown): () => void;
 };
 
 // Publications take ownership of mutable producer values; previously secured

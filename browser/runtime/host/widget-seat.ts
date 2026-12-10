@@ -69,7 +69,6 @@ import {
   DispatchWidgetEvent,
   DrawingScope,
   FailedMount,
-  metaVersion,
   PresentationHost,
   renderFailureWithAuthored,
   WidgetOutput,
@@ -103,7 +102,7 @@ import {
   mountOutputProducer,
   PAGE_OUTPUT_SCOPE,
   scopeKeyOf,
-  widgetMeta,
+  widgetMetaAtom,
   type OutputScope,
 } from "../state/widget-output.js";
 import { widgetStateWith } from "../state/widget-reading.js";
@@ -403,8 +402,7 @@ type SeatKeptKey = Readonly<{
 const SeatKeptFamily = UiAtom.family(
   Atom.family(({ scopeKey, tag, id }: SeatKeptKey) =>
     Atom.make((get) => {
-      get(metaVersion(tag));
-      const keptNames = widgetMeta(tag)?.kept;
+      const keptNames = get(widgetMetaAtom(tag))?.kept;
       return keptNames?.length && id
         ? readKeptMembers(get, tag, id, keptNames, scopeKey)
         : undefined;

@@ -341,9 +341,7 @@ interface Element {
 }
 
 interface DocumentEventMap {
-  "lf-page-interface": CustomEvent<{
-    present<T extends PromiseLike<unknown>>(promise: T): T;
-  }>;
+  "lf-page-interface": Event;
 }
 
 interface Document {

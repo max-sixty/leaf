@@ -128,10 +128,13 @@ const elementAttrs = (element: Element): Record<string, string> => {
   const attrs: Record<string, string> = {};
   // Works around Effect: Effect UI writes no attribute in a namespace.
   // It sets `xlink:href` as a plain attribute, which SVG ignores, and SVG reads `href`
-  // as `xlink:href`, so an authored `xlink:href` draws as `href`. Removed by Effect UI
-  // writing `xlink:` attributes with `setAttributeNS` (Effect-TS/effect#11760).
-  for (const { name, value } of element.attributes)
+  // as `xlink:href`, so an authored `xlink:href` draws as `href` unless an explicit
+  // `href` is also present. Removed by Effect UI writing `xlink:` attributes with
+  // `setAttributeNS` (Effect-TS/effect#11760).
+  for (const { name, value } of element.attributes) {
+    if (name === "xlink:href" && element.hasAttribute("href")) continue;
     attrs[name === "xlink:href" ? "href" : name] = value;
+  }
   return attrs;
 };
 

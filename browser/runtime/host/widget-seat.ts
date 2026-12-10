@@ -1233,9 +1233,7 @@ const SeatRoot = Html.component({
       return $.evolve({ rendered: () => true });
     },
     Drawn: ($, { detail }) =>
-      $.run(
-        ProjectDrawn.make({ detail, sent: $.reads.external.primitiveSnapshots }),
-      ),
+      $.run(ProjectDrawn.make({ detail, sent: $.reads.external.primitiveSnapshots })),
     SoftFailed: ($, { box }) =>
       $.evolve({ softFailure: () => ({ box, ext: $.reads.external }) }),
     Replay: ($) => $.evolve({ replay: (n) => n + 1 }),

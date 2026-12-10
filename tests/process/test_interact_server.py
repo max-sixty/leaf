@@ -230,7 +230,9 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
     assert all(datetime.fromisoformat(row["ts"]).year != 2099 for row in client)
     assert all("received" not in row for row in client)
     server_rows = [row for row in rows if row["source"] == "server"]
-    server_triples = {(row["method"], row["path"], row["status"]) for row in server_rows}
+    server_triples = {
+        (row["method"], row["path"], row["status"]) for row in server_rows
+    }
     assert server_triples >= {
         ("POST", "/api/interaction", 400),
         ("POST", "/api/interaction", 401),

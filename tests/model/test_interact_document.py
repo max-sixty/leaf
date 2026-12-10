@@ -4599,7 +4599,9 @@ def test_page_state_skips_historical_revision_reads_for_history(page_dir, monkey
 
     read_revs.clear()
     with fresh_process():
-        served = read_served_page(read_page(page_dir, events), include_history=True).state
+        served = read_served_page(
+            read_page(page_dir, events), include_history=True
+        ).state
         assert any(row["kind"] == "action" for row in served["browser"]["history"])
         assert 1 in read_revs
 

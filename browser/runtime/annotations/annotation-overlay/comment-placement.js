@@ -338,7 +338,7 @@ export function attachmentClearance(
     element: point ?? target,
     clear: point ? extent : (shown ?? whole),
     extent,
-    room: markRoom(target, whole, COMMENT_GAP),
+    room: markRoom(target, whole, COMMENT_GAP, commentMarkSpan()),
   };
 }
 
@@ -715,6 +715,7 @@ export function commentSide({
 const rootLength = (name        ) =>
   parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
 export const cardMinimum = () => rootLength("--lf-thread-card-min");
+export const commentMarkSpan = () => ({ x: cardMinimum(), y: LEAST_HEIGHT });
 export const cardMeasure = () => rootLength("--lf-thread-card");
 // How far a card's first message stands below its top (`--lf-card-line`,
 // surfaces.css). Beside its passage the card stands that message level with the

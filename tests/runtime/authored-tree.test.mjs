@@ -20,17 +20,13 @@ import {
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { renderingState } from "/runtime/base/rendering.js";
 import "./boot.mjs";
-import {
-  indexSourceById,
-  mountTree,
-  walkSource,
-} from "/runtime/readings/authored-tree.js";
+import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { reviseSource } from "/runtime/records/leaf-root.js";
+import { indexSourceById, PAGE_OUTPUT_SCOPE } from "/runtime/state/page-source.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { readKeptMembers } from "/runtime/state/tab-store.js";
 import {
   mountOutputProducer,
-  PAGE_OUTPUT_SCOPE,
   readWidgetOutput,
   setSourceIndex,
   dropSourceIndex,

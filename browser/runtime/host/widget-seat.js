@@ -16,7 +16,7 @@
      in `SeatRoot`'s Effect UI Model; acquires and disposes host resources inside
      post-commit `SeatHostMount`; notifies `decl.visual` widgets with `lf-layout` after
      commit; and preserves `[data-lf-datum]` focus deepest-first through one tree-level
-     `Renderer.onFlush` hook (`setSeatFlushFactory`).
+     `Renderer.onFlush` hook (`SeatFlush`).
 
    Loaded only by Leaf's browser entry (`browser/leaf.ts`). */
 import {
@@ -54,17 +54,10 @@ import { layoutChanged } from "../lib/widget-events.js";
 import {
   drawSource,
   mergeSourceAttrs,
-  sealed,
-  setSeatFlushFactory,
-  setSeatRenderer,
   sourceDataBody,
-  SourceElementRef,
-
-
-
-
 } from "../readings/authored-tree.js";
 import { afterDraw } from "../readings/effect-root.js";
+import { SeatFeature, SeatFlush,                    } from "../readings/seat.js";
 import {
   DispatchWidgetEvent,
   DrawingScope,
@@ -105,12 +98,17 @@ import {
 import { readKeptMembers } from "../state/tab-store.js";
 import {
   mountOutputProducer,
-  PAGE_OUTPUT_SCOPE,
   scopeKeyOf,
   widgetMetaAtom,
 
-
 } from "../state/widget-output.js";
+import {
+  PAGE_OUTPUT_SCOPE,
+  sealed,
+
+
+
+} from "../state/page-source.js";
 import { widgetStateWith } from "../state/widget-reading.js";
 
 import {
@@ -494,8 +492,6 @@ function createSeatFocusHook()                {
   };
 }
 
-setSeatFlushFactory(createSeatFocusHook);
-
 // ---------- Drawn provenance projection ----------
 
 function recordPrimitives(
@@ -681,9 +677,6 @@ const objRef =    () =>
   strictRef   ((v)         => typeof v === "object" && v !== null);
 const ExtRef = objRef                 ();
 const AtomRef = objRef                            ();
-const OverridesRef = strictRef                           (
-  (v)                                 => v === undefined || typeof v === "object",
-);
 // Each failure by reference: Effect's `Equal` finds two Causes of same-message Errors
 // equal, which would keep a retried draw's failure from reaching `reportOnce`, and
 // leave it to the runtime's logger to report (base/effect-runtime.ts).
@@ -1163,8 +1156,7 @@ const SeatInner = Html.component({
 const SeatRoot = Html.component({
   name: "leaf/SeatRoot",
   props: Schema.Struct({
-    node: SourceElementRef,
-    overrides: OverridesRef,
+    ...SeatFeature.props.fields,
     drawing: Schema.NullOr(Schema.String),
   }),
   model: SeatModel,
@@ -1316,7 +1308,7 @@ const SeatedRoot = Component.provide(SeatRoot, {
 /** Shared `Seat` component rendered by `AuthoredTree` for every declared widget tag. */
 const Seat = Html.component({
   name: "leaf/Seat",
-  props: Schema.Struct({ node: SourceElementRef, overrides: OverridesRef }),
+  props: SeatFeature.props,
   model: Schema.Null,
   message: Schema.Never,
   reads: { drawing: { provider: DrawingScope, optional: true } },
@@ -1334,12 +1326,10 @@ const Seat = Html.component({
     }),
 });
 
-// `AuthoredTree` draws each widget it seats through `Seat`.
-setSeatRenderer((h, node, overrides) =>
-  Seat(h         , {
-    key: node.key,
-    props: { node, overrides },
-  }),
+/** Document layer providing `SeatFeature` and `SeatFlush` to page and chrome roots. */
+export const seatLayer = Layer.merge(
+  SeatFeature.toLayer(Seat),
+  Layer.succeed(SeatFlush, createSeatFocusHook),
 );
 
 // Document-level adapter for the Web Components `pending-task` protocol: routes events

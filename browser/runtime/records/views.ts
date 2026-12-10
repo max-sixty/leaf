@@ -34,7 +34,7 @@ import {
   indexSourceById,
   type SourceElement,
   type SourceNode,
-} from "../readings/authored-tree.js";
+} from "../state/page-source.js";
 import { pushEntry, replaceEntry } from "./history.js";
 
 const PAGE_VIEWS = "data-lf-page-views";

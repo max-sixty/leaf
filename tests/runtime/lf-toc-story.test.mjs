@@ -10,14 +10,10 @@ import { Effect } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { Kept } from "/runtime/effect-widget.js";
 import "./boot.mjs";
-import {
-  freshKey,
-  mountTree,
-  sealed,
-  walkSource,
-} from "/runtime/readings/authored-tree.js";
+import { freshKey, mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "/runtime/readings/effect-root.js";
-import { pageSourceAtom, reviseSource } from "/runtime/records/leaf-root.js";
+import { reviseSource } from "/runtime/records/leaf-root.js";
+import { pageSourceAtom, sealed } from "/runtime/state/page-source.js";
 import { EMPTY_PAGE_SEARCH, publishPageSearch } from "/runtime/state/page-search.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {

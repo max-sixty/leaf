@@ -6,7 +6,8 @@ import "/runtime/stage-integration.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { indexSourceById, walkSource } from "/runtime/readings/authored-tree.js";
+import { walkSource } from "/runtime/readings/authored-tree.js";
+import { indexSourceById } from "/runtime/state/page-source.js";
 import { readSourceOutline } from "../../packages/default/widgets/lf-toc.js";
 import {
   createSectionSearchMatcher,

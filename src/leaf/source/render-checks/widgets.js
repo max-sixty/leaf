@@ -572,7 +572,7 @@ export function authoredDomMutations() {
   const MAX_FINDINGS = 20;
 
   /** @param {Element} parent
-   *  @param {readonly import("../../../../browser/runtime/readings/authored-tree.js").SourceNode[]} expectedChildren */
+   *  @param {readonly import("../../../../browser/runtime/state/page-source.js").SourceNode[]} expectedChildren */
   const checkChildren = (parent, expectedChildren) => {
     if (found.length >= MAX_FINDINGS) return;
     /** @type {(Element | string)[]} */
@@ -596,7 +596,7 @@ export function authoredDomMutations() {
         live.push(el);
       }
     }
-    /** @type {(import("../../../../browser/runtime/readings/authored-tree.js").SourceElement | string)[]} */
+    /** @type {(import("../../../../browser/runtime/state/page-source.js").SourceElement | string)[]} */
     const expected = [];
     for (const child of expectedChildren) {
       if (typeof child === "string") {

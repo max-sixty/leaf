@@ -14,24 +14,23 @@
    and logical resource URLs (stripping `assetRoot` / `pageRoot` + unquoting) so untouched
    images never reload. Compare and `retains` locate live elements via `.lfSourceNode`
    rather than maintaining `SourcePairs` or `bind` walks. */
-import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-
+import { readAtom } from "../base/state-atom.js";
 import {
   freshKey,
-  indexSourceById,
-  mountTree,
-  sealed,
+  mountPageTree,
   walkSource,
-
-
 
 } from "../readings/authored-tree.js";
 import { afterDraw } from "../readings/effect-root.js";
 import {
-  attachApplicationPresentation,
-  presentDocument,
-} from "../state/semantic-state.js";
+  PAGE_OUTPUT_SCOPE,
+  pageSourceAtom,
+  readPageSource,
+  sealed,
+
+
+} from "../state/page-source.js";
 import {
   bindingAttributes,
   declarationFor,
@@ -39,7 +38,6 @@ import {
   upgrades,
 
 } from "../state/registry.js";
-import { PAGE_OUTPUT_SCOPE, setSourceIndex } from "../state/widget-output.js";
 import { holdRendering } from "../base/rendering.js";
 import { renderMarkdown } from "../lib/markdown.js";
 import { dataBody } from "../lib/data-body.js";
@@ -540,25 +538,10 @@ export function retains(
 
 // ---------- the page root ----------
 
-let pageTree                                      = null;
-const EMPTY_SOURCE                        = sealed([]);
-export const pageSourceAtom = Atom.make                       (EMPTY_SOURCE).pipe(
-  Atom.keepAlive,
-);
-
-/** The current page's live `SourceNode[]` tree (one-shot read). */
-export const currentPageSource = ()                        =>
-  documentRuntime.registry.get(pageSourceAtom);
-
-/** The current page's live `SourceNode[]` tree, read reactively through `get`. */
-export const readPageSource = (get          )                        =>
-  get(pageSourceAtom);
-
 /** Mount the single `AuthoredTree` directly into `document.body` from `nodes`. */
 export function mountPage(nodes                       ) {
-  setSourceIndex(PAGE_OUTPUT_SCOPE, indexSourceById(nodes));
   documentRuntime.registry.set(pageSourceAtom, nodes);
-  pageTree = mountTree(document.body, nodes, () => reloadAt(new URL(location.href)));
+  mountPageTree(document.body, () => reloadAt(new URL(location.href)));
 }
 
 /** The tree a revision to `nextNodes` draws, and whether drawing it keeps an element the
@@ -566,8 +549,7 @@ export function mountPage(nodes                       ) {
  *  markup inside one whose source node is unchanged; `reviseSource` keeps a prior key
  *  only beneath kept ancestors. */
 export function planRevision(nextNodes                       , roots       ) {
-  if (!pageTree) throw new Error("leaf: the page's root stands nowhere");
-  const nodes = reviseSource(currentPageSource(), nextNodes, roots);
+  const nodes = reviseSource(readPageSource(readAtom), nextNodes, roots);
   const kept = new Set               ();
   const keys = new Set         ();
   const visit = (list                       ) => {
@@ -591,26 +573,6 @@ export function planRevision(nextNodes                       , roots       ) {
     return false;
   };
   return { nodes, keeps };
-}
-
-/** Draw a planned revision's tree on the live page and resolve once Effect UI commits
- *  and `document:revision` presents. */
-export async function revisePage(nodes                       ) {
-  if (!pageTree) throw new Error("leaf: the page's root stands nowhere");
-  const tree = pageTree;
-  const region = attachApplicationPresentation("document:revision");
-  try {
-    const ticket = region.present();
-    setSourceIndex(PAGE_OUTPUT_SCOPE, indexSourceById(nodes));
-    documentRuntime.registry.set(pageSourceAtom, nodes);
-    tree.revise(nodes);
-    await afterDraw(() => {});
-    ticket.resolve(undefined);
-    await ticket.ready;
-    void presentDocument();
-  } finally {
-    region.disconnect();
-  }
 }
 
 // ---------- post-commit <head> script runner ----------

@@ -15,7 +15,8 @@ import {
 } from "/vendor/effect-ui.js";
 import { contents, strictRef } from "../lib/effect-helpers.js";
 import { failureMessage,                     } from "../lib/failure.js";
-import { drawSource, SourceNodes,                 } from "./authored-tree.js";
+import { drawSource, SourceNodes } from "./authored-tree.js";
+
 
 const OutputReported = UiSchema.TaggedEnum({
   Reported: { reports: Schema.Array(Schema.Any) },

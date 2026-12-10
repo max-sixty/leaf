@@ -30,7 +30,7 @@ import {
 import { Atom } from "/vendor/effect-ui.js";
 import { agentAtom, documentChangesAtom } from "../../state/semantic-state.js";
 import { readPageSourceIndex } from "../../state/widget-output.js";
-import { sourceParentsOf,                    } from "../../readings/authored-tree.js";
+import { sourceParentsOf,                    } from "../../state/page-source.js";
 import { readAtom,               } from "../../base/state-atom.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 import { composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";

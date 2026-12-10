@@ -27,9 +27,8 @@ CURRENT = EARLIER.replace("Line 5.", "Line five.")
 # reader on the page for `TEXT`, which a paused clock and `wait_for_function` both call.
 TEXT = "() => window.__notesText()"
 READ_TEXT = """async () => {
-  const { readWidgetOutput, PAGE_OUTPUT_SCOPE } = await import(
-    "/runtime/state/widget-output.js"
-  );
+  const { readWidgetOutput } = await import("/runtime/state/widget-output.js");
+  const { PAGE_OUTPUT_SCOPE } = await import("/runtime/state/page-source.js");
   const { readAtom } = await import("/runtime/widget-api.js");
   window.__notesText = () =>
     readWidgetOutput(readAtom, PAGE_OUTPUT_SCOPE, "notes")?.outputs.text;

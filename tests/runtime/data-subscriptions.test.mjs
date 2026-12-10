@@ -12,7 +12,7 @@ import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "/runtime/readings/effect-root.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import { PAGE_OUTPUT_SCOPE } from "/runtime/state/widget-output.js";
+import { PAGE_OUTPUT_SCOPE } from "/runtime/state/page-source.js";
 
 document.documentElement.setAttribute("data-lf-interactive", "1");
 

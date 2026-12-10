@@ -48,7 +48,13 @@ import { deferredArrival } from "./readings/presentation.js";
 import { createHeldReading } from "./records/thread/held-news.js";
 import { openingView, showView, viewMembers } from "./records/views.js";
 import { reportPageError } from "./transport/layer-client.js";
-import { drawNodes, SourceNodes, type SourceNode } from "./readings/authored-tree.js";
+import {
+  drawNodes,
+  sourceDataBody,
+  SourceNodes,
+  sourceText,
+} from "./readings/authored-tree.js";
+import type { SourceNode } from "./state/page-source.js";
 import { registry } from "./state/registry.js";
 import { registerWidgetMeta, type WidgetMeta } from "./state/widget-output.js";
 import type { WidgetState } from "../types/domain.js";
@@ -68,16 +74,10 @@ export { WidgetOutput } from "./readings/widget-primitives.js";
 export { PageSearch, type PageSearchState } from "./state/page-search.js";
 export { Clock } from "./state/presence.js";
 export { Kept } from "./state/tab-store.js";
-export {
-  drawSource,
-  sourceDataBody,
-  SourceElementRef,
-  SourceNodes,
-  sourceText,
-  type DrawOverrides,
-  type SourceElement,
-  type SourceNode,
-} from "./readings/authored-tree.js";
+export { drawSource, SourceNodes } from "./readings/authored-tree.js";
+export { SourceElementRef, type DrawOverrides } from "./readings/seat.js";
+export { type SourceElement, type SourceNode } from "./state/page-source.js";
+export { sourceDataBody, sourceText };
 export type { WidgetState };
 
 // ---------- Public props schema & widget options ----------

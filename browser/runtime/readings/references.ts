@@ -8,7 +8,7 @@ import {
   sourceNodeById,
   type WidgetIdentity,
 } from "../state/widget-output.js";
-import { sourceKeysOf } from "./authored-tree.js";
+import { sourceKeysOf } from "../state/page-source.js";
 import { authoredScope, elementById, pageDocument } from "./passages.js";
 
 // Package code names in `Navigate` the `refers` attribute to follow, so an

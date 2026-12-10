@@ -10,13 +10,10 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import { indexSourceById, walkSource } from "/runtime/readings/authored-tree.js";
-import {
-  PAGE_OUTPUT_SCOPE,
-  registerWidgetMeta,
-  setSourceIndex,
-  widgetMetaAtom,
-} from "/runtime/state/widget-output.js";
+import { walkSource } from "/runtime/readings/authored-tree.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { indexSourceById, pageSourceAtom } from "/runtime/state/page-source.js";
+import { registerWidgetMeta, widgetMetaAtom } from "/runtime/state/widget-output.js";
 import { stageAuthoredStates } from "/runtime/records/projection/authored.js";
 import { stageWidgetDescriptors } from "/runtime/records/widget-descriptors.js";
 import { holdsState } from "/runtime/state/projection/model.js";
@@ -170,7 +167,7 @@ test("the default rule reads the user's acts in force at the verb the widget awa
 /** Capture `markup` in the page, as Leaf does before upgrade. */
 function capturePage(/** @type {string} */ markup) {
   document.body.innerHTML = markup;
-  setSourceIndex(PAGE_OUTPUT_SCOPE, indexSourceById(walkSource(document.body)));
+  documentRuntime.registry.set(pageSourceAtom, walkSource(document.body));
   const descriptors = stageWidgetDescriptors(document.body);
   applicationState.identify(1);
   applicationState.captureDocument({
@@ -222,7 +219,7 @@ const STAMPED = {
 test("a gesture carries the word its widget says of the state the gesture leaves", () => {
   try {
     document.body.innerHTML = MARKUP;
-    setSourceIndex(PAGE_OUTPUT_SCOPE, indexSourceById(walkSource(document.body)));
+    documentRuntime.registry.set(pageSourceAtom, walkSource(document.body));
     const app = createSemanticApplication();
     app.identify(1);
     app.captureDocument({

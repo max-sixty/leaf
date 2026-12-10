@@ -4,20 +4,12 @@ import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { Kept } from "/runtime/effect-widget.js";
 import "./boot.mjs";
-import {
-  indexSourceById,
-  mountTree,
-  walkSource,
-} from "/runtime/readings/authored-tree.js";
+import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "/runtime/readings/effect-root.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import {
-  dropSourceIndex,
-  PAGE_OUTPUT_SCOPE,
-  setSourceIndex,
-} from "/runtime/state/widget-output.js";
+import { EMPTY_SOURCE, pageSourceAtom } from "/runtime/state/page-source.js";
 import { servedObligationRow, servedState } from "../served.mjs";
 import { Dial, DialObligations, Reading } from "../../packages/detail/widgets/dial.js";
 import "../../packages/detail/widgets/lf-dial.js";
@@ -298,7 +290,7 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
     </lf-dial>
   </main>`;
   const nodes = walkSource(tpl.content);
-  const token = setSourceIndex(PAGE_OUTPUT_SCOPE, indexSourceById(nodes));
+  documentRuntime.registry.set(pageSourceAtom, nodes);
   const container = document.createElement("div");
   document.body.append(container);
   const tree = mountTree(container, nodes);
@@ -331,7 +323,7 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
     assert.equal(openSection()?.hasAttribute("hidden"), false);
   } finally {
     tree.close();
-    dropSourceIndex(PAGE_OUTPUT_SCOPE, token);
+    documentRuntime.registry.set(pageSourceAtom, EMPTY_SOURCE);
     container.remove();
     document.body.replaceChildren();
     applicationState.setPhase("ready");

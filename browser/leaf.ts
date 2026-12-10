@@ -61,8 +61,12 @@ import { targetPickerHintLayer } from "./runtime/annotations/composing/target-pi
 import { setAnchoringReady } from "./runtime/readings/anchor-resolution.js";
 import { refuseBareText } from "./runtime/readings/passages.js";
 import { aimLayer } from "./runtime/readings/target-paint.js";
-import { Atom, Effect } from "/vendor/effect-ui.js";
-import { attachDevTools } from "./runtime/readings/effect-root.js";
+import { Atom, Effect, Layer } from "/vendor/effect-ui.js";
+import {
+  attachDevTools,
+  provideDocumentLayer,
+} from "./runtime/readings/effect-root.js";
+import { seatLayer } from "./runtime/host/widget-seat.js";
 import { documentRuntime } from "./runtime/base/effect-runtime.js";
 import { THREAD_PARAM, createThreadAddress } from "./runtime/records/thread/address.js";
 import type { OpenThread } from "./runtime/records/thread/address.js";
@@ -161,19 +165,25 @@ async function boot() {
     validationEntry.lfFloatingSelections = annotationRenderer.floatingSelections;
 
   // Opt-in developer preview (`leaf-dev preview --devtools`): dynamically load the
-  // preview-served `@effect/ui-devtools` layer before any Effect UI root mounts.
-  // Shipped pages emit no `effect-ui-devtools` meta tag and carry no DevTools library.
+  // preview-served `@effect/ui-devtools` layer and compose it once with `seatLayer`
+  // before any Effect UI root mounts. Shipped pages emit no `effect-ui-devtools` meta
+  // tag and carry no DevTools library.
   const devToolsMeta = document.querySelector<HTMLMetaElement>(
     'meta[name="effect-ui-devtools"]',
   );
+  let attached = false;
   if (devToolsMeta) {
     try {
-      const { devToolsLayer } = await import(JSON.parse(devToolsMeta.content).client);
-      await attachDevTools(document, devToolsLayer);
+      const { devToolsLayer } = (await import(
+        JSON.parse(devToolsMeta.content).client
+      )) as { devToolsLayer: Layer.Layer<never> };
+      await attachDevTools(document, Layer.merge(seatLayer, devToolsLayer));
+      attached = true;
     } catch (error) {
       reportPageError(error, "Effect UI DevTools failed to start");
     }
   }
+  if (!attached) provideDocumentLayer(document, seatLayer);
 
   const app = mountApplication({ initialDocument, annotationRenderer });
   const {

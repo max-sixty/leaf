@@ -54,7 +54,8 @@ import {
 import { readKeptMembers, tabStore } from "/runtime/state/tab-store.js";
 import { kept } from "/runtime/state/kept.js";
 import { registeredVisualParts } from "/runtime/state/visual-parts.js";
-import { PAGE_OUTPUT_SCOPE, readWidgetOutput } from "/runtime/state/widget-output.js";
+import { PAGE_OUTPUT_SCOPE } from "/runtime/state/page-source.js";
+import { readWidgetOutput } from "/runtime/state/widget-output.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { authorWrote } from "/runtime/base/ui-marks.js";

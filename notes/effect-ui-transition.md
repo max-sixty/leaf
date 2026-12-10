@@ -168,7 +168,7 @@ outlet only in some states change with it. The direct-card proof (branch
 reference. The composition root and the items before the thread systems wait on nothing
 and can proceed beside them. Items without a `Waits on:` note can start once any
 dependency they name lands. Where an item needs an Effect module not yet exported by
-`build/entries/effect-ui/entry.mjs` (such as `PubSub` or `Feature`), land that export in
+`build/entries/effect-ui/entry.mjs` (such as `PubSub`), land that export in
 the first PR that uses it so review can confirm nothing smaller works (runtime and
 packages share `/vendor/effect-ui.js`, making new exports "other growth" under
 `AGENTS.md`, "Growing the package interface").
@@ -266,22 +266,6 @@ later port joins it.
   than a `mounted()` global), and public DOM `CustomEvent`s (`lf-hold`, `lf-layout`,
   `lf-preview`, `lf-walk`, `lf-command-invoked`, `lf-presentation`,
   `lf-startup-failed`).
-
-- **The page tree's feed** (`records/leaf-root.ts`, `readings/authored-tree.ts`,
-  `host/widget-seat.ts`): owners deleted: `leaf-root.ts`'s module `pageTree` and
-  `revisePage`, which writes one source three ways (`pageSourceAtom`, `tree.revise`,
-  `setSourceIndex`) and then waits on `afterDraw`; `authored-tree.ts`'s
-  `setSeatRenderer` and `setSeatFlushFactory`, which `widget-seat.ts` installs at
-  import; and the mutable `revising` flag passed down as `consumeRevising`. The
-  idiomatic form: `AuthoredTree` reads `pageSourceAtom` through `UiAtom.share`
-  (`05_state/60_sharing-atoms.ts`), with the source index derived from it; the
-  composition root provides the Seat to the page tree as a `Feature.Service`
-  (`02_composition/30_feature-services.ts`), which the tree draws each widget through
-  in place of a setter; and the flush
-  hook reads whether a revision is drawing from that state. _Keep:_ a revision keeps
-  each node whose key it keeps (typed words, focus, selection); `readPageSource`, which
-  packages read; and the Seat's flush hook on `Renderer.onFlush`
-  (`seatFocusSubscription`), whose focus hold is the focus handoff item's to remove.
 
 - **Remaining post-draw owners** (`records/thread/messages.ts`, `readings/syntax.ts`,
   `lib/failure.ts`, `host/widget-seat.ts`): owners deleted: `drawWords`'s
@@ -455,11 +439,11 @@ later port joins it.
 
 - **Held news's release and focus handoff** (third of the thread systems:
   `records/thread/held-news.ts`, `dom/focus.ts`, `dom/focus-holds.ts`,
-  `dom/user-intent.ts`, `readings/effect-root.ts` `keepAcross`, and the `holdFocus` that
-  `host/widget-seat.ts`'s flush hook runs): owners deleted: held news's second path for
-  saying a release was drawn (`HeldNews.show`'s `#released` resolvers and `#waiting`
-  promises racing `whenDocumentPresented` or the seat's redraw); focus repair after
-  every draw (`keepAcross` around each chrome draw, `holdFocus` in each Seat flush); and
+  `dom/user-intent.ts`, `readings/effect-root.ts` `keepAcross`, `readings/seat.ts`
+  `SeatFlush`, and the `holdFocus` that `host/widget-seat.ts`'s flush hook runs): owners
+  deleted: held news's second path for saying a release was drawn (`HeldNews.show`'s
+  `#released` resolvers and `#waiting` promises racing `whenDocumentPresented` or the
+  seat's redraw); focus repair after every draw (`keepAcross` around each chrome draw, `holdFocus` in each Seat flush); and
   `focus.ts`'s hand-kept `readers` set beside the `standing` atom, with its `restoring`,
   `placements` and two suppression counters. The idiomatic form: showing held news is a
   state change the seat draws, and a gesture that lands writes where it lands, so the
@@ -846,7 +830,9 @@ document scheduler item holds what remains once the surfaces have moved.
     `earlyPendingTasks` and `pendingPublish`, which tell inspection a connected widget
     still has work, so they go only once the render-gate decision's delayed-widget
     demonstration passes;
-  - `afterDraw` (`readings/effect-root.ts`), and `afterScript` as its callers move,
+  - `afterDraw` (`readings/effect-root.ts`), including writing `pageSourceAtom` and
+    awaiting `afterDraw` in `features/version.ts`'s `createVersionController` draw step
+    before `restoreSelection`/`restoreCarry`, and `afterScript` as its callers move,
     since some of its callbacks do work of their own, such as giving back a refused
     send's words; the coverage stamp (`records/projection/presentation.ts`, before
     `data-lf-applied`) needs its covered widgets' own completion, since a flush need not

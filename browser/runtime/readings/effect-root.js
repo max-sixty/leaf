@@ -2,8 +2,9 @@
    the document and every widget in it (readings/authored-tree.ts), and a surface of the runtime's own chrome, which mounts
    into a node the runtime made, as the Page Map mounts into its dialog
    (panel/page-map-dialog.ts). A view of the chrome is `mountChrome`'s, driven by a props
-   atom (`Atom.Atom<Props>`): it runs `mountRoot` for a view that asks only for the
-   document's shared `AtomRegistry`, under a scope of its own, and reports a root that
+   atom (`Atom.Atom<Props>`): it runs `mountRoot` for a view whose runtime requirements
+   live in the shared document context (`AtomRegistry` plus any entry-supplied document
+   layers such as `Seat`), under a scope of its own, and reports a root that
    fails, or an owner's handling of its events that throws.
    Every chrome draw holds the user's place in the view (`keepAcross`), so the user stays
    on a control a redraw keeps and one that takes their control away hands them to what
@@ -66,6 +67,7 @@ import {
   BrowserHost,
   Cause,
   Component,
+
   Effect,
   Exit,
   Html,
@@ -103,34 +105,49 @@ const syncScheduler = Layer.succeed(Scheduler.Scheduler, microtasks);
 const documentLayer = (doc          ) =>
   Layer.mergeAll(syncScheduler, documentRuntimeFor(doc).layer);
 
-const buildDocumentContext = (doc          ) =>
-  Effect.runSync(Layer.buildWithScope(documentLayer(doc), Scope.makeUnsafe()));
 
 
-
-// One shared sync microtask Scheduler + AtomRegistry (plus optional preview DevTools)
-// context per document.
+// One shared sync microtask Scheduler + AtomRegistry (plus entry-supplied `Seat` and
+// optional preview DevTools) context per document.
 const documentContexts = new WeakMap                           ();
+
+const composeDocumentContext =    (
+  doc          ,
+  layer                                                  ,
+)                                 =>
+  Layer.buildWithScope(
+    layer.pipe(Layer.provideMerge(documentLayer(doc))),
+    Scope.makeUnsafe(),
+  )                                  ;
 
 function documentContextFor(doc          )                  {
   let context = documentContexts.get(doc);
   if (!context) {
-    context = buildDocumentContext(doc);
+    context = Effect.runSync(
+      Layer.buildWithScope(documentLayer(doc), Scope.makeUnsafe()),
+    )                   ;
     documentContexts.set(doc, context);
   }
   return context;
 }
 
-/** Build an optional Effect UI DevTools layer (`DevTools.layer()`) into `doc`'s shared
- *  context so every root mounted via `mountRoot` on `doc` receives its `MessageLog` and
- *  `BrowserHost.Controllables`. */
-export async function attachDevTools(
+/** Merge a document-level Layer into `doc`'s shared context synchronously before its
+ *  first root mounts so page and chrome roots share it without setter globals. */
+export function provideDocumentLayer   (
   doc          ,
-  layer                    ,
+  layer                                                  ,
+)       {
+  documentContexts.set(doc, Effect.runSync(composeDocumentContext(doc, layer)));
+}
+
+/** Build a document-level Layer carrying an optional Effect UI DevTools layer
+ *  (`DevTools.layer()`) into `doc`'s shared context and move its overlay iframe off
+ *  `document.body` so every root mounted via `mountRoot` on `doc` receives it. */
+export async function attachDevTools   (
+  doc          ,
+  layer                                                  ,
 )                {
-  const context = await Effect.runPromise(
-    Layer.buildWithScope(Layer.merge(documentLayer(doc), layer), Scope.makeUnsafe()),
-  );
+  const context = await Effect.runPromise(composeDocumentContext(doc, layer));
   // `DevTools.layer()` appends its overlay iframe to `document.body`, which Leaf mounts
   // `AuthoredTree` directly into (clearing body on mount and hiding it during pause).
   // Move the iframe beside `chromeRoot` on `<html>` via `move` (`moveBefore`) so its
@@ -268,11 +285,11 @@ let chromeMounts = 0;
 
 
 
-/** Mounts a chrome view that asks only for `AtomRegistry` into `container`, an empty
- *  node the caller owns, driven by `props` (`Atom.Atom<Props>`): it mounts synchronously
- *  from the atom's current value, keeps focus across every update (`keepAcross`, with
- *  `keep`), runs `latest` once the latest draw commits, and exposes `send`, `committed`,
- *  and `close`. */
+/** Mounts a chrome view whose runtime requirements live in the shared document context
+ *  (`AtomRegistry` plus entry layers) into `container`, an empty node the caller owns,
+ *  driven by `props` (`Atom.Atom<Props>`): it mounts synchronously from the atom's current
+ *  value, keeps focus across every update (`keepAcross`, with `keep`), runs `latest` once
+ *  the latest draw commits, and exposes `send`, `committed`, and `close`. */
 export function mountChrome                           (
   component                                            ,
   container         ,

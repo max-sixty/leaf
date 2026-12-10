@@ -25,7 +25,8 @@ import { authoredTitle } from "../base/tab-title.js";
 import { threadName } from "../records/thread/messages.js";
 import { documentChangesAtom } from "../state/semantic-state.js";
 import { sourceNodeById } from "../state/widget-output.js";
-import { sourceText,                    } from "../readings/authored-tree.js";
+import { sourceText } from "../readings/authored-tree.js";
+
 import { labelWords } from "../lib/words.js";
 
 

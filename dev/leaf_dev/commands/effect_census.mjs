@@ -147,7 +147,8 @@ function declares(node) {
 
 // Whether `scope` declares the path of names `[name, ...rest]`, each inside the one
 // before.
-function declaresWithin(scope, [name, ...rest]) {
+function declaresWithin(scope, path) {
+  const [name, ...rest] = path;
   let found = false;
   walk(scope, (node) => {
     if (!found && node !== scope && declares(node).includes(name))
@@ -325,7 +326,7 @@ for (const file of modules) {
           property.key?.name === "registry" &&
           REGISTRY.test(`${canonical(source)}.registry`)
         )
-          registries.add(...names(property.value));
+          for (const name of names(property.value)) registries.add(name);
     const annotated = node.type === "Identifier" && node.typeAnnotation?.typeAnnotation;
     if (annotated && text(annotated) === "AtomRegistry.AtomRegistry")
       registries.add(node.name);

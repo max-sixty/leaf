@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Edit a draft post: why our CI cache slowed down</title>
+    <meta
+      name="description"
+      content="Edit a technical post in place as Markdown prose blocks beside its charts, select passages to leave new comments, and work through open review threads."
+    />
+  </head>
+  <body>
+    <main class="layout-column">
+      <header id="ed-top">
+        <hgroup>
+          <p>editorial draft · build performance</p>
+          <h1>Why our CI cache got slower as it grew</h1>
+        </hgroup>
+        <p class="lf-lede" id="ed-lede">
+          Click any prose block to edit its Markdown in place, select words to leave a
+          comment, or open the comments in the margin to work through the open threads.
+        </p>
+      </header>
+
+      <lf-draft id="ed-opening">
+        <pre>
+Last quarter our CI cache hit rate held steady at 94%, yet median build time climbed from 2m 50s to 4m 36s. Every dashboard we watched looked healthy because hit rate only counts whether a runner found an archive, not what moving that archive cost.
+
+The regression came from cache drag. Six months of shared incremental builds had filled the archive with object files from merged feature branches, and downloading, unpacking, and re-uploading that state took longer than compiling the crate graph from scratch.
+
+- **Build time bottoms out at a 3.2 GB cache.** Below that size, each gigabyte removed costs more compile time than it saves in transfer; above it, each extra gigabyte saves a few compile seconds while adding ~20 seconds of transfer.
+- **One shared archive carries merged-branch output forward.** Every branch restores the newest cache, adds its own compiled units, and uploads the combined tree, so old object files never expire on their own.
+- **Splitting dependencies from branch output cut median builds by 38%.** Builds dropped from 4m 36s back to 2m 50s without changing compiler flags or runner hardware.</pre>
+      </lf-draft>
+
+      <section id="ed-where-time-went">
+        <h2>Where the time went</h2>
+        <lf-draft id="ed-measurements">
+          <pre>
+We timed restore, compile, and upload steps separately across 1,400 workspace builds at archive sizes from 1 GB to 9 GB. Over six months, the single shared archive grew past 9 GB, and transferring it consumed three minutes of every build.
+
+At 3.2 GB, total build time reaches its lowest point at 170 seconds (60 seconds of transfer plus 110 seconds of compiling). Growing the archive to 9 GB shaves only 14 seconds off compiling while tripling transfer time to 180 seconds.</pre>
+        </lf-draft>
+
+        <figure id="ed-fig-curve">
+          <lf-chart id="ed-chart-curve" data-height="280">
+            <pre>
+{
+  ariaLabel: "Build time breakdown against cache archive size from 1 to 9 GB: total time falls from 290 seconds at 1 GB to a minimum of 170 seconds at 3.2 GB (60 seconds transfer, 110 seconds compile), then climbs to 276 seconds at 9 GB as transfer grows to 180 seconds while compile stays near 96 seconds",
+  grid: true,
+  x: {label: "cache archive size (GB)", domain: [0.5, 9.5]},
+  y: {label: "seconds per build", domain: [0, 320]},
+  color: {
+    legend: true,
+    domain: ["total build", "compile", "cache transfer"],
+  },
+  marks: [
+    Plot.ruleX([3.2], {stroke: "var(--lf-muted)", strokeDasharray: "4 3"}),
+    Plot.text(["sweet spot · 3.2 GB (170 s)"], {
+      x: 3.2,
+      y: 308,
+      dx: 6,
+      textAnchor: "start",
+      fill: "var(--lf-muted)",
+    }),
+    Plot.lineY(
+      [
+        {gb: 1.0, part: "total build", seconds: 290},
+        {gb: 2.0, part: "total build", seconds: 200},
+        {gb: 3.2, part: "total build", seconds: 170},
+        {gb: 5.0, part: "total build", seconds: 197},
+        {gb: 7.0, part: "total build", seconds: 234},
+        {gb: 9.0, part: "total build", seconds: 276},
+        {gb: 1.0, part: "compile", seconds: 272},
+        {gb: 2.0, part: "compile", seconds: 162},
+        {gb: 3.2, part: "compile", seconds: 110},
+        {gb: 5.0, part: "compile", seconds: 102},
+        {gb: 7.0, part: "compile", seconds: 98},
+        {gb: 9.0, part: "compile", seconds: 96},
+        {gb: 1.0, part: "cache transfer", seconds: 18},
+        {gb: 2.0, part: "cache transfer", seconds: 38},
+        {gb: 3.2, part: "cache transfer", seconds: 60},
+        {gb: 5.0, part: "cache transfer", seconds: 95},
+        {gb: 7.0, part: "cache transfer", seconds: 136},
+        {gb: 9.0, part: "cache transfer", seconds: 180},
+      ],
+      {x: "gb", y: "seconds", stroke: "part", strokeWidth: 2, marker: "circle"},
+    ),
+    Plot.ruleY([0]),
+  ],
+}
+</pre>
+          </lf-chart>
+          <figcaption>
+            Median restore plus upload time grows linearly at ~20 seconds per gigabyte,
+            while compile savings flatten past 3.2 GB.
+          </figcaption>
+        </figure>
+
+        <lf-draft id="ed-why-lru-failed">
+          <pre>
+Standard least-recently-used eviction did not catch the bloat because every branch restored the previous archive, appended its own compiled units, and saved the combined tree under a fresh key. Even after a pull request merged, its object files stayed inside the newest archive until the cache hit its 10 GB provider cap.</pre>
+        </lf-draft>
+      </section>
+
+      <section id="ed-two-tier">
+        <h2>Splitting shared dependencies from branch artifacts</h2>
+        <lf-draft id="ed-architecture">
+          <pre>
+We replaced the single archive with two layers that expire on different schedules:
+
+1. **Shared dependency layer (2.1 GB).** The base layer holds compiled third-party crates and is keyed only on the lockfile hash, so feature branches never write to it.
+2. **Branch incremental layer (capped at 1.1 GB).** Each branch keeps only workspace target files and discards entries older than three days before uploading.
+
+```yaml
+cache:
+  deps:
+    key: deps-{{ lock_hash }}
+    write: main-only
+  branch:
+    key: branch-{{ branch }}
+    max-size: 1100MB
+```
+
+The first week after rollout, median build time fell from 276 seconds to 170 seconds, and p95 dropped from 365 seconds to 225 seconds.</pre>
+        </lf-draft>
+
+        <figure id="ed-fig-rollout">
+          <lf-chart id="ed-chart-rollout" data-height="250">
+            <pre>
+{
+  ariaLabel: "Daily CI build times across two weeks: before the split on October 12, median sat near 276 seconds and p95 near 365 seconds; after the split, median dropped to 170 seconds and p95 to 225 seconds",
+  grid: true,
+  x: {type: "utc", label: null},
+  y: {label: "seconds per build", domain: [0, 420]},
+  color: {
+    legend: true,
+    domain: ["median", "p95"],
+  },
+  marks: [
+    Plot.ruleX([new Date("2026-10-12T00:00Z")], {
+      stroke: "var(--lf-muted)",
+      strokeDasharray: "4 3",
+    }),
+    Plot.text(["two-tier split"], {
+      x: new Date("2026-10-12T00:00Z"),
+      y: 405,
+      dx: 6,
+      textAnchor: "start",
+      fill: "var(--lf-muted)",
+    }),
+    Plot.lineY(
+      [
+        {day: "2026-10-05", stat: "median", seconds: 271},
+        {day: "2026-10-06", stat: "median", seconds: 276},
+        {day: "2026-10-07", stat: "median", seconds: 274},
+        {day: "2026-10-08", stat: "median", seconds: 279},
+        {day: "2026-10-09", stat: "median", seconds: 276},
+        {day: "2026-10-12", stat: "median", seconds: 174},
+        {day: "2026-10-13", stat: "median", seconds: 170},
+        {day: "2026-10-14", stat: "median", seconds: 168},
+        {day: "2026-10-15", stat: "median", seconds: 172},
+        {day: "2026-10-16", stat: "median", seconds: 169},
+        {day: "2026-10-05", stat: "p95", seconds: 358},
+        {day: "2026-10-06", stat: "p95", seconds: 369},
+        {day: "2026-10-07", stat: "p95", seconds: 362},
+        {day: "2026-10-08", stat: "p95", seconds: 371},
+        {day: "2026-10-09", stat: "p95", seconds: 365},
+        {day: "2026-10-12", stat: "p95", seconds: 232},
+        {day: "2026-10-13", stat: "p95", seconds: 224},
+        {day: "2026-10-14", stat: "p95", seconds: 221},
+        {day: "2026-10-15", stat: "p95", seconds: 228},
+        {day: "2026-10-16", stat: "p95", seconds: 225},
+      ],
+      {
+        x: "day",
+        y: "seconds",
+        stroke: "stat",
+        z: (d) => d.stat + (d.day.startsWith("2026-10-0") ? "-before" : "-after"),
+        strokeWidth: 2,
+        marker: "circle",
+      },
+    ),
+    Plot.ruleY([0]),
+  ],
+}
+</pre>
+          </lf-chart>
+          <figcaption>
+            Daily median and p95 build duration across ten working days on the Linux
+            workspace pipeline.
+          </figcaption>
+        </figure>
+      </section>
+
+      <section id="ed-guidelines">
+        <h2>Rules for tuning a build cache</h2>
+        <lf-draft id="ed-rules">
+          <pre>
+Before raising a cache quota:
+
+- **Measure transfer time alongside hit rate.** A high hit rate hides a regression whenever restore plus upload takes longer than the compile time the cache saves.
+- **Keep read-only dependencies out of branch caches.** Lockfile-keyed artifacts change slowly and belong on `main`; branch output grows quickly and should stay bounded.
+- **Cap size by break-even seconds, not provider limits.** Once an extra gigabyte takes longer to move than to rebuild, evict it early.</pre>
+        </lf-draft>
+      </section>
+    </main>
+  </body>
+</html>

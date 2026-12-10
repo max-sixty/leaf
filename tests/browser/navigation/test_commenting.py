@@ -508,7 +508,7 @@ def test_submit_shortcuts_activate_the_controls_that_promise_the_action(browser,
         "value", "Save through the visible control.  \nKeep the second line."
     )
     expect(editor).to_have_attribute(
-        "aria-keyshortcuts", "Meta+Enter Control+Enter Escape"
+        "aria-keyshortcuts", "Meta+s Control+s Meta+Enter Control+Enter Escape"
     )
     with sending(page, "the draft shortcut"):
         page.keyboard.press("ControlOrMeta+Enter")
@@ -548,7 +548,7 @@ def test_touch_return_keeps_newlines_until_the_user_taps_submit(browser, serve):
     editor.type("Second paragraph")
     expect(editor).to_have_js_property("value", "First paragraph\n\nSecond paragraph")
     expect(editor).to_have_attribute(
-        "aria-keyshortcuts", "Meta+Enter Control+Enter Escape"
+        "aria-keyshortcuts", "Meta+s Control+s Meta+Enter Control+Enter Escape"
     )
     with sending(page, "the touch draft"):
         draft_control(page, "save", "plan").click()

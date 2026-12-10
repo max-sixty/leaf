@@ -19,9 +19,10 @@
    (readings/off-flow.js), and a modifier alone is half a press. Tab types nothing, so it goes on
    from what they read. A select's letters let go, since
    they choose an option the user can't see. */
+import { documentRuntime } from "../../base/effect-runtime.js";
 import { dispatchKey } from "../../dom/keyboard/dispatch.js";
 import { MODIFIER_KEYS } from "../../dom/control-selectors.js";
-import { quickShortcuts } from "../../dom/keyboard/bindings.js";
+import { quickShortcutsAtom } from "../../dom/keyboard/bindings.js";
 import { claimsEsc } from "../../dom/keyboard/scopes.js";
 import {
   controlNavigationKeys,
@@ -152,8 +153,8 @@ export function mountKeyboard({
     press(ev);
     if (ev.key.length !== 1 && !ev.defaultPrevented && !ev.isComposing) run(ev, true);
   });
-  document.addEventListener("lf-keyboard-preference", () => {
-    if (!quickShortcuts()) disarm();
+  documentRuntime.registry.subscribe(quickShortcutsAtom, (on) => {
+    if (!on) disarm();
   });
   // Focus entering a box, or a control that claims Escape, disarms the sequence — a
   // digit typed in a box is text, and a chip left blooming would promise a cancel the

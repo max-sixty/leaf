@@ -540,18 +540,15 @@ export function retains(
 
 // ---------- the page root ----------
 
-type Page = {
-  readonly tree: ReturnType<typeof mountTree>;
-  nodes: readonly SourceNode[];
-};
-let page: Page | null = null;
+let pageTree: ReturnType<typeof mountTree> | null = null;
 const EMPTY_SOURCE: readonly SourceNode[] = sealed([]);
 export const pageSourceAtom = Atom.make<readonly SourceNode[]>(EMPTY_SOURCE).pipe(
   Atom.keepAlive,
 );
 
 /** The current page's live `SourceNode[]` tree (one-shot read). */
-export const currentPageSource = (): readonly SourceNode[] => page?.nodes ?? [];
+export const currentPageSource = (): readonly SourceNode[] =>
+  documentRuntime.registry.get(pageSourceAtom);
 
 /** The current page's live `SourceNode[]` tree, read reactively through `get`. */
 export const readPageSource = (get: AtomRead): readonly SourceNode[] =>
@@ -561,8 +558,7 @@ export const readPageSource = (get: AtomRead): readonly SourceNode[] =>
 export function mountPage(nodes: readonly SourceNode[]) {
   setSourceIndex(PAGE_OUTPUT_SCOPE, indexSourceById(nodes));
   documentRuntime.registry.set(pageSourceAtom, nodes);
-  const tree = mountTree(document.body, nodes, () => reloadAt(new URL(location.href)));
-  page = { tree, nodes };
+  pageTree = mountTree(document.body, nodes, () => reloadAt(new URL(location.href)));
 }
 
 /** The tree a revision to `nextNodes` draws, and whether drawing it keeps an element the
@@ -570,8 +566,8 @@ export function mountPage(nodes: readonly SourceNode[]) {
  *  markup inside one whose source node is unchanged; `reviseSource` keeps a prior key
  *  only beneath kept ancestors. */
 export function planRevision(nextNodes: readonly SourceNode[], roots: Roots) {
-  if (!page) throw new Error("leaf: the page's root stands nowhere");
-  const nodes = reviseSource(page.nodes, nextNodes, roots);
+  if (!pageTree) throw new Error("leaf: the page's root stands nowhere");
+  const nodes = reviseSource(currentPageSource(), nextNodes, roots);
   const kept = new Set<SourceElement>();
   const keys = new Set<unknown>();
   const visit = (list: readonly SourceNode[]) => {
@@ -600,15 +596,14 @@ export function planRevision(nextNodes: readonly SourceNode[], roots: Roots) {
 /** Draw a planned revision's tree on the live page and resolve once Effect UI commits
  *  and `document:revision` presents. */
 export async function revisePage(nodes: readonly SourceNode[]) {
-  if (!page) throw new Error("leaf: the page's root stands nowhere");
-  const current = page;
+  if (!pageTree) throw new Error("leaf: the page's root stands nowhere");
+  const tree = pageTree;
   const region = attachApplicationPresentation("document:revision");
   try {
     const ticket = region.present();
-    current.nodes = nodes;
     setSourceIndex(PAGE_OUTPUT_SCOPE, indexSourceById(nodes));
     documentRuntime.registry.set(pageSourceAtom, nodes);
-    current.tree.revise(nodes);
+    tree.revise(nodes);
     await afterDraw(() => {});
     ticket.resolve(undefined);
     await ticket.ready;

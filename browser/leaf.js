@@ -486,7 +486,7 @@ async function boot() {
       items.buildBulkAnswers();
       repaint();
     }
-    await settlePageInterface();
+    settlePageInterface();
     landFragment();
     // Comments name the shown document, not the private history still loading. Its
     // widgets and words are now settled; prepare the anchor-dependent chrome before

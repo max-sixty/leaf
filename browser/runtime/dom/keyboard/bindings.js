@@ -147,10 +147,12 @@
    as well (state/semantic-state.js, `documentChangesAtom`); one that reads other state
    of the document is followed at the next press or frame, and its writer can ask for
    that frame at once by calling `paintKeys`, or saying `lf-commands` (scopes.js). */
+import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../../base/effect-runtime.js";
 import { coarsePointer } from "../../base/pointer.js";
 import { documentHoldsKeysAtom } from "../focus-targets.js";
 import { runtimeAtoms } from "../../state/context.js";
-import { eventInvalidation, readAtom,               } from "../../base/state-atom.js";
+import { readAtom,               } from "../../base/state-atom.js";
 
 
 
@@ -347,24 +349,20 @@ export const routedCommand = (route                                 ) =>
   route?.[ROUTED_COMMAND] ?? null;
 // A preference removes character-only routes, including Shift variants, without
 // withdrawing their commands or native activation. Declaration checks stay unfiltered.
-// Backed by the user store (`window.lfStorage.userStore`) and invalidated when changed.
+// Backed by the user store (`window.lfStorage.userStore`).
 const QUICK_KEY = "lf-quick-keyboard-shortcuts";
-let quickPreference                 = null;
-const readQuickPreference = ()          => {
-  if (quickPreference === null)
-    quickPreference = window.lfStorage.userStore.get(QUICK_KEY) !== "false";
-  return quickPreference;
-};
-const preferenceMoves = eventInvalidation(document, "lf-keyboard-preference");
-export const quickShortcuts = (get           = readAtom) => {
-  get(preferenceMoves);
-  return readQuickPreference();
-};
+const quickShortcutsWritable = Atom.writable(
+  () => window.lfStorage.userStore.get(QUICK_KEY) !== "false",
+  (ctx, on         ) => {
+    window.lfStorage.userStore.set(QUICK_KEY, String(on));
+    ctx.setSelf(on);
+  },
+).pipe(Atom.keepAlive);
+export const quickShortcutsAtom                     = quickShortcutsWritable;
+export const quickShortcuts = (get           = readAtom) => get(quickShortcutsAtom);
 export const setQuickShortcuts = (on         ) => {
-  if (readQuickPreference() === on) return;
-  quickPreference = on;
-  window.lfStorage.userStore.set(QUICK_KEY, String(on));
-  document.dispatchEvent(new CustomEvent("lf-keyboard-preference"));
+  if (documentRuntime.registry.get(quickShortcutsAtom) === on) return;
+  documentRuntime.registry.set(quickShortcutsWritable, on);
 };
 export const isCharacterBinding = (binding        ) => {
   const { key, mods } = parsed(binding);

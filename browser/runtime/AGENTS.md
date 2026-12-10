@@ -83,20 +83,18 @@ refused send's words. It never changes where a workflow stands, even as time pas
 apart from that `awaits` until the server's reading arrives, and on a refusal the
 browser returns to the server's state.
 
-A value only one component reads and writes lives in that component's `model`, drawn
-under a key that changes when the value should reset, as the menu's head keeps the line
-counts it first measured (`MenuStatus`, `panel/menu-view.ts`). A value of Leaf's own
-that several components read, or a presenter or another caller outside them, is read
-through a selector of the state or, where none covers it, held in a state atom
-(`base/state-atom.js`), and a value derived from those is computed where it is read. A
-reader of such a value takes `get`, and a reading made once passes it `readAtom`, so a
-reader has one name for both. Code that
-changes such a value publishes the state or sets the atom and calls no renderer. Code
-that needs the DOM a change leads to waits on the presentation promises
-`state/semantic-state.js` gives, and decides no renderer's order. A fact the browser
-holds, such as the selection or a field's caret, is kept in no atom: a reading asks the
-DOM for it after reading its invalidation through `get` (`base/state-atom.js`,
-"Invalidations"), so a press reads it as it stands.
+A value only one component reads and writes lives in that component's `model`, keyed so
+it resets when its owner changes, as the menu's head keeps the line counts it first
+measured (`MenuStatus`, `panel/menu-view.ts`). Shared runtime state lives in an Effect
+Atom or derived atom (`Atom.map`, `Atom.family`), read inside the component or atom
+that uses it rather than sampled imperatively outside a tree. Code that changes shared
+state publishes the state or updates the atom and calls no renderer. A gesture that
+moves or measures the user after the update commits returns a post-commit `HtmlCommand`
+(`focus`, `scrollIntoView`, `measure`) rather than waiting on a presentation promise.
+Older imperative sites that still read through `readAtom` or wait on presentation
+promises are tracked for retirement in `../../notes/effect-ui-transition.md`. A fact
+the browser holds, such as the selection or a field's caret, stays in the DOM rather
+than in an atom.
 
 Focus, scroll position, selection, open disclosures, a drag and layout stay out of the
 log and live on their DOM node, so code that replaces a node carries them to its
@@ -149,12 +147,11 @@ Python, rather than combining the readiness stamps itself.
 
 ## Working on the runtime
 
-An Effect UI view draws a change a microtask after the call that asked for it, so code
-that reads what a draw leaves waits on that draw's promise (`readings/effect-root.ts`).
-A view's owner reads state through selections (`selectPart`) that return exactly what the
-view draws and passes their answers as props, so the view draws again only when an
-answer changes; a Mount that runs a writer which reads state runs it again from a
-subscription to what the writer reads.
+Effect UI commits a state change on a microtask. A component subscribes directly to the
+atoms or narrow derived selections it renders, and any post-commit DOM work (focus,
+scrolling, measurement) runs from an `HtmlCommand` or a `Mount` on the element that
+owns it (`../../notes/effect-ui-transition.md` lists older callers still waiting on
+`afterDraw` or presentation promises).
 
 A runtime or bundled widget module is TypeScript (`../../build/AGENTS.md` says how one
 is compiled and served). Checks:

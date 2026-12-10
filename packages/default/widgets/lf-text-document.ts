@@ -103,8 +103,6 @@ import {
   viewsOf,
   widgetProps,
   type DrawnKeys,
-  type SourceElement,
-  type SourceNode,
 } from "/runtime/effect-widget.js";
 import {
   setRenderedChildren,
@@ -133,8 +131,11 @@ import {
 } from "/runtime/lib/markdown.js";
 import { MAX_EDIT_LENGTH } from "/runtime/lib/text-alignment.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
-import { syntaxLanguageNames } from "/runtime/lib/syntax-languages.js";
-import { ensureSyntaxLanguage, syntax } from "/runtime/lib/syntax-tokens.js";
+import {
+  ensureSyntaxLanguage,
+  sourceCodeLanguage,
+  syntax,
+} from "/runtime/lib/syntax-tokens.js";
 import { textWidth } from "/runtime/lib/text-width.js";
 import { WALK } from "/runtime/lib/widget-events.js";
 import { diffArrays } from "/vendor/array-diff.esm.js";
@@ -1016,44 +1017,6 @@ type DrawnValue = typeof Drawn.Type;
 
 const TabKey = Schema.Literals(["preview", "source"]);
 type TabKey = typeof TabKey.Type;
-
-const LANGUAGE_CLASS = /(?:^|\s)language-(\S+)/;
-const classLanguage = (cls: string | undefined): string | null | undefined => {
-  const name = cls?.match(LANGUAGE_CLASS)?.[1];
-  if (!name) return undefined;
-  return Object.hasOwn(syntaxLanguageNames, name) ? syntaxLanguageNames[name] : null;
-};
-
-const preLanguageCache = new WeakMap<SourceElement, string | null | undefined>();
-function preCodeLanguage(pre: SourceElement): string | null | undefined {
-  if (preLanguageCache.has(pre)) return preLanguageCache.get(pre);
-  let found: string | null | undefined;
-  if (pre.markup !== undefined) {
-    const scratch = document.createElement("pre");
-    scratch.innerHTML = pre.markup;
-    found = classLanguage(
-      scratch.querySelector(":scope > code")?.getAttribute("class") ?? undefined,
-    );
-  } else {
-    const code = pre.children.find(
-      (node): node is SourceElement => typeof node !== "string" && node.tag === "code",
-    );
-    found = classLanguage(code?.attrs.class);
-  }
-  preLanguageCache.set(pre, found);
-  return found;
-}
-
-function sourceCodeLanguage(
-  attrs: Readonly<Record<string, string>> | undefined,
-  children: readonly SourceNode[] | undefined,
-): string | null | undefined {
-  const pre = children?.find(
-    (node): node is SourceElement => typeof node !== "string" && node.tag === "pre",
-  );
-  const fromPre = pre ? preCodeLanguage(pre) : undefined;
-  return fromPre === undefined ? classLanguage(attrs?.class) : fromPre;
-}
 
 export const TextDocumentMessage = UiSchema.TaggedEnum({
   Drew: { value: Schema.NullOr(Value) },

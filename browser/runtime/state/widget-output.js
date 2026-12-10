@@ -114,14 +114,19 @@ export function readWidgetOutput(
 
 
 
-const widgetMetaTable = new Map                    ();
+const widgetMetaAtoms = Atom.family((_tag        ) =>
+  Atom.make                        (undefined).pipe(Atom.keepAlive),
+);
+
+export const widgetMetaAtom = (tag        )                                    =>
+  widgetMetaAtoms(tag);
 
 export const registerWidgetMeta = (tag        , meta            )       => {
-  widgetMetaTable.set(tag, Object.freeze({ ...meta }));
+  documentRuntime.registry.set(widgetMetaAtoms(tag), Object.freeze({ ...meta }));
 };
 
 export const widgetMeta = (tag        )                         =>
-  widgetMetaTable.get(tag);
+  documentRuntime.registry.get(widgetMetaAtoms(tag));
 
 // Canonical SourceElement index per scope as stable `Atom.family` atoms (`page` and
 // each active thread message) so adding or retiring one message never invalidates

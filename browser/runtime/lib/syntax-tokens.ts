@@ -19,15 +19,59 @@ import { syntaxLanguageNames, syntaxLanguages } from "./syntax-languages.js";
 // `language_advice`), unless it is `math`, a formula's LaTeX, which readings/formulas.js
 // typesets.
 const LANGUAGE_CLASS = /(?:^|\s)language-(\S+)/;
-const classLanguage = (element: Element | null): string | null | undefined => {
-  const name = element?.getAttribute("class")?.match(LANGUAGE_CLASS)?.[1];
+const classLanguageOf = (cls: string | null | undefined): string | null | undefined => {
+  const name = cls?.match(LANGUAGE_CLASS)?.[1];
   if (!name) return undefined;
   return Object.hasOwn(syntaxLanguageNames, name) ? syntaxLanguageNames[name] : null;
 };
 /** @param block a `<code>`, or a widget whose body is a `<pre>` */
 export const codeLanguage = (block: Element) => {
-  const named = classLanguage(block.querySelector(":scope > pre > code"));
-  return named === undefined ? classLanguage(block) : named;
+  const named = classLanguageOf(
+    block.querySelector(":scope > pre > code")?.getAttribute("class"),
+  );
+  return named === undefined ? classLanguageOf(block.getAttribute("class")) : named;
+};
+
+type SourceCodeElement = Readonly<{
+  tag: string;
+  attrs: Readonly<Record<string, string>>;
+  markup?: string | undefined;
+  children: readonly (string | SourceCodeElement)[];
+}>;
+
+const preLanguageCache = new WeakMap<SourceCodeElement, string | null | undefined>();
+const preCodeLanguage = (pre: SourceCodeElement): string | null | undefined => {
+  if (preLanguageCache.has(pre)) return preLanguageCache.get(pre);
+  let found: string | null | undefined;
+  if (pre.markup !== undefined) {
+    const scratch = document.createElement("pre");
+    scratch.innerHTML = pre.markup;
+    found = classLanguageOf(
+      scratch.querySelector(":scope > code")?.getAttribute("class"),
+    );
+  } else {
+    const code = pre.children.find(
+      (node): node is SourceCodeElement =>
+        typeof node !== "string" && node.tag === "code",
+    );
+    found = classLanguageOf(code?.attrs.class);
+  }
+  preLanguageCache.set(pre, found);
+  return found;
+};
+
+/** Language declared on a widget's `<pre><code>` or host `class` in `Source` data:
+ *  canonical grammar name, `null` for an unknown language, or `undefined` when none is
+ *  declared (matching `codeLanguage`). */
+export const sourceCodeLanguage = (
+  attrs: Readonly<Record<string, string>> | undefined,
+  children: readonly (string | SourceCodeElement)[] | undefined,
+): string | null | undefined => {
+  const pre = children?.find(
+    (node): node is SourceCodeElement => typeof node !== "string" && node.tag === "pre",
+  );
+  const fromPre = pre ? preCodeLanguage(pre) : undefined;
+  return fromPre === undefined ? classLanguageOf(attrs?.class) : fromPre;
 };
 
 // Ordinary code and Pierre's diffs share one Shiki engine and theme. Colors

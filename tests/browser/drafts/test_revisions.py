@@ -573,27 +573,24 @@ def test_a_mechanical_revision_failure_leaves_accepted_publication_ready(
     def hold_later_readings(route):
         later_readings.append(route)
 
-    # The interface event can precede the editor's paint. Hold its preparation until
-    # that editor exists so the mechanical caret failure is installed before landing.
+    # The interface event can precede the editor's paint. Observe until that editor
+    # exists so the mechanical caret failure is installed before landing.
     page.evaluate(
-        """() => document.addEventListener('lf-page-interface', event => {
-          event.detail.present(new Promise(resolve => {
-            const install = () => {
-              const editor = document.querySelector('#draft-root leaf-text');
-              if (!editor) return false;
-              editor.setSelectionRange = () => {
-                window.__mechanicalCaretFailure = true;
-                throw new Error('mechanical caret fixture failed');
-              };
-              resolve();
-              return true;
+        """() => document.addEventListener('lf-page-interface', () => {
+          const install = () => {
+            const editor = document.querySelector('#draft-root leaf-text');
+            if (!editor) return false;
+            editor.setSelectionRange = () => {
+              window.__mechanicalCaretFailure = true;
+              throw new Error('mechanical caret fixture failed');
             };
-            if (install()) return;
-            const observer = new MutationObserver(() => {
-              if (install()) observer.disconnect();
-            });
-            observer.observe(document.body, { childList: true, subtree: true });
-          }));
+            return true;
+          };
+          if (install()) return;
+          const observer = new MutationObserver(() => {
+            if (install()) observer.disconnect();
+          });
+          observer.observe(document.body, { childList: true, subtree: true });
         }, { once: true })"""
     )
     before_reading = page.locator("body").get_attribute("data-lf-reading")

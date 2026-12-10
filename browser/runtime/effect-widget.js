@@ -40,10 +40,7 @@ import {
 } from "./dom/keyboard/scopes.js";
 import { registerContribution } from "./features/contributions.js";
 
-import {
-  invalidateMetaVersion,
-  PresentationHost,
-} from "./readings/widget-primitives.js";
+import { PresentationHost } from "./readings/widget-primitives.js";
 import { listenEvents, strictRef } from "./lib/effect-helpers.js";
 import { reportFailure } from "./lib/failure.js";
 import { layoutChanged } from "./lib/widget-events.js";
@@ -631,7 +628,6 @@ export function defineWidget
 
  (tag        , component   , options                = {})    {
   registerWidgetMeta(tag, options);
-  invalidateMetaVersion(tag);
   if (Object.keys(registry).length > 0 && !Object.hasOwn(registry, tag)) {
     const error = new Error(
       `leaf: defineWidget("${tag}") called for a tag absent from registry.json`,

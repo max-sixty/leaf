@@ -238,7 +238,7 @@ export function createStateApplication({
         // region for this epoch, and thread widgets joining the document reopen the
         // ones they change. Waiting for that proof is what replaces naming the renderers
         // and the order they run in.
-        if (installed) await settlePageInterface();
+        if (installed) settlePageInterface();
         await whenDocumentPresented();
         // Version-owned mechanical landing follows proof and reports its own failures;
         // it cannot turn accepted truth into a refusal or strand proved receipts.

@@ -97,10 +97,6 @@ on the open shared-systems and thread-surface decisions.
   `LazySeatedBox` to Leaf's allowed service union instead of erasing
   `Component.Requirements<C>`. _Keep:_ declared host attributes, lazy loading,
   `HoldPresentation`, and `WidgetOutput`.
-- **Code and math islands (`CodeBlock` Mount)** (`readings/authored-tree.ts`,
-  `records/leaf-root.ts`): replace `Redressed` and the global `dressed` callback covering
-  `<pre>` and `code.language-math` with one `CodeBlock` Mount. _Keep:_ syntax highlighting
-  and math typesetting across live revisions without rewriting unchanged blocks.
 - **Move developer previews onto public `DevTools.layer()`**
   (`dev/leaf_dev/commands/_preview_devtools.mjs`, `readings/effect-root.ts`
   `attachedDevToolsLog`): replace custom preview logging with public `DevTools.layer()`,

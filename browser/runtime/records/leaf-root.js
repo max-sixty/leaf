@@ -18,7 +18,6 @@ import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 
 import {
-  dressed,
   freshKey,
   indexSourceById,
   mountTree,
@@ -29,7 +28,6 @@ import {
 
 } from "../readings/authored-tree.js";
 import { afterDraw } from "../readings/effect-root.js";
-import { dressCode } from "../readings/code-dressing.js";
 import {
   attachApplicationPresentation,
   presentDocument,
@@ -564,7 +562,6 @@ export function mountPage(nodes                       ) {
   setSourceIndex(PAGE_OUTPUT_SCOPE, indexSourceById(nodes));
   documentRuntime.registry.set(pageSourceAtom, nodes);
   const tree = mountTree(document.body, nodes, () => reloadAt(new URL(location.href)));
-  dressed((element) => void dressCode(element));
   page = { tree, nodes };
 }
 

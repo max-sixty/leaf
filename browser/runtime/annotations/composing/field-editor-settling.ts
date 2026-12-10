@@ -12,9 +12,11 @@ import { LEAF, placedMarkdownTokens } from "../../lib/markdown.js";
 import {
   blankLines,
   carriedLine,
+  crowdsAbove,
   firstMark,
   isCode,
   item,
+  touchesAbove,
   type FieldReading,
   type LineParts,
 } from "./field-editor-reading.js";
@@ -58,7 +60,11 @@ export function createFieldSettling(
         return [];
       const made = escapedWhere(
         state,
-        state.changes({ from: at, insert: doc.sliceString(at, end) }),
+        state.changes({
+          from: broken.from,
+          to: at,
+          insert: state.sliceDoc(broken.from, at) + doc.sliceString(at, end),
+        }),
         start,
         put,
         (read) =>
@@ -71,21 +77,6 @@ export function createFieldSettling(
         return made.escape === null ? [] : [{ from: made.escape, insert: "\\" }];
     }
     if (state.sliceDoc(markers, line.to).trim() || !/\S/.test(put)) return [];
-    const blocks = (source: string) =>
-      placedMarkdownTokens(source, false).filter(({ token }) => token.block);
-    const leaves = (placed: ReturnType<typeof blocks>) =>
-      placed.filter(({ token }) => LEAF.test(token.type));
-    // Only the outermost block opening on a line carries its gap (`markdown.ts`,
-    // `blank_lines`); inner openers on the same line (such as a list's item) always
-    // record 0.
-    const touchesLine = (
-      placed: ReturnType<typeof blocks>,
-      lineFrom: number,
-      lineTo: number,
-    ) =>
-      placed
-        .find(({ from }) => from >= lineFrom && from <= lineTo)
-        ?.token.attrGet("data-lf-gap") === "0";
     const wasBlank =
       broken === undefined &&
       ((bare && !containers.some(item)) ||
@@ -93,8 +84,7 @@ export function createFieldSettling(
           state.doc,
           placedMarkdownTokens(state.doc.toString(), false),
         )(line.number));
-    const placedDoc = broken ? [] : blocks(doc.toString());
-    const read = leaves(placedDoc);
+    const placedDoc = broken ? [] : placedMarkdownTokens(doc.toString(), false);
     // On a blank line inside code they are the code's while it holds them, as indented
     // code doesn't once they stand left of its indent, and what follows them still parts
     // from them. Otherwise a block above reaching into them, as a paragraph they continue,
@@ -103,15 +93,13 @@ export function createFieldSettling(
     // block from them reaching past their last line or touching the block below.
     const above =
       broken !== undefined ||
-      read.some(
-        ({ from, to, token }) =>
-          from < line.from &&
-          to > at &&
-          !(block && isCode(block.token) && isCode(token)),
-      ) ||
-      (wasBlank &&
-        line.number > 1 &&
-        touchesLine(placedDoc, line.from, doc.lineAt(at).to));
+      crowdsAbove(
+        placedDoc,
+        doc.lineAt(at),
+        at,
+        wasBlank,
+        Boolean(block && isCode(block.token)),
+      );
     // A paste that opens a block ends the preceding paragraph. Its break's
     // backslash would become visible at that paragraph's end.
     const slash =
@@ -125,15 +113,21 @@ export function createFieldSettling(
     const past = apart.mapPos(end, 1);
     const startOfLine = apart.mapPos(line.from, -1);
     const endOfPasteLine = parted.lineAt(past).to;
-    const afterBlocks = above ? blocks(parted.toString()) : placedDoc;
+    const afterBlocks = above
+      ? placedMarkdownTokens(parted.toString(), false)
+      : placedDoc;
     const nextLineNumber = parted.lineAt(past).number + 1;
     const nextLine =
       wasBlank && nextLineNumber <= parted.lines ? parted.line(nextLineNumber) : null;
     const below =
-      leaves(afterBlocks).some(
-        ({ from, to }) => startOfLine <= from && from < past && to > endOfPasteLine + 1,
+      afterBlocks.some(
+        ({ token, from, to }) =>
+          LEAF.test(token.type) &&
+          startOfLine <= from &&
+          from < past &&
+          to > endOfPasteLine + 1,
       ) ||
-      (nextLine !== null && touchesLine(afterBlocks, nextLine.from, nextLine.to));
+      (nextLine !== null && touchesAbove(afterBlocks, nextLine.from, nextLine.to));
     if (below) changes.push({ from: end, insert: begin.replace(/[ \t]+$/, "") });
     return changes;
   }

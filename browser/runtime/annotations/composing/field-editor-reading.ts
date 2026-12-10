@@ -276,6 +276,34 @@ export function blankLines(doc: Text, placed: PlacedTokens) {
   };
 }
 
+// Whether the outermost block opening on [lineFrom, lineTo] in `placed` renders
+// touching the block above (`data-lf-gap="0"`). Inner openers on the same line (such
+// as a list's item) always record 0 (`lib/markdown.js`, `blank_lines`).
+export const touchesAbove = (placed: PlacedTokens, lineFrom: number, lineTo: number) =>
+  placed
+    .find(({ token, from }) => token.block && from >= lineFrom && from <= lineTo)
+    ?.token.attrGet("data-lf-gap") === "0";
+
+// Whether a block starting at `at` on `line` in a file reading `placed` needs a blank
+// line above it: either a leaf block above reaches into `at` (except keeping code in
+// code when `inCode`), or when `checkTouch` is set its outermost opener renders
+// touching the block above (`data-lf-gap="0"`).
+export const crowdsAbove = (
+  placed: PlacedTokens,
+  line: Line,
+  at: number,
+  checkTouch: boolean = true,
+  inCode: boolean = false,
+) =>
+  placed.some(
+    ({ token, from, to }) =>
+      LEAF.test(token.type) &&
+      from < line.from &&
+      to > at &&
+      !(inCode && isCode(token)),
+  ) ||
+  (checkTouch && line.number > 1 && touchesAbove(placed, line.from, line.to));
+
 export const container = (c: Placement): c is ContainerPlacement =>
   isBlockPlacement(c, "blockquote_open") || isBlockPlacement(c, "list_item_open");
 export const item = (c: Placement | undefined): c is ItemPlacement =>
@@ -488,14 +516,52 @@ export function createFieldReading({
   }
 
   // The hard break ending the line above `line`, from its backslash, or the spaces
-  // that make one, into `line`.
-  const hardBreakBefore = (state: EditorState, line: Line) =>
-    state
+  // that make one, into `line`. In a file reading, an empty mid-document line below a
+  // line ending in two spaces also counts as a pending hard break when putting a word
+  // on `line` parses those spaces as a hard break ending that paragraph. Rejects a line
+  // whose word would merge into the block below or crowd a non-sibling block below, so
+  // authored trailing spaces above a blank gap stay parted.
+  function hardBreakBefore(state: EditorState, line: Line) {
+    const active = state
       .field(reading)
       .placed.find(
         ({ token, from, to }) =>
           token.type === "hardbreak" && from < line.from && to >= line.from,
       );
+    if (
+      active ||
+      state.facet(message) ||
+      line.number <= 1 ||
+      line.number >= state.doc.lines ||
+      !/^[ \t>]*$/.test(line.text) ||
+      !state.doc.line(line.number - 1).text.endsWith("  ")
+    )
+      return active;
+    const probed = placedMarkdownTokens(
+      `${state.doc.sliceString(0, line.to)}x${state.doc.sliceString(line.to)}`,
+      false,
+    );
+    const found = probed.find(
+      ({ token, from, to }) =>
+        token.type === "hardbreak" && from < line.from && to >= line.from,
+    );
+    if (!found) return undefined;
+    const para = probed.find(
+      ({ token, from, to }) =>
+        token.type === "paragraph_open" && from <= found.from && to > line.to,
+    );
+    if (!para || para.to > line.to + 2) return undefined;
+    const next = state.doc.line(line.number + 1);
+    if (
+      touchesAbove(probed, next.from + 1, next.to + 1) &&
+      !probed.some(
+        ({ token, from, to }) =>
+          LIST.test(token.type) && from <= found.from && to > next.from + 1,
+      )
+    )
+      return undefined;
+    return found;
+  }
 
   // The code block, fenced or indented, that the line holding `at` stands in, as the
   // preview reads the draft, and which of its fence's lines that line is, or null where

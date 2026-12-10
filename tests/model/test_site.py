@@ -32,9 +32,9 @@ from journeys.test_site import ROOT
 
 
 def test_the_readme_draws_its_images_from_the_pinned_assets():
-    """GitHub renders the README with no build to fetch into, so its images are raw
-    URLs into max-sixty/leaf-assets. Each names the pinned revision, which `publish`
-    moves them to, and a file that revision holds."""
+    """GitHub renders the README with no build to fetch into, so its screenshots and
+    recordings are raw URLs into max-sixty/leaf-assets. Each names the pinned revision,
+    which `publish` moves them to, and a file that revision holds."""
     repository, revision = specification()
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     images = re.findall(

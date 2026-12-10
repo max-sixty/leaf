@@ -3055,3 +3055,37 @@ test("a file's formula holds its dollars as the markers round its words", async 
     "$`",
   );
 });
+
+test("non-enclosing highlights reveal syntax while enclosing highlights and pointer drags hold it collapsed", async () => {
+  assert.equal(await loadMarkdown(), true);
+  const source =
+    "See [March 2026](https://example.com/1m-context-ga) and `/clear`.\n\n- Alpha\n- Beta";
+  const linkStart = source.indexOf("[March");
+  const itemStart = source.indexOf("- Alpha");
+  const field = await draftField(source, 0, false);
+
+  const marks = () =>
+    previewInfo(field.view.state)
+      .ranges.filter((r) => /\blf-md-mark\b/.test(r.cls))
+      .map((r) => source.slice(r.from, r.to));
+
+  // Adjacent highlight ending right before `[` does not reveal the unselected link.
+  field.view.dispatch({ selection: { anchor: 0, head: linkStart } });
+  assert.deepEqual(marks(), []);
+  // Keyboard selection straddling `[` reveals the link's syntax before Backspace.
+  field.view.dispatch({ selection: { anchor: 0, head: linkStart + 6 } });
+  assert.deepEqual(marks(), ["[", "](https://example.com/1m-context-ga)"]);
+  // Partial selection of `- ` reveals the list marker rather than treating it as enclosed.
+  field.view.dispatch({ selection: { anchor: itemStart, head: itemStart + 1 } });
+  assert.deepEqual(marks(), ["- "]);
+  // Enclosing selection (Cmd+A) collapses link, inline code, and list markers.
+  field.view.dispatch({ selection: { anchor: 0, head: source.length } });
+  assert.deepEqual(marks(), []);
+  // Pointer drag starting from collapsed prose keeps syntax collapsed while straddling.
+  field.view.dispatch({ selection: { anchor: 0 } });
+  field.view.dispatch({
+    selection: { anchor: 0, head: linkStart + 6 },
+    userEvent: "select.pointer",
+  });
+  assert.deepEqual(marks(), []);
+});

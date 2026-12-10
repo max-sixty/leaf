@@ -8,12 +8,14 @@
  * message's disabled checkbox, a rule as the rule, a table as its grid, an entity as
  * the character it names, a picture as the picture, drawn after its source while the
  * caret is in it, and a link that leaves the page with the mark the page draws after
- * one (base/links.js). The syntax that produces each (backticks, asterisks,
- * brackets, hashes, list markers, a rule's dashes, a table's `|`s and delimiter row, an
- * escape's or a break's backslash, an entity's name, a picture's source) is hidden
- * unless the selection touches the construct, a table's while the selection is in the
- * table; the spaces that lead a line, and those round a cell's words, which the message
- * drops, stay hidden. A link's reference definition stays as typed (`DRAWN` in
+ * one (base/links.js). The syntax that produces each (backticks, asterisks, brackets,
+ * hashes, list markers, a rule's dashes, a table's `|`s and delimiter row, an escape's
+ * or a break's backslash, an entity's name, a picture's source) is hidden unless a
+ * caret touches the construct or a non-enclosing selection overlaps it; mouse drags
+ * hold the current preview until mouseup so dragging across prose does not reflow. A
+ * table's syntax shows while the caret or a non-enclosing selection is in the table;
+ * the spaces that lead a line, and those round a cell's words, which the message drops,
+ * stay hidden. A link's reference definition stays as typed (`DRAWN` in
  * field-editor-preview.js lists what is drawn). List markers reveal their source only inside the marker: the
  * caret after its trailing space is ready to type content, so even an empty new item
  * already shows its bullet or number. The user can move back into the marker to edit every source

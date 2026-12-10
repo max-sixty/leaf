@@ -14,6 +14,7 @@ from render_harness import (
     open_latest,
     open_page,
     panel_field,
+    press_draft_control,
     refuse,
     reported_browser_errors,
     resized,
@@ -161,7 +162,7 @@ def test_foreign_edits_replay_in_order_under_a_live_draft(browser, serve):
     expect(editor).to_have_js_property("value", "Local unsent words.")
 
     page.route("**/api/state*", refuse)
-    page.keyboard.press("Escape")
+    press_draft_control(page, "cancel", "draft-ops")
     ticked(page)
     expect(draft.locator(".lf-draft-body")).to_have_text("Foreign committed words.")
     expect(page.locator("body")).to_have_attribute("data-lf-applied", "3")

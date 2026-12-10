@@ -2384,7 +2384,7 @@ def test_clicking_a_diff_line_keeps_diff_keys_and_tab_order(browser, serve):
     )
     alpha_file = page.locator('#patch .lf-diff-file[data-lf-path="alpha.py"]')
     beta_file = page.locator('#patch .lf-diff-file[data-lf-path="beta.py"]')
-    # Narrow lines do not overflow horizontally, so the scrollport lends no Tab stop.
+    # Narrow lines do not overflow horizontally, so the scrollport is not a Tab stop.
     assert (
         alpha_file.locator("code.lf-text-scroller").evaluate(
             "el => el.scrollWidth <= el.clientWidth && !el.hasAttribute('tabindex')"

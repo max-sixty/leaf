@@ -316,8 +316,8 @@ def test_a_wheel_or_a_press_on_words_gives_a_pane_the_reading_keys_and_the_walk(
     for where a walk starts. Focus on the body read as standing in the page would have
     `j` scroll a page a workspace keeps still and `m` walk from the page's top.
 
-    Each body holds a control, so neither is a tab stop a click would focus (dom/reach.js),
-    which would answer through focus and leave the body's route unread. The rail holds
+    Each body holds a control and wears no tabindex, so neither is a tab stop a click
+    would focus, which would answer through focus and leave the body's route unread. The rail holds
     the most to scroll, so a pane chosen for the user would be the rail and not the
     detail pane the wheel names."""
     rail = "#rail > :not(header, footer)"
@@ -662,8 +662,8 @@ def test_a_let_go_never_lands_in_a_closed_fold(browser, serve):
 
 
 def test_a_pane_bodys_ring_is_drawn_whole_against_the_workspace_edges(browser, serve):
-    """A pane body with nothing in it to Tab to is a stop of its own (dom/reach.js), and the
-    layer's ring stands outside the box it names. Panes stand flush with the scrollport
+    """An overflowing pane body with nothing in it to Tab to is a native keyboard stop
+    (Chrome 132+ / Firefox), and the layer's ring stands outside the box it names. Panes stand flush with the scrollport
     of the workspace body that holds them, so that ring lost its right and bottom sides
     to the scrollport's edge and ran over the pane's header rule at the top."""
     page = open_page(browser, serve(READING_REGIONS_PAGE))

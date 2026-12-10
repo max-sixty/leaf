@@ -99,9 +99,9 @@ const hasSelectionIn = (body             ) => {
   const sel = getSelection();
   return Boolean(
     sel &&
-      !sel.isCollapsed &&
-      sel.rangeCount &&
-      (body.contains(sel.anchorNode) || body.contains(sel.focusNode)),
+    !sel.isCollapsed &&
+    sel.rangeCount &&
+    (body.contains(sel.anchorNode) || body.contains(sel.focusNode)),
   );
 };
 
@@ -847,7 +847,10 @@ export const Draft = Html.component({
                 action: key === "save" && failed ? "retry" : action,
               })
                 .ref(Mark.at(key))
-                .prop("lfPreview", key === "edit" && available ? editPreview : undefined)
+                .prop(
+                  "lfPreview",
+                  key === "edit" && available ? editPreview : undefined,
+                )
                 .attr("data-lf-draft-action", key)
                 .attr("hidden", (key === "edit" ? editing : !editing) ? "" : undefined)
                 .attr(

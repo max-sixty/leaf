@@ -189,7 +189,6 @@ export type CommandEntry = {
   route: CommandRoute | null;
 };
 
-
 // How a key is spelled, in one column. The line said "esc" where the overlay said "Esc"
 // for the same binding, and lf-options declared one pair of arrows twice, as "↑ / ↓" and
 // "↑ ↓" — which is what a spelling kept per surface costs.

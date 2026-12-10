@@ -4554,9 +4554,10 @@ def test_the_register_is_the_only_way_a_key_enters_the_runtime():
     the page's listeners on the document and the window; and a listener on the window
     for a row that waits, which a second, in capture, moves behind the window's other
     listeners as each key arrives; all of them use the same register.
-    The aim latch is not a binding at all: holding ⌥ arms nothing and answers no
-    press, it paints what
-    a click would take, and its keyup half has no place in a table of presses. The sample
+    The passive modifier observer (lib/keys.js, watchModifier — shared by aim and
+    lf-draft) is not a binding at all: holding ⌥ or ⌘ claims no command and answers no
+    press, it paints what a modified click would take, and its keyup half has no place
+    in a table of presses. The sample
     bootstrap's listener enters its browsing context on trusted input without answering a
     key; the same listener handles pointer input. base/document-inputs.js records inputs
     from the document's first script. base/field-keys.js stops a field's keys at the field
@@ -4587,7 +4588,7 @@ def test_the_register_is_the_only_way_a_key_enters_the_runtime():
         by_file[name] = by_file.get(name, 0) + 1
     assert by_file == {
         "controller.js": 4,
-        "aim.js": 1,
+        "keys.js": 1,
         "bootstrap.js": 1,
         "document-inputs.js": 1,
         "focus.js": 2,

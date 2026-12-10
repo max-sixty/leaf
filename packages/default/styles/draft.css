@@ -189,6 +189,8 @@ lf-draft > pre {
      the same corner (integration.css, `.lf-code-copy`, at z-index 1) and stands after
      the toolbar in the tree, so the draft's own marks take the corner's presses. */
   .lf-draft-tools {
+    /* A mark bar holds 20px `.lf-mark-action` faces inside a 1px hairline (`controls.css`). */
+    --lf-draft-bar: 22px;
     grid-area: 1 / 1;
     align-self: start;
     justify-self: end;
@@ -197,12 +199,12 @@ lf-draft > pre {
     top: calc(var(--lf-top) + var(--lf-head-inset));
     z-index: 2;
     /* Centred on the 1px top border, `--lf-clear` inside the right inner edge; negative
-       block margins sum with the toolbar's height (`--lf-mark-size + 2px`) to zero so
-       row 1 never grows, even on an empty draft. */
+       block margins sum with `--lf-draft-bar` to zero so row 1 never grows, even on an
+       empty draft. */
     margin-block-start: calc(
-      -1 * var(--lf-draft-pad-block) - 1.5px - var(--lf-mark-size) / 2
+      -1 * var(--lf-draft-pad-block) - 0.5px - var(--lf-draft-bar) / 2
     );
-    margin-block-end: calc(var(--lf-draft-pad-block) - 0.5px - var(--lf-mark-size) / 2);
+    margin-block-end: calc(var(--lf-draft-pad-block) + 0.5px - var(--lf-draft-bar) / 2);
     margin-inline-end: calc(var(--lf-clear) - var(--lf-draft-inset));
     opacity: 0;
     transition: opacity var(--lf-motion-disclosure);
@@ -214,11 +216,11 @@ lf-draft > pre {
     --lf-top-start: 0px;
   }
   [data-lf-reading-role="pane"] > lf-draft .lf-draft-tools {
-    margin-block-start: calc(var(--lf-clear) - var(--lf-pane-inset));
+    margin-block-start: calc(var(--lf-clear) - var(--lf-draft-pad-block));
     margin-block-end: calc(
-      var(--lf-pane-inset) - var(--lf-clear) - var(--lf-mark-size) - 2px
+      var(--lf-draft-pad-block) - var(--lf-clear) - var(--lf-draft-bar)
     );
-    margin-inline-end: calc(var(--lf-clear) - var(--lf-pane-inset));
+    margin-inline-end: calc(var(--lf-clear) - var(--lf-draft-inset));
   }
   .lf-draft-status {
     align-self: center;

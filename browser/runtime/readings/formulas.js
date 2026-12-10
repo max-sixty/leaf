@@ -15,7 +15,8 @@
    is drawn where the formula is (passage-geometry.js, `rangeOf`). The shadow root also keeps
    Temml's rules for `<math>` off any MathML the page writes itself.
 
-   Temml loads only on a page that shows a formula. Its sheet stands in each formula's
+   Temml loads on a page that shows a formula, or once a field's editor holds one
+   (annotations/composing/field-editor-preview.js). Its sheet stands in each formula's
    root, but its font face in the document, where Chromium reads a face from, beside the
    rules that keep a formula's `<code>`, which wears `data-lf-formula`, and a display
    formula's `<pre>` from drawing code's face round it, in lf-base as a dependency's
@@ -62,13 +63,17 @@ code[${PAINT}="display"] > * {
   display: block;
 }`;
 
-let temmlReady
+let loadedTemml
 
 
+         = null;
+let temmlReady                              ;
 
+/** Whether Temml has loaded and `formulaElement` can typeset synchronously. */
+export const formulasReady = () => loadedTemml !== null;
 
-             ;
-const temml = () =>
+/** Load Temml once if not already loaded, reporting a load failure to the page log. */
+export const loadFormulas = () =>
   (temmlReady ??= import("/vendor/temml.esm.js").then(
     ({ default: renderer, styles }) => {
       const sheet = new CSSStyleSheet();
@@ -79,9 +84,42 @@ const temml = () =>
       const page = new CSSStyleSheet();
       page.replaceSync(inBaseLayer([...faces, WRAPPING].join("\n")));
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, page];
-      return { renderer, sheet };
+      loadedTemml = { renderer, sheet };
+      return true;
+    },
+    (err) => {
+      reportPageError(err, "Temml failed to load, so formulas show their LaTeX");
+      return false;
     },
   ));
+
+/** Typeset `latex` into a shadow-hosted `<span>` using the loaded Temml bundle.
+ * Returns `null` before Temml has loaded or when Temml refuses the source. */
+export function formulaElement(
+  latex        ,
+  display         ,
+  onError                         ,
+)                         {
+  if (!loadedTemml) return null;
+  const { renderer, sheet } = loadedTemml;
+  // Temml renders into an element, which a shadow root isn't.
+  const into = document.createElement("span");
+  try {
+    renderer.render(latex, into, {
+      displayMode: display,
+      wrap: "tex",
+      throwOnError: true,
+    });
+  } catch (err) {
+    onError?.(err);
+    return null;
+  }
+  const host = document.createElement("span");
+  const stage = host.attachShadow({ mode: "open" });
+  stage.adoptedStyleSheets = [sheet];
+  stage.append(...into.childNodes);
+  return host;
+}
 
 // The source each host was typeset from. A formula is current while its host is all
 // it holds, holds that source still, and was set in the mode its place asks for: a live
@@ -116,42 +154,25 @@ export async function typesetFormulas(root                                      
     (code) => !current(code) && !code.matches(`${DATA_BODY} > code`),
   );
   if (!formulas.length) return;
-  let loaded;
-  try {
-    loaded = await temml();
-  } catch (err) {
-    reportPageError(err, "Temml failed to load, so formulas show their LaTeX");
-    return;
-  }
-  const { renderer, sheet } = loaded;
+  if (!(await loadFormulas())) return;
   for (const code of formulas) {
     if (current(code)) continue;
     const display = displayed(code);
-    // Temml renders into an element, which a shadow root isn't.
-    const into = document.createElement("span");
-    try {
-      renderer.render(code.textContent, into, {
-        displayMode: display,
-        wrap: "tex",
-        throwOnError: true,
-      });
-    } catch (err) {
+    const host = formulaElement(code.textContent, display, (err) => {
       // A refusal of the source is the author's to fix, and its message, which quotes
       // the source, is the whole of what they need.
       reportPageError(
         err instanceof Error && err.name === "ParseError" ? err.message.trim() : err,
         "A formula failed to typeset",
       );
+    });
+    if (!host) {
       if (code.hasAttribute(PAINT)) {
         code.replaceChildren(...words(code));
         keeps(code, PAINT, null);
       }
       continue;
     }
-    const host = document.createElement("span");
-    const stage = host.attachShadow({ mode: "open" });
-    stage.adoptedStyleSheets = [sheet];
-    stage.append(...into.childNodes);
     host.append(...words(code));
     code.replaceChildren(host);
     typeset.set(host, host.textContent);

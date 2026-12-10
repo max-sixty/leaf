@@ -2,9 +2,9 @@
  * file-mode soft-break joints for a field's editor.
  *
  * The draft is read by the renderer that will send it (`field-editor-reading.js`), so
- * the preview styles the exact constructs, links, tables, quotes, list items, and code
- * blocks the message or body draws, revealing each construct's syntax by `reveals`
- * (holding current decorations while a mouse drag is in progress).
+ * the preview styles the exact constructs, links, formulas, tables, quotes, list items,
+ * and code blocks the message or body draws, revealing each construct's syntax by
+ * `reveals` (holding current decorations while a mouse drag is in progress).
  *
  * Rejected: a class on each line for quotes and list items, which CodeMirror merges so
  * every level of a nested quote drew one rule at one inset and a code block's frame
@@ -13,6 +13,11 @@
  * ranked `BlockWrapper` box instead.
  */
 import { indentColumns } from "../../readings/code-lines.js";
+import {
+  formulaElement,
+  formulasReady,
+  loadFormulas,
+} from "../../readings/formulas.js";
 import { opensElsewhere } from "../../base/links.js";
 import { isBlockPlacement } from "../../lib/markdown.js";
 import { isCanonicalMediaUrl, scopedMediaUrl } from "../../records/media.js";
@@ -274,11 +279,65 @@ export function createFieldPreview(
     }
   }
 
+  // A typeset formula (readings/formulas.js): inline ($`…`$) or display (```math),
+  // drawn as the page's Temml MathML while the caret is away so opening the field
+  // moves no word or line. Clicking or arrowing into its range reveals its raw LaTeX.
+  class Formula extends WidgetType {
+    declare latex: string;
+    declare display: boolean;
+
+    constructor(latex: string, display: boolean) {
+      super();
+      this.latex = latex;
+      this.display = display;
+    }
+    eq(other: Formula) {
+      return other.latex === this.latex && other.display === this.display;
+    }
+    toDOM() {
+      const host = formulaElement(this.latex, this.display);
+      if (!host) throw new Error("leaf: validated formula did not typeset");
+      if (this.display) {
+        const block = document.createElement("div");
+        block.className = "lf-md-formula-block";
+        block.append(host);
+        return block;
+      }
+      host.className = "lf-md-formula";
+      return host;
+    }
+    ignoreEvent() {
+      return false;
+    }
+  }
+  const validFormulas = new Map<string, boolean>();
+  const isInlineFormula = (token: Placement["token"]) =>
+    token.type === "code_inline" &&
+    String(token.attrGet("class") ?? "")
+      .split(/\s+/)
+      .includes("language-math");
+  const isDisplayFormula = (token: Placement["token"]) =>
+    token.type === "fence" && token.info.trim().split(/\s+/)[0] === "math";
+
   // The draft's decorations, and the boxes its quotes and list items stand in.
   function decorate(state: EditorState, placed: PlacedTokens) {
     const out: Range<Decoration>[] = [];
+    const blocks: Range<Decoration>[] = [];
     const runs: Range<Decoration>[] = [];
     const boxes: Range<BlockWrapper>[] = [];
+    let needsFormulas = false;
+    const readyFormula = (latex: string, display: boolean) => {
+      if (!formulasReady()) {
+        needsFormulas = true;
+        return false;
+      }
+      const key = `${display}\n${latex}`;
+      const cached = validFormulas.get(key);
+      if (cached !== undefined) return cached;
+      const ok = formulaElement(latex, display) !== null;
+      validFormulas.set(key, ok);
+      return ok;
+    };
     // The lines whose leading
     // spaces the message drops, by the level of the block they lead, the blocks whose
     // lines draw their own leading spaces (code, by its reading, and a rule), the
@@ -348,6 +407,20 @@ export function createFieldPreview(
         token.type === "code_inline" ? shownSpan(state, placement) : content;
       if (words) {
         if (words[0] > words[1]) continue;
+        if (
+          isInlineFormula(token) &&
+          !reveals(state, from, to) &&
+          readyFormula(token.content, false)
+        ) {
+          const target = state.doc.sliceString(from, to).includes("\n") ? blocks : out;
+          target.push(
+            Decoration.replace({ widget: new Formula(token.content, false) }).range(
+              from,
+              to,
+            ),
+          );
+          continue;
+        }
         const inline = INLINE[token.type];
         if (inline) add(from, to, inline);
         else if (
@@ -413,6 +486,19 @@ export function createFieldPreview(
         add(marks, rule.to, reveals(state, rule.from, rule.to) ? dim : unseen);
       } else if (isCode(token)) {
         whole.push([from, to]);
+        if (
+          isDisplayFormula(token) &&
+          !reveals(state, from, end) &&
+          readyFormula(token.content, true)
+        ) {
+          blocks.push(
+            Decoration.replace({
+              widget: new Formula(token.content, true),
+              block: true,
+            }).range(from, end),
+          );
+          continue;
+        }
         // Each line of code keeps the indent the parser's reading of it keeps; the rest,
         // a list item's indent after its containers' markers or an indented block's
         // four spaces, the rendered code drops. The code's reading ends each line it
@@ -692,8 +778,10 @@ export function createFieldPreview(
         eachLine(state.doc, from, to, (each) => out.push(oneRow.range(each.from)));
     return {
       decorations: Decoration.set(out, true),
+      blocks: Decoration.set(blocks, true),
       runs: Decoration.set(runs, true),
       boxes: BlockWrapper.set(boxes, true),
+      needsFormulas,
     };
   }
 
@@ -764,9 +852,18 @@ export function createFieldPreview(
   // settles them via `settlePointer`. A run of markers holds its markers, even one with
   // the same range, and a tab is as wide as the message draws it (eight columns).
   const settlePointer = StateEffect.define<null>();
-  const settleOnMouseUp = ViewPlugin.define(
+  const formulasLoaded = StateEffect.define<null>();
+  const previewPlugin = ViewPlugin.define(
     (view) => {
       let release: AbortController | null = null;
+      const ensureFormulas = (current: EditorView) => {
+        if (!current.state.field(livePreview).needsFormulas) return;
+        void loadFormulas().then((ok) => {
+          if (ok && current.state.field(livePreview).needsFormulas)
+            current.dispatch({ effects: formulasLoaded.of(null) });
+        });
+      };
+      ensureFormulas(view);
       return {
         listen() {
           release?.abort();
@@ -779,6 +876,9 @@ export function createFieldPreview(
             },
             { once: true, signal: release.signal },
           );
+        },
+        update(update) {
+          ensureFormulas(update.view);
         },
         destroy() {
           release?.abort();
@@ -798,19 +898,25 @@ export function createFieldPreview(
     update: (drawn, tr) =>
       tr.state.field(reading) === tr.startState.field(reading) &&
       tr.state.facet(message) === tr.startState.facet(message) &&
-      !tr.effects.some((effect) => effect.is(settlePointer)) &&
+      !tr.effects.some(
+        (effect) => effect.is(settlePointer) || effect.is(formulasLoaded),
+      ) &&
       (tr.state.selection.eq(tr.startState.selection) ||
         (tr.isUserEvent("select.pointer") && !tr.state.selection.main.empty))
         ? drawn
         : decorate(tr.state, tr.state.field(reading).placed),
-    // Provided as view functions, as the ViewPlugin's were, so they never shape
-    // CodeMirror's height map (a direct set left a replaced picture's line one text line tall).
+    // Inline decorations are provided as view functions, as a ViewPlugin's are, so they
+    // never shape CodeMirror's height map (a direct set would leave a replaced picture's
+    // line one text line tall). A display formula, and an inline one that crosses a line
+    // break, replace whole lines, which CodeMirror takes only from a set provided
+    // directly (`blocks`).
     provide: (field) => [
       EditorView.decorations.of((view) => view.state.field(field).decorations),
+      EditorView.decorations.from(field, (value) => value.blocks),
       EditorView.outerDecorations.of((view) => view.state.field(field).runs),
       EditorView.blockWrappers.of((view) => view.state.field(field).boxes),
       EditorState.tabSize.of(8),
-      settleOnMouseUp,
+      previewPlugin,
     ],
   });
 

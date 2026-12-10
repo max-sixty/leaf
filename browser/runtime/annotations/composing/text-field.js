@@ -6,16 +6,17 @@
  * link as a link, a heading in bold, a quote and a list item at the message's insets at
  * every level, an item under the message's own marker, a task item's box as the
  * message's disabled checkbox, a rule as the rule, a table as its grid, an entity as
- * the character it names, a picture as the picture, drawn after its source while the
+ * the character it names, an inline or display formula as Temml MathML
+ * (readings/formulas.js), a picture as the picture, drawn after its source while the
  * caret is in it, and a link that leaves the page with the mark the page draws after
  * one (base/links.js). The syntax that produces each (backticks, asterisks, brackets,
  * hashes, list markers, a rule's dashes, a table's `|`s and delimiter row, an escape's
- * or a break's backslash, an entity's name, a picture's source) is hidden unless a
- * caret touches the construct or a non-enclosing selection overlaps it; mouse drags
- * hold the current preview until mouseup so dragging across prose does not reflow. A
- * table's syntax shows while the caret or a non-enclosing selection is in the table;
- * the spaces that lead a line, and those round a cell's words, which the message drops,
- * stay hidden. A link's reference definition stays as typed (`DRAWN` in
+ * or a break's backslash, an entity's name, a formula's LaTeX, a picture's source) is
+ * hidden unless a caret touches the construct or a non-enclosing selection overlaps it;
+ * mouse drags hold the current preview until mouseup so dragging across prose does not
+ * reflow. A table's syntax shows while the caret or a non-enclosing selection is in the
+ * table; the spaces that lead a line, and those round a cell's words, which the message
+ * drops, stay hidden. A link's reference definition stays as typed (`DRAWN` in
  * field-editor-preview.js lists what is drawn). List markers reveal their source only inside the marker: the
  * caret after its trailing space is ready to type content, so even an empty new item
  * already shows its bullet or number. The user can move back into the marker to edit every source
@@ -333,8 +334,17 @@ sheet.replaceSync(`
     border-end-start-radius: var(--lf-r); border-end-end-radius: var(--lf-r); }
   /* A picture fits the field as media fits its container on the page, centred on its
      line (base.css), and the mark after a link that leaves the page is the page's
-     own (surfaces.css). */
+     own (surfaces.css). A display formula matches the body's typeset \`<pre>\`
+     (readings/formulas.js, code-face.css) so opening a draft holding a math fence
+     moves nothing. */
   .lf-md-picture { max-width: 100%; height: auto; vertical-align: middle; }
+  .lf-md-formula-block { display: block; border: 1px solid transparent;
+    padding: var(--lf-code-line) var(--lf-pre-inset)
+      calc(var(--lf-code-line) - var(--lf-text-scroll-clearance));
+    white-space: normal; overflow: auto hidden; contain: inline-size; }
+  .lf-md-formula-block::after { content: ""; float: inline-start; inline-size: 100%;
+    block-size: var(--lf-text-scroll-clearance); }
+  .lf-md-formula-block > * { display: block; }
   /* A table is a grid around its rows (field-editor-preview.js, \`decorate\`), each row a line
      taking the grid's columns and each cell one of its items, so a column is as wide as
      its widest cell and the table only as wide as its columns, set and ruled as the

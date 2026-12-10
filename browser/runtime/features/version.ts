@@ -541,13 +541,12 @@ export function showComparison(base: ComparisonBase) {
   // on a different row. One presentation says both, so the picker never passes through
   // an unlit state it is about to leave.
   setDiff(false, null, base);
-  const fail = () =>
+  const clearComparison = () =>
     Effect.sync(() => {
       const current = comparisonState.peek();
       if (current.pendingBase !== null)
         comparisonState.set(Object.freeze({ ...current, pendingBase: null }));
       leavePageMode("comparison");
-      raiseError(`Couldn't load ${base.name}`);
     });
   comparisonHandle.run(
     Effect.scoped(
@@ -583,8 +582,12 @@ export function showComparison(base: ComparisonBase) {
         }),
       ),
       Effect.asVoid,
-      Effect.catch(fail),
-      Effect.catchDefect(fail),
+      Effect.catch(() =>
+        clearComparison().pipe(
+          Effect.andThen(Effect.sync(() => raiseError(`Couldn't load ${base.name}`))),
+        ),
+      ),
+      Effect.tapDefect(() => clearComparison()),
     ),
   );
 }

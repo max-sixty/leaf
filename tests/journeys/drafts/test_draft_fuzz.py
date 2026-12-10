@@ -62,23 +62,26 @@ GESTURES = [
 PASTES = ["a\nb", "p\n\nq", "word\n---", "one two"]
 
 # Each letter of each word the draft's box draws, as the letter, where it ends in the
-# draft's source, its left and top from the draft's corner, and whether it stands on the
-# line the caret is on, which shows its markup as typed: the saved draft's letters,
-# placed in the source as a click on them is (`markdownSourceOffset`), or the open
-# field's past the markup it hides, placed by its editor. A letter's end has one place
-# in the source, where a word's start can stand before or after the markup that opens
-# it, and the two views may split a word into nodes at different places, as the field
-# does at an escape. The field's scroll is its own, read beside them.
+# draft's source, its left and top from the draft's corner, and whether the read leaves
+# it aside: on the line the caret is on, which shows its markup as typed, or below a
+# picture whose source the caret is in, which the field draws as a row before the
+# picture (`field-editor-preview.ts`) where the saved draft has none: the saved draft's
+# letters, placed in the source as a click on them is (`markdownSourceOffset`), or the
+# open field's past the markup it hides, placed by its editor. A letter's end has one
+# place in the source, where a word's start can stand before or after the markup that
+# opens it, and the two views may split a word into nodes at different places, as the
+# field does at an escape. The field's scroll is its own, read beside them, and so is
+# whether the caret `reveals` a picture's source.
 DRAWN_LETTERS = """async (draft) => {
   const { markdownSourceOffset } = await import('/runtime/lib/markdown.js');
   const { textUnits } = await import('/runtime/lib/text-alignment.js');
   const box = draft.getBoundingClientRect();
   const editor = draft.querySelector('leaf-text');
-  let root, source;
+  let root, source, view;
   if (editor) {
     root = window.marginEditorRoots.get(editor);
     const { EditorView } = await import('/vendor/codemirror.esm.js');
-    const view = EditorView.findFromDOM(root.querySelector('.cm-editor'));
+    view = EditorView.findFromDOM(root.querySelector('.cm-editor'));
     source = (node, at) => view.posAtDOM(node, at);
   } else {
     root = draft.querySelector('.lf-draft-body');
@@ -88,6 +91,14 @@ DRAWN_LETTERS = """async (draft) => {
   const selection = editor && (root.getSelection?.() ?? document.getSelection());
   const focus = selection?.focusNode;
   const caretLine = focus && (focus.nodeType === 1 ? focus : focus.parentElement).closest('.cm-line');
+  // A picture drawn in place of its source stands where the source starts; one drawn
+  // after its revealed source stands where it ends.
+  const reveals = [...(caretLine?.querySelectorAll('.lf-md-picture') ?? [])].some(
+    picture => {
+      const at = view.posAtDOM(picture);
+      return view.state.doc.sliceString(at, at + 2) !== '![';
+    });
+  const below = reveals ? caretLine.getBoundingClientRect().bottom : Infinity;
   const letters = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node; (node = walker.nextNode()); ) {
@@ -104,11 +115,11 @@ DRAWN_LETTERS = """async (draft) => {
         const r = range.getBoundingClientRect();
         if (!r.width) continue;
         letters.push([letter, source(node, at), Math.round(r.left - box.left),
-          Math.round(r.top - box.top), onCaret]);
+          Math.round(r.top - box.top), onCaret || r.top >= below]);
       }
     }
   }
-  return {letters, scroll: editor?.scrollTop ?? 0};
+  return {letters, scroll: editor?.scrollTop ?? 0, reveals};
 }"""
 
 # A point on a character the open field draws, picked by `pick` in [0, 1), so a press
@@ -170,21 +181,21 @@ def moved_letters(drawn, reopened_end, reopened_start):
     """Each letter the saved draft drew that the open field moves more than a pixel, or
     draws nowhere: matched by where it ends in the source. Combines two caret reads
     (end and start of draft) so every line of a multi-line draft is measured while the
-    caret stands elsewhere; only a letter on the caret's line in both reads (a single-
-    line draft) skips position comparison."""
+    caret stands elsewhere; only a letter both reads leave aside (`DRAWN_LETTERS`), as
+    in a single-line draft, skips position comparison."""
     end_map = {
-        at: (letter, left, top, on_caret, reopened_end["scroll"])
-        for letter, at, left, top, on_caret in reopened_end["letters"]
+        at: (letter, left, top, aside, reopened_end["scroll"])
+        for letter, at, left, top, aside in reopened_end["letters"]
     }
     start_map = {
-        at: (letter, left, top, on_caret, reopened_start["scroll"])
-        for letter, at, left, top, on_caret in reopened_start["letters"]
+        at: (letter, left, top, aside, reopened_start["scroll"])
+        for letter, at, left, top, aside in reopened_start["letters"]
     }
     moved = []
     for letter, at, x, y, _ in drawn["letters"]:
         cand_end = end_map.get(at)
         cand_start = start_map.get(at)
-        # Prefer whichever read had the caret on a different line.
+        # Prefer whichever read doesn't leave the letter aside.
         match = (
             cand_end
             if cand_end and not cand_end[3]
@@ -195,9 +206,9 @@ def moved_letters(drawn, reopened_end, reopened_start):
         if match is None or match[0] != letter:
             moved.append((letter, at, [x, y], "missing"))
             continue
-        _, left, top, on_caret, scroll = match
+        _, left, top, aside, scroll = match
         top += scroll
-        if not on_caret and (abs(left - x) > 1 or abs(top - y) > 1):
+        if not aside and (abs(left - x) > 1 or abs(top - y) > 1):
             moved.append((letter, at, [x, y], [left, top]))
     return moved
 
@@ -442,7 +453,7 @@ def play(page, serve, rng, draft_id, source, pasted, label):
         f"saved {json.dumps(saved)}, reopened {json.dumps(reopened_value)}",
     )
     reopened_end = draft.evaluate(DRAWN_LETTERS)
-    opened_boxes = draft.evaluate(DRAFT_BOXES)
+    opened_end_boxes = draft.evaluate(DRAFT_BOXES)
     allowed = heading_scroll(saved, page.context.browser.browser_type.name)
     check(
         reopened_end["scroll"] <= allowed,
@@ -454,11 +465,26 @@ def play(page, serve, rng, draft_id, source, pasted, label):
     editor.evaluate("f => f.setSelectionRange(0, 0)")
     rendered(page)
     reopened_start = draft.evaluate(DRAWN_LETTERS)
+    opened_start_boxes = draft.evaluate(DRAFT_BOXES)
     moved = moved_letters(drawn, reopened_end, reopened_start)
     check(
         not moved,
         "opening moved words",
         f"saved {json.dumps(saved)}, moved {moved}",
+    )
+    # The boxes compare from a read whose caret reveals no picture's source, which adds
+    # a row; where both reads' do, as in a draft of one picture, the field stands that
+    # row taller, and only the boxes compare, none of which starts after the last line.
+    reopened, opened_boxes = next(
+        (
+            read
+            for read in (
+                (reopened_end, opened_end_boxes),
+                (reopened_start, opened_start_boxes),
+            )
+            if not read[0]["reveals"]
+        ),
+        (reopened_end, opened_end_boxes),
     )
     # Empty drafts, trailing blank lines, or empty block-marker lines (`#`, `>`, `-`, `1.`)
     # collapse in saved HTML while the editor keeps a line for the caret.
@@ -471,8 +497,8 @@ def play(page, serve, rng, draft_id, source, pasted, label):
     box_diffs = draft_box_parity_diffs(
         saved_boxes,
         opened_boxes,
-        scroll=reopened_end["scroll"],
-        check_height=not trailing_empty,
+        scroll=reopened["scroll"],
+        check_height=not trailing_empty and not reopened["reveals"],
     )
     check(
         not box_diffs,

@@ -2100,11 +2100,9 @@ def test_a_drag_holds_the_draft_preview_until_release(browser, serve):
     reflow under the pointer, then settle on mouseup: a straddling drag reveals
     the partial link, and triple-clicking an expanded link collapses it."""
     paragraph = (
-        'I\'d been "guesstimating" when to manually compact since the olden times of '
-        "2025, especially once context windows became much longer in "
+        "Context windows became much longer in "
         "[March 2026](https://claude.com/resources/articles/1m-context-ga) — should I "
-        "compact when switching task? Should I run `/clear`? Did the cut mean the work "
-        "labs did to extend context windows and train models at those lengths was a waste?"
+        "compact when switching task?"
     )
     link_start = paragraph.index("[March")
     link_end = paragraph.index("ga)") + 3
@@ -2116,6 +2114,7 @@ def test_a_drag_holds_the_draft_preview_until_release(browser, serve):
                 f'<h1>Draft</h1><lf-draft id="essay"><pre>{html.escape(paragraph)}</pre></lf-draft>',
             )
         ),
+        init_script=MARGIN_EDITOR_ROOTS,
     )
     resized(page, 1280, 800)
     body = page.locator("#essay .lf-draft-body")
@@ -2127,28 +2126,36 @@ def test_a_drag_holds_the_draft_preview_until_release(browser, serve):
     page.mouse.click(*longer)
     editor = page.locator("#essay leaf-text")
     expect(editor).to_be_focused()
-    base_height = editor.bounding_box()["height"]
 
-    # Dragging into the middle of the link holds the preview collapsed until release,
-    # then reveals the straddled link's syntax on mouseup without losing the selection.
+    def syntax_marks():
+        return editor.evaluate(
+            "el => [...window.marginEditorRoots.get(el).querySelectorAll('.lf-md-mark')]"
+            ".map(mark => mark.textContent)"
+        )
+
+    assert syntax_marks() == []
+
+    # Dragging into the middle of the link holds its syntax hidden until release,
+    # then reveals it on mouseup without losing the selection.
     hold_selection(page, longer, march, frame_the_press=True)
-    held = editor.evaluate(
-        "el => ({ start: el.selectionStart, end: el.selectionEnd, height: el.getBoundingClientRect().height })"
-    )
-    assert link_start < held["end"] < link_end, held
-    assert held["height"] == pytest.approx(base_height, abs=0.5), held
+    held = editor.evaluate("el => [el.selectionStart, el.selectionEnd]")
+    assert link_start < held[1] < link_end, held
+    assert syntax_marks() == []
     page.mouse.up()
     rendered(page)
-    settled = editor.evaluate(
-        "el => ({ start: el.selectionStart, end: el.selectionEnd, height: el.getBoundingClientRect().height })"
-    )
-    assert settled["height"] > base_height + 10, settled
-    assert (settled["start"], settled["end"]) == (held["start"], held["end"])
+    assert syntax_marks() == [
+        "[",
+        "](https://claude.com/resources/articles/1m-context-ga)",
+    ]
+    assert editor.evaluate("el => [el.selectionStart, el.selectionEnd]") == held
 
     # Triple-clicking on an expanded link collapses it on click 3 mouseup.
     page.mouse.click(*march)
     rendered(page)
-    assert editor.bounding_box()["height"] > base_height + 10
+    assert syntax_marks() == [
+        "[",
+        "](https://claude.com/resources/articles/1m-context-ga)",
+    ]
     page.mouse.click(*march, click_count=3)
     rendered(page)
-    assert editor.bounding_box()["height"] == pytest.approx(base_height, abs=0.5)
+    assert syntax_marks() == []

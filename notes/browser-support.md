@@ -1306,11 +1306,11 @@ sibling's subtree. Previously, unkeyed frame-edge trims in `rendered.css`,
 written as `:first-child` and `:last-child` and the two sibling rules taken out. The
 first is Firefox's to change. The eyebrow rules (`reading.css`) now end at an `hgroup`
 or a heading's place in it, and the frame-edge trims (`rendered.css`, `options.css`,
-`board.css`, `playground/defaults.css`) now use `:first-child` and `:last-child` outside
-outlets, quiet-word hosts, and individual widget selectors (keeping `:nth-*(… of …)` out
-of `:is()` parents and off `[data-lf-rendered]` so Stylo's ancestor Bloom filter
-fast-rejects them on `main` and inside page-wrapping widgets); rewriting
-`.lf-inspection-body :is(h2, h3) + *` (`chrome.css`) remains open (#5194).
+`board.css`) now use `:first-child` and `:last-child` outside outlets, quiet-word hosts,
+and individual widget selectors (keeping `:nth-*(… of …)` out of `:is()` parents and
+off `[data-lf-rendered]` so Stylo's ancestor Bloom filter fast-rejects them on `main`
+and inside page-wrapping widgets); rewriting `.lf-inspection-body :is(h2, h3) + *`
+(`chrome.css`) remains open (#5194).
 
 To recheck, build a `pre` of 97,000 `div` rows in runs of 128 with
 `content-visibility: auto`, each row numbered by a `::before` counter, let it paint,

@@ -236,8 +236,7 @@ leaf-text.lf-fab-input,
  * `lf-new` during the synchronous fold before `MutationObserver` removes `.lf-quiet`)
  * skip generated chrome placed before or after authored blocks; widgets that mix
  * generated chrome directly beside authored blocks without an outlet (`lf-option` in
- * `options.css`, `lf-card` in `board.css`, `.lf-playground-detail` in
- * `playground/defaults.css`) declare the same trim on their own selector.
+ * `options.css`, `lf-card` in `board.css`) declare the same trim on their own selector.
  *
  * Each parent selector stands as its own comma branch rather than inside `:is(...) >`
  * and avoids `[data-lf-rendered] >`: Gecko's Stylo engine skips its ancestor Bloom

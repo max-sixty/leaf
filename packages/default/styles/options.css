@@ -106,7 +106,6 @@ lf-option > .lf-option-words {
       1 of :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
     ) {
     margin-block-start: 0;
-    --lf-frame-start: 1;
   }
   lf-option
     > :where(
@@ -115,7 +114,6 @@ lf-option > .lf-option-words {
       1 of :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
     ) {
     margin-block-end: 0;
-    --lf-frame-end: 1;
   }
 }
 /* Card dressing belongs to the titled form: a padded box framing the author's blocks

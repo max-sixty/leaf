@@ -1083,18 +1083,21 @@ def test_a_first_obligation_starts_at_the_pages_content_edge_even_in_a_live_samp
 
 
 def test_a_frame_trims_its_edge_blocks_and_skips_widget_chrome(browser, serve):
-    """A plain author frame trims its first and last child, while widgets that mix
-    generated chrome beside authored children (`lf-card` with leading grip and trailing
-    Move controls, `lf-option` with `dl.lf-facts` and nested wrappers, and `lf-old` /
-    `lf-new` with prepended `.lf-quiet`) skip that chrome and propagate edge trims."""
+    """A plain author frame trims its first and last child and propagates that trim
+    through bare wrappers, while widgets that mix generated chrome beside authored
+    children (`lf-card` with leading grip and trailing Move controls, `lf-option` with
+    `dl.lf-facts`, and quiet-word hosts such as `lf-old` / `lf-new`) skip that chrome.
+    In Chromium, `[data-lf-quiet]` covers `lf-old` / `lf-new` here; the synchronous
+    `lf-old` / `lf-new` branches are guarded by
+    `test_a_decided_change_folds_away_rather_than_vanishing[firefox_browser]`."""
     page = open_page(
         browser,
         serve(
             leaf_page(
                 "Frame edges",
                 """<div id="frame" style="padding: 24px; border: 1px solid; --lf-block-frame: 1">
-  <p id="first">The first block.</p>
-  <p id="last">The last block.</p>
+  <section><p id="first">The first block.</p></section>
+  <section><p id="last">The last block.</p></section>
 </div>
 <lf-board id="board">
   <lf-column id="col-a" label="Open">
@@ -1107,10 +1110,6 @@ def test_a_frame_trims_its_edge_blocks_and_skips_widget_chrome(browser, serve):
   <lf-option id="facts-card" label="With facts">
     <dl class="lf-facts" id="opt-facts"><dt id="opt-dt">Latency</dt><dd>12 ms</dd><dt id="opt-dt2">Cost</dt><dd>Low</dd></dl>
     <p>Summary.</p>
-  </lf-option>
-  <lf-option id="facts-nested" label="Nested">
-    <section><p id="opt-nested-first">Nested lead.</p></section>
-    <section><p id="opt-nested-last">Nested tail.</p></section>
   </lf-option>
 </lf-options>
 </lf-group>
@@ -1146,10 +1145,6 @@ def test_a_frame_trims_its_edge_blocks_and_skips_widget_chrome(browser, serve):
               frame: edgeGaps('#frame', '#first', '#last'),
               card: edgeGaps('#card-a', '#card-first', '#card-last'),
               facts: edgeGaps('#opt-facts', '#opt-dt', '#opt-dt2'),
-              optNested: {
-                top: parseFloat(getComputedStyle(document.querySelector('#opt-nested-first')).marginBlockStart),
-                bottom: parseFloat(getComputedStyle(document.querySelector('#opt-nested-last')).marginBlockEnd),
-              },
               factsDt2: parseFloat(getComputedStyle(document.querySelector('#opt-dt2')).marginTop),
               old: edgeGaps('#sug lf-old', '#old-p', '#old-p'),
               new: edgeGaps('#sug lf-new', '#new-p', '#new-p'),
@@ -1158,7 +1153,6 @@ def test_a_frame_trims_its_edge_blocks_and_skips_widget_chrome(browser, serve):
     )
     assert gaps["factsDt2"] == pytest.approx(6, abs=0.5), gaps
     assert abs(gaps["facts"]["top"]) < 1, gaps
-    assert gaps["optNested"] == {"top": 0, "bottom": 0}, gaps
     for name in ("frame", "card", "old", "new"):
         edge = gaps[name]
         assert abs(edge["top"]) < 1 and abs(edge["bottom"]) < 1, (

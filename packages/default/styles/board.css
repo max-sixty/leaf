@@ -224,7 +224,6 @@ lf-card {
       1 of :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
     ) {
     margin-block-start: 0;
-    --lf-frame-start: 1;
   }
   lf-card
     > :where(
@@ -233,7 +232,6 @@ lf-card {
       1 of :not(.lf-ui, [data-lf-gen], [popover], script, style, template)
     ) {
     margin-block-end: 0;
-    --lf-frame-end: 1;
   }
 }
 /* The room the grip takes, spent only beside the grip: an empty float the grip's own

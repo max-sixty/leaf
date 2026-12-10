@@ -90,13 +90,6 @@ Each boundary below stays imperative unless its revisit condition fires:
 Work in this stage removes blind spots and self-contained runtime debt without depending
 on the open shared-systems and thread-surface decisions.
 
-- **Clean up `Seat` lifecycle and constrain widget `R`** (`host/widget-seat.ts`,
-  `effect-widget.ts`, `records/widget-loader.ts`, `readings/widget-primitives.ts`): move
-  seat lifecycle out of `beforeCommit` `SeatHostMount` and mutable `SeatBridge`
-  (`SeatModel`) into `SeatRoot`'s `Model`/`update`, and constrain `defineWidget` and
-  `LazySeatedBox` to Leaf's allowed service union instead of erasing
-  `Component.Requirements<C>`. _Keep:_ declared host attributes, lazy loading,
-  `HoldPresentation`, and `WidgetOutput`.
 - **Move developer previews onto public `DevTools.layer()`**
   (`dev/leaf_dev/commands/_preview_devtools.mjs`, `readings/effect-root.ts`
   `attachedDevToolsLog`): replace custom preview logging with public `DevTools.layer()`,
@@ -109,8 +102,8 @@ synchronously (focus, open layers, drawn outlets, keyboard scopes), while Effect
 commits on a microtask. Porting these shared systems before Stage 3 lets views retire
 their old owners without keeping imperative handles or adapter layers. Items without a
 `Waits on:` note can start once any dependency they name lands. Where an item needs an
-Effect module not yet exported by `build/entries/effect-ui/entry.mjs` (`Context`,
-`PubSub`, `Schedule`, `FiberHandle`), land that export in the first PR that uses it so
+Effect module not yet exported by `build/entries/effect-ui/entry.mjs` (`PubSub`,
+`Schedule`, `FiberHandle`), land that export in the first PR that uses it so
 review can confirm nothing smaller works (runtime and packages share `/vendor/effect-ui.js`,
 making new exports "other growth" under `AGENTS.md`, "Growing the package interface").
 

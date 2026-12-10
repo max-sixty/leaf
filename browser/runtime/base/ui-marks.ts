@@ -11,22 +11,9 @@ import {
   upFrom,
 } from "../lib/shadow-tree.js";
 
-const widgetHosts = new WeakSet<Element>();
-
-/** Register a mounted widget host `<tag>` so `generatedOver`, `passages`, and
- *  `drawingWidget` recognize it without a wrapper element in the DOM. */
-export function registerWidgetHost(host: Element): void {
-  widgetHosts.add(host);
-}
-
-/** Unregister a widget host `<tag>` on unmount. */
-export function unregisterWidgetHost(host: Element): void {
-  widgetHosts.delete(host);
-}
-
 /** Whether `element` is a currently mounted widget host. */
 export function isWidgetHost(element: Element): boolean {
-  return widgetHosts.has(element);
+  return Boolean(element.lfWidgetHost);
 }
 
 // Which document an element is in is not a question about looks at all, so the class

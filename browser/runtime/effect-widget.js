@@ -3,8 +3,9 @@
    `Kept`, `Clock`, `PageSearch`, and Leaf Command services). Leaf's `Seat`
    (`host/widget-seat.ts`) mounts each widget component on a Leaf page. */
 import {
+
   Command as UiCommand,
-  Component,
+
   Effect,
   Html,
   Mount,
@@ -38,6 +39,7 @@ import {
   setContributedCommands,
 } from "./dom/keyboard/scopes.js";
 import { registerContribution } from "./features/contributions.js";
+
 import {
   invalidateMetaVersion,
   PresentationHost,
@@ -614,14 +616,20 @@ export function HoldReading                                         (
 
 // ---------- `defineWidget` ----------
 
+/** All requirements a `defineWidget` component may declare: Leaf's provided services,
+ *  the shared document `AtomRegistry`, and any ancestor widget's `Component.SharedKey`. */
+
+
+
+
+
+
 /** Define a Leaf widget component for `tag`: registers `options` (`answerWords`,
  *  `answered`, `kept`) in Leaf's descriptor table, checks that `tag` is declared in the
  *  composed registry, and returns `component` (export the return value as `default`). */
-export function defineWidget                                   (
-  tag        ,
-  component   ,
-  options                = {},
-)    {
+export function defineWidget
+
+ (tag        , component   , options                = {})    {
   registerWidgetMeta(tag, options);
   invalidateMetaVersion(tag);
   if (Object.keys(registry).length > 0 && !Object.hasOwn(registry, tag)) {

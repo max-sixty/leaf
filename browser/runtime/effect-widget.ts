@@ -3,8 +3,9 @@
    `Kept`, `Clock`, `PageSearch`, and Leaf Command services). Leaf's `Seat`
    (`host/widget-seat.ts`) mounts each widget component on a Leaf page. */
 import {
+  type AtomRegistry,
   Command as UiCommand,
-  Component,
+  type Component,
   Effect,
   Html,
   Mount,
@@ -38,6 +39,7 @@ import {
   setContributedCommands,
 } from "./dom/keyboard/scopes.js";
 import { registerContribution } from "./features/contributions.js";
+import type { LeafServices } from "./host/leaf-services.js";
 import {
   invalidateMetaVersion,
   PresentationHost,
@@ -614,14 +616,20 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
 
 // ---------- `defineWidget` ----------
 
+/** All requirements a `defineWidget` component may declare: Leaf's provided services,
+ *  the shared document `AtomRegistry`, and any ancestor widget's `Component.SharedKey`. */
+type WidgetRequirements =
+  | LeafServices
+  | PresentationHost
+  | AtomRegistry.AtomRegistry
+  | Component.Shared.Any;
+
 /** Define a Leaf widget component for `tag`: registers `options` (`answerWords`,
  *  `answered`, `kept`) in Leaf's descriptor table, checks that `tag` is declared in the
  *  composed registry, and returns `component` (export the return value as `default`). */
-export function defineWidget<C extends Component.Mountable.Any>(
-  tag: string,
-  component: C,
-  options: WidgetOptions = {},
-): C {
+export function defineWidget<
+  C extends Component.Mountable.Members<any, any, WidgetRequirements>,
+>(tag: string, component: C, options: WidgetOptions = {}): C {
   registerWidgetMeta(tag, options);
   invalidateMetaVersion(tag);
   if (Object.keys(registry).length > 0 && !Object.hasOwn(registry, tag)) {

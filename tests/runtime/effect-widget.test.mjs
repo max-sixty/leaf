@@ -40,6 +40,7 @@ import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
 import { defineTestWidget, registerTestWidgetSource } from "./test-widgets.mjs";
 import { leafServices } from "/runtime/host/leaf-services.js";
 import { mounted, setMounted } from "/runtime/host/mounted.js";
+import { replaySeat } from "/runtime/host/widget-seat.js";
 import { draft } from "/runtime/records/draft-delivery.js";
 import { PresentationHost } from "/runtime/readings/widget-primitives.js";
 import { mountChrome, mountRoot } from "/runtime/readings/effect-root.js";
@@ -1050,6 +1051,52 @@ test("a failure its drawing reported goes with the next draw a set starts", asyn
     await whenApplicationPresented();
     await settled();
     assert.equal(el.querySelectorAll(".lf-error").length, 1);
+  } finally {
+    mountedTree.host.removeEventListener("error", onError);
+    mountedTree.close();
+  }
+});
+
+test("a soft failure clears on a live attribute revision and on replaySeat, and two synchronous failSoft calls leave one error box", async () => {
+  const tag = registerWidget(`lf-effect-${++tags}`, Verdict);
+  const id = `soft-${tags}`;
+  const mountedTree = mountMarkup(`<${tag} id="${id}" note="initial"></${tag}>`);
+  const onError = (/** @type {Event} */ event) => event.stopPropagation();
+  mountedTree.host.addEventListener("error", onError);
+  try {
+    await whenApplicationPresented();
+    const el = mountedTree.host.querySelector(tag);
+    assert.equal(el.hasAttribute("data-lf-rendered"), true);
+
+    // Two synchronous failSoft calls in one batch replace rather than accumulate boxes.
+    failSoft(el, new Error("first soft failure"));
+    failSoft(el, new Error("second soft failure"));
+    await settled();
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.equal(el.hasAttribute("data-lf-rendered"), false);
+    assert.equal(el.querySelectorAll(".lf-error").length, 1);
+    assert.match(
+      el.querySelector(".lf-error")?.textContent ?? "",
+      /second soft failure/,
+    );
+
+    // A live markup revision (swapping SeatExternalFamily's node key) clears the soft failure.
+    mountedTree.revise(`<${tag} id="${id}" note="revised"></${tag}>`);
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(el.hasAttribute("data-lf-failed"), false);
+    assert.equal(el.hasAttribute("data-lf-rendered"), true);
+    assert.equal(el.querySelectorAll(".lf-error").length, 0);
+
+    // replaySeat (swapping SeatExternalFamily's replay key) also clears a soft failure.
+    failSoft(el, new Error("third soft failure"));
+    await settled();
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.equal(el.querySelectorAll(".lf-error").length, 1);
+    await replaySeat(el);
+    assert.equal(el.hasAttribute("data-lf-failed"), false);
+    assert.equal(el.hasAttribute("data-lf-rendered"), true);
+    assert.equal(el.querySelectorAll(".lf-error").length, 0);
   } finally {
     mountedTree.host.removeEventListener("error", onError);
     mountedTree.close();

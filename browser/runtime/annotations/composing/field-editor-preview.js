@@ -81,7 +81,7 @@ export function createFieldPreview(
 ) {
   const hide = Decoration.replace({});
   const dim = Decoration.mark({ class: "lf-md-mark" });
-  const link = Decoration.mark({ class: "lf-md-link" });
+  const link = Decoration.mark({ class: "lf-md-link", inclusive: true });
   const unseen = Decoration.mark({
     class: "lf-md-unseen",
     attributes: { "aria-hidden": "true" },
@@ -218,23 +218,16 @@ export function createFieldPreview(
     }
   }
   // The mark after a link that leaves the page, which the page's rule draws through
-  // the part (surfaces.css). It stands before its position, where CodeMirror puts no
-  // buffer between it and the link's words, so it keeps to their line.
-  class ExternalMark extends WidgetType {
-    eq() {
-      return true;
-    }
-    toDOM() {
-      const mark = document.createElement("span");
-      mark.className = "lf-ui lf-external-mark";
-      mark.setAttribute("part", "lf-external-mark");
-      mark.ariaHidden = "true";
-      return mark;
-    }
-  }
-  const externalMark = Decoration.widget({
-    widget: new ExternalMark(),
-    side: -1,
+  // the part (surfaces.css) after the link's words on their last line, as the page
+  // draws it after the link's last character. A widget would stand in a box of its
+  // own, and the buffer CodeMirror puts after it lets Chromium hang the mark past the
+  // line's end where the page wraps the link onto the next line. It and the link's
+  // mark are inclusive so that each wraps a character an entity names at the words'
+  // ends (`Spelled`), whose replacement a mark that ends at its end would stop inside.
+  const externalMark = Decoration.mark({
+    class: "lf-external-mark",
+    attributes: { part: "lf-external-mark" },
+    inclusive: true,
   });
   // The character an entity names, where the message shows it.
   class Spelled extends WidgetType {
@@ -362,8 +355,10 @@ export function createFieldPreview(
           typeof token.lfSource?.url === "string"
         ) {
           add(words[0], words[1], link);
-          if (opensElsewhere(token.lfSource.url))
-            out.push(externalMark.range(words[1]));
+          if (opensElsewhere(token.lfSource.url)) {
+            const last = state.doc.lineAt(words[1]).from;
+            add(Math.max(words[0], last), words[1], externalMark);
+          }
         }
         add(from, words[0], syntax);
         add(words[1], to, syntax);

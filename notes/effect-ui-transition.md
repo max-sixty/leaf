@@ -441,10 +441,10 @@ later port joins it.
   press lifecycle (`dom/press.ts` `onPress`/`onPressAway`, which stays inside the
   synchronous pointer boundary) report interactions, not facts, so they stay event
   streams rather than becoming atoms; prove each change with an outside drag, Tab entry,
-  and a completion arriving after the reader has moved elsewhere. _Keep:_ Send landing
-  where it lands today, a card folding away handing focus to its summary, focus kept
-  when someone else resolves the thread, focus restoration across redraws and closed
-  layers without clearing held news on incidental focus returns, `onCurrentLocation`
+  and a completion arriving after the reader has moved elsewhere. _Keep:_ focus preserved
+  deepest-first across a `Seat` redraw, Send landing where it lands today, a card folding
+  away handing focus to its summary, focus kept when someone else resolves the thread,
+  focus restoration across redraws and closed layers without clearing held news on incidental focus returns, `onCurrentLocation`
   telling where focus came from and why it moved (replies tell Tab into an empty reply
   from Tab within it), both of `retainUserIntent`'s conditions (no newer input, and the
   user still at the source or a node a redraw moved them to) with `handoff`,

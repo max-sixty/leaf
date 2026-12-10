@@ -785,9 +785,6 @@ export const Shot = Html.component({
       );
     },
   },
-  subscriptions: ({ queries }) => [
-    (queries.capture.waiting || queries.mask.waiting) && HoldPresentation(),
-  ],
   view: (h, model) => {
     const optionsId = model.optionsId;
     const { alt } = attributesOf(h.props);
@@ -913,6 +910,7 @@ export const Shot = Html.component({
         }),
       )
       .children(
+        (queries.capture.waiting || queries.mask.waiting) && HoldPresentation(h, {}),
         toolbar(h, model, shown, optionsId, geometry, h.props),
         h.div
           .class("lf-shotstage")

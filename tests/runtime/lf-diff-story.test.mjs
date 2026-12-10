@@ -7,9 +7,9 @@
    (tests/browser/widgets/test_diffs.py). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "effect/ui/testing";
+import { Scene, Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { Announce } from "/runtime/effect-widget.js";
+import { Announce, HoldPresentation } from "/runtime/effect-widget.js";
 import "./boot.mjs";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "/runtime/readings/effect-root.js";
@@ -620,7 +620,6 @@ test("lines asked for together are drawn once, by the file's Subscription, and o
     (s) => {
       const [first] = drawing(s);
       assert.ok(first, "app.py is drawn as it arrives");
-      assert.ok(s.subscriptions.includes('HoldPresentation:"app.py"'));
       // Two reveals in one task, as for threads in two of the file's gaps.
       s.send(DiffMessage.ExpandedForLine({ path: "app.py", start: 2, end: 4 }));
       s.send(DiffMessage.ExpandedForLine({ path: "app.py", start: 30, end: 32 }));
@@ -639,6 +638,10 @@ test("lines asked for together are drawn once, by the file's Subscription, and o
     },
     { value },
   );
+  const scene = Scene.start(Diff, { ...props, value });
+  assert.equal(Scene.children(scene.view, HoldPresentation).length, 1);
+  scene.props({ ...props, value, collapsed: true });
+  assert.deepEqual(Scene.children(scene.view, HoldPresentation), []);
 });
 
 test("toExpandedMap and expansionForLine map hidden lines across leading, middle, trailing, and split hunks", () => {

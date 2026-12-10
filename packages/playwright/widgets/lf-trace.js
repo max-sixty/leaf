@@ -3316,7 +3316,11 @@ function draw(
       ),
   );
   // Element command scopes leave with their element; a quoted recording takes no input.
-  const frame = h.div.class("lf-trace-frame").attr("data-lf-gen", "1").children(body);
+  const hold = picture.pending && model.viewportWidth !== 0 && HoldPresentation(h, {});
+  const frame = h.div
+    .class("lf-trace-frame")
+    .attr("data-lf-gen", "1")
+    .children(hold, body);
   return quoted
     ? frame
     : frame.onMount(
@@ -3387,11 +3391,7 @@ export const Trace = Html.component({
     const ctx = contextOf(props);
     const settled = settle(ctx, model);
     const picture = pictureOf(ctx, settled);
-    const pendingHold =
-      picture.pending && settled.viewportWidth !== 0
-        ? [HoldPresentation(["viewer", picture.pending.id])]
-        : [];
-    if (!model.playing) return pendingHold;
+    if (!model.playing) return [];
     const place = picture.place;
     const at = positionOf(place, settled);
     const upcoming = new Map(
@@ -3403,7 +3403,6 @@ export const Trace = Html.component({
         : [],
     );
     return [
-      ...pendingHold,
       HtmlSubscription.onAnimationFrame((delta) => Message.Ticked({ delta })),
       HtmlSubscription.onVisibility((visible) =>
         Message.ChangedVisibility({ visible }),

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "effect/ui/testing";
+import { Scene, Story } from "effect/ui/testing";
 import { AsyncResult, Component, Effect } from "/vendor/effect-ui.js";
-import { Kept } from "/runtime/effect-widget.js";
+import { HoldPresentation, Kept } from "/runtime/effect-widget.js";
 import {
   evidenceOf,
   inspectionOf,
@@ -111,32 +111,26 @@ test("a pair's reading and mask read the frames its capture query holds, and a r
       story.queryInfo.find((query) => query.name === name)?.args?.sources?.after ??
       null;
     story.loaded("capture", captureOf(attrs()));
-    assert.deepEqual(story.subscriptions, []);
     assert.equal(reads("reading"), "/after.png");
     assert.equal(reads("mask"), null);
     story.loaded("reading", reading);
     story.send({ _tag: "ViewChosen", view: "pixels" });
     settleKept(story, { view: "pixels" });
-    assert.deepEqual(story.subscriptions, ["HoldPresentation"]);
     assert.equal(reads("mask"), "/after.png");
     const mask = { url: "data:image/png;base64,bmV3", paper: null };
     story.loaded("mask", mask);
-    assert.deepEqual(story.subscriptions, []);
 
     // While a replacement's frames load, the reading and the mask still read the frames
     // drawn, and once they load, the replacement's.
     const revised = attrs("/revised.png");
     story.props(props(undefined, "slider", revised));
-    assert.deepEqual(story.subscriptions, ["HoldPresentation"]);
     assert.equal(reads("capture"), "/revised.png");
     assert.equal(reads("reading"), "/after.png");
     assert.equal(reads("mask"), "/after.png");
     story.loaded("capture", captureOf(revised));
-    assert.deepEqual(story.subscriptions, ["HoldPresentation"]);
     assert.equal(reads("reading"), "/revised.png");
     assert.equal(reads("mask"), "/revised.png");
     story.loaded("reading", reading).loaded("mask", mask);
-    assert.deepEqual(story.subscriptions, []);
 
     // A refused pair is reported as the widget's failure, and nothing reads it.
     story.props(props(undefined, "slider", attrs("/wide.png")));
@@ -152,6 +146,20 @@ test("a pair's reading and mask read the frames its capture query holds, and a r
     assert.equal(reads("reading"), null);
     story.send({ _tag: "ViewChosen", view: "slider" });
     settleKept(story, {});
+
+    // In Scene, HoldPresentation stays in view while capture or active mask is waiting.
+    const scene = Scene.start(Shot, props(undefined, "pixels"));
+    assert.equal(Scene.children(scene.view, HoldPresentation).length, 1);
+    scene.loaded("capture", captureOf(attrs()));
+    assert.equal(Scene.children(scene.view, HoldPresentation).length, 1);
+    scene.loaded("reading", reading).loaded("mask", mask);
+    assert.deepEqual(Scene.children(scene.view, HoldPresentation), []);
+    scene.props(props(undefined, "pixels", revised));
+    assert.equal(Scene.children(scene.view, HoldPresentation).length, 1);
+    scene.loaded("capture", captureOf(revised));
+    assert.equal(Scene.children(scene.view, HoldPresentation).length, 1);
+    scene.loaded("reading", reading).loaded("mask", mask);
+    assert.deepEqual(Scene.children(scene.view, HoldPresentation), []);
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("the slider toggles its endpoints without undoing a drag or forgetting its position", () =>

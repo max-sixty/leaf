@@ -192,10 +192,10 @@ const OutputProof = Html.component({{
         ? $.evolve({{ step: $.model.step + 1 }})
         : $,
   }},
-  subscriptions: ({{ model }}) => [
-    model.step + 1 < STEPS.length && HoldPresentation(),
-  ],
-  view: (h) => h.span.onMount(StepThrough({{}})).children("Output example."),
+  view: (h, model) => h.span.onMount(StepThrough({{}})).children(
+    model.step + 1 < STEPS.length && HoldPresentation(h, {{}}),
+    "Output example.",
+  ),
 }});
 
 export default defineWidget("lf-output-proof", OutputProof);

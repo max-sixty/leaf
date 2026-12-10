@@ -5,18 +5,17 @@
    `HoldPresentation`, `declare()`, `Kept` tab storage, and `widgetProps.exhibit`. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "effect/ui/testing";
 import {
   Atom,
   Command,
   Component,
+  Context,
   Effect,
-  Exit,
   Html,
   HtmlCommand,
+  Layer,
   Mount,
   Schema,
-  Scope,
   Stream,
   UiAtom,
   UiSchema,
@@ -42,8 +41,7 @@ import { leafServices } from "/runtime/host/leaf-services.js";
 import { mounted, setMounted } from "/runtime/host/mounted.js";
 import { replaySeat } from "/runtime/host/widget-seat.js";
 import { draft } from "/runtime/records/draft-delivery.js";
-import { PresentationHost } from "/runtime/readings/widget-primitives.js";
-import { mountChrome, mountRoot } from "/runtime/readings/effect-root.js";
+import { mountChrome } from "/runtime/readings/effect-root.js";
 import { freshKey, mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
@@ -2504,7 +2502,7 @@ test("a views widget's own redraw after it shows the view it opened on never len
   }
 });
 
-test("HoldPresentation holds presentation per key and releases when its key disappears or the root closes", async () => {
+test("HoldPresentation holds presentation per key and releases when its key disappears or the Seat unmounts", async () => {
   const HoldWidget = Html.component({
     name: "HoldWidget",
     props: Schema.Struct({
@@ -2516,56 +2514,14 @@ test("HoldPresentation holds presentation per key and releases when its key disa
   }).make({
     init: () => ({}),
     update: {},
-    subscriptions: ({ props }) =>
-      (props.keys ?? []).map((key) => HoldPresentation(key)),
-    view: (h) => h.output.children((h.props.keys ?? []).join(",")),
+    view: (h) =>
+      h.div.children(
+        h.output.children((h.props.keys ?? []).join(",")),
+        (h.props.keys ?? []).map((key) => HoldPresentation(h, { key })),
+      ),
   });
 
-  // 1. Per-key Promise resolution via PresentationHost.
-  /** @type {Array<{ settled: boolean }>} */
-  const holds = [];
-  const directHost = document.createElement("div");
-  document.body.append(directHost);
-  const scope = Scope.makeUnsafe();
-  const Presented = Component.provide(
-    HoldWidget,
-    PresentationHost.toLayer(({ complete }) =>
-      Effect.sync(() => {
-        const entry = { settled: false };
-        Promise.resolve(complete).then(() => {
-          entry.settled = true;
-        });
-        holds.push(entry);
-      }),
-    ),
-  );
-  const root = Effect.runSync(
-    mountRoot(Presented, { keys: ["a", "b"] }, directHost, {
-      key: `hold-direct-${++tags}`,
-    }).pipe(Scope.provide(scope)),
-  );
-  try {
-    assert.equal(holds.length, 2);
-    await settled();
-    assert.deepEqual(
-      holds.map((h) => h.settled),
-      [false, false],
-    );
-    // Dropping key "a" resolves only "a"'s hold; "b" stays pending.
-    root.setProps({ keys: ["b"] });
-    await settled();
-    assert.equal(holds[0].settled, true);
-    assert.equal(holds[1].settled, false);
-    // Closing the root settles the remaining hold.
-    Effect.runSync(Scope.close(scope, Exit.void));
-    await settled();
-    assert.equal(holds[1].settled, true);
-  } finally {
-    void Effect.runFork(Scope.close(scope, Exit.void));
-    directHost.remove();
-  }
-
-  // 2. Through Seat, HoldPresentation holds `whenApplicationPresented()` until all keys
+  // Through Seat, HoldPresentation holds `whenApplicationPresented()` until all keys
   // clear or the Seat unmounts.
   const tag = registerWidget(`lf-effect-${++tags}`, HoldWidget, {
     decl: {
@@ -3155,7 +3111,7 @@ test("leafServicesLayer routes RecordAction, TakeBack, non-datum ThreadAction, a
   }
 });
 
-test("HoldPresentation supports until: 'arrived' alongside 'presented' under the same key", async () => {
+test("HoldPresentation supports until: 'arrived' alongside 'presented' in one view", async () => {
   const { arrivalsOutstanding } = await import("/runtime/readings/presentation.js");
 
   const DualHoldWidget = Html.component({
@@ -3174,20 +3130,18 @@ test("HoldPresentation supports until: 'arrived' alongside 'presented' under the
   }).make({
     init: () => ({}),
     update: {},
-    subscriptions: ({ props }) => [
-      props.flags?.holdPresented && HoldPresentation(),
-      props.flags?.holdArrived && HoldPresentation(undefined, { until: "arrived" }),
-    ],
-    view: (h) => h.span.children("ok"),
+    view: (h) =>
+      h.div.children(
+        h.span.children("ok"),
+        h.props.flags?.holdPresented ? HoldPresentation(h, { key: "presented" }) : null,
+        h.props.flags?.holdArrived
+          ? HoldPresentation(h, {
+              key: "arrived",
+              props: { until: "arrived" },
+            })
+          : null,
+      ),
   });
-
-  // In a Story, both subscriptions coexist with distinct identities and need no service.
-  Effect.gen(function* () {
-    const story = yield* Story.make(DualHoldWidget, {
-      flags: { holdPresented: true, holdArrived: true },
-    });
-    assert.deepEqual(story.subscriptions, ["HoldPresentation", "HoldArrival"]);
-  }).pipe(Effect.scoped, Effect.runSync);
 
   const tag = registerWidget(`lf-effect-${++tags}`, DualHoldWidget, {
     decl: {
@@ -3782,11 +3736,15 @@ test("rebuilding a Seat layer presents cleanly and honors holds on the rebuilt l
   }).make({
     init: () => ({}),
     update: {},
-    subscriptions: ({ props }) =>
-      Object.hasOwn(props.attrs ?? {}, "data-hold")
-        ? [HoldPresentation("still-loading")]
-        : [],
-    view: (h) => h.span.class("face").children(h.props.id),
+    view: (h) =>
+      h.span
+        .class("face")
+        .children(
+          Object.hasOwn(h.props.attrs ?? {}, "data-hold")
+            ? HoldPresentation(h, { key: "still-loading" })
+            : null,
+          h.props.id,
+        ),
   });
   const tag = registerWidget(`lf-held-rebuild-${++tags}`, Held);
   const host = document.createElement("div");
@@ -3846,6 +3804,18 @@ test("rebuilding a Seat layer presents cleanly and honors holds on the rebuilt l
       readApplicationPresentation().pending.includes("widget:held-clear:render"),
       false,
     );
+
+    // A later hold reopens presentation without clearing `data-lf-rendered`.
+    tree.revise([makeNode("held-clear", true)]);
+    await settled();
+    assert.equal(cleared?.hasAttribute("data-lf-rendered"), true);
+    assert.equal(
+      readApplicationPresentation().pending.includes("widget:held-clear:render"),
+      true,
+    );
+    tree.revise([makeNode("held-clear", false)]);
+    await whenApplicationPresented();
+    assert.equal(cleared?.hasAttribute("data-lf-rendered"), true);
   } finally {
     tree.close();
     host.remove();
@@ -3933,11 +3903,15 @@ test("removing a held Seat and remounting the same identity without a hold rende
   }).make({
     init: () => ({}),
     update: {},
-    subscriptions: ({ props }) =>
-      Object.hasOwn(props.attrs ?? {}, "data-hold")
-        ? [HoldPresentation("still-loading")]
-        : [],
-    view: (h) => h.span.class("face").children(h.props.id),
+    view: (h) =>
+      h.span
+        .class("face")
+        .children(
+          Object.hasOwn(h.props.attrs ?? {}, "data-hold")
+            ? HoldPresentation(h, { key: "still-loading" })
+            : null,
+          h.props.id,
+        ),
   });
   const tag = registerWidget(`lf-held-reuse-${++tags}`, Held);
   const host = document.createElement("div");
@@ -3976,5 +3950,108 @@ test("removing a held Seat and remounting the same identity without a hold rende
   } finally {
     tree.close();
     host.remove();
+  }
+});
+
+test("HoldPresentation runs in view on Flush 1 behind an unresolved Component.provide Layer", async () => {
+  class DelayedService extends Context.Service()("DelayedService") {}
+  const ready = Promise.withResolvers();
+  const Inner = Html.component({
+    name: "DelayedHoldWidget",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) =>
+      h.span
+        .class("face")
+        .children(
+          Object.hasOwn(h.props.attrs ?? {}, "data-hold")
+            ? HoldPresentation(h, {})
+            : null,
+          h.props.id,
+        ),
+  });
+  const Provided = Component.provide(
+    Inner,
+    Layer.effect(
+      DelayedService,
+      Effect.promise(() => ready.promise),
+    ),
+  );
+  const tag = registerWidget(`lf-delayed-latch-${++tags}`, Provided);
+  const id = `delayed-${tags}`;
+  const host = document.createElement("div");
+  document.body.append(host);
+  const makeNode = (hold) => ({
+    tag,
+    key: "delayed-key",
+    attrs: hold ? { id, "data-hold": "" } : { id },
+    children: [],
+  });
+  const tree = mountTree(host, [makeNode(true)]);
+  try {
+    await settled();
+    const el = host.querySelector(tag);
+    assert.ok(el);
+    assert.equal(el.hasAttribute("data-lf-rendered"), false);
+    assert.equal(
+      readApplicationPresentation().pending.includes(`widget:${id}:render`),
+      true,
+    );
+
+    // Releasing the hold while the Layer stays pending still latches `data-lf-rendered`.
+    tree.revise([makeNode(false)]);
+    await whenApplicationPresented();
+    assert.equal(el.hasAttribute("data-lf-rendered"), true);
+  } finally {
+    ready.resolve({});
+    tree.close();
+    host.remove();
+  }
+});
+
+test("PendingTaskEvent from a descendant holds whenApplicationPresented() without blocking data-lf-rendered", async () => {
+  const deferred = Promise.withResolvers();
+  const TaskWidget = Html.component({
+    name: "TaskChildWidget",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) =>
+      h.div.class("child").onMount(
+        Mount.make("DispatchTask", { args: {} }, (el) =>
+          Effect.sync(() => {
+            el.dispatchEvent(new PendingTaskEvent(deferred.promise));
+            return Component.noop;
+          }),
+        )({}),
+      ),
+  });
+  const tag = registerWidget(`lf-pending-task-${++tags}`, TaskWidget);
+
+  const mountedTree = mountMarkup(`<${tag} id="pt-ok"></${tag}>`);
+  try {
+    let presented = false;
+    const waitPresented = whenApplicationPresented().then(() => {
+      presented = true;
+    });
+    await settled();
+    const el = mountedTree.host.querySelector(tag);
+    assert.ok(el);
+    assert.equal(el.hasAttribute("data-lf-rendered"), true);
+    assert.equal(presented, false);
+
+    deferred.resolve(undefined);
+    await waitPresented;
+    assert.equal(presented, true);
+    assert.equal(el.hasAttribute("data-lf-rendered"), true);
+  } finally {
+    mountedTree.close();
   }
 });

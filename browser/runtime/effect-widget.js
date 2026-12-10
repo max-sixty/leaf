@@ -5,17 +5,15 @@
 import {
 
   Command as UiCommand,
-
+  Component,
   Effect,
   Html,
   Mount,
-  Option,
   Queue,
   Renderer,
   Schema,
   Scope,
   Stream,
-  Subscription,
 } from "/vendor/effect-ui.js";
 import {
   bindDrawnScope,
@@ -40,11 +38,10 @@ import {
 } from "./dom/keyboard/scopes.js";
 import { registerContribution } from "./features/contributions.js";
 
-import { PresentationHost } from "./readings/widget-primitives.js";
+import { WidgetPresentation } from "./readings/widget-primitives.js";
 import { listenEvents, strictRef } from "./lib/effect-helpers.js";
 import { reportFailure } from "./lib/failure.js";
 import { layoutChanged } from "./lib/widget-events.js";
-import { deferredArrival } from "./readings/presentation.js";
 import { createHeldReading } from "./records/thread/held-news.js";
 import { openingView, showView, viewMembers } from "./records/views.js";
 import { reportPageError } from "./transport/layer-client.js";
@@ -464,25 +461,26 @@ export const Contribute = ContributeMount
 
                                        ;
 
-export const HoldPresentation = (
-  key                    ,
-  options                                               ,
-)                                   => {
-  const until = options?.until ?? "presented";
-  const name = until === "arrived" ? "HoldArrival" : "HoldPresentation";
-  return Subscription.direct(name, key, undefined, (context) => {
-    const hold = Effect.runSyncWith(context)(Effect.serviceOption(PresentationHost));
-    if (Option.isNone(hold)) return () => {};
-    if (until === "arrived") {
-      const { promise, resolve } = Promise.withResolvers      ();
-      deferredArrival(promise);
-      return () => resolve();
-    }
-    const { promise, resolve } = Promise.withResolvers      ();
-    Effect.runSync(hold.value({ complete: promise })                       );
-    return () => resolve();
-  });
-};
+/** Place in a widget's `view` while asynchronous work holds first drawing (`until`:
+ *  `"presented"`, default) or deferred arrival (`"arrived"`). */
+export const HoldPresentation = Component.define({
+  name: "HoldPresentation",
+  props: Schema.Struct({
+    until: Schema.optional(Schema.Literals(["presented", "arrived"])),
+  }),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: {
+    presentation: {
+      provider: WidgetPresentation,
+      optional: true,
+      report: (_, props) => props.until ?? "presented",
+    },
+  },
+}).logic({
+  init: () => null,
+  update: {},
+});
 
 
 
@@ -615,7 +613,6 @@ export function HoldReading                                         (
 
 /** All requirements a `defineWidget` component may declare: Leaf's provided services,
  *  the shared document `AtomRegistry`, and any ancestor widget's `Component.SharedKey`. */
-
 
 
 

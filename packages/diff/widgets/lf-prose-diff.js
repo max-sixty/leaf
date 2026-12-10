@@ -232,15 +232,6 @@ export const ProseDiff = Html.component({
     foldCount: 0,
     expand: false,
   }),
-  subscriptions: ({ props, model }) => {
-    const before = props.beforeText ?? null;
-    const after = props.afterText ?? null;
-    return before !== null &&
-      after !== null &&
-      (model.renderedBefore !== before || model.renderedAfter !== after)
-      ? [HoldPresentation("prose-diff")]
-      : [];
-  },
   update: {
     Cleared: ($) =>
       $.evolve({
@@ -274,6 +265,9 @@ export const ProseDiff = Html.component({
     const beforeText = h.props.beforeText ?? null;
     const afterText = h.props.afterText ?? null;
     const ready = beforeText !== null && afterText !== null;
+    const holding =
+      ready &&
+      (model.renderedBefore !== beforeText || model.renderedAfter !== afterText);
     const title =
       (afterText && nameOf(afterText)) || (beforeText && nameOf(beforeText)) || null;
 
@@ -287,6 +281,7 @@ export const ProseDiff = Html.component({
       .class("lf-prose-diff-frame")
       .attr("data-lf-gen", "1")
       .children(
+        holding && HoldPresentation(h, {}),
         ready
           ? h.div
               .key("head")

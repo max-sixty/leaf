@@ -50,8 +50,8 @@
  * so neither find in page nor Leaf's travel to a passage reaches a previous revision's
  * words. Until the first source's open files are drawn, the author's children stand
  * where they wrote them, so an inline patch stays readable while Pierre loads. Leaf's
- * presentation waits on each file while it renders, as a keyed Subscription of its own
- * (`HoldPresentation`), so a file one cause opens never lands as another's. Rows are keyed by their datum coordinate, so an unchanged
+ * presentation waits while open files render (`HoldPresentation`). Rows are keyed by
+ * their datum coordinate, so an unchanged
  * line keeps its nodes, and a selection or focus in it, across a revision or expansion.
  * Line conversations follow the visible reader width while source lines may scroll
  * sideways. Each source row owns its gutter control; ordinary block flow places
@@ -3058,8 +3058,7 @@ function view(h   , props           , model           ) {
       body.children(files(h, props, model, derived, places))
     : !ready
       ? // Until the files stand drawn, the author's children stand where they wrote
-        // them, after the body, while `HoldPresentation` holds Leaf's presentation on
-        // each rendering file.
+        // them, after the body, while `HoldPresentation` holds Leaf's presentation.
         body
       : records && derived.entries.length === 0
         ? // Two compared texts that are the same have no files, and say so where
@@ -3082,6 +3081,11 @@ function view(h   , props           , model           ) {
     .style({ display: "contents" })
     .onMount(Contribute({ keys: keysOf(props, model, derived) }))
     .children(
+      !failed &&
+        derived.entries.some(
+          ({ source, wanted, current }) => "file" in source && wanted && !current,
+        ) &&
+        HoldPresentation(h, {}),
       drawn,
       ready || failed
         ? h.div
@@ -3295,16 +3299,12 @@ export const Diff = Html.component({
   },
   subscriptions: ($) => {
     const derived = derive($.props, $.model);
-    const failed = refusalOf($.props, derived) !== null;
     return [
       ...retainThreadExpansions($.props, $.model, derived),
       ...derived.entries.flatMap(
         ({ source, overflow, expanded, expandedKey: expKey, wanted, current }) =>
           "file" in source && wanted && !current
-            ? [
-                renderOne(source, overflow, expanded, expKey),
-                !failed && HoldPresentation(source.path),
-              ]
+            ? [renderOne(source, overflow, expanded, expKey)]
             : [],
       ),
       ...stepSubscriptions("step", stepReady($.model.step, derived)),

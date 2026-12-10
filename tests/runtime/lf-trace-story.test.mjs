@@ -6,10 +6,10 @@
    (tests/browser/test_render_playwright_trace.py, tests/journeys/). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "effect/ui/testing";
-import { Component, Effect } from "/vendor/effect-ui.js";
+import { Scene, Story } from "effect/ui/testing";
+import { Component, Effect, Mount, Schema } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { Kept } from "/runtime/effect-widget.js";
+import { HoldPresentation, Kept } from "/runtime/effect-widget.js";
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
 import "./boot.mjs";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
@@ -165,7 +165,7 @@ test("a step moves the playhead to the next capture, and the tab keeps where it 
     );
   }));
 
-test("playback runs while the Model plays, waits on the image on screen, and ends at the last capture", () =>
+test("playback runs while the Model plays, waits on the image on screen, and ends at the last capture", () => {
   story((s) => {
     s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
     assert.deepEqual(s.subscriptions, []);
@@ -192,12 +192,30 @@ test("playback runs while the Model plays, waits on the image on screen, and end
     assert.equal(here(s.model).cursorTime, 1110);
     assert.equal(here(s.model).selected, phase("goto", "after"));
     assert.equal(s.model.playing, false);
-    assert.deepEqual(s.subscriptions, ['HoldPresentation:"viewer","i5"']);
-    s.send({ _tag: "CommittedPicture", id: "i5", viewed: true, focused: false });
-    assert.deepEqual(s.subscriptions, []);
-    // Where playback stopped is the user's place, which the tab keeps.
     assert.equal(here(kept(s)).cursorTime, 1110);
-  }));
+  });
+
+  // In Scene, HoldPresentation holds until `CommittedPicture` clears the pending image.
+  const ViewPicture = Mount.make("ViewTracePicture", { args: Schema.Any }, () =>
+    Effect.succeed(Component.noop),
+  );
+  const withUrls = {
+    ...recording,
+    images: recording.images.map((entry) => ({
+      ...entry,
+      url: `https://example.com${entry.url}`,
+    })),
+  };
+  const scene = Scene.start(Trace, { ...props, value: withUrls });
+  assert.equal(Scene.children(scene.view, HoldPresentation).length, 1);
+  scene.mounted(ViewPicture, {
+    _tag: "CommittedPicture",
+    id: "i1",
+    viewed: true,
+    focused: false,
+  });
+  assert.deepEqual(Scene.children(scene.view, HoldPresentation), []);
+});
 
 test("a frame that fails to decode takes no capture's place, and playback moves past it", () =>
   story((s) => {

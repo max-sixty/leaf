@@ -1012,19 +1012,9 @@ const isEffectRunCall = (node) =>
 export const effectPurityRule = {
   meta: {
     type: "problem",
-    schema: [
-      {
-        type: "object",
-        properties: {
-          allowRunEscape: { type: "array", items: { type: "string" } },
-        },
-        additionalProperties: false,
-      },
-    ],
+    schema: [],
   },
   create(context) {
-    const file = relPosix(context.filename);
-    const allowRunEscape = (context.options[0]?.allowRunEscape ?? []).includes(file);
     const { sourceCode } = context;
     const { visitorKeys } = sourceCode;
     return {
@@ -1071,7 +1061,7 @@ export const effectPurityRule = {
                     message: `Keep host I/O (\`${io}\`) out of Effect UI \`${phase}\`; move it into a Command, Mount, Subscription, Query, or Layer.`,
                   });
                 }
-                const escape = !allowRunEscape && isEffectRunCall(inner);
+                const escape = isEffectRunCall(inner);
                 if (escape) {
                   context.report({
                     node: inner,
@@ -1107,7 +1097,7 @@ export const effectPurityRule = {
         }
 
         // 2. No Effect.run* escapes inside Command/Mount/Subscription callbacks.
-        if (!allowRunEscape && !boundary.startsWith("Layer.")) {
+        if (!boundary.startsWith("Layer.")) {
           for (const arg of node.arguments) {
             if (!isFunctionNode(arg)) continue;
             walkScoped(arg, visitorKeys, (inner) => {

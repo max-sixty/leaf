@@ -267,24 +267,11 @@ later port joins it.
   `lf-preview`, `lf-walk`, `lf-command-invoked`, `lf-presentation`,
   `lf-startup-failed`).
 
-- **Remaining post-draw owners** (`host/widget-seat.ts`, `records/widget-loader.ts`):
-  `SettleBox`, its `afterDraw` (`Promise.resolve().then`), `seatOpenHoldsAtom`,
-  `HoldsCleared`, and `HoldPresentation`'s `Subscription` route on `PresentationHost`
-  (`host/widget-seat.ts`) stay as the next step in this item. The idiomatic form follows
-  Effect UI's `report`/`collects` ownership channel (`10_who-owns-the-state.ts`, where
-  `collects.onChange` fires once a render pass finishes and a report leaves when its
-  sender unmounts): `Seat` starts unrendered, widgets report whether their first usable
-  drawing exists and what they still hold via `report`, and `Seat` latches `rendered` for
-  that instance (accepting a delayed first drawing, then a later hold that keeps the
-  first drawing styled, while leaving the box-commit notification where it triggers
-  layout). A descendant's DOM `pending-task` no longer gates `data-lf-rendered`, so a
-  widget whose first drawing depends on one carries it in its own `report` (`pending-task`
-  keeps presentation readiness, inspection and failure reporting at the DOM boundary).
-  `widget-loader.ts`'s `dressCode(scope)` after authored `<head>` scripts run stays until a
-  path that dresses script-created blocks replaces it. _Keep:_ focus preserved
-  deepest-first across a `Seat` redraw, every completion signal a caller awaits today
-  (installation after code is dressed, script-created blocks included), and a failure
-  shown where the user looks and reported as a page error.
+- **Remaining post-draw owners** (`records/widget-loader.ts`): `widget-loader.ts`'s
+  `dressCode(scope)` after authored `<head>` scripts run stays until a path that dresses
+  script-created blocks replaces it. _Keep:_ every completion signal a caller awaits
+  today (installation after code is dressed, script-created blocks included), and a
+  failure shown where the user looks and reported as a page error.
 
 - **Registrations from Mounts** (`dom/arrivals.ts` `watchArrivals`, `watchOwner`,
   `frameFor`): `watchArrivals` registers runtime state from marks on nodes Effect UI
@@ -454,10 +441,10 @@ later port joins it.
   press lifecycle (`dom/press.ts` `onPress`/`onPressAway`, which stays inside the
   synchronous pointer boundary) report interactions, not facts, so they stay event
   streams rather than becoming atoms; prove each change with an outside drag, Tab entry,
-  and a completion arriving after the reader has moved elsewhere. _Keep:_ Send landing
-  where it lands today, a card folding away handing focus to its summary, focus kept
-  when someone else resolves the thread, focus restoration across redraws and closed
-  layers without clearing held news on incidental focus returns, `onCurrentLocation`
+  and a completion arriving after the reader has moved elsewhere. _Keep:_ focus preserved
+  deepest-first across a `Seat` redraw, Send landing where it lands today, a card folding
+  away handing focus to its summary, focus kept when someone else resolves the thread,
+  focus restoration across redraws and closed layers without clearing held news on incidental focus returns, `onCurrentLocation`
   telling where focus came from and why it moved (replies tell Tab into an empty reply
   from Tab within it), both of `retainUserIntent`'s conditions (no newer input, and the
   user still at the source or a node a redraw moved them to) with `handoff`,

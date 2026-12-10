@@ -1917,8 +1917,6 @@ export const TextDocument = Html.component({
     activeTab: "preview",
     focusedTab: null,
   }),
-  subscriptions: ({ props, model }) =>
-    model.settled === (props.value ?? null) ? [] : [HoldPresentation("document")],
   update: {
     Drew: ($, { value }) => (value === $.model.drawn ? $ : $.evolve({ drawn: value })),
     Settled: ($, { value }) =>
@@ -1952,7 +1950,10 @@ export const TextDocument = Html.component({
   // What the view says of the text, its caption, count, marks and frame, is of the
   // value the readings last drew (`drawn`), so it changes with the words it names; the
   // value to draw next goes to the readings.
-  view: (h, { drawn, all, overflows, previewBlock, activeTab, focusedTab }) => {
+  view: (
+    h,
+    { drawn, settled, all, overflows, previewBlock, activeTab, focusedTab },
+  ) => {
     const id = h.props.id ?? "";
     const attrs = h.props.attrs ?? {};
     const label = attrs.label ?? null;
@@ -2122,6 +2123,7 @@ export const TextDocument = Html.component({
         more,
       );
     return contents(h, [
+      settled !== value && HoldPresentation(h, {}),
       figure,
       ...(drawn === undefined && h.props.children?.length
         ? drawSource(h, h.props.children)

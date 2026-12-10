@@ -379,10 +379,9 @@ test("two anonymous widgets in one scope keep independent Seat identity, local s
       Bump: ($) => $.evolve({ count: $.model.count + 1 }),
       Settle: ($) => $.evolve({ waiting: false }),
     },
-    subscriptions: ({ model }) =>
-      model.waiting ? [HoldPresentation("anon-hold")] : [],
     view: (h, model) =>
       h.div.children(
+        model.waiting ? HoldPresentation(h, { key: "anon-hold" }) : null,
         h.button.class("bump").on("click", Msg.Bump()).children(String(model.count)),
         h.button.class("settle").on("click", Msg.Settle()).children("Done"),
       ),

@@ -13,7 +13,7 @@
  */
 import { indentColumns } from "../../readings/code-lines.js";
 import { opensElsewhere } from "../../base/links.js";
-import { loadMarkdown, isBlockPlacement } from "../../lib/markdown.js";
+import { isBlockPlacement } from "../../lib/markdown.js";
 import { isCanonicalMediaUrl, scopedMediaUrl } from "../../records/media.js";
 import {
   codeRows,
@@ -33,15 +33,8 @@ import {
   type PlacedTokens,
   type Placement,
 } from "./field-editor-reading.js";
-import type { EditorState, Line, Range, RangeSet } from "@codemirror/state";
-import type {
-  BlockWrapper,
-  Decoration,
-  DecorationSet,
-  EditorView,
-  ViewUpdate,
-} from "@codemirror/view";
-import type { PlacedToken } from "../../lib/markdown.js";
+import type { EditorState, Line, Range } from "@codemirror/state";
+import type { BlockWrapper, Decoration, EditorView } from "@codemirror/view";
 import type * as CodeMirror from "/vendor/codemirror.esm.js";
 
 /** The renderer's token types the preview draws (`decorate`), each as close to the
@@ -71,7 +64,7 @@ export const DRAWN = new Set([
   "tr_open",
 ]);
 
-/** Build the live preview ViewPlugin and file-mode soft-break `joints` StateField. */
+/** Build the live preview and file-mode soft-break `joints` StateFields. */
 export function createFieldPreview(
   {
     EditorView,
@@ -80,7 +73,6 @@ export function createFieldPreview(
     WidgetType,
     Decoration,
     BlockWrapper,
-    ViewPlugin,
   }: typeof CodeMirror,
   { message, reading }: FieldReading,
 ) {
@@ -768,55 +760,28 @@ export function createFieldPreview(
     return found;
   }
 
-  // The draft is read by the renderer that will send it, so the preview styles exactly what
-  // the message will: the same constructs, the same links. The styling is taken again when
-  // the reading changes and when the selection moves. The renderer loads lazily; until it
-  // has, the words stand plain, and its arrival draws every open field.
-  const livePreview = ViewPlugin.fromClass(
-    class {
-      declare live: boolean;
-      declare read: { placed: PlacedToken[]; judged: boolean };
-      declare drawn: {
-        decorations: DecorationSet;
-        runs: DecorationSet;
-        boxes: RangeSet<BlockWrapper>;
-      };
-
-      constructor(view: EditorView) {
-        this.live = true;
-        this.read = view.state.field(reading);
-        this.drawn = decorate(view.state, this.read.placed);
-        if (!this.read.judged)
-          loadMarkdown().then(
-            () => this.live && view.dispatch({}),
-            () => {},
-          );
-      }
-      destroy() {
-        this.live = false;
-      }
-      update(update: ViewUpdate) {
-        const read = update.state.field(reading);
-        if (read === this.read && !update.selectionSet) return;
-        this.read = read;
-        this.drawn = decorate(update.state, read.placed);
-      }
-    },
-    {
-      decorations: (plugin) => plugin.drawn.decorations,
-      // A run of markers holds its markers, even one with the same range. A tab is as
-      // wide as the message draws it, the platform's eight columns.
-      provide: (plugin) => [
-        EditorView.outerDecorations.of(
-          (view) => view.plugin(plugin)?.drawn.runs ?? Decoration.none,
-        ),
-        EditorView.blockWrappers.of(
-          (view) => view.plugin(plugin)?.drawn.boxes ?? BlockWrapper.set([]),
-        ),
-        EditorState.tabSize.of(8),
-      ],
-    },
-  );
+  // The draft is read by the renderer that will send it (`loadFieldEditor` awaits
+  // `loadMarkdown`), so the preview styles exactly what the message will: the same
+  // constructs, the same links. The styling is taken again when the reading or selection
+  // changes. A run of markers holds its markers, even one with the same range, and a tab
+  // is as wide as the message draws it (eight columns).
+  const livePreview = StateField.define({
+    create: (state) => decorate(state, state.field(reading).placed),
+    update: (drawn, tr) =>
+      tr.state.field(reading) === tr.startState.field(reading) &&
+      tr.state.facet(message) === tr.startState.facet(message) &&
+      tr.state.selection.eq(tr.startState.selection)
+        ? drawn
+        : decorate(tr.state, tr.state.field(reading).placed),
+    // Provided as view functions, as the ViewPlugin's were, so they never shape
+    // CodeMirror's height map (a direct set left a replaced picture's line one text line tall).
+    provide: (field) => [
+      EditorView.decorations.of((view) => view.state.field(field).decorations),
+      EditorView.outerDecorations.of((view) => view.state.field(field).runs),
+      EditorView.blockWrappers.of((view) => view.state.field(field).boxes),
+      EditorState.tabSize.of(8),
+    ],
+  });
 
   return { joints, jointBefore, livePreview };
 }

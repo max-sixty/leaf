@@ -33,7 +33,7 @@
  * skips an atomic range, so the caret could no longer reach an item's marker to change
  * it.
  */
-import { isBlockPlacement } from "../../lib/markdown.js";
+import { LEAF, isBlockPlacement } from "../../lib/markdown.js";
 import {
   carried,
   columns,
@@ -468,9 +468,35 @@ export function createFieldDeletion(
           ? startParts.words
           : mark[1];
     }
+    const expectedDepth = startParts.containers.length - 1;
+    // Accept a candidate only when it keeps surrounding blocks (`keeps`), actually moves
+    // `startLine` one container shallower, and preserves every leaf block's kind inside
+    // the unwrapped span (e.g. stripping an item's indent from an over-indented paragraph
+    // or code block can leave it inside the item or demote code to prose).
     const made = unwrap(state, { ...startParts, own }, stop, inner)
       .map((edits) => state.changes(edits))
-      .find((candidate) => keeps(state, candidate));
+      .find((changes) => {
+        if (!keeps(state, changes)) return false;
+        const next = state.update({ changes }).state;
+        const moved = (at        ) => next.doc.lineAt(changes.mapPos(at, 1));
+        if (lineParts(next, moved(startLine.from)).containers.length !== expectedDepth)
+          return false;
+        let lastEdited = startLine.to;
+        changes.iterChangedRanges((_fromA, toA) => {
+          lastEdited = Math.max(lastEdited, toA);
+        });
+        const spanEnd = state.doc.lineAt(lastEdited).to;
+        for (const b of state.field(reading).placed) {
+          if (!LEAF.test(b.token.type) || b.from < startLine.from || b.from > spanEnd)
+            continue;
+          if (
+            lineParts(next, moved(state.doc.lineAt(b.from).from)).block?.token.type !==
+            b.token.type
+          )
+            return false;
+        }
+        return true;
+      });
     return made ? { start: startLine.number, changes: made } : null;
   }
 

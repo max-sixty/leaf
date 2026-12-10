@@ -3,15 +3,22 @@
 import re
 
 import pytest
+from browser.margin import MARGIN_EDITOR_ROOTS
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, panel_comment
 from render_harness import (
+    DRAFT_BOXES,
+    caret_truthful_probe,
+    draft_box_parity_diffs,
+    draft_control,
     expect_obligations_answered,
     hold_routes,
     holding,
     open_page,
+    press_draft_control,
     resized,
+    round_trip,
     scroll_settled,
     undo,
 )
@@ -247,3 +254,86 @@ def test_reading_keys_follow_a_submitted_comment_s_viewport(browser, serve):
                 "button", name="Dismiss thread view"
             ).click()
             expect(page.locator(".lf-margin-preview")).to_be_hidden()
+
+
+def test_a_draft_builds_from_empty_with_truthful_caret_focus_and_box_parity(
+    browser, serve
+):
+    """Smoke gate for `lf-draft`: building a multi-block draft from empty with syntax
+    keys keeps the caret truthful on headings, hard breaks, blank lines after lists,
+    and un-formatted quotes; depth-1 Shift+Tab stays inside the draft while plain Tab
+    reaches Save; and reopening the saved draft matches prose quote/item boxes and
+    total height."""
+    url = serve(
+        leaf_page(
+            "Draft smoke",
+            '<h1>Draft smoke</h1><button id="before-draft" type="button">Before</button>'
+            '<lf-draft id="notes"><pre></pre></lf-draft>',
+        )
+    )
+    page = open_page(browser, url, init_script=MARGIN_EDITOR_ROOTS)
+    draft = page.locator("#notes")
+    editor = draft.locator("leaf-text")
+
+    draft_control(page, "edit", "notes").click()
+    expect(editor).to_be_focused()
+    rendered(page)
+
+    # Build heading, paragraph with bold + hard break, bullet list (then exit onto blank
+    # line), and a blockquote (then exit with Shift+Tab), asserting caret truthfulness.
+    page.keyboard.type("# Plan")
+    page.keyboard.press("Enter")
+    rendered(page)
+    assert caret_truthful_probe(page, draft) is None
+
+    page.keyboard.type("Some **bold** words")
+    page.keyboard.press("Shift+Enter")
+    page.keyboard.type("tight line")
+    page.keyboard.press("Enter")
+    rendered(page)
+    assert caret_truthful_probe(page, draft) is None
+
+    page.keyboard.type("- first")
+    page.keyboard.press("Enter")
+    page.keyboard.type("second")
+    page.keyboard.press("Enter")
+    page.keyboard.press("Enter")
+    rendered(page)
+    # Blank line after exiting a list stands at the plain margin with a truthful caret.
+    assert caret_truthful_probe(page, draft) is None
+
+    page.keyboard.type("> quoted")
+    page.keyboard.press("Enter")
+    page.keyboard.type("more")
+    page.keyboard.press("Shift+Tab")
+    rendered(page)
+    expect(editor).to_be_focused()
+    assert caret_truthful_probe(page, draft) is None
+
+    # Shift+Tab at plain margin stays in the draft instead of blurring to #before-draft.
+    page.keyboard.press("Shift+Tab")
+    rendered(page)
+    expect(editor).to_be_focused()
+    expect(page.locator("#before-draft")).not_to_be_focused()
+
+    # Tab from plain text reaches Save.
+    page.keyboard.press("Tab")
+    expect(draft_control(page, "save", "notes")).to_be_focused()
+
+    # Save and verify rendered structure plus box parity on reopening.
+    press_draft_control(page, "save", "notes")
+    round_trip(page)
+    expect(editor).to_have_count(0)
+    body = draft.locator(".lf-draft-body")
+    expect(body.locator("h1")).to_have_text("Plan")
+    expect(body.locator("strong")).to_have_text("bold")
+    expect(body.locator("br")).to_have_count(1)
+    expect(body.locator("li")).to_have_count(2)
+    expect(body.locator("blockquote")).to_have_count(1)
+
+    saved_boxes = draft.evaluate(DRAFT_BOXES)
+    draft_control(page, "edit", "notes").click()
+    expect(editor).to_be_focused()
+    rendered(page)
+    opened_boxes = draft.evaluate(DRAFT_BOXES)
+    assert draft_box_parity_diffs(saved_boxes, opened_boxes) == []

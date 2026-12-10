@@ -2510,3 +2510,23 @@ def test_side_views_keep_reading_place_across_workspace_round_trips(browser, ser
         scroll_settled(page)
         after = page.evaluate("Math.round(scrollY)")
         assert after == pytest.approx(before, abs=2), (before, after)
+
+    # On a short window (< 30rem) where the page header scrolls off, stepping back via
+    # keyboard still preserves the restored reading place instead of yanking back up to
+    # the focused tab.
+    resized(page, 1280, 300)
+    page.evaluate("scrollTo({top: 600, behavior: 'instant'})")
+    scroll_settled(page)
+    short_before = page.evaluate("Math.round(scrollY)")
+    assert short_before == 600
+    work_tab = page.get_by_role("tab", name="Work")
+    work_tab.click()
+    expect(page.locator("#work-tab")).to_be_visible()
+    page.keyboard.press("ArrowUp")
+    expect(page.locator("#read-tab")).to_be_visible()
+    scroll_settled(page)
+    short_after = page.evaluate("Math.round(scrollY)")
+    assert short_after == pytest.approx(short_before, abs=2), (
+        short_before,
+        short_after,
+    )

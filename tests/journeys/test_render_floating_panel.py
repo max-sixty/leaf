@@ -991,9 +991,9 @@ def test_the_field_reads_a_status_it_cuts_short_whole(browser, serve):
 
 
 def test_saving_and_resuming_panel_drafts(browser, serve):
-    """Mod+s in the main panel stashes a general comment into Drafts with no extra button
-    or wrapping change, pops the latest saved panel draft back into an empty box, and
-    survives reload while Threads -> Drafts swaps cleanly without losing panel words."""
+    """Mod+Shift+s in the main panel stashes a general comment into Drafts with no extra
+    button or wrapping change, pops the latest saved panel draft back into an empty box,
+    and survives reload while Threads -> Drafts swaps cleanly without losing panel words."""
     url = serve(LONG_PAGE)
     page = floating(browser, url)
     panel = page.locator(".lf-floating-panel")
@@ -1002,39 +1002,39 @@ def test_saving_and_resuming_panel_drafts(browser, serve):
     mark = page.locator(".lf-fp-leaf")
     dot = mark.locator(".lf-fp-news-dot")
 
-    # Mod+s on an empty box with no saved panel drafts says so without leaving the box.
+    # Mod+Shift+s on an empty box with no saved panel drafts says so without leaving the box.
     box.click()
-    page.keyboard.press("ControlOrMeta+s")
+    page.keyboard.press("ControlOrMeta+Shift+s")
     expect(box).to_be_focused()
     expect(box).to_have_js_property("value", "")
     expect(page.locator(".lf-live")).to_have_text("No saved drafts")
 
-    # Mod+s with text parks the draft, clears and leaves the box so "Draft kept",
+    # Mod+Shift+s with text parks the draft, clears and leaves the box so "Draft kept",
     # Resume writing, and the leaf's draft dot show at once.
     first = "Check retry backoff in workers"
     page.keyboard.type(first)
-    page.keyboard.press("ControlOrMeta+s")
+    page.keyboard.press("ControlOrMeta+Shift+s")
     expect(box).not_to_be_focused()
     expect(box).to_have_js_property("value", "")
     expect_panel_says(page, "Draft kept")
     expect(dot).to_be_visible()
     expect(mark).to_have_accessible_name(re.compile("1 draft unsent"))
 
-    # Mod+s in the empty box pops the saved draft straight back with caret intact.
+    # Mod+Shift+s in the empty box pops the saved draft straight back with caret intact.
     box.click()
-    page.keyboard.press("ControlOrMeta+s")
+    page.keyboard.press("ControlOrMeta+Shift+s")
     expect(box).to_be_focused()
     expect(box).to_have_js_property("value", first)
     expect(box).to_have_js_property("selectionStart", len(first))
     expect(mark).not_to_have_accessible_name(re.compile("draft unsent"))
 
     # Stash first, type second, stash second, and verify both survive reload.
-    page.keyboard.press("ControlOrMeta+s")
+    page.keyboard.press("ControlOrMeta+Shift+s")
     expect(box).not_to_be_focused()
     second = "Audit cache invalidation"
     box.click()
     page.keyboard.type(second)
-    page.keyboard.press("ControlOrMeta+s")
+    page.keyboard.press("ControlOrMeta+Shift+s")
     expect(box).not_to_be_focused()
     expect(box).to_have_js_property("value", "")
     expect(mark).to_have_accessible_name(re.compile("2 drafts unsent"))
@@ -1043,10 +1043,10 @@ def test_saving_and_resuming_panel_drafts(browser, serve):
     wait_until_ready(page)
     expect(mark).to_have_accessible_name(re.compile("2 drafts unsent"))
 
-    # Mod+s in an empty box after reload pops the most recently saved panel draft (second),
-    # and blurring keeps Send visible because it owns the restored words.
+    # Mod+Shift+s in an empty box after reload pops the most recently saved panel draft
+    # (second), and blurring keeps Send visible because it owns the restored words.
     box.click()
-    page.keyboard.press("ControlOrMeta+s")
+    page.keyboard.press("ControlOrMeta+Shift+s")
     expect(box).to_have_js_property("value", second)
     page.keyboard.press("Escape")
     expect(box).not_to_be_focused()
@@ -1066,19 +1066,19 @@ def test_saving_and_resuming_panel_drafts(browser, serve):
     expect(box).to_have_js_property("value", first)
 
     # Sending first resolves it while keeping auto-parked second; closing the new thread
-    # reveals the 1 unsent draft dot and Mod+s on the empty box pops second back out.
+    # reveals the 1 unsent draft dot and Mod+Shift+s on the empty box pops second back out.
     with sending(page, "resumed general draft"):
         send.click()
     page.locator(".lf-fp-head .lf-fp-close").click()
     panel_settled(page, open=False)
     expect(mark).to_have_accessible_name(re.compile("1 draft unsent"))
     box.click()
-    page.keyboard.press("ControlOrMeta+s")
+    page.keyboard.press("ControlOrMeta+Shift+s")
     expect(box).to_have_js_property("value", second)
     expect(mark).not_to_have_accessible_name(re.compile("draft unsent"))
 
-    # Resume writing (g i) also restores a stashed panel draft after Mod+s leaves the box.
-    page.keyboard.press("ControlOrMeta+s")
+    # Resume writing (g i) also restores a stashed panel draft after Mod+Shift+s leaves.
+    page.keyboard.press("ControlOrMeta+Shift+s")
     expect(box).not_to_be_focused()
     page.keyboard.press("g")
     page.keyboard.press("i")

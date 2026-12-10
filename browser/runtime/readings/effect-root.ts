@@ -12,23 +12,20 @@
    (`host/widget-seat.ts`).
 
    `mountRoot(component, props, container, options)` is the Effect that mounts
-   `component` into `container`, an empty node the caller owns, with `Renderer.mount`
-   over one shared `BrowserHost.layer({ document })` per document (keyed by
-   `container.ownerDocument` so isolated documents such as iframes and test windows keep
-   their own host and document services), and gives back its root, a `Renderer.Root`
-   typed by the component's Model, message and props. The caller runs it with the
-   services the component's type still asks for and the Scope the root stands until
-   it closes. The root draws its first view as the Effect runs, and a later `setProps`
-   or `send` in Effect UI's flush, a microtask later and before the browser's next
-   frame. The shared
-   per-document context provides:
+   `component` into `container`, an empty node the caller owns, with
+   `BrowserHost.mountEffect` over `container.ownerDocument`, and gives back its root, a
+   `Renderer.Root` typed by the component's Model, message and props. The caller runs it
+   with the services the component's type still asks for and the Scope the root stands
+   until it closes. The root draws its first view as the Effect runs, and a later
+   `setProps` or `send` in Effect UI's flush, a microtask later and before the browser's
+   next frame. Each root provides:
 
-   - Leaf's `Html.Host`, so `HtmlCommand.focus` on an `Html.ref` puts the user on the
-     node as `focusDestination(node, "move")` does, which never scrolls the page, lends a
-     stop to a node that takes none and tells every reader of where the user is, and
-     `HtmlCommand.scrollIntoView` brings the node into view as Leaf's `scrollIntoView`
-     does, within this document. Effect UI's own host does the rest. Leaf's `Html.Host`
-     is merged after `BrowserHost.layer({ document })`, so it wins over Effect UI's.
+   - Leaf's `Html.Host` (`Component.provide(component, leafHost)`), so `HtmlCommand.focus`
+     on an `Html.ref` puts the user on the node as `focusDestination(node, "move")` does,
+     which never scrolls the page, lends a stop to a node that takes none and tells every
+     reader of where the user is, and `HtmlCommand.scrollIntoView` brings the node into
+     view as Leaf's `scrollIntoView` does, within this document. Effect UI's own host does
+     the rest.
    - The scheduler its Subscriptions run on, and any Command Effect UI defers rather
      than starting in the task that issued it, as it defers starts past the first
      hundred in one task: microtasks of the task that asked, so they too run before the
@@ -37,6 +34,8 @@
    - The document's shared `AtomRegistry` (`documentRuntimeFor(doc).layer`), so
      `UiAtom` readers and writers across chrome roots and widgets share one reactive
      graph per document.
+   - Any optional `DevTools.layer()` context attached to the document for a developer
+     preview (`attachDevTools`), supplying `MessageLog` and `BrowserHost.Controllables`.
 
    What reads the document a draw leaves follows it. The draw an `update` causes commits
    in the flush that update queues. An `HtmlCommand` that acts on an `Html.ref`, such as
@@ -71,9 +70,7 @@ import {
   Exit,
   Html,
   Layer,
-  MessageLog,
   Mount,
-  Renderer,
   Scheduler,
   Schema,
   Scope,
@@ -85,6 +82,7 @@ import { readAtom } from "../base/state-atom.js";
 import { deepFocus } from "../dom/focus-targets.js";
 import { holdFocus } from "../dom/focus-holds.js";
 import { leadChildren } from "../dom/dom-children.js";
+import { move } from "../dom/dom-move.js";
 import { isNode } from "../lib/shadow-tree.js";
 import { scrollIntoView } from "./landing-scroll.js";
 
@@ -102,25 +100,16 @@ const leafHost = Layer.succeed(Html.Host, {
 });
 const syncScheduler = Layer.succeed(Scheduler.Scheduler, microtasks);
 
+const documentLayer = (doc: Document) =>
+  Layer.mergeAll(syncScheduler, documentRuntimeFor(doc).layer);
+
 const buildDocumentContext = (doc: Document) =>
-  Effect.runSync(
-    Layer.buildWithScope(
-      Layer.mergeAll(
-        BrowserHost.layer({ document: doc }),
-        leafHost,
-        syncScheduler,
-        documentRuntimeFor(doc).layer,
-      ),
-      Scope.makeUnsafe(),
-    ),
-  );
+  Effect.runSync(Layer.buildWithScope(documentLayer(doc), Scope.makeUnsafe()));
 
 type DocumentContext = ReturnType<typeof buildDocumentContext>;
 
-// One shared BrowserHost + Leaf Html.Host + sync microtask Scheduler + AtomRegistry
-// context per document. `BrowserHost.layer` attaches document listeners per active
-// subscription, so holding the context for the document's lifetime leaves no idle
-// listeners.
+// One shared sync microtask Scheduler + AtomRegistry (plus optional preview DevTools)
+// context per document.
 const documentContexts = new WeakMap<Document, DocumentContext>();
 
 function documentContextFor(doc: Document): DocumentContext {
@@ -132,40 +121,31 @@ function documentContextFor(doc: Document): DocumentContext {
   return context;
 }
 
-const DEVTOOLS_KEY = Symbol.for("effect/ui/devtools");
-
-// Works around Effect: the developer preview reaches DevTools through an internal hook.
-// Reads the `MessageLog` installed on `doc.defaultView` by `@effect/ui-devtools`'s
-// `DevTools.attach()`, which Effect marks internal, when a developer preview injects
-// it. Shipped pages carry no DevTools code, so this stays `undefined` outside opt-in
-// developer previews. Effect means DevTools for development builds, and the
-// `production` condition Leaf builds with strips the hook (`hot.devTools` returns
-// nothing). Removed by the preview providing the `MessageLog` of `DevTools.layer()`,
-// the route Effect's DevTools README gives for an entry shared with production.
-function attachedDevToolsLog(doc: Document): MessageLog | undefined {
-  const view = doc.defaultView;
-  if (!view) return undefined;
-  const hook: unknown = Reflect.get(view, DEVTOOLS_KEY);
-  if (typeof hook !== "object" || hook === null) return undefined;
-  const log: unknown = Reflect.get(hook, "messageLog");
-  if (typeof log !== "object" || log === null || Reflect.get(log, "enabled") !== true)
-    return undefined;
-  const record: unknown = Reflect.get(log, "record");
-  if (typeof record !== "function") return undefined;
-  return {
-    enabled: true,
-    record: (entry) => {
-      Reflect.apply(record, log, [entry]);
-    },
-  };
+/** Build an optional Effect UI DevTools layer (`DevTools.layer()`) into `doc`'s shared
+ *  context so every root mounted via `mountRoot` on `doc` receives its `MessageLog` and
+ *  `BrowserHost.Controllables`. */
+export async function attachDevTools(
+  doc: Document,
+  layer: Layer.Layer<never>,
+): Promise<void> {
+  const context = await Effect.runPromise(
+    Layer.buildWithScope(Layer.merge(documentLayer(doc), layer), Scope.makeUnsafe()),
+  );
+  // `DevTools.layer()` appends its overlay iframe to `document.body`, which Leaf mounts
+  // `AuthoredTree` directly into (clearing body on mount and hiding it during pause).
+  // Move the iframe beside `chromeRoot` on `<html>` via `move` (`moveBefore`) so its
+  // mounted overlay survives without reloading and stays visible during Time travel.
+  const frame = doc.body?.querySelector<HTMLElement>(
+    ":scope > iframe[data-effect-ui-devtools]",
+  );
+  if (frame) move(doc.documentElement, frame, null);
+  documentContexts.set(doc, context);
 }
 
 /** The Effect that mounts `component`, an Effect UI HTML component, into `container`
  *  with `props`. `key` tells repeated mounts of one component apart; `onEmit` hears the
  *  root's events and `fallback` draws in the root's place where it fails, as
- *  `Renderer.mount` takes them. When a developer preview attaches `@effect/ui-devtools`
- *  to `container.ownerDocument.defaultView`, the root records its entries in the
- *  DevTools log. */
+ *  `BrowserHost.mountEffect` takes them. */
 export const mountRoot = <Props, Model, Msg, Events, R>(
   component: Component.Component<
     string,
@@ -184,14 +164,17 @@ export const mountRoot = <Props, Model, Msg, Events, R>(
     "onEmit" | "fallback"
   >,
 ) =>
-  Effect.suspend(() => {
-    const devLog = attachedDevToolsLog(container.ownerDocument);
-    const mounted = Renderer.mount(component, props, container, {
-      head: false,
-      ...options,
-    }).pipe(Effect.provide(documentContextFor(container.ownerDocument)));
-    return devLog ? Effect.provideService(mounted, MessageLog, devLog) : mounted;
-  });
+  Effect.suspend(() =>
+    BrowserHost.mountEffect<string, Props, Model, Msg, Events, R, Html.Elements>(
+      Component.provide(component, leafHost),
+      props,
+      container,
+      {
+        head: false,
+        ...options,
+      },
+    ).pipe(Effect.provide(documentContextFor(container.ownerDocument))),
+  );
 
 /** Works around Effect: a root's owner hears no commit of its draws.
  *  Runs `then` once the draw a `setProps` or `send` just started has committed, where

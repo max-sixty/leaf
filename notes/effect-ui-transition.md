@@ -85,16 +85,6 @@ Each boundary below stays imperative unless its revisit condition fires:
 
 ## Staged roadmap
 
-### Stage 1: Guardrails and independent core cleanups (unblocked now)
-
-Work in this stage removes blind spots and self-contained runtime debt without depending
-on the open shared-systems and thread-surface decisions.
-
-- **Move developer previews onto public `DevTools.layer()`**
-  (`dev/leaf_dev/commands/_preview_devtools.mjs`, `readings/effect-root.ts`
-  `attachedDevToolsLog`): replace custom preview logging with public `DevTools.layer()`,
-  gaining `BrowserHost.Controllables` for pause and time-travel controls.
-
 ### Stage 2: Shared runtime systems
 
 Thread cards and modal dialogs both depend on runtime systems that read live DOM

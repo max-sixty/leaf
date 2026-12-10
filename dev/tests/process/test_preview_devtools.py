@@ -64,7 +64,7 @@ def test_devtools_process_and_endpoint_inject_client_and_answer_mcp(tmp_path):
             reply = json.loads(response.read().decode())
         assert reply["result"]["serverInfo"]["name"] == "effect-ui-devtools"
 
-        # The endpoint injects the meta tag and client script ahead of /leaf.js.
+        # The endpoint injects the meta tag (naming the server and client module) ahead of /leaf.js.
         page = tmp_path / "page"
         prepare_page(
             page,
@@ -81,9 +81,9 @@ def test_devtools_process_and_endpoint_inject_client_and_answer_mcp(tmp_path):
                 assert response.status == 200
                 html = response.read().decode("utf-8")
             meta_at = html.find('name="effect-ui-devtools"')
-            script_at = html.find(f'src="{DEVTOOLS_CLIENT_PATH}"')
             leaf_module_at = html.rfind("/leaf.js")
-            assert 0 < meta_at < script_at < leaf_module_at
+            assert 0 < meta_at < leaf_module_at
+            assert DEVTOOLS_CLIENT_PATH in html[meta_at:leaf_module_at]
 
             with urllib.request.urlopen(
                 f"{server.origin}{DEVTOOLS_CLIENT_PATH}?t={server.token}",

@@ -239,8 +239,8 @@ later port joins it.
     `state/widget-reading.ts` `selections`.
 
   The idiomatic form: each owner a `Context.Service` built by `Layer.effect`,
-  `yield*`ing what it needs (`node_modules/effect/AGENTS.md`, "Writing Effect
-  services"), provided on the root by `Component.provide`
+  `yield*`ing what it needs ("Writing Effect services" in
+  `node_modules/effect/AGENTS.md`), provided on the root by `Component.provide`
   (`02_composition/20_providing-layers.ts`, `70_project-structure.ts`) and launched
   once; background loops as `Layer.effectDiscard`; configuration as `Context.Reference`;
   calibrated time as a `Clock` Layer, so tests use `TestClock`; Leaf's Command services

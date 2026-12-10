@@ -95,7 +95,7 @@ def light_fork(instruction: str, prompt: str, basis: dict) -> dict:
     since its summary comes second to the line. A fork at xhigh asked to answer straight away does as well as one
     at `low` on the turn-end and line-fork eval cases, and one at `low` writes lines
     as good as xhigh's while skipping the occasional line xhigh spends seconds
-    thinking over (`notes/fork-replies.md`, "How well the fork judges").
+    thinking over.
 
     A fork at another effort reads the conversation from the cache only where Claude
     Code's per-message effort reaches the model; elsewhere, as on Vertex, through a

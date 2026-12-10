@@ -997,7 +997,7 @@ def test_the_wheel_takes_a_short_workspace_to_its_playgrounds_send(
 
 
 def test_a_playground_followed_by_a_note_keeps_its_actions_off_the_note(browser, serve):
-    # From the bad-pages eval (notes/agent-usability-evals.md): two of three authors
+    # From the bad-pages eval (#3335): two of three authors
     # put an open note after the playground, and the pane of its actions drew over it
     # at 900px.
     source = leaf_page(

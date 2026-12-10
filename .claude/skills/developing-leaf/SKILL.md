@@ -221,6 +221,8 @@ the file when the task arises.
 - **Explore an open design**: `references/explore-a-design.md`, to build the
   side-by-side choice root `AGENTS.md` asks for when the user is to choose among
   designs.
+- **File or triage an issue**: `references/issues.md`, before filing, labelling,
+  assigning or taking up a GitHub issue.
 - **Add a check or guidance for the authoring agent**:
   `references/checks-and-guidance.md`, before adding or changing a rule, check,
   refusal or message that constrains or answers an authoring agent.

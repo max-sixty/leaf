@@ -81,8 +81,8 @@ Leaf's core, alongside the move of the browser runtime onto idiomatic Effect
 and packages easier to write, comes first. Small refinements to existing widgets
 matter less. A change that needs a complication in the core is unlikely to land
 unless the case can be used to make the core better. Weigh new work and new issues
-against this focus; `notes/TODO.md`, "Backlog", says how an issue's label records
-the weighing.
+against this focus; `/developing-leaf`'s `references/issues.md` says how an issue's
+label records the weighing.
 
 ## The maintainer decides
 
@@ -242,9 +242,10 @@ it: `src/`, `browser/`, `browser/runtime/`, `browser/runtime/dom/keyboard/`,
 `worker/README.md` for `leaf.page`).
 
 `docs/` holds the site's Leaf pages (figures there must be reproducible from the tree).
-`notes/` holds research, plans for designs not yet built, and `notes/TODO.md`; work
-being built on a branch keeps its contract in its own code, not a note, and once a
-design lands its contract moves beside the code and its note is deleted. Keep tool
+`notes/` holds research and plans for designs not yet built; open work lives in
+GitHub issues (`/developing-leaf`, "File or triage an issue"). Work being built on a
+branch keeps its contract in its own code, not a note, and once a design lands its
+contract moves beside the code and its note is deleted. Keep tool
 config under `.config/` unless a tool requires a root file. Keep tracked binary or
 large files out of the repository apart from generated `vendor/` bundles; publish new
 images to `max-sixty/leaf-assets` as part of the change without separate approval

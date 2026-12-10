@@ -113,9 +113,9 @@ gh pr edit NUMBER --body-file .tmp/pr-body.md --attach .tmp/before.png --attach 
 
 ## Issue queues
 
-Skip `backlog` and `etc` issues (`notes/TODO.md`, **Backlog**) in every autonomous
-workflow (`triage`, `notifications`, `weekly`, `nightly`, and `review-runs`): take no
-action, post nothing, and acknowledge unread notifications. Act on them only on an
+Skip `backlog` and `etc` issues (`../developing-leaf/references/issues.md`) in every
+autonomous workflow (`triage`, `notifications`, `weekly`, `nightly`, and
+`review-runs`): take no action, post nothing, and acknowledge unread notifications. Act on them only on an
 explicit `@leaf-agent` mention, and still check them during PR review (**Issues a
 change finishes**).
 

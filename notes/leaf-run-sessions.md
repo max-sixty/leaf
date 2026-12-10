@@ -9,16 +9,31 @@ over what is sent when, priorities and interrupts would make replies faster. It
 holds the evidence from October 2026 and the options. Leaf stays a companion, with a
 fork of the session on Claude Code; whether to host the whole session is open.
 
-## Where a reply's time goes
+## Where reply time goes
 
-[A small page change's reply](user-feedback-responsiveness.md#a-small-page-changes-reply)
-times the whole reply on each harness. The model takes 17–28 s of every reply,
-mostly generation and most of that thinking, and owning the loop doesn't shorten
-it. Leaf's own share, delivery, hooks and `leaf` commands, is 1.2–4.9 s. When the
-comment arrives during a 25 s shell command, the reply first waits about 25 s for
-the command's tool boundary, the point between a tool's result and the next model
-request where every harness takes new input. In real use that wait lasts as long
-as whatever the agent runs.
+Each harness journey (`leaf-dev journey run`) asks for a small page change as the
+session's first comment, while the session waits or during a 25 s shell command on
+the user's turn, and times the reply from the comment's admission to the reply's
+(`src/leaf/records/reply_phases.py` attributes it). Three journeys per harness and
+case on 2026-10-22, at `cef6a5bc2`, load 21–29 on 18 cores, mean (range) in seconds:
+
+| Reply                            | Claude Code      | Codex            | Pi               |
+| -------------------------------- | ---------------- | ---------------- | ---------------- |
+| Waiting: whole reply             | 29.5 (16.3–36.2) | 19.4 (14.5–22.1) | 26.8 (24.9–28.9) |
+| Working: after the tool boundary | 20.9 (17.0–25.4) | 19.5 (14.6–23.8) | 29.4 (24.6–34.2) |
+| Model's share, waiting           | 82%              | 92%              | 94%              |
+| Leaf's share, waiting            | 4.9              | 1.6              | 1.4              |
+
+The model takes most of every reply, mostly generation and most of that thinking
+(Claude Code: 0.5–1.3 s to first byte, then 80–170 tokens a second), and owning the
+loop doesn't shorten it. Leaf's share is its hooks and commands (below) and, where
+Claude Code ran `page check --render` before replying, 7.5–12.8 s more. The Codex
+columns ran on the terminal App Server route Leaf has since dropped; their model time
+stands. A comment arriving during a command waits for its tool boundary, the point
+between a tool's result and the next model request where every harness takes new
+input; Leaf has Claude Code background a command after 90 s (`STEP_LIMIT` in
+`hooks/claude-code.ts`). The quickest replies, 16.3 s on Claude Code and 14.5 s on
+Codex, show 15 s is reachable on today's models.
 
 ## Waits on real pages
 
@@ -44,8 +59,7 @@ log, which misses turns that wrote nothing to it.
 - Of the 14 idle messages that waited over 5 min, about 6 are Claude Code wake-up
   gaps, where the comment sat until the user next typed in the terminal. The rest
   were test fixtures, a slow agent, or Codex sessions whose idleness the log can't
-  confirm. Making wake-up reliable is the `TODO.md` item "Simplify the harness,
-  host, and CLI workflow".
+  confirm.
 
 ## What each surface lets Leaf control
 
@@ -54,21 +68,27 @@ Checked on 24 October 2026 against Claude Code 2.1.310, the Codex App Server
 extension types and `claude-agent-sdk` 0.2.174, and Claude Code's side
 lane, which its hooks module offers, on 31 October against 2.1.316.
 
-| Control                                 | Claude Code hooks and hooks module                                  | Codex app hooks and queue | Terminal Codex on App Server          | Pi extension                              | Agent SDK or `claude -p` stream-json |
-| --------------------------------------- | ------------------------------------------------------------------- | ------------------------- | ------------------------------------- | ----------------------------------------- | ------------------------------------ |
-| A side lane with the session's context  | `$.model.fork`, a forked subagent ([fork replies](fork-replies.md)) | Not checked               | `thread/fork`                         | No: `fork()` replaces the session         | `fork_session`                       |
-| Model and effort per input              | No                                                                  | No                        | `model`, `effort` on `turn/start`     | `setModel`, `setThinkingLevel`            | `set_model`, `effort`                |
-| Reply words as generated                | No: the transcript lands whole messages                             | No                        | The final message; not tool arguments | `message_update` carries tool-call deltas | Partial messages, `input_json_delta` |
-| Interrupt the turn                      | No                                                                  | No                        | `turn/interrupt`                      | `ctx.abort()`                             | `interrupt()`                        |
-| Reorder queued input                    | No                                                                  | No                        | `thread/queue/reorder`                | No                                        | Leaf sends the next input itself     |
-| Input at the next tool boundary         | PostToolBatch                                                       | PostToolUse               | `turn/steer`                          | `turn_end`                                | Streaming input                      |
-| Leaf's tools without a process per call | No                                                                  | No                        | Dynamic tools                         | `registerTool`, in Node                   | In-process MCP server, in Python     |
+| Control                                 | Claude Code hooks and hooks module                                                                            | Codex app hooks and queue | Terminal Codex on App Server          | Pi extension                              | Agent SDK or `claude -p` stream-json |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------- | ------------------------------------- | ----------------------------------------- | ------------------------------------ |
+| A side lane with the session's context  | `$.model.fork`, a forked subagent ([fork replies](fork-replies.md))                                           | Not checked               | `thread/fork`                         | No: `fork()` replaces the session         | `fork_session`                       |
+| Model and effort per input              | No                                                                                                            | No                        | `model`, `effort` on `turn/start`     | `setModel`, `setThinkingLevel`            | `set_model`, `effort`                |
+| Reply words as generated                | `turn.step` in the hooks module: a tool call's `input` JSON as written, ~22 characters every ~50 ms (2.1.318) | No                        | The final message; not tool arguments | `message_update` carries tool-call deltas | Partial messages, `input_json_delta` |
+| Interrupt the turn                      | No                                                                                                            | No                        | `turn/interrupt`                      | `ctx.abort()`                             | `interrupt()`                        |
+| Reorder queued input                    | No                                                                                                            | No                        | `thread/queue/reorder`                | No                                        | Leaf sends the next input itself     |
+| Input at the next tool boundary         | PostToolBatch                                                                                                 | PostToolUse               | `turn/steer`                          | `turn_end`                                | Streaming input                      |
+| Leaf's tools without a process per call | `$.tool.register` in the hooks module                                                                         | No                        | Dynamic tools                         | `registerTool`, in Node                   | In-process MCP server, in Python     |
 
-The desktop Codex app's own App Server exposes no endpoint Leaf can use
-([harnesses.md](../skills/leaf/references/harnesses.md#codex)), so Leaf
-reaches it as it reaches Claude Code. Apart from Claude Code's forks, the surfaces
-most users run, Claude Code and the Codex app, expose none of these controls to a
-companion; reaching them means Leaf driving the agent itself.
+The desktop Codex app runs its chats on an App Server no other process can reach.
+Leaf reaches a chat a window has opened through the app's private router
+(`src/leaf/agents/codex_desktop.py`), which starts a turn or steers into the running
+one, and otherwise queues its input
+([harnesses.md](../skills/leaf/references/harnesses.md#codex)). Claude Code's hooks
+module gives a companion a side lane, the reply as it is written and tools of its own;
+neither Claude Code nor the Codex app lets one set the model or effort per input,
+interrupt a turn or reorder queued input, so reaching those means Leaf driving the
+agent itself. With `showThinkingSummaries` on, `turn.step`'s thinking chunks also carry
+first-person summaries every 2.5–4 s; without it they carry no text (2.1.318,
+2026-11-05).
 
 Leaf's process overhead doesn't need an owned loop. Each hook and command starts
 `bin/leaf` afresh, 120–620 ms each under load; a hook that asked the running page

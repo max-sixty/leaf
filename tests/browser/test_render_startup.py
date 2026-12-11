@@ -5,6 +5,7 @@ import re
 import pytest
 from interact_support import (
     append_carried_log_record,
+    record_claim,
 )
 from playwright.sync_api import expect
 from render_harness import (
@@ -13,6 +14,7 @@ from render_harness import (
     consume_browser_errors,
     open_page,
     open_threads,
+    panel_field,
     told,
 )
 
@@ -28,6 +30,7 @@ def test_a_page_hears_again_when_its_server_comes_back(browser, serve):
     gone while it is, and reads again when the server comes back, because the last
     thing it knew about the server is from before the silence."""
     url = serve(LONG_PAGE)
+    record_claim(serve.page_dir)
     page = open_page(browser, url)
     status = page.locator(".lf-fp-leaf")
     offline = re.compile("Lost the connection")
@@ -52,4 +55,19 @@ def test_a_page_hears_again_when_its_server_comes_back(browser, serve):
     consume_browser_errors(page, "net::ERR")
 
 
-import pytest
+def test_a_closed_page_reports_closure_calmly(browser, serve):
+    """When a tab already holds an unheld reading (`presence: "gone"`) before its server
+    stops, it keeps that reading and reports a calm non-red closed status rather than a
+    lost connection."""
+    page = open_page(browser, serve(LONG_PAGE))
+    expect(panel_field(page)).to_have_attribute(
+        "placeholder", re.compile(r"^Not on this page right now\b")
+    )
+    next(server for server in serve.servers if server.httpd is serve.httpd).close()
+    expect(panel_field(page)).to_have_attribute(
+        "placeholder", re.compile(r"^Page closed — the agent left")
+    )
+    expect(page.locator(".lf-fp-leaf")).not_to_have_attribute(
+        "data-lf-tone", re.compile(r".+")
+    )
+    consume_browser_errors(page, "net::ERR")

@@ -183,6 +183,12 @@ exempts a boundary only where the census would otherwise count it.
   observes mutations outside its subtree and stops on scope close (three engines).
   _Ends:_ those producers drawing their own control and words, or the maintainer
   withdrawing automatic enhancement of their output.
+- **A page script moving a widget's element** (`dom/arrivals.ts`'s
+  `whileConnected`, which `widget-api.ts` exports): Effect UI hears a node leave only
+  when its own view drops it, so `lf-playground` and `lf-sample` hear through the owner
+  watch a page script take their element out and put it back, and pause and resume.
+  _Ends:_ the maintainer withdrawing support for a page script moving a widget's
+  element.
 - **Code page scripts write** (`records/widget-loader.ts`): the root's script Command
   awaits one `dressCode` pass before presentation, for code and math present when the
   head scripts finish; it moves with the document scheduler's `afterScript`. _Ends:_
@@ -327,8 +333,9 @@ change no module in common.
     badge and legend work stays near the window; bars follow their block as it scrolls.
 12. **Document scheduler**, each stage retired with its last consumer:
     `base/presentation.ts`, `state/semantic-state.ts`'s stages and whole-page waits,
-    `dom/repaint.ts`, `readings/presentation.ts`, `afterDraw`, `afterScript`, and
-    `host/widget-seat.ts`'s readiness owners, with `leaf page check --render` taking the
+    `dom/repaint.ts`, `readings/presentation.ts`, `afterDraw`, `afterScript`,
+    `dom/arrivals.ts`'s `paintsAsked` (the widgets the render check hears still asking
+    for a paint), and `host/widget-seat.ts`'s readiness owners, with `leaf page check --render` taking the
     two-look capture the maintainer chose (10 Dec): capture once the tree has drawn
     and no widget is `aria-busy`, look again a frame later, and say a finding may describe
     an unfinished draw when anything changed. `aria-busy` replaces `HoldPresentation`; a
@@ -364,9 +371,9 @@ change no module in common.
     is theirs and the reading place they hold stays where they scrolled. Reach's one
     watch, for the `lf-scroll` and `data-lf-scroll` marks on markup no view draws, stays
     in `dom/reach.ts` as enhancement of markup Leaf didn't draw (the ideal's edges).
-    `makeSeatLayer`'s `let bound` and the callers in `packages/` and `widget-api.ts` go
-    with item 15. _Test first:_ words drawn from data name the snapshot they show across
-    a keyed revision. _Guides:_ `07_browser/10_mounts.ts`.
+    Item 15 says when `makeSeatLayer`'s `let bound` and the `whileConnected`/`frameFor`
+    callers in `packages/` go. _Test first:_ words drawn from data name the snapshot
+    they show across a keyed revision. _Guides:_ `07_browser/10_mounts.ts`.
 15. _Parallel:_ **Bundled widgets and `lf-suggestion`**: imperative DOM, read-back of
     drawn DOM, impure `init` and `view`, module tables and stateful Mounts in
     `packages/` and `browser/widgets/lf-suggestion.ts`, and the widget-to-Leaf channels
@@ -382,10 +389,16 @@ change no module in common.
     code arrives, so until then the fallback shows the authored words inert, `<tag>`
     included, and nothing in the widget takes focus or typing. `MarkHost`, `HostMarks`
     and the widgets' `.closest("lf-…")` climbs retire, and widgets without a generated
-    sibling (`lf-options`, `lf-board`, `lf-suggestion`) flatten. Drawing `<tag>` is what
-    binds the seat to its element, so `makeSeatLayer`'s `let bound` and the
-    `watchOwner`/`frameFor` callers in `packages/` and `widget-api.ts` go with it. The
-    seat holds readiness in its own lifecycle and places the module's own component as
+    sibling (`lf-options`, `lf-board`, `lf-suggestion`) flatten. `makeSeatLayer`'s
+    `let bound` stays when a widget draws `<tag>`, because it serves the element's
+    consumers rather than whoever draws it: the services that act on the widget's host
+    (composing on a datum, opening an obligation from it), output publication, `drawn`
+    reports, the widget events page scripts hear, and the readiness claim's check that
+    a page script took the element out. It goes once each has another owner (items 5,
+    8 and 12, and the provenance below). `frameFor`'s callers (`lf-diagram`,
+    `shot-component`) and `lf-options-addition`'s `whileConnected` go as those widgets
+    measure and watch from their views' Mounts. `lf-playground` and `lf-sample` keep
+    theirs, which hear a page script move their element (an edge above). The seat holds readiness in its own lifecycle and places the module's own component as
     the lazy child. Where the module fails to load or the widget's code throws, a
     failure view stands in the child's place and reports the failure to the seat;
     `SeatRoot` tells the page once, from its own update, and the child's `onFailure`
@@ -397,7 +410,9 @@ change no module in common.
     what `Seat` still does on the node it draws: its marks, and `SeatHostMount`'s
     registrations and the soft failures they carry (`failSoft`, a `pending-task`'s
     rejection, a `drawn` mismatch); the loading and failure views then draw `<tag>`
-    themselves. Each widget that reports what it drew (`lf-diff`, `lf-call-diff`,
+    themselves. Effect UI lets nothing the seat places reach the widget's root, so that
+    work goes on through one Leaf root part each widget applies, or waits for its
+    consumers to move; the maintainer is choosing between the two. Each widget that reports what it drew (`lf-diff`, `lf-call-diff`,
     `lf-prose-diff`, `lf-text-document`, `lf-trace`) reads its inputs' per-key readings
     (`host/data.ts`) once it is ported, and draws a datum's provenance with its value.
     `Seat`'s value history retires with the last of them, and so does the scan that

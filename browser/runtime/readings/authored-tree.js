@@ -51,10 +51,7 @@ import {
 
 } from "../state/page-source.js";
 
-import {
-  computeDeclaredMarks,
-
-} from "./declared-marks.js";
+import { computeDeclaredMarks,                      } from "./declared-marks.js";
 import { dressBlock } from "./code-dressing.js";
 import { clearHighlights } from "./syntax.js";
 import { SeatFeature, SeatFlush,                    } from "./seat.js";
@@ -96,13 +93,8 @@ const JAVASCRIPT_TYPES = new Set([
 
 /** Whether `<script>` with `attrs` is an executable authored script (module or classic,
  *  excluding `nomodule`, `data-lf-runtime`, and data/importmap/speculationrules blocks). */
-const isExecutableScriptAttrs = (
-  attrs                                  ,
-)          => {
-  if (
-    Object.hasOwn(attrs, "data-lf-runtime") ||
-    Object.hasOwn(attrs, "nomodule")
-  )
+const isExecutableScriptAttrs = (attrs                                  )          => {
+  if (Object.hasOwn(attrs, "data-lf-runtime") || Object.hasOwn(attrs, "nomodule"))
     return false;
   const kind = (attrs.type ?? "").trim().toLowerCase();
   return kind === "module" || JAVASCRIPT_TYPES.has(kind);
@@ -124,9 +116,7 @@ const elementAttrs = (element         )                         => {
 
 /** Extract executable authored `<script>` elements from `root` in document order
  *  (skipping `<template>` contents). */
-export function extractExecutableScripts(
-  root            ,
-)                             {
+export function extractExecutableScripts(root            )                             {
   const scripts                    = [];
   const visit = (parent            ) => {
     for (const child of parent.childNodes) {
@@ -162,10 +152,7 @@ const holdsMarkup = (
   declarations                                                          ,
 )          => {
   if (element.localName === "template") return true;
-  if (
-    element.localName === "code" &&
-    element.classList.contains("language-math")
-  )
+  if (element.localName === "code" && element.classList.contains("language-math"))
     return true;
   if (element.localName !== "pre") return false;
   if (declarations) {
@@ -239,20 +226,13 @@ const extractShadow = (
 
 
 
-
-
-
-
-
 const isOpaqueTag = (
   element         ,
   declarations                                                         ,
 )          => {
   const tag = element.localName;
   if (element.namespaceURI && element.namespaceURI !== HTML_NS) return false;
-  return (
-    tag.includes("-") && tag !== "lf-age" && !Object.hasOwn(declarations, tag)
-  );
+  return tag.includes("-") && tag !== "lf-age" && !Object.hasOwn(declarations, tag);
 };
 
 /** Walk DOM `nodes` (e.g. `<template id="lf-source">.content` or a detached
@@ -270,8 +250,7 @@ export function walkSource(
 
   const walkElement = (element         )                       => {
     const attrs = Object.freeze(elementAttrs(element));
-    if (element.localName === "script" && isExecutableScriptAttrs(attrs))
-      return null;
+    if (element.localName === "script" && isExecutableScriptAttrs(attrs)) return null;
     const ns =
       element.namespaceURI && element.namespaceURI !== HTML_NS
         ? element.namespaceURI
@@ -290,9 +269,7 @@ export function walkSource(
       }
     }
     if (isOpaqueTag(element, declarations)) {
-      const prefix = element.shadowRoot
-        ? shadowTemplateHtml(element.shadowRoot)
-        : "";
+      const prefix = element.shadowRoot ? shadowTemplateHtml(element.shadowRoot) : "";
       return {
         tag: element.localName,
         key,
@@ -363,10 +340,7 @@ export function walkSource(
     // An HTML link only, as `markExternalLink`: an SVG `<a>` draws no `::after` mark,
     // and empty or pure media links stay unmarked.
     if (node.tag === "a" && !node.ns && Object.hasOwn(node.attrs, "href")) {
-      if (
-        opensElsewhere(node.attrs.href ) &&
-        hasExternalMarkContent(node.children)
-      )
+      if (opensElsewhere(node.attrs.href ) && hasExternalMarkContent(node.children))
         marks[PAGE_PAINT_ATTRIBUTE.external] = "";
     }
     const isPane = marks["data-lf-reading-role"] === "pane";
@@ -388,9 +362,7 @@ export function walkSource(
       }
       return freezeNode(child, childExhibit, markBody);
     });
-    const frozenMarks = Object.keys(marks).length
-      ? Object.freeze(marks)
-      : undefined;
+    const frozenMarks = Object.keys(marks).length ? Object.freeze(marks) : undefined;
     return sealed({
       tag: node.tag,
       key: node.key,
@@ -417,8 +389,7 @@ export function walkSource(
  *  `SourceElement` (matching `lib/data-body.ts`). */
 export function sourceDataBody(node               )                {
   const pre = node.children.find(
-    (child)                         =>
-      typeof child !== "string" && child.tag === "pre",
+    (child)                         => typeof child !== "string" && child.tag === "pre",
   );
   if (!pre) return null;
   if (pre.markup !== undefined) {
@@ -484,9 +455,7 @@ const CodeBlock = Mount.make(
   "leaf/CodeBlock",
   { args: { markup: Schema.String } },
   (element         , _args, changes) =>
-    Stream.runForEach(changes, () =>
-      Effect.sync(() => dressBlock(element)),
-    ).pipe(
+    Stream.runForEach(changes, () => Effect.sync(() => dressBlock(element))).pipe(
       Effect.ensuring(Effect.sync(() => clearHighlights(element))),
       Effect.as(Component.noop),
     ),
@@ -553,8 +522,7 @@ export const mergeSourceAttrs = (
   };
   if (overrideAttrs) {
     for (const [name, value] of Object.entries(overrideAttrs)) {
-      if (value === false || value === null || value === undefined)
-        delete merged[name];
+      if (value === false || value === null || value === undefined) delete merged[name];
       else merged[name] = value === true ? "" : value;
     }
   }
@@ -574,9 +542,6 @@ const drawText = (h               , text        ) =>
  *  get `<span data-lf-authored="text" style="display: contents">` so direct authored text
  *  placed beside widget-drawn text inside `<tag>` stays structurally authored and never
  *  coalesces with adjacent generated strings. */
-
-
-
 
 
 
@@ -608,10 +573,8 @@ const drawChildren = (h               , nodes                       ) =>
   )         ;
 
 /** The views of `nodes` as `h` draws them, as a view's children or a slot's content. */
-export const drawNodes =      (
-  h             ,
-  nodes                       ,
-)        => drawChildren(h                 , nodes);
+export const drawNodes =      (h             , nodes                       )        =>
+  drawChildren(h                 , nodes);
 
 const drawElement = (
   h               ,
@@ -653,9 +616,7 @@ const drawPlainElement = (
     (node.markup !== undefined && node.tag !== "template");
   if (!dressed) {
     const held =
-      region === undefined
-        ? element
-        : element.onMount(ReadingRegion({ name: region }));
+      region === undefined ? element : element.onMount(ReadingRegion({ name: region }));
     if (node.markup !== undefined)
       return held.prop("innerHTML"         , node.markup         );
     return held.children(
@@ -668,9 +629,7 @@ const drawPlainElement = (
     key: node.key,
     view: (regions) => {
       let held =
-        region === undefined
-          ? element
-          : regions.region(element, { name: region });
+        region === undefined ? element : regions.region(element, { name: region });
       if (node.shadow)
         held = held.onMount(DeclaredShadow(node.shadow)         )         ;
       if (node.opaque)
@@ -681,9 +640,7 @@ const drawPlainElement = (
         held = held.prop("innerHTML"         , node.markup         );
         return node.tag === "template"
           ? held
-          : (held.onMount(
-              CodeBlock({ markup: node.markup })         ,
-            )         );
+          : (held.onMount(CodeBlock({ markup: node.markup })         )         );
       }
       return held.children(
         overrides?.children !== undefined

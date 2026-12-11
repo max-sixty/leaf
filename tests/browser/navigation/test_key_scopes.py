@@ -2108,10 +2108,10 @@ def test_a_close_request_takes_one_step_at_a_time(browser, serve, subtests):
 @pytest.mark.parametrize("owner", ["draft", "rewrite"])
 def test_a_back_gesture_never_throws_away_unsent_words(browser, serve, owner):
     """Back closes an open draft editor or message rewrite without throwing unsent words
-    away: a draft saves its words directly through Escape's Save step, as a press away
-    does, and a rewrite (whose Escape is Discard) keeps them through `keep`, a notice
-    saying so, the message showing it holds them, and opening it again finding them.
-    Back must still get the user out, rather than holding them in the editor."""
+    away, taking the exact same Escape step: a draft saves its words directly, and a
+    rewrite keeps them with a notice saying so, the message showing it holds them, and
+    opening it again finding them. Back must still get the user out, rather than holding
+    them in the editor."""
     # The browser's back stands before the page's watchers, as the open thread view
     # holds one before the rewrite opens.
     browser_back = f"({BROWSER_BACK})()"
@@ -2156,8 +2156,10 @@ def test_a_back_gesture_never_throws_away_unsent_words(browser, serve, owner):
     )
     back_gesture(page)
     expect(editor).to_have_count(0)
-    # The interaction log names the step that ran, not Discard's.
-    assert page.evaluate("window.ranTitle") == ("Save" if owner == "draft" else "keep")
+    # The interaction log names the Escape step that ran.
+    assert page.evaluate("window.ranTitle") == (
+        "Save" if owner == "draft" else "close — edit kept"
+    )
     assert page.evaluate("window.browserBack") == 0
 
     if owner == "draft":
@@ -2184,7 +2186,8 @@ def test_a_back_gesture_never_throws_away_unsent_words(browser, serve, owner):
     expect(kept).not_to_be_visible()
     page.keyboard.press("Escape")
     expect(editor).to_have_count(0)
-    expect(kept).not_to_be_visible()
+    expect(kept).to_have_text("unsaved edit")
+    expect(message.locator(".lf-msg-edit")).to_be_focused()
 
 
 def test_an_obligations_pick_stays_a_place_to_stand_after_the_answer(browser, serve):

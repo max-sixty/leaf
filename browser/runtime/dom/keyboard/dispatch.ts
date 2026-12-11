@@ -595,8 +595,7 @@ function resolveKey(
 }
 // What a press of `binding` would do now, resolved as the press itself would be with no
 // key behind it, or null: the one reading of whether a key works where the user is.
-// Escape's is what the platform's close request asks for (close-requests.js), and
-// taking it goes through the row's `keep` where it declares one (bindings.js).
+// Escape's is what the platform's close request runs (close-requests.js).
 const matchNow = (
   get: AtomRead,
   binding: string,
@@ -643,12 +642,7 @@ export const pressRuns = (get: AtomRead, binding: string, row: Command) =>
   invocationNow(get, binding)?.row === row;
 export function answerCloseRequest() {
   settleKeys();
-  const matched = invocationNow(readAtom, "Escape");
-  if (!matched) return;
-  const keep = matched.row.keep;
-  // The log names what ran: a row's `keep` is not its title's step.
-  if (keep) invoke(matched, keep, { title: "keep" });
-  else matched.run();
+  invocationNow(readAtom, "Escape")?.run();
 }
 
 // Scoping is the DOM's, but the resolver's stack, rather than listener order, says

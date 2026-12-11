@@ -183,7 +183,7 @@ const LeafDocument = Html.component({
   // PROTOTYPE: the provider every widget's gesture goes through, hosted on the root so
   // a run outlives the widget that asked, over the server's reading as a stream query.
   Component.provide([Gestures]),
-  Component.provide(Layer.mergeAll(ServerReading.layer, RecordGesture.layer)),
+  Component.provide(RecordGesture.layer.pipe(Layer.provideMerge(ServerReading.layer))),
 );
 
 /** Mounts the document's root over `<html>`, removing the body the document parsed and

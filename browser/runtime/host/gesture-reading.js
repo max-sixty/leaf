@@ -28,6 +28,7 @@ import {
   Command,
   Component,
   Effect,
+  Option,
   Query,
   Queue,
   Schedule,
@@ -46,7 +47,7 @@ import {
 import { applicationState } from "../state/semantic-state.js";
 import { saidNow } from "../state/presence.js";
 import { actionForWidget } from "../state/pending/model.js";
-import { undoCandidates } from "../state/widget-reading.js";
+import { undoCandidates, widgetStateIn } from "../state/widget-reading.js";
 import { widgetAnswered } from "../records/obligations/answer.js";
 import {
   completeState,
@@ -219,7 +220,6 @@ export class RecordGesture extends Command.Service               ()(
   {
     args: {
       pending: Schema.Any                         ,
-      says: Schema.optional(Schema.String),
     },
     success: Schema.String,
     error: Refused,
@@ -236,7 +236,33 @@ export class RecordGesture extends Command.Service               ()(
     ],
   },
 ) {
-  static          layer = this.toLayer(({ pending }) => send(pending.event));
+  static          layer = this.toLayer(
+    Effect.gen(function* () {
+      const services = yield* Effect.context               ();
+      return ({ pending }                      ) => {
+        const attempt = pending.event.attempt;
+        const logged = ServerReading.changes({}).pipe(
+          Stream.map((result) =>
+            AsyncResult.isSuccess(result)
+              ? result.value.state?.events.findLast((event) => event.attempt === attempt)?.id
+              : undefined,
+          ),
+          Stream.filter((id)               => id !== undefined),
+          Stream.runHead,
+          Effect.flatMap((id) =>
+            Effect.sync(() => {
+              const receipt = Option.getOrThrow(id);
+              admitted.set(attempt, receipt);
+              note("logged", { attempt, receipt });
+              return receipt;
+            }),
+          ),
+          Effect.provide(services),
+        );
+        return Effect.raceFirst(send(pending.event), logged);
+      };
+    }),
+  );
 }
 
 // The root a reading value draws: the captured document, the reading's state where it
@@ -284,37 +310,10 @@ export const readingRoot = (reading         )               => {
 export const readingWidgetState = (
   result                                         ,
   id        ,
-)                          => {
-  if (!AsyncResult.isSuccess(result) || !id) return undefined;
-  const root = readingRoot(result.value);
-  const descriptor = root.document.descriptors.get(id);
-  if (!descriptor) return undefined;
-  const { state, actions } = widgetReadingIn(root, descriptor);
-  return Object.fromEntries(
-    Object.entries(state).map(([verb, held]) => {
-      const undoable = undoCandidates(actions[verb]);
-      const offered = {
-        available: actions[verb]?.available ?? false,
-        unavailable: actions[verb]?.unavailable ?? null,
-      };
-      return [
-        verb,
-        "units" in held
-          ? {
-              ...held,
-              units: Object.fromEntries(
-                Object.entries(held.units).map(([unit, at]) => [
-                  unit,
-                  { ...at, undoable: undoable.has(unit) },
-                ]),
-              ),
-              ...offered,
-            }
-          : { ...held, undoable: undoable.size > 0, ...offered },
-      ];
-    }),
-  )               ;
-};
+)                          =>
+  AsyncResult.isSuccess(result) && id
+    ? widgetStateIn(readingRoot(result.value), id)
+    : undefined;
 
 export const GestureMessage = UiSchema.TaggedEnum({
   Recorded: {
@@ -363,10 +362,7 @@ const issue = (
       event = { ...event, answered: word };
   }
   note("issue", { attempt: event.attempt, kind: event.kind });
-  return RecordGesture.make({
-    pending: { event, timestamp, order },
-    ...(says !== undefined && { says }),
-  }).pipe(
+  return RecordGesture.make({ pending: { event, timestamp, order } }).pipe(
     Command.match({
       onSuccess: () => GestureMessage.Admitted({ attempt: event.attempt, says }),
       onFailure: (error) =>

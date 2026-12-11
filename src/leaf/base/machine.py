@@ -106,10 +106,6 @@ _CODEX_REMEDY = (
     "the sandbox; if Codex refuses that call for want of approval, ask the user to "
     f'allow the tool ("Sandboxes" in {SANDBOX_DOCS})'
 )
-_ANTIGRAVITY_REMEDY = (
-    "rerun it with the `run` tool of the `leaf` MCP server, which runs leaf outside "
-    "the terminal sandbox"
-)
 SANDBOX_REMEDIES = {
     "SANDBOX_RUNTIME": (
         'rerun it outside the sandbox; "Sandboxes" in '
@@ -118,8 +114,40 @@ SANDBOX_REMEDIES = {
     ),
     "CODEX_SANDBOX": _CODEX_REMEDY,
     "CODEX_SANDBOX_NETWORK_DISABLED": _CODEX_REMEDY,
-    "ANTIGRAVITY_AGENT": _ANTIGRAVITY_REMEDY,
 }
+
+
+def _antigravity_sandbox_remedy() -> str | None:
+    """When `ANTIGRAVITY_AGENT` and `ANTIGRAVITY_LS_ADDRESS` are set and loopback
+    TCP to the Language Server fails (as macOS Seatbelt EPERM does inside
+    Antigravity's terminal sandbox), return the `BypassSandbox: true` remedy;
+    None when unset or reachable.
+
+    Antigravity sets `ANTIGRAVITY_AGENT=1` on both sandboxed and unsandboxed
+    commands (`BypassSandbox: true`, Turbo mode), so probing the live Language
+    Server avoids false positives outside the sandbox."""
+    if not os.environ.get("ANTIGRAVITY_AGENT"):
+        return None
+    address = os.environ.get("ANTIGRAVITY_LS_ADDRESS")
+    if not address:
+        return None
+    import socket
+    from urllib.parse import urlsplit
+
+    parsed = urlsplit(f"//{address}")
+    if not parsed.hostname or parsed.port is None:
+        return None
+    try:
+        with socket.create_connection((parsed.hostname, parsed.port), timeout=1.0):
+            return None
+    except OSError as error:
+        return (
+            f"cannot reach Antigravity at {address} ({error}) because this command "
+            "runs in Antigravity's terminal sandbox, so rerun it with "
+            "`BypassSandbox: true` on `run_command`, which runs leaf outside the "
+            f'terminal sandbox ("Sandboxes" in {SANDBOX_DOCS} says how to allow '
+            "`leaf` without asking)"
+        )
 
 
 def sandbox_remedy() -> str | None:
@@ -132,7 +160,7 @@ def sandbox_remedy() -> str | None:
             return (
                 f"this command runs in an agent's sandbox ({name}={value}), so {remedy}"
             )
-    return None
+    return _antigravity_sandbox_remedy()
 
 
 def sandbox_refusal(error: BaseException) -> str | None:

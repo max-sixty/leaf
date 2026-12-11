@@ -64,7 +64,6 @@ PAYLOAD = (
     "bin",
     "hooks",
     "hooks.json",
-    "mcp_config.json",
     "sidecars",
     "skills",
     "src",

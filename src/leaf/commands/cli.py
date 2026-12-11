@@ -357,12 +357,11 @@ def session_end() -> None:
 
 
 @cli.command(cls=PrintsItself, hidden=True)
-@click.option("--harness", required=True)
-def mcp(harness: str) -> None:
-    """Run Leaf's stdio MCP server for `harness`."""
+def mcp() -> None:
+    """Run Leaf's stdio MCP server for Codex."""
     from leaf.agents.mcp_tool import main as mcp_main
 
-    mcp_main(harness)
+    mcp_main()
 
 
 @cli.command("session-review", hidden=True)
